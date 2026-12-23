@@ -1,0 +1,23 @@
+{
+  "no database to back up": "No hay URL de base de datos configurada para respaldar.",
+  "no URL names a database": "Ninguna URL nombra una base que respaldar: DATABASE_URL dice QUÉ se vuelca y BACKUP_DATABASE_URL con qué privilegio, y ninguna de las dos trae nombre de base.",
+  "a role nobody can read": "no se pudo leer el rol actual",
+  "a superuser": "superusuario",
+  "a role the policies limit": "el rol \"app\" está sujeto a las políticas de aislamiento (FORCE ROW LEVEL SECURITY), así que pg_dump fallaría a mitad del volcado — y un respaldo parcial es peor que ninguno, porque parece uno.\nApunta BACKUP_DATABASE_URL a un rol con BYPASSRLS (o superusuario): un respaldo tiene que ver todas las filas por definición. No se hereda del migrador a propósito.",
+  "pg_dump is not installed": "pg_dump no está en el PATH: el respaldo lo hace la herramienta de Postgres, no este proceso. Instala el cliente de PostgreSQL (postgresql-client) y vuelve a intentarlo.",
+  "pg_dump says why it failed": "pg_dump falló: connection lost",
+  "pg_dump dies by a signal": "pg_dump falló: terminó por la señal SIGKILL sin alcanzar a explicarse",
+  "pg_dump ends without a word": "pg_dump falló: terminó con código 3 y sin decir nada por stderr",
+  "pg_dump ends without a word or a code": "pg_dump falló: terminó con código desconocido y sin decir nada por stderr",
+  "verify, no such file": "No existe el respaldo: /backups/missing.dump",
+  "verify, restored and reviewed": "restaurado y revisado: 1 entidad(es), 0 hallazgo(s)",
+  "verify, pg_restore died by a signal": "terminó por la señal SIGKILL sin alcanzar a explicarse",
+  "verify, an entry off balance": "débitos 100.0000 ≠ créditos 90.0000 en un asiento POSTEADO",
+  "verify, a balance the lines deny": "saldo materializado 10.0000 ≠ suma de líneas posteadas 12.0000 (periodo 0f9f3a52)",
+  "restore, no such file": "No existe el respaldo: /backups/missing.dump",
+  "restore, a name Postgres would quote": "Nombre de base inválido: \"Restored-DB\". Sólo minúsculas, dígitos y guión bajo.",
+  "restore, over a database that exists": "La base \"restored_db\" ya existe. La restauración crea una base NUEVA a propósito: sobrescribir una viva destruiría lo que se intenta salvar. Elige otro nombre.",
+  "restore, nothing came out": "pg_restore no restauró nada: \"restored_db\" quedó sin una sola tabla, así que se eliminó. Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`.",
+  "restore, nothing came out and pg_restore says why": "pg_restore no restauró nada: \"restored_db\" quedó sin una sola tabla, así que se eliminó. Lo que dijo pg_restore: not an archive. Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`.",
+  "restore, nothing came out and pg_restore says nothing": "pg_restore no restauró nada: \"restored_db\" quedó sin una sola tabla, así que se eliminó. Lo que dijo pg_restore: terminó con código 2 y sin decir nada por stderr. Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`."
+}

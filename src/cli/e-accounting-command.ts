@@ -715,7 +715,7 @@ Examples:
                   count: r.sinAgrupador.length,
                   policy: 'anexo24_cuenta_sin_agrupador',
                   value: 'bloquear',
-                  hint: changePolicyHint('anexo24_cuenta_sin_agrupador'),
+                  hint: textIn(changePolicyHint('anexo24_cuenta_sin_agrupador'), getLanguage()),
                 })}`
               ) +
               '\n\n'

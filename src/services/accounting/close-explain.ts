@@ -31,7 +31,7 @@ import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { unrevaluedBalancesAtClose } from './fx-revaluation.js';
 import { planMonthlyProvisions } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
-import type { MessageParams, TranslationKey } from '../../i18n/index.js';
+import type { Language, MessageParams, TranslationKey } from '../../i18n/index.js';
 
 // ============================================================
 // F06b · `closing explain <codigo>` — LOS RENGLONES OFENSORES
@@ -137,11 +137,13 @@ export const REMEDIO_DE: Readonly<Record<CloseCheckCode, string>> = {
 export interface OpcionesDeExplicacion {
   /** Máximo de renglones a devolver (el total real siempre viaja aparte). */
   limit?: number;
+  /** The language of the findings written by key; Spanish when nobody says. */
+  language?: Language;
 }
 
 const LIMITE_POR_OMISION = 20;
 
-type Runner = (entityId: string, periodId: string, limit: number) => Promise<{
+type Runner = (entityId: string, periodId: string, limit: number, language: Language) => Promise<{
   total: number;
   renglones: RenglonOfensor[];
 }>;
@@ -407,7 +409,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
 
   // Mirror of check 4d (MNE-001-957): the SAME plan the box reads, one row
   // per worker still to accrue and one per record that stops the accrual.
-  'benefits-accrued': async (entityId, periodId, limit) => {
+  'benefits-accrued': async (entityId, periodId, limit, language) => {
     const month = await engineMonth(entityId, periodId);
     if (!month) return { total: 0, renglones: [] };
     const treatment = await getPolicy({ tenantId: month.tenantId, entityId }, BENEFIT_PAYMENT_POLICY);
@@ -422,7 +424,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
         prima_vacacional: r.provision.prima_vacacional,
         total: r.provision.total,
       })),
-      ...plan.errors.map((finding) => ({ finding })),
+      ...plan.errors.map((finding) => ({ finding: textIn(finding, language) })),
     ];
     return { total: rows.length, renglones: rows.slice(0, limit) };
   },
@@ -683,7 +685,7 @@ export async function explainCloseCheck(
       params: { check: codigo, known: CLOSE_CHECK_CODES.join(', ') },
     });
   }
-  const limit = opts.limit ?? LIMITE_POR_OMISION;
+  const { limit = LIMITE_POR_OMISION, language = 'es' } = opts;
   if (!Number.isInteger(limit) || limit <= 0) {
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.close_explain_limit',
@@ -701,13 +703,13 @@ export async function explainCloseCheck(
   if (dueno.rows.length === 0) {
     throw new NotFoundError('Fiscal period', periodId);
   }
-  const found = await RUNNERS[codigo](entityId, periodId, limit);
+  const found = await RUNNERS[codigo](entityId, periodId, limit, language);
   return {
     codigo,
     item: CLOSE_CHECK_ITEMS[codigo],
     remedio: REMEDIO_DE[codigo],
     ...(codigo in REMEDY_KEYS ? { remedy_key: REMEDY_KEYS[codigo as keyof typeof REMEDY_KEYS] } : {}),
-    ...(found.total > 0 ? found : await findingOfTheBox(entityId, periodId, codigo)),
+    ...(found.total > 0 ? found : await findingOfTheBox(entityId, periodId, codigo, language)),
   };
 }
 
@@ -722,9 +724,10 @@ export async function explainCloseCheck(
 async function findingOfTheBox(
   entityId: string,
   periodId: string,
-  code: CloseCheckCode
+  code: CloseCheckCode,
+  language: Language
 ): Promise<{ total: number; renglones: RenglonOfensor[] }> {
-  const box = (await getPeriodCloseStatus(periodId, entityId)).checklist.find((c) => c.codigo === code);
+  const box = (await getPeriodCloseStatus(periodId, entityId, undefined, language)).checklist.find((c) => c.codigo === code);
   return box && !box.is_complete
     ? { total: 1, renglones: [{ finding: box.details ?? box.item }] }
     : { total: 0, renglones: [] };

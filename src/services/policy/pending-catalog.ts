@@ -6,6 +6,7 @@
 // undefined, so the system never stops waiting for a definition.
 // ============================================================
 
+import type { KeyedText } from '../../utils/errors.js';
 import type { JurisdictionCode } from '../jurisdiction/jurisdiction.js';
 
 export interface PolicyOption {
@@ -44,7 +45,7 @@ export interface PolicyDomain {
   max?: string;
   decimales?: number;
   /** Obligatorio si hay `max`: qué lo pone ahí, y cómo se ensancha. */
-  porQueElTope?: string;
+  porQueElTope?: string | KeyedText;
 }
 
 /** La clave de `legal_parameters` que fija el piso de esta política. */
@@ -1356,12 +1357,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       min: '0',
       max: '1',
       decimales: 4,
-      porQueElTope:
-        'Es una FRACCIÓN: 0.25 son 25 %. El tope de 1 (100 %) lo ponemos nosotros, no la ley — ' +
-        'el art. 80 LFT fija el mínimo y ningún máximo. Está ahí para atajar la errata de teclear ' +
-        '«25» leyendo la etiqueta «25 %», que multiplica la prima por cien sobre un finiquito que ' +
-        'se paga y no vuelve. Un despacho que de verdad pague por encima del 100 % tiene que ' +
-        'ensanchar este tope en el catálogo, y entonces queda escrito quién y cuándo.',
+      porQueElTope: { key: 'pending.ceiling.prima_vacacional_pct' },
     },
     pisoLegal: { jurisdiccion: 'MX', key: 'vacation_premium.minimum_rate' },
     defaultValue: '0.25',

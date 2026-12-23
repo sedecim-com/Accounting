@@ -106,6 +106,16 @@ describe('the data strings are left out one by one (#1368, #1370)', () => {
     expect(serviceUserStringsUnder('src/services/assets')).toEqual([]);
   });
 
+  it('src/services/accounting has nothing else to translate either (MNE-001-1226)', () => {
+    expect(serviceUserStringsUnder('src/services/accounting')).toEqual([]);
+  });
+
+  it('the small folders of MNE-001-733 have nothing else to translate either', () => {
+    for (const folder of ['accruals', 'ap', 'backup', 'integrations', 'policy', 'reporting', 'webhooks']) {
+      expect(serviceUserStringsUnder(`src/services/${folder}`), folder).toEqual([]);
+    }
+  });
+
   it('a new message in one of those files is still counted, and so is a data string that changed', () => {
     const file = 'src/services/banking/treasury-posting.ts';
     const code = [

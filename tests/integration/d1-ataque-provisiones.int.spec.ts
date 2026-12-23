@@ -6,6 +6,7 @@ import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/ten
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * D1 · ATAQUE AL MOTOR DE PROVISIONES: EL BORDE Y LA REPETICIÓN.
@@ -521,7 +522,7 @@ describe('la PTU con el panel en su valor por omisión', () => {
     expect(agosto.ptu.encendida).toBe(false);
     expect(agosto.ptu.provisionada).toBe(false);
     expect(agosto.ptu.cuenta_tocada).toBe(false);
-    expect(agosto.ptu.nota.length).toBeGreaterThan(0);
+    expect(textIn(agosto.ptu.nota, 'en').length).toBeGreaterThan(0);
     expect(await saldoAcreedor(A.entityId, cuentaPtu)).toBe('0.0000');
   });
 });

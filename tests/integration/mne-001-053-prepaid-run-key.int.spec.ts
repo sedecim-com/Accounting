@@ -13,7 +13,8 @@ import { registrarPagoAnticipado } from '../../src/services/accruals/prepaid-ser
 import { hashDeCarga } from '../../src/services/idempotency/idempotency-store.js';
 import { keyLockName, registerPrepaidCommand } from '../../src/cli/prepaid-command.js';
 import { ExitCode, exitCodeFor } from '../../src/cli/kernel/index.js';
-import { t } from '../../src/i18n/index.js';
+import { getLanguage, t } from '../../src/i18n/index.js';
+import { textIn, type KeyedText } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-053 (#317): `prepaid run` honours its idempotency key.
@@ -308,7 +309,7 @@ describe('prepaid run honours its idempotency key', () => {
     expect(first.err).toContain('Office lease Aug-Dec');
     expect(await journalEntries()).toBe(before + 1);
     const recorded = await recordedUnder('k-aug');
-    const errors = (recorded?.errors ?? []) as string[];
+    const errors = (recorded?.errors ?? []) as (string | KeyedText)[];
     expect(errors).toHaveLength(1);
 
     // Still pending: replaying would repeat the failure without trying again.
@@ -328,7 +329,7 @@ describe('prepaid run honours its idempotency key', () => {
     const replayed = await run(argv);
     expect(replayed.exitCode, replayed.err).toBe(ExitCode.VALIDATION);
     expect(replayed.err).toContain(t('prepaid.run.key_replayed'));
-    expect(replayed.err).toContain(errors[0]);
+    expect(replayed.err).toContain(textIn(errors[0], getLanguage()));
     expect(await journalEntries()).toBe(before + 2);
   }, 60_000);
 });

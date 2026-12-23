@@ -350,6 +350,13 @@ describe("I8.9 · entry's English speaks by key (MNE-001-626)", () => {
     for (const c of CASES) expect(EN, c.key).toHaveProperty([c.key]);
   });
 
+  it.each(['en', 'es'] as const)('MNE-001-1226 · the check of an entry is asked for in the language of the reader: %s', async (lang) => {
+    await run({ argv: ['entry', 'check', '--entry', 'JE-0042'], setup: checked() }, lang);
+    expect(vi.mocked(checkExistingEntry).mock.calls.at(-1)?.at(-1)).toEqual({ language: lang });
+    await run({ argv: ['entry', 'post', 'JE-0042', '--dry-run'], setup: target() }, lang);
+    expect(vi.mocked(checkExistingEntry).mock.calls.at(-1)?.at(-1)).toEqual({ language: lang });
+  });
+
   it('MNE-001-876 · entry void --date hands the day to the service and into the key, as entry reverse does', async () => {
     const { voidJournalEntry } = await import('../../src/services/accounting/posting.js');
     // The store's hash: sha256 of the parts joined by «|».

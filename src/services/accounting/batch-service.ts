@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
+import type { Language } from '../../i18n/index.js';
 import { ConflictError, NotFoundError, ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
@@ -235,7 +236,8 @@ function reasons(errorTexts: ReadonlyArray<string | KeyedText>): Pick<HallazgoDe
 async function juzgarFila(
   ctx: ContextoLote,
   userId: string,
-  fila: FilaAlmacenada
+  fila: FilaAlmacenada,
+  language?: Language
 ): Promise<FilaJuzgada> {
   const veredicto = (
     ok: boolean,
@@ -262,7 +264,7 @@ async function juzgarFila(
   }
 
   try {
-    const r = await checkDraftDocument(borrador);
+    const r = await checkDraftDocument(borrador, { language });
     if (r.errors.length > 0) return veredicto(false, 'validacion', [...r.errors], [...r.warnings]);
     return veredicto(true, null, [], [...r.warnings], borrador);
   } catch (e) {
@@ -580,7 +582,7 @@ export async function checkBatch(
   ctx: ContextoLote,
   batchId: string,
   userId: string,
-  opts: { strict?: boolean } = {}
+  opts: { strict?: boolean; language?: Language } = {}
 ): Promise<ResultadoVerificacion> {
   const lote = await loteAcotado(ctx, batchId);
   exigirEstado(lote, ['staged'], 'check_twice');
@@ -590,7 +592,7 @@ export async function checkBatch(
   const filas = await filasDelLote(ctx, batchId);
   const hallazgos: HallazgoDeFila[] = [];
   for (const fila of filas) {
-    const { hallazgo } = await juzgarFila(ctx, userId, fila);
+    const { hallazgo } = await juzgarFila(ctx, userId, fila, opts.language);
     if (opts.strict && hallazgo.ok && hallazgo.advertencias.length > 0) {
       // --strict: la advertencia bloquea. Se reetiqueta aquí y no dentro de
       // juzgarFila porque post NUNCA es estricto: las advertencias no frenan
@@ -677,7 +679,7 @@ export async function postBatch(
   ctx: ContextoLote,
   batchId: string,
   userId: string,
-  opts: { partial?: boolean; dryRun?: boolean } = {}
+  opts: { partial?: boolean; dryRun?: boolean; language?: Language } = {}
 ): Promise<ResultadoAplicacion> {
   const lote = await loteAcotado(ctx, batchId);
   const permitidos: EstadoLote[] = opts.partial ? ['staged', 'checked'] : ['checked'];
@@ -719,7 +721,7 @@ export async function postBatch(
   const filas = await filasDelLote(ctx, batchId);
   const juzgadas: FilaJuzgada[] = [];
   for (const fila of filas) {
-    juzgadas.push(await juzgarFila(ctx, userId, fila));
+    juzgadas.push(await juzgarFila(ctx, userId, fila, opts.language));
   }
 
   return enTransaccion(async (client) => {

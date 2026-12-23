@@ -242,7 +242,8 @@ const NAMED_IN_A_BOX = 5;
  */
 export function previousPeriodClosedBox(
   oldestOpen: { period_name: string; status: string } | undefined,
-  policyValue: string
+  policyValue: string,
+  language: Language = 'es'
 ): PeriodCloseChecklistItem {
   return {
     codigo: 'previous-period-closed',
@@ -250,7 +251,7 @@ export function previousPeriodClosedBox(
     is_complete: !oldestOpen,
     severity: severityOfMissingCloseStep('previous_period_open_at_close', policyValue),
     details: oldestOpen
-      ? `${oldestOpen.period_name} sigue '${oldestOpen.status}': cerrar fuera de orden deja huecos`
+      ? textIn({ key: 'accounting.close.detail.previous_period_open', params: { period: oldestOpen.period_name, status: oldestOpen.status } }, language)
       : undefined,
   };
 }
@@ -266,7 +267,8 @@ export function previousPeriodClosedBox(
 export function bankReconciledBox(
   bankAccounts: number,
   unreconciled: readonly string[],
-  policyValue: string
+  policyValue: string,
+  language: Language = 'es'
 ): PeriodCloseChecklistItem {
   const named = unreconciled.slice(0, NAMED_IN_A_BOX).join('; ');
   const more = unreconciled.length > NAMED_IN_A_BOX ? ` (+${unreconciled.length - NAMED_IN_A_BOX})` : '';
@@ -280,7 +282,7 @@ export function bankReconciledBox(
       bankAccounts === 0 ? 'warning' : severityOfMissingCloseStep('bank_reconciliation_missing_at_close', policyValue),
     details:
       bankAccounts === 0
-        ? '0 cuentas bancarias registradas: no se pudo comprobar'
+        ? textIn({ key: 'accounting.close.detail.no_bank_account' }, language)
         : unreconciled.length > 0
           ? `${unreconciled.length} accounts not reconciled: ${named}${more}`
           : undefined,
@@ -328,7 +330,8 @@ export function fxRevaluedParts(unrevalued: readonly UnrevaluedBalance[], period
  */
 export function benefitsAccruedBox(
   plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null,
-  policyValue: string
+  policyValue: string,
+  language: Language = 'es'
 ): PeriodCloseChecklistItem {
   const severity = severityOfMissingCloseStep('benefit_accrual_missing_at_close', policyValue);
   if (plan === null) {
@@ -340,7 +343,7 @@ export function benefitsAccruedBox(
       details: 'the firm expenses these benefits when paid (benefit_payment_against_provision = expense_on_payment): nothing accrues',
     };
   }
-  const parts = benefitsAccruedParts(plan);
+  const parts = benefitsAccruedParts(plan, language);
   return {
     codigo: 'benefits-accrued',
     item: CLOSE_CHECK_ITEMS['benefits-accrued'],
@@ -350,8 +353,16 @@ export function benefitsAccruedBox(
   };
 }
 
-/** `errors` are the accrual plan's own sentences, and travel as it wrote them. */
-export function benefitsAccruedParts(plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null): ClosePart[] {
+/**
+ * `errors` are the accrual plan's own sentences, by key, and read in the
+ * language of their frame: that is the refusal. The checklist keeps its frames
+ * in English and has always kept these sentences as the plan wrote them, in
+ * Spanish: `listedIn` fixes the language they are listed in (MNE-001-733).
+ */
+export function benefitsAccruedParts(
+  plan: Pick<ProvisionPlan, 'rows' | 'errors' | 'total' | 'periodo'> | null,
+  listedIn?: Language
+): ClosePart[] {
   const parts: ClosePart[] = [];
   if (plan && plan.rows.length > 0) {
     parts.push({
@@ -362,7 +373,13 @@ export function benefitsAccruedParts(plan: Pick<ProvisionPlan, 'rows' | 'errors'
   if (plan && plan.errors.length > 0) {
     parts.push({
       key: 'accounting.close.part.benefits_stopped',
-      params: { count: plan.errors.length, errors: plan.errors.slice(0, NAMED_IN_A_BOX).join('; ') },
+      params: { count: plan.errors.length },
+      lists: {
+        errors: {
+          join: '; ',
+          items: plan.errors.slice(0, NAMED_IN_A_BOX).map((e) => (listedIn === undefined ? e : textIn(e, listedIn))),
+        },
+      },
     });
   }
   return parts;
@@ -414,7 +431,8 @@ const AGRUPADORES_NOMBRADOS = 5;
 export function casillaDelAgrupador(
   cobertura: { poblacion: number; huecos: Array<{ code: string; name: string }> },
   valorDelPanel: string,
-  finDelPeriodo: string
+  finDelPeriodo: string,
+  language: Language = 'es'
 ): PeriodCloseChecklistItem {
   const huecos = cobertura.huecos;
   const nombradas =
@@ -430,11 +448,14 @@ export function casillaDelAgrupador(
     severity: severidadDelAgrupadorFaltante(valorDelPanel),
     details:
       cobertura.poblacion === 0
-        ? `0 cuentas con movimiento posteado hasta ${finDelPeriodo}: no se pudo comprobar`
+        ? textIn({ key: 'accounting.close.detail.no_account_moved', params: { date: finDelPeriodo } }, language)
         : huecos.length > 0
           ? // Las cuentas POR SU NOMBRE: un conteo manda a buscar, una lista
             // manda a mapear. El corte en cinco es el de ledger-integrity.
-            `${huecos.length} de ${cobertura.poblacion} cuenta(s) con movimiento sin agrupador: ${nombradas}`
+            textIn({
+              key: 'accounting.close.detail.accounts_without_agrupador',
+              params: { count: huecos.length, moved: cobertura.poblacion, accounts: nombradas },
+            }, language)
           : undefined,
   };
 }
@@ -1154,7 +1175,8 @@ function cannotClose(status: PeriodCloseStatus): AccountingError {
 export async function getPeriodCloseStatus(
   periodId: string,
   entityId: string,
-  client?: pg.PoolClient
+  client?: pg.PoolClient,
+  language: Language = 'es'
 ): Promise<PeriodCloseStatus> {
   // Con `client`, el checklist corre DENTRO de la transacción del cierre,
   // con la fila del periodo ya bajo FOR UPDATE (R1): la foto y el acto son
@@ -1164,10 +1186,14 @@ export async function getPeriodCloseStatus(
   const blocking_issues: string[] = [];
   const reasons: ClosePart[] = [];
   const warnings: string[] = [];
-  /** `listedIn`: the language the status has always listed this finding in. */
-  const found = (severity: CloseCheckSeverity, finding: ClosePart, listedIn: Language = 'en'): void => {
+  /**
+   * `listedIn`: a finding the status has always listed in English stays there
+   * for every reader; the others follow `language` (MNE-001-1226). `listed`:
+   * what it lists, when that is not the reason itself.
+   */
+  const found = (severity: CloseCheckSeverity, finding: ClosePart, listedIn: Language = 'en', listed: ClosePart = finding): void => {
     if (severity === 'blocking') reasons.push(finding);
-    (severity === 'blocking' ? blocking_issues : warnings).push(textIn(finding, listedIn));
+    (severity === 'blocking' ? blocking_issues : warnings).push(textIn(listed, listedIn));
   };
   const checklist: PeriodCloseChecklistItem[] = [];
 
@@ -1229,7 +1255,7 @@ export async function getPeriodCloseStatus(
   );
   const anterior = periodoAnterior.rows[0];
   const previousPolicy = await getPolicy(ctxPanel, 'previous_period_open_at_close', client);
-  const previousBox = previousPeriodClosedBox(anterior, previousPolicy.value);
+  const previousBox = previousPeriodClosedBox(anterior, previousPolicy.value, language);
   checklist.push(previousBox);
   if (anterior && previousBox.severity === 'blocking') {
     found('blocking', {
@@ -1237,10 +1263,10 @@ export async function getPeriodCloseStatus(
       params: { period: anterior.period_name, status: anterior.status },
     });
   } else if (anterior) {
-    warnings.push(
-      `hay un periodo anterior sin cerrar (${anterior.period_name}, '${anterior.status}'): ` +
-        `cerrarlo primero evita huecos en el arrastre de saldos`
-    );
+    found('warning', {
+      key: 'accounting.close.warning.previous_period_open',
+      params: { period: anterior.period_name, status: anterior.status },
+    }, language);
   }
 
   // 1. Check all journal entries are posted
@@ -1309,7 +1335,7 @@ export async function getPeriodCloseStatus(
   const totalBancos = parseInt(unreconciledAccounts.rows[0].total, 10);
   const unreconCount = parseInt(unreconciledAccounts.rows[0].sin_conciliar, 10);
   const bankPolicy = await getPolicy(ctxPanel, 'bank_reconciliation_missing_at_close', client);
-  const bankBox = bankReconciledBox(totalBancos, unreconciledAccounts.rows[0].sin_sesion ?? [], bankPolicy.value);
+  const bankBox = bankReconciledBox(totalBancos, unreconciledAccounts.rows[0].sin_sesion ?? [], bankPolicy.value, language);
   checklist.push(bankBox);
   if (unreconCount > 0 && bankBox.severity === 'blocking') {
     found('blocking', {
@@ -1360,6 +1386,7 @@ export async function getPeriodCloseStatus(
   );
   const sinAritmetica = sesionesSospechosas.rows.filter((r) => r.sin_aritmetica);
   const conResidual = sesionesSospechosas.rows.filter((r) => !r.sin_aritmetica);
+  const noArithmetic = textIn({ key: 'accounting.close.detail.no_arithmetic' }, language);
   checklist.push({
     codigo: 'bank-variance-frozen',
     item: CLOSE_CHECK_ITEMS['bank-variance-frozen'],
@@ -1371,7 +1398,7 @@ export async function getPeriodCloseStatus(
             // La variación viaja como CADENA tal cual la guarda la columna
             // (DECIMAL 19,4): recortarla a dos decimales al mostrarla es el
             // defecto que F05a cazó tres veces.
-            .map((r) => `${r.account_name}: ${r.sin_aritmetica ? 'sin aritmética' : `variance ${r.variance}`}`)
+            .map((r) => `${r.account_name}: ${r.sin_aritmetica ? noArithmetic : `variance ${r.variance}`}`)
             .join('; ')
         : undefined,
   });
@@ -1379,13 +1406,10 @@ export async function getPeriodCloseStatus(
     found('blocking', {
       key: 'accounting.close.finding.sessions_without_arithmetic',
       params: { count: sinAritmetica.length },
-    }, 'es');
+    }, language);
   }
   if (conResidual.length > 0) {
-    warnings.push(
-      `${conResidual.length} sesión(es) cerraron con variación congelada distinta de cero: ` +
-        `el residual debe vivir como partida conciliatoria con responsable y fecha`
-    );
+    found('warning', { key: 'accounting.close.warning.frozen_variance', params: { count: conResidual.length } }, language);
   }
 
   // 2c. LAS PARTIDAS CONCILIATORIAS VENCIDAS. El criterio es el de
@@ -1417,14 +1441,11 @@ export async function getPeriodCloseStatus(
     severity: 'warning',
     details:
       vencidas > 0
-        ? `${vencidas} partida(s) vencida(s) por ${partidasVencidas.rows[0].importe} en total (bank reconciling-item list)`
+        ? textIn({ key: 'accounting.close.detail.items_overdue', params: { count: vencidas, amount: partidasVencidas.rows[0].importe } }, language)
         : undefined,
   });
   if (vencidas > 0) {
-    warnings.push(
-      `${vencidas} partida(s) conciliatoria(s) pasaron su fecha esperada sin resolverse: ` +
-        `una partida que envejece es donde una diferencia se esconde`
-    );
+    found('warning', { key: 'accounting.close.warning.items_overdue', params: { count: vencidas } }, language);
   }
 
   // 2d. LOS MOVIMIENTOS QUE NADIE EXPLICA. Mismo criterio literal que
@@ -1461,14 +1482,14 @@ export async function getPeriodCloseStatus(
     severity: severidadLinea,
     details:
       lineasSinExplicar > 0
-        ? `${lineasSinExplicar} movimiento(s) por ${sinExplicar.rows[0].importe} sin cotejo ni partida (bank reconciliation run)`
+        ? textIn({ key: 'accounting.close.detail.bank_lines_unexplained', params: { count: lineasSinExplicar, amount: sinExplicar.rows[0].importe } }, language)
         : undefined,
   });
   if (lineasSinExplicar > 0) {
     found(severidadLinea, {
       key: 'accounting.close.finding.bank_lines_unexplained',
       params: { count: lineasSinExplicar },
-    }, 'es');
+    }, language);
   }
 
   // 3. Check invoices reviewed
@@ -1612,7 +1633,7 @@ export async function getPeriodCloseStatus(
       ? `0 fixed assets registered, but the fixed-asset accounts carry ${unregistered} at ${finDelPeriodo}: ` +
         'register them (asset create) so the month can be depreciated'
       : registeredAssets === 0
-        ? '0 activos fijos registrados: no se pudo comprobar'
+        ? textIn({ key: 'accounting.close.detail.no_fixed_asset' }, language)
         : depreciationDetail.join('; ') || undefined,
   });
   if (undepCount > 0) {
@@ -1658,11 +1679,16 @@ export async function getPeriodCloseStatus(
     const accrues = (await getPolicy(ctxPanel, BENEFIT_PAYMENT_POLICY, client)).value !== 'expense_on_payment';
     // Through the pool, like the prepaid box: the plan reads committed data.
     const accrual = accrues ? await planMonthlyProvisions(entityId, periodId) : null;
-    const benefitsBox = benefitsAccruedBox(accrual, benefitsPolicy.value);
+    const benefitsBox = benefitsAccruedBox(accrual, benefitsPolicy.value, language);
     const unrevalued = await unrevaluedBalancesAtClose(ctxPanel, { id: periodId, end: finDelPeriodo }, client);
     const fxBox = fxRevaluedBox(unrevalued, fxPolicy.value, finDelPeriodo);
     checklist.push(benefitsBox, fxBox);
-    if (!benefitsBox.is_complete) found(benefitsBox.severity, boxFinding('benefits-accrued', benefitsAccruedParts(accrual)));
+    if (!benefitsBox.is_complete) {
+      found(
+        benefitsBox.severity, boxFinding('benefits-accrued', benefitsAccruedParts(accrual)),
+        'en', boxFinding('benefits-accrued', benefitsAccruedParts(accrual, language))
+      );
+    }
     if (!fxBox.is_complete) found(fxBox.severity, boxFinding('fx-revalued', fxRevaluedParts(unrevalued, finDelPeriodo)));
   }
 
@@ -1748,7 +1774,7 @@ export async function getPeriodCloseStatus(
         : undefined,
   });
   if (bloqueantesMayor.length > 0) {
-    found('blocking', { key: 'accounting.close.finding.ledger_checks', params: { count: bloqueantesMayor.length } }, 'es');
+    found('blocking', { key: 'accounting.close.finding.ledger_checks', params: { count: bloqueantesMayor.length } }, language);
   }
 
   // 6. F02 · REP-2: the REP checklist. Two counts the close did not look at:
@@ -1786,9 +1812,9 @@ export async function getPeriodCloseStatus(
     item: CLOSE_CHECK_ITEMS['rep-parked'],
     is_complete: aparcados === 0,
     severity: 'warning',
-    details: aparcados > 0 ? `${aparcados} REP(s) esperando decisión: rep reconcile los reintenta` : undefined,
+    details: aparcados > 0 ? textIn({ key: 'accounting.close.detail.rep_parked', params: { count: aparcados } }, language) : undefined,
   });
-  if (aparcados > 0) warnings.push(`${aparcados} REP(s) aparcados en needs_review`);
+  if (aparcados > 0) found('warning', { key: 'accounting.close.warning.rep_parked', params: { count: aparcados } }, language);
 
   // MNE-001-125 (#327): only payments that really await a REP — completed,
   // applied to a document the ledger treats as PPD (a PUE never takes one),
@@ -1820,29 +1846,26 @@ export async function getPeriodCloseStatus(
     severity: repFaltanteBloquea ? 'blocking' : 'warning',
     details:
       pagosSinRepRecibidos + pagosSinRepEmitidos > 0
-        ? `${pagosSinRepRecibidos} pago(s) sin REP del proveedor, ${pagosSinRepEmitidos} cobro(s) sin REP emitido (closing explain rep-missing)`
+        ? textIn({ key: 'accounting.close.detail.rep_missing', params: { received: pagosSinRepRecibidos, issued: pagosSinRepEmitidos } }, language)
         : undefined,
   });
   if (pagosSinRepRecibidos > 0) {
     found(polRecibido.value === 'bloquear' ? 'blocking' : 'warning', {
       key: 'accounting.close.finding.rep_missing_received',
       params: { count: pagosSinRepRecibidos },
-    }, 'es');
+    }, language);
   }
   if (pagosSinRepEmitidos > 0) {
     found(polEmitido.value === 'bloquear' ? 'blocking' : 'warning', {
       key: 'accounting.close.finding.rep_missing_issued',
       params: { count: pagosSinRepEmitidos },
-    }, 'es');
+    }, language);
   }
   // Collections of stamped invoices whose method is not in the mirror: the
   // ledger assumed PUE, so they are not counted above, but the doubt is
   // said out loud rather than hidden.
   if (repExpected.unknownIssuedMethod.length > 0) {
-    warnings.push(
-      `${repExpected.unknownIssuedMethod.length} cobro(s) de facturas timbradas sin método de pago conocido: ` +
-        `el mayor las trató como PUE; si alguna fue PPD, su REP es obligación propia (rep missing list --direction issued)`
-    );
+    found('warning', { key: 'accounting.close.warning.payment_method_unknown', params: { count: repExpected.unknownIssuedMethod.length } }, language);
   }
 
   // 7. F07a · EL AGRUPADOR DEL ANEXO 24 EN LAS CUENTAS QUE SE MOVIERON.
@@ -1883,13 +1906,13 @@ export async function getPeriodCloseStatus(
     alcance: 'cuentas_con_movimientos',
   });
   const sinAgrupador = cobertura.huecos;
-  const casillaAgrupador = casillaDelAgrupador(cobertura, polAgrupador.value, finDelPeriodo);
+  const casillaAgrupador = casillaDelAgrupador(cobertura, polAgrupador.value, finDelPeriodo, language);
   checklist.push(casillaAgrupador);
   if (sinAgrupador.length > 0) {
     found(casillaAgrupador.severity, {
       key: 'accounting.close.finding.accounts_without_agrupador',
       params: { count: sinAgrupador.length },
-    }, 'es');
+    }, language);
   }
 
   // 8. MNE-001-035 (#98) · EACH SUBLEDGER AGREES WITH ITS CONTROL ACCOUNT.
@@ -2583,8 +2606,8 @@ export function barrerCuentasDeResultados(
  */
 function avisarValorDesconocido(clave: string, valor: string, elegido: string): void {
   logger.warn(
-    `La política ${clave} tiene el valor "${valor}", que no es ninguna de sus opciones. ` +
-      `Uso "${elegido}", la opción conservadora. Revisa el panel: mnemosine pending define ${clave}`
+    `The policy ${clave} is set to "${valor}", which is none of its options. ` +
+      `Using "${elegido}", the conservative one. Check the panel: mnemosine pending define ${clave}`
   );
 }
 

@@ -12,6 +12,7 @@ import {
   restaurarRespaldo,
   puedeRespaldar,
 } from '../../src/services/backup/backup-service.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * S3 · EL RESPALDO, PROBADO RESTAURÁNDOLO.
@@ -51,7 +52,7 @@ describe('quién puede respaldar', () => {
     // La suite corre como administrador de la base efímera, así que puede.
     // Lo que importa aquí es que la respuesta venga con su MOTIVO: el día que
     // el rol no pueda, el operador tiene que saber por qué y qué hacer.
-    expect(c.motivo.length).toBeGreaterThan(0);
+    expect(textIn(c.motivo, 'en').length).toBeGreaterThan(0);
     expect(typeof c.puede).toBe('boolean');
     expect(c.rol.length).toBeGreaterThan(0);
   });
@@ -108,7 +109,7 @@ describe('el ciclo completo: crear, listar, verificar restaurando', () => {
     expect(r.entidadesRevisadas, 'la entidad del fixture viajó en el volcado').toBeGreaterThan(0);
     expect(
       r.hallazgos.filter((h) => h.severity === 'blocking'),
-      `el mayor restaurado debe cuadrar: ${r.hallazgos.map((h) => h.detalle).join(' | ')}`
+      `el mayor restaurado debe cuadrar: ${r.hallazgos.map((h) => textIn(h.detalle, 'en')).join(' | ')}`
     ).toEqual([]);
   }, 180_000);
 
@@ -125,11 +126,11 @@ describe('restaurar crea una base NUEVA, siempre', () => {
   it('se niega sobre una base existente, porque sobrescribir destruye lo que se quiere salvar', async () => {
     const archivo = (await listarRespaldos(directorio))[0].archivo;
     const actual = new URL(process.env.DATABASE_URL as string).pathname.replace(/^\//, '');
-    await expect(restaurarRespaldo(archivo, actual)).rejects.toThrow(/ya existe/);
+    await expect(restaurarRespaldo(archivo, actual)).rejects.toThrow(/already exists/);
   }, 60_000);
 
   it('rechaza un nombre de base que no lo es', async () => {
     const archivo = (await listarRespaldos(directorio))[0].archivo;
-    await expect(restaurarRespaldo(archivo, 'no; válido')).rejects.toThrow(/inválido/);
+    await expect(restaurarRespaldo(archivo, 'no; válido')).rejects.toThrow(/Invalid database name/);
   });
 });

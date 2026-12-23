@@ -17,7 +17,7 @@ import {
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
 
 // ============================================================
 // mnemosine cierre
@@ -227,7 +227,7 @@ export function registerCloseCommand(program: Command, deps: CloseCliDeps): void
           : await nextPeriodToClose(ctx);
         if (!period) throw notFound({ key: 'close.none_open' });
 
-        const readiness = await getCloseReadiness(ctx, period);
+        const readiness = await getCloseReadiness(ctx, period, getLanguage());
 
         if (opts.json) {
           console.log(JSON.stringify(readiness, null, 2));

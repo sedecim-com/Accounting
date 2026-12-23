@@ -12,8 +12,9 @@ import { concordanciaSombra } from '../../../src/ai/shadow-verdicts.js';
 import { query } from '../../../src/database/connection.js';
 import { legalParameterAt } from '../../../src/services/jurisdiction/legal-parameters.js';
 import type { PolicySpec } from '../../../src/services/policy/pending-catalog.js';
+import { changePolicyHint } from '../../../src/services/policy/policy-hint.js';
 import { exigirPisoLegal, resolvePolicy, validarDominio } from '../../../src/services/policy/policy-service.js';
-import { refusal, textsByKey, type Said, type Site } from '../../helpers/texts-by-key.js';
+import { refusal, said, textsByKey, type Said, type Site } from '../../helpers/texts-by-key.js';
 
 beforeEach(() => {
   (query as unknown as Mock).mockReset().mockResolvedValue({ rowCount: 1, rows: [] });
@@ -45,6 +46,8 @@ const SITES: readonly Site[] = [
   ['an amount under the bound', () => invalid(amount({}, '0.50'))],
   ['an amount over the ceiling, with its reason', () => invalid(amount({ max: '10', porQueElTope: 'The ceiling is ours.' }, '11'))],
   ['an amount over a ceiling with no reason', () => invalid(amount({ max: '10' }, '11'))],
+  ['a vacation premium typed as a percentage', () => invalid(answer('prima_vacacional_pct', '25'))],
+  ['how to change an answer', () => Promise.resolve(said(changePolicyHint('some_policy')))],
   ['a value under the floor of the law, with its source', () => invalid(floor('LFT art. 87.'))],
   ['a value under the floor of the law, with no source', () => invalid(floor(null))],
   ['a blank answer', () => invalid(answer('capitalization_threshold_mxn', '   '))],
