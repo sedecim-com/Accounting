@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { execFileSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -11,6 +12,7 @@ import {
   verificarRespaldo,
   type ResultadoRestauracion,
 } from '../../src/services/backup/backup-service.js';
+import { useThrowawayBackupKey, type BackupKeyForTests } from '../helpers/backup-key.js';
 
 /**
  * WHAT `backup restore` LEAVES (MNE-001-1218 · #1080).
@@ -66,8 +68,10 @@ const saved = { url: process.env.DATABASE_URL, backup: process.env.BACKUP_DATABA
 let dir: string;
 let dump: string;
 let restored: ResultadoRestauracion;
+let mine: BackupKeyForTests;
 
 beforeAll(async () => {
+  mine = useThrowawayBackupKey();
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-restored-'));
   await rows(at('postgres'), `CREATE ROLE ${ROLE} LOGIN CREATEDB BYPASSRLS PASSWORD 'p1218'`);
   await rows(at('postgres'), `GRANT pg_read_all_data TO ${ROLE}`);
@@ -89,6 +93,7 @@ beforeAll(async () => {
 }, 120_000);
 
 afterAll(async () => {
+  mine.restore();
   process.env.DATABASE_URL = saved.url;
   if (saved.backup === undefined) delete process.env.BACKUP_DATABASE_URL;
   else process.env.BACKUP_DATABASE_URL = saved.backup;
@@ -131,7 +136,8 @@ describe('the restored database stores and sorts text as its source', () => {
   it('a server without that collation restores anyway, and the result says what it refused', async () => {
     // The dump of a database whose locale this server lacks: the archive keeps
     // the CREATE DATABASE uncompressed, so two letters are changed in place.
-    const bytes = fs.readFileSync(dump);
+    // It is a dump of its own, not a sealed backup, which cannot be changed.
+    const bytes = execFileSync('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '--dbname', at(SOURCE)]);
     const place = bytes.indexOf(" LOCALE = '");
     expect(place).toBeGreaterThan(0);
     bytes.write('zz', place + " LOCALE = '".length, 'latin1');
@@ -139,6 +145,7 @@ describe('the restored database stores and sorts text as its source', () => {
     fs.writeFileSync(foreign, bytes);
 
     const r = await restaurarRespaldo(foreign, ELSEWHERE);
+    expect(r.sealed).toBe(false);
     expect(r.textOrder.fromDump).toBe(false);
     expect(r.textOrder.refusal).toMatch(/locale/);
     // Not the cluster's default, whatever it is, but the order a deployment declares.

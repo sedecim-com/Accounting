@@ -42,6 +42,11 @@ export const VERBS: Readonly<Record<string, string>> = Object.freeze({
   'compact'    : 'compactar',
   'correct'    : 'corregir',
   'create'     : 'crear',
+  // Deliberate amendment (2026-12-22, MNE-001-654): `backup decrypt` turns a
+  // sealed export back into a file its recipient can read. `restore` puts data
+  // into a database and an export has no such way back; `export` writes data
+  // out of the database; `open` moves a period or a session.
+  'decrypt'    : 'descifrar',
   'delete'     : 'eliminar',
   'diff'       : 'comparar',
   'disable'    : 'desactivar',

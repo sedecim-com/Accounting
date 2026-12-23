@@ -1144,7 +1144,7 @@ const NO_DB_COMMANDS = new Set(['lang', 'idioma']);
 // NO_DB_COMMANDS would silently exempt every other `<noun> start` too (the
 // catalog already has `daemon start`), so leaves with a common verb go here.
 // The two leaves of `vault key` (MNE-001-969) touch files of this machine only.
-const NO_DB_COMMAND_PATHS = new Set(['web start', 'vault key create', 'vault key rotate']);
+const NO_DB_COMMAND_PATHS = new Set(['web start', 'vault key create', 'vault key rotate', 'backup decrypt']);
 
 /** The canonical path of a command below the root: `web start`, `bank account list`. */
 function commandPathOf(cmd: Command): string {

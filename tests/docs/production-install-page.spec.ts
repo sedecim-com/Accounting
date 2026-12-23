@@ -155,7 +155,9 @@ describe.each(INSTALL)('docs/wiki/%s, the installation', (page) => {
     expect(outOfOrder(page, [
       'git switch --detach', 'npm ci', 'npm run build', 'CREATE DATABASE', 'CREATE EXTENSION',
       'scripts/provision-roles.sql', 'ENCRYPTION_KEY=', 'npm run migrate', 'mnemosine.js tenant create',
-      'mnemosine.js init', 'mnemosine.js doctor', 'mnemosine.js backup create', 'crontab -',
+      'mnemosine.js init', 'mnemosine.js doctor',
+      // The key first (MNE-001-654): without it no backup is made, the nightly one included.
+      'mnemosine.js vault key create', 'BACKUP_KEY_FILE=', 'mnemosine.js backup create', 'crontab -',
     ])).toEqual([]);
   });
 });
@@ -165,9 +167,10 @@ describe.each(UPGRADE)('docs/wiki/%s, the upgrade', (page) => {
     expect(outOfOrder(page, [
       'mnemosine.js backup create', 'mnemosine.js backup verify --restore', '| crontab -', 'pg_stat_activity',
       'mnemosine.js backup create', 'mnemosine.js backup verify --restore',
-      'git switch --detach "$TAG"', 'npm ci', 'npm run build', 'npm run migrate', 'mnemosine.js doctor',
+      'git switch --detach "$TAG"', 'npm ci', 'npm run build', 'mnemosine.js vault key create', 'BACKUP_KEY_FILE=',
+      'npm run migrate', 'mnemosine.js doctor', 'mnemosine.js backup create', 'mnemosine.js backup verify --restore',
       'crontab ~/',
-      'git switch --detach "$OLD_TAG"', 'npm ci', 'npm run build', 'CREATE DATABASE', 'pg_restore', 'REASSIGN OWNED',
+      'git switch --detach "$OLD_TAG"', 'npm ci', 'npm run build', 'mnemosine.js backup restore', 'REASSIGN OWNED',
       'scripts/provision-roles.sql', 'RENAME TO', 'npm run migrate', 'mnemosine.js doctor',
     ])).toEqual([]);
   });
@@ -177,6 +180,10 @@ describe.each(UPGRADE)('docs/wiki/%s, the upgrade', (page) => {
     const roles = [...blocks(readPage(page)).join('\n').matchAll(/s#\^([A-Z_]+=postgresql:\/\/\w+:)/g)].map((m) => m[1]);
     expect(roles).toHaveLength(2);
     expect(roles.filter((start) => !install.includes(`\n${start}$`))).toEqual([]);
+  });
+
+  it('no page restores a backup by hand: only the program opens it', () => {
+    expect(blocks(readPage(page)).join('\n')).not.toContain('pg_restore');
   });
 
   it('is linked from the RUNBOOK', () => {

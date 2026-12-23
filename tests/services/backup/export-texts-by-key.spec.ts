@@ -5,7 +5,8 @@
  * Each site is driven here with synthetic answers of the database. What it
  * prints in Spanish is compared with `tests/fixtures/backup/export-texts-es.json`,
  * recorded by this same spec on the code before the change, so the Spanish twin
- * is what the site printed, byte for byte.
+ * is what the site printed, byte for byte. Since MNE-001-654 the file has a
+ * temporary name while it is written, and that name is what the last text shows.
  */
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -18,9 +19,14 @@ import { judgeLanguage } from '../../../scripts/language/extract.js';
 import { getClient } from '../../../src/database/connection.js';
 import { exportarInquilino, type OpcionesExportacion } from '../../../src/services/backup/exportacion-inquilino.js';
 import { AppError } from '../../../src/utils/errors.js';
+import { useThrowawayBackupKey } from '../../helpers/backup-key.js';
 
 const DIR = mkdtempSync(path.join(tmpdir(), 'export-texts-'));
-afterAll(() => rmSync(DIR, { recursive: true, force: true }));
+const key = useThrowawayBackupKey();
+afterAll(() => {
+  rmSync(DIR, { recursive: true, force: true });
+  key.restore();
+});
 
 const USER_COLUMNS = [
   'id', 'tenant_id', 'email', 'password_hash', 'first_name', 'last_name', 'is_active', 'roles', 'permissions',
@@ -56,7 +62,7 @@ async function refusal(answers: Answers, opts: Partial<OpcionesExportacion> = {}
     .then(() => undefined, (e: unknown) => e);
   if (!(error instanceof AppError)) throw new Error(`expected a refusal, got ${String(error)}`);
   expect(error).toMatchObject({ statusCode: 422, code: 'VALIDATION_ERROR' });
-  const stable = (text: string) => text.replaceAll(DIR, '<dir>');
+  const stable = (text: string) => text.replaceAll(DIR, '<dir>').replace(/\.[0-9a-f-]{36}\.tmp/, '.<id>.tmp');
   return { en: stable(error.message), es: stable(error.localized('es')) };
 }
 

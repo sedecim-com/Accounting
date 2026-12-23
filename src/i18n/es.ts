@@ -1463,6 +1463,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'La fila {row} se traslapa con la ley: {jurisdiction} {key} desde {date} {overlap, select, same_date {ya tiene la cifra {loaded} en esa fecha, y el archivo trae otra} inside {cae dentro de la vigencia que corre desde {from} y que cerró la fila del {until}} other {repite la fecha de la fila {first} del mismo archivo}}. Una cifra de la ley se corrige desde su fuente, no se sobrescribe: si la guardada está mal, la corrige quien administra la instalación (docs/RUNBOOK.md, «Corregir una cifra de ley»). No se escribió nada.',
   // ---- end of MNE-001-328 ----
   // ---- MNE-001-729 · I9 by folder, part 6: the messages of src/api/rest; see en.ts ----
+  'error.UNAUTHORIZED.local_tokens_off':
+    'Esta instalación sólo acepta los tokens de su proveedor de identidad (AUTH_LOCAL_TOKENS está apagado).',
+  'error.UNAUTHORIZED.local_user_not_active': 'El token nombra a un usuario que no existe en este despacho o está desactivado.',
+  'error.FORBIDDEN.identity_email_not_verified':
+    'Ya existe un usuario con el correo {email} y {issuer} no dice que ese correo esté verificado, así que el inicio de sesión no se vinculó a ese usuario. Verifica el correo en el proveedor de identidad y vuelve a entrar. Si el proveedor nunca envía email_verified (Microsoft Entra no lo envía por omisión), quien administra la instalación puede declarar que confía en sus correos con AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.VALIDATION_ERROR.entity.several_named':
     'La petición nombra {count} entidades distintas ({named}). Cada ruta usa la fuente que le corresponde y la bitácora registra la de la cabecera, así que con dos no se puede saber sobre cuál se trabajó. Manda una sola.',
@@ -2298,8 +2303,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'vault.key.refused.exists': '{file} ya existe. Una llave de la bóveda nunca se sobrescribe: elige otro nombre.',
   'vault.key.create.done': 'Llave de la bóveda creada en {file} · id de la llave {id}',
   'vault.key.create.two_copies': 'Guarda dos copias de este archivo fuera de línea, y nunca junto a los respaldos: juntos abren todos los secretos.',
-  'vault.key.create.no_recovery': 'No hay llave de recuperación: si se pierde, hay que volver a cargar cada credencial.',
-  'vault.key.create.next': 'Para una bóveda nueva: VAULT_BACKEND=local-file, VAULT_DIR=<carpeta> y VAULT_KEY_FILE={file}. Para una bóveda en uso: mnemosine vault key rotate --new-key-file {file}',
+  'vault.key.create.no_recovery': 'No hay llave de recuperación: si se pierde, hay que volver a cargar cada credencial, y los respaldos hechos con ella ya no se abren.',
+  'vault.key.create.next': 'Para una bóveda nueva: VAULT_BACKEND=local-file, VAULT_DIR=<carpeta> y VAULT_KEY_FILE={file}. Para una bóveda en uso: mnemosine vault key rotate --new-key-file {file}. Para los respaldos, una llave propia: BACKUP_KEY_FILE={file}',
   'vault.key.rotate.other_backend': 'Sólo la bóveda local-file tiene un archivo de llave que rotar, y VAULT_BACKEND es {backend}.',
   'vault.key.rotate.unset': 'Falta {variable}: una rotación necesita VAULT_DIR y VAULT_KEY_FILE tal como la bóveda los usa hoy.',
   'vault.key.rotate.key_unneeded': 'una repetición salta los archivos que ya están con la llave nueva',
@@ -7400,6 +7405,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.no_manifest': '(sin manifiesto)',
   'platform.backup.schema_of': 'esquema {schema}',
   'platform.backup.manifest_line': 'manifiesto: {file}',
+  'platform.backup.not_sealed':
+    'Este archivo se hizo antes de que los respaldos se cifraran: quien lo tenga puede leerlo. Guárdalo en un lugar seguro, y bórralo cuando tengas uno nuevo ya probado.',
+  'platform.backup.create.sealed':
+    'Sólo se abre con la llave {id}. Si pierdes esa llave, pierdes este respaldo: guarda sus copias fuera de esta máquina y aparte de los respaldos.',
   'platform.backup.create.not_scoped':
     '`backup create` vuelca la instalación ENTERA con pg_dump, que no filtra filas: acotarlo a un inquilino o a una entidad es imposible por construcción, y hasta hoy la bandera se aceptaba y se ignoraba en silencio.\nPara el archivo de UN despacho: `mnemosine backup export --tenant <id>` (con `--entity <id|nombre>` para una sola sociedad).\nPara la recuperación ante desastre de la instalación completa: `backup create` sin banderas.',
   'platform.backup.create.unredacted':
@@ -7423,6 +7432,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count, plural, one {# tabla acotada queda} other {# tablas acotadas quedan}} fuera de este alcance; el manifiesto las nombra una por una.',
   'platform.backup.export.unredacted':
     'Lleva datos sin redactar del despacho, RFC de terceros incluidos: trátalo como tal.',
+  'platform.backup.export.sealed':
+    'Sólo se abre con la llave {id}, usando `mnemosine backup decrypt`. Si pierdes esa llave, este archivo ya no se puede leer.',
+  'platform.backup.decrypt.done': 'La exportación quedó en {file} ({mb} MB)',
+  'platform.backup.decrypt.open_copy':
+    'Esta copia no está cifrada y lleva datos sin redactar del despacho: guárdala en un lugar seguro y bórrala al terminar.',
   'platform.backup.list.no_status':
     '`backup list` no tiene estado que filtrar: un respaldo es un archivo, no un documento con ciclo.',
   'platform.backup.list.not_scoped':
@@ -7430,6 +7444,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.list.scope_installation':
     'instalación ({tenants, plural, one {# inquilino} other {# inquilinos}})',
   'platform.backup.list.scope_installation_unknown': 'instalación (inquilinos desconocidos)',
+  'platform.backup.list.encrypted': 'cifrado',
+  'platform.backup.list.readable': 'en claro',
   'platform.backup.list.intact_yes': 'sí',
   'platform.backup.list.never_verified': 'nunca',
   'platform.backup.list.verified_on': '{date} ({findings, plural, one {# hallazgo} other {# hallazgos}})',
@@ -7574,6 +7590,37 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.jobs.unadopt.argument.job_id': 'Id del trabajo',
 
   // ==== end of I8.6 ====
+
+  // ==== MNE-001-653 · backup files sealed with the operator's key: what the service refuses ====
+  'backup.key.unset':
+    'No hay llave de respaldos, así que no se escribió nada: falta BACKUP_KEY_FILE. Crea la llave una sola vez, fuera de la carpeta de respaldos: `mnemosine vault key create --output /etc/mnemosine/backup.key`. Después pon esa ruta en BACKUP_KEY_FILE.\nGuarda dos copias de la llave fuera de esta máquina y aparte de los respaldos. Si la pierdes, pierdes todos los respaldos hechos con ella: no hay otra forma de abrirlos.',
+  'backup.key.needed':
+    'Este archivo sólo se abre con la llave {id}, y falta BACKUP_KEY_FILE. Pon ahí la ruta de ese archivo de llave o de una de sus copias.',
+  'backup.key.missing':
+    'La llave de respaldos {file}, la que nombra BACKUP_KEY_FILE, no existe. Si nunca la creaste: `mnemosine vault key create --output {file}`, en una carpeta que exista. Si la perdiste, trae una de sus copias: una llave nueva no abre los respaldos anteriores.',
+  'backup.key.not_absolute': 'BACKUP_KEY_FILE debe ser una ruta absoluta, y es {file}.',
+  'backup.key.beside_backups':
+    'La llave de respaldos {file} debe vivir aparte de los respaldos de {directory}: su carpeta no puede ser esa carpeta, contenerla ni estar dentro de ella. Pasa la llave a una carpeta propia.',
+  'backup.key.unsupported_platform':
+    'Los respaldos no corren en Windows, donde no se pueden comprobar los permisos del archivo de llave {file}.',
+  'backup.key.same_as_vault':
+    'BACKUP_KEY_FILE es la llave de la bóveda. Los respaldos necesitan una propia, para que ninguna abra lo que cierra la otra: créala con `mnemosine vault key create`.',
+  'backup.sealed.other_key':
+    '{file} se abre con la llave {needed}, y BACKUP_KEY_FILE es la llave {given}. Pon en BACKUP_KEY_FILE la llave con la que se hizo este archivo.',
+  'backup.sealed.altered':
+    '{file} está incompleto o cambió después de hacerse, así que no se usó nada de él. Prueba con otra copia, o con un archivo anterior.',
+  'backup.sealed.unknown_format': '{file} lo cifró una versión más nueva del programa. Ábrelo con esa versión.',
+  'backup.sealed.expected':
+    'El manifiesto de {file} dice que está cifrado, y no lo está: no es el archivo que se hizo con ese manifiesto, así que no se usó.',
+  'backup.sealed.exists': '{file} ya existe, y un archivo nunca se escribe sobre otro.',
+  'backup.sealed.not_a_backup':
+    '{file} es la exportación de un despacho, no un respaldo: no se puede restaurar. Para leerla: `mnemosine backup decrypt {file} --output <ruta>`.',
+  'backup.decrypt.missing': 'No existe la exportación {file}.',
+  'backup.decrypt.no_folder': 'La carpeta {folder} no existe. Créala, o elige otro --output.',
+  'backup.decrypt.not_sealed': '{file} no está cifrado: se puede leer tal como está.',
+  'backup.decrypt.is_backup':
+    '{file} es un respaldo de toda la instalación, y así sólo se abre una exportación. Para recuperarlo: `mnemosine backup restore {file} --target <base>`.',
+  // ==== end of MNE-001-653 ====
 
   // ==== I8.7 · CLI leaves by key, family fiscal-mx (issue #269) ====
 
@@ -9708,6 +9755,12 @@ QUÉ QUEDA REGISTRADO
   'platform.webhooks.not_found': 'No hay en esta entidad un token de webhook activo llamado "{name}".',
   'platform.webhooks.no_deliveries': 'No hay entregas de webhook registradas para esta entidad.',
   'platform.webhooks.suspicious': '[contenido sospechoso]',
+  'webhooks.url.address_not_public':
+    '«{host}» no es una dirección pública de internet (es privada, local, de enlace, de documentación, multicast o reservada): un webhook debe apuntar a un destino público.',
+  'webhooks.url.resolves_not_public':
+    '«{host}» resuelve a {address}, que no es una dirección pública de internet: la entrega no se envió.',
+  'webhooks.delivery.redirect_not_followed':
+    'El receptor contestó {status}, una redirección, y una entrega no la sigue. Vuelve a crear la suscripción con la dirección final.',
   'webhooks.subscription.event_never_sent':
     'El sistema todavía no envía {events}: la suscripción no recibiría ningún aviso. Los eventos que sí se envían son: {sent}. Suscríbete sólo a ésos.',
   'platform.sweep.scope_required': 'El barrido necesita un alcance: pasa --tenant <uuid> (o define MNEMOSINE_TENANT) para barrer un despacho, o --all-tenants para barrer todos los despachos activos. No barre todo por omisión: cruzar todos los despachos es una decisión, no un valor de respaldo.',
@@ -13967,7 +14020,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.backup.description':
     'Respaldos lógicos de toda la instalación (create, list, verify ensayando la restauración, restore) y exportaciones lógicas por inquilino (export)',
   'help.backup.create.description':
-    'Hace un volcado lógico de TODA la instalación, con su manifiesto de versión del esquema',
+    'Hace un volcado lógico de TODA la instalación, cifrado con la llave de BACKUP_KEY_FILE, con su manifiesto de versión del esquema',
   'help.backup.create.option.tenant':
     'AQUÍ NO: este volcado no se acota. El archivo de un solo inquilino es `mnemosine backup export --tenant <id>`',
   'help.backup.create.option.entity':
@@ -13975,11 +14028,18 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.backup.create.option.target': 'directorio donde se escribe (por omisión: {dir})',
   'help.backup.create.option.json': 'salida en JSON',
   'help.backup.export.description':
-    'EXPORTACIÓN lógica de UN inquilino (o de una entidad): consistente, acotada por la propia RLS de la base de datos y con manifiesto. NO es un respaldo restaurable',
+    'EXPORTACIÓN lógica de UN inquilino (o de una entidad): consistente, acotada por la propia RLS de la base de datos y con manifiesto. NO es un respaldo restaurable. Va cifrada con la llave de BACKUP_KEY_FILE',
   'help.backup.export.option.tenant': 'inquilino (despacho) que se exporta (por omisión, --tenant / MNEMOSINE_TENANT)',
   'help.backup.export.option.entity': 'la acota además a una entidad legal de ese inquilino',
   'help.backup.export.option.target': 'directorio donde se escribe (por omisión: {dir})',
   'help.backup.export.option.json': 'salida en JSON',
+  'help.backup.decrypt.description':
+    'Abre una exportación con la llave de BACKUP_KEY_FILE y escribe su contenido en un archivo nuevo; no abre respaldos, que se restauran',
+  'help.backup.decrypt.argument.file': 'exportación que se abre',
+  'help.backup.decrypt.option.output': 'archivo que se crea, legible sólo para su dueño; uno que ya existe nunca se sobrescribe',
+  'help.backup.decrypt.option.json': 'salida en JSON',
+  'help.backup.decrypt.footer':
+    'Ejemplo:\n  $ mnemosine backup decrypt ./respaldos/despacho.exportacion.ndjson --output ./despacho.ndjson',
   'help.backup.list.description':
     'Lista los respaldos y las exportaciones conocidos con su fecha, alcance, tamaño, versión del esquema y si su hash todavía coincide',
   'help.backup.list.option.target': 'directorio que se lee (por omisión: {dir})',

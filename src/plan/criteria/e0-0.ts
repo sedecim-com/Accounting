@@ -3450,6 +3450,19 @@ export const E0_0: Criterio[] = [
       if (!/noIncluye/.test(b) || !/ENCRYPTION_KEY/.test(b)) {
         return falla('el manifiesto dejó de declarar lo que el volcado no lleva: prometería un respaldo completo que no lo es');
       }
+      // MNE-001-653: the file is sealed with the operator's key while pg_dump
+      // writes it into a pipe. That pipe ends the same way when pg_dump fails, so
+      // its exit code decides; and pg_restore starts only on an authenticated file.
+      const pipes = codigoDe('src/services/backup/pg-archive.ts');
+      if (!/= readKeyToSeal\(opts\.destino\);/.test(b) || !/await dumpSealed\(/.test(b)) {
+        return falla('backup create no longer asks for the key of the backups before it dumps');
+      }
+      if (!/if \(e\.code !== 0\) throw opts\.refusal\(e\);/.test(pipes)) {
+        return falla('the exit code of pg_dump is not read: a dump cut half-way would be sealed as a whole one');
+      }
+      if (!/await sealed\.authenticate\(key\);/.test(pipes)) {
+        return falla('pg_restore starts on a backup that was not authenticated whole');
+      }
       return /restaurar encima de una viva|ya existe/.test(b)
         ? ok('respaldo con manifiesto, verificación que restaura y corre los chequeos, y lo que no lleva declarado')
         : falla('la restauración dejó de exigir base NUEVA: sobrescribir una viva destruye lo que se intenta salvar');
@@ -3469,6 +3482,18 @@ export const E0_0: Criterio[] = [
         de: 'await runLedgerChecksEn(',
         a: 'await noVerificarNada(',
         porque: 'la verificación deja de correr los chequeos del mayor: comprobaría que el archivo existe, no que sirva',
+      },
+      {
+        archivo: 'src/services/backup/pg-archive.ts',
+        de: 'if (e.code !== 0) throw opts.refusal(e);',
+        a: 'void e;',
+        porque: 'a pg_dump that fails half-way leaves a sealed file that looks whole',
+      },
+      {
+        archivo: 'src/services/backup/pg-archive.ts',
+        de: 'await sealed.authenticate(key);',
+        a: 'void key;',
+        porque: 'a backup reaches pg_restore without being checked with its key first',
       },
     ],
   },

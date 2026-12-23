@@ -79,7 +79,9 @@ delivered, with its PR and its date, is in [`docs/HISTORY.md`](docs/HISTORY.md).
 
 ### What is not yet what it seems
 
-It is said here because finding it out by reading the code would be worse:
+It is said here because finding it out by reading the code would be worse. For
+an accounting firm, the same in plainer words is in the release notes,
+[`docs/releases/1.0.0.md`](docs/releases/1.0.0.md):
 
 - **The blockchain attestation is simulated.** Every chain adapter declares
   `simulado = true` (`src/services/blockchain/chain-adapters.ts`,
@@ -91,20 +93,21 @@ It is said here because finding it out by reading the code would be worse:
 - **Stamping with a PAC cannot be used in production.** Of the four adapters,
   three (Finkok, Edicom, SW Sapien) declare themselves simulated and a lock
   keeps them from stamping outside the sandbox; only Sovos/Reachcore declares
-  `simulado = false`. Stamping and cancelling are outside the MVP and are v1.0
-  scope ([`docs/MVP.md`](docs/MVP.md) §1,
-  [#105](https://github.com/sedecim-com/Accounting/issues/105)): there is
-  already a contract with Sovos, and the owner asked for several providers,
-  each with the key its administrator adds. Meanwhile, the client issues the
-  CFDI in their own system and they are ingested here.
+  `simulado = false`, and no real call has been made through it. Nothing seals a
+  CFDI with a CSD yet, and no terminal command stamps or cancels one. It is 1.1 work
+  ([#1390](https://github.com/sedecim-com/Accounting/issues/1390),
+  [#1391](https://github.com/sedecim-com/Accounting/issues/1391)): several
+  providers, each with the key its administrator adds, Sovos first. Meanwhile,
+  the client issues the CFDI in their own system and they are ingested here.
 - **With the SAT it downloads and seals; it does not file.** Bulk download of
   CFDI with the e.firma exists (`mnemosine sat download`), and the census is
   read against what has been booked. Filing the electronic accounting, the DIOT
   and the tax returns is still manual, on the portal.
 - **Multi-jurisdiction is not yet a property of the engine.** The code knows
-  two countries (`JurisdictionCode = 'MX' | 'US'`) and the per-country package
-  of [`docs/jurisdicciones.md`](docs/jurisdicciones.md) does not exist as a
-  boundary.
+  two countries (`JurisdictionCode = 'MX' | 'US'`), and of the per-country
+  package of [`docs/jurisdicciones.md`](docs/jurisdicciones.md) only a table
+  exists, `JURISDICTIONS`: the language of the legal names, the currency of the
+  law and the rule of the fiscal year. The rest is not behind it.
 - **IFRS is knowledge of the agent, not behavior**, and the NIF live inside the
   engines, without a module of their own. What is missing from each is in
   `docs/SCOPE.md`, «El objetivo».
@@ -121,7 +124,8 @@ It is said here because finding it out by reading the code would be worse:
 - **The backup exists, but scheduling it is up to you.** `mnemosine backup`
   creates, lists, verifies by rehearsing the restore, and restores; it also
   exports one tenant or one entity, which is an export and not a restorable
-  backup. It matters more than in other systems: since migration 041 the ledger
+  backup. Both are encrypted with a key you create once: if you lose it, you
+  lose them. It matters more than in other systems: since migration 041 the ledger
   is physically immutable and `audit_log` is append-only, so a data error
   **cannot be repaired by hand**.
 

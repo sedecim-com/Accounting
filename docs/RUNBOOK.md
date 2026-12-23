@@ -22,9 +22,24 @@
 ## Respaldo y restauración
 
 - `mnemosine backup create`, `mnemosine backup verify --restore` y `mnemosine backup restore`.
+- **Quien pierde la llave de los respaldos pierde sus respaldos.** Cada archivo de `backup create` y de `backup export` va cifrado, sólo lo abre la llave de `BACKUP_KEY_FILE`, y no hay otra entrada. Sin esa llave no se hace ningún respaldo, tampoco el que corre solo.
 - El volcado no lleva la bóveda: su carpeta se copia aparte, y su llave también (ver «Secretos»).
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
 - `backup restore` crea la base nueva con la codificación y el orden del texto de la base respaldada, y **no la deja lista para usarse**: al terminar imprime, en orden, lo que falta (roles y permisos, dueño, `.env`, `npm run migrate`, `doctor`) con sus comandos. Con `--json` van en `nextSteps`.
+- Un respaldo hecho antes de que se cifraran se restaura igual, con un aviso. `backup list` dice en la columna `encryption` cuál es cuál.
+
+### La llave de los respaldos
+
+Es un archivo propio, distinto del de la bóveda (`VAULT_KEY_FILE`): perder o filtrar uno no toca lo que cierra el otro. En Windows se niega, como la de la bóveda.
+
+- **Crearla, una sola vez**, con el usuario que hace los respaldos:
+  1. Una carpeta sólo de ese usuario (`mkdir -m 700 …`). No puede ser la de los respaldos, contenerla ni estar dentro de ella.
+  2. `mnemosine vault key create --output <archivo>`, y su ruta absoluta en `BACKUP_KEY_FILE`. El trabajo de cada noche lee el mismo `.env`.
+  3. Dos copias fuera de este equipo y aparte de los respaldos.
+  4. `mnemosine backup create` y `mnemosine backup verify <archivo> --restore`.
+- **Restaurar en otro equipo:** pon ahí una copia de la llave, en una carpeta propia y con `chmod 600`, y su ruta en `BACKUP_KEY_FILE`. El manifiesto dice en `encryption.keyId` qué llave es, y el error también si pusiste otra.
+- **Cambiarla**, si pudo quedar expuesta: crea otra y apunta `BACKUP_KEY_FILE` a ella. Los respaldos anteriores se siguen abriendo sólo con la anterior: consérvala mientras los conserves, y para abrir uno ponla en esa corrida (`BACKUP_KEY_FILE=<anterior> mnemosine backup restore …`).
+- **Una exportación** (`backup export`) no se restaura. Se abre con `mnemosine backup decrypt <archivo> --output <ruta>`, que deja una copia sin cifrar con permisos 600: bórrala al terminar. Para entregarla a otra persona, entrega esa copia por un medio seguro, nunca la llave.
 
 ## Actualizar a una versión nueva
 
@@ -43,6 +58,110 @@
 - **Quién pone la etiqueta:** el owner, después de fusionar la promoción (#1080). Antes de empujarla, sobre el commit etiquetado: `npx vitest run tests/supply/package-version.spec.ts`, que falla si la etiqueta y `package.json` no dicen lo mismo. La CI no lo ve: sus clones no traen etiquetas.
 - **La evidencia del candidato:** `npm run release:evidence -- <commit> --build`, con ese commit en el árbol de trabajo y sin cambios, imprime lo que se comprobó sobre él (MNE-001-973). Va al cuerpo del PR de `release` a `main` y a las notas de la versión. Lo que falta o falla se lee así, y lo que sólo puede comprobar el owner queda en su lista, sin marcar. `--build` borra y reconstruye `dist/`.
 - **No se publica en npm:** `private: true` en `package.json` lo impide. Si el owner quiere publicarlo, lo dice en #1080.
+
+### La lista de cada corte
+
+Se sigue entera y en orden, una vez por versión ([ADR-0008](adr/0008-develop-release-branches.md)). **El coordinador** congela, comprueba el candidato y abre los dos PR, con esta lista en el cuerpo de cada uno. **El owner** dictamina, fusiona los dos, pone la etiqueta y publica. Los comandos usan `VERSION` y `SHA`, del paso 2: en otra terminal, se ponen otra vez.
+
+**1. Antes de congelar (coordinador).** Por PR contra `develop`, como cualquier cambio:
+
+- `package.json` ya dice el número de la versión.
+- Las notas de la versión y su gemela existen en `docs/releases/`, y su tabla de tareas Must abiertas es la de «Open Must tasks» de la evidencia, sin lo que el candidato ya trae.
+- `docs/HISTORY.md` tiene la fila de cada PR fusionado, y el backlog, su estado.
+
+**2. Congelar (coordinador).** El PR sale de la rama `develop`, así que **nada se fusiona a `develop` hasta que cierre el paso 5**: lo que entrara antes viajaría en la versión sin haberse comprobado. El candidato es un commit, no una rama:
+
+```bash
+VERSION=1.0.0
+git fetch origin --tags
+SHA=$(git rev-parse origin/develop)
+git show "$SHA:package.json" | grep '"version"'
+gh api "repos/sedecim-com/Accounting/commits/$SHA/check-runs?per_page=100" --jq '.check_runs[] | "\(.conclusion // .status) \(.name)"' | sort
+git rev-list --count "origin/main..$SHA"
+```
+
+La versión es la de `VERSION`, y todo dice `success`, salvo `Commit subjects` y `Branch flow`, que sólo corren en un PR. Uno en `cancelled` o `in_progress` no cuenta como verde. La última línea dice cuántos commits lleva la versión.
+
+**3. Comprobar el candidato (coordinador).** En un árbol de trabajo aparte, con su `npm ci` y el `.env` de las pruebas; sin base de datos, el tablero no se puede evaluar:
+
+```bash
+git worktree add --detach "../candidato-$VERSION" "$SHA"
+cd "../candidato-$VERSION"
+npm run -s release:evidence -- "$SHA" --build > "../evidencia-$VERSION.md"
+npx vitest run tests/supply/package-version.spec.ts tests/docs/release-notes.spec.ts
+npx tsx scripts/historial-estado.ts --check
+npx tsx scripts/language/commit-subjects.ts --range "origin/release..$SHA"
+npm audit --omit=dev
+```
+
+- **La evidencia** termina en 0 si nada falta ni falla, y en 1 si algo falta o falla. Lo que quede abierto se dice en el PR; que se libere así lo decide el owner.
+- **Los asuntos:** en el PR hacia `release`, el check `Commit subjects` juzga todo lo que `develop` trae, y puede salir en rojo por un asunto que ya está ahí. La historia no se reescribe, y ese check no está entre los requeridos: los asuntos que nombre se copian al PR.
+- **`npm audit`** da cero, o cada excepción queda escrita en la issue de la liberación, con su motivo.
+
+**4. La pasada de seguridad y el dictamen (MNE-001-975).** Sin esto no hay etiqueta:
+
+- **El coordinador** corre la revisión de seguridad sobre lo que cambió desde la versión anterior; en la 1.0, `git diff 711ad88f.."$SHA"`. Lo que encuentre va por el canal privado de [`SECURITY.md`](../SECURITY.md), nunca a una issue pública ni al cuerpo de un PR.
+- **El owner** deja en #1080 un dictamen por cada issue reservada, sólo con su número: **hecha en esta versión**, o **aceptada para después**, con su motivo. En la 1.0 son #96, #185, #589, #590, #591, #593, #598, #599, #674, #675 y el paso operativo de #370.
+- **El owner** confirma la protección de push de secretos y la regla de las ramas. Así se leen:
+
+```bash
+gh api repos/sedecim-com/Accounting --jq '.security_and_analysis.secret_scanning_push_protection.status'
+gh api repos/sedecim-com/Accounting/rules/branches/main --jq '.[] | select(.type == "pull_request") | .parameters.allowed_merge_methods'
+```
+
+La primera dice `enabled`. La segunda debe decir sólo `merge`, en `main` y en `release`: es un ajuste del owner, y mientras diga otra cosa, el botón de los pasos 5 y 6 se elige a mano.
+
+**5. De `develop` a `release`.** El coordinador abre [el PR](https://github.com/sedecim-com/Accounting/compare/release...develop), con esta lista y la evidencia en el cuerpo. Con los checks requeridos en verde, **el owner lo fusiona con «Create a merge commit»**, nunca con squash ni con rebase: sólo así la etiqueta queda sobre la historia de `develop`. Después:
+
+```bash
+git fetch origin
+git rev-list --count "origin/release..$SHA"
+git diff --stat "$SHA" origin/release
+```
+
+La cuenta es 0 y el `diff` no imprime nada. Desde aquí `develop` vuelve a recibir PR.
+
+**6. De `release` a `main`.** Igual, con [el segundo PR](https://github.com/sedecim-com/Accounting/compare/main...release): lo abre el coordinador, y el owner lo fusiona con commit de fusión. Se comprueba con las mismas tres líneas, con `origin/main` en lugar de `origin/release`.
+
+**7. La etiqueta (owner).** Sobre `main`, en un clon sin cambios y con su `npm ci`. Se comprueba antes de empujarla:
+
+```bash
+VERSION=1.0.0
+git fetch origin
+git switch --detach origin/main
+git tag -a "v$VERSION" -m "mnemosine $VERSION"
+npx vitest run tests/supply/package-version.spec.ts
+git push origin "v$VERSION"
+```
+
+Si la prueba falla, la etiqueta no se empuja: `git tag -d "v$VERSION"`, y se corrige el número por el camino del paso 1.
+
+**8. El release de GitHub (owner).** Su cuerpo son las notas y, debajo, la evidencia del paso 3, que está en el PR:
+
+```bash
+{ cat "docs/releases/$VERSION.md"; echo; cat "../evidencia-$VERSION.md"; } > "../release-$VERSION.md"
+gh release create "v$VERSION" --verify-tag --title "mnemosine $VERSION" --notes-file "../release-$VERSION.md"
+```
+
+**9. Comprobación final (coordinador).**
+
+```bash
+git fetch origin --tags
+git tag --list 'v*'
+git rev-parse "v$VERSION^{commit}" origin/main
+git rev-list --count "origin/main..$SHA"
+gh api "repos/sedecim-com/Accounting/releases/tags/v$VERSION" --jq '.html_url'
+gh api "repos/sedecim-com/Accounting/actions/workflows/release-sbom.yml/runs?per_page=1" --jq '.workflow_runs[] | "\(.head_branch) \(.conclusion)"'
+```
+
+La lista trae `v1.0.0`; las dos líneas de `rev-parse` son el mismo commit; la cuenta es 0; el release tiene su página; y el inventario de dependencias de esa etiqueta terminó en `success`. Además, el paso 2 de [`Production-install.es.md`](wiki/Production-install.es.md), seguido en una carpeta vacía con esa etiqueta, imprime la versión.
+
+**10. Después del corte (coordinador).** Un PR contra `develop`:
+
+- En `docs/HISTORY.md`, una fila para cada uno de los dos PR de promoción, y en el backlog, hechas las tareas del corte.
+- **Sólo en el primer corte**, los renglones que dicen que todavía no lo hubo: en este documento, «hasta el primer corte no hay tag anterior al que volver» (sección «Rollback»); en el ADR-0008, «Este ADR se revisa en el primer corte de `release`» y «Hasta que el owner las active, `develop` y `release` **no están protegidas**». El de [`docs/SCOPE.md`](SCOPE.md), «todavía no hay un primer corte» (sección «Operación»), lo aprueba el owner, porque ese documento está firmado. Al cambiarlos se borra también este punto.
+
+**Lo que esta lista no decide:** un arreglo que no puede esperar a la siguiente versión sigue la sección de `hotfix/*` del ADR-0008, y el despliegue en la plataforma es #372.
 
 ## Rollback
 
@@ -90,7 +209,7 @@ Cada secreto es un archivo cifrado (AES-256-GCM, modo 600) en `VAULT_DIR`, y la 
   4. La rotación no toca las copias viejas de la carpeta: siguen abriendo con la llave anterior. Para que dejen de abrir, destruye esa llave y sus copias. Si conservas una copia vieja para restaurarla, conserva también su llave.
 - **Revocar** (`mnemosine sat cred revoke`) borra el archivo del secreto. Una copia de la carpeta hecha antes sigue abriendo con la llave de entonces: si la copia pudo salir de tus manos, rota la llave y destruye la anterior.
 - **Si se pierde la llave no hay recuperación.** Los libros quedan intactos. Crea otra llave, apunta `VAULT_KEY_FILE` a ella y vuelve a cargar cada credencial: la e.firma con `mnemosine sat cred add`, la llave de Contalink con `mnemosine init --section import`.
-- **Cambiar de `VAULT_BACKEND` no mueve los secretos.** Defecto conocido, reportado en el PR #1674: si vuelves a cargar la misma e.firma después de cambiar de backend, su renglón sigue nombrando el anterior y la e.firma no se puede usar. `doctor` la muestra como guardada en otro backend.
+- **Cambiar de `VAULT_BACKEND` no mueve los secretos.** `doctor` cuenta las credenciales que siguen guardadas en otro backend y nombra las tres primeras. Al volver a cargar una, queda en el nuevo.
 
 ## Dónde vive el `.env`
 
@@ -160,7 +279,7 @@ Con `AUTH_OIDC_PROVIDER=cognito`, la API acepta los access tokens del user pool 
 - `AUTH_OIDC_ISSUER` es el issuer del pool, `https://cognito-idp.<región>.amazonaws.com/<id del pool>`, y `AUTH_OIDC_CLIENT_ID` lista, separadas por comas, las app clients cuyos tokens se aceptan. `AUTH_OIDC_AUDIENCE` no se lee: esos tokens no traen `aud`.
 - Un token pasa si verifican su firma, su issuer y su vigencia, `token_use` es `access` y su `client_id` está en la lista. Un ID token, otra app client u otro issuer reciben 401.
 - `cognito:groups` llega a la identidad igual que `groups`, y es informativo: los permisos salen de `users`, no del IdP.
-- El access token de Cognito no trae correo. Quien no tiene su identidad vinculada en `identities` no se puede dar de alta con él (401), salvo que el pool agregue `email` al access token con un disparador de pre-generación de tokens. La atribución desde la terminal exige además `email_verified`. El mapeo de identidad y tenant es #371.
+- El access token de Cognito no trae correo. Quien no tiene su identidad vinculada en `identities` no se puede dar de alta con él (401), salvo que el pool agregue `email` al access token con un disparador de pre-generación de tokens. Con el correo en el token, vincularse a un usuario que ya existe exige `email_verified` (o `AUTH_OIDC_TRUSTED_EMAIL_ISSUER`), y la atribución desde la terminal lo exige siempre. El mapeo de identidad y tenant es #371.
 - `AUTH_OIDC_PROVIDER` es también la llave de `identities`: cambiarla en un despliegue que ya tiene usuarios desata sus vínculos.
 - El gateway web no arranca con `cognito`: verifica `aud`, y la GUI está fuera del MVP.
 

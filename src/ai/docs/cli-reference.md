@@ -13543,12 +13543,18 @@ Options:
 
 Commands:
   create|crear [options]              Take a logical dump of the WHOLE
-                                      installation with its schema-version
+                                      installation, sealed with the key in
+                                      BACKUP_KEY_FILE, with its schema-version
                                       manifest
   export|exportar [options]           Logical EXPORT of ONE tenant (or one
                                       entity): consistent, scoped by the
                                       database's own RLS, with a manifest. NOT a
-                                      restorable backup
+                                      restorable backup. Sealed with the key in
+                                      BACKUP_KEY_FILE
+  decrypt|descifrar [options] <file>  Open an export with the key in
+                                      BACKUP_KEY_FILE and write its content to a
+                                      new file; it does not open backups, which
+                                      are restored
   list|listar [options]               List known backups and exports with their
                                       date, scope, size, schema version and
                                       whether their hash still matches
@@ -13565,7 +13571,8 @@ Commands:
 ```
 Usage: mnemosine backup create|crear [options]
 
-Take a logical dump of the WHOLE installation with its schema-version manifest
+Take a logical dump of the WHOLE installation, sealed with the key in
+BACKUP_KEY_FILE, with its schema-version manifest
 
 Options:
   -t, --tenant <id>        NOT here: this dump is not scoped. A per-tenant
@@ -13583,7 +13590,8 @@ Options:
 Usage: mnemosine backup export|exportar [options]
 
 Logical EXPORT of ONE tenant (or one entity): consistent, scoped by the
-database's own RLS, with a manifest. NOT a restorable backup
+database's own RLS, with a manifest. NOT a restorable backup. Sealed with the
+key in BACKUP_KEY_FILE
 
 Options:
   -t, --tenant <id>        tenant (firm) to export (defaults to --tenant /
@@ -13592,6 +13600,28 @@ Options:
   --target <dir>           directory to write into (default: ./respaldos)
   --json                   JSON output
   -h, --help               display help for command
+```
+
+### `mnemosine backup decrypt` (alias: descifrar)
+
+```
+Usage: mnemosine backup decrypt|descifrar [options] <file>
+
+Open an export with the key in BACKUP_KEY_FILE and write its content to a new
+file; it does not open backups, which are restored
+
+Arguments:
+  file                 export to open
+
+Options:
+  -o, --output <path>  file to create, readable by its owner only; an existing
+                       one is never overwritten
+  --json               JSON output
+  -y, --yes            skip the confirmation prompt
+  -h, --help           display help for command
+
+Example:
+  $ mnemosine backup decrypt ./exports/firm.sealed --output ./firm.ndjson
 ```
 
 ### `mnemosine backup list` (alias: listar)

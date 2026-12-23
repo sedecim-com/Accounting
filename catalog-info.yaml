@@ -120,6 +120,16 @@ provides:
     # `events`, to a published event name that no code sends, naming the ones that are sent
     # (payroll.run.calculated, payroll.run.approved, payroll.run.paid) in `details.sent`.
     # The enum does not change, and a subscription already stored keeps its events.
+    # CONTRACT (breaking by refusal): a bearer token signed with JWT_SECRET (HS256) must carry
+    # `iat` and `exp`, be no older than JWT_ACCESS_EXPIRATION (1h when unset) and name an
+    # active user of its tenant; otherwise /v1 answers 401. AUTH_LOCAL_TOKENS=false refuses
+    # all of them. With a provider's token, the first sign-in of a person whose email a user
+    # already has answers 403 FORBIDDEN unless the provider says the email is verified, or says
+    # nothing and AUTH_OIDC_TRUSTED_EMAIL_ISSUER names it; an identity already linked is
+    # unaffected. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (breaking by refusal): a webhook delivery no longer follows redirects, so a 3xx
+    # answer is a failed delivery; and `url` of POST /v1/webhooks is refused with 422 for every
+    # special-purpose address block of IANA, not only the private ones.
     # CONTRACT: /v1/admin/integrations no longer lists `s3`, and every
     # /v1/admin/integrations/s3 route answers 422 PROVIDER_NOT_FOUND (#370). The adapter
     # was a stub that kept the tenant's AWS keys and reported healthy without calling

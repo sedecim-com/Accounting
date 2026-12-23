@@ -78,7 +78,7 @@ Opcional. Vacía significa `redis://localhost:6379`, y si ahí no hay nadie, no 
 
 ### `JWT_SECRET`, `JWT_ACCESS_EXPIRATION`, `JWT_REFRESH_EXPIRATION`
 
-Firma de los tokens de acceso de la API REST. Las dos expiraciones tienen un detalle que conviene saber: el `.env.example` trae `15m` y `7d`, pero si **borras** esas líneas el código no se queda sin valor, cae a `1h` y `30d`. Vacío no es lo mismo que ausente en tu cabeza, pero para `process.env` sí lo es: ambos casos caen al valor por omisión del código.
+`JWT_SECRET` verifica los tokens locales de la API REST; en producción necesita al menos 32 caracteres. `JWT_ACCESS_EXPIRATION` es la edad máxima de uno de esos tokens, contada desde su `iat` y escrita con su unidad; `JWT_REFRESH_EXPIRATION` no la lee nadie todavía. Las dos expiraciones tienen un detalle que conviene saber: el `.env.example` trae `15m` y `7d`, pero si **borras** esas líneas el código no se queda sin valor, cae a `1h` y `30d`. Vacío no es lo mismo que ausente en tu cabeza, pero para `process.env` sí lo es: ambos casos caen al valor por omisión del código.
 
 ### `ENCRYPTION_KEY`
 

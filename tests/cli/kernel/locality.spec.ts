@@ -281,6 +281,8 @@ describe('the locality baseline', () => {
       // MNE-001-943 · they write the database only; --yes answers the confirmation of the second.
       'ptu run': local({ remote: 'server', file_outputs: ['output'] }),
       'ptu void': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-654 · the export, the key file and the copy it writes are this machine's.
+      'backup decrypt': local({ file_inputs: ['file'], file_outputs: ['output'] }),
       // MNE-001-969 · the key file and the encrypted folder are this machine's; --yes answers the confirmation.
       'vault key create': local({ file_outputs: ['output'] }),
       'vault key rotate': local({ file_inputs: ['newKeyFile'] }),

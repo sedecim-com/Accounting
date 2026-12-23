@@ -2276,10 +2276,23 @@ export const PRUEBAS_DE_CONDUCTA: PruebaDeConducta[] = [
       const { default: jwt } = await import('jsonwebtoken');
       const secret = app.settings.config.jwt.secret;
       const tenantId = crypto.randomUUID();
+      const userId = crypto.randomUUID();
+      // authenticate looks the token's user up, so both rows exist. They are
+      // written with no tenant context of their own: `enterTenant` would leave
+      // this tenant set in the process.
+      await app.conexion.query(
+        `INSERT INTO tenants (id, name, subdomain, schema_name, plan, is_active)
+         VALUES ($1, 'Plan bootstrap', $2, $3, 'enterprise', true)`,
+        [tenantId, `plan-${tenantId.slice(0, 13)}`, `plan_${tenantId.replace(/-/g, '').slice(0, 12)}`]
+      );
+      await app.conexion.query(
+        `INSERT INTO users (id, tenant_id, email, password_hash) VALUES ($1, $2, 'plan-bootstrap@example.test', 'x')`,
+        [userId, tenantId]
+      );
       const sign = (tenant: string | undefined): string =>
         jwt.sign(
           {
-            user_id: crypto.randomUUID(),
+            user_id: userId,
             ...(tenant ? { tenant_id: tenant } : {}),
             email: 'plan-bootstrap@example.test',
             roles: ['owner'],

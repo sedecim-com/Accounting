@@ -1,6 +1,14 @@
 import type { Request, Response } from 'express';
 import jwt from 'jsonwebtoken';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+
+// The lookup of the token's user, which is active in this spec.
+vi.mock('../../src/database/connection.js', () => ({
+  query: vi.fn(async () => ({ rows: [{ is_active: true }], rowCount: 1 })),
+  withTenant: vi.fn(async (_t: string, fn: () => Promise<unknown>) => fn()),
+  withTransaction: vi.fn(),
+}));
+
 import { assertPermissions, authenticate } from '../../src/api/rest/middleware/auth.js';
 import { errorHandler } from '../../src/api/rest/middleware/error-handler.js';
 import { config } from '../../src/config/index.js';
@@ -315,7 +323,7 @@ describe("the API's two 403 bodies read apart", () => {
 
   function tokenFor(entities: string[], permissions: string[]): string {
     return jwt.sign(
-      { user_id: 'u-1', tenant_id: 't-1', email: 'x@example.test', roles: ['accountant'], permissions, entities, session_id: 's-1' },
+      { user_id: '44444444-4444-4444-8444-444444444444', tenant_id: '55555555-5555-4555-8555-555555555555', email: 'x@example.test', roles: ['accountant'], permissions, entities, session_id: 's-1' },
       config.jwt.secret,
       { expiresIn: '5m' }
     );
