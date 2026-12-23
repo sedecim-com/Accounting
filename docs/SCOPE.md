@@ -87,7 +87,7 @@ El MVP se entrega como la versión 1.0. Queda fuera de ella lo que sigue, y el h
 - los canales de mensajería, que son de la 1.2 ([#116](https://github.com/sedecim-com/Accounting/issues/116));
 - el renombrado interno al inglés: archivos y símbolos en la 1.1; datos guardados, contratos y esquema en la 1.2 ([#141](https://github.com/sedecim-com/Accounting/issues/141));
 - la terminal como servicio remoto ([#952](https://github.com/sedecim-com/Accounting/issues/952)): la primera entrega en la 1.1, la segunda en la 1.2;
-- el despliegue en la plataforma Sedecim ([#371](https://github.com/sedecim-com/Accounting/issues/371) y [#372](https://github.com/sedecim-com/Accounting/issues/372) en la 1.1; [#379](https://github.com/sedecim-com/Accounting/issues/379) en la 1.2);
+- el despliegue en la plataforma Sedecim ([#371](https://github.com/sedecim-com/Accounting/issues/371), [#372](https://github.com/sedecim-com/Accounting/issues/372) y [#379](https://github.com/sedecim-com/Accounting/issues/379)), que es de la 1.2;
 - el publicador de cifras públicas (1.1, [#251](https://github.com/sedecim-com/Accounting/issues/251)) y la constancia NOM-151 (1.2, [#374](https://github.com/sedecim-com/Accounting/issues/374)), según el [ADR-0009](adr/0009-retire-the-simulated-attestation.md);
 - presentar ante el SAT: la contabilidad electrónica, la DIOT y las declaraciones se suben en el portal, igual que el buzón tributario, la opinión de cumplimiento y la constancia se consultan ahí. El SAT no ofrece un servicio web público para eso, y este sistema no raspa el portal.
 
@@ -243,6 +243,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 
 | Fecha | Cambio | PR |
 |---|---|---|
+| 2026-12-23 | El despliegue en la plataforma Sedecim sale entero en la 1.2: lo decidió el owner ese día, junto con lo demás que pasó de la 1.1 a la 1.2 ([#1763](https://github.com/sedecim-com/Accounting/issues/1763) y [`docs/MVP.md`](MVP.md) §3) | este |
 | 2026-12-23 | El corte de la 1.0, la 1.1 y la 1.2 que decidió el owner; la cédula de cotejo de cuotas deja de llamarse SUA; la región fronteriza entra mientras rija su decreto; el ADR-0009 retira la atestación simulada; y «Retención y cifrado» dice qué datos de la nómina van cifrados y cuáles no hasta la 1.1 (#1364) | este |
 | 2026-12-12 | Enmienda del 12 dic 2026, decisión del dueño Q17 de la revisión de ese día (#1289, comentario 7645483272): entran el feed bancario de sólo lectura por un agregador, con su contraparte, su dato y su zona sensible, y el presupuesto con su variación contra lo real; los pronósticos y los escenarios siguen fuera | este |
 | 2026-11-16 | Las ramas: `develop` es la rama por omisión desde el 2026-11-15, una misma regla, que los administradores de la organización pueden saltar, protege `develop`, `release` y `main`, y `release` vuelve a estar en `origin`, todavía sin un primer corte | este |
