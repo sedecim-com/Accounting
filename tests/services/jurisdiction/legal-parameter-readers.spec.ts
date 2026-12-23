@@ -32,6 +32,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/mx/annual-parameters.ts': ['src/services/payroll/mx/isr-calculator.ts'],
   'src/services/payroll/mx/employment-subsidy.ts': ['src/services/payroll/mx/employment-subsidy.ts'],
   'src/services/payroll/mx/imss-calculator.ts': ['src/services/payroll/mx/old-age-band.ts'],
+  'src/services/payroll/mx/annual-isr.ts': ['src/services/payroll/mx/annual-isr.ts'],
   'src/services/payroll/mx/infonavit-calculator.ts': ['src/services/payroll/mx/infonavit-calculator.ts'],
   'src/services/payroll/mx/isr-calculator.ts': ['src/services/payroll/mx/isr-calculator.ts'],
   'src/services/payroll/mx/isr-exemption.ts': ['src/services/payroll/mx/isr-exemption.ts'],
@@ -87,8 +88,9 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // the share of the profit losses may reduce, the 0.9667 test and the 50 million threshold;
     // the two automobile caps of LISR art. 36 fr. II (MNE-001-916);
     // the three amortization rates of LISR art. 33 fr. I-III (MNE-001-887);
-    // the 34 rates of LISR arts. 34 (21) and 35 (13) the seeded classes do not use (MNE-001-1231).
-    expect(ids.length).toBe(122);
+    // the 34 rates of LISR arts. 34 (21) and 35 (13) the seeded classes do not use (MNE-001-1231);
+    // the income limit of LISR art. 97 b) (MNE-001-934).
+    expect(ids.length).toBe(123);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

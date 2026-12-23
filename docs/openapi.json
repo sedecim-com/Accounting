@@ -6631,7 +6631,11 @@
                       "social_security",
                       "medicare",
                       "futa",
-                      "suta"
+                      "suta",
+                      "isr_total_income",
+                      "isr_taxable_income",
+                      "isr_withheld",
+                      "employment_subsidy"
                     ]
                   },
                   "state": {

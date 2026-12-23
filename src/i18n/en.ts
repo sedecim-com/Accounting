@@ -4314,6 +4314,22 @@ export const EN = {
   'policy.usmo_days_per_month.option.30_4':
     'Daily wage × 30.4 (the month of the monthly tariff)',
 
+  'policy.annual_isr_income_limit_basis.question':
+    'In the annual ISR of the workers, which income is compared with the 400,000 limit of LISR art. 97: everything they were paid as wages, or only its taxable part?',
+  'policy.annual_isr_income_limit_basis.impact':
+    'LISR art. 97, last paragraph, b), has the employer compute no annual tax for workers with «ingresos anuales por los conceptos a que se refiere este Capítulo que excedan de $400,000.00». Read by the annual ISR sheet (`isr annual-adjustment calculate`). A worker with 410,000 of income, 20,000 of it exempt, is left out with the total and calculated with the taxable part.',
+  'policy.annual_isr_income_limit_basis.rationale':
+    'Arts. 97 b) and 98 fr. III e) say «ingresos anuales por los conceptos a que se refiere este Capítulo», with no word that leaves out the exempt ones, so the total is the literal reading. It is also the conservative one: a worker near the limit files their own return instead of the employer settling a tax it was not to compute. Art. 150, second paragraph, which excuses from filing who earned «ingresos acumulables» up to 400,000, is the reading for the taxable part. The conservative default, under ADR-0006.',
+  'policy.annual_isr_income_limit_basis.why':
+    'The law puts the limit in «ingresos» in arts. 97 and 98 and in «ingresos acumulables» in art. 150. Near 400,000 the two give different workers. Your firm decides.',
+  'policy.annual_isr_income_limit_basis.what':
+    'I add the wages of the year, the exempt part included and the discounted leave excluded; above 400,000 the worker is listed as excluded, with the reason.',
+  'policy.annual_isr_income_limit_basis.if_skipped':
+    'I compare the total income.',
+  'policy.annual_isr_income_limit_basis.option.total_income':
+    'The total income of wages, its exempt part included (arts. 97 b and 98 fr. III e)',
+  'policy.annual_isr_income_limit_basis.option.taxable_income':
+    'Only its taxable part (the «ingresos acumulables» of art. 150)',
   'policy.separation_isr_usmo_comparison.question':
     'For the separation ISR, what is compared with the last ordinary monthly salary (USMO) to choose between the monthly tariff and the USMO rate: the total paid for separation, or only its taxable part?',
   'policy.separation_isr_usmo_comparison.impact':
@@ -12801,6 +12817,52 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'The PTU of {year} is already posted as {entry}, with other figures. Reverse it (`mnemosine entry reverse {entry}`) and run this again. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} is above the PTU of the year, {gross}: the caps of LFT art. 127 fr. VIII can only lower it. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.cap_required': 'The firm answers capped_amount_required to ptu_provision_cap: the PTU of {year} is drafted only with the figure capped by LFT art. 127 fr. VIII. Give it with --capped-amount and its source with --cap-source, or answer `mnemosine pending define ptu_provision_cap gross`. Nothing was written.',
+  // ---- MNE-001-934 (#1402), part 1 · the annual ISR of each worker, `isr annual-adjustment calculate` ----
+  'help.isr.description':
+    'Income tax of wages (ISR): the annual tax of each worker',
+  'help.isr.annual_adjustment.description':
+    'The annual ISR the employer computes for each worker (LISR art. 97)',
+  'help.isr.annual_adjustment.calculate.description':
+    'Compute each worker\'s annual ISR against what was withheld in the year, and who is left out and why; writes nothing',
+  'help.isr.annual_adjustment.calculate.option.year':
+    'calendar year of the income (YYYY): what was paid from 1 January to 31 December',
+  'help.isr.annual_adjustment.calculate.option.employee':
+    'show only this employee number',
+  'help.isr.annual_adjustment.calculate.option.own_return':
+    'employee numbers, comma-separated, who told the employer in writing that they file their own annual return (LISR art. 97 c)',
+  'help.isr.annual_adjustment.calculate.footer':
+    'The figures are those of the approved and paid pay runs paid in the year, plus the opening figures of the worker (`employee opening-ytd add`). The tax is the annual tariff of LISR art. 152 on the taxable income, less the employment subsidy caused and never below zero; `difference` is that tax less the ISR withheld: positive, the worker owes it; negative, it is in their favor.\n\nExcluded, with every reason in `reasons`: who started after 1 January or left before 1 December, who earned over 400,000 (the policy `annual_isr_income_limit_basis` says of which income), who files their own return, who is not a wage earner, who was paid for a separation (its tax has its own rule, LISR art. 95), and who has no whole year here.\n\nIt withholds, refunds and files nothing. The difference a worker owes is due in February of the next year; one in their favor is credited against the withholding of December and the next ones.\n\nExamples:\n  The sheet of 2026, with two workers who file their own return:\n    mnemosine isr annual-adjustment calculate --year 2026 --own-return E004,E019\n  One worker, as JSON:\n    mnemosine isr annual-adjustment calculate --year 2026 --employee E001 --json',
+  'isr.annual.year_invalid':
+    '--year "{value}" is not valid: write a year YYYY between {min} and {max}. Nothing was read.',
+  'isr.annual.summary':
+    'Annual ISR of {year}: {calculated, plural, one {# worker} other {# workers}} calculated and {excluded} excluded; owed {charge}, in favor {favor}. Nothing was withheld.',
+  'isr.annual.reason.started_after_january_1':
+    'started after 1 January {year} (LISR art. 97 a).',
+  'isr.annual.reason.left_before_december_1':
+    'left before 1 December {year} (LISR art. 97 a).',
+  'isr.annual.reason.income_over_limit':
+    'earned over {limit} in the year (LISR art. 97 b).',
+  'isr.annual.reason.files_own_return':
+    'told the employer in writing that they file their own return (LISR art. 97 c).',
+  'isr.annual.reason.not_wage_earner':
+    'is not paid under a work relationship (contract 09 or later, or a regime other than 02): LISR art. 97 speaks of subordinate personal services.',
+  'isr.annual.reason.separation_payments':
+    'was paid for a separation in the year: the annual tax of that income has its own rule (LISR art. 95), not computed here.',
+  'isr.annual.reason.year_incomplete':
+    'was here on 1 January and has no pay from then. Record the year paid before the system with `employee opening-ytd add`, its four bases, zeros included.',
+  'isr.annual.reason.opening_figures_incomplete':
+    'has some opening figures of {year} but not the four: isr_total_income, isr_taxable_income, isr_withheld and employment_subsidy. Add the missing ones with `employee opening-ytd add`, zeros included.',
+  'isr.annual.finding.runs_not_approved':
+    '{runs, plural, one {# pay run} other {# pay runs}} paid in {year} not approved yet: the sheet does not count them.',
+  'isr.annual.finding.december_not_paid':
+    '{workers, plural, one {# worker calculated has} other {# workers calculated have}} no pay dated from 1 December {year}: the year is not whole yet, and their difference will change.',
+  'isr.annual.finding.minimum_wage_charge':
+    '{workers, plural, one {# worker owes} other {# workers owe}} a difference after pay with no ISR withheld for earning only the minimum wage (LISR art. 96). Review it before withholding anything.',
+  'error.VALIDATION_ERROR.isr.annual.no_tariff':
+    'The annual tariff of LISR art. 152 for {year} is not loaded, so the annual ISR is not computed. It enters with a version of the program once the SAT publishes it in Anexo 8.',
+  'error.VALIDATION_ERROR.isr.annual.unknown_worker':
+    '{workers}: no Mexican worker with that number has pay of {year} in this entity. Nothing was computed.',
+  // ---- end of MNE-001-934 ----
   'help.ptu.allocate.description': 'Split the PTU of the year among the workers by days and wages, with the caps of LFT art. 127; writes nothing',
   'help.ptu.allocate.option.year': 'fiscal year whose PTU is split (YYYY); its `ptu close` entry gives the PTU',
   'help.ptu.allocate.option.excluded': 'employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)',
@@ -13387,27 +13449,27 @@ WHAT IS RECORDED
   // `employee opening-ytd add | list` (and POST/GET /v1/payroll/employees/:id/opening-ytd), and the W-2 and
   // Form 940 refusals while they cannot carry those wages. Bases, flags and commands are literals.
   'help.employee.opening_ytd.description':
-    'Wages a US worker was paid in a year before payroll ran here, which count toward the yearly caps',
+    'What a worker was paid in a year before payroll ran here: it counts toward the US yearly caps and the Mexican annual ISR',
   'help.employee.opening_ytd.argument.employee': 'employee number or id',
   'help.employee.opening_ytd.add.description':
-    'Record the wages of a year paid before the system for one base, with its source; a correction is another add',
+    'Record what was paid in a year before the system for one base, with its source; a correction is another add',
   'help.employee.opening_ytd.add.option.year': 'calendar year the wages were paid in, as YYYY',
-  'help.employee.opening_ytd.add.option.base': 'the cap they count toward: {bases}',
+  'help.employee.opening_ytd.add.option.base': 'what the figure is: {bases}; the first four are of US workers, the last four of Mexican ones',
   'help.employee.opening_ytd.add.option.state': 'two-letter state whose unemployment base they count toward; only with --base suta',
   'help.employee.opening_ytd.add.option.wages':
-    'wages of the year paid before the system that were subject to the base, uncapped, such as 7000.00',
+    'amount of the year before the system for the base, uncapped, such as 7000.00',
   'help.employee.opening_ytd.add.option.source':
     "the document the figure comes from: the previous provider's year-to-date register, the Forms 941 filed",
   'help.employee.opening_ytd.add.option.reason': 'why it is recorded, kept in the audit trail',
   'help.employee.opening_ytd.add.footer':
-    'Every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state\'s SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. Nothing is posted.\n' +
+    'For a US worker, every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state\'s SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. For a Mexican worker, `isr annual-adjustment calculate` adds four figures to the paychecks of the year: isr_total_income (all the wages, the exempt part included), isr_taxable_income, isr_withheld and employment_subsidy (the subsidy caused). Record the four, zeros included. Nothing is posted.\n' +
     '\nExamples:\n' +
     '  FUTA wages of 2026 paid through the previous provider:\n' +
     '    mnemosine employee opening-ytd add US-0007 --year 2026 --base futa --wages 7000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"\n' +
     '  Texas SUTA wages of the same months:\n' +
     '    mnemosine employee opening-ytd add US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"',
   'help.employee.opening_ytd.list.description':
-    'List the wages paid before the system recorded for a worker, every correction included; read only',
+    'List the figures paid before the system recorded for a worker, every correction included; read only',
   'help.employee.opening_ytd.list.footer':
     'Each row is one figure as recorded, with its source and reason; for the same year, base and state the last one recorded is in force.\n' +
     '\nExamples:\n' +
@@ -13421,13 +13483,13 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta':
     'A suta figure names its two-letter state (--state TX), and no other base takes one: base {base}, state {value}. Nothing was written.',
   'error.VALIDATION_ERROR.payroll.opening_ytd.wages_invalid':
-    'The wages "{value}" are not an amount of zero or more with at most two decimals, such as 7000.00. Nothing was written.',
+    'The amount "{value}" is not an amount of zero or more with at most two decimals, such as 7000.00. Nothing was written.',
   'error.VALIDATION_ERROR.payroll.opening_ytd.source_missing':
     "The figure needs --source: the document it comes from, such as the previous provider's year-to-date register. Nothing was written.",
   'error.VALIDATION_ERROR.payroll.opening_ytd.reason_missing':
     'The figure needs --reason: why it is recorded, kept in the audit trail. Nothing was written.',
-  'error.VALIDATION_ERROR.payroll.opening_ytd.not_us':
-    'Employee {employee} is on the {country} payroll: wages paid before the system are recorded for US workers, whose yearly caps they count toward. Nothing was written.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.base_of_another_country':
+    'Employee {employee} is on the {country} payroll, which takes no {base} figure: its bases are {bases}. Nothing was written.',
   'payroll.w2.opening_ytd_not_carried':
     'The W-2 of {worker} for {year} is not prepared: wages paid before the system are recorded for that year (`mnemosine employee opening-ytd list`), and the W-2, which reports every wage of the year, does not carry them yet. Nothing was written.',
   'payroll.form_940.opening_ytd_not_carried':

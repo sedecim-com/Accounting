@@ -183,6 +183,7 @@ import { registerAnnualFigureCommand } from './annual-figure-command.js';
 import { registerLegalParameterCommand } from './legal-parameter-command.js';
 import { registerInpcCommand } from './inpc-command.js';
 import { registerPtuCommand } from './ptu-command.js';
+import { registerIsrCommand } from './isr-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
 import { registerAnnualInventoryCommand } from './annual-inventory-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
@@ -3683,6 +3684,9 @@ registerAnnualFigureCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-298 (#111): the PTU of the year, proposed at close as a draft from
 // the three figures of LISR art. 9 the accountant captures with their source.
 registerPtuCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-934 (#1402): the annual ISR of each worker (LISR art. 97), read from the
+// paychecks of the year, with who is left out and why.
+registerIsrCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-300 (#111): the year's current income tax, proposed at close as a
 // draft for review from the fiscal result the accountant captures.
 registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError });

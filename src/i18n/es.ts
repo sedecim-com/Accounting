@@ -3886,6 +3886,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.usmo_days_per_month.option.30_4':
     'Salario diario × 30.4 (el mes de la tarifa mensual)',
 
+  'policy.annual_isr_income_limit_basis.question':
+    'En el ISR anual de los trabajadores, ¿qué ingreso se compara con el límite de 400,000 del art. 97 de la LISR: todo lo que se les pagó por sueldos o sólo su parte gravada?',
+  'policy.annual_isr_income_limit_basis.impact':
+    'El art. 97 de la LISR, último párrafo, inciso b), deja sin cálculo anual a quien tenga «ingresos anuales por los conceptos a que se refiere este Capítulo que excedan de $400,000.00». Lo lee la hoja del ISR anual (`isr annual-adjustment calculate`). Un trabajador con 410,000 de ingresos, 20,000 de ellos exentos, queda fuera con el total y se calcula con la parte gravada.',
+  'policy.annual_isr_income_limit_basis.rationale':
+    'Los arts. 97 b) y 98 fr. III e) dicen «ingresos anuales por los conceptos a que se refiere este Capítulo», sin palabra que quite los exentos, así que el total es la lectura literal. También es la conservadora: quien está cerca del límite presenta su propia declaración, en vez de que el patrón liquide un impuesto que no le tocaba calcular. El art. 150, segundo párrafo, que releva de declarar a quien tuvo «ingresos acumulables» de hasta 400,000, es la lectura de la parte gravada. Es el valor conservador, según el ADR-0006.',
+  'policy.annual_isr_income_limit_basis.why':
+    'La ley pone el límite en «ingresos» en los arts. 97 y 98, y en «ingresos acumulables» en el 150. Cerca de los 400,000, cada lectura deja fuera a trabajadores distintos. Lo decide tu despacho.',
+  'policy.annual_isr_income_limit_basis.what':
+    'Sumo los sueldos del año, con su parte exenta y sin la incapacidad descontada; arriba de 400,000 el trabajador sale como excluido, con el motivo.',
+  'policy.annual_isr_income_limit_basis.if_skipped':
+    'Comparo el ingreso total.',
+  'policy.annual_isr_income_limit_basis.option.total_income':
+    'El ingreso total por sueldos, con su parte exenta (arts. 97 b y 98 fr. III e)',
+  'policy.annual_isr_income_limit_basis.option.taxable_income':
+    'Sólo su parte gravada (los «ingresos acumulables» del art. 150)',
   'policy.separation_isr_usmo_comparison.question':
     'Para el ISR de la separación, ¿con qué se compara el último sueldo mensual ordinario (USMO) para elegir entre la tarifa mensual y la tasa del USMO: con el total pagado por la separación, o sólo con su parte gravada?',
   'policy.separation_isr_usmo_comparison.impact':
@@ -11555,6 +11571,52 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} está por encima de la PTU del ejercicio, {gross}: los topes de la LFT art. 127 fr. VIII sólo pueden bajarla. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.cap_required': 'El despacho contesta capped_amount_required a ptu_provision_cap: la PTU de {year} sólo se propone con la cifra con el tope de la LFT art. 127 fr. VIII. Dala con --capped-amount y su fuente con --cap-source, o contesta `mnemosine pending define ptu_provision_cap gross`. No se escribió nada.',
+  // ---- MNE-001-934 (#1402), part 1 · the annual ISR of each worker, `isr annual-adjustment calculate` ----
+  'help.isr.description':
+    'Impuesto sobre la renta de sueldos (ISR): el impuesto anual de cada trabajador',
+  'help.isr.annual_adjustment.description':
+    'El ISR anual que el patrón calcula a cada trabajador (LISR art. 97)',
+  'help.isr.annual_adjustment.calculate.description':
+    'Calcula el ISR anual de cada trabajador contra lo retenido en el año, y quién queda fuera y por qué; no escribe nada',
+  'help.isr.annual_adjustment.calculate.option.year':
+    'año calendario de los ingresos (AAAA): lo pagado del 1 de enero al 31 de diciembre',
+  'help.isr.annual_adjustment.calculate.option.employee':
+    'muestra sólo este número de empleado',
+  'help.isr.annual_adjustment.calculate.option.own_return':
+    'números de empleado, separados por comas, de quienes avisaron por escrito al patrón que presentan su declaración anual (LISR art. 97 c)',
+  'help.isr.annual_adjustment.calculate.footer':
+    'Las cifras son las de las corridas aprobadas y pagadas con fecha de pago en el año, más las cifras iniciales del trabajador (`employee opening-ytd add`). El impuesto es la tarifa anual del art. 152 de la LISR sobre el ingreso gravado, menos el subsidio para el empleo causado y nunca menor que cero; `difference` es ese impuesto menos el ISR retenido: positiva, el trabajador la debe; negativa, es a su favor.\n\nQuedan fuera, con cada motivo en `reasons`: quien empezó después del 1 de enero o salió antes del 1 de diciembre, quien ganó más de 400,000 (la política `annual_isr_income_limit_basis` dice de qué ingreso), quien presenta su propia declaración, quien no es asalariado, a quien se le pagó una separación (su impuesto tiene regla propia, LISR art. 95) y quien no tiene aquí el año completo.\n\nNo retiene, no devuelve ni presenta nada. La diferencia a cargo se entera en febrero del año siguiente; la que es a favor se compensa contra la retención de diciembre y las siguientes.\n\nEjemplos:\n  La hoja de 2026, con dos trabajadores que presentan su declaración:\n    mnemosine isr annual-adjustment calculate --year 2026 --own-return E004,E019\n  Un trabajador, en JSON:\n    mnemosine isr annual-adjustment calculate --year 2026 --employee E001 --json',
+  'isr.annual.year_invalid':
+    '--year «{value}» no es válido: escribe un año AAAA entre {min} y {max}. No se leyó nada.',
+  'isr.annual.summary':
+    'ISR anual de {year}: {calculated, plural, one {# trabajador calculado} other {# trabajadores calculados}} y {excluded, plural, one {# excluido} other {# excluidos}}; a cargo {charge}, a favor {favor}. No se retuvo nada.',
+  'isr.annual.reason.started_after_january_1':
+    'empezó después del 1 de enero de {year} (LISR art. 97 a).',
+  'isr.annual.reason.left_before_december_1':
+    'salió antes del 1 de diciembre de {year} (LISR art. 97 a).',
+  'isr.annual.reason.income_over_limit':
+    'ganó más de {limit} en el año (LISR art. 97 b).',
+  'isr.annual.reason.files_own_return':
+    'avisó por escrito al patrón que presenta su declaración (LISR art. 97 c).',
+  'isr.annual.reason.not_wage_earner':
+    'no cobra por una relación de trabajo (contrato 09 en adelante, o régimen distinto del 02): el art. 97 de la LISR habla de servicios personales subordinados.',
+  'isr.annual.reason.separation_payments':
+    'cobró una separación en el año: el impuesto anual de ese ingreso tiene regla propia (LISR art. 95) y aquí no se calcula.',
+  'isr.annual.reason.year_incomplete':
+    'ya estaba el 1 de enero y no tiene pagos desde esa fecha. Registra lo pagado en el año antes del sistema con `employee opening-ytd add`, sus cuatro bases, también las que sean cero.',
+  'isr.annual.reason.opening_figures_incomplete':
+    'tiene algunas cifras iniciales de {year}, pero no las cuatro: isr_total_income, isr_taxable_income, isr_withheld y employment_subsidy. Agrega las que faltan con `employee opening-ytd add`, también las que sean cero.',
+  'isr.annual.finding.runs_not_approved':
+    '{runs, plural, one {# corrida con fecha de pago en {year} sigue} other {# corridas con fecha de pago en {year} siguen}} sin aprobar: la hoja no las cuenta.',
+  'isr.annual.finding.december_not_paid':
+    '{workers, plural, one {# trabajador calculado no tiene} other {# trabajadores calculados no tienen}} pagos desde el 1 de diciembre de {year}: el año aún no está completo y su diferencia va a cambiar.',
+  'isr.annual.finding.minimum_wage_charge':
+    '{workers, plural, one {# trabajador queda} other {# trabajadores quedan}} con diferencia a cargo y tuvo pagos sin retención de ISR por ganar sólo el salario mínimo (LISR art. 96). Revísalo antes de retener algo.',
+  'error.VALIDATION_ERROR.isr.annual.no_tariff':
+    'La tarifa anual del art. 152 de la LISR para {year} no está cargada, así que no se calcula el ISR anual. Entra con una versión del programa cuando el SAT la publique en el Anexo 8.',
+  'error.VALIDATION_ERROR.isr.annual.unknown_worker':
+    '{workers}: ningún trabajador de México con ese número tiene pagos de {year} en esta entidad. No se calculó nada.',
+  // ---- end of MNE-001-934 ----
   'help.ptu.allocate.description': 'Reparte la PTU del ejercicio entre los trabajadores por días y salarios, con los topes de la LFT art. 127; no escribe nada',
   'help.ptu.allocate.option.year': 'ejercicio cuya PTU se reparte (AAAA); la PTU sale de su póliza de `ptu close`',
   'help.ptu.allocate.option.excluded': 'números de empleado, separados por comas, que no participan: directores, administradores y gerentes generales (LFT art. 127 fr. I) y trabajadores del hogar (fr. VI)',
@@ -12138,27 +12200,27 @@ QUÉ QUEDA REGISTRADO
   // ---- end of MNE-001-927 ----
   // ---- decision review #1515 · wages paid before the system count toward the yearly caps ----
   'help.employee.opening_ytd.description':
-    'Salarios que se pagaron a un trabajador de EE. UU. en un año antes de llevar aquí la nómina, que cuentan para los topes anuales',
+    'Lo que se pagó a un trabajador en un año antes de llevar aquí la nómina: cuenta para los topes anuales de EE. UU. y para el ISR anual de México',
   'help.employee.opening_ytd.argument.employee': 'número de empleado o id',
   'help.employee.opening_ytd.add.description':
-    'Registra los salarios de un año pagados antes del sistema para una base, con su fuente; una corrección es otro agregar',
+    'Registra lo pagado en un año antes del sistema para una base, con su fuente; una corrección es otro agregar',
   'help.employee.opening_ytd.add.option.year': 'año calendario en que se pagaron, como AAAA',
-  'help.employee.opening_ytd.add.option.base': 'el tope para el que cuentan: {bases}',
+  'help.employee.opening_ytd.add.option.base': 'qué es la cifra: {bases}; las cuatro primeras son de trabajadores de EE. UU. y las cuatro últimas, de México',
   'help.employee.opening_ytd.add.option.state': 'estado, en dos letras, cuya base de desempleo alimentan; sólo con --base suta',
   'help.employee.opening_ytd.add.option.wages':
-    'salarios del año pagados antes del sistema que estaban sujetos a la base, sin tope, por ejemplo 7000.00',
+    'importe del año antes del sistema para la base, sin tope, por ejemplo 7000.00',
   'help.employee.opening_ytd.add.option.source':
     'el documento del que sale la cifra: el acumulado anual del proveedor anterior, las formas 941 presentadas',
   'help.employee.opening_ytd.add.option.reason': 'por qué se registra; queda en la bitácora de auditoría',
   'help.employee.opening_ytd.add.footer':
-    'Cada corrida de ese año suma la cifra a lo que el sistema pagó antes de ella: el Social Security se detiene en la base salarial, el Additional Medicare empieza arriba de 200,000.00, y el FUTA y el SUTA del estado se detienen en sus bases. Una corrección es otro agregar del mismo año, base y estado: rige el último registrado, y los recibos ya calculados conservan sus cifras hasta que su corrida se recalcule. El W-2 y la forma 940 de un año con cifra se niegan mientras no lleven estos salarios. No se registra póliza.\n' +
+    'Para un trabajador de EE. UU., cada corrida de ese año suma la cifra a lo que el sistema pagó antes de ella: el Social Security se detiene en la base salarial, el Additional Medicare empieza arriba de 200,000.00, y el FUTA y el SUTA del estado se detienen en sus bases. Una corrección es otro agregar del mismo año, base y estado: rige el último registrado, y los recibos ya calculados conservan sus cifras hasta que su corrida se recalcule. El W-2 y la forma 940 de un año con cifra se niegan mientras no lleven estos salarios. Para un trabajador de México, `isr annual-adjustment calculate` suma cuatro cifras a los recibos del año: isr_total_income (todos los sueldos, con su parte exenta), isr_taxable_income, isr_withheld y employment_subsidy (el subsidio causado). Registra las cuatro, también las que sean cero. No se registra póliza.\n' +
     '\nEjemplos:\n' +
     '  Salarios FUTA de 2026 pagados con el proveedor anterior:\n' +
     '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base futa --wages 7000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"\n' +
     '  Salarios SUTA de Texas de los mismos meses:\n' +
     '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"',
   'help.employee.opening_ytd.list.description':
-    'Lista los salarios pagados antes del sistema registrados para un trabajador, con cada corrección; sólo lee',
+    'Lista las cifras pagadas antes del sistema registradas para un trabajador, con cada corrección; sólo lee',
   'help.employee.opening_ytd.list.footer':
     'Cada renglón es una cifra tal como se registró, con su fuente y su motivo; para el mismo año, base y estado rige el último registrado.\n' +
     '\nEjemplos:\n' +
@@ -12172,13 +12234,13 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta':
     'Una cifra suta nombra su estado en dos letras (--state TX), y ninguna otra base lo lleva: base {base}, estado {value}. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.opening_ytd.wages_invalid':
-    'Los salarios «{value}» no son un importe de cero o más con a lo sumo dos decimales, por ejemplo 7000.00. No se escribió nada.',
+    'El importe «{value}» no es un importe de cero o más con a lo sumo dos decimales, por ejemplo 7000.00. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.opening_ytd.source_missing':
     'La cifra necesita --source: el documento del que sale, como el acumulado anual del proveedor anterior. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.opening_ytd.reason_missing':
     'La cifra necesita --reason: por qué se registra; queda en la bitácora de auditoría. No se escribió nada.',
-  'error.VALIDATION_ERROR.payroll.opening_ytd.not_us':
-    'El empleado {employee} está en la nómina de {country}: los salarios pagados antes del sistema se registran para trabajadores de EE. UU., cuyos topes anuales alimentan. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.base_of_another_country':
+    'El empleado {employee} está en la nómina de {country}, que no lleva una cifra {base}: sus bases son {bases}. No se escribió nada.',
   'payroll.w2.opening_ytd_not_carried':
     'El W-2 de {worker} de {year} no se prepara: hay salarios pagados antes del sistema registrados para ese año (`mnemosine employee opening-ytd list`), y el W-2, que informa todo salario del año, todavía no los lleva. No se escribió nada.',
   'payroll.form_940.opening_ytd_not_carried':

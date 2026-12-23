@@ -7,7 +7,7 @@ import { ValidationError } from '../../../utils/errors.js';
 import type { TranslationKey } from '../../../i18n/index.js';
 
 // ============================================================
-// US — WAGES PAID BEFORE THE SYSTEM (decision review #1515, migration 385)
+// WHAT WAS PAID BEFORE THE SYSTEM (decision review #1515, migration 385)
 //
 // The yearly caps (Social Security wage base, Additional Medicare threshold,
 // FUTA and SUTA wage bases) count every wage the employer paid the worker in
@@ -18,13 +18,22 @@ import type { TranslationKey } from '../../../i18n/index.js';
 // before: `employee opening-ytd add` and `POST /payroll/employees/:id/opening-ytd`.
 // The year-to-date readers (ytd-service.ts) add the row in force.
 //
+// In Mexico the same table holds the four figures of the year the annual ISR
+// counts (LISR art. 97; MNE-001-934, migration 423; mx/annual-isr.ts). A base
+// is recorded only for a worker of its country.
+//
 // INSERT only, with its audit row; a correction is a new row and the highest
 // seq is in force. It is not a predecessor employer's wages (MNE-001-1119).
 // The W-2 and Form 940 of a year with a row are refused by key until they can
 // carry those wages: `workersWithOpeningYtd` names the workers.
 // ============================================================
 
-export const OPENING_YTD_BASES = ['social_security', 'medicare', 'futa', 'suta'] as const;
+export const US_OPENING_YTD_BASES = ['social_security', 'medicare', 'futa', 'suta'] as const;
+/** The year's total income of wages, its taxable part, the ISR withheld and the employment subsidy caused. */
+export const MX_OPENING_YTD_BASES = ['isr_total_income', 'isr_taxable_income', 'isr_withheld', 'employment_subsidy'] as const;
+export type MxOpeningYtdBase = (typeof MX_OPENING_YTD_BASES)[number];
+/** Persisted (the CHECK of the table): never rename one. */
+export const OPENING_YTD_BASES = [...US_OPENING_YTD_BASES, ...MX_OPENING_YTD_BASES] as const;
 export type OpeningYtdBase = (typeof OPENING_YTD_BASES)[number];
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -93,18 +102,13 @@ export interface OpeningYtdRow {
 const ROW_COLUMNS = `oy.id, oy.seq::int AS seq, e.employee_number, oy.calendar_year, oy.base, oy.state,
   oy.wages::text AS wages, oy.source, oy.reason, oy.recorded_at`;
 
-/** The employee, by id or payslip number, inside the scope (another entity's is a 404); US only. */
-async function usEmployee(employee: string, scope: EntityScope, client?: pg.PoolClient) {
-  const e = await requireByIdInScope<{ id: string; employee_number: string; country_code: string }>('employees', employee, scope, {
+/** The employee, by id or payslip number, inside the scope (another entity's is a 404). */
+const employeeOf = (employee: string, scope: EntityScope, client?: pg.PoolClient) =>
+  requireByIdInScope<{ id: string; employee_number: string; country_code: string }>('employees', employee, scope, {
     idColumn: UUID.test(employee) ? 'id' : 'employee_number',
     columns: 'id, employee_number, country_code',
     client,
   });
-  if (e.country_code !== 'US') {
-    throw invalid('not_us', { employee: e.employee_number, country: e.country_code }, 'employee');
-  }
-  return e;
-}
 
 /**
  * Records one opening figure: INSERT only, with its audit row, in one
@@ -119,7 +123,13 @@ export async function addOpeningYtd(
 ): Promise<OpeningYtdRow> {
   const parsed = parseOpeningYtdInput(input);
   return withTransaction(async (client) => {
-    const e = await usEmployee(employee, scope, client);
+    const e = await employeeOf(employee, scope, client);
+    const bases: readonly string[] = e.country_code === 'MX' ? MX_OPENING_YTD_BASES : US_OPENING_YTD_BASES;
+    if (!bases.includes(parsed.base)) {
+      throw invalid('base_of_another_country', {
+        employee: e.employee_number, country: e.country_code, base: parsed.base, bases: bases.join(' | '),
+      }, 'base');
+    }
     const { rows } = await client.query<OpeningYtdRow>(
       `WITH oy AS (
          INSERT INTO payroll_opening_ytd (entity_id, employee_id, calendar_year, base, state, wages, source, reason, recorded_by)
@@ -145,7 +155,7 @@ export async function addOpeningYtd(
 
 /** Every opening figure of the employee, a correction after what it corrects. */
 export async function listOpeningYtd(employee: string, scope: EntityScope): Promise<OpeningYtdRow[]> {
-  const e = await usEmployee(employee, scope);
+  const e = await employeeOf(employee, scope);
   const { rows } = await query<OpeningYtdRow>(
     `SELECT ${ROW_COLUMNS}
        FROM payroll_opening_ytd oy
@@ -158,7 +168,7 @@ export async function listOpeningYtd(employee: string, scope: EntityScope): Prom
 }
 
 /**
- * The workers of the entity (or the one given) with wages paid before the
+ * The workers of the entity (or the one given) with US wages paid before the
  * system in the year: the W-2 and Form 940 refuse while this is not empty.
  * SECURITY: names and employee numbers only.
  */
@@ -173,9 +183,10 @@ export async function workersWithOpeningYtd(
        FROM employees e
       WHERE e.tenant_id = $1 AND e.entity_id = $2 AND ($4::uuid IS NULL OR e.id = $4)
         AND EXISTS (SELECT 1 FROM payroll_opening_ytd oy
-                     WHERE oy.employee_id = e.id AND oy.entity_id = $2 AND oy.calendar_year = $3)
+                     WHERE oy.employee_id = e.id AND oy.entity_id = $2 AND oy.calendar_year = $3
+                       AND oy.base = ANY($5))
       ORDER BY e.employee_number COLLATE "C", e.id`,
-    [tenantId, entityId, taxYear, employeeId ?? null]
+    [tenantId, entityId, taxYear, employeeId ?? null, [...US_OPENING_YTD_BASES]]
   );
   return rows;
 }

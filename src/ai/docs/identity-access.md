@@ -67,9 +67,9 @@ entity is resolved, its tenant becomes the context automatically.
   of `chart import` and `opening-balance import`, exactly as read), and
   `inventory_movements` (the item subledger, where each movement keeps the
   cost it posted and a later difference is a `recost` row; #1464, no command
-  writes it yet), and `payroll_opening_ytd` (the US wages a worker was paid
-  in the year before the system, which the yearly caps count; a correction
-  is a new row and the latest is in force; #1515),
+  writes it yet), and `payroll_opening_ytd` (what a worker was paid in the
+  year before the system, which the US yearly caps and the Mexican annual
+  ISR count; a correction is a new row and the latest is in force; #1515),
   `employee_benefit_terms` (a worker's own aguinaldo days, vacation premium
   and extra vacation days, dated; a change is a new row; #1502), and
   `year_close_attestations` (the going concern, subsequent events and
