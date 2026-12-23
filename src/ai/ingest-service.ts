@@ -14,6 +14,7 @@ import { rowNotHeld } from '../services/xml-ingestion/posting-claim.js';
 import { CFDIParser } from '../services/xml-ingestion/cfdi-parser.js';
 import { query } from '../database/connection.js';
 import { ValidationError } from '../utils/errors.js';
+import { INVISIBLE_UNICODE, hasControlCodes, terminalLines } from '../utils/printable-text.js';
 import { t } from '../i18n/index.js';
 import { floorMaxAutoAmount, FLOOR_MAX_AUTO_POST } from './floor.js';
 import {
@@ -736,13 +737,9 @@ export interface ImportedTextScan {
   suspicious: boolean;
   /** Human-readable reasons, one per pattern class that matched. */
   reasons: string[];
-  /** The text with invisible Unicode stripped (visible text preserved). */
+  /** The text without invisible characters or control codes (visible text and line breaks preserved). */
   sanitized: string;
 }
-
-// Zero-width / directional / invisible characters used to hide payloads.
-const INVISIBLE_UNICODE = /[\u200B-\u200F\u2060-\u2064\uFEFF]/;
-const INVISIBLE_UNICODE_ALL = /[\u200B-\u200F\u2060-\u2064\uFEFF]/g;
 
 // Instruction-like phrases that have no business being on an invoice.
 const INJECTION_PHRASES = [
@@ -784,6 +781,9 @@ export function scanImportedText(text: string): ImportedTextScan {
   if (INVISIBLE_UNICODE.test(text)) {
     reasons.push('invisible Unicode characters');
   }
+  if (hasControlCodes(text)) {
+    reasons.push('control characters');
+  }
   if (EXFIL_URL.test(t)) {
     reasons.push('curl/wget exfiltration URL');
   }
@@ -796,7 +796,7 @@ export function scanImportedText(text: string): ImportedTextScan {
   return {
     suspicious: reasons.length > 0,
     reasons,
-    sanitized: text.replace(INVISIBLE_UNICODE_ALL, ''),
+    sanitized: terminalLines(text),
   };
 }
 
@@ -1004,7 +1004,7 @@ export async function previewCfdiFiles(opts: {
       continue;
     }
     try {
-      const parsed = parser.parse(xml);
+      const parsed = parser.parseIncoming(xml);
       const validation = parser.validate(parsed);
       if (!validation.valid) {
         rows.push({ file: name, verdict: 'invalid', detail: validation.errors.join('; ') });
@@ -1022,7 +1022,7 @@ export async function previewCfdiFiles(opts: {
       const uuid = parsed.timbreFiscalDigital!.uuid;
       const existing = await query<{ id: string }>(
         `SELECT id FROM xml_documents
-          WHERE entity_id = $1 AND (cfdi_uuid = $2 OR xml_hash = $3) LIMIT 1`,
+          WHERE entity_id = $1 AND (lower(cfdi_uuid) = lower($2) OR xml_hash = $3) LIMIT 1`,
         [opts.entityId, uuid, hash]
       );
       if (existing.rows.length > 0) {
@@ -1038,7 +1038,7 @@ export async function previewCfdiFiles(opts: {
         total: `${parsed.total} ${parsed.moneda}`, route: previewRoute(tipo, direction, opts.thresholds),
       });
     } catch (err) {
-      rows.push({ file: name, verdict: 'error', detail: (err as Error).message });
+      rows.push({ file: name, verdict: err instanceof ValidationError ? 'invalid' : 'error', detail: (err as Error).message });
     }
   }
   return rows;

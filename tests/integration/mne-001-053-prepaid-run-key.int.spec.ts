@@ -145,6 +145,7 @@ beforeAll(async () => {
     inicio: '2026-01-01',
     fin: '2026-12-31',
     origen: 'cfdi',
+    cfdiUuid: ' a1b2c3d4-0000-4000-8000-000000000053 ',
     sourceJournalEntryId: source.id,
     createdBy: f.userId,
   });
@@ -153,6 +154,14 @@ beforeAll(async () => {
 afterAll(async () => {
   await drainAttestations(5000).catch(() => undefined);
   await closeDatabase();
+});
+
+describe('the prepaid of a CFDI', () => {
+  it('keeps the UUID in its one form, upper case, however it was typed', async () => {
+    const { rows } = await query(
+      `SELECT cfdi_uuid FROM prepaid_expenses WHERE entity_id = $1 AND cfdi_uuid IS NOT NULL`, [f.entityId]);
+    expect(rows).toEqual([{ cfdi_uuid: 'A1B2C3D4-0000-4000-8000-000000000053' }]);
+  });
 });
 
 describe('prepaid run honours its idempotency key', () => {

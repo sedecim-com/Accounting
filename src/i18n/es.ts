@@ -1532,6 +1532,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.CFDI_REQUIERE_DECISION.missing_accounts':
     'La entidad no tiene cuenta para: {missing}. Siembra la contabilidad con: mnemosine init --section identity',
   'error.CFDI_REQUIERE_DECISION.unbalanced': 'El asiento propuesto no cuadra: cargos {debits} vs abonos {credits}.',
+  'error.VALIDATION_ERROR.cfdi.forbidden_character':
+    'CFDI inválido: el archivo trae el carácter {character}, que XML no permite. Pide el archivo otra vez a quien lo emitió.',
+  'error.VALIDATION_ERROR.cfdi.uuid_form':
+    'CFDI inválido: su UUID «{uuid}» no tiene la forma oficial, 8-4-4-4-12 dígitos hexadecimales separados por guiones.',
   'error.VALIDATION_ERROR.cfdi.direction': '--direction ilegible "{direction}": emitido, recibido o ajeno.',
   'error.RESOURCE_NOT_FOUND.classification_trail':
     'Clasificación with id {uuid} (el rastro existe para lo ingerido desde F02; lo anterior se clasificó y se tiró) not found',

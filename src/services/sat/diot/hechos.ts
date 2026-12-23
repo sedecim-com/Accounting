@@ -292,7 +292,7 @@ const q = (d: Decimal): string => {
  * 5o. fr. IV). The DIOT asks for it through that same look.
  */
 const WITHHELD_ONLY = `AND EXISTS (SELECT 1 FROM xml_documents x
-                     WHERE x.cfdi_uuid = b.cfdi_uuid AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0)`;
+                     WHERE lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0)`;
 
 /** Primer y último día del mes, como los espera Postgres. */
 export function rangoDelMes(anio: number, mes: number): RangoDelMes {
@@ -614,7 +614,7 @@ async function retencionesDe(
   const { rows } = await client.query<{ bill_id: string; retenido: string }>(
     `SELECT b.id AS bill_id, COALESCE(x.total_iva_retenido, 0)::text AS retenido
        FROM bills b
-       JOIN xml_documents x ON x.cfdi_uuid = b.cfdi_uuid AND x.entity_id = b.entity_id
+       JOIN xml_documents x ON lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.cfdi_uuid IS NOT NULL`,
     [entityId, [...billIds]]
   );

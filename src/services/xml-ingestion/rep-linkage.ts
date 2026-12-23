@@ -292,10 +292,11 @@ export async function ligarPagoREP(opts: {
 
   // ── Idempotencia, antes que nada ──
   // La llave (entidad, uuid, índice) la impone además un índice único parcial
-  // en la base: esta consulta evita el error, no lo sustituye.
+  // en la base: esta consulta evita el error, no lo sustituye. Both compare the
+  // UUID in any letter case (migration 420).
   const ya = await query<{ id: string }>(
     `SELECT id FROM ${tabla}
-      WHERE entity_id = $1 AND cfdi_uuid = $2 AND cfdi_pago_indice = $3`,
+      WHERE entity_id = $1 AND lower(cfdi_uuid) = lower($2) AND cfdi_pago_indice = $3`,
     [opts.entityId, opts.cfdiUuid, opts.indice]
   );
   if (ya.rows.length > 0) {
@@ -690,14 +691,14 @@ async function resolverDocumento(
        FROM pre_registrations p
        JOIN xml_documents x ON x.id = p.xml_document_id
        JOIN bills b ON b.id = p.bill_id
-      WHERE p.entity_id = $1 AND x.cfdi_uuid = $2 AND p.bill_id IS NOT NULL
+      WHERE p.entity_id = $1 AND x.entity_id = $1 AND lower(x.cfdi_uuid) = lower($2) AND p.bill_id IS NOT NULL
       ORDER BY p.created_at LIMIT 1`,
     [entityId, uuid]
   );
   const row = r.rows[0] ?? (await query<typeof r.rows[0]>(
     `SELECT id, vendor_id, currency_code,
             tax_amount::text AS tax_amount, total_amount::text AS total_amount
-       FROM bills WHERE entity_id = $1 AND cfdi_uuid = $2
+       FROM bills WHERE entity_id = $1 AND lower(cfdi_uuid) = lower($2)
       ORDER BY created_at LIMIT 1`,
     [entityId, uuid]
   )).rows[0];

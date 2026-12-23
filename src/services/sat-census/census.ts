@@ -157,7 +157,7 @@ function rawIssueDate(xml: string): string {
 export function readXml(xml: string, entityRfc: string, into: CensusReading, where: string): CensusRow | null {
   let cfdi;
   try {
-    cfdi = new CFDIParser().parse(xml);
+    cfdi = new CFDIParser().parseIncoming(xml);
   } catch (err) {
     into.invalid.push({ where, key: 'ingest.census.invalid.xml', params: { detail: (err as Error).message } });
     return null;

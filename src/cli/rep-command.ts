@@ -7,6 +7,7 @@ import {
 } from '../services/xml-ingestion/rep-pendientes.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { t } from '../i18n/index.js';
+import { terminalText } from '../utils/printable-text.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -167,7 +168,7 @@ export function registerRepCommand(program: Command, deps: RepCommandDeps): void
       });
       process.stdout.write(`${deps.palette.green('✔')} ${tally}\n`);
       for (const d of r.detalles.filter((x) => x.resultado !== 'ligado').slice(0, 10)) {
-        process.stderr.write(deps.palette.dim(`  · ${d.id}: ${d.motivo?.slice(0, 140) ?? d.resultado}\n`));
+        process.stderr.write(deps.palette.dim(`  · ${d.id}: ${terminalText(d.motivo?.slice(0, 140) ?? d.resultado)}\n`));
       }
       return r.errores > 0 ? 1 : 0;
     })

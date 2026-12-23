@@ -1723,6 +1723,11 @@ export const EN = {
     'The entity has no account for: {missing}. Seed the books with: mnemosine init --section identity',
   'error.CFDI_REQUIERE_DECISION.unbalanced': 'The proposed entry does not balance: debits {debits} vs credits {credits}.',
   // cfdi-query-service.ts
+  // cfdi-parser.ts: what a CFDI must hold to come in. {character} is the character's code, U+001B.
+  'error.VALIDATION_ERROR.cfdi.forbidden_character':
+    'Invalid CFDI: the file has the character {character}, which XML does not allow. Ask its issuer for the file again.',
+  'error.VALIDATION_ERROR.cfdi.uuid_form':
+    'Invalid CFDI: its UUID "{uuid}" does not have the official form, 8-4-4-4-12 hexadecimal digits separated by hyphens.',
   'error.VALIDATION_ERROR.cfdi.direction': 'Unreadable --direction "{direction}": the values are emitido, recibido and ajeno.',
   'error.RESOURCE_NOT_FOUND.classification_trail':
     'Classification with id {uuid} not found (the trail exists for what was ingested since F02; earlier CFDIs were classified and their trail discarded)',
