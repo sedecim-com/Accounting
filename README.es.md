@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: c25d165d50456513f85a9e66cdae209de381ad67
+> Gemela en español de [`README.md`](README.md) · source_sha: 2d22b3ce847f6ba7e1d38d8bc89bf3c598f86e2c
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -79,7 +79,9 @@ y su fecha, está en [`docs/HISTORY.md`](docs/HISTORY.md).
 
 ### Lo que todavía no es lo que parece
 
-Se dice aquí porque descubrirlo leyendo el código sería peor:
+Se dice aquí porque descubrirlo leyendo el código sería peor. Para un despacho,
+lo mismo en palabras más sencillas está en las notas de la versión,
+[`docs/releases/1.0.0.es.md`](docs/releases/1.0.0.es.md):
 
 - **La atestación en blockchain está simulada.** Todos los adaptadores de cadena
   declaran `simulado = true` (`src/services/blockchain/chain-adapters.ts`,
@@ -91,19 +93,22 @@ Se dice aquí porque descubrirlo leyendo el código sería peor:
 - **El timbrado con PAC no se puede usar en producción.** De los cuatro
   adaptadores, tres (Finkok, Edicom, SW Sapien) se declaran simulados y un
   cerrojo les impide timbrar fuera de sandbox; sólo Sovos/Reachcore declara
-  `simulado = false`. Timbrar y cancelar están fuera del MVP y son alcance de
-  la v1.0 ([`docs/MVP.md`](docs/MVP.md) §1,
-  [#105](https://github.com/sedecim-com/Accounting/issues/105)): ya hay
-  contrato con Sovos, y el dueño pidió varios proveedores, cada uno con la llave
-  que agregue el administrador. Mientras tanto, los CFDI los emite el cliente
-  en su sistema y aquí se ingieren.
+  `simulado = false`, y por él no se ha hecho ninguna llamada real. Nada sella
+  todavía un CFDI con un CSD, y ningún comando de la terminal lo timbra ni lo cancela. Es
+  trabajo de la 1.1 ([#1390](https://github.com/sedecim-com/Accounting/issues/1390),
+  [#1391](https://github.com/sedecim-com/Accounting/issues/1391)): varios
+  proveedores, cada uno con la llave que agregue su administrador, Sovos
+  primero. Mientras tanto, los CFDI los emite el cliente en su sistema y aquí se
+  ingieren.
 - **Ante el SAT se descarga y se sella; no se presenta.** La descarga masiva de
   CFDI con la e.firma existe (`mnemosine sat download`), y el censo se lee
   contra lo contabilizado. Presentar la contabilidad electrónica, la DIOT y las
   declaraciones sigue siendo manual, en el portal.
 - **Multijurisdicción todavía no es una propiedad del motor.** El código conoce
-  dos países (`JurisdictionCode = 'MX' | 'US'`) y el paquete por país de
-  [`docs/jurisdicciones.md`](docs/jurisdicciones.md) no existe como frontera.
+  dos países (`JurisdictionCode = 'MX' | 'US'`), y del paquete por país de
+  [`docs/jurisdicciones.md`](docs/jurisdicciones.md) sólo existe una tabla,
+  `JURISDICTIONS`: el idioma de los nombres legales, la moneda de la ley y la
+  regla del ejercicio. Lo demás no pasa por ahí.
 - **Las NIIF son conocimiento del agente, no comportamiento**, y las NIF viven
   dentro de los motores, sin módulo propio. Lo que falta de cada una está en
   `docs/SCOPE.md`, «El objetivo».
