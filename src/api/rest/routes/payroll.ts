@@ -360,7 +360,8 @@ router.post(
       entityScope(req.tenantId!, req.entityId!)
     );
     const r = await query(`SELECT * FROM pay_runs WHERE id = $1`, [req.params.id]);
-    // CONTRACT: `warnings` names each yearly parameter the pay date found without its new row (MNE-001-636).
+    // CONTRACT: `warnings` names each yearly parameter the pay date found without its new row (MNE-001-636),
+    // and each disability leave whose quotas or discount the reader has to look at, with its `reason` (MNE-001-1258).
     res.json({ data: { ...r.rows[0], warnings }, meta: meta(req) });
   })
 );

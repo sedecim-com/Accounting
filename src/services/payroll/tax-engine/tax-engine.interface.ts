@@ -80,6 +80,8 @@ export interface TaxInput {
   // The work-risk premium of the employer registration, by window (MNE-001-927):
   // read once per run by the caller (`readEmployerRiskPremiums`).
   imss_risk_premiums?: EmployerRiskPremiums;
+  /** Days of a leave the IMSS certified, 'YYYY-MM-DD': only retirement is due on them (LSS art. 31 fr. IV). */
+  imss_quota_free_dates?: readonly string[];
 
   // US-specific: the Social Security wage base in force on the pay date, read
   // once per run by the caller (MNE-001-275); a calculator reads it without.
@@ -107,6 +109,8 @@ export interface TaxOutput {
   tax_type: string;
   notes?: string;
   breakdown?: Record<string, number>;   // Sub-components (IMSS has 5 ramos)
+  /** IMSS with a certified leave: per month, the days quoted in every branch and what they owe, unrounded. */
+  quota_months?: { month: string; days: number; amount: string }[];
 }
 
 export interface ITaxCalculator {
