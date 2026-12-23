@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, describe, it, expect, vi } from 'vitest';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Command } from 'commander';
@@ -55,6 +55,9 @@ import { type CliError } from '../../src/cli/kernel/index.js';
 import { riskOf, resetDeclarations } from '../../src/cli/kernel/risk.js';
 import * as service from '../../src/services/backup/backup-service.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+import { readBackupKey } from '../../src/services/backup/backup-key.js';
+import { writeSealedFile } from '../../src/services/backup/sealed-file.js';
+import { useThrowawayBackupKey, type BackupKeyForTests } from '../helpers/backup-key.js';
 import type { ResultadoExportacion } from '../../src/services/backup/exportacion-inquilino.js';
 
 const PALETTE = {
@@ -161,9 +164,11 @@ describe('I8.6 · backup export speaks by key', () => {
     ({
       archivo: '/var/backups/demo-20261120.exportacion.ndjson',
       manifiestoEn: '/var/backups/demo-20261120.exportacion.ndjson.manifiesto.json',
+      owner: { tenant: 'Demo Respaldo SA', entity: 'Demo Hermana SA' },
       manifiesto: {
-        formato: 1, tipo: 'exportacion-logica', restaurable: false, creado: '2026-11-20T10:00:00Z',
-        alcance: { tipo: 'entidad', tenantId: 't1', tenantNombre: 'Demo Respaldo SA', entityId: 'e1', entityNombre: 'Demo Hermana SA' },
+        formato: 2, tipo: 'exportacion-logica', restaurable: false, creado: '2026-11-20T10:00:00Z',
+        encryption: { algorithm: 'AES-256-GCM (mnemosine-sealed-file:v1)', keyId: '0123456789abcdef' },
+        alcance: { tipo: 'entidad', tenantId: 't1', entityId: 'e1' },
         esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, base: 'mnemosine_dev',
         archivo: 'demo-20261120.exportacion.ndjson', bytes: MB / 2, sha256: 'abc',
         leidoComo: { rol: 'mnemosine_app', sujetoARls: true, aislamiento: 'REPEATABLE READ' },
@@ -186,6 +191,9 @@ describe('I8.6 · backup export speaks by key', () => {
     expect(r.out).toContain('  scope: entidad — Demo Hermana SA (entity of Demo Respaldo SA)\n');
     expect(r.out).toContain('  read as mnemosine_app, subject to RLS, in a single REPEATABLE READ snapshot\n');
     expect(r.out).toContain('  manifest: demo-20261120.exportacion.ndjson.manifiesto.json\n');
+    expect(r.err.startsWith(
+      '  It opens only with the key 0123456789abcdef, using `mnemosine backup decrypt`. If you lose that key, this file cannot be read.\n'
+    )).toBe(true);
     expect(r.err).toContain('  This is an EXPORT, not a backup: there is no tested way back.\n');
     expect(r.err).toContain('  For disaster recovery: `mnemosine backup create` + `backup restore`.\n');
     expect(r.err).toContain('  3 scoped tables are left outside this scope; the manifest names them one by one.\n');
@@ -197,11 +205,55 @@ describe('I8.6 · backup export speaks by key', () => {
     const r = exportReport(exported(1), PALETTE);
     expect(r.out).toContain('(0.5 MB · 1 fila · 2 tablas)');
     expect(r.out).toContain('  alcance: entidad — Demo Hermana SA (entidad de Demo Respaldo SA)');
+    expect(r.err).toContain('Sólo se abre con la llave 0123456789abcdef, usando `mnemosine backup decrypt`.');
     expect(r.err).toContain('1 tabla acotada queda fuera de este alcance;');
   });
 
   it('with no table out of scope there is no such line', () => {
     expect(exportReport(exported(0), PALETTE).err).not.toContain('outside this scope');
+  });
+});
+
+describe('I8.6 · backup decrypt speaks by key', () => {
+  let dir: string;
+  let mine: BackupKeyForTests;
+  beforeEach(async () => {
+    dir = mkdtempSync(join(tmpdir(), 'mne-654-'));
+    mine = useThrowawayBackupKey();
+    const key = readBackupKey(dir, { key: 'backup.key.unset' });
+    async function* source(): AsyncGenerator<Buffer> { yield Buffer.from('{"t":"a"}\n'); }
+    await writeSealedFile({ target: join(dir, 'x.exportacion.ndjson'), content: 'export', key, source: source() });
+    key.wipe();
+  });
+  afterEach(() => { mine.restore(); rmSync(dir, { recursive: true, force: true }); });
+
+  it('writes the file and says what the copy is, in both languages', async () => {
+    const r = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'en')]);
+    expect(r.errs).toEqual([]);
+    expect(r.out).toBe(`✔ The export was written to ${join(dir, 'en')} (0.0 MB)\n`);
+    expect(r.err).toBe(
+      "  This copy is not encrypted and holds the firm's unredacted data: keep it somewhere safe, and delete it when you are done.\n"
+    );
+    expect(readFileSync(join(dir, 'en'), 'utf8')).toBe('{"t":"a"}\n');
+    setLanguage('es');
+    const es = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'es')]);
+    expect(es.out).toContain('La exportación quedó en');
+    expect(es.err).toContain('Esta copia no está cifrada');
+  });
+
+  it('--json writes the row and no prose, and a refusal ends in an error', async () => {
+    const r = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'j'), '--json']);
+    expect(r.out).toContain(`"keyId": "${mine.keyId}"`);
+    expect(r.err).toBe('');
+    const again = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'j')]);
+    expect((again.errs[0] as Error).message).toContain('already exists');
+    expect(again.codes[0]).not.toBe(0);
+  });
+
+  it('is not for the agent, and runs on this machine without a database', async () => {
+    const { program } = await cli(['decrypt', join(dir, 'x.exportacion.ndjson'), '--output', join(dir, 'a')]);
+    const leaf = program.commands[0].commands.find((c) => c.name() === 'decrypt')!;
+    expect(riskOf(leaf)).toMatchObject({ risk: 'escritura', agent: false, remote: 'local-only', fileOutputs: ['output'] });
   });
 });
 
@@ -235,8 +287,26 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
         esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, bytes: 8, sha256: sha('export c'),
       })
     );
+    // One of today: sealed, and its manifest has ids where the older one has names.
+    const today = `MNEMOSINE-SEALED-FILE-V1\n\x02${'k'.repeat(60)}`;
+    writeFileSync(join(dir, 'e-20261115.exportacion.ndjson'), today);
+    writeFileSync(
+      join(dir, 'e-20261115.exportacion.ndjson.manifiesto.json'),
+      JSON.stringify({
+        formato: 2, tipo: 'exportacion-logica', restaurable: false, creado: '2026-11-15T10:00:00Z',
+        alcance: { tipo: 'entidad', tenantId: 't1', entityId: 'e1' },
+        esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, bytes: 8, sha256: sha(today),
+      })
+    );
   });
   afterAll(() => rmSync(dir, { recursive: true, force: true }));
+
+  it('an export is listed by name or by id, and says whether it is encrypted', async () => {
+    const r = await cli(['list', '--target', dir]);
+    const row = (file: string) => r.out.split('\n').find((line) => line.includes(file));
+    expect(row('c-20261117')).toMatch(/inquilino: Demo Respaldo SA .*readable/);
+    expect(row('e-20261115')).toMatch(/entidad: e1 .*encrypted/);
+  });
 
   it('a status filter and a scope filter are usage errors, in both languages', async () => {
     const status = (await cli(['list', '--target', dir, '--status', 'ok'])).errs[0] as CliError;

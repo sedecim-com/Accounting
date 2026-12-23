@@ -11,7 +11,7 @@ This page takes an installation made with [[Production-install]] from its tag to
 - **An upgrade without a pause.** Nobody can use mnemosine from step 3 to the end of step 6, and how long that takes depends on your data.
 - **Skipping versions.** Go one tag at a time. If there are others between yours and the one you want, follow the whole page once for each.
 
-Nothing here touches `.env`: your keys stay the same. A new `ENCRYPTION_KEY` would leave the bank accounts stored with the old one unreadable.
+Nothing here changes a key you already have, and step 4 adds one to `.env` if you do not have it: the backup key. A new `ENCRYPTION_KEY` would leave the bank accounts stored with the old one unreadable.
 
 There was no released version to try this on. It was followed command by command on Ubuntu 24.04 with Node 22 and PostgreSQL 16, between two recent commits of the development branch under throwaway tags, on a small set of books. The way back was followed too, with a migration written to fail.
 
@@ -84,6 +84,24 @@ git diff "$OLD_TAG" "$TAG" -- .env.example
 
 **The database is still as it was.** If anything fails here, go back with the first four lines, with `"$OLD_TAG"` in place of `"$TAG"`, and then turn the `cron` on again as in step 6.
 
+### The backup key
+
+**If you lose this key, you lose the backups made with it.** Each backup is a file that only this key opens, and there is no other way in. Without the key no backup is made, **the nightly one included**, so it is created now, before the `cron` runs again. If this prints a line with a path, you already have it: go on to step 5.
+
+```bash
+grep '^BACKUP_KEY_FILE=' .env
+```
+
+If not, create it once:
+
+```bash
+install -d -m 700 ~/mnemosine-keys
+node dist/cli/mnemosine.js vault key create --output ~/mnemosine-keys/backup.key
+printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosine-keys/backup.key" >> .env
+```
+
+**Make two copies of `~/mnemosine-keys/backup.key` now**, off this machine and apart from the backups. The key needs a folder of its own: one kept in the backup folder, or in a folder that holds it, such as your home, is refused.
+
 ## 5. The tables
 
 ```bash
@@ -104,14 +122,23 @@ It must end with `Operational with warnings.` (in Spanish, `Opera con avisos.`) 
 
 **If you run payroll in Mexico, read the line «Work-risk premium» too.** It is a warning, not a ✘, and it matters before the next payroll: since version 1.0 a Mexican pay run is refused until the work-risk premium of the employer registration is recorded. The line names each entity that lacks it and the command that loads it, `entity risk-premium add`; the figure is in the annual determination the firm filed with the IMSS, or in the resolution of the IMSS.
 
-When there is no ✘, turn the `cron` on again, start the API if you use it, and tell everyone they can come back:
+Then a backup with the new version, which also proves that its key works:
+
+```bash
+node dist/cli/mnemosine.js backup create --target ~/respaldos
+node dist/cli/mnemosine.js backup verify --restore "$(ls -t ~/respaldos/*.dump | head -n 1)"
+```
+
+It must restore with 0 findings. If it says that there is no backup key, go back to [The backup key](#the-backup-key): the nightly backup would stop at the same place.
+
+When there is no ✘ and the backup restores, turn the `cron` on again, start the API if you use it, and tell everyone they can come back:
 
 ```bash
 crontab ~/crontab-before-upgrade
 crontab -l
 ```
 
-Keep the backup of step 3. It belongs to `$OLD_TAG`: its tables are the ones that version knows.
+Keep the backup of step 3. It belongs to `$OLD_TAG`: its tables are the ones that version knows. The backups you made before you had a key still restore, with a notice, and they do not need the key: keep them somewhere safe, and delete them when you no longer need them.
 
 ## If a migration fails halfway
 
@@ -154,13 +181,12 @@ Then the backup, in **another** database. The one that failed is not touched.
 ```bash
 APP_PW=$(sed -n 's#^DATABASE_URL=postgresql://mnemosine_app:\([^@]*\)@.*#\1#p' .env)
 OWNER_PW=$(sed -n 's#^MIGRATION_DATABASE_URL=postgresql://mnemosine_owner:\([^@]*\)@.*#\1#p' .env)
-sudo -u postgres psql -c "CREATE DATABASE mnemosine_restored OWNER mnemosine_backup TEMPLATE template0 ENCODING 'UTF8' LOCALE 'en_US.UTF-8'"
-sudo -u postgres pg_restore --exit-on-error --no-owner --role=mnemosine_backup -d mnemosine_restored < "$BACKUP"
-sudo -u postgres psql -X -d mnemosine_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosine_backup TO mnemosine_owner' -c 'ALTER DATABASE mnemosine_restored OWNER TO postgres'
+node dist/cli/mnemosine.js backup restore "$BACKUP" --target mnemosine_restored --yes
+sudo -u postgres psql -X -d mnemosine_restored -v ON_ERROR_STOP=1 -c 'REASSIGN OWNED BY mnemosine_backup TO mnemosine_owner' -c 'ALTER DATABASE mnemosine_restored OWNER TO postgres' -c 'REVOKE ALL ON FUNCTION refresh_reporting_views(TEXT[], BOOLEAN) FROM PUBLIC'
 { printf '\\set app_pw %s\n\\set owner_pw %s\n' "$APP_PW" "$OWNER_PW"; cat scripts/provision-roles.sql; } | sudo -u postgres psql -X -d mnemosine_restored
 ```
 
-The restore leaves the tables without their owner and the roles without their permissions. The last two lines put them back, with the passwords you already have in `.env`. `backup restore` is not used here because it stops before that, and because it creates the database in the server's default text order instead of `en_US.UTF-8`.
+`backup restore` opens the backup with the key it was made with, if it has one, and creates the database with the text order of the one it came from. It leaves the tables without their owner and the roles without their permissions, and ends with the list of what is left. **Follow this page and not that list**: the last two lines do the first part of it, with the passwords you already have in `.env`, and the next block does the rest without changing `.env`.
 
 **If any line printed an error, stop.** Your data is still in the backup and in the database that failed; to try again, first run `sudo -u postgres dropdb mnemosine_restored`. If there was none, swap the two databases by name, so that `.env` stays valid:
 

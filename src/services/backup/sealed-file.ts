@@ -53,7 +53,7 @@ const CIPHER = 'aes-256-gcm';
 export const SEALED_FILE_ALGORITHM = 'AES-256-GCM (mnemosine-sealed-file:v1)';
 
 /** The content byte of the header: one kind of file never passes for another. */
-const CONTENT = { backup: 1 } as const;
+const CONTENT = { backup: 1, export: 2 } as const;
 export type SealedContent = keyof typeof CONTENT;
 
 export type SealedFileRefusal = 'other-key' | 'altered' | 'unknown-format';

@@ -151,7 +151,7 @@ describe('the key of the backups', () => {
     delete process.env.BACKUP_KEY_FILE;
     expect(() => read()).toThrow(/mnemosine vault key create --output .*backup\.key[\s\S]*If you lose it, you lose every backup/);
     process.env.BACKUP_KEY_FILE = '';
-    expect(() => read()).toThrow(/no backup was made/);
+    expect(() => read()).toThrow(/nothing was written/);
   });
 
   it('is refused inside the folder of the backups, around it, or named by a relative path', () => {

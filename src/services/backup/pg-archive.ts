@@ -86,6 +86,7 @@ export class PgArchive {
       return new PgArchive(file, null);
     }
     try {
+      if (sealed.content !== 'backup') throw new ValidationError({ key: 'backup.sealed.not_a_backup', params: { file } });
       const key = readBackupKey(path.dirname(file), { key: 'backup.key.needed', params: { id: sealed.keyId } });
       try {
         await sealed.authenticate(key);

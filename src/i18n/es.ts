@@ -7427,6 +7427,11 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count, plural, one {# tabla acotada queda} other {# tablas acotadas quedan}} fuera de este alcance; el manifiesto las nombra una por una.',
   'platform.backup.export.unredacted':
     'Lleva datos sin redactar del despacho, RFC de terceros incluidos: trátalo como tal.',
+  'platform.backup.export.sealed':
+    'Sólo se abre con la llave {id}, usando `mnemosine backup decrypt`. Si pierdes esa llave, este archivo ya no se puede leer.',
+  'platform.backup.decrypt.done': 'La exportación quedó en {file} ({mb} MB)',
+  'platform.backup.decrypt.open_copy':
+    'Esta copia no está cifrada y lleva datos sin redactar del despacho: guárdala en un lugar seguro y bórrala al terminar.',
   'platform.backup.list.no_status':
     '`backup list` no tiene estado que filtrar: un respaldo es un archivo, no un documento con ciclo.',
   'platform.backup.list.not_scoped':
@@ -7583,9 +7588,9 @@ export const ES: Record<keyof typeof EN, string> = {
 
   // ==== MNE-001-653 · backup files sealed with the operator's key: what the service refuses ====
   'backup.key.unset':
-    'No hay llave de respaldos, así que no se hizo ningún respaldo: falta BACKUP_KEY_FILE. Crea la llave una sola vez, fuera de la carpeta de respaldos: `mnemosine vault key create --output /etc/mnemosine/backup.key`. Después pon esa ruta en BACKUP_KEY_FILE.\nGuarda dos copias de la llave fuera de esta máquina y aparte de los respaldos. Si la pierdes, pierdes todos los respaldos hechos con ella: no hay otra forma de abrirlos.',
+    'No hay llave de respaldos, así que no se escribió nada: falta BACKUP_KEY_FILE. Crea la llave una sola vez, fuera de la carpeta de respaldos: `mnemosine vault key create --output /etc/mnemosine/backup.key`. Después pon esa ruta en BACKUP_KEY_FILE.\nGuarda dos copias de la llave fuera de esta máquina y aparte de los respaldos. Si la pierdes, pierdes todos los respaldos hechos con ella: no hay otra forma de abrirlos.',
   'backup.key.needed':
-    'Este respaldo sólo se abre con la llave {id}, y falta BACKUP_KEY_FILE. Pon ahí la ruta de ese archivo de llave o de una de sus copias.',
+    'Este archivo sólo se abre con la llave {id}, y falta BACKUP_KEY_FILE. Pon ahí la ruta de ese archivo de llave o de una de sus copias.',
   'backup.key.missing':
     'La llave de respaldos {file}, la que nombra BACKUP_KEY_FILE, no existe. Si nunca la creaste: `mnemosine vault key create --output {file}`, en una carpeta que exista. Si la perdiste, trae una de sus copias: una llave nueva no abre los respaldos anteriores.',
   'backup.key.not_absolute': 'BACKUP_KEY_FILE debe ser una ruta absoluta, y es {file}.',
@@ -7596,13 +7601,20 @@ export const ES: Record<keyof typeof EN, string> = {
   'backup.key.same_as_vault':
     'BACKUP_KEY_FILE es la llave de la bóveda. Los respaldos necesitan una propia, para que ninguna abra lo que cierra la otra: créala con `mnemosine vault key create`.',
   'backup.sealed.other_key':
-    '{file} se abre con la llave {needed}, y BACKUP_KEY_FILE es la llave {given}. Pon en BACKUP_KEY_FILE la llave con la que se hizo este respaldo.',
+    '{file} se abre con la llave {needed}, y BACKUP_KEY_FILE es la llave {given}. Pon en BACKUP_KEY_FILE la llave con la que se hizo este archivo.',
   'backup.sealed.altered':
-    '{file} está incompleto o cambió después de hacerse, así que no se usó nada de él. Prueba con otra copia, o con un respaldo anterior.',
+    '{file} está incompleto o cambió después de hacerse, así que no se usó nada de él. Prueba con otra copia, o con un archivo anterior.',
   'backup.sealed.unknown_format': '{file} lo cifró una versión más nueva del programa. Ábrelo con esa versión.',
   'backup.sealed.expected':
     'El manifiesto de {file} dice que está cifrado, y no lo está: no es el archivo que se hizo con ese manifiesto, así que no se usó.',
-  'backup.sealed.exists': '{file} ya existe, y un respaldo nunca se escribe sobre otro.',
+  'backup.sealed.exists': '{file} ya existe, y un archivo nunca se escribe sobre otro.',
+  'backup.sealed.not_a_backup':
+    '{file} es la exportación de un despacho, no un respaldo: no se puede restaurar. Para leerla: `mnemosine backup decrypt {file} --output <ruta>`.',
+  'backup.decrypt.missing': 'No existe la exportación {file}.',
+  'backup.decrypt.no_folder': 'La carpeta {folder} no existe. Créala, o elige otro --output.',
+  'backup.decrypt.not_sealed': '{file} no está cifrado: se puede leer tal como está.',
+  'backup.decrypt.is_backup':
+    '{file} es un respaldo de toda la instalación, y así sólo se abre una exportación. Para recuperarlo: `mnemosine backup restore {file} --target <base>`.',
   // ==== end of MNE-001-653 ====
 
   // ==== I8.7 · CLI leaves by key, family fiscal-mx (issue #269) ====
@@ -14005,11 +14017,18 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.backup.create.option.target': 'directorio donde se escribe (por omisión: {dir})',
   'help.backup.create.option.json': 'salida en JSON',
   'help.backup.export.description':
-    'EXPORTACIÓN lógica de UN inquilino (o de una entidad): consistente, acotada por la propia RLS de la base de datos y con manifiesto. NO es un respaldo restaurable',
+    'EXPORTACIÓN lógica de UN inquilino (o de una entidad): consistente, acotada por la propia RLS de la base de datos y con manifiesto. NO es un respaldo restaurable. Va cifrada con la llave de BACKUP_KEY_FILE',
   'help.backup.export.option.tenant': 'inquilino (despacho) que se exporta (por omisión, --tenant / MNEMOSINE_TENANT)',
   'help.backup.export.option.entity': 'la acota además a una entidad legal de ese inquilino',
   'help.backup.export.option.target': 'directorio donde se escribe (por omisión: {dir})',
   'help.backup.export.option.json': 'salida en JSON',
+  'help.backup.decrypt.description':
+    'Abre una exportación con la llave de BACKUP_KEY_FILE y escribe su contenido en un archivo nuevo; no abre respaldos, que se restauran',
+  'help.backup.decrypt.argument.file': 'exportación que se abre',
+  'help.backup.decrypt.option.output': 'archivo que se crea, legible sólo para su dueño; uno que ya existe nunca se sobrescribe',
+  'help.backup.decrypt.option.json': 'salida en JSON',
+  'help.backup.decrypt.footer':
+    'Ejemplo:\n  $ mnemosine backup decrypt ./respaldos/despacho.exportacion.ndjson --output ./despacho.ndjson',
   'help.backup.list.description':
     'Lista los respaldos y las exportaciones conocidos con su fecha, alcance, tamaño, versión del esquema y si su hash todavía coincide',
   'help.backup.list.option.target': 'directorio que se lee (por omisión: {dir})',

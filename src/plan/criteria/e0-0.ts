@@ -3454,7 +3454,7 @@ export const E0_0: Criterio[] = [
       // writes it into a pipe. That pipe ends the same way when pg_dump fails, so
       // its exit code decides; and pg_restore starts only on an authenticated file.
       const pipes = codigoDe('src/services/backup/pg-archive.ts');
-      if (!/const key = readBackupKey\(opts\.destino,/.test(b) || !/await dumpSealed\(/.test(b)) {
+      if (!/= readKeyToSeal\(opts\.destino\);/.test(b) || !/await dumpSealed\(/.test(b)) {
         return falla('backup create no longer asks for the key of the backups before it dumps');
       }
       if (!/if \(e\.code !== 0\) throw opts\.refusal\(e\);/.test(pipes)) {

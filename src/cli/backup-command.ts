@@ -11,8 +11,10 @@ import {
 import {
   exportarInquilino,
   listarExportaciones,
+  type Alcance,
   type ResultadoExportacion,
 } from '../services/backup/exportacion-inquilino.js';
+import { decryptExport } from '../services/backup/decrypt-export.js';
 import { enterTenant, currentTenant } from '../database/connection.js';
 import { resolveEntity } from '../ai/context.js';
 import type { Palette } from './palette.js';
@@ -58,12 +60,13 @@ import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 // consistente, pero NO se puede volver a meter, así que no se llama respaldo
 // en ninguna de las tres superficies —CLI, manifiesto y catálogo—.
 //
-// The file of `create` is sealed with the operator's key, BACKUP_KEY_FILE
-// (MNE-001-653): `verify --restore` and `restore` open it with the same one,
-// and a dump made before that still restores, with a notice.
+// The files of `create` and `export` are sealed with the operator's key,
+// BACKUP_KEY_FILE (MNE-001-653, MNE-001-654): `verify --restore` and `restore`
+// open a backup with the same one, and `decrypt` an export. A dump made before
+// that still restores, with a notice.
 //
-// `create` y `export` son IA ✗ por la regla (f) del catálogo: los dos
-// materializan datos sin redactar. `restore` es irreversible y crea una base
+// `create`, `export` y `decrypt` son IA ✗ por la regla (f) del catálogo: los
+// tres materializan datos sin redactar. `restore` es irreversible y crea una base
 // NUEVA siempre — restaurar encima de una viva destruiría justo lo que se
 // intenta salvar.
 // ============================================================
@@ -108,9 +111,9 @@ const megabytes = (bytes: number): string => (bytes / 1024 / 1024).toFixed(1);
 export function exportReport(r: ResultadoExportacion, p: Palette): { out: string; err: string } {
   const m = r.manifiesto;
   const owner =
-    m.alcance.tipo === 'entidad'
-      ? t('platform.backup.export.entity_of', { entity: m.alcance.entityNombre ?? '', tenant: m.alcance.tenantNombre })
-      : m.alcance.tenantNombre;
+    r.owner.entity === undefined
+      ? r.owner.tenant
+      : t('platform.backup.export.entity_of', { entity: r.owner.entity, tenant: r.owner.tenant });
   const out =
     `${p.green('✔')} ${p.bold(path.basename(r.archivo))} ` +
     p.dim(
@@ -120,6 +123,7 @@ export function exportReport(r: ResultadoExportacion, p: Palette): { out: string
     p.dim(`  ${t('platform.backup.export.read_as', { role: m.leidoComo.rol })}\n`) +
     p.dim(`  ${t('platform.backup.manifest_line', { file: path.basename(r.manifiestoEn) })}\n`);
   const err =
+    (m.encryption ? p.yellow(`  ${t('platform.backup.export.sealed', { id: m.encryption.keyId })}\n`) : '') +
     p.yellow(`  ${t('platform.backup.export.not_a_backup')}\n`) +
     p.dim(`  ${t('platform.backup.export.disaster_hint')}\n`) +
     (m.fueraDeAlcance.length > 0
@@ -167,6 +171,12 @@ export function restoreReport(r: ResultadoRestauracion, p: Palette): string {
     p.yellow(`  ${t('platform.backup.restore.not_ready', { database })}\n`) +
     steps.join('')
   );
+}
+
+/** Whose export it is: by name when its manifest has names, by id since they are only inside the file. */
+function exportScope(a: Alcance): string {
+  const owner = a.tipo === 'entidad' ? (a.entityNombre ?? a.entityId) : (a.tenantNombre ?? a.tenantId);
+  return `${a.tipo}: ${owner}`;
 }
 
 /**
@@ -354,6 +364,7 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
               sha256: m.sha256,
               filas: m.totalFilas,
               restaurable: m.restaurable,
+              keyId: m.encryption?.keyId ?? null,
             },
           ],
           { json: true }
@@ -364,6 +375,37 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
       const report = exportReport(r, p);
       process.stdout.write(report.out);
       process.stderr.write(report.err);
+    })
+  );
+
+  // ---- backup decrypt -----------------------------------------------
+  //
+  // The way to open an export, which nothing restores (MNE-001-654). It opens
+  // no database: whoever receives an export may not have one.
+  const decrypt = describeCommand(backup.command('decrypt').alias('descifrar'), 'help.backup.decrypt.description');
+  argumentByKey(decrypt, '<file>', 'help.backup.decrypt.argument.file');
+  optionByKey(decrypt, '-o, --output <path>', 'help.backup.decrypt.option.output', { mandatory: true });
+  optionByKey(decrypt, '--json', 'help.backup.decrypt.option.json');
+  declareRisk(decrypt, {
+    risk: 'escritura',
+    agent: false,
+    remote: 'local-only',
+    fileInputs: ['file'],
+    fileOutputs: ['output'],
+    writes: 'a new file on this machine with the content of the export, mode 0600; never over an existing one; no database row',
+  });
+  decrypt.addHelpText('after', () => `\n${t('help.backup.decrypt.footer')}\n`);
+  decrypt.action((file: string, opts: CommonOpts) =>
+    run(async () => {
+      gateMutation(decrypt, opts as unknown as Record<string, unknown>);
+      const p = deps.palette;
+      const r = await decryptExport(file, opts.output as string);
+      if (opts.json) {
+        render([{ ...r }], { json: true });
+        return;
+      }
+      process.stdout.write(`${p.green('✔')} ${t('platform.backup.decrypt.done', { file: p.bold(r.output), mb: megabytes(r.bytes) })}\n`);
+      process.stderr.write(p.yellow(`  ${t('platform.backup.decrypt.open_copy')}\n`));
     })
   );
 
@@ -433,12 +475,12 @@ export function registerBackupCommand(program: Command, deps: BackupCommandDeps)
           archivo: path.basename(x.archivo),
           creado: x.manifiesto?.creado ?? '',
           alcance: x.manifiesto
-            ? `${x.manifiesto.alcance.tipo}: ${x.manifiesto.alcance.entityNombre ?? x.manifiesto.alcance.tenantNombre}`
+            ? exportScope(x.manifiesto.alcance)
             : cell('platform.backup.no_manifest'),
           esquema: x.manifiesto?.esquema.ultimaMigracion ?? cell('platform.backup.no_manifest'),
           mb: x.manifiesto ? megabytes(x.manifiesto.bytes) : '',
           integro: intact(x.integro),
-          encryption: encryption(false),
+          encryption: encryption(x.sealed),
           // Una exportación no tiene ensayo de restauración que anotar, y
           // escribir «nunca» aquí insinuaría que podría tenerlo.
           verificado: cell('platform.backup.list.export_not_verified'),

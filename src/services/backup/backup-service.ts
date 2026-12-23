@@ -5,9 +5,7 @@ import pg from 'pg';
 import { config } from '../../config/index.js';
 import { ValidationError } from '../../utils/errors.js';
 import { collationOf, createDatabaseSortingAsCi } from '../../database/ci-collation.js';
-import { vaultBackendName } from '../vault/index.js';
-import { VaultKeyError, readKeyFile, type VaultKeyRefusal } from '../vault/key-file.js';
-import { readBackupKey } from './backup-key.js';
+import { readKeyToSeal, type ManifestEncryption, type VaultForRestore } from './backup-key.js';
 import { PgArchive, dumpSealed, type Ended } from './pg-archive.js';
 import { SEALED_FILE_ALGORITHM, isSealed } from './sealed-file.js';
 
@@ -66,27 +64,6 @@ export interface AlcanceDelVolcado {
   tipo: 'instalacion-completa';
   /** Cuántos despachos van SIN REDACTAR dentro. */
   inquilinos: number;
-}
-
-/**
- * The vault a restore needs to open the stored credentials, by name
- * (MNE-001-969): the one of the environment that took the backup.
- * SECURITY: the id of the key, which reveals nothing; never vault material.
- */
-export interface VaultForRestore {
-  /** VAULT_BACKEND in force; null when production names none. */
-  backend: string | null;
-  /** Id of the `local-file` key; null for any other backend, or when the key was refused. */
-  keyId: string | null;
-  /** Why the key file was refused. The books are backed up all the same. */
-  keyRefused?: VaultKeyRefusal;
-}
-
-/** What opens the file: which key, by its public id, and with which algorithm. */
-export interface ManifestEncryption {
-  algorithm: string;
-  /** SECURITY: the id of the key, which reveals nothing; never the key. */
-  keyId: string;
 }
 
 export interface Manifiesto {
@@ -288,20 +265,6 @@ function urlConBase(url: string, base: string): string {
   return u.toString();
 }
 
-function vaultForRestore(): VaultForRestore {
-  const backend = vaultBackendName();
-  if (backend !== 'local-file') return { backend: backend || null, keyId: null };
-  try {
-    // A variable that is not set reads as a path that is not absolute.
-    const key = readKeyFile({ keyFile: process.env.VAULT_KEY_FILE ?? '', dataDir: process.env.VAULT_DIR ?? '' });
-    key.wipe();
-    return { backend, keyId: key.keyId };
-  } catch (err) {
-    if (!(err instanceof VaultKeyError)) throw err;
-    return { backend, keyId: null, keyRefused: err.reason };
-  }
-}
-
 async function sha256De(archivo: string): Promise<string> {
   return new Promise((resolve, reject) => {
     const hash = crypto.createHash('sha256');
@@ -364,12 +327,10 @@ export interface ResultadoRespaldo {
  * not the whole database: it is copied from the restored one.
  */
 export async function crearRespaldo(opts: OpcionesRespaldo): Promise<ResultadoRespaldo> {
-  const key = readBackupKey(opts.destino, { key: 'backup.key.unset' });
+  const { key, vault } = readKeyToSeal(opts.destino);
   try {
     const url = urlAdmin();
     const base = nombreDeBase(url);
-    const vault = vaultForRestore();
-    if (vault.keyId === key.keyId) throw new ValidationError({ key: 'backup.key.same_as_vault' });
     fs.mkdirSync(opts.destino, { recursive: true });
 
     const sello = opts.nombre ?? new Date().toISOString().replace(/[:.]/g, '-');

@@ -8072,6 +8072,13 @@ export const EN = {
   /** What an export carries. */
   'platform.backup.export.unredacted':
     "It carries the firm's unredacted data, third-party RFCs included: treat it as such.",
+  /** After `backup export`: which key opens the file. */
+  'platform.backup.export.sealed':
+    'It opens only with the key {id}, using `mnemosine backup decrypt`. If you lose that key, this file cannot be read.',
+  'platform.backup.decrypt.done': 'The export was written to {file} ({mb} MB)',
+  /** `backup decrypt`: the copy it leaves. */
+  'platform.backup.decrypt.open_copy':
+    "This copy is not encrypted and holds the firm's unredacted data: keep it somewhere safe, and delete it when you are done.",
   /** `backup list --status`. */
   'platform.backup.list.no_status':
     '`backup list` has no status to filter: a backup is a file, not a document with a lifecycle.',
@@ -8322,10 +8329,10 @@ export const EN = {
 
   // ==== MNE-001-653 · backup files sealed with the operator's key: what the service refuses ====
   'backup.key.unset':
-    'There is no backup key, so no backup was made: BACKUP_KEY_FILE is not set. Create the key once, outside the backup folder: `mnemosine vault key create --output /etc/mnemosine/backup.key`. Then set BACKUP_KEY_FILE to that path.\nKeep two copies of the key off this machine, apart from the backups. If you lose it, you lose every backup made with it: there is no other way to open them.',
+    'There is no backup key, so nothing was written: BACKUP_KEY_FILE is not set. Create the key once, outside the backup folder: `mnemosine vault key create --output /etc/mnemosine/backup.key`. Then set BACKUP_KEY_FILE to that path.\nKeep two copies of the key off this machine, apart from the backups. If you lose it, you lose every backup made with it: there is no other way to open them.',
   /** `id` is the public id of the key, as `vault key create` printed it. */
   'backup.key.needed':
-    'This backup opens only with the key {id}, and BACKUP_KEY_FILE is not set. Set it to the path of that key file, or of one of its copies.',
+    'This file opens only with the key {id}, and BACKUP_KEY_FILE is not set. Set it to the path of that key file, or of one of its copies.',
   'backup.key.missing':
     'The backup key {file}, named by BACKUP_KEY_FILE, does not exist. If you never created it: `mnemosine vault key create --output {file}`, in a folder that exists. If you lost it, bring back one of its copies: a new key does not open the earlier backups.',
   'backup.key.not_absolute': 'BACKUP_KEY_FILE must be an absolute path, and it is {file}.',
@@ -8336,13 +8343,20 @@ export const EN = {
   'backup.key.same_as_vault':
     'BACKUP_KEY_FILE is the key of the vault. The backups need one of their own, so that neither opens what the other seals: create it with `mnemosine vault key create`.',
   'backup.sealed.other_key':
-    '{file} opens with the key {needed}, and BACKUP_KEY_FILE is the key {given}. Set BACKUP_KEY_FILE to the key that made this backup.',
+    '{file} opens with the key {needed}, and BACKUP_KEY_FILE is the key {given}. Set BACKUP_KEY_FILE to the key that made this file.',
   'backup.sealed.altered':
-    '{file} is incomplete or was changed after it was made, so nothing of it was used. Try another copy of it, or an earlier backup.',
+    '{file} is incomplete or was changed after it was made, so nothing of it was used. Try another copy of it, or an earlier file.',
   'backup.sealed.unknown_format': '{file} was sealed by a newer version of the program. Open it with that version.',
   'backup.sealed.expected':
     'The manifest of {file} says it is sealed, and it is not: it is not the file that was made with that manifest, so it was not used.',
-  'backup.sealed.exists': '{file} already exists, and a backup is never written over another.',
+  'backup.sealed.exists': '{file} already exists, and a file is never written over another.',
+  'backup.sealed.not_a_backup':
+    '{file} is an export of one firm, not a backup: it cannot be restored. To read it: `mnemosine backup decrypt {file} --output <path>`.',
+  'backup.decrypt.missing': 'There is no export {file}.',
+  'backup.decrypt.no_folder': 'The folder {folder} does not exist. Create it, or choose another --output.',
+  'backup.decrypt.not_sealed': '{file} is not encrypted: you can read it as it is.',
+  'backup.decrypt.is_backup':
+    '{file} is a backup of the whole installation, and only an export is opened this way. To recover it: `mnemosine backup restore {file} --target <database>`.',
   /** After `backup create`. `id` is the public id of the key. */
   // ==== end of MNE-001-653 ====
 
@@ -15227,11 +15241,18 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.backup.create.option.target': 'directory to write into (default: {dir})',
   'help.backup.create.option.json': 'JSON output',
   'help.backup.export.description':
-    "Logical EXPORT of ONE tenant (or one entity): consistent, scoped by the database's own RLS, with a manifest. NOT a restorable backup",
+    "Logical EXPORT of ONE tenant (or one entity): consistent, scoped by the database's own RLS, with a manifest. NOT a restorable backup. Sealed with the key in BACKUP_KEY_FILE",
   'help.backup.export.option.tenant': 'tenant (firm) to export (defaults to --tenant / MNEMOSINE_TENANT)',
   'help.backup.export.option.entity': 'narrow it further to one legal entity of that tenant',
   'help.backup.export.option.target': 'directory to write into (default: {dir})',
   'help.backup.export.option.json': 'JSON output',
+  'help.backup.decrypt.description':
+    'Open an export with the key in BACKUP_KEY_FILE and write its content to a new file; it does not open backups, which are restored',
+  'help.backup.decrypt.argument.file': 'export to open',
+  'help.backup.decrypt.option.output': 'file to create, readable by its owner only; an existing one is never overwritten',
+  'help.backup.decrypt.option.json': 'JSON output',
+  'help.backup.decrypt.footer':
+    'Example:\n  $ mnemosine backup decrypt ./exports/firm.sealed --output ./firm.ndjson',
   'help.backup.list.description':
     'List known backups and exports with their date, scope, size, schema version and whether their hash still matches',
   'help.backup.list.option.target': 'directory to read (default: {dir})',

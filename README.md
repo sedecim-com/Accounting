@@ -121,7 +121,8 @@ It is said here because finding it out by reading the code would be worse:
 - **The backup exists, but scheduling it is up to you.** `mnemosine backup`
   creates, lists, verifies by rehearsing the restore, and restores; it also
   exports one tenant or one entity, which is an export and not a restorable
-  backup. It matters more than in other systems: since migration 041 the ledger
+  backup. Both are encrypted with a key you create once: if you lose it, you
+  lose them. It matters more than in other systems: since migration 041 the ledger
   is physically immutable and `audit_log` is append-only, so a data error
   **cannot be repaired by hand**.
 

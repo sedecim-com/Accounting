@@ -1115,6 +1115,24 @@
       "output": {"formats":["json"],"file":false}
     },
     {
+      "path": "backup decrypt",
+      "aliases": ["descifrar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":["file"],"file_outputs":["output"],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"file","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":true},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["json"],"file":true}
+    },
+    {
       "path": "backup export",
       "aliases": ["exportar"],
       "risk": "lectura",

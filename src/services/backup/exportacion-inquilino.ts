@@ -4,6 +4,9 @@ import * as crypto from 'node:crypto';
 import type pg from 'pg';
 import { getClient } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
+import type { VaultKey } from '../vault/key-file.js';
+import { readKeyToSeal, type ManifestEncryption } from './backup-key.js';
+import { SEALED_FILE_ALGORITHM, isSealed, writeSealedFile } from './sealed-file.js';
 
 // ============================================================
 // EXPORTACIÓN LÓGICA POR INQUILINO (o por entidad)
@@ -39,6 +42,10 @@ import { ValidationError } from '../../utils/errors.js';
 // abajo: este artefacto NO tiene camino de vuelta probado, y este módulo
 // existe —lo dice su hermano backup-service.ts— para no contar mentiras. La
 // vía de recuperación ante desastre sigue siendo `backup create` sin banderas.
+//
+// The file is sealed with the operator's key, BACKUP_KEY_FILE, by the same
+// writer as a backup (MNE-001-654); `backup decrypt` opens it. The manifest is
+// not sealed, so it says whose export it is by id; the names are inside.
 // ============================================================
 
 /**
@@ -94,8 +101,10 @@ export type TipoDeAlcance = 'inquilino' | 'entidad';
 export interface Alcance {
   tipo: TipoDeAlcance;
   tenantId: string;
-  tenantNombre: string;
+  /** Only in a manifest of format 1. */
+  tenantNombre?: string;
   entityId?: string;
+  /** Only in a manifest of format 1. */
   entityNombre?: string;
 }
 
@@ -124,8 +133,10 @@ export interface TablaFuera {
 
 export interface ManifiestoExportacion {
   /** Versión del formato del manifiesto, para que un lector futuro sepa leerlo. */
-  formato: 1;
+  formato: 1 | 2;
   tipo: 'exportacion-logica';
+  /** Which key opens the file. Format 1 is not sealed and does not have it. */
+  encryption?: ManifestEncryption;
   /**
    * FALSO, y dicho aquí antes que en ninguna otra parte.
    *
@@ -145,7 +156,7 @@ export interface ManifiestoExportacion {
   base: string;
   archivo: string;
   bytes: number;
-  /** SHA-256 del NDJSON: detecta corrupción silenciosa en el almacenamiento. */
+  /** SHA-256 of the file as it is on disk: detects silent corruption in storage. */
   sha256: string;
   /** Con qué privilegio se leyó. Un export leído por un rol que ignora RLS no vale. */
   leidoComo: { rol: string; sujetoARls: true; aislamiento: 'REPEATABLE READ' };
@@ -177,6 +188,8 @@ export interface OpcionesExportacion {
 }
 
 export interface ResultadoExportacion {
+  /** The names, for whoever ran the command; the manifest only has the ids. */
+  owner: { tenant: string; entity?: string };
   archivo: string;
   manifiestoEn: string;
   manifiesto: ManifiestoExportacion;
@@ -558,47 +571,6 @@ async function sha256De(archivo: string): Promise<string> {
   });
 }
 
-/**
- * El fallo de escritura NO se espera eternamente ni se pierde.
- *
- * Dos trampas del mismo objeto: un `write()` que devuelve `false` y luego
- * revienta —disco lleno, sistema de archivos de sólo lectura— nunca emite
- * `drain`, así que un `await` a secas sobre ese evento cuelga el proceso para
- * siempre; y un `error` sin oyente en un stream tumba a Node entero. Por eso el
- * error se captura al crear el stream, se guarda, y aquí se convierte en una
- * excepción normal que el `catch` de arriba puede tratar: borrar el archivo a
- * medias y contar por qué.
- */
-interface Salida {
-  stream: fs.WriteStream;
-  error?: Error;
-}
-
-function abrirSalida(archivo: string): Salida {
-  const salida: Salida = { stream: fs.createWriteStream(archivo, { mode: 0o600 }) };
-  salida.stream.on('error', (err: Error) => {
-    salida.error = err;
-    salida.stream.emit('drain');
-  });
-  return salida;
-}
-
-function siFalloLaEscritura(salida: Salida): void {
-  if (!salida.error) return;
-  throw new ValidationError({
-    key: 'error.VALIDATION_ERROR.tenant_export.write_failed',
-    params: { reason: salida.error.message },
-  });
-}
-
-async function escribir(salida: Salida, linea: string): Promise<void> {
-  siFalloLaEscritura(salida);
-  if (!salida.stream.write(linea)) {
-    await new Promise<void>((resolve) => salida.stream.once('drain', resolve));
-  }
-  siFalloLaEscritura(salida);
-}
-
 const LOTE = 1000;
 
 /**
@@ -608,13 +580,14 @@ const LOTE = 1000;
  * misma instantánea que todas las demás tablas, y la memoria del proceso no
  * crece con el tamaño del mayor — que es el caso que importa, porque
  * `journal_entry_lines` es la tabla grande de cualquier despacho con años.
+ *
+ * Gives the lines of the table and returns how many rows it had.
  */
-async function volcarTabla(
+async function* rowsOf(
   client: pg.PoolClient,
-  salida: Salida,
   plan: Plan,
   orden: string | undefined
-): Promise<number> {
+): AsyncGenerator<Buffer, number> {
   const tabla = tablaCalificada(plan.tabla);
   const sql =
     // El paréntesis no es cosmético: `::` liga más fuerte que el `-` de jsonb,
@@ -630,10 +603,7 @@ async function volcarTabla(
     for (;;) {
       const lote = await client.query<{ fila: string }>(`FETCH ${LOTE} FROM cur_exportacion`);
       if (lote.rows.length === 0) break;
-      await escribir(
-        salida,
-        lote.rows.map((f) => `{"t":${JSON.stringify(plan.tabla)},"r":${f.fila}}\n`).join('')
-      );
+      yield Buffer.from(lote.rows.map((f) => `{"t":${JSON.stringify(plan.tabla)},"r":${f.fila}}\n`).join(''));
       filas += lote.rows.length;
       if (lote.rows.length < LOTE) break;
     }
@@ -659,12 +629,15 @@ export async function exportarInquilino(
   if (!opts.tenantId) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.tenant_export.tenant_missing' });
   }
-  fs.mkdirSync(opts.destino, { recursive: true });
 
   const client = await getClient();
-  let salida: Salida | undefined;
-  let archivo = '';
+  let key: VaultKey | undefined;
+  /** What is on disk so far, to take it away if the command fails. */
+  const written: string[] = [];
   try {
+    key = readKeyToSeal(opts.destino).key;
+    fs.mkdirSync(opts.destino, { recursive: true });
+
     // El nivel de aislamiento viaja EN el BEGIN, así que esta transacción no
     // puede salir de withTransaction(): aquel abre con un BEGIN pelado y fija
     // el inquilino con la primera consulta, y para entonces
@@ -695,8 +668,8 @@ export async function exportarInquilino(
     const alcance: Alcance = {
       tipo: opts.entityId ? 'entidad' : 'inquilino',
       tenantId: opts.tenantId,
-      tenantNombre: elInquilino.rows[0].name,
     };
+    const owner: ResultadoExportacion['owner'] = { tenant: elInquilino.rows[0].name };
 
     if (opts.entityId) {
       // Se resuelve BAJO RLS y bajo el rol de la aplicación: si la entidad es
@@ -713,7 +686,7 @@ export async function exportarInquilino(
         });
       }
       alcance.entityId = laEntidad.rows[0].id;
-      alcance.entityNombre = laEntidad.rows[0].name;
+      owner.entity = laEntidad.rows[0].name;
     }
 
     await comprobarColumnasDeUsers(client);
@@ -803,45 +776,50 @@ export async function exportarInquilino(
 
     const sello = opts.nombre ?? new Date().toISOString().replace(/[:.]/g, '-');
     const etiqueta = opts.entityId ? `entidad-${opts.entityId}` : `inquilino-${opts.tenantId}`;
-    archivo = path.join(opts.destino, `${base}-${etiqueta}-${sello}${SUFIJO_EXPORTACION}`);
-    salida = abrirSalida(archivo);
-
-    // La primera línea del archivo declara su alcance, para que el propio
-    // NDJSON se sostenga si alguien lo separa de su manifiesto.
-    await escribir(
-      salida,
-      JSON.stringify({
-        mnemosine: 'exportacion-logica',
-        formato: 1,
-        restaurable: false,
-        creado: new Date().toISOString(),
-        alcance,
-        esquema: {
-          ultimaMigracion: esquema?.ultima ?? '(ninguna)',
-          migracionesAplicadas: Number(esquema?.n ?? 0),
-        },
-      }) + '\n'
-    );
+    const archivo = path.join(opts.destino, `${base}-${etiqueta}-${sello}${SUFIJO_EXPORTACION}`);
 
     const tablas: TablaExportada[] = [];
-    for (const plan of planes) {
-      const filas = await volcarTabla(client, salida, plan, orden.get(plan.tabla));
-      tablas.push({ tabla: plan.tabla, filas, acotadaPor: plan.acotadaPor });
-    }
-
-    await client.query('COMMIT');
-
-    const cerrada = salida;
-    salida = undefined;
-    await new Promise<void>((resolve) => cerrada.stream.end(resolve));
-    // El sha256 se calcula sobre el archivo cerrado, así que el fallo de
-    // cierre —el vaciado del último búfer— tiene que mirarse ANTES: si no, el
-    // manifiesto certificaría un archivo truncado.
-    siFalloLaEscritura(cerrada);
+    // La primera línea del archivo declara su alcance, para que el propio
+    // NDJSON se sostenga si alguien lo separa de su manifiesto. It has the
+    // names, because it travels inside the sealed file.
+    const lines = async function* (): AsyncGenerator<Buffer> {
+      yield Buffer.from(
+        JSON.stringify({
+          mnemosine: 'exportacion-logica',
+          formato: 1,
+          restaurable: false,
+          creado: new Date().toISOString(),
+          alcance: {
+            ...alcance,
+            tenantNombre: owner.tenant,
+            ...(owner.entity === undefined ? {} : { entityNombre: owner.entity }),
+          },
+          esquema: {
+            ultimaMigracion: esquema?.ultima ?? '(ninguna)',
+            migracionesAplicadas: Number(esquema?.n ?? 0),
+          },
+        }) + '\n'
+      );
+      for (const plan of planes) {
+        const filas = yield* rowsOf(client, plan, orden.get(plan.tabla));
+        tablas.push({ tabla: plan.tabla, filas, acotadaPor: plan.acotadaPor });
+      }
+    };
+    const sealed = await writeSealedFile({
+      target: archivo,
+      content: 'export',
+      key,
+      source: lines(),
+      complete: async () => {
+        await client.query('COMMIT');
+      },
+    });
+    written.push(archivo);
 
     const manifiesto: ManifiestoExportacion = {
-      formato: 1,
+      formato: 2,
       tipo: 'exportacion-logica',
+      encryption: { algorithm: SEALED_FILE_ALGORITHM, keyId: key.keyId },
       restaurable: false,
       creado: new Date().toISOString(),
       alcance,
@@ -851,8 +829,8 @@ export async function exportarInquilino(
       },
       base,
       archivo: path.basename(archivo),
-      bytes: fs.statSync(archivo).size,
-      sha256: await sha256De(archivo),
+      bytes: sealed.bytes,
+      sha256: sealed.sha256,
       leidoComo: { rol, sujetoARls: true, aislamiento: 'REPEATABLE READ' },
       tablas,
       totalFilas: tablas.reduce((s, t) => s + t.filas, 0),
@@ -860,17 +838,16 @@ export async function exportarInquilino(
       fueraDeAlcance: fuera.sort((x, y) => x.tabla.localeCompare(y.tabla)),
     };
     const manifiestoEn = `${archivo}${SUFIJO_MANIFIESTO}`;
+    written.push(manifiestoEn);
     fs.writeFileSync(manifiestoEn, JSON.stringify(manifiesto, null, 2) + '\n', { mode: 0o600 });
-    return { archivo, manifiestoEn, manifiesto };
+    return { archivo, manifiestoEn, manifiesto, owner };
   } catch (err) {
     await client.query('ROLLBACK').catch(() => undefined);
-    // Un NDJSON a medias con nombre de exportación es la misma mentira que un
-    // .dump truncado con nombre de respaldo: no se queda en el disco.
-    const aMedias = salida;
-    if (aMedias) await new Promise<void>((resolve) => aMedias.stream.end(resolve));
-    if (archivo) fs.rmSync(archivo, { force: true });
+    // The command failed, so nothing it wrote stays to be taken for an export.
+    for (const file of written) fs.rmSync(file, { force: true });
     throw err;
   } finally {
+    key?.wipe();
     client.release();
   }
 }
@@ -880,6 +857,8 @@ export interface Exportacion {
   manifiesto: ManifiestoExportacion | null;
   /** El manifiesto existe y su sha256 casa con el archivo de hoy. */
   integro: boolean | null;
+  /** Whether the file is sealed, read from the file itself; null when it cannot be read. */
+  sealed: boolean | null;
 }
 
 /** Inventario de exportaciones de un directorio, con su alcance y su integridad. */
@@ -900,7 +879,7 @@ export async function listarExportaciones(directorio: string): Promise<Exportaci
         manifiesto = null;
       }
     }
-    salida.push({ archivo, manifiesto, integro });
+    salida.push({ archivo, manifiesto, integro, sealed: await isSealed(archivo) });
   }
   return salida;
 }

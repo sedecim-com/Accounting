@@ -1,6 +1,7 @@
 import * as path from 'node:path';
 import type { TranslationKey } from '../../i18n/index.js';
 import { ValidationError } from '../../utils/errors.js';
+import { vaultBackendName } from '../vault/index.js';
 import { VaultKeyError, readKeyFile, type VaultKey, type VaultKeyRefusal } from '../vault/key-file.js';
 import { KEY_REFUSAL_KEYS } from '../vault/refusal-keys.js';
 
@@ -39,5 +40,56 @@ export function readBackupKey(directory: string, unset: { key: TranslationKey; p
   } catch (err) {
     if (!(err instanceof VaultKeyError)) throw err;
     throw new ValidationError({ key: REFUSAL_KEYS[err.reason], params: { file: keyFile, directory: dataDir } });
+  }
+}
+
+/**
+ * The vault a restore needs to open the stored credentials, by name
+ * (MNE-001-969): the one of the environment that took the backup.
+ * SECURITY: the id of the key, which reveals nothing; never vault material.
+ */
+export interface VaultForRestore {
+  /** VAULT_BACKEND in force; null when production names none. */
+  backend: string | null;
+  /** Id of the `local-file` key; null for any other backend, or when the key was refused. */
+  keyId: string | null;
+  /** Why the key file was refused. The books are backed up all the same. */
+  keyRefused?: VaultKeyRefusal;
+}
+
+/** What opens the file: which key, by its public id, and with which algorithm. */
+export interface ManifestEncryption {
+  algorithm: string;
+  /** SECURITY: the id of the key, which reveals nothing; never the key. */
+  keyId: string;
+}
+
+function vaultForRestore(): VaultForRestore {
+  const backend = vaultBackendName();
+  if (backend !== 'local-file') return { backend: backend || null, keyId: null };
+  try {
+    // A variable that is not set reads as a path that is not absolute.
+    const key = readKeyFile({ keyFile: process.env.VAULT_KEY_FILE ?? '', dataDir: process.env.VAULT_DIR ?? '' });
+    key.wipe();
+    return { backend, keyId: key.keyId };
+  } catch (err) {
+    if (!(err instanceof VaultKeyError)) throw err;
+    return { backend, keyId: null, keyRefused: err.reason };
+  }
+}
+
+/**
+ * The key for a file about to be written in `directory`, with the vault its
+ * manifest names. The vault's own key is refused. The caller wipes the key.
+ */
+export function readKeyToSeal(directory: string): { key: VaultKey; vault: VaultForRestore } {
+  const key = readBackupKey(directory, { key: 'backup.key.unset' });
+  try {
+    const vault = vaultForRestore();
+    if (vault.keyId === key.keyId) throw new ValidationError({ key: 'backup.key.same_as_vault' });
+    return { key, vault };
+  } catch (err) {
+    key.wipe();
+    throw err;
   }
 }

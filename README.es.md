@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: 00dc481aa89d76777255fc06fc6a6650e59199aa
+> Gemela en español de [`README.md`](README.md) · source_sha: c25d165d50456513f85a9e66cdae209de381ad67
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -119,7 +119,8 @@ Se dice aquí porque descubrirlo leyendo el código sería peor:
   cualquier otro programa: `--json`, códigos de salida y `--dry-run`.
 - **El respaldo existe, pero programarlo es tuyo.** `mnemosine backup` crea,
   lista, verifica ensayando la restauración y restaura; además exporta un
-  inquilino o una entidad, que es una exportación y no un respaldo restaurable. Importa más que en otro
+  inquilino o una entidad, que es una exportación y no un respaldo restaurable. Los dos van cifrados con
+  una llave que creas una sola vez: si la pierdes, los pierdes. Importa más que en otro
   sistema: desde la migración 041 el mayor es físicamente inmutable y
   `audit_log` es de sólo agregar, así que un error de datos **no se puede
   reparar a mano**.

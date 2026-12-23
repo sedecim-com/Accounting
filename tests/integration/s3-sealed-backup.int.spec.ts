@@ -173,7 +173,7 @@ describe('what is refused leaves neither a file nor a database', () => {
     delete process.env.BACKUP_KEY_FILE;
     const folder = path.join(root, 'none');
     try {
-      await expect(crearRespaldo({ destino: folder })).rejects.toThrow(/no backup was made: BACKUP_KEY_FILE is not set/);
+      await expect(crearRespaldo({ destino: folder })).rejects.toThrow(/nothing was written: BACKUP_KEY_FILE is not set/);
     } finally {
       process.env.BACKUP_KEY_FILE = mine.file;
     }
