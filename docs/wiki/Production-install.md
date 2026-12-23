@@ -107,6 +107,15 @@ EOF
 
 Do not start from `.env.example`: it is written for development, and its `VAULT_BACKEND=local-dev` is refused in production. It is the reference for what each variable means.
 
+### Who can sign in to the API
+
+The API is optional: the commands on this page do not use it. If you run it with an identity provider (the `AUTH_OIDC_*` variables), two settings decide who enters:
+
+- `AUTH_LOCAL_TOKENS=false` makes it refuse the tokens signed with `JWT_SECRET`, so only the provider's are accepted. Set it unless a script of yours signs its own. Those tokens need `iat` and `exp`, cannot be older than `JWT_ACCESS_EXPIRATION` (one hour if you leave it out) and must name an active user.
+- `AUTH_OIDC_TRUSTED_EMAIL_ISSUER` is for a provider that does not say whether an email is verified, as Microsoft Entra ID does by default. Without it, a first sign-in is not linked to a user that already exists with that email, and the answer says so. See [[Seguridad-y-credenciales]].
+
+`JWT_SECRET` needs at least 32 characters, or the program refuses to start in production. The one above has 64.
+
 ### The vault
 
 Skip this if the firm will not store an e.firma, a CSD or a Contalink key. Without a vault the books work, and any command that needs one of those stops with an error that names `VAULT_BACKEND`. You can come back to it later.

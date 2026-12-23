@@ -3,7 +3,7 @@ import { query } from '../../database/connection.js';
 import { assertUrlDeWebhook, assertDestinoPublico } from './url-guard.js';
 import { hashWebhookSignature } from '../../utils/encryption.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
-import { ValidationError } from '../../utils/errors.js';
+import { textIn, ValidationError } from '../../utils/errors.js';
 import { politicaDe, veredicto, razonDeMuerte, retryConfigInicial } from './politica-reintento.js';
 import type { WebhookSubscription, WebhookDelivery } from '../../types/index.js';
 
@@ -138,6 +138,31 @@ export async function dispatchEvent(
   }
 }
 
+/** How much of a failed response is read and kept: enough to diagnose it. */
+const RESPONSE_EXCERPT_BYTES = 4096;
+
+/** The first RESPONSE_EXCERPT_BYTES of the body as text. The rest is never read. */
+async function responseExcerpt(response: Response): Promise<string> {
+  if (!response.body) return '';
+  const reader = (response.body as ReadableStream<Uint8Array>).getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  let left = RESPONSE_EXCERPT_BYTES;
+  try {
+    while (left > 0) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      // `stream` leaves out a character the limit cuts in half.
+      text += decoder.decode(value.subarray(0, left), { stream: true });
+      left -= value.byteLength;
+    }
+  } catch {
+    // The body broke off: what arrived is what there is to keep.
+  }
+  await reader.cancel().catch(() => undefined);
+  return text;
+}
+
 /**
  * UN intento de entrega, con su firma y su registro del resultado.
  *
@@ -160,8 +185,8 @@ export async function deliverWebhook(
 
   try {
     // R2 (SSRF): el nombre se resuelve y se verifica ANTES de conectar — un
-    // dominio público que apunte a la red privada no se entrega. Queda la
-    // ventana de re-binding entre resolver y conectar; se anota, no se finge.
+    // dominio público que apunte a la red privada no se entrega. The window
+    // that remains is named at the head of url-guard.ts.
     await assertDestinoPublico(subscription.url);
     const response = await fetch(subscription.url, {
       method: 'POST',
@@ -173,6 +198,8 @@ export async function deliverWebhook(
         'X-Webhook-Timestamp': timestamp,
       },
       body,
+      // The address that was checked is the only one that receives the event.
+      redirect: 'manual',
       signal: AbortSignal.timeout(30000),
     });
 
@@ -183,9 +210,15 @@ export async function deliverWebhook(
          WHERE id = $2`,
         [response.status, deliveryId]
       );
+    } else if (response.status >= 300 && response.status < 400) {
+      // Stored text keeps one language, the one razonDeMuerte writes.
+      await markFailed(
+        deliveryId,
+        response.status,
+        textIn({ key: 'webhooks.delivery.redirect_not_followed', params: { status: response.status } }, 'es')
+      );
     } else {
-      const responseBody = await response.text().catch(() => '');
-      await markFailed(deliveryId, response.status, responseBody);
+      await markFailed(deliveryId, response.status, await responseExcerpt(response));
     }
   } catch (err) {
     await markFailed(deliveryId, null, (err as Error).message);

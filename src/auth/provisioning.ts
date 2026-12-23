@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
-import { query, withTransaction } from '../database/connection.js';
+import { query, withTenant, withTransaction } from '../database/connection.js';
 import type { JwtPayload } from '../types/index.js';
+import { ForbiddenError } from '../utils/errors.js';
 import type { VerifiedIdentity } from './oidc.js';
 
 // ============================================================
@@ -63,14 +64,21 @@ export class NoEmailError extends Error {
   }
 }
 
-/**
- * Resolves the verified identity to a local user, creating it on first
- * login. `defaultTenantId` is which tenant whoever comes in through this
- * issuer belongs to — configured per deployment, not decided by the token.
- */
+export interface ProvisioningOptions {
+  provider: string;
+  /**
+   * Which tenant whoever comes in through this issuer belongs to: configured
+   * per deployment, not decided by the token.
+   */
+  defaultTenantId: string;
+  /** AUTH_OIDC_TRUSTED_EMAIL_ISSUER, the issuer whose emails count as verified when it does not say. Empty: none. */
+  trustedEmailIssuer: string;
+}
+
+/** Resolves the verified identity to a local user, creating it on first login. */
 export async function resolveIdentity(
   identity: VerifiedIdentity,
-  opts: { provider: string; defaultTenantId: string }
+  opts: ProvisioningOptions
 ): Promise<JwtPayload> {
   const found = await query<UserRow & { identity_id: string }>(
     `SELECT u.id, u.tenant_id, u.email, u.roles, u.permissions,
@@ -90,7 +98,7 @@ export async function resolveIdentity(
     await query(
       `UPDATE identities SET last_login_at = NOW(), email = COALESCE($1, email),
               email_verified = $2 WHERE id = $3`,
-      [identity.email ?? null, identity.emailVerified, found.rows[0].identity_id]
+      [identity.email ?? null, identity.emailVerified ?? false, found.rows[0].identity_id]
     );
   } else {
     user = await provision(identity, opts);
@@ -118,10 +126,21 @@ export async function resolveIdentity(
   };
 }
 
-/** First login: creates the user without access and links the identity. */
+/**
+ * Whether the email may choose an existing user. The provider's own answer
+ * decides, and an explicit false is final; the installation's setting speaks
+ * only for an issuer that sends no answer.
+ */
+function isEmailTrusted(identity: VerifiedIdentity, trustedIssuer: string): boolean {
+  if (identity.emailVerified !== undefined) return identity.emailVerified;
+  const bare = (issuer: string): string => issuer.replace(/\/$/, '');
+  return trustedIssuer !== '' && bare(trustedIssuer) === bare(identity.issuer);
+}
+
+/** First login: links the identity to the user with its email, or creates one without access. */
 async function provision(
   identity: VerifiedIdentity,
-  opts: { provider: string; defaultTenantId: string }
+  opts: ProvisioningOptions
 ): Promise<UserRow> {
   if (!identity.email) {
     throw new NoEmailError();
@@ -138,6 +157,15 @@ async function provision(
     let user: UserRow;
     if (existing.rows.length > 0) {
       user = existing.rows[0];
+      // SECURITY: a first sign-in links only a verified email, and only to an
+      // active user. Both refusals come before the identity row is written.
+      if (!isEmailTrusted(identity, opts.trustedEmailIssuer)) {
+        throw new ForbiddenError({
+          key: 'error.FORBIDDEN.identity_email_not_verified',
+          params: { email: identity.email ?? '', issuer: identity.issuer },
+        });
+      }
+      if (!user.is_active) throw new AccountDeactivatedError(user.email);
     } else {
       const inserted = await client.query<UserRow>(
         `INSERT INTO users (id, tenant_id, email, password_hash, roles, permissions, accessible_entities)
@@ -153,11 +181,26 @@ async function provision(
        VALUES ($1, $2, $3, $4, $5, $6, $7, NOW())
        ON CONFLICT (provider, subject) DO UPDATE SET last_login_at = NOW()`,
       [uuidv4(), user.id, opts.provider, identity.subject, identity.issuer,
-       identity.email, identity.emailVerified]
+       identity.email, identity.emailVerified ?? false]
     );
 
     return user;
   });
+}
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Whether the user a local token names exists in the tenant it names and is
+ * active. The external path reads the same column in its identity lookup.
+ */
+export async function isActiveUser(userId: string, tenantId: string): Promise<boolean> {
+  // An id that is no UUID names nobody; Postgres would fail on it instead.
+  if (!UUID_RE.test(userId) || !UUID_RE.test(tenantId)) return false;
+  const found = await withTenant(tenantId, () =>
+    query<{ is_active: boolean }>('SELECT is_active FROM users WHERE id = $1 AND tenant_id = $2', [userId, tenantId])
+  );
+  return found.rows[0]?.is_active === true;
 }
 
 async function openSession(userId: string, tenantId: string, expiresAt: number): Promise<string> {

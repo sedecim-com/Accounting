@@ -40,6 +40,9 @@ const PUBLISHED_JWT_SECRETS = new Set<string>([
   'dev-secret-change-in-production',
 ]);
 
+/** Shortest JWT_SECRET production accepts: 32 characters, the size of the hash HS256 signs with. */
+const MIN_JWT_SECRET_LENGTH = 32;
+
 export const config = {
   env: process.env.NODE_ENV || 'development',
   port: parseInt(process.env.PORT || '3000', 10),
@@ -102,6 +105,12 @@ export const config = {
     // Which tenant whoever comes in through this issuer belongs to. NOT
     // decided by the token: it is deployment configuration.
     tenantId: process.env.AUTH_OIDC_TENANT_ID || '',
+    // The issuer whose emails count as verified when its tokens carry no
+    // email_verified. Empty: a first sign-in links only a verified email.
+    trustedEmailIssuer: process.env.AUTH_OIDC_TRUSTED_EMAIL_ISSUER || '',
+    // Whether /v1 also accepts tokens signed with JWT_SECRET. Off, only the
+    // provider's enter.
+    localTokens: !/^(false|off|no|0)$/i.test((process.env.AUTH_LOCAL_TOKENS ?? '').trim()),
     get enabled(): boolean {
       // Cognito's access tokens carry no aud: with AUTH_OIDC_PROVIDER=cognito
       // the app clients in AUTH_OIDC_CLIENT_ID take the audience's place
@@ -240,6 +249,12 @@ export function insecureProductionSecrets(
       'JWT_SECRET is a value committed to this repository — the code default, or the one ' +
         'docker/docker-compose.yml passes the container. Anyone with the source can forge a token ' +
         'for any tenant. Set it to a random value of at least 32 bytes.'
+    );
+  } else if (jwtSecret.length < MIN_JWT_SECRET_LENGTH) {
+    problems.push(
+      `JWT_SECRET has ${jwtSecret.length} characters and production requires at least ${MIN_JWT_SECRET_LENGTH}. ` +
+        'Set it to a random value (`openssl rand -base64 48`). No stored data depends on it: changing it ' +
+        'only ends the local tokens already issued.'
     );
   }
   if (encryptionKey === DEV_ENCRYPTION_KEY) {
