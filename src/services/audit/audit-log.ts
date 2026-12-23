@@ -64,9 +64,8 @@ export async function tenantDe(client: pg.PoolClient, entityId: string): Promise
   );
   const tenantId = r.rows[0]?.tenant_id;
   if (!tenantId) {
-    throw new Error(
-      `No se pudo determinar el inquilino de la entidad ${entityId}: el hecho no se registra sin rastro.`
-    );
+    // Developer-only: every entity row has a tenant, so a missing one is a wrong id in the caller.
+    throw new Error(`The tenant of entity ${entityId} could not be determined: the event is not recorded without a trace.`);
   }
   return tenantId;
 }

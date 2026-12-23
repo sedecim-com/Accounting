@@ -244,6 +244,8 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-RETURNS-ABOVE-ACTS',
     'DIOT-CREDIT-NOTE-REVERSED',
     'DIOT-CREDIT-NOTE-WITHOUT-VAT',
+    // MNE-001-898: what it gave back of a bill already paid, whose VAT was not credited.
+    'DIOT-CREDIT-NOTE-ON-PAID-BILL',
   ]),
   /** El reparto por tasa: la DIOT declara por casilla, no un total. */
   'desglose-por-tasa': Object.freeze([

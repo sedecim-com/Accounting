@@ -561,7 +561,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         })}\n`));
       }
       for (const aviso of alta.avisos) {
-        err.write(deps.palette.yellow(`  ⚠ ${aviso}\n`));
+        err.write(deps.palette.yellow(`  ⚠ ${t(aviso.key, aviso.params ?? {})}\n`));
       }
       return ExitCode.OK;
     })

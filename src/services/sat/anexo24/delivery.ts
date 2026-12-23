@@ -3,19 +3,19 @@ import { crc32, deflateRawSync } from 'node:zlib';
 // ============================================================
 // HOW AN ANEXO 24 FILE IS NAMED AND PACKED FOR THE SAT (MNE-001-905, #608).
 //
-// CONTRACT: the SAT's own text, read on 2026-12-09. The Anexo 24 of the RMF
-// 2026 (DOF 13-01-2026) describes the contents and names no file: it defers to
-// the SAT's technical document, whose page on the SAT portal (application
-// 42150) did not open from here. What names them is the SAT's FAQ on
-// electronic accounting, on its official site at gob.mx (the URL is in
-// src/ai/docs/mexico-cfdi.md), question 5: RFC + year + month + key + extension (12 or 13 characters of
-// RFC, 4 of year, 2 of month; CT, BN, BC, PL, XC, XF; the extension zip), and
-// question 40: each file is compressed as a .zip. The verbatim quotes and
-// their source are in src/ai/docs/mexico-cfdi.md.
+// CONTRACT: the SAT's own texts; their quotes, URLs and hashes are in
+// src/ai/docs/mexico-cfdi.md. The Anexo 24 of the RMF 2026 (DOF 13-01-2026)
+// describes the contents and names no file: it defers to the SAT's technical
+// document. That document, section 4 (read on 2026-12-22, MNE-001-1190), and
+// question 5 of the SAT's FAQ (read on 2026-12-09) name the file alike: RFC +
+// year + month + key + extension (12 or 13 characters of RFC, 4 of year, 2 of
+// month; CT, BN, BC, PL, XC, XF; the extension zip). Question 40: each file is
+// compressed as a .zip.
 //
-// NOT SETTLED by any text that opened: the name of the XML inside the ZIP. It
-// keeps the stem and the `.XML` the generators always used; if the technical
-// document ever says otherwise, `deliveryXmlName` is the line to change.
+// NOT SETTLED by any of them: the name of the XML inside the ZIP. The two that
+// name files name the compressed one only. The XML keeps the ZIP's stem and
+// the `.XML` the generators always used; if the SAT ever publishes a rule,
+// `deliveryXmlName` is the line to change.
 // ============================================================
 
 /** The key of question 5, by document. */

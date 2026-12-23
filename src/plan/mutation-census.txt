@@ -386,6 +386,9 @@ mirror	memory	E2.1 graphql-surface-withdrawn	src/index.ts	algo vuelve a montarse
 mirror	memory	E2.1 route-entity-access-verified	src/api/rest/routes/xml-ingestion.ts	#588: a by-id read that names no entity comes back, the shape that read a sibling entity CFDI inside the same tenant while this criterion skipped it for not naming an entity
 mirror	memory	E2.1 route-entity-access-verified	src/api/rest/routes/xml-ingestion.ts	#588, the other half: the lines read by their foreign key, in double quotes, with `entity_id` named only in the response; any of the three used to pass for scoped
 mirror	memory	E2.1 route-entity-access-verified	src/api/rest/routes/xml-ingestion.ts	#588: the scope column named only inside an SQL comment; the statement still filters by id alone and reads the sibling entity document
+mirror	memory	E2.1 route-entity-access-verified	src/services/ap/bill-service.ts	the route still mounts the guard and hands its entity over, and the service reads the bill by its id alone
+mirror	memory	E2.1 route-entity-access-verified	src/api/rest/routes/customers.ts	the service is bounded and the route hands it the wider axis: every entity of the firm
+mirror	memory	E2.1 route-entity-access-verified	src/services/payroll/common/pay-run-service.ts	a pay run holds no `entity_id`: bounded by its tenant alone, it is bounded by the wider axis and not by the payroll path
 mirror	memory	E2.1 payroll-run-scope-is-a-path-not-a-column	src/services/payroll/common/paycheck-service.ts	TEN-12: el recibo vuelve a aceptar al empleado de la sociedad hermana en la corrida propia — su sueldo entra en la póliza de nómina de quien calcula y sus cuotas patronales salen del pasivo de la suya
 mirror	memory	E2.1 payroll-run-scope-is-a-path-not-a-column	src/services/payroll/common/paycheck-service.ts	TEN-12: el periodo vuelve a salir del cuerpo y no de la corrida — medido, el IMSS del mismo trabajador pasaba de 71.25 a 133.00 con un periodo de 28 días nombrado en la petición
 mirror	memory	E2.1 payroll-run-scope-is-a-path-not-a-column	src/services/payroll/common/paycheck-service.ts	TEN-12: el empleado se acota contra un valor que no es la entidad de la corrida — la columna sigue escrita en el SQL, pero la llave que la alimenta ya no es la del camino
@@ -733,6 +736,7 @@ mirror	memory	E4.2 agent-balance-sheet-foots	src/ai/tools/report-tools.ts	el det
 mirror	memory	E4.2 agent-balance-sheet-foots	src/api/rest/routes/reports.ts	el sobre REST vuelve a tirar el cuadre que su propio informe calcula
 mirror	memory	E4.2 balance-sql-copies-do-not-grow	src/services/ar/ar-controls.ts	service-sums-its-own: a service that already reads report-service writes the debit-first sum beside it, the second layer #101 is retiring
 mirror	memory	E4.2 balance-sql-copies-do-not-grow	src/ai/tools/report-tools.ts	agent-tool-sums-its-own: the credit-first sum on the bare column, outside src/services, so the ratchet watches all of src and both sign orders
+mirror	memory	E4.2 balance-sql-copies-do-not-grow	src/services/ar/ar-controls.ts	service-sums-under-a-condition: the form customer-advance.ts writes today (MNE-001-819), the same ledger sum inside a CASE, which the detector passed over until it learnt to read it
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/ai/tools/report-tools.ts	categoria-derivada-del-rotulo: el agente volvería a agrupar por el nombre, así que el día que se traduzca recibiría `activo_circulante` donde su manual le promete `current_assets`
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/ai/tools/report-tools.ts	resultado-buscado-por-nombre: traducido el rótulo, la búsqueda no encuentra nada y `equity.result_of_the_period` desaparece del JSON sin que nada lo acuse
 mirror	memory	E4.2 report-sections-are-identified-by-key	src/services/reporting/report-service.ts	subseccion-sin-clave: la única subsección que no viene de `fs_category` se quedaría sin identidad, y quien la busque tendría que volver al rótulo
@@ -1228,6 +1232,9 @@ anchor	src/plan/criteria/e2-1.ts	de: 'app.use(helmet());',
 anchor	src/plan/criteria/e2-1.ts	de: 'export default router;',
 anchor	src/plan/criteria/e2-1.ts	de: 'export default router;',
 anchor	src/plan/criteria/e2-1.ts	de: 'export default router;',
+anchor	src/plan/criteria/e2-1.ts	de: 'WHERE b.id = $1 AND b.entity_id = $2`',
+anchor	src/plan/criteria/e2-1.ts	de: 'getCustomerById(req.params.id, entityScope(req.tenantId!, req.entityId!))',
+anchor	src/plan/criteria/e2-1.ts	de: "WHERE id = $1 AND ${alcance.sql} AND status = 'approved' RETURNING tenant_id",
 anchor	src/plan/criteria/e2-1.ts	de: 'FROM employees WHERE id = $1 AND tenant_id = $2 AND entity_id = $3',
 anchor	src/plan/criteria/e2-1.ts	de: '[run.pay_period_id, input.tenant_id]',
 anchor	src/plan/criteria/e2-1.ts	de: '[input.employee_id, input.tenant_id, run.entity_id]',
@@ -1569,6 +1576,7 @@ anchor	src/plan/criteria/e4-2.ts	de: 'ending_balance: aEscala(',
 anchor	src/plan/criteria/e4-2.ts	de: 'out_of_balance: report.out_of_balance',
 anchor	src/plan/criteria/e4-2.ts	de: "} from '../reporting/report-service.js';\nimport { NEVER_RECEIVABLE_STATUSES",
 anchor	src/plan/criteria/e4-2.ts	de: "import { z } from 'zod/v4';",
+anchor	src/plan/criteria/e4-2.ts	de: "} from '../reporting/report-service.js';\nimport { NEVER_RECEIVABLE_STATUSES",
 anchor	src/plan/criteria/e4-2.ts	de: ' category: sub.key,',
 anchor	src/plan/criteria/e4-2.ts	de: " (x: Seccion['subsections'][number]) => x.key === 'result_of_the_period'",
 anchor	src/plan/criteria/e4-2.ts	de: " key: 'result_of_the_period',\n",

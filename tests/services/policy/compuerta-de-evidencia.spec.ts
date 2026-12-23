@@ -34,7 +34,7 @@ describe("A4 · encender ingest_auto_post='on' exige la evidencia de sombra", ()
     });
     await expect(
       resolvePolicy(CTX, 'ingest_auto_post', 'on', 'victor@test')
-    ).rejects.toThrow(/evidencia de sombra/);
+    ).rejects.toThrow(/shadow evidence/);
     // Nada se escribió: el rechazo es ANTES del UPDATE.
     expect(mockQuery).not.toHaveBeenCalled();
   });

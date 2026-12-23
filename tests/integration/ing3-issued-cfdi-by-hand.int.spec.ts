@@ -628,7 +628,7 @@ describe('an issued CFDI coded by hand becomes a customer invoice with its entry
       expect(await august('2120')).toBeCloseTo(payable - 1280, 2);
     });
 
-    it('bill inbox run, the scheduled batch and both REST routes book no issued CFDI; the hand door still posts the row they left in error', async () => {
+    it('bill inbox run, the scheduled batch and both REST routes book no issued CFDI; they leave the row as it was, and the hand door posts it', async () => {
       const { uuid, id } = await stranded();
       const before = await ledger();
       const row = async () => (await query<{ status: string }>(
@@ -659,14 +659,14 @@ describe('an issued CFDI coded by hand becomes a customer invoice with its entry
       );
       const queued = await query(
         `UPDATE pre_registrations SET status = 'ready', processing_mode = 'batch', scheduled_batch_id = $3
-          WHERE id = $1 AND entity_id = $2 AND status = 'error'`,
+          WHERE id = $1 AND entity_id = $2 AND status = 'draft'`,
         [id, f.entityId, batchId]
       );
       expect(queued.rowCount).toBe(1);
-      expect(await new PreRegistrationService().processBatch(batchId, f.userId, f.entityId))
+      expect(await new PreRegistrationService().processBatch(batchId, f.userId, f.entityId, ['*']))
         .toMatchObject({ total: 1, successful: 0, failed: 1, errors: [{ id }] });
       expect(await ledger()).toEqual(before);
-      expect(await row()).toBe('error');
+      expect(await row()).toBe('ready');
 
       await post(uuid);
       expect((await born(uuid)).lines).toEqual(['DR 1120 9280.00', 'CR 4100 8000.00', 'CR 2125 1280.00']);

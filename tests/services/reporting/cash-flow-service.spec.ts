@@ -1100,7 +1100,7 @@ describe('el método directo falla cerrado', () => {
     // número. Ahora se niega, diciendo qué falta.
     await expect(
       getCashFlowStatement(ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31' })
-    ).rejects.toThrow(/no se puede construir/);
+    ).rejects.toThrow(/cannot be built/);
     expect(mockQuery).not.toHaveBeenCalled();
   });
 
@@ -1108,7 +1108,7 @@ describe('el método directo falla cerrado', () => {
     conPolitica('directo');
     await expect(
       getCashFlowStatement(ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31' })
-    ).rejects.toThrow(/POR CONCEPTO/);
+    ).rejects.toThrow(/BY ITEM/);
   });
 
   it('el --method del CLI pesa sobre la política, y falla igual', async () => {

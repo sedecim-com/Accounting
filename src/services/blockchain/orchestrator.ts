@@ -334,13 +334,13 @@ export class BlockchainOrchestrator {
     // repetir, y declarar invitaría a firmar la foto movida.
     const sinAtestar = entries.rows.filter((e) => e.entry_hash === null);
     if (sinAtestar.length > 0) {
+      // A plain Error, as the one above: the route answers its generic 500, and this text goes to the server log.
       throw new Error(
-        `El periodo tiene ${entries.rows.length} asientos posteados y ${sinAtestar.length} ` +
-          `sin atestar, así que un sello sólo probaría ${entries.rows.length - sinAtestar.length}. ` +
-          'Un sello que cubre parte del periodo y no lo dice es peor que ninguno: se publica ' +
-          'como la cuenta del periodo. Espera a que termine la atestación —es asíncrona— o ' +
-          'revisa que el inquilino tenga configuración de anclaje activa; sin ella no se ' +
-          'escribe ningún hash y ningún periodo será sellable.'
+        `The period has ${entries.rows.length} posted entries and ${sinAtestar.length} not attested, so a seal ` +
+          `would only prove ${entries.rows.length - sinAtestar.length}. A seal that covers part of the period ` +
+          'without saying so is worse than none: it is published as the count of the period. Wait for the ' +
+          'attestation to finish (it is asynchronous), or check that the tenant has an active anchoring ' +
+          'configuration; without one no hash is written and no period can be sealed.'
       );
     }
 
@@ -446,9 +446,7 @@ export class BlockchainOrchestrator {
     // saying nothing, on the act that publishes a firm's own figures.
     if (roundTo.lessThanOrEqualTo(0)) {
       throw new ValidationError(
-        `El redondeo de publicación guardado es ${roundTo.toFixed(2)}: la columna admite dos ` +
-          'decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la ' +
-          'configuración de divulgación antes de publicar.',
+        { key: 'error.VALIDATION_ERROR.disclosure_rounding_zero', params: { value: roundTo.toFixed(2) } },
         'round_to_nearest'
       );
     }

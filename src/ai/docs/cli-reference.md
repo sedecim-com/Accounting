@@ -135,7 +135,7 @@ Commands:
   status|estado [options]                Health snapshot: config, live provider probes, database and RLS (redacted, shareable)
   jobs|tareas                            Persisted scheduled agent tasks (all output is reviewable drafts, never direct writes)
   skills|habilidades                     Firm skills: list, review staged changes, view content
-  webhooks|ganchos                       Inbound webhook tokens: dedicated credentials that wake a restricted reader agent
+  webhooks|ganchos                       Inbound webhook tokens: a delivery that carries one is recorded and nothing else happens (no agent is woken)
   init|configurar [options]              Guided setup: infrastructure, entity, users, AI provider, and your books
   close|cierre [options]                 Month-end close: checks what is missing and closes the period
   web                                    The browser board: a read-only gateway in front of the API
@@ -1369,18 +1369,19 @@ Usage: mnemosine entity|entidad [options] [command]
 Select and inspect the legal entity commands operate on
 
 Options:
-  -h, --help                             display help for command
+  -h, --help                              display help for command
 
 Commands:
-  list|listar [options]                  List the active legal entities
-  show|ver [options] [idOrName]          Show one entity — with no argument, the one commands would use, and why
-  use|usar [options] <idOrName>          Pin the entity that later commands operate on
-  create|crear [options] <name>          Create a legal entity with its chart of accounts, roles and payroll mapping
-  edit|editar [options] <idOrName>       Set the tax regime, fiscal postal code, IMSS employer registration, CURP or minimum-wage zone of an entity
-  risk-premium|prima-riesgo              The work-risk premium of the entity's IMSS employer registration, with its window
-  archive|archivar [options] <idOrName>  Archive an entity (never deletes: its ledger has to survive)
-  unset|limpiar [options]                Clear the pinned entity; commands go back to requiring --entity
-  help [command]                         display help for command
+  list|listar [options]                   List the active legal entities
+  show|ver [options] [idOrName]           Show one entity — with no argument, the one commands would use, and why
+  use|usar [options] <idOrName>           Pin the entity that later commands operate on
+  create|crear [options] <name>           Create a legal entity with its chart of accounts, roles and payroll mapping
+  edit|editar [options] <idOrName>        Set the tax regime, fiscal postal code, IMSS employer registration, CURP or minimum-wage zone of an entity
+  risk-premium|prima-riesgo               The work-risk premium of the entity's IMSS employer registration, with its window
+  archive|archivar [options] <idOrName>   Archive an entity (never deletes: its ledger has to survive)
+  restore|restaurar [options] <idOrName>  Put an archived entity back in service
+  unset|limpiar [options]                 Clear the pinned entity; commands go back to requiring --entity
+  help [command]                          display help for command
 ```
 
 ### `mnemosine entity list` (alias: listar)
@@ -1677,6 +1678,31 @@ Options:
 Examples:
   # Archive a company the firm no longer keeps; its ledger stays.
   mnemosine entity archive GAL150623QK8 --reason "Engagement ended"
+```
+
+### `mnemosine entity restore` (alias: restaurar)
+
+```
+Usage: mnemosine entity restore|restaurar [options] <idOrName>
+
+Put an archived entity back in service
+
+Arguments:
+  idOrName                 archived entity to restore: entity id, tax id, or a
+                           fragment of the name
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --reason <text>          justification recorded in the audit trail
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  Bring back a company that was archived; its ledger is as it was left:
+    mnemosine entity restore GAL150623QK8 --reason "Engagement resumed"
 ```
 
 ### `mnemosine entity unset` (alias: limpiar)
@@ -14953,8 +14979,8 @@ Options:
 ```
 Usage: mnemosine webhooks|ganchos [options] [command]
 
-Inbound webhook tokens: dedicated credentials that wake a restricted reader
-agent
+Inbound webhook tokens: a delivery that carries one is recorded and nothing else
+happens (no agent is woken)
 
 Options:
   -h, --help                           display help for command

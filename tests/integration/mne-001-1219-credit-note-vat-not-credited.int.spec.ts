@@ -263,6 +263,26 @@ describe('several notes, several bills and the undo', () => {
   }, 120_000);
 });
 
+// MNE-001-898, part 2: the same bills, already paid. What the note gives back is a balance with the vendor (1150).
+describe('a note on one of these bills once it is paid', () => {
+  it('leaves the accounts of its bill, credits back only what 1130 holds, and the DIOT names it', async () => {
+    const [whole, split] = [await bar(), await meal()];
+    await pay(whole, '2320.00', '2026-12-05');
+    expect(await pay(split, '2320.00', '2026-12-05')).toEqual(['1130 27.20/0.00', '1135 0.00/27.20']);
+    expect(await noteLines(await note([whole], '2026-12-10'), whole)).toEqual(['1150 232.00/0.00', '6900 0.00/232.00']);
+    const tenth = ['1130 0.00/2.72', '1150 232.00/0.00', '6100 0.00/17.00', '6900 0.00/212.28'];
+    expect(await noteLines(await note([split], '2026-12-10'), split)).toEqual(tenth);
+    // The rest of the meal, given back whole: 27.20 leaves 1130 with the two notes, to the cent.
+    const rest = await noteLines(await note([split], '2026-12-11', { subtotal: '1800.00', vat: '288.00', total: '2088.00' }), split);
+    expect(rest).toEqual(['1130 0.00/24.48', '1150 2088.00/0.00', '6100 0.00/153.00', '6900 0.00/1910.52']);
+    const december = await month(12);
+    expect(december.credited).toEqual(['0.0000', '0.0000', '0.0000']);
+    expect(december.diot.hallazgos.filter((h) => h.codigo === 'DIOT-CREDIT-NOTE-ON-PAID-BILL')).toHaveLength(3);
+    expect(december.codes).toEqual(expect.not.arrayContaining(['DIOT-CREDIT-NOTE-WITHOUT-VAT', 'DIOT-IVA-CABECERA', 'IVA-WP-CREDITABLE-VS-LEDGER']));
+    expect(await apReconcile(f.entityId)).toMatchObject({ cuadra: true, partidas: [] });
+  }, 120_000);
+});
+
 describe('received_credit_note_cost = purchase_returns moves the cost, never the VAT', () => {
   beforeAll(() => answer('received_credit_note_cost', 'purchase_returns'));
   afterAll(() => answer('received_credit_note_cost', 'bill_accounts'));

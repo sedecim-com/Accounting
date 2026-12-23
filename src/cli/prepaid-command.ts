@@ -8,7 +8,7 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
 import { getClient, query } from '../database/connection.js';
-import { t, type Language, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type Language, type TranslationKey } from '../i18n/index.js';
 import {
   conLlave,
   mirarLlave,
@@ -71,6 +71,7 @@ import {
   type ExitCodeValue,
   type Row,
 } from './kernel/index.js';
+import { textIn } from '../utils/errors.js';
 import { changePolicyHint } from '../services/policy/policy-hint.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import { registerCancelLeaf } from './schedule-cancel-leaf.js';
@@ -972,7 +973,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       render([fila], { ...opts, idField: 'id', numeric: ['total_amount', 'remaining_amount', 'periodos'] });
 
       const err = process.stderr;
-      for (const aviso of alta.avisos) err.write(deps.palette.yellow(`  ⚠ ${aviso}\n`));
+      for (const aviso of alta.avisos) err.write(deps.palette.yellow(`  ⚠ ${textIn(aviso, getLanguage())}\n`));
       if (legible(opts)) {
         err.write(
           deps.palette.green(

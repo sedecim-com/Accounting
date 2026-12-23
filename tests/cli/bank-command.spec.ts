@@ -3415,7 +3415,7 @@ describe('bank reconciliation post · la hoja que mueve el mayor', () => {
       })
     );
     expect(r.exitCode, '6: la llave existe con otra carga').toBe(6);
-    expect((r.errs[0] as Error).message).toMatch(/ya se usó en "bank reconciliation post"/);
+    expect((r.errs[0] as Error).message).toMatch(/was already used in "bank reconciliation post"/);
     expect(r.sql.filter((q) => /SET status = 'posted'/.test(q.text))).toEqual([]);
   });
 });

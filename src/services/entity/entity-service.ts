@@ -629,13 +629,58 @@ export async function createEntity(
   return options.client ? run(options.client) : withTransaction(run);
 }
 
+type EntityAudit = { userId: string; tenantId: string; reason?: string };
+
 /** Archives an entity. Nothing is ever deleted: its ledger has to survive. */
-export async function archiveEntity(entityId: string): Promise<{ name: string }> {
-  const result = await query<{ name: string }>(
-    `UPDATE legal_entities SET is_active = false, updated_at = NOW()
-     WHERE id = $1 AND is_active = true RETURNING name`,
-    [entityId]
-  );
-  if (result.rows.length === 0) throw new NotFoundError('Active legal entity', entityId);
-  return result.rows[0];
+export async function archiveEntity(entityId: string, tenantId: string, audit: EntityAudit): Promise<{ name: string }> {
+  return setEntityActive(entityId, tenantId, false, audit);
+}
+
+/** Puts an archived entity back in service. */
+export async function restoreEntity(entityId: string, tenantId: string, audit: EntityAudit): Promise<{ name: string }> {
+  return setEntityActive(entityId, tenantId, true, audit);
+}
+
+/**
+ * The one writer of `legal_entities.is_active`. The UPDATE carries the tenant
+ * and the state it starts from, and the audit row goes in its transaction
+ * (MNE-001-639). Outside the tenant is a 404; already there is a 409.
+ */
+async function setEntityActive(
+  entityId: string,
+  tenantId: string,
+  active: boolean,
+  audit: EntityAudit
+): Promise<{ name: string }> {
+  return withTransaction(async (client) => {
+    const updated = await client.query<{ name: string }>(
+      `UPDATE legal_entities SET is_active = $3, updated_at = NOW()
+        WHERE id = $1 AND tenant_id = $2 AND is_active = NOT $3::boolean RETURNING name`,
+      [entityId, tenantId, active]
+    );
+    if (updated.rowCount !== 1) {
+      const there = await client.query<{ name: string }>(
+        'SELECT name FROM legal_entities WHERE id = $1 AND tenant_id = $2',
+        [entityId, tenantId]
+      );
+      if (there.rows.length === 0) throw new NotFoundError('Legal entity', entityId);
+      throw new ConflictError({
+        key: active ? 'entity.restore.already_active' : 'entity.archive.already_archived',
+        params: { name: there.rows[0].name },
+      });
+    }
+
+    await registrarAuditoria(client, {
+      tenantId: audit.tenantId,
+      legalEntityId: entityId,
+      userId: audit.userId,
+      action: 'update',
+      entityType: 'legal_entities',
+      entityId,
+      oldValues: { is_active: !active },
+      newValues: { is_active: active },
+      reason: audit.reason,
+    });
+    return updated.rows[0];
+  });
 }

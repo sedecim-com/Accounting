@@ -530,22 +530,15 @@ Esta bitácora es inmutable — no se puede borrar ni modificar. Los auditores t
 
 ## Notificaciones Automáticas (Webhooks)
 
-El sistema puede enviar notificaciones automáticas a sistemas externos cuando ocurren eventos importantes:
+El sistema puede enviar notificaciones automáticas a sistemas externos. Hoy avisa de tres eventos, los tres de la nómina:
 
 | Evento | Cuándo se dispara |
 |--------|-------------------|
-| Póliza contabilizada | Al contabilizar una póliza |
-| Factura pagada | Cuando una factura se marca como pagada |
-| Factura vencida | Cuando una factura pasa su fecha de vencimiento |
-| CFDI timbrado | Al timbrar exitosamente un CFDI |
-| CFDI cancelado | Al cancelar un CFDI |
-| Factura de compra aprobada | Al aprobar una factura de proveedor |
-| Pago recibido | Al registrar un cobro de cliente |
-| Pago realizado | Al registrar un pago a proveedor |
-| Movimiento bancario importado | Al importar transacciones del banco |
-| Movimiento bancario conciliado | Al conciliar un movimiento |
-| Conciliación completada | Al completar una sesión de conciliación |
-| Periodo cerrado | Al cerrar un periodo fiscal |
+| Nómina calculada (`payroll.run.calculated`) | Al calcular una corrida de nómina |
+| Nómina aprobada (`payroll.run.approved`) | Al aprobar la corrida |
+| Nómina pagada (`payroll.run.paid`) | Al marcar la corrida como pagada |
+
+Ningún otro evento (pólizas, facturas, CFDI, cobros, pagos, bancos, cierre del periodo) envía avisos todavía, y el sistema niega la suscripción a uno de ellos.
 
 Estas notificaciones permiten integrar el sistema contable con otros sistemas de la empresa (CRM, ERP, sistemas de cobranza, dashboards, etc.).
 

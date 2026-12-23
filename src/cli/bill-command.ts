@@ -33,6 +33,7 @@ import {
   type VatRegime,
 } from '../services/ap/bill-service.js';
 import { resolveVendor, dueDateFrom } from '../services/ap/vendor-service.js';
+import { vendorCreditOfEntry } from '../services/ap/vendor-credit-balance.js';
 import type { DuplicateVendorInvoice } from '../services/ap/vendor-invoice-guard.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { eligibleSuggestions, uncodedLines, type CodableLine } from '../services/xml-ingestion/expense-line-account.js';
@@ -568,7 +569,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     run(async () => {
       const ctx = await entityOf(opts);
       const found = await resolveBill(ctx.entityId, ref);
-      const full = await getBillById(found.id, {
+      const full = await getBillById(ctx.entityId, found.id, {
         includeLines: opts.lines !== false,
         includeLineAccounts: true,
         includeJournal: opts.journal === true,
@@ -1883,11 +1884,13 @@ async function unActoDeBandeja(
         ? await service!.reprocessVoidedBill(cruda, orden.userId, orden.reason, options)
         : await service!.processToAccounting(cruda, orden.userId, options);
       const bill = r.bill as { bill_number?: string } | undefined;
-      const asiento = r.journalEntry as { entry_number?: string } | null | undefined;
+      const asiento = r.journalEntry as { id?: string; entry_number?: string } | null | undefined;
+      const credit = cruda.document_type === 'credit_note' && asiento?.id ? await vendorCreditOfEntry(orden.entityId, asiento.id) : null;
       return [
         bill?.bill_number ? t('ap.bill.inbox.run.detail.bill', { bill: bill.bill_number }) : null,
         asiento?.entry_number ? t('ap.bill.inbox.run.detail.entry', { entry: asiento.entry_number }) : null,
         r.paymentId ? t('ap.bill.inbox.run.detail.payment', { payment: String(r.paymentId) }) : null,
+        credit ? t('ap.bill.inbox.run.detail.vendor_credit', { credit: credit.number, amount: credit.amount }) : null,
       ]
         .filter(Boolean)
         .join(' · ') || t('ap.bill.inbox.run.detail.posted');

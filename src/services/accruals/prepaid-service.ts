@@ -3,7 +3,7 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query, currentTenant, withTransaction } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
   CONVENCIONES_AMORTIZACION,
   calcularAmortizacion,
@@ -162,7 +162,7 @@ export async function inquilinoDeLaEntidad(entityId: string): Promise<string> {
   );
   const tenantId = r.rows[0]?.tenant_id;
   if (!tenantId) {
-    throw new ValidationError(`No se pudo determinar el inquilino de la entidad ${entityId}.`);
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.prepaid.tenant_unknown', params: { entityId } });
   }
   return tenantId;
 }
@@ -250,23 +250,13 @@ export async function cuentasDelAnticipo(
   const expenseAccountId = override?.expenseAccountId ?? mapa.get('gasto');
 
   if (!prepaidAccountId) {
-    throw new ValidationError(
-      'No hay cuenta mapeada al rol "gasto_anticipado" (1160) en esta entidad. Sin ella no hay ' +
-        'de dónde devengar. Siembra los roles con: mnemosine init --section identity ' +
-        '(o revisa qué falta con: mnemosine doctor)'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.prepaid.role_prepaid_unmapped' });
   }
   if (!expenseAccountId) {
-    throw new ValidationError(
-      'No hay cuenta mapeada al rol "gasto" en esta entidad: el devengo no tiene contra qué ' +
-        'cargar. Siembra los roles con: mnemosine init --section identity'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.prepaid.role_expense_unmapped' });
   }
   if (prepaidAccountId === expenseAccountId) {
-    throw new ValidationError(
-      'Los roles "gasto_anticipado" y "gasto" apuntan a la MISMA cuenta en esta entidad: el ' +
-        'asiento de devengo se cargaría y se abonaría a sí mismo y no movería nada.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.prepaid.roles_same_account' });
   }
   return { prepaidAccountId, expenseAccountId };
 }
@@ -321,12 +311,11 @@ export async function criteriosDeAnticipo(
   const umbral = await getPolicy({ tenantId, entityId }, 'umbral_anticipado_mxn');
 
   if (!esConvencionDeAmortizacion(convencion.value)) {
-    throw new ValidationError(
-      `La política \`amortizacion_anticipados_convencion\` vale "${convencion.value}", que no es ` +
-        `ninguna de las dos convenciones posibles (${CONVENCIONES_AMORTIZACION.join(', ')}). ` +
-        `Corrígela con ${changePolicyHint('amortizacion_anticipados_convencion')} antes de ` +
-        'dar de alta el calendario.'
-    );
+    // The key spells out the two commands of changePolicyHint (policy-hint.ts).
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.prepaid.policy_convention_unknown',
+      params: { value: convencion.value, known: CONVENCIONES_AMORTIZACION.join(', ') },
+    });
   }
 
   // El umbral se valida como NÚMERO y se guarda como string: es dinero.
@@ -334,16 +323,16 @@ export async function criteriosDeAnticipo(
   try {
     umbralDecimal = new Decimal(umbral.value);
   } catch {
-    throw new ValidationError(
-      `La política \`umbral_anticipado_mxn\` vale "${umbral.value}", que no es un importe. ` +
-        `Corrígela con ${changePolicyHint('umbral_anticipado_mxn')}.`
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.prepaid.policy_threshold_not_amount',
+      params: { value: umbral.value },
+    });
   }
   if (!umbralDecimal.isFinite() || umbralDecimal.isNegative()) {
-    throw new ValidationError(
-      `La política \`umbral_anticipado_mxn\` vale "${umbral.value}", que no es un importe válido ` +
-        'para un umbral (tiene que ser cero o positivo).'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.prepaid.policy_threshold_negative',
+      params: { value: umbral.value },
+    });
   }
 
   return {
@@ -386,7 +375,8 @@ export interface AnticipoRegistrado {
   anticipo: PrepaidExpenseRow;
   calendario: AmortizationResult[];
   criterios: CriteriosDeAnticipo;
-  avisos: string[];
+  /** By key: the surface that shows them renders them in the reader's language. */
+  avisos: KeyedText[];
 }
 
 /**
@@ -412,14 +402,11 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
   const inicio = medianocheLocal(alta.inicio);
   const fin = medianocheLocal(alta.fin);
   const importe = new Decimal(alta.importe);
-  const avisos: string[] = [];
+  const avisos: KeyedText[] = [];
   const kind: PrepaidKind = alta.kind ?? 'prepaid_expense';
 
   if (alta.origen === 'cfdi' && !alta.sourceJournalEntryId) {
-    throw new ValidationError(
-      'Un anticipo con origen "cfdi" tiene que decir qué asiento cargó la 1160: si el calendario ' +
-        'nace con la factura el vínculo se conoce, y no anotarlo es perderlo para siempre.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry' });
   }
 
   const tenantId = await inquilinoDeLaEntidad(alta.entityId);
@@ -429,17 +416,21 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
   const umbral = new Decimal(criterios.umbral);
   const bajoUmbral = importe.lessThan(umbral);
   if (bajoUmbral && !alta.forzarBajoUmbral) {
-    throw new ValidationError(
-      `El importe ${importe.toFixed(2)} queda por debajo del umbral de ${umbral.toFixed(2)} ${criterios.thresholdCurrency} ` +
-        `que fija la política \`umbral_anticipado_mxn\`${criterios.umbralDefinido ? '' : ' (por defecto)'}: ` +
-        'por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no ' +
-        'se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.prepaid.below_threshold',
+      params: {
+        amount: importe.toFixed(2),
+        threshold: umbral.toFixed(2),
+        currency: criterios.thresholdCurrency,
+        answered: criterios.umbralDefinido ? 'yes' : 'no',
+      },
+    });
   }
   if (bajoUmbral) {
-    avisos.push(
-      `Alta forzada por debajo del umbral de ${umbral.toFixed(2)} ${criterios.thresholdCurrency} (\`umbral_anticipado_mxn\`).`
-    );
+    avisos.push({
+      key: 'ap.prepaid.create.forced_below_threshold',
+      params: { threshold: umbral.toFixed(2), currency: criterios.thresholdCurrency },
+    });
   }
 
   // El calendario se calcula ANTES de escribir: si la aritmética rechaza la
@@ -452,7 +443,8 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
   });
 
   const cuentas = await cuentasDelAnticipo(alta.entityId, alta.cuentas, undefined, kind);
-  const notas = [alta.notas, ...avisos].filter(Boolean).join(' · ') || null;
+  // Stored text keeps the language it was written in, whoever reads it later: Spanish.
+  const notas = [alta.notas, ...avisos.map((a) => textIn(a, 'es'))].filter(Boolean).join(' · ') || null;
 
   // 2 · EL RESPALDO EN LA CUENTA, MEDIDO Y CONSUMIDO EN LA MISMA TRANSACCIÓN.
   //
@@ -480,10 +472,10 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
       [cuentas.prepaidAccountId, alta.entityId]
     );
     if (cuenta.rowCount !== 1) {
-      throw new ValidationError(
-        `La cuenta de pagos anticipados ${cuentas.prepaidAccountId} no existe o no es de la ` +
-          `entidad ${alta.entityId}. Un calendario no se devenga contra la cuenta de otra entidad.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.prepaid.account_outside_entity',
+        params: { account: cuentas.prepaidAccountId, entityId: alta.entityId },
+      });
     }
 
     const respaldo = await respaldoDisponible(alta.entityId, cuentas.prepaidAccountId, client, kind);
@@ -497,15 +489,15 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
       );
     }
     if (importe.greaterThan(respaldo.disponible)) {
-      throw new ValidationError(
-        `No hay saldo posteado que respalde este calendario. La cuenta de pagos anticipados tiene ` +
-          `${new Decimal(respaldo.saldoPosteado).toFixed(2)} en el mayor, de los cuales ` +
-          `${new Decimal(respaldo.yaAdoptado).toFixed(2)} ya tienen calendario: quedan ` +
-          `${new Decimal(respaldo.disponible).toFixed(2)} y este anticipo pide ` +
-          `${importe.toFixed(2)}. Un calendario sin cargo detrás abonaría la 1160 hasta dejarla en ` +
-          'negativo, y el balance seguiría cuadrando. Postea primero el cargo, o revisa si este ' +
-          'saldo ya está adoptado por otro calendario.'
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.prepaid.not_backed',
+        params: {
+          posted: new Decimal(respaldo.saldoPosteado).toFixed(2),
+          scheduled: new Decimal(respaldo.yaAdoptado).toFixed(2),
+          left: new Decimal(respaldo.disponible).toFixed(2),
+          asked: importe.toFixed(2),
+        },
+      });
     }
 
     const insercion = await client.query<PrepaidExpenseRow>(
@@ -540,9 +532,10 @@ export async function registrarPagoAnticipado(alta: AltaDeAnticipo): Promise<Ant
     );
     const fila = insercion.rows[0];
     if (!fila) {
-      throw new ValidationError(
-        `La entidad ${alta.entityId} no existe o no es de este inquilino: no se dio de alta el anticipo.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.prepaid.entity_outside_tenant',
+        params: { entityId: alta.entityId },
+      });
     }
     return fila;
   });
@@ -717,7 +710,8 @@ export interface RevisionDeCierre {
   pendientes: AnticipoSinCorrer[];
   /** true = el cierre no debe continuar hasta correr la amortización. */
   bloquea: boolean;
-  mensaje: string | null;
+  /** By key for the prepaid expenses: whoever shows it renders it in the reader's language (`textIn`). */
+  mensaje: string | KeyedText | null;
 }
 
 /**
@@ -751,10 +745,10 @@ export async function revisionDeAmortizacionAlCierre(
   );
   const p = periodo.rows[0];
   if (!p) {
-    throw new ValidationError(
-      `El periodo fiscal ${fiscalPeriodId} no existe o no es de esta entidad. La revisión de ` +
-        'amortizaciones no cruza entidades.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.prepaid.period_outside_entity',
+      params: { period: fiscalPeriodId },
+    });
   }
 
   // Un anticipo cuenta como pendiente si su cobertura TOCA el periodo y no
@@ -794,15 +788,13 @@ export async function revisionDeAmortizacionAlCierre(
   );
 
   const bloquea = politica.value === 'bloquear' && r.rows.length > 0;
-  const mensaje =
+  const mensaje: RevisionDeCierre['mensaje'] =
     r.rows.length === 0
       ? null
       : kind === 'deferred_revenue'
         ? `${r.rows.length} deferred-revenue schedule(s) not recognized in ${p.period_name}: that month's ` +
           'revenue is still in the liability. Run `deferred-revenue run` before closing.'
-        : `${r.rows.length} pago(s) anticipado(s) sin amortizar en ${p.period_name}: el gasto de ` +
-        'ese mes no está en el resultado y la 1160 lo sigue mostrando como activo. Corre ' +
-        '`accruals run` antes de cerrar.';
+        : { key: 'ap.prepaid.close.not_amortized', params: { count: r.rows.length, period: p.period_name } };
 
   return {
     periodo: p.period_name,

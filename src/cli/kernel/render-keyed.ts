@@ -1,6 +1,6 @@
 import { EN } from '../../i18n/en.js';
 import { getLanguage, t, type Language, type TranslationKey } from '../../i18n/index.js';
-import type { KeyedMessage } from './exit.js';
+import type { KeyedMessage, KeyedParam } from './exit.js';
 import type { MessageParams } from '../../i18n/index.js';
 
 // ============================================================
@@ -42,12 +42,15 @@ function known(key: string): TranslationKey {
 
 /**
  * The holes of a message as plain values, a hole that is a key rendered in
- * `language` (MNE-001-220). A string or a number passes through unchanged.
+ * `language` (MNE-001-220), and a list of keys rendered and joined. A string
+ * or a number passes through unchanged.
  */
 export function resolveParams(params: KeyedMessage['params'], language: Language): MessageParams {
   const out: Record<string, string | number> = {};
+  const textOf = (hole: KeyedParam): string => t(known(hole.key), hole.params ?? {}, language);
   for (const [name, value] of Object.entries(params ?? {})) {
-    out[name] = typeof value === 'object' ? t(known(value.key), value.params ?? {}, language) : value;
+    if (typeof value !== 'object') out[name] = value;
+    else out[name] = 'items' in value ? value.items.map(textOf).join(value.join) : textOf(value);
   }
   return out;
 }

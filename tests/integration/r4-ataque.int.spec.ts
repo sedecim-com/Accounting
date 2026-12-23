@@ -221,7 +221,7 @@ describe('la conversión no se afirma: se verifica', () => {
         },
         { account_id: f.roles.cxc, debit_amount: null, credit_amount: '100.0000', description: 'x' },
       ])
-    ).rejects.toThrow(/foreign_debit o foreign_credit/);
+    ).rejects.toThrow(/foreign_debit or foreign_credit/);
 
     await expect(
       asiento([
@@ -874,7 +874,7 @@ describe('la resolución del tipo falla cerrado', () => {
         },
         f.userId
       )
-    ).rejects.toThrow(/decimales/);
+    ).rejects.toThrow(/decimals/);
   });
 });
 

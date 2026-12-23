@@ -82,6 +82,14 @@ describe('refusalOf: each reason waits for a person and says why (U2)', () => {
     ['two related bills, spread on hold', note(), [bill(), bill({ billNumber: 'A-2002' })], 'spread_on_hold', /names 2 bills of this entity \(A-2001, A-2002\).*received_credit_note_spread/],
     ['another vendor', note(), [bill({ vendorRfc: 'OTR010101AAA' })], 'other_vendor', /belongs to vendor OTR010101AAA/],
     ['a paid bill', note(), [bill({ status: 'paid', amountDue: '0.0000' })], 'bill_not_payable', /is "paid"/],
+    // MNE-001-898, part 2: what was paid is what a note can give back, once.
+    ['above what was paid', note(), [bill({ status: 'paid', amountDue: '0.0000', amountPaid: '2319.9900' })], 'exceeds_paid', /is for 2320\.00.*2319\.99 was paid/],
+    ['above what earlier notes left of it', note(), [bill({ status: 'paid', amountDue: '0.0000', amountPaid: '9280.0000', creditedOfPaid: '6960.0100' })],
+      'exceeds_paid', /9280\.00 was paid of it, of which earlier notes gave back 6960\.01/],
+    ['paid by a cheque not cashed', note(), [bill({ status: 'paid', amountDue: '0.0000', amountPaid: '9280.0000', unclearedCheck: 'VPMT-1' })],
+      'cheque_not_cashed', /bank check reconcile VPMT-1/],
+    ['a paid bill, a line in fixed assets', note(), [bill({ status: 'paid', amountDue: '0.0000', amountPaid: '9280.0000', lines: [{ accountId: 'a', amount: '8000', roles: ['activo_fijo'] }] })],
+      'capitalised_line', /role activo_fijo/],
     ['a release never stored', note(), [bill({ hasApplicationWithoutRelease: true })], 'release_not_recorded', /did not record the VAT it released/],
     ['larger than the balance', note(), [bill({ amountDue: '2319.9900' })], 'exceeds_balance', /is for 2320\.00 and bill A-2001 owes 2319\.99/],
     ['the mixed-rate bill, by the ratio', note(), [mixedRates], 'vat_out_of_proportion', /carries 320\.00 of VAT.*288\.87/],
@@ -100,6 +108,17 @@ describe('refusalOf: each reason waits for a person and says why (U2)', () => {
     expect(refusalOf(note(related('03')), [bill({ status: 'partially_paid' })])).toBeNull();
     expect(refusalOf(note(related('01', '03')), [bill()])).toBeNull();
     expect(refusalOf(note(), [bill({ amountDue: '2320.0000' })])).toBeNull();
+  });
+
+  // MNE-001-898, part 2.
+  it('what the note has above the balance of a paid bill is a credit; below it, there is none', () => {
+    const creditOf = (over: Partial<RelatedBill>) => {
+      const plan = planOf(note(), [bill(over)]);
+      return 'shares' in plan ? plan.shares.map((s) => [s.total, s.vat, s.credit]) : plan.refusal.key;
+    };
+    expect(creditOf({ status: 'paid', amountDue: '0.0000', amountPaid: '9280.0000' })).toEqual([['2320.00', '320.00', '2320.00']]);
+    expect(creditOf({ status: 'partially_paid', amountDue: '2000.0000', amountPaid: '7280.0000' })).toEqual([['2320.00', '320.00', '320.00']]);
+    expect(creditOf({ status: 'partially_paid', amountDue: '2320.0000', amountPaid: '6960.0000', unclearedCheck: 'VPMT-1' })).toEqual([['2320.00', '320.00', '0.00']]);
   });
 
   it('a cent of VAT off the ratio is accepted, two are not', () => {

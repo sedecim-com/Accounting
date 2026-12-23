@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { AccountingError, ValidationError } from '../../utils/errors.js';
+import type { Language } from '../../i18n/index.js';
+import { AccountingError, ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
   PAYABLE_OPEN_STATUSES,
   queryAccumulatedBalances,
@@ -107,8 +108,10 @@ export interface PartidaConciliatoria {
   fecha: string | null;
   /** Aportación FIRMADA a `subdiario − mayor`. La suma de todas es `explicado`. */
   importe: string;
-  /** El porqué, en español. Con `explain` es prosa completa; sin él, una línea. */
+  /** Why, in English: full prose with `explain`, one line without it. `itemIn` renders it for a reader. */
   detalle: string;
+  /** The catalogue key of `detalle`. */
+  detail_key: KeyedText;
 }
 
 export interface ResultadoConciliacionAP {
@@ -192,16 +195,13 @@ function normalizarAsOf(valor: Date | string | undefined): string {
   if (valor === undefined) return fechaLocal(new Date());
   if (valor instanceof Date) {
     if (Number.isNaN(valor.getTime())) {
-      throw new ValidationError('La fecha de corte no es una fecha válida.', 'asOf');
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid' }, 'asOf');
     }
     return fechaLocal(valor);
   }
   const texto = valor.trim();
   if (!FECHA_RE.test(texto) || !esFechaReal(texto)) {
-    throw new ValidationError(
-      `La fecha de corte debe venir como YYYY-MM-DD y existir en el calendario; llegó "${valor}".`,
-      'asOf'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable', params: { value: valor } }, 'asOf');
   }
   return texto;
 }
@@ -228,12 +228,7 @@ async function cuentaDeControl(entityId: string): Promise<CuentaControlAP> {
     [entityId]
   );
   if (rol.rows.length === 0) {
-    throw new AccountingError(
-      'MISSING_ROLE_ACCOUNT',
-      'No hay cuenta mapeada al rol "cxp" en esta entidad: sin cuenta de control no hay nada ' +
-        'contra qué cuadrar el subdiario de proveedores. Siembra la contabilidad con: ' +
-        'mnemosine init --section identity'
-    );
+    throw new AccountingError('MISSING_ROLE_ACCOUNT', { key: 'error.MISSING_ROLE_ACCOUNT.ap_control' });
   }
   return rol.rows[0];
 }
@@ -267,7 +262,8 @@ interface FilaGastoSinAsiento {
   status: string;
   proveedor: string | null;
   saldo: string;
-  estado_asiento: string;
+  /** The status of its entry; null when it has none. */
+  estado_asiento: string | null;
   total: string;
   grupos: number;
 }
@@ -403,7 +399,7 @@ export async function apReconcile(
             b.status,
             v.company_name AS proveedor,
             (${bookAmountDueSql('b', '$1', 'd.amount_due')})::text AS saldo,
-            COALESCE(je.status, 'sin asiento') AS estado_asiento,
+            je.status AS estado_asiento,
             (SUM(${bookAmountDueSql('b', '$1', 'd.amount_due')}) OVER ())::text AS total,
             (COUNT(*) OVER ())::int AS grupos
        FROM bills b
@@ -543,83 +539,76 @@ export async function apReconcile(
   };
 }
 
-function partidaManual(m: FilaManual, explain: boolean): PartidaConciliatoria {
-  const neto = m.neto;
-  const aporte = neto.negated();
-  const descripcion = (m.description ?? '').trim();
-  const detalle = explain
-    ? `Asiento contabilizado directo contra la cuenta de control sin documento de CxP detrás. ` +
-      (neto.isZero()
-        ? 'Cargó y abonó el control por el mismo importe, así que no mueve la diferencia; ' +
-          'aun así alguien tocó el pasivo de proveedores a mano.'
-        : neto.greaterThan(0)
-          ? `Abonó ${pesos(neto)} al control —subió el pasivo del mayor— sin que ningún gasto lo ` +
-            `respalde en el subdiario, de modo que resta ${pesos(neto)} a la diferencia.`
-          : `Cargó ${pesos(neto.abs())} al control —bajó el pasivo del mayor— sin que ningún pago lo ` +
-            `respalde en el subdiario, de modo que suma ${pesos(neto.abs())} a la diferencia.`) +
-      ` Lo creó ${m.creado_por}.` +
-      (descripcion ? ` Descripción: «${descripcion}».` : '')
-    : `asiento manual sobre el control · ${m.creado_por}` + (descripcion ? ` · ${descripcion}` : '');
+/** An item whose `detalle` is the English of `detail_key`. */
+function item(base: Omit<PartidaConciliatoria, 'detalle' | 'detail_key'>, detail_key: KeyedText): PartidaConciliatoria {
+  return { ...base, detalle: textIn(detail_key, 'en'), detail_key };
+}
+
+/** The item as a reader of `language` sees it, with the same fields as ever: the texts, and no key. */
+export function itemIn(partida: PartidaConciliatoria, language: Language): Omit<PartidaConciliatoria, 'detail_key'> {
+  const { detail_key, ...shown } = partida;
   return {
-    tipo: 'asiento-manual',
-    referencia: m.entry_number,
-    fecha: m.fecha,
-    importe: pesos(aporte),
-    detalle,
+    ...shown,
+    referencia: partida.tipo === 'residuo' ? textIn(RESIDUE_REFERENCE, language) : partida.referencia,
+    detalle: textIn(detail_key, language),
   };
+}
+
+const RESIDUE_REFERENCE: KeyedText = { key: 'ap.reconcile.item.residue_reference' };
+
+/** A vendor without a name is named by the catalogue. */
+const vendorParams = (vendor: string | null) => ({ vendor: vendor ?? '', named: vendor === null ? 'no' : 'yes' });
+
+function partidaManual(m: FilaManual, explain: boolean): PartidaConciliatoria {
+  const description = (m.description ?? '').trim();
+  const params = { creator: m.creado_por, described: description ? 'yes' : 'no', description };
+  return item(
+    { tipo: 'asiento-manual', referencia: m.entry_number, fecha: m.fecha, importe: pesos(m.neto.negated()) },
+    explain
+      ? {
+          key: 'ap.reconcile.item.manual_entry_why',
+          params: {
+            ...params,
+            side: m.neto.isZero() ? 'none' : m.neto.greaterThan(0) ? 'credit' : 'debit',
+            amount: pesos(m.neto.abs()),
+          },
+        }
+      : { key: 'ap.reconcile.item.manual_entry', params }
+  );
 }
 
 function partidaGastoSinAsiento(g: FilaGastoSinAsiento, explain: boolean): PartidaConciliatoria {
-  const saldo = dec(g.saldo);
-  const proveedor = g.proveedor ?? 'proveedor sin nombre';
-  const detalle = explain
-    ? `El gasto debe ${pesos(saldo)} a ${proveedor} y el subdiario lo cuenta, pero el mayor no: su ` +
-      `asiento está «${g.estado_asiento}». Mientras no se contabilice dentro del corte, el ` +
-      `subdiario va ${pesos(saldo)} por encima del control. El pasivo existe y la contabilidad no ` +
-      `lo reconoce: se corrige aprobando el gasto, no ajustando el mayor.`
-    : `${proveedor} · saldo ${pesos(saldo)} · asiento «${g.estado_asiento}»`;
-  return {
-    tipo: 'gasto-sin-asiento',
-    referencia: g.bill_number,
-    fecha: g.fecha,
-    importe: pesos(saldo),
-    detalle,
-  };
+  const amount = pesos(dec(g.saldo));
+  return item(
+    { tipo: 'gasto-sin-asiento', referencia: g.bill_number, fecha: g.fecha, importe: amount },
+    {
+      key: explain ? 'ap.reconcile.item.bill_without_entry_why' : 'ap.reconcile.item.bill_without_entry',
+      params: { ...vendorParams(g.proveedor), amount, entry: g.estado_asiento === null ? 'none' : 'some', status: g.estado_asiento ?? '' },
+    }
+  );
 }
 
 function partidaAsientoSinGasto(a: DeadBillEntry, explain: boolean): PartidaConciliatoria {
-  const neto = a.neto;
-  const aporte = neto.negated();
-  const proveedor = a.proveedor ?? 'proveedor sin nombre';
-  const detalle = explain
-    ? `El gasto está en «${a.status}» y ya no pesa en el subdiario, pero su asiento ` +
-      `${a.entry_number} (${a.fecha_asiento}) sigue contabilizado y sin reversar, dejando ` +
-      `${pesos(neto)} vivos en la cuenta de control a favor de ${proveedor}. Ningún pago ` +
-      `contabilizado lo liquidó. El mayor sigue reconociendo un pasivo que el subdiario dio por ` +
-      `muerto: se corrige reversando el asiento (NIF B-1), nunca borrándolo.`
-    : `${proveedor} · gasto en «${a.status}» · asiento ${a.entry_number} vivo por ${pesos(neto)}`;
-  return {
-    tipo: 'asiento-sin-gasto',
-    referencia: a.bill_number,
-    fecha: a.fecha,
-    importe: pesos(aporte),
-    detalle,
-  };
+  return item(
+    { tipo: 'asiento-sin-gasto', referencia: a.bill_number, fecha: a.fecha, importe: pesos(a.neto.negated()) },
+    explain
+      ? {
+          key: 'ap.reconcile.item.entry_without_bill_why',
+          params: {
+            ...vendorParams(a.proveedor), status: a.status, entry: a.entry_number, date: a.fecha_asiento, amount: pesos(a.neto),
+          },
+        }
+      : {
+          key: 'ap.reconcile.item.entry_without_bill',
+          params: { ...vendorParams(a.proveedor), status: a.status, entry: a.entry_number, amount: pesos(a.neto) },
+        }
+  );
 }
 
 function partidaResiduo(sinExplicar: Decimal, explain: boolean): PartidaConciliatoria {
-  const detalle = explain
-    ? `Lo que ninguna de las sondas sabe atribuir: ${pesos(sinExplicar)}. Los sospechosos ` +
-      `habituales son un pago corto cuya condonación no se guarda por gasto, un asiento de CxP ` +
-      `con líneas repartidas entre varias cuentas de control, o un movimiento al 2110 desde un ` +
-      `flujo cuyo origen todavía no está en la lista de orígenes de CxP. Es el número que hay que ` +
-      `perseguir a mano: el instrumento ya dijo todo lo que sabe.`
-    : 'diferencia que ninguna sonda sabe atribuir';
-  return {
-    tipo: 'residuo',
-    referencia: 'sin explicar',
-    fecha: null,
-    importe: pesos(sinExplicar),
-    detalle,
-  };
+  const amount = pesos(sinExplicar);
+  return item(
+    { tipo: 'residuo', referencia: textIn(RESIDUE_REFERENCE, 'en'), fecha: null, importe: amount },
+    explain ? { key: 'ap.reconcile.item.residue_why', params: { amount } } : { key: 'ap.reconcile.item.residue' }
+  );
 }

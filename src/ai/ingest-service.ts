@@ -10,6 +10,7 @@ import {
   reasonText,
   type CfdiDirection,
 } from '../services/xml-ingestion/pre-registration-service.js';
+import { rowNotHeld } from '../services/xml-ingestion/posting-claim.js';
 import { CFDIParser } from '../services/xml-ingestion/cfdi-parser.js';
 import { query } from '../database/connection.js';
 import { ValidationError } from '../utils/errors.js';
@@ -345,7 +346,8 @@ export async function ingestCfdiFiles(opts: {
         const code = (err as { code?: string }).code;
         return {
           file: name,
-          status: code === 'CFDI_REQUIERE_DECISION' ? 'blocked' : 'error',
+          // A receipt the posting did not take (rejected by a rule, waiting for approval) waits for a person.
+          status: code === 'CFDI_REQUIERE_DECISION' || rowNotHeld(err) ? 'blocked' : 'error',
           detail: reasonText(err),
         };
       }

@@ -41,8 +41,10 @@ import { SATValidationService } from './sat-validation.js';
 import { noteBillCfdiAlreadyCancelled } from '../ap/bill-cfdi-cancellation.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 import {
-  claimVoidedBillCfdi, notProcessable, recordVoidedBillCfdiPosted, releaseVoidedBillCfdi,
+  claimVoidedBillCfdi, recordVoidedBillCfdiPosted, releaseVoidedBillCfdi,
 } from './voided-bill-cfdi.js';
+import { claimForPosting, closePosting, failPosting, POSTED_TYPES, type PostingClaim } from './posting-claim.js';
+import { missingToProcess } from './processing-permission.js';
 import { tenantDe } from '../audit/audit-log.js';
 
 /**
@@ -61,7 +63,9 @@ function tipoDocumentoDe(tipo: string | undefined, direction: CfdiDirection): st
   return 'credit_note';
 }
 import { RulesEngine, autoRuleRequiring, Rule, RuleActions, RuleEvaluationResult } from './rules-engine.js';
-import { AccountingError, AppError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
+import {
+  AccountingError, AppError, ConflictError, ForbiddenError, NotFoundError, ValidationError, type ErrorMessageKey,
+} from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber, type Queryable } from '../../utils/sequence.js';
 import { guardVendorInvoice } from '../ap/vendor-invoice-guard.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
@@ -274,6 +278,9 @@ class IssuedCfdiDryRun extends Error {
     super('dry-run');
   }
 }
+
+const unsupportedType = (type: unknown): AccountingError =>
+  new AccountingError('UNSUPPORTED_TYPE', `Unsupported document type: ${String(type)}`);
 
 export class PreRegistrationService {
   private parser = new CFDIParser();
@@ -852,18 +859,11 @@ export class PreRegistrationService {
     journalEntry?: Record<string, unknown> | null;
     paymentId?: string;
   }> {
-    // MNE-001-1011: one guarded claim, the same single statement it always was.
-    // A row that already made a bill is not posted again: a completed bill
-    // would be booked twice (REST bulk and a batch end here too), and the CFDI
-    // of a voided bill, which keeps that bill on `bill_id`, is taken only by
-    // `reprocessVoidedBill`, with a person's reason. A credit note or a REP
-    // makes no bill and keeps its own idempotent rerun.
-    const claimed = await query(
-      `UPDATE pre_registrations SET status = 'processing' WHERE id = $1 AND bill_id IS NULL`,
-      [preReg.id]
-    );
-    if (claimed.rowCount !== 1) throw await notProcessable(preReg);
-    return this.postClaimed(preReg, userId, opciones);
+    // One guarded claim (posting-claim.ts): a row of its entity, open and, when it asks for approval,
+    // approved. The CFDI of a voided bill keeps that bill on `bill_id`, and only `reprocessVoidedBill`
+    // takes it, with a person's reason (MNE-001-1011).
+    if (!POSTED_TYPES.includes(preReg.document_type)) throw unsupportedType(preReg.document_type);
+    return this.postClaimed(await claimForPosting(preReg), userId, opciones);
   }
 
   /**
@@ -885,7 +885,7 @@ export class PreRegistrationService {
     const claim = await claimVoidedBillCfdi(entityId, String(preReg.id), reason);
     let result: Awaited<ReturnType<PreRegistrationService['postClaimed']>>;
     try {
-      result = await this.postClaimed(claim.preRegistration, userId, options);
+      result = await this.postClaimed({ row: claim.preRegistration, token: claim.token }, userId, options);
     } catch (err) {
       await releaseVoidedBillCfdi(entityId, claim);
       throw err;
@@ -900,7 +900,7 @@ export class PreRegistrationService {
 
   /** The posting of a pre-registration its caller already claimed (`processing`). */
   private async postClaimed(
-    preReg: Record<string, unknown>,
+    claim: PostingClaim,
     userId: string,
     options: OpcionesDeProceso
   ): Promise<{
@@ -908,6 +908,7 @@ export class PreRegistrationService {
     journalEntry?: Record<string, unknown> | null;
     paymentId?: string;
   }> {
+    const preReg = claim.row;
     try {
       // Un REP no genera póliza propia: o casa con un pago ya registrado —cuyo
       // asiento ya existe— o crea el pago, y entonces la póliza es la de ese
@@ -920,8 +921,8 @@ export class PreRegistrationService {
 
       switch (preReg.document_type) {
         case 'bill':
-          result = await this.createBillFromPreReg(preReg, userId, options);
-          break;
+          // It closes the row inside its own transaction.
+          return await this.createBillFromPreReg(claim, userId, options);
         case 'payment':
           result = await this.procesarREP(preReg, userId);
           break;
@@ -931,39 +932,10 @@ export class PreRegistrationService {
           result = { journalEntry: (await postReceivedCreditNote(preReg as never, userId)) as unknown as Record<string, unknown> };
           break;
         default:
-          throw new AccountingError('UNSUPPORTED_TYPE', `Unsupported document type: ${preReg.document_type}`);
+          throw unsupportedType(preReg.document_type);
       }
 
-      await query(
-        `UPDATE pre_registrations SET
-          status = 'completed',
-          result_type = $2, result_id = $3,
-          bill_id = $4, journal_entry_id = $5,
-          processed_at = NOW(), processed_by = $6
-         WHERE id = $1`,
-        [
-          preReg.id,
-          result.bill ? 'bill' : result.paymentId ? 'payment' : 'journal_entry',
-          result.bill?.id ?? result.paymentId ?? result.journalEntry?.id ?? null,
-          result.bill?.id || null,
-          result.journalEntry?.id ?? null,
-          userId,
-        ]
-      );
-
-      await query(`UPDATE xml_documents SET processing_status = 'completed' WHERE id = $1`, [preReg.xml_document_id]);
-
-      // F02: el rastro del clasificador se cierra con el asiento que produjo.
-      if (result.journalEntry?.id) {
-        await query(
-          `UPDATE cfdi_classifications cc
-              SET journal_entry_id = $1, status = 'posted', updated_at = NOW()
-             FROM xml_documents xd
-            WHERE xd.id = $2 AND cc.entity_id = xd.entity_id AND cc.cfdi_uuid = xd.cfdi_uuid`,
-          [result.journalEntry.id, preReg.xml_document_id]
-        );
-      }
-
+      await withTransaction((client) => closePosting(client, claim, userId, { paymentId: result.paymentId, entryId: result.journalEntry?.id as string | undefined }));
       return result;
     } catch (error) {
       // Un CFDI que necesita una decisión no es un error del sistema: es un
@@ -975,21 +947,9 @@ export class PreRegistrationService {
       const requiereDecision =
         codigo === 'CFDI_REQUIERE_DECISION' || codigo === PROVEEDOR_NUEVO_SIN_AUTORIZAR;
 
-      await query(
-        `UPDATE pre_registrations SET
-          status = $4, validation_status = $5,
-          error_message = $2, error_details = $3::jsonb
-         WHERE id = $1`,
-        [
-          preReg.id,
-          reasonText(error),
-          JSON.stringify(
-            requiereDecision ? { motivo: reasonText(error) } : { stack: (error as Error).stack }
-          ),
-          requiereDecision ? 'draft' : 'error',
-          requiereDecision ? 'needs_review' : 'invalid',
-        ]
-      );
+      // The row keeps the reason; what the program was doing goes to the log.
+      if (!(error instanceof AppError)) console.error('Posting a pre-registration failed:', safeErrorLog(error));
+      await failPosting(claim, reasonText(error), requiereDecision);
       throw error;
     }
   }
@@ -1084,8 +1044,8 @@ export class PreRegistrationService {
       await query(
         `UPDATE pre_registrations
             SET validation_status = 'warnings', validation_warnings = $2::jsonb
-          WHERE id = $1`,
-        [preReg.id, JSON.stringify(plan.avisos)]
+          WHERE id = $1 AND entity_id = $3 AND status = 'processing'`,
+        [preReg.id, JSON.stringify(plan.avisos), preReg.entity_id]
       );
     }
 
@@ -1629,10 +1589,11 @@ export class PreRegistrationService {
    * with no account follows the panel key (`accountForUncodedLines`).
    */
   private async createBillFromPreReg(
-    preReg: Record<string, unknown>,
+    claim: PostingClaim,
     userId: string,
     opciones: OpcionesDeProceso = {}
   ): Promise<{ bill: Record<string, unknown>; journalEntry: Record<string, unknown> }> {
+    const preReg = claim.row;
     const stored = preReg.lines as LineWithSuggestion[];
     const entityId = preReg.entity_id as string;
 
@@ -1762,6 +1723,8 @@ export class PreRegistrationService {
           `Bill ${billNumber} changed while its entry was being posted; everything was rolled back.`
         );
       }
+      // Last, and in this transaction: a run that no longer holds the row undoes its bill and its entry (MNE-001-527).
+      await closePosting(client, claim, userId, { billId, entryId: journalEntry.id });
       const tenant = await client.query<{ tenant_id: string }>(
         `SELECT tenant_id FROM legal_entities WHERE id = $1`,
         [entityId]
@@ -2049,7 +2012,9 @@ export class PreRegistrationService {
      * contabilizaba en los libros de la sociedad hermana —RLS no lo cubre,
      * su predicado es el inquilino y las hermanas lo comparten—.
      */
-    entityId: string
+    entityId: string,
+    /** SECURITY: what the session may do. Each row asks what its single route asks (`missingToProcess`). */
+    permissions: readonly string[]
   ): Promise<{ total: number; successful: number; failed: number; errors: Array<{ id: string; error: string }> }> {
     // El alcance entra en el MISMO UPDATE que arranca el lote, no en un
     // SELECT previo: comprobar por un lado y escribir por otro deja abierta
@@ -2066,9 +2031,9 @@ export class PreRegistrationService {
 
     const preRegs = await query<Record<string, unknown>>(
       `SELECT * FROM pre_registrations
-       WHERE scheduled_batch_id = $1 AND status = 'ready' AND processing_mode = 'batch'
+       WHERE scheduled_batch_id = $1 AND entity_id = $2 AND status = 'ready' AND processing_mode = 'batch'
        ORDER BY batch_priority ASC, created_at ASC`,
-      [batchId]
+      [batchId, entityId]
     );
 
     const results = { total: preRegs.rows.length, successful: 0, failed: 0, errors: [] as Array<{ id: string; error: string }> };
@@ -2080,6 +2045,8 @@ export class PreRegistrationService {
           results.failed++;
           continue;
         }
+        const missing = await missingToProcess(preReg, permissions);
+        if (missing) throw new ForbiddenError({ key: 'error.FORBIDDEN.missing_permission', params: { permission: missing } });
         // NUNCA crea proveedores. Un lote programado corre desatendido sobre
         // N documentos: quien pulsó «ejecutar» aprobó el lote, no el emisor de
         // cada comprobante que hay dentro. El que traiga proveedor nuevo se
@@ -2092,20 +2059,24 @@ export class PreRegistrationService {
       }
     }
 
-    await query(
+    const closed = await query(
       `UPDATE processing_batches SET
         status = $2, completed_at = NOW(),
         total_items = $3, processed_items = $3,
         successful_items = $4, failed_items = $5,
         results_summary = $6::jsonb, error_log = $7::jsonb
-       WHERE id = $1`,
+       WHERE id = $1 AND entity_id = $8 AND status = 'running'`,
       [
         batchId,
         results.failed > 0 ? 'completed_with_errors' : 'completed',
         results.total, results.successful, results.failed,
-        JSON.stringify(results), JSON.stringify(results.errors),
+        JSON.stringify(results), JSON.stringify(results.errors), entityId,
       ]
     );
+    // Cancelled, or closed by another run, while this one worked: its state stays, and the answer says what was done.
+    if (closed.rowCount !== 1) {
+      throw new ConflictError({ key: 'inbox.batch.no_longer_running', params: { successful: results.successful, total: results.total } });
+    }
 
     return results;
   }

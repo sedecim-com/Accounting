@@ -523,3 +523,32 @@ export async function terminateEmployee(
   );
   if (r.rowCount === 0) throw new NotFoundError('Employee', employeeId);
 }
+
+/** The employee a user is, for the routes that answer about whoever asks. */
+export interface OwnEmployee {
+  id: string;
+  ssn_encrypted: string | null;
+}
+
+/**
+ * The one employee of the firm that holds the email of this user, or null.
+ *
+ * SECURITY: no column links a user to an employee, and `employees.email` is
+ * not unique, so the email is the link only while a single employee holds it.
+ * On two of them (in one company or in two of the firm) the answer is a 409
+ * and none is picked: what follows is a person's pay (MNE-001-281).
+ */
+export async function employeeOfUser(userId: string, tenantId: string): Promise<OwnEmployee | null> {
+  const r = await query<{ id: string | null; ssn_encrypted: string | null }>(
+    `SELECT e.id, e.ssn_encrypted
+       FROM users u
+       LEFT JOIN employees e ON e.tenant_id = u.tenant_id AND e.email = u.email
+      WHERE u.id = $1 AND u.tenant_id = $2
+      LIMIT 2`,
+    [userId, tenantId]
+  );
+  if (r.rows.length === 0) throw new NotFoundError('User', userId);
+  if (r.rows.length > 1) throw new ConflictError({ key: 'payroll.me.several_employees' });
+  const [{ id, ssn_encrypted }] = r.rows;
+  return id === null ? null : { id, ssn_encrypted };
+}

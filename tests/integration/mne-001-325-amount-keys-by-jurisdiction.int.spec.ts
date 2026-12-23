@@ -236,7 +236,7 @@ describe('prepaid create reads the threshold in the entity’s currency', () => 
         entityId: us.entityId, descripcion: 'Software license', importe: '600.00',
         inicio: '2026-05-01', fin: '2027-04-30', origen: 'manual', createdBy: us.userId,
       })
-    ).rejects.toThrow(/600\.00 queda por debajo del umbral de 1000\.00 USD/);
+    ).rejects.toThrow(/600\.00 is below the threshold of 1000\.00 USD/);
     expect(await criteriosDeAnticipo(mx.tenantId, mx.entityId)).toMatchObject({ umbral: '5000.0000', thresholdCurrency: 'MXN' });
   });
 });

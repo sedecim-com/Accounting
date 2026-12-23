@@ -118,6 +118,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/ar/customer-service.ts`
 - `src/services/ar/invoice-service.ts`
 - `src/services/assets/asset-service.ts`
+- `src/services/assets/depreciation.ts`
 - `src/services/banking/bank-account-service.ts`
 - `src/services/banking/bank-statement-service.ts`
 - `src/services/banking/match-service.ts`

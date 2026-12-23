@@ -295,16 +295,12 @@ const accountPermissionRule: ValidationRule = {
     for (const line of lines) {
       const account = accountMap.get(line.account_id);
       if (!account) {
-        // ÉSTE es el punto donde la frontera muerde. Una cuenta de otra
-        // entidad sale del mapa igual que una inexistente, y cae en un error
-        // que ya existía: no hubo que inventar una rama nueva, y por tanto
-        // tampoco una por la que el programa pueda delatarse.
-        //
-        // TODO(decisión pendiente): ¿se queda «not found» a secas, o una
-        // cuenta ajena merece un mensaje propio? Ver la conversación: es el
-        // mismo pulso 404-vs-403 de scope.ts, pero aquí el que lo lee suele
-        // ser un contable de un grupo con varias entidades que pegó el UUID
-        // de la cuenta equivocada, no un atacante.
+        // NOTE(#395): this is where the entity boundary bites. An account of
+        // another entity leaves the map exactly like one that exists nowhere,
+        // so the two share this one text and nothing tells them apart
+        // (invariant 4, the 404 of scope.ts). The text says WHERE the account
+        // is missing because its reader is usually the accountant of a group
+        // who pasted the UUID of a sister entity's account.
         errors.push({ key: 'accounting.entry.invalid.account_not_found', params: { line: line.line_number, account: line.account_id } });
         continue;
       }

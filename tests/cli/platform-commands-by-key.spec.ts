@@ -11,12 +11,12 @@ import { Readable } from 'node:stream';
 // machine formats of `entity show` keep their English. The English was compared by a dump.
 
 const CTX = { tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA', taxId: 'ESI010101AA1', country: 'MX', currency: 'MXN', accountingStandard: 'mx_nif' };
-vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn(), resolveEntity: vi.fn(async () => CTX), listEntities: vi.fn(async () => []), inquilinoDeLaSesion: vi.fn(() => ({ tenantId: 't1' })) }));
+vi.mock('../../src/ai/context.js', () => ({ bootstrapTenant: vi.fn(), resolveEntity: vi.fn(async () => CTX), listEntities: vi.fn(async () => []), resolveArchivedEntity: vi.fn(), inquilinoDeLaSesion: vi.fn(() => ({ tenantId: 't1' })) }));
 vi.mock('../../src/ai/draft-service.js', () => ({ resolveReviewer: vi.fn(async () => ({ email: 'ana@example.com', userId: 'u1' })) }));
 vi.mock('../../src/services/policy/today.js', () => ({ zoneFor: vi.fn(async () => 'America/Mexico_City') }));
 vi.mock('../../src/ai/memory-service.js', () => ({ listMemory: vi.fn(), memoryStats: vi.fn(), correctMemory: vi.fn(), retireMemory: vi.fn(), restoreMemory: vi.fn(), teachMemory: vi.fn(), detectMemoryConflicts: vi.fn(), digestCoverage: vi.fn() }));
 vi.mock('../../src/cli/kernel/entity-context.js', async (o) => ({ ...(await o<Record<string, unknown>>()), resolveActiveEntity: vi.fn(), useEntity: vi.fn() }));
-vi.mock('../../src/services/entity/entity-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createEntity: vi.fn(), archiveEntity: vi.fn(), getEntityTaxProfile: vi.fn(), updateEntityTaxProfile: vi.fn() }));
+vi.mock('../../src/services/entity/entity-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createEntity: vi.fn(), archiveEntity: vi.fn(), restoreEntity: vi.fn(), getEntityTaxProfile: vi.fn(), updateEntityTaxProfile: vi.fn() }));
 vi.mock('../../src/services/payroll/mx/minimum-wage-zone.js', async (o) => ({ ...(await o<Record<string, unknown>>()), minimumWageZoneOf: vi.fn(), setEntityMinimumWageZone: vi.fn() }));
 vi.mock('../../src/services/user/user-service.js', () => ({ listUsers: vi.fn(), createUser: vi.fn(), archiveUser: vi.fn(), resolveUserTenant: vi.fn(async () => 't1') }));
 vi.mock('../../src/services/tenant/tenant-service.js', () => ({ listTenants: vi.fn(async () => []), createTenant: vi.fn() }));
@@ -155,6 +155,11 @@ describe('under es-MX, entity, user and tenant speak Spanish', () => {
     const archive = await es('entity', 'archive', 'e1', '--reason', 'baja');
     expect(archive).toContain('era la entidad fijada; se quitó la fijación');
     expect(archive).toContain('✔ Se archivó Entidad Sintetica SA.');
+    expect(m(ent.archiveEntity)).toHaveBeenLastCalledWith('e1', 't1', { userId: 'u1', tenantId: 't1', reason: 'baja' });
+    m(ctxModule.resolveArchivedEntity).mockResolvedValue(CTX);
+    m(ent.restoreEntity).mockResolvedValue({ name: 'Entidad Sintetica SA' });
+    expect(await es('entity', 'restaurar', 'e1', '--reason', 'alta')).toContain('✔ Entidad Sintetica SA está activa de nuevo.');
+    expect(m(ent.restoreEntity)).toHaveBeenLastCalledWith('e1', 't1', { userId: 'u1', tenantId: 't1', reason: 'alta' });
     ec.writeState({ entityId: 'e1', entityName: 'Entidad Sintetica SA' }, HOME);
     expect(await es('entity', 'unset')).toContain('✔ Se quitó la fijación de Entidad Sintetica SA.');
     expect(await es('entity', 'unset')).toContain('No había entidad fijada.');

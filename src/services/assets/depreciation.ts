@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction, currentTenant } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { NotFoundError, ValidationError } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, reasonOf, type KeyedText } from '../../utils/errors.js';
 import type { FixedAsset } from '../../types/index.js';
 import { AssetStatus, DepreciationMethod, JournalEntryType } from '../../types/index.js';
 import {
@@ -480,13 +480,25 @@ export function postedMonthsOf(
 export function basisLock(
   posted: ReadonlySet<string> | undefined,
   book: 'book' | 'tax'
-): string | null {
+): KeyedText | null {
   const other = [...(posted ?? [])].find((t) => t !== book);
   if (other === undefined) return null;
-  return (
-    `it already posted rows on the ${other} book, and \`base_depreciacion\` now says ${book}: ` +
-    'the basis of an asset with posted rows cannot change, or it could depreciate more than its cost'
-  );
+  return { key: 'assets.depreciation.skip.basis_locked', params: { posted: other, book } };
+}
+
+/**
+ * MNE-001-847 · One error of the run: the asset and why, in one language. A
+ * reason written by key renders in the language of this frame; one with no
+ * key (a database error) keeps the text it has.
+ */
+function assetFailed(
+  asset: string,
+  reason: string | KeyedText,
+  key: 'assets.depreciation.asset_failed' | 'assets.depreciation.asset_locked' = 'assets.depreciation.asset_failed'
+): KeyedText {
+  return typeof reason === 'string'
+    ? { key, params: { asset, reason } }
+    : { key, params: { asset }, lists: { reason: { join: '', items: [reason] } } };
 }
 
 export async function inquilinoDeLaEntidad(entityId: string): Promise<string> {
@@ -574,8 +586,8 @@ export function assetsOutOfUseNote(
 export interface UnpostedBook {
   /** Rows inserted or rewritten: a row already holding the same figures is not counted. */
   written: number;
-  /** Assets whose other schedule could not be computed. Not run errors: nothing posted depends on them. */
-  errors: string[];
+  /** Assets whose other schedule could not be computed. Not run errors: nothing posted depends on them. Render with `textIn`. */
+  errors: Array<string | KeyedText>;
 }
 
 /**
@@ -611,7 +623,7 @@ async function writeUnpostedBook(
 ): Promise<UnpostedBook> {
   const governing = TIPO_DE_CALENDARIO[criteria.base];
   const other = OTHER_BASE[criteria.base];
-  const errors: string[] = [];
+  const errors: KeyedText[] = [];
 
   // MNE-001-887 · Land has no schedule on either book.
   const assets = await query<FixedAsset>('SELECT * FROM fixed_assets WHERE entity_id = $1 AND NOT non_depreciable', [entityId]);
@@ -679,7 +691,7 @@ async function writeUnpostedBook(
         );
       }
     } catch (err) {
-      errors.push(`Activo ${asset.asset_number}: ${(err as Error).message}`);
+      errors.push(assetFailed(asset.asset_number, reasonOf(err)));
     }
   }
   if (ids.length === 0) return { written: 0, errors };
@@ -734,14 +746,17 @@ async function writeUnpostedBook(
  * Devuelve lo procesado y los errores por activo en vez de abortar entera: un
  * activo con datos incompletos no debe impedir que los otros veinte se
  * deprecien, y el mes que le falta se ve en la casilla del cierre.
+ *
+ * MNE-001-847 · Each error is a key: the surface renders it with `textIn` in
+ * its reader's language, and the close stores it in English.
  */
 export async function runMonthlyDepreciation(
   entityId: string,
   fiscalPeriodId: string,
   userId: string
-): Promise<{ processed: number; errors: string[]; skipped: SkippedAsset[]; unposted: UnpostedBook }> {
+): Promise<{ processed: number; errors: Array<string | KeyedText>; skipped: SkippedAsset[]; unposted: UnpostedBook }> {
   let processed = 0;
-  const errors: string[] = [];
+  const errors: KeyedText[] = [];
   const skipped: SkippedAsset[] = [];
 
   const periodo = await periodoDeLaEntidad(entityId, fiscalPeriodId);
@@ -803,7 +818,7 @@ export async function runMonthlyDepreciation(
 
       const lock = basisLock(booksOf(posted.get(asset.id)), tipoDeCalendario);
       if (lock !== null) {
-        errors.push(`Activo ${asset.asset_number}: ${lock}.`);
+        errors.push(assetFailed(asset.asset_number, lock, 'assets.depreciation.asset_locked'));
         continue;
       }
 
@@ -900,9 +915,7 @@ export async function runMonthlyDepreciation(
           [asset.id, entityId]
         );
         if (current.rows.length !== 1 || asTheRunReadIt(current.rows[0]) !== asTheRunReadIt(asset)) {
-          throw new ValidationError(
-            'it changed in the register while this run was posting: nothing was posted for it. Run the month again.'
-          );
+          throw new ValidationError({ key: 'error.VALIDATION_ERROR.depreciation.asset_changed' });
         }
 
         // MNE-001-646 · THE DEAD ROW GOES BEFORE THE NEW ONE IS WRITTEN, of
@@ -924,9 +937,10 @@ export async function runMonthlyDepreciation(
             [asset.id, periodo.id, entityId, tipoDeCalendario]
           );
           if ((removed.rowCount ?? 0) < 1) {
-            throw new ValidationError(
-              `its reversed or unposted row of ${periodo.nombre} was replaced by another run meanwhile: nothing was posted`
-            );
+            throw new ValidationError({
+              key: 'error.VALIDATION_ERROR.depreciation.row_replaced',
+              params: { period: periodo.nombre },
+            });
           }
         }
 
@@ -959,17 +973,19 @@ export async function runMonthlyDepreciation(
           ]
         );
         if (insercion.rowCount !== 1) {
-          throw new ValidationError(
-            `El activo ${asset.asset_number} no es de esta entidad: no se escribió su renglón.`
-          );
+          throw new ValidationError({
+            key: 'error.VALIDATION_ERROR.depreciation.row_not_written',
+            params: { asset: asset.asset_number },
+          });
         }
 
         // The card follows the live rows (see `refreshAssetCard`), in this
         // same transaction and scoped by entity inside its SQL.
         if ((await refreshAssetCard(client, entityId, asset.id)) !== 1) {
-          throw new ValidationError(
-            `El activo ${asset.asset_number} no es de esta entidad: no se actualizó su valor en libros.`
-          );
+          throw new ValidationError({
+            key: 'error.VALIDATION_ERROR.depreciation.card_not_updated',
+            params: { asset: asset.asset_number },
+          });
         }
 
         return je.id;
@@ -981,7 +997,7 @@ export async function runMonthlyDepreciation(
 
       processed++;
     } catch (err) {
-      errors.push(`Activo ${asset.asset_number}: ${(err as Error).message}`);
+      errors.push(assetFailed(asset.asset_number, reasonOf(err)));
     }
   }
 
@@ -991,7 +1007,7 @@ export async function runMonthlyDepreciation(
   try {
     unposted = await writeUnpostedBook(entityId, periodo, criterios, taxYearStart, startedBases, posted);
   } catch (err) {
-    unposted = { written: 0, errors: [(err as Error).message] };
+    unposted = { written: 0, errors: [reasonOf(err)] };
   }
 
   return { processed, errors, skipped, unposted };

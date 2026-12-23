@@ -20,7 +20,7 @@ import {
   vidaUtilCoherente,
   type DatosDeAlta,
 } from '../../../src/services/assets/asset-service.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../../src/utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, textIn } from '../../../src/utils/errors.js';
 import { MACRS_CLASSES } from '../../../src/services/assets/depreciation-math.js';
 import { clienteFalso, type ReglaConsulta } from '../../helpers/fake-pg.js';
 
@@ -357,13 +357,23 @@ describe('crearActivo · lo que escribe', () => {
       altaMinima({ contabilizacion: 'sin_contabilizar' }),
       USUARIO
     );
-    expect(r.avisos.some((a) => /NO está en el mayor/.test(a))).toBe(true);
+    const [first] = r.avisos;
+    expect(textIn(first, 'en')).toBe(
+      'The cost of this asset is NOT in the ledger: the registration records the asset and posts nothing. The debit ' +
+        'of 33333.3300 to the asset account is missing; its credit depends on how it was paid (bank, accounts ' +
+        'payable, or equity if it was contributed), and the registration cannot make that decision for you.'
+    );
+    expect(textIn(first, 'es')).toBe(
+      'El costo de este activo NO está en el mayor: el alta registra el bien y no postea. Falta el cargo de ' +
+        '33333.3300 a la cuenta de activo; el abono depende de cómo se pagó (banco, cuentas por pagar o capital si ' +
+        'fue aportación) y esa es una decisión que el alta no puede tomar por ti.'
+    );
   });
 
   it('no avisa de cargo faltante cuando el CFDI ya capitalizó el importe', async () => {
     arnesDeAlta();
     const r = await crearActivo(ENTIDAD, altaMinima(), USUARIO);
-    expect(r.avisos.some((a) => /NO está en el mayor/.test(a))).toBe(false);
+    expect(r.avisos.map((a) => a.key)).not.toContain('assets.asset.create.cost_not_posted');
   });
 });
 
@@ -501,7 +511,18 @@ describe('crearActivo · los dos criterios que se leen del panel', () => {
   it('dice cuándo el criterio es un defecto y no una elección del despacho', async () => {
     arnesDeAlta();
     const r = await crearActivo(ENTIDAD, altaMinima(), USUARIO);
-    expect(r.avisos.some((a) => /base_depreciacion/.test(a))).toBe(true);
+    expect(r.avisos.map((a) => textIn(a, 'en'))).toEqual([
+      'Depreciation runs on vida_util_nif because nobody has answered `base_depreciacion`: it is the declared ' +
+        'default, not a choice of the firm.',
+      'The start was set on 2026-03-01 by the convention mes_completo, which is the default of ' +
+        '`convencion_primer_mes` and not a choice of the firm.',
+    ]);
+    expect(r.avisos.map((a) => textIn(a, 'es'))).toEqual([
+      'Rige la depreciación vida_util_nif porque nadie ha contestado `base_depreciacion`: es el defecto declarado, ' +
+        'no una elección del despacho.',
+      'El arranque se fijó en 2026-03-01 por la convención mes_completo, que es el defecto de ' +
+        '`convencion_primer_mes` y no una elección del despacho.',
+    ]);
   });
 
   it('calla cuando el despacho ya contestó', async () => {

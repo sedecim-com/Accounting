@@ -154,7 +154,7 @@ export async function generate1099Nec(
         AND v.is_1099_vendor = true
         AND p.status = 'completed'
         AND p.currency_code = 'USD'
-        AND p.payment_method NOT IN ('credit_card', 'debit_card')
+        AND p.payment_method NOT IN ('credit_card', 'debit_card', 'vendor_credit')
         AND p.payment_date >= make_date($3, 1, 1)
         AND p.payment_date < make_date($3 + 1, 1, 1)
       GROUP BY v.id, v.company_name, v.tax_id, v.tax_id_type, v.tin_last4
@@ -257,7 +257,7 @@ export async function generate1099Nec(
         AND v.is_1099_vendor = true
         AND p.status = 'completed'
         AND p.currency_code <> 'USD'
-        AND p.payment_method NOT IN ('credit_card', 'debit_card')
+        AND p.payment_method NOT IN ('credit_card', 'debit_card', 'vendor_credit')
         AND p.payment_date >= make_date($3, 1, 1)
         AND p.payment_date < make_date($3 + 1, 1, 1)
       GROUP BY p.vendor_id, p.currency_code

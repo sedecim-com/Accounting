@@ -112,7 +112,7 @@ describe('el asiento en moneda extranjera nace con su origen', () => {
         linea({ account_id: f.roles.banco, debit_amount: FUNCIONAL, currency_code: 'USD' }),
         linea({ account_id: f.roles.cxc, credit_amount: FUNCIONAL, currency_code: 'USD' }),
       ])
-    ).rejects.toThrow(/exchange_rate.*foreign_debit o foreign_credit|perdería su origen/);
+    ).rejects.toThrow(/exchange_rate.*foreign_debit or foreign_credit|would lose its source/);
   });
 
   it('la conversión que no casa se rechaza con los tres números', async () => {

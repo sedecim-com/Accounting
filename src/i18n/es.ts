@@ -409,7 +409,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.entry.invalid.date_outside_period':
     'La fecha de la póliza, {date}, queda fuera de su periodo fiscal {period}: vuelve a cambiar la fecha para que el periodo la siga [RCFF art. 33, apartado B, fr. I: la póliza se hace en el mes en que ocurre la operación]',
   'accounting.entry.invalid.period_closed': 'No se puede contabilizar en un periodo en {status}',
-  'accounting.entry.invalid.account_not_found': 'Renglón {line}: no se encontró la cuenta {account}',
+  'accounting.entry.invalid.account_not_found': 'Renglón {line}: la cuenta {account} no existe en esta entidad',
   'accounting.entry.invalid.account_inactive': 'Renglón {line}: la cuenta "{account}" está inactiva',
   'accounting.entry.invalid.account_is_header': 'Renglón {line}: no se puede contabilizar en la cuenta de encabezado "{account}"',
   'accounting.entry.invalid.account_not_manual': 'Renglón {line}: la cuenta "{account}" no admite pólizas manuales',
@@ -572,6 +572,105 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.vendor_amount_minor_unit':
     '{amount} es más fino que la unidad mínima de {currency} ({decimals} decimales). Un pago a proveedor, lo que aplica y el descuento que toma se escriben a la unidad mínima y no se redondean para que quepan: corrige el importe.',
   // ---- end of MNE-001-862 part 2d ----
+
+  // ---- MNE-001-733 (#1369): prepaid expenses, amortization-math.ts and prepaid-service.ts ----
+  'error.VALIDATION_ERROR.prepaid.amount_not_positive':
+    'Un pago anticipado tiene que tener importe positivo (llegó "{amount}"). Una devolución o una nota de crédito se registra por reversa contra el asiento que la causó, no como un anticipo con signo.',
+  'error.VALIDATION_ERROR.prepaid.coverage_reversed':
+    'La cobertura de un pago anticipado no puede terminar antes de empezar: {start} → {end}.',
+  'error.VALIDATION_ERROR.prepaid.tenant_unknown': 'No se pudo determinar el inquilino de la entidad {entityId}.',
+  'error.VALIDATION_ERROR.prepaid.role_prepaid_unmapped':
+    'No hay cuenta mapeada al rol "gasto_anticipado" (1160) en esta entidad. Sin ella no hay de dónde devengar. Siembra los roles con: mnemosine init --section identity (o revisa qué falta con: mnemosine doctor)',
+  'error.VALIDATION_ERROR.prepaid.role_expense_unmapped':
+    'No hay cuenta mapeada al rol "gasto" en esta entidad: el devengo no tiene contra qué cargar. Siembra los roles con: mnemosine init --section identity',
+  'error.VALIDATION_ERROR.prepaid.roles_same_account':
+    'Los roles "gasto_anticipado" y "gasto" apuntan a la MISMA cuenta en esta entidad: el asiento de devengo se cargaría y se abonaría a sí mismo y no movería nada.',
+  'error.VALIDATION_ERROR.prepaid.policy_convention_unknown':
+    'La política `amortizacion_anticipados_convencion` vale "{value}", que no es ninguna de las dos convenciones posibles ({known}). Corrígela con `mnemosine pending reopen amortizacion_anticipados_convencion` (si ya estaba definida) y luego `mnemosine pending define amortizacion_anticipados_convencion` antes de dar de alta el calendario.',
+  'error.VALIDATION_ERROR.prepaid.policy_threshold_not_amount':
+    'La política `umbral_anticipado_mxn` vale "{value}", que no es un importe. Corrígela con `mnemosine pending reopen umbral_anticipado_mxn` (si ya estaba definida) y luego `mnemosine pending define umbral_anticipado_mxn`.',
+  'error.VALIDATION_ERROR.prepaid.policy_threshold_negative':
+    'La política `umbral_anticipado_mxn` vale "{value}", que no es un importe válido para un umbral (tiene que ser cero o positivo).',
+  'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry':
+    'Un anticipo con origen "cfdi" tiene que decir qué asiento cargó la 1160: si el calendario nace con la factura el vínculo se conoce, y no anotarlo es perderlo para siempre.',
+  'error.VALIDATION_ERROR.prepaid.below_threshold':
+    'El importe {amount} queda por debajo del umbral de {threshold} {currency} que fija la política `umbral_anticipado_mxn`{answered, select, yes {} other { (por defecto)}}: por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.',
+  'error.VALIDATION_ERROR.prepaid.account_outside_entity':
+    'La cuenta de pagos anticipados {account} no existe o no es de la entidad {entityId}. Un calendario no se devenga contra la cuenta de otra entidad.',
+  'error.VALIDATION_ERROR.prepaid.not_backed':
+    'No hay saldo posteado que respalde este calendario. La cuenta de pagos anticipados tiene {posted} en el mayor, de los cuales {scheduled} ya tienen calendario: quedan {left} y este anticipo pide {asked}. Un calendario sin cargo detrás abonaría la 1160 hasta dejarla en negativo, y el balance seguiría cuadrando. Postea primero el cargo, o revisa si este saldo ya está adoptado por otro calendario.',
+  'error.VALIDATION_ERROR.prepaid.entity_outside_tenant':
+    'La entidad {entityId} no existe o no es de este inquilino: no se dio de alta el anticipo.',
+  'error.VALIDATION_ERROR.prepaid.period_outside_entity':
+    'El periodo fiscal {period} no existe o no es de esta entidad. La revisión de amortizaciones no cruza entidades.',
+  'ap.prepaid.create.forced_below_threshold':
+    'Alta forzada por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`).',
+  'ap.prepaid.close.not_amortized':
+    '{count} pago(s) anticipado(s) sin amortizar en {period}: el gasto de ese mes no está en el resultado y la 1160 lo sigue mostrando como activo. Corre `accruals run` antes de cerrar.',
+  // ---- MNE-001-733 (#1369): what `ap reconcile` refuses and says of each item, ap-controls.ts ----
+  'error.VALIDATION_ERROR.ap_reconcile.cut_date_invalid': 'La fecha de corte no es una fecha válida.',
+  'error.VALIDATION_ERROR.ap_reconcile.cut_date_unreadable':
+    'La fecha de corte debe venir como YYYY-MM-DD y existir en el calendario; llegó "{value}".',
+  'error.MISSING_ROLE_ACCOUNT.ap_control':
+    'No hay cuenta mapeada al rol "cxp" en esta entidad: sin cuenta de control no hay nada contra qué cuadrar el subdiario de proveedores. Siembra la contabilidad con: mnemosine init --section identity',
+  'ap.reconcile.item.manual_entry':
+    'asiento manual sobre el control · {creator}{described, select, yes { · {description}} other {}}',
+  'ap.reconcile.item.manual_entry_why':
+    'Asiento contabilizado directo contra la cuenta de control sin documento de CxP detrás. {side, select, none {Cargó y abonó el control por el mismo importe, así que no mueve la diferencia; aun así alguien tocó el pasivo de proveedores a mano.} credit {Abonó {amount} al control —subió el pasivo del mayor— sin que ningún gasto lo respalde en el subdiario, de modo que resta {amount} a la diferencia.} other {Cargó {amount} al control —bajó el pasivo del mayor— sin que ningún pago lo respalde en el subdiario, de modo que suma {amount} a la diferencia.}} Lo creó {creator}.{described, select, yes { Descripción: «{description}».} other {}}',
+  'ap.reconcile.item.bill_without_entry':
+    '{named, select, no {proveedor sin nombre} other {{vendor}}} · saldo {amount} · asiento «{entry, select, none {sin asiento} other {{status}}}»',
+  'ap.reconcile.item.bill_without_entry_why':
+    'El gasto debe {amount} a {named, select, no {proveedor sin nombre} other {{vendor}}} y el subdiario lo cuenta, pero el mayor no: su asiento está «{entry, select, none {sin asiento} other {{status}}}». Mientras no se contabilice dentro del corte, el subdiario va {amount} por encima del control. El pasivo existe y la contabilidad no lo reconoce: se corrige aprobando el gasto, no ajustando el mayor.',
+  'ap.reconcile.item.entry_without_bill':
+    '{named, select, no {proveedor sin nombre} other {{vendor}}} · gasto en «{status}» · asiento {entry} vivo por {amount}',
+  'ap.reconcile.item.entry_without_bill_why':
+    'El gasto está en «{status}» y ya no pesa en el subdiario, pero su asiento {entry} ({date}) sigue contabilizado y sin reversar, dejando {amount} vivos en la cuenta de control a favor de {named, select, no {proveedor sin nombre} other {{vendor}}}. Ningún pago contabilizado lo liquidó. El mayor sigue reconociendo un pasivo que el subdiario dio por muerto: se corrige reversando el asiento (NIF B-1), nunca borrándolo.',
+  'ap.reconcile.item.residue_reference': 'sin explicar',
+  'ap.reconcile.item.residue': 'diferencia que ninguna sonda sabe atribuir',
+  'ap.reconcile.item.residue_why':
+    'Lo que ninguna de las sondas sabe atribuir: {amount}. Los sospechosos habituales son un pago corto cuya condonación no se guarda por gasto, un asiento de CxP con líneas repartidas entre varias cuentas de control, o un movimiento al 2110 desde un flujo cuyo origen todavía no está en la lista de orígenes de CxP. Es el número que hay que perseguir a mano: el instrumento ya dijo todo lo que sabe.',
+  // ---- MNE-001-733 (#1369): what the opening says of the open vendor bills, opening-bills.ts ----
+  'migration.opening.payable_no_role':
+    'Las facturas de proveedores entran al auxiliar, pero ninguna cuenta tiene el rol "cxp": \'ap reconcile\' no tiene contra qué compararlas y un pago no sabe qué cuenta cargar. Fíjalo con: mnemosine account role set cxp {account}',
+  'migration.opening.payable_outside_role':
+    'Los documentos de "{account}" entran como renglones de la apertura, NO como facturas de proveedor: el rol "cxp" apunta a "{roleAccount}", la única cuenta que los pagos cargan y que \'ap reconcile\' concilia. Si "{account}" es la cuenta de proveedores, apunta el rol ahí (mnemosine account role set cxp {account}) antes de cargar.',
+  'migration.opening.payable_in_favor':
+    '"{document}" de {counterparty} trae {amount}: un saldo a favor frente al proveedor (un anticipo, una nota de crédito) no es una factura por pagar, y dejarlo fuera del auxiliar descuadra \'ap reconcile\' por ese importe. Nétalo contra las facturas abiertas del mismo proveedor en el origen.',
+  'migration.opening.payable_rate_unreadable':
+    '"{document}" trae ivaRate "{rate}". Se espera la TasaOCuota del CFDI (0.16, 0.08, 0) o "exento".',
+  'migration.opening.payable_rate_missing':
+    '"{document}" de {counterparty} no dice su tasa de IVA (ivaRate). El IVA de una compra no pagada se acredita al pagarla (LIVA art. 5 fr. III) y la DIOT lo declara por tasa: sin ella, el pago no libera el IVA pendiente y la DIOT del mes se detiene. Agrega ivaRate (0.16, 0.08, 0 o "exento"), o decide otra cosa en la política opening_payable_iva.',
+  'migration.opening.payable_number_taken':
+    'La factura "{document}" de {vendor}{by, select, uuid { (UUID {uuid})} other {}} ya está registrada en esta entidad: cargarla otra vez contaría dos veces el mismo pasivo. Quítala del auxiliar o corrige el folio.',
+  'migration.opening.payable_rate_assumed':
+    '{count} documento(s) de proveedores sin ivaRate entran a tasa 0 % (opening_payable_iva = assume_zero_rate): su pago no libera IVA pendiente y la DIOT los declara al 0 %: {documents}.',
+  'migration.opening.payable_iva_not_parked':
+    'Las facturas de proveedores traen {tax} de IVA pendiente de acreditar y {role, select, none {ninguna cuenta tiene el rol "iva_pendiente_acreditar"} other {la apertura sólo pone {parked} en "{account}", la cuenta con el rol "iva_pendiente_acreditar"}}. Cada pago liberaría IVA que el mayor nunca aparcó. Apunta el rol a la cuenta de IVA pendiente de la balanza (mnemosine account role set iva_pendiente_acreditar <cuenta>) o corrige la tasa de los documentos. Un documento cuyo IVA ya acreditó el sistema anterior dice "ivaPending": false: conserva su tasa, y no se aparca ni se libera nada por él.',
+  'migration.opening.payable_changed':
+    'La factura {invoice} de {vendor} cambió mientras se cargaba la apertura; no se escribió nada.',
+  'migration.opening.payable_orphan_changed':
+    'Una factura de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- MNE-001-733 (#1369): the export of one tenant (`backup export`) ----
+  'error.VALIDATION_ERROR.tenant_export.child_policy_unreadable':
+    'No se pudo leer de qué padre cuelga "{table}": su política tenant_isolation_child dice «{policy}» y no encaja con el patrón que rls-policies.sql genera. Antes que exportar esa tabla sin acotarla —o dejarla fuera sin decirlo— se detiene aquí.',
+  'error.VALIDATION_ERROR.tenant_export.table_not_listed':
+    'La base acota {count} tabla(s) que esta exportación no enumera: {tables}. Un archivo al que le faltan tablas acotadas parece completo y no lo está. Revisa src/database/rls-policies.sql contra la enumeración de src/services/backup/exportacion-inquilino.ts antes de volver a exportar.',
+  'error.VALIDATION_ERROR.tenant_export.user_columns_changed':
+    '`users` ya no tiene las columnas que esta exportación sabe redactar{added, select, yes { (nuevas: {new_columns})} other {}}{removed, select, yes { (desaparecidas: {missing_columns})} other {}}. Decide si cada columna nueva es secreto ANTES de que salga en un archivo: actualiza COLUMNAS_DE_USERS y, si toca, la lista de redacción en src/services/backup/exportacion-inquilino.ts.',
+  'error.VALIDATION_ERROR.tenant_export.name_not_exportable': 'Nombre de objeto no exportable: "{name}".',
+  'error.VALIDATION_ERROR.tenant_export.role_unreadable': 'No se pudo leer el rol de conexión.',
+  'error.VALIDATION_ERROR.tenant_export.role_not_assumed':
+    'El rol de conexión "{role}" ignora row level security (superusuario o BYPASSRLS) y no se pudo asumir "{reader}" para bajar de privilegio: {reason}\nEse rol lo crea scripts/provision-roles.sql. Exportar un inquilino con un rol que ve todas las filas produciría un archivo con datos de otros despachos y un manifiesto que dice que no — exactamente el defecto que esta exportación existe para cerrar.',
+  'error.VALIDATION_ERROR.tenant_export.reader_bypasses':
+    'El rol "{role}" también ignora row level security. Quien recorta las filas de esta exportación es la política tenant_isolation, y para un rol con BYPASSRLS esa política no existe. Nombra un rol NOBYPASSRLS (mnemosine_app) o no exportes.',
+  'error.VALIDATION_ERROR.tenant_export.write_failed':
+    'No se pudo escribir la exportación: {reason}. El archivo a medias se borra.',
+  'error.VALIDATION_ERROR.tenant_export.tenant_missing': 'Una exportación por inquilino necesita el id del inquilino.',
+  'error.VALIDATION_ERROR.tenant_export.tenant_unknown':
+    'No existe el inquilino {tenant}. Una exportación de un inquilino que no existe no es un archivo vacío: es un archivo que no se sabe de quién es.',
+  'error.VALIDATION_ERROR.tenant_export.entity_unknown': 'El inquilino {tenant} no tiene ninguna entidad {entity}.',
+  // ---- end of MNE-001-733 (accruals, ap, backup) ----
+
   // ---- MNE-001-988 · sales tax paid on a purchase is cost of the bill's lines; see en.ts ----
   'error.PURCHASE_TAX_WITHOUT_BASE':
     '{document} trae {tax} de impuesto y sus renglones suman cero o menos. No se registró nada: el impuesto sobre ventas de una compra es costo de sus renglones, repartido por su importe, así que dale a la factura los renglones que paga.',
@@ -1372,6 +1471,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.UNAUTHORIZED.no_tenant': 'El token no identifica un inquilino: la petición no puede acotarse y se rechaza.',
   'error.VALIDATION_ERROR.xml.batch_cap': 'xml_contents debe ser un arreglo de a lo más {max} documentos.',
   'error.FORBIDDEN.detail.issued_payment_receipt': 'Un comprobante de pago emitido registra cobros de clientes.',
+  'error.FORBIDDEN.missing_permission': 'Este acto necesita el permiso {permission}. No se escribió nada.',
+  'inbox.batch.no_longer_running':
+    'El lote dejó de estar en curso antes de que esta corrida lo cerrara, así que su estado quedó como está. Se procesaron {successful} de {total} documentos, y siguen procesados.',
   'api.invoices.send_note': 'La factura queda registrada como enviada; el sistema no transmite correo. El envío es del usuario.',
   'error.NOT_IMPLEMENTED.cfdi_cancellation':
     'mnemosine todavía no cancela CFDI ante el SAT. Cancela en el portal de tu PAC o en el del SAT, y después reversa el asiento con `mnemosine entry reverse <numero> --reason "CFDI cancelado, acuse <folio>"`. Cuando exista, la cancelación irá por pac-router con acuse archivado y reversa encadenada.',
@@ -1885,6 +1987,55 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.depreciation.policy_convention_unknown':
     'La política `convencion_primer_mes` vale "{value}", que no es ninguna de las dos convenciones posibles ({known}). Corrígela con `mnemosine pending reopen convencion_primer_mes` (si ya estaba definida) y luego `mnemosine pending define convencion_primer_mes` antes de correr la depreciación.',
   'error.VALIDATION_ERROR.depreciation.tenant_unknown': 'No se pudo determinar el inquilino de la entidad {entityId}.',
+  // ---- MNE-001-845 · I9 by folder, part 8b: the approved plan's file and the run stopped by its accounts; see en.ts ----
+  'error.VALIDATION_ERROR.depreciation.plan_file_empty': '{file} está vacío: no hay plan que verificar.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_shape':
+    '{file} no tiene forma de plan: se esperaba el sobre `{envelope}` que escribe `mnemosine depreciation run --format json`, o un arreglo de renglones.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_line_not_json':
+    '{file}: la línea {line} no es JSON. Si el archivo es csv o tsv, vuelve a generarlo con `--format json`: reconstruir importes desde un csv es decidir a ojo qué es separador y qué es decimal.',
+  'error.VALIDATION_ERROR.depreciation.plan_file_no_rows':
+    '{file} no trae un solo renglón con activo e importe. Un plan sin renglones no aprueba nada: si la corrida de ese periodo no tenía nada que postear, no hace falta contabilizarla.',
+  'error.VALIDATION_ERROR.depreciation.accounts_unresolved':
+    '{count} activo(s) de esta corrida no resuelven sus cuentas contra el catálogo de esta entidad, así que la corrida entera se detiene: postear los demás enterraría el hallazgo en un renglón de avisos. {assets}.',
+  'error.VALIDATION_ERROR.depreciation.account_not_in_chart':
+    '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} no está en el catálogo de esta entidad',
+  'error.VALIDATION_ERROR.depreciation.account_is_header':
+    '{asset}: la cuenta de {role, select, expense {gasto por depreciación} other {depreciación acumulada}} ({code}) es de encabezado y no admite movimientos',
+  // ---- end of MNE-001-845 ----
+  // ---- MNE-001-846 · I9 by folder, part 8c: the registration's warnings, the plan's reasons for skipping and its differences; see en.ts ----
+  'assets.asset.create.cost_not_posted':
+    'El costo de este activo NO está en el mayor: el alta registra el bien y no postea. Falta el cargo de {cost} a la cuenta de activo; el abono depende de cómo se pagó (banco, cuentas por pagar o capital si fue aportación) y esa es una decisión que el alta no puede tomar por ti.',
+  'assets.asset.create.base_undecided':
+    'Rige la depreciación {base} porque nadie ha contestado `base_depreciacion`: es el defecto declarado, no una elección del despacho.',
+  'assets.asset.create.convention_undecided':
+    'El arranque se fijó en {start} por la convención {convention}, que es el defecto de `convencion_primer_mes` y no una elección del despacho.',
+  'assets.depreciation.skip.posted_on_other_book': 'su gasto de {period} ya está en el mayor por el libro {book}',
+  'assets.depreciation.skip.already_run': 'ya tiene renglón {book} de {period}',
+  'assets.depreciation.skip.units_of_production':
+    'se deprecia por unidades y la corrida mensual no tiene de dónde leer la producción del periodo',
+  'assets.depreciation.skip.not_in_service': 'entra en servicio el {date}, después de {period}',
+  'assets.depreciation.skip.life_ended': 'mes {month} de una vida de {life} mes(es)',
+  'assets.depreciation.skip.zero_amount': 'el renglón del calendario vale cero: no hay asiento que hacer',
+  'assets.depreciation.plan_diff.gone': '{asset} estaba en el plan aprobado y ya no entra en la corrida',
+  'assets.depreciation.plan_diff.amount': '{asset}: el plan decía {approved} y ahora sale {now}',
+  'assets.depreciation.plan_diff.new': '{asset} ({amount}) no estaba en el plan aprobado',
+  // ---- end of MNE-001-846 ----
+  // ---- MNE-001-847 · I9 by folder, part 8d: the errors per asset of the run, and units of production; see en.ts ----
+  'assets.depreciation.asset_failed': 'Activo {asset}: {reason}',
+  'assets.depreciation.asset_locked': 'Activo {asset}: {reason}.',
+  'assets.depreciation.skip.basis_locked':
+    'ya posteó renglones en el libro {posted}, y `base_depreciacion` ahora dice {book}: la base de un activo con renglones posteados no puede cambiar, o podría depreciar más que su costo',
+  'error.VALIDATION_ERROR.depreciation.asset_changed':
+    'cambió en el registro mientras esta corrida posteaba: no se posteó nada por él. Vuelve a correr el mes.',
+  'error.VALIDATION_ERROR.depreciation.row_replaced':
+    'otra corrida sustituyó entretanto su renglón reversado o sin postear de {period}: no se posteó nada',
+  'error.VALIDATION_ERROR.depreciation.row_not_written': 'El activo {asset} no es de esta entidad: no se escribió su renglón.',
+  'error.VALIDATION_ERROR.depreciation.card_not_updated': 'El activo {asset} no es de esta entidad: no se actualizó su valor en libros.',
+  'error.VALIDATION_ERROR.depreciation.capacity_not_positive':
+    'La capacidad total de un activo por unidades de producción tiene que ser mayor que cero.',
+  'error.VALIDATION_ERROR.depreciation.production_missing':
+    'La depreciación por unidades de producción necesita la capacidad total y la producción del periodo: sin producción no hay importe que calcular.',
+  // ---- end of MNE-001-847 ----
   // ---- MNE-001-881 · units of production: refused at registration, skipped by the run; see en.ts ----
   'error.VALIDATION_ERROR.asset.units_of_production_unsupported':
     'El método de depreciación {book, select, tax {fiscal} other {contable}} todavía no puede ser units_of_production: nada captura la producción del periodo, así que la corrida mensual no podría calcular un solo renglón de este activo. Elige otro método (straight_line cuando no se indica ninguno). No se registró nada.',
@@ -4778,7 +4929,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.received_credit_note_cost.impact': 'Gobierna la póliza de una nota de crédito recibida que se contabiliza desde la bandeja (`bill inbox run`). Con «bill_accounts» el costo regresa a las cuentas de gasto que el gasto cargó, en proporción a sus renglones. Con «purchase_returns» va a devoluciones y descuentos sobre compras (5200), haya cargado lo que haya cargado el gasto. El pasivo y el IVA se mueven igual en los dos casos: el IVA que no era acreditable sale de la cuenta donde lo puso el gasto. Un gasto que debe un tercero no tiene costo, así que su nota baja lo que debe el tercero con cualquier respuesta.',
   'policy.received_credit_note_cost.rationale': 'Reversa lo que el gasto registró, así que nada se mueve entre el costo de ventas y los gastos de operación, dos categorías que el catálogo lleva por separado. En el catálogo sembrado la 5200 pertenece al costo de ventas, y la cuenta a la que va un gasto por omisión (6100), a los gastos de operación: un gasto de operación bajado por la 5200 subestimaría un costo de ventas del que nunca fue parte. La razón es el catálogo; no se cita ningún párrafo de una norma contable para sostenerla.',
   'policy.received_credit_note_cost.why': 'Una nota de crédito baja lo que costó una compra. Unos despachos lo quieren en la misma cuenta del gasto; otros llevan las devoluciones y descuentos en su propia cuenta para ver cuánto regresan los proveedores.',
-  'policy.received_credit_note_cost.what': 'Cuando contabilizas desde la bandeja la nota de crédito de un proveedor, cargo proveedores por su total, saco su IVA de donde está el IVA de su gasto y abono el costo a la cuenta que elijas aquí.',
+  'policy.received_credit_note_cost.what': 'Cuando contabilizas desde la bandeja la nota de crédito de un proveedor, cargo proveedores por su total (sobre un gasto ya pagado, el saldo a tu favor con el proveedor), saco su IVA de donde está el IVA de su gasto y abono el costo a la cuenta que elijas aquí.',
   'policy.received_credit_note_cost.if_skipped': 'El costo regresa a las cuentas de gasto del gasto.',
   'policy.received_credit_note_cost.option.bill_accounts': 'Las cuentas que el gasto cargó: la nota reversa lo que se registró',
   'policy.received_credit_note_cost.option.purchase_returns': 'Devoluciones y descuentos sobre compras (5200): lo que regresan los proveedores se ve aparte',
@@ -6239,6 +6390,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.bill_not_payable': 'El gasto {bill} está en "{status}". La nota de crédito {note} se contabiliza sólo contra un gasto en {payable}.',
   'credit_note.received.refusal.release_not_recorded': 'Un pago aplicado al gasto {bill} no guardó el IVA que liberó, así que no se puede saber cuánto IVA pendiente le queda al gasto. La nota de crédito {note} espera a una persona.',
   'credit_note.received.refusal.exceeds_balance': 'La nota de crédito {note} es por {total} y el gasto {bill} debe {due}. Una nota de crédito mayor que el saldo de su gasto no se contabiliza.',
+  'credit_note.received.refusal.exceeds_paid': 'La nota de crédito {note} es por {total}. El gasto {bill} debe {due}, y de él se pagaron {paid}, de los que notas anteriores ya devolvieron {credited}: una nota no puede devolver más de lo que queda entre los dos. Espera a una persona.',
+  'credit_note.received.refusal.cheque_not_cashed': 'La nota de crédito {note} devuelve parte de lo que el pago {payment} pagó del gasto {bill}, y ese cheque aún no está registrado como cobrado, así que el IVA del gasto todavía no es acreditable (LIVA art. 1o.-B). Registra primero su cobro: mnemosine bank check reconcile {payment}',
   'credit_note.received.refusal.vat_out_of_proportion': 'La nota de crédito {note} trae {vat} de IVA, y en la proporción del gasto {bill} traería {expected}. Un gasto con más de una tasa de IVA no dice qué parte baja la nota; espera a una persona.',
   'credit_note.received.refusal.spread_on_hold': 'La nota de crédito {note} nombra {count} gastos de esta entidad ({bills}) y no dice cuánto le toca a cada uno. Espera a que el despacho elija cómo se reparte una nota sobre varios gastos: mnemosine pending define {key} pro_rata_by_total (u oldest_first).',
   'credit_note.received.refusal.exceeds_balances': 'La nota de crédito {note} es por {total} y los gastos {bills} deben {due} entre todos. Una nota de crédito mayor que lo que deben sus gastos no se contabiliza.',
@@ -6271,6 +6424,11 @@ export const ES: Record<keyof typeof EN, string> = {
   // Decision review #1506: the application entry does not convert a foreign advance yet.
   'payment.apply.foreign_currency':
     'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
+  // MNE-001-898, part 2; see en.ts.
+  'payment.reverse.vendor_credit':
+    '{payment} no es un pago: es el saldo que dejó la nota de crédito {note} al contabilizarse sobre el gasto pagado {bill}. Deshaz la nota, con: mnemosine vendor-credit unapply {note} --bill {bill} --reason "<por qué>". No se escribió nada.',
+  'payment.trace.vendor_credit':
+    '{number} es el saldo que una nota de crédito dejó con el proveedor: no lo movió ningún cheque, transferencia ni cuenta de banco, así que no tiene rastro que completar. No se escribió nada.',
   // MNE-001-458 (#623): a customer advance recorded with its IVA treatment.
   'receipt.advance.treatment_unknown':
     'No conozco el tratamiento de IVA "{value}" para un anticipo: declara uno de {allowed}.',
@@ -7883,6 +8041,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'ap.bill.inbox.run.detail.bill': 'factura {bill}',
   'ap.bill.inbox.run.detail.entry': 'póliza {entry}',
   'ap.bill.inbox.run.detail.payment': 'pago {payment}',
+  'ap.bill.inbox.run.detail.vendor_credit': '{amount} a tu favor como {credit} (aplícalo con: mnemosine payment apply {credit} --bill <gasto>)',
   'ap.bill.inbox.run.detail.posted': 'contabilizado',
   'ap.bill.inbox.run.detail.approved': 'aprobado',
   'ap.bill.inbox.run.detail.rejected': 'rechazado',
@@ -7907,6 +8066,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Su gasto {bill} se anuló ({reason}), y el SAT reporta el CFDI cancelado: no se vuelve a ofrecer.',
   'inbox.process.completed':
     'El pre-registro {id} ya está procesado: contabilizar otra vez su CFDI lo registraría dos veces. No se escribió nada.',
+  'inbox.process.not_open': 'El pre-registro {id} está en {status}: sólo se contabiliza uno que esté abierto. No se escribió nada.',
+  'inbox.process.needs_approval':
+    'El pre-registro {id} pide aprobación y la suya está en {state}: apruébalo primero, con `mnemosine bill inbox run {id} --action approve`. No se escribió nada.',
+  'inbox.process.in_progress':
+    'Otra corrida está procesando el pre-registro {id}. Si esa corrida se detuvo, inténtalo de nuevo 15 minutos después de que empezó. No se escribió nada.',
+  'inbox.process.taken_over':
+    'El pre-registro {id} cambió mientras se contabilizaba su CFDI, así que esta corrida no lo cerró. Un gasto de esta corrida se deshizo; un pago o una nota de crédito ya contabilizados se conservan, y al procesar otra vez el CFDI se encuentran en lugar de contabilizar otro.',
   'inbox.process.voided_bill':
     'Su gasto {bill} se anuló. Volver a procesar el CFDI lo registra de nuevo, así que una persona lo nombra por su id, con un motivo: `mnemosine bill inbox run {id} --reason "<por qué>"`. No se escribió nada.',
   'inbox.reprocess.reason_required': 'Volver a procesar el CFDI de un gasto anulado pide un motivo. No se escribió nada.',
@@ -7972,6 +8138,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La nota de crédito recibida {uuid} se deshizo el {reversedOn}, así que no cuenta en ningún mes de la DIOT, igual que en el papel de trabajo del IVA.{declaredHere, select, yes { Si la DIOT de este mes ya se presentó con ella, necesita una complementaria (CFF art. 32).} other {}}',
   'diot.finding.credit_note_without_vat':
     'La nota de crédito recibida {uuid}, de {total}, no trae IVA, y la DIOT no la resta: el formato 2025 no tiene campo de devoluciones para los actos a tasa 0 %, exentos o no objeto. Si su gasto se declaró completo en su mes (PUE), revisa el valor de sus actos en los campos 50 a 53; si se declara por sus pagos, ya vienen netos de la nota.',
+  'diot.finding.credit_note_on_paid_bill':
+    'La nota de crédito recibida {uuid} devuelve {amount} de un gasto ya pagado cuyo IVA no se acreditó, o sólo en parte. Los pagos de ese gasto se declararon completos en su mes, y esta DIOT sólo resta el IVA que la nota sacó de la cuenta de acreditable. Revisa los actos y el IVA no acreditable de ese gasto en la DIOT del mes en que se pagó.',
   'diot.finding.third_party_credit_note_left_out':
     'La nota de crédito recibida {uuid} queda fuera de la DIOT junto con su gasto, que se pagó a cuenta de un tercero (rol cxc_terceros; diot_third_party_vat = exclude).',
   // ==== end of MNE-001-791 ====
@@ -9401,6 +9569,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.entity.language_source.configured': 'configurado',
   'platform.entity.language_source.jurisdiction': 'jurisdicción',
   'platform.entity.archive.pin_cleared': 'era la entidad fijada; se quitó la fijación',
+  'platform.entity.restore.done': '{name} está activa de nuevo.',
+  'entity.archive.already_archived': '{name} ya está archivada.',
+  'entity.restore.already_active': '{name} ya está activa.',
+  'entity.restore.not_found': 'Ninguna entidad archivada coincide con «{ref}». Las activas están en `mnemosine entity list`.',
+  'entity.restore.ambiguous': '«{ref}» es más de una entidad archivada: {matches}. Nómbrala por su id.',
   'platform.entity.unset.done': 'Se quitó la fijación de {name}.',
   'platform.entity.unset.none': 'No había entidad fijada.',
   'platform.archived': 'Se archivó {name}.',
@@ -9451,6 +9624,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.webhooks.not_found': 'No hay en esta entidad un token de webhook activo llamado "{name}".',
   'platform.webhooks.no_deliveries': 'No hay entregas de webhook registradas para esta entidad.',
   'platform.webhooks.suspicious': '[contenido sospechoso]',
+  'webhooks.subscription.event_never_sent':
+    'El sistema todavía no envía {events}: la suscripción no recibiría ningún aviso. Los eventos que sí se envían son: {sent}. Suscríbete sólo a ésos.',
   'platform.sweep.scope_required': 'El barrido necesita un alcance: pasa --tenant <uuid> (o define MNEMOSINE_TENANT) para barrer un despacho, o --all-tenants para barrer todos los despachos activos. No barre todo por omisión: cruzar todos los despachos es una decisión, no un valor de respaldo.',
   'platform.sweep.sandbox': 'sandbox: no se envió nada. Un webhook no tiene destino de pruebas: la URL es la del cliente. Agrega --live para reintentar de verdad.',
   'platform.sweep.key_ignored': '--idempotency-key no aplica al barrido: cada entrega ya lleva su propia llave estable (X-Webhook-ID), y deduplicar pasadas enteras saltaría entregas vencidas.',
@@ -9800,6 +9975,26 @@ export const ES: Record<keyof typeof EN, string> = {
   'migration.opening.receivable_orphan_changed':
     'Una factura de clientes de la apertura reversada cambió mientras se cargaba la apertura; no se escribió nada.',
   // ---- end of #1510 ----
+  // ---- MNE-001-732 (#1369): the rest of what the opening says of the open customer invoices ----
+  'migration.opening.receivable_no_role':
+    'Las facturas de clientes entran al auxiliar, pero ninguna cuenta tiene el rol "cxc": ' +
+    "'ar reconcile' no tiene contra qué compararlas y un cobro no sabe qué cuenta abonar. " +
+    'Fíjalo con: mnemosine account role set cxc {account}',
+  'migration.opening.receivable_role_elsewhere':
+    'Los documentos de "{account}" entrarían como facturas, pero el rol "cxc" apunta a "{roleAccount}": cada cobro ' +
+    'abonaría "{roleAccount}" mientras el saldo vive en "{account}", y \'ar reconcile\' compararía el auxiliar ' +
+    'contra la cuenta equivocada. Apunta el rol a la cuenta de control migrada ' +
+    '(mnemosine account role set cxc {account}) y vuelve a correr la carga.',
+  'migration.opening.receivable_in_favor':
+    '"{document}" de {counterparty} trae {amount}: un saldo a favor del cliente no es una factura por cobrar, y ' +
+    "dejarlo fuera del auxiliar descuadra 'ar reconcile' por ese importe. Nétalo contra las facturas abiertas del " +
+    'mismo cliente en el origen.',
+  'migration.opening.receivable_number_taken':
+    'El folio "{document}" ya nombra otra factura de esta entidad: dos facturas con el mismo número no se pueden ' +
+    'cobrar por separado. Corrige el folio en el auxiliar.',
+  'migration.opening.receivable_changed':
+    'La factura {invoice} cambió mientras se cargaba la apertura; no se escribió nada.',
+  // ---- end of MNE-001-732 ----
   // ---- MNE-001-1005 (#1078): an open payable whose IVA the previous system already credited ----
   'migration.opening.payable_iva_settled':
     '{count} documento(s) de proveedores dicen "ivaPending": false, {tax} de IVA que el sistema anterior ya había ' +
@@ -10861,6 +11056,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.w2.already_filed':
     'El W-2 de {employee} de {year} ya está en estado {status} (declaración {id}) y no se reescribe. Corregir un W-2 presentado es una forma W-2c, que este sistema no prepara.',
   // ==== end of MNE-001-641 ====
+  // MNE-001-281 · the employee behind /payroll/me
+  'payroll.me.several_employees':
+    'El correo de este usuario está en más de un empleado del despacho, así que no se sabe cuál pregunta. No se muestra nada: deja el correo sólo en el registro de esa persona.',
   // ==== MNE-001-982 · w2 prepare: boxes 12, 13 and 15 to 20 of the W-2 (issue #1084) ====
   'help.w2.description': 'El W-2 de cada trabajador de EE. UU.: la constancia anual de sueldos e impuestos, preparada aquí y presentada por una persona',
   'help.w2.prepare.description':
@@ -12441,13 +12639,17 @@ export const ES: Record<keyof typeof EN, string> = {
     '{bill} está en {status}: una nota sólo se deshace sobre un gasto aprobado, contabilizado, pagado en parte o pagado. No se escribió nada.',
   'vendor_credit.unapply.closed_short':
     '{bill} se cerró con un pago corto después de la nota ({amount} condonado): ninguna fila guarda esa condonación, así que devolver la nota la dejaría sin explicar. No se escribió nada.',
+  'vendor_credit.unapply.credit_applied':
+    'La nota {note} dejó el saldo {credit} con el proveedor, y con él se pagó {bills}. Quítalo primero con: mnemosine payment unapply {credit} --bill <gasto>. No se escribió nada.',
+  'vendor_credit.unapply.before_credit_undo':
+    'El saldo {credit} se quitó de un gasto el {since}: deshacer su nota con fecha {date} se llevaría el saldo antes de eso. No se escribió nada.',
   'vendor_credit.unapply.race': '{bill} cambió mientras se deshacía la nota {note}; no se escribió nada.',
   'ap.vendor_credit.unapply.confirm':
-    '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}. Esto no se puede deshacer.',
+    '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}.{credit, select, none {} other { Se reversa el saldo {credit} de {creditAmount} con el proveedor.}} Esto no se puede deshacer.',
   'ap.vendor_credit.unapply.no_terminal':
     'Esto deshace una nota de crédito y no hay terminal donde confirmarlo. Vuelve a correrlo con --yes cuando lo quieras, o con --dry-run para ver el espejo.',
   'ap.vendor_credit.unapply.result':
-    '{mode, select, dry_run {Se desharía la nota {note} sobre {bill}} other {Nota {note} deshecha sobre {bill}}} · saldo {before} → {after} · espejo {entry} con fecha {date}',
+    '{mode, select, dry_run {Se desharía la nota {note} sobre {bill}} other {Nota {note} deshecha sobre {bill}}} · saldo {before} → {after}{credit, select, none {} other { · saldo con el proveedor {credit} de {creditAmount} reversado}} · espejo {entry} con fecha {date}',
   'ap.vendor_credit.unapply.key_not_needed':
     'No hacía falta --idempotency-key: una nota ya deshecha no se deshace otra vez.',
   'ap.vendor_credit.unapply.dry_run': 'Ensayo: no se escribió nada.',
@@ -12467,6 +12669,122 @@ export const ES: Record<keyof typeof EN, string> = {
     '  Deshacerla el último día de septiembre:\n' +
     '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Nota cancelada por el proveedor" --date 2026-09-30',
   // ---- end of MNE-001-1000 ----
+  // ---- MNE-001-733 part b (#1369): fx, integrations, policy, reporting, webhooks, idempotency and blockchain ----
+  // src/services/fx
+  'error.FX_ORIGEN_INCOMPLETO.no_currency':
+    'Línea {line}: trae {fields} sin currency_code. Un importe de origen sin su moneda no es un origen: di en qué moneda está la línea.',
+  'error.FX_ORIGEN_INCOMPLETO.currency_malformed':
+    'Línea {line}: currency_code "{currency}" no es un código ISO 4217 de tres letras mayúsculas (p. ej. USD, EUR).',
+  'error.FX_ORIGEN_INCOMPLETO.functional_currency':
+    'Línea {line}: currency_code {currency} ES la moneda funcional de la entidad: una línea en la moneda funcional no lleva columnas de origen. Quita currency_code, foreign_debit/foreign_credit y exchange_rate, o usa la moneda extranjera real de la operación.',
+  'error.FX_ORIGEN_INCOMPLETO.incomplete':
+    'Línea {line}: declara moneda {currency} pero no trae {missing, select, rate {exchange_rate} amount {foreign_debit o foreign_credit} other {exchange_rate ni foreign_debit o foreign_credit}}. Sin el importe de origen y su tipo de cambio la línea perdería su origen al nacer, que es exactamente lo que NIF B-15 prohíbe: da los cuatro campos juntos.',
+  'error.FX_ORIGEN_INCOMPLETO.debit_side':
+    'Línea {line}: es un CARGO (debit_amount) pero su origen viene como foreign_credit: el importe de origen va del mismo lado que el funcional (foreign_debit).',
+  'error.FX_ORIGEN_INCOMPLETO.credit_side':
+    'Línea {line}: es un ABONO (credit_amount) pero su origen viene como foreign_debit: el importe de origen va del mismo lado que el funcional (foreign_credit).',
+  'error.FX_ORIGEN_INCOMPLETO.both_sides':
+    'Línea {line}: trae foreign_debit Y foreign_credit a la vez: una línea tiene un solo lado, también en su origen.',
+  'error.FX_ORIGEN_INCOMPLETO.amount_not_positive':
+    'Línea {line}: el importe de origen "{amount}" no es un número positivo.',
+  'error.FX_ORIGEN_INCOMPLETO.amount_too_fine':
+    'Línea {line}: el importe de origen "{amount}" trae más de {decimals} decimales: la columna es DECIMAL(19,4) y Postgres lo redondearía en silencio al guardar.',
+  'error.FX_ORIGEN_INCOMPLETO.rate_not_positive': 'Línea {line}: el tipo de cambio "{rate}" no es un número positivo.',
+  'error.FX_ORIGEN_INCOMPLETO.rate_too_fine':
+    'Línea {line}: el tipo de cambio "{rate}" trae más de {decimals} decimales: la columna es DECIMAL(19,10) y Postgres lo redondearía en silencio, con lo que el importe ya verificado dejaría de salir de la tasa guardada.',
+  'error.FX_ORIGEN_INCOMPLETO.no_functional_amount':
+    'Línea {line}: no trae importe funcional (debit_amount/credit_amount) que verificar.',
+  'error.FX_CONVERSION_NO_CASA':
+    'Línea {line}: la conversión no casa. {amount} {currency} × {rate} = {expected} (redondeo half-up a {decimals} decimales, la unidad mínima de {functional}), pero la línea dice {stated}. El importe funcional se calcula del origen, no se afirma.',
+  'error.VALIDATION_ERROR.fx_rate.pair_malformed':
+    'El par "{pair}" no se entiende: usa dos códigos ISO 4217 separados por "/", p. ej. USD/MXN.',
+  'error.VALIDATION_ERROR.fx_rate.pair_same_currency':
+    'El par "{pair}" convierte una moneda a sí misma; el tipo sería 1 por definición.',
+  'error.VALIDATION_ERROR.fx_rate.source_unknown': 'Fuente "{source}" desconocida. Las fuentes válidas son: {known}.',
+  'error.VALIDATION_ERROR.fx_rate.type_unknown': 'Tipo de tasa "{type}" desconocido. Los tipos válidos son: {known}.',
+  'error.VALIDATION_ERROR.fx_rate.not_a_number': 'El tipo de cambio "{rate}" no es un número.',
+  'error.VALIDATION_ERROR.fx_rate.not_positive': 'El tipo de cambio "{rate}" debe ser un número positivo.',
+  'error.VALIDATION_ERROR.fx_rate.too_fine':
+    'El tipo de cambio "{rate}" trae más de 10 decimales; la columna es DECIMAL(19,10).',
+  'error.RESOURCE_ALREADY_EXISTS.fx_rate':
+    'Ya hay un tipo {from}/{to} de la fuente {source} ({type}) para {date}. Un tipo publicado no se pisa; si es un error, el camino con rastro es fx rate correct (fase 3).',
+  'error.FX_AMBIGUOUS_SOURCE':
+    'Hay más de un tipo {from}/{to} publicado para {date}: {sources}. No elijo por ti cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea primero, que cambia solo. Pide uno con --source <{options}>, o fija la política fuente_tipo_cambio con mnemosine pending.',
+  'error.FX_SIN_TIPO_DE_LA_FUENTE':
+    'No hay tipo {from}/{to} de la fuente {source} para {date}, y la política fuente_tipo_cambio de este despacho dice {policy}. No uso el de otra fuente ni el de otra fecha: sería elegir criterio fiscal por ti. Captúralo con fx rate set {from}/{to} {date} <tasa> --source {source}, o cambia la política.',
+  // src/services/integrations/mexico/pac
+  'error.PAC_SIMULADO':
+    'El proveedor de timbrado "{provider}" es una simulación: fabrica el UUID y el sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que el sistema da por timbradas y la autoridad desconoce. {environment, select, production {En producción no se puede habilitar: configura un PAC real (ver docs/pac-proveedores.md).} other {Para pruebas locales: CFDI_PERMITIR_SIMULACION=true, y el folio quedará marcado como simulado, nunca como timbrado.}}',
+  'error.INVALID_CONFIG.sovos_api_key_missing':
+    'Sovos necesita apiKey, o apiKeyEnv con el nombre de la variable de entorno que la contiene.',
+  'error.INVALID_CONFIG.sovos_environment_unknown':
+    'Ambiente "{environment}" desconocido: usa \'uat\' (oat.reachcore.com) o \'production\' (go.reachcore.com).',
+  'error.INVALID_CONFIG.sovos_variable_empty':
+    'La variable de entorno {variable} está vacía. Las API keys de Sovos NO son recuperables desde su portal: si se pierde, hay que generar otra.',
+  'error.PAC_ERROR.sovos_rejected_text': 'Sovos rechazó el comprobante: {message}',
+  'error.PAC_ERROR.sovos_rejected':
+    'Sovos rechazó el comprobante ({code}): {told, select, no {error sin mensaje} other {{message}}}',
+  'error.PAC_ERROR.sovos_cancel_rejected': 'Sovos rechazó la cancelación: {message}',
+  'error.PAC_ERROR.sovos_balance': 'Sovos devolvió {status} al consultar saldos.',
+  'error.PAC_AUTH.sovos': 'Sovos rechazó la ApiKey ({code}): {told, select, no {error sin mensaje} other {{message}}}',
+  'error.PAC_AUTH.sovos_health': 'ApiKey inválida (401)',
+  'error.PAC_YA_TIMBRADO.sovos':
+    'Sovos ya timbró este comprobante (311): {told, select, no {error sin mensaje} other {{message}}}. NO retimbrar: recupera el folio con GET {path}?rfcEmisor=…&serie=…&folio=… o por folioOperacion.',
+  'error.PAC_RESPUESTA_ILEGIBLE.sovos':
+    'Sovos respondió {status} sin UUID o sin XML timbrado. No se fabrica un folio: revisa el contrato del servicio (targetNamespace del WSDL) antes de reintentar.',
+  'error.VALIDATION_FAILED.sovos_replacement_missing': 'El motivo 01 exige el UUID del comprobante que sustituye.',
+  'error.PAC_NOT_CONFIGURED.sovos':
+    'Sovos no está configurado para este inquilino. Configúralo con las credenciales del portal de Sovos Reachcore.',
+  'error.PAC_NOT_CONFIGURED.sovos_variable_empty':
+    'La variable de entorno {variable} está vacía: sin ApiKey no se puede timbrar.',
+  'error.PAC_NOT_CONFIGURED.sovos_api_key_missing': 'Falta la ApiKey de Sovos.',
+  'error.PAC_PETICION_GRANDE.sovos':
+    'El sobre SOAP mide {size} MB y Sovos rechaza más de 10 MB (el límite es del sobre completo, no sólo del XML).',
+  // src/services/policy
+  'error.VALIDATION_ERROR.policy.not_a_number': '"{policy}" es un número ({unit, select, dias {dias} fraccion {fraccion} conteo {conteo} other {{unit}}}) y "{value}" no lo es.',
+  'error.VALIDATION_ERROR.policy.too_many_decimals':
+    '"{policy}" admite {allowed} decimal(es) y "{value}" trae {given}.',
+  'error.VALIDATION_ERROR.policy.below_min': '"{policy}" no puede ser menor que {min}; llegó "{value}".',
+  'error.VALIDATION_ERROR.policy.above_max': '"{policy}" no puede pasar de {max}; llegó "{value}".{why}',
+  'error.VALIDATION_ERROR.policy.below_legal_floor':
+    '"{policy}" vale {value} y la ley fija un mínimo de {floor} a la fecha {date}. {note} Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.',
+  'error.VALIDATION_ERROR.policy.blank':
+    'Una política no se contesta en blanco: "{policy}" quedaría marcada como decidida por el despacho con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.',
+  'error.VALIDATION_ERROR.policy.shadow_evidence':
+    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
+  // src/services/reporting, the cash flow statement and its tie-out
+  'error.VALIDATION_ERROR.cash_flow.list_not_supported':
+    'La política `flujo_efectivo_cuentas_de_efectivo` dice «lista», y esta versión no tiene dónde guardar esa lista: declarar cuentas de efectivo una por una necesita `mnemosine cashflow category set`, que todavía no existe. Resuelve la política como «rol» (el mapa de roles) o «subtipo» con `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` mientras tanto — no se emite un estado por rol llamándolo lista.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_subtype':
+    'Ninguna cuenta de esta entidad declara un subtipo de efectivo ({subtypes}), así que no hay contra qué cuadrar el estado de flujos. Cambia `flujo_efectivo_cuentas_de_efectivo` a «rol» o marca el subtipo en el catálogo.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_role':
+    'Esta entidad no tiene efectivo identificable: ni el rol `efectivo` ni el rol `banco` están mapeados y ninguna cuenta bancaria apunta a una cuenta de mayor. Mapea el rol con `mnemosine account role set efectivo <código>` (o ata la cuenta bancaria a su cuenta de mayor) — sin eso, el estado de flujos no se puede contrastar contra el banco.',
+  'error.VALIDATION_ERROR.cash_flow.direct_method':
+    'El método directo no se puede construir con estos datos, y no se devuelve el indirecto rotulado como directo —que es justo el defecto que este motor vino a corregir—. El directo exige cobros y pagos brutos POR CONCEPTO (clientes, proveedores, empleados, impuestos), y el concepto es de la operación, no de la cuenta: al pagar una factura con IVA, todo el efectivo se fue al proveedor, y repartir el pago entre sus contrapartidas reportaría el IVA como impuesto pagado al fisco. Falta una clasificación por concepto de cada movimiento de efectivo en el momento de registrarlo. Mientras no exista, resuelve `flujo_efectivo_metodo` como «indirecto».',
+  'error.VALIDATION_ERROR.cash_flow.unclassified_blocked':
+    'El estado de flujos no se emite: {count} cuenta(s) se movieron sin caer en ninguna sección —{offset, select, yes {sus importes se compensan, así que el neto ata contra el efectivo y el estado se puede leer como sano cuando al menos una sección no lo está} other {el estado no puede cuadrar contra el efectivo por {difference}}}—, y la política `flujo_efectivo_sin_clasificar` dice «bloquear». Las cuentas: {accounts}. Dales una fs_category en el catálogo, o cambia la política a «avisar» para emitirlo con la diferencia declarada.',
+  'error.VALIDATION_ERROR.cash_flow.no_cash_accounts':
+    'Ninguna cuenta de esta entidad califica como efectivo con el criterio «{criterion}». {criterion, select, rol {Apunta el rol con `mnemosine account role set efectivo <cuenta>` o siembra la capa semántica con `mnemosine init --section identity`.} other {Marca las cuentas de efectivo con account_subtype en ({subtypes}).}}',
+  'error.VALIDATION_ERROR.cash_flow.period_reversed': 'El periodo termina ({end}) antes de empezar ({start}).',
+  'report.cashflow_reconcile.notice.residue':
+    'El estado de flujos no amarra con el efectivo: afirma un neto de {derived} y caja y bancos se movió {ledger} en el mayor. Residuo de {residue}, sin absorber en ningún renglón.',
+  'report.cashflow_reconcile.notice.blocked':
+    'La política `flujo_efectivo_descuadre` está en «bloquear»: el estado no se emite hasta que amarre.',
+  'report.cashflow_reconcile.notice.silenced':
+    'La política `flujo_efectivo_descuadre` está en «silencio»: el estado se publicará SIN mencionar este residuo.',
+  'report.cashflow_reconcile.notice.unclassified':
+    '{count} cuenta(s) se movieron sin caer en ninguna sección: el neto ata contra el efectivo, así que este cotejo no lo ve, pero al menos una sección del estado no se sostiene. Corre `mnemosine cashflow generate` para verlas por nombre.',
+  // src/services/webhooks, idempotency and blockchain
+  'platform.sweep.trace.rehearsed':
+    '[marcha seca] {id} {event} intento {attempt}/{max}{last, select, yes { → moriría en este intento} other {}}',
+  'platform.sweep.trace.not_processed': 'no se pudo procesar: {id} {event} — {cause}',
+  'platform.sweep.trace.outcome':
+    '{outcome, select, dead {ENTREGA MUERTA: {id} {event} tras {attempts} intento(s)} delivered {entregada: {id} {event} (intento {attempts})} other {reintentable: {id} {event} (intento {attempts})}}',
+  'error.RESOURCE_ALREADY_EXISTS.idempotency_key':
+    'La llave de idempotencia "{key}" ya se usó en "{scope}" con una carga DISTINTA. Un reintento idéntico habría devuelto el resultado grabado; esto es un reuso de llave. Elige otra llave, o revisa qué ejecutó la primera.',
+  'error.VALIDATION_ERROR.disclosure_rounding_zero':
+    'El redondeo de publicación guardado es {value}: la columna admite dos decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la configuración de divulgación antes de publicar.',
+  // ---- end of MNE-001-733 part b ----
   // ---- MNE-001-953 (#1079): one vendor invoice, one bill ----
   /** `bills`: the live bills of the vendor that already carry the number, comma-separated. */
   'bill.duplicate_vendor_invoice.refused':
@@ -13378,6 +13696,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.entity.edit.option.json': 'salida en JSON',
   'help.entity.archive.description': 'Archiva una entidad (nunca la borra: su contabilidad tiene que sobrevivir)',
   'help.entity.archive.argument.id_or_name': 'entidad que se archiva',
+  'help.entity.restore.description': 'Vuelve a poner en servicio una entidad archivada',
+  'help.entity.restore.argument.id_or_name': 'entidad archivada que se restaura: id, RFC o un fragmento del nombre',
+  'help.entity.restore.option.reason': 'justificación que se guarda en la bitácora',
+  'help.entity.restore.footer':
+    'Ejemplos:\n' +
+    '  Regresa una empresa que se archivó; su contabilidad está como quedó:\n' +
+    '    mnemosine entity restore GAL150623QK8 --reason "Se retoma el encargo"',
   'help.entity.unset.description': 'Quita la entidad fijada; los comandos vuelven a pedir --entity',
   'help.init.description':
     'Configuración guiada: infraestructura, entidad, usuarios, proveedor de IA y tu contabilidad',
@@ -13481,7 +13806,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.jobs.history.option.tenant': 'Inquilino (despacho)',
   'help.jobs.history.option.job': 'Sólo este trabajo',
   'help.jobs.history.option.limit': 'Filas que se muestran (por omisión, 20)',
-  'help.webhooks.description': 'Tokens de webhook entrantes: credenciales dedicadas que despiertan a un agente lector restringido',
+  'help.webhooks.description':
+    'Tokens de webhook entrantes: la entrega que llega con uno se registra y no pasa nada más (no despierta a ningún agente)',
   'help.webhooks.create.description': 'Crea un token de webhook (el token en claro se muestra UNA vez y nunca se guarda)',
   'help.webhooks.create.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
   'help.webhooks.create.option.tenant': 'Inquilino (despacho)',
@@ -13629,6 +13955,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Valor en libros de {count, plural, one {la factura abierta} other {las # facturas abiertas}}: {book} {functional}',
   'report.aging.book_value.payable':
     'Valor en libros de {count, plural, one {la factura de proveedor abierta} other {las # facturas de proveedor abiertas}}: {book} {functional}',
+  'report.aging.vendor_credit':
+    'A favor de la entidad: {left} {currency} con {vendor} ({credit}, nota de crédito del {date} sobre el gasto pagado {bill}); aplícalo con: mnemosine payment apply {credit} --bill <gasto>',
 
   // ==== I11 · doctor by key (MNE-001-475, issue #153) ====
   'doctor.summary.title': 'Revisión de salud de Mnemosine',
@@ -14006,6 +14334,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payrun.approve.done': 'Corrida {id} aprobada · {status}',
   'payrun.approve.repeated': 'La corrida {id} ya se aprobó con esta llave: se muestra el resultado grabado · {status}',
   'payrun.approve.dry_run': 'Ensayo: la corrida {id} se aprobó y se deshizo; sigue en {status}.',
+  'payrun.mark_paid.not_approved': 'La corrida {id} está en {status}: sólo una corrida aprobada se marca pagada. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} no es válido: usa uno de {allowed}. No se escribió nada.',
   'paycalendar.number_invalid': '{flag} {value} no es válido: usa un número entero de {min} a {max}.',

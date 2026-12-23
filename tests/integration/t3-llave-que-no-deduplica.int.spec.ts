@@ -213,7 +213,7 @@ describe('receipt record honra la llave que acepta', () => {
     // Mismo folio y misma llave, otro importe: es OTRO acto.
     const b = await correr(['receipt', 'record', folio, '--amount', '1000', '--idempotency-key', 'k-reuso']);
     expect(b.exitCode).toBe(ExitCode.CONFLICT);
-    expect(b.err).toContain('carga DISTINTA');
+    expect(b.err).toContain('DIFFERENT payload');
     expect(await contar(`SELECT count(*) n FROM customer_payments WHERE entity_id = $1`)).toBe(antes + 1);
   }, 60_000);
 });
