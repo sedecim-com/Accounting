@@ -16380,6 +16380,26 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':
     'The return {movement} brings back {quantity} units of the sale {sale}, which has {left} left to return.',
+  // #1456 · `mnemosine draft`: the drafts for review, read by id (src/cli/draft-command.ts).
+  'help.draft.description': 'The journal entry drafts waiting for a person, by id: read them, and see the hash of what an approval would post',
+  'help.draft.argument.id': 'id of the draft, as `draft list` gives it',
+  'help.draft.list.description': 'List the review queue: each draft with its status, confidence, number of lines and total',
+  'help.draft.list.footer':
+    'Examples:\n' +
+    '  What is waiting for review:\n' +
+    '    mnemosine draft list\n' +
+    '  Every draft, approved and rejected too, for a script:\n' +
+    '    mnemosine draft list --all --json',
+  'help.draft.show.description': 'Show one draft: its lines, the reasoning and model behind it, the CFDI it comes from, and the hash of what an approval would post',
+  'help.draft.show.footer':
+    'Example:\n' +
+    '  One draft whole, for a script:\n' +
+    '    mnemosine draft show 11111111-1111-4111-8111-111111111111 --json',
+  'draft.not_found': 'No draft {id} in this entity. List them with `mnemosine draft list --all`.',
+  'draft.show.status': 'status:',
+  'draft.show.model': 'model:',
+  'draft.show.notes': 'review notes:',
+  'draft.show.hash': 'hash of what would be approved:',
 // Not `as const`: the literal type of every message no longer fits what tsc
 // serializes for the declaration (TS7056). Only the keys are read as types
 // (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.

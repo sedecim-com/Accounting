@@ -15068,4 +15068,24 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'inventory.costing.return_before_sale': 'La devolución {movement} tiene fecha anterior a la venta {sale} que revierte.',
   'inventory.costing.return_exceeds_sale':
     'La devolución {movement} regresa {quantity} unidades de la venta {sale}, a la que le quedan {left} por devolver.',
+  // #1456 · `mnemosine draft`: the drafts for review, read by id (src/cli/draft-command.ts).
+  'help.draft.description': 'Los borradores de póliza que esperan a una persona, por id: leerlos y ver el hash de lo que una aprobación contabilizaría',
+  'help.draft.argument.id': 'id del borrador, como lo da `draft list`',
+  'help.draft.list.description': 'Lista la cola de revisión: cada borrador con su estado, confianza, número de renglones y total',
+  'help.draft.list.footer':
+    'Ejemplos:\n' +
+    '  Lo que espera revisión:\n' +
+    '    mnemosine draft list\n' +
+    '  Todos los borradores, también los aprobados y rechazados, para un script:\n' +
+    '    mnemosine draft list --all --json',
+  'help.draft.show.description': 'Muestra un borrador: sus renglones, el razonamiento y el modelo que lo propuso, el CFDI del que viene y el hash de lo que una aprobación contabilizaría',
+  'help.draft.show.footer':
+    'Ejemplo:\n' +
+    '  Un borrador completo, para un script:\n' +
+    '    mnemosine draft show 11111111-1111-4111-8111-111111111111 --json',
+  'draft.not_found': 'No hay borrador {id} en esta entidad. Lístalos con `mnemosine draft list --all`.',
+  'draft.show.status': 'estado:',
+  'draft.show.model': 'modelo:',
+  'draft.show.notes': 'notas de la revisión:',
+  'draft.show.hash': 'hash de lo que se aprobaría:',
 };

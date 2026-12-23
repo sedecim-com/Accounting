@@ -125,6 +125,27 @@ export interface RenderOptions {
   stderr?: NodeJS.WriteStream;
 }
 
+/** A control character, or one that reorders the line it is in (bidi marks, overrides and isolates). */
+const UNPRINTABLE = /[\p{Cc}\u061c\u200e\u200f\u202a-\u202e\u2066-\u2069]/gu;
+
+/**
+ * Text someone else wrote (a model, the issuer of a CFDI), safe to print on a
+ * terminal: a line break or a tab becomes a space, so it cannot forge a line,
+ * and any other control character a visible mark, so it cannot move the
+ * cursor or hide what comes before it.
+ */
+export function printable(text: string): string {
+  return text.replace(/[\t\n\v\f\r\u0085\u2028\u2029]+/g, ' ').replace(UNPRINTABLE, '\ufffd');
+}
+
+/** `printable` on every string of a plain value, however deep. Dates and numbers pass as they are. */
+export function printableDeep<T>(value: T): T {
+  if (typeof value === 'string') return printable(value) as T;
+  if (Array.isArray(value)) return value.map(printableDeep) as T;
+  if (value === null || typeof value !== 'object' || value instanceof Date) return value;
+  return Object.fromEntries(Object.entries(value).map(([k, v]) => [printable(k), printableDeep(v as unknown)])) as T;
+}
+
 export function resolveFormat(opts: RenderOptions): Format {
   if (opts.quiet) return 'table'; // quiet short-circuits before formatting
   const raw = opts.json ? 'json' : (opts.format ?? 'table');

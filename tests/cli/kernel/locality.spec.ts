@@ -217,6 +217,9 @@ describe('the locality baseline', () => {
       // MNE-001-869: a new leaf declares its locality. It only writes the database: one append-only row.
       'closing attestation record': local({ remote: 'server', file_outputs: ['output'] }),
       completion: local(),
+      // MNE-001-1259 (#1456): new leaves declare their locality. They read the database only.
+      'draft list': local({ remote: 'server', file_outputs: ['output'] }),
+      'draft show': local({ remote: 'server', file_outputs: ['output'] }),
       // Decision review #1515 · they read and write the database only.
       'employee opening-ytd add': local({ remote: 'server', file_outputs: ['output'] }),
       'employee opening-ytd list': local({ remote: 'server', file_outputs: ['output'] }),

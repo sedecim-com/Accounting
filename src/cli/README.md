@@ -214,8 +214,9 @@ npm run mnemosine -- review            # [a]pprove  [r]eject  [s]kip  [q]uit
 npm run mnemosine -- review --user admin@demo.com   # attribute to another reviewer
 
 # List drafts and their status
-npm run mnemosine -- drafts
-npm run mnemosine -- drafts --status rejected
+npm run mnemosine -- draft list
+npm run mnemosine -- draft list --status rejected
+npm run mnemosine -- draft show <id>
 
 # Agent questions: answer (they become precedents) or dismiss
 npm run mnemosine -- dudas

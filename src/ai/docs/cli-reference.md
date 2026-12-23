@@ -81,6 +81,7 @@ Commands:
   chart|catalogo                         Chart of accounts: bring a firm catalog in
   opening-balance|saldo-inicial          Opening balances migrated from the Anexo 24 trial balance of the previous system
   entry|poliza                           Journal entries: draft, inspect, validate, post, reverse and void
+  draft|borrador                         The journal entry drafts waiting for a person, by id: read them, and see the hash of what an approval would post
   period|periodo                         Fiscal periods: what exists, what state it is in, opening a future one and locking a filed one
   year|ejercicio                         Fiscal years: the calendar an entity keeps its books in
   vendor|proveedor                       Vendor master: who we owe money to, on what terms, under which tax id
@@ -3596,6 +3597,83 @@ Examples:
     mnemosine entry support list --missing --period 2026-03
   The CFDI linked to one entry:
     mnemosine entry support list --entry JE-2026-00042
+```
+
+## `mnemosine draft` (alias: borrador)
+
+```
+Usage: mnemosine draft|borrador [options] [command]
+
+The journal entry drafts waiting for a person, by id: read them, and see the
+hash of what an approval would post
+
+Options:
+  -h, --help               display help for command
+
+Commands:
+  list|listar [options]    List the review queue: each draft with its status,
+                           confidence, number of lines and total
+  show|ver [options] <id>  Show one draft: its lines, the reasoning and model
+                           behind it, the CFDI it comes from, and the hash of
+                           what an approval would post
+  help [command]           display help for command
+```
+
+### `mnemosine draft list` (alias: listar)
+
+```
+Usage: mnemosine draft list|listar [options]
+
+List the review queue: each draft with its status, confidence, number of lines
+and total
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --offset <n>                             skip this many rows
+  -s, --status <state...>                  filter by lifecycle state (repeatable)
+  -a, --all                                no default limit; include archived and closed
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  What is waiting for review:
+    mnemosine draft list
+  Every draft, approved and rejected too, for a script:
+    mnemosine draft list --all --json
+```
+
+### `mnemosine draft show` (alias: ver)
+
+```
+Usage: mnemosine draft show|ver [options] <id>
+
+Show one draft: its lines, the reasoning and model behind it, the CFDI it comes
+from, and the hash of what an approval would post
+
+Arguments:
+  id                                       id of the draft, as `draft list` gives it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Example:
+  One draft whole, for a script:
+    mnemosine draft show 11111111-1111-4111-8111-111111111111 --json
 ```
 
 ## `mnemosine period` (alias: periodo)

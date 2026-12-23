@@ -98,12 +98,17 @@ El día a día del agente pasa por dos comandos.
 ### Ver la cola
 
 ```bash
-mnemosine drafts
-mnemosine drafts -s pending_review
-mnemosine drafts -s rejected
+mnemosine draft list                      # lo que espera revisión
+mnemosine draft list -s rejected
+mnemosine draft list --all --json         # todos, para un script
+mnemosine draft show <id>                 # uno completo
 ```
 
-Cada renglón trae fecha, descripción, número de renglones, confianza, estatus e identificador. **No trae el importe**, y no hay filtros ni `--json`: es una lista, no una herramienta de triaje. Si la cola trae 200 borradores y quieres atacar primero los grandes, hoy no se puede desde aquí. Es la brecha más señalada de esta familia en [[Auditorias]].
+Cada renglón de `draft list` trae identificador, estatus, fecha, descripción, número de renglones, **total**, confianza y el UUID del CFDI. No ordena ni filtra por importe: para atacar primero los grandes, pide `--json` y ordénalos fuera. `drafts` sigue funcionando como antes, sin importe y sin salida de máquina.
+
+`draft show <id>` enseña un borrador completo: la misma ficha que `review`, más el modelo que lo propuso y el **hash de lo que se aprobaría**. Con `--json` salen los renglones, el razonamiento, el modelo, el UUID del CFDI y el hash. El identificador de un borrador de otra entidad responde «no encontrado», igual que uno que no existe.
+
+El razonamiento y los textos del CFDI los escribió un modelo o un tercero. Las dos hojas los imprimen sin secuencias de control: un salto de línea sale como un espacio y cualquier otro carácter de control como `�`.
 
 ### Trabajar la cola
 
@@ -345,7 +350,7 @@ Esta lista existe para que no la descubras en un cierre.
 - **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
 - **`review` no filtra ni aprueba en lote.** Es una cola primero-en-entrar, completa y sin cota. Con 200 borradores son 200 decisiones a mano.
 - **La pantalla de revisión no trae el comprobante al lado.** Hay que copiar el UUID y consultarlo aparte.
-- **`drafts` no muestra importes ni tiene salida de máquina.** No se puede triar por materialidad desde la terminal.
+- **`draft list` no filtra ni ordena por importe.** Enseña el total y lo da en JSON; el orden por materialidad lo pones tú fuera.
 - **No timbra, no cancela ante el SAT, no presenta declaraciones y no mueve dinero.** Nada de eso es una herramienta suya, ni puede serlo.
 
 Cada uno de estos huecos está registrado con su evidencia en [[Auditorias]] y priorizado en [[Hoja-de-ruta]].
@@ -376,7 +381,7 @@ mnemosine usage --since 7d
 **Cada mes, antes de cerrar**
 
 ```bash
-mnemosine drafts -s pending_review    # que la cola quede en cero
+mnemosine draft list                  # que la cola quede en cero
 mnemosine ledger stale-draft list --days 7
 mnemosine ai stats                    # la evidencia, si estás midiendo en sombra
 ```
