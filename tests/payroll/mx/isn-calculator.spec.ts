@@ -270,7 +270,8 @@ describe('quién decide el estado que causa: la política, no el motor', () => {
     // Las dos fronteras van DENTRO del SQL, no en un if.
     expect(sql).toContain('p.tenant_id = $1');
     expect(sql).toContain('e.entity_id = $3');
-    expect(params).toEqual(['t1', 'pr1', 'e1']);
+    // The fourth is the key of a discounted leave, which is not a payment (MNE-001-1273).
+    expect(params).toEqual(['t1', 'pr1', 'e1', '006']);
   });
 
   it('con domicilio_fiscal agrupa por el estado de la entidad', async () => {

@@ -26,7 +26,12 @@
 - El volcado no lleva la bóveda: su carpeta se copia aparte, y su llave también (ver «Secretos»).
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
 - `backup restore` crea la base nueva con la codificación y el orden del texto de la base respaldada, y **no la deja lista para usarse**: al terminar imprime, en orden, lo que falta (roles y permisos, dueño, `.env`, `npm run migrate`, `doctor`) con sus comandos. Con `--json` van en `nextSteps`.
-- Un respaldo hecho antes de que se cifraran se restaura igual, con un aviso. `backup list` dice en la columna `encryption` cuál es cuál.
+- **Una restauración a medias es una falla**, en `backup restore` y en `backup verify --restore`: el código de salida no es cero, no hay ✔ y el manifiesto la anota como fallida. Lo que queda depende de cómo terminó:
+  - `pg_restore` no llegó al final (lo mataron, se cortó el archivo o la conexión): la base nueva se elimina. Vuelve a intentarlo.
+  - Llegó al final, pero con errores o con menos tablas, políticas de aislamiento, llaves primarias y foráneas, restricciones CHECK o disparadores de los que lleva el respaldo: el error dice qué falta y la base nueva se conserva, sólo para copiar lo que sí salió. No apuntes el programa a ella.
+- El manifiesto dice cuántos objetos lleva el respaldo (`contents`). Uno anterior no lo dice: se compara con lo que el propio archivo lista, y la salida nombra lo que no se pudo comparar.
+- Con el rol de respaldos de la guía es normal un aviso de `pg_restore` sobre una extensión que instaló el administrador (`pg_stat_statements`, por ejemplo). No es una falla.
+- Un respaldo hecho antes de que se cifraran no lleva sello, y nada muestra que esté como se hizo: `backup restore` y `backup verify --restore` lo rechazan, y se restaura con `--allow-unsealed`, con un aviso antes de empezar. Úsalo sólo con un archivo cuyo origen conozcas. `backup list` dice en la columna `encryption` cuál es cuál.
 
 ### La llave de los respaldos
 

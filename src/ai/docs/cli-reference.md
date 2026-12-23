@@ -13690,6 +13690,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --restore                                RESTORE it into a throwaway database and run the ledger checks (the only real proof)
   --strict                                 exit 4 on warnings too
+  --allow-unsealed                         with --restore: restore a file that has no seal, made before backups were encrypted; only one you know the origin of
   -h, --help                               display help for command
 ```
 
@@ -13710,6 +13711,8 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --target <database>      name of the NEW database to create and restore into
   --json                   JSON output
+  --allow-unsealed         restore a file that has no seal, made before backups
+                           were encrypted; only one you know the origin of
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external
