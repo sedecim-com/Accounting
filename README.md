@@ -32,7 +32,7 @@ goal: Mexico is the complete jurisdiction, the United States is partial, and
 IFRS is knowledge of the agent, not behavior of the engine. What is missing,
 measured, is in [`docs/SCOPE.md`](docs/SCOPE.md) («El objetivo», the goal); the
 first milestone, in [`docs/MVP.md`](docs/MVP.md); what is planned, in
-[PRD-003](docs/prd/PRD-003-producto-completo.md), still under review; its
+[PRD-003](docs/prd/PRD-003-producto-completo.md), approved on 2026-12-12; its
 decisions D-01 to D-10, which this file cites, were answered by the owner on
 2026-11-17 in [#603](https://github.com/sedecim-com/Accounting/issues/603).
 
@@ -88,8 +88,9 @@ an accounting firm, the same in plainer words is in the release notes,
   `zkverify-client.ts`): there is no transaction on any network. That is why
   public verification is **off by default** —it is switched on with
   `PUBLIC_VERIFICATION_ENABLED=true`— and, even when on, every endpoint refuses
-  to serve a simulated row. It is not part of the goal: PRD-003 (D-04) retires
-  it, together with the simulated payment adapters.
+  to serve a simulated row. It is not part of the goal:
+  [ADR-0009](docs/adr/0009-retire-the-simulated-attestation.md) retires it,
+  together with the simulated payment adapters.
 - **Stamping with a PAC cannot be used in production.** Of the four adapters,
   three (Finkok, Edicom, SW Sapien) declare themselves simulated and a lock
   keeps them from stamping outside the sandbox; only Sovos/Reachcore declares
