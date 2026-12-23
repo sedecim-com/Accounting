@@ -513,7 +513,9 @@ npm run mnemosine -- sat cred status
 
 La ceremonia está bien hecha: la contraseña se pide sin eco, hay un texto de consentimiento explícito, el material se guarda cifrado, cada acceso queda en bitácora (`sat cred audit`) y la revocación es irreversible.
 
-**La advertencia:** hoy esa credencial **no se usa para nada**. La ayuda de la familia dice «SAT services (credentials and CFDI download)», pero la descarga masiva de CFDI no existe: el único subcomando es `cred`. Si tu razón para registrar la e.firma era bajar los CFDI del mes, no la registres todavía. Los CFDI se siguen bajando del portal del SAT a mano.
+Hoy la e.firma sirve para dos cosas: pedirle al SAT los CFDI y su lista (`sat download`, y `sat download sync` para cron, que trae sólo la lista) y sellar el catálogo y la balanza del Anexo 24 (`e-accounting seal`), si el despacho eligió `sellar_con_custodia`.
+
+**La advertencia:** ninguna de las dos se ha probado contra el SAT real; la descarga, sólo contra un simulador. Si registras la e.firma para bajar los CFDI del mes, pide primero un periodo corto y compáralo con lo que muestra el portal.
 
 Lo que sí funciona sin e.firma es la consulta del estatus de un CFDI ante el SAT, que usa el servicio público (`mnemosine cfdi status sync`).
 

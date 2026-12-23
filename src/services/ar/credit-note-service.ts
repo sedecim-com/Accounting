@@ -126,17 +126,18 @@ export async function createCreditNote(
   opts: { client?: pg.PoolClient } = {}
 ): Promise<CreditNote> {
   if (!(CREDIT_NOTE_TYPES as readonly string[]).includes(input.type)) {
-    throw new ValidationError(
-      `El tipo de nota '${input.type}' no existe: usa ${CREDIT_NOTE_TYPES.join(', ')}.`
-    );
+    throw new ValidationError({
+      key: 'credit_note.create.type_unknown',
+      params: { type: input.type, types: CREDIT_NOTE_TYPES.join(', ') },
+    });
   }
   const subtotal = new Decimal(input.subtotal);
   const typedTax = input.tax_amount === undefined ? null : new Decimal(input.tax_amount);
   if (subtotal.lessThanOrEqualTo(0)) {
-    throw new ValidationError('El subtotal de la nota tiene que ser mayor que cero.');
+    throw new ValidationError({ key: 'credit_note.create.subtotal_not_positive' });
   }
   if (typedTax?.lessThan(0)) {
-    throw new ValidationError('El IVA de la nota no puede ser negativo.');
+    throw new ValidationError({ key: 'credit_note.create.vat_negative' });
   }
   if (!input.invoice_id && typedTax === null) {
     throw new ValidationError({ key: 'credit_note.create.tax_required' });
@@ -166,15 +167,17 @@ export async function createCreditNote(
       const factura = inv.rows[0];
       invoice = { id: factura.id, number: factura.invoice_number };
       if (customerId && customerId !== factura.customer_id) {
-        throw new ValidationError(
-          `${factura.invoice_number} es del cliente ${factura.customer_id}: la nota quedaría en el auxiliar equivocado.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.create.invoice_other_customer',
+          params: { invoice: factura.invoice_number, customer: factura.customer_id },
+        });
       }
       customerId = factura.customer_id;
       if (currency && currency !== factura.currency_code) {
-        throw new ValidationError(
-          `${factura.invoice_number} está en ${factura.currency_code} y la nota en ${currency}: sin tipo de cambio no se pueden mezclar.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.currency_mismatch',
+          params: { invoice: factura.invoice_number, invoiceCurrency: factura.currency_code, noteCurrency: currency },
+        });
       }
       currency = factura.currency_code;
       const expected = proportionalNoteVat({ subtotal }, { subtotal: factura.subtotal, taxAmount: factura.tax_amount });
@@ -195,10 +198,13 @@ export async function createCreditNote(
       }
       const noteTotal = subtotal.plus(tax);
       if (noteTotal.greaterThan(factura.total_amount)) {
-        throw new ValidationError(
-          `La nota es de ${noteTotal.toFixed(2)} y ${factura.invoice_number} es de ` +
-            `${new Decimal(factura.total_amount).toFixed(2)}: no se acredita más de lo facturado.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.create.exceeds_invoiced',
+          params: {
+            total: noteTotal.toFixed(2), invoice: factura.invoice_number,
+            invoiced: new Decimal(factura.total_amount).toFixed(2),
+          },
+        });
       }
       const left = new Decimal(factura.total_amount).minus(factura.credited);
       if (noteTotal.greaterThan(left)) {
@@ -222,9 +228,7 @@ export async function createCreditNote(
     const total = subtotal.plus(tax);
 
     if (!customerId) {
-      throw new ValidationError(
-        'Una nota sin factura ligada necesita el cliente explícito: sin él no hay auxiliar donde vivir.'
-      );
+      throw new ValidationError({ key: 'credit_note.create.customer_required' });
     }
     const cliente = await client.query<{ currency_code: string }>(
       `SELECT currency_code FROM customers WHERE id = $1 AND entity_id = $2`,
@@ -482,9 +486,10 @@ export async function issueCreditNote(
           journalEntry: null, attestation: null, alreadyPosted: true, dryRun: opts.dryRun === true, inventory: null,
         };
       }
-      throw new ValidationError(
-        `La nota ${nota.credit_note_number} está en '${nota.status}': sólo un borrador se emite.`
-      );
+      throw new ValidationError({
+        key: 'credit_note.issue.not_draft',
+        params: { note: nota.credit_note_number, status: nota.status },
+      });
     }
 
     // MNE-001-955 part 2: a note in another currency posts at its invoice's rate (postCreditNoteEntry), which
@@ -585,14 +590,12 @@ export async function applyCreditNote(
   opts: { dryRun?: boolean; client?: pg.PoolClient } = {}
 ): Promise<ResultadoAplicacionNota> {
   if (aplicaciones.length === 0) {
-    throw new ValidationError('Indica a qué factura(s) se aplica la nota.');
+    throw new ValidationError({ key: 'credit_note.apply.which_invoices' });
   }
   const vistos = new Set<string>();
   for (const a of aplicaciones) {
     if (vistos.has(a.invoiceId)) {
-      throw new ValidationError(
-        `La factura ${a.invoiceId} aparece dos veces en la misma aplicación: súmalas en una.`
-      );
+      throw new ValidationError({ key: 'credit_note.apply.invoice_repeated', params: { invoice: a.invoiceId } });
     }
     vistos.add(a.invoiceId);
   }
@@ -605,18 +608,18 @@ export async function applyCreditNote(
     if (r.rows.length === 0) throw new NotFoundError('Credit note', noteId);
     const nota = r.rows[0];
     if (nota.status !== 'issued') {
-      throw new ValidationError(
-        `La nota ${nota.credit_note_number} está en '${nota.status}': sólo una nota emitida ` +
-          `con saldo por aplicar se aplica (un borrador se emite primero).`
-      );
+      throw new ValidationError({
+        key: 'credit_note.apply.not_issued',
+        params: { note: nota.credit_note_number, status: nota.status },
+      });
     }
     const disponible = new Decimal(nota.total_amount).minus(nota.amount_applied);
     const total = aplicaciones.reduce((s, a) => s.plus(a.amount), new Decimal(0));
     if (total.greaterThan(disponible)) {
-      throw new ValidationError(
-        `La nota ${nota.credit_note_number} tiene ${disponible.toFixed(2)} por aplicar y se ` +
-          `intentan aplicar ${total.toFixed(2)}.`
-      );
+      throw new ValidationError({
+        key: 'credit_note.apply.exceeds_available',
+        params: { note: nota.credit_note_number, available: disponible.toFixed(2), total: total.toFixed(2) },
+      });
     }
 
     const cashBasis = await entityUsesCashBasisIva(client, entityId);
@@ -637,30 +640,27 @@ export async function applyCreditNote(
       const factura = inv.rows[0];
 
       if (factura.customer_id !== nota.customer_id) {
-        throw new ValidationError(
-          `${factura.invoice_number} es de otro cliente: una nota sólo se aplica dentro de su auxiliar.`
-        );
+        throw new ValidationError({ key: 'credit_note.apply.other_customer', params: { invoice: factura.invoice_number } });
       }
       if (!APLICABLES.includes(factura.status as (typeof APLICABLES)[number])) {
-        throw new ValidationError(
-          `${factura.invoice_number} está en "${factura.status}" y una nota sólo se aplica a una ` +
-            `factura ${APLICABLES.join(', ')}.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.apply.invoice_status',
+          params: { invoice: factura.invoice_number, status: factura.status, statuses: APLICABLES.join(', ') },
+        });
       }
       if (factura.currency_code !== nota.currency_code) {
-        throw new ValidationError(
-          `${factura.invoice_number} está en ${factura.currency_code} y la nota en ` +
-            `${nota.currency_code}: sin tipo de cambio no se pueden mezclar.`
-        );
+        throw new ValidationError({
+          key: 'credit_note.currency_mismatch',
+          params: {
+            invoice: factura.invoice_number, invoiceCurrency: factura.currency_code, noteCurrency: nota.currency_code,
+          },
+        });
       }
       // La liga fiscal (ver cabecera): ligada → sólo su factura; suelta →
       // sólo facturas PUE, porque el asiento de la nota sacó el IVA de
       // iva_trasladado y aplicarla a una PPD dejaría el aparcado varado.
       if (nota.invoice_id && nota.invoice_id !== factura.id) {
-        throw new ValidationError(
-          `La nota ${nota.credit_note_number} está ligada a otra factura: se aplica a ella o se ` +
-            'emite una nota nueva ligada a ésta. Cruzarlas descuadraría el IVA por método de pago.'
-        );
+        throw new ValidationError({ key: 'credit_note.apply.linked_elsewhere', params: { note: nota.credit_note_number } });
       }
       if (!nota.invoice_id && cashBasis) {
         const metodo = await resolveInvoiceMetodoPago(client, {
@@ -672,23 +672,23 @@ export async function applyCreditNote(
           memo: factura.memo,
         });
         if (metodo.metodo === 'PPD') {
-          throw new ValidationError(
-            `${factura.invoice_number} es PPD y la nota ${nota.credit_note_number} se emitió sin ` +
-              'liga (IVA tratado como PUE): aplicarla aquí dejaría IVA aparcado para siempre. ' +
-              'Crea la nota ligada a la factura (--invoice) para que su IVA salga de la cuenta correcta.'
-          );
+          throw new ValidationError({
+            key: 'credit_note.apply.unlinked_to_ppd',
+            params: { invoice: factura.invoice_number, note: nota.credit_note_number },
+          });
         }
       }
 
       const aplicado = new Decimal(app.amount);
       if (aplicado.lessThanOrEqualTo(0)) {
-        throw new ValidationError('El importe a aplicar tiene que ser mayor que cero.');
+        throw new ValidationError({ key: 'credit_note.apply.amount_not_positive' });
       }
       const saldo = new Decimal(factura.amount_due);
       if (aplicado.greaterThan(saldo)) {
-        throw new ValidationError(
-          `${factura.invoice_number} debe ${saldo.toFixed(2)} y se intentan aplicar ${aplicado.toFixed(2)}.`
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.payment.invoice_exceeds_due',
+          params: { invoice: factura.invoice_number, due: saldo.toFixed(2), applied: aplicado.toFixed(2) },
+        });
       }
 
       await client.query(

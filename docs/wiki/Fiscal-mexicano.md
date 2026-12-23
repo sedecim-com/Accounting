@@ -8,11 +8,13 @@ Esta página explica cómo está construido eso por dentro. El «qué es esto y 
 
 Este proyecto presume de rojos honestos, y esta página traiciona su propósito si los esconde detrás de la maquinaria que sí funciona.
 
-**1. La descarga masiva del SAT todavía no existe.** Ni cliente SOAP (`SolicitaDescarga` / `VerificaSolicitud`), ni lector de paquetes ZIP, ni comando `sat download`, ni la reversa de facturas contabilizadas cuyo CFDI el emisor canceló. El criterio ejecutable E3.2 lo declara en rojo y explica por qué: la versión anterior de ese criterio pasó verde durante semanas porque su expresión regular casaba con dos cadenas de **prosa** en una pregunta de política. La consecuencia práctica es directa: **un despacho no puede afirmar completitud de CFDI recibidos desde aquí**. Sólo sabe de los comprobantes que alguien le entregó. Se comprueba con `npm run plan:status`.
+**1. La descarga masiva del SAT existe, y nunca ha hablado con el SAT real.** Está probada contra un simulador que corre dentro de las pruebas, con llaves sintéticas. `mnemosine sat download` pide (`create`), pregunta por la solicitud (`check`) y dice en qué van las anteriores (`status`, `list`); `sat package download` baja los ZIP y, con `--import`, los pasa por la ingesta de siempre. Sin `--live` ningún comando llama al SAT. La primera descarga que haga tu despacho será la primera de todas: pide un periodo corto y compáralo con lo que muestra el portal.
 
-La ayuda del binario ya lo dice: `mnemosine sat` se describe como «SAT services (e.firma credentials; the CFDI bulk download is not built yet)», y lo único que cuelga de él es `sat cred` — alta, estado, bitácora y revocación de la e.firma.
+`sat download sync` es el ciclo para cron. Trae sólo **metadatos**: la lista de los CFDI emitidos y recibidos, sin XML. Marca los que el SAT canceló, y un documento ya contabilizado cuyo CFDI se canceló lo nombra para que lo vea una persona; no lo reversa. Sin nadie presente necesita una aprobación previa por entidad ([[Seguridad-y-credenciales]]).
 
-Desde el 2026-09-28 la descarga con e.firma **entra al MVP** por decisión del dueño (#312, MNE-001-140), y también el sellado del Anexo 24 bajo `sellar_con_custodia`: la autenticación (#439), la descarga de XML y metadatos con sus comandos (#440), la sincronización diaria que detecta cancelaciones (#441) y el sello del catálogo y la balanza (#442). Lo que el SAT sólo ofrece en su portal —presentar la contabilidad electrónica, la DIOT y las declaraciones; el buzón tributario, la opinión 32-D y la constancia— se queda manual.
+`sat download reconcile --period 2026-08` coteja la lista del SAT de un mes contra lo contabilizado y sale con código 4 si el mes no se puede dar por completo. Ésa es la forma de sostener que no falta ningún CFDI; sin la lista del SAT cargada, el despacho sólo sabe de los comprobantes que alguien le entregó.
+
+La descarga con e.firma y el sello del catálogo y la balanza del Anexo 24 bajo `sellar_con_custodia` entraron al MVP el 2026-09-28 por decisión del dueño (#312, MNE-001-140). Lo que el SAT sólo ofrece en su portal —presentar la contabilidad electrónica, la DIOT y las declaraciones; el buzón tributario, la opinión 32-D y la constancia— se queda manual.
 
 **2. El timbrado real depende de contratar un PAC, y de cuatro adaptadores sólo uno no es simulado.** `finkok`, `sw_sapien` y `edicom` declaran `simulado = true`: fabrican el UUID y el sello con `crypto.randomBytes` y devuelven éxito. El único que declara `simulado = false` es `sovos_reachcore` (RC Timbre 6.0), y no fabrica nada: si no puede hablar con el proveedor, o si la respuesta no trae UUID, lanza.
 
@@ -65,7 +67,7 @@ mnemosine cfdi explain <uuid>
 
 ## El estatus ante el SAT: apagado significa apagado
 
-`ConsultaCFDIService` es un servicio **público y anónimo** del SAT: no usa la e.firma, no pasa por la bóveda de credenciales y no consume cupo. El bloqueo de la descarga masiva nunca le aplicó, así que el cliente real existe ([`cfdi-status.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/sat/cfdi-status.ts)). El sobre SOAP se arma a mano: una dependencia de cliente SOAP entera para una operación de un solo parámetro es superficie sin renta.
+`ConsultaCFDIService` es un servicio **público y anónimo** del SAT: no usa la e.firma, no pasa por la bóveda de credenciales y no consume cupo. Tampoco depende de la descarga masiva: el cliente real existe ([`cfdi-status.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/sat/cfdi-status.ts)). El sobre SOAP se arma a mano: una dependencia de cliente SOAP entera para una operación de un solo parámetro es superficie sin renta.
 
 El stub anterior respondía «Vigente» **siempre** en sandbox. Un CFDI cancelado por el emisor se clasificaba como vigente y el asiento se planeaba encima. Hoy, `SAT_STATUS_MODE=off` devuelve un resultado que dice que está apagado, nunca un vigente falso.
 
@@ -255,7 +257,7 @@ Dos marcadores, cero copias.
 npm run plan:status
 ```
 
-Decide qué paquetes están en verde —incluido el rojo de la descarga masiva del SAT— evaluando criterios ejecutables, no una tabla escrita a mano.
+Decide qué paquetes están en verde evaluando criterios ejecutables, no una tabla escrita a mano.
 
 ```bash
 npm run catalogo:estado

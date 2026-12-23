@@ -57,7 +57,7 @@ describe('duplicate-invoice', () => {
   it('is clean when there are no duplicate groups', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     const { results } = await runArChecks(ENTITY, { checks: ['duplicate-invoice'] });
-    expect(results[0]).toMatchObject({ level: 'clean', count: 0, detail: 'ninguna' });
+    expect(results[0]).toMatchObject({ level: 'clean', count: 0, detail: 'none', detailKey: 'ar.check.none' });
   });
 });
 

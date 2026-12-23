@@ -11,7 +11,7 @@ import {
   unapplyCustomerPayment,
   reverseCustomerPayment,
 } from '../../src/services/payments/payment-service.js';
-import { arReconcile, runArChecks } from '../../src/services/ar/ar-controls.js';
+import { arCheckIn, arReconcile, runArChecks } from '../../src/services/ar/ar-controls.js';
 import { createJournalEntry } from '../../src/services/accounting/posting.js';
 import { ValidationError } from '../../src/utils/errors.js';
 import type { Invoice } from '../../src/types/index.js';
@@ -297,7 +297,8 @@ describe('receipt apply with the customer withholding', () => {
     try {
       const r = await probe();
       expect(r.count).toBe(1);
-      expect(r.sample[0]).toContain(`${inv.invoice_number}: 11700.00`);
+      expect(arCheckIn(r, 'en').sample).toEqual([`${inv.invoice_number}: 11700.0000 against 11600.0000`]);
+      expect(arCheckIn(r, 'es').sample).toEqual([`${inv.invoice_number}: 11700.0000 sobre 11600.0000`]);
     } finally {
       await query(
         `UPDATE payment_allocations SET withholding_iva_amount = withholding_iva_amount - 100

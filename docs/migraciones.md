@@ -166,7 +166,7 @@ definen triggers: corren en tiempo de aplicación, con contexto):
 | 040 | Sí | **No-op total**: 15 `range_proof` y 15 `zkverify_proof` seguían conteniendo `_test_value` — el secreto que la migración decía purgar. |
 | 043 | Sí | Sembró nada; colisión de folio al crear la primera póliza post-R3. Re-corrida a mano como superusuario ese mismo día. |
 
-La **046** re-corre las tres reparaciones (037 + 040 + 043) con el patrón
+La **048** re-corre las tres reparaciones (037 + 040 + 043) con el patrón
 sancionado; cada paso es idempotente (`ON CONFLICT`/`GREATEST`, guardas `IS
 NULL`, guardas por contenido), así que es inocua sobre bases sanas y sobre la
 base de desarrollo ya reparada a mano. La 025/026/043 quedaron además

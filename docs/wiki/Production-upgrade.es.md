@@ -1,8 +1,8 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: 747e0b33241b464f8523f8ffbcf72817fc18c43b
+> Gemela en español de [[Production-upgrade]] · source_sha: 2aa7bb5cb519b503c98224a61c592193cdfb5374
 
-Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
+Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. También sirve para una instalación hecha desde el repositorio antes de que hubiera tags. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
 **El respaldo no es opcional.** Desde la migración 041 el mayor no se puede editar, así que un error de datos no se repara a mano, y [no hay camino de regreso hacia abajo](#no-hay-camino-de-regreso-hacia-abajo). Un respaldo hecho antes de actualizar es la única forma de volver.
 
@@ -23,11 +23,13 @@ Las versiones que hay, en orden, y después la que tienes:
 cd ~/mnemosine
 git fetch --tags
 git tag --list 'v*' --sort=version:refname
-OLD_TAG=$(git describe --tags --exact-match)
+OLD_TAG=$(git describe --tags --exact-match 2>/dev/null || git rev-parse HEAD)
 echo "$OLD_TAG"
 ```
 
 **Anota la última línea**: es la versión a la que vuelves si algo falla. Después pon en `TAG` la que sigue de ella en la lista. Si no hay ninguna, no hay nada que actualizar.
+
+**Si no es una versión sino 40 letras y números**, tu copia salió del repositorio sin versión, y ése es su nombre exacto. Anótalo igual: sirve en todos los `$OLD_TAG` de esta página, también para [volver](#volver). Si instalaste antes de que hubiera versiones, tu `TAG` es la primera de la lista, y las notas de esa versión dicen qué más hacer.
 
 ```bash
 TAG=v1.1.0

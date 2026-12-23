@@ -16,7 +16,8 @@
  *   - this checkout: the plan board, `npm audit --omit=dev` and, with --build,
  *     scripts/verify.sh --only build. A local run speaks for a commit only when
  *     HEAD is that commit and nothing is modified, so otherwise they are missing.
- *   - git: the version and the backlog as they are in the commit.
+ *   - git: the version, the backlog and what the manual says of the Anexo 24
+ *     file names, as they are in the commit.
  *
  * A PIECE THAT COULD NOT BE READ IS MISSING, NEVER FINE. No network, a job that
  * was skipped or is still running, a gate that did not run: each is printed as
@@ -35,6 +36,9 @@ import { exitWhenDrained } from './lib/exit-when-drained.js';
 const ROOT = path.resolve(__dirname, '..');
 export const MONTH_SPEC = 'tests/integration/mvp-month-end-to-end.int.spec.ts';
 const BACKLOG = 'docs/backlog/PRD-001';
+/** Where the SAT texts that name the Anexo 24 files are quoted, and the sentence that says what they leave open. */
+export const ANEXO24_MANUAL = 'src/ai/docs/mexico-cfdi.md';
+export const ANEXO24_FINDING = 'NOT SETTLED: the name of the XML inside the ZIP.';
 
 /** A value, or the reason there is none. There is no third case to forget. */
 export type Reading<T> = { ok: true; value: T } | { ok: false; why: string };
@@ -63,6 +67,8 @@ export interface Inputs {
   checks: Reading<CheckRun[]>;
   /** Whether the commit holds the month's spec: without it, a green CI job says nothing about it. */
   monthSpec: boolean;
+  /** Whether the commit's manual still says that the SAT document names the ZIP and not the XML inside (MNE-001-1190). */
+  anexo24Names: boolean;
   plan: Reading<PlanPackage[]>;
   build: Reading<{ passed: boolean }>;
   audit: Reading<{ name: string; severity: string }[]>;
@@ -171,6 +177,18 @@ export function assess(inputs: Inputs): Piece[] {
           `${audit.value.length} vulnerable: ${audit.value.map((v) => `${v.name} (${v.severity})`).join(', ')}`
         );
   })();
+  const anexo24 = ((): Piece => {
+    const name = 'Anexo 24 file names (MNE-001-1190)';
+    const evidence = `[manual](https://github.com/${inputs.repository}/blob/${inputs.commit}/${ANEXO24_MANUAL})`;
+    return inputs.anexo24Names
+      ? {
+          name,
+          state: 'passed',
+          seen: 'read against the SAT technical document: it names the ZIP, and does not name the XML inside, which keeps the name of the ZIP with .XML',
+          evidence,
+        }
+      : { name, state: 'missing', seen: 'the manual of this commit does not say what the SAT document names', evidence };
+  })();
   const must = ((): Piece => {
     const name = 'Must tasks of the backlog';
     const evidence = `[backlog](https://github.com/${inputs.repository}/blob/${inputs.commit}/${BACKLOG}.md)`;
@@ -180,7 +198,7 @@ export function assess(inputs: Inputs): Piece[] {
       : { name, state: 'open', seen: `${openMust.value.length} open, listed below`, evidence };
   })();
 
-  return [board, ...ci, binary, dependencies, must];
+  return [board, ...ci, binary, dependencies, anexo24, must];
 }
 
 /** The report, in Markdown: it is pasted into a pull request and into the release notes. */
@@ -351,6 +369,7 @@ async function main(argv: string[]): Promise<number> {
   const elsewhere = notThisTree(commit);
   const here = <T>(read: () => T): T | { ok: false; why: string } => (elsewhere === null ? read() : { ok: false, why: elsewhere });
 
+  const manual = attempt(() => git('show', `${commit}:${ANEXO24_MANUAL}`));
   const inputs: Inputs = {
     commit,
     version: (JSON.parse(git('show', `${commit}:package.json`)) as { version: string }).version,
@@ -358,6 +377,7 @@ async function main(argv: string[]): Promise<number> {
     measuredOn: new Date().toISOString().slice(0, 10),
     checks: readChecks(slug, commit),
     monthSpec: attempt(() => git('cat-file', '-e', `${commit}:${MONTH_SPEC}`)).ok,
+    anexo24Names: manual.ok && manual.value.includes(ANEXO24_FINDING),
     plan: await here(readPlan),
     build: here(() => (build ? readBuild() : { ok: false, why: 'not run: --build runs it, and replaces dist/' })),
     audit: here(() =>

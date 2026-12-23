@@ -14,10 +14,10 @@
 | 2 | CFDI → mayor | Ingerir los emitidos y los recibidos del mes, incluidos PUE, PPD y REP. El agente propone y una persona aprueba; y existe el camino manual, sin modelo. Con el censo del SAT del periodo, saber qué CFDI faltan por traer o por contabilizar. |
 | 3 | CxC y CxP | Cobros, pagos, notas de crédito, anticipos, retenciones y saldos a una fecha que cuadran con su cuenta de control. |
 | 4 | Banco | Importar el estado de cuenta y conciliar, con línea base en la primera sesión y la posibilidad de reabrir. |
-| 5 | Nómina básica | Correr una quincena desde la terminal: ISR con subsidio, IMSS, INFONAVIT, ISN, asiento y SUA. |
+| 5 | Nómina básica | Correr una quincena desde la terminal: ISR con subsidio, IMSS, INFONAVIT, ISN, asiento y la cédula para cotejar las cuotas del mes con el SUA. |
 | 6 | Cierre | Devengos, depreciación y checklist bloqueante, con `closing run`, expediente y periodo 13 al cierre del ejercicio. |
 | 7 | Estados financieros | Balanza, estado de resultados, balance y flujo de efectivo. |
-| 8 | Obligaciones del mes | Catálogo y balanza XML del Anexo 24, la DIOT en archivo que el SAT reciba, y el papel de trabajo de IVA definitivo e ISR provisional. |
+| 8 | Obligaciones del mes | Catálogo y balanza XML del Anexo 24, la DIOT en archivo que el SAT reciba, y el papel de trabajo de IVA definitivo e ISR provisional. El IVA al 8 % de la región fronteriza entra mientras rija su decreto, hasta el 31 de diciembre de 2026. |
 | 9 | Operación segura | Aislamiento por inquilino y por entidad, y un respaldo probado por restauración. |
 
 **La prueba de aceptación es una, y ejecutable:** [#311](https://github.com/sedecim-com/Accounting/issues/311). El mes de una PyME sintética recorre esos nueve pasos por el CLI, contra una base efímera y con cifras escritas a mano, como criterio ▶ del tablero. Mientras esa prueba no esté en verde en CI, el MVP no está entregado, diga lo que diga cualquier documento, este incluido. Se puede empezar ya, con un `it.todo` por cada issue abierta, y así la ruta se vacía sola.
@@ -29,22 +29,24 @@
 
 Las cifras 55 y 137 son las de aquel día, de la ruta escrita en [#329](https://github.com/sedecim-com/Accounting/issues/329); las de hoy se preguntan a [`docs/backlog/PRD-001.md`](backlog/PRD-001.md). **Del 2026-11-18 al 2026-11-27 la v1.0 fue el hito que seguía al MVP**: preguntado qué era «MVP2», el dueño contestó «es 1.0» ([#603](https://github.com/sedecim-com/Accounting/issues/603), MNE-001-548). **El 2026-11-27 la integró al MVP y desaparcó lo aparcado**, con tres mensajes en la sesión del coordinador, transcritos en [#329](https://github.com/sedecim-com/Accounting/issues/329) (comentario 7210598786, MNE-001-860): «El MVP se puede aplazar pero incluyamos la conciliación bancaria»; «Revisa los issues ye integra todo lo de la versión 1.0 al MVP. Revisa todo el código creado, y revisa todas las normas contables y fiscales que debe de llevar un sistema core contable como este. Y una vez armonizado, traza una ruta para llegar a la liberación del sistema y ejecuta la.»; y «Para el 1.0 desaparca lo aparcado». Lo que lleva está en la sección 3, «La liberación 1.0».
 
+**El 2026-12-12 el dueño recortó la 1.0** ([#1289](https://github.com/sedecim-com/Accounting/issues/1289), comentario 7645363556). Se queda en ella lo que daría una cifra equivocada, un archivo que la autoridad rechazaría o un deber legal sin cumplir, los nueve pasos de esta sección y la mecánica de la liberación. Lo demás pasa a la [1.1](https://github.com/sedecim-com/Accounting/milestone/11) o a la [1.2](https://github.com/sedecim-com/Accounting/milestone/12), según el hito de cada issue. El 2026-12-17 añadió que la nómina y los impuestos de Estados Unidos no son de la 1.0 ([#1364](https://github.com/sedecim-com/Accounting/issues/1364)).
+
 **Fuera de la liberación 1.0, declarado:**
 
 - **Una interfaz gráfica nueva** ([#117](https://github.com/sedecim-com/Accounting/issues/117)). El tablero web del PR #249 y la API REST se quedan y pueden ganar funciones (D-04 de PRD-003, enmendada el 2026-11-18, MNE-001-544). Ningún mensaje del dueño trajo una interfaz nueva, y #117 no tiene tareas abiertas en el backlog.
 - **Presentar ante el SAT.** Sigue manual, por el portal, como dice el último punto de esta sección.
-- **Lo que PRD-003 pide y todavía no tiene tarea.** Entra cuando ese PRD esté aprobado y tenga su diseño y su backlog ([docs/prd/README.md](prd/README.md)).
+- **Lo que PRD-003 pide y todavía no tiene tarea.** El dueño aprobó ese PRD el 2026-12-12, y sus requisitos entraron como issues de la 1.1 y la 1.2 ([docs/prd/README.md](prd/README.md)).
 
-**Entró a la liberación el 2026-11-27.** Estaba fuera del MVP o aparcado, y nada se había retirado:
+**Entró a la liberación el 2026-11-27 y en diciembre pasó a la 1.1 y la 1.2.** Nada se retiró; cambia la versión en que sale:
 
-- **Timbrado y cancelación con PAC** ([#105](https://github.com/sedecim-com/Accounting/issues/105), con [#115](https://github.com/sedecim-com/Accounting/issues/115) plegada en ella): Sovos primero, varios proveedores tras un mismo contrato y la llave de cada uno agregada por el administrador (MNE-001-534). Mientras no esté construido, los CFDI los emite el cliente en su sistema, y aquí se ingieren.
-- **Estados Unidos**, en lo que el backlog ya tenía escrito ([#124](https://github.com/sedecim-com/Accounting/issues/124), [#131](https://github.com/sedecim-com/Accounting/issues/131) y lo demás que D-03 aparcó). D-03 no cambia: los cinco estados sembrados, y el resto negado.
-- **Los canales de mensajería** ([#116](https://github.com/sedecim-com/Accounting/issues/116)).
-- **El carril de la plataforma Sedecim** ([#371](https://github.com/sedecim-com/Accounting/issues/371), [#372](https://github.com/sedecim-com/Accounting/issues/372), [#379](https://github.com/sedecim-com/Accounting/issues/379); D-08). El despliegue mismo sigue dependiendo de la plataforma.
-- **El renombrado del código al inglés**, tramos I12 a I26 (epic [#141](https://github.com/sedecim-com/Accounting/issues/141), D-05, MNE-001-538). Va al final de la liberación, en una ventana sin otros PR de código abiertos sobre los archivos que renombra, porque un renombrado choca con todo PR en vuelo. Lo que lee una persona ya estaba en la Ola 3: el panel de políticas ([#152](https://github.com/sedecim-com/Accounting/issues/152)) y, desde que el dueño contestó «Las dos mitades (recomendada)» el 2026-11-16 (D14, «English first Spanish u otro lenguaje second», en #141), la secuencia de D14 (#651 a #659), la ayuda del CLI ([#314](https://github.com/sedecim-com/Accounting/issues/314)) con sus ejemplos, las hojas del CLI por clave (I8, #263 a #271) y las cadenas inglesas que el CLI imprime sin clave (I8b, [#150](https://github.com/sedecim-com/Accounting/issues/150)), los mensajes de servicio y de la API que llegan a quien hace la petición (I9, [#151](https://github.com/sedecim-com/Accounting/issues/151)), `doctor` y las líneas fijas del agente ([#153](https://github.com/sedecim-com/Accounting/issues/153)), con lo que necesitan antes: los carriles de #150 y #151 y el `[y/N]` del kernel ([#262](https://github.com/sedecim-com/Accounting/issues/262)).
+- **Timbrado y cancelación con PAC** ([#105](https://github.com/sedecim-com/Accounting/issues/105), con [#115](https://github.com/sedecim-com/Accounting/issues/115) plegada en ella): Sovos primero, varios proveedores tras un mismo contrato y la llave de cada uno agregada por el administrador (MNE-001-534). Es de la 1.1, y agregar más proveedores, de la 1.2. La 1.0 sale con los CFDI que el cliente emite en su sistema, y aquí se ingieren.
+- **Estados Unidos**, en lo que el backlog ya tenía escrito ([#124](https://github.com/sedecim-com/Accounting/issues/124), [#131](https://github.com/sedecim-com/Accounting/issues/131) y lo demás que D-03 aparcó). D-03 no cambia: los cinco estados sembrados, y el resto negado. La 1.1 corrige lo que ya existe de su nómina y sus impuestos; la 1.2 trae el año completo y los textos de US GAAP para el agente. Lo ya fusionado se queda en el código, y la 1.0 no lo promete.
+- **Los canales de mensajería** ([#116](https://github.com/sedecim-com/Accounting/issues/116)), en la 1.2.
+- **El carril de la plataforma Sedecim** ([#371](https://github.com/sedecim-com/Accounting/issues/371), [#372](https://github.com/sedecim-com/Accounting/issues/372), [#379](https://github.com/sedecim-com/Accounting/issues/379); D-08). #371 y #372 son de la 1.1, y #379 de la 1.2. El despliegue mismo sigue dependiendo de la plataforma.
+- **El renombrado del código al inglés**, tramos I12 a I26 (epic [#141](https://github.com/sedecim-com/Accounting/issues/141), D-05, MNE-001-538). Los archivos y los símbolos se renombran al abrir la 1.1, en una ventana sin otros PR de código abiertos sobre ellos, porque un renombrado choca con todo PR en vuelo; los datos guardados, los contratos y el esquema, en la 1.2. Lo que lee una persona ya estaba en la Ola 3: el panel de políticas ([#152](https://github.com/sedecim-com/Accounting/issues/152)) y, desde que el dueño contestó «Las dos mitades (recomendada)» el 2026-11-16 (D14, «English first Spanish u otro lenguaje second», en #141), la secuencia de D14 (#651 a #659), la ayuda del CLI ([#314](https://github.com/sedecim-com/Accounting/issues/314)) con sus ejemplos, las hojas del CLI por clave (I8, #263 a #271) y las cadenas inglesas que el CLI imprime sin clave (I8b, [#150](https://github.com/sedecim-com/Accounting/issues/150)), los mensajes de servicio y de la API que llegan a quien hace la petición (I9, [#151](https://github.com/sedecim-com/Accounting/issues/151)), `doctor` y las líneas fijas del agente ([#153](https://github.com/sedecim-com/Accounting/issues/153)), con lo que necesitan antes: los carriles de #150 y #151 y el `[y/N]` del kernel ([#262](https://github.com/sedecim-com/Accounting/issues/262)).
 **Dentro del MVP desde el 2026-09-28: la e.firma descarga del SAT y sella.** El dueño decidió ([#312](https://github.com/sedecim-com/Accounting/issues/312), MNE-001-140): «para efectos de scope del proyecto considera que sí se va a usar [la e.firma] para descargar y firmar… revisa el proyecto y mejora lo que se pueda automatizar con esta posibilidad.» Eso reemplaza la decisión del 2026-09-26, que dejaba la descarga automática después del MVP.
 
-- **Descargar:** la autenticación con la e.firma ([#439](https://github.com/sedecim-com/Accounting/issues/439)), la descarga masiva de XML y metadatos con sus comandos ([#440](https://github.com/sedecim-com/Accounting/issues/440)) y la sincronización diaria de metadatos que detecta cancelaciones ([#441](https://github.com/sedecim-com/Accounting/issues/441)). El censo por ZIP o metadatos del portal (MNE-001-096 y 119) se queda, y la descarga lo alimenta por el mismo lector. E3.2 sigue en rojo mientras el motor no exista.
+- **Descargar:** la autenticación con la e.firma ([#439](https://github.com/sedecim-com/Accounting/issues/439)), la descarga masiva de XML y metadatos con sus comandos ([#440](https://github.com/sedecim-com/Accounting/issues/440)) y la sincronización diaria de metadatos que detecta cancelaciones ([#441](https://github.com/sedecim-com/Accounting/issues/441)). El censo por ZIP o metadatos del portal (MNE-001-096 y 119) se queda, y la descarga lo alimenta por el mismo lector. El motor existe, y la CI exige E3.2 en verde.
 - **Sellar:** el catálogo y la balanza del Anexo 24, con la e.firma, cuando el despacho declara `sellar_con_custodia` ([#442](https://github.com/sedecim-com/Accounting/issues/442)). El valor por omisión de la política sigue siendo `nunca_sellar_en_el_sistema`.
 - **El consentimiento** que firma el contador al entregar su e.firma dice ambos usos antes de que el sistema la use ([#313](https://github.com/sedecim-com/Accounting/issues/313)).
 - **Sigue manual, por el portal del SAT:** presentar la contabilidad electrónica, la DIOT y las declaraciones, el buzón tributario, la opinión de cumplimiento (32-D) y la constancia. El SAT no ofrece un servicio web público para eso, y no se raspa el portal.
@@ -75,7 +77,7 @@ Las cifras 55 y 137 son las de aquel día, de la ruta escrita en [#329](https://
 
 **En resumen:** el motor contable ya recorre el mes. Lo que falta es, sobre todo, el **circuito CFDI → mayor**, que es la razón de ser del producto, y **las salidas fiscales del mes**.
 
-## 3. La línea de trabajo: cuatro olas
+## 3. La línea de trabajo: siete olas
 
 Cada ola es una **etapa** y marca una **entrega**: la entrega N sale cuando está hecho todo lo de las olas ≤ N. Las olas no frenan el calendario. Lo decidió el dueño el 2026-09-29, para hacer en paralelo todo lo posible: una tarea entra en el primer sprint después del de todo lo que necesita, sea de la ola que sea, con un tope de dos tareas por carril (los carriles se parten por los archivos que tocan, y así los PRs no chocan) y ninguno por sprint. Si un carril se llena, entra primero la ola más temprana. Reemplaza la regla del 2026-09-28, que no abría una ola hasta tener en el calendario toda la anterior; en los datos de ese día, el último sprint pasa de S12 a S7.
 
@@ -84,10 +86,12 @@ Cada ola es una **etapa** y marca una **entrega**: la entrega N sale cuando est�
 | 0 | Desbloquear | R0 · la entrega fluye |
 | 1 | Que el mes cuadre | R1 · MVP α: el mes cuadra en la terminal |
 | 2 | Lo que falta construir | R2 · MVP β: nómina, DIOT, papel de trabajo, retenciones y moneda extranjera |
-| 3 | La liberación 1.0 | 1.0 · el MVP con la v1.0, las normas y lo que estaba aparcado |
-| 4 | Después de la 1.0 | Después de la 1.0 · lo que se registre después de la liberación |
+| 3 | La liberación 1.0 | 1.0 · el MVP con lo que encontró la revisión de normas |
+| 4 | La 1.1 | 1.1 · lo que hace usable la 1.0 cada día: las issues del hito 1.1 |
+| 5 | La 1.2 | 1.2 · capacidades nuevas sobre un producto en uso: las issues del hito 1.2 |
+| 6 | Después de la 1.0 | Lo que se registre sin versión todavía |
 
-La entrega de la Ola 3 se llamaba «v1.0» hasta el 2026-11-18. Desde ese día es el **MVP final**, y la v1.0 es el hito que le sigue. El backlog guarda en una ola más, la 4 («Después del MVP»), lo que es alcance de la v1.0 junto con lo aparcado; cada tarea de la v1.0 lo dice en su aceptación. Desde el 2026-11-27 la Ola 3 es la **liberación 1.0** y lleva toda tarea abierta menos dos, y la Ola 4 queda para esas dos y para lo que se registre después (MNE-001-860). Lo que esa ola única ya no ordena está escrito en la aceptación de cada tarea: el renombrado interno va al final, en su ventana, y una tarea con fecha o que espera a un tercero conserva su compuerta.
+La entrega de la Ola 3 se llamaba «v1.0» hasta el 2026-11-18. Desde ese día es el **MVP final**, y la v1.0 es el hito que le sigue. El backlog guarda en una ola más, la 4 («Después del MVP»), lo que es alcance de la v1.0 junto con lo aparcado; cada tarea de la v1.0 lo dice en su aceptación. Desde el 2026-11-27 la Ola 3 es la **liberación 1.0** y lleva toda tarea abierta menos dos, y la Ola 4 queda para esas dos y para lo que se registre después (MNE-001-860). Lo que esa ola única ya no ordena está escrito en la aceptación de cada tarea: el renombrado interno va al final, en su ventana, y una tarea con fecha o que espera a un tercero conserva su compuerta. Desde el 2026-12-17 la ola de cada tarea sigue el hito de su issue: la 4 es la 1.1, la 5 es la 1.2 y la 6 guarda lo que se registre sin versión ([#1289](https://github.com/sedecim-com/Accounting/issues/1289)).
 
 Lo entregado hasta el 2026-09-27 es **S1**; el trabajo abierto empieza en **S2**, el 2026-09-28. Una tarea no puede depender de otra de una ola posterior, porque su entrega esperaría a una posterior: `scripts/backlog.ts` lo rechaza.
 
@@ -100,7 +104,7 @@ Vaciar la cola de PRs en el orden de la sección 5. Después:
 - vitest 5 con Node 22 en un solo PR ([#292](https://github.com/sedecim-com/Accounting/issues/292));
 - los criterios se evalúan una vez por corrida y los timeouts dejan de subir ([#293](https://github.com/sedecim-com/Accounting/issues/293));
 - partir el tablero en un archivo por paquete ([#294](https://github.com/sedecim-com/Accounting/issues/294)). Es el habilitador de velocidad más grande: casi todos los conflictos entre PRs ocurrían en `src/plan/criterios.ts`. Se decidió el 2026-09-26 y va en cuatro PRs; los dos primeros ya están en `main` (#360, #362).
-- Las **decisiones del dueño** de la sección 4 ya están contestadas, salvo la sesión de firma de #337.
+- Las **decisiones del dueño** de la sección 4 ya están contestadas.
 
 ### Ola 1 · Que el mes cuadre
 
@@ -158,9 +162,11 @@ Primero, lo que ya era del MVP:
 - La gramática de la terminal ([#327](https://github.com/sedecim-com/Accounting/issues/327)).
 - Y lo deseable: #328, #315, #317, #100, #101, #215, #231, #133.
 
+Lo que queda abierto de #101, #150, #151, #327, #656 y #657 es de la 1.1.
+
 ### Lo que entró a la Ola 3 el 2026-11-27
 
-Por los tres mensajes del dueño de ese día (sección 1; [#329](https://github.com/sedecim-com/Accounting/issues/329), MNE-001-860). En el backlog eran tareas de la ola 4, y cada una dice en su aceptación por qué cambió:
+Por los tres mensajes del dueño de ese día (sección 1; [#329](https://github.com/sedecim-com/Accounting/issues/329), MNE-001-860). En el backlog eran tareas de la ola 4, y cada una dice en su aceptación por qué cambió. **Esta lista es el registro de ese día, no el contenido de la 1.0:** en diciembre salieron de ella el timbrado, el publicador de cifras, el `Concepto` en español, la terminal remota, Estados Unidos, la plataforma, los canales, la constancia NOM-151 y el renombrado interno; el hito de cada issue dice a qué versión pasó:
 
 - lo que el dueño había puesto en la v1.0 el 2026-11-18 ([#603](https://github.com/sedecim-com/Accounting/issues/603), MNE-001-548): el devengo ([#111](https://github.com/sedecim-com/Accounting/issues/111)) y la jurisdicción como dimensión ([#123](https://github.com/sedecim-com/Accounting/issues/123)), con sus tareas en Must; el timbrado y la cancelación con PAC, con Sovos primero ([#105](https://github.com/sedecim-com/Accounting/issues/105)); el publicador de cifras públicas ([#251](https://github.com/sedecim-com/Accounting/issues/251)) y el anclaje NOM-151 ([#374](https://github.com/sedecim-com/Accounting/issues/374)); la pensión alimenticia de la nómina mexicana ([#113](https://github.com/sedecim-com/Accounting/issues/113)); y el `Concepto` de las pólizas del Anexo 24 siempre en español ([#158](https://github.com/sedecim-com/Accounting/issues/158));
 - la terminal como servicio remoto ([#952](https://github.com/sedecim-com/Accounting/issues/952)), que va al final, después de sus dos documentos y de su compuerta de seguridad;
@@ -169,9 +175,9 @@ Por los tres mensajes del dueño de ese día (sección 1; [#329](https://github.
 - lo demás que la ola 4 guardaba: los cierres de E4.2 y de E5.1, los parámetros de nómina de 2027 ([#953](https://github.com/sedecim-com/Accounting/issues/953)) y las deudas con issue propia;
 - y la liberación misma ([#1080](https://github.com/sedecim-com/Accounting/issues/1080)): el corte de `release` y de `main` con su tag, la bóveda de producción en el equipo del despacho, la página de instalación y la de actualización, y la evidencia del candidato.
 
-### Ola 4 · Después de la 1.0
+### Olas 4, 5 y 6 · La 1.1, la 1.2 y lo que sigue
 
-El 2026-11-27 le quedan dos tareas abiertas, la MNE-001-201 y la MNE-001-207: cada una cierra una ventana de alias una versión después de la 1.0, que es la que la abre. Recibe además lo que se registre después de la liberación.
+La Ola 4 lleva las issues del hito [1.1](https://github.com/sedecim-com/Accounting/milestone/11); la 5, las del [1.2](https://github.com/sedecim-com/Accounting/milestone/12); y la 6, lo que se registre sin versión. Qué trae cada una y cuándo se da por terminada está en la descripción de su hito.
 
 ## 4. Decisiones que sólo el dueño puede tomar
 
@@ -193,27 +199,18 @@ El 2026-09-26 el dueño abrió él mismo una sesión para contestar las de S1 de
 | #294 | ¿Cuándo se parte el tablero por paquete? | Al arrancar S1, sin esperar a #283 ni a #249 (empezó con #360) |
 | #152, #314 | Formato de claves del panel y de la ayuda | `policy.<nombre inglés del registro de I4>.*` y `help.<cmd>.<sub>.*` |
 | #327 | La sintaxis de los renglones | Regla fija del kernel, no configuración: `clave=valor` con «;», `cargo`/`abono` como sinónimos permanentes y lo actual aceptado |
-| #337 | La firma del SCOPE y de `catalog-info.yaml` | Un solo PR tras una sesión campo por campo; lo legal, como pregunta abierta al 2026-10-09 (falta la sesión) |
+| #337 | La firma del SCOPE y de `catalog-info.yaml` | Un solo PR tras una sesión campo por campo; lo legal, como pregunta abierta al 2026-10-09. La sesión fue el 2026-09-30, y el SCOPE quedó firmado (#510) |
 | PR #249, PR #283 | La lectura de §5.3 del tablero y la revisión de seguridad; si se juzga el título del PR | Los dos se fusionaron el 2026-09-26; desde #283 el asunto de cada commit y el título del PR se juzgan en inglés |
 | #367 | La migración a zod 4: ¿qué se conserva del contrato? | El cuerpo del 422 y la aceptación de UUID, byte a byte (2026-09-26). Dos endurecimientos aprobados en #380 (2026-09-26): ±Infinity y los enteros fuera de ±(2^53 − 1) se rechazan. Entregado en #401 y #402 (2026-09-27) |
 | #323 | Cómo se prueba la validez del XML del Anexo 24 | Contra el XSD oficial del SAT guardado en el repositorio; la relectura estructural no basta (2026-09-27). El trabajo es MNE-001-136 (#397) |
 | #378 | Los dos criterios rojos de E5.1, ¿entran al MVP o se enmienda la meta de RNF-01? | Se enmienda RNF-01 (2026-09-30, MNE-001-132): las herramientas del agente derivadas del registro de riesgo y la rehidratación de `--continue` quedan después del MVP (MNE-001-391, MNE-001-392); ningún criterio verde retrocede. PRD-001 §RNF-01 enmendado en MNE-001-390 |
+| #1465 | La región fronteriza (IVA al 8 %), ¿entra a la 1.0 o se niega por escrito? | Entra (2026-12-12, MNE-001-922), mientras rija su decreto: hasta el 31 de diciembre de 2026. Entregado en #1482, #1614 y #1733 |
 
-**Pendientes.** Al cruzar el backlog con las issues, el 2026-09-26, salieron preguntas que nadie había hecho. Cada una es una decisión en el backlog (`docs/backlog/PRD-001.md`) y bloquea tareas concretas:
+**Pendientes.** Al cruzar el backlog con las issues, el 2026-09-26, salieron preguntas que nadie había hecho. Cada una es una decisión en el backlog (`docs/backlog/PRD-001.md`) y bloquea tareas concretas. Las respuestas de las demás están en el backlog, cada una en su entrada.
 
 | Issue | Pregunta | Decisión | Bloquea |
 |---|---|---|---|
-| #308 | El prorrateo del IVA de actividades mixtas (art. 5 fr. V) y dónde se capturan el coeficiente de utilidad y las pérdidas | MNE-001-114 | El ISR provisional (059), y con él el papel de trabajo (060), en la ruta crítica del MVP |
-| #297 | Las horas extra (art. 93 fr. I): ¿qué trato declara el panel, o quedan fuera del MVP? | MNE-001-109 | 110 |
-| #371 | La identidad de plataforma | MNE-001-106 | El despliegue (107) |
-| #357 | La `CONTALINK_API_KEY` global, ¿queda de respaldo de sólo lectura o se retira? | MNE-001-120 | La llave por entidad (121), y con ella el despliegue |
-| #231 | La semana a caballo entre meses: ¿la prorrata la fija la ley, como dice la decisión de #242, o es un criterio del panel? | MNE-001-131 | 071 |
-| #133 | N, los meses tras los que una norma verificada se considera vieja | MNE-001-123 | 078 |
-| #337 | La sesión de firma del SCOPE | MNE-001-011 | — |
-| #407 | Un cuerpo de 10 MB muy por encima del tope de un arreglo tarda ~24 s en rechazarse: ¿se corta antes, cambiando los bytes del 422, o se acepta? | MNE-001-137 | — |
-| [#1080](https://github.com/sedecim-com/Accounting/issues/1080) | Cómo entra un arreglo urgente a `main` después de la primera liberación (el ADR-0008 lo dejó sin decidir) | MNE-001-964 | La regla de hotfix de MNE-001-251 y 252 |
-| [#1080](https://github.com/sedecim-com/Accounting/issues/1080) | El plan de la bóveda de producción en el equipo del despacho (D-06): dónde vive la llave, cómo se respalda y se rota | MNE-001-969 (ruta crítica) | MNE-001-968 y el corte (MNE-001-963) |
-| [#105](https://github.com/sedecim-com/Accounting/issues/105) | Lo que el timbrado necesita del dueño: qué producto de Sovos cubre el contrato, las llaves de prueba y de producción por el formulario seguro, el RFC emisor registrado con el PAC y un CSD de prueba | MNE-001-534 | 296, 297, 310 a 313, 767 |
+| [#105](https://github.com/sedecim-com/Accounting/issues/105) | Lo que el timbrado necesita del dueño: qué producto de Sovos cubre el contrato, las llaves de prueba y de producción por el formulario seguro, el RFC emisor registrado con el PAC y un CSD de prueba | MNE-001-534 | La 1.1: 296, 297, 310 a 313, 767 |
 
 ## 5. La cola de PRs (foto del 2026-09-25)
 

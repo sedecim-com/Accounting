@@ -60,11 +60,13 @@ const FAMILY_NAMES: readonly (readonly [string, RegExp])[] = [
   ['e-accounting', /`(?:mnemosine )?e-accounting\b|contabilidad electr[oó]nica/i],
   ['diot', /`(?:mnemosine )?diot\b|\bDIOT\b/],
   ['bank', /`(?:mnemosine )?bank\b|conciliar el banco|conciliaci[oó]n bancaria|familia de bancos/i],
+  // Written up as missing in the manuals after it shipped (#441).
+  ['sat download', /`(?:mnemosine )?sat download\b|descarga masiva|descargar? (?:los )?CFDI|bajar los CFDI/i],
 ];
 
 /** How the old manuals said "this is not here". */
 const DENIAL =
-  /no existe|todavía no|no hay (?:comando|familia)|fuera de mnemosine|no se generan?\b|no genere\b|\|\s*(?:—\s*\|\s*)?\*\*No\*\*\s*\||❌/i;
+  /no existe|todavía no|no hay (?:comando|familia|descarga)|no est[aá] construid[ao]|fuera de mnemosine|no se generan?\b|no genere\b|\|\s*(?:—\s*\|\s*)?\*\*No\*\*\s*\||❌/i;
 
 /**
  * What a family still lacks, and a manual must stay free to say: e-accounting
@@ -172,6 +174,11 @@ describe('the wiki manuals and the shipped command tree', () => {
       ['diot', '| DIOT | — | **No** |'],
       ['bank', 'No existe `bank`, ni `banco`, ni `conciliacion` en el árbol de comandos.'],
       ['bank', 'Y lo que sigue haciéndose fuera de mnemosine, sin excepción: bajar los CFDI del portal del SAT, timbrar, cancelar, emitir los REP, conciliar el banco y generar la contabilidad electrónica y la DIOT.'],
+      // As they stood before the bulk download was written up.
+      ['sat download', '**No existe la descarga masiva de CFDI desde mnemosine.** La familia `sat` sólo tiene `cred`; su ayuda promete «and CFDI download» y esa parte no está construida. El paso es manual:'],
+      ['sat download', '- bajar los CFDI del portal del SAT: la descarga masiva no está construida;'],
+      ['sat download', '- **No hay descarga masiva de CFDI del SAT.** La familia `sat` administra credenciales y nada más.'],
+      ['sat download', '| Descargar los CFDI del portal del SAT | ❌ No existe. `mnemosine sat` sólo tiene `cred` | Bajar el ZIP del portal a mano y descomprimirlo antes de `ingest` |'],
     ];
     for (const [family, sentence] of old) expect(familiesDenied(sentence), sentence).toContain(family);
     // Still true, and must stay sayable: the Anexo 24 pólizas and auxiliares
@@ -179,6 +186,8 @@ describe('the wiki manuals and the shipped command tree', () => {
     expect(familiesDenied('| Pólizas y auxiliares del Anexo 24 en XML | ❌ No existe el generador | Exportar pólizas y auxiliar a CSV |')).toEqual([]);
     expect(familiesDenied('- **Anexo 24.** `e-accounting` arma el catálogo y la balanza. Las pólizas y los auxiliares en XML no se generan.')).toEqual([]);
     expect(familiesDenied('- sellar con la e.firma y presentar ante el SAT los XML del Anexo 24 y la DIOT.')).toEqual([]);
+    // Nobody has run the bulk download against the real SAT, and the manuals say so.
+    expect(familiesDenied('- **Una descarga masiva probada contra el SAT real.** `mnemosine sat download` existe y sólo se ha probado contra un simulador.')).toEqual([]);
   });
 
   it('no manual repeats a claim the code has since made false', () => {

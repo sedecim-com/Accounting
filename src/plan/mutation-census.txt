@@ -1040,7 +1040,7 @@ anchor	src/plan/criteria/e0-3.ts	de: 'ON CONFLICT (anio, mes, base) DO NOTHING',
 anchor	src/plan/criteria/e0-3.ts	de: 'AS inverse_rate FROM exchange_rates_of($1)',
 anchor	src/plan/criteria/e0-3.ts	de: `SELECT get_exchange_rate($1, $2, $3, $4::date, $5, $6)`,
 anchor	src/plan/criteria/e0-3.ts	de: ` SELECT max(effective_date) INTO v_day
-anchor	src/plan/criteria/e0-3.ts	de: 'JSON.stringify(redactarSensibles(req.body))',
+anchor	src/plan/criteria/e0-3.ts	de: 'JSON.stringify(redactarSensibles(req.body, { payroll: isPayroll(req) }))',
 anchor	src/plan/criteria/e0-3.ts	de: "'secret', 'password', ",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status <> 'posted' OR (posted_at IS NOT NULL AND posted_by IS NOT NULL))",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status NOT IN ('approved', 'posted') OR approval_hash IS NOT NULL)",

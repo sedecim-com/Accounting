@@ -100,6 +100,30 @@ export function requirementIds(prdMarkdown: string): Set<string> {
   return new Set([...prdMarkdown.matchAll(/^\| (RN?F-\d{2}) \|/gm)].map((m) => m[1]));
 }
 
+/**
+ * The tasks an acceptance names, in words, as something this task waits for.
+ * The scheduler reads only `depends_on`, so a wait written nowhere else draws
+ * the task before the one it needs (#1289).
+ *
+ * The wordings are the ones the backlog uses for the task's own order: «depende
+ * de la X», «espera a la X», «va después de la X», «va tras la X», and the last
+ * two after a comma, with «la parte 2 de» in between and with a list after it.
+ * Left out on purpose, because they are not a wait: «no espera a» and «sin
+ * esperar a», «o depende de» (a choice its plan still has to make), a bare
+ * «después de» in the middle of a sentence («sólo es real después de la X»),
+ * and the reverse order («va antes de la X», «de ella dependen»).
+ */
+export function dependenciesInWords(acceptance: string, prdNumber: string): string[] {
+  const ref = `(?:(?:la|las)\\s+)?(?:parte\\s+\\d+\\s+de\\s+(?:la\\s+)?)?MNE-${prdNumber}-\\d+`;
+  const list = `${ref}(?:(?:\\s*,\\s*(?:y\\s+)?|\\s+(?:y|e|a)\\s+)(?:de\\s+|a\\s+)?${ref})*`;
+  const waits =
+    '(?:(?<!\\bo\\s)\\bdepende(?:\\s+(?:también|además))?\\s+de' +
+    '|(?<!\\b(?:no|sin)\\s)\\besperar?(?:\\s+a)?' +
+    '|(?:\\bva|[,;])\\s+(?:después\\s+de|tras))';
+  const named = [...acceptance.matchAll(new RegExp(`${waits}\\s+(${list})`, 'gi'))];
+  return [...new Set(named.flatMap((m) => m[1].match(new RegExp(`MNE-${prdNumber}-\\d+`, 'g')) ?? []))];
+}
+
 /** Every rule a backlog must satisfy. An empty list means valid. */
 export function validate(backlog: Backlog, requirements: Set<string>, prdNumber: string): string[] {
   const errors: string[] = [];
@@ -163,6 +187,15 @@ export function validate(backlog: Backlog, requirements: Set<string>, prdNumber:
       }
     }
 
+    // Only open work is scheduled; the text of a done task is its record.
+    if (t.status === 'open') {
+      for (const dep of dependenciesInWords(t.acceptance, prdNumber)) {
+        if (dep !== t.id && !t.depends_on.includes(dep)) {
+          errors.push(`${t.id}: its acceptance says it waits on ${dep}, which is not in depends_on`);
+        }
+      }
+    }
+
     for (const dep of t.depends_on) {
       const target = byId.get(dep);
       if (!target) {
@@ -170,8 +203,9 @@ export function validate(backlog: Backlog, requirements: Set<string>, prdNumber:
         continue;
       }
       if (dep === t.id) errors.push(`${t.id}: depends on itself`);
-      if (PRIORITY_RANK[target.priority] > PRIORITY_RANK[t.priority]) {
-        errors.push(`${t.id}: a ${t.priority} task cannot wait on ${dep}, which is only ${target.priority}`);
+      // Delivered work keeps nobody waiting, whatever its priority was.
+      if (target.status === 'open' && PRIORITY_RANK[target.priority] > PRIORITY_RANK[t.priority]) {
+        errors.push(`${t.id}: a ${t.priority} task cannot wait on ${dep}, which is only ${target.priority}: raise ${dep} to ${t.priority}`);
       }
       if (t.status === 'done' && target.status === 'open') {
         errors.push(`${t.id}: marked done but depends on ${dep}, still open`);

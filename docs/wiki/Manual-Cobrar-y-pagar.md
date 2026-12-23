@@ -439,7 +439,7 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 
 | Paso | Estado | Sustituto |
 |---|---|---|
-| Descargar los CFDI del portal del SAT | ❌ No existe. `mnemosine sat` sólo tiene `cred`, pese a que su ayuda dice «CFDI download» | Bajar el ZIP del portal a mano y descomprimirlo antes de `ingest` |
+| Descargar los CFDI con garantía de que funciona contra el SAT real | ⚠️ `mnemosine sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
 | Timbrar una factura de cliente | ❌ No existe | Timbrar en el portal del PAC con los mismos datos |
 | Cancelar un CFDI ante el SAT | ❌ No existe | Cancelar en el PAC, después `entry reverse --reason` con el acuse |
 | Emitir el REP de un cobro | ❌ No existe | Emitirlo en el PAC; llevar la cuenta con `rep missing list --direction issued` |
