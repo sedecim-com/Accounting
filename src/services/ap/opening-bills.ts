@@ -4,6 +4,7 @@ import { query } from '../../database/connection.js';
 import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ConflictError } from '../../utils/errors.js';
 import { nextEntityNumber, nextVendorNumber } from '../../utils/sequence.js';
+import { keyedFinding, type FindingText } from '../accounting/migration-findings.js';
 import type { OpeningFinding, OpeningPlan } from '../accounting/opening-balance.js';
 import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import {
@@ -338,15 +339,16 @@ export function planOpeningBills(
   const takenOver = new Set(drafts.map((x) => x.replacesId));
   const orphans = ctx.stale.filter((e) => !takenOver.has(e.id));
   if (orphans.length > 0) {
-    findings.push({
-      regla: 'APE-CXP-ANULA-HUERFANAS',
-      severidad: 'aviso',
-      numCta: withDocs[0],
-      mensaje:
-        `La apertura reversada dejó ${orphans.length} factura(s) de proveedores sin pagar que esta ` +
-        `carga no trae otra vez; se anulan en el mismo acto para que nadie pague un pasivo reversado: ` +
-        `${orphans.map((e) => `${e.vendor_invoice_number} de ${e.vendor_name}`).join(', ')}.`,
-    });
+    const documents = orphans.map((e): FindingText => ({
+      key: 'migration.opening.payable_document_of',
+      params: { document: e.vendor_invoice_number, vendor: e.vendor_name },
+    }));
+    findings.push(
+      keyedFinding(
+        'APE-CXP-ANULA-HUERFANAS', 'aviso', withDocs[0], 'migration.opening.payable_orphans_voided',
+        { count: orphans.length }, undefined, { documents }, ', '
+      )
+    );
   }
   return { drafts, findings, voids: orphans.map((e) => e.id) };
 }

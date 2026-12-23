@@ -12,6 +12,8 @@ import {
   type OpeningBillsContext,
   type OpeningBillsPlan,
 } from '../../../src/services/ap/opening-bills.js';
+import { t } from '../../../src/i18n/index.js';
+import { localizeFindings } from '../../../src/services/accounting/migration-findings.js';
 import type { OpeningDocument, OpeningPlan } from '../../../src/services/accounting/opening-balance.js';
 import { query } from '../../../src/database/connection.js';
 
@@ -269,7 +271,8 @@ describe('planOpeningBills', () => {
     expect(r.findings).toEqual([
       expect.objectContaining({ regla: 'APE-CXP-ANULA-HUERFANAS', severidad: 'aviso', numCta: '201-001' }),
     ]);
-    expect(r.findings[0].mensaje).toContain('F-88 de Tornillos Industriales');
+    expect(localizeFindings(r.findings, (key, params) => t(key, params, 'en'))[0].mensaje).toContain('F-88 of Tornillos Industriales');
+    expect(localizeFindings(r.findings, (key, params) => t(key, params, 'es'))[0].mensaje).toContain('F-88 de Tornillos Industriales');
   });
 
   it('a debit balance against the vendor is not a bill: it blocks instead of leaving the subledger short', () => {

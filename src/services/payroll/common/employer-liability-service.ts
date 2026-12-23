@@ -6,6 +6,7 @@ import { ValidationError } from '../../../utils/errors.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
+import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from '../mx/disability-leave.js';
 import {
   basesIsnDeCorrida,
   calcularIsn,
@@ -377,6 +378,8 @@ async function apuntarMensual(
 interface PayslipAmounts {
   imss: string | null;
   infonavit: string | null;
+  /** The certified leave of its period, when it has one (MNE-001-1258). */
+  certified_leave: CertifiedLeaveDetail | null;
   period_start: string;
   period_end: string;
 }
@@ -385,6 +388,8 @@ interface PayslipAmounts {
  * What a set of payslips owes for the month starting on `monthStart`: each
  * payslip split by contribution days on its own, then added (#231). The SUA
  * file adds the same per-payslip shares, so the two tie out to the cent.
+ * The IMSS of a period with a certified leave is split by what each month owes
+ * (`imssShareInMonth`), since those days cost only retirement; INFONAVIT keeps them.
  */
 function shareInMonth(
   payslips: PayslipAmounts[],
@@ -393,6 +398,8 @@ function shareInMonth(
 ): Decimal {
   const month = monthStart.slice(0, 7);
   return payslips.reduce((sum, p) => {
+    const onLeave = column === 'imss' ? imssShareInMonth(p.certified_leave, 'employer', p.imss, month) : null;
+    if (onLeave) return sum.plus(onLeave);
     const share = splitByContributionMonth(p.period_start, p.period_end, p[column] ?? '0').find(
       (s) => s.start.slice(0, 7) === month
     );
@@ -597,6 +604,7 @@ async function acumular(
       const monthEnd = finDeMes(monthStart);
       const delMes = await client.query<PayslipAmounts>(
         `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
+                p.calculation_details -> $5::text AS certified_leave,
                 pp.period_start::text AS period_start, pp.period_end::text AS period_end
            FROM paychecks p
            JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
@@ -613,7 +621,7 @@ async function acumular(
             AND ps.entity_id = $2 AND e.entity_id = $2
             AND pr.status IN ('approved', 'paid')
             AND pp.period_start <= $4::date AND pp.period_end >= $3::date`,
-        [tenantId, entityId, monthStart, monthEnd]
+        [tenantId, entityId, monthStart, monthEnd, CERTIFIED_LEAVE_DETAIL]
       );
       const imssMes = aColumna(shareInMonth(delMes.rows, 'imss', monthStart).toFixed(2));
       const infonavitMes = aColumna(shareInMonth(delMes.rows, 'infonavit', monthStart).toFixed(2));
@@ -670,12 +678,13 @@ async function acumular(
     // that the rows add up to exactly what the quota sheet carries.
     const payslips = await client.query<PayslipAmounts>(
       `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
+              p.calculation_details -> $6::text AS certified_leave,
               $4::text AS period_start, $5::text AS period_end
          FROM paychecks p
          JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
         WHERE p.tenant_id = $1 AND p.pay_run_id = $2
           AND e.entity_id = $3 AND e.country_code = 'MX'`,
-      [tenantId, payRunId, entityId, c.period_start, c.period_end]
+      [tenantId, payRunId, entityId, c.period_start, c.period_end, CERTIFIED_LEAVE_DETAIL]
     );
     for (const [taxType, column, frecuencia, dueDateOf] of [
       ['imss_employer', 'imss', 'monthly', fechaLimiteDia17],

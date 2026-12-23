@@ -1,0 +1,4 @@
+{
+  "the period before is not closed": "La balanza desde 2026-03-01 no tiene saldo inicial arrastrado y la política 'anexo24_balanza_saldo_inicial' está en 'exigir_cierre_duro': February 2026 está en 'soft_close'. Cierre en duro el periodo anterior o cambie el criterio a 'derivar_del_mayor'.",
+  "there is no period before": "La balanza desde 2026-03-01 no tiene saldo inicial arrastrado y la política 'anexo24_balanza_saldo_inicial' está en 'exigir_cierre_duro': no hay periodo anterior. Cierre en duro el periodo anterior o cambie el criterio a 'derivar_del_mayor'."
+}

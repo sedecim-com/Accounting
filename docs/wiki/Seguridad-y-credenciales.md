@@ -522,7 +522,11 @@ gestores de secretos. Detalles en [[Proveedores-de-modelo]].
 
 **Cifrado en reposo de datos no-bóveda.** AES-256-GCM para cuentas bancarias,
 CLABE y similares, con la llave de `ENCRYPTION_KEY`. Cambiarla después vuelve
-ilegible lo ya escrito, así que se fija antes de la primera escritura.
+ilegible lo ya escrito, así que se fija antes de la primera escritura. De un
+empleado se cifran el SSN y la cuenta bancaria. Su RFC, su CURP, su NSS y su
+sueldo se guardan legibles, protegidos por el aislamiento y los permisos; cifrar
+los tres identificadores es de la 1.1. El detalle está en
+[«Retención y cifrado» del alcance](https://github.com/sedecim-com/Accounting/blob/main/docs/SCOPE.md).
 
 **Limitador de tasa.** Hay uno **antes** de autenticar, con cubeta propia por IP:
 sin él, verificar una firma JWT —trabajo de CPU— era gratis para quien no tiene

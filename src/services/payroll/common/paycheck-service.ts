@@ -81,6 +81,16 @@ import {
   isrOfPaycheckInPeriod,
   SEPARATE_PAYMENT_ISR_DETAIL,
 } from '../mx/separate-payment-isr.js';
+import {
+  CERTIFIED_LEAVE_DETAIL,
+  LEAVE_PERCEPTION_KEY,
+  disabilityLeavesOf,
+  leaveNotices,
+  quotaFreeDates,
+  type CertifiedLeaveDetail,
+  type DisabilityLeaveData,
+  type DisabilityLeaveNotice,
+} from '../mx/disability-leave.js';
 import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine.interface.js';
 
 // ============================================================
@@ -102,7 +112,8 @@ import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine
 // 2. EL SUBSIDIO QUE EL TRABAJADOR NO RECIBÍA. Ver `../mx/subsidio-entregado.ts`.
 // ============================================================
 
-export interface EarningLine {
+/** `days`, on a line keyed 014, is the days of the leave it pays, with the rest of its data (MNE-001-1258). */
+export interface EarningLine extends DisabilityLeaveData {
   earning_type: string;
   hours?: number;
   /** The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares (MNE-001-931). */
@@ -120,7 +131,8 @@ export interface EarningLine {
   description?: string;
 }
 
-export interface DeductionLine {
+/** A line keyed 006 states the leave it discounts (MNE-001-1258). */
+export interface DeductionLine extends DisabilityLeaveData {
   deduction_type: string;
   /** Omitted (the REST body is not parsed), it is false; in Mexico see `../mx/isr-base-deductions.ts` (a local salary tax up to 5 % is always pre-tax). */
   is_pre_tax: boolean;
@@ -194,6 +206,8 @@ export interface CalculatedPaycheck {
   /** The period's payment date, 'YYYY-MM-DD', as the paycheck read it: the run checks its dated parameters on it. */
   pay_date: string;
   country_code: string;
+  /** What the reader has to look at of the leaves of this paycheck (MNE-001-1258). */
+  leave_notices: DisabilityLeaveNotice[];
 }
 
 /**
@@ -415,10 +429,11 @@ export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
  * (MNE-001-931): the payroll CFDI's overtime node declares them, the schema of
  * the complement takes a whole number of 1 or more, and a period cannot hold
  * more of them than its calendar days. Refused before anything is written.
+ * The days of a leave are checked with the rest of its data (`disabilityLeavesOf`).
  */
 export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod: number): void {
   for (const e of earnings) {
-    if (e.days === undefined || e.days === null) continue;
+    if (e.days === undefined || e.days === null || e.cfdi_clave_sat === LEAVE_PERCEPTION_KEY) continue;
     if (!Number.isInteger(e.days) || e.days < 1 || e.days > daysInPeriod) {
       throw new ValidationError(
         {
@@ -596,6 +611,12 @@ export async function calculatePaycheck(
   const scope = await paycheckScope(input);
   const { emp, period, daysInPeriod } = scope;
   checkEarningDays(input.earnings, daysInPeriod);
+  // The leaves its lines state: the receipt's node and the days the IMSS quotas leave out (MNE-001-1258).
+  const leaves = disabilityLeavesOf(emp.employee_number, input.earnings, input.deductions ?? [], {
+    start: toCalendarDate(period.period_start),
+    end: toCalendarDate(period.period_end),
+  });
+  const notices = leaveNotices(emp.employee_number, leaves);
 
   // --- Gross + deductions ---
   const grossEarnings = sum(input.earnings.map((e) => e.amount));
@@ -721,6 +742,8 @@ export async function calculatePaycheck(
   // What the period's other paychecks already charged of IMSS and INFONAVIT
   // (MNE-001-658): the audit trail says why a quota here is smaller or zero.
   let contributionsElsewhere: Record<string, string | number> | null = null;
+  // The period's days on a leave the IMSS certified, and what each month owes with them out (MNE-001-1258).
+  let certifiedLeave: CertifiedLeaveDetail | null = null;
   // Which treatment of the panel the ISR followed, when the paycheck shares
   // its period or is itself separate (MNE-001-739).
   let separatePaymentIsr: Record<string, string | number | boolean> | null = null;
@@ -1177,11 +1200,20 @@ export async function calculatePaycheck(
       entityId: period.entity_id,
     }));
 
+    // THE DAYS OF A LEAVE THE IMSS CERTIFIED OWE ONLY RETIREMENT (LSS art. 31
+    // fr. IV; MNE-001-1258). They are the period's, like the quota: whichever
+    // run of the period states the leave, every paycheck of it leaves them out.
+    const ownLeaveDates = quotaFreeDates(leaves);
+    const leaveDates = [...new Set([...otherRuns.certifiedLeaveDates, ...ownLeaveDates])].sort();
+
     // IMSS employee
     const imssEeCalc = taxRegistry.getRequired('MX', 'imss_employee');
     // The IMSS engines derive their base from `sbc_daily`, not `taxable_wages`.
+    const imssEeOfPeriod = await imssEeCalc.calculate({
+      ...baseTaxInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding, imss_quota_free_dates: leaveDates,
+    });
     const imssEe = leftInPeriod(
-      await imssEeCalc.calculate({ ...baseTaxInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding }),
+      imssEeOfPeriod,
       otherRuns.imssEmployee,
       otherRuns.contributionBase
     );
@@ -1228,6 +1260,7 @@ export async function calculatePaycheck(
       imss_old_age_band_edge: oldAgeBandEdge,
       imss_minimum_wage_area: minimumWageArea,
       imss_risk_premiums: run.riskPremiums,
+      imss_quota_free_dates: leaveDates,
     });
     // The base the engines are handed is the period's; the one this paycheck
     // stores is the part of it no other paycheck of the period contributed on.
@@ -1244,7 +1277,36 @@ export async function calculatePaycheck(
       apuntar(imssEe, 'ER', { tax_type: IMSS_WORKER_QUOTA_ABSORBED, tax_amount: quotaAbsorbed, notas: absorbedNote });
     }
 
-    // INFONAVIT employer (always)
+    if (leaveDates.length > 0) {
+      const workerMonths = imssEeOfPeriod.quota_months ?? [];
+      certifiedLeave = {
+        own_dates: ownLeaveDates,
+        months: (imssErOfPeriod.quota_months ?? []).map((m, i) => {
+          const worker = workerMonths[i]?.amount ?? '0';
+          // A worker's quota the employer absorbed is on the employer's side, as in `paychecks.imss_employer`.
+          return {
+            month: m.month, days: m.days, employee: worker,
+            employer: minimumWageEarned ? new Decimal(m.amount).plus(worker).toString() : m.amount,
+          };
+        }),
+      };
+      // Another run charged these days before anyone recorded the leave: a
+      // paycheck never charges less than zero, so nothing here gives it back.
+      const news = ownLeaveDates.filter((d) => !otherRuns.certifiedLeaveDates.includes(d));
+      if (
+        news.length > 0 &&
+        (otherRuns.imssEmployee.greaterThan(imssEeOfPeriod.tax_amount) || otherRuns.imssEmployer.greaterThan(imssErOfPeriod.tax_amount))
+      ) {
+        notices.push({
+          reason: 'already_charged', employee: emp.employee_number,
+          from: news[0], to: news[news.length - 1], days: news.length,
+          charged_employee: otherRuns.imssEmployee.toFixed(2), due_employee: new Decimal(imssEeOfPeriod.tax_amount).toFixed(2),
+          charged_employer: otherRuns.imssEmployer.toFixed(2), due_employer: new Decimal(imssErOfPeriod.tax_amount).toFixed(2),
+        });
+      }
+    }
+
+    // INFONAVIT employer (always): art. 29 of its law keeps the days of a leave, so its base is every day's.
     const infErCalc = taxRegistry.getRequired('MX', 'infonavit_employer');
     const infEr = leftInPeriod(
       await infErCalc.calculate({ ...baseTaxInput, taxable_wages: periodContributionBase }),
@@ -1413,6 +1475,7 @@ export async function calculatePaycheck(
     // this one pays PTU alone and none is due on it (MNE-001-943): the
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
+    ...(certifiedLeave ? { [CERTIFIED_LEAVE_DETAIL]: certifiedLeave } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),
@@ -1483,14 +1546,16 @@ export async function calculatePaycheck(
         `INSERT INTO paycheck_earnings (paycheck_id, earning_type, hours, rate, amount,
           is_taxable_fit, is_taxable_state, is_taxable_fica, is_taxable_futa,
           is_taxable_isr, is_taxable_imss, is_supplemental, cfdi_clave_sat, description,
-          isr_exempt_amount, isr_taxable_amount, days)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+          isr_exempt_amount, isr_taxable_amount, days,
+          disability_type, disability_from, disability_imss_certified)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20)`,
         [
           paycheckId, e.earning_type, e.hours || null, e.rate || null, e.amount,
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
           e.is_taxable_isr !== false, e.is_taxable_imss !== false, supplementalLines[i] || e.is_supplemental || false,
           e.cfdi_clave_sat || null, e.description || null,
           isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), e.days ?? null,
+          e.disability_type ?? null, e.disability_from ?? null, e.disability_imss_certified ?? null,
         ]
       );
     }
@@ -1498,12 +1563,14 @@ export async function calculatePaycheck(
     for (const d of [...deductions, ...garnishmentDeductions]) {
       await client.query(
         `INSERT INTO paycheck_deductions (paycheck_id, deduction_type, is_pre_tax, is_employer_contribution,
-          amount, benefit_plan_id, garnishment_id, cfdi_clave_sat, description)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
+          amount, benefit_plan_id, garnishment_id, cfdi_clave_sat, description,
+          days, disability_type, disability_from, disability_imss_certified)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13)`,
         [
           paycheckId, d.deduction_type, d.is_pre_tax, d.is_employer_contribution || false,
           d.amount, d.benefit_plan_id || null, d.garnishment_id || null,
           d.cfdi_clave_sat || null, d.description || null,
+          d.days ?? null, d.disability_type ?? null, d.disability_from ?? null, d.disability_imss_certified ?? null,
         ]
       );
     }
@@ -1548,5 +1615,6 @@ export async function calculatePaycheck(
     breakdown,
     pay_date: toCalendarDate(period.pay_date),
     country_code: emp.country_code,
+    leave_notices: notices,
   };
 }

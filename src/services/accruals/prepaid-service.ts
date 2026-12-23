@@ -12,7 +12,6 @@ import {
   type AmortizationResult,
   type ConvencionAmortizacion,
 } from './amortization-math.js';
-import { changePolicyHint } from '../policy/policy-hint.js';
 import {
   queryAccountBalance,
   queryAccumulatedBalances,
@@ -301,10 +300,11 @@ export async function criteriosDeAnticipo(
     const key = DEFERRED_REVENUE_CONVENTION_KEY;
     const c = await getPolicy({ tenantId, entityId }, DEFERRED_REVENUE_CONVENTION_KEY);
     if (!esConvencionDeAmortizacion(c.value)) {
-      throw new ValidationError(
-        `The policy \`${key}\` is "${c.value}", none of ${CONVENCIONES_AMORTIZACION.join(', ')}. ` +
-          `Correct it with ${changePolicyHint(key)} before creating the schedule.`
-      );
+      // The key spells out the two commands of changePolicyHint (policy-hint.ts).
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.prepaid.deferred_convention_unknown',
+        params: { policy: key, value: c.value, known: CONVENCIONES_AMORTIZACION.join(', ') },
+      });
     }
     return { convencion: c.value, convencionDefinida: c.defined, umbral: '0.0000', umbralDefinido: false, thresholdCurrency: 'MXN' };
   }

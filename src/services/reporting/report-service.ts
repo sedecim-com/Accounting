@@ -1016,12 +1016,15 @@ async function conSaldoInicial(
       ? await saldosSembradosPorElCierre(entityId, rango.fiscal_period_id)
       : [];
     if (sembrados.length === 0) {
-      throw new ValidationError(
-        `La balanza desde ${rango.desde} no tiene saldo inicial arrastrado y la política ` +
-          `'anexo24_balanza_saldo_inicial' está en 'exigir_cierre_duro'` +
-          (previo ? `: ${previo.period_name} está en '${previo.status}'` : ': no hay periodo anterior') +
-          `. Cierre en duro el periodo anterior o cambie el criterio a 'derivar_del_mayor'.`
-      );
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.trial_balance.no_carried_opening',
+        params: {
+          from: rango.desde,
+          previous: previo ? 'open' : 'none',
+          period: previo?.period_name ?? '',
+          status: previo?.status ?? '',
+        },
+      });
     }
     iniciales = indiceDeSaldos(sembrados);
   } else {

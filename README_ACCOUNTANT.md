@@ -1,6 +1,6 @@
 # Accounting Core — Guia Funcional
 
-Una plataforma contable completa diseñada para empresas que operan en México y Estados Unidos, con soporte para NIF mexicanas, US GAAP e IFRS. Incluye **contabilidad de triple entrada** con atestación criptográfica en blockchain y anclaje en Bitcoin.
+Una plataforma contable completa diseñada para empresas que operan en México y Estados Unidos, con soporte para NIF mexicanas, US GAAP e IFRS.
 
 ---
 
@@ -23,7 +23,7 @@ Una plataforma contable completa diseñada para empresas que operan en México y
 15. [Seguridad y Control de Acceso](#seguridad-y-control-de-acceso)
 16. [Pista de Auditoría](#pista-de-auditoría)
 17. [Notificaciones Automáticas (Webhooks)](#notificaciones-automáticas-webhooks)
-18. [Contabilidad de Triple Entrada (Blockchain)](#contabilidad-de-triple-entrada-blockchain)
+18. [Huella de la Póliza y Sello del Periodo](#huella-de-la-póliza-y-sello-del-periodo)
 
 ---
 
@@ -155,7 +155,7 @@ Borrador → Pendiente → Enviada → Vista → Pagada
 ```
 
 - **Registrar cobros**: parciales o totales, el sistema actualiza automáticamente el saldo pendiente y cambia el estado
-- **Métodos de cobro**: efectivo, cheque, tarjeta de crédito, tarjeta de débito, ACH, transferencia, SPEI, Stripe, Conekta, PayPal
+- **Métodos de cobro**: efectivo, cheque, tarjeta de crédito, tarjeta de débito, ACH, transferencia, SPEI, Stripe, PayPal u otro. Es una etiqueta que dice cómo te pagaron: el sistema registra el dinero que ya entró, y no cobra. No hay conexión real con Stripe, Conekta ni PayPal
 - **Enviar factura** por correo electrónico
 - **Anular factura** (solo si no está pagada)
 - **Generar PDF** de la factura
@@ -511,6 +511,8 @@ El sistema impide que una misma persona realice funciones que podrían generar c
 
 Los datos bancarios de proveedores (número de cuenta, CLABE, número de ruta) se almacenan encriptados. Ni siquiera un administrador de base de datos puede leerlos sin la llave de encriptación.
 
+De los empleados se almacenan encriptados el SSN y la cuenta bancaria. **Su RFC, su CURP, su NSS y su sueldo no:** quien administra la base de datos puede leerlos. Encriptar el RFC, la CURP y el NSS está previsto para la 1.1.
+
 ---
 
 ## Pista de Auditoría
@@ -544,68 +546,16 @@ Estas notificaciones permiten integrar el sistema contable con otros sistemas de
 
 ---
 
-## Contabilidad de Triple Entrada (Blockchain)
+## Huella de la Póliza y Sello del Periodo
 
-### Qué es
+Son dos piezas opcionales, y vienen apagadas. Hoy sólo se manejan por la API, no desde la terminal.
 
-La **contabilidad de triple entrada** extiende la partida doble tradicional con una **tercera anotación criptográfica** registrada en una red blockchain pública. Mientras que la partida doble garantiza que los registros internos de la empresa están balanceados, la triple entrada garantiza que esos registros son **inmutables y verificables por cualquier tercero** sin necesidad de confiar en la empresa ni en su auditor.
+- **Huella de la póliza:** un código (hash SHA-256) calculado con los datos de la póliza y sus líneas. Si un dato cambia, el código cambia. Se guarda al contabilizar, y sólo si la administración encendió la función.
+- **Sello del periodo:** un solo código que resume las huellas de todas las pólizas contabilizadas del periodo. Lo pide una persona con permiso de cerrar periodos; cerrar el periodo no lo hace solo. Si a una póliza le falta su huella, el sistema se niega a sellar.
 
-```
-Partida doble (interna):
-  Cargo → Cuentas por Cobrar    $116,000
-  Abono → Ingresos por Ventas   $100,000
-  Abono → IVA Trasladado         $16,000
+**Lo que no son.** Ni la huella ni el sello salen del sistema: nada se publica en una blockchain ni en Bitcoin. El código que aparenta hacerlo es una simulación. Por eso no sirven como prueba ante un tercero, un auditor o un juez, ni dan fecha cierta.
 
-Tercera entrada (blockchain):
-  Hash SHA-256 de la póliza → Atestación en Arbitrum + Anclaje en Bitcoin
-```
-
-La tercera entrada no se puede borrar, modificar ni falsificar, porque vive fuera de los sistemas de la empresa.
-
-### Qué hace el sistema
-
-Cuando se **contabiliza una póliza**, el sistema automáticamente:
-
-1. **Calcula un hash criptográfico** de la póliza y todas sus líneas. Si se cambia cualquier dato, el hash cambia.
-2. **Genera un compromiso de privacidad** que prueba que el monto es válido (entre cero y un billón) sin revelar la cifra exacta.
-3. **Envía una prueba criptográfica** (ZK-proof / UltraPLONK) a zkVerify, que la verifica de forma independiente.
-4. **Publica la atestación** en el blockchain configurado (Arbitrum, Base, Polygon, Ethereum o Solana).
-
-Cuando se **cierra un periodo fiscal**, el sistema:
-
-5. **Construye un árbol de Merkle** con todos los hashes de las pólizas del periodo.
-6. **Registra la raíz del árbol** en blockchain — un único valor que representa criptográficamente todo el periodo contable.
-7. **Ancla en Bitcoin** via `OP_RETURN`: la raíz del árbol queda incrustada en la blockchain de Bitcoin bajo el protocolo TRPA, el registro más resistente a la censura del mundo.
-
-### Para qué sirve en la práctica
-
-| Escenario | Cómo ayuda la triple entrada |
-|-----------|------------------------------|
-| **Auditoría externa** | El auditor puede verificar cualquier póliza de forma independiente comparando su hash con el registro en blockchain, sin acceso a los sistemas internos |
-| **Due diligence** | Un comprador potencial puede comprobar que los estados financieros no fueron alterados después de ser generados |
-| **Disputas legales** | La fecha y el contenido de una póliza quedan anclados en un registro con timestamp de Bitcoin, con validez probatoria |
-| **Reguladores** | Las autoridades pueden verificar la integridad de los registros sin necesidad de una auditoría tradicional |
-| **Inversores** | Pueden tener certeza de que los reportes financieros publicados corresponden exactamente a los registros contables reales |
-
-### Privacidad
-
-Los datos confidenciales (montos exactos, nombres de clientes, proveedores) **no se publican en blockchain**. Solo se publica:
-- El hash de la póliza (no revela los datos, solo permite verificarlos)
-- El compromiso criptográfico del monto (prueba que es válido sin revelarlo)
-- La raíz del árbol de Merkle del periodo (representa todo el historial sin exponer transacciones individuales)
-
-Los **agregados publicados** (totales por tipo de cuenta) se redondean y solo se publican si el grupo tiene al menos 5 transacciones, para proteger la confidencialidad de operaciones individuales.
-
-### Verificación independiente
-
-Cualquier persona con acceso a Bitcoin puede verificar la integridad de un periodo contable:
-
-1. Consultar la transacción de Bitcoin en mempool.space
-2. Localizar el `OP_RETURN` con el identificador `TRPA`
-3. Extraer la raíz del árbol de Merkle
-4. Verificar que el hash de cualquier póliza pertenece a ese árbol
-
-El sistema genera automáticamente el código de verificación para cada póliza anclada.
+La simulación se retira en la 1.1. Más adelante, un sello se anclará con la constancia NOM-151, que es la prueba de fecha e integridad que reconoce la norma mexicana. La decisión está en el [ADR-0009](docs/adr/0009-retire-the-simulated-attestation.md).
 
 ---
 
@@ -626,4 +576,4 @@ El sistema genera automáticamente el código de verificación para cada póliza
 | **Fiscal México** | CFDI 4.0, timbrado con failover multi-PAC (Finkok/SW Sapien/Edicom), cancelación, catálogos SAT, DIOT |
 | **Multimoneda** | Tipos de cambio múltiples, conversión automática, moneda funcional por entidad |
 | **Seguridad** | 6 roles, separación de funciones, encriptación, pista de auditoría inmutable |
-| **Triple Entrada** | Hash criptográfico por póliza, ZK-proofs, atestación en EVM/Solana, anclaje en Bitcoin (TRPA) |
+| **Huella y Sello** | Huella por póliza y sello del periodo, opcionales, apagados y sólo por la API; no son prueba ante terceros |

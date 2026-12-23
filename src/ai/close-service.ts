@@ -1,6 +1,7 @@
 import { query } from '../database/connection.js';
 import { getPeriodCloseStatus, pendingAiDraftsInPeriod } from '../services/accounting/period-close.js';
 import type { PeriodCloseChecklistItem } from '../services/accounting/period-close.js';
+import type { Language } from '../i18n/index.js';
 import type { AgentContext } from './context.js';
 
 // ============================================================
@@ -96,7 +97,8 @@ export async function getAiBlockers(ctx: AgentContext, period: ClosablePeriod): 
 }
 
 /**
- * Full readiness: the engine's checklist plus the AI blockers. Drafts
+ * Full readiness: the engine's checklist plus the AI blockers, for a reader of
+ * `language` (a surface passes its own; a run that stores it passes none). Drafts
  * dated inside the period BLOCK the close (they belong in it): the engine
  * already carries that blocker (decision review #1500), so it is not added
  * again here. Questions and queued writes only warn (they may be unrelated
@@ -104,10 +106,11 @@ export async function getAiBlockers(ctx: AgentContext, period: ClosablePeriod): 
  */
 export async function getCloseReadiness(
   ctx: AgentContext,
-  period: ClosablePeriod
+  period: ClosablePeriod,
+  language?: Language
 ): Promise<CloseReadiness> {
   const [engine, ai] = await Promise.all([
-    getPeriodCloseStatus(period.id, ctx.entityId),
+    getPeriodCloseStatus(period.id, ctx.entityId, undefined, language),
     getAiBlockers(ctx, period),
   ]);
 
