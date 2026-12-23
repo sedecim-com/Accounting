@@ -159,11 +159,12 @@ singular nouns too. **One owner file per noun**; every other file references it.
 `--status` values are the noun's published state machine (R7), taken from the shipping schema where
 one exists. `—` means the noun is a stateless master or a pure verb-carrier.
 
-### 2.1 Root-level objectless commands — the closed list of 15 (R1)
+### 2.1 Root-level objectless commands — the closed list of 16 (R1)
 
 `ask`·`pregunta` · `chat`·(none) · `review`·`revisar` · `close`·`cierre` · `doctor`·(none) ·
 `status`·`estado` · `init`·`configurar` · `onboard`·`alta` · `login`·`entrar` · `logout`·`salir` ·
-`whoami`·`quien` · `lang`·`idioma` · `ingest`·`ingesta` · `compact`·`compactar` · `help`·`ayuda`.
+`whoami`·`quien` · `lang`·`idioma` · `ingest`·`ingesta` · `compact`·`compactar` · `help`·`ayuda` ·
+`portfolio`·`cartera` (the clients of the firm, one row each).
 
 Every other command shipped at root today becomes `<noun> <verb>` and keeps its old name as an R9
 deprecated alias with a stderr notice: `entities`→`entity list`, `providers`→`ai-provider list`,

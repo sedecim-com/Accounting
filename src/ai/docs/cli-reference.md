@@ -108,6 +108,7 @@ Commands:
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
   obligation|obligacion                  The entity's obligations with the tax authority: what is due, and what was filed
+  portfolio|cartera [options]            List the clients you were granted: the current period of each, its ended periods still open, and the drafts and questions that wait for a person
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
@@ -11625,6 +11626,30 @@ Examples:
     mnemosine obligation list --period 2026-06 --ptu-paid 0
 
 It reads the returns a person recorded with `filing record`. It files nothing and asks the SAT nothing.
+```
+
+## `mnemosine portfolio` (alias: cartera)
+
+```
+Usage: mnemosine portfolio|cartera [options]
+
+List the clients you were granted: the current period of each, its ended periods
+still open, and the drafts and questions that wait for a person
+
+Options:
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --attention                              show only the clients that need work
+  --check                                  exit with 4 when a client needs work
+  -h, --help                               display help for command
+
+A client needs work when it has an ended period still open (mnemosine close), a draft (mnemosine review) or a question (mnemosine questions). An archived client is listed and does not need work until it is restored.
+It does not look at whether an e.firma is about to expire, a reconciliation waits for approval or a return is due: for the returns of one client, mnemosine obligation list.
 ```
 
 ## `mnemosine w2`

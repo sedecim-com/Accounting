@@ -11252,6 +11252,16 @@ QUÉ QUEDA REGISTRADO
   'filing.correct.credit_left_out':
     'Aviso: la declaración {replacedReturn}, que ésta sustituye, acreditó {replaced} del saldo de {sourcePeriod} ({acuse}); esta complementaria acredita {amended}. Una complementaria vuelve a decir cada acreditamiento (CFF art. 32): lo que deja fuera se lee otra vez como disponible. Si eso es lo que corrige, no hace falta nada más.',
   // ==== #1321 · obligation list ====
+  'help.portfolio.description': 'Lista los clientes que tienes asignados: el periodo en curso de cada uno, sus periodos vencidos aún abiertos, y los borradores y dudas que esperan a una persona',
+  'help.portfolio.option.attention': 'muestra sólo los clientes que necesitan trabajo',
+  'help.portfolio.option.check': 'sale con 4 cuando algún cliente necesita trabajo',
+  'help.portfolio.footer':
+    'Un cliente necesita trabajo cuando tiene un periodo vencido aún abierto (mnemosine close), un borrador (mnemosine review) o una duda (mnemosine questions). Un cliente archivado sale en la lista y no necesita trabajo hasta que se restaure.\nNo mira si una e.firma está por vencer, si una conciliación espera aprobación ni si una declaración ya toca: para las declaraciones de un cliente, mnemosine obligation list.',
+  'cli.firm.unknown': '¿Qué despacho? Pasa --tenant <uuid> o fija MNEMOSINE_TENANT.',
+  'error.FORBIDDEN.portfolio': 'El usuario {email} no tiene el permiso {permission}, que la lista de clientes necesita. No se leyó nada.',
+  'portfolio.no_grants': 'El usuario {email} no tiene ninguna entidad asignada en este despacho, así que no hay clientes que listar.',
+  'portfolio.summary': '{count, plural, one {# cliente} other {# clientes}} al {day}; {waiting, plural, one {# necesita} other {# necesitan}} trabajo.',
+  'portfolio.failed': '{count, plural, one {# cliente necesita} other {# clientes necesitan}} trabajo: un periodo vencido aún abierto, un borrador o una duda. La lista dice cuál.',
   'help.obligation.description': 'Obligaciones de la entidad con la autoridad fiscal: qué vence y qué se presentó',
   'help.obligation.list.description': 'Lista las declaraciones mensuales al SAT de un mes: cuáles tocan, cuándo vence cada una, el acuse que la cumple, y si se presentó a tiempo, se pagó y coincide con los libros',
   'help.obligation.list.option.period': 'mes de las declaraciones, por ejemplo 2026-03',

@@ -203,6 +203,8 @@ const TOP_LEVEL: Record<string, string> = {
   filing: 'declaracion',
   // #1321: the obligations of a month (catalog §5.21, REGISTRY).
   obligation: 'obligacion',
+  // MNE-001-1264: the clients of the firm (registry §2.1).
+  portfolio: 'cartera',
   // MNE-001-457: the annual return's family (catalog §5.21, registry :262).
   annual: 'anual',
   // MNE-001-298: PTU is the abbreviation in both languages (registry R2), as isn.

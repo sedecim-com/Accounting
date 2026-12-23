@@ -177,6 +177,7 @@ import { registerFilingRecordCommand } from './filing-record-command.js';
 import { registerFilingPostCommand } from './filing-post-command.js';
 import { registerFilingPrepareCommand } from './filing-prepare-command.js';
 import { registerObligationCommand } from './obligation-command.js';
+import { registerPortfolioCommand } from './portfolio-command.js';
 import { registerW2PrepareCommand } from './w2-prepare-command.js';
 import { registerW2ReconcileCommand } from './w2-reconcile-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
@@ -3671,6 +3672,8 @@ registerFilingRecordCommand(program, { palette: c, shutdown, reportError });
 registerFilingPostCommand(program, { palette: c, shutdown, reportError });
 // #1321: the monthly returns to the SAT of one month, and whether each was filed in time and for what the books say.
 registerObligationCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-1264 (#1348): one row per client the person was granted.
+registerPortfolioCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-980 (#1084): the US Form 941 of a quarter, line by line, kept as one filing until it is filed.
 registerFilingPrepareCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-982 (#1084): one worker's W-2 of a year, box by box, the SSN masked.

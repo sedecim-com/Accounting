@@ -12497,6 +12497,16 @@ WHAT IS RECORDED
   'filing.correct.credit_left_out':
     'Warning: return {replacedReturn}, which it replaces, credited {replaced} of the {sourcePeriod} balance ({acuse}); this amended return credits {amended}. An amended return states every credit again (CFF art. 32): what it leaves out reads as available again. If that is what it corrects, nothing else is needed.',
   // ==== #1321 · obligation list ====
+  'help.portfolio.description': 'List the clients you were granted: the current period of each, its ended periods still open, and the drafts and questions that wait for a person',
+  'help.portfolio.option.attention': 'show only the clients that need work',
+  'help.portfolio.option.check': 'exit with 4 when a client needs work',
+  'help.portfolio.footer':
+    'A client needs work when it has an ended period still open (mnemosine close), a draft (mnemosine review) or a question (mnemosine questions). An archived client is listed and does not need work until it is restored.\nIt does not look at whether an e.firma is about to expire, a reconciliation waits for approval or a return is due: for the returns of one client, mnemosine obligation list.',
+  'cli.firm.unknown': 'Which firm? Pass --tenant <uuid> or set MNEMOSINE_TENANT.',
+  'error.FORBIDDEN.portfolio': 'The user {email} does not have the permission {permission}, which the list of clients needs. Nothing was read.',
+  'portfolio.no_grants': 'The user {email} has no entity granted in this firm, so there is no client to list.',
+  'portfolio.summary': '{count, plural, one {# client} other {# clients}} on {day}; {waiting, plural, one {# needs} other {# need}} work.',
+  'portfolio.failed': '{count, plural, one {# client needs} other {# clients need}} work: an ended period still open, a draft or a question. The list says which.',
   'help.obligation.description': 'The entity\'s obligations with the tax authority: what is due, and what was filed',
   'help.obligation.list.description': 'List the monthly returns to the SAT for one month: which apply, when each is due, the acknowledgement that satisfies it, and whether it was filed in time, paid, and for what the books say',
   'help.obligation.list.option.period': 'month of the returns, for example 2026-03',
