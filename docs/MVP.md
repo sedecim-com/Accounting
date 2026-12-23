@@ -212,7 +212,7 @@ El 2026-09-26 el dueño abrió él mismo una sesión para contestar las de S1 de
 
 | Issue | Pregunta | Decisión | Bloquea |
 |---|---|---|---|
-| [#105](https://github.com/sedecim-com/Accounting/issues/105) | Lo que el timbrado necesita del dueño: qué producto de Sovos cubre el contrato, las llaves de prueba y de producción por el formulario seguro, el RFC emisor registrado con el PAC y un CSD de prueba | MNE-001-534 | La 1.1: 296, 297, 310 a 313, 767 |
+| [#105](https://github.com/sedecim-com/Accounting/issues/105) | Lo que el timbrado necesita del dueño: las llaves de prueba y de producción por el formulario seguro, el RFC emisor registrado con el PAC y un CSD de prueba. El producto ya está decidido (2026-12-23): el de Sovos que recibe la factura ya sellada, así que el sello del cliente no sale de su máquina | MNE-001-534 | La 1.1: 296, 297, 310 a 313, 767 |
 
 ## 5. La cola de PRs (foto del 2026-09-25)
 
