@@ -93,7 +93,7 @@ export interface Manifiesto {
   /**
    * Versión del formato del manifiesto, para que un lector futuro sepa leerlo.
    * CONTRACT: 2 since MNE-001-653, where the file is sealed and `pg_restore`
-   * does not read it by itself; 1 is a plain dump, without `encryption`.
+   * does not read it by itself; 1 has no `encryption`.
    */
   formato: 1 | 2;
   /** Present in version 2. */
@@ -540,7 +540,7 @@ export interface ResultadoVerificacion {
   hallazgos: { entidad: string; check: string; severity: string; referencia: string; detalle: string }[];
   entidadesRevisadas: number;
   detalle: string;
-  /** False for a dump made before backups were sealed: anyone who has it can read it. */
+  /** Whether the file is sealed with the operator's key; the command says it when it is not. */
   sealed: boolean;
 }
 
@@ -669,7 +669,7 @@ export interface ResultadoRestauracion {
   creada: boolean;
   /** The role that restored, and so owns everything in the new database. */
   restoredAs: string;
-  /** False for a dump made before backups were sealed: anyone who has it can read it. */
+  /** Whether the file is sealed with the operator's key; the command says it when it is not. */
   sealed: boolean;
   textOrder: TextOrder;
   /** What is left before the program can use the database, in this order. */
