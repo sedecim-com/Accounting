@@ -6911,6 +6911,41 @@ export const EN = {
   'credit_note.unapply.race': '{note} or {invoice} changed while the application was being undone; nothing was written.',
   'credit_note.create.vat_without_relation':
     'A credit note that gives back {vat} of VAT has to say which operation it lowers: link it to its invoice with --invoice <ref>, or name the original CFDI with --relates-to <uuid>. Without either, its VAT is 0. Nothing was written.',
+  // ---- MNE-001-732 (#1369): the refusals of credit-note-service.ts and of the customer's tax profile ----
+  'credit_note.create.type_unknown': "Credit note type '{type}' does not exist: use {types}.",
+  'credit_note.create.subtotal_not_positive': 'The subtotal of the credit note has to be greater than zero.',
+  'credit_note.create.vat_negative': 'The VAT of the credit note cannot be negative.',
+  'credit_note.create.invoice_other_customer':
+    '{invoice} belongs to customer {customer}: the credit note would land in the wrong subledger.',
+  'credit_note.create.exceeds_invoiced':
+    'The credit note is for {total} and {invoice} is for {invoiced}: no more is credited than was invoiced.',
+  'credit_note.create.customer_required':
+    'A credit note with no linked invoice needs its customer stated: without one there is no subledger for it to live in.',
+  'credit_note.currency_mismatch':
+    '{invoice} is in {invoiceCurrency} and the credit note in {noteCurrency}: without an exchange rate they cannot be mixed.',
+  'credit_note.issue.not_draft': "Credit note {note} is '{status}': only a draft is issued.",
+  'credit_note.apply.which_invoices': 'Say which invoice(s) the credit note is applied to.',
+  'credit_note.apply.invoice_repeated':
+    'Invoice {invoice} appears twice in the same application: add them up into one.',
+  'credit_note.apply.not_issued':
+    "Credit note {note} is '{status}': only an issued credit note with a balance left is applied (a draft is issued first).",
+  'credit_note.apply.exceeds_available':
+    'Credit note {note} has {available} left to apply and {total} is being applied.',
+  'credit_note.apply.other_customer':
+    '{invoice} belongs to another customer: a credit note is applied only within its own subledger.',
+  'credit_note.apply.invoice_status':
+    '{invoice} is "{status}" and a credit note is applied only to an invoice that is {statuses}.',
+  'credit_note.apply.linked_elsewhere':
+    'Credit note {note} is linked to another invoice: apply it to that one, or issue a new credit note linked to this one. Crossing them would throw off the VAT by payment method.',
+  'credit_note.apply.unlinked_to_ppd':
+    '{invoice} is PPD and credit note {note} was issued with no link (its VAT treated as PUE): applying it here would leave VAT parked forever. Create the credit note linked to the invoice (--invoice) so that its VAT leaves the right account.',
+  'credit_note.apply.amount_not_positive': 'The amount to apply has to be greater than zero.',
+  'error.VALIDATION_ERROR.customer.tax_regime_unknown':
+    "Tax regime '{regime}' is not in c_RegimenFiscal: use a code of the catalogue (601, 612, 626…).",
+  'error.VALIDATION_ERROR.customer.postal_code_invalid': "'{postalCode}' is not a 5-digit postal code.",
+  'error.VALIDATION_ERROR.customer.uso_cfdi_unknown':
+    "UsoCFDI '{usoCfdi}' is not in c_UsoCFDI: use a code of the catalogue (G01, G03, P01…).",
+  // ---- end of MNE-001-732 ----
   // MNE-001-489 (#692): why a received credit note waits for a person.
   'credit_note.received.refusal.not_received': 'CFDI {note} is from {issuer} to {receiver}: the entity is not its receiver. Only a credit note a vendor issued to the entity is posted against a bill.',
   'credit_note.received.refusal.not_credit_note': 'CFDI {note} is type {type} with TipoRelacion {relation}. Only a type E with TipoRelacion 01 (credit note) or 03 (return) is posted against a bill.',
@@ -11974,6 +12009,26 @@ WHAT IS RECORDED
     'close it with `receipt allocation close <receipt> --invoice <invoice> --reason "<why>"`, which posts nothing, ' +
     'before collecting that invoice again. On a void or failed receipt, report it',
   'ar.check.orphan_application.none': 'none',
+  // ---- MNE-001-732 (#1369): what `ar reconcile` refuses and the probes of `ar check` say, ar-controls.ts ----
+  'error.MISSING_ROLE_ACCOUNT.ar_control':
+    'No account is mapped to the role "cxc" in this entity: without a control account there is nothing to reconcile. Seed the books with: mnemosine init --section identity',
+  'ar.check.unknown': 'Unknown diagnostic(s): {unknown}. The ones that exist: {known}.',
+  'ar.check.none': 'none',
+  'ar.check.subledger_delta.found':
+    'control {control} vs net subledger {net} · delta {delta}{manual, plural, =0 {} one { · # manual entry on the control account} other { · # manual entries on the control account}}',
+  'ar.check.subledger_delta.none': 'balanced at {balance}',
+  'ar.check.negative_balance.found': 'over-application, or a correction left halfway',
+  'ar.check.over_application.found': 'the subledger promises more than was invoiced',
+  'ar.check.duplicate_invoice.found': 'candidates for a double capture — review them, do not delete them',
+  'ar.check.stale_unapplied_cash.found': 'customer money that has not found its invoice',
+  'ar.check.stale_unapplied_cash.none': 'none',
+  'ar.check.missing_uuid.found': 'issued without a stamp: electronic accounting asks for the UUID',
+  'ar.check.cancelled_cfdi_open.found': 'a voucher that no longer exists for tax purposes is being collected',
+  'ar.check.stamped_without_entry.found': 'it exists before the SAT and not in the ledger: the worst of the gaps',
+  'ar.check.sample.owes': '{invoice} owes {amount}',
+  'ar.check.sample.over_applied': '{invoice}: {applied} against {total}',
+  'ar.check.sample.on_account': '{receipt}: {amount} on account',
+  // ---- end of MNE-001-732 ----
   /** `ledger check`, check year-sweep (MNE-001-662): `sealed` is the year's last period; `accounts`, codes. */
   'ledger.check.year_sweep.found':
     'posted to {period} on {posted}, after {sealed} swept the fiscal year on {sealed_at}: {accounts} no longer agree with that sweep. Close {sealed} again (period reopen, then close twice), or reverse the entry',

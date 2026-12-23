@@ -79,8 +79,8 @@ vi.mock('../../src/services/ar/ar-controls.js', async (importOriginal) => ({
   }),
   runArChecks: () => Promise.resolve({
     results: [
-      { name: 'duplicate-invoice', level: 'blocking', count: 1, detail: 'Two invoices with the same UUID', sample: ['INV-2026-00001 · INV-2026-00002'] },
-      { name: 'stale-unapplied-cash', level: 'clean', count: 0, detail: 'Nothing found', sample: [] },
+      { name: 'duplicate-invoice', level: 'blocking', count: 1, detail: '', detailKey: 'ar.check.duplicate_invoice.found', sample: ['INV-2026-00001 · INV-2026-00002'] },
+      { name: 'stale-unapplied-cash', level: 'clean', count: 0, detail: '', detailKey: 'ar.check.stale_unapplied_cash.none', sample: [] },
     ],
     blocking: 1,
     warnings: 0,
@@ -210,9 +210,9 @@ describe('with no output flag, the text for a person', () => {
   it('ar check prints one line per check with its sample, and the blocking and warning count; a blocking one exits 4', async () => {
     const r = await run(registerArCommand as Register, ['ar', 'check']);
     expect(r.error).toBeUndefined();
-    expect(r.out).toMatch(/^ {2}✘ duplicate-invoice\s+Two invoices with the same UUID$/m);
+    expect(r.out).toMatch(/^ {2}✘ duplicate-invoice\s+candidates for a double capture — review them, do not delete them$/m);
     expect(r.out).toContain('· INV-2026-00001 · INV-2026-00002');
-    expect(r.out).toMatch(/^ {2}✔ stale-unapplied-cash\s+Nothing found$/m);
+    expect(r.out).toMatch(/^ {2}✔ stale-unapplied-cash\s+none$/m);
     expect(r.out).toContain(`${t('ar.check.blocking', { count: 1 })} · ${t('ar.check.no_warnings')}`);
     expect(r.code).toBe(ExitCode.VALIDATION);
   });

@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
-import { AccountingError } from '../../utils/errors.js';
-import type { TranslationKey } from '../../i18n/index.js';
+import { AccountingError, textIn, type KeyedText } from '../../utils/errors.js';
+import type { Language, MessageParams, TranslationKey } from '../../i18n/index.js';
 import {
   queryAccountBalance,
   queryAccumulatedBalances,
@@ -149,11 +149,7 @@ export async function arReconcile(entityId: string, opts: ArReconcileOptions = {
     [entityId]
   );
   if (rol.rows.length === 0) {
-    throw new AccountingError(
-      'MISSING_ROLE_ACCOUNT',
-      `No hay cuenta mapeada al rol "cxc" en esta entidad: sin control no hay qué conciliar. ` +
-        `Siembra la contabilidad con: mnemosine init --section identity`
-    );
+    throw new AccountingError('MISSING_ROLE_ACCOUNT', { key: 'error.MISSING_ROLE_ACCOUNT.ar_control' });
   }
   const cuenta = rol.rows[0];
 
@@ -281,25 +277,45 @@ export interface ArCheckResult {
   name: string;
   level: ArCheckLevel;
   count: number;
+  /** The English of `detailKey`; the edge renders the check in the reader's language with `arCheckIn` (MNE-001-732). */
   detail: string;
-  /** When set, the edge renders the detail from the catalog; `detail` is its English source (MNE-001-530). */
-  detailKey?: TranslationKey;
-  sample: string[];
+  detailKey: TranslationKey;
+  detailParams?: MessageParams;
+  /** Up to five of what it found: figures and folios as they are, or a key when the line has words. */
+  sample: (string | KeyedText)[];
 }
+
+/** The check as a reader of `language` sees it: its texts, and no key. */
+export function arCheckIn(
+  r: ArCheckResult,
+  language: Language
+): Pick<ArCheckResult, 'name' | 'level' | 'count' | 'detail'> & { sample: string[] } {
+  return {
+    name: r.name,
+    level: r.level,
+    count: r.count,
+    detail: textIn({ key: r.detailKey, params: r.detailParams }, language),
+    sample: r.sample.map((line) => textIn(line, language)),
+  };
+}
+
+/** What a probe answers; its name and level are the probe's own. */
+type ProbeFinding = Pick<ArCheckResult, 'count' | 'detailKey' | 'detailParams' | 'sample'>;
 
 interface Sonda {
   name: string;
   /** El nivel cuando encuentra algo; 'clean' cuando no. */
   severity: 'blocking' | 'warning';
+  /** What it looks for, for whoever reads this file: no surface prints it. */
   descripcion: string;
-  correr: (entityId: string) => Promise<{ count: number; detail: string; detailKey?: TranslationKey; sample: string[] }>;
+  correr: (entityId: string) => Promise<ProbeFinding>;
 }
 
 const cuenta = async (
   sql: string,
   params: unknown[],
-  formato: (r: Record<string, unknown>) => string
-): Promise<{ count: number; sample: string[] }> => {
+  formato: (r: Record<string, unknown>) => string | KeyedText
+): Promise<Pick<ProbeFinding, 'count' | 'sample'>> => {
   const r = await query<Record<string, unknown> & { total: number }>(sql, params);
   return { count: r.rows[0]?.total ?? 0, sample: r.rows.slice(0, 5).map(formato) };
 };
@@ -308,18 +324,15 @@ const SONDAS: Sonda[] = [
   {
     name: 'subledger-delta',
     severity: 'blocking',
-    descripcion: 'auxiliar (facturas abiertas − notas por aplicar) vs cuenta de control',
-    correr: async (entityId) => {
+    descripcion: 'subledger (open invoices − unapplied credit notes) vs the control account',
+    correr: async (entityId): Promise<ProbeFinding> => {
       const r = await arReconcile(entityId);
       return r.balanced
-        ? { count: 0, detail: `cuadra en ${r.control_balance}`, sample: [] }
+        ? { count: 0, detailKey: 'ar.check.subledger_delta.none', detailParams: { balance: r.control_balance }, sample: [] }
         : {
             count: 1,
-            detail:
-              `control ${r.control_balance} vs auxiliar neto ${r.subledger_net} · delta ${r.delta}` +
-              (r.manual_entries.length
-                ? ` · ${r.manual_entries.length} asiento(s) manual(es) sobre el control`
-                : ''),
+            detailKey: 'ar.check.subledger_delta.found',
+            detailParams: { control: r.control_balance, net: r.subledger_net, delta: r.delta, manual: r.manual_entries.length },
             sample: r.manual_entries.slice(0, 5).map((m) => `${m.entry_number} ${m.amount}`),
           };
     },
@@ -327,22 +340,22 @@ const SONDAS: Sonda[] = [
   {
     name: 'negative-balance',
     severity: 'blocking',
-    descripcion: 'facturas con saldo o cobrado negativo',
+    descripcion: 'invoices with a negative amount due or paid',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT invoice_number, amount_due::text, COUNT(*) OVER()::int AS total
            FROM invoices WHERE entity_id = $1 AND (amount_due < 0 OR amount_paid < 0)
           ORDER BY invoice_number LIMIT 5`,
         [entityId],
-        (r) => `${String(r.invoice_number)} debe ${String(r.amount_due)}`
+        (r) => ({ key: 'ar.check.sample.owes', params: { invoice: String(r.invoice_number), amount: String(r.amount_due) } })
       );
-      return { count, detail: count ? 'sobre-aplicación o corrección a medias' : 'ninguna', sample };
+      return { count, detailKey: count ? 'ar.check.negative_balance.found' : 'ar.check.none', sample };
     },
   },
   {
     name: 'over-application',
     severity: 'blocking',
-    descripcion: 'aplicado vivo (cobros + notas) mayor al total de la factura',
+    descripcion: 'live applications (receipts + credit notes) above the total of the invoice',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT i.invoice_number, i.total_amount::text,
@@ -358,9 +371,12 @@ const SONDAS: Sonda[] = [
             AND COALESCE(pa.s,0) + COALESCE(cna.s,0) > i.total_amount + 0.005
           ORDER BY i.invoice_number LIMIT 5`,
         [entityId],
-        (r) => `${String(r.invoice_number)}: ${String(r.aplicado)} sobre ${String(r.total_amount)}`
+        (r) => ({
+          key: 'ar.check.sample.over_applied',
+          params: { invoice: String(r.invoice_number), applied: String(r.aplicado), total: String(r.total_amount) },
+        })
       );
-      return { count, detail: count ? 'el auxiliar promete más de lo facturado' : 'ninguna', sample };
+      return { count, detailKey: count ? 'ar.check.over_application.found' : 'ar.check.none', sample };
     },
   },
   {
@@ -370,7 +386,7 @@ const SONDAS: Sonda[] = [
     // receipt's row, `receipt allocation close` (MNE-001-605).
     name: 'orphan-application',
     severity: 'blocking',
-    descripcion: 'aplicaciones vivas de cobros anulados o reversados',
+    descripcion: 'live allocations of voided or reversed receipts',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT cp.payment_number, i.invoice_number, cp.status,
@@ -385,16 +401,7 @@ const SONDAS: Sonda[] = [
         (r) =>
           `${String(r.payment_number)} (${String(r.status)}) → ${String(r.invoice_number)} ${String(r.amount)}`
       );
-      return count
-        ? {
-            count, sample, detailKey: 'ar.check.orphan_application.found',
-            detail:
-              "a dead receipt's allocation still counts as collected, so its invoice's next collection releases none of its IVA. " +
-              "On a reversed receipt the reversal already reopened the invoice and mirrored its entries, so only the row's close is missing: " +
-              'close it with `receipt allocation close <receipt> --invoice <invoice> --reason "<why>"`, which posts nothing, ' +
-              'before collecting that invoice again. On a void or failed receipt, report it',
-          }
-        : { count, sample, detailKey: 'ar.check.orphan_application.none', detail: 'none' };
+      return { count, detailKey: count ? 'ar.check.orphan_application.found' : 'ar.check.orphan_application.none', sample };
     },
   },
   {
@@ -421,18 +428,17 @@ const SONDAS: Sonda[] = [
           `${String(r.payment_number)} (${String(r.receipt_customer)}) → ` +
           `${String(r.invoice_number)} (${String(r.invoice_customer)})`
       );
-      return count
-        ? {
-            count, sample, detailKey: 'ar.check.cross_party_application.found',
-            detail: "a customer's cash settles another customer's invoice: review it; nothing is blocked",
-          }
-        : { count, sample, detailKey: 'ar.check.cross_party_application.none', detail: 'none' };
+      return {
+        count,
+        detailKey: count ? 'ar.check.cross_party_application.found' : 'ar.check.cross_party_application.none',
+        sample,
+      };
     },
   },
   {
     name: 'duplicate-invoice',
     severity: 'warning',
-    descripcion: 'mismo cliente, mismo importe y misma fecha, más de una vez',
+    descripcion: 'same customer, same amount and same date, more than once',
     correr: async (entityId) => {
       // NOTE: the count is the window total over the duplicate groups, not the
       // length of the LIMIT 5 sample: forty double captures used to be
@@ -451,7 +457,7 @@ const SONDAS: Sonda[] = [
       );
       return {
         count,
-        detail: count ? 'candidatas a captura doble — revisar, no borrar' : 'ninguna',
+        detailKey: count ? 'ar.check.duplicate_invoice.found' : 'ar.check.none',
         sample,
       };
     },
@@ -459,7 +465,7 @@ const SONDAS: Sonda[] = [
   {
     name: 'stale-unapplied-cash',
     severity: 'warning',
-    descripcion: 'cobros con saldo a cuenta sin aplicar por más de 30 días',
+    descripcion: 'receipts with cash on account unapplied for more than 30 days',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT cp.payment_number, ${cashOnAccountSql('cp')}::text AS remanente,
@@ -470,11 +476,11 @@ const SONDAS: Sonda[] = [
             AND cp.payment_date < NOW() - INTERVAL '30 days'
           ORDER BY cp.payment_date LIMIT 5`,
         [entityId],
-        (r) => `${String(r.payment_number)}: ${String(r.remanente)} a cuenta`
+        (r) => ({ key: 'ar.check.sample.on_account', params: { receipt: String(r.payment_number), amount: String(r.remanente) } })
       );
       return {
         count,
-        detail: count ? 'dinero del cliente sin encontrar su factura' : 'ninguno',
+        detailKey: count ? 'ar.check.stale_unapplied_cash.found' : 'ar.check.stale_unapplied_cash.none',
         sample,
       };
     },
@@ -482,7 +488,7 @@ const SONDAS: Sonda[] = [
   {
     name: 'missing-uuid',
     severity: 'warning',
-    descripcion: 'facturas emitidas sin UUID fiscal (Anexo 24)',
+    descripcion: 'issued invoices without a fiscal UUID (Anexo 24)',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT invoice_number, COUNT(*) OVER()::int AS total
@@ -495,9 +501,7 @@ const SONDAS: Sonda[] = [
       );
       return {
         count,
-        detail: count
-          ? 'emitidas sin timbrar: la contabilidad electrónica pide el UUID'
-          : 'ninguna',
+        detailKey: count ? 'ar.check.missing_uuid.found' : 'ar.check.none',
         sample,
       };
     },
@@ -505,7 +509,7 @@ const SONDAS: Sonda[] = [
   {
     name: 'cancelled-cfdi-open',
     severity: 'blocking',
-    descripcion: 'CFDI cancelado ante el SAT con saldo abierto en el auxiliar',
+    descripcion: 'CFDI cancelled before the SAT with an open balance in the subledger',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT invoice_number, amount_due::text, COUNT(*) OVER()::int AS total
@@ -513,11 +517,11 @@ const SONDAS: Sonda[] = [
           WHERE entity_id = $1 AND cfdi_status = 'cancelled' AND amount_due > 0
           ORDER BY invoice_number LIMIT 5`,
         [entityId],
-        (r) => `${String(r.invoice_number)} debe ${String(r.amount_due)}`
+        (r) => ({ key: 'ar.check.sample.owes', params: { invoice: String(r.invoice_number), amount: String(r.amount_due) } })
       );
       return {
         count,
-        detail: count ? 'se cobra un comprobante que fiscalmente ya no existe' : 'ninguna',
+        detailKey: count ? 'ar.check.cancelled_cfdi_open.found' : 'ar.check.none',
         sample,
       };
     },
@@ -525,7 +529,7 @@ const SONDAS: Sonda[] = [
   {
     name: 'stamped-without-entry',
     severity: 'blocking',
-    descripcion: 'CFDI timbrado sin asiento en el mayor',
+    descripcion: 'stamped CFDI without an entry in the ledger',
     correr: async (entityId) => {
       const { count, sample } = await cuenta(
         `SELECT invoice_number, COUNT(*) OVER()::int AS total
@@ -537,7 +541,7 @@ const SONDAS: Sonda[] = [
       );
       return {
         count,
-        detail: count ? 'existe ante el SAT y no en el mayor: el peor de los huecos' : 'ninguna',
+        detailKey: count ? 'ar.check.stamped_without_entry.found' : 'ar.check.none',
         sample,
       };
     },
@@ -559,10 +563,10 @@ export async function runArChecks(
   const pedidos = opts.checks?.length ? opts.checks : AR_CHECK_NAMES;
   const desconocidos = pedidos.filter((p) => !AR_CHECK_NAMES.includes(p));
   if (desconocidos.length > 0) {
-    throw new AccountingError(
-      'UNKNOWN_CHECK',
-      `Diagnóstico(s) desconocido(s): ${desconocidos.join(', ')}. Los que existen: ${AR_CHECK_NAMES.join(', ')}.`
-    );
+    throw new AccountingError('UNKNOWN_CHECK', {
+      key: 'ar.check.unknown',
+      params: { unknown: desconocidos.join(', '), known: AR_CHECK_NAMES.join(', ') },
+    });
   }
 
   const results: ArCheckResult[] = [];
@@ -573,8 +577,9 @@ export async function runArChecks(
       name: sonda.name,
       level: r.count > 0 ? sonda.severity : 'clean',
       count: r.count,
-      detail: r.detail,
-      ...(r.detailKey ? { detailKey: r.detailKey } : {}),
+      detail: textIn({ key: r.detailKey, params: r.detailParams }, 'en'),
+      detailKey: r.detailKey,
+      ...(r.detailParams ? { detailParams: r.detailParams } : {}),
       sample: r.sample,
     });
   }
