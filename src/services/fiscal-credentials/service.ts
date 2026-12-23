@@ -1,5 +1,6 @@
 import { query, withTransaction } from '../../database/connection.js';
 import { entityScope } from '../../database/scope.js';
+import { textIn } from '../../utils/errors.js';
 import { getPolicy, getPolicyNumber } from '../policy/policy-service.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { getVault, zeroize, type SecretContext } from '../vault/index.js';
@@ -191,7 +192,8 @@ export async function storeCredential(input: StoreCredentialInput): Promise<Cred
        ) VALUES ($1,$2,'efirma',$3,$4,$5,$6,$7,$8,$9,$10,NOW(),$11,$12,$13,$14)
        ON CONFLICT (entity_id, credential_type, cert_serial) DO UPDATE SET
          status = 'active', vault_backend = EXCLUDED.vault_backend, vault_ref = EXCLUDED.vault_ref,
-         vault_version = EXCLUDED.vault_version, updated_at = NOW()
+         vault_version = EXCLUDED.vault_version, unattended_access = EXCLUDED.unattended_access,
+         max_daily_access = EXCLUDED.max_daily_access, updated_at = NOW()
        RETURNING ${CREDENTIAL_COLUMNS}`,
       [
         input.tenantId, input.entityId, info.rfc, info.serial, info.subject,
@@ -316,15 +318,13 @@ export async function withCredential<T>(
     const accion = await getPolicy(ctxPanel, 'efirma_accion_anomalia');
     if (accion.value === 'alertar' && !opts.unattended) {
       await logAccess(row, opts, 'denied', {
-        deniedReason:
-          `anomaly_alert: límite diario alcanzado (${techo}); la política ` +
-          `efirma_accion_anomalia=alertar deja continuar y este registro es el aviso`,
+        deniedReason: textIn({ key: 'fiscal_credentials.limit_alert', params: { limit: techo } }, 'en'),
       });
     } else {
       return deny(
         'rate_limit',
         `The limit of ${techo} accesses in 24 h was reached for this credential` +
-          (techo < row.max_daily_access ? ' (techo del panel, más estricto que el de la credencial)' : '') +
+          (techo < row.max_daily_access ? ` ${textIn({ key: 'fiscal_credentials.firm_limit' }, 'en')}` : '') +
           '.'
       );
     }

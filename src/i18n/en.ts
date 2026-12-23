@@ -14078,6 +14078,10 @@ WHAT IS RECORDED
     'There is more than one {from}/{to} rate published for {date}: {sources}. Which one applies is not chosen for you, because that is a tax criterion, and the one the database happens to read first is no answer either: it changes on its own. Ask for one with --source <{options}>, or set the policy fuente_tipo_cambio with mnemosine pending.',
   'error.FX_SIN_TIPO_DE_LA_FUENTE':
     'There is no {from}/{to} rate from the source {source} for {date}, and the policy fuente_tipo_cambio of this firm says {policy}. No rate of another source or date is used: that would be choosing a tax criterion for you. Enter it with fx rate set {from}/{to} {date} <rate> --source {source}, or change the policy.',
+  // src/services/fiscal-credentials: written in English, as the access log and the rest of the message
+  'fiscal_credentials.limit_alert':
+    'anomaly_alert: the daily limit was reached ({limit}); the policy efirma_accion_anomalia=alertar lets it go on, and this entry is the notice',
+  'fiscal_credentials.firm_limit': '(the firm\'s limit, stricter than the one of the credential)',
   // src/services/integrations/mexico/pac
   'error.PAC_SIMULADO':
     'The stamping provider "{provider}" is a simulation: it makes up the UUID and the seal, the SAT does not issue them. Saving that UUID as real would leave invoices that the system takes for stamped and the authority does not know. {environment, select, production {It cannot be enabled in production: configure a real PAC (see docs/pac-proveedores.md).} other {For local tests: CFDI_PERMITIR_SIMULACION=true, and the UUID will be marked as simulated, never as stamped.}}',

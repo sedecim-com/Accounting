@@ -40,7 +40,7 @@ function vault(backend: string): SecretVault {
   } as unknown as SecretVault;
 }
 
-const upload = () =>
+const upload = (limits: { unattendedAccess?: boolean; maxDailyAccess?: number } = {}) =>
   storeCredential({
     tenantId: f.tenantId,
     entityId: f.entityId,
@@ -50,6 +50,7 @@ const upload = () =>
       password: 'test1234',
     },
     consentBy: ACTOR,
+    ...limits,
   });
 
 beforeAll(async () => {
@@ -81,5 +82,21 @@ describe('storeCredential · the same certificate, another vault', () => {
       async (material) => material.password
     );
     expect(opened).toBe('test1234');
+  });
+});
+
+describe('storeCredential · the same certificate, other limits', () => {
+  it('the row keeps the limits given the last time, stricter or wider, and its first consent', async () => {
+    setVaultForTesting(vault('first'));
+    const consent = () =>
+      query('SELECT consent_at, consent_by, consent_version FROM fiscal_credentials WHERE entity_id = $1', [f.entityId]);
+    const before = await upload();
+    const given = (await consent()).rows;
+    expect(before).toMatchObject({ unattended_access: true, max_daily_access: 24 });
+    const strict = { unattended_access: false, max_daily_access: 2 };
+    expect(await upload({ unattendedAccess: false, maxDailyAccess: 2 })).toMatchObject({ id: before.id, ...strict });
+    expect(await upload({ maxDailyAccess: 5 })).toMatchObject({ unattended_access: true, max_daily_access: 5 });
+    // The plan holds that an earlier consent is not rewritten (efirma-consent-states-actual-uses).
+    expect((await consent()).rows).toEqual(given);
   });
 });

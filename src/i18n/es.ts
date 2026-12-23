@@ -12853,6 +12853,10 @@ QUÉ QUEDA REGISTRADO
     'Hay más de un tipo {from}/{to} publicado para {date}: {sources}. No elijo por ti cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea primero, que cambia solo. Pide uno con --source <{options}>, o fija la política fuente_tipo_cambio con mnemosine pending.',
   'error.FX_SIN_TIPO_DE_LA_FUENTE':
     'No hay tipo {from}/{to} de la fuente {source} para {date}, y la política fuente_tipo_cambio de este despacho dice {policy}. No uso el de otra fuente ni el de otra fecha: sería elegir criterio fiscal por ti. Captúralo con fx rate set {from}/{to} {date} <tasa> --source {source}, o cambia la política.',
+  // src/services/fiscal-credentials: written in English, as the access log and the rest of the message
+  'fiscal_credentials.limit_alert':
+    'anomaly_alert: límite diario alcanzado ({limit}); la política efirma_accion_anomalia=alertar deja continuar y este registro es el aviso',
+  'fiscal_credentials.firm_limit': '(techo del panel, más estricto que el de la credencial)',
   // src/services/integrations/mexico/pac
   'error.PAC_SIMULADO':
     'El proveedor de timbrado "{provider}" es una simulación: fabrica el UUID y el sello, no los emite el SAT. Guardar ese folio como real dejaría facturas que el sistema da por timbradas y la autoridad desconoce. {environment, select, production {En producción no se puede habilitar: configura un PAC real (ver docs/pac-proveedores.md).} other {Para pruebas locales: CFDI_PERMITIR_SIMULACION=true, y el folio quedará marcado como simulado, nunca como timbrado.}}',
