@@ -18,6 +18,7 @@ import { clearSatTokenCache } from '../../src/services/sat-download/authenticati
 import { downloadPackage, requestDownload, verifyDownload } from '../../src/services/sat-download/descarga-masiva.js';
 import { planSync, syncEntity, syncLockName, type SyncResult } from '../../src/services/sat-download/sync.js';
 import { setVaultForTesting, type SecretVault } from '../../src/services/vault/index.js';
+import { contentOfSealed, useThrowawayBackupKey, type BackupKeyForTests } from '../helpers/backup-key.js';
 import { makeZip } from '../sat-census/make-zip.js';
 import { defaultScript, SIMULATED_TOKEN, startSatSimulator, type SatSimulator } from '../sat-download/sat-simulator.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -431,8 +432,10 @@ describe('no secret leaves the vault', () => {
   const ROLE = 'mnemosine_sync_export_probe';
   let admin: pg.Client;
   let dir: string;
+  let backupKey: BackupKeyForTests;
 
   beforeAll(async () => {
+    backupKey = useThrowawayBackupKey();
     dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-429-'));
     admin = new pg.Client({ connectionString: process.env.DATABASE_URL });
     await admin.connect();
@@ -443,6 +446,7 @@ describe('no secret leaves the vault', () => {
   });
 
   afterAll(async () => {
+    backupKey.restore();
     fs.rmSync(dir, { recursive: true, force: true });
     await admin.query(`DROP OWNED BY ${ROLE}`).catch(() => undefined);
     await admin.query(`DROP ROLE IF EXISTS ${ROLE}`).catch(() => undefined);
@@ -475,13 +479,14 @@ describe('no secret leaves the vault', () => {
       expect(r.rows.length, table).toBeGreaterThan(0);
       rows += r.rows.map((y) => y.j).join('\n');
     }
-    const dump = (await crearRespaldo({ destino: dir, nombre: 'sync' })).archivo;
-    const restored = execFileSync('pg_restore', ['-f', '-', dump], { maxBuffer: 1 << 30 });
+    // Both files are sealed: the search is made on what they hold once opened.
+    const dump = await contentOfSealed((await crearRespaldo({ destino: dir, nombre: 'sync' })).archivo, backupKey.file);
+    const restored = execFileSync('pg_restore', ['-f', '-'], { input: dump, maxBuffer: 1 << 30 });
     const exported = await exportarInquilino({ tenantId: x.tenantId, destino: dir, nombre: 'sync', rolLector: ROLE });
 
     const places: Record<string, Buffer> = {
       errors: Buffer.from(errors), rows: Buffer.from(rows),
-      dump: fs.readFileSync(dump), restored, exported: fs.readFileSync(exported.archivo),
+      dump, restored, exported: await contentOfSealed(exported.archivo, backupKey.file),
     };
     // The search sees what is there: the request the SAT accepted is in the rows, the backup and the export.
     for (const place of ['rows', 'restored', 'exported']) expect(places[place].includes(sim.asked[0].id), place).toBe(true);
