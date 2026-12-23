@@ -4811,7 +4811,7 @@ Options:
   --query <expr>                               selection for --bulk, comma-separated key=value: status, mode, requires-approval, vendor, since, until, search
   --batch <ref>                                processing batch to schedule into; required by --action set-batch
   --allow-new-vendor                           authorize creating the CFDI issuer as a vendor when the catalog does not have it; without it, those are refused
-  --reason <text>                              why it is rejected; required by --action reject
+  --reason <text>                              why it is rejected, or why the CFDI of a voided bill is processed again; required by both
   --note <text>                                annotation stored with the approval
   --dry-run                                    compute and show the full effect; write nothing
   -y, --yes                                    skip the confirmation prompt

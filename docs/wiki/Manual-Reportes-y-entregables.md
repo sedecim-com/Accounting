@@ -291,7 +291,7 @@ mnemosine diot export --period 2026-08 -o diot-2026-08.txt
 ### Lo que no hay
 
 - **Las pólizas y los auxiliares del Anexo 24 en XML.** El auxiliar ya sale en la forma XC, en CSV; el XML se arma fuera.
-- **No hay descarga masiva de CFDI del SAT.** La familia `sat` administra credenciales (`cred add`, `status`, `audit`, `revoke`) y nada más, aunque su descripción diga otra cosa. Los comprobantes se bajan del portal a mano y se ingieren con `mnemosine ingest`. Consecuencia directa, dicha sin rodeos: **desde aquí no se puede afirmar completitud de los CFDI recibidos.** Ver [[Fiscal-mexicano]] y [[Hoja-de-ruta]].
+- **Una descarga masiva probada contra el SAT real.** `mnemosine sat download` existe y sólo se ha probado contra un simulador. Antes de decirle a un cliente que sus CFDI están completos, corre `mnemosine sat download reconcile --period 2026-08`, que coteja la lista del SAT del mes contra lo contabilizado y sale con código 4 si algo falta, y compara esa lista con el portal. Ver [[Fiscal-mexicano]].
 
 ---
 

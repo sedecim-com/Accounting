@@ -13938,7 +13938,8 @@ WHAT IS RECORDED
   'help.bill.inbox.run.option.batch': 'processing batch to schedule into; required by --action set-batch',
   'help.bill.inbox.run.option.allow_new_vendor':
     'authorize creating the CFDI issuer as a vendor when the catalog does not have it; without it, those are refused',
-  'help.bill.inbox.run.option.reason': 'why it is rejected; required by --action reject',
+  'help.bill.inbox.run.option.reason':
+    'why it is rejected, or why the CFDI of a voided bill is processed again; required by both',
   'help.bill.inbox.run.option.note': 'annotation stored with the approval',
   'help.bill.inbox.run.option.dry_run': 'compute and show the full effect; write nothing',
   'help.bill.inbox.run.option.json': 'JSON output',

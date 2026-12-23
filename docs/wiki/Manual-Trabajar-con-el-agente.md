@@ -87,7 +87,7 @@ Corre en tres capas, en ese orden:
 
 La marcha seca es honesta sobre su propio alcance: dice que sólo corrió la capa determinista, y que las reglas del despacho, la clasificación y el plan de la póliza se deciden en la corrida de verdad. Sirve para ver cuántos archivos hay, cuáles ya estaban y cuáles son nuevos; no para ver el asiento que se va a proponer.
 
-Una advertencia de forma: `ingest` espera rutas a archivos XML sueltos. Un `.zip` recién bajado del portal del SAT hay que expandirlo primero.
+Una advertencia de forma: sin `--kind`, `ingest` espera rutas a archivos XML sueltos. Un `.zip` recién bajado del portal del SAT se expande primero, o se pasa entero con `--kind zip`.
 
 ---
 

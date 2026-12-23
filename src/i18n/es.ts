@@ -12715,7 +12715,8 @@ QUÉ QUEDA REGISTRADO
   'help.bill.inbox.run.option.allow_new_vendor':
     'autoriza dar de alta como proveedor al emisor del CFDI cuando no está en el catálogo; sin esta bandera, ' +
     'esos CFDI se rechazan',
-  'help.bill.inbox.run.option.reason': 'por qué se rechaza; obligatorio con --action reject',
+  'help.bill.inbox.run.option.reason':
+    'por qué se rechaza, o por qué se vuelve a procesar el CFDI de una factura anulada; obligatorio en los dos casos',
   'help.bill.inbox.run.option.note': 'anotación que se guarda con la aprobación',
   'help.bill.inbox.run.option.dry_run': 'calcula y muestra el efecto completo; no escribe nada',
   'help.bill.inbox.run.option.json': 'salida en JSON',

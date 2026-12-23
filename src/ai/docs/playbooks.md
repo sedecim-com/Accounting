@@ -83,10 +83,12 @@ advanced before moving on.
 6. Anytime: `mnemosine pending` is THEIR to-do list; you can summarize it with your tools.
 
 ## Playbook: SAT e.firma custody
-BEFORE anything: the SAT bulk download is NOT built yet — `mnemosine sat` says so
-in its own help. Loading the e.firma buys custody and an audit trail, not
-downloaded CFDIs. Never promise a download; today CFDIs reach the system through
-`mnemosine ingest` on files the client already has.
+BEFORE anything: what the e.firma buys is the bulk download (`mnemosine sat
+download`; for cron `sat download sync`, metadata only) and the seal of the
+Anexo 24 (`e-accounting seal`, under `sellar_con_custodia`). Both are built and
+NEITHER HAS RUN AGAINST THE REAL SAT: the download is tested against a simulator.
+Say so, and tell the human to ask for a short period first and compare it with
+the portal. `mnemosine ingest` on files the client already has still works.
 1. `get_entity_status` → `fiscal_credentials_active`: 0 means no e.firma loaded.
 2. Human: `mnemosine sat cred add --cer <file.cer> --key <file.key>`. Without
    `--live` it only validates locally and stores NOTHING; the real deposit needs

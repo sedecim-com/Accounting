@@ -196,7 +196,7 @@ Un manual que promete un paso que no existe es peor que no tener manual. Ésta e
 
 | Lo que buscas | Estado hoy | Con qué se sustituye |
 |---|---|---|
-| Descarga masiva de CFDI del SAT | No existe. La familia `sat` sólo tiene `cred`, aunque su ayuda diga «and CFDI download» | Bajar el ZIP del portal del SAT a mano y descomprimirlo |
+| Descarga masiva de CFDI probada contra el SAT real | `mnemosine sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
 | Timbrar un CFDI | No existe | Timbrar en el portal del PAC. `invoice issue` sólo contabiliza |
 | Cancelar un CFDI ante el SAT | No existe | Cancelar en el PAC y después `entry reverse <folio> --reason "CFDI cancelado, acuse ..."` |
 | Emitir el REP (complemento de pago) | No existe | Emitirlo en el PAC. `rep missing list` sí te dice cuáles faltan |
