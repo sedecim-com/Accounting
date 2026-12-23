@@ -110,7 +110,7 @@ Lo que esa revisión deja dicho, para no confundir la visión con el estado:
 
 ## No-goals (declarados, no accidentales)
 
-- **No es un ERP genérico ni un motor «sin país».** No hay módulos fuera de la contabilidad y su cumplimiento, y la internacionalización se hace por **paquetes de jurisdicción** sobre un motor común (`docs/jurisdicciones.md`): catálogo fiscal, calendario, parámetros legales con vigencia, formatos y corpus del agente por país — nunca aflojando las reglas del motor a un común denominador sin normas. Hoy esa frontera es diseño, no código: hay dos países cableados —México, profundo; Estados Unidos, la nómina y poco más—, y construir el paquete es el requisito RF-10 de [PRD-003](prd/PRD-003-producto-completo.md). Sigue vigente la decisión «¿es el sistema contable del despacho, o el motor auditable que se conecta al que ya tienen?» del archivo de Brechas de usabilidad, §5.
+- **No es un ERP genérico ni un motor «sin país».** No hay módulos fuera de la contabilidad y su cumplimiento —salvo el presupuesto por cuenta y periodo con su variación contra lo real, que lee el mayor y nunca lo escribe (enmienda del 12 dic 2026, decisión del dueño Q17); los pronósticos y los escenarios siguen fuera—, y la internacionalización se hace por **paquetes de jurisdicción** sobre un motor común (`docs/jurisdicciones.md`): catálogo fiscal, calendario, parámetros legales con vigencia, formatos y corpus del agente por país — nunca aflojando las reglas del motor a un común denominador sin normas. Hoy esa frontera es diseño, no código: hay dos países cableados —México, profundo; Estados Unidos, la nómina y poco más—, y construir el paquete es el requisito RF-10 de [PRD-003](prd/PRD-003-producto-completo.md). Sigue vigente la decisión «¿es el sistema contable del despacho, o el motor auditable que se conecta al que ya tienen?» del archivo de Brechas de usabilidad, §5.
 - **La ley no se decide y el criterio no se legisla.** Lo que fija la ley (tasas, topes, tablas) va a una tabla con vigencia y fuente oficial; lo que decide el despacho va al panel de políticas con su lector; ninguno de los dos va al prompt ni al chat (`docs/jurisdicciones.md` §2).
 - **No timbra ni cancela CFDI todavía.** Cuatro adaptadores de PAC están precargados (Finkok, SW Sapien, Edicom, Sovos/Reachcore) pero no hay hoja de CLI que los use. Es trabajo de la 1.1 ([#105](https://github.com/sedecim-com/Accounting/issues/105)); mientras tanto, el cliente emite los CFDI en su sistema y aquí se ingieren.
 - **No tiene interfaz gráfica para operar.** El producto es el CLI. `W0–W1` entregó un tablero de **lectura** en el navegador, detrás de un gateway que sólo sostiene la sesión y reenvía lecturas (GET y HEAD) a `/v1`: la cartera del despacho y una vista de entidad. Desde el navegador no se postea, no se sella y no se cierra nada; el panel de pendientes y la revisión de borradores con el CFDI al lado siguen sin existir.
@@ -125,6 +125,7 @@ Lo que esa revisión deja dicho, para no confundir la visión con el estado:
 | Expone | Cifras públicas `/public/v1` | Terceros verificadores | Baja: apagada por omisión |
 | Produce | XML del Anexo 24 (catálogo, balanza y pólizas; sellado con la e.firma bajo `sellar_con_custodia`, #442), DIOT y cédula de cotejo de cuotas del IMSS y del INFONAVIT, que el SUA no importa (su archivo de importación es de la 1.1, [#1447](https://github.com/sedecim-com/Accounting/issues/1447)). El CFDI de nómina sale con el timbrado, en la 1.1 | SAT e IMSS, por medio del contribuyente, que presenta | Alta: un formato mal hecho se descubre al ser rechazado |
 | Consume | CFDI 4.0 (XML) y estados de cuenta (CSV, MT940, camt053) | El SAT y los bancos, a través del cliente | Alta |
+| Consume | Movimientos bancarios de sólo lectura por un agregador, para la cuenta en que el despacho lo active y con el consentimiento versionado del cliente (enmienda del 12 dic 2026, decisión del dueño Q17) | Un agregador con contrato, elegido por un ADR que firma el dueño | Media: el estado de cuenta por archivo sigue siendo el camino; el feed no mueve dinero, y nada se postea ni se concilia sin una persona |
 | Consume | Servicio web de descarga masiva del SAT, autenticado con la e.firma de la bóveda (#439, #440, #441) | El SAT | Alta: sin él no hay completitud automática; el censo por ZIP del portal es el respaldo |
 | Consume | Proveedores de modelo (Anthropic y compatibles con OpenAI) | Terceros | Media: hay camino manual sin modelo (#319) |
 | Consume | PAC de timbrado (adaptadores precargados, sin hoja) | Terceros con contrato | Fuera de la 1.0; es de la 1.1 |
@@ -137,7 +138,8 @@ Lo que esa revisión deja dicho, para no confundir la visión con el estado:
 - **Datos personales:**
   - RFC y domicilio fiscal de clientes y proveedores;
   - de los empleados, en nómina: CURP, NSS, SSN y sueldo;
-  - las credenciales fiscales (e.firma, CSD), que van cifradas en `src/services/vault/` y `src/services/fiscal-credentials/` con consentimiento versionado.
+  - las credenciales fiscales (e.firma, CSD), que van cifradas en `src/services/vault/` y `src/services/fiscal-credentials/` con consentimiento versionado;
+  - el acceso bancario que el cliente concede al agregador, o el token que de él se deriva, con el mismo trato que la e.firma: cifrado en la bóveda y con consentimiento versionado (enmienda del 12 dic 2026, decisión del dueño Q17).
 - **Aislamiento:** por inquilino con RLS en Postgres, y por entidad en el SQL (invariante 4).
 - **Regulación que aplica** (confirmada el 2026-09-30, #337):
   - LFPDPPP, por los datos personales;
@@ -148,6 +150,7 @@ Lo que esa revisión deja dicho, para no confundir la visión con el estado:
 - **Retención y cifrado** (decisión del owner, 2026-09-30):
   - la contabilidad y los CFDI se conservan 5 años desde la última declaración relacionada (CFF, art. 30), y no se borran antes;
   - las credenciales fiscales y la PII de nómina van cifradas en reposo;
+  - el acceso bancario del agregador va cifrado en reposo, y se revoca y se borra cuando el cliente retira su consentimiento o deja el despacho (enmienda del 12 dic 2026, decisión del dueño Q17);
   - la PII se suprime al terminar la relación y su plazo legal (LFPDPPP);
   - los respaldos van cifrados.
 
@@ -172,6 +175,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 - `src/services/accounting/posting.ts` y el cierre (`period-close.ts`, `closing-conductor.ts`).
 - Los generadores de entregables al SAT y al IMSS (`src/services/sat/`, `src/services/payroll/mx/`).
 - El panel de políticas (`src/services/policy/`): cada clave nueva es una decisión contable del despacho.
+- El adaptador del agregador bancario (`src/services/integrations/`) y el consentimiento que lo habilita (enmienda del 12 dic 2026, decisión del dueño Q17).
 
 ## Operación
 
@@ -210,6 +214,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 | ¿Entra la región fronteriza, con IVA al 8 %? | Sí, mientras rija su decreto: hasta el 31 de diciembre de 2026, salvo que el DOF publique una prórroga. La entidad declara su región con fecha y evidencia, la DIOT usa las casillas de esa región, y un CFDI al 8 % fechado después se niega hasta que se cargue la prórroga. La retención del flete terrestre al 8 % queda como aviso, porque el texto legal no fija si es 4 % o 2 % (MNE-001-922, [#1465](https://github.com/sedecim-com/Accounting/issues/1465)) | @vic2099 | 2026-12-12 |
 | ¿Qué espera la 1.0 y qué pasa a la 1.1 y la 1.2? | La 1.0 conserva lo que daría una cifra equivocada, un archivo que la autoridad rechazaría o un deber legal sin cumplir, el mes de [`docs/MVP.md`](MVP.md) §1 y la mecánica de la liberación. Lo demás sigue el hito de su issue; el timbrado y, desde el 17 de diciembre, la nómina y los impuestos de Estados Unidos salen de la 1.0 (#1289, #1364) | @vic2099 | 2026-12-12 y 2026-12-17 |
 | ¿Qué pasa con la atestación en blockchain y los pagos simulados? | Se retiran; las tablas se quedan. Un sello se ancla sólo con la constancia NOM-151 ([ADR-0009](adr/0009-retire-the-simulated-attestation.md)) | @vic2099 | 2026-11-17 y 2026-12-12 |
+| ¿Entran un feed bancario de sólo lectura por un agregador y el presupuesto con su variación contra lo real? | Sí, los dos, por enmienda del alcance: el feed sólo lee, con el consentimiento versionado del cliente y un proveedor que elige un ADR; el presupuesto lee el mayor y nunca lo escribe, y los pronósticos siguen fuera. Ver «No-goals», «Interacciones» y «Datos y clasificación» | @vic2099 | 2026-12-12 |
 
 ## Riesgos conocidos
 
@@ -237,6 +242,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 | Fecha | Cambio | PR |
 |---|---|---|
 | 2026-12-23 | El corte de la 1.0, la 1.1 y la 1.2 que decidió el owner; la cédula de cotejo de cuotas deja de llamarse SUA; la región fronteriza entra mientras rija su decreto; y el ADR-0009 retira la atestación simulada (#1364) | este |
+| 2026-12-12 | Enmienda del 12 dic 2026, decisión del dueño Q17 de la revisión de ese día (#1289, comentario 7645483272): entran el feed bancario de sólo lectura por un agregador, con su contraparte, su dato y su zona sensible, y el presupuesto con su variación contra lo real; los pronósticos y los escenarios siguen fuera | este |
 | 2026-11-16 | Las ramas: `develop` es la rama por omisión desde el 2026-11-15, una misma regla, que los administradores de la organización pueden saltar, protege `develop`, `release` y `main`, y `release` vuelve a estar en `origin`, todavía sin un primer corte | este |
 | 2026-11-14 | El objetivo del producto, dictado por el owner el 2026-11-13, con su PRD en revisión (PRD-003) y la revisión del árbol contra él. Se corrigen las afirmaciones que el árbol ya no sostiene: los paquetes de jurisdicción, también en la Visión; las ramas, con la respuesta del 2026-09-30 anotada; y lo que sigue abierto en nómina | este |
 | 2026-09-30 | Firmado por el owner (#337): sin marcas `[inferido]`, la regulación con LFT y NIF, las preguntas de SLO, retención, carpetas y ramas contestadas, y el flujo `develop → release → main` (ADR-0008, #333) | este |
