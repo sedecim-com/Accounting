@@ -12,6 +12,7 @@ import { estadoParaPersistir } from '../../integrations/mexico/pac/simulacion.js
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
 import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
+import { DISABILITY_TYPE_KEYS, LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
 import { closingContributionBase } from './contribution-base.js';
 import { cfdiTimestampAt, placeOfIssueZone } from '../../sat/cfdi40/place-of-issue-clock.js';
@@ -300,13 +301,13 @@ async function stampHoldingThePaycheck(
   const childScope = [paycheckId, scope.tenantId, scope.kind === 'entity' ? scope.entityId : null];
   const earnings = await tx.query<StoredPerception>(
     `SELECT cfdi_clave_sat, amount, description, earning_type,
-            is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days
+            is_taxable_isr, isr_exempt_amount, isr_taxable_amount, hours, days, disability_type
        FROM paycheck_earnings
       WHERE paycheck_id = $1 AND ${paycheckChildInScope('paycheck_earnings')}`,
     childScope
   );
-  const deductions = await tx.query<{ cfdi_clave_sat: string | null; amount: string; description: string | null; deduction_type: string }>(
-    `SELECT cfdi_clave_sat, amount, description, deduction_type
+  const deductions = await tx.query<StoredDeduction>(
+    `SELECT cfdi_clave_sat, amount, description, deduction_type, days, disability_type
        FROM paycheck_deductions
       WHERE paycheck_id = $1 AND NOT is_employer_contribution AND ${paycheckChildInScope('paycheck_deductions')}`,
     childScope
@@ -340,6 +341,7 @@ async function stampHoldingThePaycheck(
   // THE KEY OF EACH PERCEPTION COMES FROM ITS TYPE (MNE-001-931): see `payrollPerceptionsNode`.
   // Before anything is sent, and together with the deductions whose key asks for a node not written yet.
   const perceptionsNode = payrollPerceptionsNode(paycheckId, earnings.rows, deductions.rows);
+  const leavesNode = payrollLeavesNode(earnings.rows, deductions.rows);
 
   const payrollType = payrollTypeForRunType(r.run_type);
   const paymentPeriodicity = paymentPeriodicityFor(payrollType, r.pay_frequency);
@@ -396,7 +398,7 @@ ${issuer === '' ? '' : `      <nomina12:Emisor${issuer}/>\n`}      <nomina12:Rec
         TipoContrato="${parties.contract}" TipoJornada="${r.tipo_jornada_sat || '01'}"
         TipoRegimen="${parties.regime}" NumEmpleado="${escapeXml(r.emp_number)}"${optionalAttribute('Puesto', r.puesto?.trim() || null)}${optionalAttribute('RiesgoPuesto', parties.riskClass)}${optionalAttribute('SalarioBaseCotApor', contributionBase)}${optionalAttribute('SalarioDiarioIntegrado', parties.integratedWage)}
         PeriodicidadPago="${paymentPeriodicity}" ClaveEntFed="${parties.workState}"/>
-${perceptionsNode}${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}    </nomina12:Nomina>
+${perceptionsNode}${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}${leavesNode}    </nomina12:Nomina>
   </cfdi:Complemento>
 </cfdi:Comprobante>`;
 
@@ -570,14 +572,12 @@ export const PERCEPTION_KEY_BY_EARNING_TYPE: Readonly<Record<string, { key: stri
 /**
  * The keys whose node this generator does not write yet, and that node. The
  * standard of the complement (rev. C, 29 Dec 2021, read 2026-12-17) asks for
- * the incapacities node with perception 014 and with deduction 006, the
- * separation node with 022, 023 and 025, the retirement node with 039 and 044,
- * and the shares node with 045. A receipt without the node is rejected, so
- * the key is refused until the datum exists: the incapacities of MNE-001-936
- * and the settlement run of MNE-001-938.
+ * the separation node with 022, 023 and 025, the retirement node with 039 and
+ * 044, and the shares node with 045. A receipt without the node is rejected,
+ * so the key is refused until the datum exists: the settlement run of
+ * MNE-001-938. The leaves of 014 and 006 have theirs (`payrollLeavesNode`).
  */
 const PERCEPTION_NODE_NOT_WRITTEN: Readonly<Record<string, string>> = {
-  '014': 'Incapacidades',
   '022': 'SeparacionIndemnizacion',
   '023': 'SeparacionIndemnizacion',
   '025': 'SeparacionIndemnizacion',
@@ -585,7 +585,6 @@ const PERCEPTION_NODE_NOT_WRITTEN: Readonly<Record<string, string>> = {
   '044': 'JubilacionPensionRetiro',
   '045': 'AccionesOTitulos',
 };
-const DEDUCTION_NODE_NOT_WRITTEN: Readonly<Record<string, string>> = { '006': 'Incapacidades' };
 
 /** One `paycheck_earnings` row as the payroll CFDI reads it. */
 export interface StoredPerception extends StoredIsrEarning {
@@ -594,8 +593,21 @@ export interface StoredPerception extends StoredIsrEarning {
   description: string | null;
   /** NUMERIC: the hours an overtime line pays. */
   hours: string | null;
-  /** The days on which those hours were worked (migration 393). */
+  /** The days on which those hours were worked (migration 393), or those of the leave a 014 line pays (419). */
   days: number | null;
+  /** c_TipoIncapacidad of that leave (migration 419). */
+  disability_type?: string | null;
+}
+
+/** One `paycheck_deductions` row as the payroll CFDI reads it. */
+export interface StoredDeduction {
+  cfdi_clave_sat: string | null;
+  amount: string;
+  description: string | null;
+  deduction_type: string;
+  /** The days and the type of the leave a 006 line discounts (migration 419). */
+  days?: number | null;
+  disability_type?: string | null;
 }
 
 /**
@@ -626,7 +638,8 @@ export function perceptionTotals(
  * line stored, if the catalogue has it. Refused, as items of ONE refusal
  * before anything is sent: a line with no key, a stored key outside the
  * catalogue or other than its type's, a key whose node is not written yet
- * (and a deduction 006), and an overtime line whose node cannot be written.
+ * an overtime line whose node cannot be written, a leave line (014, or a
+ * deduction 006) that does not state its days and type, and both on one receipt.
  *
  * The overtime node (019): the standard asks for it with the key and not
  * otherwise. The filling guide (CFDI 4.0, complement 1.2, read 2026-12-17,
@@ -641,7 +654,7 @@ export function perceptionTotals(
 export function payrollPerceptionsNode(
   paycheckId: string,
   rows: readonly StoredPerception[],
-  deductions: readonly { cfdi_clave_sat: string | null; deduction_type: string }[]
+  deductions: readonly StoredDeduction[]
 ): string {
   const refused: KeyedText[] = [];
   const lines = rows.map((row) => {
@@ -657,7 +670,9 @@ export function payrollPerceptionsNode(
     } else if (!(PERCEPTION_TYPE_KEYS as readonly string[]).includes(key)) {
       refused.push({ key: 'payroll.cfdi.perception.key_not_in_catalogue', params: { type, stored: key } });
     } else if (Object.hasOwn(PERCEPTION_NODE_NOT_WRITTEN, key)) {
-      refused.push(nodeNotWritten('perception', type, key, PERCEPTION_NODE_NOT_WRITTEN[key]));
+      refused.push({ key: 'payroll.cfdi.line.node_not_written', params: { type, key, node: PERCEPTION_NODE_NOT_WRITTEN[key] } });
+    } else if (key === LEAVE_PERCEPTION_KEY && !statesItsLeave(row)) {
+      refused.push({ key: 'payroll.cfdi.line.leave_not_recorded', params: { kind: 'perception', type, key } });
     }
     let overtime = '';
     if (key === '019') {
@@ -679,21 +694,13 @@ export function payrollPerceptionsNode(
         ], '', '          ');
       }
     }
-    const xml = xmlElement('nomina12:Percepcion', [
-      ['TipoPercepcion', key],
-      ['Clave', controlKey(type)],
-      ['Concepto', row.description || type],
-      ['ImporteGravado', parts.taxable.toFixed(2)],
-      ['ImporteExento', parts.exempt.toFixed(2)],
-    ], overtime, '        ');
-    return { key, parts, xml };
+    return { key, parts, type, concept: row.description || type, overtime };
   });
-  for (const d of deductions) {
-    const key = (d.cfdi_clave_sat ?? '').trim();
-    if (Object.hasOwn(DEDUCTION_NODE_NOT_WRITTEN, key)) {
-      refused.push(nodeNotWritten('deduction', d.deduction_type, key, DEDUCTION_NODE_NOT_WRITTEN[key]));
-    }
+  const discounted = deductions.filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY);
+  for (const d of discounted.filter((x) => !statesItsLeave(x))) {
+    refused.push({ key: 'payroll.cfdi.line.leave_not_recorded', params: { kind: 'deduction', type: d.deduction_type, key: LEAVE_DEDUCTION_KEY } });
   }
+  if (discounted.length > 0 && lines.some((l) => l.key === LEAVE_PERCEPTION_KEY)) refused.push({ key: 'payroll.leave.two_keys' });
   if (refused.length > 0) {
     throw new ValidationError(
       {
@@ -705,18 +712,69 @@ export function payrollPerceptionsNode(
       { refused: refused.map((r) => r.key) }
     );
   }
-  const totals = perceptionTotals(lines.map((l) => ({ key: l.key, taxable: l.parts.taxable, exempt: l.parts.exempt })));
+  // The leaves are ONE perception 014: its two parts add up to the amounts of all of them (NOM87).
+  const isLeave = (l: { key: string }): boolean => l.key === LEAVE_PERCEPTION_KEY;
+  const leaves = lines.filter(isLeave);
+  const written = lines
+    .filter((l) => !isLeave(l) || l === leaves[0])
+    .map((l) => ({
+      ...l,
+      taxable: isLeave(l) ? centsOf(leaves.map((x) => x.parts.taxable)) : l.parts.taxable,
+      exempt: isLeave(l) ? centsOf(leaves.map((x) => x.parts.exempt)) : l.parts.exempt,
+    }));
+  const xml = written.map((l) => xmlElement('nomina12:Percepcion', [
+    ['TipoPercepcion', l.key],
+    ['Clave', controlKey(l.type)],
+    ['Concepto', l.concept],
+    ['ImporteGravado', l.taxable.toFixed(2)],
+    ['ImporteExento', l.exempt.toFixed(2)],
+  ], l.overtime, '        '));
+  const totals = perceptionTotals(written);
   return xmlElement('nomina12:Percepciones', [
     ['TotalSueldos', totals.wages],
     ['TotalSeparacionIndemnizacion', totals.separation],
     ['TotalJubilacionPensionRetiro', totals.retirement],
-    ['TotalGravado', Decimal.sum(0, ...lines.map((l) => l.parts.taxable)).toFixed(2)],
-    ['TotalExento', Decimal.sum(0, ...lines.map((l) => l.parts.exempt)).toFixed(2)],
-  ], lines.map((l) => l.xml).join(''), '      ');
+    ['TotalGravado', Decimal.sum(0, ...written.map((l) => l.taxable)).toFixed(2)],
+    ['TotalExento', Decimal.sum(0, ...written.map((l) => l.exempt)).toFixed(2)],
+  ], xml.join(''), '      ');
 }
 
-function nodeNotWritten(kind: 'perception' | 'deduction', type: string, key: string, node: string): KeyedText {
-  return { key: 'payroll.cfdi.line.node_not_written', params: { kind, type, key, node } };
+const leaveKeyOf = (line: { cfdi_clave_sat: string | null }): string => (line.cfdi_clave_sat ?? '').trim();
+
+const statesItsLeave = (line: { days?: number | null; disability_type?: string | null }): boolean =>
+  Number(line.days ?? 0) >= 1 && (DISABILITY_TYPE_KEYS as readonly string[]).includes(line.disability_type ?? '');
+
+/** A sum of amounts, each to the cent first: what several nodes that state their own cents add up to. */
+const centsOf = (amounts: readonly Decimal.Value[]): Decimal =>
+  Decimal.sum(0, ...amounts.map((a) => new Decimal(a).toDecimalPlaces(2)));
+
+/**
+ * CONTRACT: the leaves node of the payroll CFDI (#1340, MNE-001-1258), the
+ * last one of the complement, or nothing when no line is keyed 014 or 006.
+ *
+ * One element per line: the days, the type and the amount the line pays or
+ * discounts. The SAT's error matrix, rev. C (read 2026-12-23, quoted in
+ * src/ai/docs/payroll.md), ties them: the amounts add up to the taxed and
+ * exempt parts of perception 014 (NOM87) or to the amount of deduction 006
+ * (NOM95). So each node takes the cents those two take from the same rows, and
+ * several lines of a key are one perception or one deduction. What it needs is
+ * checked by `payrollPerceptionsNode`, which refuses before this is called.
+ */
+export function payrollLeavesNode(earnings: readonly StoredPerception[], deductions: readonly StoredDeduction[]): string {
+  const leave = (line: { days?: number | null; disability_type?: string | null }, amount: Decimal): string =>
+    xmlElement('nomina12:Incapacidad', [
+      ['DiasIncapacidad', String(line.days)],
+      ['TipoIncapacidad', line.disability_type ?? null],
+      ['ImporteMonetario', amount.toFixed(2)],
+    ], '', '        ');
+  const nodes = [
+    ...earnings.filter((e) => leaveKeyOf(e) === LEAVE_PERCEPTION_KEY).map((e) => {
+      const parts = storedIsrParts(e);
+      return leave(e, centsOf([parts.taxable, parts.exempt]));
+    }),
+    ...deductions.filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY).map((d) => leave(d, centsOf([d.amount]))),
+  ];
+  return nodes.length === 0 ? '' : xmlElement('nomina12:Incapacidades', [], nodes.join(''), '      ');
 }
 
 /**
@@ -779,13 +837,18 @@ export function payrollDeductionsNode(p: {
   housingCredit: string;
   /** The ISR retained: the ISR of the paycheck less the subsidy credited, never below zero. */
   isrRetained: string;
-  stored: { cfdi_clave_sat: string | null; amount: string; description: string | null; deduction_type: string }[];
+  stored: readonly StoredDeduction[];
 }): { xml: string; total: Decimal } {
+  // The leaves discounted are ONE deduction 006: its amount is the sum of theirs (NOM95).
+  const leaves = p.stored.filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY);
+  const stored = p.stored
+    .filter((d) => !leaves.includes(d) || d === leaves[0])
+    .map((d) => (d === leaves[0] ? { ...d, amount: centsOf(leaves.map((l) => l.amount)).toFixed(2) } : d));
   const lines = [
     { type: '001', key: 'IMSS', concept: 'Seguridad social', amount: p.socialSecurity },
     { type: '002', key: 'ISR', concept: 'ISR', amount: p.isrRetained },
     { type: '010', key: 'INFONAVIT', concept: 'Pago por crédito de vivienda', amount: p.housingCredit },
-    ...p.stored.map((d) => ({
+    ...stored.map((d) => ({
       type: d.cfdi_clave_sat || '004',
       key: d.deduction_type,
       concept: d.description || d.deduction_type,

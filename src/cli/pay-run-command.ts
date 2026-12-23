@@ -15,9 +15,11 @@ import {
   getPayRun,
   type EmployeePayInput,
   type PayRunSummary,
+  type PayRunWarning,
 } from '../services/payroll/common/pay-run-service.js';
 import { hallazgosQueBloquean } from '../services/payroll/common/employer-liability-service.js';
 import type { StaleAnnualParameter } from '../services/payroll/mx/annual-parameters.js';
+import type { DisabilityLeaveNotice } from '../services/payroll/mx/disability-leave.js';
 import type { ResultadoAcumulacion } from '../services/payroll/common/employer-liability-service.js';
 import { ConflictError } from '../utils/errors.js';
 import { parseForClient } from '../utils/zod-client-errors.js';
@@ -94,12 +96,20 @@ interface CommonOpts {
 // against the LFT limit (LISR art. 93 fr. I), and a `null` there used to reach
 // the Decimal arithmetic as a crash instead of a usage error. `days`, the days
 // those hours were worked, goes to the payroll CFDI's HorasExtra (MNE-001-931).
+// A line keyed 014 (a leave the employer pays) or 006 (one it discounts) states
+// the leave; what it needs is refused by key in the service (MNE-001-1258).
+const leaveSchema = {
+  disability_type: z.string().optional(),
+  disability_from: z.string().optional(),
+  disability_imss_certified: z.boolean().optional(),
+};
 const earningSchema = z
   .object({
     earning_type: z.string().min(1),
     amount: z.number().finite(),
     hours: z.number().finite().nonnegative().optional(),
     days: z.number().int().positive().optional(),
+    ...leaveSchema,
   })
   .passthrough();
 const deductionSchema = z
@@ -109,6 +119,8 @@ const deductionSchema = z
     amount: z.number().finite(),
     // The rate of a Mexican local_salary_tax, a fraction: LISR art. 96 lets it lower the ISR base up to 0.05 (#1509).
     rate: z.number().finite().optional(),
+    days: z.number().int().positive().optional(),
+    ...leaveSchema,
   })
   .passthrough();
 const employeeInputSchema = z
@@ -183,6 +195,20 @@ export function staleParameterText(s: StaleAnnualParameter): string {
   });
 }
 
+const LEAVE_NOTICE_TEXT: Readonly<Record<DisabilityLeaveNotice['reason'], TranslationKey>> = {
+  not_certified: 'payrun.calculate.leave_not_certified',
+  child_care_licence: 'payrun.calculate.leave_child_care_licence',
+  discount_in_the_isr_base: 'payrun.calculate.leave_discount_in_isr_base',
+  already_charged: 'payrun.calculate.leave_already_charged',
+};
+
+/** Any warning of `calculatePayRun`, in the language of the terminal. */
+export function payRunWarningText(w: PayRunWarning): string {
+  if (!('reason' in w)) return staleParameterText(w);
+  const { reason, ...params } = w;
+  return t(LEAVE_NOTICE_TEXT[reason], params);
+}
+
 export function payRunRow(r: PayRunSummary): Row {
   return {
     id: r.id,
@@ -225,6 +251,12 @@ Examples:
   # Gross to net for every employee in the file: [{"employee_id": "…",
   # "earnings": [{"earning_type": "salary", "amount": 7500}]}, …]
   mnemosine pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
+  # In that file, a disability leave the employer pays is one more line of
+  # "earnings". A leave it discounts is a line of "deductions" with
+  # "cfdi_clave_sat": "006", "is_pre_tax": false and the same leave data:
+  # {"earning_type": "social_welfare", "cfdi_clave_sat": "014", "amount": 1650,
+  #  "days": 5, "disability_type": "02", "disability_from": "2026-07-06",
+  #  "disability_imss_certified": true}
 `,
   approve: `
 Examples:
@@ -372,9 +404,9 @@ export function registerPayRunCommand(program: Command, deps: PayRunCommandDeps)
           scope
         )
       );
-      // A yearly parameter the pay date found without its new row (MNE-001-636):
-      // a field of the row in JSON, otherwise a line on stderr.
-      const warnings = calculation.warnings.map(staleParameterText);
+      // A yearly parameter the pay date found without its new row (MNE-001-636), and
+      // the leaves to look at (MNE-001-1258): a field of the row in JSON, otherwise lines on stderr.
+      const warnings = calculation.warnings.map(payRunWarningText);
       const row = payRunRow(await getPayRun(id, scope));
       const asJson = ['json', 'ndjson'].includes(resolveFormat(opts));
       render([asJson ? { ...row, warnings } : row], { ...opts, idField: 'id', numeric: RUN_NUMERIC });

@@ -334,7 +334,7 @@ export const E0_3: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/api/rest/middleware/audit.ts',
-        de: 'JSON.stringify(redactarSensibles(req.body))',
+        de: 'JSON.stringify(redactarSensibles(req.body, { payroll: isPayroll(req) }))',
         a: 'JSON.stringify(req.body)',
         porque: 'the raw body is written again: every credential a request carries becomes a row that 033 forbids anyone to delete',
       },
