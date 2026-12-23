@@ -281,7 +281,11 @@ async function buildPayRunEntry(
   const accounts = await resolveAccounts(client, pr.entity_id);
   const required = ['wages_expense', 'payroll_tax_expense', 'cash_payroll'];
   for (const k of required) {
-    if (!accounts[k]) throw new Error(`Missing payroll_account_mapping for bucket: ${k}`);
+    if (!accounts[k]) {
+      throw payrollDataGap('PAYROLL_ACCOUNT_MAPPING_MISSING', {
+        key: 'error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket', params: { bucket: k },
+      });
+    }
   }
   const recognition = wagesRecognitionOf(
     (await getPolicy({ tenantId, entityId: pr.entity_id }, WAGES_RECOGNITION_KEY, client)).value

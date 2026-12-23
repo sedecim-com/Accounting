@@ -1579,6 +1579,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'el archivo declara {file} de {concept} y no hay ningún renglón de pasivo apuntado para {monthStart}..{monthEnd} contra el que cotejarlo: la cifra sale de un solo camino y nadie la confirma',
   'payroll.sua.finding.mismatch':
     '{concept}: el archivo declara {file} y el pasivo apuntado dice {ledger} (diferencia {difference}). Si un periodo cruza el cambio de mes y su pasivo se apuntó antes del reparto por días cotizados, ese renglón lo lleva entero en un solo mes: `npm run backfill:straddling-liabilities -- --tenant <id>` lo reparte',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket': 'Falta en payroll_account_mapping la cuenta de la cubeta: {bucket}',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash':
     'Missing payroll_account_mapping for bucket: {bucket}. La corrida entregó {amount} de subsidio al empleo en efectivo y la política subsidio_al_empleo_entregado_registro dice registrarlo como {value}.',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable':

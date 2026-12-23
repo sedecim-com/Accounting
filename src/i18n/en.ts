@@ -1806,6 +1806,7 @@ export const EN = {
     'the file declares {file} of {concept} and no liability row is recorded for {monthStart}..{monthEnd} to check it against: the figure comes from one road only and nobody confirms it',
   'payroll.sua.finding.mismatch':
     '{concept}: the file declares {file} and the recorded liability says {ledger} (difference {difference}). If a period crosses the month end and its liability was recorded before the split by contribution days, that row carries it whole in one month: `npm run backfill:straddling-liabilities -- --tenant <id>` splits it',
+  'error.PAYROLL_ACCOUNT_MAPPING_MISSING.required_bucket': 'Missing payroll_account_mapping for bucket: {bucket}',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.subsidy_in_cash':
     'Missing payroll_account_mapping for bucket: {bucket}. The run handed over {amount} of employment subsidy in cash and the policy subsidio_al_empleo_entregado_registro says to record it as {value}.',
   'error.PAYROLL_ACCOUNT_MAPPING_MISSING.wages_payable':
