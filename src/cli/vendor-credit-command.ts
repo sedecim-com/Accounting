@@ -74,7 +74,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
     try {
       const verdict = await confirmarConReintento((p) => rl.question(p).catch(() => null), yesNoPrompt(question));
       if (verdict.si) return;
-      throw abortedByUser(verdict.incomprendida !== undefined ? `Aborted — ${noEntendi(verdict.incomprendida)}.` : undefined);
+      throw abortedByUser(verdict.incomprendida !== undefined ? { key: 'bank.confirm.taken_as_no', params: { reason: noEntendi(verdict.incomprendida) } } : undefined);
     } finally {
       rl.close();
     }

@@ -3049,7 +3049,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -3214,7 +3214,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -3312,7 +3312,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -4443,7 +4443,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -4994,7 +4994,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -5293,7 +5293,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -5764,7 +5764,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -6266,7 +6266,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -9323,7 +9323,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   -h, --help                               display help for command
 
 One row per item and fiscal period, over the movements dated in it: what was sold, less what credit notes returned and voided invoices took back, plus what later documents corrected. A correction counts in the period of its entry: that of the sale while it was open, or the first open one after it. The total is what the engine posted to the cost-of-sales account of the items (5100). That account may hold more: a shortage found by a count and a write-down are not a cost of sales here, though they go to 5100 unless the role ajuste_inventario says otherwise, and neither is an entry posted by hand.
@@ -9465,7 +9465,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -13214,7 +13214,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -13250,7 +13250,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -13322,7 +13322,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -13376,7 +13376,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -13842,7 +13842,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -13896,7 +13896,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -13948,7 +13948,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -13999,7 +13999,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -14050,7 +14050,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -14099,7 +14099,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)
@@ -14508,7 +14508,7 @@ Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
-  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06
+  --period <expr>                          period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06
   --since <date>                           inclusive lower bound (YYYY-MM-DD)
   --until <date>                           inclusive upper bound (YYYY-MM-DD)
   --as-of <date>                           valuation/balance date (YYYY-MM-DD)

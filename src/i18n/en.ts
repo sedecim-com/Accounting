@@ -1420,7 +1420,7 @@ export const EN = {
   'bank.check.reconcile.note.already_credited':
     'The entry of the payment already credited it on the date of the cheque ({issued}), so the cashing is recorded and does not credit that VAT again. If the cashing falls in another month, the return of the month it was signed in may need an amended one.',
   'bank.check.reconcile.note.nothing_parked':
-    'No VAT was left parked in 1135 for this payment, so there is nothing to reclassify. It almost always means that the bills it paid were PUE (their VAT was already creditable from the invoice) or that the payment is still on account, applied to no bill.',
+    'No VAT was left parked in 1135 for this payment, so there is nothing to reclassify. It almost always means that the payment is still on account, applied to no bill, or that the bills it paid had no VAT.',
   'bank.check.reconcile.note.not_cash_basis':
     'The entity does not keep its VAT on a cash basis (it is not Mexican), so the cashing of the cheque is recorded but reclassifies no tax.',
   'error.VALIDATION_ERROR.bank_treasury.payment_without_account':
@@ -6643,7 +6643,7 @@ export const EN = {
   'cli.flag.status': 'filter by lifecycle state (repeatable)',
   'cli.flag.all': 'no default limit; include archived and closed',
   'cli.flag.period':
-    'period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06',
+    'period selector: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06',
   'cli.flag.since': 'inclusive lower bound (YYYY-MM-DD)',
   'cli.flag.until': 'inclusive upper bound (YYYY-MM-DD)',
   'cli.flag.as_of': 'valuation/balance date (YYYY-MM-DD)',
@@ -10274,7 +10274,7 @@ WHAT IS RECORDED
   'root.provider.unreachable_remedy': 'If it is a local model (ollama, hermes-agent), check that the server is running.',
   'root.provider.api_error': 'Provider API error ({status}): {message}',
   'root.ask.heading': '❓ The agent asks:',
-  'root.ask.hint': '(option number or free text; empty = leave pending for `mnemosine questions`)',
+  'root.ask.hint': '(option number or free text; empty = leave pending for `mnemosine question answer`)',
   /** The prompt of the agent's question; the code adds the space after it. */
   'root.ask.prompt': 'answer>',
   'root.ask.left_pending': 'Left pending: nothing was recorded as a precedent.',
@@ -10422,7 +10422,7 @@ WHAT IS RECORDED
   'root.ingest.summary_label': 'Summary:',
   'root.ingest.summary': '{autoPosted} auto-posted, {rules} by rules, {drafts} draft(s), {blocked} blocked, {duplicates} duplicate(s), {errors} with errors',
   'root.ingest.review_hint': 'Review the drafts with: mnemosine review',
-  'root.ingest.questions_hint': 'Answer the questions with: mnemosine questions',
+  'root.ingest.questions_hint': 'Answer the questions with: mnemosine question answer',
   // ==== end of I8b · root, part 3 ====
   // ==== I8b · run-time strings by key, family root, part 4 (MNE-001-1149, issue #150) ====
   // `onboard` and the outbox code (`renderExternalOp`, `outbox list`, `outbox run`). The English is byte for byte
@@ -11017,7 +11017,7 @@ WHAT IS RECORDED
   // flags, variables, option values, ids, emails and amounts are parameters or fixed text.
   'platform.memory.title': 'Firm memory',
   'platform.memory.empty': 'No precedents yet.',
-  'platform.memory.empty_hint': 'They are created by answering questions (mnemosine questions) or directly:',
+  'platform.memory.empty_hint': 'They are created by answering questions (mnemosine question answer) or directly:',
   'platform.memory.retired_mark': '[retired]',
   'platform.memory.stats': '{active} active · {retired} retired · {taught} taught directly',
   'platform.memory.conflicts.title': 'Precedents in conflict',

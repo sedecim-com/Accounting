@@ -77,7 +77,7 @@ advanced before moving on.
    policy panel can (`ingest_auto_post`). A flag or config file may only turn it
    off, or tighten the amount cap. Never offer the flag as the way to enable it.
 2. Human approves: `mnemosine review` (your rejected drafts: READ review_notes and adjust).
-3. Your blocking questions: they answer in chat or `mnemosine questions`.
+3. Your blocking questions: they answer in chat or `mnemosine question answer`.
 4. Queued external writes: `mnemosine outbox`.
 5. Month end: `mnemosine close` — if it reports blockers, guide through each one.
 6. Anytime: `mnemosine pending` is THEIR to-do list; you can summarize it with your tools.
@@ -99,7 +99,7 @@ the portal. `mnemosine ingest` on files the client already has still works.
 
 ## Command map (what to send the human to)
 `mnemosine init` entity/fiscal-year/chart/users/AI setup · `onboard` import from
-external system · `opening-balance import` the Anexo 24 opening, with its open documents · `ingest` CFDI batch · `review` approve drafts · `questions`
+external system · `opening-balance import` the Anexo 24 opening, with its open documents · `ingest` CFDI batch · `review` approve drafts · `question`
 answer you · `outbox` external writes · `close` month end · `pending` to-do board ·
 `account create` one more account · `account role seed` map unmapped roles (doctor names the ones a creditable IEPS lacks) ·
 `account role sync` withholding roles to the panel's layout (doctor names it) ·

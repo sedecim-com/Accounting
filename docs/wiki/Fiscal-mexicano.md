@@ -4,7 +4,7 @@ Un sistema contable genérico registra el impuesto cuando emite la factura. En M
 
 Esta página explica cómo está construido eso por dentro. El «qué es esto y cómo arranco» vive en el [README](https://github.com/sedecim-com/Accounting/blob/main/README.md); aquí se explica el porqué.
 
-## Antes de las virtudes: cuatro huecos que hay que conocer
+## Antes de las virtudes: tres huecos que hay que conocer
 
 Este proyecto presume de rojos honestos, y esta página traiciona su propósito si los esconde detrás de la maquinaria que sí funciona.
 
@@ -20,9 +20,7 @@ La descarga con e.firma y el sello del catálogo y la balanza del Anexo 24 bajo 
 
 Lo que impide el daño es un cerrojo de dos capas en [`simulacion.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/integrations/mexico/pac/simulacion.ts): un adaptador simulado no puede timbrar salvo que `CFDI_PERMITIR_SIMULACION=true` **y** el entorno no sea producción; y cuando sí se permite, el folio se persiste con `cfdi_status='failed'` más una nota, jamás como `'stamped'`. El vocabulario de la columna no tiene un valor para «simulado» a propósito: añadirlo haría creer que es un estado fiscal legítimo.
 
-**3. No hay sellado propio del XML.** El adaptador de Sovos se eligió justamente porque recibe el XML **ya sellado** por nosotros y sólo agrega el timbre, de modo que el `.key` nunca sale de la bóveda — las otras dos pilas del mismo proveedor exigen entregarle el CSD, y por eso sus nombres de método viven en una lista `METODOS_PROHIBIDOS` en el código y no sólo en el expediente. Pero el módulo que calcula la cadena original y firma con el CSD **no está escrito**. Y el XML que arma hoy `POST /v1/invoices/:id/cfdi/stamp` es un `Comprobante` mínimo: versión, folio, total, subtotal y moneda, sin `Emisor`, sin `Receptor`, sin `Conceptos`, sin `Sello`. La emisión de CFDI de venta no es funcionalidad terminada.
-
-**4. El XML del Anexo 24 no se genera.** Lo que existe es la materia prima: la columna del agrupador por cuenta, la compuerta de cobertura y el auxiliar con la forma que pide el XC. El armado del catálogo y de la balanza en XML sigue pendiente. Se detalla más abajo.
+**3. No hay sellado propio del CFDI.** El adaptador de Sovos se eligió justamente porque recibe el XML **ya sellado** por nosotros y sólo agrega el timbre, de modo que el `.key` nunca sale de la bóveda — las otras dos pilas del mismo proveedor exigen entregarle el CSD, y por eso sus nombres de método viven en una lista `METODOS_PROHIBIDOS` en el código y no sólo en el expediente. Pero el módulo que calcula la cadena original del CFDI y firma con el CSD **no está escrito**. El XML que arma hoy `POST /v1/invoices/:id/cfdi/stamp` es el comprobante completo, revisado contra el esquema del SAT, pero sin `Sello`. La emisión de CFDI de venta no es funcionalidad terminada: está prevista para la 1.1.
 
 Con eso dicho, lo que sí está construido.
 
@@ -72,7 +70,7 @@ mnemosine cfdi explain <uuid>
 El stub anterior respondía «Vigente» **siempre** en sandbox. Un CFDI cancelado por el emisor se clasificaba como vigente y el asiento se planeaba encima. Hoy, `SAT_STATUS_MODE=off` devuelve un resultado que dice que está apagado, nunca un vigente falso.
 
 ```bash
-mnemosine cfdi status sync
+mnemosine cfdi status sync --live
 ```
 
 ## El IVA sobre base de flujo: LIVA art. 1-B y art. 5 fr. III
@@ -107,7 +105,7 @@ Dos cosas que no son obvias. Primera: se abona a **proveedores**, no a bancos, i
 | Cuenta | Rol | Cargo | Abono |
 |---|---|---:|---:|
 | 2110 Proveedores | `cxp` | 11 600.00 | |
-| 1110 Bancos | `banco` | | 11 600.00 |
+| 1111 Bancos | `banco` | | 11 600.00 |
 | 1130 IVA Acreditable | `iva_acreditable` | 1 600.00 | |
 | 1135 IVA Pendiente de Acreditar | `iva_pendiente_acreditar` | | 1 600.00 |
 
@@ -226,10 +224,10 @@ mnemosine account map set 1130 --scheme sat-agrupador --value 118
 ```
 
 ```bash
-mnemosine account map check --scheme sat-agrupador --level 2
+mnemosine account map check --scheme sat-agrupador
 ```
 
-`map check` es la compuerta de cobertura previa al XML de catálogo: lista las cuentas activas hasta el nivel indicado que aún no tienen valor en el esquema. La carga masiva **no valida** contra `c_CodAgrup` porque ese catálogo no está en el repositorio; la bandera `--year` se rechaza con mensaje explícito en vez de fingir que soporta versiones. Los esquemas sin columna (`fs-line`, `cash-flow`, `consolidation`) se rechazan igual: fingir que se guardó un mapeo es peor que decir que aún no se puede.
+`map check` es la compuerta de cobertura previa al XML de catálogo: lista las cuentas activas que aún no tienen valor en el esquema. El código se valida contra el `c_CodAgrup` del ejercicio (`--year`) cuando ese catálogo está sembrado; si no lo está, se guarda y el comando avisa que quedó sin validar. Los esquemas sin columna (`fs-line`, `cash-flow`, `consolidation`) se rechazan igual: fingir que se guardó un mapeo es peor que decir que aún no se puede.
 
 La otra pieza es el **auxiliar**, con la forma que pide el XML XC: por cuenta y periodo, el saldo inicial, cada movimiento y el final.
 
@@ -237,17 +235,17 @@ La otra pieza es el **auxiliar**, con la forma que pide el XML XC: por cuenta y 
 mnemosine ledger auxiliary show --account 1130 --period March
 ```
 
-Y aquí hay un rojo que un despacho tiene que conocer antes de firmar nada: el saldo inicial sale de `account_balances.beginning_balance`, que **sólo lo siembra el cierre duro**. En un periodo abierto ese campo dice cero, y eso es ausencia de arrastre, no un saldo. La vista lo dice con `period_status` y con `inicial_confiable` en vez de fingir — pero si marzo está cerrado en duro con febrero abierto, el inicial de marzo es cero por ausencia de arrastre y la marca de confianza no lo advierte. Ese es el número que saldría en el XC.
+Y aquí hay un rojo que un despacho tiene que conocer antes de firmar nada: el saldo inicial sale de `account_balances.beginning_balance`, que **sólo lo siembra el cierre duro**. En un periodo abierto ese campo dice cero, y eso es ausencia de arrastre, no un saldo. La vista lo dice con `period_status` y con `inicial_confiable` en vez de fingir: si el periodo anterior no está en cierre duro, marca que el inicial no es de fiar.
 
-**Lo que hoy se puede generar sin PAC**: la balanza de comprobación, el mayor, el auxiliar con la forma del XC, y el estado de cobertura del agrupador. **Lo que no**: el XML del catálogo de cuentas y el XML de la balanza del Anexo 24, ninguno de los dos está escrito. El envío al buzón tributario tampoco.
+**Lo que hoy se puede generar sin PAC**: la balanza de comprobación, el mayor, el auxiliar con la forma del XC, el estado de cobertura del agrupador, y los XML del Anexo 24: el catálogo, la balanza, las pólizas y los auxiliares, con la familia `e-accounting`. **Lo que no**: el envío al buzón tributario, que lo haces tú.
 
 ## Nómina, DIOT y lo que falta nombrar
 
 - **Nómina.** Existe el generador de CFDI tipo N con complemento Nómina 1.2, que arma el XML y lo manda al enrutador de PAC — sujeto al mismo cerrojo antisimulación que todo lo demás. La taxonomía registra el asiento base (sueldos, ISR retenido, neto por pagar); el desglose fino —IMSS del trabajador, préstamos, subsidio, incapacidades— lo maneja el módulo de nómina.
-- **DIOT.** No se genera. El generador que existía se eliminó junto con el resto de `mexico/cfdi.ts`, porque estaba construido sobre el formato de devengo derogado. Lo que sí hay es la lista de bloqueadores: `mnemosine vendor list --no-tax-id` enumera los proveedores sin RFC en el expediente, que son los que impiden armar la declaración.
+- **DIOT.** `diot generate` la arma, `diot check` la revisa y `diot export --layout sat` saca el archivo de carga masiva (ejercicios 2025 en adelante). Presentarla en el portal es tuyo. La lista de bloqueadores: `mnemosine vendor list --no-tax-id` enumera los proveedores sin RFC en el expediente, que son los que impiden armar la declaración.
 - **CFDI de retenciones (tipo R).** El esquema es `retenciones:Retenciones`, no `cfdi:Comprobante`: el analizador actual lo rechazaría. Necesita su propio analizador. La taxonomía ya declara su tratamiento contable, a la espera.
-- **Los números de la ley.** El límite de 2 000 pesos en efectivo (LISR 27-III), el 8.5 % de restaurantes (LISR 28-XX) y las tasas del IVA están escritos en el código; la UMA y el salario mínimo viven en una tabla **por año**, aunque la UMA cambia el 1 de febrero. El sitio que les corresponde —una tabla con vigencia y la URL del DOF— y por qué eso no es una política del despacho, en [[Jurisdicciones]].
-- **Activo fijo.** Cuando una decisión capitaliza un desembolso, el importe llega a la cuenta de activo pero el sistema **no da de alta el activo ni calcula su depreciación mensual**. El aviso viaja con el documento para que la falta se vea en la revisión y no al cierre del ejercicio.
+- **Los números de la ley.** El límite de 2 000 pesos en efectivo (LISR 27-III), el 8.5 % de restaurantes (LISR 28-XX), las tasas del IVA, la UMA y el salario mínimo viven en una tabla con vigencia: `mnemosine legal-parameter list` los muestra. Por qué eso no es una política del despacho, en [[Jurisdicciones]].
+- **Activo fijo.** Cuando una decisión capitaliza un desembolso, el importe llega a la cuenta de activo pero el activo **no se da de alta solo**: regístralo con `asset create`, y su depreciación entra en la corrida del mes. El aviso viaja con el documento para que la falta se vea en la revisión y no al cierre del ejercicio.
 
 ## Los números no se copian: se preguntan
 

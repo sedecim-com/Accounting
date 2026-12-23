@@ -1263,7 +1263,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.check.reconcile.note.already_credited':
     'El asiento del pago ya lo acreditó en la fecha del cheque ({issued}), así que el cobro se registra y no acredita ese IVA otra vez. Si el cobro cae en otro mes, la declaración del mes de la firma puede necesitar complementaria.',
   'bank.check.reconcile.note.nothing_parked':
-    'No quedaba IVA aparcado en 1135 para este pago, así que no hay nada que reclasificar. Casi siempre significa que los gastos que pagó eran PUE —su IVA ya era acreditable desde la factura— o que el pago sigue a cuenta, sin aplicar a ningún gasto.',
+    'No quedaba IVA aparcado en 1135 para este pago, así que no hay nada que reclasificar. Casi siempre significa que el pago sigue a cuenta, sin aplicar a ningún gasto, o que los gastos que pagó no traían IVA.',
   'bank.check.reconcile.note.not_cash_basis':
     'La entidad no contabiliza el IVA por flujo de efectivo (no es mexicana), así que el cobro del cheque se registra pero no reclasifica impuesto ninguno.',
   'error.VALIDATION_ERROR.bank_treasury.payment_without_account':
@@ -6149,7 +6149,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'cli.flag.status': 'filtra por estado del ciclo de vida (se puede repetir)',
   'cli.flag.all': 'sin límite por omisión; incluye lo archivado y lo cerrado',
   'cli.flag.period':
-    'selector de periodo: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06',
+    'selector de periodo: 2026-07, 2026-Q3, FY2026, 2026-01..2026-06',
   'cli.flag.since': 'límite inferior inclusivo (AAAA-MM-DD)',
   'cli.flag.until': 'límite superior inclusivo (AAAA-MM-DD)',
   'cli.flag.as_of': 'fecha de valuación o de saldo (AAAA-MM-DD)',
@@ -9177,7 +9177,7 @@ QUÉ QUEDA REGISTRADO
   'root.provider.unreachable_remedy': 'Si es un modelo local (ollama, hermes-agent), revisa que el servidor esté corriendo.',
   'root.provider.api_error': 'Error de la API del proveedor ({status}): {message}',
   'root.ask.heading': '❓ El agente pregunta:',
-  'root.ask.hint': '(número de opción o texto libre; vacío = dejarla pendiente para `mnemosine questions`)',
+  'root.ask.hint': '(número de opción o texto libre; vacío = dejarla pendiente para `mnemosine question answer`)',
   'root.ask.prompt': 'respuesta>',
   'root.ask.left_pending': 'Quedó pendiente: no se registró nada como precedente.',
   'root.broken.heading': 'Algo necesita atención antes de poder conversar:',
@@ -9311,7 +9311,7 @@ QUÉ QUEDA REGISTRADO
   'root.ingest.summary':
     '{autoPosted, plural, one {# auto-posteado} other {# auto-posteados}}, {rules} por reglas, {drafts, plural, one {# borrador} other {# borradores}}, {blocked, plural, one {# bloqueado} other {# bloqueados}}, {duplicates, plural, one {# duplicado} other {# duplicados}}, {errors} con errores',
   'root.ingest.review_hint': 'Revisa los borradores con: mnemosine review',
-  'root.ingest.questions_hint': 'Contesta las preguntas con: mnemosine questions',
+  'root.ingest.questions_hint': 'Contesta las preguntas con: mnemosine question answer',
   // ==== end of I8b · root, part 3 ====
   // ==== I8b · run-time strings by key, family root, part 4 (MNE-001-1149, issue #150) ====
   'root.onboard.cutoff_format': '--cutoff debe ser YYYY-MM-DD',
@@ -9845,7 +9845,7 @@ QUÉ QUEDA REGISTRADO
   // Same keys, same order as en.ts; the plurals are ICU. Commands, flags, variables, option values, ids and amounts are parameters.
   'platform.memory.title': 'Memoria del despacho',
   'platform.memory.empty': 'Todavía no hay precedentes.',
-  'platform.memory.empty_hint': 'Se crean al contestar preguntas (mnemosine questions) o directamente:',
+  'platform.memory.empty_hint': 'Se crean al contestar preguntas (mnemosine question answer) o directamente:',
   'platform.memory.retired_mark': '[retirado]',
   'platform.memory.stats': '{active, plural, one {# activo} other {# activos}} · {retired, plural, one {# retirado} other {# retirados}} · {taught, plural, one {# enseñado directamente} other {# enseñados directamente}}',
   'platform.memory.conflicts.title': 'Precedentes en conflicto',
