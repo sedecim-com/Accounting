@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 5f777c0270a7c6295ba50e5d69d6b6a793306670
+> Gemela en español de [[Production-install]] · source_sha: 6f630969494ef7c08bfa6c54508b2ddd5b2c4ba3
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -14,7 +14,7 @@ Se siguió comando por comando en Ubuntu 24.04 con Node 22 y PostgreSQL 16. Las 
 - **Un disco cifrado.** `.env` guarda las llaves y la base guarda los libros de tus clientes. Enciende antes el cifrado de disco del sistema; mnemosine no lo hace por ti.
 - **Adónde van las copias.** Los respaldos, a otro equipo u otro disco; las llaves, las de `.env` y la de los respaldos del paso 8, a un tercer lugar, nunca junto a los respaldos.
 - **El proveedor del modelo**, que ve los documentos que le das al agente. Esta página escribe `ollama`, que corre en tu equipo y no pide llave. El paso 7 dice cómo elegir otro.
-- **La e.firma.** En producción, esta versión la guarda en un solo lugar, AWS Secrets Manager. Ve [La bóveda](#la-bóveda).
+- **La e.firma.** En producción va en una bóveda: una carpeta cifrada en este equipo, o AWS Secrets Manager. Ve [La bóveda](#la-bóveda).
 
 El programa habla español. Para inglés, agrega `MNEMOSINE_LOCALE=en-US` a `.env` después del paso 5.
 
@@ -118,7 +118,21 @@ La API es opcional: los comandos de esta página no la usan. Si la corres con un
 
 ### La bóveda
 
-En producción, esta versión acepta una sola bóveda, `VAULT_BACKEND=aws-secrets-manager`, que necesita una cuenta de AWS y `AWS_REGION`. **Todavía no hay una bóveda en tu propio equipo.** Sin ella, deja fuera `VAULT_BACKEND`, como arriba: los libros funcionan, y todo comando que guarda o usa una e.firma, un CSD o una llave de Contalink se detiene con un error que nombra `VAULT_BACKEND`.
+Sáltate esto si el despacho no va a guardar una e.firma, un CSD o una llave de Contalink. Sin bóveda los libros funcionan, y todo comando que necesita una de ésas se detiene con un error que nombra `VAULT_BACKEND`. Puedes volver después.
+
+La bóveda en este equipo es una carpeta de archivos cifrados, que abre una llave guardada en otra carpeta:
+
+```bash
+install -d -m 700 ~/mnemosine-keys
+node dist/cli/mnemosine.js vault key create --output ~/mnemosine-keys/vault.key
+printf '\nVAULT_BACKEND=local-file\nVAULT_DIR=%s\nVAULT_KEY_FILE=%s\n' "$HOME/mnemosine-vault" "$HOME/mnemosine-keys/vault.key" >> .env
+```
+
+**Haz ahora dos copias de `~/mnemosine-keys/vault.key`**, fuera de este equipo y aparte de los respaldos. Si la pierdes, nadie puede volver a abrir la bóveda y hay que cargar otra vez cada e.firma; los libros no se afectan. Quien tenga la llave y la carpeta puede usar las e.firmas de tus clientes. Copia también `.env` otra vez: tiene tres líneas nuevas.
+
+Un respaldo del paso 8 no incluye la bóveda: copia `~/mnemosine-vault` con cada uno. `docs/RUNBOOK.md` («La bóveda local») dice cómo restaurarla y cómo cambiar su llave.
+
+La otra bóveda es `VAULT_BACKEND=aws-secrets-manager`, que necesita una cuenta de AWS y `AWS_REGION`.
 
 ## 6. Las tablas, el despacho y la primera empresa
 
