@@ -1857,7 +1857,7 @@ export const EN = {
   'error.VALIDATION_ERROR.legal_parameter.row_not_object': 'Row {row} of the file is not an object with jurisdiction, key, effective_from, value and unit. Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.unknown_field': 'Row {row} of the file has the field "{field}", which a row of the law does not take: use jurisdiction, key, effective_from, value, unit and source_note (the source is --source, one for the whole file). Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.jurisdiction': 'Row {row}: the jurisdiction "{value}" is not MX or US. Nothing was written.',
-  'error.VALIDATION_ERROR.legal_parameter.key': 'Row {row}: the key "{value}" is not valid: use lower case words joined by dots, at most 80 characters (for example vat.withholding.freight_rate). Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.key': 'Row {row}: the key "{value}" is not valid: use lower case words joined by dots, at most 80 characters (for example vat.withholding.freight_rate); only the last may be the two capitals of a US state (suta.wage_base.TX). Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.effective_from': 'Row {row}: effective_from "{value}" is not a real day: use YYYY-MM-DD, the day the law starts to rule. Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.value': 'Row {row}: the value {value} is not a figure: write it as a string of digits with an optional point (for example "0.1600"), or null for a repeal. Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.unit': 'Row {row}: the unit "{value}" is not valid: one word of at most 24 letters, digits or underscores (rate, MXN, USD, UMA, days). Nothing was written.',
@@ -2050,9 +2050,12 @@ export const EN = {
     'The rate block "{block}" of MX for {taxYear} is missing: without it the contribution would come out as zero with the right contribution days, which is a payslip that is credible and false.',
   'error.TAX_RATES_MISSING.rates':
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
-  // MNE-001-514 part 2 (#662): the figures of a state payroll; `missing` is a list of legal_parameters keys.
+  // MNE-001-514 part 2 (#662): the figures of a state payroll; `missing` is a list of legal_parameters keys,
+  // each with the date of its last row when that row is of an earlier year (MNE-001-1116, #1302), and the table.
   'error.US_STATE_FIGURES_NOT_LOADED':
-    'The payroll paid on {date} needs the {year} figures of the state {state}, and this installation has none for: {missing}. No figure of another state or another year is used in their place. Load each from the state agency\'s own publication with `mnemosine legal-parameter import <file.json> --source <url>`. Nothing was written.',
+    'The payroll paid on {date} needs the {year} figures of the state {state}, and this installation has none for: {missing}. No figure of another state or another year is used in their place. Load each, in force from 1 January {year} and even if its value did not change, from the state agency\'s own publication with `mnemosine legal-parameter import <file.json> --source <url>`. Nothing was written.',
+  'error.US_STATE_FIGURES_NOT_LOADED.since': '{key} (the last one loaded rules from {since})',
+  'error.US_STATE_FIGURES_NOT_LOADED.table': 'the income tax withholding table (it comes with a version of the system)',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
   'error.FIT_W4_FIELD_INVALID':
     'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)), exempt and nonresident_alien are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',

@@ -82,10 +82,17 @@ describe('SUTA reads its two keys or refuses by key', () => {
     expect(mockRows.mock.calls[0][2]).toBe('2026-06-19');
     mockRows.mockClear();
     const us_state = {
-      state: 'TX', onDate: '2026-06-19', values: { sutaWageBase: 9000, sutaNewEmployerRate: 0.01 }, needed: [],
+      state: 'TX', onDate: '2026-06-19', values: { sutaWageBase: 9000, sutaNewEmployerRate: 0.01 }, needed: [], since: {},
     };
     expect((await new UsStateSutaCalculator('TX').calculate({ ...input, us_state })).tax_amount).toBe(10);
     expect(mockRows).not.toHaveBeenCalled();
+  });
+
+  it('a figure of the year before the pay date is not used: the refusal names it and since when it rules', async () => {
+    const error = await refusal(new UsStateSutaCalculator('TX').calculate({ ...input, pay_date: '2027-01-02' }));
+    expect(error.messageKey?.params).toMatchObject({
+      state: 'TX', year: '2027', missing: 'suta.wage_base.TX (the last one loaded rules from 2026-01-01)',
+    });
   });
 
   it('no figure is left in the calculators', () => {

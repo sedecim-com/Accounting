@@ -529,7 +529,7 @@ export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = 
   const sit = emp.work_state ? taxRegistry.get(`US-${emp.work_state}`, 'sit') : undefined;
   const usState = sit && emp.work_state ? await stateFiguresOf(run, emp.work_state, toCalendarDate(period.pay_date)) : undefined;
   // And the state's figures: a gap refuses by key, naming the state and every figure it lacks.
-  if (usState) assertStateFigures(usState);
+  if (usState) await assertStateFigures(usState);
   const probe: TaxInput = {
     taxable_wages: 1,
     pay_frequency: period.frequency,

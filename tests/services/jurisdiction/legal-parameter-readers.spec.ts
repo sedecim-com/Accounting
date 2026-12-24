@@ -50,7 +50,8 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/usa/federal/supplemental-wages.ts': ['src/services/payroll/usa/federal/supplemental-wages.ts'],
   'src/services/payroll/usa/forms/form-941-generator.ts': ['src/services/payroll/usa/forms/form-941-generator.ts'],
   'src/services/payroll/usa/garnishments/garnishment-engine.ts': ['src/services/payroll/usa/garnishments/garnishment-engine.ts'],
-  'src/services/payroll/usa/state/state-figures.ts': ['src/services/payroll/usa/state/state-figures.ts'],
+  // MNE-001-1116: the figures that take a new value every year, by the keys each reader spells.
+  'src/services/jurisdiction/annual-figures.ts': ['src/services/payroll/usa/state/state-figures.ts'],
   'src/services/payroll/usa/us-deposit-schedule.ts': ['src/services/payroll/usa/us-deposit-schedule.ts'],
   'src/services/policy/policy-preview.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
   'src/services/policy/policy-service.ts': ['src/services/policy/pending-catalog.ts'],

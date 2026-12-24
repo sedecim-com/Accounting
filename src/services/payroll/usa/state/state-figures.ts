@@ -1,4 +1,6 @@
-import { findLegalParametersAt, isLegalFigure, type LegalParameter } from '../../../jurisdiction/legal-parameters.js';
+import { annualFiguresAt, type AnnualFigure } from '../../../jurisdiction/annual-figures.js';
+import { isLegalFigure } from '../../../jurisdiction/legal-parameters.js';
+import { getBrackets } from '../../tax-engine/tax-tables.js';
 import { AppError, type KeyedText } from '../../../../utils/errors.js';
 
 // ============================================================
@@ -11,6 +13,10 @@ import { AppError, type KeyedText } from '../../../../utils/errors.js';
 // Migration 439 loads CA, NY, IL, TX and FL; a state with no row is refused by key
 // (`US_STATE_FIGURES_NOT_LOADED`), naming every figure it lacks. The rows migration 009
 // seeded in tax_parameters without a source are read by nothing.
+//
+// A figure answers only for its own year (MNE-001-1116, #1302): the agencies publish them
+// for each calendar year, so on a pay date of 2027 a row of 2026 counts as missing, and the
+// refusal says since when it rules. What decides is the pay date, not the period's label.
 //
 // The withholding schedules are tables, not figures: tax_tables, SIT_TABLE below.
 // ============================================================
@@ -26,6 +32,9 @@ export const STATE_KEYS = {
   sitFlatRate: 'sit.flat_rate.',
   sitPersonalExemption: 'sit.personal_exemption.',
 } as const;
+
+/** Every figure is due on 1 January: the states publish them by calendar year. */
+const DUE_EACH_YEAR = '01-01';
 
 export type StateFigure = keyof typeof STATE_KEYS;
 
@@ -44,12 +53,17 @@ const NEEDED: Readonly<Record<string, readonly StateFigure[]>> = {
   'FL': SUTA,
 };
 
-/** What a state has in force on a pay date: a figure with no usable row is absent, never zero. */
+/** The states of NEEDED that withhold income tax by a table of tax_tables, which a year needs too. */
+const WITHHOLDS_BY_TABLE = new Set(['CA', 'NY']);
+
+/** What a state has for the year of a pay date: a figure with no usable row of that year is absent, never zero. */
 export interface UsStateFigures {
   state: string;
   /** 'YYYY-MM-DD', the day the figures were read on. */
   onDate: string;
   values: Partial<Record<StateFigure, number>>;
+  /** 'YYYY-MM-DD': since when the last row rules, for each figure whose last row is of an earlier year. */
+  since: Partial<Record<StateFigure, string>>;
   /**
    * The figures the state needs. For a state nobody has loaded, SUTA and the disability
    * rate (a row of 0 says it has none), and the flat rate when a row of it exists.
@@ -57,21 +71,26 @@ export interface UsStateFigures {
   needed: readonly StateFigure[];
 }
 
-/** The figures of `state` in force on `onDate`: one statement, once per run and state. */
+/** The figures of `state` for the year of `onDate`, in force on that day: one statement, once per run and state. */
 export async function usStateFigures(state: string, onDate: string): Promise<UsStateFigures> {
   const names = Object.keys(STATE_KEYS) as StateFigure[];
-  const rows = await findLegalParametersAt('US', names.map((n) => stateKey(n, state)), onDate);
+  const rows = await annualFiguresAt('US', names.map((n) => ({ key: stateKey(n, state), dueEachYear: DUE_EACH_YEAR })), onDate);
   const values: UsStateFigures['values'] = {};
+  const since: UsStateFigures['since'] = {};
   for (const name of names) {
-    const row = rows.get(stateKey(name, state));
-    if (usable(row)) values[name] = Number(row.value);
+    const figure = rows.get(stateKey(name, state));
+    const value = figure && usableValue(figure);
+    if (value === undefined) continue;
+    if (figure?.missedDue) since[name] = figure.row.effectiveFrom;
+    else values[name] = value;
   }
   const flat: StateFigure[] = rows.has(stateKey('sitFlatRate', state)) ? ['sitFlatRate', 'sitPersonalExemption'] : [];
-  return { state, onDate, values, needed: NEEDED[state] ?? [...SUTA, 'sdiEmployeeRate', ...flat] };
+  return { state, onDate, values, since, needed: NEEDED[state] ?? [...SUTA, 'sdiEmployeeRate', ...flat] };
 }
 
-function usable(row: LegalParameter | undefined): row is LegalParameter & { value: string } {
-  return row?.value != null && isLegalFigure(row.value);
+/** The number a row holds; undefined for a repealed row or one that holds no figure. */
+function usableValue({ row }: AnnualFigure): number | undefined {
+  return row.value != null && isLegalFigure(row.value) ? Number(row.value) : undefined;
 }
 
 function stateKey(name: StateFigure, state: string): string {
@@ -85,17 +104,30 @@ export function requiredStateFigure(figures: UsStateFigures, name: StateFigure):
   return value;
 }
 
-/** Refuses once with every figure the state needs and lacks, so a person loads them all at once. */
-export function assertStateFigures(figures: UsStateFigures): void {
+/**
+ * Refuses once with everything the state needs and lacks for the year, its withholding table
+ * included, so a person loads it all at once. A table that exists and lacks one filing status
+ * is another gap, which names the status (MNE-001-353).
+ */
+export async function assertStateFigures(figures: UsStateFigures): Promise<void> {
   const missing = figures.needed.filter((n) => figures.values[n] === undefined);
-  if (missing.length > 0) throw stateFiguresNotLoaded(figures, missing);
+  // The agencies' tables are loaded for `single` first: none for it is none for the year.
+  const noTable = WITHHOLDS_BY_TABLE.has(figures.state)
+    && (await getBrackets(`US-${figures.state}`, SIT_TABLE, figures.onDate, 'single', 'annual')).length === 0;
+  if (missing.length > 0 || noTable) throw stateFiguresNotLoaded(figures, missing, noTable);
 }
 
-function stateFiguresNotLoaded(figures: UsStateFigures, missing: readonly StateFigure[]): AppError {
+function stateFiguresNotLoaded(figures: UsStateFigures, missing: readonly StateFigure[], noTable = false): AppError {
+  const items = missing.map((n): string | KeyedText => {
+    const key = stateKey(n, figures.state);
+    const since = figures.since[n];
+    return since === undefined ? key : { key: 'error.US_STATE_FIGURES_NOT_LOADED.since', params: { key, since } };
+  });
+  if (noTable) items.push({ key: 'error.US_STATE_FIGURES_NOT_LOADED.table' });
   const text: KeyedText = {
     key: 'error.US_STATE_FIGURES_NOT_LOADED',
     params: { state: figures.state, year: figures.onDate.slice(0, 4), date: figures.onDate },
-    lists: { missing: { join: ', ', items: missing.map((n) => stateKey(n, figures.state)) } },
+    lists: { missing: { join: ', ', items } },
   };
   return new AppError(422, 'US_STATE_FIGURES_NOT_LOADED', text);
 }

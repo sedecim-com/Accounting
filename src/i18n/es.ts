@@ -1651,7 +1651,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.legal_parameter.row_not_object': 'La fila {row} del archivo no es un objeto con jurisdiction, key, effective_from, value y unit. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.unknown_field': 'La fila {row} del archivo trae el campo «{field}», que una fila de la ley no lleva: usa jurisdiction, key, effective_from, value, unit y source_note (la fuente es --source, una para todo el archivo). No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.jurisdiction': 'Fila {row}: la jurisdicción «{value}» no es MX ni US. No se escribió nada.',
-  'error.VALIDATION_ERROR.legal_parameter.key': 'Fila {row}: la clave «{value}» no es válida: usa palabras en minúsculas unidas por puntos, de 80 caracteres como máximo (por ejemplo vat.withholding.freight_rate). No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.key': 'Fila {row}: la clave «{value}» no es válida: usa palabras en minúsculas unidas por puntos, de 80 caracteres como máximo (por ejemplo vat.withholding.freight_rate); sólo la última puede ser las dos mayúsculas de un estado de EE. UU. (suta.wage_base.TX). No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.effective_from': 'Fila {row}: effective_from «{value}» no es un día real: usa AAAA-MM-DD, el día en que la ley empieza a regir. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.value': 'Fila {row}: el valor {value} no es una cifra: escríbelo como texto de dígitos con punto opcional (por ejemplo "0.1600"), o null si la ley se derogó. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.unit': 'Fila {row}: la unidad «{value}» no es válida: una palabra de hasta 24 letras, dígitos o guiones bajos (rate, MXN, USD, UMA, days). No se escribió nada.',
@@ -1815,7 +1815,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
   // MNE-001-514 part 2 (#662): the figures of a state payroll; see en.ts.
   'error.US_STATE_FIGURES_NOT_LOADED':
-    'La nómina pagada el {date} necesita las cifras de {year} del estado {state}, y esta instalación no tiene: {missing}. No se usa en su lugar la cifra de otro estado ni la de otro año. Carga cada una desde la publicación de la agencia del estado con `mnemosine legal-parameter import <archivo.json> --source <url>`. No se escribió nada.',
+    'La nómina pagada el {date} necesita las cifras de {year} del estado {state}, y esta instalación no tiene: {missing}. No se usa en su lugar la cifra de otro estado ni la de otro año. Carga cada una, vigente desde el 1 de enero de {year} y aunque su valor no haya cambiado, desde la publicación de la agencia del estado con `mnemosine legal-parameter import <archivo.json> --source <url>`. No se escribió nada.',
+  'error.US_STATE_FIGURES_NOT_LOADED.since': '{key} (la última cargada rige desde el {since})',
+  'error.US_STATE_FIGURES_NOT_LOADED.table': 'la tabla de retención del impuesto sobre la renta (llega con una versión del sistema)',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
   'error.FIT_W4_FIELD_INVALID':
     'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)), exempt y nonresident_alien son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
