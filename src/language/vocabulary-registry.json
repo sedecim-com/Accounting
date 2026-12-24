@@ -2792,13 +2792,6 @@
     },
     {
       "class": "policy-key",
-      "where": "isn_momento_de_causacion",
-      "es": "isn_momento_de_causacion",
-      "en": "isn_recognition_basis",
-      "why": "«Momento de causación» es cuándo se reconoce el pasivo, y en inglés contable la pareja canónica de ese eje es `accrual` / `cash` basis, que es exactamente lo que valen sus dos opciones y como el propio archivo lo llama («Firms on a cash criterion for state taxes», pending-catalog.ts:1422). `isn_accrual_timing` habría prejuzgado una de las dos."
-    },
-    {
-      "class": "policy-key",
       "where": "linea_banco_sin_partida_al_cierre",
       "es": "linea_banco_sin_partida_al_cierre",
       "en": "unexplained_bank_line_at_close",
@@ -3994,20 +3987,6 @@
       "es": "domicilio_fiscal",
       "en": "tax_domicile",
       "why": "«Tax domicile» es el término inglés establecido y ya aparece tres veces en la prosa de esta misma clave (pending-catalog.ts:1381, :1391, :1397). Se traduce porque aquí es un CONCEPTO nuestro y no un campo del SAT: el atributo `DomicilioFiscalReceptor` del CFDI es otra cosa y no se toca en este tramo."
-    },
-    {
-      "class": "policy-value",
-      "where": "isn_momento_de_causacion/devengo",
-      "es": "devengo",
-      "en": "accrual",
-      "why": "`accrual` es el término contable inglés para el devengo y el que el árbol ya usa 20 veces en `src --include='*.ts'`. Pareja canónica de `cash`, que es lo que hace que la clave `isn_recognition_basis` se lea sola."
-    },
-    {
-      "class": "policy-value",
-      "where": "isn_momento_de_causacion/pago",
-      "es": "pago",
-      "en": "cash",
-      "why": "`cash` y no `payment`: en inglés el eje es «accrual basis vs cash basis», y el propio `defaultRationale` de esta clave ya lo llama así («Firms on a cash criterion for state taxes can say so here», pending-catalog.ts:1422). `payment` habría dejado la pareja `accrual`/`payment`, que no es la que un contador estadounidense reconoce."
     },
     {
       "class": "policy-value",
