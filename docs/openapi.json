@@ -7352,7 +7352,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "direct_deposit_batches + paychecks.direct_deposit_batch_id + audit_log; produce la instruccion de pago que el banco ejecuta",
+        "x-escribe": "direct_deposit_batches + paychecks.direct_deposit_batch_id + audit_log; produce la instruccion de pago que el banco ejecuta. With an Idempotency-Key, data.content is only in the first answer: the record of the request keeps the summary, not the file",
         "x-alcance-idempotencia": "POST /v1/payroll/nacha",
         "x-permisos-requeridos": [
           "payroll:approve"
@@ -7370,6 +7370,78 @@
             "$ref": "#/components/parameters/EntidadActiva"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "pay_run_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "company_info": {
+                    "type": "object",
+                    "properties": {
+                      "immediate_destination": {
+                        "type": "string",
+                        "pattern": "^ ?\\d{9}$"
+                      },
+                      "immediate_origin": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10
+                      },
+                      "company_name": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "company_identification": {
+                        "type": "string",
+                        "minLength": 1,
+                        "maxLength": 10
+                      },
+                      "odfi_routing": {
+                        "type": "string",
+                        "pattern": "^\\d{8,9}$"
+                      },
+                      "effective_entry_date": {
+                        "type": "string"
+                      },
+                      "company_descriptive_date": {
+                        "type": "string",
+                        "maxLength": 6
+                      }
+                    },
+                    "required": [
+                      "immediate_destination",
+                      "immediate_origin",
+                      "company_name",
+                      "company_identification",
+                      "odfi_routing"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "replaces_batch_id": {
+                    "type": "string",
+                    "format": "uuid"
+                  },
+                  "reason": {
+                    "type": "string",
+                    "maxLength": 500
+                  }
+                },
+                "required": [
+                  "pay_run_id",
+                  "company_info"
+                ],
+                "additionalProperties": true,
+                "x-claves-desconocidas": "descartadas"
+              }
+            }
+          }
+        },
         "responses": {
           "401": {
             "$ref": "#/components/responses/NoAutenticado"
@@ -7379,6 +7451,9 @@
           },
           "409": {
             "$ref": "#/components/responses/LlaveReusada"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"

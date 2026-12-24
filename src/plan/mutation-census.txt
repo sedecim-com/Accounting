@@ -1291,7 +1291,7 @@ anchor	src/plan/criteria/e2-1.ts	de: "const entity = scope.kind === 'entity' ? `
 anchor	src/plan/criteria/e2-1.ts	de: "WHERE id = $1 AND tenant_id = $2${porEntidad ? ' AND entity_id = $3' : ''}",
 anchor	src/plan/criteria/e2-1.ts	de: 'approveBill(req.params.id, req.user!.user_id, {\n entityId: req.entityId!,\n })',
 anchor	src/plan/criteria/e2-1.ts	de: "IVA acreditable' }), requirePermission('bills:approve'), requireEntityAccess, asyncHandler(",
-anchor	src/plan/criteria/e2-1.ts	de: 'const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info, { userId: req.user!.user_id });',
+anchor	src/plan/criteria/e2-1.ts	de: 'const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info, { userId: req.user!.user_id, replaces });',
 anchor	src/plan/criteria/e2-1.ts	de: "corridaEnEntidad('pr.pay_period_id', 3)",
 anchor	src/plan/criteria/e2-1.ts	de: 'WHERE p.pay_run_id = $1 AND e.entity_id = $2',
 anchor	src/plan/criteria/e2-1.ts	de: 'JOIN benefits_plans bp ON bp.id = $3 AND bp.entity_id = e.entity_id',

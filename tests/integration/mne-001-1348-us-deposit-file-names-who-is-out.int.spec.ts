@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -7,6 +7,7 @@ import { Command } from 'commander';
 import { Router } from 'express';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
+import { toCalendarDate } from '../../src/utils/calendar-date.js';
 import { encrypt } from '../../src/utils/encryption.js';
 import { setLanguage } from '../../src/i18n/index.js';
 import { generateNachaFile } from '../../src/services/payroll/usa/nacha-generator.js';
@@ -15,6 +16,22 @@ import payrollRouter from '../../src/api/rest/routes/payroll.js';
 import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
+
+// A disk that fills up, and a descriptor that fails on close, for the tests that turn them on.
+const disk = vi.hoisted(() => ({ full: false, closeFails: false }));
+vi.mock('node:fs', async (original) => {
+  const fs = await original<typeof import('node:fs')>();
+  const failing = (code: string): never => { throw Object.assign(new Error(`${code}: simulated`), { code }); };
+  return {
+    ...fs,
+    writeFileSync: (...a: Parameters<typeof fs.writeFileSync>) =>
+      disk.full && typeof a[0] === 'number' ? failing('ENOSPC') : fs.writeFileSync(...a),
+    closeSync: (fd: number) => {
+      fs.closeSync(fd);
+      if (disk.closeFails) { disk.closeFails = false; failing('EIO'); }
+    },
+  };
+});
 
 // ============================================================
 // MNE-001-1348 (#1533) · THE US DEPOSIT FILE NAMES WHO IS NOT IN IT
@@ -88,6 +105,17 @@ const twoOfThree = () => approvedRun([{ bank: bank(ACCOUNTS[0]) }, { bank: bank(
 const scope = () => entityScope(f.tenantId, f.entityId);
 const generate = (runId: string) =>
   generateNachaFile(scope(), runId, { ...COMPANY, effective_entry_date: '' }, { userId: f.userId });
+
+type Replaces = { batchId: string; reason: string };
+const again = (runId: string, replaces?: Replaces) =>
+  generateNachaFile(scope(), runId, COMPANY, { userId: f.userId, replaces });
+const statusOf = async (batchId: string) =>
+  (await query<{ status: string }>('SELECT status FROM direct_deposit_batches WHERE id = $1', [batchId])).rows[0].status;
+const setStatus = (batchId: string, status: string) =>
+  query('UPDATE direct_deposit_batches SET status = $2 WHERE id = $1', [batchId, status]);
+const setAccount = (paycheck: string, value: string | null) =>
+  query('UPDATE employees SET bank_account_encrypted = $2 WHERE id = (SELECT employee_id FROM paychecks WHERE id = $1)', [paycheck, value]);
+const today = () => toCalendarDate(new Date());
 
 const batches = async (runId: string) =>
   (await query<{ id: string; total: string; entries: number }>(
@@ -164,7 +192,10 @@ beforeAll(async () => {
   });
 }, 180_000);
 
-afterEach(() => setLanguage('en'));
+afterEach(() => {
+  setLanguage('en');
+  Object.assign(disk, { full: false, closeFails: false });
+});
 
 afterAll(async () => {
   await srv?.cerrar();
@@ -264,6 +295,125 @@ describe('what stops the file', () => {
   });
 });
 
+describe('a paycheck goes in one file', () => {
+  it('a second file of the run carries only who is left, and says which file has the others', async () => {
+    const run = await twoOfThree();
+    const first = await generate(run.id);
+    await setAccount(run.paychecks[2], bank('777788889999'));
+    const second = await generate(run.id);
+
+    // By hand: 1,000.00 in the second file and 2,000.00 already in the first are the 3,000.00 of the run.
+    expect(second).toMatchObject({ entry_count: 1, total_amount: 1000, excluded_total: '2000.00', run_net_pay: '3000.00' });
+    expect(second.excluded).toEqual([0, 1].map((i) => ({
+      paycheck_id: run.paychecks[i], employee_number: run.numbers[i], employee_name: `Sample Worker ${i + 1}`, net_pay: '1000.00',
+      reason: 'already_in_file', payment_pending: false, batch_id: first.batch_id, file_made_on: today(),
+    })));
+    const after = await links(run.id);
+    expect(run.paychecks.map((p) => after.get(p)?.batch)).toEqual([first.batch_id, first.batch_id, second.batch_id]);
+  });
+
+  it('with everybody in a file there is no second one: no batch, no audit row, and the refusal names the file and its day', async () => {
+    const run = await approvedRun([{ bank: bank(ACCOUNTS[0]) }]);
+    const first = await generate(run.id);
+    const refusal = await generate(run.id).catch((e: unknown) => e as Error);
+    expect(refusal).toMatchObject({ statusCode: 409, messageKey: { key: 'payrun.deposit_file.nothing_left' } });
+    expect((refusal as Error).message).toContain(first.batch_id);
+    expect((refusal as Error).message).toContain(today());
+    expect(await batches(run.id)).toHaveLength(1);
+    expect(await audited(run.id)).toHaveLength(1);
+  });
+
+  it('two at once make one file', async () => {
+    const run = await twoOfThree();
+    const results = await Promise.allSettled([generate(run.id), generate(run.id)]);
+    expect(results.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect(results.find((r) => r.status === 'rejected')).toMatchObject({ reason: { statusCode: 409 } });
+    expect(await batches(run.id)).toHaveLength(1);
+  });
+
+  it.each([['submitted', true], ['settled', true], ['rejected', false], ['returned', false]])(
+    'a file in %s holds its paychecks: %s', async (status, holds) => {
+      const run = await approvedRun([{ bank: bank(ACCOUNTS[0]) }]);
+      const first = await generate(run.id);
+      await setStatus(first.batch_id, status);
+      if (holds) {
+        await expect(generate(run.id)).rejects.toMatchObject({ messageKey: { key: 'payrun.deposit_file.nothing_left' } });
+      } else {
+        const second = await generate(run.id);
+        expect(second).toMatchObject({ entry_count: 1, excluded: [] });
+        expect((await links(run.id)).get(run.paychecks[0])?.batch).toBe(second.batch_id);
+      }
+    }
+  );
+
+  it('a run with nobody to put in a file makes none, and the refusal says why', async () => {
+    const run = await approvedRun([{ bank: null }, { bank: null }]);
+    const refusal = await generate(run.id).catch((e: unknown) => e as Error);
+    expect(refusal).toMatchObject({ statusCode: 409, messageKey: { key: 'payrun.deposit_file.nothing_left' } });
+    expect((refusal as Error).message).toContain('2 have no bank account on file');
+    await untouched(run);
+  });
+});
+
+describe('a file that never reached the bank is replaced', () => {
+  const REASON = 'The bank refused the file';
+
+  it('the old file is rejected, its paychecks go in the new one, and the audit log keeps both and the reason', async () => {
+    const run = await twoOfThree();
+    const first = await generate(run.id);
+    await setAccount(run.paychecks[1], null);
+    const second = await again(run.id, { batchId: first.batch_id, reason: REASON });
+
+    expect(second).toMatchObject({ entry_count: 1, replaces_batch_id: first.batch_id });
+    expect(second.excluded.map((e) => e.reason)).toEqual(['no_bank_account', 'no_bank_account']);
+    expect([await statusOf(first.batch_id), await statusOf(second.batch_id)]).toEqual(['rejected', 'draft']);
+    const after = await links(run.id);
+    expect(run.paychecks.map((p) => after.get(p)?.batch)).toEqual([second.batch_id, null, null]);
+
+    const { rows } = await query(
+      `SELECT entity_id AS batch, action, old_values, new_values, reason, user_id FROM audit_log
+        WHERE entity_type = 'direct_deposit_batches' AND reason = $1 AND entity_id = ANY($2) ORDER BY action COLLATE "C"`,
+      [REASON, [first.batch_id, second.batch_id]]
+    );
+    expect(rows).toMatchObject([
+      { batch: second.batch_id, action: 'create', user_id: f.userId, new_values: { replaces_batch_id: first.batch_id } },
+      {
+        batch: first.batch_id, action: 'update', user_id: f.userId,
+        old_values: { status: 'draft' }, new_values: { status: 'rejected', replaced_by_batch_id: second.batch_id },
+      },
+    ]);
+  });
+
+  it.each(['settled', 'rejected'])('a %s file is not replaced', async (status) => {
+    const run = await approvedRun([{ bank: bank(ACCOUNTS[0]) }]);
+    const first = await generate(run.id);
+    await setStatus(first.batch_id, status);
+    await expect(again(run.id, { batchId: first.batch_id, reason: REASON })).rejects.toMatchObject({
+      statusCode: 409, messageKey: { key: 'payrun.deposit_file.not_replaceable', params: { batch: first.batch_id, status } },
+    });
+    expect(await statusOf(first.batch_id)).toBe(status);
+    expect(await batches(run.id)).toHaveLength(1);
+  });
+
+  it('asks for the reason, and for a file of this run', async () => {
+    const [run, other] = [await approvedRun([{ bank: bank(ACCOUNTS[0]) }]), await approvedRun([{ bank: bank(ACCOUNTS[1]) }])];
+    const [first, foreign] = [await generate(run.id), await generate(other.id)];
+    await expect(again(run.id, { batchId: first.batch_id, reason: '  ' })).rejects.toMatchObject({ statusCode: 422, field: 'reason' });
+    await expect(again(run.id, { batchId: foreign.batch_id, reason: REASON })).rejects.toMatchObject({ statusCode: 404 });
+    expect([await statusOf(first.batch_id), await statusOf(foreign.batch_id)]).toEqual(['draft', 'draft']);
+    expect((await links(run.id)).get(run.paychecks[0])?.batch).toBe(first.batch_id);
+  });
+
+  it('when the new file cannot be made, the old one stays as it was', async () => {
+    const run = await approvedRun([{ bank: bank(ACCOUNTS[0]) }]);
+    const first = await generate(run.id);
+    await setAccount(run.paychecks[0], null);
+    await expect(again(run.id, { batchId: first.batch_id, reason: REASON })).rejects.toMatchObject({ statusCode: 409 });
+    expect(await statusOf(first.batch_id)).toBe('draft');
+    expect((await links(run.id)).get(run.paychecks[0])?.batch).toBe(first.batch_id);
+  });
+});
+
 describe('POST /v1/payroll/nacha', () => {
   const ask = (runId: string, language: string) =>
     pedir(srv, 'POST', '/v1/payroll/nacha', { pay_run_id: runId, company_info: COMPANY }, { 'accept-language': language });
@@ -290,6 +440,48 @@ describe('POST /v1/payroll/nacha', () => {
     expect(JSON.stringify(r.body)).toContain(`${run.numbers[0]} Sample Worker 1`);
     expect(JSON.stringify(r.body)).not.toContain('not:a:ciphertext');
     await untouched(run);
+  });
+
+  it('replaces a file by its id and a reason', async () => {
+    const run = await twoOfThree();
+    const first = await generate(run.id);
+    const body = { pay_run_id: run.id, company_info: COMPANY, replaces_batch_id: first.batch_id };
+    const refused = await pedir(srv, 'POST', '/v1/payroll/nacha', body);
+    expect(refused.status).toBe(422);
+    expect(JSON.stringify(refused.body)).toContain('"field":"reason"');
+    const r = await pedir(srv, 'POST', '/v1/payroll/nacha', { ...body, reason: 'Never delivered' });
+    expect(r.status, JSON.stringify(r.body)).toBe(200);
+    expect((r.body as { data: object }).data).toMatchObject({ replaces_batch_id: first.batch_id, entry_count: 2 });
+    expect(await statusOf(first.batch_id)).toBe('rejected');
+  });
+
+  it.each([
+    ['odfi_routing', { ...COMPANY, odfi_routing: undefined }],
+    ['immediate_destination', { ...COMPANY, immediate_destination: '12' }],
+  ])('names the field of company_info that is wrong: %s', async (field, company_info) => {
+    const run = await twoOfThree();
+    const r = await pedir(srv, 'POST', '/v1/payroll/nacha', { pay_run_id: run.id, company_info });
+    expect(r.status, JSON.stringify(r.body)).toBe(422);
+    expect(JSON.stringify(r.body)).toContain(`company_info.${field}`);
+    await untouched(run);
+  });
+
+  it('the record of the request keeps the summary, not the file, and a repeated request answers what the record has', async () => {
+    const run = await twoOfThree();
+    const key = `nacha-${randomUUID()}`;
+    const send = () =>
+      pedir(srv, 'POST', '/v1/payroll/nacha', { pay_run_id: run.id, company_info: COMPANY }, { 'idempotency-key': key });
+    const first = (await send()).body as { data: Record<string, unknown> };
+    expect(first.data.content).toContain(ACCOUNTS[0]);
+    const [record] = (await query<{ kept: string }>('SELECT resultado::text AS kept FROM idempotency_keys WHERE clave = $1', [key])).rows;
+    expect(record.kept).toContain(String(first.data.batch_id));
+    for (const account of ACCOUNTS) expect(record.kept).not.toContain(account);
+
+    const repeated = await send();
+    expect(repeated.status).toBe(200);
+    const { content: _file, ...summary } = first.data;
+    expect((repeated.body as { data: object }).data).toEqual(summary);
+    expect(await batches(run.id)).toHaveLength(1);
   });
 });
 
@@ -386,4 +578,40 @@ describe('mnemosine pay-run deposit generate', () => {
     expect(again.err).toContain('was already generated');
     expect(await batches(run.id)).toHaveLength(1);
   });
+
+  it('--replace needs its reason; --dry-run with it shows the result and writes nothing; then it replaces', async () => {
+    const run = await twoOfThree();
+    const first = await generate(run.id);
+    const path = target();
+    const argv = [run.id, '--file', companyFile, '--output', path, '--replace', first.batch_id];
+    expect((await cli([...argv, '--yes'])).error).toContain('--reason');
+
+    const rehearsal = await cli([...argv, '--reason', 'Never delivered', '--dry-run']);
+    expect(rehearsal.exitCode, rehearsal.error).toBe(0);
+    expect(run.numbers.map((n) => rehearsal.out.includes(n))).toEqual([true, true, false]);
+    expect(rehearsal.err).toContain(first.batch_id);
+    expect([await statusOf(first.batch_id), existsSync(path)]).toEqual(['draft', false]);
+    expect(await batches(run.id)).toHaveLength(1);
+    expect(await audited(run.id)).toHaveLength(1);
+
+    const done = await cli([...argv, '--reason', 'Never delivered', '--yes']);
+    expect(done.exitCode, done.error).toBe(0);
+    expect(await statusOf(first.batch_id)).toBe('rejected');
+    expect(existsSync(path)).toBe(true);
+  });
+
+  it.each([['full', 'ENOSPC'], ['closeFails', 'EIO']] as const)(
+    'when the disk fails (%s) there is no batch and no file, and the error is the first one', async (failure, code) => {
+      const run = await twoOfThree();
+      const path = target();
+      disk[failure] = true;
+      const r = await cli([run.id, '--file', companyFile, '--output', path, '--yes']);
+      expect(r.exitCode).not.toBe(0);
+      expect(r.error).toContain(code);
+      expect(existsSync(path)).toBe(false);
+      await untouched(run);
+      Object.assign(disk, { full: false });
+      expect((await cli([run.id, '--file', companyFile, '--output', path, '--yes'])).exitCode).toBe(0);
+    }
+  );
 });

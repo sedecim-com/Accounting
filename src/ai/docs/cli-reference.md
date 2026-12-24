@@ -11426,6 +11426,8 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --file <path>                            JSON with the data the bank gave the company, the company_info of the API
+  --replace <batch-id>                     deposit file of the run that was never delivered or that the bank refused: it becomes rejected and this one takes its place; needs --reason
+  --reason <text>                          why the file is replaced, kept in the audit log; goes with --replace
   -y, --yes                                skip the confirmation prompt
   --dry-run                                compute and show the full effect; write nothing and call nothing external
   --idempotency-key <key>                  client dedupe key, stored on success: a retry with the same key and payload returns the recorded result
@@ -11439,6 +11441,8 @@ Examples:
     mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run
   The file, readable by you only:
     mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach
+  A paycheck goes in one file only; one never delivered, or refused by the bank, is replaced by its id:
+    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07-b.ach --replace 1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e --reason "The bank refused it"
 ```
 
 ## `mnemosine pay-schedule` (alias: calendario-nomina)

@@ -94,6 +94,9 @@ const PATTERN_SAMPLES: Readonly<Record<string, string>> = {
   '^(\\d{3})-?(\\d{2})-?(\\d{4})$': '000-00-0977',
   // The hash of a draft's content (MNE-001-1261): a synthetic sha256.
   '^[0-9a-f]{64}$': 'a'.repeat(64),
+  // Bank routing numbers of a deposit file (MNE-001-1348): made up.
+  '^ ?\\d{9}$': '021000021',
+  '^\\d{8,9}$': '02100002',
 };
 
 function isNode(value: unknown): value is JsonNode {

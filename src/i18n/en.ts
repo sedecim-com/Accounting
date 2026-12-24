@@ -12540,6 +12540,9 @@ WHAT IS RECORDED
   'help.pay_run.deposit.generate.option.file': 'JSON with the data the bank gave the company, the company_info of the API',
   'help.pay_run.deposit.generate.option.output':
     'where the file is written, readable by its owner only; required except with --dry-run, and a file already there is not written over',
+  'help.pay_run.deposit.generate.option.replace':
+    'deposit file of the run that was never delivered or that the bank refused: it becomes rejected and this one takes its place; needs --reason',
+  'help.pay_run.deposit.generate.option.reason': 'why the file is replaced, kept in the audit log; goes with --replace',
   'help.pay_run.deposit.generate.footer':
     '--file is a JSON with what the bank gave the company:\n' +
     '  {company}\n' +
@@ -12547,7 +12550,9 @@ WHAT IS RECORDED
     '  Always first: who goes in the file and who does not, and nothing written:\n' +
     '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run\n' +
     '  The file, readable by you only:\n' +
-    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach',
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach\n' +
+    '  A paycheck goes in one file only; one never delivered, or refused by the bank, is replaced by its id:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07-b.ach --replace 1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e --reason "The bank refused it"',
   'help.pay_schedule.description': 'Pay schedules of the entity: the frequency and dates its pay periods follow',
   'help.pay_schedule.create.description': 'Create a pay schedule with its frequency, first period start and pay day rule',
   'help.pay_schedule.create.option.name': 'name of the schedule, as the accountant knows it',
@@ -17147,6 +17152,27 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.deposit_file.excluded.incomplete_bank_account':
     '{number} {name}, paycheck {paycheck}, {amount}: not in the file, the bank account on file has no routing number or no account number. ' +
     'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.already_in_file':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, it is already in file {batch}, made on {day}.',
+  'payrun.deposit_file.nothing_left':
+    'No deposit file was built for run {id}, there is no paycheck to put in it: {reasons}. Nothing was written.',
+  'payrun.deposit_file.nothing_left.already_in_file':
+    '{count, plural, one {# is} other {# are}} already in file {batch}, made on {day}, which is replaced only when it was never delivered or the bank refused it',
+  'payrun.deposit_file.nothing_left.no_net_pay': '{count, plural, one {# has} other {# have}} no net pay to deposit',
+  'payrun.deposit_file.nothing_left.employee_not_us':
+    '{count, plural, one {# is of an employee} other {# are of employees}} not registered in the United States',
+  'payrun.deposit_file.nothing_left.no_bank_account': '{count, plural, one {# has} other {# have}} no bank account on file',
+  'payrun.deposit_file.nothing_left.incomplete_bank_account':
+    '{count, plural, one {# has} other {# have}} a bank account on file with no routing number or no account number',
+  'payrun.deposit_file.nothing_left.no_paychecks': 'the run has no paychecks',
+  'payrun.deposit_file.batch_not_found': 'Run {id} has no deposit file {batch}. Nothing was written.',
+  'payrun.deposit_file.not_replaceable':
+    'Deposit file {batch} is {status}, and only one that is draft, submitted or returned is replaced. Nothing was written.',
+  'payrun.deposit_file.reason_required':
+    'Replacing a deposit file needs the reason: it was never delivered, or the bank refused it. Nothing was written.',
+  'payrun.deposit_file.replace_and_reason':
+    '--replace <batch-id> and --reason <text> go together: the file that was never delivered or that the bank refused, and why.',
+  'payrun.deposit_file.replaces': 'This file replaces {batch}, which becomes rejected and lets its paychecks go.',
   'payrun.deposit_file.bank_account_unreadable':
     'No deposit file was built for run {id}: the bank account on file of {count, plural, one {this employee} other {these employees}} ' +
     'cannot be read: {employees}. Capture it again and generate the file. Nothing was written.',
@@ -17160,7 +17186,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.deposit_file.exists': '{path} already exists and is not written over. Name another path with --output.',
   'payrun.deposit_file.confirm':
     'Generate the deposit file of run {id} with {count, plural, one {# payment} other {# payments}} for {total}' +
-    '{out, plural, =0 {} one {, leaving # paycheck out for {left}} other {, leaving # paychecks out for {left}}}?',
+    '{out, plural, =0 {} one {, leaving # paycheck out for {left}} other {, leaving # paychecks out for {left}}}? Its paychecks go in no other file unless --replace names this one.',
   'payrun.deposit_file.aborted': 'Nothing was generated.',
   'payrun.deposit_file.dry_run':
     'Rehearsal of run {id}: {count, plural, one {# payment} other {# payments}} in the file for {total}, ' +
