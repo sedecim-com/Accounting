@@ -372,7 +372,7 @@ describe('el borrador se edita y se elimina; el folio queda documentado', () => 
       due_date: fecha(),
       currency_code: 'MXN',
       lines: [
-        { revenue_account_id: await cuentaPorCodigo('4100'), unit_price: '100.00', quantity: '1' },
+        { revenue_account_id: await cuentaPorCodigo('4100'), unit_price: '100.00', quantity: '1', vat_regime: '0' },
       ],
       created_by: f.userId,
     });

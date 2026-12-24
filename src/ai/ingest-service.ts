@@ -49,7 +49,7 @@ import { classifyProviderError, isAnthropicCredentialsError } from './providers/
 //   3. Thresholds: auto-post only if the master switch is on,
 //      confidence ≥ minimum, amount ≤ cap and the vendor already
 //      exists. Everything else is left for `mnemosine review`;
-//      questions go to `mnemosine questions`.
+//      questions go to `mnemosine question answer`.
 //
 // Third-party-controlled CFDI fields (issuer name, concept
 // descriptions, series/folio) reach the model wrapped in
@@ -402,7 +402,7 @@ export async function ingestCfdiFiles(opts: {
         file: name,
         status: 'blocked',
         detail:
-          'The AI did not create a draft (question logged in `mnemosine questions` or unclassifiable CFDI). ' +
+          'The AI did not create a draft (question logged in `mnemosine question list` or unclassifiable CFDI). ' +
           'The XML is already registered: after resolving the question, request the draft in the chat.',
       };
     }

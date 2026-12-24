@@ -1,13 +1,19 @@
 import { loadEnvFiles } from './env-file.js';
 import { t } from '../i18n/index.js';
+import { terminalText } from '../utils/printable-text.js';
 
 // Everything below reads the environment these two files complete: ./.env and
-// ~/.mnemosine/.env. The warning goes to stderr, because a command's stdout is
-// its product and is read by pipes.
+// ~/.mnemosine/.env. The two notices go to stderr, once per process because this
+// module runs once: a command's stdout is its product and is read by pipes.
 const folderEnv = loadEnvFiles();
+if (folderEnv.unapproved) {
+  process.stderr.write(
+    `${t('config.env_file.unapproved', { file: terminalText(folderEnv.unapproved), command: 'mnemosine config approve' })}\n`
+  );
+}
 if (folderEnv.notTaken.length > 0) {
   process.stderr.write(
-    `${t('config.env_file.not_taken', { file: folderEnv.file ?? '', variables: folderEnv.notTaken.join(', ') })}\n`
+    `${t('config.env_file.not_taken', { file: terminalText(folderEnv.file ?? ''), variables: folderEnv.notTaken.join(', ') })}\n`
   );
 }
 

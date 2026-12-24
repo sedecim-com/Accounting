@@ -2442,6 +2442,8 @@ export const E0_0: Criterio[] = [
         'src/cli/ledger-command.ts',
         'src/cli/entry-command.ts',
         'src/cli/period-command.ts',
+        // What `account balance show` and `ledger balance show` print alike (MNE-001-1302).
+        'src/cli/period-balance.ts',
       ];
       const family = familySpeaksByKey('I8.9', 'ledger', leaves);
       if (family.estado !== 'ok') return family;

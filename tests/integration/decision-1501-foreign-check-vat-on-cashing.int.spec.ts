@@ -95,9 +95,9 @@ async function bill(): Promise<string> {
   const id = uuidv4();
   const tag = id.slice(0, 8);
   await query(
-    `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount, total_amount,
+    `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount, total_amount,
        amount_due, amount_paid, currency_code, exchange_rate, bill_date, due_date, status, created_by, terms)
-     VALUES ($1, $2, $3, $4, $5, 1000, 160, 1160, 1160, 0, 'USD', 20, '2027-02-10', '2027-02-10', 'draft', $6, 'PPD')`,
+     VALUES (upper(gen_random_uuid()::text), $1, $2, $3, $4, $5, 1000, 160, 1160, 1160, 0, 'USD', 20, '2027-02-10', '2027-02-10', 'draft', $6, 'PPD')`,
     [id, f.entityId, `BILL-${tag}`, vendorId, `CFDI-${tag}`, f.userId]
   );
   await query(

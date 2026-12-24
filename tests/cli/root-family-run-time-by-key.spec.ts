@@ -133,7 +133,7 @@ describe('under es-MX, the shared helpers of the root speak Spanish', () => {
     const askUser = makeAskUser(() => iface);
     world.answers = ['sí', 'yes'];
     const out = await es(() => askUser({ question: '¿Se deduce?' }));
-    expect(out).toContain('❓ El agente pregunta:\n¿Se deduce?\n  (número de opción o texto libre; vacío = dejarla pendiente para `mnemosine questions`)\nrespuesta> ');
+    expect(out).toContain('❓ El agente pregunta:\n¿Se deduce?\n  (número de opción o texto libre; vacío = dejarla pendiente para `mnemosine question answer`)\nrespuesta> ');
     expect(out).toContain('Quedó pendiente: no se registró nada como precedente.');
   });
 
@@ -291,7 +291,7 @@ describe('under es-MX, review and ingest speak Spanish (MNE-001-801)', () => {
     expect(out).toContain('  --idempotency-key no aplica al lote: cada CFDI se deduplica por su propio UUID/hash.\n');
     expect(out).toContain('Aviso: no credential for anthropic\n  Sólo corre la capa determinista.\n');
     expect(out).toContain('\nmnemosine ingest · Entidad Sintetica SA · 1 archivo · sin proveedor de modelo · sin auto-posteo (todo a borrador)\n');
-    expect(out).toContain('\nResumen: 1 auto-posteado, 0 por reglas, 1 borrador, 2 bloqueados, 1 duplicado, 1 con errores\nRevisa los borradores con: mnemosine review\nContesta las preguntas con: mnemosine questions\n');
+    expect(out).toContain('\nResumen: 1 auto-posteado, 0 por reglas, 1 borrador, 2 bloqueados, 1 duplicado, 1 con errores\nRevisa los borradores con: mnemosine review\nContesta las preguntas con: mnemosine question answer\n');
     world.noProvider = false;
     world.thresholds = { autoPost: true, minConfidence: 0.9, maxAmount: 5000 };
     expect(await es(run('ingest', '--yes', 'a.xml', 'b.xml'))).toContain(' · 2 archivos · anthropic · m1 · auto-posteo ≥0.9 hasta 5000\n');

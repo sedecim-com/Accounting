@@ -733,15 +733,14 @@ export async function classifyParsed(
         : notConverted
     );
   }
-  // Capitalizar sin depreciar sobrevalúa el activo y deja sin tomar una
-  // deducción, mes a mes. Mientras el motor de depreciación no tenga puerta,
-  // el aviso viaja con el documento para que la falta sea visible en la
-  // revisión y no se descubra al cierre del ejercicio.
+  // Capitalizar sin depreciar sobrevalúa el activo y deja sin tomar una deducción, mes a mes. El
+  // asiento no da de alta el activo: el aviso viaja con el documento y nombra el paso que falta.
   if (lines.some((l) => l.role === 'activo_fijo')) {
     warnings.push(
-      'Capitalized as a fixed asset: the amount is booked to the fixed-asset account, but the ' +
-        'system does NOT register the asset nor compute its monthly depreciation. That deduction ' +
-        'has to be recorded by hand until the depreciation engine has a way in.'
+      'Capitalized as a fixed asset: the amount is booked to the fixed-asset account, but the asset ' +
+        'is NOT registered on its own. Register it with `mnemosine asset create --capitalized yes ' +
+        '--source-entry <this entry>`; `mnemosine depreciation run` then takes it every month. ' +
+        'Without the asset there is no depreciation and no deduction.'
     );
   }
   // Diferir sin calendario deja el gasto fuera del resultado y el importe

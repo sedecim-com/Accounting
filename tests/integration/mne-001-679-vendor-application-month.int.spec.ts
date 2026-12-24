@@ -9,6 +9,7 @@ import { recordVendorPayment, applyVendorPayment } from '../../src/services/paym
 import { conciliarCheque } from '../../src/services/banking/treasury-posting.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { construirDiot } from '../../src/services/sat/diot/diot-service.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * MNE-001-679 (#787, part 3/3) · THE DIOT AND THE IVA WORKPAPER COUNT A VENDOR
@@ -23,6 +24,9 @@ import { construirDiot } from '../../src/services/sat/diot/diot-service.js';
  * Every bill is 1,000.00 + 160.00 = 1,160.00 with its VAT parked in 1135,
  * dated 2026-03-10; every payment is dated 2026-03-20, 1,160.00 unless told.
  * The figures are worked by hand in each case. All data is synthetic.
+ *
+ * MNE-001-747 (#1408), the last block: the two notices about a vendor cheque
+ * speak in the month of each application, as those facts do.
  */
 
 let f: Fixture;
@@ -91,13 +95,13 @@ async function apply(paymentId: string, billId: string, date: string, amount = '
   return r.journalEntry.id;
 }
 
-/** The bank's charge of 2026-04-03 and the cashing recorded against it: the cashing entry's id, if it posted one. */
-async function cash(paymentId: string): Promise<string | null> {
+/** The bank's charge, of 2026-04-03 unless told, and the cashing recorded against it: the cashing entry's id, if it posted one. */
+async function cash(paymentId: string, day = CASHED): Promise<string | null> {
   const tx = uuidv4();
   await query(
     `INSERT INTO bank_transactions (id, bank_account_id, transaction_date, amount, transaction_type, description, is_matched)
      VALUES ($1,$2,$3::date,-1160,'debit','cheque',false)`,
-    [tx, bank, CASHED]
+    [tx, bank, day]
   );
   return (await conciliarCheque(f.entityId, paymentId, { transactionId: tx, userId: f.userId })).entryId;
 }
@@ -114,7 +118,8 @@ async function month(m: number, billId: string) {
     diot: inDiot ? `${inDiot.desglose.tasa16.base} / ${inDiot.desglose.tasa16.iva}` : null,
     entries: inPaper?.entryIds ?? [],
     tieOut: wp.findings.filter((h) => h.codigo === 'IVA-WP-CREDITABLE-VS-LEDGER').map((h) => h.mensaje),
-    notices: (code: string) => diot.hallazgos.filter((h) => h.codigo === code && h.documentId === billId).map((h) => h.mensaje),
+    notices: (code: string) => diot.hallazgos.filter((h) => h.codigo === code && h.documentId === billId).map((h) => textIn(h.mensaje, 'es')),
+    paperNotices: (code: string) => wp.findings.filter((h) => h.codigo === code && h.documentId === billId).map((h) => textIn(h.mensaje, 'es')),
   };
 }
 const NOTHING = { paper: null, diot: null };
@@ -245,4 +250,125 @@ describe('a row with no stored day reads its payment\'s date, so no month alread
     // The ledger debited 1130 in May: the tie-out names the 160.00 in both months, as it did before the day was stored.
     expect([march.tieOut.length, may.tieOut.length]).toEqual([1, 1]);
   }, 180_000);
+});
+
+describe('MNE-001-747 · the notices about a cheque speak in the month of each application, as the facts do', () => {
+  beforeAll(() => entity('MNE-001-747 cheque notices'), 240_000);
+
+  const NOT_CASHED = 'DIOT-CHEQUE-NOT-CASHED';
+  const EARLY = 'DIOT-CHEQUE-CREDITED-BEFORE-CASHING';
+
+  /** The notices of `code` on the bill in each month of 2026 given; the DIOT and the paper say the same. */
+  async function notices(code: string, billId: string, months: number[]): Promise<Record<number, string[]>> {
+    const out: Record<number, string[]> = {};
+    for (const m of months) {
+      const r = await month(m, billId);
+      expect(r.paperNotices(code), `month ${m}: the paper repeats the DIOT`).toEqual(r.notices(code));
+      out[m] = r.notices(code);
+    }
+    return out;
+  }
+  const countOf = (r: Record<number, string[]>) => Object.fromEntries(Object.entries(r).map(([m, list]) => [m, list.length]));
+  /** Recorded as a transfer and turned into a cheque: its entries credited the VAT before any cashing, as they all did before MNE-001-508. */
+  const creditedBeforeCashing = (paymentId: string) =>
+    query(`UPDATE vendor_payments SET payment_method = 'check', check_number = 'OLD-747' WHERE id = $1 AND entity_id = $2`, [paymentId, f.entityId]);
+
+  it('N1 · the issue\'s cheque of March 20th, not cashed yet: applied on March 25th March speaks, applied on May 10th only May does', async () => {
+    const [soon, late] = [await bill(), await bill()];
+    const [paidSoon, paidLate] = [await pay('check'), await pay('check')];
+    await apply(paidSoon, soon, '2026-03-25');
+    await apply(paidLate, late, '2026-05-10');
+
+    expect(countOf(await notices(NOT_CASHED, soon, [3, 4, 5]))).toEqual({ 3: 1, 4: 1, 5: 1 });
+    const ofLate = await notices(NOT_CASHED, late, [3, 4, 5]);
+    expect(countOf(ofLate), 'in March and April nothing of the bill was paid').toEqual({ 3: 0, 4: 0, 5: 1 });
+    expect(ofLate[5][0]).toMatch(/del 2026-03-20 se aplicó el 2026-05-10 por 1160\.0000 .*su IVA \(160\.0000\)/);
+
+    // Cashed on April 3rd, neither waits: the first is declared in April, the second in May, and no month warns.
+    await cash(paidSoon);
+    await cash(paidLate);
+    expect([figures(await month(4, soon)), figures(await month(5, late))]).toEqual([WHOLE, WHOLE]);
+    for (const billId of [soon, late]) {
+      expect(countOf(await notices(NOT_CASHED, billId, [3, 4, 5]))).toEqual({ 3: 0, 4: 0, 5: 0 });
+      expect(countOf(await notices(EARLY, billId, [3, 4, 5]))).toEqual({ 3: 0, 4: 0, 5: 0 });
+    }
+  }, 240_000);
+
+  it('N2 · a cheque nobody cashed, half on the bill when signed and half on May 10th: March holds 80.00 and May 160.00', async () => {
+    const billId = await bill();
+    const paid = await recordVendorPayment(
+      {
+        entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '1160.00', paymentDate: PAID, paymentMethod: 'check',
+        bankAccountId: bank, checkNumber: uuidv4().slice(0, 6),
+        applications: [{ documentId: billId, amountApplied: '580.00' }], onAccount: true,
+      },
+      f.userId
+    );
+    await apply(paid.paymentId, billId, '2026-05-10', '580.00');
+
+    const r = await notices(NOT_CASHED, billId, [3, 4, 5]);
+    expect(countOf(r)).toEqual({ 3: 1, 4: 1, 5: 1 });
+    for (const m of [3, 4]) expect(r[m][0], `month ${m}`).toMatch(/del 2026-03-20 se aplicó el 2026-03-20 por 580\.0000 .*su IVA \(80\.0000\)/);
+    expect(r[5][0]).toMatch(/se aplicó el 2026-03-20, 2026-05-10 por 1160\.0000 .*su IVA \(160\.0000\)/);
+  }, 240_000);
+
+  it('N3 · a cheque credited on April 10th, when it was applied, and cashed on May 5th: April declares it and warns, not March', async () => {
+    const billId = await bill();
+    const paymentId = await pay('spei');
+    await apply(paymentId, billId, '2026-04-10');
+    await creditedBeforeCashing(paymentId);
+    await cash(paymentId, '2026-05-05');
+
+    const april = await month(4, billId);
+    expect([figures(await month(3, billId)), figures(april)]).toEqual([NOTHING, WHOLE]);
+    const r = await notices(EARLY, billId, [3, 4, 5]);
+    expect(countOf(r)).toEqual({ 3: 0, 4: 1, 5: 0 });
+    expect(r[4][0]).toMatch(/del 2026-03-20 se aplicó el 2026-04-10 al gasto .*2026-05-05.*\(160\.0000\) corresponde al mes 2026-05/);
+  }, 240_000);
+
+  it('N4 · credited and cashed in one month, April, though signed in March: no month warns', async () => {
+    const billId = await bill();
+    const paymentId = await pay('spei');
+    await apply(paymentId, billId, '2026-04-01');
+    await creditedBeforeCashing(paymentId);
+    await cash(paymentId);
+
+    expect(figures(await month(4, billId))).toEqual(WHOLE);
+    expect(countOf(await notices(EARLY, billId, [3, 4]))).toEqual({ 3: 0, 4: 0 });
+  }, 240_000);
+
+  it('N5 · half credited in March before the cashing and half applied after it, on May 10th: March warns of its own 80.00', async () => {
+    const billId = await bill();
+    const paid = await recordVendorPayment(
+      {
+        entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '1160.00', paymentDate: PAID, paymentMethod: 'spei',
+        bankAccountId: bank, applications: [{ documentId: billId, amountApplied: '580.00' }], onAccount: true,
+      },
+      f.userId
+    );
+    await creditedBeforeCashing(paid.paymentId);
+    await cash(paid.paymentId);
+    await apply(paid.paymentId, billId, '2026-05-10', '580.00');
+
+    const r = await notices(EARLY, billId, [3, 4, 5]);
+    expect(countOf(r)).toEqual({ 3: 1, 4: 0, 5: 0 });
+    expect(r[3][0]).toMatch(/del 2026-03-20 se aplicó el 2026-03-20 al gasto .*2026-04-03.*\(80\.0000\) corresponde al mes 2026-04/);
+  }, 240_000);
+
+  it('N6 · a row with no stored day warns where it always did: in the month of its payment', async () => {
+    const [held, early] = [await bill(), await bill()];
+    const [waits, credited] = [await pay('check'), await pay('spei')];
+    await apply(waits, held, '2026-05-10');
+    await apply(credited, early, '2026-04-10');
+    await creditedBeforeCashing(credited);
+    await cash(credited, '2026-05-05');
+    await query(`UPDATE payment_applications SET applied_on = NULL WHERE payment_id = ANY($1::uuid[])`, [[waits, credited]]);
+
+    const ofHeld = await notices(NOT_CASHED, held, [3, 4, 5]);
+    expect(countOf(ofHeld)).toEqual({ 3: 1, 4: 1, 5: 1 });
+    expect(ofHeld[3][0]).toMatch(/del 2026-03-20 se aplicó el 2026-03-20 por 1160\.0000 /);
+    const ofEarly = await notices(EARLY, early, [3, 4]);
+    expect(countOf(ofEarly)).toEqual({ 3: 1, 4: 0 });
+    expect(ofEarly[3][0]).toMatch(/del 2026-03-20 se aplicó el 2026-03-20 al gasto /);
+  }, 240_000);
 });

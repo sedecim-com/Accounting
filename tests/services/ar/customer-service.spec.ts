@@ -165,7 +165,7 @@ describe('listCustomers', () => {
     expect(params(0)[2]).toEqual([...NEVER_RECEIVABLE_STATUSES]);
     // #1504: its reversals and credit notes are dated on the entity's calendar.
     expect(params(0)[3]).toBe('America/Hermosillo');
-    expect(sql(0)).toMatch(/\(cna\.created_at AT TIME ZONE \$4::text\)::date <= \$2::date/);
+    expect(sql(0)).toMatch(/COALESCE\(cna\.applied_on, \(cna\.created_at AT TIME ZONE \$4::text\)::date\) <= \$2::date/);
     expect(params(1)).toHaveLength(6);
   });
 
@@ -193,7 +193,7 @@ describe('MNE-001-741 · the balance per customer never adds currencies', () => 
     await listCustomers(ENTITY, { withBalance: true, balanceGreaterThan: '1000' });
     expect(mockQuery.mock.calls).toHaveLength(2);
     for (const call of [0, 1]) {
-      expect(sql(call)).toMatch(/GROUP BY i\.currency_code/);
+      expect(sql(call)).toMatch(/GROUP BY doc\.currency_code/);
       // The book value of the report layer, with the functional currency of the entity ($1) read once.
       expect(sql(call)).toMatch(
         /CASE WHEN i\.currency_code IS NULL OR i\.currency_code = \(SELECT functional_currency FROM legal_entities WHERE id = \$1\) THEN a\.amount ELSE ROUND\(a\.amount \* i\.exchange_rate, CASE \(SELECT functional_currency [^)]+\) WHEN [^)]+ ELSE 2 END\)::numeric\(19,4\) END/
@@ -201,9 +201,11 @@ describe('MNE-001-741 · the balance per customer never adds currencies', () => 
       expect(sql(call)).toMatch(/ORDER BY cur\.currency_code COLLATE "C"/);
       // --balance-gt compares the book value, never a sum of raw amounts.
       expect(sql(call)).toMatch(/COALESCE\(SUM\(cur\.book_open\), 0\) AS open_balance/);
+      // MNE-001-1304: less the notes issued and not applied, the figure ar reconcile weighs.
+      expect(sql(call)).toMatch(/SUM\(doc\.book - doc\.book_unapplied\) AS book_open/);
       expect(sql(call)).toMatch(/bal\.open_balance > \$\d+/);
     }
-    expect(sql(1)).toMatch(/bal\.book_currency, bal\.balances_by_currency/);
+    expect(sql(1)).toMatch(/bal\.book_currency, bal\.unapplied_credit_notes, bal\.balances_by_currency/);
   });
 
   it('the detail reads the entity of the customer once, not per document', async () => {
@@ -222,7 +224,7 @@ describe('MNE-001-741 · the balance per customer never adds currencies', () => 
 
   it('prints the balance per currency, and the book value only when a foreign currency is in it', () => {
     const usd = { currency_code: 'USD', open_documents: 1, open_balance: '300.0000', overdue_balance: '0',
-      book_open_balance: '5250.0000', book_overdue_balance: '0' };
+      book_open_balance: '5250.0000', book_overdue_balance: '0', unapplied_credit_notes: '0', book_unapplied_credit_notes: '0' };
     const mxn = { ...usd, currency_code: 'MXN', open_balance: '2400.0000', book_open_balance: '2400.0000' };
     expect(amountsByCurrency([mxn, usd])).toBe('MXN 2400.0000; USD 300.0000');
     expect(describeBalance({ balances_by_currency: [usd], open_balance: '5250.0000', book_currency: 'MXN' }))
@@ -249,7 +251,7 @@ describe('getCustomerBalance', () => {
     mockQuery.mockResolvedValueOnce({ rows: [{ open_balance: '0' }] });
     await getCustomerBalance(CUSTOMER, '2026-06-30');
     expect(sql(0)).toMatch(/SELECT entity_id FROM customers WHERE id = \$1/);
-    expect(sql(1)).toMatch(/CASE WHEN i\.due_date < \$2::date/);
+    expect(sql(1)).toMatch(/i\.due_date < \$2::date AS overdue/);
     expect(sql(1)).toMatch(/\(p\.reversed_at AT TIME ZONE \$4::text\)::date > \$2::date/);
     expect(params(1)).toEqual([CUSTOMER, '2026-06-30', [...NEVER_RECEIVABLE_STATUSES], 'America/Hermosillo']);
   });

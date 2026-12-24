@@ -12,6 +12,7 @@ import {
   type IvaWorkpaper,
 } from './iva-workpaper.js';
 import type { WithheldVatRemittance } from './withheld-vat-credit.js';
+import { IVA_TOOL_BASIS, IVA_TOOL_FIRST_YEAR, toolCaptureOf, type ToolCapture } from './iva-tool-form.js';
 import {
   buildProvisionalIncomeTaxWorkpaper,
   type ProvisionalIncomeTaxWorkpaper,
@@ -56,6 +57,12 @@ import {
 // override of it says `captured`, and its reason is in the input. The ISR's
 // provisional payments already made do the same with the earlier provisional
 // ISR returns of the year and the payment each determined (MNE-001-912).
+//
+// FROM 2024 THE IVA TOOL CAPTURES THE VALUE OF THE ACTS (MNE-001-631,
+// `iva-tool-form.ts`): the lines a person types into it carry `capture`, apart
+// from their source; the IVA lines by rate stay the ledger's, and each taxed
+// rate gains a `<side>.<box>.check` line right after its IVA line, which never
+// enters the result.
 //
 // Nothing is filed: a person reviews this paper and declares.
 // ============================================================
@@ -109,6 +116,13 @@ export interface TracedLine {
   /** Lines at 8 % with an amount: the border region the entity declared, when it applies in the month (MNE-001-1201). */
   region?: BorderRegion;
   source: LineSource;
+  /**
+   * MNE-001-631 · From 2024, what a person captures in the SAT's IVA tool for this line: its own figure
+   * (`value`), or the proportion that derives it (`proportion`, in `inputs.proration.factor`). Absent otherwise.
+   */
+  capture?: ToolCapture;
+  /** MNE-001-631 · A check line: the ledger's line it is compared with, and the check minus that line, in whole MXN. */
+  check?: { against: string; difference: string };
 }
 
 /** What a settlement rests on besides the ledger: a captured datum, a rate, a method. */
@@ -160,7 +174,7 @@ type DocumentField = 'base' | 'iva' | 'withheld';
 /** Where a line's trace comes from, by its key. */
 export type SourceRule =
   | { documents: { side: 'charged' | 'creditable'; box: string; field: DocumentField } }
-  | { roles: string[]; creditsOnly?: boolean }
+  | { withheldOnPayment: 'paid' | 'toRemit' }
   | { revenue: true }
   | { filedReturns: true }
   | { withheldRemittance: true }
@@ -178,7 +192,8 @@ export function ivaSourceRule(key: string): SourceRule {
   switch (key) {
     case 'charged.no_objeto.base': return { documents: { side: 'charged', box: 'no_objeto', field: 'base' } };
     case 'withheld_by_customers': return { documents: { side: 'charged', box: 'withheld', field: 'withheld' } };
-    case 'withheld_to_remit': return { roles: ['iva_retenido_por_pagar'], creditsOnly: true };
+    case 'withheld_paid_in_month': return { withheldOnPayment: 'paid' };
+    case 'withheld_to_remit': return { withheldOnPayment: 'toRemit' };
     case 'prior_balance_in_favor': return { filedReturns: true };
     case 'creditable.prorated': return { kind: 'derived', ref: 'proration' };
     case 'creditable.withheld_awaiting_remittance': return { kind: 'derived', ref: 'withheld_vat' };
@@ -296,13 +311,20 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
         });
       }
       source = { kind: 'documents', accounts: [role], entries: distinctEntries(documents.map((d) => d.entries)), documents };
-    } else if ('roles' in rule) {
-      const moved = await entriesMoving(client, o.entityId, await accountsFor(rule.roles[0]), period.desde, period.hasta);
-      source = {
-        kind: 'accounts',
-        accounts: rule.roles,
-        entries: rule.creditsOnly ? moved.filter((e) => new Decimal(e.net).isNegative()) : moved,
-      };
+    } else if ('withheldOnPayment' in rule) {
+      // MNE-001-910 · Each bill with the entries that paid it and its own, the one that credited the account.
+      const role = 'iva_retenido_por_pagar';
+      const accountIds = await accountsFor(role);
+      const documents: TraceDocument[] = [];
+      for (const d of wp.withheldOnPayment) {
+        const amount = d[rule.withheldOnPayment];
+        if (new Decimal(amount).isZero()) continue;
+        documents.push({
+          documentId: d.documentId, documentNumber: d.documentNumber, documentKind: 'bill', amount,
+          entries: await entriesByIds(client, o.entityId, d.entryIds, accountIds),
+        });
+      }
+      source = { kind: 'documents', accounts: [role], entries: distinctEntries(documents.map((d) => d.entries)), documents };
     } else if ('kind' in rule) {
       source = { kind: rule.kind, accounts: [], entries: [], ...(rule.ref ? { ref: rule.ref } : {}) };
     } else if ('withheldRemittance' in rule) {
@@ -328,7 +350,16 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
     }
     const at8 = /^(charged|creditable)\.tasa8\./.exec(l.key)?.[1] as 'charged' | 'creditable' | undefined;
     const region = at8 && hasAmount(wp.figures[at8].tasa8) ? wp.borderRegion.ofMonth : null;
-    lines.push({ key: l.key, cents: l.cents, whole: l.whole, ...(region ? { region } : {}), source });
+    const underRegion = region ? { region } : {};
+    const capture = wp.toolForm.capturesValues ? toolCaptureOf(l.key) : null;
+    lines.push({ key: l.key, cents: l.cents, whole: l.whole, ...underRegion, source, ...(capture ? { capture } : {}) });
+    for (const c of wp.toolForm.checks.filter((x) => x.against === l.key)) {
+      lines.push({
+        key: c.key, cents: c.cents, whole: c.whole, ...underRegion,
+        source: { kind: 'derived', accounts: [], entries: [], ref: 'tool_form' },
+        check: { against: c.against, difference: c.difference },
+      });
+    }
   }
 
   const ledgerTieOut: FormSection['ledgerTieOut'] = [];
@@ -362,6 +393,15 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
       factor: pr?.factor ?? null,
       ivaPaid: pr?.paid ?? null,
       creditable: pr?.creditable ?? null,
+      // MNE-001-631 · the factor overwrites the tool's suggested proportion (FAQ, Q12).
+      capturedInTool: pr !== null && wp.toolForm.capturesValues,
+    },
+    tool_form: {
+      capturesValues: wp.toolForm.capturesValues,
+      firstPeriod: `${IVA_TOOL_FIRST_YEAR}-01`,
+      basis: IVA_TOOL_BASIS,
+      checkRule: 'the base in whole pesos times the rate, adjusted 1–50 cents down and 51–99 up: an assumption ' +
+        'about the tool, which CFF art. 20 sets only for the amount paid; the settlement keeps the ledger\'s figures',
     },
     // MNE-001-1201 · Only with something at 8 %: the paper of an entity outside the border says nothing of it.
     ...(hasAmount(wp.figures.charged.tasa8) || hasAmount(wp.figures.creditable.tasa8) ? { border_region: {
@@ -486,9 +526,9 @@ async function isrSection(
       value: wp.assetSaleFiscalGain,
       schedules: wp.assetSaleSchedules
         .map((x) => `${x.assetNumber}:${x.originalInvestment}-${x.deducted}=${x.pending}` +
-          `x${x.factor ?? '?'}=${x.updated ?? '?'};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
+          `${x.factor === null && !x.blocked ? '' : `x${x.factor ?? '?'}=${x.updated ?? '?'}`};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
         .join(' '),
-      rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC; gains only, a loss waits for the annual return',
+      rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC, not updated when the investment is partially deductible; gains only, a loss waits for the annual return',
     } } : {}),
   };
   return {

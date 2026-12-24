@@ -533,7 +533,6 @@ describe('el error más caro entre dos entregas: la balanza que nombra lo que el
       `UPDATE accounts SET codigo_agrupador_sat = NULL WHERE entity_id = $1 AND code = '1140'`,
       [g.entityId]
     );
-    await asiento(g, 2, 'Movimiento de febrero', g.cuentas['1140'], g.cuentas['4100'], '900.0000');
 
     // Se GENERA y se ARCHIVA el catálogo de verdad.
     const cat = await generarCatalogoCuentas(
@@ -544,6 +543,10 @@ describe('el error más caro entre dos entregas: la balanza que nombra lo que el
     expect(cat.artefacto).not.toBeNull();
     expect(numerosDe(cat.xml as string)).not.toContain('1140');
     expect(cat.omitidas.map((o) => o.code)).toContain('1140');
+
+    // The account moves AFTER its catalogue was archived: with the movement
+    // already in, that catalogue would have been refused (MNE-001-1281).
+    await asiento(g, 2, 'Movimiento de febrero', g.cuentas['1140'], g.cuentas['4100'], '900.0000');
 
     // Y ahora la balanza, SIN decirle contra qué cotejar: tiene que ir a
     // buscar el artefacto que se acaba de archivar.

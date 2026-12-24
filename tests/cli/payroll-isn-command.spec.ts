@@ -1012,14 +1012,14 @@ describe('lineasDeLaCaptura', () => {
   });
 
   it('policyPair says an unanswered policy is a default, in the user language', () => {
-    expect(policyPair('isn_momento_de_causacion', 'pago', true)).toBe('isn_momento_de_causacion=pago');
-    expect(policyPair('isn_momento_de_causacion', 'devengo', false)).toBe(
-      'isn_momento_de_causacion=devengo (default, nobody answered)'
+    expect(policyPair('isn_estado_que_causa', 'domicilio_fiscal', true)).toBe('isn_estado_que_causa=domicilio_fiscal');
+    expect(policyPair('isn_estado_que_causa', 'centro_de_trabajo', false)).toBe(
+      'isn_estado_que_causa=centro_de_trabajo (default, nobody answered)'
     );
     try {
       setLanguage('es');
-      expect(policyPair('isn_momento_de_causacion', 'devengo', false)).toBe(
-        'isn_momento_de_causacion=devengo (por omisión, nadie la contestó)'
+      expect(policyPair('isn_estado_que_causa', 'centro_de_trabajo', false)).toBe(
+        'isn_estado_que_causa=centro_de_trabajo (por omisión, nadie la contestó)'
       );
     } finally {
       resetLanguage();

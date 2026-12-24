@@ -1493,6 +1493,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
           '--line', 'account=6100;price=5000.00;tax-amount=800.00;description=Papeleria', '--json'])
       );
       ok(['bill', 'approve', bill.bill_number, '--yes']);
+      // Captured by hand, it has no CFDI: its customs document is what lets the payment credit its 800.00 (MNE-001-1325).
+      ok(['bill', 'support', 'add', bill.bill_number, '--customs-number', '25 47 3987 5000001', '--customs-date', '2025-12-08', '--customs-vat', '800.00', '--yes']);
       expect(ok(['payment', 'create', bill.bill_number, '--amount', '5800.00', '--date', '2025-12-20', '--yes']).out)
         .toContain('5800.00 → 0.00 (paid)');
 
@@ -2522,8 +2524,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     it('the two auxiliaries of the month, by account and by folio, are produced on request and validate against their XSD — MNE-001-054', () => {
       // By account: each account December moved, from its beginning to its
       // ending in its own nature, with its lines. The beginnings are the
-      // opening's; the endings are those of step 7. 3300 and 3900 moved in
-      // period 13, which is not December.
+      // opening's; the endings are those of step 7 after the two closing
+      // entries of period 13, which the SAT's schema has no other month for
+      // (MNE-001-1283): income and expense at zero, 3900 back at zero, and in
+      // 3300 the loss of 6,880.
       const byAccount = path.join(workDir, 'auxiliar-cuentas-2025-12.xml');
       ok(['e-accounting', 'subledger', 'generate', '--period', '2025-12', '--kind', 'accounts', ...AUDIT, '-o', byAccount, '--json']);
       const accounts = fs.readFileSync(byAccount, 'utf-8');
@@ -2531,8 +2535,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const own = (v: string): string => new Decimal(v).abs().toFixed(2);
       const opening: Record<string, string> = { '1111': BANK_BASELINE, '1120': '3480.00', '1135': '320.00', '2110': '2320.00', '2125': '480.00' };
       const expected = Object.fromEntries(
-        [...Object.keys(ENDING).filter((c) => !['1320', '3100', '3200'].includes(c)), '2150'].sort()
-          .map((c) => [c, `${opening[c] ?? '0.00'} ${c === '2150' ? '0.00' : own(ENDING[c as keyof typeof ENDING])}`])
+        [...Object.keys(ENDING).filter((c) => !['1320', '3100', '3200'].includes(c)), '2150', '3300', '3900'].sort()
+          .map((c) => [c, `${opening[c] ?? '0.00'} ${
+            c === '3300' ? NET_INCOME : /^(2150|3900|[46])/.test(c) ? '0.00' : own(ENDING[c as keyof typeof ENDING])}`])
       );
       const declared = anexo24Rows(accounts, 'AuxiliarCtas:Cuenta');
       expect(Object.fromEntries(Object.entries(declared).map(([c, r]) => [c, `${r.SaldoIni} ${r.SaldoFin}`]))).toEqual(expected);
@@ -2626,6 +2631,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     //   creditable.exento.base     450.00 / 450      creditable.exento.iva      0.00 / 0
     //   creditable.withheld_awaiting_remittance  1,066.67 / 1,067, shown only
     //   withheld_by_customers 0.00 / 0 · prior_balance_in_favor 0.00 / 0
+    //   withheld_paid_in_month   1,066.67 / 1,067, what the month's payments withheld (LIVA art. 1o.-A; MNE-001-910)
     //   withheld_to_remit        1,066.67 / 1,067
     //   result  3,520.00 − 3,141.33 = 378.67 in cents, 3,520 − 3,141 = 379 in pesos, payable
     // Traced by the day of each cash event: charged 1,600 on 12-05, 800 on
@@ -2640,7 +2646,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const iva = sectionOf<IvaPaper>(run);
       expect(iva.blockedBy).toEqual([]);
       const zero = (key: string): [string, string, string] => [key, '0.00', '0'];
-      expect(iva.lines.map((l) => [l.key, l.cents, l.whole])).toEqual([
+      // MNE-001-631: the check lines of the SAT's IVA tool sit beside these and never enter the result.
+      expect(iva.lines.filter((l) => !l.key.endsWith('.check')).map((l) => [l.key, l.cents, l.whole])).toEqual([
         ['charged.tasa16.base', '22000.00', '22000'], ['charged.tasa16.iva', '3520.00', '3520'],
         zero('charged.tasa8.base'), zero('charged.tasa8.iva'), zero('charged.tasa0.base'), zero('charged.tasa0.iva'),
         zero('charged.exento.base'), zero('charged.exento.iva'), zero('charged.no_objeto.base'),
@@ -2650,7 +2657,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['creditable.exento.base', '450.00', '450'], zero('creditable.exento.iva'),
         ['creditable.withheld_awaiting_remittance', '1066.67', '1067'],
         zero('withheld_by_customers'), zero('prior_balance_in_favor'),
-        ['withheld_to_remit', '1066.67', '1067'],
+        ['withheld_paid_in_month', '1066.67', '1067'], ['withheld_to_remit', '1066.67', '1067'],
       ]);
       expect([iva.resultCents, iva.resultWhole]).toEqual(['378.67', '379']);
 
@@ -2695,12 +2702,13 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(iva.blockedBy).toEqual([]);
       const zero = (key: string): [string, string, string] => [key, '0.00', '0'];
       const boxes = (side: string, rates: string[]): [string, string, string][] => rates.flatMap((r) => [zero(`${side}.${r}.base`), zero(`${side}.${r}.iva`)]);
-      expect(iva.lines.map((l) => [l.key, l.cents, l.whole])).toEqual([
+      // MNE-001-631: the check lines of the SAT's IVA tool sit beside these and never enter the result.
+      expect(iva.lines.filter((l) => !l.key.endsWith('.check')).map((l) => [l.key, l.cents, l.whole])).toEqual([
         ...boxes('charged', ['tasa16', 'tasa8', 'tasa0', 'exento']), zero('charged.no_objeto.base'),
         zero('creditable.tasa16.base'), ['creditable.tasa16.iva', '1066.67', '1067'],
         ...boxes('creditable', ['tasa8', 'tasa0', 'exento']),
         ['creditable.withheld_remitted', '1066.67', '1067'],
-        zero('withheld_by_customers'), zero('prior_balance_in_favor'), zero('withheld_to_remit'),
+        zero('withheld_by_customers'), zero('prior_balance_in_favor'), zero('withheld_paid_in_month'), zero('withheld_to_remit'),
       ]);
       expect([iva.resultCents, iva.resultWhole]).toEqual(['-1066.67', '-1067']);
       expect(iva.inputs.withheld_vat).toMatchObject({ credited: '2025-12:ACUSE-DIC-0001=1066.6700', checkedBySystem: false });

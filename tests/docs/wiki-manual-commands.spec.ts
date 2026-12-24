@@ -57,7 +57,7 @@ const FAMILY_NAMES: readonly (readonly [string, RegExp])[] = [
   ['batch', /`(?:mnemosine )?batch\b|familia que (?:valida|aplica)|aplicar? (?:ese |el |un )?lote/i],
   ['period reopen', /period reopen|reabr(?:ir|e)\b/i],
   ['cashflow', /`(?:mnemosine )?cashflow\b|flujos? de efectivo|NIF B-2\b/i],
-  ['e-accounting', /`(?:mnemosine )?e-accounting\b|contabilidad electr[oó]nica/i],
+  ['e-accounting', /`(?:mnemosine )?e-accounting\b|contabilidad electr[oó]nica|p[oó]lizas y (?:los )?auxiliares/i],
   ['diot', /`(?:mnemosine )?diot\b|\bDIOT\b/],
   ['bank', /`(?:mnemosine )?bank\b|conciliar el banco|conciliaci[oó]n bancaria|familia de bancos/i],
   // Written up as missing in the manuals after it shipped (#441).
@@ -68,20 +68,10 @@ const FAMILY_NAMES: readonly (readonly [string, RegExp])[] = [
 const DENIAL =
   /no existe|todavía no|no hay (?:comando|familia|descarga)|no est[aá] construid[ao]|fuera de mnemosine|no se generan?\b|no genere\b|\|\s*(?:—\s*\|\s*)?\*\*No\*\*\s*\||❌/i;
 
-/**
- * What a family still lacks, and a manual must stay free to say: e-accounting
- * builds the catalog and the trial balance, not the pólizas and auxiliares.
- */
-const STILL_MISSING: Record<string, RegExp> = {
-  'e-accounting': /p[oó]lizas y (?:los )?auxiliares/i,
-};
-
 /** The families a manual line denies: a family name and a denial on the same line. */
 function familiesDenied(text: string): string[] {
   if (!DENIAL.test(text)) return [];
-  return FAMILY_NAMES.filter(([family, names]) => names.test(text) && !STILL_MISSING[family]?.test(text)).map(
-    ([family]) => family
-  );
+  return FAMILY_NAMES.filter(([, names]) => names.test(text)).map(([family]) => family);
 }
 
 /**
@@ -170,6 +160,9 @@ describe('the wiki manuals and the shipped command tree', () => {
       ['cashflow', '| Estado de flujos de efectivo (NIF B-2) | — | **No** |'],
       ['e-accounting', '| XML de contabilidad electrónica (Anexo 24) | ❌ No existe el generador | Exportar la balanza a CSV y armarlo fuera |'],
       ['e-accounting', 'hay que hacerlo aunque hoy mnemosine todavía no genere el XML de contabilidad electrónica'],
+      // As they stood before 1.0, with both generators already shipped.
+      ['e-accounting', '| Pólizas y auxiliares del Anexo 24 en XML | — | **No** |'],
+      ['e-accounting', '- **Anexo 24.** `e-accounting` arma el catálogo y la balanza. Las pólizas y los auxiliares en XML no se generan.'],
       ['diot', '| DIOT | ❌ No existe | `vendor list --no-tax-id` para desbloquear los RFC faltantes; el armado, fuera |'],
       ['diot', '| DIOT | — | **No** |'],
       ['bank', 'No existe `bank`, ni `banco`, ni `conciliacion` en el árbol de comandos.'],
@@ -181,10 +174,7 @@ describe('the wiki manuals and the shipped command tree', () => {
       ['sat download', '| Descargar los CFDI del portal del SAT | ❌ No existe. `mnemosine sat` sólo tiene `cred` | Bajar el ZIP del portal a mano y descomprimirlo antes de `ingest` |'],
     ];
     for (const [family, sentence] of old) expect(familiesDenied(sentence), sentence).toContain(family);
-    // Still true, and must stay sayable: the Anexo 24 pólizas and auxiliares
-    // have no generator, and sealing and filing are the accountant's acts.
-    expect(familiesDenied('| Pólizas y auxiliares del Anexo 24 en XML | ❌ No existe el generador | Exportar pólizas y auxiliar a CSV |')).toEqual([]);
-    expect(familiesDenied('- **Anexo 24.** `e-accounting` arma el catálogo y la balanza. Las pólizas y los auxiliares en XML no se generan.')).toEqual([]);
+    // Still true, and must stay sayable: filing is the accountant's act.
     expect(familiesDenied('- sellar con la e.firma y presentar ante el SAT los XML del Anexo 24 y la DIOT.')).toEqual([]);
     // Nobody has run the bulk download against the real SAT, and the manuals say so.
     expect(familiesDenied('- **Una descarga masiva probada contra el SAT real.** `mnemosine sat download` existe y sólo se ha probado contra un simulador.')).toEqual([]);

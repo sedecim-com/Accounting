@@ -181,6 +181,11 @@ short-lived token from **your own** login:
   `mnemosine providers approve contalink` and `sat` do it for
   `CONTALINK_BASE_URL` and `SAT_DESCARGA_*`, whose credential is in the vault.
   The provider's own address asks nothing.
+- **A folder's `./.env` is taken when it is the one mnemosine is installed in,
+  or when you approved that file**, with `mnemosine config approve` run there:
+  it shows the path and the names of the variables, never a value, and holds
+  while the content does not change. Otherwise the program goes on with your
+  shell and `~/.mnemosine/.env`, and one line on stderr says so.
 - **Variables that change how programs load are not taken from the folder's
   `./.env`** (`NODE_OPTIONS`, `NODE_PATH`, `LD_*`, `PYTHON*`, `GIT_*`, …): one
   line on stderr names them. They go in your shell or `~/.mnemosine/.env`.
@@ -313,7 +318,7 @@ treatment), its mandatory flow is:
      precedent.
    - **In `ask`/batch**: the question stays `pending` in `ai_questions`; the
      agent continues without making up data and tells you what got blocked.
-3. **`mnemosine questions`** — interactive queue to answer or dismiss pending
+3. **`mnemosine question answer`** — interactive queue to answer or dismiss pending
    ones. Each answer becomes a precedent (the most recent one wins), and the
    agent cross-checks them against the chart of accounts before using them.
 
@@ -332,7 +337,7 @@ treatment), its mandatory flow is:
    With `--auto-post`, the harness approves and posts only if ALL of these
    hold: confidence ≥ minimum, amount ≤ cap and the vendor is already
    registered. The rest falls to `mnemosine review`; the questions, to
-   `mnemosine questions`.
+   `mnemosine question answer`.
 
 Thresholds configurable in `mnemosine.config.json`:
 

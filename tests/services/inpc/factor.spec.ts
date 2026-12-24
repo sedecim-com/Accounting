@@ -4,6 +4,7 @@ import {
   factorDeActualizacion,
   normalizarBase,
   ultimoMesDeLaPrimeraMitad,
+  updateMonthOf,
   type IndiceEnPeriodo,
 } from '../../../src/services/fiscal/inpc/factor.js';
 import { formatearPeriodo } from '../../../src/services/fiscal/inpc/periodo.js';
@@ -189,15 +190,16 @@ describe('ultimoMesDeLaPrimeraMitad — LISR art. 31', () => {
     expect(r.meses).toBe(12);
   });
 
-  it('BLOQUEA el periodo de un solo mes en vez de inventar criterio', () => {
-    // Con un mes la «primera mitad» termina dentro de ese mes y el «inmediato
-    // anterior» que la ley manda tomar cae fuera. La lectura alternativa
-    // produce 1.0000 en silencio, que es justo el número que el catálogo
-    // prohíbe porque no se distingue de un mes faltante.
-    const err = atrapar(() =>
-      ultimoMesDeLaPrimeraMitad({ anio: 2024, mes: 12 }, { anio: 2024, mes: 12 })
-    );
-    expect(err.code).toBe('INPC_MEDIO_PERIODO_DE_UN_MES');
-    expect(err.message).toContain('diciembre de 2024');
+  it('MNE-001-1360: one month is odd, so it ends on the month before, the year before included', () => {
+    const december = ultimoMesDeLaPrimeraMitad({ anio: 2024, mes: 12 }, { anio: 2024, mes: 12 });
+    expect(december).toEqual({ mes: { anio: 2024, mes: 11 }, meses: 1, impar: true });
+    expect(ultimoMesDeLaPrimeraMitad({ anio: 2025, mes: 1 }, { anio: 2025, mes: 1 }).mes).toEqual({ anio: 2024, mes: 12 });
+  });
+
+  it('MNE-001-1360: the update of a deduction never ends before the acquisition', () => {
+    const december = { anio: 2024, mes: 12 };
+    expect(updateMonthOf(december, december, december)).toEqual(december);
+    expect(updateMonthOf({ anio: 2024, mes: 11 }, december, december)).toEqual({ anio: 2024, mes: 11 });
+    expect(updateMonthOf({ anio: 2023, mes: 5 }, { anio: 2024, mes: 1 }, december)).toEqual({ anio: 2024, mes: 6 });
   });
 });

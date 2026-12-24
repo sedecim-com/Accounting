@@ -260,6 +260,24 @@ export async function filedReturnInForce(
   return row.id ? (row as FiledReturn) : null;
 }
 
+/**
+ * The months (YYYY-MM) of an obligation whose return in force was filed before
+ * `before`, each with the day it was filed (MNE-001-1308): the months whose
+ * paper was read by the rule in force until then. An amended return filed
+ * since takes its month out of the list.
+ */
+export async function monthsFiledBefore(
+  client: pg.PoolClient, entityId: string, obligation: FiledReturnObligation, before: string
+): Promise<Map<string, string>> {
+  const { rows } = await client.query<{ month: string; filed_on: string }>(
+    `SELECT to_char(r.period, 'YYYY-MM') AS month, r.filed_on::text AS filed_on FROM filed_tax_returns r
+      WHERE r.entity_id = $1 AND r.obligation = $2 AND r.filed_on < $3::date
+        AND NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = r.id)`,
+    [entityId, obligation, before]
+  );
+  return new Map(rows.map((r) => [r.month, r.filed_on]));
+}
+
 /** What the whole chain of a month says that its return in force alone does not. */
 export interface FiledChain {
   /** The first return of the month: the day it was filed says whether the month was filed in time. */

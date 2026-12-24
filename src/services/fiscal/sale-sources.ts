@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import type { CFDIParsed } from '../xml-ingestion/cfdi-parser.js';
 import { clasificarRenglon, vatLinesOfCfdi, type RenglonDeGasto } from '../sat/diot/index.js';
+import { factorOfSaleLine } from './vat-regime.js';
 import type { AdvanceTreatment } from '../payments/customer-advance.js';
 
 // ============================================================
@@ -18,8 +19,13 @@ const q4 = (d: Decimal.Value): string => new Decimal(d).toFixed(4);
 /** What a sale is split by: its CFDI when it was born from one, its lines otherwise. */
 export interface SaleSource {
   lines: RenglonDeGasto[];
-  /** Base "no objeto" of the whole document, in its currency. Only a CFDI says it. */
+  /** Base "no objeto" of the whole document, in its currency: the CFDI's, or its lines' that say so. */
   notSubject: string;
+  /**
+   * MNE-001-1306 · The zero-tax lines that never said their regime, by number,
+   * and their base: counted at 0 % in `lines`, named by whoever prorates.
+   */
+  unstated?: { lines: number[]; base: string };
   /** True when the lines came from the CFDI, false when from invoice_lines. */
   fromCfdi: boolean;
 }
@@ -68,9 +74,9 @@ export async function saleSources(
   const manual = ids.filter((id) => !bySale.has(id));
   if (manual.length === 0) return bySale;
   const { rows } = await client.query<{
-    invoice_id: string; tax_rate: string | null; tax_code: string | null; line_amount: string; tax_amount: string;
+    invoice_id: string; line_number: number; tipo_factor: string | null; tax_rate: string | null; tax_code: string | null; line_amount: string; tax_amount: string;
   }>(
-    `SELECT il.invoice_id, il.tax_rate::text, il.tax_code, il.line_amount::text, il.tax_amount::text
+    `SELECT il.invoice_id, il.line_number, il.tipo_factor, il.tax_rate::text, il.tax_code, il.line_amount::text, il.tax_amount::text
        FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
       WHERE i.entity_id = $1 AND il.invoice_id = ANY($2::uuid[])
       ORDER BY il.invoice_id, il.line_number`,
@@ -78,9 +84,18 @@ export async function saleSources(
   );
   for (const r of rows) {
     const sale = bySale.get(r.invoice_id) ?? { lines: [], notSubject: q4(0), fromCfdi: false };
-    // A manual invoice line has no tipo_factor column: `tax_code = 'exento'`
-    // is the only way it says so. Its base is its own amount.
-    const exempt = (r.tax_code ?? '').trim().toLowerCase() === 'exento';
+    bySale.set(r.invoice_id, sale);
+    // Its base is its own amount.
+    const factor = factorOfSaleLine(r);
+    if (factor === 'no_objeto') {
+      sale.notSubject = q4(new Decimal(sale.notSubject).plus(r.line_amount));
+      continue;
+    }
+    if (factor === null && new Decimal(r.tax_amount).isZero() && !new Decimal(r.line_amount).isZero()) {
+      const before = sale.unstated ?? { lines: [], base: q4(0) };
+      sale.unstated = { lines: [...before.lines, r.line_number], base: q4(new Decimal(before.base).plus(r.line_amount)) };
+    }
+    const exempt = factor === 'exento';
     sale.lines.push({
       tipoFactor: exempt ? 'exento' : 'tasa',
       tasa: exempt ? null : r.tax_rate,
@@ -88,7 +103,6 @@ export async function saleSources(
       importe: r.line_amount,
       iva: r.tax_amount,
     });
-    bySale.set(r.invoice_id, sale);
   }
   return bySale;
 }

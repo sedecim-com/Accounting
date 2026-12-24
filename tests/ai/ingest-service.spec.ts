@@ -351,7 +351,7 @@ describe('ingestCfdiFiles — layers and thresholds', () => {
     const { report } = run({ plan: ['question'] });
     const r = (await report).results[0];
     expect(r.status).toBe('blocked');
-    expect(r.detail).toMatch(/questions/);
+    expect(r.detail).toMatch(/question list/);
   });
 
   it('classifies duplicates, invalid files and rule-auto-processed ones', async () => {

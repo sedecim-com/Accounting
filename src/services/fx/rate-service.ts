@@ -1,6 +1,7 @@
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
-import { query } from '../../database/connection.js';
+import { query, withTransaction } from '../../database/connection.js';
+import { registrarAuditoria } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { AccountingError, ConflictError, ValidationError } from '../../utils/errors.js';
 
@@ -256,7 +257,7 @@ export interface EntradaFijar {
   creadoPor: string;
 }
 
-/** Inserta un tipo. One per firm, pair, date, type and source: the key of 418. */
+/** Inserta un tipo, con su renglón de auditoría. One per firm, pair, date, type and source: the key of 418. */
 export async function fijarTipo(entrada: EntradaFijar): Promise<RenglonTipoDeCambio> {
   let tasa: Decimal;
   try {
@@ -276,22 +277,38 @@ export async function fijarTipo(entrada: EntradaFijar): Promise<RenglonTipoDeCam
   const rateType = entrada.rateType ?? 'spot';
   const id = uuidv4();
   try {
-    const r = await query<RenglonTipoDeCambio>(
-      `INSERT INTO exchange_rates
-         (id, from_currency, to_currency, rate, effective_date, effective_until,
-          source, rate_type, created_by, tenant_id)
-       SELECT $1, $2, $3, $4::numeric, $5::date, $6::date, $7, $8, u.id, u.tenant_id
-         FROM users u WHERE u.id = $9
-       RETURNING ${COLUMNAS}`,
-      [
-        id, entrada.par.de, entrada.par.a, tasa.toString(), entrada.fecha,
-        entrada.hasta ?? null, entrada.fuente, rateType, entrada.creadoPor,
-      ]
-    );
-    if (r.rows.length === 0) {
-      throw new ValidationError({ key: 'error.FX_RATE_RECORDER_UNKNOWN', params: { user: entrada.creadoPor } });
-    }
-    return r.rows[0];
+    return await withTransaction(async (client) => {
+      const r = await client.query<RenglonTipoDeCambio & { tenant_id: string }>(
+        `INSERT INTO exchange_rates
+           (id, from_currency, to_currency, rate, effective_date, effective_until,
+            source, rate_type, created_by, tenant_id)
+         SELECT $1, $2, $3, $4::numeric, $5::date, $6::date, $7, $8, u.id, u.tenant_id
+           FROM users u WHERE u.id = $9
+         RETURNING ${COLUMNAS}, tenant_id`,
+        [
+          id, entrada.par.de, entrada.par.a, tasa.toString(), entrada.fecha,
+          entrada.hasta ?? null, entrada.fuente, rateType, entrada.creadoPor,
+        ]
+      );
+      if (r.rows.length === 0) {
+        throw new ValidationError({ key: 'error.FX_RATE_RECORDER_UNKNOWN', params: { user: entrada.creadoPor } });
+      }
+      const { tenant_id: tenantId, ...row } = r.rows[0];
+      await registrarAuditoria(client, {
+        tenantId,
+        legalEntityId: null, // a rate belongs to the firm, not to one entity (418)
+        userId: entrada.creadoPor,
+        action: 'create',
+        entityType: 'exchange_rates',
+        entityId: id,
+        newValues: {
+          from_currency: row.from_currency, to_currency: row.to_currency, rate: row.rate,
+          effective_date: row.effective_date, effective_until: row.effective_until,
+          source: row.source, rate_type: row.rate_type,
+        },
+      });
+      return row;
+    });
   } catch (err) {
     // unique_violation de la 418: este despacho ya registró esa fila. Sustituir un tipo NO es
     // volver a fijarlo: `fx rate correct` (fase 3) es el camino con rastro.
