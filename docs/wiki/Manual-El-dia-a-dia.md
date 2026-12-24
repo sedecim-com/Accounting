@@ -298,8 +298,11 @@ npm run mnemosine -- invoice create \
   --customer "Comercializadora del Norte" \
   --date 2026-08-31 \
   --terms "Net 30" \
+  --payment-method PPD \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios agosto"
 ```
+
+En una entidad mexicana la factura dice cómo se paga, y de eso depende el mes en que se causa su IVA: `PUE` si el cliente la paga completa antes de que acabe el mes en que la emites, `PPD` si la paga después o en parcialidades. Sin ese dato no se crea.
 
 En una entidad mexicana cada renglón dice su IVA. Si la venta no lleva 16 %, escribe en lugar de `tax-rate=16` una de estas: `vat=0` (tasa 0 %), `vat=exento` (exenta) o `vat=no_objeto` (no objeto del impuesto). Sin ninguna, la factura no se crea y el mensaje dice qué agregar.
 
@@ -373,9 +376,9 @@ npm run mnemosine -- payment create F-0001 \
   --memo "transferencia BBVA ref 88213"
 ```
 
-Los métodos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`.
+`--method` es obligatorio: `cash`, `check`, `ach`, `wire`, `spei`, `credit_card`, `debit_card` u `other`. Dilo siempre como fue: el IVA de un cheque espera hasta que el banco lo cobra. Si lo omites, una terminal te lo pregunta; con `--json` o sin terminal, el comando se niega.
 
-**Sobre `--bank`:** pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; los dos salen en `bank account list` (ver [[Manual-Bancos-y-conciliacion]]). Si la omites, el sistema usa la cuenta del rol `banco` de la entidad, que fijaste en el alta; con dos chequeras, pásala para que el pago caiga en la correcta.
+**Sobre `--bank`:** pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; los dos salen en `bank account list` (ver [[Manual-Bancos-y-conciliacion]]). Si la omites y sólo hay una cuenta bancaria activa, el sistema usa esa y te dice cuál; con dos chequeras se niega y las nombra, para que el pago caiga en la correcta. En efectivo busca la única caja. Una entidad sin cuentas bancarias usa la cuenta contable del rol `banco` y te avisa.
 
 ### Un cobro de cliente
 

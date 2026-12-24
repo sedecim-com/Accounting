@@ -66,7 +66,7 @@ async function collect(x: Fixture, customerId: string, invoiceId: string | null,
 /** The final invoice (FIN): the whole sale, 5,000.00 + 800.00, issued. */
 async function finalInvoice(x: Fixture, customerId: string, terms: 'PUE' | 'PPD'): Promise<string> {
   const draft = await createInvoice({
-    entity_id: x.entityId, customer_id: customerId, invoice_date: DAY, due_date: DAY, currency_code: 'MXN', terms,
+    entity_id: x.entityId, customer_id: customerId, invoice_date: DAY, due_date: DAY, currency_code: 'MXN', cfdi_metodo_pago: terms,
     lines: [{ revenue_account_id: x.cuentas['4100'], description: 'Sale', quantity: '1', unit_price: '5000.00', tax_rate: '16.0000' }],
     created_by: x.userId,
   });

@@ -302,6 +302,8 @@ describe('the locality baseline', () => {
       // MNE-001-744 · it reads the database only.
       'payment show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
+      // MNE-001-1342: a new leaf declares its locality. It reads the database only.
+      'pending show': local({ remote: 'server', file_outputs: ['output'] }),
       'period lock': local({ remote: 'server' }),
       // MNE-001-934 · it reads the database only.
       'isr annual-adjustment calculate': local({ remote: 'server', file_outputs: ['output'] }),

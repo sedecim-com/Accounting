@@ -71,7 +71,7 @@ async function advance(b: Book, amount: string, treatment: string | undefined, d
 async function invoice(b: Book, price: string, date: string, terms: 'PUE' | 'PPD'): Promise<string> {
   const draft = await createInvoice({
     entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms,
+    currency_code: 'MXN', cfdi_metodo_pago: terms,
     lines: [{ revenue_account_id: b.f.cuentas['4100'], description: 'Synthetic sale', quantity: '1', unit_price: price, tax_rate: '16' }],
     created_by: b.f.userId,
   });

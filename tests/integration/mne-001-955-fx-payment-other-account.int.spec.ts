@@ -65,7 +65,7 @@ const pay = (billId: string, amount: string, bank: string | null, bankAmount?: s
   recordVendorPayment(
     {
       entityId: f.entityId, paymentAmount: amount, paymentDate: DAY, paymentMethod: 'spei',
-      bankAccountId: bank, exchangeRate: '18.30', bankAmount,
+      bankAccountId: bank, bankLeftUnnamed: bank === null, exchangeRate: '18.30', bankAmount,
       applications: [{ documentId: billId, amountApplied: amount }],
     },
     f.userId
@@ -107,7 +107,7 @@ async function refusedWithNothingWritten(billId: string, attempt: () => Promise<
 let answered = false;
 async function answer(value: string): Promise<void> {
   const scope = { tenantId: f.tenantId, entityId: f.entityId };
-  if (answered) await reopenPolicy(scope, KEY);
+  if (answered) await reopenPolicy(scope, KEY, 'it@example.test');
   await resolvePolicy(scope, KEY, value, reviewerEmail, 'MNE-001-955');
   answered = true;
 }
@@ -200,7 +200,7 @@ describe('bank_amount: the bank took 18,400.00 for a bill of USD 1,000.00 at 18.
   it('the hand case through `payment create --bank-amount`: cxp 18,000.00 in dollars, 1111 18,400.00 in pesos, 400.00 of realized loss', async () => {
     const bill = await approvedBill('1000.00', '0.00');
     const r = await cli([
-      'payment', 'create', bill.number, '--amount', '1000.00', '--date', DAY,
+      'payment', 'create', bill.number, '--amount', '1000.00', '--method', 'spei', '--date', DAY,
       '--bank', 'Operativa BBVA', '--bank-amount', '18400.00',
     ]);
     expect(r.err).not.toMatch(/error/i);

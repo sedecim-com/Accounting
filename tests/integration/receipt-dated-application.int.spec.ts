@@ -60,7 +60,7 @@ async function receipt(argv: string[]): Promise<Record<string, string>> {
 async function invoice(day: string): Promise<{ id: string; number: string }> {
   const draft = await createInvoice({
     entity_id: mx.entityId, customer_id: customerId, invoice_date: day, due_date: day,
-    currency_code: 'MXN', terms: null,
+    currency_code: 'MXN', cfdi_metodo_pago: 'PUE',
     lines: [{
       revenue_account_id: mx.roles.ingreso, description: 'Synthetic service',
       quantity: '1', unit_price: '1000.00', tax_rate: '16.0000',
@@ -246,7 +246,7 @@ describe('a date that would put the event before what it depends on is refused, 
 describe('the allocation\'s day where nobody gave one', () => {
   it('receipt record applies on the receipt\'s own date', async () => {
     const inv = await invoice('2026-07-01');
-    const out = await receipt(['record', inv.number, '--amount', '1160.00', '--date', '2026-07-12']);
+    const out = await receipt(['record', inv.number, '--amount', '1160.00', '--method', 'spei', '--date', '2026-07-12']);
     expect(await allocations(out.payment_number)).toEqual([{ applied_on: '2026-07-12', unapplied_on: null }]);
   });
 
@@ -262,7 +262,7 @@ describe('the allocation\'s day where nobody gave one', () => {
 
   it('a row written before migration 332 is read by its receipt\'s date, as before', async () => {
     const inv = await invoice('2026-07-01');
-    const out = await receipt(['record', inv.number, '--amount', '1160.00', '--date', '2026-07-12']);
+    const out = await receipt(['record', inv.number, '--amount', '1160.00', '--method', 'spei', '--date', '2026-07-12']);
     await query(
       `UPDATE payment_allocations SET applied_on = NULL
         WHERE payment_id = (SELECT id FROM customer_payments WHERE entity_id = $1 AND payment_number = $2)`,
@@ -302,7 +302,7 @@ describe('MNE-001-504 · the IEPS a PPD application moved, and the unapply\'s da
     const account2181 = seeded.rows[0].account_id;
     const draft = await createInvoice({
       entity_id: mx.entityId, customer_id: customerId, invoice_date: '2026-08-01', due_date: '2026-08-01',
-      currency_code: 'MXN', terms: 'PPD',
+      currency_code: 'MXN', cfdi_metodo_pago: 'PPD',
       lines: [
         { revenue_account_id: mx.roles.ingreso, description: 'Synthetic soft drinks', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' },
         { revenue_account_id: account2181, description: 'IEPS 8 % transferred', quantity: '1', unit_price: '80.00', tax_rate: '16.0000' },

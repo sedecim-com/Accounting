@@ -47,7 +47,7 @@ const day = (d: number): string => `2026-11-${String(d).padStart(2, '0')}`;
 async function sale(price: string): Promise<string> {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: day(3), due_date: day(3), currency_code: 'MXN',
-    terms: 'PPD',
+    cfdi_metodo_pago: 'PPD',
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Synthetic sale', quantity: '1', unit_price: price, tax_rate: '16' }],
     created_by: f.userId,
   });

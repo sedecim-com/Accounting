@@ -46,6 +46,7 @@ async function issuedInvoice(f: Fixture, customerId: string, lines: Array<[strin
   const day = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: day, due_date: day,
+    cfdi_metodo_pago: 'PUE',
     lines: lines.map(([price, rate]) => ({
       revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: price, tax_rate: rate,
     })),

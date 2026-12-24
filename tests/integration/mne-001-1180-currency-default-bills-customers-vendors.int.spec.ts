@@ -132,6 +132,7 @@ describe('MNE-001-1180 · no currency means the entity\'s functional currency, n
         customer_id: customer.id,
         invoice_date: fechaEnPeriodo(),
         due_date: fechaEnPeriodo(),
+        cfdi_metodo_pago: 'PUE',
         lines: [{ unit_price: '100.00', tax_rate: '16', revenue_account_id: mx.cuentas['4100'] }],
       }));
       expect(invoice.currency_code).toBe('MXN');

@@ -93,7 +93,7 @@ describe('repark_same_month with rows of two months and a credit note: the cap i
     const b = await book();
     const draft = await createInvoice({
       entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: '2026-05-10', due_date: '2026-05-10', currency_code: 'MXN',
-      terms: 'PPD',
+      cfdi_metodo_pago: 'PPD',
       lines: [{ revenue_account_id: b.f.cuentas['4100'], description: 'Synthetic fees', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
       created_by: b.f.userId,
     });

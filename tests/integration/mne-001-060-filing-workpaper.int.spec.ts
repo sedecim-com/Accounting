@@ -58,7 +58,7 @@ beforeAll(async () => {
   );
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-05-05', due_date: '2026-05-05',
-    currency_code: 'MXN', terms: 'PUE',
+    currency_code: 'MXN', cfdi_metodo_pago: 'PUE',
     lines: [['1000', '16'], ['500', '0']].map(([price, rate]) => ({
       revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: price, tax_rate: rate,
     })),
@@ -182,7 +182,7 @@ async function saleIn(
   fx: Fixture, customer: string, terms: 'PUE' | 'PPD', lines: Array<[string, string]>, date: string
 ): Promise<string> {
   const draft = await createInvoice({
-    entity_id: fx.entityId, customer_id: customer, invoice_date: date, due_date: date, currency_code: 'MXN', terms,
+    entity_id: fx.entityId, customer_id: customer, invoice_date: date, due_date: date, currency_code: 'MXN', cfdi_metodo_pago: terms,
     lines: lines.map(([price, rate]) => ({
       revenue_account_id: fx.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: price, tax_rate: rate,
     })),

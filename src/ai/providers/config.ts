@@ -1793,6 +1793,12 @@ export interface IngestThresholds {
    * alta en vez de dejar al operador creyendo que su `true` hizo algo.
    */
   encendidoIgnorado?: boolean;
+  /**
+   * MNE-001-1338: what a file or a flag asked for and does not govern, because
+   * it asked for less care than what was already in force. Exposed so that the
+   * run says it.
+   */
+  notCounted?: ThresholdNotCounted[];
   /** Minimum AI-reported confidence to auto-post. */
   minConfidence: number;
   /** Maximum amount (entity currency) eligible for auto-post. */
@@ -1814,6 +1820,13 @@ export interface IngestThresholds {
     minConfidence: 'bandera' | 'archivo' | 'omision';
     maxAmount: 'bandera' | 'archivo' | 'politica' | 'omision';
   };
+}
+
+export interface ThresholdNotCounted {
+  setting: 'maxAmount' | 'minConfidence';
+  source: 'bandera' | 'archivo';
+  asked: number;
+  governs: number;
 }
 
 const INGEST_DEFAULTS: IngestThresholds = {
@@ -1865,7 +1878,10 @@ export function ingestFileValues(cwd = process.cwd()): {
 
 export const UMBRALES_INGESTA_OMISION: IngestThresholds = INGEST_DEFAULTS;
 
-/** Config file + CLI overrides. The default is conservative: no auto-post. */
+/**
+ * Config file + CLI overrides. The default is conservative: no auto-post, and
+ * a minimum confidence that a file or a flag can only raise (MNE-001-1338).
+ */
 export function resolveIngestThresholds(
   overrides: Partial<IngestThresholds> = {},
   cwd = process.cwd()
@@ -1883,7 +1899,7 @@ export function resolveIngestThresholds(
     num(overrides.maxAmount) ?? num(file.auto_post_max_amount) ?? INGEST_DEFAULTS.maxAmount;
   return {
     autoPost: overrides.autoPost ?? file.auto_post ?? INGEST_DEFAULTS.autoPost,
-    minConfidence: Math.min(1, Math.max(0, minConfidence)),
+    minConfidence: Math.min(1, Math.max(INGEST_DEFAULTS.minConfidence, minConfidence)),
     maxAmount: Math.max(0, maxAmount),
   };
 }

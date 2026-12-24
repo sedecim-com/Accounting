@@ -170,7 +170,7 @@ beforeAll(async () => {
   bills.g1 = await approved(cfdi(8, 'PUE', ACCEPTANCE, '160.00', '1460.00'), [
     { account_code: '6100', debit: 1000 }, { account_code: '6100', debit: 300 }, { account_code: '1135', debit: 160 }, { account_code: '2110', credit: 1460 },
   ]);
-  await reopenPolicy(policy, 'lineas_factura_desde');
+  await reopenPolicy(policy, 'lineas_factura_desde', 'it@example.test');
 
   const svc = new PreRegistrationService();
   const up = await svc.processXMLUpload(f.entityId, cfdi(9, 'PUE', ACCEPTANCE, '160.00', '1460.00').xml, 'manual_upload', f.userId);

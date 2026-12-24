@@ -108,11 +108,20 @@ mnemosine customer show "Comercializadora del Norte"
 ```bash
 mnemosine invoice create \
   --customer "Comercializadora del Norte" \
-  --date 2026-08-31 --terms "Net 30" \
+  --date 2026-08-31 --terms "Net 30" --payment-method PPD \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios de agosto"
 ```
 
-En una entidad mexicana cada renglón dice su IVA, porque un cero no distingue una venta al 0 % de una exenta ni de una no objeto, y la ley las trata distinto:
+En una entidad mexicana la factura dice su método de pago, porque de él depende el mes en que se causa su IVA:
+
+| Si el cliente… | Escribe |
+|---|---|
+| la paga completa a más tardar el último día del mes en que la emites | `--payment-method PUE` |
+| la paga después, o en parcialidades | `--payment-method PPD` |
+
+Sin él, la factura no se crea. Los días de crédito no lo dicen por ti: una venta a 20 días puede ser cualquiera de las dos. Si escribes PUE y la factura vence después de que acaba su mes, se crea con un aviso que cita la regla 2.7.1.39 de la RMF 2026: una PUE que no se cobra a tiempo se cancela y se emite otra como PPD. Mientras sea borrador, lo cambias con `invoice edit <factura> --payment-method PPD`.
+
+También cada renglón dice su IVA, porque un cero no distingue una venta al 0 % de una exenta ni de una no objeto, y la ley las trata distinto:
 
 | Si la venta… | Escribe en el renglón |
 |---|---|
@@ -161,20 +170,14 @@ Esto sí toca el mayor: cargo a cuentas por cobrar, abono a ingresos por rengló
 - **PUE** (pago en una sola exhibición): el IVA se causa al emitir → rol `iva_trasladado`, la 2120 del catálogo sembrado.
 - **PPD** (pago en parcialidades o diferido): al emitir **no** se causa → rol `iva_trasladado_no_cobrado`, la 2125, y se mueve a la 2120 cuando entra el dinero.
 
-¿De dónde sale el PUE/PPD de una factura capturada a mano? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), función `decideMetodoPago`):
+¿De dónde sale el PUE/PPD de una factura? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), función `decideMetodoPago`):
 
-1. Un `MetodoPago` en el propio documento — la columna todavía no existe.
+1. **El método que la propia factura dice**, el de `--payment-method`. Lo tienen todas las que captures desde ahora, e `invoice show` lo enseña.
 2. El `MetodoPago` del CFDI timbrado detrás, cuando lo hay.
-3. **El literal `PUE` o `PPD` escrito dentro de `--terms` o `--memo`.**
+3. El literal `PUE` o `PPD` escrito dentro de `--terms` o `--memo`.
 4. Si nada dijo: el valor conservador, que del lado emitido es **PUE**.
 
-No hay bandera `--metodo-pago`. En una captura manual, la fuente 3 es la única que tienes:
-
-```bash
-mnemosine invoice create --customer "..." --terms "Net 30 PPD" --line "..."
-```
-
-El token tiene que ir suelto: `PPD-2026-04` no cuenta como PPD, y `Entrega en Cholula, Pue.` no cuenta como PUE. Si el texto nombra los dos, no cuenta ninguno y gana el valor conservador. Cuando el valor se supuso, el asiento lo dice en su propia descripción: `· MetodoPago missing: PUE assumed`. Búscalo en `entry show` cuando algo no cuadre.
+Las tres últimas sólo cuentan en una factura capturada antes de que el sistema pidiera el método. Ahí el token tiene que ir suelto: `PPD-2026-04` no cuenta como PPD, y `Entrega en Cholula, Pue.` no cuenta como PUE. Si el texto nombra los dos, no cuenta ninguno y gana el valor conservador. Cuando el valor se supuso, el asiento lo dice en su propia descripción: `· MetodoPago missing: PUE assumed`. Búscalo en `entry show` cuando algo no cuadre.
 
 ### 5. ❌ Timbrar el CFDI
 
@@ -192,7 +195,7 @@ mnemosine receipt record F-2026-0088 \
   --reference "SPEI 4471129"
 ```
 
-Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. Los métodos válidos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`; el valor por omisión es `spei`.
+Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. `--method` es obligatorio y dice cómo se movió el dinero: `cash`, `check`, `ach`, `wire`, `spei`, `credit_card`, `debit_card`, `stripe`, `paypal` u `other`. No tiene valor por omisión, porque un cheque mueve su IVA hasta que el banco lo cobra (LIVA art. 1o.-B). Si lo omites en una terminal te lo pregunta sin marcar ninguna respuesta; con `--json` o sin terminal se niega y los lista.
 
 El cobro hace dos cosas a la vez, en la misma póliza:
 
@@ -203,7 +206,7 @@ El prorrateo se calcula como la diferencia entre dos acumulados, no importe por 
 
 Una factura se puede cobrar mientras esté en `sent`, `viewed`, `partially_paid` u `overdue`. Un borrador no: primero hay que contabilizarlo.
 
-Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; `bank account list -q` imprime los ids. Sin la bandera se usa el rol `banco` de la entidad. Ver [[Manual-Bancos-y-conciliacion]].
+Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; `bank account list -q` imprime los ids. Sin ella se usa la única cuenta bancaria activa, y el pago la guarda; en efectivo, la única caja (`petty-cash`), y un pago con nuestra tarjeta, la única cuenta de tarjeta. Con varias se niega y las nombra, y tampoco supone una cuenta en otra moneda que los pesos del pago. Una entidad sin ninguna cuenta activa que corresponda al banco sigue en la cuenta contable del rol `banco`, con un aviso. Una cuenta sin cuenta contable de la entidad se niega y el mensaje da el comando que la liga (`bank account set --gl-account`). Ver [[Manual-Bancos-y-conciliacion]].
 
 ### 7. ❌ Emitir el REP
 
@@ -385,7 +388,7 @@ mnemosine payment create A-1234 \
   --amount 1160 --date 2026-09-09 --method spei
 ```
 
-Registra que el dinero **ya salió**. Igual que del lado del cobro, hace dos cosas en la misma póliza: mueve el efectivo y **traspasa el IVA** de la 1135 a la 1130 en proporción a lo pagado.
+Registra que el dinero **ya salió**. `--method` es obligatorio, con la misma regla que en el cobro (`stripe` y `paypal` sólo existen al cobrar). Igual que del lado del cobro, hace dos cosas en la misma póliza: mueve el efectivo y **traspasa el IVA** de la 1135 a la 1130 en proporción a lo pagado.
 
 Una factura sólo se paga si su pasivo está en el mayor. Si intentas pagar un borrador, el mensaje lo dice completo: *«A-1234 está en "draft" y sólo se puede pagar un gasto approved, posted, partially_paid: su pasivo tiene que estar en el mayor primero.»*
 

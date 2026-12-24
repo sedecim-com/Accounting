@@ -8,6 +8,8 @@ import {
   prDe,
   prOfCommit,
   SQUASH_WITHOUT_PR_NUMBER,
+  PUSHED_TO_AN_INTEGRATION_BRANCH,
+  directCommits,
   prsNombrados,
   render,
 } from '../../scripts/historial-estado.js';
@@ -77,6 +79,23 @@ describe('prOfCommit — a squash on the base branch whose subject lost its numb
 
   it('keys every entry by a full 40-character SHA, so a short prefix cannot match a stranger', () => {
     for (const sha of SQUASH_WITHOUT_PR_NUMBER.keys()) expect(sha).toMatch(/^[0-9a-f]{40}$/);
+  });
+});
+
+describe('directCommits — what counts as a commit straight to `main`', () => {
+  const stranger = { sha: '0'.repeat(40), pr: null };
+
+  it('leaves out a commit pushed to an integration branch, which never reached `main`', () => {
+    const [pushed] = PUSHED_TO_AN_INTEGRATION_BRANCH;
+    expect(directCommits([{ sha: '1'.repeat(40), pr: 1798 }, { sha: pushed, pr: null }, stranger])).toBe(1);
+  });
+
+  it('still counts any other commit without a number, so a squash that lost its own is noticed', () => {
+    expect(directCommits([stranger, { sha: '2'.repeat(40), pr: null }])).toBe(2);
+  });
+
+  it('keys every entry by a full SHA', () => {
+    for (const sha of PUSHED_TO_AN_INTEGRATION_BRANCH) expect(sha).toMatch(/^[0-9a-f]{40}$/);
   });
 });
 

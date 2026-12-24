@@ -119,7 +119,7 @@ async function pay(b: Bill, amount: string, date: string, counterpartyId = vendo
   return (await entryLines(paid.journalEntry!.id)).filter((l) => /^113[05] /.test(l));
 }
 const answer = async (key: string, value: string) => {
-  await reopenPolicy(scope(), key).catch(() => undefined);
+  await reopenPolicy(scope(), key, 'it@example.test').catch(() => undefined);
   await resolvePolicy(scope(), key, value, email);
 };
 

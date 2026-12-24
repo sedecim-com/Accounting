@@ -100,7 +100,7 @@ const BUILDERS: ReadonlyArray<readonly [string, () => string]> = [
   }, { proportion: 'taxed_only' }).file],
   ['buildIncomeCfdiXml', () => buildIncomeCfdiXml({
     issuedAt: new Date('2026-09-30T18:00:00Z'),
-    invoice: { invoiceNumber: 'INV-2026-0001', currencyCode: 'MXN', exchangeRate: '1', subtotal: '1200.00', totalAmount: '1360.00' },
+    invoice: { invoiceNumber: 'INV-2026-0001', currencyCode: 'MXN', exchangeRate: null, paymentMethod: 'PPD', paymentForm: '99', subtotal: '1200.00', totalAmount: '1360.00' },
     issuer: { rfc: 'EKU9003173C9', name: 'ESCUELA KEMPER URGATE', taxRegime: '601', postalCode: '06600' },
     receiver: { rfc: 'URE180429TM6', name: 'ACEROS & CIA "SUR"', taxRegime: '601', postalCode: '65000', cfdiUse: 'G03' },
     lines: [

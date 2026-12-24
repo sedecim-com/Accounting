@@ -65,7 +65,7 @@ const collect = (invoiceId: string, amount: string, bank: string | null, bankAmo
   recordCustomerPayment(
     {
       entityId: f.entityId, paymentAmount: amount, paymentDate: DAY, paymentMethod: 'spei',
-      bankAccountId: bank, bankAmount,
+      bankAccountId: bank, bankLeftUnnamed: bank === null, bankAmount,
       applications: [{ documentId: invoiceId, amountApplied: amount }],
     },
     f.userId
@@ -107,7 +107,7 @@ async function refusedWithNothingWritten(invoiceId: string, attempt: () => Promi
 let answered = false;
 async function answer(value: string): Promise<void> {
   const scope = { tenantId: f.tenantId, entityId: f.entityId };
-  if (answered) await reopenPolicy(scope, KEY);
+  if (answered) await reopenPolicy(scope, KEY, 'it@example.test');
   await resolvePolicy(scope, KEY, value, reviewerEmail, 'MNE-001-1150');
   answered = true;
 }
@@ -201,7 +201,7 @@ describe('bank_amount: the bank credited 18,400.00 for an invoice of USD 1,000.0
   it('the hand case through `receipt record --bank-amount`: 1111 18,400.00 in pesos, cxc 18,000.00 in dollars, 400.00 of realized gain', async () => {
     const inv = await issuedInvoice('1000.00', '0.00');
     const r = await cli([
-      'receipt', 'record', inv.number, '--amount', '1000.00', '--date', DAY,
+      'receipt', 'record', inv.number, '--amount', '1000.00', '--method', 'spei', '--date', DAY,
       '--bank', 'Operativa BBVA', '--bank-amount', '18400.00',
     ]);
     expect(r.err).not.toMatch(/error/i);

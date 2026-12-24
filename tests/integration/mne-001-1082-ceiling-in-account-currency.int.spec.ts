@@ -3,8 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope, olvidarAlcances } from '../../src/database/scope.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
-import { previsualizarCotejo } from '../../src/services/banking/match-service.js';
-import { autoMatchUnreconciled } from '../../src/services/banking/matching.js';
+import { correrCotejo, previsualizarCotejo } from '../../src/services/banking/match-service.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
 
@@ -117,14 +116,14 @@ describe('a dollar line against the 50,000 MXN ceiling', () => {
     expect(p.ceiling).toEqual({ amount: 0, currency: 'USD', missingRate: { from: 'MXN', to: 'USD', date: '2026-05-13' } });
   });
 
-  it('the REST auto-match reads the same ceiling: only the 2,000 pairs, and each result names its ceiling', async () => {
+  it('the run, which is the REST auto-match too, reads the same ceiling: only the 2,000 pairs, and each line names its ceiling', async () => {
     const account = await bankAccount('USD');
-    const r = await autoMatchUnreconciled(account, { scope: entityScope(f.tenantId, f.entityId) });
-    expect(r.matched).toBe(1);
+    const r = await correrCotejo(entityScope(f.tenantId, f.entityId), { cuentaId: account }, { userId: f.userId });
+    expect(r.aplicados).toHaveLength(1);
     const byAmount = new Map<string, unknown>();
-    for (const res of r.results) {
+    for (const res of r.previstos) {
       const [tx] = (await query<{ amount: string; is_matched: boolean }>(
-        `SELECT amount::text AS amount, is_matched FROM bank_transactions WHERE id = $1`, [res.transaction_id]
+        `SELECT amount::text AS amount, is_matched FROM bank_transactions WHERE id = $1`, [res.txId]
       )).rows;
       byAmount.set(tx.amount, { matched: tx.is_matched, ceiling: res.ceiling });
     }

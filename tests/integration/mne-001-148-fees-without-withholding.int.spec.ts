@@ -37,7 +37,7 @@ async function answer(value: string) {
     `SELECT status FROM policy_decisions WHERE tenant_id = $1 AND entity_id = $2 AND key = $3`,
     [f.tenantId, f.entityId, KEY]
   );
-  if (row.rows[0]?.status !== 'pending') await reopenPolicy(ctx(), KEY);
+  if (row.rows[0]?.status !== 'pending') await reopenPolicy(ctx(), KEY, 'it@example.test');
   await resolvePolicy(ctx(), KEY, value, f.userId);
 }
 

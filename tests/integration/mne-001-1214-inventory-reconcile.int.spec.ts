@@ -77,6 +77,7 @@ async function buy(w: World, itemId: string | null, date: string, quantity: stri
 async function sell(w: World, itemId: string, date: string, quantity: string) {
   const draft = await createInvoice({
     entity_id: w.f.entityId, customer_id: w.customerId, invoice_date: date, due_date: '2026-06-30', currency_code: 'MXN', created_by: w.f.userId,
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: w.f.cuentas['4100'], item_id: itemId, quantity, unit_price: '20.00', tax_rate: '16' }],
   });
   await issueInvoice(draft.id, w.f.userId, { entityId: w.f.entityId });
@@ -203,7 +204,7 @@ describe('H · a hand entry of 30.00 on 1140', () => {
     expect(readiness.warnings.join('\n')).toContain('delta 30.00');
     expect(readiness.blockingIssues.join('\n')).not.toContain('delta 30.00');
     expect((await softClosePeriod(w.f.periodos[1], w.f.entityId, w.f.userId)).status).toBe('soft_close');
-    await reopenPolicy(w.scope, KEY);
+    await reopenPolicy(w.scope, KEY, 'it@example.test');
     await expect(hardClosePeriod(w.f.periodos[1], w.f.entityId, w.f.userId)).rejects.toMatchObject({ code: 'CANNOT_CLOSE_PERIOD' });
     await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = $1 AND entity_id = $2`, [w.f.periodos[1], w.f.entityId]);
   });

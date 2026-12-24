@@ -40,6 +40,7 @@ async function issuedInvoice(unitPrice: string, date: string): Promise<{ invoice
   const revenue = (await query<{ id: string }>(`SELECT id FROM accounts WHERE entity_id = $1 AND code = '4100'`, [f.entityId])).rows[0].id;
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: revenue, description: 'Servicio', quantity: '1', unit_price: unitPrice, tax_rate: '16.0000' }],
     created_by: f.userId,
   });
@@ -47,7 +48,7 @@ async function issuedInvoice(unitPrice: string, date: string): Promise<{ invoice
   return { invoiceId: issued.invoice.id, total: new Decimal(unitPrice).times('1.16').toFixed(2) };
 }
 
-/** A receipt of the whole invoice with no `--bank` and nothing of the payer's but what `extra` gives. */
+/** A receipt of the whole invoice that names no account of ours (as before MNE-001-1332) and nothing of the payer's but what `extra` gives. */
 async function received(
   unitPrice: string,
   date: string,
@@ -56,7 +57,7 @@ async function received(
   const inv = await issuedInvoice(unitPrice, date);
   const r = await recordCustomerPayment(
     {
-      entityId: f.entityId, paymentAmount: inv.total, paymentDate: date, paymentMethod: 'spei', ...extra,
+      entityId: f.entityId, paymentAmount: inv.total, paymentDate: date, paymentMethod: 'spei', bankLeftUnnamed: true, ...extra,
       applications: [{ documentId: inv.invoiceId, amountApplied: inv.total }],
     },
     f.userId

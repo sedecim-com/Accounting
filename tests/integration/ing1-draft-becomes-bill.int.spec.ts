@@ -535,7 +535,7 @@ describe('ING-1 · the approved entry must match the CFDI', () => {
       expect(lines[0].description).toMatch(/Consultoria en procesos/);
       expect(String(lines[0].tags.clave_prod_serv)).toBe('80101500');
     } finally {
-      await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lineas_factura_desde');
+      await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lineas_factura_desde', 'it@example.test');
     }
   });
 });
@@ -619,7 +619,7 @@ describe('ING-1 · PR1b · proveedor_desconocido_al_aprobar', () => {
     try {
       return await fn();
     } finally {
-      await reopenPolicy(pctx(), 'proveedor_desconocido_al_aprobar');
+      await reopenPolicy(pctx(), 'proveedor_desconocido_al_aprobar', 'it@example.test');
     }
   }
 

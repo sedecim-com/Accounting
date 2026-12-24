@@ -348,8 +348,10 @@ Options:
                            everything stays as draft)
   --no-auto-post           Disables auto-posting even if the config has it
                            turned on
-  --min-confidence <n>     Minimum confidence for auto-post (0-1)
-  --max-amount <n>         Maximum auto-postable amount
+  --min-confidence <n>     Minimum confidence for auto-post (0-1). It can raise
+                           the one in force, never lower it
+  --max-amount <n>         Maximum auto-postable amount. It can lower the cap in
+                           force, never raise it
   --retry                  Reprocess CFDI already registered whose processing
                            failed, instead of reporting them as duplicates
   --kind <kind>            What the files are: xml (CFDI one by one), zip (a SAT
@@ -372,7 +374,7 @@ Examples:
   # Turn auto-posting OFF for this run, even if the firm's panel allows it.
   mnemosine ingest ./cfdi/julio/*.xml --no-auto-post --user contador@despacho.mx
   # Confirm the auto-posting the panel already authorized, with your own ceiling.
-  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.95 --max-amount 20000
+  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.97 --max-amount 8000
   # Reprocess the CFDI whose processing failed (model down, no key) instead of «duplicate».
   mnemosine ingest ./cfdi/julio/*.xml --retry
   # Load the SAT census of the month from the portal's metadata file.
@@ -1120,6 +1122,7 @@ Commands:
   define|definir [options] <key> [value]  Defines a pending decision (the value takes effect immediately)
   dismiss|descartar [options] <key>       Marks a definition as not applicable (leaves the agenda)
   reopen|reabrir [options] <key>          Reopens an already resolved definition (the policy changed)
+  show|ver [options] <key>                Shows a decision: the value in use, who answered it, when and why, or every answer it has had
   explain|explicar [options] <key>        Explains where the value of a decision comes from: the five links, what each holds, and which one answers
 ```
 
@@ -1191,6 +1194,37 @@ Options:
 Examples:
   The policy changed: ask the key again for one entity:
     mnemosine pending reopen zona_horaria --entity "Acme SA"
+```
+
+### `mnemosine pending show` (alias: ver)
+
+```
+Usage: mnemosine pending show|ver [options] <key>
+
+Shows a decision: the value in use, who answered it, when and why, or every
+answer it has had
+
+Arguments:
+  key                                      Decision key (see: mnemosine pending --all)
+
+Options:
+  -e, --entity <idOrName>                  Legal entity
+  --jurisdiction <code>                    Show the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities
+  --history                                Every answer, dismissal and return to the default, oldest first, with the day each one governs from
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  What governs today, and who decided it:
+    mnemosine pending show rep_faltante_recibido --entity "Industrias Beta"
+  Every answer it has had:
+    mnemosine pending show rep_faltante_recibido --history --entity "Industrias Beta"
+  The same, for a script:
+    mnemosine pending show rep_faltante_recibido --history --json
 ```
 
 ### `mnemosine pending explain` (alias: explicar)
@@ -1964,14 +1998,17 @@ Create a user with one role of the catalog; the password comes from stdin, the
 environment or a hidden prompt
 
 Options:
-  -t, --tenant <id>  tenant (firm) whose data to scope to
-  --email <address>  email address the user signs in with
-  --role <name>      role of src/auth/roles.ts (owner, admin, controller,
-                     contador, revisor, auditor, viewer) or its alias
-  --password-stdin   read the password from stdin (never pass it as an argument)
-  --json             JSON output
-  -y, --yes          skip the confirmation prompt
-  -h, --help         display help for command
+  -t, --tenant <id>   tenant (firm) whose data to scope to
+  --email <address>   email address the user signs in with
+  --role <name>       role of src/auth/roles.ts (owner, admin, controller,
+                      contador, revisor, auditor, viewer) or its alias
+  --password-stdin    read the password from stdin (never pass it as an
+                      argument)
+  -u, --user <email>  who makes the change and signs it (email); needed when the
+                      firm has several users and no session is open
+  --json              JSON output
+  -y, --yes           skip the confirmation prompt
+  -h, --help          display help for command
 
 Examples:
   # From a script, the password piped on stdin: printf '%s' "$PASSWORD" | …
@@ -1988,13 +2025,15 @@ Usage: mnemosine user archive|archivar [options] <email>
 Archive a user: it can no longer sign in, and nothing it did is erased
 
 Arguments:
-  email              email of the user to archive
+  email               email of the user to archive
 
 Options:
-  -t, --tenant <id>  tenant (firm) whose data to scope to
-  -y, --yes          skip the confirmation prompt
-  --reason <text>    justification recorded in the audit trail (required)
-  -h, --help         display help for command
+  -t, --tenant <id>   tenant (firm) whose data to scope to
+  -u, --user <email>  who makes the change and signs it (email); needed when the
+                      firm has several users and no session is open
+  -y, --yes           skip the confirmation prompt
+  --reason <text>     justification recorded in the audit trail (required)
+  -h, --help          display help for command
 
 Examples:
   mnemosine user archive ana@example.com --reason "left the firm"
@@ -2035,9 +2074,11 @@ Options:
   --amount <amount>         amount, in the document currency
   --date <date>             value date (YYYY-MM-DD); defaults to today
   --method <method>         cash, check, ach, wire, spei, credit_card,
-                            debit_card or other (default: "spei")
-  --bank <account>          bank account name or id; without it the entity's
-                            `banco` role is used
+                            debit_card or other; required, never assumed: a
+                            terminal asks for it
+  --bank <account>          bank account name or id; without it, the entity's
+                            only one (in cash, its only cash box); with several,
+                            it is refused
   --json                    JSON output
   --check-number <number>   cheque number; only valid with --method check
   --to-account <number>     account that received the money (CtaDest of the SAT
@@ -2067,9 +2108,11 @@ Examples:
   # Record a transfer that already left the bank, against one approved bill.
   mnemosine payment create BILL-2026-00007 --amount 16820.00 --date 2026-07-31 --method spei
   # Pay early and take the discount the terms allow: 820.00 of liability that no cash extinguishes.
-  mnemosine payment create BILL-2026-00007 --amount 16000.00 --discount 820.00 --memo "Pronto pago 2/10 Net 30"
+  mnemosine payment create BILL-2026-00007 --amount 16000.00 --method spei --discount 820.00 --memo "Pronto pago 2/10 Net 30"
+  # A cheque: the IVA of the bill waits until the bank cashes it.
+  mnemosine payment create BILL-2026-00007 --amount 16820.00 --method check --check-number 0001234
   # See the effect on the bill and on the ledger, writing nothing.
-  mnemosine payment create BILL-2026-00007 --amount 16820.00 --dry-run
+  mnemosine payment create BILL-2026-00007 --amount 16820.00 --method spei --dry-run
 ```
 
 ### `mnemosine payment apply` (alias: aplicar)
@@ -5704,9 +5747,9 @@ Commands:
                                    entry and that of its cost of sales; refuses
                                    one whose CFDI is not recorded cancelled or
                                    with cash applied
-  edit|editar [options] <ref>      Edit a DRAFT invoice: dates, memo or its
-                                   lines (issued ones are voided or credited,
-                                   never edited)
+  edit|editar [options] <ref>      Edit a DRAFT invoice: dates, payment method,
+                                   memo or its lines (issued ones are voided or
+                                   credited, never edited)
   line|linea                       The lines of an issued invoice
   delete|eliminar [options] <ref>  Delete a DRAFT that never touched the ledger;
                                    its folio stays as a documented gap
@@ -5791,28 +5834,31 @@ Create a DRAFT invoice from scratch: a local document, neither posted nor
 stamped
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --customer <ref>         customer number, name or id
-  --line <spec...>         a line:
-                           "account=4100;qty=2;price=1500;tax-rate=16;description=…".
-                           tax-rate= is a RATE in % (16 means 16%), not an
-                           amount. On Mexican books a line with no rate says
-                           vat=0, vat=exento or vat=no_objeto. See the key list
-                           below
-  --from-file <path>       JSON array of lines instead of repeated --line
-  --date <date>            invoice date (YYYY-MM-DD); defaults to today
-  --due-date <date>        due date; defaults to the customer's payment terms
-  --currency <code>        billing currency; defaults to the customer's, or the
-                           entity's if the customer keeps none
-  --terms <text>           payment terms printed on the document
-  --memo <text>            memo
-  --po-number <text>       the customer purchase order this bills against
-  --json                   JSON output
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>    legal entity to operate on (defaults to the active
+                             one)
+  -t, --tenant <id>          tenant (firm) whose data to scope to
+  -u, --user <email>         acting user, for attribution and permissions
+  --customer <ref>           customer number, name or id
+  --line <spec...>           a line:
+                             "account=4100;qty=2;price=1500;tax-rate=16;description=…".
+                             tax-rate= is a RATE in % (16 means 16%), not an
+                             amount. On Mexican books a line with no rate says
+                             vat=0, vat=exento or vat=no_objeto. See the key
+                             list below
+  --from-file <path>         JSON array of lines instead of repeated --line
+  --date <date>              invoice date (YYYY-MM-DD); defaults to today
+  --due-date <date>          due date; defaults to the customer's payment terms
+  --payment-method <method>  PUE (the customer pays it whole by the end of its
+                             month) or PPD (later or in parts). It decides the
+                             month the VAT is owed; required on Mexican books
+  --currency <code>          billing currency; defaults to the customer's, or
+                             the entity's if the customer keeps none
+  --terms <text>             payment terms printed on the document
+  --memo <text>              memo
+  --po-number <text>         the customer purchase order this bills against
+  --json                     JSON output
+  -y, --yes                  skip the confirmation prompt
+  -h, --help                 display help for command
 
 Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the same):
   account       revenue account code (required)
@@ -5834,12 +5880,13 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
 Examples:
   # One service line at 16% IVA. Inside --line the pairs are separated by
   # SEMICOLONS, and tax-rate= is a RATE in percent — 16 means 16%, not 16 pesos.
-  mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
+  # Collected later or in parts: PPD, and its VAT is owed as it is collected.
+  mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --payment-method PPD --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
   # Goods and services on one document, against the customer's purchase order.
-  mnemosine invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
+  mnemosine invoice create --customer "Grupo Alameda" --payment-method PPD --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
   # On Mexican books every line says its VAT. With no rate to give, vat= says why:
   # vat=0 (taxed at 0%), vat=exento (exempt) or vat=no_objeto (not subject to VAT).
-  mnemosine invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
+  mnemosine invoice create --customer "Grupo Alameda" --payment-method PUE --due-date 2026-07-31 --date 2026-07-01 --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
 ```
 
 ### `mnemosine invoice issue` (alias: emitir)
@@ -5910,32 +5957,35 @@ Examples:
 ```
 Usage: mnemosine invoice edit|editar [options] <ref>
 
-Edit a DRAFT invoice: dates, memo or its lines (issued ones are voided or
-credited, never edited)
+Edit a DRAFT invoice: dates, payment method, memo or its lines (issued ones are
+voided or credited, never edited)
 
 Arguments:
-  ref                      invoice number or id
+  ref                        invoice number or id
 
 Options:
-  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
-                           one)
-  -t, --tenant <id>        tenant (firm) whose data to scope to
-  -u, --user <email>       acting user, for attribution and permissions
-  --line <spec...>         REPLACE all lines:
-                           "account=4100;qty=2;price=1500;tax-rate=16;…"
-                           (repeatable). Key list in invoice create --help
-  --from-file <path>       JSON array of lines instead of repeated --line
-  --date <date>            new invoice date (YYYY-MM-DD)
-  --due-date <date>        new due date
-  --memo <text>            new memo
-  --po-number <text>       new purchase order reference
-  --json                   JSON output
-  -y, --yes                skip the confirmation prompt
-  -h, --help               display help for command
+  -e, --entity <idOrName>    legal entity to operate on (defaults to the active
+                             one)
+  -t, --tenant <id>          tenant (firm) whose data to scope to
+  -u, --user <email>         acting user, for attribution and permissions
+  --line <spec...>           REPLACE all lines:
+                             "account=4100;qty=2;price=1500;tax-rate=16;…"
+                             (repeatable). Key list in invoice create --help
+  --from-file <path>         JSON array of lines instead of repeated --line
+  --date <date>              new invoice date (YYYY-MM-DD)
+  --due-date <date>          new due date
+  --payment-method <method>  new payment method, PUE or PPD
+  --memo <text>              new memo
+  --po-number <text>         new purchase order reference
+  --json                     JSON output
+  -y, --yes                  skip the confirmation prompt
+  -h, --help                 display help for command
 
 Examples:
   # Move the due date of a DRAFT and correct its memo.
   mnemosine invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
+  # The customer will pay in September after all: its VAT is then owed when it does.
+  mnemosine invoice edit INV-2026-00043 --payment-method PPD
   # Replace ALL the lines of the draft: what you pass IS the invoice.
   mnemosine invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
 ```
@@ -6177,10 +6227,12 @@ Options:
                                foreign, instead of --payer-bank
   --amount <amount>            amount, in the document currency
   --date <date>                value date (YYYY-MM-DD); defaults to today
-  --method <method>            cash, check, ach, wire, spei, credit_card or
-                               other (default: "spei")
-  --bank <account>             bank account name or id; without it the entity's
-                               `banco` role is used
+  --method <method>            cash, check, ach, wire, spei, credit_card,
+                               debit_card, stripe, paypal or other; required,
+                               never assumed: a terminal asks for it
+  --bank <account>             bank account name or id; without it, the entity's
+                               only one (in cash, its only cash box); with
+                               several, it is refused
   --bank-amount <amount>       what the bank credited, in the currency of the
                                bank account, when that is not the receipt's: the
                                gap against the invoice's rate is realized FX
@@ -6204,11 +6256,11 @@ Examples:
   # Cash received against one invoice; this releases the PPD IVA it was holding.
   mnemosine receipt record INV-2026-00042 --amount 98600.00 --date 2026-07-31 --method spei --reference "SPEI 0123456789"
   # Take more than the invoice owes; the excess stays on account as an advance and causes its IVA today, at the invoice's rate.
-  mnemosine receipt record INV-2026-00042 --amount 120000.00 --on-account
+  mnemosine receipt record INV-2026-00042 --amount 120000.00 --method spei --on-account
   # See the entry it would post, writing nothing.
-  mnemosine receipt record INV-2026-00042 --amount 98600.00 --dry-run
+  mnemosine receipt record INV-2026-00042 --amount 98600.00 --method spei --dry-run
   # An advance with no invoice yet: 1,000.00 stays in customer advances and its 160.00 of IVA is caused today.
-  mnemosine receipt record --customer "Grupo Alameda" --amount 1160.00 --tax-rate 16
+  mnemosine receipt record --customer "Grupo Alameda" --amount 1160.00 --method spei --tax-rate 16
 ```
 
 ### `mnemosine receipt show` (alias: ver)
@@ -6923,8 +6975,8 @@ Options:
   --amount <amount>        amount given back; without it, all the note has left
   --date <date>            day the money left (YYYY-MM-DD, default today); never
                            before the note
-  --bank <account>         bank account it left from, by name or id; without it
-                           the entity's `banco` role is used
+  --bank <account>         bank account it left from, by name or id; without it,
+                           the entity's only one; with several, it is refused
   --dry-run                run the real path and roll back
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
@@ -11274,6 +11326,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --method <method>                        how the net pay moves: direct_deposit, check or cash; required, never assumed: a terminal asks for it
   --post                                   post the entry to the ledger now instead of leaving a draft for review
   -y, --yes                                skip the confirmation prompt
   --dry-run                                compute and show the full effect; write nothing and call nothing external
@@ -11282,11 +11335,11 @@ Options:
 
 Examples:
   # ALWAYS this one first: the entry the run would book, and whether it balances.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit --dry-run
   # The entry as a draft; a person approves it in `mnemosine review`.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit
   # The escape: post it directly, with a key so a retry does not post twice.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --post --yes --idempotency-key poliza-2026-07-1
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method check --post --yes --idempotency-key poliza-2026-07-1
 ```
 
 ## `mnemosine pay-schedule` (alias: calendario-nomina)
@@ -14279,8 +14332,8 @@ Options:
   -h, --help               display help for command
 
 Commands:
-  list|listar [options]    Audit trail of mutations: who, when, which object,
-                           and which fields changed
+  list|listar [options]    Audit trail of one legal entity: who, when, which
+                           object, and which fields changed
   show|ver [options] <id>  One audit entry in full: the value before, the value
                            after, and the reason
   help [command]           display help for command
@@ -14291,7 +14344,8 @@ Commands:
 ```
 Usage: mnemosine audit list|listar [options]
 
-Audit trail of mutations: who, when, which object, and which fields changed
+Audit trail of one legal entity: who, when, which object, and which fields
+changed
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -14302,9 +14356,11 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --as <email>                             who reads (email), when the firm has several entities and no session is open; the trail shows the entities granted to that person
+  --firm-wide                              every row of the firm, the ones that name no entity included; needs every entity granted
   --since <date>                           inclusive lower bound on the entry timestamp (YYYY-MM-DD)
   --until <date>                           inclusive upper bound on the entry timestamp (YYYY-MM-DD)
-  --actor <who>                            human | agent | agent:<session> (see the note on --actor agent)
+  --actor <who>                            human (a person did it) | agent (a policy or the auto-post threshold did, with nobody there) | system
   --action <name>                          one of: create, update, delete, post, void, approve, close, reopen
   --object [family]                        object family: ledger, period, bank, ar, ap, asset, fiscal; with no value, lists them
   --entity-type <name>                     exact audit_log.entity_type value, when the family is not enough
@@ -14317,6 +14373,8 @@ Examples:
   mnemosine audit list --object ledger --since 2026-07-01 --until 2026-07-31
   # Only what the agent posted, which is the question a reviewer asks first.
   mnemosine audit list --actor agent --action post --limit 20
+  # Every entity of the firm, and the rows that name none.
+  mnemosine audit list --firm-wide --since 2026-07-01
 ```
 
 ### `mnemosine audit show` (alias: ver)
@@ -14338,6 +14396,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --as <email>                             who reads (email), when the firm has several entities and no session is open; the trail shows the entities granted to that person
   -h, --help                               display help for command
 
 Examples:

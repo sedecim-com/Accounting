@@ -137,7 +137,7 @@ async function runCli(fx: Fixture, argv: string[]): Promise<{ exitCode?: number;
 /** The firm's answer for the policy fixture's entity, replacing an earlier one. */
 async function setCashPolicy(value: string): Promise<void> {
   const ctx = { tenantId: g.tenantId, entityId: g.entityId };
-  await reopenPolicy(ctx, CASH_POLICY_KEY).catch(() => undefined);
+  await reopenPolicy(ctx, CASH_POLICY_KEY, 'it@example.test').catch(() => undefined);
   await resolvePolicy(ctx, CASH_POLICY_KEY, value, g.userId);
 }
 

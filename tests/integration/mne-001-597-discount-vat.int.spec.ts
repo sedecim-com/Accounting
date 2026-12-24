@@ -83,7 +83,7 @@ async function paid(
   const r = await recordVendorPayment(
     {
       entityId: f.entityId, counterpartyId: vendorId, paymentAmount: amount, paymentDate: PAID_ON,
-      paymentMethod: 'spei', applications: [{ documentId: billId, amountApplied: amount, discountAmount: discount }],
+      paymentMethod: 'spei', bankLeftUnnamed: true, applications: [{ documentId: billId, amountApplied: amount, discountAmount: discount }],
     },
     f.userId
   );
@@ -93,7 +93,7 @@ async function paid(
 async function onAccount(vendorId: string, amount: string): Promise<string> {
   const r = await recordVendorPayment(
     { entityId: f.entityId, counterpartyId: vendorId, paymentAmount: amount, paymentDate: PAID_ON,
-      paymentMethod: 'spei', applications: [], onAccount: true },
+      paymentMethod: 'spei', bankLeftUnnamed: true, applications: [], onAccount: true },
     f.userId
   );
   return r.paymentId;
@@ -209,7 +209,7 @@ describe('a vendor bill closed with an early-payment discount leaves nothing in 
 
     const second = await recordVendorPayment(
       { entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '160.00', paymentDate: PAID_ON,
-        paymentMethod: 'spei', applications: [{ documentId: billId, amountApplied: '160.00' }] },
+        paymentMethod: 'spei', bankLeftUnnamed: true, applications: [{ documentId: billId, amountApplied: '160.00' }] },
       f.userId
     );
     expect(await heldBy('1135', [billId, first.paymentId, second.paymentId])).toBe('0.0000');

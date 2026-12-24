@@ -28,7 +28,7 @@ mnemosine bank account edit "BBVA Operativa MXN" --clabe 012180001234567899 \
   --reason "Cambio de CLABE notificado por el banco el 2026-07-01"
 ```
 
-Con la cuenta dada de alta, la bandera `--bank` de `payment create` y `receipt record` ya sirve, con el nombre de la cuenta o con su id (`bank account list -q` imprime los ids). El nombre exacto gana: con `BBVA` y `BBVA USD`, `--bank BBVA` es la primera; un fragmento sólo resuelve si nombra una sola cuenta, y la terminal imprime cuál eligió. Un nombre desconocido o ambiguo, una cuenta de otra entidad o una cuenta inactiva se rechazan sin escribir. Sin ella, el asiento sigue usando el rol `banco` de la entidad.
+Con la cuenta dada de alta, la bandera `--bank` de `payment create` y `receipt record` ya sirve, con el nombre de la cuenta o con su id (`bank account list -q` imprime los ids). El nombre exacto gana: con `BBVA` y `BBVA USD`, `--bank BBVA` es la primera; un fragmento sólo resuelve si nombra una sola cuenta, y la terminal imprime cuál eligió. Un nombre desconocido o ambiguo, una cuenta de otra entidad o una cuenta inactiva se rechazan sin escribir. Sin ella se usa la única cuenta bancaria activa, y el pago la guarda; en efectivo, la única caja (`petty-cash`), y un pago con nuestra tarjeta, la única cuenta de tarjeta. Con varias se niega y las nombra, y tampoco supone una cuenta en otra moneda que los pesos del pago. Una entidad sin ninguna cuenta activa que corresponda al banco sigue en la cuenta contable del rol `banco`, con un aviso. Vale igual para `credit-note refund record`.
 
 ---
 
@@ -88,7 +88,7 @@ mnemosine bank match create --account "BBVA Operativa MXN" \
   --book-item invoice:2e6c94b1-7d05-4f83-a219-64bd8c30f7a5,invoice:3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
 ```
 
-Un cotejo equivocado se deshace con su motivo: `bank match unapply <match-id> --reason cotejo-erroneo`.
+Un cotejo equivocado se deshace con su motivo: `bank match unapply <match-id> --reason cotejo-erroneo`. Si el movimiento cae en un mes cerrado, primero se reabre el periodo.
 
 ---
 

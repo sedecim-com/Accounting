@@ -9,6 +9,7 @@ import { createDraft, type DraftPayload } from '../../../ai/draft-service.js';
 import { leerRegistroDelSubsidio } from '../mx/subsidio-entregado.js';
 import { payrollDataGap } from '../tax-engine/tax-tables.js';
 import { getPolicy } from '../../policy/policy-service.js';
+import { assertPaymentMethod, PAYROLL_PAYMENT_METHODS } from '../../payments/payment-method.js';
 import {
   PAYROLL_DRAFT_PRODUCER,
   PAY_RUN_PAYMENT_SOURCE,
@@ -536,6 +537,23 @@ export async function previewPayRunEntry(
 }
 
 /**
+ * MNE-001-1333 · How the net pay of the run moves, stated by the person who
+ * books it and kept on its paychecks. One already in a direct deposit file
+ * says so itself, and keeps it.
+ */
+async function statePaymentMethod(
+  client: pg.PoolClient, payRunId: string, tenantId: string, entityId: string, paymentMethod: string
+): Promise<void> {
+  await client.query(
+    `UPDATE paychecks pc SET payment_method = $4
+       FROM employees e
+      WHERE pc.pay_run_id = $1 AND pc.tenant_id = $2 AND e.id = pc.employee_id AND e.entity_id = $3
+        AND pc.direct_deposit_batch_id IS NULL`,
+    [payRunId, tenantId, entityId, assertPaymentMethod(paymentMethod, PAYROLL_PAYMENT_METHODS)]
+  );
+}
+
+/**
  * THE DEFAULT ROAD: the entry becomes a draft for `mnemosine review`, which
  * validates it again and posts it under the reviewer's name. The draft is
  * inserted under the run's lock, so no second draft and no direct post can
@@ -544,10 +562,12 @@ export async function previewPayRunEntry(
 export async function draftPayRunEntry(
   payRunId: string,
   tenantId: string,
-  entityId: string
+  entityId: string,
+  paymentMethod: string
 ): Promise<{ draftId: string; paymentDraftId: string | null; entry: PayRunEntry }> {
   return withTransaction(async (client) => {
     const entry = await buildPayRunEntry(client, payRunId, tenantId, entityId);
+    await statePaymentMethod(client, payRunId, tenantId, entityId, paymentMethod);
     const draft = await createDraft(
       { tenantId, entityId: entry.entityId },
       {
@@ -589,9 +609,10 @@ export async function postPayRunToGL(
   payRunId: string,
   userId: string,
   tenantId: string,
-  entityId: string
+  entityId: string,
+  paymentMethod: string
 ): Promise<string> {
-  return (await postPayRunEntry(payRunId, userId, tenantId, entityId)).journalEntryId;
+  return (await postPayRunEntry(payRunId, userId, tenantId, entityId, paymentMethod)).journalEntryId;
 }
 
 /** `postPayRunToGL` with the entry and its number, for a caller that prints them. */
@@ -599,10 +620,12 @@ export async function postPayRunEntry(
   payRunId: string,
   userId: string,
   tenantId: string,
-  entityId: string
+  entityId: string,
+  paymentMethod: string
 ): Promise<{ journalEntryId: string; entryNumber: string; paymentEntryId: string | null; entry: PayRunEntry }> {
   const result = await withTransaction(async (client) => {
     const entry = await buildPayRunEntry(client, payRunId, tenantId, entityId);
+    await statePaymentMethod(client, payRunId, tenantId, entityId, paymentMethod);
     const je = await createJournalEntry(
       entry.entityId,
       entry.entryDate,

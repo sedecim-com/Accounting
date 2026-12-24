@@ -326,6 +326,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  'error.FORBIDDEN.audit_no_grants': 'El usuario {email} no tiene ninguna entidad asignada en este despacho, así que no hay bitácora que leer.',
+  'error.FORBIDDEN.audit_firm_wide': '--firm-wide muestra las filas de todas las entidades del despacho, y tú tienes asignadas sólo algunas. Sin esa bandera, la lista es la de la entidad que pidas.',
   'error.FORBIDDEN.policy_answer_not_admin':
     'El panel de políticas lo contesta el administrador: hace falta un usuario con settings:manage, y {user} no tiene ese permiso. No se escribió nada para {policy}. Nombra a otro usuario con --user.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -580,6 +582,24 @@ export const ES: Record<keyof typeof EN, string> = {
     'El importe que movió el banco (--bank-amount) tiene que ser mayor que cero; «{amount}» no lo es. No se registró nada.',
   'error.VALIDATION_ERROR.payment.bank_account_inactive':
     'La cuenta bancaria "{account}" está inactiva: no registra movimientos nuevos. Elige una cuenta activa de `bank account list`.',
+  // MNE-001-1332 · which account of ours the money moved, in src/services/payments/own-bank-account.ts.
+  'error.VALIDATION_ERROR.payment.method_unstated':
+    '{stated, select, yes {«{value}» no es un método de pago.} other {Falta el método de pago.}} Cómo se movió el dinero se dice, no se supone: un cheque mueve su IVA hasta que se cobra (LIVA art. 1o.-B). Nómbralo en `payment_method`: {methods}. No se registró nada.',
+  'error.VALIDATION_ERROR.payment.own_account_unstated':
+    '{kind, select, cash {Es efectivo y la entidad {count, plural, =0 {no tiene ninguna caja activa} other {tiene # cajas activas}}} card {Se pagó con nuestra tarjeta de crédito y la entidad {count, plural, =0 {no tiene ninguna cuenta de tarjeta activa} other {tiene # cuentas de tarjeta activas}}} other {La entidad tiene {count} cuentas bancarias activas}}, y nada dice qué cuenta movió el dinero: {accounts}. No se supone ninguna (Código de Comercio art. 33 A: cada operación tiene que poder identificarse). No se registró nada. Nómbrala con --bank (bank_account_id por REST){count, plural, =0 {, o dala de alta con `mnemosine bank account create --type {kind, select, cash {petty-cash} other {credit-card}}`} other {}}.',
+  'error.VALIDATION_ERROR.payment.only_account_other_currency':
+    'La única cuenta bancaria activa, «{account}», se lleva en {kept} y el dinero que se movió está en {currency}, así que no se da por hecha. No se registró nada. Nombra la cuenta con --bank (bank_account_id por REST), o da de alta la que se lleva en {currency} con `mnemosine bank account create`.',
+  'error.VALIDATION_ERROR.payment.own_account_without_ledger':
+    'La cuenta bancaria «{account}» no está ligada a una cuenta contable de esta entidad, así que su póliza no tiene a dónde ir. No se registró nada. Lígala con `mnemosine bank account set "{account}" --gl-account <código>`.',
+  // MNE-001-1333 · how the money moved, in src/cli/payment-method-option.ts.
+  'payment.method.missing':
+    'falta la opción obligatoria \'--method <method>\': cómo se movió el dinero no se supone, porque un cheque mueve su IVA hasta que se cobra (LIVA art. 1o.-B). Es uno de: {methods}. No se registró nada.',
+  'payment.method.unknown':
+    '--method «{value}» no es un método de pago. Es uno de: {methods}. No se registró nada.',
+  'payment.method.question':
+    '¿Cómo se movió el dinero? No se supone ninguna respuesta.\n{methods}\nNombre o número:',
+  'payment.bank_role_used':
+    'La entidad no tiene ninguna cuenta bancaria dada de alta, así que la póliza movió la cuenta contable del rol `banco` y el pago no nombra ninguna cuenta nuestra. Dala de alta con `mnemosine bank account create` y el siguiente la nombrará.',
   'error.VALIDATION_ERROR.payment.advance_other_currency':
     'El anticipo viene en {currency} y esta entidad lleva sus libros en {functional}. No lo registro convertido porque la tasa y su fuente las decide el despacho en la política `fuente_tipo_cambio`, no yo; y no lo registro sin convertir porque asentaría una cifra de otra moneda como si fuera de ésta. Aplica el {side, select, cliente {cobro} other {pago}} a un documento en su moneda, o registra el anticipo en {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'No se pudo determinar el proveedor del pago.',
@@ -874,7 +894,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_match.transaction_other_account':
     'El movimiento {id} pertenece a otra cuenta bancaria: un grupo de cotejo no puede cruzar dos cuentas.',
   'error.RESOURCE_ALREADY_EXISTS.bank_match.period_closed':
-    "El movimiento {id} cae en un periodo '{status, select, missing {inexistente} other {{status}}}': no se cotejan movimientos de un periodo cerrado con llave.",
+    "El movimiento {id} cae en un periodo '{status, select, missing {inexistente} other {{status}}}': en un periodo cerrado con llave no se coteja ningún movimiento ni se deshace un cotejo.",
   'error.RESOURCE_ALREADY_EXISTS.bank_match.transaction_already_matched':
     'El movimiento {id} ya tiene el cotejo vivo {match}: desaplícalo antes de meterlo en un grupo nuevo, o el mismo dinero quedaría cotejado dos veces.',
   'error.VALIDATION_ERROR.bank_match.item_entry_not_posted':
@@ -885,6 +905,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La partida {id} ya está cotejada: desaplica ese cotejo antes de incluirla en un grupo nuevo.',
   'error.VALIDATION_ERROR.bank_match.opposite_directions':
     'El grupo suma {bank} de banco contra {books} de libros: los dos lados apuntan en direcciones opuestas, así que el grupo cotejaría una entrada de dinero contra una salida.',
+  'error.VALIDATION_ERROR.bank_match.asserted_amount_differs':
+    'El cotejo cubre {covered} y la petición dice {asserted}. El importe es el que comparten el movimiento de banco y el documento: manda esa cifra, o nombra otro documento.',
   'error.VALIDATION_ERROR.bank_match.orphan_transaction':
     'El movimiento {id} no recibe ninguna partida de libros: los ajustes y el residual lo absorben entero, así que quedaría marcado como cotejado sin nada que lo explique. Sácalo del grupo o dale una partida.',
   'error.VALIDATION_ERROR.bank_match.orphan_item':
@@ -1597,7 +1619,7 @@ export const ES: Record<keyof typeof EN, string> = {
 
   // MNE-001-1330: see en.ts.
   'error.CFDI_REQUIERE_DECISION.rep_money_on_account':
-    'Este nodo de pago documenta {amount} {currency} pagados el {date}, y {count, plural, one {{side, select, ar {un cobro} other {un pago a proveedor}} ya registrado conserva} other {# {side, select, ar {cobros} other {pagos a proveedor}} ya registrados conservan}} al menos ese importe a cuenta: {payments}. Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con {side, select, ar {`mnemosine receipt apply <cobro> --invoice <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment apply <pago> --bill <factura> --amount <importe> --date <fecha>`}}. Si es otro dinero, regístralo a mano con {side, select, ar {`mnemosine receipt record <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment create <factura> --amount <importe> --date <fecha>`}}. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep reconcile`, que liga el que quede aplicado.',
+    'Este nodo de pago documenta {amount} {currency} pagados el {date}, y {count, plural, one {{side, select, ar {un cobro} other {un pago a proveedor}} ya registrado conserva} other {# {side, select, ar {cobros} other {pagos a proveedor}} ya registrados conservan}} al menos ese importe a cuenta: {payments}. Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con {side, select, ar {`mnemosine receipt apply <cobro> --invoice <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment apply <pago> --bill <factura> --amount <importe> --date <fecha>`}}. Si es otro dinero, regístralo a mano con {side, select, ar {`mnemosine receipt record <factura> --amount <importe> --date <fecha> --method <método>`} other {`mnemosine payment create <factura> --amount <importe> --date <fecha> --method <método>`}}. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep reconcile`, que liga el que quede aplicado.',
   'rep.payment_on_account': '{number} ({date}, {left} {currency} a cuenta)',
 
   // MNE-001-1246: see en.ts.
@@ -3353,6 +3375,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'esta ruta no lee {field}, mándalo como {read}',
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'esta ruta no lee notes y un cobro no guarda notas, quítalo del cuerpo',
+  'error.VALIDATION_ERROR.invoice.payment_method_missing':
+    'La factura no dice su método de pago, y de eso depende el mes en que se causa su IVA. Usa `--payment-method PUE` si el cliente la paga completa a más tardar el último día del mes en que se emite, o `--payment-method PPD` si la paga después o en parcialidades: su IVA se causa entonces conforme se cobra. Los días de crédito por sí solos no dicen cuál (LIVA art. 1o.-B; RMF 2026, 2.7.1.32 y 2.7.1.39). En la API es el campo `cfdi_metodo_pago`. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.payment_method_unknown':
+    'No existe el método de pago "{value}": una factura lleva uno de {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.payment_method_not_mexican':
+    'La factura dice un método de pago mexicano (PUE o PPD) y esta entidad no lleva libros mexicanos. Quítalo. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_missing':
     'El renglón {line} no dice su IVA, y un cero no distingue una venta al 0 % de una exenta ni de una no objeto del impuesto. Agrega al renglón una de estas respuestas: {allowed}, vat=exento (exento: LIVA arts. 9o., 15 y 20) o vat=no_objeto (no objeto: LIVA art. 4o.-A). En la API es el campo `vat_regime`. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
@@ -5958,17 +5986,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.withheld_vat_credit_month.question':
     'La factura de un proveedor trae IVA que la entidad retiene y entera (LIVA art. 1o.-A): ¿en qué mes acredita el papel de trabajo del IVA ese IVA retenido?',
   'policy.withheld_vat_credit_month.impact':
-    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; su lector está en withheld-vat-parking.ts, y el papel le pregunta una vez por cada mes que arma. Con "after_remittance" el mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, hasta lo que la declaración de retenciones registrada del mes dice que se enteró (`filing record --form withholdings`); si no hay ninguna registrada, una persona puede declarar el entero en ese papel (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró), y sin ninguna de las dos no se acredita en ningún mes, y ese papel lo nombra. Con "payment_month" todo el IVA de la factura se acredita en el mes de su pago, como antes de esta clave. También la lee el mayor en cada pago: con "after_remittance" la póliza aparca el IVA retenido en una cuenta propia (rol iva_retenido_por_acreditar, 1137) y con "payment_month" deja todo el IVA en el acreditable (1130). Un pago ya contabilizado conserva su póliza, y el amarre nombra lo que dejó en la otra cuenta. La DIOT la sigue: el mes del pago declara el IVA retenido aparte y no como acreditable, y el mes siguiente lo declara como acreditable cuando su entero está registrado; un pago que el mayor acreditó entero se queda entero en su mes.',
+    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; su lector está en withheld-vat-parking.ts, y el papel le pregunta una vez por cada mes que arma. El mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, hasta lo que la declaración de retenciones registrada del mes dice que se enteró (`filing record --form withholdings`); si no hay ninguna registrada, una persona puede declarar el entero en ese papel (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró), y sin ninguna de las dos no se acredita en ningún mes, y ese papel lo nombra. El mayor hace lo mismo en cada pago: la póliza aparca el IVA retenido en una cuenta propia (rol iva_retenido_por_acreditar, 1137). Esta clave tenía una segunda opción, "payment_month", que acreditaba todo el IVA con el pago. La ley no la permite, así que ya no se ofrece: una respuesta que la diga se lee como "after_remittance", y el papel, la DIOT y `doctor` nombran los meses que acreditó antes de tiempo. Lo que se contabilizó entonces conserva su póliza, y el amarre nombra lo que dejó en la otra cuenta. La DIOT la sigue: el mes del pago declara el IVA retenido aparte y no como acreditable, y el mes siguiente lo declara como acreditable cuando su entero está registrado; un pago que el mayor acreditó entero se queda entero en su mes.',
   'policy.withheld_vat_credit_month.rationale':
-    'LIVA art. 5o. fr. IV, como la trae el manual de cuentas por pagar de este sistema del texto oficial: el IVA retenido y enterado puede acreditarse en la declaración mensual siguiente a aquella en la que se enteró la retención. Esperar al entero nunca acredita antes de lo que la ley permite, la opción conservadora del ADR-0006. Acreditarlo con el pago es lo que este sistema hacía antes de la clave, y queda para el despacho que así lo decida.',
+    'LIVA art. 5o. fr. IV, como la trae el manual de cuentas por pagar de este sistema del texto oficial: el IVA retenido y enterado puede acreditarse en la declaración mensual siguiente a aquella en la que se enteró la retención. Es la única respuesta que la ley permite, y por eso la única que se ofrece (ADR-0006).',
   'policy.withheld_vat_credit_month.why':
-    'La ley acredita el IVA retenido sólo después de enterarlo. Ese entero lo leo de la declaración de retenciones que una persona registró, o de lo que una persona declara con su acuse. Antes de esta clave lo acreditaba con el pago.',
+    'La ley acredita el IVA retenido sólo después de enterarlo. Ese entero lo leo de la declaración de retenciones que una persona registró, o de lo que una persona declara con su acuse.',
   'policy.withheld_vat_credit_month.what':
-    'Con "after_remittance" dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, hasta lo que cubre su entero registrado. Con "payment_month" acredito todo el IVA de la factura en el mes de su pago.',
+    'Dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, hasta lo que cubre su entero registrado.',
   'policy.withheld_vat_credit_month.if_skipped':
     'Lo acredito sólo en el papel del mes siguiente, una vez registrado su entero o declarado ahí.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Acreditarlo en la declaración siguiente a la que lo enteró',
-  'policy.withheld_vat_credit_month.option.payment_month': 'Acreditarlo con el resto del IVA de la factura, en el mes de su pago',
   'policy.tax_settlement_entry_date.question':
     'La póliza de determinación del IVA del mes salda el IVA trasladado contra el acreditable y deja el IVA por pagar o el saldo a favor: ¿con qué fecha se registra?',
   'policy.tax_settlement_entry_date.impact':
@@ -6215,6 +6242,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Esta clave no aplica a las entidades de {code}: ahí no se siembra, no se lista ni se pregunta, y un lector que aún la consulte recibe el valor de arriba.',
   'pending.explain.unreadable': 'Ninguna operación lee este valor: se detiene. {why}',
   // ---- end of MNE-001-325 ----
+  'pending.show.value': 'Valor en uso: {value}.',
+  'pending.show.never_answered': 'Nadie la ha contestado: se usa el valor por omisión.',
+  'pending.show.row.answered': 'Desde el {date}: {value} · {by}',
+  'pending.show.row.dismissed': 'Desde el {date}: descartada por no aplicar, con el valor por omisión{known, select, no {} other { ({value})}} · {by}',
+  'pending.show.row.reopened': 'Desde el {date}: vuelve a la omisión ({value}) · {by}',
+  'pending.show.by_unknown': 'no consta quién',
+  'pending.show.carried_over': 'Era la respuesta vigente cuando empezó esta historia; las anteriores no se conservaron.',
   'policy_preview.threshold.intro':
     'De {count, plural, one {tu # factura recibida} other {tus # facturas recibidas}}:',
   'policy_preview.threshold.line':
@@ -6230,7 +6264,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy_preview.auto_post.too_few':
     '  · todavía son muy pocos para saber cuántas veces acertaría',
   'policy_preview.auto_post.shadow_some':
-    '  · sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por una persona, acuerdo {agreement} (encender "on" exige al menos {minDays} días, {minDecided} decididos y {minAgreement} de acuerdo)',
+    '  · sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por una persona, acuerdo {agreement}{corrected, plural, =0 {} one { (# aprobado sólo tras corregirlo, que no es acuerdo)} other { (# aprobados sólo tras corregirlos, que no es acuerdo)}} (encender "on" exige al menos {minDays} días, {minDecided} decididos y {minAgreement} de acuerdo)',
   'policy_preview.auto_post.shadow_none':
     '  · aún sin historial de sombra: responde "shadow" primero; "on" exige esa evidencia',
   'policy_preview.amounts.intro':
@@ -7719,6 +7753,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'Aviso: el auto-posteo pedido por bandera o por mnemosine.config.json se IGNORA: el panel del despacho no lo autoriza.',
   'root.ingest.auto_post_turn_on':
     'Encender es del panel (`mnemosine pending`), y exige la evidencia de sombra. Apagar sí puede ser local.',
+  'root.ingest.cap_not_counted':
+    'Aviso: el tope de {asked} pedido por {source} NO contó: rige {governs}.',
+  'root.ingest.confidence_not_counted':
+    'Aviso: la confianza mínima de {asked} pedida por {source} NO contó: rige {governs}.',
+  'root.ingest.tightening_is_local':
+    'Un archivo o una bandera pueden bajar el tope y subir la confianza. Subir el tope es del panel (`mnemosine pending`).',
   'root.lang.unsupported': 'Idioma no admitido «{language}». Opciones: {options}, o {languages}',
   'root.setup.run_now': '¿Configurar ahora?',
   // ==== end of I8.2 ====
@@ -7749,6 +7789,45 @@ export const ES: Record<keyof typeof EN, string> = {
     'La factura {id} no se timbró otra vez: ya tiene un CFDI, folio {uuid} ({status}), timbrado el ' +
     '{stamped_at}. Un segundo timbre sería un segundo CFDI ante el SAT por la misma venta. No se envió nada al ' +
     'PAC ni se escribió nada.',
+  'ar.invoice.cfdi.stamp_draft':
+    'La factura {number} no se timbró: es un borrador, y un CFDI se expide por una venta ya hecha. Emítela primero, ' +
+    'con `mnemosine invoice issue {number}` o POST /v1/invoices/{id}/send, y después tímbrala. No se envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_void':
+    'La factura {number} no se timbró: está en {status} y con ella no se vendió nada. Si la venta sigue en pie, ' +
+    'captúrala de nuevo con `mnemosine invoice create`, emítela y timbra esa. No se envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_not_posted':
+    'La factura {number} no se timbró: está en {status} y no tiene póliza propia contabilizada, así que su CFDI diría ' +
+    'una venta que los libros no tienen. Contabilízala con `mnemosine invoice issue {number}` y después tímbrala. No se ' +
+    'envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_opening':
+    'La factura {number} no se timbró: entró con el saldo inicial, así que la emitió el sistema anterior, con su CFDI. ' +
+    'Otro sería un segundo CFDI por la misma venta. No se envió nada al PAC.',
+  'ar.invoice.cfdi.no_rate':
+    'La factura {number} está en {currency} y su póliza no dice un tipo de cambio en pesos, que su CFDI debe llevar ' +
+    '(TipoCambio, Anexo 20). No se puede timbrar aquí: la entidad no lleva sus libros en pesos, o la póliza se ' +
+    'contabilizó sin convertirla. No se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_collected':
+    'La factura {number} no se timbró: su CFDI diría PPD, su IVA de {amount} se contabilizó como causado al emitirla ' +
+    '(2120 en el catálogo sembrado) y tiene un cobro aplicado. El IVA de lo cobrado ya se causó, así que no se puede ' +
+    'pasar a no cobrado. Quítale el cobro con `mnemosine receipt unapply`, timbra la factura y vuelve a aplicarlo. No ' +
+    'se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_credited':
+    'La factura {number} no se timbró: su CFDI diría PPD, su IVA de {amount} se contabilizó como causado al emitirla ' +
+    '(2120 en el catálogo sembrado) y una nota de crédito ya sacó una parte. Anula la nota con `mnemosine credit-note ' +
+    'void`, timbra la factura y vuelve a emitir la nota. No se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_other_month':
+    'La factura {number} no se timbró: su CFDI diría PPD, pero su IVA de {amount} se contabilizó como causado en ' +
+    '{month}, y el timbre sería del {today}: un timbre no cambia lo que otro mes causó. Anula la factura, cuya ' +
+    'reversa se contabiliza hoy, captúrala de nuevo con `mnemosine invoice create --payment-method PPD`, emítela y ' +
+    'timbra esa. No se envió nada al PAC.',
+  'ar.invoice.cfdi.pue_not_collected':
+    'La factura {number} no se timbró: es PUE, y su CFDI debe decir la forma de pago con que se recibe, no 99 (RMF ' +
+    '2026, 2.7.1.39). Faltan por cobrar {due} {currency}, así que nada registrado la dice. Registra primero el cobro ' +
+    'con `mnemosine receipt record {number}`; si se va a cobrar después del mes en que se emite, anúlala y captúrala ' +
+    'como PPD. No se envió nada al PAC.',
+  'ar.invoice.cfdi.pue_form_unknown':
+    'La factura {number} no se timbró: es PUE y se cobró por `{method}`, que no nombra una forma de pago del catálogo ' +
+    'del SAT (c_FormaPago), y su CFDI debe decir una (RMF 2026, 2.7.1.39). No se envió nada al PAC.',
   'ar.invoice.cfdi.stamp_in_progress':
     'Este intento no timbró la factura {id}: otro timbrado de la misma factura, u otro cambio sobre ella, sigue ' +
     'en curso y este intento dejó de esperar. No envió nada al PAC ni escribió nada. Lee la factura antes de ' +
@@ -7953,18 +8032,24 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.audit.list.limit_invalid': '--limit debe ser un entero positivo; llegó «{value}».',
   'platform.audit.list.action_unknown':
     'Acción desconocida «{action}». El vocabulario lo fija el CHECK de audit_log (migración 001): {actions}.',
-  'platform.audit.list.actor_agent_unsupported':
-    'El rastro no distingue todavía al agente: `audit_log` no tiene columna de actor y cada fila se atribuye a un `user_id` humano. Filtrar por «{actor}» devolvería cero filas, que se leería como que el agente no hizo nada. Falta la columna `actor` (y `agent_session_id`) y que el puente del agente la escriba; hasta entonces, `--actor human` o sin bandera es todo lo que hay.',
-  'platform.audit.list.actor_invalid': '--actor sólo admite «human», «agent» o «agent:<session>»; llegó «{actor}».',
+  'platform.audit.list.actor_session_unsupported':
+    'El rastro no guarda la sesión del agente, así que «{actor}» no se puede contestar: cero filas se leería como que esa sesión no hizo nada. `--actor agent` lista lo que contabilizó una política o el umbral.',
+  'platform.audit.list.actor_not_known':
+    '{count, plural, one {# fila cumple} other {# filas cumplen}} los demás filtros y no {count, plural, one {está} other {están}} en esta lista: no se sabe qué clase de actor lo hizo, porque entonces no se guardaba. Córrelo sin --actor para {count, plural, one {verla} other {verlas}}.',
+  'platform.audit.actor_type': '{type, select, person {persona} policy {política} threshold {umbral} system {sistema} other {no se sabía}}',
+  'platform.audit.list.actor_invalid': '--actor sólo admite «human», «agent» o «system»; llegó «{actor}».',
   'platform.audit.list.object_unknown':
     'Familia de objeto desconocida «{object}». Conocidas: {families}. Para un valor exacto de la columna usa --entity-type.',
   'platform.audit.list.object_type_disjoint':
     '--object «{object}» y --entity-type «{type}» no se cruzan: la familia no contiene ese tipo. Da una de las dos.',
   'platform.audit.list.user_removed': '(usuario dado de baja)',
   'platform.audit.list.no_rows':
-    'Sin filas. El rastro es del INQUILINO: `audit_log` no tiene columna de entidad legal, así que --entity sólo eligió a qué inquilino mirar.',
+    'Amplía las fechas o los filtros, o pide otra entidad con --entity.',
+  'platform.audit.list.unplaced':
+    '{count, plural, one {# fila del despacho no lleva} other {# filas del despacho no llevan}} entidad y no {count, plural, one {está} other {están}} en esta lista: {readable, select, yes {--firm-wide muestra todas las filas del despacho.} other {sólo las lee quien tiene asignadas todas las entidades del despacho.}}',
   'platform.audit.show.when': 'cuándo',
   'platform.audit.show.who': 'quién',
+  'platform.audit.show.by': 'fue',
   'platform.audit.show.why': 'por qué',
   'platform.audit.show.user_unknown': '(usuario desconocido: la bitácora es de sólo agregar y sobrevive al alta)',
   'platform.audit.show.no_reason': '(sin razón registrada)',
@@ -7980,7 +8065,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.ai.stats.events':
     'eventos: {suspicions, plural, one {# sospecha de inyección} other {# sospechas de inyección}}, {nudges, plural, one {# nudge de grounding} other {# nudges de grounding}}, {failovers, plural, one {# failover} other {# failovers}}',
   'platform.ai.stats.shadow':
-    'sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por humano, acuerdo {agreement} (encender «on» exige ≥{minDays} días, ≥{minDecided} decididos y ≥{minAgreement})',
+    'sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por humano, acuerdo {agreement}{corrected, plural, =0 {} one { (# aprobado sólo tras corregirlo, que no es acuerdo)} other { (# aprobados sólo tras corregirlos, que no es acuerdo)}} (encender «on» exige ≥{minDays} días, ≥{minDecided} decididos y ≥{minAgreement})',
   'platform.jobs.run_due.retry_reruns': 'un reintento vuelve a ejecutar los trabajos vencidos',
 
   // MNE-001-453 (#646): qué trabajos vencidos corre `jobs run-due` con la credencial de su operador.
@@ -9734,6 +9819,7 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.disappeared': 'La factura {ref} desapareció mientras se leía.',
   'ar.invoice.show.invoice_date': 'Fecha de factura',
   'ar.invoice.show.due_date': 'Vencimiento',
+  'ar.invoice.show.payment_method': 'Método de pago',
   'ar.invoice.show.tax': 'Impuestos',
   'ar.invoice.show.paid': 'Cobrado',
   'ar.invoice.show.due': 'Por cobrar',
@@ -9744,6 +9830,8 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.not_stamped': 'sin timbrar — es un documento local',
   'ar.invoice.show.lines': 'Líneas',
   'ar.invoice.show.cash_applied': 'Cobros aplicados',
+  'ar.invoice.pue_due_after_month':
+    '{invoiceNumber} es PUE y vence el {dueDate}, después del {lastDay}. Una PUE se tiene que cobrar completa a más tardar el último día del mes en que se emite; si no se cobra, su CFDI se cancela y se emite otro como PPD ({rule}). Si el cliente va a pagar después, cámbiala antes de emitirla: `mnemosine invoice edit {invoiceNumber} --payment-method PPD`.',
   'ar.invoice.create.customer_archived': '{number} está archivado. Restáuralo con `{command}` antes de facturarle.',
   'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible; vat=0, vat=exento o vat=no_objeto en lugar de tax-rate= si la venta no lleva IVA) o --from-file <ruta>.',
   'ar.invoice.create.terms_unreadable': 'No se puede calcular un vencimiento con las condiciones de este cliente ("{terms}"). Pasa --due-date <AAAA-MM-DD>.',
@@ -10259,6 +10347,7 @@ QUÉ QUEDA REGISTRADO
   'platform.user.password.missing': 'Sin contraseña: pásala por una tubería con --password-stdin o define {variable}. Nunca se acepta como argumento, donde ps la mostraría.',
   'platform.user.create.email_required': '--email es obligatorio.',
   'platform.user.create.role_required': '--role es obligatorio: un acceso nunca recibe un rol por omisión.',
+  'platform.user.create.signed_by_system': 'El despacho no tenía ningún usuario activo, así que este primer acceso lo firma el sistema. Desde ahora, cada cambio de sus usuarios lo firma quien lo hace.',
   // ==== end of I8b · platform, part 1 ====
   // ==== I8b · run-time strings by key, family platform, usage, webhooks, sweep and compact (MNE-001-809, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Commands, flags, option values, paths, ids and counts are parameters.
@@ -10959,6 +11048,7 @@ QUÉ QUEDA REGISTRADO
   'help.user.create.option.role': 'rol de src/auth/roles.ts (owner, admin, controller, contador, revisor, auditor, viewer) o su alias',
   'help.user.create.option.password_stdin': 'lee la contraseña de stdin (nunca como argumento)',
   'help.user.create.option.json': 'salida en JSON',
+  'help.user.option.user': 'quién hace el cambio y lo firma (correo); hace falta cuando el despacho tiene varios usuarios y no hay sesión abierta',
   'help.user.archive.description': 'Archiva un usuario: ya no puede entrar, y nada de lo que hizo se borra',
   'help.user.archive.argument.email': 'correo del usuario que se archiva',
   'cli.rls_bypass.notice': 'Aviso: el rol «{role}» ignora row level security ({reason}); en esta sesión el aislamiento entre despachos depende sólo del código. Conecta como mnemosine_app (scripts/provision-roles.sql).',
@@ -11134,6 +11224,8 @@ QUÉ QUEDA REGISTRADO
     'Arma la póliza de nómina de una corrida aprobada y la deja en borrador para `mnemosine review`; ' +
     'con --post la contabiliza de inmediato',
   'help.pay_run.post.argument.id': 'corrida aprobada cuya póliza se arma',
+  'help.pay_run.post.option.method':
+    'cómo sale el neto: direct_deposit, check o cash; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.pay_run.post.option.post':
     'contabiliza la póliza en el mayor de inmediato, en lugar de dejarla en borrador para revisión',
   'help.pay_schedule.description':
@@ -11439,8 +11531,6 @@ QUÉ QUEDA REGISTRADO
     'El IVA retenido en {period} se acredita en el papel de {belongs} y en ningún otro: se entera con la declaración de {period} (LIVA art. 1o.-A) y se acredita en la declaración mensual que le sigue (art. 5o. fr. IV). El papel de {month} sólo recibe --withheld-vat-remitted {before}:<acuse>.',
   'filing.workpaper.withheld_vat.remittance_recorded':
     '--withheld-vat-remitted {period}:{stated} nombra otra declaración que la registrada: las retenciones de {period} se enteraron con el acuse {recorded} (filing record). El papel lee ésa: quita la opción, o registra la complementaria con filing correct.',
-  'filing.workpaper.withheld_vat.remittance_not_asked':
-    'Con withheld_vat_credit_month = payment_month el papel acredita el IVA retenido en el mes de su pago y no recibe enteros: quita --withheld-vat-remitted, o contesta after_remittance en el panel.',
   'filing.workpaper.withheld_vat.finding_awaiting':
     'Los pagos de este mes traen {amount} de IVA retenido a proveedores ({bills}). El papel lo deja fuera del IVA acreditable: se entera con la declaración de este mes (LIVA art. 1o.-A) y se acredita en la siguiente (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Se acredita en el papel de {next}, y en ningún otro: registra su entero cuando lo presentes (filing record --form withholdings --period {period}), o decláralo ahí con --withheld-vat-remitted {period}:<acuse>.',
   'filing.workpaper.withheld_vat.finding_not_credited':
@@ -11455,6 +11545,10 @@ QUÉ QUEDA REGISTRADO
     'La declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {vat} de IVA, y los libros no tienen IVA retenido a proveedores que cuente en {period}: no se acredita nada. Revisa a cuál de los dos le falta un documento.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
+  'filing.workpaper.withheld_vat.finding_credited_early':
+    'El panel dice todavía withheld_vat_credit_month = payment_month, que ya no es una opción: LIVA art. 5o. fr. IV acredita el IVA retenido y enterado en la declaración mensual siguiente a la que lo enteró. Se lee como after_remittance. {count, plural, =0 {El mayor no acreditó nada de ese IVA con su pago} other {Con esa respuesta el mayor lo acreditó con su pago en: {months}. Lo contabilizado y lo presentado no se tocan: si esos meses piden una complementaria lo decide una persona (CFF art. 32)}}. Mientras la respuesta siga ahí, el papel no acredita por segunda vez lo que la declaración original de un mes pudo llevar; cuando quede resuelto, contesta la clave otra vez (pending reopen y después pending define) y este aviso termina.',
+  'filing.workpaper.withheld_vat.finding_already_credited':
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) no se acredita en el papel de {month}: el mayor lo acreditó con su pago, y la declaración de IVA presentada de {period}, acuse {carried}, sigue siendo la original. Si esa declaración lo llevó, acreditarlo aquí lo contaría dos veces: una persona decide si pide una complementaria (CFF art. 32), y cuando se registre (filing correct) este papel lo acredita. Si esa declaración lo dejó fuera, contesta withheld_vat_credit_month otra vez (pending reopen y después pending define) y genera este papel de nuevo.',
   // MNE-001-910 (#1778) · the IVA withheld to vendors is owed for the month that pays
   'filing.workpaper.withheld_to_remit.finding_vs_ledger':
     "Los pagos de {period} retuvieron {paid} de IVA a proveedores y las pólizas del mes registraron {booked} en iva_retenido_por_pagar. Lo que se entera se retiene al pagar el precio y sobre lo efectivamente pagado (LIVA art. 1o.-A), así que este papel y la DIOT toman los pagos; la póliza lo sigue registrando con la factura. La diferencia es {difference}: {causes}.",
@@ -13214,6 +13308,8 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.create.option.date': 'fecha de la factura (AAAA-MM-DD); por omisión, hoy',
   'help.invoice.create.option.due_date':
     'fecha de vencimiento; por omisión, la que resulta de las condiciones de pago del cliente',
+  'help.invoice.create.option.payment_method':
+    'PUE (el cliente la paga completa antes de que acabe su mes) o PPD (después o en parcialidades). De eso depende el mes en que se causa el IVA; obligatorio en libros mexicanos',
   'help.invoice.create.option.currency': 'moneda de facturación; por omisión, la del cliente o, si no tiene, la de la entidad',
   'help.invoice.create.option.terms': 'condiciones de pago que se imprimen en el documento',
   'help.invoice.create.option.memo': 'observaciones',
@@ -13239,7 +13335,7 @@ QUÉ QUEDA REGISTRADO
     '  Una venta sin IVA, tecleada antes de que los renglones dijeran su régimen, era la renta de una casa:\n' +
     '    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"',
   'help.invoice.edit.description':
-    'Edita una factura en BORRADOR: fechas, observaciones o sus líneas (las emitidas se anulan o se corrigen ' +
+    'Edita una factura en BORRADOR: fechas, método de pago, observaciones o sus líneas (las emitidas se anulan o se corrigen ' +
     'con una nota de crédito, nunca se editan)',
   'help.invoice.edit.argument.ref': 'folio de la factura o id',
   'help.invoice.edit.option.line':
@@ -13248,6 +13344,7 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.edit.option.from_file': 'arreglo JSON de líneas en vez de repetir --line',
   'help.invoice.edit.option.date': 'nueva fecha de la factura (AAAA-MM-DD)',
   'help.invoice.edit.option.due_date': 'nueva fecha de vencimiento',
+  'help.invoice.edit.option.payment_method': 'nuevo método de pago, PUE o PPD',
   'help.invoice.edit.option.memo': 'nuevas observaciones',
   'help.invoice.edit.option.po_number': 'nueva referencia de la orden de compra',
   'help.invoice.edit.option.json': 'salida en JSON',
@@ -13325,9 +13422,10 @@ QUÉ QUEDA REGISTRADO
     'Cobros a clientes: registrar el dinero, aplicar el saldo a cuenta, desaplicar y reversar cheques devueltos',
   'help.receipt.record.option.amount': 'importe, en la moneda del documento',
   'help.receipt.record.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
-  'help.receipt.record.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, other',
+  'help.receipt.record.option.method':
+    'cash, check, ach, wire, spei, credit_card, debit_card, stripe, paypal u other; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.receipt.record.option.bank':
-    'nombre o id de la cuenta bancaria; sin ella se usa la cuenta del rol `banco` de la entidad',
+    'nombre o id de la cuenta bancaria; sin ella, la única de la entidad (en efectivo, su única caja); con varias, se niega',
   'help.receipt.record.option.bank_amount':
     'lo que abonó el banco, en la moneda de la cuenta bancaria, cuando no es la del cobro: la diferencia contra el tipo de la factura es fluctuación cambiaria realizada (fx_payment_through_other_currency_account = bank_amount)',
   'help.receipt.record.option.reference': 'referencia bancaria o número de transferencia',
@@ -13398,7 +13496,8 @@ QUÉ QUEDA REGISTRADO
   'help.credit_note.refund.record.argument.ref': 'número o id de la nota de crédito',
   'help.credit_note.refund.record.option.amount': 'importe devuelto; sin él, todo lo que le queda a la nota',
   'help.credit_note.refund.record.option.date': 'día en que salió el dinero (AAAA-MM-DD, por omisión hoy); nunca antes de la nota',
-  'help.credit_note.refund.record.option.bank': 'cuenta bancaria de la que salió, por nombre o id; sin ella se usa la cuenta del rol `banco` de la entidad',
+  'help.credit_note.refund.record.option.bank':
+    'cuenta bancaria de la que salió, por nombre o id; sin ella, la única de la entidad; con varias, se niega',
   'help.credit_note.refund.record.footer':
     'No mueve dinero: registra una transferencia ya hecha. Una nota sobre una venta ya cobrada baja el IVA del mes en que se devuelve, o en que se aplica a otra factura, y no el del mes en que se emite (RLIVA art. 24). `entry reverse` lo deshace, con la póliza que nombra `credit-note show`.\n' +
     '\nEjemplos:\n' +
@@ -13777,8 +13876,10 @@ QUÉ QUEDA REGISTRADO
     'Una política no se contesta en blanco: "{policy}" quedaría marcada como decidida por el despacho con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.',
   'error.VALIDATION_ERROR.policy.retired':
     '{policy} ya no es una decisión del despacho: la contesta la ley. No se guardó nada.',
+  'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
+    '"{value}" ya no es una opción de "{policy}": el IVA retenido y enterado se acredita en la declaración mensual siguiente a la que lo enteró (LIVA art. 5o. fr. IV), nunca con el pago. La única respuesta es "after_remittance", que también es la omisión. No se guardó nada.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
-    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
+    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}{corrected, plural, =0 {} one {, # aprobado sólo tras corregirlo, que no es acuerdo} other {, # aprobados sólo tras corregirlos, que no es acuerdo}}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
   // src/services/reporting, the cash flow statement and its tie-out
   'error.VALIDATION_ERROR.cash_flow.list_not_supported':
     'La política `flujo_efectivo_cuentas_de_efectivo` dice «lista», y esta versión no tiene dónde guardar esa lista: declarar cuentas de efectivo una por una necesita `mnemosine cashflow category set`, que todavía no existe. Resuelve la política como «rol» (el mapa de roles) o «subtipo» con `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` mientras tanto — no se emite un estado por rol llamándolo lista.',
@@ -14061,9 +14162,10 @@ QUÉ QUEDA REGISTRADO
   'help.payment.create.argument.bill': 'número propio, folio del proveedor o id',
   'help.payment.create.option.amount': 'importe, en la moneda del documento',
   'help.payment.create.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
-  'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, debit_card, other',
+  'help.payment.create.option.method':
+    'cash, check, ach, wire, spei, credit_card, debit_card u other; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.payment.create.option.bank':
-    'nombre o id de la cuenta bancaria; sin ella se usa la cuenta con el rol `banco` de la entidad',
+    'nombre o id de la cuenta bancaria; sin ella, la única de la entidad (en efectivo, su única caja); con varias, se niega',
   'help.payment.create.option.json': 'salida en JSON',
   'help.payment.create.option.check_number': 'número de cheque; sólo vale con --method check',
   'help.payment.create.option.to_account': 'cuenta que recibió el dinero (CtaDest de la póliza del SAT)',
@@ -14501,6 +14603,20 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   // ---- MNE-001-325: pending --jurisdiction and pending explain ----
   'help.pending.option.jurisdiction':
     'Lista las respuestas del despacho para esta jurisdicción fiscal (MX o US), sólo las claves que ahí aplican; --entity debe ser una de sus entidades',
+  'help.pending.show.description': 'Muestra una decisión: el valor en uso, quién la contestó, cuándo y por qué, o todas las respuestas que ha tenido',
+  'help.pending.show.argument.key': 'Clave de la decisión (ver: mnemosine pending --all)',
+  'help.pending.show.option.entity': 'Entidad legal',
+  'help.pending.show.option.jurisdiction':
+    'Muestra la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  'help.pending.show.option.history': 'Cada respuesta, descarte y vuelta a la omisión, de la más antigua a la más nueva, con el día desde el que rige',
+  'help.pending.show.footer':
+    'Ejemplos:\n' +
+    '  Qué rige hoy, y quién lo decidió:\n' +
+    '    mnemosine pending show rep_faltante_recibido --entity "Industrias Beta"\n' +
+    '  Todas las respuestas que ha tenido:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --entity "Industrias Beta"\n' +
+    '  Lo mismo, para un guion:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --json',
   'help.pending.explain.description':
     'Explica de dónde sale el valor de una decisión: los cinco eslabones, qué guarda cada uno y cuál contesta',
   'help.pending.explain.argument.key': 'Clave de la decisión (ver: mnemosine pending --all)',
@@ -14556,8 +14672,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Activa la contabilización automática por umbrales (por omisión, todo se queda en borrador)',
   'help.ingest.option.no_auto_post':
     'Desactiva la contabilización automática aunque la configuración la tenga encendida',
-  'help.ingest.option.min_confidence': 'Confianza mínima para contabilizar en automático (0-1)',
-  'help.ingest.option.max_amount': 'Monto máximo que se puede contabilizar en automático',
+  'help.ingest.option.min_confidence': 'Confianza mínima para contabilizar en automático (0-1). Puede subir la vigente, nunca bajarla',
+  'help.ingest.option.max_amount': 'Monto máximo que se puede contabilizar en automático. Puede bajar el tope vigente, nunca subirlo',
   'help.ingest.option.retry':
     'Reprocesa los CFDI ya registrados cuyo procesamiento falló, en vez de reportarlos como duplicados',
   'help.question.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
@@ -14934,11 +15050,13 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.outbox.run.option.user': 'Quién ejecuta (por omisión: el único usuario activo del inquilino)',
   // ==== MNE-001-428 · help by key, audit, backup, status, subscription and completion (issue #314) ====
   'help.audit.description': 'Lee la bitácora de auditoría: quién cambió qué, cuándo y desde qué valor',
-  'help.audit.list.description': 'Bitácora de los cambios: quién, cuándo, qué objeto y qué campos cambiaron',
+  'help.audit.list.description': 'Bitácora de los cambios de una entidad legal: quién, cuándo, qué objeto y qué campos cambiaron',
+  'help.audit.option.as': 'quién lee (correo), cuando el despacho tiene varias entidades y no hay sesión abierta; se ven las entidades asignadas a esa persona',
+  'help.audit.list.option.firm_wide': 'todas las filas del despacho, incluidas las que no llevan entidad; pide tener asignadas todas las entidades',
   'help.audit.list.option.user': 'sólo los registros que escribió este usuario (correo); este comando no atribuye nada',
   'help.audit.list.option.since': 'límite inferior inclusivo de la fecha y hora del registro (AAAA-MM-DD)',
   'help.audit.list.option.until': 'límite superior inclusivo de la fecha y hora del registro (AAAA-MM-DD)',
-  'help.audit.list.option.actor': 'human | agent | agent:<sesión> (ver la nota sobre --actor agent)',
+  'help.audit.list.option.actor': 'human (lo hizo una persona) | agent (lo hizo una política o el umbral de auto-posteo, sin nadie presente) | system',
   'help.audit.list.option.action': 'una de: {actions}',
   'help.audit.list.option.object': 'familia de objetos: {families}; sin valor, las lista',
   'help.audit.list.option.entity_type': 'valor exacto de audit_log.entity_type, cuando la familia no basta',
@@ -15177,6 +15295,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
   'doctor.check.policy_answers_readable': 'Respuestas del panel',
+  'doctor.check.withheld_vat_credit_month': 'Mes del IVA retenido',
   'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
   'doctor.check.bill_vat_has_its_document': 'IVA de gastos con su comprobante',
   'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
@@ -15246,6 +15365,13 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{count, plural, one {# respuesta} other {# respuestas}} que el sistema no sabe leer; la operación que necesite una se detiene hasta que se conteste otra vez: {list}',
   'doctor.policy_answers.fix':
     '{reopen}, y después {define}; entre una y otra, y si no contestas, la entidad opera con la omisión',
+  'doctor.withheld_vat_month.ok': 'ninguna entidad acredita el IVA retenido a proveedores antes de enterarlo',
+  'doctor.withheld_vat_month.retired':
+    '{count, plural, one {# entidad contesta} other {# entidades contestan}} todavía withheld_vat_credit_month = payment_month, que LIVA art. 5o. fr. IV no permite; se lee como after_remittance: {list}',
+  'doctor.withheld_vat_month.entity':
+    '{entity}: {count, plural, =0 {ningún mes acreditado antes de tiempo} one {acreditado antes de tiempo en {months}} other {acreditado antes de tiempo en {months}}}',
+  'doctor.withheld_vat_month.fix':
+    'decide si esos meses piden una complementaria (CFF art. 32); presentada ésa y la declaración del mes que les sigue, `{reopen}` y `{define}`',
   'doctor.received_ieps_roles.ok': 'toda entidad con el IEPS acreditable ({key}) tiene las cuentas que necesita',
   'doctor.received_ieps_roles.missing':
     '{count, plural, one {a # entidad} other {a # entidades}} con {key} = acreditable {count, plural, one {le} other {les}} faltan roles de IEPS: {list}. Sus compras con IEPS esperan sin contabilizarse',

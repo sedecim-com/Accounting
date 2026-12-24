@@ -1130,9 +1130,11 @@
       "options": [
         {"name":"action","flags":"--action <name>","type":"string","required":false},
         {"name":"actor","flags":"--actor <who>","type":"string","required":false},
+        {"name":"as","flags":"--as <email>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"entityType","flags":"--entity-type <name>","type":"string","required":false},
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"firmWide","flags":"--firm-wide","type":"boolean","required":false},
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"limit","flags":"-n, --limit <n>","type":"string","required":false},
@@ -1159,6 +1161,7 @@
         {"name":"id","type":"string","required":true}
       ],
       "options": [
+        {"name":"as","flags":"--as <email>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
@@ -5957,6 +5960,7 @@
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"line","flags":"--line <spec...>","type":"string[]","required":false},
         {"name":"memo","flags":"--memo <text>","type":"string","required":false},
+        {"name":"paymentMethod","flags":"--payment-method <method>","type":"string","required":false},
         {"name":"poNumber","flags":"--po-number <text>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"terms","flags":"--terms <text>","type":"string","required":false},
@@ -6007,6 +6011,7 @@
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"line","flags":"--line <spec...>","type":"string[]","required":false},
         {"name":"memo","flags":"--memo <text>","type":"string","required":false},
+        {"name":"paymentMethod","flags":"--payment-method <method>","type":"string","required":false},
         {"name":"poNumber","flags":"--po-number <text>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
@@ -7046,6 +7051,7 @@
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"method","flags":"--method <method>","type":"string","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
         {"name":"post","flags":"--post","type":"boolean","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
@@ -7157,7 +7163,7 @@
         {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"memo","flags":"--memo <text>","type":"string","required":false},
-        {"name":"method","flags":"--method <method>","type":"string","required":false,"default":"spei"},
+        {"name":"method","flags":"--method <method>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"toAccount","flags":"--to-account <number>","type":"string","required":false},
         {"name":"toBank","flags":"--to-bank <code>","type":"string","required":false},
@@ -7424,6 +7430,29 @@
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":[],"file":false}
+    },
+    {
+      "path": "pending show",
+      "aliases": ["ver"],
+      "risk": "lectura",
+      "agent": true,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":["output"],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"key","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"history","flags":"--history","type":"boolean","required":false},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"jurisdiction","flags":"--jurisdiction <code>","type":"string","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false}
+      ],
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
       "path": "period list",
@@ -8047,7 +8076,7 @@
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
-        {"name":"method","flags":"--method <method>","type":"string","required":false,"default":"spei"},
+        {"name":"method","flags":"--method <method>","type":"string","required":false},
         {"name":"onAccount","flags":"--on-account","type":"boolean","required":false},
         {"name":"payerAccount","flags":"--payer-account <number>","type":"string","required":false},
         {"name":"payerBank","flags":"--payer-bank <code>","type":"string","required":false},
@@ -9049,6 +9078,7 @@
       "options": [
         {"name":"reason","flags":"--reason <text>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":[],"file":false}
@@ -9068,6 +9098,7 @@
         {"name":"passwordStdin","flags":"--password-stdin","type":"boolean","required":false},
         {"name":"role","flags":"--role <name>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":["json"],"file":false}

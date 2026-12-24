@@ -229,7 +229,8 @@ El límite general del agente —propone, la persona dispone— está en
 
 Dos tablas son de **sólo `INSERT`**:
 
-- **`audit_log`** — quién hizo qué (migración 033).
+- **`audit_log`** — quién hizo qué (migración 033), y desde la 438 qué clase de
+  actor fue: persona, política, umbral o sistema.
 - **`fiscal_credential_access_log`** — quién descifró la e.firma, cuándo y para
   qué (migración 035).
 

@@ -60,6 +60,7 @@ async function caseA(code: string): Promise<string> {
 async function sell(lines: Array<{ itemId: string | null; quantity: string }>, date = '2026-03-20') {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: '2026-05-20', currency_code: 'MXN', created_by: f.userId,
+    cfdi_metodo_pago: 'PUE',
     lines: lines.map((l) => ({ revenue_account_id: f.cuentas['4100'], item_id: l.itemId, quantity: l.quantity, unit_price: '20.00', tax_rate: '16' })),
   });
   return { draft, issued: await issueInvoice(draft.id, f.userId, { entityId: f.entityId }) };

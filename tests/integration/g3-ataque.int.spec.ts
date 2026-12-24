@@ -66,7 +66,7 @@ const ctxDe = (fx: Fixture) => ({ tenantId: fx.tenantId, entityId: fx.entityId }
 const iso = (d: Date) => d.toISOString().slice(0, 10);
 
 async function politica(fx: Fixture, valor: string): Promise<void> {
-  await reopenPolicy(ctxDe(fx), 'segregacion_de_funciones').catch(() => undefined);
+  await reopenPolicy(ctxDe(fx), 'segregacion_de_funciones', 'it@example.test').catch(() => undefined);
   await resolvePolicy(ctxDe(fx), 'segregacion_de_funciones', valor, 'ataque@test');
 }
 

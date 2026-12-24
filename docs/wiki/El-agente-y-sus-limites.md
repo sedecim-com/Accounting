@@ -106,7 +106,7 @@ En sombra, el veredicto se escribe en `ai_shadow_verdicts` ([`047_el_veredicto_d
 
 ### El piso de evidencia que exige `resolvePolicy`
 
-Contestar `on` no basta con teclearlo. `resolvePolicy` ([`policy-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/policy-service.ts)) intercepta exactamente el par `ingest_auto_post = 'on'` y consulta `concordanciaSombra`, que cruza cada veredicto contra lo que el humano después decidió. Hay acuerdo cuando la sombra habría posteado y la persona aprobó, o cuando no habría posteado y la persona rechazó; los aprobados por umbral o por política se excluyen del denominador, porque la concordancia mide contra el **juicio humano**.
+Contestar `on` no basta con teclearlo. `resolvePolicy` ([`policy-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/policy-service.ts)) intercepta exactamente el par `ingest_auto_post = 'on'` y consulta `concordanciaSombra`, que cruza cada veredicto contra lo que el humano después decidió. Hay acuerdo cuando la sombra habría posteado y la persona aprobó **sin corregir**, o cuando no habría posteado y la persona rechazó; los aprobados por umbral o por política se excluyen del denominador, porque la concordancia mide contra el **juicio humano**. Lo que la persona aprobó sólo después de corregirlo cuenta como decidido y no como acuerdo, y las salidas dicen cuántos fueron. Que una aprobación llevó corrección es un dato del borrador (`ai_drafts.approved_with_correction`, migración 437); las aprobaciones anteriores se leen por el diff que guardaron en `review_notes`.
 
 Si el historial no llega a los días distintos con veredictos, los veredictos decididos por una persona y la tasa de acuerdo que fija [`floor.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/floor.ts) (`FLOOR_SOMBRA_DIAS`, `FLOOR_SOMBRA_VEREDICTOS`, `FLOOR_SOMBRA_ACUERDO`), la resolución se rechaza con un `ValidationError` que dice cuánto falta y sugiere contestar `shadow` primero. Son **piso, no configuración**: un despacho puede medir más tiempo, nunca menos.
 
@@ -117,10 +117,13 @@ La compuerta vive en `resolvePolicy` y no en el CLI por una razón concreta que 
 La precedencia de los umbrales, resuelta en [`ingest-thresholds.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/ingest-thresholds.ts), es:
 
 ```text
-bandera > archivo del operador > política del despacho > omisión del código
+rige: la política del despacho o, sin respuesta, la omisión (tope 10,000 MXN, confianza 0.95)
+apagar, bajar el tope, subir la confianza:   el archivo del operador y la bandera también pueden
+encender, subir el tope:                     sólo la política del despacho
+bajar la confianza mínima:                   nadie
 ```
 
-Cada capa tiene su porqué. La bandera es la invocación explícita de una persona presente; el archivo es del **operador** de la instalación, quien responde por la máquina; la política es del **despacho**, quien responde por la contabilidad; la omisión es conservadora. El archivo gana a la política a propósito: apagar siempre puede ser más local que encender. Pero el tope de importe del archivo sólo gana **si es más estricto** que el del despacho — subirlo por encima de lo contestado en el panel invertiría quién responde por la contabilidad.
+No es un orden donde la última capa gana, sino una asimetría. La bandera es la invocación explícita de una persona presente; el archivo es del **operador** de la instalación, quien responde por la máquina; la política es del **despacho**, quien responde por la contabilidad. Lo local puede pedir más cuidado y nunca menos, tampoco cuando el despacho no ha contestado: aflojar desde una máquina invertiría quién responde por la contabilidad. Lo que un archivo o una bandera pidió y no contó, `ingest` lo dice, con lo que rige.
 
 Y el modo sombra sólo lo enciende el panel. No hay bandera ni entrada de archivo para él: medir es una decisión del despacho, no un ajuste de corrida, y sigue viva aunque un `--no-auto-post` apague el interruptor real.
 

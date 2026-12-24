@@ -64,6 +64,7 @@ describe('the manual-entries probe on the receivable control', () => {
       invoice_date: today(),
       due_date: today(),
       currency_code: 'MXN',
+      cfdi_metodo_pago: 'PUE',
       lines: [
         {
           revenue_account_id: await accountId(f.entityId, '4100'),

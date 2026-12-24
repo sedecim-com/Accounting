@@ -184,7 +184,7 @@ describe('MNE-001-870 · ORI with movement', () => {
   });
 
   it('one statement: the same figures below the same net', async () => {
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'comprehensive_income_presentation');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'comprehensive_income_presentation', 'it@example.test');
     const r = await income(f);
     expect(fromTheNet(r.rows)).toEqual([['', '', '1800.0000'], ...SECOND]);
     expect(r.err).toContain('Net income 1800.0000');

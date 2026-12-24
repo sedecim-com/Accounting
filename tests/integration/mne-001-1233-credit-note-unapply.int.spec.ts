@@ -42,6 +42,7 @@ const reconcile = (asOf?: string) => arReconcile(f.entityId, asOf ? { asOf } : {
 async function sell() {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-03-10', due_date: '2026-05-20', currency_code: 'MXN', created_by: f.userId,
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: f.cuentas['4100'], quantity: '1', unit_price: '1000.00', tax_rate: '16' }],
   });
   await issueInvoice(draft.id, f.userId, { entityId: f.entityId });
@@ -257,7 +258,7 @@ describe('a closed month', () => {
     expect((await refusal(undo(note.id, invoice.id, { date: '2026-03-28' }))).key).toBe('error.PERIOD_CLOSED.soft_close');
     await untouched();
     // Under the default an engine's event enters a soft-closed month, as the entry of `receipt unapply` does.
-    await reopenPolicy(scope, 'soft_close_posting');
+    await reopenPolicy(scope, 'soft_close_posting', 'it@example.test');
     expect(await undo(note.id, invoice.id, { date: '2026-03-28' })).toMatchObject({ date: '2026-03-28', dueAfter: '1160.00' });
   }, 60_000);
 });

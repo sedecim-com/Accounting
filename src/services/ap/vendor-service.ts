@@ -706,16 +706,17 @@ export async function updateVendor(
 
     if (ctx.tenantId) {
       const previous = beforeRow as unknown as Record<string, unknown>;
-      await client.query(
-        `INSERT INTO audit_log (id, user_id, tenant_id, legal_entity_id, action, entity_type, entity_id, old_values, new_values, reason)
-         VALUES ($1, $2, $3, $4, 'update', 'vendor', $5, $6, $7, $8)`,
-        [
-          uuidv4(), ctx.userId, ctx.tenantId, updated.rows[0].entity_id, id,
-          JSON.stringify(Object.fromEntries(fields.map((f) => [f, previous[f] ?? null]))),
-          JSON.stringify(Object.fromEntries(fields.map((f) => [f, values[f] ?? null]))),
-          ctx.reason ?? null,
-        ]
-      );
+      await registrarAuditoria(client, {
+        tenantId: ctx.tenantId,
+        legalEntityId: updated.rows[0].entity_id,
+        userId: ctx.userId,
+        action: 'update',
+        entityType: 'vendor',
+        entityId: id,
+        oldValues: Object.fromEntries(fields.map((f) => [f, previous[f] ?? null])),
+        newValues: Object.fromEntries(fields.map((f) => [f, values[f] ?? null])),
+        reason: ctx.reason,
+      });
     }
     return updated.rows[0] as unknown as Record<string, unknown>;
   });
@@ -780,16 +781,17 @@ export async function setVendorTerms(
 
     if (ctx.tenantId) {
       const previous = beforeRow;
-      await client.query(
-        `INSERT INTO audit_log (id, user_id, tenant_id, legal_entity_id, action, entity_type, entity_id, old_values, new_values, reason)
-         VALUES ($1, $2, $3, $4, 'update', 'vendor', $5, $6, $7, $8)`,
-        [
-          uuidv4(), ctx.userId, ctx.tenantId, updated.rows[0].entity_id, id,
-          JSON.stringify({ payment_terms: previous.payment_terms, currency_code: previous.currency_code }),
-          JSON.stringify({ payment_terms: updated.rows[0].payment_terms, currency_code: updated.rows[0].currency_code }),
-          ctx.reason ?? null,
-        ]
-      );
+      await registrarAuditoria(client, {
+        tenantId: ctx.tenantId,
+        legalEntityId: updated.rows[0].entity_id,
+        userId: ctx.userId,
+        action: 'update',
+        entityType: 'vendor',
+        entityId: id,
+        oldValues: { payment_terms: previous.payment_terms, currency_code: previous.currency_code },
+        newValues: { payment_terms: updated.rows[0].payment_terms, currency_code: updated.rows[0].currency_code },
+        reason: ctx.reason,
+      });
     }
     return updated.rows[0] as unknown as Record<string, unknown>;
   });

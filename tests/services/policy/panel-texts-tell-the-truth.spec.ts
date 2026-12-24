@@ -749,9 +749,9 @@ describe('duplicate_vendor_bill — the text names its reader and its doors, and
 describe('withheld_vat_credit_month — the text names its reader and cites the law the corpus carries', () => {
   const s = spec('withheld_vat_credit_month');
 
-  it('names withheld-vat-parking.ts as its reader, which the IVA workpaper calls once and the ledger on each payment, and the default is the conservative answer', () => {
+  it('names withheld-vat-parking.ts as its reader, which the IVA workpaper calls once, and the law\'s month is the one answer it offers', () => {
     expect(s.impact).toMatch(/its reader is in withheld-vat-parking\.ts, and the paper asks it once for each month it builds/);
-    expect(s.impact).toMatch(/The ledger reads it too, on each payment/);
+    expect(s.impact).toMatch(/The ledger does the same on each payment/);
     const [reader] = sourcesNamed('withheld-vat-parking.ts').map((p) => fs.readFileSync(p, 'utf8'));
     expect(reader).toMatch(/WITHHELD_VAT_CREDIT_MONTH_KEY = 'withheld_vat_credit_month'/);
     expect(reader).toMatch(/getPolicy\(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client\)/);
@@ -762,7 +762,11 @@ describe('withheld_vat_credit_month — the text names its reader and cites the 
     expect(sourcesNamed('diot-service.ts').map((p) => fs.readFileSync(p, 'utf8')).join('').match(/await readWithheldVatCreditMonth\(ctx, client\)/g)).toHaveLength(1);
     expect(s.impact).toMatch(/up to what the withholdings return recorded for the month says was remitted \(`filing record --form withholdings`\)/);
     expect(sourcesNamed('withheld-vat-credit.ts').map((p) => fs.readFileSync(p, 'utf8')).join('')).toMatch(/withholdingsRemittedIn\(/);
-    expect([s.defaultValue, s.options.map((o) => o.value)]).toEqual(['after_remittance', ['after_remittance', 'payment_month']]);
+    expect([s.defaultValue, s.options.map((o) => o.value)]).toEqual(['after_remittance', ['after_remittance']]);
+    // MNE-001-1307: what the law does not allow is retired, and a new answer of it is refused with the article.
+    expect(s.retiredOptions).toEqual([
+      { retired: 'payment_month', readAs: 'after_remittance', refusal: 'error.VALIDATION_ERROR.policy.withheld_vat_payment_month' },
+    ]);
   });
 
   it('cites LIVA art. 5o. fr. IV, whose text the payables manual quotes with its source and the day it was read', () => {

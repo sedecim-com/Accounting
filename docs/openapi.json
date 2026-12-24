@@ -3147,7 +3147,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "reconciliation_matches + bank_transactions.is_matched sobre el extracto entero",
+        "x-escribe": "reconciliation_match_groups + reconciliation_matches + is_matched + the seal of the book line; NEVER a journal entry",
         "x-permisos-requeridos": [
           "journal_entries:create"
         ],
@@ -3169,12 +3169,37 @@
             "$ref": "#/components/parameters/EntidadActiva"
           }
         ],
+        "requestBody": {
+          "required": false,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "start_date": {
+                    "type": "string",
+                    "x-validacion-adicional": true
+                  },
+                  "end_date": {
+                    "type": "string",
+                    "x-validacion-adicional": true
+                  }
+                },
+                "additionalProperties": true,
+                "x-claves-desconocidas": "descartadas"
+              }
+            }
+          }
+        },
         "responses": {
           "401": {
             "$ref": "#/components/responses/NoAutenticado"
           },
           "403": {
             "$ref": "#/components/responses/SinPermiso"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"
@@ -3555,7 +3580,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "reconciliation_matches + bank_transactions.is_matched",
+        "x-escribe": "reconciliation_match_groups + reconciliation_matches + is_matched + the seal of the book line; NEVER a journal entry",
         "x-permisos-requeridos": [
           "journal_entries:create"
         ],
@@ -3608,6 +3633,17 @@
                       }
                     ],
                     "x-validacion-adicional": true
+                  },
+                  "residual": {
+                    "type": "string",
+                    "enum": [
+                      "keep",
+                      "write-off"
+                    ]
+                  },
+                  "write_off_account_id": {
+                    "type": "string",
+                    "format": "uuid"
                   }
                 },
                 "required": [
@@ -4109,7 +4145,16 @@
                   },
                   "payment_method": {
                     "type": "string",
-                    "minLength": 1
+                    "enum": [
+                      "cash",
+                      "check",
+                      "ach",
+                      "wire",
+                      "spei",
+                      "credit_card",
+                      "debit_card",
+                      "other"
+                    ]
                   },
                   "payment_date": {
                     "type": "string",
@@ -4865,6 +4910,16 @@
                     "minLength": 3,
                     "maxLength": 3
                   },
+                  "cfdi_metodo_pago": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "PUE",
+                      "PPD"
+                    ]
+                  },
                   "lines": {
                     "type": "array",
                     "items": {
@@ -5132,7 +5187,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": true,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "invoices.cfdi_uuid/cfdi_status; TIMBRA ante un PAC",
+        "x-escribe": "invoices.cfdi_uuid/cfdi_status/cfdi_metodo_pago; TIMBRA ante un PAC; journal_entries (an invoice with no method: its VAT, 2120 to 2125)",
         "x-alcance-idempotencia": "POST /v1/invoices/:id/cfdi/stamp",
         "x-permisos-requeridos": [
           "invoices:create"
@@ -5224,7 +5279,19 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}"
                   },
                   "payment_method": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "check",
+                      "ach",
+                      "wire",
+                      "spei",
+                      "credit_card",
+                      "debit_card",
+                      "other",
+                      "stripe",
+                      "paypal"
+                    ]
                   },
                   "bank_account_id": {
                     "type": "string",
@@ -5372,7 +5439,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements)",
+        "x-escribe": "invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements, y la de su iva_reclass)",
         "x-alcance-idempotencia": "POST /v1/invoices/:id/void",
         "x-permisos-requeridos": [
           "invoices:void"
@@ -7627,7 +7694,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "journal_entries POSTEADOS + account_balances",
+        "x-escribe": "journal_entries POSTEADOS + account_balances + paychecks.payment_method",
         "x-alcance-idempotencia": "POST /v1/payroll/pay-runs/:id/post-to-gl",
         "x-permisos-requeridos": [
           "payroll:approve"
@@ -7653,6 +7720,30 @@
             "$ref": "#/components/parameters/EntidadActiva"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payment_method": {
+                    "type": "string",
+                    "enum": [
+                      "direct_deposit",
+                      "check",
+                      "cash"
+                    ]
+                  }
+                },
+                "required": [
+                  "payment_method"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "401": {
             "$ref": "#/components/responses/NoAutenticado"
@@ -7662,6 +7753,9 @@
           },
           "409": {
             "$ref": "#/components/responses/LlaveReusada"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"

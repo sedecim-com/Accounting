@@ -281,7 +281,7 @@ mirror	memory	E1.2 iva-ppd-reclass-posts-at-scale-4	src/services/accounting/iva-
 mirror	memory	E1.2 iva-ppd-reclass-posts-at-scale-4	src/services/accounting/iva-ppd-reclass.ts	the reclass computes its own share again, inline, beside the one that is tested
 mirror	memory	E1.2 reconciling-item-datable-and-correctable	src/cli/bank-command.ts	sin la hoja que fecha una partida, `close` exige una fecha que nadie puede escribir y la primera sesión con una partida queda bloqueada para siempre
 mirror	memory	E1.2 reconciliation-session-covers-period	src/services/accounting/period-close.ts	la sesión de septiembre volvería a tildar la casilla de agosto: la casilla diría «conciliado» sobre un mes que nadie miró
-mirror	memory	E1.2 text-similarity-never-auto-applies	src/services/banking/matching.ts	la compuerta deja de mirar el veto de la regla: un desempate decidido por la descripción vuelve a aplicarse en firme y a sellar la partida de libros
+mirror	memory	E1.2 text-similarity-never-auto-applies	src/services/banking/match-service.ts	la compuerta deja de mirar el veto de la regla: un desempate decidido por la descripción vuelve a aplicarse en firme y a sellar la partida de libros
 mirror	memory	E1.2 text-similarity-never-auto-applies	src/services/banking/matching.ts	la regla que desempata por texto se autoriza a sí misma: es exactamente lo que el catálogo prohíbe en la fila 1225
 mirror	memory	E1.2 book-item-bank-account-scoped	src/services/banking/matching.ts	el motor vuelve a proponer CUALQUIER línea posteada de la entidad: sellaría un gasto de renta como conciliado contra un banco que nunca lo vio, y esa línea queda inservible para la conciliación que sí le tocaba
 mirror	memory	E1.2 match-candidate-uses-open-balance	src/services/banking/matching.ts	vuelve el defecto: se filtra por el saldo y se compara contra el total, así que una factura parcialmente cobrada no puede casar jamás — y es el caso más común de una conciliación real
@@ -1043,7 +1043,7 @@ anchor	src/plan/criteria/e0-3.ts	de: 'ON CONFLICT (anio, mes, base) DO NOTHING',
 anchor	src/plan/criteria/e0-3.ts	de: 'AS inverse_rate FROM exchange_rates_of($1)',
 anchor	src/plan/criteria/e0-3.ts	de: `SELECT get_exchange_rate($1, $2, $3, $4::date, $5, $6)`,
 anchor	src/plan/criteria/e0-3.ts	de: ` SELECT max(effective_date) INTO v_day
-anchor	src/plan/criteria/e0-3.ts	de: 'JSON.stringify(redactarSensibles(req.body, { payroll: isPayroll(req) }))',
+anchor	src/plan/criteria/e0-3.ts	de: 'newValues: redactarSensibles(req.body, { payroll: isPayroll(req) })',
 anchor	src/plan/criteria/e0-3.ts	de: "'secret', 'password', ",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status <> 'posted' OR (posted_at IS NOT NULL AND posted_by IS NOT NULL))",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status NOT IN ('approved', 'posted') OR approval_hash IS NOT NULL)",
@@ -1155,7 +1155,7 @@ anchor	src/plan/criteria/e1-2.ts	de: 'return atMinorUnit(new Decimal(iva).times(
 anchor	src/plan/criteria/e1-2.ts	de: 'const aReclasificar = unpaidShareOfIva(h.importe, h.saldo_documento, h.total_documento);',
 anchor	src/plan/criteria/e1-2.ts	de: " .command('assign')",
 anchor	src/plan/criteria/e1-2.ts	de: ' AND rs.start_date <= (SELECT start_date FROM fiscal_periods WHERE id = $2)',
-anchor	src/plan/criteria/e1-2.ts	de: ' if (!result.auto_applicable) return false;',
+anchor	src/plan/criteria/e1-2.ts	de: " if (!autoApplicable) return 'solo-similitud';",
 anchor	src/plan/criteria/e1-2.ts	de: ' auto_applicable: importeExacto && empatanEnImporte === 1,',
 anchor	src/plan/criteria/e1-2.ts	de: ' AND jel.account_id = $4',
 anchor	src/plan/criteria/e1-2.ts	de: "`SELECT id, 'invoice' as type, amount_due as amount, invoice_date as date,",
@@ -1237,7 +1237,7 @@ anchor	src/plan/criteria/e1-2.ts	de: 'if (withholdingMismatch.defined) answers.w
 anchor	src/plan/criteria/e1-2.ts	de: 'const taxed = Decimal.max(0, base.minus(f.ivaTasaCero).minus(f.importeExento));',
 anchor	src/plan/criteria/e1-2.ts	de: "'income_tax.withholding.resico_rate', '2022-01-01', '0.0125', 'rate',",
 anchor	src/plan/criteria/e1-3.ts	de: 'if (autorizado) {',
-anchor	src/plan/criteria/e1-3.ts	de: 'const tope = maxPolitica ?? Infinity;',
+anchor	src/plan/criteria/e1-3.ts	de: 'const tope = maxPolitica ?? UMBRALES_INGESTA_OMISION.maxAmount;',
 anchor	src/plan/criteria/e1-3.ts	de: 'AND entity_id IS NOT DISTINCT FROM $6::uuid',
 anchor	src/plan/criteria/e1-3.ts	de: 'wouldAutoPost: habriaPosteado',
 anchor	src/plan/criteria/e1-3.ts	de: "if (residual && !opts.shortPayReason?.trim()) {",

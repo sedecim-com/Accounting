@@ -51,7 +51,7 @@ const iso = (d: Date) => d.toISOString().slice(0, 10);
  * que cada cambio reabre primero — el mismo par que usa f05d.
  */
 async function politica(fx: Fixture, valor: string): Promise<void> {
-  await reopenPolicy(ctxDe(fx), 'segregacion_de_funciones').catch(() => undefined);
+  await reopenPolicy(ctxDe(fx), 'segregacion_de_funciones', 'it@example.test').catch(() => undefined);
   await resolvePolicy(ctxDe(fx), 'segregacion_de_funciones', valor, 'victor@test');
 }
 

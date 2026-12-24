@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
-vi.mock('../../../src/database/connection.js', () => ({
-  query: vi.fn(),
-}));
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  // One client, whose statements land in the same list, in the order they ran.
+  return { query, withTransaction: <T>(work: (client: unknown) => T): T => work({ query }) };
+});
 
 import {
   getPolicy,
@@ -253,7 +255,10 @@ describe('the writers by jurisdiction', () => {
   it('a tenant x jurisdiction answer: one copy of the universal row, then one guarded UPDATE of that row only', async () => {
     mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
     await resolvePolicy({ tenantId: 't1', jurisdiction: 'US' }, KEY2, 'manual', 'u');
-    expect(mockQuery).toHaveBeenCalledTimes(2);
+    // MNE-001-1342: the last statement of every writer is the row of its history.
+    expect(mockQuery).toHaveBeenCalledTimes(3);
+    expect(sqlOf(2)).toMatch(/^INSERT INTO policy_decision_history /);
+    expect(mockQuery.mock.calls[2][1]).toEqual(['t1', null, 'US', KEY2, 'answered', 'manual', 'u', null]);
     expect(sqlOf(0)).toMatch(/^INSERT INTO policy_decisions .*jurisdiction.* SELECT .* WHERE tenant_id = \$1 AND key = \$2 AND entity_id IS NULL AND jurisdiction IS NULL ON CONFLICT DO NOTHING$/);
     expect(mockQuery.mock.calls[0][1]).toEqual(['t1', KEY2, 'US']);
     expect(sqlOf(1)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $7)');
@@ -263,7 +268,8 @@ describe('the writers by jurisdiction', () => {
   it('a universal tenant answer copies nothing and leaves every jurisdiction row out of its UPDATE', async () => {
     mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
     await resolvePolicy({ tenantId: 't1' }, KEY2, 'dof', 'u');
-    expect(mockQuery).toHaveBeenCalledTimes(1);
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+    expect(sqlOf(1)).toMatch(/^INSERT INTO policy_decision_history /);
     expect(sqlOf(0)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $7)');
     expect(mockQuery.mock.calls[0][1]).toEqual(['dof', 'u', null, 't1', KEY2, null, null]);
   });
@@ -272,22 +278,25 @@ describe('the writers by jurisdiction', () => {
     mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
     await resolvePolicy({ tenantId: 't1', entityId: 'e1' }, KEY2, 'dof', 'u');
     // MNE-001-1083: the first read says whose options the answer is compared with.
-    expect(mockQuery).toHaveBeenCalledTimes(3);
+    expect(mockQuery).toHaveBeenCalledTimes(4);
+    expect(mockQuery.mock.calls[3][1]).toEqual(['t1', 'e1', null, KEY2, 'answered', 'dof', 'u', null]);
     expect(sqlOf(0)).toMatch(/^SELECT COALESCE\(NULL::text, .* AS asked_jurisdiction$/);
     expect(sqlOf(1)).toContain('FROM legal_entities ent');
     expect(sqlOf(1)).toContain('ORDER BY jurisdiction IS NULL ASC LIMIT 1');
     expect(mockQuery.mock.calls[1][1]).toEqual(['t1', KEY2, 'e1', null]);
   });
 
-  it('dismiss and reopen take the same scope', async () => {
-    mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+  it('dismiss and reopen take the same scope, and their history says the default that governs from then on', async () => {
+    mockQuery.mockResolvedValue({ rows: [{ default_value: 'dof', asked_jurisdiction: 'MX' }], rowCount: 1 });
     await dismissPolicy({ tenantId: 't1', jurisdiction: 'MX' }, KEY2, 'u');
     expect(sqlOf(1)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $6)');
     expect(mockQuery.mock.calls[1][1]).toEqual(['u', null, 't1', KEY2, null, 'MX']);
+    expect(mockQuery.mock.lastCall![1]).toEqual(['t1', null, 'MX', KEY2, 'dismissed', 'dof', 'u', null]);
     mockQuery.mockClear();
-    await reopenPolicy({ tenantId: 't1', jurisdiction: 'MX' }, KEY2);
+    await reopenPolicy({ tenantId: 't1', jurisdiction: 'MX' }, KEY2, 'it@example.test');
     expect(sqlOf(1)).toContain('AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $4)');
     expect(mockQuery.mock.calls[1][1]).toEqual(['t1', KEY2, null, 'MX']);
+    expect(mockQuery.mock.lastCall![1]).toEqual(['t1', null, 'MX', KEY2, 'reopened', 'dof', 'it@example.test', null]);
   });
 
   it('the refusal names the scope it looked in', async () => {
