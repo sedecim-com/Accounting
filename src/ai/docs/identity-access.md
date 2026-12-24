@@ -63,8 +63,8 @@ entity is resolved, its tenant becomes the context automatically.
   delivered, the only copy once they expire) and the record of filed returns
   — `filed_tax_returns`, `filed_tax_return_credits` and `tax_balance_uses`,
   where an amended return is a new row linked to the one it replaces —,
-  `journal_entry_payment_traces` (the trace `entry trace record` gives a typed
-  bank entry, kept as recorded; MNE-001-595),
+  `journal_entry_payment_traces` (the trace `entry trace record` gives an entry
+  that moved the bank with no payment behind it, kept as recorded; MNE-001-595),
   `migration_source_files` (the files of `chart import`, `opening-balance
   import`, `customer import`, `vendor import` and `asset import`, exactly as
   read), and

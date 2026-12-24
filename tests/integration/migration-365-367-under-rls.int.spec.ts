@@ -333,6 +333,7 @@ const BENCHED: Record<string, string> = {
   '429': 'mne-001-1266-filed-periods-migration.int.spec.ts',
   '430': 'mne-001-748-without-effect-migration.int.spec.ts',
   '431': 'mne-001-1270-kinds-of-kept-files.int.spec.ts',
+  '434': 'mne-001-1285-migration-over-kept-traces.int.spec.ts',
 };
 
 /** Number → what it writes, for migrations no spec runs as the owner. */

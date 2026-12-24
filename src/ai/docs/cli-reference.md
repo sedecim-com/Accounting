@@ -3067,7 +3067,7 @@ Commands:
   post|contabilizar [options] <number>      Post ONE entry to the ledger: validates the seven rules, then moves balances
   reverse|reversar [options] <number>       Create the linked posted mirror of an entry (NIF B-1: correct by reversal)
   void|anular [options] <number>            Annul an entry: a draft is marked void, a posted one gets its linked mirror
-  trace|rastro                              The payment trace of a typed bank entry: the transfer or cheque that moved its money
+  trace|rastro                              The payment trace of an entry with no payment behind it: how its money moved
   support|soporte                           The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none
   help [command]                            display help for command
 ```
@@ -3532,16 +3532,16 @@ Examples:
 ```
 Usage: mnemosine entry trace|rastro [options] [command]
 
-The payment trace of a typed bank entry: the transfer or cheque that moved its
-money
+The payment trace of an entry with no payment behind it: how its money moved
 
 Options:
   -h, --help                          display help for command
 
 Commands:
-  record|registrar [options] <entry>  Record the trace of a posted entry typed
-                                      with no payment behind it, from its
-                                      evidence: once, audited, posting nothing
+  record|registrar [options] <entry>  Record the trace of a posted entry that
+                                      moved the bank with no payment registered,
+                                      from its evidence: once, audited, posting
+                                      nothing
   help [command]                      display help for command
 ```
 
@@ -3550,43 +3550,68 @@ Commands:
 ```
 Usage: mnemosine entry trace record|registrar [options] <entry>
 
-Record the trace of a posted entry typed with no payment behind it, from its
-evidence: once, audited, posting nothing
+Record the trace of a posted entry that moved the bank with no payment
+registered, from its evidence: once, audited, posting nothing
 
 Arguments:
-  entry                     entry number or id
+  entry                        entry number or id
 
 Options:
-  -e, --entity <idOrName>   legal entity to operate on (defaults to the active
-                            one)
-  -t, --tenant <id>         tenant (firm) whose data to scope to
-  -u, --user <email>        acting user, for attribution and permissions
-  --bank <account>          bank account (name or id) the money went out of; it
-                            must post to the ledger account the entry moved
-  --method <method>         how the money went out: transfer or check
-  --to-account <number>     account that received the transfer (CtaDest of the
-                            SAT voucher)
-  --to-bank <code>          destination bank key from the SAT c_Banco catalogue
-                            (3 digits)
-  --to-foreign-bank <name>  destination bank name when it is a foreign one
-  --check-number <number>   cheque number; only with --method check
-  --beneficiary <name>      who received the money (Benef of the SAT voucher)
-  --beneficiary-rfc <rfc>   RFC of whoever received the money (RFC of the SAT
-                            voucher)
-  --reason <text>           justification recorded in the audit trail (required)
-  --json                    JSON output
-  -y, --yes                 skip the confirmation prompt
-  --dry-run                 compute and show the full effect; write nothing and
-                            call nothing external
-  --idempotency-key <key>   not needed: this command already deduplicates on the
-                            state it writes; accepted and ignored
-  -h, --help                display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --bank <account>             our bank account (name or id): the one the money
+                               left or, if it came in, entered; it must post to
+                               the ledger account the entry moved
+  --method <method>            how the money moved: transfer, check or other
+  --to-account <number>        account that received the transfer (CtaDest of
+                               the SAT voucher)
+  --to-bank <code>             destination bank key from the SAT c_Banco
+                               catalogue (3 digits)
+  --to-foreign-bank <name>     destination bank name when it is a foreign one
+  --to-own-account <ref>       our other bank account (name or id), in a
+                               transfer between two of ours
+  --payer-bank <code>          bank the money came from, a key of the SAT
+                               c_Banco catalogue (3 digits); only when money
+                               came in
+  --payer-foreign-bank <name>  name of the bank the money came from when it is a
+                               foreign one
+  --payer-account <number>     account the money came from; a cheque received
+                               requires it
+  --check-number <number>      cheque number; only with --method check
+  --sat-method <code>          SAT c_MetPagos code of another means of payment;
+                               only with --method other
+  --currency <code>            currency that moved, when the entry's bank line
+                               keeps only pesos
+  --exchange-rate <rate>       pesos per unit of --currency
+  --foreign-amount <amount>    amount that moved, in --currency
+  --beneficiary <name>         the other party: who received the money or who
+                               paid it (Benef of the SAT voucher); between own
+                               accounts, this entity unless you name another
+  --beneficiary-rfc <rfc>      RFC of the other party (RFC of the SAT voucher);
+                               between own accounts, this entity's unless you
+                               name another
+  --reason <text>              justification recorded in the audit trail
+                               (required)
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  --dry-run                    compute and show the full effect; write nothing
+                               and call nothing external
+  --idempotency-key <key>      not needed: this command already deduplicates on
+                               the state it writes; accepted and ignored
+  -h, --help                   display help for command
 
 Examples:
   A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.
     mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
   A check: its number; our bank account gives the issuing bank and the origin account.
     mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
+  Money that came in: who paid it, from which bank and account.
+    mnemosine entry trace record JE-2025-00014 --bank "Operativa BBVA" --method transfer --payer-bank 014 --payer-account 014180000000003331 --beneficiary "Cliente Sintetico SA de CV" --beneficiary-rfc CSI010101AB2 --reason "CEP received"
+  A transfer between two of our accounts, and a charge of the bank.
+    mnemosine entry trace record JE-2025-00015 --bank "Operativa BBVA" --method transfer --to-own-account "Nomina Santander" --reason "statement of the day"
+    mnemosine entry trace record JE-2025-00016 --bank "Operativa BBVA" --method other --sat-method 99 --beneficiary "Banco Sintetico SA" --beneficiary-rfc BSI010101AB3 --reason "fee of the statement"
 ```
 
 ### `mnemosine entry support` (alias: soporte)

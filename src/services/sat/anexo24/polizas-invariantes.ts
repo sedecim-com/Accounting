@@ -167,9 +167,9 @@ export interface UntracedMoney {
    */
   completedBy?: string;
   /**
-   * MNE-001-595 · The command line that gives a typed bank entry (no source,
-   * not a mirror) the trace of its transfer or check, named by its number.
-   * Absent on money with a source, such as a bank fee from reconciliation.
+   * MNE-001-595 · The command line that gives an entry with no payment behind
+   * it its trace, named by its number and with the flags of its direction.
+   * Absent when the command would refuse the entry (`traceCommandFor`).
    */
   entryTraceRecord?: string;
 }
@@ -218,6 +218,8 @@ export interface ContextoDePolizas {
 export interface VoucherCfdis {
   numUnIdenPol: string;
   uuids: readonly string[];
+  /** MNE-001-1284 · The documents the voucher settles that hold no UUID, by their number. */
+  withoutUuid?: readonly string[];
 }
 
 /** A CFDI that exists and is left out of the file, with the reason (the RFC check's input). */
@@ -277,7 +279,7 @@ export function polizaCuadra(polizas: readonly Poliza[]): HallazgoPoliza[] {
   return hs;
 }
 
-/** MNE-001-595 · what a typed bank entry is told: the command that gives it its trace. */
+/** MNE-001-595 · what an entry with no payment behind it is told: the command that gives it its trace. */
 const entryTraceRemedy = (s: UntracedMoney): string =>
   s.entryTraceRecord !== undefined
     ? ` ${textIn({ key: 'anexo24.voucher.entry_trace_remedy', params: { command: s.entryTraceRecord } }, 'es')}`
@@ -304,7 +306,7 @@ export function polizaConDineroSinRastro(
         s.numUnIdenPol,
         `Mueve dinero y sale SIN nodo de pago: ${s.motivo}. El despacho contestó \`warn\` en ` +
           `anexo24_voucher_money_without_trace. El XSD pide Transferencia en todo traspaso entre ` +
-          `cuentas propias; si ésta lo es, captúralo como pago y vuelve a generar.` +
+          `cuentas propias.` +
           entryTraceRemedy(s)
       );
     }
@@ -557,6 +559,9 @@ export function comprobanteSinRfcUsable(
  * also the net under the service: an origin it learns to read and a node it
  * fails to hang show up here instead of leaving the file in silence.
  *
+ * MNE-001-1284: a document the voucher settles that holds no UUID is named
+ * too, by its number: there is no UUID to declare and none is made up.
+ *
  * `declared` holds the UUIDs each voucher declares, so the auxiliary of
  * vouchers by CFDI, whose detail carries its nodes directly, is judged the
  * same way.
@@ -571,14 +576,20 @@ export function originCfdiWithoutNode(
     ...declared.flatMap((d) => d.uuids.map((uuid) => key(d.numUnIdenPol, uuid))),
     ...explained.flatMap((e) => (e.uuid !== undefined ? [key(e.numUnIdenPol, e.uuid)] : [])),
   ]);
+  const named = (voucher: string, messageKey: KeyedText): HallazgoPoliza => ({
+    ...hallazgo('origin-cfdi-without-node', 'warning', voucher, textIn(messageKey, 'en')), messageKey,
+  });
   return origin.flatMap((o) => {
     const missing = o.uuids.filter((uuid) => !known.has(key(o.numUnIdenPol, uuid)));
-    if (missing.length === 0) return [];
-    const messageKey: KeyedText = {
-      key: 'anexo24.voucher.origin_cfdi_without_node',
-      params: { count: missing.length, uuids: missing.join(', ') },
-    };
-    return [{ ...hallazgo('origin-cfdi-without-node', 'warning', o.numUnIdenPol, textIn(messageKey, 'en')), messageKey }];
+    const withoutUuid = o.withoutUuid ?? [];
+    return [
+      ...(missing.length > 0
+        ? [named(o.numUnIdenPol, { key: 'anexo24.voucher.origin_cfdi_without_node', params: { count: missing.length, uuids: missing.join(', ') } })]
+        : []),
+      ...(withoutUuid.length > 0
+        ? [named(o.numUnIdenPol, { key: 'anexo24.voucher.settled_without_uuid', params: { count: withoutUuid.length, documents: withoutUuid.join(', ') } })]
+        : []),
+    ];
   });
 }
 

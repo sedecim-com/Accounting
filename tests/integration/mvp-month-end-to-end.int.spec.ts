@@ -2403,12 +2403,12 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         '2025-12-31 48.00 Reversal: the reconciliation reopened',
       ].sort());
 
-      // Of the seven, only the computers are an entry typed with no source:
-      // their finding names `entry trace record` with the entry's number. The
-      // fee comes from the reconciliation and the mirrors are mirrors.
+      // Of the seven, the computers and the fee's four entries can take a
+      // trace of their own, so their finding names `entry trace record` with
+      // the entry's number (MNE-001-1285). The two mirrors never do.
       const computers = unpaid.find((f) => described(f.voucher) === '2025-12-01 36000.00 Computer equipment')?.voucher ?? '';
       for (const f of unpaid) {
-        expect(f.detail.includes('entry trace record'), described(f.voucher)).toBe(f.voucher === computers);
+        expect(f.detail.includes('entry trace record'), described(f.voucher)).toBe(!described(f.voucher).includes('Reversal'));
       }
       expect(untraced(blocked).find((f) => f.voucher === computers)?.detail).toContain(`entry trace record ${computers} --bank <cuenta>`);
 
@@ -2504,9 +2504,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         const block = voucher(voucherOf[t.payment]);
         expect(block, `${t.payment} in ${voucherOf[t.payment]}`).toContain(node);
         expect(block, t.payment).not.toContain(`RFC="${COMPANY_RFC}"`);
-        // One node, on the line of 1111.
+        // One node, on the line of 1111, after the CFDI that line carries (MNE-001-1284).
         expect(block.match(/<PLZ:(Transferencia|Cheque|OtrMetodoPago) /g), t.payment).toHaveLength(1);
-        expect(block).toMatch(/<PLZ:Transaccion NumCta="1111"[^>]*>\s*<PLZ:Transferencia /);
+        expect(block).toMatch(/<PLZ:Transaccion NumCta="1111"[^>]*>(?:\s*<PLZ:CompNal [^>]*>)*\s*<PLZ:Transferencia /);
       }
       // The computers' node, by hand: from our CLABE and BBVA to the vendor's
       // CLABE and Santander, on the entry's date, for what left 1111.
@@ -2556,6 +2556,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // its counterparty and its total. The issued PPD and its REP, the seven
       // received invoices posted, and the consultant's REP; a REP's total is
       // what it paid. The gardener's CFDI waits uncoded and has no voucher.
+      // The six PUE bills are there twice, on one date: in the voucher of the
+      // purchase and in the one of its payment (MNE-001-1284). The first CFDI
+      // of each voucher is listed here; the vouchers of the two REPs name the
+      // PPD document they pay after it.
       const byVoucher = path.join(workDir, 'auxiliar-folios-2025-12.xml');
       ok(['e-accounting', 'subledger', 'generate', '--period', '2025-12', '--kind', 'folios', ...AUDIT, '-o', byVoucher, '--json']);
       const vouchers = fs.readFileSync(byVoucher, 'utf-8');
@@ -2564,15 +2568,26 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         .map(([, date, uuid, rfc, total]) => `${date} ${uuid.toUpperCase()} ${rfc} ${total}`)).toEqual([
         `2025-12-02 ${ISSUED_PPD_UUID} ${WHOLESALER_RFC} 9280.00`,
         `2025-12-03 ${ZERO_RATE_UUID} ${BOOKSHOP_RFC} 1200.00`,
+        `2025-12-03 ${ZERO_RATE_UUID} ${BOOKSHOP_RFC} 1200.00`,
         `2025-12-04 ${EXEMPT_UUID} ${BOOKSHOP_RFC} 450.00`,
+        `2025-12-04 ${EXEMPT_UUID} ${BOOKSHOP_RFC} 450.00`,
+        `2025-12-09 ${LODGING_UUID} ${HOTEL_RFC} 1190.00`,
         `2025-12-09 ${LODGING_UUID} ${HOTEL_RFC} 1190.00`,
         `2025-12-10 ${PPD_UUID} ${CONSULTANT_RFC} 9280.00`,
         `2025-12-11 ${ISSUED_REP_UUID} ${WHOLESALER_RFC} 9280.00`,
         `2025-12-12 ${CLEANER_PUE_UUIDS[0]} ${CLEANER_RFC} 1160.00`,
+        `2025-12-12 ${CLEANER_PUE_UUIDS[0]} ${CLEANER_RFC} 1160.00`,
         `2025-12-16 ${FEES_UUID} ${FEES_RFC} 9533.33`,
+        `2025-12-16 ${FEES_UUID} ${FEES_RFC} 9533.33`,
+        `2025-12-19 ${CLEANER_PUE_UUIDS[1]} ${CLEANER_RFC} 1160.00`,
         `2025-12-19 ${CLEANER_PUE_UUIDS[1]} ${CLEANER_RFC} 1160.00`,
         `2025-12-22 ${REP_UUID} ${CONSULTANT_RFC} 9280.00`,
       ]);
+      const cfdisOn = (date: string): string[] =>
+        [...(vouchers.split('<RepAuxFol:DetAuxFol ').filter((b) => b.includes(`Fecha="${date}"`)).join('')).matchAll(/UUID_CFDI="([^"]+)"/g)]
+          .map(([, uuid]) => uuid.toUpperCase());
+      expect(cfdisOn('2025-12-11')).toEqual([ISSUED_REP_UUID, ISSUED_PPD_UUID]);
+      expect(cfdisOn('2025-12-22')).toEqual([REP_UUID, PPD_UUID]);
     }, STEP_TIMEOUT_MS);
 
     it('`diot export --layout sat` matches, byte for byte, the file written by hand — MNE-001-055, MNE-001-027', () => {
