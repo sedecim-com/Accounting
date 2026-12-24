@@ -41,7 +41,7 @@ let f: Fixture;
 const numbers: Record<string, string> = {};
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1232 car sale');
+  f = await crearInquilino('MNE-001-1232 car sale', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'asset_disposal_month_depreciation', 'through_disposal_month', f.userId);
   enterTenant(f.tenantId);

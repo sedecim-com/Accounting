@@ -55,7 +55,7 @@ const books = async () =>
   )).rows[0];
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-917 investment deduction schedule');
+  f = await crearInquilino('MNE-001-917 investment deduction schedule', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   enterTenant(f.tenantId);
   ctx = {
