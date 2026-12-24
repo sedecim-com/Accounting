@@ -522,7 +522,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
         );
 
         // The day the person saw and confirmed, even if midnight passes in between.
-        const result = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId, { date: opts.date ?? previo.date });
+        const result = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId, { date: opts.date, rehearsedOn: previo.date });
 
         if (opts.json) {
           render(
