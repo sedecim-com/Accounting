@@ -140,7 +140,7 @@ crontab ~/crontab-before-upgrade
 crontab -l
 ```
 
-Keep the backup of step 3. It belongs to `$OLD_TAG`: its tables are the ones that version knows. The backups you made before you had a key still restore, with a notice, and they do not need the key: keep them somewhere safe, and delete them when you no longer need them.
+Keep the backup of step 3. It belongs to `$OLD_TAG`: its tables are the ones that version knows. The backups you made before you had a key still restore, with a warning, when you add `--allow-unsealed`, and they do not need the key: keep them somewhere safe, and delete them when you no longer need them.
 
 ## If a migration fails halfway
 

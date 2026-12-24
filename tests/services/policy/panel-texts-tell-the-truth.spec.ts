@@ -297,6 +297,27 @@ describe('separate_payment_isr — the text says what the reader does, and cites
   });
 });
 
+// MNE-001-1316 (#1778). The benefit above the legal minimum of who earns the
+// minimum wage: the example is the hand figure of both answers.
+describe('minimum_wage_benefit_excess — the text says what the reader does', () => {
+  const s = spec('minimum_wage_benefit_excess');
+
+  it('names minimum-wage-benefits.ts as its reader, and that file reads the key only above the minimum', () => {
+    expect(s.impact).toMatch(/Read by minimum-wage-benefits\.ts/);
+    const src = fs.readFileSync(sourcesNamed('minimum-wage-benefits.ts')[0], 'utf8');
+    expect(src).toMatch(/if \(benefit\.lte\(minimum\)\) return [^;]+;\n\s+const \{ value \} = await getPolicy\(/);
+  });
+
+  it('the default can only withhold more, and the example gives the figure of each answer', async () => {
+    const { MINIMUM_WAGE_EXCESS_POLICIES } = await import('../../../src/services/payroll/mx/minimum-wage-benefits.js');
+    expect(s.defaultValue).toBe('larger_of_the_two');
+    expect(s.options.map((o) => o.value)).toEqual([...MINIMUM_WAGE_EXCESS_POLICIES]);
+    const [paid, minimum, general] = [new Decimal('315.04').times(40), new Decimal('315.04').times(15), new Decimal('117.31').times(30)];
+    expect([minimum, paid.minus(minimum), paid.minus(minimum).minus(general)].map((x) => x.toFixed(2))).toEqual(['4725.60', '7876.00', '4356.70']);
+    expect(s.whyAsking).toMatch(/4,725\.60, are exempt, and the ISR falls on 7,876\.00 .* or on 4,356\.70 with both/);
+  });
+});
+
 // MNE-001-923 (#1076). The ISR of a minimum-wage worker who also gets another
 // taxed earning. The text names its reader, quotes only the paragraph the
 // corpus carries, and its example is the hand figure of both answers.
@@ -1633,5 +1654,33 @@ describe('child_cancer_licence_quotas — the text names its reader, says no cri
     const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/payroll.md'), 'utf8');
     expect(manual).toContain('ausencias amparadas por incapacidades médicas expedidas por el Instituto');
     expect(manual).toContain('una licencia por cuidados médicos de los hijos');
+  });
+});
+
+// MNE-001-1325 (#1776). A CFDI issued in a month after the payment. The two
+// sources contradict each other and one was read only in its heading, so the
+// text names both, says which was read how, and defaults to the prudent one.
+describe('late_invoice_vat_credit — the text names its readers, both sources, and the one that did not open', () => {
+  const s = spec('late_invoice_vat_credit');
+
+  it('names vat-support.ts as its reader, and offers only the two answers of the sources', () => {
+    expect(s.impact).toMatch(/Read by vat-support\.ts/);
+    const files = sourcesNamed('vat-support.ts');
+    expect(files).toHaveLength(1);
+    expect(fs.readFileSync(files[0], 'utf8')).toMatch(/LATE_INVOICE_VAT_KEY = 'late_invoice_vat_credit'/);
+    expect(s.options.map((o) => o.value)).toEqual(['not_credited', 'payment_month']);
+    expect(s.defaultValue).toBe('not_credited');
+    expect(s.jurisdictions).toEqual({ US: { applies: false } });
+  });
+
+  it('cites the same sources in both languages and says PRODECON was read only through a secondary source', () => {
+    const es = t('policy.late_invoice_vat_credit.rationale', {}, 'es');
+    expect(s.defaultRationale).toBe(t('policy.late_invoice_vat_credit.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.late_invoice_vat_credit.impact', {}, 'en'));
+    for (const text of [s.defaultRationale, es]) {
+      for (const cited of [/LIVA art\. 5o\. fr\. II/, /2\.7\.1\.14/, /12\.1\.4/, /IX-J-SS-72/, /59\/2017/, /portal\.prodecon\.gob\.mx/, /IDC/, /ADR-0006/]) expect(text).toMatch(cited);
+    }
+    expect(s.defaultRationale).toMatch(/only its heading was read, through IDC, a secondary source/);
+    expect(es).toMatch(/sólo se leyó su rubro, a través de IDC, una fuente secundaria/);
   });
 });

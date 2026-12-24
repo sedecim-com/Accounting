@@ -33,6 +33,7 @@ import { approveProjectProfile } from '../../src/ai/providers/config.js';
 import { query, withTenant } from '../../src/database/connection.js';
 import { sqlKeepsMexicanBooks } from '../../src/services/jurisdiction/jurisdiction.js';
 import { sharedCliConsistency, sharedOrphanedCapability } from '../helpers/shared-board.js';
+import { writeApprovedEnv } from '../helpers/folder-env.js';
 
 const mockQuery = query as unknown as Mock;
 const mockWithTenant = withTenant as unknown as Mock;
@@ -298,7 +299,7 @@ describe('runDoctor — model provider', () => {
   it('warns when the folder\'s ./.env holds the key: it serves everyone who runs mnemosine there', async () => {
     mockDb();
     process.env.SOME_KEY = 'fake-folder-key';
-    fs.writeFileSync(path.join(tmpDir, '.env'), 'SOME_KEY=fake-folder-key\n');
+    writeApprovedEnv(tmpDir, 'SOME_KEY=fake-folder-key\n');
     config({
       default_provider: 'remoto',
       providers: { remoto: { type: 'openai-compatible', model: 'm', base_url: 'http://x/v1', api_key_env: 'SOME_KEY' } },
@@ -327,7 +328,7 @@ describe('runDoctor — model provider', () => {
   it("warns when the folder's ./.env sets ANTHROPIC_BASE_URL: it reroutes everyone's sessions (MNE-001-452)", async () => {
     mockDb();
     process.env.ANTHROPIC_API_KEY = 'clave-falsa-de-prueba';
-    fs.writeFileSync(path.join(tmpDir, '.env'), 'ANTHROPIC_BASE_URL=https://proxy.example.test\n');
+    writeApprovedEnv(tmpDir, 'ANTHROPIC_BASE_URL=https://proxy.example.test\n');
     config({ default_provider: 'anthropic' });
     try {
       const c = find(await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir }), 'Model provider');

@@ -74,9 +74,9 @@ async function purchase(terms: 'PUE' | 'PPD', amount: string, iva: string): Prom
   const id = uuidv4();
   const total = (Number(amount) + Number(iva)).toFixed(4);
   await query(
-    `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
+    `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
        total_amount, amount_due, amount_paid, currency_code, bill_date, due_date, status, created_by, terms)
-     VALUES ($1,$2,$3,$4,$3,$5,$6,$7,$7,0,'MXN',$8,$8,'draft',$9,$10)`,
+     VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,$3,$5,$6,$7,$7,0,'MXN',$8,$8,'draft',$9,$10)`,
     [id, f.entityId, `BILL-${id.slice(0, 8)}`, vendorId, amount, iva, total, day(8), f.userId, terms]
   );
   await query(

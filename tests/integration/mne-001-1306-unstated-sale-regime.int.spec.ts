@@ -53,7 +53,7 @@ async function entity(name: string): Promise<Fixture> {
   return f;
 }
 
-/** A sale issued and collected on its day. `unstated`: its lines are then left as one written before migration 423 is. */
+/** A sale issued and collected on its day. `unstated`: its lines are then left as one written before migration 425 is. */
 async function sale(f: Fixture, date: string, price: string, vat: Partial<InvoiceLineInput>, unstated = false) {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: parties.get(f.entityId)!.customer, invoice_date: date, due_date: date,

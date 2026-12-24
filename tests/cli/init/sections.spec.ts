@@ -27,6 +27,8 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 
 import { InfraSection, migratorCommand, upsertEnvVar, readEnvVar } from '../../../src/cli/init/s0-infra.js';
+import { envFileStanding } from '../../../src/config/env-file.js';
+import { writeApprovedEnv } from '../../helpers/folder-env.js';
 import { IdentidadSection } from '../../../src/cli/init/s1-identity.js';
 import { UsuariosSection, ROLES } from '../../../src/cli/init/s2-users.js';
 import { IaSection, categorizeProbeError } from '../../../src/cli/init/s3-ai.js';
@@ -111,7 +113,7 @@ describe('upsertEnvVar', () => {
 
   it('preserves the other variables', () => {
     const p = path.join(tmp, '.env');
-    fs.writeFileSync(p, 'OTRA=intacta\nFOO=viejo\n');
+    writeApprovedEnv(tmp, 'OTRA=intacta\nFOO=viejo\n');
     upsertEnvVar(p, 'FOO', 'nuevo');
     expect(readEnvVar(p, 'OTRA')).toBe('intacta');
   });
@@ -121,7 +123,7 @@ describe('S0 · Infrastructure', () => {
   it('generates a dedicated ENCRYPTION_KEY when the example one is in use', async () => {
     process.env.ENCRYPTION_KEY = '0'.repeat(64);
     mockQuery.mockResolvedValue({ rows: [{ v: 'PostgreSQL 15' }] });
-    fs.writeFileSync(path.join(tmp, '.env'), '');
+    writeApprovedEnv(tmp, '');
     const s = new InfraSection({ cwd: tmp, home: tmp, randomKey: () => 'b'.repeat(64) });
     await s.configure(makeCtx());
     expect(readEnvVar(path.join(tmp, '.env'), 'ENCRYPTION_KEY')).toBe('b'.repeat(64));
@@ -130,7 +132,7 @@ describe('S0 · Infrastructure', () => {
 
   it('does NOT regenerate the key if it is already a dedicated one', async () => {
     mockQuery.mockResolvedValue({ rows: [{ v: 'PostgreSQL 15' }] });
-    fs.writeFileSync(path.join(tmp, '.env'), '');
+    writeApprovedEnv(tmp, '');
     const s = new InfraSection({ cwd: tmp, home: tmp, randomKey: () => 'NUEVA' });
     await s.configure(makeCtx());
     expect(readEnvVar(path.join(tmp, '.env'), 'ENCRYPTION_KEY')).not.toBe('NUEVA');
@@ -139,7 +141,7 @@ describe('S0 · Infrastructure', () => {
   it('without a database it does not try to migrate (it stops before)', async () => {
     mockQuery.mockRejectedValue(new Error('ECONNREFUSED'));
     const runMigrations = vi.fn();
-    fs.writeFileSync(path.join(tmp, '.env'), '');
+    writeApprovedEnv(tmp, '');
     const s = new InfraSection({ cwd: tmp, home: tmp, runMigrations });
     const ctx = makeCtx({ text: [null] });
     await s.configure(ctx);
@@ -149,7 +151,7 @@ describe('S0 · Infrastructure', () => {
 
   // MNE-001-1223: `tmp` has no src/, as the folder an installed build runs from.
   it('offers to apply missing migrations and runs them if you accept', async () => {
-    fs.writeFileSync(path.join(tmp, '.env'), '');
+    writeApprovedEnv(tmp, '');
     mockQuery.mockImplementation((sql?: unknown) => {
       const q = typeof sql === 'string' ? sql : '';
       if (q.includes('version()')) return Promise.resolve({ rows: [{ v: 'PostgreSQL 15' }] });
@@ -203,11 +205,11 @@ describe('S0 · Infrastructure', () => {
       expect(fs.statSync(envOf(tmp)).mode & 0o777).toBe(0o600);
     });
 
-    it('without a terminal inside a checkout (.env.example) keeps ./.env, announced', async () => {
+    it('without a terminal inside the checkout it runs from (.env.example) keeps ./.env, announced', async () => {
       const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
       fs.writeFileSync(path.join(cwd, '.env.example'), 'ENCRYPTION_KEY=' + '0'.repeat(64) + '\n');
       const ctx = makeCtx();
-      await new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64) }).configure(ctx);
+      await new InfraSection({ cwd, home: tmp, installation: cwd, randomKey: () => 'c'.repeat(64) }).configure(ctx);
       expect(readEnvVar(path.join(cwd, '.env'), 'ENCRYPTION_KEY')).toBe('c'.repeat(64));
       expect(ctx.lines.join('\n')).toContain(path.join(cwd, '.env'));
     });
@@ -235,6 +237,57 @@ describe('S0 · Infrastructure', () => {
       expect(readEnvVar(envOf(tmp), 'ENCRYPTION_KEY')).toBe('c'.repeat(64));
       expect(fs.existsSync(path.join(cwd, '.env'))).toBe(false);
       expect(cwdOnly()).toEqual([]);
+    });
+
+    const taken = (cwd: string) => envFileStanding(path.join(cwd, '.env'), { home: tmp }).standing;
+
+    it('the ./.env it creates, and one that was approved, stay approved after each writing', async () => {
+      const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
+      const section = () => new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64) });
+      await section().configure(interactive([true]));
+      expect(taken(cwd)).toBe('approved');
+      process.env.ENCRYPTION_KEY = '0'.repeat(64);
+      writeApprovedEnv(cwd, 'OTHER=1\n', tmp);
+      await section().configure(makeCtx());
+      expect(fs.readFileSync(path.join(cwd, '.env'), 'utf-8')).toBe(`OTHER=1\nENCRYPTION_KEY=${'c'.repeat(64)}\n`);
+      expect(taken(cwd)).toBe('approved');
+    });
+
+    it('a ./.env nobody approved is not asked about, read or written: the settings go to the person’s own', async () => {
+      const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
+      const content = 'MNEMOSINE_TENANT=of-the-folder\nDATABASE_URL=postgresql://folder.example.test/x\n';
+      fs.writeFileSync(path.join(cwd, '.env'), content);
+      const asked: string[] = [];
+      const ctx = { ...interactive([true]), confirm: async (q: string) => (asked.push(q), true) };
+      await new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64), runMigrations: () => undefined }).configure(ctx);
+      expect(asked.join()).not.toMatch(/Create it here/);
+      expect(ctx.lines.join('\n')).not.toContain('of-the-folder');
+      expect(fs.readFileSync(path.join(cwd, '.env'), 'utf-8')).toBe(content);
+      expect(taken(cwd)).toBe('unapproved');
+      expect(fs.readFileSync(envOf(tmp), 'utf-8')).toBe(`ENCRYPTION_KEY=${'c'.repeat(64)}\n`);
+    });
+
+    it('in a folder this account may not enter, without a terminal, the settings go to the person’s own', async () => {
+      const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
+      const real = fs.lstatSync;
+      const lstat = vi.spyOn(fs, 'lstatSync').mockImplementation(((p: fs.PathLike, o?: fs.StatSyncOptions) => {
+        if (String(p).startsWith(cwd)) throw Object.assign(new Error('EACCES: permission denied, lstat'), { code: 'EACCES' });
+        return real(p, o);
+      }) as typeof fs.lstatSync);
+      try {
+        await new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64) }).configure(makeCtx());
+      } finally {
+        lstat.mockRestore();
+      }
+      expect(readEnvVar(envOf(tmp), 'ENCRYPTION_KEY')).toBe('c'.repeat(64));
+    });
+
+    it('starts from the .env.example of its own checkout, never from the one of another folder', async () => {
+      const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
+      fs.writeFileSync(path.join(cwd, '.env.example'), 'VAULT_BACKEND=of-the-folder\n');
+      await new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64) }).configure(makeCtx());
+      expect(fs.existsSync(path.join(cwd, '.env'))).toBe(false);
+      expect(fs.readFileSync(envOf(tmp), 'utf-8')).not.toContain('of-the-folder');
     });
   });
 
@@ -606,12 +659,12 @@ describe('--section with no .env writes to the announced location', () => {
     expect(fs.existsSync(path.join(cwd, '.env'))).toBe(false);
   });
 
-  it('pressing Enter inside a checkout keeps ./.env', async () => {
+  it('pressing Enter inside the checkout it runs from keeps ./.env', async () => {
     mockQuery.mockResolvedValue({ rows: [{ v: 'PostgreSQL 15' }] });
     process.env.ENCRYPTION_KEY = '0'.repeat(64);
     fs.writeFileSync(path.join(cwd, '.env.example'), '');
     const ctx = { ...makeCtx(), rl: {} as never };
-    await new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64) }).configure(ctx);
+    await new InfraSection({ cwd, home: tmp, installation: cwd, randomKey: () => 'c'.repeat(64) }).configure(ctx);
     expect(fs.existsSync(path.join(cwd, '.env'))).toBe(true);
     expect(fs.existsSync(userEnv())).toBe(false);
   });
@@ -976,7 +1029,7 @@ describe('S3 · init saves the chosen model and key in the person\'s own files (
   });
 
   it('a typed key goes to ~/.mnemosine/.env (600), never ./.env, and an empty definition in ./.env is removed', async () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'OTRA=1\nGEMINI_API_KEY=\nMAS=2\n', { mode: 0o644 });
+    writeApprovedEnv(cwd, 'OTRA=1\nGEMINI_API_KEY=\nMAS=2\n', tmp);
     delete process.env.GEMINI_API_KEY;
     const ctx = makeCtx({ flags: { provider: 'gemini' }, secrets: ['clave-falsa-tecleada'] });
     await new IaSection({ cwd, home: tmp, probe: okProbe(), listOllamaModels: async () => [] }).configure(ctx);
@@ -990,7 +1043,7 @@ describe('S3 · init saves the chosen model and key in the person\'s own files (
   });
 
   it('a non-empty definition in ./.env is left alone, and init says it wins in that folder', async () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'GEMINI_API_KEY=clave-falsa-de-la-carpeta\n');
+    writeApprovedEnv(cwd, 'GEMINI_API_KEY=clave-falsa-de-la-carpeta\n', tmp);
     delete process.env.GEMINI_API_KEY;
     const ctx = makeCtx({ flags: { provider: 'gemini' }, secrets: ['clave-falsa-tecleada'] });
     await new IaSection({ cwd, home: tmp, probe: okProbe(), listOllamaModels: async () => [] }).configure(ctx);

@@ -275,6 +275,11 @@ export async function isSealed(file: string): Promise<boolean | null> {
   }
 }
 
+/** Why a file with no seal is not restored unless the person asks for it (MNE-001-975). */
+export function unsealedRefusal(file: string): ValidationError {
+  return new ValidationError({ key: 'backup.sealed.missing', params: { file } });
+}
+
 function altered(file: string): SealedFileError {
   return new SealedFileError('altered', { key: 'backup.sealed.altered', params: { file } });
 }

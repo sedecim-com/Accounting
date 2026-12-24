@@ -172,7 +172,7 @@ describe('MNE-001-1273 · the five readings of a disability leave', () => {
   // The state taxes the payments made (3 % here): 8 250.00 × 3 % = 247.50, and (8 250.00 − 2 750.00) × 3 % = 165.00.
   it('the state payroll tax reads what was paid: 5 500.00 and 165.00 with five days discounted, 8 250.00 and 247.50 when the leave is paid', async () => {
     const accrued = async (r: { runId: string }) => {
-      const { bases } = await basesIsnDeCorrida({ tenantId: f.tenantId, entityId: f.entityId, payRunId: r.runId });
+      const { bases } = await basesIsnDeCorrida({ tenantId: f.tenantId, entityId: f.entityId, payRunId: r.runId, payDate: '2026-12-15' });
       await approvePayRun(r.runId, f.userId, scope());
       const { rows } = await query<{ tax: string }>(
         `SELECT amount::numeric(14,2)::text AS tax FROM employer_tax_liabilities

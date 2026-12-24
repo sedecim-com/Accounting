@@ -3,6 +3,8 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
 vi.mock('../../../src/services/policy/policy-service.js', () => ({ getPolicy: vi.fn() }));
 
+vi.mock('../../../src/services/jurisdiction/legal-parameters.js', () => ({ findLegalParametersAt: vi.fn() }));
+
 import {
   basesIsnDeCorrida,
   calcularIsn,
@@ -13,10 +15,13 @@ import {
 } from '../../../src/services/payroll/mx/isn-calculator.js';
 import { query } from '../../../src/database/connection.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
+import { findLegalParametersAt } from '../../../src/services/jurisdiction/legal-parameters.js';
+import { isnDueDate, isnStateRulesAt, type IsnStateRule } from '../../../src/services/payroll/mx/isn-state-rules.js';
 import { findingText } from '../../../src/i18n/payroll-finding-text.js';
 
 const mockQuery = query as unknown as Mock;
 const mockPolicy = getPolicy as unknown as Mock;
+const mockFacts = findLegalParametersAt as unknown as Mock;
 
 // ============================================================
 // EL IMPUESTO QUE FALTABA, Y LAS TRES VECES QUE SE NIEGA A INVENTARLO
@@ -46,11 +51,16 @@ function vigencia(over: Record<string, unknown> = {}): Record<string, unknown> {
   };
 }
 
-const MARZO = { periodoInicio: '2026-03-01', periodoFin: '2026-03-15', fechaCausacion: '2026-03-15' };
+const JALISCO: IsnStateRule = {
+  dueDay: 12, quarterlyUpToWorkers: null, ptuExcluded: true, indemnityByLawExcluded: true, indemnityByContractExcluded: true,
+};
+const RULES = new Map([['JAL', JALISCO], ['NLE', { ...JALISCO, dueDay: 17 }]]);
+const MARZO = { periodoInicio: '2026-03-01', periodoFin: '2026-03-15', fechaCausacion: '2026-03-15', rules: RULES };
 
 beforeEach(() => {
   mockQuery.mockReset();
   mockPolicy.mockReset();
+  mockFacts.mockReset().mockResolvedValue(new Map());
 });
 
 describe('sin tasa capturada no hay cero: hay un hallazgo con nombre', () => {
@@ -111,6 +121,7 @@ describe('la tasa se busca por estado Y por fecha, nunca «la última»', () => 
       periodoInicio: '2026-03-01',
       periodoFin: '2026-03-15',
       fechaCausacion: '2026-03-05',
+      rules: RULES,
     });
 
     expect(r.porEstado).toHaveLength(1);
@@ -248,6 +259,67 @@ describe('un renglón por estado, y el dinero con cuatro decimales', () => {
   });
 });
 
+describe('MNE-001-1350 · the due date is the day of each state, or none', () => {
+  const read = async (rows: Record<string, string | null>) => {
+    mockFacts.mockResolvedValue(new Map(Object.entries(rows).map(([key, value]) => [key, { key, value }])));
+    return isnStateRulesAt('2026-06-30');
+  };
+
+  it('counts from the month of the payment, over the end of the year', async () => {
+    expect(isnDueDate(JALISCO, '2026-06-30')).toBe('2026-07-12');
+    expect(isnDueDate(JALISCO, '2027-01-05')).toBe('2027-02-12');
+    expect(isnDueDate(JALISCO, '2026-12-31')).toBe('2027-01-12');
+    mockQuery.mockResolvedValue({ rows: [vigencia({ estado: 'AGU' })] });
+    const unread = await calcularIsn({ bases: [{ estado: 'AGU', base: '1', trabajadores: 1 }], ...MARZO });
+    expect([unread.porEstado[0].dueDate, unread.porEstado[0].depositFrequency]).toEqual([null, null]);
+    expect(unread.hallazgos.map((h) => [h.codigo, h.severidad, h.estado])).toEqual([['isn_state_text_not_read', 'aviso', 'AGU']]);
+  });
+
+  it('a state with no day was not read, whatever else is loaded; a repealed fact is no fact', async () => {
+    const rules = await read({
+      'isn.due_day.jal': '12.0000', 'isn.ptu_excluded.jal': '1.0000', 'isn.risk_indemnity_by_law_excluded.jal': null,
+      'isn.ptu_excluded.que': '1.0000', 'isn.due_day.bcn': '25.0000', 'isn.quarterly_up_to_workers.bcn': '25.0000',
+    });
+    expect([...rules.keys()].sort()).toEqual(['BCN', 'JAL']);
+    expect(rules.get('JAL')).toEqual({
+      dueDay: 12, quarterlyUpToWorkers: null, ptuExcluded: true, indemnityByLawExcluded: false, indemnityByContractExcluded: false,
+    });
+    expect(rules.get('BCN')?.quarterlyUpToWorkers).toBe(25);
+    expect(mockFacts.mock.calls[0].slice(0, 1).concat(mockFacts.mock.calls[0][2])).toEqual(['MX', '2026-06-30']);
+  });
+});
+
+describe('MNE-001-1240 · what the law of a state leaves out travels as a dated fact, never as a constant', () => {
+  it('the states of each exclusion are the ones whose rows say so on the day of the payment', async () => {
+    mockPolicy.mockResolvedValue({ key: 'isn_estado_que_causa', value: 'centro_de_trabajo', defined: true, question: '', rationale: null });
+    mockQuery.mockResolvedValue({ rows: [] });
+    const day = { value: '17.0000' }, yes = { value: '1.0000' };
+    mockFacts.mockResolvedValue(new Map([
+      ['isn.due_day.cmx', day], ['isn.ptu_excluded.cmx', yes], ['isn.risk_indemnity_by_law_excluded.cmx', yes],
+      ['isn.due_day.que', day], ['isn.risk_indemnity_by_contract_excluded.que', yes],
+    ]));
+    await basesIsnDeCorrida({ tenantId: 't1', entityId: 'e1', payRunId: 'pr1', payDate: '2026-03-16' });
+    expect((mockQuery.mock.calls[0] as [string, unknown[]])[1].slice(7)).toEqual([['CMX'], ['CMX'], ['QUE']]);
+  });
+
+  it('what is still in the base is said, with the reason', async () => {
+    mockQuery.mockImplementation((_sql: string, [state]: string[]) => Promise.resolve({ rows: [vigencia({ estado: state })] }));
+    const { hallazgos: said } = await calcularIsn({
+      bases: [
+        { estado: 'AGU', base: '100450', trabajadores: 1, ptuInBase: '100000', indemnityInBase: '450' },
+        { estado: 'NLE', base: '450', trabajadores: 1, ptuInBase: '0', indemnityInBase: '450' },
+        { estado: 'JAL', base: '450', trabajadores: 1, ptuInBase: '0', indemnityInBase: '0' },
+      ],
+      ...MARZO,
+    });
+    const left = said.filter((h) => h.codigo === 'isn_paid_items_left_in_base').map((h) => findingText(h, 'es'));
+    expect(left).toEqual([
+      'AGU: su base todavía lleva 100000.00 de PTU y 450.00 de indemnizaciones por riesgo de trabajo. No se leyó el texto de su ley, y varios estados las dejan fuera: el impuesto puede ir de más. Revísalo antes de declarar.',
+      'NLE: su base todavía lleva 0.00 de PTU y 450.00 de indemnizaciones por riesgo de trabajo. Se leyó el texto de su ley y no las deja fuera: una indemnización sale sólo cuando la hace exigible lo que el artículo nombra. Revísalo antes de declarar.',
+    ]);
+  });
+});
+
 describe('quién decide el estado que causa: la política, no el motor', () => {
   it('con la omisión agrupa por el centro de trabajo del trabajador', async () => {
     mockPolicy.mockResolvedValue({
@@ -258,7 +330,7 @@ describe('quién decide el estado que causa: la política, no el motor', () => {
       rows: [{ estado: 'JAL', base: '1000', trabajadores: 2 }],
     });
 
-    const r = await basesIsnDeCorrida({ tenantId: 't1', entityId: 'e1', payRunId: 'pr1' });
+    const r = await basesIsnDeCorrida({ tenantId: 't1', entityId: 'e1', payRunId: 'pr1', payDate: '2026-03-16' });
 
     expect(r.criterio).toBe('centro_de_trabajo');
     // Una política sin contestar NO es una decisión del despacho, y el
@@ -271,7 +343,8 @@ describe('quién decide el estado que causa: la política, no el motor', () => {
     expect(sql).toContain('p.tenant_id = $1');
     expect(sql).toContain('e.entity_id = $3');
     // The fourth is the key of a discounted leave, which is not a payment (MNE-001-1273).
-    expect(params).toEqual(['t1', 'pr1', 'e1', '006']);
+    // Then what a state may leave out, and the states that do: none here, no text was read (MNE-001-1240).
+    expect(params).toEqual(['t1', 'pr1', 'e1', '006', 'ptu', '014', '01', [], [], []]);
   });
 
   it('con domicilio_fiscal agrupa por el estado de la entidad', async () => {
@@ -281,7 +354,7 @@ describe('quién decide el estado que causa: la política, no el motor', () => {
     });
     mockQuery.mockResolvedValue({ rows: [{ estado: 'CMX', base: '1000', trabajadores: 2 }] });
 
-    const r = await basesIsnDeCorrida({ tenantId: 't1', entityId: 'e1', payRunId: 'pr1' });
+    const r = await basesIsnDeCorrida({ tenantId: 't1', entityId: 'e1', payRunId: 'pr1', payDate: '2026-03-16' });
 
     expect(r.criterio).toBe('domicilio_fiscal');
     expect(r.criterioDefinido).toBe(true);
@@ -295,7 +368,7 @@ describe('quién decide el estado que causa: la política, no el motor', () => {
     });
     mockQuery.mockResolvedValue({ rows: [{ estado: '', base: '1000', trabajadores: 1 }] });
 
-    const r = await basesIsnDeCorrida({ tenantId: 't1', entityId: 'e1', payRunId: 'pr1' });
+    const r = await basesIsnDeCorrida({ tenantId: 't1', entityId: 'e1', payRunId: 'pr1', payDate: '2026-03-16' });
     expect(r.bases).toEqual([{ estado: null, base: '1000', trabajadores: 1 }]);
   });
 });

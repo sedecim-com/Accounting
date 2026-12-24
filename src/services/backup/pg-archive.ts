@@ -112,7 +112,9 @@ export class PgArchive {
    * Runs pg_restore over this backup and says how it ended; that is for the
    * caller to judge. It throws only when the backup itself stops being readable.
    */
-  async restore(args: string[], env: NodeJS.ProcessEnv): Promise<Ended> {
+  async restore(args: string[], environment: NodeJS.ProcessEnv): Promise<Ended> {
+    // In English whatever the machine speaks: restore-outcome.ts reads its words.
+    const env = { ...environment, LC_ALL: 'C' };
     if (!this.sealedFile) {
       return ending(spawn('pg_restore', [...args, this.file], { env, stdio: ['ignore', 'pipe', 'pipe'] }), { keepStdout: true });
     }

@@ -617,7 +617,7 @@ export interface InvoiceLine {
   revenue_account_id: string;
   tax_code: string | null;
   tax_rate: string | null;
-  /** The VAT regime the line states, a `SaleLineFactor`; null: it did not say (migration 423). */
+  /** The VAT regime the line states, a `SaleLineFactor`; null: it did not say (migration 425). */
   tipo_factor: string | null;
   tax_amount: string;
   line_amount: string;

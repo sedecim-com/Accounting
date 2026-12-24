@@ -1,5 +1,5 @@
 -- ============================================================
--- 423 · A SALE LINE STATES ITS VAT REGIME (MNE-001-1305, #1531)
+-- 425 · A SALE LINE STATES ITS VAT REGIME (MNE-001-1305, #1531)
 --
 -- LIVA art. 5o. fr. V inc. c credits the common VAT in the proportion of the
 -- acts taxed, 0 % included, over all of them, so an exempt sale (arts. 9o. and
@@ -41,4 +41,4 @@ ALTER TABLE invoice_lines
     );
 
 COMMENT ON COLUMN invoice_lines.tipo_factor IS
-  'The VAT regime the line states: tasa (its tax_rate, 0 included), exento, or no_objeto, as bill_lines.tipo_factor. NULL: it did not say (written before migration 423, born from a CFDI, or no Mexican books); never deduced from a zero.';
+  'The VAT regime the line states: tasa (its tax_rate, 0 included), exento, or no_objeto, as bill_lines.tipo_factor. NULL: it did not say (written before migration 425, born from a CFDI, or no Mexican books); never deduced from a zero.';
