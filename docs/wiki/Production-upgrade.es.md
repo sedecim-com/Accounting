@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: 658705263052155465b305eaeabfe84dff7377ae
+> Gemela en español de [[Production-upgrade]] · source_sha: f51191d65fd234e62deb99bcd532430ddd348b61
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. También sirve para una instalación hecha desde el repositorio antes de que hubiera tags. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -123,6 +123,8 @@ node dist/cli/mnemosine.js doctor
 Debe terminar con `Opera con avisos.` y sin ninguna ✘. Toda ✘ trae su remedio debajo.
 
 **Si llevas nómina en México, lee también el renglón «Prima de riesgo de trabajo».** Es un aviso, no una ✘, e importa antes de la siguiente nómina: desde la versión 1.0 una nómina mexicana no se calcula hasta que esté registrada la prima de riesgo de trabajo del registro patronal. El renglón nombra cada entidad a la que le falta y el comando que la carga, `entity risk-premium add`; la cifra está en la determinación anual que la empresa presentó al IMSS, o en la resolución del IMSS.
+
+**Y lee el renglón «Datos del CFDI de nómina».** También es un aviso. Hasta ahora, un trabajador sin tipo de contrato o sin régimen registrados se timbraba con el contrato 01 y el régimen 02, y una deducción sin clave del SAT, con la 004. Ese recibo ahora se niega. El renglón nombra a cada trabajador, y `employee edit <empleado> --sat-contract <clave> --sat-regime <clave>` registra los dos primeros; la clave de una deducción va en `cfdi_clave_sat`, en el archivo del siguiente `pay-run calculate`. Una corrida aprobada no se calcula de nuevo, así que la versión nueva no puede timbrar un recibo de ella cuya deducción no tenga clave: si la 004, «otros», es la clave que le toca a esa deducción, timbra esos recibos antes de actualizar.
 
 Después, un respaldo con la versión nueva, que además prueba que su llave sirve:
 

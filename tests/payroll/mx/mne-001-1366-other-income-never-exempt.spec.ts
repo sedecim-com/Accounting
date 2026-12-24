@@ -49,7 +49,7 @@ describe('MNE-001-1366 · when the paycheck is calculated', () => {
 });
 
 describe('MNE-001-1366 · when the receipt is written', () => {
-  const node = (...rows: StoredPerception[]) => payrollPerceptionsNode('pc-1', rows, []);
+  const node = (...rows: StoredPerception[]) => payrollPerceptionsNode('pc-1', 'E-1', rows, []);
 
   it('a run calculated before the rule is refused at the stamp', () => {
     const err = refusalOf(() => node(SALARY, stored('rest_day_worked', '038', '743.11', '256.89')));

@@ -129,14 +129,14 @@ describe('MNE-001-1029 · the payroll CFDI states SalarioDiarioIntegrado', () =>
   });
 
   it('a contract 01 to 08 without it is refused by key, naming employee edit --sbc; nothing is sent', async () => {
-    for (const contract of ['01', '08', null]) {
+    for (const contract of ['01', '08']) {
       mockStamp.mockClear();
       const err = await refusal({ emp_sbc: null, tipo_contrato_sat: contract });
       expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.cfdi_parties_missing');
       expect(err.details).toEqual({ missing: ['payroll.cfdi.party.employee_sbc'] });
       expect(err.message).toContain('`mnemosine employee edit E-928 --sbc <amount>`');
       expect(mockStamp).not.toHaveBeenCalled();
-      expect(mockQuery.mock.calls.some(([sql]) => /FROM paycheck_earnings|UPDATE paychecks/.test(String(sql)))).toBe(false);
+      expect(mockQuery.mock.calls.some(([sql]) => /UPDATE paychecks/.test(String(sql)))).toBe(false);
     }
   });
 

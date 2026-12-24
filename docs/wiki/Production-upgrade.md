@@ -124,6 +124,8 @@ It must end with `Operational with warnings.` (in Spanish, `Opera con avisos.`) 
 
 **If you run payroll in Mexico, read the line «Work-risk premium» too.** It is a warning, not a ✘, and it matters before the next payroll: since version 1.0 a Mexican pay run is refused until the work-risk premium of the employer registration is recorded. The line names each entity that lacks it and the command that loads it, `entity risk-premium add`; the figure is in the annual determination the firm filed with the IMSS, or in the resolution of the IMSS.
 
+**And read the line «Payroll CFDI data».** It is a warning too. Until now a worker with no contract type or no regime on file was stamped as contract 01 and regime 02, and a deduction with no SAT key as 004. Such a receipt is now refused. The line names each worker, and `employee edit <employee> --sat-contract <key> --sat-regime <key>` records the first two; the key of a deduction goes in `cfdi_clave_sat` in the file of the next `pay-run calculate`. An approved run is not calculated again, so the new version cannot stamp a receipt of it whose deduction has no key: if 004, «others», is the right key of that deduction, stamp those receipts before you upgrade.
+
 Then a backup with the new version, which also proves that its key works:
 
 ```bash

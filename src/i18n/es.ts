@@ -1937,15 +1937,15 @@ export const ES: Record<keyof typeof EN, string> = {
     'la CURP de {entity}, un patrón persona física (la Curp del Emisor del complemento, que el SAT exige cuando el RFC del emisor ' +
     'tiene 13 caracteres: NOM6), que se fija con `mnemosine entity edit {entity} --file <archivo>`, un objeto JSON con "curp"',
   'payroll.cfdi.party.employee_sat_contract':
-    'el tipo de contrato del empleado {employee} (TipoContrato), registrado como «{value}», que no es una clave del catálogo del SAT, ' +
-    'que se corrige con `mnemosine employee edit {employee} --sat-contract <clave>`',
+    'el tipo de contrato del empleado {employee} (TipoContrato){state, select, invalid {, registrado como «{value}», que no es una clave del catálogo del SAT} other {}}, ' +
+    'que se fija con `mnemosine employee edit {employee} --sat-contract <clave>`',
   'payroll.cfdi.party.employee_sat_regime':
-    'el régimen del empleado {employee} (TipoRegimen), registrado como «{value}», que no es una clave del catálogo del SAT, ' +
-    'que se corrige con `mnemosine employee edit {employee} --sat-regime <clave>`',
+    'el régimen del empleado {employee} (TipoRegimen){state, select, invalid {, registrado como «{value}», que no es una clave del catálogo del SAT} other {}}, ' +
+    'que se fija con `mnemosine employee edit {employee} --sat-regime <clave>`',
   'payroll.cfdi.party.employee_contract_regime':
     'un tipo de contrato y un régimen que vayan juntos para el empleado {employee}, que tiene TipoContrato {contract} con TipoRegimen {regime}: ' +
-    'un contrato 01 a 08 lleva el régimen 02, 03 o 04 (NOM57) y uno de 09 en adelante lleva del 05 al 99 (NOM58); sin registrar se lee como ' +
-    'contrato 01 y régimen 02. Se corrige con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime <clave>`',
+    'un contrato 01 a 08 lleva el régimen 02, 03 o 04 (NOM57) y uno de 09 en adelante lleva del 05 al 99 (NOM58). ' +
+    'Se corrige con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime <clave>`',
   'payroll.cfdi.party.employee_number':
     'un número de empleado que el recibo pueda llevar (NumEmpleado, de 1 a 15 caracteres sin barra vertical): «{employee}» no lo es, ' +
     'que se cambia con `mnemosine employee edit <empleado> --number <número>`',
@@ -1975,7 +1975,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-1029 ----
   // ---- MNE-001-931 · each perception's SAT key from its type; see en.ts ----
   'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
-    'El recibo {id} no se timbró: su CFDI de nómina declararía una percepción o una deducción con una clave que ' +
+    'El recibo {id} del empleado {employee} no se timbró: su CFDI de nómina declararía una percepción o una deducción con una clave que ' +
     'falta, no corresponde o pide un nodo que este recibo todavía no escribe. Se niega: {refused}. No se envió ' +
     'nada al PAC ni se escribió nada.',
   'payroll.cfdi.perception.no_key':
@@ -2012,6 +2012,20 @@ export const ES: Record<keyof typeof EN, string> = {
     'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
     'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1322 · the payroll CFDI asks for the datum that is missing; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_data_and_lines_refused':
+    'El recibo {id} del empleado {employee} no se timbró, y esto es todo lo que le falta a su CFDI de nómina. Datos que no están ' +
+    'registrados o que el SAT rechaza: {missing}. Líneas cuya clave falta, no corresponde o pide un nodo que este recibo todavía no ' +
+    'escribe: {refused}. No se envió nada al PAC ni se escribió nada.',
+  'payroll.cfdi.deduction.no_key':
+    'la deducción «{concept}» (tipo {type}) no tiene clave de c_TipoDeduccion; la corrida se calcula de nuevo con la clave de su ' +
+    'concepto en el `cfdi_clave_sat` de la línea (la 004 es para un concepto que el catálogo no nombra). Una corrida aprobada no se calcula de nuevo',
+  'payroll.cfdi.deduction.key_not_in_catalogue':
+    'la deducción «{concept}» (tipo {type}) lleva la clave {stored}, que c_TipoDeduccion no tiene',
+  'error.VALIDATION_ERROR.payroll.paid_days_invalid':
+    'La línea de tipo {type} manda days = {value}: los días que paga son un número mayor que 0 y de hasta {max}, con tres decimales ' +
+    'como máximo. No se escribió ningún recibo.',
+  // ---- end of MNE-001-1322 ----
   // ---- MNE-001-1318 · the labour limit of overtime, week by week; see en.ts ----
   'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
     'Una línea de horas extra no trae horas válidas: el art. 93 fr. I de la LISR sólo exenta las horas extra dentro del límite laboral (LFT art. 66), y una línea sin sus horas no se puede comparar con él. Manda `hours` en cada línea `overtime` o, para trabajadores que ganan más del salario mínimo, responde overtime_isr_exemption=taxed_in_full. No se escribió ningún recibo.',
@@ -15166,6 +15180,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
   'doctor.check.bill_vat_has_its_document': 'IVA de gastos con su comprobante',
   'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
+  'doctor.check.payroll_cfdi_data_recorded': 'Datos del CFDI de nómina',
   'doctor.check.cli_surface_baseline': 'Coherencia del CLI',
   'doctor.check.database_transport_security': 'Transporte de la conexión',
   'doctor.check.rls_enforced_on_connection': 'Aislamiento por inquilino',
@@ -15252,6 +15267,17 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'sin prima de riesgo de trabajo registrada: {list}',
   'doctor.risk_premium.entity': '{entity} (registro patronal {registration}, desde el {date})',
   'doctor.risk_premium.entity_unregistered': '{entity} (sin registro patronal del IMSS, desde el {date})',
+  'doctor.payroll_cfdi_data.no_workers': 'ninguna entidad mexicana tiene trabajadores',
+  'doctor.payroll_cfdi_data.ok':
+    '{count, plural, one {# trabajador tiene} other {# trabajadores tienen}} tipo de contrato, régimen y clave del SAT en cada deducción de su última nómina ordinaria',
+  'doctor.payroll_cfdi_data.lacking':
+    'se va a negar el CFDI de nómina de {count, plural, one {# trabajador} other {# trabajadores}}, porque ya no se supone el contrato 01, ' +
+    'el régimen 02 ni la deducción 004: {list}',
+  'doctor.payroll_cfdi_data.contract': 'tipo de contrato',
+  'doctor.payroll_cfdi_data.regime': 'régimen',
+  'doctor.payroll_cfdi_data.deductions': 'clave del SAT de las deducciones: {types}',
+  'doctor.payroll_cfdi_data.fix_employee': 'registra lo que falta con `{command}`',
+  'doctor.payroll_cfdi_data.fix_deductions': 'manda `cfdi_clave_sat` en esas deducciones en la siguiente corrida',
   'doctor.encryption_key.unset': 'ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)',
   'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY en .env',
   'doctor.encryption_key.example': 'ENCRYPTION_KEY es la llave de EJEMPLO (ceros): los datos «cifrados» no están protegidos',
@@ -15452,6 +15478,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Empleado {employee}: otra corrida del periodo ya había cobrado las cuotas del IMSS de {days, plural, one {# día} other {# días}} ' +
     'de incapacidad ({from} al {to}). Cobró {charged_employee} al trabajador y {charged_employer} al patrón, y el periodo ' +
     'debe {due_employee} y {due_employer}. Vuelve a calcular esa corrida si no está aprobada; si ya lo está, la diferencia queda por devolver.',
+  'payrun.calculate.deduction_without_sat_key':
+    'Empleado {employee}: estas deducciones no tienen clave del SAT, y sin ella el CFDI de nómina se va a negar: {deductions}. Manda la ' +
+    'clave de c_TipoDeduccion en el `cfdi_clave_sat` de cada línea (la 004 es para un concepto que el catálogo no nombra) y vuelve a ' +
+    'calcular la corrida ANTES de aprobarla: una corrida aprobada no se calcula de nuevo.',
   'payroll.parameter.minimum_wage_general': 'Salario mínimo general',
   'payroll.parameter.minimum_wage_border': 'Salario mínimo de la Zona Libre de la Frontera Norte',
   'payroll.parameter.uma_daily': 'UMA diaria',

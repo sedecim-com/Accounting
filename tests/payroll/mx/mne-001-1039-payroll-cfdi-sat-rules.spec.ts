@@ -110,7 +110,7 @@ async function refusal(over: Record<string, string | null>): Promise<ValidationE
 
 function nothingWasSent(): void {
   expect(mockStamp).not.toHaveBeenCalled();
-  expect(mockQuery.mock.calls.some(([sql]) => /FROM paycheck_earnings|UPDATE paychecks/.test(String(sql)))).toBe(false);
+  expect(mockQuery.mock.calls.some(([sql]) => /UPDATE paychecks/.test(String(sql)))).toBe(false);
 }
 
 beforeEach(() => {
@@ -127,23 +127,24 @@ function itemsOf(err: ValidationError): unknown {
   return (err.details as { missing?: string[] } | undefined)?.missing;
 }
 
+// One of the two with none on file is refused as missing: MNE-001-1322.
 describe('MNE-001-1039 · TipoRegimen against TipoContrato (NOM57, NOM58)', () => {
   it.each([
-    ['01', '09'], ['08', '05'], ['01', '99'], [null, '09'], ['09', '02'], ['10', '04'], ['99', '03'], ['09', null],
+    ['01', '09'], ['08', '05'], ['01', '99'], ['09', '02'], ['10', '04'], ['99', '03'],
   ])('contract %s with regime %s is refused, naming both and the command', async (contract, regime) => {
     const err = await refusal({ tipo_contrato_sat: contract, tipo_regimen_sat: regime });
     expect(itemsOf(err)).toContain(PAIR);
-    expect(err.message).toContain(`TipoContrato ${contract ?? '01'}`);
-    expect(err.message).toContain(`TipoRegimen ${regime ?? '02'}`);
+    expect(err.message).toContain(`TipoContrato ${contract}`);
+    expect(err.message).toContain(`TipoRegimen ${regime}`);
     expect(err.message).toContain('mnemosine employee edit E-1039 --sat-contract <key> --sat-regime <key>');
     nothingWasSent();
   });
 
-  it.each([['01', '02'], ['08', '03'], [null, null], ['09', '09'], ['10', '12'], ['99', '99']])(
+  it.each([['01', '02'], ['08', '03'], ['09', '09'], ['10', '12'], ['99', '99']])(
     'contract %s with regime %s is written, and both schemas take it',
     async (contract, regime) => {
       const xml = await stamp({ tipo_contrato_sat: contract, tipo_regimen_sat: regime });
-      expect(attrs(xml, 'nomina12:Receptor')).toMatchObject({ TipoContrato: contract ?? '01', TipoRegimen: regime ?? '02' });
+      expect(attrs(xml, 'nomina12:Receptor')).toMatchObject({ TipoContrato: contract, TipoRegimen: regime });
       expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
     }
   );

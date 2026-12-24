@@ -11212,6 +11212,13 @@ Examples:
   # add what makes it due and it is exempt whole: "law", "collective_contract"
   # or "law_contract".
   #  "disability_indemnity_due_by": "collective_contract"
+  # In a run of type bonus, final or off_cycle, a line may state the days it
+  # pays, up to three decimals: the CFDI declares them, or 1 when no line does.
+  # {"earning_type": "aguinaldo", "amount": 7500, "days": 15}
+  # A deduction carries the SAT key of its concept in "cfdi_clave_sat" (004 is
+  # for what the catalogue does not name). Without it the CFDI is not stamped.
+  # {"deduction_type": "salary_advance", "is_pre_tax": false, "amount": 500,
+  #  "cfdi_clave_sat": "012"}
 ```
 
 ### `mnemosine pay-run approve` (alias: aprobar)
