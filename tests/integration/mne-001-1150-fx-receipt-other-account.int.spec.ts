@@ -65,7 +65,7 @@ const collect = (invoiceId: string, amount: string, bank: string | null, bankAmo
   recordCustomerPayment(
     {
       entityId: f.entityId, paymentAmount: amount, paymentDate: DAY, paymentMethod: 'spei',
-      bankAccountId: bank, bankAmount,
+      bankAccountId: bank, bankLeftUnnamed: bank === null, bankAmount,
       applications: [{ documentId: invoiceId, amountApplied: amount }],
     },
     f.userId

@@ -80,7 +80,7 @@ async function pay(
 ): Promise<{ id: string; entryId: string }> {
   const r = await recordCustomerPayment({
     entityId: mx.entityId, counterpartyId: customerId, paymentAmount: amount, paymentDate: '2026-05-30',
-    paymentMethod: method, bankAccountId,
+    paymentMethod: method, bankAccountId, bankLeftUnnamed: bankAccountId === null,
     applications: invoiceId ? [{ documentId: invoiceId, amountApplied: amount }] : [],
     onAccount: invoiceId === null,
   }, mx.userId);

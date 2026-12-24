@@ -203,7 +203,7 @@ El prorrateo se calcula como la diferencia entre dos acumulados, no importe por 
 
 Una factura se puede cobrar mientras esté en `sent`, `viewed`, `partially_paid` u `overdue`. Un borrador no: primero hay que contabilizarlo.
 
-Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; `bank account list -q` imprime los ids. Sin la bandera se usa el rol `banco` de la entidad. Ver [[Manual-Bancos-y-conciliacion]].
+Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; `bank account list -q` imprime los ids. Sin ella se usa la única cuenta bancaria activa, y el pago la guarda; en efectivo, la única caja (`petty-cash`), y un pago con nuestra tarjeta, la única cuenta de tarjeta. Con varias se niega y las nombra, y tampoco supone una cuenta en otra moneda que los pesos del pago. Una entidad sin ninguna cuenta activa que corresponda al banco sigue en la cuenta contable del rol `banco`, con un aviso. Una cuenta sin cuenta contable de la entidad se niega y el mensaje da el comando que la liga (`bank account set --gl-account`). Ver [[Manual-Bancos-y-conciliacion]].
 
 ### 7. ❌ Emitir el REP
 

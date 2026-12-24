@@ -68,7 +68,8 @@ describe('under es-MX, receipt prints Spanish', () => {
     mock(resolveInvoice).mockResolvedValueOnce({ ...INV, status: 'draft' });
     expect(await es(['receipt', 'record', 'X', '--amount', '1'])).toContain('INV-2026-00007 está en "draft". Emítela primero: una factura tiene que estar en el mayor');
     mock(resolveInvoice).mockResolvedValue(INV);
-    mock(pay.recordCustomerPayment).mockResolvedValue(PAYMENT);
+    // The question names the account the rehearsal resolved (MNE-001-1332).
+    mock(pay.recordCustomerPayment).mockResolvedValue(PAYMENT).mockResolvedValueOnce({ ...PAYMENT, bankAccount: { id: 'b1', name: 'Banco Sintetico' } });
     expect(await es(['receipt', 'record', 'X', '--amount', '1360', '--on-account', '--bank', 'B'], true)).toContain('Cuenta bancaria: Banco Sintetico ¿Registrar 1360 MXN cobrados en INV-2026-00007 (1160.00 → 0.00), con 200.00 a cuenta, en Banco Sintetico, en Entidad Sintetica SA? Esto contabiliza en el mayor.');
     expect(await es(['receipt', 'record', 'X', '--amount', '1360', '--on-account', '--dry-run'])).toContain('Registraría 1160.00 → 0.00 en INV-2026-00007 · 200.00 a cuenta · asiento JE-12 Ensayo: no se escribió nada.');
     expect(await es(['receipt', 'record', 'X', '--amount', '1160'])).toContain('— no hay terminal donde preguntar.');

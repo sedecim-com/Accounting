@@ -381,6 +381,8 @@ describe('I8.8 · payment create speaks by key', () => {
     const asked: string[] = [];
     const no = async (q: string) => { asked.push(q); return false; };
     await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160'], no);
+    // The question names the account the rehearsal resolved, named or not (MNE-001-1332).
+    vi.mocked(recordVendorPayment).mockResolvedValue({ ...RECORDED, bankAccount: { id: 'b1', name: 'Operativa BBVA' } } as never);
     await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--bank', 'BBVA'], no);
     expect(asked).toEqual([
       'Record 1160 MXN paid on BILL-2026-00007 (1160.00 → 0.00) in Entidad Sintetica SA? This posts to the ledger.',
@@ -392,6 +394,7 @@ describe('I8.8 · payment create speaks by key', () => {
       '¿Registrar el pago de 1160 MXN a BILL-2026-00007 (1160.00 → 0.00) desde Operativa BBVA en Entidad Sintetica SA? Esto contabiliza en el mayor.'
     );
     setLanguage('en');
+    vi.mocked(recordVendorPayment).mockResolvedValue(RECORDED as never);
     const tty = process.stdin.isTTY;
     try {
       Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });

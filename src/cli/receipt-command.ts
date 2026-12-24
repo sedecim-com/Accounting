@@ -24,7 +24,8 @@ import {
   type ResultadoPago,
 } from '../services/payments/payment-service.js';
 import { InvoiceStatus } from '../types/index.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -51,7 +52,7 @@ import { todayFor } from '../services/policy/today.js';
 import { ADVANCE_TREATMENTS_AS_TYPED, readAdvanceTreatment, type AdvanceSplit } from '../services/payments/customer-advance.js';
 import { keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { completePaymentTrace } from '../services/payments/payment-trace-service.js';
-import { listedTraceFields, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
+import { listedTraceFields, sayOwnAccount, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
 
 // ============================================================
 // mnemosine receipt · cobro
@@ -513,6 +514,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
         const previo = await recordCustomerPayment(entrada, reviewer.userId, { dryRun: true });
         const doc = previo.documentos[0];
         const remanente = monto.minus(aplicar);
+        if (!bank) sayOwnAccount(previo, p);
         // A warning, not a refusal: a second advance for another sale is legitimate.
         if (previo.advanceInvoices?.length) {
           const params = { customer: label, invoices: previo.advanceInvoices.join(', '), invoice: previo.advanceInvoices[0] };
@@ -534,7 +536,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
           target
             ? t('ar.receipt.record.confirm', { amount: opts.amount, currency: target.currency_code, invoice: target.invoice_number, entity: ctx.entityName,
                 balances: doc ? ` (${doc.saldoAnterior} → ${doc.saldoNuevo})` : '', left: remanente.greaterThan(0) ? 'yes' : 'none', leftAmount: remanente.toFixed(2),
-                advance: previo.advance ? ` (${t('receipt.advance.label')}: ${excessFigures(previo.advance)})` : '', bank: bank ? 'yes' : 'none', bankName: bank?.account_name ?? '',
+                advance: previo.advance ? ` (${t('receipt.advance.label')}: ${excessFigures(previo.advance)})` : '', bank: previo.bankAccount ? 'yes' : 'none', bankName: previo.bankAccount?.name ?? '',
               })
             : t('receipt.advance.confirm', {
                 amount: opts.amount, customer: label, entity: ctx.entityName,
@@ -584,7 +586,8 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
             clave: opts.idempotencyKey,
             payloadHash: cargaDeLaLlave,
           },
-          async () => ({ pago: await recordCustomerPayment(entrada, reviewer.userId) })
+          // The account the rehearsal resolved and the question named is the one written (MNE-001-1332).
+          async () => ({ pago: await recordCustomerPayment({ ...entrada, bankAccountId: previo.bankAccount?.id ?? null }, reviewer.userId) })
         );
         const result = acto.resultado.pago;
         if (acto.repetido) {
@@ -1342,6 +1345,8 @@ function imprimirRegistro(
           advance_tax_rate_assumed: result.advance?.from?.assumed ?? null,
           open_advance_invoices: result.advanceInvoices ?? null,
           journal_entry: result.journalEntry?.entry_number ?? null,
+          bank_account: result.bankAccount?.name ?? null,
+          warnings: (result.warnings ?? []).map((w) => textIn(w, getLanguage())),
           dry_run: ensayo,
         },
       ],

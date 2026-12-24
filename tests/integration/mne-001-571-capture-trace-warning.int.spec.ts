@@ -51,7 +51,7 @@ async function vendorPayment(date: string, extra: Partial<EntradaPago>): Promise
   await approveBill(billId, f.userId, { entityId: f.entityId });
   const r = await recordVendorPayment(
     {
-      entityId: f.entityId, paymentAmount: '116.00', paymentDate: date, paymentMethod: 'spei',
+      entityId: f.entityId, paymentAmount: '116.00', paymentDate: date, paymentMethod: 'spei', bankLeftUnnamed: true,
       applications: [{ documentId: billId, amountApplied: '116.00' }], ...extra,
     },
     f.userId
@@ -70,7 +70,7 @@ async function receipt(date: string, extra: Partial<EntradaPago>): Promise<{ id:
   const total = new Decimal('100.00').times('1.16').toFixed(2);
   const r = await recordCustomerPayment(
     {
-      entityId: f.entityId, paymentAmount: total, paymentDate: date, paymentMethod: 'spei',
+      entityId: f.entityId, paymentAmount: total, paymentDate: date, paymentMethod: 'spei', bankLeftUnnamed: true,
       applications: [{ documentId: issued.invoice.id, amountApplied: total }], ...extra,
     },
     f.userId

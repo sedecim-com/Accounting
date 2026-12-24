@@ -166,6 +166,9 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; err: string }> 
   return { exitCode, err: err.join('') };
 }
 
+const register = (active: boolean) =>
+  query('UPDATE bank_accounts SET is_active = $2 WHERE id = $1 AND entity_id = $3', [dollarAccountId, active, f.entityId]);
+
 const declare = (accountId: string, currency: string | null) =>
   query('UPDATE accounts SET currency_code = $2 WHERE id = $1 AND entity_id = $3', [accountId, currency, f.entityId]);
 
@@ -204,10 +207,11 @@ beforeAll(async () => {
     [functionalCash, f.entityId]
   );
   await declare(functionalCash, null);
+  // Inactive until a test registers it: with one active account a payment takes that one (MNE-001-1332).
   dollarAccountId = uuidv4();
   await query(
     `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, is_active)
-     VALUES ($1,$2,'Cuenta en dólares','BBVA México',$3,'USD',true)`,
+     VALUES ($1,$2,'Cuenta en dólares','BBVA México',$3,'USD',false)`,
     [dollarAccountId, f.entityId, dollarGl]
   );
   await fijarTipo({ par: exigirPar('USD/MXN'), fecha: DAY, tasa: '18.0000', fuente: 'dof', creadoPor: f.userId });
@@ -292,9 +296,10 @@ describe('a USD 1,000 receipt at 18.00 with no bank account, where the banco rol
 });
 
 describe('what still posts', () => {
-  it('naming a bank account kept in dollars: DR 1030 18,000.00 USD 1,000.00 @ 18', async () => {
+  it.each([['naming', ['--bank', 'Cuenta en dólares']], ['having only', []]])('%s a bank account kept in dollars: DR 1030 18,000.00 USD 1,000.00 @ 18', async (_, bank) => {
     const inv = await usdInvoice();
-    const r = await cli(['receipt', 'record', inv.number, '--amount', '1000.00', '--date', DAY, '--bank', 'Cuenta en dólares']);
+    await register(true);
+    const r = await cli(['receipt', 'record', inv.number, '--amount', '1000.00', '--date', DAY, ...bank]).finally(() => register(false));
     expect(r.exitCode ?? 0, r.err).toBe(0);
     const entry = (await query<{ id: string }>(
       `SELECT cp.journal_entry_id AS id FROM customer_payments cp JOIN payment_allocations pa ON pa.payment_id = cp.id

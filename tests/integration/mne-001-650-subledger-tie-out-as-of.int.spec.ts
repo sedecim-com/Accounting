@@ -84,7 +84,7 @@ async function collect(invoice: Invoice, amount: string, date: string, currency 
     {
       entityId: f.entityId, counterpartyId: customerId, paymentAmount: amount, paymentDate: date,
       paymentMethod: 'spei', applications: [{ documentId: invoice.id, amountApplied: amount }],
-      ...(currency === 'MXN' ? {} : { currencyCode: currency, exchangeRate: '17.5000', bankAccountId: await bankAccountIn(f, currency) }),
+      ...(currency === 'MXN' ? { bankLeftUnnamed: true } : { currencyCode: currency, exchangeRate: '17.5000', bankAccountId: await bankAccountIn(f, currency) }),
     },
     f.userId
   );
@@ -126,7 +126,7 @@ async function approved(subtotal = '1000.00', vat = '160.00'): Promise<string> {
 async function pay(billId: string, amount: string, date: string): Promise<string> {
   const r = await recordVendorPayment(
     {
-      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: amount, paymentDate: date, paymentMethod: 'spei',
+      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: amount, paymentDate: date, paymentMethod: 'spei', bankLeftUnnamed: true,
       applications: [{ documentId: billId, amountApplied: amount }],
     },
     f.userId

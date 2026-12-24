@@ -65,7 +65,7 @@ const pay = (billId: string, amount: string, bank: string | null, bankAmount?: s
   recordVendorPayment(
     {
       entityId: f.entityId, paymentAmount: amount, paymentDate: DAY, paymentMethod: 'spei',
-      bankAccountId: bank, exchangeRate: '18.30', bankAmount,
+      bankAccountId: bank, bankLeftUnnamed: bank === null, exchangeRate: '18.30', bankAmount,
       applications: [{ documentId: billId, amountApplied: amount }],
     },
     f.userId

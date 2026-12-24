@@ -375,7 +375,7 @@ npm run mnemosine -- payment create F-0001 \
 
 Los métodos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`.
 
-**Sobre `--bank`:** pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; los dos salen en `bank account list` (ver [[Manual-Bancos-y-conciliacion]]). Si la omites, el sistema usa la cuenta del rol `banco` de la entidad, que fijaste en el alta; con dos chequeras, pásala para que el pago caiga en la correcta.
+**Sobre `--bank`:** pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; los dos salen en `bank account list` (ver [[Manual-Bancos-y-conciliacion]]). Si la omites y sólo hay una cuenta bancaria activa, el sistema usa esa y te dice cuál; con dos chequeras se niega y las nombra, para que el pago caiga en la correcta. En efectivo busca la única caja. Una entidad sin cuentas bancarias usa la cuenta contable del rol `banco` y te avisa.
 
 ### Un cobro de cliente
 

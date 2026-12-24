@@ -7,7 +7,7 @@ import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import {
   AppError, ConflictError, NotFoundError, RequestValidationError, ValidationError, NotImplementedError,
-  type ErrorMessageKey,
+  textIn, type ErrorMessageKey,
 } from '../../../utils/errors.js';
 import { t } from '../../../i18n/index.js';
 import { answerUnrequestedIn, responseLanguage } from '../middleware/locale.js';
@@ -281,6 +281,10 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
       payment_number: result.paymentNumber,
       journal_entry_id: result.journalEntry?.id ?? null,
       applied: result.documentos,
+      // CONTRACT (MNE-001-1332): our account the money moved, null when the
+      // entity has none registered, which a warning says in the reader's language.
+      bank_account_id: result.bankAccount?.id ?? null,
+      warnings: (result.warnings ?? []).map((w) => textIn(w, responseLanguage(res))),
     },
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });

@@ -4,7 +4,7 @@ import { getLanguage } from '../i18n/index.js';
 import type { Command } from 'commander';
 import { BillStatus } from '../types/index.js';
 import { query } from '../database/connection.js';
-import { NotFoundError } from '../utils/errors.js';
+import { NotFoundError, textIn } from '../utils/errors.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
@@ -41,7 +41,7 @@ import { todayFor } from '../services/policy/today.js';
 import { terminalText } from '../utils/printable-text.js';
 import { getVendorPayment, type VendorPaymentDetail } from '../services/payments/vendor-payment-detail.js';
 import { completePaymentTrace } from '../services/payments/payment-trace-service.js';
-import { listedTraceFields, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
+import { listedTraceFields, sayOwnAccount, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
 import { argumentByKey, describeCommand, optionByKey } from './kernel/index.js';
 import { t } from '../i18n/index.js';
 import { FOREIGN_BANK_CODE } from '../services/sat/anexo24/official-enumerations.js';
@@ -343,15 +343,15 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
         registrar: recordVendorPayment,
         etiqueta: target.bill_number,
         moneda: target.currency_code,
-        pregunta: (d) =>
+        pregunta: (d, account) =>
           t('ap.payment.create.confirm', {
             amount: opts.amount,
             currency: target.currency_code,
             bill: target.bill_number,
             before: d.saldoAnterior,
             after: d.saldoNuevo,
-            bank: bank ? 'given' : 'none',
-            bankName: bank?.account_name ?? '',
+            bank: account ? 'given' : 'none',
+            bankName: account ?? '',
             entity: ctx.entityName,
           }),
         confirmOrAbort,
@@ -812,7 +812,7 @@ async function ejecutar(a: {
   registrar: (e: EntradaPago, u: string, o?: { dryRun?: boolean }) => Promise<ResultadoPago>;
   etiqueta: string;
   moneda: string;
-  pregunta: (d: ResultadoPago['documentos'][number]) => string;
+  pregunta: (d: ResultadoPago['documentos'][number], bankAccount: string | undefined) => string;
   confirmOrAbort: (opts: CommonOpts, question: string) => Promise<void>;
 }): Promise<void> {
   const p = a.deps.palette;
@@ -847,6 +847,7 @@ async function ejecutar(a: {
 
   const previo = await a.registrar(a.entrada, a.reviewer, { dryRun: true });
   const doc = previo.documentos[0];
+  if (!a.entrada.bankAccountId) sayOwnAccount(previo, p);
 
   if (a.opts.dryRun) {
     imprimir(previo, p, a.etiqueta, true, a.opts.json === true);
@@ -857,7 +858,7 @@ async function ejecutar(a: {
 
   // Before the question, not only after the posting (MNE-001-345).
   for (const w of previo.deductibilityFindings ?? []) process.stderr.write(p.yellow(`${cashFindingMessage(w, getLanguage())}\n`));
-  await a.confirmOrAbort(a.opts, a.pregunta(doc));
+  await a.confirmOrAbort(a.opts, a.pregunta(doc, previo.bankAccount?.name));
 
   // ============================================================
   // LA LLAVE, HONRADA. (T3)
@@ -875,7 +876,8 @@ async function ejecutar(a: {
   const acto = await conLlave(
     { tenantId: a.ctx.tenantId, entityId: a.ctx.entityId },
     { scope: a.llave.scope, clave: a.opts.idempotencyKey, payloadHash: a.llave.payloadHash },
-    async () => ({ pago: await a.registrar(a.entrada, a.reviewer) })
+    // The account the rehearsal resolved and the question named is the one written (MNE-001-1332).
+    async () => ({ pago: await a.registrar({ ...a.entrada, bankAccountId: previo.bankAccount?.id ?? null }, a.reviewer) })
   );
   const result = acto.resultado.pago;
   if (acto.repetido) {
@@ -948,6 +950,8 @@ function imprimir(
           amount_due_after: doc?.saldoNuevo ?? null,
           document_status: doc?.estado ?? null,
           journal_entry: result.journalEntry?.entry_number ?? null,
+          bank_account: result.bankAccount?.name ?? null,
+          warnings: (result.warnings ?? []).map((w) => textIn(w, getLanguage())),
           dry_run: ensayo,
           deductibility_findings: findings.map((f) => withCashFindingMessage(f, getLanguage())),
         },

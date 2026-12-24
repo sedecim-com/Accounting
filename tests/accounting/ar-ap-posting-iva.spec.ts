@@ -120,7 +120,7 @@ function fakeClient(): pg.PoolClient {
       return { rows: state.applied };
     }
     if (sql.includes('FROM bank_accounts')) {
-      return { rows: state.bankGl === undefined ? [] : [{ gl_account_id: state.bankGl, currency_code: state.bankCurrency ?? null }] };
+      return { rows: state.bankGl === undefined ? [] : [{ account_name: 'BBVA', gl_account_id: state.bankGl, currency_code: state.bankCurrency ?? null }] };
     }
     if (sql.includes('TRIM(currency_code) AS currency FROM accounts')) {
       return { rows: state.bankRoleDeclares ? [state.bankRoleDeclares] : [] };
@@ -605,12 +605,12 @@ describe('la cuenta de banco del cobro', () => {
     expect(lineFor('acct:banco')).toBeUndefined();
   });
 
-  it('cae al rol `banco` cuando la cuenta vinculada no tiene mayor propio', async () => {
+  it('a named account with no ledger account is refused, never sent to the `banco` role (MNE-001-1332)', async () => {
     state.bankGl = null;
 
-    await postCustomerPaymentEntry(fakeClient(), payment({ bank_account_id: 'bank-1' }), USER);
-
-    expect(lineFor('acct:banco')).toMatchObject({ debit_amount: '1160.0000', credit_amount: null });
+    await expect(postCustomerPaymentEntry(fakeClient(), payment({ bank_account_id: 'bank-1' }), USER))
+      .rejects.toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.payment.own_account_without_ledger' } });
+    expect(mockCreate).not.toHaveBeenCalled();
   });
 
   it('sin rol `banco` mapeado se planta con MISSING_ROLE_ACCOUNT en vez de asentar contra nada', async () => {

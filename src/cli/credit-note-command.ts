@@ -40,7 +40,9 @@ import {
   describeCommand,
 } from './kernel/index.js';
 import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
+import { sayOwnAccount } from './trace-completion-output.js';
 import { cargaDelOperador, conLlave, hashDeCarga, mirarLlave } from '../services/idempotency/idempotency-store.js';
 import { returnNotices } from './inventory-command.js';
 
@@ -629,8 +631,8 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
       const note = await resolveCreditNote(ctx.entityId, ref);
       const bankAccountId = opts.bank ? (await resolverCuentaBancaria(ctx.entityId, opts.bank)).id : null;
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const act = (rehearse: boolean, date?: string) =>
-        refundCreditNote(ctx.entityId, note.id, { amount: opts.amount, date, bankAccountId }, reviewer.userId, { dryRun: rehearse });
+      const act = (rehearse: boolean, date?: string, account = bankAccountId) =>
+        refundCreditNote(ctx.entityId, note.id, { amount: opts.amount, date, bankAccountId: account }, reviewer.userId, { dryRun: rehearse });
       const said = (r: Awaited<ReturnType<typeof act>>) => ({
         note: r.creditNoteNumber, amount: r.amount, currency: note.currency_code, date: r.date, before: r.availableBefore, after: r.availableAfter,
       });
@@ -644,12 +646,13 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
       let result = hit?.refund;
       let repeated = hit !== undefined;
       if (!result) {
-        // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight.
+        // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight, and its account.
         const preview = await act(true, opts.date);
         result = preview;
+        sayOwnAccount(preview, deps.palette);
         if (!dryRun) {
           await confirmOrAbort(opts, t('ar.credit_note.refund.confirm', said(preview)));
-          const done = await conLlave({ tenantId: ctx.tenantId, entityId: ctx.entityId }, key, async () => ({ refund: await act(false, preview.date) }));
+          const done = await conLlave({ tenantId: ctx.tenantId, entityId: ctx.entityId }, key, async () => ({ refund: await act(false, preview.date, preview.bankAccount?.id ?? null) }));
           result = done.resultado.refund;
           repeated = done.repetido;
         }
@@ -660,7 +663,8 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
       if (opts.json) {
         render([{
           credit_note_number: result.creditNoteNumber, refunded: result.amount, date: result.date,
-          journal_entry: dryRun ? null : result.entryNumber, available_before: result.availableBefore, available_after: result.availableAfter, dry_run: dryRun,
+          journal_entry: dryRun ? null : result.entryNumber, available_before: result.availableBefore, available_after: result.availableAfter,
+          bank_account: result.bankAccount?.name ?? null, warnings: (result.warnings ?? []).map((w) => textIn(w, getLanguage())), dry_run: dryRun,
         }], { json: true });
       } else {
         const line = t('ar.credit_note.refund.result', { mode: dryRun ? 'dry_run' : 'done', entry: result.entryNumber, ...said(result) });

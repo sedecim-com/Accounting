@@ -99,7 +99,7 @@ beforeAll(async () => {
   const r = await recordCustomerPayment(
     {
       entityId: f.entityId, counterpartyId: customerA, paymentAmount: '1160.00', paymentDate: '2026-05-20',
-      paymentMethod: 'spei', applications: [{ documentId: s1, amountApplied: '1160.00' }],
+      paymentMethod: 'spei', bankLeftUnnamed: true, applications: [{ documentId: s1, amountApplied: '1160.00' }],
     },
     f.userId
   );

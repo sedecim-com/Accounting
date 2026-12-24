@@ -2036,8 +2036,9 @@ Options:
   --date <date>             value date (YYYY-MM-DD); defaults to today
   --method <method>         cash, check, ach, wire, spei, credit_card,
                             debit_card or other (default: "spei")
-  --bank <account>          bank account name or id; without it the entity's
-                            `banco` role is used
+  --bank <account>          bank account name or id; without it, the entity's
+                            only one (in cash, its only cash box); with several,
+                            it is refused
   --json                    JSON output
   --check-number <number>   cheque number; only valid with --method check
   --to-account <number>     account that received the money (CtaDest of the SAT
@@ -6179,8 +6180,9 @@ Options:
   --date <date>                value date (YYYY-MM-DD); defaults to today
   --method <method>            cash, check, ach, wire, spei, credit_card or
                                other (default: "spei")
-  --bank <account>             bank account name or id; without it the entity's
-                               `banco` role is used
+  --bank <account>             bank account name or id; without it, the entity's
+                               only one (in cash, its only cash box); with
+                               several, it is refused
   --bank-amount <amount>       what the bank credited, in the currency of the
                                bank account, when that is not the receipt's: the
                                gap against the invoice's rate is realized FX
@@ -6923,8 +6925,8 @@ Options:
   --amount <amount>        amount given back; without it, all the note has left
   --date <date>            day the money left (YYYY-MM-DD, default today); never
                            before the note
-  --bank <account>         bank account it left from, by name or id; without it
-                           the entity's `banco` role is used
+  --bank <account>         bank account it left from, by name or id; without it,
+                           the entity's only one; with several, it is refused
   --dry-run                run the real path and roll back
   --json                   JSON output
   -y, --yes                skip the confirmation prompt

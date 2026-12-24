@@ -580,6 +580,15 @@ export const ES: Record<keyof typeof EN, string> = {
     'El importe que movió el banco (--bank-amount) tiene que ser mayor que cero; «{amount}» no lo es. No se registró nada.',
   'error.VALIDATION_ERROR.payment.bank_account_inactive':
     'La cuenta bancaria "{account}" está inactiva: no registra movimientos nuevos. Elige una cuenta activa de `bank account list`.',
+  // MNE-001-1332 · which account of ours the money moved, in src/services/payments/own-bank-account.ts.
+  'error.VALIDATION_ERROR.payment.own_account_unstated':
+    '{kind, select, cash {Es efectivo y la entidad {count, plural, =0 {no tiene ninguna caja activa} other {tiene # cajas activas}}} card {Se pagó con nuestra tarjeta de crédito y la entidad {count, plural, =0 {no tiene ninguna cuenta de tarjeta activa} other {tiene # cuentas de tarjeta activas}}} other {La entidad tiene {count} cuentas bancarias activas}}, y nada dice qué cuenta movió el dinero: {accounts}. No se supone ninguna (Código de Comercio art. 33 A: cada operación tiene que poder identificarse). No se registró nada. Nómbrala con --bank (bank_account_id por REST){count, plural, =0 {, o dala de alta con `mnemosine bank account create --type {kind, select, cash {petty-cash} other {credit-card}}`} other {}}.',
+  'error.VALIDATION_ERROR.payment.only_account_other_currency':
+    'La única cuenta bancaria activa, «{account}», se lleva en {kept} y el dinero que se movió está en {currency}, así que no se da por hecha. No se registró nada. Nombra la cuenta con --bank (bank_account_id por REST), o da de alta la que se lleva en {currency} con `mnemosine bank account create`.',
+  'error.VALIDATION_ERROR.payment.own_account_without_ledger':
+    'La cuenta bancaria «{account}» no está ligada a una cuenta contable de esta entidad, así que su póliza no tiene a dónde ir. No se registró nada. Lígala con `mnemosine bank account set "{account}" --gl-account <código>`.',
+  'payment.bank_role_used':
+    'La entidad no tiene ninguna cuenta bancaria dada de alta, así que la póliza movió la cuenta contable del rol `banco` y el pago no nombra ninguna cuenta nuestra. Dala de alta con `mnemosine bank account create` y el siguiente la nombrará.',
   'error.VALIDATION_ERROR.payment.advance_other_currency':
     'El anticipo viene en {currency} y esta entidad lleva sus libros en {functional}. No lo registro convertido porque la tasa y su fuente las decide el despacho en la política `fuente_tipo_cambio`, no yo; y no lo registro sin convertir porque asentaría una cifra de otra moneda como si fuera de ésta. Aplica el {side, select, cliente {cobro} other {pago}} a un documento en su moneda, o registra el anticipo en {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'No se pudo determinar el proveedor del pago.',
@@ -13313,7 +13322,7 @@ QUÉ QUEDA REGISTRADO
   'help.receipt.record.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
   'help.receipt.record.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, other',
   'help.receipt.record.option.bank':
-    'nombre o id de la cuenta bancaria; sin ella se usa la cuenta del rol `banco` de la entidad',
+    'nombre o id de la cuenta bancaria; sin ella, la única de la entidad (en efectivo, su única caja); con varias, se niega',
   'help.receipt.record.option.bank_amount':
     'lo que abonó el banco, en la moneda de la cuenta bancaria, cuando no es la del cobro: la diferencia contra el tipo de la factura es fluctuación cambiaria realizada (fx_payment_through_other_currency_account = bank_amount)',
   'help.receipt.record.option.reference': 'referencia bancaria o número de transferencia',
@@ -13384,7 +13393,8 @@ QUÉ QUEDA REGISTRADO
   'help.credit_note.refund.record.argument.ref': 'número o id de la nota de crédito',
   'help.credit_note.refund.record.option.amount': 'importe devuelto; sin él, todo lo que le queda a la nota',
   'help.credit_note.refund.record.option.date': 'día en que salió el dinero (AAAA-MM-DD, por omisión hoy); nunca antes de la nota',
-  'help.credit_note.refund.record.option.bank': 'cuenta bancaria de la que salió, por nombre o id; sin ella se usa la cuenta del rol `banco` de la entidad',
+  'help.credit_note.refund.record.option.bank':
+    'cuenta bancaria de la que salió, por nombre o id; sin ella, la única de la entidad; con varias, se niega',
   'help.credit_note.refund.record.footer':
     'No mueve dinero: registra una transferencia ya hecha. Una nota sobre una venta ya cobrada baja el IVA del mes en que se devuelve, o en que se aplica a otra factura, y no el del mes en que se emite (RLIVA art. 24). `entry reverse` lo deshace, con la póliza que nombra `credit-note show`.\n' +
     '\nEjemplos:\n' +
@@ -14049,7 +14059,7 @@ QUÉ QUEDA REGISTRADO
   'help.payment.create.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
   'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, debit_card, other',
   'help.payment.create.option.bank':
-    'nombre o id de la cuenta bancaria; sin ella se usa la cuenta con el rol `banco` de la entidad',
+    'nombre o id de la cuenta bancaria; sin ella, la única de la entidad (en efectivo, su única caja); con varias, se niega',
   'help.payment.create.option.json': 'salida en JSON',
   'help.payment.create.option.check_number': 'número de cheque; sólo vale con --method check',
   'help.payment.create.option.to_account': 'cuenta que recibió el dinero (CtaDest de la póliza del SAT)',
