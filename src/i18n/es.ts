@@ -8735,8 +8735,10 @@ QUÉ QUEDA REGISTRADO
   'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
   'ledger.account.set.iva_credit_unreadable': 'Valor ilegible "{value}" para {key}: usa taxed_only, exempt_only o mixed, o déjalo vacío para limpiarlo.',
   'ledger.account.set.income_statement_category_unreadable': 'Valor ilegible "{value}" para {key}: usa financing u operating, o déjalo vacío para limpiarla.',
+  'ledger.balance.carry_differs':
+    'El cierre arrastró {carried} a {period} y el mayor dice {difference} más: se muestra el mayor. Corre `mnemosine ledger check` para encontrar la diferencia.',
   'ledger.account.balance.open_period_note':
-    'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
+    'Nota: beginning_balance es todo lo posteado antes del periodo. Mientras un periodo siga abierto, una póliza posteada en él cambia los que siguen.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
   'ledger.account.role.set.left_history':
     '{code} conserva un saldo de {balance}{side, select, debit { deudor} credit { acreedor} other {}} y {documents} {documents, plural, one {documento abierto posteado} other {documentos abiertos posteados}} por ella (role_repoint_with_history = warn): las lecturas por rol ya no los encuentran ahí.',
@@ -8811,8 +8813,8 @@ QUÉ QUEDA REGISTRADO
   'ledger.ledger.stale_draft.found':
     '{count, plural, one {# borrador} other {# borradores}} con más de {days, plural, one {# día} other {# días}}. Se aplican con entry post, o se retiran.',
   'ledger.ledger.auxiliary.heading': '{code} {name} · {period} ({status}) · inicial {beginning}{unreliable}',
-  'ledger.ledger.auxiliary.no_carry': "sin arrastre: {period} está '{status}'",
-  'ledger.ledger.auxiliary.no_previous': 'sin periodo anterior: no hay acumulado que arrastrar',
+  'ledger.ledger.auxiliary.not_final': "todavía puede cambiar: {period} está '{status}' y admite pólizas",
+  'ledger.ledger.auxiliary.no_previous': 'no hay un periodo anterior',
   'ledger.ledger.auxiliary.totals': 'cargos {debits} · abonos {credits} · final {ending}',
   'ledger.ledger.auxiliary.drift': ' (calculado {computed}: hay deriva — corre ledger check)',
   'ledger.ledger.balance.dim_unavailable':
@@ -11198,6 +11200,8 @@ QUÉ QUEDA REGISTRADO
     'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
   // ==== end of decision review #1505 ====
   // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
+  'filing.workpaper.isr.finding_regime_undeclared':
+    'La empresa no declara su régimen fiscal, y de él depende cómo se calcula el pago provisional: con el coeficiente de utilidad en el régimen general (601, LISR art. 14), o sobre lo cobrado menos lo pagado en RESICO (626, LISR art. 211). Decláralo con `mnemosine entity edit <entidad> --tax-regime <código>`, como lo dice su constancia de situación fiscal, y genera el papel de nuevo.',
   'filing.workpaper.isr.finding_ptu_not_captured':
     'No se capturó la PTU pagada en {year}. Desde mayo, el pago provisional de {period} la disminuye por partes iguales en octavos, de manera acumulativa (LISR art. 14 fr. II a)), y el mayor no dice cuánto se pagó: tomada como cero, el pago saldría de más. Genera el papel de nuevo con --ptu-paid <importe>, o con --ptu-paid 0 si en {year} no se pagó PTU.',
   'filing.workpaper.isr.finding_coefficient_stale':

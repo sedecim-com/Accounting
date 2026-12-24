@@ -10,7 +10,7 @@ Cuando un término tiene consecuencias en el motor, el enlace lleva a donde se e
 
 **Anexo 24** — El anexo de la Resolución Miscelánea Fiscal que define la **contabilidad electrónica**: los XML de catálogo de cuentas, balanza de comprobación y pólizas que el contribuyente entrega al SAT. Hoy mnemosine produce la materia prima (el agrupador por cuenta, el auxiliar con la forma del XC) pero **no genera esos XML**.
 
-**Arrastre de saldos** — Que el saldo final de un periodo sea el saldo inicial del siguiente. Sin arrastre, un periodo empieza en cero y su «saldo» es sólo la actividad del mes, no el acumulado. En mnemosine lo siembra únicamente el **cierre duro**; mientras tanto el auxiliar lo declara con `inicial_confiable`.
+**Arrastre de saldos** — Que el saldo final de un periodo sea el saldo inicial del siguiente. Sin arrastre, un periodo empieza en cero y su «saldo» es sólo la actividad del mes, no el acumulado. En mnemosine lo siembra únicamente el **cierre duro**; mientras tanto el auxiliar y la balanza suman el mayor hasta el día anterior, y el auxiliar avisa que esa cifra todavía puede cambiar.
 
 **Asiento** — El registro contable de un hecho económico: un conjunto de líneas con cargos y abonos que suman lo mismo. En la base es `journal_entries` con sus `journal_entry_lines`. Ver también *póliza*.
 
