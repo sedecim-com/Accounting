@@ -2209,15 +2209,15 @@ export const EN = {
     'the CURP of {entity}, an employer that is a natural person (the Curp of the complement\'s Emisor, which the SAT requires when the ' +
     'issuer\'s RFC has 13 characters: NOM6), set with `mnemosine entity edit {entity} --file <file>`, a JSON object with "curp"',
   'payroll.cfdi.party.employee_sat_contract':
-    'the contract type of employee {employee} (TipoContrato), recorded as "{value}", which is not a key of the SAT\'s catalogue, ' +
-    'corrected with `mnemosine employee edit {employee} --sat-contract <key>`',
+    'the contract type of employee {employee} (TipoContrato){state, select, invalid {, recorded as "{value}", which is not a key of c_TipoContrato} other {}}, ' +
+    'set with `mnemosine employee edit {employee} --sat-contract <key>`',
   'payroll.cfdi.party.employee_sat_regime':
-    'the regime of employee {employee} (TipoRegimen), recorded as "{value}", which is not a key of the SAT\'s catalogue, ' +
-    'corrected with `mnemosine employee edit {employee} --sat-regime <key>`',
+    'the regime of employee {employee} (TipoRegimen){state, select, invalid {, recorded as "{value}", which is not a key of c_TipoRegimen} other {}}, ' +
+    'set with `mnemosine employee edit {employee} --sat-regime <key>`',
   'payroll.cfdi.party.employee_contract_regime':
     'a contract type and a regime that go together for employee {employee}, who has TipoContrato {contract} with TipoRegimen {regime}: ' +
-    'a contract 01 to 08 takes the regime 02, 03 or 04 (NOM57) and one of 09 or above takes 05 to 99 (NOM58); none recorded is read as ' +
-    'contract 01 and regime 02. Corrected with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime <key>`',
+    'a contract 01 to 08 takes the regime 02, 03 or 04 (NOM57) and one of 09 or above takes 05 to 99 (NOM58). ' +
+    'Corrected with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime <key>`',
   'payroll.cfdi.party.employee_number':
     'an employee number the receipt can state (NumEmpleado, 1 to 15 characters with no vertical bar): "{employee}" is not one, ' +
     'changed with `mnemosine employee edit <employee> --number <number>`',
@@ -2253,7 +2253,7 @@ export const EN = {
   // stored on the line, `expected` the type's key, `node` the complement's node; keys, nodes, the catalogue
   // names and the line fields are literals.
   'error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused':
-    'Paycheck {id} was not stamped: its payroll CFDI would declare a perception or a deduction under a key that ' +
+    'Paycheck {id} of employee {employee} was not stamped: its payroll CFDI would declare a perception or a deduction under a key that ' +
     'is missing, wrong, or asks for a node this receipt cannot write yet. Refused: {refused}. Nothing was sent ' +
     'to the PAC and nothing was written.',
   'payroll.cfdi.perception.no_key':
@@ -2292,6 +2292,23 @@ export const EN = {
     'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
     'to {max}, the calendar days of the pay period. No paycheck was written.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1322 · the payroll CFDI asks for the datum that is missing (issue #1526) ----
+  // The one refusal of a stamp that lacks both data of the parties and keys of its lines; `missing` and
+  // `refused` are the lists of the two refusals above.
+  'error.VALIDATION_ERROR.payroll.cfdi_data_and_lines_refused':
+    'Paycheck {id} of employee {employee} was not stamped, and this is everything its payroll CFDI lacks. Data not recorded or that ' +
+    'the SAT rejects: {missing}. Lines whose key is missing, wrong, or asks for a node this receipt cannot write yet: {refused}. ' +
+    'Nothing was sent to the PAC and nothing was written.',
+  // `concept` is the description of the line, or its type.
+  'payroll.cfdi.deduction.no_key':
+    'the deduction "{concept}" (type {type}) has no key of c_TipoDeduccion; calculate the run again with the key of its concept in ' +
+    'the line\'s `cfdi_clave_sat` (004 is for a concept the catalogue does not name). An approved run is not calculated again',
+  'payroll.cfdi.deduction.key_not_in_catalogue':
+    'the deduction "{concept}" (type {type}) carries the key {stored}, which c_TipoDeduccion does not have',
+  'error.VALIDATION_ERROR.payroll.paid_days_invalid':
+    'The line of type {type} sends days = {value}: the days it pays are a number above 0 and up to {max}, with three decimals at ' +
+    'most. No paycheck was written.',
+  // ---- end of MNE-001-1322 ----
   // ---- MNE-001-1318 · the labour limit of overtime, week by week ----
   'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
     'An overtime line has no valid hours: LISR art. 93 fr. I exempts only the overtime within the labour limit (LFT art. 66), and a line without its hours cannot be checked against it. Send `hours` on every `overtime` line, or, for workers above the minimum wage, answer overtime_isr_exemption=taxed_in_full. No paycheck was written.',
@@ -16596,6 +16613,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.check.creditable_ieps_can_post': 'Received IEPS roles',
   'doctor.check.bill_vat_has_its_document': 'Bill VAT with its document',
   'doctor.check.risk_premium_of_next_pay_period': 'Work-risk premium',
+  'doctor.check.payroll_cfdi_data_recorded': 'Payroll CFDI data',
   'doctor.check.cli_surface_baseline': 'CLI consistency',
   'doctor.check.database_transport_security': 'Connection transport',
   'doctor.check.rls_enforced_on_connection': 'Tenant isolation',
@@ -16706,6 +16724,18 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'the next pay run is refused in {count, plural, one {# Mexican entity} other {# Mexican entities}} with no work-risk premium recorded: {list}',
   'doctor.risk_premium.entity': '{entity} (registration {registration}, from {date})',
   'doctor.risk_premium.entity_unregistered': '{entity} (no IMSS employer registration, from {date})',
+  // `types` are the deduction types as the run sent them.
+  'doctor.payroll_cfdi_data.no_workers': 'no Mexican entity has workers',
+  'doctor.payroll_cfdi_data.ok':
+    '{count, plural, one {# worker has} other {# workers have}} a contract type, a regime and a SAT key on every deduction of the last regular run',
+  'doctor.payroll_cfdi_data.lacking':
+    'the payroll CFDI of {count, plural, one {# worker} other {# workers}} would be refused, because it no longer supposes contract 01, ' +
+    'regime 02 or deduction 004: {list}',
+  'doctor.payroll_cfdi_data.contract': 'contract type',
+  'doctor.payroll_cfdi_data.regime': 'regime',
+  'doctor.payroll_cfdi_data.deductions': 'SAT key of the deductions: {types}',
+  'doctor.payroll_cfdi_data.fix_employee': 'record what is missing with `{command}`',
+  'doctor.payroll_cfdi_data.fix_deductions': 'send `cfdi_clave_sat` on those deductions in the next run',
   'doctor.encryption_key.unset': 'ENCRYPTION_KEY not set (the code default is used)',
   /** `command` generates a key. */
   'doctor.encryption_key.unset_fix': '{command}  → ENCRYPTION_KEY in .env',
@@ -16932,6 +16962,11 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Employee {employee}: another run of the period had already charged the IMSS quotas of {days, plural, one {# day} other {# days}} ' +
     'of leave ({from} to {to}). It charged {charged_employee} to the worker and {charged_employer} to the employer, and ' +
     'the period owes {due_employee} and {due_employer}. Calculate that run again if it is not approved; if it is, the difference is still to be returned.',
+  // The deductions of a worker with no SAT key (MNE-001-1322): `deductions` are their types.
+  'payrun.calculate.deduction_without_sat_key':
+    'Employee {employee}: these deductions have no SAT key, and the payroll CFDI will be refused without it: {deductions}. Send the key ' +
+    'of c_TipoDeduccion in `cfdi_clave_sat` on each line (004 is for a concept the catalogue does not name) and calculate the ' +
+    'run again BEFORE approving it: an approved run is not calculated again.',
   'payroll.parameter.minimum_wage_general': 'General minimum wage',
   'payroll.parameter.minimum_wage_border': 'Minimum wage of the northern border free zone',
   'payroll.parameter.uma_daily': 'Daily UMA',

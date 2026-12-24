@@ -35,6 +35,8 @@ import {
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
 import { FRACTION_ONE_DETAIL, fractionOneDetail } from '../mx/minimum-wage-benefits.js';
 import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
+import { deductionsWithoutSatKey, type DeductionWithoutSatKey } from '../mx/deduction-key.js';
+import { PAID_DAYS_DETAIL, checkPaidDays, daysForColumn, isOvertimeLine, statedPaidDays } from '../mx/paid-days.js';
 import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
@@ -138,7 +140,10 @@ import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine
 export interface EarningLine extends DisabilityLeaveData {
   earning_type: string;
   hours?: number;
-  /** The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares (MNE-001-931). */
+  /**
+   * On an overtime line, the days on which its hours were worked, which the payroll CFDI's overtime node declares
+   * (MNE-001-931). On any other, the days it pays: NumDiasPagados of an extraordinary run (MNE-001-1322).
+   */
   days?: number;
   /** 'YYYY-MM-DD', the first day of the week in which an overtime line's hours were worked: the LFT limit is the week's (MNE-001-1318). */
   overtime_week?: string;
@@ -234,6 +239,8 @@ export interface CalculatedPaycheck {
   country_code: string;
   /** What the reader has to look at of the leaves of this paycheck (MNE-001-1258). */
   leave_notices: DisabilityLeaveNotice[];
+  /** The worker's deductions the payroll CFDI could not state (MNE-001-1322): one notice, or none. */
+  key_notices: DeductionWithoutSatKey[];
 }
 
 /**
@@ -459,15 +466,21 @@ export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
 }
 
 /**
- * The `days` of an earning line, when sent, are whole days of the pay period
+ * The `days` of an overtime line, when sent, are whole days of the pay period
  * (MNE-001-931): the payroll CFDI's overtime node declares them, the schema of
  * the complement takes a whole number of 1 or more, and a period cannot hold
- * more of them than its calendar days. Refused before anything is written.
+ * more of them than its calendar days. Those of any other line are the days it
+ * pays, which may be a fraction or exceed the period: 30 days of year-end bonus
+ * (`checkPaidDays`, MNE-001-1322). Refused before anything is written.
  * The days of a leave are checked with the rest of its data (`disabilityLeavesOf`).
  */
 export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod: number): void {
   for (const e of earnings) {
     if (e.days === undefined || e.days === null || e.cfdi_clave_sat === LEAVE_PERCEPTION_KEY) continue;
+    if (!isOvertimeLine(e)) {
+      checkPaidDays(e.earning_type, e.days);
+      continue;
+    }
     if (!Number.isInteger(e.days) || e.days < 1 || e.days > daysInPeriod) {
       throw new ValidationError(
         {
@@ -1573,6 +1586,7 @@ export async function calculatePaycheck(
   // El rastro de auditoría guarda, además del desglose, el importe entregado
   // y BAJO QUÉ CRITERIO se registró — incluida la advertencia de que nadie
   // contestó la política todavía, que es distinto de haberla contestado así.
+  const paidDays = emp.country_code === 'MX' ? statedPaidDays(input.earnings) : null;
   const detalleDelCalculo: Record<string, unknown> = {
     ...breakdown,
     subsidio_entregado_efectivo: subsidioEntregado.toFixed(4),
@@ -1605,6 +1619,7 @@ export async function calculatePaycheck(
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(subsidySettlementRecord ? { [EMPLOYMENT_SUBSIDY_SETTLEMENT_DETAIL]: subsidySettlementRecord } : {}),
     ...(subsidyRecoveryRecord ? { [EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL]: subsidyRecoveryRecord } : {}),
+    ...(paidDays ? { [PAID_DAYS_DETAIL]: paidDays.toNumber() } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
     ...(maintenanceOrders ? { [MAINTENANCE_ORDERS_DETAIL]: maintenanceOrders } : {}),
     ...(run.ptu?.has(input.employee_id) ? { [PTU_DETAIL]: run.ptu.get(input.employee_id) } : {}),
@@ -1681,7 +1696,7 @@ export async function calculatePaycheck(
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
           e.is_taxable_isr !== false, e.is_taxable_imss !== false, supplementalLines[i] || e.is_supplemental || false,
           e.cfdi_clave_sat || null, e.description || null,
-          isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), e.days ?? null,
+          isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), daysForColumn(e.days),
           e.disability_type ?? null, e.disability_from ?? null, e.disability_imss_certified ?? null,
           e.disability_indemnity_due_by ?? null, e.overtime_week ?? null,
         ]
@@ -1744,5 +1759,8 @@ export async function calculatePaycheck(
     pay_date: toCalendarDate(period.pay_date),
     country_code: emp.country_code,
     leave_notices: notices,
+    key_notices: emp.country_code === 'MX'
+      ? deductionsWithoutSatKey(emp.employee_number, [...deductions, ...garnishmentDeductions])
+      : [],
   };
 }
