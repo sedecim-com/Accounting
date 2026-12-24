@@ -51,6 +51,7 @@ const NAMES: Record<string, [string, string]> = {
   'migrations-applied': ['Migrations', 'Migraciones'],
   'active-legal-entities': ['Legal entities', 'Entidades legales'],
   'account-roles-seeded': ['Account roles', 'Roles de cuenta'],
+  'policy-answers-readable': ['Policy answers', 'Respuestas del panel'],
   'withholding-roles-follow-layout': ['Withholding accounts', 'Cuentas de retenciones'],
   'creditable-ieps-can-post': ['Received IEPS roles', 'Roles del IEPS recibido'],
   // MNE-001-1042: born after the change, so its English was never printed before.

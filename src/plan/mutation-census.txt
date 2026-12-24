@@ -697,6 +697,8 @@ mirror	memory	E4.1 imss-rate-fix-verified-by-running-it	tests/integration/migrac
 mirror	memory	E4.1 imss-rate-fix-verified-by-running-it	tests/integration/migracion-070-cuota-obrera.int.spec.ts	la base deja de ser PRE-070 y la 070 se aplica en el montaje: la prueba seguiría verde comprobando el resultado de su propio andamio en vez del efecto de la migración — el escenario que se mide a sí mismo
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/policy-service.ts	la guarda de escritura sólo ve respuestas NUEVAS: una fila ya resuelta con 25 —o sembrada desde un catálogo viejo, que seedPolicies no revisita— vuelve a convertirse en un importe cien veces mayor
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/policy-service.ts	la errata deja de detenerse en el teclado: `pending define prima_vacacional_pct 25` vuelve a imprimir «✔» y el fallo aparece el día que alguien causa baja, ya archivado como decisión del despacho
+mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/answer-check.ts	la única comprobación de la escritura y de la lectura deja de mirar la cota: `25` vuelve a ser una prima vacacional en las dos puertas a la vez
+mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/answer-check.ts	MNE-001-1276: any value passes for an option of a closed list again, and each engine picks one in its place
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/payroll/mx/finiquito-calculator.ts	el piso se mide contra la ley de HOY y no contra la de la baja: un finiquito reexpedido de un año anterior deja de dar el mismo número, que es exactamente la pregunta que la 080 existe para contestar
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/accruals/provisions-run.ts	el finiquito queda blindado y la corrida mensual sigue acreditando al mayor un aguinaldo ilegal, mes tras mes y posteando sola: es el ÚNICO camino de estas claves que escribe en los libros
 mirror	memory	E4.1 policy-panel-is-per-entity	src/cli/pending-command.ts	the preview shows the entity and the write lands on the tenant: the accountant is shown one company's evidence and the gate opens on all of them
@@ -1561,8 +1563,10 @@ anchor	src/plan/criteria/e4-1.ts	de: " case 'weekly': return 'weekly';",
 anchor	src/plan/criteria/e4-1.ts	de: "('MX','isr',2026,NULL,'monthly', 1, 0.01, 844.59,",
 anchor	src/plan/criteria/e4-1.ts	de: "describe('la 070 sobre una instalación que ya cobraba de más'",
 anchor	src/plan/criteria/e4-1.ts	de: 'for (const archivo of migracionesHasta(69))',
-anchor	src/plan/criteria/e4-1.ts	de: ' validarDominio(spec, row.resolved_value);',
-anchor	src/plan/criteria/e4-1.ts	de: ' validarDominio(spec, value);',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (unreadable) throw unreadable;',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (spec) assertAnswer(spec, value, await writtenJurisdiction(ctx, spec));',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (spec.dominio) return assertInDomain(spec, value);',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (options.some((o) => o.value === value)) return;',
 anchor	src/plan/criteria/e4-1.ts	de: " String(await getPolicyNumber(panel, 'dias_aguinaldo')),\n input.termination_date",
 anchor	src/plan/criteria/e4-1.ts	de: " const dias = Number(\n await exigirPisoLegal('dias_aguinaldo', String(await getPolicyNumber(ctx, 'dias_aguinaldo')), enFecha)\n );",
 anchor	src/plan/criteria/e4-1.ts	de: 'await resolvePolicy(scope, key',

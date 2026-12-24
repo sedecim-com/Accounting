@@ -273,6 +273,7 @@ describe('pending explain, for a script: the five links as rows', () => {
     const rows = cascadeRows({
       key: 'k', jurisdiction: 'MX', applies: true,
       effective: { key: 'k', value: 'b', defined: false, question: 'q', rationale: null, jurisdiction: null, link: 'universal_default' },
+      unreadable: null,
       links: [
         { link: 'entity', state: 'pending', value: null },
         { link: 'tenant_jurisdiction', state: 'absent', value: null },

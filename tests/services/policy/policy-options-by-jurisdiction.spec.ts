@@ -147,7 +147,7 @@ describe('the readers of fuente_tipo_cambio understand the Federal Reserve optio
 
 // MNE-001-1083 (#1354): the write compared an answer with the universal options
 // only, so an option of the entity's own jurisdiction was annotated as one the
-// catalogue does not have.
+// catalogue does not have. MNE-001-1276 made the annotation a refusal.
 describe('an answer is compared with the options of the jurisdiction that decides', () => {
   /** Answers the derived jurisdiction, and one written row to every other statement. */
   function database(asked: string | null): void {
@@ -174,10 +174,12 @@ describe('an answer is compared with the options of the jurisdiction that decide
   it.each([
     ['MX', 'fed'],
     ['US', 'dof'],
-  ])('an option of another jurisdiction is still annotated: %s answers %s', async (asked, value) => {
+  ])('an option of another jurisdiction is refused and nothing is written: %s answers %s', async (asked, value) => {
     database(asked);
-    await resolvePolicy(ctx, SOURCE, value, 'u@x');
-    expect(filedNote()).toBe('[value outside the catalog]');
+    await expect(resolvePolicy(ctx, SOURCE, value, 'u@x')).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.policy.not_an_option', params: { code: asked } },
+    });
+    expect(filedNote()).toBeUndefined();
   });
 
   it('a Mexican entity answers its options as before', async () => {

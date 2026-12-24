@@ -13,7 +13,8 @@ import { query } from '../../../src/database/connection.js';
 import { legalParameterAt } from '../../../src/services/jurisdiction/legal-parameters.js';
 import type { PolicySpec } from '../../../src/services/policy/pending-catalog.js';
 import { changePolicyHint } from '../../../src/services/policy/policy-hint.js';
-import { exigirPisoLegal, resolvePolicy, validarDominio } from '../../../src/services/policy/policy-service.js';
+import { exigirPisoLegal, resolvePolicy } from '../../../src/services/policy/policy-service.js';
+import { assertInDomain } from '../../../src/services/policy/answer-check.js';
 import { refusal, said, textsByKey, type Said, type Site } from '../../helpers/texts-by-key.js';
 
 beforeEach(() => {
@@ -23,7 +24,7 @@ beforeEach(() => {
 const invalid = (act: () => unknown): Promise<Said> => refusal(act, 'VALIDATION_ERROR', 422);
 /** A policy that is an amount between one and ten with two decimals. */
 const amount = (change: Partial<NonNullable<PolicySpec['dominio']>>, value: string) => () =>
-  validarDominio(
+  assertInDomain(
     { key: 'some_policy', dominio: { tipo: 'numero', unidad: 'MXN', min: '1', decimales: 2, ...change } } as PolicySpec,
     value
   );

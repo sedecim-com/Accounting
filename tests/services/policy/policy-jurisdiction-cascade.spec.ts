@@ -292,6 +292,6 @@ describe('the writers by jurisdiction', () => {
 
   it('the refusal names the scope it looked in', async () => {
     mockQuery.mockResolvedValue({ rows: [], rowCount: 0 });
-    await expect(resolvePolicy({ tenantId: 't1', jurisdiction: 'US' }, KEY2, 'dof', 'u')).rejects.toThrow(/jurisdiction US/);
+    await expect(resolvePolicy({ tenantId: 't1', jurisdiction: 'US' }, KEY2, 'manual', 'u')).rejects.toThrow(/jurisdiction US/);
   });
 });

@@ -57,7 +57,7 @@ async function pending(argv: string[], answers: string[] = []) {
       ask: async () => answers.shift() ?? null,
     });
     // Only the writers that record an author take --user.
-    const who = argv[0] === 'define' || argv[0] === 'dismiss' ? ['--user', reviewer] : [];
+    const who = ['define', 'dismiss', 'reopen'].includes(argv[0]) ? ['--user', reviewer] : [];
     await p.parseAsync(['node', 'mnemosine', 'pending', ...argv, ...who]);
   } finally {
     console.log = logOriginal;

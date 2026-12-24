@@ -39,7 +39,8 @@ export interface PolicyOption {
  */
 export interface PolicyDomain {
   tipo: 'numero';
-  unidad: 'MXN' | 'dias' | 'fraccion' | 'conteo';
+  /** `legal_currency`: an amount in the entity's legal currency (`denomination`). */
+  unidad: 'MXN' | 'dias' | 'fraccion' | 'conteo' | 'legal_currency';
   /** Cota inferior de FORMA, no de ley. Cadena: se compara con decimal.js. */
   min?: string;
   max?: string;
@@ -70,9 +71,23 @@ export interface PolicySpec {
   question: string;
   /** What changes in the system depending on the answer. */
   impact: string;
+  /**
+   * THE THREE CLASSES OF A KEY (MNE-001-1276, #1520), told apart by what it
+   * declares, and read in one place, `assertAnswer` (answer-check.ts):
+   *
+   *  · a CLOSED LIST, when it declares neither of the two fields below. An
+   *    answer is one of these options, those of the jurisdiction that decides;
+   *  · a NUMBER, when it declares its bounds (`PolicyDomain`). Any figure
+   *    inside them is an answer, and the options are the usual ones;
+   *  · `typedAs`: another value a person types, with a parser of its own.
+   *
+   * A new key is a closed list unless it says otherwise.
+   */
   options: PolicyOption[];
   /** Qué es el número y entre qué cotas de forma cae. Sólo claves numéricas. */
   dominio?: PolicyDomain;
+  /** `time_zone`: any IANA zone; `vacation_schedule`: an option with its days after a colon. */
+  typedAs?: 'time_zone' | 'vacation_schedule';
   /** Dónde vive el mínimo que la LEY fija, si lo hay. Ver `PolicyDomain`. */
   pisoLegal?: PolicyLegalFloor;
   /**
@@ -405,6 +420,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '20000', label: '20,000 MXN — common in Mexican SMEs' },
       { value: '50000', label: '50,000 MXN — only significant investments' },
     ],
+    dominio: { tipo: 'numero', unidad: 'legal_currency', min: '0' },
     defaultValue: '20000',
     defaultRationale: 'Most common threshold in Mexican practice. Not a legal rule: it is internal policy.',
     whyAsking:
@@ -972,6 +988,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '1.00', label: 'One peso' },
       { value: '0', label: 'Exact match or nothing' },
     ],
+    dominio: { tipo: 'numero', unidad: 'MXN', min: '0' },
     defaultValue: '0.01',
     defaultRationale:
       'The comparison runs per related document, not receipt-against-payment, and the VAT proration ' +
@@ -1060,6 +1077,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '3', label: 'Three calendar days' },
       { value: '15', label: 'Fifteen days, for monthly capture' },
     ],
+    dominio: { tipo: 'numero', unidad: 'dias', min: '0' },
     defaultValue: '3',
     defaultRationale:
       'The date is a matching heuristic, not a tax fact: what the SAT checks are the amounts and the ' +
@@ -1139,6 +1157,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '5000', label: '5,000 MXN' },
       { value: '20000', label: '20,000 MXN' },
     ],
+    dominio: { tipo: 'numero', unidad: 'legal_currency', min: '0' },
     defaultValue: '5000',
     defaultRationale:
       'Materiality (NIF A-4): a 900-peso annual subscription split into twelve entries of 75 costs more ' +
@@ -1391,6 +1410,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: 'lft_art_76_plus_days', label: 'The art. 76 table plus a fixed number of days every year, e.g. lft_art_76_plus_days:2' },
       { value: 'firm_table', label: 'The firm\'s own days per service year, e.g. firm_table:14,16,18,20,22' },
     ],
+    typedAs: 'vacation_schedule',
     defaultValue: 'lft_art_76',
     defaultRationale:
       'LFT art. 76 sets the vacation days as a floor: «en ningún caso podrá ser inferior a doce días laborables», rising two days a year to twenty and then two every five years. The floor is the only figure the system can assume without knowing the contract, as with the aguinaldo and the premium. A firm that grants more declares it. The decree of DOF 27-12-2022 that set this table applies it to the contracts in force «siempre que resulten más favorables a los derechos de las personas trabajadoras» (Transitorio Segundo): a contract that grants more keeps granting more, and none grants less, so a firm table below the law is refused.',
@@ -2489,6 +2509,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       // option blocked like the first one. A stored answer still blocks and is
       // named by its reader in period-close.ts.
     ],
+    // MNE-001-1023 withdrew it: it always blocked, so it reads as the option that does.
+    retiredOptions: [{ retired: 'tolerancia', readAs: 'bloquear_cierre' }],
     defaultValue: 'bloquear_cierre',
     defaultRationale:
       'The close is what makes the year final; a close that half-worked leaves the next year seeded ' +
@@ -2991,6 +3013,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '24', label: '24 — one per hour' },
       { value: '96', label: '96 — every 15 minutes' },
     ],
+    // The gate reads no limit below one (fiscal-credentials/service.ts): a 0 would leave only the credential's own.
+    dominio: { tipo: 'numero', unidad: 'conteo', min: '1' },
     defaultValue: '24',
     defaultRationale: 'One per hour: generous for any reasonable cadence, but it bounds abuse.',
     whyAsking:
@@ -3066,6 +3090,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '10000', label: '10,000 MXN' },
       { value: '50000', label: '50,000 MXN' },
     ],
+    dominio: { tipo: 'numero', unidad: 'legal_currency', min: '0' },
     defaultValue: '10000',
     defaultRationale: 'Bounds the exposure while a track record is built.',
     whyAsking:
@@ -3302,6 +3327,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '0.85', label: 'Balanced: only pairs when amount and date agree closely' },
       { value: '0.95', label: 'Strict: the engine barely decides anything alone' },
     ],
+    dominio: { tipo: 'numero', unidad: 'fraccion', min: '0', max: '1', porQueElTope: { key: 'pending.ceiling.cotejo_umbral_confianza' } },
     defaultValue: '0.85',
     defaultRationale:
       'What the engine already used before anyone was asked. Named here so it stops being an ' +
@@ -3332,6 +3358,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '50000', label: '50,000 MXN — same ceiling the auto-posting floor uses' },
       { value: '0', label: 'No amount gate: confidence alone decides' },
     ],
+    dominio: { tipo: 'numero', unidad: 'legal_currency', min: '0' },
     defaultValue: '50000',
     defaultRationale:
       'Aligns with FLOOR_MAX_AUTO_POST so there is one number to reason about, not two. It is a ' +
@@ -5019,6 +5046,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: 'America/Cancun', label: 'Quintana Roo (UTC−5 all year)' },
       { value: 'America/Hermosillo', label: 'Sonora (UTC−7 all year)' },
     ],
+    typedAs: 'time_zone',
     defaultValue: 'America/Mexico_City',
     defaultRationale:
       'Most Mexican books keep central time, which has no daylight saving since 2022. Any IANA zone ' +

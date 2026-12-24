@@ -1,4 +1,4 @@
-import { describe, it, expect, afterAll, vi } from 'vitest';
+import { describe, it, expect, afterAll } from 'vitest';
 import Decimal from 'decimal.js';
 import {
   acceptSealOverUnsealedMonths, sealYearWithoutAttestations,
@@ -6,6 +6,7 @@ import {
   crearInquilino,
   crearEntidadHermana,
   fechaEnPeriodo,
+  storeUncheckedAnswer,
   type Fixture,
 } from './helpers/tenant-fixture.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
@@ -26,7 +27,6 @@ import {
 } from '../../src/services/reporting/report-service.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
-import { logger } from '../../src/utils/logger.js';
 
 // ============================================================
 // G1a · EL ATAQUE. Lo que aquí se firma es el capital contable de un
@@ -418,7 +418,7 @@ describe('el residuo más pequeño que se puede firmar', () => {
     expect(rows[0].n).toBe('0');
   });
 
-  it('MNE-001-1023: a firm that answered «tolerancia» before the option left the panel still stops, and the answer is named', async () => {
+  it('MNE-001-1023: a firm that answered «tolerancia» before the option left the panel still stops, and its row stays as it was', async () => {
     const f = await crearInquilino('Ataque tolerancia retirada');
     await closeOverEarlierOpenPeriods(f);
     enterTenant(f.tenantId);
@@ -435,19 +435,15 @@ describe('el residuo más pequeño que se puede firmar', () => {
     await acceptSealOverUnsealedMonths(f);
     await sealYearWithoutAttestations(f);
     // The answer the panel offered until MNE-001-1023, kept in the firm's row.
-    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'severidad_resultado_sin_barrer', 'tolerancia', f.userId);
+    await storeUncheckedAnswer(f, 'severidad_resultado_sin_barrer', 'tolerancia');
     await softClosePeriod(f.periodos[12], f.entityId, f.userId);
 
-    const warn = vi.spyOn(logger, 'warn');
-    try {
-      await expect(hardClosePeriod(f.periodos[12], f.entityId, f.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);
-      const named = (warn.mock.calls as unknown[][]).map((c) => String(c[0])).filter((m) => m.includes('"tolerancia"'));
-      expect(named).toHaveLength(1);
-      expect(named[0]).toContain('severidad_resultado_sin_barrer');
-      expect(named[0]).toContain('"bloquear_cierre"');
-    } finally {
-      warn.mockRestore();
-    }
+    // A retired option reads as the one that replaced it (MNE-001-1276): it blocks, as it always did.
+    await expect(hardClosePeriod(f.periodos[12], f.entityId, f.userId)).rejects.toThrow(/4200 [^;]*: -0\.0001/);
+    const kept = await query<{ resolved_value: string }>(
+      `SELECT resolved_value FROM policy_decisions WHERE entity_id = $1 AND key = 'severidad_resultado_sin_barrer'`, [f.entityId]
+    );
+    expect(kept.rows[0].resolved_value).toBe('tolerancia');
     // The whole close rolled back: nothing swept, the period is not sealed.
     expect(await saldoDelEjercicio(f, f.cuentas['4200'])).toBe('-100.0001');
     const { rows } = await query<{ status: string }>('SELECT status FROM fiscal_periods WHERE id = $1', [f.periodos[12]]);

@@ -1178,6 +1178,7 @@ Reopens an already resolved definition (the policy changed)
 
 Options:
   -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who reopens it
   --jurisdiction <code>    Reopen the tenant answer of this fiscal jurisdiction
                            (MX or US); --entity must be one of its entities
   -y, --yes                skip the confirmation prompt
