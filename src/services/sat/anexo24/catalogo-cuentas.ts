@@ -21,7 +21,7 @@ import {
 } from './validador.js';
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
 import { MINIMUM_LEVELS, minimumFiledCodes } from './minimum-levels.js';
-import { isUngrouped, ungroupedToLeaveOut } from './ungrouped-accounts.js';
+import { accountsToLeaveOut, isUngrouped } from './accounts-left-out.js';
 import { getTrialBalance } from '../../reporting/report-service.js';
 
 // ============================================================
@@ -79,7 +79,7 @@ export interface CuentaParaCatalogo {
   account_type: string;
   lineas_posteadas: number;
   /**
-   * The month's balance has something to say of it (`ungrouped-accounts.ts`).
+   * The month's balance has something to say of it (`accounts-left-out.ts`).
    * Read only where an ungrouped account may be left out; absent counts as yes,
    * so an account nobody measured is never dropped in silence.
    */
@@ -312,12 +312,11 @@ export function construirCatalogoCuentas(entrada: EntradaCatalogo): CatalogoCons
   if (sinAgrupador.length > 0) {
     if (entrada.politicas.sinAgrupador === 'omitir_y_avisar') {
       // MNE-001-1281: only what the month's files can do without is left out.
-      const leftOut = ungroupedToLeaveOut(
+      const leftOut = accountsToLeaveOut(
         dentro.map((c) => ({
           code: c.code,
           parentCode: c.parent_code,
-          groupingCode: c.codigo_agrupador_sat,
-          carriesFigures: c.carries_figures !== false,
+          needed: !isUngrouped(c.codigo_agrupador_sat) || c.carries_figures !== false,
         }))
       );
       presentables = dentro.filter((c) => !leftOut.has(c.code));

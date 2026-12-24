@@ -3,6 +3,7 @@ import { XMLValidator } from 'fast-xml-parser';
 import { query, currentTenant } from '../../../database/connection.js';
 import { ValidationError, NotFoundError } from '../../../utils/errors.js';
 import { createXmlReader, normalizeAttributes } from '../../../utils/xml-reader.js';
+import { entityScope, type EntityScope } from '../../../database/scope.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import {
@@ -22,6 +23,7 @@ import {
   type BalanzaCheckName,
   type CatalogoDeReferencia,
   type ContextoDeVerificacion,
+  type EarlierNormalBalance,
   type CuentaDeBalanza,
   type HallazgoBalanza,
   type Natur,
@@ -29,6 +31,7 @@ import {
 import {
   archivarArtefacto,
   hashDelXml,
+  trialBalancesOfMonth,
   ultimoArtefacto,
   xmlArchivado,
   type ArtefactoArchivado,
@@ -42,7 +45,9 @@ import {
 import { officialXsdRefusal } from './official-xsd.js';
 import { hasSealedCopy } from './seal.js';
 import { MINIMUM_LEVELS, minimumFiledCodes } from './minimum-levels.js';
-import { ungroupedToLeaveOut } from './ungrouped-accounts.js';
+import { accountsToLeaveOut } from './accounts-left-out.js';
+import { calendarDateIn } from '../../../utils/calendar-date.js';
+import { zoneFor } from '../../policy/today.js';
 
 // ============================================================
 // F07b · LA BALANZA QUE SE ENTREGA
@@ -93,7 +98,7 @@ export interface PeriodoDeBalanza {
 export interface OpcionesDeBalanza {
   /** `--period`: nombre del periodo, 2026-02, o el id de un periodo fiscal. */
   periodo?: string;
-  /** `--type N|C`. Por omisión N. */
+  /** `--type N|C`. When absent, N; or C when the month already has a sealed normal balance (MNE-001-1282). */
   tipo?: TipoEnvio;
   /** `--closing`: la balanza del EJERCICIO, que va en Mes 13. */
   cierre?: boolean;
@@ -101,7 +106,7 @@ export interface OpcionesDeBalanza {
   fechaModBal?: string;
   /**
    * Contra qué catálogo cotejar. Por omisión, el último CtaCatalogo archivado
-   * de la entidad; y si no hay ninguno, el plan de cuentas reconstruido, que
+   * de la entidad hasta el mes de la balanza; y si no hay ninguno, el plan de cuentas reconstruido, que
    * `cuentas-en-catalogo` advierte. `null` explícito = no mirar nada, que
    * bloquea.
    */
@@ -387,9 +392,14 @@ async function metadatosDeCuentas(entityId: string, alCorte: string): Promise<Fi
 async function cuentasDeLaBalanza(
   entityId: string,
   periodo: PeriodoDeBalanza,
-  criterioNiveles: string,
-  ungrouped: string
-): Promise<{ cuentas: CuentaDeBalanza[]; tb: TrialBalanceReport; inicial: AvisoDeSaldoInicial }> {
+  criterioNiveles: string
+): Promise<{
+  cuentas: CuentaDeBalanza[];
+  tb: TrialBalanceReport;
+  inicial: AvisoDeSaldoInicial;
+  /** Each account's parent code, for what may stay out of the file. */
+  parentOf: Map<string, string | null>;
+}> {
   const poblacion = poblacionPorNiveles(criterioNiveles);
   // CONTRACT: each ledger account is declared WITH its subaccounts, as the
   // SAT reads it (#323); the roll-up is report-service's, not a copy here.
@@ -434,21 +444,9 @@ async function cuentasDeLaBalanza(
       natur_del_agrupador: m?.natur_agrupador ?? null,
     };
   });
-  // MNE-001-1281: what the catalogue leaves out for having no grouping code,
-  // the balance does not name either (RMF 2026 rule 2.8.1.5 fr. I).
-  const leftOut =
-    ungrouped === 'omitir_y_avisar'
-      ? ungroupedToLeaveOut(
-          todas.map((c) => ({
-            code: c.num_cta,
-            parentCode: meta.get(c.account_id)?.parent_code ?? null,
-            groupingCode: c.codigo_agrupador,
-            carriesFigures: llevaCifras(c),
-          }))
-        )
-      : new Set<string>();
-  const cuentas = todas.filter((c) => !leftOut.has(c.num_cta) && (!poblacion.soloConCifras || llevaCifras(c)));
-  return { cuentas, tb, inicial: opening };
+  const cuentas = poblacion.soloConCifras ? todas.filter(llevaCifras) : todas;
+  const parentOf = new Map(chart.map((m) => [m.code, m.parent_code]));
+  return { cuentas, tb, inicial: opening, parentOf };
 }
 
 // ------------------------------------------------------------
@@ -473,14 +471,14 @@ async function cuentasDeLaBalanza(
 export async function catalogoSegunElPlanDeCuentas(
   entityId: string,
   /**
-   * MNE-001-777: what `prepararBalanza` already read (the taxpayer's tenant and the two
-   * answers of the panel), so the fallback of a balance does not read them again. Without it, it reads them.
+   * MNE-001-777: what `prepararBalanza` already read (the taxpayer's tenant and the levels
+   * value), so the fallback of a balance does not read them again. Without it, it reads them.
    */
-  known?: { tenantId: string; levels: string; ungrouped: string }
+  known?: { tenantId: string; levels: string }
 ): Promise<CatalogoDeReferencia> {
   const ctx = contextoDePolitica(entityId, known?.tenantId ?? (await contribuyente(entityId)).tenant_id);
   const niveles = known?.levels ?? (await getPolicy(ctx, 'anexo24_niveles_a_presentar')).value;
-  const sinAgrupador = known?.ungrouped ?? (await getPolicy(ctx, 'anexo24_cuenta_sin_agrupador')).value;
+  const sinAgrupador = (await getPolicy(ctx, 'anexo24_cuenta_sin_agrupador')).value;
 
   // Con `las_que_se_mueven` esta reconstrucción declara TODO el plan a
   // propósito: el catálogo real lleva las movidas MÁS SUS PADRES, y saber
@@ -582,15 +580,23 @@ function esObjeto(v: unknown): v is Record<string, unknown> {
 }
 
 /**
- * El último CtaCatalogo archivado de la entidad, si lo hay.
+ * El último CtaCatalogo archivado de la entidad hasta un mes, si lo hay.
+ *
+ * MNE-001-1282: `upTo` is the month of the balance. The month a
+ * catalogue declares is the one its validity starts in (Anexo 24, section A),
+ * so a later one says nothing of this month, and a complementary of April
+ * sent in November is not compared with October's.
  *
  * Devuelve `null` —y no lanza— cuando no se ha generado ninguno: eso NO es un
  * error del sistema, es el estado de una entidad que todavía no presentó su
  * catálogo, y `cuentas-en-catalogo` ya sabe que un cotejo sin catálogo es un
  * hallazgo bloqueante y no un aprobado.
  */
-export async function catalogoArchivado(entityId: string): Promise<CatalogoDeReferencia | null> {
-  const artefacto = await ultimoArtefacto(entityId, 'catalogo');
+export async function catalogoArchivado(
+  entityId: string,
+  upTo: { year: number; month: number }
+): Promise<CatalogoDeReferencia | null> {
+  const artefacto = await ultimoArtefacto(entityId, 'catalogo', upTo);
   if (!artefacto) return null;
   const xml = await xmlArchivado(entityId, artefacto.id);
   if (xml === null) return null;
@@ -645,15 +651,17 @@ async function prepararBalanza(
   cuentas: CuentaDeBalanza[];
   contexto: ContextoDeVerificacion;
   inicial: AvisoDeSaldoInicial;
+  earlierNormal: EarlierNormalBalance | null;
+  /** SHA-256 of every balance archived for the month, sealed or not. */
+  archivedHashes: ReadonlySet<string>;
 }> {
   const e = await contribuyente(entityId);
   const ctxPol = contextoDePolitica(entityId, e.tenant_id);
   const criterioNiveles = (await getPolicy(ctxPol, 'anexo24_niveles_a_presentar')).value;
-  const ungrouped = (await getPolicy(ctxPol, 'anexo24_cuenta_sin_agrupador')).value;
   const criterioSellado = (await getPolicy(ctxPol, 'efirma_sellado_contabilidad_electronica')).value;
 
   const periodo = await resolverPeriodoDeBalanza(entityId, opts);
-  const { cuentas, inicial } = await cuentasDeLaBalanza(entityId, periodo, criterioNiveles, ungrouped);
+  const { cuentas: population, inicial, parentOf } = await cuentasDeLaBalanza(entityId, periodo, criterioNiveles);
 
   // EL COTEJO PREFIERE EL ARTEFACTO ARCHIVADO, que es el catálogo que
   // realmente se entregó. Sólo cuando no hay ninguno se reconstruye del plan
@@ -664,10 +672,34 @@ async function prepararBalanza(
   const catalogo =
     opts.catalogo !== undefined
       ? opts.catalogo
-      : (await catalogoArchivado(entityId)) ??
-        (await catalogoSegunElPlanDeCuentas(entityId, { tenantId: e.tenant_id, levels: criterioNiveles, ungrouped }));
+      : (await catalogoArchivado(entityId, { year: periodo.anio, month: Number(periodo.mes) })) ??
+        (await catalogoSegunElPlanDeCuentas(entityId, { tenantId: e.tenant_id, levels: criterioNiveles }));
 
-  const tipo: TipoEnvio = opts.tipo ?? 'N';
+  // MNE-001-1282: an account at zero that the catalogue of the month does not
+  // declare stays out of the balance, and the cross-check says so. It was
+  // opened later, or the catalogue left it out for having no grouping code;
+  // naming it would only get the file refused.
+  const declared = new Set(catalogo?.cuentas ?? []);
+  const leftOut =
+    catalogo === null
+      ? new Set<string>()
+      : accountsToLeaveOut(
+          population.map((c) => ({
+            code: c.num_cta,
+            parentCode: parentOf.get(c.num_cta) ?? null,
+            needed: declared.has(c.num_cta) || llevaCifras(c),
+          }))
+        );
+  const cuentas = population.filter((c) => !leftOut.has(c.num_cta));
+
+  const { earlierNormal, archivedHashes } = await balancesAlreadyArchived(
+    entityScope(e.tenant_id, entityId),
+    periodo
+  );
+  // Anexo 24, section B: the complementary is the one sent when an earlier
+  // submission of the normal balance exists. A seal is the last thing done
+  // here before sending, so it stands for the submission.
+  const tipo: TipoEnvio = opts.tipo ?? (earlierNormal?.sealed === true ? 'C' : 'N');
   return {
     meta: {
       tenant_id: e.tenant_id,
@@ -693,8 +725,34 @@ async function prepararBalanza(
       catalogo,
       criterio_sellado: criterioSellado,
       sellada: false,
+      leftOut: [...leftOut],
+      earlierNormal: tipo === 'N' ? earlierNormal : null,
     },
     inicial,
+    earlierNormal,
+    archivedHashes,
+  };
+}
+
+/** The normal balance of the month this one follows, sealed ones first, and every hash archived. */
+async function balancesAlreadyArchived(
+  scope: EntityScope,
+  period: PeriodoDeBalanza
+): Promise<{ earlierNormal: EarlierNormalBalance | null; archivedHashes: ReadonlySet<string> }> {
+  const files = await trialBalancesOfMonth(scope, period.anio, Number(period.mes));
+  const normal = files.filter((file) => file.submission === 'N');
+  const last = normal.filter((file) => file.sealed).at(-1) ?? normal.at(-1);
+  return {
+    earlierNormal:
+      last === undefined
+        ? null
+        : {
+            period: `${period.anio}-${period.mes}`,
+            sealed: last.sealed,
+            day: calendarDateIn(await zoneFor(scope), last.generatedAt),
+            sha256: last.sha256,
+          },
+    archivedHashes: new Set(files.map((file) => file.sha256)),
   };
 }
 
@@ -724,7 +782,12 @@ export async function verificarBalanza(
   entityId: string,
   opts: OpcionesDeBalanza & { checks?: readonly BalanzaCheckName[] } = {}
 ): Promise<ResultadoDeVerificacion> {
-  const { meta, cuentas: accounts, contexto, inicial } = await prepararBalanza(entityId, opts);
+  // Without a type the check looks at the normal file: the one that may be
+  // sealed already. What it says of a later one is `previous-submission`.
+  const { meta, cuentas: accounts, contexto, inicial, archivedHashes } = await prepararBalanza(entityId, {
+    ...opts,
+    tipo: opts.tipo ?? 'N',
+  });
   const checks = [...(opts.checks ?? BALANZA_CHECK_NAMES)];
   const sealable = meta.criterio_sellado !== 'nunca_sellar_en_el_sistema';
   const xsd = checks.includes('xsd');
@@ -733,7 +796,7 @@ export async function verificarBalanza(
   // finding, because the whole list is this command's product (MNE-001-774).
   let xml: string | null = null;
   let notBuilt: ValidationError | null = null;
-  if (sealable || xsd) {
+  if (sealable || xsd || contexto.earlierNormal !== null) {
     try {
       xml = balanceXml(meta, accounts);
     } catch (err) {
@@ -746,6 +809,8 @@ export async function verificarBalanza(
   if (sealable && xml !== null) {
     meta.sellada = contexto.sellada = await hasSealedCopy(meta.tenant_id, entityId, 'balanza', hashDelXml(xml));
   }
+  // The very file that was archived does not follow itself.
+  if (xml !== null && archivedHashes.has(hashDelXml(xml))) contexto.earlierNormal = null;
   const hallazgos = correrVerificaciones(contexto, checks);
   // CONTRACT: `xsd` is last in the published order, so its finding follows
   // the ones that name the account; never in their place (#608).
@@ -794,7 +859,13 @@ export async function generarBalanza(
   entityId: string,
   opts: OpcionesDeBalanza = {}
 ): Promise<BalanzaGenerada> {
-  const { meta, cuentas, contexto, inicial } = await prepararBalanza(entityId, opts);
+  const { meta, cuentas, contexto, inicial, earlierNormal } = await prepararBalanza(entityId, opts);
+  if (opts.tipo === undefined && meta.tipo_envio === 'C' && meta.fecha_mod_bal === undefined && earlierNormal) {
+    throw new ValidationError({
+      key: 'anexo24.balance.follows_sealed',
+      params: { period: earlierNormal.period, day: earlierNormal.day, sha256: earlierNormal.sha256 },
+    });
+  }
   const hallazgos = correrVerificaciones(contexto);
   const conteo = contarHallazgos(hallazgos);
   if (conteo.blocking > 0) {

@@ -14926,7 +14926,8 @@ WHAT IS RECORDED
   'help.e_accounting.balance.generate.option.output':
     'write the Balanza XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)',
   'help.e_accounting.balance.generate.option.period': 'period to declare: 2026-02, its name, or the fiscal period id',
-  'help.e_accounting.balance.generate.option.type': 'envelope type: N normal, C amended (needs --modified)',
+  'help.e_accounting.balance.generate.option.type': 
+    'envelope type: N normal, C amended (needs --modified). Without it, N; or C when the month already has a sealed normal balance',
   'help.e_accounting.balance.generate.option.closing': 'the year-end balance, filed as month 13 — not December again',
   'help.e_accounting.balance.generate.option.modified':
     'date the balance being amended was modified (FechaModBal); required with --type C',
@@ -16425,6 +16426,12 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '{count, plural, one {One account stays} other {# accounts stay}} OUT of the file for having no grouping code, with no balance and no movement in the month (policy anexo24_cuenta_sin_agrupador = omitir_y_avisar): {accounts}{more, plural, =0 {} other {, and # more}}. The balance of the month does not name {count, plural, one {it} other {them}} either.',
   'anexo24.catalog.ungrouped_needed':
     'The account {account} "{name}" has no SAT grouping code and cannot be left out: it has a balance or movement in the month, or an account that is filed hangs from it. RMF 2026 rule 2.8.1.5 fr. I wants the same account number in the catalogue and in the trial balance. Assign it: `account map set {account} --scheme sat-agrupador --value <c_CodAgrup>`.',
+  'anexo24.balance.previous_normal':
+    'The month {period} already has a normal balance, {sealed, select, yes {sealed on {day}} other {generated on {day} and never sealed here, so the system does not know whether it was sent}} (SHA-256 {sha256}). Anexo 24, section B: after a normal balance is sent, what follows is the complementary. If that one was sent, generate this one with `--type C --modified <YYYY-MM-DD>`.',
+  'anexo24.balance.follows_sealed':
+    'The month {period} already has a normal balance sealed on {day} (SHA-256 {sha256}), so this one is the complementary (Anexo 24, section B) and needs the date it was modified: add `--modified <YYYY-MM-DD>`. If that one was never sent, generate this one with `--type N`.',
+  'anexo24.balance.accounts_left_out':
+    '{count, plural, one {One account} other {# accounts}} with no balance and no movement in the month {count, plural, one {is} other {are}} not in the catalogue of the month, and {count, plural, one {stays} other {stay}} out of the balance: {accounts}{more, plural, =0 {} other {, and # more}}.',
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +
     'date as YYMMDD (a month digit 0-1, a day digit 0-3) and a homoclave of 3. The Anexo 24 trial balance is ' +

@@ -13689,7 +13689,8 @@ QUÉ QUEDA REGISTRADO
     'escribe el XML de la Balanza en esta ruta, o el ZIP que pide el SAT si termina en .zip (el almacén de artefactos guarda su propia copia)',
   'help.e_accounting.balance.generate.option.period':
     'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal',
-  'help.e_accounting.balance.generate.option.type': 'tipo de envío: N normal, C complementaria (pide --modified)',
+  'help.e_accounting.balance.generate.option.type': 
+    'tipo de envío: N normal, C complementaria (pide --modified). Sin ella, N; o C cuando el mes ya tiene una balanza normal sellada',
   'help.e_accounting.balance.generate.option.closing':
     'la balanza de cierre, presentada como mes 13, no como otro diciembre',
   'help.e_accounting.balance.generate.option.modified':
@@ -15103,6 +15104,12 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{count, plural, one {Una cuenta queda} other {# cuentas quedan}} FUERA del archivo por no tener código agrupador, sin saldo ni movimiento en el mes (política anexo24_cuenta_sin_agrupador = omitir_y_avisar): {accounts}{more, plural, =0 {} other {, y # más}}. La balanza del mes tampoco {count, plural, one {la} other {las}} nombra.',
   'anexo24.catalog.ungrouped_needed':
     'La cuenta {account} «{name}» no tiene código agrupador del SAT y no se puede dejar fuera: lleva saldo o movimiento en el mes, o de ella cuelga una cuenta que sí se presenta. La regla 2.8.1.5 fr. I de la RMF 2026 pide que el número de cuenta corresponda en el catálogo y en la balanza. Asígnaselo: `account map set {account} --scheme sat-agrupador --value <c_CodAgrup>`.',
+  'anexo24.balance.previous_normal':
+    'El mes {period} ya tiene una balanza normal, {sealed, select, yes {sellada el {day}} other {generada el {day} y nunca sellada aquí, así que el sistema no sabe si se envió}} (SHA-256 {sha256}). Anexo 24, apartado B: enviada la normal, la que sigue es la complementaria. Si aquélla se envió, genera ésta con `--type C --modified <AAAA-MM-DD>`.',
+  'anexo24.balance.follows_sealed':
+    'El mes {period} ya tiene una balanza normal sellada el {day} (SHA-256 {sha256}), así que ésta es la complementaria (Anexo 24, apartado B) y necesita la fecha en que se modificó: agrega `--modified <AAAA-MM-DD>`. Si aquélla nunca se envió, genera ésta con `--type N`.',
+  'anexo24.balance.accounts_left_out':
+    '{count, plural, one {Una cuenta} other {# cuentas}} sin saldo ni movimiento en el mes no {count, plural, one {está} other {están}} en el catálogo del mes, y {count, plural, one {queda} other {quedan}} fuera de la balanza: {accounts}{more, plural, =0 {} other {, y # más}}.',
   'anexo24.balance.rfc':
     'El RFC de la entidad «{rfc}» no es uno que el XSD del SAT (BalanzaComprobacion_1_3.xsd) acepte: 3 o 4 ' +
     'letras, la fecha como AAMMDD (el primer dígito del mes 0-1, el del día 0-3) y una homoclave de 3. La ' +
