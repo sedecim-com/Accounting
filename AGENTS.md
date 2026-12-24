@@ -17,6 +17,13 @@ Esto se aplica igual a Claude Code, Codex, Grok Build, o cualquier ejecutor bara
    - si tu cambio toca lo que el repo expone o consume (la API, un archivo para el SAT, una integración externa), actualiza `catalog-info.yaml` en el mismo PR y marca el punto con `CONTRACT:`;
    - un desarrollo **nuevo**, que no es una issue con DoR, empieza por el ciclo de [`docs/prd/README.md`](docs/prd/README.md), no por el código;
    - un solo escritor por compañía de Contalink, identificada por RFC: este repo no escribe en la de Grupo Promessa, que es de `accounting-manager`, y su llave de Contalink se ata a una entidad (#357, [ADR-0004](docs/adr/0004-coexistence-with-accounting-manager.md)).
+6. **Investiga siempre antes de proponer o preguntar** (regla del dueño, 23 dic 2026). Cuando una duda es contable, fiscal, laboral o legal:
+   - lee la norma en su texto oficial vigente, no en un resumen ni de memoria, y anota artículo, última reforma, liga y fecha en que la leíste;
+   - si la norma contesta, aplícala y cítala: no hay nada que preguntar;
+   - si la ley sola no contesta, agota las demás fuentes antes de decirlo: reglamento, RMF y sus anexos, criterios normativos y guías del SAT, jurisprudencia y tesis de la SCJN, los tribunales colegiados y el TFJA, criterios de PRODECON, y NIF o INIF cuando es contable;
+   - si después de eso sigue sin respuesta, o las fuentes se contradicen, no la decidas tú ni se la mandes al dueño: es una clave del panel que contesta el administrador de la entidad y que el asistente pregunta, con cada lectura y su fuente a la vista ([ADR-0006](docs/adr/0006-configurable-options-best-practice-default.md), enmienda del 23 dic 2026);
+   - una pregunta al dueño lleva ya la investigación hecha. «¿Investigo primero?» no es una opción que se le ofrezca;
+   - si el sitio oficial no abre desde donde trabajas, pide el acceso y dilo; no lo sustituyas con una fuente secundaria sin avisar.
 
 ## Comandos
 

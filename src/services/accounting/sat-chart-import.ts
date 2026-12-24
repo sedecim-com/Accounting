@@ -19,6 +19,7 @@ import {
   naturalezaDelTipo,
   MEMORANDUM_DOCTRINE,
   type AgrupadorReading,
+  type AgrupadorVerdict,
   type BaseAccountType,
 } from './sat-agrupador-account-type.js';
 import type { AccountType, NormalBalance } from './account-service.js';
@@ -551,7 +552,9 @@ export function planSatChartImport(
       // único que puede decir de qué es esta cuenta es su sitio en la
       // jerarquía, que lo declara el propio archivo.
       const heredado = parentCode === null ? undefined : baseResuelta.get(parentCode);
-      const groupRead = { state: agrupador.verdict === 'ausente' ? 'absent' : 'unknown', group: r.codAgrup };
+      // `no_rule` is 000, the financial sector's: it is on the list (MNE-001-1280).
+      const states: Partial<Record<AgrupadorVerdict, string>> = { ausente: 'absent', sin_regla: 'no_rule' };
+      const groupRead = { state: states[agrupador.verdict] ?? 'unknown', group: r.codAgrup };
       if (heredado === undefined) {
         const detailKey: FindingText = { key: 'migration.chart.no_type_detail', params: groupRead };
         descartadas.add(r.numCta);

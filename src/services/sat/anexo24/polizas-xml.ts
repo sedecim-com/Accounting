@@ -354,16 +354,15 @@ export function atributosDeSolicitud(s: Solicitud): Atributo[] {
 /**
  * RFC, Mes y Anio: la otra mitad compartida por los tres esquemas.
  *
- * `mes13` existe porque el mes 13 —los ajustes de cierre— es una póliza como
- * cualquier otra y el auxiliar de cuentas también lo cubre, mientras que el
- * catálogo de cuentas de F07b lo rechaza explícitamente. Que la regla dependa
- * del esquema y no del calendario es justo lo que hay que escribir una vez.
+ * MNE-001-1283: the month goes from 01 to 12. The three official schemas list
+ * no other (PolizasPeriodo_1_3.xsd, AuxiliarCtas_1_3.xsd and
+ * AuxiliarFolios_1_3.xsd, attribute Mes); only the balance has a month 13. The
+ * vouchers of the year-end period go in December's files (polizas-service.ts).
  */
 export function atributosDeCabecera(
   rfc: string,
   anio: number,
-  mes: string,
-  opciones: { mes13: boolean }
+  mes: string
 ): Atributo[] {
   if (!RFC_PATTERN.test(rfc)) {
     throw new ValidationError(
@@ -371,12 +370,8 @@ export function atributosDeCabecera(
         `mexicano ante el SAT; una entidad identificada con EIN u otro número no puede entregarlos.`
     );
   }
-  const tope = opciones.mes13 ? /^(0[1-9]|1[0-3])$/ : /^(0[1-9]|1[0-2])$/;
-  if (!tope.test(mes)) {
-    throw new ValidationError(
-      `Mes «${mes}» no es válido: se admite '01'..'12'` +
-        (opciones.mes13 ? ` y '13' para los ajustes de cierre.` : '.')
-    );
+  if (!/^(0[1-9]|1[0-2])$/.test(mes)) {
+    throw new ValidationError(`Mes «${mes}» no es válido: se admite '01'..'12'.`);
   }
   if (!Number.isInteger(anio) || anio < 2015 || anio > 2099) {
     throw new ValidationError(
@@ -845,7 +840,7 @@ export function nodoDePolizas(d: DatosDePolizas, opts: JournalBuildOptions = {})
       [`xmlns:${PREFIJO_POLIZAS}`, NS_POLIZAS],
       ['xsi:schemaLocation', `${NS_POLIZAS} ${UBICACION_XSD_POLIZAS}`],
       ['Version', VERSION_POLIZAS],
-      ...atributosDeCabecera(d.rfc, d.anio, d.mes, { mes13: true }),
+      ...atributosDeCabecera(d.rfc, d.anio, d.mes),
       ...atributosDeSolicitud(d.solicitud),
     ],
     hijos: d.polizas.map((p) => ({

@@ -2,7 +2,7 @@
 
 Esta página va de la nada al primer asiento contabilizado. Al terminarla vas a tener una empresa dada de alta con su RFC, su ejercicio fiscal abierto, su catálogo de cuentas revisado, sus saldos iniciales en el mayor y una póliza contabilizada de verdad.
 
-Antes de empezar conviene haber leído las convenciones de [[Manual-de-usuario]]: sobre todo la diferencia entre inquilino y entidad, y la regla de que a las confirmaciones se contesta `y` y nunca `s`.
+Antes de empezar conviene haber leído las convenciones de [[Manual-de-usuario]]: sobre todo la diferencia entre inquilino y entidad, y qué se contesta a las confirmaciones.
 
 **Recuerda cómo se teclea.** Donde el manual dice `mnemosine algo`, tú escribes:
 
@@ -27,21 +27,21 @@ npm run mnemosine -- doctor
 **Qué vas a ver.** Una lista de comprobaciones con su estado. Cuando algo falla, trae el remedio pegado:
 
 ```
-Mnemosine health check
+Revisión de salud de Mnemosine
 
-  ✘ Database        no connection: role "postgres" does not exist
-      → Check DATABASE_URL in .env and that PostgreSQL is running (docker compose up -d postgres)
-  ✘ Model provider  anthropic requires ANTHROPIC_API_KEY and it is not set
-      → Set ANTHROPIC_API_KEY in your shell or ~/.mnemosine/.env (get it at https://platform.claude.com/settings/keys), or use --provider ollama
-  ⚠ Encryption key  ENCRYPTION_KEY not set (the code default is used)
-      → openssl rand -hex 32  → ENCRYPTION_KEY in .env
+  ✘ Base de datos           sin conexión: role "postgres" does not exist
+      → Revisa DATABASE_URL en .env y que PostgreSQL esté corriendo (docker compose up -d postgres)
+  ✘ Proveedor del modelo    anthropic necesita ANTHROPIC_API_KEY y no está definida
+      → Define ANTHROPIC_API_KEY en tu shell o en ~/.mnemosine/.env (se obtiene en https://platform.claude.com/settings/keys), o usa --provider ollama
+  ⚠ Llave de cifrado        ENCRYPTION_KEY no está definida (se usa el valor por omisión del código)
+      → openssl rand -hex 32  → ENCRYPTION_KEY en .env
 
-  There are failures that prevent operation. Resolve them in the order shown.
+  Hay fallas que impiden operar. Resuélvelas en el orden en que aparecen.
 ```
 
 **Qué hacer si sale distinto.** Resuélvelo en el orden que dice, empezando por la base de datos: sin conexión no funciona absolutamente nada. La instalación completa está en [[Puesta-en-marcha]]; los fallos frecuentes, en [[Solucion-de-problemas]].
 
-No sigas al paso 1 hasta que la línea `Database` esté en verde. Todo lo que viene escribe en la base.
+No sigas al paso 1 hasta que la línea `Base de datos` esté en verde. Todo lo que viene escribe en la base.
 
 ---
 
@@ -57,7 +57,7 @@ npm run mnemosine -- entity create "Aceros del Centro SA de CV" \
   --chart auto
 ```
 
-**Sobre `--chart`.** Acepta tres valores, y están en español aunque el resto de la ayuda esté en inglés: `auto` (siembra el catálogo base si la entidad no tiene ninguno), `siempre` y `nunca`. Usa `auto` salvo que vayas a importar el catálogo completo del sistema anterior; en ese caso, `nunca`.
+**Sobre `--chart`.** Acepta tres valores: `auto` (siembra el catálogo base si la entidad no tiene ninguno), `siempre` y `nunca`. Usa `auto` salvo que vayas a importar el catálogo completo del sistema anterior; en ese caso, `nunca`.
 
 **Sobre el RFC.** Se acepta el de persona moral (12 caracteres) y el de persona física (13), con `Ñ` y `&`, que son los dos caracteres legales que rompen las validaciones mal hechas. Si el RFC te lo rechaza, revisa que no traiga espacios ni guiones.
 
@@ -66,18 +66,18 @@ npm run mnemosine -- entity create "Aceros del Centro SA de CV" \
 **Qué vas a ver.** Una confirmación con el nombre y el RFC de la entidad creada, las cuentas base sembradas, y una línea sugiriendo el siguiente paso:
 
 ```
-  pin it with: mnemosine entity use ACO850101AB1
+  fíjala con: mnemosine entity use ACO850101AB1
 ```
 
 **Qué hacer si sale distinto.** Si el error habla de un RFC duplicado, la entidad ya existe: sáltate al paso 2 y fíjala. Si menciona `role` o `connection`, es la base de datos, no tu comando; vuelve al paso 0.
 
-**Lo que este comando NO hace, y es lo que más tropieza a la gente:** no crea el ejercicio fiscal. Si intentas contabilizar algo ahora mismo, vas a recibir un error de periodo que no te va a decir esto. Sigue al paso 3.
+**Lo que este comando NO hace, y es lo que más tropieza a la gente:** no crea el ejercicio fiscal. Si intentas contabilizar algo ahora mismo, vas a recibir «No hay un periodo fiscal abierto para la fecha de la póliza». Sigue al paso 3.
 
 ---
 
 ## Paso 2 · Fijar la entidad activa
 
-**Qué quieres lograr.** Que todos los comandos siguientes trabajen sobre esta empresa sin tener que nombrarla cada vez.
+**Qué quieres lograr.** Que los comandos siguientes trabajen sobre esta empresa sin tener que nombrarla cada vez. Si hay más de una dada de alta, `onboard`, `pending`, `ingest`, `drafts`, `review` y los comandos `sat` todavía no leen la entidad fijada: pásales `-e ACO850101AB1`.
 
 ```bash
 npm run mnemosine -- entity use ACO850101AB1
@@ -91,7 +91,7 @@ npm run mnemosine -- entity show
 
 **Qué vas a ver.** Los datos de la entidad y, lo más útil, **de dónde salió la selección**: si la fijaste tú, si viene de una bandera de línea de comandos o de una variable de entorno, o si es la única entidad activa. Vale la pena acostumbrarse a correrlo al empezar el día.
 
-**Qué hacer si sale distinto.** Si te dice que no pudo resolver la entidad activa y menciona `role ... does not exist`, **no es un problema de selección**: es la conexión a la base. Corre `doctor`. El consejo que te da ese mensaje —usar `entity use` o `entity unset`— no arregla nada en ese caso y `entity unset` te borra la selección.
+**Qué hacer si sale distinto.** Si te dice que no se pudo llegar a la base al resolver la entidad activa, **no es un problema de selección**: es la conexión. Corre `doctor`, como dice el propio mensaje; la entidad fijada se conserva.
 
 Para trabajar sobre otra empresa sin cambiar la fijada, todos los comandos aceptan `-e`:
 
@@ -109,7 +109,7 @@ npm run mnemosine -- report trial-balance show -e OTRO910202XY3 --period 2026-08
 npm run mnemosine -- year create 2026
 ```
 
-Crea el ejercicio y sus doce periodos mensuales de un golpe. Si quieres ver el calendario antes de escribirlo:
+Crea el ejercicio, sus doce periodos mensuales y el de ajustes de cierre (el 13) de un golpe. Si quieres ver el calendario antes de escribirlo:
 
 ```bash
 npm run mnemosine -- year create 2026 --dry-run
@@ -121,7 +121,7 @@ Revisa cómo quedaron:
 npm run mnemosine -- period list
 ```
 
-**Qué vas a ver.** Los doce periodos con su nombre, sus fechas y su estado.
+**Qué vas a ver.** Los trece periodos con su nombre, sus fechas y su estado.
 
 Una advertencia de vocabulario: **los nombres de periodo se graban en inglés** —«January 2026», «February 2026»— porque se acuñan al crearlos y no se traducen al mostrarlos. Vas a verlos así en los reportes y en el alcance de cada consulta. No es configurable hoy.
 
@@ -133,7 +133,7 @@ npm run mnemosine -- period open 2026-09 --reason "captura anticipada de septiem
 
 `period open` sólo abre periodos **futuros**; no reabre uno cerrado. Para eso está `period reopen`, que exige `--reason` y deja en la bitácora quién, por qué y el estado anterior; un cierre duro pide además `--force`, y un periodo bloqueado no se reabre nunca. Los detalles están en [[Manual-El-cierre-de-mes]].
 
-**Qué hacer si sale distinto.** Si `year create` te dice que el ejercicio ya existe, corre `period list` y sigue. Si un comando posterior te contesta «No open fiscal period covers 2026-08-31», es este paso el que faltó.
+**Qué hacer si sale distinto.** Si `year create` te dice que el ejercicio ya existe, corre `period list` y sigue. Si un comando posterior te contesta «No hay un periodo fiscal abierto para la fecha de la póliza», es este paso el que faltó.
 
 ---
 
@@ -164,7 +164,7 @@ Ese comando **nunca pisa una decisión manual**: si ya mapeaste un rol a mano, l
 Para apuntar un rol a la cuenta que este despacho usa:
 
 ```bash
-npm run mnemosine -- account role set banco 1120 --note "chequera BBVA del cliente"
+npm run mnemosine -- account role set banco 1111 --note "chequera BBVA del cliente"
 ```
 
 Y si necesitas una variante por contexto —por ejemplo, IVA acreditable al 16 % en una cuenta distinta del IVA al 8 %:
@@ -184,7 +184,7 @@ Los tipos válidos son `asset`, `liability`, `equity`, `revenue`, `expense`, `co
 
 **Qué hacer si sale distinto.** Si `account create` se queja de la cuenta padre, créala primero o quita `--parent`. Si `account role set` te dice que el rol no existe, corre `account role list` para ver la lista exacta: los nombres de rol están en español (`banco`, `cxc`, `cxp`) y no admiten sinónimos.
 
-**Antes de seguir**, verifica que existan las cuentas **3900** (resultado del ejercicio, cuenta puente del cierre) y **3200** (resultado de ejercicios anteriores) marcadas como cuentas de sistema. Si el catálogo se sembró con `--chart auto` ya están. Si lo importaste de otro sistema, puede que no, y en diciembre el cierre duro no va a poder barrer el resultado: por omisión se detiene y lo revierte, nombrando las cuentas que quedaron con saldo (la política `severidad_resultado_sin_barrer` fija qué tan estricto es). Se previene ahora, no en diciembre.
+**Antes de seguir**, verifica que existan las cuentas **3900** (resumen de ingresos y gastos, cuenta puente del cierre) y **3200** (resultado de ejercicios anteriores) marcadas como cuentas de sistema. Si el catálogo se sembró con `--chart auto` ya están. Si lo importaste de otro sistema, puede que no, y en diciembre el cierre duro no va a poder barrer el resultado: por omisión se detiene y lo revierte, nombrando las cuentas que quedaron con saldo (la política `severidad_resultado_sin_barrer` fija qué tan estricto es). Se previene ahora, no en diciembre.
 
 ---
 
@@ -264,16 +264,16 @@ Es una póliza normal, con tantos renglones como cuentas con saldo tenga el clie
 <cuenta>:<debit|credit>:<importe>[:descripción]
 ```
 
-Cada renglón es `clave=valor` separado por **punto y coma**, como en `invoice` y `bill`. El lado se escribe `cargo=`/`abono=` o `debit=`/`credit=`: son la misma clave. El atajo posicional `1100:debit:250000.00:texto` se sigue aceptando.
+Cada renglón es `clave=valor` separado por **punto y coma**, como en `invoice` y `bill`. El lado se escribe `cargo=`/`abono=` o `debit=`/`credit=`: son la misma clave. El atajo posicional `1111:debit:250000.00:texto` se sigue aceptando.
 
 ```bash
 npm run mnemosine -- entry create \
   --date 2025-12-31 \
   --type standard \
   --description "Saldos iniciales al 31/12/2025" \
-  --line "account=1100;cargo=250000.00;description=Caja y bancos" \
-  --line "account=1200;cargo=480000.00;description=Clientes" \
-  --line "account=2100;abono=310000.00;description=Proveedores" \
+  --line "account=1111;cargo=250000.00;description=Bancos" \
+  --line "account=1120;cargo=480000.00;description=Clientes" \
+  --line "account=2110;abono=310000.00;description=Proveedores" \
   --line "account=3200;abono=420000.00;description=Resultado de ejercicios anteriores"
 ```
 
@@ -298,6 +298,8 @@ npm run mnemosine -- batch post <batch_id>
 ```
 
 `batch post` se niega con un lote que no pasó `batch check`; `--partial` aplica los renglones válidos y deja los demás escenificados. Si el archivo venía mal, `batch reverse <batch_id> --reason "..."` refleja todas sus pólizas como una unidad. Los layouts de CONTPAQi, Aspel, IIF y pólizas del SAT están anunciados en la ayuda pero todavía sin lector: los formatos que sí lee son `csv` y `ndjson`.
+
+También lee lo que escribe `entry export`, y conserva la referencia y el tipo de cada póliza (el estado no: un lote siempre se revisa y se aplica). El CSV admite saltos de línea dentro de una celda entre comillas y el punto y coma como separador. Un renglón con celdas de menos se niega con su número. Un tipo que sólo escribe el motor (`auto_invoice`, `payroll`, `closing`…) también se niega: si traes un histórico así, cambia esa columna a `standard`, `adjusting` o `correction` antes de cargarlo.
 
 ### Camino D · Desde los XML del Anexo 24 del sistema anterior (CONTPAQi, Aspel y cualquier otro)
 
@@ -328,7 +330,7 @@ npm run mnemosine -- opening-balance check ./migracion/balanza-2025-12.xml --cha
 | `importe` | sí | El saldo **pendiente** (no el importe original), en la naturaleza de la cuenta y como texto: `"9000.00"`. |
 | `rfc` | no | RFC de la contraparte. Con él se encuentra al cliente o proveedor que ya exista; sin él, se busca por nombre exacto y, si no hay, se da de alta. |
 | `uuid` | no | UUID del CFDI que respalda el documento. |
-| `currency` | no | Moneda ISO 4217. Si se omite, la funcional de la entidad; otra moneda detiene la carga. |
+| `currency` | no | Moneda ISO 4217. Si se omite, la funcional de la entidad; otra moneda pide además `foreignAmount` (ver «Documentos en otra moneda»). |
 | `ivaRate` | clientes y proveedores | La tasa de IVA dentro del saldo pendiente, como la `TasaOCuota` del CFDI: `"0.16"`, `"0.08"`, `"0"` o `"exento"`. **De un proveedor:** con ella el gasto guarda su base y su IVA pendiente de acreditar: al pagarlo, el IVA pasa a acreditable y la DIOT de ese mes lo declara por tasa. Sin ella decide la política `opening_payable_iva`: por omisión la carga se detiene (`require_rate`, LIVA art. 5 fr. III); con `assume_zero_rate` entra al 0 % y avisa. **De un cliente:** con ella la factura guarda su base, su IVA no cobrado y un renglón con esa tasa (LIVA art. 1-B: ese IVA se causa al cobrarla). Sin ella decide la política `opening_receivable_iva`, con las mismas dos respuestas y la misma por omisión: la carga se detiene y nombra los documentos (`APE-CXC-SIN-TASA`). |
 | `ivaPending` | no | `false` (sin comillas) cuando el sistema anterior **ya había causado** el IVA de esa factura de cliente, o **ya había acreditado** el de esa factura de proveedor: no está en la cuenta de IVA pendiente de la balanza (trasladado no cobrado, o pendiente de acreditar). El documento conserva su tasa verdadera en `ivaRate`, la carga no exige ese IVA en la cuenta, avisa cuáles documentos lo dicen y por cuánto (`APE-CXC-IVA-YA-CAUSADO` de clientes, `APE-CXP-IVA-YA-ACREDITADO` de proveedores), y cobrarlo o pagarlo no vuelve a causarlo ni a acreditarlo. No escribas `"ivaRate": "0"` para ese caso. Si se omite, el IVA se toma como pendiente. |
 
@@ -379,6 +381,28 @@ La factura nace en dólares, por USD 10,000.00, al tipo que decide la misma pol�
 
 Cuando la balanza trae filas 8xx (cuentas de orden), la carga necesita `--chart` con el catálogo de la misma migración: las deja fuera del asiento y nombra cada una con el saldo del origen. Sin `--chart` se niega con `APE-CUENTA-DESCONOCIDA` en cada una de esas filas. `opening-balance check` coteja la balanza de origen contra el mayor al día de la apertura, cuenta por cuenta, y sale con 4 si algo no cuadra al peso. Con `--chart` y el catálogo de la misma migración deja fuera del cuadre las cuentas de orden (8xx: CUFIN, CUCA, UFIN), y nombra cada una con el saldo que declara el origen: guarda esa salida con los papeles de la migración. Si el día siguiente al corte de la balanza no es el primer día de un ejercicio dado de alta (Paso 3), la carga se niega y te dice qué archivo hace falta.
 
+### Después de la balanza: los activos fijos
+
+La balanza trae el saldo de las cuentas de activo fijo, no los activos. Cárgalos de un CSV antes de depreciar el primer mes:
+
+```csv
+nombre,clase,fecha_de_adquisicion,costo,vida_util_meses,depreciacion_acumulada,numero
+Torno CNC,Maquinaria y Equipo,2025-01-01,"120,000.00",120,"24,000.00",MAQ-01
+```
+
+```bash
+npm run mnemosine -- asset import --file ./migracion/activos.csv --dry-run
+npm run mnemosine -- asset import --file ./migracion/activos.csv --yes
+```
+
+Las compras ya están en la balanza, así que no se escribe ninguna póliza, y los meses que trae la depreciación acumulada no se deprecian otra vez: el torno del ejemplo llega con 24 meses al 31 de diciembre de 2026, y enero de 2027 contabiliza 1,000.00.
+
+**El registro tiene que cuadrar con la balanza de apertura, cuenta por cuenta y al centavo.** Si la balanza trae 26,000.00 de depreciación acumulada y los activos suman 24,000.00, el ensayo nombra la cuenta y los 2,000.00 de diferencia, y no se carga nada. Por eso un archivo trae **todos** los activos, de todas las clases, terrenos incluidos. La balanza tiene que estar contabilizada, no en borrador.
+
+La fecha de adquisición es obligatoria: la deducción fiscal se actualiza por el INPC desde ese mes. Entran todos o ninguno, y cargar el archivo otra vez no duplica ninguno: el número distingue a un activo de otro, y sin él, el nombre, la fecha, el costo y la serie. Si tienes dos sillas iguales de la misma factura, dale a cada una su número. Un activo comprado después de la fecha de la balanza no va aquí: se da de alta con `asset create`.
+
+**Qué hacer con un activo ya depreciado por completo.** Cárgalo también, porque su costo está en la balanza. La corrida no le carga nada, pero la partida de depreciación del cierre lo sigue contando entre los activos sin depreciar. Si ya no se usa, sácalo de uso con `asset retire`.
+
 **Recomendación:** si el cliente viene de CONTPAQi o Aspel, el camino D; si no, el B sigue siendo el más corto. El C es para cuando el histórico tiene que vivir aquí.
 
 ---
@@ -416,10 +440,10 @@ npm run mnemosine -- entry post P-2026-0001
 **Qué vas a ver.** Una pregunta con el folio y el importe:
 
 ```
-Post P-2026-0001 (1,210,000.00) to the ledger? This cannot be undone. [y/N]
+¿Contabilizar P-2026-0001 (730,000.00) en el mayor? Esto no se puede deshacer. [s/N]
 ```
 
-Contesta **`y`**. Recuerda: `s` y `sí` no se entienden aquí, y el comando aborta con un escueto `Aborted.` sin decirte que el problema fue el idioma.
+Contesta **`s`** (`si`, `sí`, `y` y `yes` valen igual). Si contestas otra cosa, el comando dice que no te entendió y vuelve a preguntar una vez.
 
 Si prefieres verlo primero sin comprometerte, `entry post` acepta `--dry-run`, que calcula el efecto completo y no escribe.
 
@@ -431,10 +455,10 @@ npm run mnemosine -- entry show P-2026-0001
 
 **Qué hacer si sale distinto.**
 
-- *«does not pass validation»*: `entry check` te dice qué regla falló. Lo más común es que no cuadre la partida doble, o que una cuenta sea de agrupación y no acepte movimientos.
-- *«No open fiscal period covers ...»*: te faltó el paso 3, o la fecha de la póliza cae en un mes cerrado.
-- *«is already posted»*: ya estaba contabilizada. El mensaje te va a proponer `entry reverse`, que es lo correcto: en este sistema una póliza contabilizada no se edita ni se borra, se corrige con su espejo (NIF B-1).
-- *`Aborted.`*: contestaste algo que no era `y`.
+- *«no pasa la validación»*: `entry check` te dice qué regla falló. Lo más común es que no cuadre la partida doble, o que una cuenta sea de agrupación y no acepte movimientos.
+- *«No hay un periodo fiscal abierto ...»*: te faltó el paso 3, o la fecha de la póliza cae en un mes cerrado.
+- *«ya está contabilizada»*: ya estaba contabilizada. El mensaje te va a proponer `entry reverse`, que es lo correcto: en este sistema una póliza contabilizada no se edita ni se borra, se corrige con su espejo (NIF B-1).
+- *Se canceló*: contestaste que no, o algo que no era un sí.
 
 ---
 
@@ -457,7 +481,20 @@ npm run mnemosine -- customer create \
 
 **Fíjate en la asimetría**, porque cuesta un intento fallido: el nombre del **proveedor** va como argumento suelto, y el del **cliente** va en la bandera `--name`. Son la misma idea escrita de dos formas distintas.
 
-**Qué hacer si sale distinto.** No hay alta masiva: no existen `vendor import` ni `customer import`. Un cliente con trescientos proveedores se captura de uno en uno. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
+**Si son muchos**, cárgalos de un CSV. El primer renglón nombra las columnas (`nombre`, `rfc`, `correo`, `telefono`, `condiciones`, `moneda`) y cada uno de los siguientes es un registro:
+
+```bash
+npm run mnemosine -- customer import --file ./clientes.csv --dry-run
+npm run mnemosine -- customer import --file ./clientes.csv --yes
+npm run mnemosine -- vendor import --file ./proveedores.csv --dry-run
+npm run mnemosine -- vendor import --file ./proveedores.csv --yes
+```
+
+El ensayo nombra el renglón y la columna de cada dato que no se puede cargar. Entran todos o ninguno, y cargar el archivo otra vez no los duplica: el RFC distingue a uno de otro, y sin él, o con uno genérico, el nombre. En Excel, guárdalo como «CSV UTF-8». El régimen, el código postal y el uso del CFDI del cliente no van en el archivo: se capturan con `customer tax set`.
+
+El de proveedores admite además `cuenta_de_gasto` y las columnas de la DIOT (`tipo_de_tercero`, `tipo_de_operacion`, `id_fiscal_extranjero`, `pais`), con las mismas reglas de `vendor create`. **Si trae una columna de banco, cuenta o CLABE se niega entero**: esos datos se capturan proveedor por proveedor, porque una lista que viaja por correo es el lugar más fácil para cambiar a dónde va el dinero.
+
+**Qué hacer si sale distinto.** Corrige en el archivo los renglones que nombra el ensayo y vuelve a cargarlo. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
 
 Una consulta que agradecerás en la primera DIOT:
 
@@ -477,7 +514,7 @@ Lista los proveedores sin RFC en el expediente, que son exactamente los que bloq
 npm run mnemosine -- pending -v
 ```
 
-**Qué vas a ver.** Las decisiones abiertas con su clave, el valor con el que el sistema está operando por omisión, y —con `-v`— el impacto, las opciones y por qué ese valor es el predeterminado. Las preguntas están **en inglés** aunque los conceptos sean irreductiblemente mexicanos (IEPS, el 8.5 % de restaurantes, REP). Es una brecha conocida.
+**Qué vas a ver.** Las decisiones abiertas con su clave, el valor con el que el sistema está operando por omisión, y —con `-v`— el impacto, las opciones y por qué ese valor es el predeterminado. Las preguntas salen en el idioma de tu terminal.
 
 Para fijar una:
 
@@ -513,11 +550,11 @@ npm run mnemosine -- sat cred status
 
 La ceremonia está bien hecha: la contraseña se pide sin eco, hay un texto de consentimiento explícito, el material se guarda cifrado, cada acceso queda en bitácora (`sat cred audit`) y la revocación es irreversible.
 
-Hoy la e.firma sirve para dos cosas: pedirle al SAT los CFDI y su lista (`sat download`, y `sat download sync` para cron, que trae sólo la lista) y sellar el catálogo y la balanza del Anexo 24 (`e-accounting seal`), si el despacho eligió `sellar_con_custodia`.
+Hoy la e.firma sirve para dos cosas: pedirle al SAT los CFDI y su lista (`sat download`, y `sat download sync` para cron, que trae sólo la lista) y sellar el catálogo y la balanza del Anexo 24 (`e-accounting catalog seal` y `balance seal`), si el despacho eligió `sellar_con_custodia`.
 
 **La advertencia:** ninguna de las dos se ha probado contra el SAT real; la descarga, sólo contra un simulador. Si registras la e.firma para bajar los CFDI del mes, pide primero un periodo corto y compáralo con lo que muestra el portal.
 
-Lo que sí funciona sin e.firma es la consulta del estatus de un CFDI ante el SAT, que usa el servicio público (`mnemosine cfdi status sync`).
+Lo que sí funciona sin e.firma es la consulta del estatus de un CFDI ante el SAT, que usa el servicio público (`mnemosine cfdi status sync --live`).
 
 ---
 
@@ -535,7 +572,7 @@ Que la entidad activa sea la correcta y el RFC esté bien escrito.
 ```bash
 npm run mnemosine -- period list
 ```
-Que existan los doce periodos y que al menos uno esté abierto.
+Que existan los trece periodos y que al menos uno esté abierto.
 
 ```bash
 npm run mnemosine -- ledger check

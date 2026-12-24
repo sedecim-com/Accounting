@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import type pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../../database/connection.js';
 import { findByIdInScope, requireByIdInScope, requireIdsOfEntity, type EntityScope, type Scope } from '../../database/scope.js';
@@ -520,7 +521,7 @@ export interface CreateVendorInput extends Partial<VendorDiotIdentity> {
  * (§3.1 pairs, §5 countries). The whole identity is checked, not only the
  * fields the caller sent, so a pair can never be left half-changed.
  */
-function checkedDiotIdentity(current: Record<string, unknown>, patch: Record<string, unknown>): VendorDiotIdentity {
+export function checkedDiotIdentity(current: Record<string, unknown>, patch: Record<string, unknown>): VendorDiotIdentity {
   const next = Object.fromEntries(
     VENDOR_DIOT_FIELDS.map((f) => [f, normalizeDiotValue(f, patch[f] !== undefined ? patch[f] : current[f])])
   ) as unknown as VendorDiotIdentity;
@@ -555,7 +556,17 @@ function vendorParaRastro(row: Record<string, unknown>): Record<string, unknown>
   return out;
 }
 
-export async function createVendor(input: CreateVendorInput): Promise<Record<string, unknown>> {
+export interface CreateVendorOptions {
+  /** The caller's transaction (MNE-001-1268): the vendor and its audit row go on it, so a file is loaded whole or not at all. */
+  client?: pg.PoolClient;
+  /** What the audit row adds of where the vendor came from. */
+  auditedSource?: Record<string, unknown>;
+}
+
+export async function createVendor(
+  input: CreateVendorInput,
+  opts: CreateVendorOptions = {}
+): Promise<Record<string, unknown>> {
   // G3: el alta y su rastro en UNA transacción. `query()` saca una conexión
   // por sentencia, así que el conteo, el INSERT y la auditoría se confirmaban
   // por separado: si el INSERT moría, quedaba un renglón de auditoría de un
@@ -565,7 +576,7 @@ export async function createVendor(input: CreateVendorInput): Promise<Record<str
   // de alta sin dejar quién lo hizo es el hueco que el argumento de venta de
   // mnemosine no puede permitirse.
   const diot = checkedDiotIdentity({}, input as unknown as Record<string, unknown>);
-  const row = await withTransaction(async (client) => {
+  const create = async (client: pg.PoolClient): Promise<Record<string, unknown>> => {
     await requireIdsOfEntity('accounts', [input.default_expense_account_id], input.entity_id, client);
     const vendorNumber = await nextVendorNumber(client, input.entity_id);
     // MNE-001-1180: no currency (absent or blank) is the entity's functional one, never USD.
@@ -615,11 +626,12 @@ export async function createVendor(input: CreateVendorInput): Promise<Record<str
       entityType: 'vendor',
       entityId: creado.id as string,
       oldValues: null,
-      newValues: vendorParaRastro(creado),
+      newValues: { ...vendorParaRastro(creado), ...opts.auditedSource },
       reason: input.reason ?? null,
     });
     return creado;
-  });
+  };
+  const row = await (opts.client ? create(opts.client) : withTransaction(create));
 
   return redactBankSecrets(row);
 }

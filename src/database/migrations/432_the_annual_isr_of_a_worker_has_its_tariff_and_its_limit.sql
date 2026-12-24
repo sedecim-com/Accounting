@@ -1,5 +1,5 @@
 -- ============================================================
--- 423 · THE ANNUAL ISR OF A WORKER HAS ITS TARIFF, ITS INCOME LIMIT AND ITS
+-- 432 · THE ANNUAL ISR OF A WORKER HAS ITS TARIFF, ITS INCOME LIMIT AND ITS
 --       OPENING FIGURES (MNE-001-934 part 1, #1402)
 --
 -- LISR art. 97 has the employer compute the annual tax of each worker with the
@@ -81,6 +81,6 @@ ALTER TABLE payroll_opening_ytd ADD CONSTRAINT payroll_opening_ytd_base_check
                   'isr_total_income', 'isr_taxable_income', 'isr_withheld', 'employment_subsidy'));
 
 COMMENT ON TABLE payroll_opening_ytd IS
-  'What the employer paid a worker in a calendar year before it ran payroll in this system, per base. US bases (social_security, medicare, futa, suta by state): the wages subject to each yearly cap, uncapped; the year-to-date readers add the row in force (highest seq per employee, year, base and state) to the paychecks (IRS Pub 15 §9; decision review #1515), and the W-2 and Form 940 of a year with one are refused until they carry them. Mexican bases (isr_total_income, isr_taxable_income, isr_withheld, employment_subsidy; migration 423): the four figures the annual ISR of LISR art. 97 adds to the paychecks. Append-only (trigger): a correction is a new row.';
+  'What the employer paid a worker in a calendar year before it ran payroll in this system, per base. US bases (social_security, medicare, futa, suta by state): the wages subject to each yearly cap, uncapped; the year-to-date readers add the row in force (highest seq per employee, year, base and state) to the paychecks (IRS Pub 15 §9; decision review #1515), and the W-2 and Form 940 of a year with one are refused until they carry them. Mexican bases (isr_total_income, isr_taxable_income, isr_withheld, employment_subsidy; migration 432): the four figures the annual ISR of LISR art. 97 adds to the paychecks. Append-only (trigger): a correction is a new row.';
 COMMENT ON COLUMN payroll_opening_ytd.wages IS
   'The amount of the year paid before the system for the base. US bases: the wages subject to it, uncapped, as paychecks.taxable_wages_fica or taxable_wages_futa hold them. Mexican bases: the total income of wages, its taxable part, the ISR withheld and the employment subsidy caused.';

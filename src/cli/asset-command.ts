@@ -24,7 +24,8 @@ import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
 import { applySaleCfdi } from '../services/assets/asset-sale-cfdi.js';
 import { assetBookDiff } from '../services/assets/asset-book-diff.js';
 import { ASSET_STATUSES, listAssets, showAsset, type AssetCard, type AssetStatusName } from '../services/assets/asset-register.js';
-import { reconcileAssetRegister } from '../services/assets/asset-reconcile.js';
+import { reconcileAssetRegister, tieParams } from '../services/assets/asset-reconcile.js';
+import { assetImport } from '../services/assets/asset-import.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
@@ -32,6 +33,7 @@ import {
 } from '../services/assets/asset-lookup.js';
 import { investmentDeductionSchedule } from '../services/fiscal/investment-deduction-schedule.js';
 import type { Palette } from './palette.js';
+import { addRecordImportLeaf } from './record-import-command.js';
 import {
   ExitCode,
   abortedByUser,
@@ -73,9 +75,10 @@ import { t } from '../i18n/index.js';
 // `asset list` and `asset show` (MNE-001-886) read the register: cost,
 // accumulated depreciation (the opening one and what was posted) and book
 // value; `asset reconcile` (MNE-001-886, part 2) ties it to its control
-// accounts at a date. The rest of the family —the other `category` verbs— is
-// phase 2 and is not registered here: surface the catalog puts in another
-// phase is worse than none.
+// accounts at a date; `asset import` (MNE-001-1269) registers those of a CSV
+// file, all or none, if they agree with the opening balance. The rest of the
+// family —the other `category` verbs— is phase 2 and is not registered here:
+// surface the catalog puts in another phase is worse than none.
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
 //
@@ -540,6 +543,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         ...(alta.tax_base ? { tax_base: alta.tax_base } : {}),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
+        ...(alta.tax_start_date ? { tax_start_date: alta.tax_start_date } : {}),
         base_depreciacion: alta.politicas.base_depreciacion,
         convencion_primer_mes: alta.politicas.convencion_primer_mes,
         contabilizacion,
@@ -566,6 +570,15 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       return ExitCode.OK;
     })
   );
+
+  // ---- asset import (MNE-001-1269) -------------------------------------
+  addRecordImportLeaf(asset, deps, assetImport, {
+    command: 'asset import',
+    description: 'help.asset.import.description',
+    file: 'help.asset.import.option.file',
+    footer: 'help.asset.import.footer',
+    table: 'fixed_assets (record) + entity_sequences (number)',
+  });
 
   // ---- asset edit (MNE-001-880) ---------------------------------------
   // The values registration takes, on an asset with no live depreciation
@@ -971,9 +984,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         err.write(deps.palette.green(`${t('assets.asset.reconcile.balanced', { date: tie.as_of, count: tie.rows.length })}\n`));
       } else {
         for (const r of apart) {
-          err.write(deps.palette.red(`  ✘ ${t('assets.asset.reconcile.differs', {
-            account: r.code, role: r.role, register: r.register, ledger: r.ledger, difference: r.difference,
-          })}\n`));
+          err.write(deps.palette.red(`  ✘ ${t('assets.asset.reconcile.differs', tieParams(r))}\n`));
         }
         err.write(deps.palette.dim(`${t('assets.asset.reconcile.summary', { date: tie.as_of, count: apart.length, total: tie.rows.length })}\n`));
       }
@@ -1058,7 +1069,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         {
           ...opts,
           idField: 'asset_number',
-          numeric: ['deductible_investment', 'months', 'deduction', 'oldest_index', 'latest_index', 'factor', 'factor_applied', 'updated_deduction'],
+          numeric: ['deductible_investment', 'months', 'deduction', 'complete_months', 'complete_months_deduction', 'oldest_index', 'latest_index', 'factor', 'factor_applied', 'updated_deduction'],
         }
       );
       const err = process.stderr;
@@ -1067,6 +1078,12 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         deduction: schedule.totals.deduction, updated: schedule.totals.updated_deduction,
       })}\n`));
       for (const r of schedule.rows) {
+        if (r.complete_months !== null) {
+          err.write(deps.palette.yellow(`  ⚠ ${t('assets.tax_schedule.not_moved', {
+            asset: r.asset_number, year: schedule.year, months: r.months, deduction: r.deduction,
+            completeMonths: r.complete_months, completeDeduction: r.complete_months_deduction ?? '',
+          })}\n`));
+        }
         if (r.reason) {
           err.write(deps.palette.yellow(`  ⚠ ${t('assets.tax_schedule.not_updated', {
             asset: r.asset_number, reason: t(r.reason.key, r.reason.params),

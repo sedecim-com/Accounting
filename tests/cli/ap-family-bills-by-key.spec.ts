@@ -41,6 +41,7 @@ vi.mock('../../src/services/ap/bill-service.js', async (original) => ({
   approveBill: vi.fn(),
   voidBill: vi.fn(),
 }));
+vi.mock('../../src/services/ap/bill-support.js', () => ({ supportBill: vi.fn() }));
 vi.mock('../../src/services/ap/vendor-service.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   resolveVendor: vi.fn(async () => ({ id: 'v1', company_name: 'Papeleria Sintetica', payment_terms: 'Net 30', currency_code: 'MXN' })),
@@ -53,6 +54,7 @@ vi.mock('../../src/services/xml-ingestion/expense-line-account.js', () => ({
 vi.mock('../../src/services/xml-ingestion/pre-registration-coding.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   codePreRegistration: vi.fn(async () => ({ lines: [], default_account_id: 'a1', document_type: 'bill' })),
+  restorePreRegistration: vi.fn(),
 }));
 vi.mock('../../src/services/xml-ingestion/decision-answers.js', () => ({
   answerHeldDecision: vi.fn(async (_e: string, _id: string, a: { decision: string; answer: string }) => ({ ...a })),
@@ -88,10 +90,11 @@ vi.mock('node:fs', async (original) => {
 import { legacyTaxKeyWarning, registerBillCommand } from '../../src/cli/bill-command.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
-import { AccountingError } from '../../src/utils/errors.js';
+import { AccountingError, ConflictError } from '../../src/utils/errors.js';
 import { approveBill, createBill, getBillById, resolveBill, setBillLine, setBillLineIvaCredit, voidBill } from '../../src/services/ap/bill-service.js';
+import { supportBill } from '../../src/services/ap/bill-support.js';
 import { uncodedLines } from '../../src/services/xml-ingestion/expense-line-account.js';
-import { codePreRegistration } from '../../src/services/xml-ingestion/pre-registration-coding.js';
+import { codePreRegistration, restorePreRegistration } from '../../src/services/xml-ingestion/pre-registration-coding.js';
 
 type Localized = Error & { localized?: (l?: 'es' | 'en') => string };
 const pass = (s: string) => s;
@@ -130,8 +133,21 @@ const inbox = (rows: unknown[], o: { waiting?: number; update?: number; raw?: Re
     return { rows: [], rowCount: 0 };
   };
 
+/** The processed row of a credit note that was undone on BILL-2026-00007. */
+const undoneNote = () => {
+  const listed = inbox([row({ status: 'completed', document_type: 'credit_note' })]);
+  return (text: string): Resp => /bool_and\(je\.reversed_by_entry_id/.test(text) ? { rows: [{ bill: 'BILL-2026-00007' }], rowCount: 1 } : listed(text);
+};
+
 const BILL = { id: 'b1', bill_number: 'BILL-2026-00007', status: 'draft', total_amount: '1160.00', currency_code: 'MXN', journal_entry_id: null };
 const ENTRY = { entry: { entry_number: 'JE-2026-00042', entry_date: '2026-07-08' }, entryLines: [], deductibilityFindings: [] };
+
+const RESTORE = ['bill', 'inbox', 'restore', ID, '--reason', 'otro CFDI'];
+const restored = (over: { row?: Record<string, unknown>; issued?: boolean; voidedBill?: string | null } = {}) =>
+  vi.mocked(restorePreRegistration).mockResolvedValue({
+    uuid: 'UUID-1', issued: false, voidedBill: null, ...over,
+    row: { status: 'draft', document_type: 'bill', requires_approval: false, ...over.row },
+  });
 
 type Where = 'error' | 'out' | 'err' | 'asked';
 type Case = {
@@ -183,6 +199,16 @@ const MIRROR = { id: 'm1', entryNumber: 'JE-2026-00043', date: '2026-07-31', pos
 const voiding = (mirror: typeof MIRROR | null) => () => {
   vi.mocked(resolveBill).mockResolvedValue({ ...BILL, status: 'approved' } as never);
   vi.mocked(voidBill).mockResolvedValue({ bill: { ...BILL, status: 'void' }, mirror, mirrorLines: [], attestation: null, dryRun: false } as never);
+};
+const CFDI = '6F9619FF-8B86-4D01-B42D-00CF4FC964FF';
+const SUPPORT = ['bill', 'support', 'add', 'BILL-9', '--cfdi', CFDI];
+const SUPPORTED = {
+  billNumber: 'BILL-2026-00007', document: CFDI as string | null, held: '0.0000', complementary: ['2026-07'], failures: [] as string[],
+  credited: [{ paymentNumber: 'VP-2026-00003', date: '2026-07-20', amount: '160.0000', entryNumber: 'JE-2026-00044' as string | null }],
+};
+const supporting = (over: Partial<typeof SUPPORTED> = {}) => () => {
+  vi.mocked(resolveBill).mockResolvedValue({ ...BILL, status: 'paid' } as never);
+  vi.mocked(supportBill).mockResolvedValue({ ...SUPPORTED, ...over });
 };
 const withBill = (over: Record<string, unknown> = {}) => () => { vi.mocked(resolveBill).mockResolvedValue({ ...BILL, ...over } as never); };
 const approving = (value: unknown, over: Record<string, unknown> = {}) => () => {
@@ -358,6 +384,47 @@ const CASES: Case[] = [
     es: ['Nunca llegó al mayor: no se postea nada. Esto no se deshace.', '✔ BILL-2026-00007 anulado · nunca había llegado al mayor\n'][i],
   })),
 
+  // ---- bill support add (MNE-001-1325) ----
+  { key: 'ap.bill.support.no_terminal', argv: SUPPORT, where: 'error', setup: supporting(),
+    en: 'This posts entries and there is no terminal to confirm at. Re-run with --yes when you mean it, or with --dry-run to see them.',
+    es: 'Esto postea pólizas y no hay terminal donde confirmar. Re-ejecuta con --yes cuando lo tengas decidido, o con --dry-run para verlas.' },
+  { key: 'ap.bill.support.customs_together', argv: ['bill', 'support', 'add', 'BILL-9', '--customs-number', '26 47 3987 6001234'], where: 'error',
+    en: '--customs-number, --customs-date and --customs-vat go together', es: '--customs-number, --customs-date y --customs-vat van juntos' },
+  { key: 'ap.bill.support.receipt_together', argv: ['bill', 'support', 'add', 'BILL-9', '--receipt-vat', '160.00'], where: 'error',
+    en: '--foreign-receipt, --receipt-date and --receipt-vat go together', es: '--foreign-receipt, --receipt-date y --receipt-vat van juntos' },
+  { key: 'ap.bill.support.confirm_receipt', where: 'asked', confirm: true, setup: supporting({ document: 'INV-0042' }),
+    argv: ['bill', 'support', 'add', 'BILL-9', '--foreign-receipt', 'INV-0042', '--receipt-date', '2026-07-10', '--receipt-vat', '160.00'],
+    en: 'You confirm that the foreign receipt INV-0042 has the requisites of the RMF 2026; mnemosine does not read it.\n'
+      + '  Rule 2.7.1.14: the issuer\'s name, address and tax ID, if it has one; place and date of issue; your RFC and name; the goods, or the description of the service; unit value and total. For goods, or their temporary use, in Mexico: also the taxes by rate, or the CFDI of the withholding attached.\n'
+      + '  Rule 12.1.4, a digital service: a PDF with the issuer\'s name, city, country and tax ID; the price without VAT and the VAT apart; the service; the date and the period; your RFC.\n'
+      + 'Give BILL-2026-00007 of Entidad Sintetica SA the document INV-0042? It credits 160.00 of VAT on 2026-07-20.',
+    es: 'Confirmas que el comprobante del extranjero INV-0042 tiene los requisitos de la RMF 2026; mnemosine no lo lee.\n'
+      + '  Regla 2.7.1.14: nombre, domicilio y, en su caso, identificación fiscal de quien lo expide; lugar y fecha de expedición; tu RFC y tu nombre; los bienes, o la descripción del servicio; valor unitario e importe total. Si son bienes, o su uso o goce temporal, en México: también los impuestos por tasa, o el CFDI de la retención adjunto.\n'
+      + '  Regla 12.1.4, un servicio digital: un PDF con la razón social, ciudad, país y registro tributario de quien lo expide; el precio sin IVA y el IVA por separado; el servicio; la fecha y el periodo; tu RFC.\n'
+      + '¿Dar a BILL-2026-00007 de Entidad Sintetica SA el comprobante INV-0042? Acredita 160.00 de IVA el 2026-07-20.' },
+  ...(['confirm', 'result', 'line', 'complementary', 'key_not_needed'] as const).map((what, i): Case => ({
+    key: `ap.bill.support.${what}`, argv: [...SUPPORT, '--idempotency-key', 'k1'], confirm: true, setup: supporting(),
+    where: (['asked', 'out', 'out', 'err', 'err'] as const)[i],
+    en: [
+      `Give BILL-2026-00007 of Entidad Sintetica SA the document ${CFDI}? It credits 160.00 of VAT on 2026-07-20.`,
+      `✔ Supported BILL-2026-00007 · document: ${CFDI} · VAT credited: 160.00 · still waiting in 1135: 0.00\n`,
+      '  VP-2026-00003 · 2026-07-20 · 160.0000 · entry JE-2026-00044\n',
+      '2026-07: already declared, or its Anexo 24 is out. The VAT credited in it calls for a complementary return (CFF art. 32).\n',
+      '  --idempotency-key was not needed: what is already credited is not credited again.\n',
+    ][i],
+    es: [
+      `¿Dar a BILL-2026-00007 de Entidad Sintetica SA el comprobante ${CFDI}? Acredita 160.00 de IVA el 2026-07-20.`,
+      `✔ Amparado BILL-2026-00007 · comprobante: ${CFDI} · IVA acreditado: 160.00 · sigue en espera en la 1135: 0.00\n`,
+      '  VP-2026-00003 · 2026-07-20 · 160.0000 · póliza JE-2026-00044\n',
+      '2026-07: ya se declaró, o su Anexo 24 ya salió. El IVA acreditado en ese mes pide una complementaria (CFF art. 32).\n',
+      '  No hacía falta --idempotency-key: lo que ya se acreditó no se acredita otra vez.\n',
+    ][i],
+  })),
+  { key: 'ap.bill.support.no_document', argv: ['bill', 'support', 'add', 'BILL-9', '--dry-run'], where: 'out',
+    setup: supporting({ document: null, credited: [], held: '160.0000', complementary: [] }),
+    en: 'Would support BILL-2026-00007 · document: none · VAT credited: 0.00 · still waiting in 1135: 160.00\n',
+    es: 'Se ampararía BILL-2026-00007 · comprobante: ninguno · IVA acreditado: 0.00 · sigue en espera en la 1135: 160.00\n' },
+
   // ---- bill inbox list / edit ----
   ...(['ap.bill.inbox.list.new_vendors', 'ap.bill.inbox.list.new_vendors_note', 'ap.bill.inbox.unnamed_issuer'] as const).map((key, i): Case => ({
     key, argv: ['bill', 'inbox', 'list'], where: i === 2 ? 'out' : 'err',
@@ -396,6 +463,38 @@ const CASES: Case[] = [
   { key: 'ap.bill.inbox.answer.done', argv: ['bill', 'inbox', 'answer', ID, 'efectivo_no_deducible', 'gasto'], where: 'out',
     en: '✔ 11111111 efectivo_no_deducible = gasto: answered for this CFDI alone.\n',
     es: '✔ 11111111 efectivo_no_deducible = gasto: contestada sólo para este CFDI.\n' },
+  // MNE-001-1249: a rejected CFDI goes back to the inbox, and the receipt says the door it takes next.
+  { key: 'inbox.restore.reason_required', argv: ['bill', 'inbox', 'restore', ID, '--reason', ' '], where: 'error',
+    en: 'Returning a rejected CFDI to the inbox needs --reason "<why>". Nothing was written.',
+    es: 'Devolver a la bandeja un CFDI rechazado pide --reason "<por qué>". No se escribió nada.' },
+  ...([
+    ['not_rejected', { id: ID, status: 'draft' }, `Pre-registration ${ID} is draft, not rejected: there is nothing to return to the inbox. Nothing was written.`,
+      `El pre-registro ${ID} está en draft, no rechazado: no hay nada que devolver a la bandeja. No se escribió nada.`],
+    ['cancelled_at_sat', { uuid: 'UUID-1' }, 'The SAT reports CFDI UUID-1 cancelled: it stays rejected. Nothing was written.',
+      'El SAT reporta cancelado el CFDI UUID-1: sigue rechazado. No se escribió nada.'],
+    ['booked', { id: ID, bills: 'none' }, `Pre-registration ${ID} is already in the books: returning it to the inbox would offer it to be booked twice. Nothing was written.`,
+      `El pre-registro ${ID} ya está en los libros: devolverlo a la bandeja lo ofrecería para registrarlo dos veces. No se escribió nada.`],
+    ['booked', { id: ID, bills: 'BILL-2026-00009' }, `Pre-registration ${ID} is already in the books, on BILL-2026-00009: returning it to the inbox would offer it to be booked twice. Nothing was written.`,
+      `El pre-registro ${ID} ya está en los libros, en BILL-2026-00009: devolverlo a la bandeja lo ofrecería para registrarlo dos veces. No se escribió nada.`],
+  ] as const).map(([name, params, en, es]): Case => ({
+    key: `inbox.restore.${name}`, argv: RESTORE, where: 'error', en, es,
+    setup: () => { vi.mocked(restorePreRegistration).mockRejectedValue(new ConflictError({ key: `inbox.restore.${name}`, params })); },
+  })),
+  { key: 'ap.bill.inbox.restore.done', argv: RESTORE, where: 'out', setup: () => { restored(); },
+    en: '✔ 11111111 is back in the inbox, undecided (draft).\n', es: '✔ 11111111 está de vuelta en la bandeja, por decidir (draft).\n' },
+  ...([
+    [{}, `  Post it with \`mnemosine bill inbox run ${ID}\`.\n`, `  Contabilízalo con \`mnemosine bill inbox run ${ID}\`.\n`],
+    [{ row: { requires_approval: true } }, `  It asks for its approval again: \`mnemosine bill inbox run ${ID} --action approve\`.\n`,
+      `  Pide otra vez su aprobación: \`mnemosine bill inbox run ${ID} --action approve\`.\n`],
+    [{ voidedBill: 'BILL-2026-00007' }, `  Its bill BILL-2026-00007 is void: process it again with \`mnemosine bill inbox run ${ID} --reason "<why>"\`.\n`,
+      `  Su gasto BILL-2026-00007 está anulado: vuelve a procesarlo con \`mnemosine bill inbox run ${ID} --reason "<por qué>"\`.\n`],
+    [{ issued: true, row: { document_type: 'invoice' } }, '  This entity issued it: post it to receivables with `mnemosine cfdi post UUID-1`.\n',
+      '  Lo emitió esta entidad: contabilízalo en CxC con `mnemosine cfdi post UUID-1`.\n'],
+    [{ issued: true, row: { document_type: 'payment' } }, '  It is a payment receipt: `mnemosine rep reconcile` links it.\n',
+      '  Es un complemento de pago: `mnemosine rep reconcile` lo liga.\n'],
+  ] as const).map(([over, en, es]): Case => ({
+    key: 'ap.bill.inbox.restore.next', argv: RESTORE, where: 'err', en, es, setup: () => { restored(over); },
+  })),
   ...([1, 2] as const).map((n): Case => ({
     key: 'ap.bill.inbox.edit.uncoded', argv: ['bill', 'inbox', 'edit', ID, '--line', '1', '--account', '6130'], where: 'out',
     setup: () => { vi.mocked(uncodedLines).mockReturnValue(Array.from({ length: n }, () => ({})) as never); },
@@ -568,6 +667,15 @@ const CASES: Case[] = [
     setup: () => { responder = inbox([row({ status: 'draft', voided_bill: 'BILL-2026-00007' })]); },
     en: '  skipped  its bill BILL-2026-00007 was voided: it is processed again only by its id, with --reason  ',
     es: '  skipped  su gasto BILL-2026-00007 se anuló: se vuelve a procesar sólo por su id, con --reason  ' },
+  // MNE-001-1271: so does it a credit note a person undid; by its id and with a reason, the run says it is posted again.
+  { key: 'ap.bill.inbox.run.detail.undone_by_id', argv: [...RUN, '--bulk', '--query', 'status=completed', '--reason', 'otra vez', '--yes'], where: 'out',
+    setup: () => { responder = undoneNote(); },
+    en: '  skipped  its credit note was undone on BILL-2026-00007: it is posted again only by its id, with --reason  ',
+    es: '  skipped  su nota de crédito se deshizo sobre BILL-2026-00007: se vuelve a contabilizar sólo por su id, con --reason  ' },
+  { key: 'ap.bill.inbox.run.note_again', argv: [...RUN, ID, '--reason', 'otra vez', '--dry-run'], where: 'err',
+    setup: () => { responder = undoneNote(); },
+    en: '  Its credit note was undone on BILL-2026-00007: this posts it there again, with a new entry dated the day it was undone.',
+    es: '  Su nota de crédito se deshizo sobre BILL-2026-00007: esto la vuelve a contabilizar ahí, con una póliza nueva fechada el día en que se deshizo.' },
   { key: 'ap.bill.inbox.run.not_schedulable', argv: [...RUN, ID, '--action', 'set-batch', '--batch', 'LOTE-7'], where: 'out',
     setup: () => { responder = inbox([row()], { update: 0 }); },
     en: 'it is completed or rejected: it is no longer scheduled', es: 'está completado o rechazado: ya no se programa' },
@@ -593,7 +701,7 @@ describe('I8.8 · bill speaks by key', () => {
 
   it('every key of this part has a row, and every row names a key of the catalogue', async () => {
     const { EN } = await import('../../src/i18n/en.js');
-    const keys = Object.keys(EN).filter((k) => k.startsWith('ap.bill.'));
+    const keys = Object.keys(EN).filter((k) => k.startsWith('ap.bill.') || k.startsWith('inbox.restore.'));
     expect(new Set(CASES.map((c) => c.key))).toEqual(new Set(keys));
   });
 

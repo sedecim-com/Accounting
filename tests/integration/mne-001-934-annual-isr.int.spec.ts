@@ -14,7 +14,7 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 // MNE-001-934 (#1402), part 1 · THE ANNUAL ISR OF 2026, FROM THE PAYCHECKS
 //
 // Twelve approved monthly runs paid in 2026, one paycheck per worker, and the
-// 2026 tariff as migration 423 loads it. Each paycheck states what the engine
+// 2026 tariff as migration 432 loads it. Each paycheck states what the engine
 // stores: gross, ISR base, tariff ISR and subsidy. By hand:
 //
 //   A  15,000.00 a month, 1,375.00 withheld → 180,000.00: tax 16,069.64 + 17.92 %

@@ -23,6 +23,7 @@ import {
 import {
   LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion,
 } from '../assets/depreciation.js';
+import { scheduleStartSql } from '../assets/tax-months.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import { reconcileAssetRegister, type RegisterTie } from '../assets/asset-reconcile.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, atMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
@@ -1550,12 +1551,14 @@ export async function getPeriodCloseStatus(
     total: string;
     registered: string;
     sin_depreciar: string;
+    before_tax_start: string;
     por_unidades: UnitsCandidate[];
     out_of_use: Array<{ asset_number: string; status: string }>;
   }>(
     `SELECT COUNT(*) FILTER (WHERE a.active) as total,
             COUNT(*) as registered,
             COUNT(*) FILTER (WHERE a.owes) as sin_depreciar,
+            COUNT(*) FILTER (WHERE a.owes AND a.before_tax_start) as before_tax_start,
             COALESCE(json_agg(json_build_object(
               'asset_number', a.asset_number, 'asset_name', a.asset_name,
               'depreciation_method', a.depreciation_method,
@@ -1573,7 +1576,8 @@ export async function getPeriodCloseStatus(
               fa.status = 'active' AND NOT fa.non_depreciable AND NOT EXISTS (
                 SELECT 1 FROM depreciation_schedules ds
                 WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW}
-              ) AS owes
+              ) AS owes,
+              ${scheduleStartSql('fa', 'tax')} > (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1) AS before_tax_start
          FROM fixed_assets fa
         WHERE fa.entity_id = $1
      ) a`,
@@ -1581,7 +1585,10 @@ export async function getPeriodCloseStatus(
   );
   const totalActivos = parseInt(undepreciatedAssets.rows[0].total, 10);
   const registeredAssets = parseInt(undepreciatedAssets.rows[0].registered, 10);
-  const undepCount = parseInt(undepreciatedAssets.rows[0].sin_depreciar, 10);
+  let undepCount = parseInt(undepreciatedAssets.rows[0].sin_depreciar, 10);
+  // MNE-001-1354 · When the panel posts the tax book, an asset owes nothing before the first month used whole.
+  const beforeTaxStart = Number(undepreciatedAssets.rows[0].before_tax_start ?? 0);
+  if (beforeTaxStart > 0 && (await getPolicy(ctxPanel, 'base_depreciacion')).value === 'tasa_lisr') undepCount -= beforeTaxStart;
   // Which of the two methods governs is the panel's answer, read only when
   // there is a candidate: a firm without such an asset pays no extra query.
   let byUnits = undepreciatedAssets.rows[0].por_unidades;
@@ -2676,8 +2683,9 @@ export function accionDeRecierre(valorDelPanel: string): AccionDeRecierre {
  * entity's closing tolerance» and that figure does not exist
  * (`closing_tolerance` belongs to the reconciliation sessions), so it always
  * blocked like 'bloquear_cierre'. A firm that answered it before keeps the
- * answer in its row: it still blocks, and the warning names it and how to
- * answer again. Un valor desconocido AVISA, por el mismo criterio defensivo de
+ * answer in its row: the panel reads it as that option (`retiredOptions`,
+ * MNE-001-1276), and a value it does not know stops before this function.
+ * Un valor desconocido AVISA, por el mismo criterio defensivo de
  * severidadDeLineaSinPartida: un valor raro no congela el cierre de un despacho.
  */
 export function severidadDeResultadoSinBarrer(valorDelPanel: string): 'bloquear' | 'avisar' {

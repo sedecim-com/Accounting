@@ -309,6 +309,7 @@ describe('the subsidy of a later paycheck of the same period', () => {
     expect(args).toEqual([
       't', 'emp', 'per', 'run', 'imss_worker_quota_absorbed', '2026-10-30',
       'minimum_wage_isr_exemption', 'not_withheld', 'subsidy_credited_from_paychecks_not_withheld', 'imss_certified_leave',
+      'employment_subsidy_recovery',
     ]);
   });
 

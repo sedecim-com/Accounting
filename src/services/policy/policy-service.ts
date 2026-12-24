@@ -5,19 +5,19 @@ import { concordanciaSombra } from '../../ai/shadow-verdicts.js';
 import { FLOOR_SOMBRA_DIAS, FLOOR_SOMBRA_ACUERDO, FLOOR_SOMBRA_VEREDICTOS } from '../../ai/floor.js';
 import {
   POLICY_CATALOG,
-  TIME_ZONE_POLICY_KEY,
   getPolicySpec,
+  isPolicyShown,
+  isRetiredPolicy,
   policyAppliesIn,
   specIn,
   type PolicyOption,
   type PolicySpec,
 } from './pending-catalog.js';
-import { assertTimeZone } from '../../utils/calendar-date.js';
-import { parseVacationDaysSchedule } from '../payroll/mx/finiquito-math.js';
 import { JURISDICTIONS, sqlFiscalJurisdiction, type JurisdictionCode } from '../jurisdiction/jurisdiction.js';
 import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import Decimal from 'decimal.js';
 import { specWording, type PanelTranslate } from './policy-text-key.js';
+import { assertAnswer, currentOption, optionsVary, unreadableValue, whyNotAnAnswer } from './answer-check.js';
 
 // ============================================================
 // POLICY SERVICE
@@ -186,10 +186,7 @@ export async function listPolicies(
   // read for is not this scope's question, even when an older seed left its
   // row. A tenant read (no jurisdiction) lists every key.
   return r.rows
-    .filter((row) => {
-      const spec = getPolicySpec(row.key);
-      return !spec || policyAppliesIn(spec, row.asked_jurisdiction as JurisdictionCode | null);
-    })
+    .filter((row) => isPolicyShown(row.key, row.asked_jurisdiction as JurisdictionCode | null))
     .map((row) => ({
       ...row,
       default_value: defaultIn(row.key, row.default_value, row.asked_jurisdiction),
@@ -433,6 +430,10 @@ type ResolutionRow = { [K in keyof PolicyRow]: PolicyRow[K] | null } & { asked_j
  * One query, whatever the link.
  * Never throws for lack of definition: the system keeps operating and
  * the decision remains visible in `/pendientes`.
+ *
+ * A value that is not an answer of the key does stop it, with
+ * POLICY_VALUE_UNKNOWN (MNE-001-1276): the firm decided something this system
+ * cannot read, and no reader may pick an option in its place.
  */
 export async function getPolicy(
   ctx: PolicyContext,
@@ -451,27 +452,32 @@ export async function getPolicy(
   return (await readPolicy(ctx, key, client)).effective;
 }
 
-/**
- * The option an answer stands for today: a retired option is read as the one
- * that replaced it (`PolicySpec.retiredOptions`, decision review #1514), any
- * other value as it is.
- */
-export function currentOption(spec: PolicySpec | undefined, value: string): string {
-  return spec?.retiredOptions?.find((r) => r.retired === value)?.readAs ?? value;
-}
-
 /** The currency an amount key is read in for a jurisdiction; nothing for any other key (MNE-001-325). */
 function currencyIn(spec: PolicySpec | undefined, asked: string | null): Pick<EffectivePolicy, 'currency'> {
   if (spec?.denomination !== 'legal_currency') return {};
   return { currency: JURISDICTIONS[(asked ?? 'MX') as JurisdictionCode]?.legalCurrency ?? 'MXN' };
 }
 
+interface PolicyReading {
+  effective: EffectivePolicy;
+  /** The jurisdiction the read was for. */
+  asked: string | null;
+}
+
 /** `getPolicy`, with the jurisdiction the read was for beside it. */
-async function readPolicy(
-  ctx: PolicyContext,
-  key: string,
-  client?: pg.PoolClient
-): Promise<{ effective: EffectivePolicy; asked: string | null }> {
+async function readPolicy(ctx: PolicyContext, key: string, client?: pg.PoolClient): Promise<PolicyReading> {
+  const reading = await uncheckedReading(ctx, key, client);
+  const unreadable = unreadableValue(key, reading.effective, reading.asked);
+  if (unreadable) throw unreadable;
+  return reading;
+}
+
+/**
+ * The value in force AS STORED, whether or not it is an answer of the key. Not
+ * for a reader: only `readPolicy`, which checks it, `explainPolicy`, which shows
+ * it, and `resolvePolicy`, which replaces it, call this.
+ */
+async function uncheckedReading(ctx: PolicyContext, key: string, client?: pg.PoolClient): Promise<PolicyReading> {
   const ejecutar = client
     ? <T extends pg.QueryResultRow>(sql: string, params: unknown[]) => client.query<T>(sql, params)
     : query;
@@ -537,7 +543,6 @@ async function readPolicy(
   if (row?.status === 'resolved' && row.resolved_value !== null) {
     // A retired option is read as the one that replaced it (decision review #1514).
     row.resolved_value = currentOption(spec, row.resolved_value);
-    validarDominio(spec, row.resolved_value);
     return { asked, effective: {
       key, value: row.resolved_value, defined: true,
       question: policyWording(row).question,
@@ -558,9 +563,6 @@ async function readPolicy(
   if (fallback === null) {
     throw new Error(`Policy "${key}" does not exist in the catalog or in the database`);
   }
-  // El respaldo también: `default_value` puede venir de un catálogo viejo y
-  // `seedPolicies` no revisita la fila (ON CONFLICT DO NOTHING).
-  validarDominio(spec, fallback);
   const wording = policyWording(
     row ?? { key, question: key, impact: '', options: [], default_rationale: null, asked_jurisdiction: asked }
   );
@@ -599,6 +601,8 @@ export interface PolicyExplanation {
   applies: boolean;
   /** What `getPolicy` returns: the value, and the link that decided it. */
   effective: EffectivePolicy;
+  /** Why no reader takes the value in force, which `getPolicy` refuses; NULL when it reads (MNE-001-1276). */
+  unreadable: ValidationError | null;
   /** The five links, from the particular to the general. */
   links: PolicyLinkState[];
   /**
@@ -612,16 +616,17 @@ export interface PolicyExplanation {
 
 /**
  * THE CASCADE OF ONE KEY, LINK BY LINK (MNE-001-325, docs/jurisdicciones.md
- * §3.3). What decides is `getPolicy` itself, not a second reading of the
+ * §3.3). What decides is `getPolicy`'s own reading, not a second one of the
  * rules: this only lays out what each link holds beside it. Two queries, in
- * parallel: `getPolicy`'s and one for the rows of the scope.
+ * parallel: `getPolicy`'s and one for the rows of the scope. A value
+ * `getPolicy` stops at is shown here, with why: this is where a person looks.
  */
 export async function explainPolicy(ctx: PolicyContext, key: string): Promise<PolicyExplanation> {
   type Found = { asked_jurisdiction: string | null } & Partial<
     Pick<PolicyRow, 'entity_id' | 'jurisdiction' | 'status' | 'resolved_value' | 'default_value'>
   >;
-  const [effective, r] = await Promise.all([
-    getPolicy(ctx, key),
+  const [{ effective, asked: readFor }, r] = await Promise.all([
+    uncheckedReading(ctx, key),
     query<Found>(
       `SELECT a.asked_jurisdiction, p.entity_id, p.jurisdiction, p.status, p.resolved_value, p.default_value
          FROM (SELECT ${askedJurisdictionSql('$1', '$3', '$4')} AS asked_jurisdiction) a
@@ -667,83 +672,10 @@ export async function explainPolicy(ctx: PolicyContext, key: string): Promise<Po
     jurisdiction: asked,
     applies: spec ? policyAppliesIn(spec, asked) : true,
     effective,
+    unreadable: whyNotAnAnswer(key, effective.value, readFor),
     links,
     shadowed: first && first.status !== 'resolved' && below ? { by: linkOf(first), answer: linkOf(below) } : null,
   };
-}
-
-/**
- * LA COTA DE FORMA, EN LA ESCRITURA Y EN LA LECTURA (T6 · #93).
- *
- * Las dos, y no una, por tres razones medidas:
- *
- *  · La guarda de escritura sólo ve respuestas NUEVAS. `resolvePolicy` toca
- *    filas en `pending`; las que ya están resueltas con un valor imposible
- *    siguen ahí, y el ×100 vuelve por ellas.
- *  · Hay valores que nunca cruzan `resolvePolicy`: el `default_value` sembrado
- *    desde un catálogo viejo, que `seedPolicies` no revisita (`ON CONFLICT DO
- *    NOTHING`) y que `getPolicy` sirve por delante del catálogo; y las pruebas
- *    de integración que escriben `policy_decisions` por SQL crudo.
- *  · Y sólo la de escritura detiene la errata EN EL TECLADO, antes de quedar
- *    archivada bajo el sello «tu despacho decidió esto». Sin ella,
- *    `pending define dias_aguinaldo 5` sigue imprimiendo «✔» y el fallo
- *    aparece dos semanas después, el día que alguien causa baja.
- *
- * NO ciega al panel: `listPolicies` y la herramienta del agente leen por SQL
- * crudo, no por aquí, así que una fila fuera de dominio se sigue VIENDO. Lo
- * único que se le niega es convertirse en un importe.
- *
- * Y no valida vocabularios, sólo números. Hay conducta en el árbol que depende
- * de poder escribir un valor fuera del catálogo a propósito —una prueba de
- * provisiones escribe uno inválido y exige que reviente el MOTOR, no la
- * escritura—, y un lector de la DIOT acepta un código que el catálogo no
- * ofrece. El valor libre era deliberado; lo que no puede ser libre es la
- * UNIDAD de un número del que sale dinero.
- */
-export function validarDominio(spec: PolicySpec | undefined, valor: string): void {
-  const d = spec?.dominio;
-  if (!d || !spec) return;
-  const k = spec.key;
-  const crudo = valor.trim();
-  const notANumber = (): ValidationError =>
-    new ValidationError(
-      { key: 'error.VALIDATION_ERROR.policy.not_a_number', params: { policy: k, unit: d.unidad, value: valor } },
-      'value'
-    );
-  let n: Decimal;
-  try {
-    n = new Decimal(crudo);
-  } catch {
-    throw notANumber();
-  }
-  if (!n.isFinite()) {
-    throw notANumber();
-  }
-  if (d.decimales !== undefined && n.decimalPlaces() > d.decimales) {
-    throw new ValidationError(
-      {
-        key: 'error.VALIDATION_ERROR.policy.too_many_decimals',
-        params: { policy: k, allowed: String(d.decimales), value: valor, given: String(n.decimalPlaces()) },
-      },
-      'value'
-    );
-  }
-  if (d.min !== undefined && n.lessThan(d.min)) {
-    throw new ValidationError(
-      { key: 'error.VALIDATION_ERROR.policy.below_min', params: { policy: k, min: d.min, value: valor } },
-      'value'
-    );
-  }
-  if (d.max !== undefined && n.greaterThan(d.max)) {
-    throw new ValidationError(
-      {
-        key: 'error.VALIDATION_ERROR.policy.above_max',
-        params: { policy: k, max: d.max, value: valor, explained: d.porQueElTope ? 'yes' : 'no' },
-        lists: { why: { join: '', items: d.porQueElTope ? [d.porQueElTope] : [] } },
-      },
-      'value'
-    );
-  }
 }
 
 /**
@@ -813,6 +745,22 @@ function numberOrDefault(value: string | null | undefined, key: string, asked: s
   return n;
 }
 
+/**
+ * The jurisdiction whose options an answer is compared with (MNE-001-1083): the
+ * scope's, else the entity's, as the readers derive it. NULL for the universal
+ * tenant row, which no jurisdiction decides: the universal options. The entity
+ * is read only for a key that some jurisdiction offers other options for.
+ */
+async function writtenJurisdiction(ctx: PolicyContext, spec: PolicySpec): Promise<string | null> {
+  if (ctx.jurisdiction || !ctx.entityId) return ctx.jurisdiction ?? null;
+  if (!optionsVary(spec)) return null;
+  const r = await query<{ asked_jurisdiction: string | null }>(
+    `SELECT ${askedJurisdictionSql('$1', '$2', 'NULL')} AS asked_jurisdiction`,
+    [ctx.tenantId, ctx.entityId]
+  );
+  return r.rows[0]?.asked_jurisdiction ?? null;
+}
+
 // THE WRITERS NAME ONE SCOPE, AND THE READERS READ IT (MNE-001-324).
 //
 // J0.2 left an asymmetry declared here: `getPolicy` read the jurisdiction as
@@ -837,6 +785,9 @@ export async function resolvePolicy(
   resolvedBy: string,
   notes?: string
 ): Promise<string[]> {
+  if (isRetiredPolicy(key)) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.policy.retired', params: { policy: key } }, 'key');
+  }
   const spec = getPolicySpec(key);
   // A retired option is filed as the one that replaced it (decision review #1514).
   value = currentOption(spec, value);
@@ -859,15 +810,6 @@ export async function resolvePolicy(
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.policy.blank', params: { policy: key } }, 'value');
   }
 
-  // Y una respuesta fuera de dominio tampoco es una respuesta. Va AQUÍ,
-  // pegada a la del blanco y antes de todo lo demás, porque las dos dicen lo
-  // mismo: el valor no puede convertirse en un importe. Ésta es la mitad que
-  // detiene la errata en el teclado; la de `getPolicy` es la que cubre lo que
-  // ya está escrito.
-  validarDominio(spec, value);
-  // The zone is refused here too (#242), so a misspelt one never gets filed
-  // as the firm's answer; `todayFor` refuses it again on read.
-  if (key === TIME_ZONE_POLICY_KEY) assertTimeZone(value);
   // MNE-001-1204 (#1464): LIFO is refused by key, citing NIF C-4 and IAS 2 (or
   // naming release 1.2 on US GAAP books), and a formula the engine does not
   // cost by is not filed. Here for the reason of the evidence gate below: two
@@ -876,10 +818,11 @@ export async function resolvePolicy(
     const { assertInventoryCostFormula, booksOfScope } = await import('../inventory/cost-formula.js');
     assertInventoryCostFormula(value, await booksOfScope(ctx));
   }
-  // A vacation schedule carries its days after a colon, and a firm table row
-  // below LFT art. 76 is refused before it is filed (decision review #1509).
-  const vacationSchedule = key === 'vacation_days_schedule';
-  if (vacationSchedule) parseVacationDaysSchedule(value);
+  // Una respuesta que no es de la clave tampoco es una respuesta. Va aquí,
+  // before the gates and the UPDATE: it stops the slip at the keyboard, and
+  // nothing is filed. What is already stored is stopped by `getPolicy`, with
+  // the same check. LIFO goes first, above, because its refusal cites the norm.
+  if (spec) assertAnswer(spec, value, await writtenJurisdiction(ctx, spec));
 
   // A4 · LA COMPUERTA DE LA EVIDENCIA: encender el auto-posteo exige el
   // historial de sombra que el piso manda (días, acuerdo y veredictos
@@ -926,15 +869,11 @@ export async function resolvePolicy(
   // under a live revaluation. Here, for the reason of the evidence gate: two
   // callers. Answering with the value already in force is not a change.
   // Loaded lazily because that module reads the panel through this one.
-  if (FX_REVALUATION_POLICY_KEYS.has(key) && (await getPolicy(ctx, key)).value !== value) {
+  // The value in force as stored: one nobody can read must not stop its own answer.
+  if (FX_REVALUATION_POLICY_KEYS.has(key) && (await uncheckedReading(ctx, key)).effective.value !== value) {
     const { assertNoLiveRevaluation } = await import('../accounting/fx-revaluation.js');
     await assertNoLiveRevaluation(ctx, key);
   }
-
-  // A free-form value is accepted (catalogs don't cover everything), but a
-  // note is added when it is not among the options so it doesn't go unnoticed.
-  const known = vacationSchedule || (spec?.options.some((o) => o.value === value) ?? true);
-  const finalNotes = known ? notes ?? null : `${notes ?? ''} [value outside the catalog]`.trim();
 
   // A7 · LA DECISIÓN SE ESCRIBE EN EL MISMO ALCANCE QUE SE MIDIÓ.
   //
@@ -957,7 +896,7 @@ export async function resolvePolicy(
      WHERE tenant_id = $4 AND key = $5 AND status = 'pending'
        AND entity_id IS NOT DISTINCT FROM $6::uuid
        AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $7)`,
-    [value, resolvedBy, finalNotes, ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
+    [value, resolvedBy, notes ?? null, ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
   );
   if (r.rowCount === 0) {
     throw new Error(
@@ -1036,4 +975,5 @@ function scopeName(ctx: PolicyContext): string {
 }
 
 export { POLICY_CATALOG, getPolicySpec } from './pending-catalog.js';
+export { currentOption } from './answer-check.js';
 export type { PolicySpec } from './pending-catalog.js';

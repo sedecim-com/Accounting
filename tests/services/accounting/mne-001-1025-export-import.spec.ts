@@ -26,8 +26,8 @@ describe('MNE-001-1025 · entry import reads what entry export writes', () => {
     const batch = parseImportFile('csv', csv);
     expect(batch.invalidas).toBe(0);
     expect(batch.filas.map((f) => f.payload)).toEqual([
-      { entry_key: 'JE-2026-00001', date: '2026-08-10', description: 'USD loan', lines: [BANK, LOAN] },
-      { entry_key: 'JE-2026-00002', date: '2026-08-11', description: 'Rent', lines: [RENT, CASH] },
+      { entry_key: 'JE-2026-00001', date: '2026-08-10', description: 'USD loan', entry_type: 'standard', lines: [BANK, LOAN] },
+      { entry_key: 'JE-2026-00002', date: '2026-08-11', description: 'Rent', entry_type: 'standard', lines: [RENT, CASH] },
     ]);
   });
 
@@ -41,7 +41,7 @@ describe('MNE-001-1025 · entry import reads what entry export writes', () => {
     const batch = parseImportFile('ndjson', `${row(1, '1102', '185000.0000', null, 'Bank, USD')}\n${row(2, '2510', null, '185000.0000', 'Loan')}\n`);
     expect(batch.invalidas).toBe(0);
     expect(batch.filas.map((f) => f.payload)).toEqual([
-      { entry_key: 'JE-2026-00001', date: '2026-08-10', description: 'USD loan', lines: [BANK, LOAN] },
+      { entry_key: 'JE-2026-00001', date: '2026-08-10', description: 'USD loan', entry_type: 'standard', lines: [BANK, LOAN] },
     ]);
   });
 

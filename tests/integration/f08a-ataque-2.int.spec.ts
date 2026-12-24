@@ -3,9 +3,9 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { v4 as uuidv4 } from 'uuid';
 import { Command } from 'commander';
 import { query } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, storeUncheckedAnswer, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
-import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
+import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
 import { approvePayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -301,8 +301,8 @@ describe('3 · una corrida no queda aprobada sin su pasivo', () => {
 // 4 · LA VENTANA DE BÚSQUEDA TIENE QUE CONTENER A LA FECHA QUE DECIDE
 //
 // `vigenciasDeIsn` prefiltraba con `vigencia_desde <= periodoFin`, y después
-// `vigenteEn(tasas, fechaCausacion)` escogía. Con `isn_momento_de_causacion =
-// pago` la causación es el pay_date, que por definición cae DESPUÉS del cierre
+// `vigenteEn(tasas, fechaCausacion)` escogía. La causación es el pay_date
+// (MNE-001-1351), que normalmente cae DESPUÉS del cierre
 // del periodo, y una tasa que entra en vigor entre el corte y el pago —que es
 // cuándo entran en vigor, el día 1— no llegaba al selector. Medido antes del
 // arreglo: hallazgo bloqueante `isn_sin_tasa_capturada` sobre DOS tasas
@@ -327,17 +327,10 @@ describe('4 · con causación al PAGO, la tasa que entra en vigor entre el corte
        VALUES ('ZX', '2025-01-01', '2026-07-01', 0.020000, 'Ley de Hacienda ZX art. 1 (2025)'),
               ('ZX', '2026-07-01', NULL,          0.030000, 'Ley de Hacienda ZX art. 1 (reforma 2026)')`
     );
-    await resolvePolicy(
-      { tenantId: e.f.tenantId, entityId: e.f.entityId },
-      'isn_momento_de_causacion',
-      'pago',
-      'ataque@example.test'
-    );
   });
 
   it('no se declara «falta la tasa» sobre dos tasas capturadas', async () => {
     const r = await acumularPasivoPatronal({ tenantId: e.f.tenantId, payRunId: e.payRunId });
-    expect(r.criterioCausacionIsn).toBe('pago');
     expect(r.hallazgos.filter((h) => h.severidad === 'bloqueante').map((h) => h.codigo)).toEqual([]);
   });
 
@@ -391,12 +384,7 @@ describe('5 · una respuesta que el lector no entiende no se colapsa a la omisi�
        ON CONFLICT DO NOTHING`,
       [estado]
     );
-    await resolvePolicy(
-      { tenantId: e.f.tenantId, entityId: e.f.entityId },
-      clave,
-      valor,
-      'ataque@example.test'
-    );
+    await storeUncheckedAnswer(e.f, clave, valor);
     return e;
   }
 
@@ -410,26 +398,15 @@ describe('5 · una respuesta que el lector no entiende no se colapsa a la omisi�
     return rows;
   }
 
-  it('«pagos» por «pago» se acusa nombrando la clave y el valor escrito', async () => {
+  it('«por_corridas» por «por_corrida» se acusa nombrando la clave y el valor escrito', async () => {
     const e = await conRespuesta(
-      'F08a ataque2 · causación mal escrita', 'isn_momento_de_causacion', 'pagos', 'ZY'
+      'F08a ataque2 · provisión con errata', 'provision_cuotas_patronales', 'por_corridas', 'ZY'
     );
     await expect(
       acumularPasivoPatronal({ tenantId: e.f.tenantId, payRunId: e.payRunId })
-    ).rejects.toThrow(/isn_momento_de_causacion is set to "pagos"/);
+    ).rejects.toThrow(/"por_corridas" is not one of the options of "provision_cuotas_patronales"/);
     // Y no deja medio pasivo escrito con el criterio que no era.
     expect(await pasivosDe(e)).toEqual([]);
-  });
-
-  it('y contestada bien, el ISN cae en el mes que el despacho pidió', async () => {
-    const e = await conRespuesta(
-      'F08a ataque2 · causación bien escrita', 'isn_momento_de_causacion', 'pago', 'ZY'
-    );
-    await acumularPasivoPatronal({ tenantId: e.f.tenantId, payRunId: e.payRunId });
-    const isn = (await pasivosDe(e)).filter((r) => r.tax_type === 'isn');
-    // Julio —el mes del pago—, con su fecha límite del 17 de agosto. Con la
-    // omisión (devengo) habría caído en junio y vencido el 17 de julio.
-    expect(isn).toEqual([{ tax_type: 'isn', period_start: '2026-07-01', due_date: '2026-08-17' }]);
   });
 
   it('«mensual» por «mensual_al_cierre» tampoco se adivina', async () => {
@@ -438,7 +415,7 @@ describe('5 · una respuesta que el lector no entiende no se colapsa a la omisi�
     );
     await expect(
       acumularPasivoPatronal({ tenantId: e.f.tenantId, payRunId: e.payRunId })
-    ).rejects.toThrow(/provision_cuotas_patronales is set to "mensual"/);
+    ).rejects.toThrow(/"mensual" is not one of the options of "provision_cuotas_patronales"/);
     expect(await pasivosDe(e)).toEqual([]);
   });
 
@@ -448,7 +425,7 @@ describe('5 · una respuesta que el lector no entiende no se colapsa a la omisi�
     );
     await expect(
       acumularPasivoPatronal({ tenantId: e.f.tenantId, payRunId: e.payRunId })
-    ).rejects.toThrow(/isn_estado_que_causa is set to "domicilio"/);
+    ).rejects.toThrow(/"domicilio" is not one of the options of "isn_estado_que_causa"/);
     expect(await pasivosDe(e)).toEqual([]);
   });
 });

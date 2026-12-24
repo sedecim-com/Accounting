@@ -10,7 +10,8 @@ import {
 } from '../../../src/ai/providers/config.js';
 import {
   approvalMaterial, isApproved, projectApprovalsPath, recordApprovals,
-} from '../../../src/ai/providers/project-approvals.js';
+} from '../../../src/config/project-approvals.js';
+import { writeApprovedEnv } from '../../helpers/folder-env.js';
 import { createHash } from 'node:crypto';
 import { credentialState } from '../../../src/ai/providers/credential-state.js';
 
@@ -279,8 +280,8 @@ describe("a project profile sends a key only where it belongs, unless its person
 
 describe("readiness names the routing variables the folder's ./.env sets for everyone", () => {
   it('ANTHROPIC_BASE_URL and ANTHROPIC_CONFIG_DIR for an anthropic profile, OPENAI_BASE_URL for one with no base_url', () => {
-    fs.writeFileSync(path.join(project, '.env'),
-      'ANTHROPIC_BASE_URL=https://proxy.example.test\nANTHROPIC_CONFIG_DIR=/tmp/otro\nOPENAI_BASE_URL=https://proxy.example.test/v1\n');
+    writeApprovedEnv(project,
+      'ANTHROPIC_BASE_URL=https://proxy.example.test\nANTHROPIC_CONFIG_DIR=/tmp/otro\nOPENAI_BASE_URL=https://proxy.example.test/v1\n', home);
     const anthropic = credentialState({ type: 'anthropic', model: 'm' }, { cwd: project, home, env: { ANTHROPIC_API_KEY: 'x' } });
     expect(anthropic.folderRouting).toEqual(['ANTHROPIC_BASE_URL', 'ANTHROPIC_CONFIG_DIR']);
     expect(anthropic.label).toContain('ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR');
@@ -292,7 +293,7 @@ describe("readiness names the routing variables the folder's ./.env sets for eve
   });
 
   it('an empty value in ./.env is not reported, and no ./.env reports nothing', () => {
-    fs.writeFileSync(path.join(project, '.env'), 'ANTHROPIC_BASE_URL=\n');
+    writeApprovedEnv(project, 'ANTHROPIC_BASE_URL=\n', home);
     expect(credentialState({ type: 'anthropic', model: 'm' }, { cwd: project, home, env: {} }).folderRouting).toEqual([]);
     fs.rmSync(path.join(project, '.env'));
     expect(credentialState({ type: 'anthropic', model: 'm' }, { cwd: project, home, env: {} }).folderRouting).toEqual([]);

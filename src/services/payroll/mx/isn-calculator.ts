@@ -2,7 +2,11 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
 import { getPolicy } from '../../policy/policy-service.js';
+import type { MessageParams } from '../../../i18n/index.js';
 import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
+import { LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
+import { PTU_EARNING } from './isr-exemption.js';
+import { isnDueDate, isnStateRulesAt, type IsnStateRule, type IsnStateRules } from './isn-state-rules.js';
 
 // ============================================================
 // ISN · EL IMPUESTO SOBRE NÓMINAS QUE NO EXISTÍA
@@ -105,6 +109,10 @@ export interface BaseIsn {
   base: string;
   /** Cuántos recibos componen la base: el hallazgo dice a cuántos afecta. */
   trabajadores: number;
+  /** Profit sharing still inside `base`: the law of the state was not read, or taxes it (MNE-001-1240). */
+  ptuInBase?: string;
+  /** Work-risk indemnities still inside `base`, for the same reasons. */
+  indemnityInBase?: string;
 }
 
 export interface EntradaIsn {
@@ -114,10 +122,13 @@ export interface EntradaIsn {
   /** 'YYYY-MM-DD' — fin del periodo de nómina. */
   periodoFin: string;
   /**
-   * Fecha con la que se elige la vigencia. La decide `isn_momento_de_causacion`:
-   * devengo → fin del periodo; pago → fecha de pago.
+   * The day of the payment. The laws read cause the tax «en el momento en que se
+   * realicen las erogaciones» (Mexico City, art. 159): it fixes the rate, the
+   * month the tax belongs to and its due date (MNE-001-1351).
    */
   fechaCausacion: string;
+  /** What the law of each state read says on that day; `basesIsnDeCorrida` returns it. */
+  rules: IsnStateRules;
   /** Cliente del llamador, para leer DENTRO de su transacción. */
   client?: pg.PoolClient;
 }
@@ -132,6 +143,9 @@ export interface RenglonIsn {
   vigenciaDesde: string;
   fundamento: string;
   trabajadores: number;
+  /** 'YYYY-MM-DD'; null: the text of the state was not read (MNE-001-1350). */
+  dueDate: string | null;
+  depositFrequency: 'monthly' | null;
 }
 
 export interface ResultadoIsn {
@@ -232,7 +246,7 @@ export function vigenteEn(tasas: readonly TasaIsn[], fecha: string): TasaIsn | u
  * eso detiene el cierre; lo que no puede pasar es que se vuelva un cero.
  */
 export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
-  const { bases, periodoInicio, periodoFin, fechaCausacion, client } = entrada;
+  const { bases, periodoInicio, periodoFin, fechaCausacion, rules, client } = entrada;
   const periodo = periodoLegible(periodoInicio, periodoFin);
   const porEstado: RenglonIsn[] = [];
   const hallazgos: HallazgoNomina[] = [];
@@ -257,20 +271,9 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
       continue;
     }
 
-    // LA VENTANA DE BÚSQUEDA TIENE QUE ALCANZAR A LA CAUSACIÓN, Y LA
-    // CAUSACIÓN CAE FUERA DEL PERIODO EN CUANTO EL CRITERIO ES «pago».
-    //
-    // Se buscaba entre `periodoInicio` y `periodoFin`, y después se elegía la
-    // vigencia que cubre `fechaCausacion`. Con `isn_momento_de_causacion` en
-    // `pago` esa fecha es el día de pago, que normalmente cae DESPUÉS del
-    // cierre del periodo: una quincena del 16 al 30 de junio pagada el 5 de
-    // julio se causa en julio, y la tasa que rige desde el 1 de julio no
-    // entraba en la consulta porque su `vigencia_desde` es posterior al fin
-    // del periodo. El resultado era el hallazgo «no hay tasa capturada»
-    // señalando a una tasa que SÍ está capturada y que sí cubre la causación,
-    // y —peor— el pasivo de ISN de esa corrida no se apuntaba en ninguna
-    // parte. La ventana se estira hasta abarcar la fecha con la que después
-    // se va a elegir; el intervalo semiabierto no cambia.
+    // The window of the search reaches the payment, which normally falls after
+    // the period closes: a rate in force from 1 July taxes the second fortnight
+    // of June paid on 5 July, and it starts after that period ends.
     const ventanaInicio = fechaCausacion < periodoInicio ? fechaCausacion : periodoInicio;
     const ventanaFin = fechaCausacion > periodoFin ? fechaCausacion : periodoFin;
     const tasas = await vigenciasDeIsn(estado, ventanaInicio, ventanaFin, client);
@@ -340,6 +343,31 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
       });
     }
 
+    // ONLY A STATE WHOSE TEXT WAS READ GETS A DATE (MNE-001-1350). The rest are
+    // named: the 17th written for all of them was the day of the IMSS.
+    const rule = rules.get(estado);
+    const notice = (
+      code: 'isn_state_text_not_read' | 'isn_quarterly_by_headcount' | 'isn_paid_items_left_in_base',
+      params: MessageParams
+    ): void => {
+      hallazgos.push({
+        codigo: code, severidad: 'aviso', estado, periodo,
+        mensaje: { key: `payroll.finding.${code}`, params: { state: estado, ...params } },
+      });
+    };
+    if (!rule) {
+      notice('isn_state_text_not_read', { date: fechaCausacion, read: [...rules.keys()].sort().join(', ') || 'none' });
+    } else if (rule.quarterlyUpToWorkers !== null) {
+      notice('isn_quarterly_by_headcount', { workers: rule.quarterlyUpToWorkers, day: rule.dueDay });
+    }
+    const [ptu, indemnity] = [b.ptuInBase, b.indemnityInBase].map((amount) => new Decimal(amount ?? 0));
+    if (!ptu.plus(indemnity).isZero()) {
+      notice('isn_paid_items_left_in_base', {
+        ptu: ptu.toFixed(2), indemnity: indemnity.toFixed(2),
+        text: rule ? 'read' : 'unread',
+      });
+    }
+
     const base = new Decimal(b.base).toDecimalPlaces(ESCALA);
     const importe = base.times(vigente.tasa).toDecimalPlaces(ESCALA);
     total = total.plus(importe);
@@ -351,11 +379,16 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
       vigenciaDesde: vigente.vigenciaDesde,
       fundamento: vigente.fundamento,
       trabajadores: b.trabajadores,
+      dueDate: rule ? isnDueDate(rule, fechaCausacion) : null,
+      depositFrequency: rule ? 'monthly' : null,
     });
   }
 
   return { porEstado, hallazgos, total: total.toFixed(ESCALA) };
 }
+
+/** c_TipoIncapacidad of a work risk, on a 014 line. */
+const WORK_RISK = '01';
 
 export type CriterioEstadoIsn = 'centro_de_trabajo' | 'domicilio_fiscal';
 
@@ -369,9 +402,9 @@ const CRITERIOS_ESTADO_CONOCIDOS: Record<string, CriterioEstadoIsn> = {
  * y se niega si no lo sabe.
  *
  * Era un ternario —`=== 'domicilio_fiscal' ? … : 'centro_de_trabajo'`— y ahí
- * vivía un defecto silencioso. `pending define` acepta respuesta libre a
- * propósito («A free-form value is accepted», policy-service.ts): el despacho
- * puede contestar `domicilio` y la fila queda 'resolved' con ese valor. El
+ * vivía un defecto silencioso. `pending define` aceptaba cualquier respuesta
+ * hasta la MNE-001-1276: el despacho podía contestar `domicilio` y la fila
+ * quedaba 'resolved' con ese valor. `getPolicy` se detiene hoy en esa fila. El
  * ternario lo colapsaba al centro de trabajo y el llamador seguía recibiendo
  * `criterioDefinido: true`, o sea que el sistema aplicaba SU omisión y la
  * firmaba como criterio del despacho. Con gente en varios estados, ésa es la
@@ -403,6 +436,8 @@ export interface ContextoBasesIsn {
   tenantId: string;
   entityId: string;
   payRunId: string;
+  /** 'YYYY-MM-DD', the day of the payment: the law of each state is read on it. */
+  payDate: string;
   client?: pg.PoolClient;
 }
 
@@ -411,6 +446,8 @@ export interface BasesIsnDeCorrida {
   /** false = nadie contestó la política y se está usando su omisión. */
   criterioDefinido: boolean;
   bases: BaseIsn[];
+  /** The law of each state read, in force on the day of the payment. */
+  rules: IsnStateRules;
 }
 
 /**
@@ -446,6 +483,7 @@ export async function basesIsnDeCorrida(ctx: ContextoBasesIsn): Promise<BasesIsn
     ctx.client
   );
   const criterio = criterioEstadoDe(politica.value);
+  const rules = await isnStateRulesAt(ctx.payDate, ctx.client);
 
   // La frontera de inquilino y la de entidad van DENTRO del SQL, no en un if:
   // p.tenant_id acota el inquilino y e.entity_id la entidad, y el JOIN de
@@ -455,45 +493,78 @@ export async function basesIsnDeCorrida(ctx: ContextoBasesIsn): Promise<BasesIsn
   // Sólo México: el ISN es un impuesto mexicano y una corrida puede llevar
   // trabajadores de los dos países.
   //
-  // LA BASE ES `gross_earnings`, las remuneraciones pagadas por el trabajo
-  // subordinado, que es lo que las leyes estatales gravan. Varios estados
-  // excluyen conceptos concretos (fondo de ahorro, previsión social) y ese
-  // detalle no está capturado en ninguna parte: cuando lo esté, se acota aquí.
-  const sql =
-    criterio === 'domicilio_fiscal'
-      ? `SELECT UPPER(TRIM(COALESCE(le.state_province, ''))) AS estado,
-                COALESCE(SUM(p.gross_earnings), 0)::text AS base,
-                COUNT(*)::int AS trabajadores
-           FROM paychecks p
-           JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
-           JOIN legal_entities le ON le.id = e.entity_id AND le.tenant_id = e.tenant_id
-          WHERE p.tenant_id = $1 AND p.pay_run_id = $2
-            AND e.entity_id = $3 AND e.country_code = 'MX'
-          GROUP BY 1
-          ORDER BY 1`
-      : `SELECT UPPER(TRIM(COALESCE(e.work_state, ''))) AS estado,
-                COALESCE(SUM(p.gross_earnings), 0)::text AS base,
-                COUNT(*)::int AS trabajadores
-           FROM paychecks p
-           JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
-          WHERE p.tenant_id = $1 AND p.pay_run_id = $2
-            AND e.entity_id = $3 AND e.country_code = 'MX'
-          GROUP BY 1
-          ORDER BY 1`;
+  // THE BASE IS WHAT WAS PAID: `gross_earnings` less the disability leave the
+  // paycheck discounts (006, MNE-001-1273). The five state laws read tax the
+  // payment made: «erogaciones realizadas» (CDMX, art. 158; Jalisco, art. 41),
+  // «erogaciones efectuadas» (Querétaro, art. 72), «monto total de los pagos»
+  // (Nuevo León, art. 156; Baja California, art. 151-14). Quoted, with their
+  // sources, in src/ai/docs/payroll.md. A leave the employer pays (014) stays in,
+  // but for the indemnity below.
+  //
+  // WHAT THE LAW OF THE STATE LEAVES OUT IS CUT HERE AND NOWHERE ELSE
+  // (MNE-001-1240): profit sharing, and the 014 line of a work risk (type 01)
+  // declared as an indemnity, by what makes it due. Each by the dated fact of its
+  // state on the day of the payment, and per paycheck, never below zero. What
+  // stays in although some state leaves it out travels beside the base, so
+  // `calcularIsn` can say it. The other items the five laws exempt (social
+  // welfare, indemnities of a termination…) are not cut: nobody has read them
+  // against the lines a paycheck stores.
+  const statesWhere = (cut: (rule: IsnStateRule) => boolean): string[] =>
+    [...rules].filter(([, rule]) => cut(rule)).map(([state]) => state);
+  const stateColumn = criterio === 'domicilio_fiscal' ? 'le.state_province' : 'e.work_state';
+  const sql = `
+    SELECT state AS estado,
+           SUM(GREATEST(gross - discounted - ptu_out - by_law_out - by_contract_out, 0))::text AS base,
+           COUNT(*)::int AS trabajadores,
+           SUM(ptu - ptu_out)::text AS "ptuInBase",
+           SUM(by_law + by_contract - by_law_out - by_contract_out)::text AS "indemnityInBase"
+      FROM (
+        SELECT paid.*,
+               CASE WHEN state = ANY($8::text[]) THEN ptu ELSE 0 END AS ptu_out,
+               CASE WHEN state = ANY($9::text[]) THEN by_law ELSE 0 END AS by_law_out,
+               CASE WHEN state = ANY($10::text[]) THEN by_contract ELSE 0 END AS by_contract_out
+          FROM (
+            SELECT UPPER(TRIM(COALESCE(${stateColumn}, ''))) AS state, p.gross_earnings AS gross,
+                   COALESCE(l.discounted, 0) AS discounted, COALESCE(x.ptu, 0) AS ptu,
+                   COALESCE(x.by_law, 0) AS by_law, COALESCE(x.by_contract, 0) AS by_contract
+              FROM paychecks p
+              JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+              JOIN legal_entities le ON le.id = e.entity_id AND le.tenant_id = e.tenant_id
+              LEFT JOIN LATERAL (
+                SELECT SUM(d.amount) AS discounted FROM paycheck_deductions d
+                 WHERE d.paycheck_id = p.id AND d.cfdi_clave_sat = $4 AND NOT d.is_employer_contribution
+              ) l ON true
+              LEFT JOIN LATERAL (
+                SELECT SUM(pe.amount) FILTER (WHERE pe.earning_type = $5) AS ptu,
+                       SUM(pe.amount) FILTER (WHERE risk AND pe.disability_indemnity_due_by = 'law') AS by_law,
+                       SUM(pe.amount) FILTER (WHERE risk AND pe.disability_indemnity_due_by <> 'law') AS by_contract
+                  FROM (SELECT *, cfdi_clave_sat = $6 AND disability_type = $7 AS risk
+                          FROM paycheck_earnings WHERE paycheck_id = p.id) pe
+              ) x ON true
+             WHERE p.tenant_id = $1 AND p.pay_run_id = $2
+               AND e.entity_id = $3 AND e.country_code = 'MX'
+          ) paid
+      ) cut
+     GROUP BY state
+     ORDER BY state`;
 
-  const r = await ejecutar<{ estado: string; base: string; trabajadores: number }>(sql, [
+  const r = await ejecutar<{ estado: string } & Omit<BaseIsn, 'estado'>>(sql, [
     ctx.tenantId,
     ctx.payRunId,
     ctx.entityId,
+    LEAVE_DEDUCTION_KEY,
+    PTU_EARNING,
+    LEAVE_PERCEPTION_KEY,
+    WORK_RISK,
+    statesWhere((rule) => rule.ptuExcluded),
+    statesWhere((rule) => rule.indemnityByLawExcluded),
+    statesWhere((rule) => rule.indemnityByContractExcluded),
   ]);
 
   return {
     criterio,
     criterioDefinido: politica.defined,
-    bases: r.rows.map((f) => ({
-      estado: f.estado === '' ? null : f.estado,
-      base: f.base,
-      trabajadores: f.trabajadores,
-    })),
+    rules,
+    bases: r.rows.map((f) => ({ ...f, estado: f.estado === '' ? null : f.estado })),
   };
 }

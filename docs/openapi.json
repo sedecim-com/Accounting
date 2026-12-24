@@ -2786,6 +2786,10 @@
                   "notes": {
                     "type": "string",
                     "maxLength": 2000
+                  },
+                  "hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
                   }
                 },
                 "additionalProperties": true,
@@ -4956,6 +4960,19 @@
                           "type": [
                             "string",
                             "null"
+                          ]
+                        },
+                        "vat_regime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "0",
+                            "8",
+                            "16",
+                            "exento",
+                            "no_objeto"
                           ]
                         }
                       },
@@ -9064,7 +9081,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "DELETE de processing_rules: borrado duro, sin copia",
+        "x-escribe": "DELETE de processing_rules: borrado duro; sólo la bitácora guarda la regla",
         "x-alcance-idempotencia": "DELETE /v1/processing-rules/:id",
         "x-permisos-requeridos": [
           "settings:manage"
@@ -11382,7 +11399,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "DELETE de processing_rules: borrado duro, sin copia",
+        "x-escribe": "DELETE de processing_rules: borrado duro; sólo la bitácora guarda la regla",
         "x-alcance-idempotencia": "DELETE /v1/xml/processing-rules/:id",
         "x-permisos-requeridos": [
           "settings:manage"

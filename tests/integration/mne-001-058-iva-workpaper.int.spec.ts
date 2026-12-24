@@ -74,9 +74,9 @@ async function purchase(terms: 'PUE' | 'PPD', amount: string, iva: string): Prom
   const id = uuidv4();
   const total = (Number(amount) + Number(iva)).toFixed(4);
   await query(
-    `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
+    `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
        total_amount, amount_due, amount_paid, currency_code, bill_date, due_date, status, created_by, terms)
-     VALUES ($1,$2,$3,$4,$3,$5,$6,$7,$7,0,'MXN',$8,$8,'draft',$9,$10)`,
+     VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,$3,$5,$6,$7,$7,0,'MXN',$8,$8,'draft',$9,$10)`,
     [id, f.entityId, `BILL-${id.slice(0, 8)}`, vendorId, amount, iva, total, day(8), f.userId, terms]
   );
   await query(
@@ -92,6 +92,11 @@ async function purchase(terms: 'PUE' | 'PPD', amount: string, iva: string): Prom
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-058 IVA definitivo');
   await seedPolicies({ tenantId: f.tenantId });
+  // The 8 % sale below needs the region declared (MNE-001-1305).
+  await query(
+    `UPDATE legal_entities SET border_region = 'northern', border_region_from = '2026-01-01', border_region_evidence = 'aviso' WHERE id = $1`,
+    [f.entityId]
+  );
   customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
@@ -155,7 +160,7 @@ beforeAll(async () => {
   });
 
   const bare = await sale('PUE', [['1000', '16']], '2026-06-05');
-  await query(`UPDATE invoice_lines SET tax_amount = 0, tax_rate = NULL WHERE invoice_id = $1`, [bare]);
+  await query(`UPDATE invoice_lines SET tax_amount = 0, tax_rate = NULL, tipo_factor = NULL WHERE invoice_id = $1`, [bare]);
   june = await buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 6 });
 }, 240_000);
 
@@ -194,8 +199,9 @@ describe('the definitive IVA of the month equals the hand calculation', () => {
     expect(found?.mensaje).toMatch(/0\.0000.*10\.5000/);
   });
 
-  it('a manual 0 % line cannot say it is not exempt: the finding says so', () => {
-    expect(wp.findings.find((h) => h.codigo === 'IVA-WP-ZERO-RATE-UNVERIFIED')?.mensaje).toMatch(/^500\.0000/);
+  // One that never said it is tests/integration/mne-001-1306-unstated-sale-regime.int.spec.ts.
+  it('a line that states 0 % has nothing left to confirm', () => {
+    expect(wp.findings.find((h) => h.codigo === 'IVA-WP-ZERO-RATE-UNVERIFIED')).toBeUndefined();
   });
 
   it('every line adjusted to whole by CFF art. 20 by default: 102 payable', () => {

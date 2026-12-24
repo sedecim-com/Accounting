@@ -3,7 +3,8 @@ import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { JournalEntryType, type JournalEntry } from '../../types/index.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
-import { AccountingError, NotFoundError } from '../../utils/errors.js';
+import { AccountingError, ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { registrarAuditoria } from '../audit/audit-log.js';
 import { attestEntryAsync, createJournalEntry } from '../accounting/posting.js';
 import {
   RELEASE_DECIMALS, entityUsesCashBasisIva, ivaToReclassify, placementOfUncreditedBill, receivedVatStillParked, reclassRoles, vatNotCredited,
@@ -11,6 +12,7 @@ import {
 import { getPolicy } from '../policy/policy-service.js';
 import { purchaseTaxIsCost } from '../accounting/purchase-tax-cost.js';
 import { VENDOR_CREDIT_METHOD, openVendorCredit } from '../ap/vendor-credit-balance.js';
+import { writtenOffOf } from '../payments/payment-service.js';
 import { CFDIParser } from './cfdi-parser.js';
 import { extractFacts, relatedUuids } from './cfdi-facts.js';
 import { FIXED_ASSET_ACCOUNT_SQL } from './expense-line-account.js';
@@ -33,11 +35,14 @@ import {
  * share by `source_id` as it reads a note of its own. It returns the first.
  * On a bill already paid, what the note has above the balance due is a debit to
  * the advances to vendors and a vendor credit of its own (MNE-001-898, part 2).
- * Run again, it returns the entry it already posted and writes nothing.
+ * Run again, it returns the entry it already posted and writes nothing, also
+ * when a person undid that entry: only `postUndoneCreditNote`, with `again`,
+ * posts what was undone.
  */
 export async function postReceivedCreditNote(
   preReg: { entity_id: string; xml_document_id: string; document_date: Date | string },
-  userId: string
+  userId: string,
+  again?: { reason: string; preRegistrationId: string }
 ): Promise<JournalEntry> {
   const entityId = preReg.entity_id;
   const { rows: [source] } = await query<{
@@ -87,22 +92,41 @@ export async function postReceivedCreditNote(
       [entityId, relatedUuids(note).map((uuid) => uuid.toUpperCase()), source.currency, Object.values(reclassRoles('received')),
        VENDOR_CREDIT_METHOD, cashBasis]
     );
-    const already = bills.length === 0 ? null : await client.query<JournalEntry>(
-      `SELECT * FROM journal_entries
-        WHERE entity_id = $1 AND source_type = $2 AND source_id = ANY($3::uuid[]) AND lower(reference) = lower($4) AND status = 'posted'
-        ORDER BY entry_number COLLATE "C" LIMIT 1`,
+    const { rows: past } = bills.length === 0 ? { rows: [] } : await client.query<JournalEntry & { undone_on: string | null; share: string }>(
+      `SELECT je.*, m.entry_date::text AS undone_on,
+              (SELECT SUM(l.debit_amount) FROM journal_entry_lines l WHERE l.journal_entry_id = je.id)::text AS share
+         FROM journal_entries je LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $1
+        WHERE je.entity_id = $1 AND je.source_type = $2 AND je.source_id = ANY($3::uuid[]) AND lower(je.reference) = lower($4) AND je.status = 'posted'
+        ORDER BY je.created_at, je.entry_number COLLATE "C"`,
       [entityId, VENDOR_CREDIT_NOTE_SOURCE, bills.map((bill) => bill.id), note.uuid]
     );
-    if (already?.rows[0]) return { entry: already.rows[0], posted: [] as JournalEntry[] };
+    if (past.length > 0 && !again) return { entry: past[0], posted: [] as JournalEntry[] };
+    // MNE-001-1271: the last entry of the note on each bill, in the order the bills were first posted.
+    const last = new Map(past.map((entry) => [entry.source_id!, entry]));
+    const undone = [...last.values()].filter((entry) => entry.reversed_by_entry_id !== null);
+    if (again && undone.length === 0) {
+      throw new ConflictError({ key: 'inbox.note_again.nothing_undone', params: { id: again.preRegistrationId } });
+    }
+    for (const bill of again ? bills.filter(({ id }) => undone.some((entry) => entry.source_id === id)) : []) {
+      // An entry reversed by hand before MNE-001-952 left its bill lowered: posted again, the note would lower it twice.
+      const unexplained = await writtenOffOf(client, entityId, { id: bill.id, total_amount: bill.totalAmount, amount_due: bill.amountDue });
+      if (unexplained.abs().greaterThanOrEqualTo('0.01')) {
+        throw new ConflictError({ key: 'inbox.note_again.balance_unexplained', params: { bill: bill.billNumber, amount: unexplained.toFixed(2) } });
+      }
+    }
+    const before = undone.length === last.size ? [] : [...last].map(([id, entry]) => ({
+      bill: bills.find((bill) => bill.id === id)!, total: entry.share, stands: entry.reversed_by_entry_id === null,
+    }));
     // NOTE: only a note over several bills asks the key: on one bill it posts as before, whatever the answer.
-    const spread = bills.length > 1
+    const spread = bills.length > 1 && before.length === 0
       ? (await getPolicy(ctx, 'received_credit_note_spread', client)).value as ReceivedCreditNoteSpread
       : 'hold';
-    const plan = planOf(note, bills, spread);
+    const plan = planOf(note, bills, spread, before);
     if ('refusal' in plan) throw new AccountingError('CFDI_REQUIERE_DECISION', plan.refusal);
 
     // A note of a closed month reads the same key a bill does: only `periodo_actual` dates the entry today.
-    const noteDay = toCalendarDate(preReg.document_date);
+    // MNE-001-1271: posted again, it takes the day it was undone: dated before it, both entries would lower the bill until then.
+    const noteDay = undone.reduce((day, { undone_on: on }) => (on !== null && on > day ? on : day), toCalendarDate(preReg.document_date));
     const open = await client.query(
       `SELECT 1 FROM fiscal_periods
         WHERE entity_id = $1 AND start_date <= $2 AND end_date >= $2 AND status NOT IN ('hard_close', 'locked')`,
@@ -143,7 +167,8 @@ export async function postReceivedCreditNote(
         ? splitNoteVat(0, 0)
         : splitNoteVat(creditedVat, cashBasis ? await receivedVatStillParked(client, entityId, bill.id) : 0);
       const description = `Credit note ${note.uuid} on bill ${bill.billNumber}` +
-        (bills.length > 1 ? ` (${share} of ${new Decimal(note.total).toFixed(2)}, ${SPREAD_KEY}=${spread})` : '') +
+        (bills.length > 1 ? ` (${share} of ${new Decimal(note.total).toFixed(2)}${before.length > 0 ? '' : `, ${SPREAD_KEY}=${spread}`})` : '') +
+        (again ? ` posted again: ${again.reason}` : '') +
         (today ? ` (note of ${noteDay}, posted today under cfdi_periodo_cerrado=periodo_actual)` : '');
       const credits = [
         { role: pending, amount: split.fromPending },
@@ -174,6 +199,7 @@ export async function postReceivedCreditNote(
           amount: credit, currency: source.currency, date: toCalendarDate(entry.entry_date), journalEntryId: entry.id,
         }, userId);
       }
+      if (again) await recordPostedAgain(client, { ...ctx, userId, ...again }, bill, last.get(bill.id), entry, { owed, credit });
       if (new Decimal(owed).isZero()) continue;
       // No cash was paid, so amount_paid stays; the guard is the WHERE (the row is locked, so it holds).
       const lowered = await client.query(
@@ -189,6 +215,84 @@ export async function postReceivedCreditNote(
   // The transaction is this function's, so the attestation is too: only after the commit is the entry there.
   for (const written of posted) attestEntryAsync(source.tenant_id, entityId, written.id);
   return entry;
+}
+
+/** The audit row of a share posted again, and the inbox row and the classifier's trail that named the undone entry. */
+async function recordPostedAgain(
+  client: pg.PoolClient,
+  act: { tenantId: string; entityId: string; userId: string; reason: string; preRegistrationId: string },
+  bill: { id: string; billNumber: string; amountDue: string }, old: JournalEntry | undefined, entry: JournalEntry,
+  share: { owed: string; credit: string }
+): Promise<void> {
+  const due = new Decimal(bill.amountDue);
+  await registrarAuditoria(client, {
+    tenantId: act.tenantId, legalEntityId: act.entityId, userId: act.userId,
+    action: 'update', entityType: 'bills', entityId: bill.id,
+    oldValues: { amount_due: due.toFixed(2), undone_entry: old?.entry_number ?? null },
+    newValues: {
+      evento: 'credit_note_posted_again', note: entry.reference, bill_number: bill.billNumber, entry: entry.entry_number,
+      amount_due: due.minus(share.owed).toFixed(2), credit_amount: new Decimal(share.credit).toFixed(2),
+    },
+    reason: act.reason,
+  });
+  if (!old) return;
+  // NOTE: no rowCount check: of a note over several bills, both name only the first entry it posted.
+  await client.query(
+    `UPDATE pre_registrations SET journal_entry_id = $1, result_id = $1, updated_at = NOW()
+      WHERE id = $2 AND entity_id = $3 AND status = 'completed' AND journal_entry_id = $4`,
+    [entry.id, act.preRegistrationId, act.entityId, old.id]
+  );
+  await client.query(
+    `UPDATE cfdi_classifications SET journal_entry_id = $1, updated_at = NOW() WHERE entity_id = $2 AND journal_entry_id = $3`,
+    [entry.id, act.entityId, old.id]
+  );
+}
+
+/** The bills on which the processed credit note of a pre-registration was undone and does not stand, by number. */
+export async function undoneBillsOfNote(entityId: string, preRegistrationId: string): Promise<string[]> {
+  const { rows } = await query<{ bill: string }>(
+    `SELECT b.bill_number AS bill
+       FROM pre_registrations p
+       JOIN xml_documents x ON x.id = p.xml_document_id AND x.entity_id = p.entity_id
+       JOIN journal_entries je ON je.entity_id = p.entity_id AND je.source_type = $3 AND je.status = 'posted'
+                              AND lower(je.reference) = lower(x.cfdi_uuid)
+       JOIN bills b ON b.id = je.source_id AND b.entity_id = p.entity_id
+      WHERE p.id = $1 AND p.entity_id = $2 AND p.document_type = 'credit_note' AND p.status = 'completed'
+      GROUP BY b.id, b.bill_number HAVING bool_and(je.reversed_by_entry_id IS NOT NULL)
+      ORDER BY b.bill_number COLLATE "C"`,
+    [preRegistrationId, entityId, VENDOR_CREDIT_NOTE_SOURCE]
+  );
+  return rows.map((row) => row.bill);
+}
+
+/**
+ * MNE-001-1271 (#1690) · A person posts again, with a reason, the shares of a
+ * received note that `vendor-credit unapply` undid: a new entry each, by the
+ * rules in force, dated the day of the undo. Refused, with nothing written,
+ * without a reason, when nothing of it is undone (so a second request posts
+ * nothing: the bills are locked first), when the SAT reports the note
+ * cancelled, and on a bill whose balance its payments and standing notes do not explain.
+ */
+export async function postUndoneCreditNote(
+  entityId: string, preRegistrationId: string, reason: string, userId: string
+): Promise<JournalEntry> {
+  if (!reason.trim()) throw new ValidationError({ key: 'inbox.note_again.reason_required' }, 'reason');
+  const { rows: [preReg] } = await query<{
+    entity_id: string; xml_document_id: string; document_date: Date | string; uuid: string | null; cancelled: boolean; processed: boolean;
+  }>(
+    `SELECT p.entity_id, p.xml_document_id, p.document_date, x.cfdi_uuid AS uuid,
+            p.document_type = 'credit_note' AND p.status = 'completed' AS processed,
+            x.sat_validation_status IS NOT DISTINCT FROM 'cancelled'
+              OR EXISTS (SELECT 1 FROM sat_cfdi_census c
+                          WHERE c.entity_id = p.entity_id AND c.cfdi_uuid::text = lower(x.cfdi_uuid) AND c.sat_status = 'cancelled') AS cancelled
+       FROM pre_registrations p LEFT JOIN xml_documents x ON x.id = p.xml_document_id AND x.entity_id = p.entity_id
+      WHERE p.id = $1 AND p.entity_id = $2`,
+    [preRegistrationId, entityId]
+  );
+  if (!preReg) throw new NotFoundError('Pre-Registration', preRegistrationId);
+  if (!preReg.processed) throw new ConflictError({ key: 'inbox.note_again.nothing_undone', params: { id: preRegistrationId } });
+  if (preReg.cancelled) throw new ConflictError({ key: 'inbox.note_again.cancelled_at_sat', params: { uuid: String(preReg.uuid) } });
+  return postReceivedCreditNote(preReg, userId, { reason: reason.trim(), preRegistrationId });
 }
 
 /**

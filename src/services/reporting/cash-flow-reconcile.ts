@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { isUnknownPolicyValue } from '../policy/policy-hint.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
 import {
   LEDGER_SCALE,
@@ -282,7 +283,9 @@ async function politicaDe(
   try {
     const p = await getPolicy({ tenantId, entityId }, key);
     return { value: p.value, defined: p.defined };
-  } catch {
+  } catch (err) {
+    // An answer the system cannot read is not a panel it cannot reach (MNE-001-1276).
+    if (isUnknownPolicyValue(err)) throw err;
     return { value: porOmision, defined: false };
   }
 }

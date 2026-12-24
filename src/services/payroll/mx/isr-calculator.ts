@@ -10,6 +10,8 @@ import {
   employmentSubsidyForPeriod,
   subsidyDaysInPeriod,
   type EmploymentSubsidyEligibilityBase,
+  type EmploymentSubsidyFigures,
+  type EmploymentSubsidyRounding,
 } from './employment-subsidy.js';
 
 // ============================================================
@@ -128,6 +130,20 @@ export const EMPLOYMENT_SUBSIDY_LAW = {
   incomeCap: 'employment_subsidy.monthly_income_cap',
 } as const;
 
+/** The subsidy of a month and of a pay period of `freq`, with the UMA and the rate in force on a date. */
+export async function employmentSubsidyAt(
+  onDate: string, freq: PayFrequency, rounding: EmploymentSubsidyRounding
+): Promise<EmploymentSubsidyFigures & { uma: Decimal.Value; rate: Decimal.Value }> {
+  const uma = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.umaMonthly, onDate);
+  const rate = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.rate, onDate);
+  const days = subsidyDaysInPeriod(freq);
+  return {
+    ...employmentSubsidyForPeriod({ umaMonthly: uma.value, rate: rate.value, days, rounding }),
+    uma: uma.value,
+    rate: rate.value,
+  };
+}
+
 export class MexicoSubsidioEmpleoCalculator implements ITaxCalculator {
   jurisdiction = 'MX';
   taxType = 'subsidio_empleo';
@@ -185,18 +201,14 @@ export class MexicoSubsidioEmpleoCalculator implements ITaxCalculator {
       return { ...none, notes: `Subsidio al empleo: ingreso mensual ${monthlyBase.toFixed(2)} sobre el tope ${cap.value}${basisTag}` };
     }
 
-    const uma = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.umaMonthly, onDate);
-    const rate = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.rate, onDate);
-    const { monthly, period } = employmentSubsidyForPeriod({
-      umaMonthly: uma.value, rate: rate.value, days, rounding,
-    });
+    const { monthly, period, uma, rate } = await employmentSubsidyAt(onDate, pay_frequency, rounding);
 
     return {
       ...none,
       tax_amount: period.toNumber(),
       notes:
-        `Subsidio al empleo (credit against ISR): ${new Decimal(rate.value).toString()} × UMA mensual ` +
-        `${new Decimal(uma.value).toFixed(2)} = ${monthly.toFixed(2)} al mes` +
+        `Subsidio al empleo (credit against ISR): ${new Decimal(rate).toString()} × UMA mensual ` +
+        `${new Decimal(uma).toFixed(2)} = ${monthly.toFixed(2)} al mes` +
         (days === null ? '' : `, × ${days} / 30.4`) +
         ` [${rounding}]` +
         (basis === null ? '' : ` · monthly income ${monthlyBase.toFixed(2)}${basisTag}`),

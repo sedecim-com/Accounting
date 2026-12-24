@@ -186,8 +186,8 @@ describe('inventory item create', () => {
       [stored.tenantId, stored.entityId, KEY]
     );
     const r = await refusal(createInventoryItem(ctxOf(stored), { code: 'X-1', name: 'Mercancía', userId: stored.userId }));
-    expect(r.code).toBe('INVENTORY_LIFO_NOT_ADMITTED');
-    expect(r.en).toMatch(/NIF C-4[\s\S]*IAS 2/);
+    expect(r.code).toBe('POLICY_VALUE_UNKNOWN');
+    expect(r.en).toContain('"lifo" is not one of the options of "inventory_cost_formula"');
     expect(await itemCount(stored)).toBe(0);
   });
 

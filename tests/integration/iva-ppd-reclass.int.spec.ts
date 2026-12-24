@@ -80,10 +80,10 @@ async function facturaPpdMalAcreditada(
 
   await query(
     `INSERT INTO bills (
-       id, entity_id, bill_number, vendor_id, vendor_invoice_number,
+       cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number,
        subtotal, tax_amount, total_amount, amount_due,
        currency_code, bill_date, due_date, status, created_by
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,'MXN',$9,$9,'posted',$10)`,
+     ) VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,$5,$6,$7,$8,$8,'MXN',$9,$9,'posted',$10)`,
     [billId, f.entityId, `BILL-${cfdiUuid.slice(0, 8)}`, vendorId, cfdiUuid,
      subtotal, iva, total, fecha, f.userId]
   );

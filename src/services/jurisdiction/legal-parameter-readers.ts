@@ -92,7 +92,7 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.social_welfare.income_limit_annual_uma',
     'income_tax.exempt_cap.social_welfare_annual_uma',
   ]),
-  // LISR art. 97, last paragraph, b): above it the employer computes no annual tax (migration 423, MNE-001-934).
+  // LISR art. 97, last paragraph, b): above it the employer computes no annual tax (migration 432, MNE-001-934).
   ...MX('src/services/payroll/mx/annual-isr.ts', ['income_tax.annual_calculation.income_limit']),
   ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
   // The employment subsidy of the 2026 decree and its excess over the ISR.
@@ -115,6 +115,13 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'src/services/payroll/mx/old-age-band.ts',
     OLD_AGE_BANDS.map((band) => `imss.old_age.employer_rate.${band}`)
   ),
+  // The state payroll tax: each state's due day and what its law leaves out of the base (#1778).
+  ...MX('src/services/payroll/mx/isn-state-rules.ts', [
+    ...['bcn', 'cmx', 'jal', 'nle', 'que'].flatMap((state) => [`isn.due_day.${state}`, `isn.ptu_excluded.${state}`]),
+    'isn.quarterly_up_to_workers.bcn',
+    ...['cmx', 'jal', 'nle', 'que'].map((state) => `isn.risk_indemnity_by_law_excluded.${state}`),
+    ...['jal', 'nle', 'que'].map((state) => `isn.risk_indemnity_by_contract_excluded.${state}`),
+  ]),
   // LISR and LIVA withholdings on a received CFDI.
   ...MX('src/services/xml-ingestion/withholding-law.ts', [
     'income_tax.withholding.professional_fees_rate',

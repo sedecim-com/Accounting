@@ -119,7 +119,7 @@ export async function getCloseReadiness(
 
   if (ai.pendingQuestions > 0) {
     warnings.push(
-      `${ai.pendingQuestions} unanswered question(s) may be blocking classifications (mnemosine questions)`
+      `${ai.pendingQuestions} unanswered question(s) may be blocking classifications (mnemosine question answer)`
     );
   }
   if (ai.pendingExternalOps > 0) {

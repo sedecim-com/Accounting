@@ -27,6 +27,7 @@ import {
   periodoDeLaCorrida,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
+import { taxStartOf } from './tax-months.js';
 
 // ============================================================
 // LA CORRIDA MENSUAL: DE LA ARITMÉTICA AL MAYOR (F06a)
@@ -312,6 +313,9 @@ export function inputOnBase(
   taxYearStart: number,
   started: InvestmentBase | undefined
 ): DepreciationInput {
+  // MNE-001-1354 · The tax schedule starts on the first month used whole, so
+  // the panel's first-month convention has nothing to split on it.
+  const taxStart = base === 'tasa_lisr' ? taxStartOf(asset) : null;
   return {
     asset_id: asset.id,
     // MONEY AS A STRING: `parseFloat` on a DECIMAL(19,4) dropped exactly the
@@ -319,11 +323,11 @@ export function inputOnBase(
     acquisition_cost: asset.acquisition_cost,
     salvage_value: asset.salvage_value,
     useful_life_months: depreciableLife(asset),
-    depreciation_start_date: medianocheLocal(asset.depreciation_start_date),
+    depreciation_start_date: medianocheLocal(taxStart ?? asset.depreciation_start_date),
     method: metodoDeLaBase(asset, base),
     macrs_class: asset.macrs_class ?? undefined,
     tax_year_start_month: taxYearStart,
-    convencion: criteria.convencion,
+    convencion: taxStart === null ? criteria.convencion : 'mes_completo',
     annual_rate: taxRateForBasis(asset, base),
     investment_base: investmentBaseFor(base, started),
     // MNE-001-916 · LISR art. 36 fr. II caps what the TAX schedule deducts; the book never sees it.
@@ -671,7 +675,7 @@ async function writeUnpostedBook(
             ...metadatosDeCalculo({
               metodo: input.method,
               base: other,
-              convencion: criteria.convencion,
+              convencion: input.convencion ?? criteria.convencion,
               indice: index,
               periodos: calendar.length,
               vidaUtilMeses: input.useful_life_months,
@@ -864,7 +868,8 @@ export async function runMonthlyDepreciation(
       const metadatos = metadatosDeCalculo({
         metodo,
         base: criterios.base,
-        convencion: criterios.convencion,
+        convencion: entrada.convencion ?? criterios.convencion,
+        panelConvention: criterios.convencion,
         indice,
         periodos: calendario.length,
         vidaUtilMeses: entrada.useful_life_months,

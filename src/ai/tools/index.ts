@@ -1,6 +1,7 @@
 import type { AgentContext } from '../context.js';
 import { UNTRUSTED_OPEN, UNTRUSTED_CLOSE } from '../untrusted.js';
 import type { ToolDeps } from './observer.js';
+import { MAX_TOOL_RESULT_CHARS } from './result-cap.js';
 import { buildSearchTools } from './search-tools.js';
 import { buildLedgerTools } from './ledger-tools.js';
 import { buildReportTools } from './report-tools.js';
@@ -14,6 +15,7 @@ import { buildSessionSearchTools } from './session-search-tools.js';
 import { buildPolicyTools } from './policy-tools.js';
 import { withInlinedInputSchema } from './inline-schema-refs.js';
 
+export { MAX_TOOL_RESULT_CHARS };
 export type { ToolObserver, ToolDeps, AskUserFn, AskUserPrompt, DraftCreatedInfo } from './observer.js';
 
 // ============================================================
@@ -24,8 +26,6 @@ export type { ToolObserver, ToolDeps, AskUserFn, AskUserPrompt, DraftCreatedInfo
 // to get the rest (filters, date ranges, pagination), so it
 // refines instead of retrying the same oversized call.
 // ============================================================
-
-export const MAX_TOOL_RESULT_CHARS = 32000;
 
 const TRUNCATION_MARKER =
   `\n[... result truncated at ${MAX_TOOL_RESULT_CHARS} chars — ` +

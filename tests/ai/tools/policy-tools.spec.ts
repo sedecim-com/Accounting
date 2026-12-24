@@ -519,13 +519,12 @@ describe('una respuesta en blanco no es una decisión del despacho', () => {
     expect(p.answered_value).toBeNull();
     // El defecto sigue viajando (nada se detiene), pero etiquetado como lo que es.
     expect(p.value).toBe('20000');
-    // Y se dice POR QUÉ, porque el humano no lo va a ver: `mnemosine pending`
-    // sólo lista status 'pending', así que la fila rota es invisible.
+    // Y se dice POR QUÉ, y con qué se contesta otra vez.
     expect(p.answer_defect).toContain(
       'This row is marked resolved but its stored answer is blank once sanitized'
     );
     expect(p.answer_defect).toContain(
-      'It will NOT appear in `mnemosine pending` (that list only shows status "pending")'
+      '`mnemosine pending reopen <key>` and then `mnemosine pending define <key> <value>`'
     );
 
     // The compact list carries the defect too, as a short code the mandate names.
@@ -535,6 +534,18 @@ describe('una respuesta en blanco no es una decisión del despacho', () => {
     expect(row.answer_defect).toBe('resolved_but_blank');
     mockPanel([filaPanel()]);
     expect('answer_defect' in (await correr()).policies[0]).toBe(false);
+  });
+
+  it('an answer that is not one of its key travels as stored, unanswered and with why (MNE-001-1276)', async () => {
+    const rows = [filaPanel({ key: 'lleva_inventarios', status: 'resolved', resolved_value: 'quiza' })];
+    mockPanel(rows);
+    const p = (await detail(['lleva_inventarios'])).policies[0];
+    expect(p).toMatchObject({ status: 'unanswered', value: 'quiza', answered_value: 'quiza' });
+    expect(p.options?.map((o) => o.value)).toEqual(['perpetuos', 'periodico', 'directo']);
+    expect(p.answer_defect).toContain('"quiza" is not one of the options of "lleva_inventarios"');
+    expect(p.answer_defect).toContain('`mnemosine pending reopen lleva_inventarios`');
+    mockPanel(rows);
+    expect((await correr()).policies[0]).toMatchObject({ status: 'unanswered', value: 'quiza', answer_defect: 'not_an_option' });
   });
 
   it('lo mismo con caracteres de control, que es lo que queda tras neutralizar', async () => {
@@ -683,7 +694,8 @@ function fullRoleMap() {
 }
 
 const NOTE = `Agreed by the partners. ${'x'.repeat(900)}`;
-const answeredWithNote = { status: 'resolved', resolved_value: 'si', resolution_notes: NOTE };
+/** Each key answered with its own default, an answer the engines read (MNE-001-1276). */
+const answeredWithNote = { status: 'resolved', resolution_notes: NOTE };
 
 /** The production catalog plus `extra` synthetic keys of typical size. */
 function catalogRows(extra: number, over: Record<string, unknown> = {}) {
@@ -694,6 +706,7 @@ function catalogRows(extra: number, over: Record<string, unknown> = {}) {
       question: spec.question,
       options: spec.options,
       default_value: spec.defaultValue,
+      ...(over.status === 'resolved' ? { resolved_value: spec.defaultValue } : {}),
       ...over,
     })
   );
@@ -701,6 +714,7 @@ function catalogRows(extra: number, over: Record<string, unknown> = {}) {
     filaPanel({
       key: `synthetic_policy_key_${String(i).padStart(4, '0')}`,
       default_value: 'conservador',
+      ...(over.status === 'resolved' ? { resolved_value: 'conservador' } : {}),
       ...over,
     })
   );
@@ -789,7 +803,7 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     expect(panel.not_listed).toBeUndefined();
     for (const p of panel.policies) {
       expect(p.status, p.key).toBe('answered');
-      expect(p.value, p.key).toBe('si');
+      expect(p.value, p.key).toBe(POLICY_CATALOG.find((s) => s.key === p.key)?.defaultValue ?? 'conservador');
       expect(p.has_notes, p.key).toBe(true);
     }
     expect(panel.answered_count).toBe(panel.policies.length);
@@ -804,7 +818,7 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     const spec = POLICY_CATALOG.find((p) => p.key === 'umbral_capitalizacion_mxn')!;
     mockPanel([
       filaPanel(),
-      filaPanel({ key: 'lleva_inventarios', default_value: 'no', ...answeredWithNote }),
+      filaPanel({ key: 'lleva_inventarios', default_value: 'no', resolved_value: 'directo', ...answeredWithNote }),
     ]);
     const output = (await embarcada().run({
       keys: ['umbral_capitalizacion_mxn', 'lleva_inventarios'],
@@ -879,7 +893,9 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
   it('5,000-character values on every key, 40 synthetic keys included: the list still arrives whole', async () => {
     // This panel used to be cut by the result cap. The value is the criterion,
     // so the list keeps its first characters, as many as leave every key in,
-    // and flags the rest (MNE-001-1234).
+    // and flags the rest (MNE-001-1234). Since MNE-001-1276 none of these is an
+    // answer, so every row also spends its `not_an_option` code, and says there
+    // that the value is not one to follow: a shorter preview is enough.
     mockPanel(catalogRows(40, { status: 'resolved', resolved_value: 'v'.repeat(5000) }));
     const output = (await embarcada().run({})) as string;
     expect(output).not.toContain('result truncated at');
@@ -889,7 +905,8 @@ describe('the panel fits its size budget and says what it leaves out (#747)', ()
     const previews = new Set(panel.policies.map((p) => p.value.length));
     expect(previews.size, 'every preview is cut alike').toBe(1);
     process.stdout.write(`[MNE-001-1234] ${[...previews][0]} characters each\n`);
-    expect([...previews][0]).toBeGreaterThanOrEqual(20);
+    expect([...previews][0]).toBeGreaterThanOrEqual(5);
+    for (const p of panel.policies.slice(0, POLICY_CATALOG.length)) expect(p.answer_defect, p.key).toBe('not_an_option');
     for (const p of panel.policies) expect(p.value_trimmed, p.key).toBe(true);
   });
 

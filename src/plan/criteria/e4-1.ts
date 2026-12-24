@@ -2116,17 +2116,31 @@ export const E4_1: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/policy/policy-service.ts',
-        de: '    validarDominio(spec, row.resolved_value);',
-        a: '    // validarDominio(spec, row.resolved_value);',
+        de: '  if (unreadable) throw unreadable;',
+        a: '  // if (unreadable) throw unreadable;',
         porque:
           'la guarda de escritura sólo ve respuestas NUEVAS: una fila ya resuelta con 25 —o sembrada desde un catálogo viejo, que seedPolicies no revisita— vuelve a convertirse en un importe cien veces mayor',
       },
       {
         archivo: 'src/services/policy/policy-service.ts',
-        de: '  validarDominio(spec, value);',
-        a: '  // validarDominio(spec, value);',
+        de: '  if (spec) assertAnswer(spec, value, await writtenJurisdiction(ctx, spec));',
+        a: '  // if (spec) assertAnswer(spec, value, await writtenJurisdiction(ctx, spec));',
         porque:
           'la errata deja de detenerse en el teclado: `pending define prima_vacacional_pct 25` vuelve a imprimir «✔» y el fallo aparece el día que alguien causa baja, ya archivado como decisión del despacho',
+      },
+      {
+        archivo: 'src/services/policy/answer-check.ts',
+        de: '  if (spec.dominio) return assertInDomain(spec, value);',
+        a: '  if (spec.dominio) return;',
+        porque:
+          'la única comprobación de la escritura y de la lectura deja de mirar la cota: `25` vuelve a ser una prima vacacional en las dos puertas a la vez',
+      },
+      {
+        archivo: 'src/services/policy/answer-check.ts',
+        de: '  if (options.some((o) => o.value === value)) return;',
+        a: '  if (options.length > 0) return;',
+        porque:
+          'MNE-001-1276: any value passes for an option of a closed list again, and each engine picks one in its place',
       },
       {
         archivo: 'src/services/payroll/mx/finiquito-calculator.ts',
@@ -2160,7 +2174,7 @@ export const E4_1: Criterio[] = [
       // dos veces: un criterio que sólo pregunta «¿está la llamada?» deja vivo
       // al mutante que la mueve detrás del `return`, donde no sirve de nada.
       const iBlanco = s.indexOf("value.trim() === ''");
-      const iEscritura = s.indexOf('validarDominio(spec, value)');
+      const iEscritura = s.indexOf('assertAnswer(spec, value,');
       const iUpdate = s.indexOf('UPDATE policy_decisions');
       if (iBlanco < 0 || iEscritura < 0 || iUpdate < 0) {
         return falla(
@@ -2172,19 +2186,33 @@ export const E4_1: Criterio[] = [
           'la guarda de dominio ya no está entre la del blanco y el UPDATE: comprobar después de escribir no comprueba nada'
         );
       }
-      const iResuelta = s.indexOf('validarDominio(spec, row.resolved_value)');
-      const iReturnResuelta = s.indexOf('value: row.resolved_value, defined: true');
-      const iRespaldo = s.indexOf('validarDominio(spec, fallback)');
-      const iReturnRespaldo = s.indexOf('value: fallback, defined: false');
-      if (iResuelta < 0 || iRespaldo < 0) {
+      // MNE-001-1276: one check over the reading, answer or default alike.
+      const lectura = s.slice(s.indexOf('async function readPolicy('), s.indexOf('async function uncheckedReading('));
+      const iLeida = lectura.indexOf('= unreadableValue(key, reading.effective, reading.asked)');
+      const iDetiene = lectura.indexOf('if (unreadable) throw unreadable;');
+      const iEntrega = lectura.indexOf('return reading;');
+      if (iLeida < 0 || iDetiene < 0 || iEntrega < 0) {
         return falla(
           'la guarda de dominio desapareció de la LECTURA: las filas ya resueltas y los default_value de un catálogo viejo vuelven a convertirse en importes'
         );
       }
-      if (!(iResuelta < iReturnResuelta && iRespaldo < iReturnRespaldo)) {
+      if (!(iLeida < iDetiene && iDetiene < iEntrega)) {
         return falla(
           'la guarda de dominio quedó DESPUÉS de su return: el valor sale sin pasar por ella, que es el mutante que una comprobación de mera presencia no mata'
         );
+      }
+
+      // Every reader goes through it. The value as stored has its own function and three callers:
+      // readPolicy, explainPolicy (which shows it) and resolvePolicy (which replaces it).
+      if ((s.match(/await readPolicy\(/g) ?? []).length !== 2 || (s.match(/uncheckedReading\(ctx, key/g) ?? []).length !== 3) {
+        return falla('getPolicy o getPolicyAmount leen el panel sin la comprobación: el valor sale tal como está guardado');
+      }
+      const check = codigoDe('src/services/policy/answer-check.ts');
+      if (!check.includes('if (spec.dominio) return assertInDomain(spec, value);')) {
+        return falla('assertAnswer dejó de mirar la cota del número: `25` vuelve a ser una prima vacacional');
+      }
+      if (!check.includes('if (options.some((o) => o.value === value)) return;')) {
+        return falla('assertAnswer dejó de comparar con las opciones: cada lector vuelve a escoger una por su cuenta');
       }
 
       // 2. EL PISO DE LA LEY VIVE EN LA LEY, Y EN LOS DOS SITIOS.
@@ -2962,8 +2990,8 @@ export const E4_1: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/payroll/common/paycheck-service.ts',
-        de: 'const taxableIsr = sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions;',
-        a: 'const taxableIsr = sum(input.earnings.filter((e) => e.is_taxable_isr !== false).map((e) => e.amount)) - preTaxDeductions;',
+        de: 'const taxableIsr = isrBaseLessLeave(sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions, leaves);',
+        a: 'const taxableIsr = isrBaseLessLeave(sum(input.earnings.filter((e) => e.is_taxable_isr !== false).map((e) => e.amount)) - preTaxDeductions, leaves);',
         porque:
           'THE DEFECT OF #297: the ISR base goes back to the whole amount of every earning, so an aguinaldo of 10 000.00 is taxed on 10 000.00 instead of 6 480.70 and December is over-withheld',
       },
@@ -2994,7 +3022,7 @@ export const E4_1: Criterio[] = [
       // nothing, so the aguinaldo was taxed whole. Three layers make the fix,
       // and each one can be undone on its own without the others noticing.
       const paycheck = codigoDe('src/services/payroll/common/paycheck-service.ts');
-      if (!/const taxableIsr = sum\(isrParts\.map\(\(p\) => p\.taxable\.toNumber\(\)\)\) - preTaxDeductions;/.test(paycheck)) {
+      if (!/const taxableIsr = isrBaseLessLeave\(sum\(isrParts\.map\(\(p\) => p\.taxable\.toNumber\(\)\)\) - preTaxDeductions, leaves\);/.test(paycheck)) {
         return falla('the ISR base is no longer the sum of the taxable parts: the aguinaldo is taxed on its whole amount again (#297)');
       }
       if (!/isrParts\[i\]\.exempt\.toString\(\), isrParts\[i\]\.taxable\.toString\(\)/.test(paycheck)) {
@@ -3146,7 +3174,7 @@ export const E4_1: Criterio[] = [
     paquete: 'E4.1',
     id: 'overtime-exempt-by-fraction-one-as-the-panel-says',
     enunciado:
-      'Overtime is exempt by half, up to 5 UMA of the payment date per week of the period and within the dated LFT limit (LISR art. 93 fr. I), and in full for a worker who earns the minimum wage of their zone, unless the panel key overtime_isr_exemption says to tax it whole; the rest day worked shares that exemption and its room',
+      'Overtime is exempt by half, up to 5 UMA of the payment date per week of the period and within the dated LFT limit of each week (LISR art. 93 fr. I), and in full for a worker who earns the minimum wage of their zone, unless the panel key overtime_isr_exemption says to tax it whole; the rest day worked shares that exemption and its room',
     mutantes: [
       {
         archivo: 'src/services/payroll/mx/isr-exemption.ts',
@@ -3174,16 +3202,23 @@ export const E4_1: Criterio[] = [
         porque: 'the default stops being the law: a firm that never answers the panel over-withholds every paycheck with overtime',
       },
       {
-        archivo: 'src/services/payroll/mx/isr-exemption.ts',
-        de: 'if (law.hoursLeft.isNegative()) {',
+        archivo: 'src/services/payroll/mx/overtime-week.ts',
+        de: 'if (paid.greaterThan(limit)) {',
         a: 'if (false) {',
         porque: 'a line paying hours beyond the LFT limit is exempted by half, triple pay included, and ISR is under-withheld',
       },
       {
-        archivo: 'src/services/payroll/mx/isr-exemption.ts',
-        de: 'law.hoursLeft = law.hoursLeft.minus(hours);',
-        a: 'law.hoursLeft = law.maxHours.minus(hours);',
+        archivo: 'src/services/payroll/mx/overtime-week.ts',
+        de: 'stated.set(week, (stated.get(week) ?? new Decimal(0)).plus(hours));',
+        a: 'stated.set(week, hours);',
         porque: 'the hours stop adding up across the lines of a paycheck: two lines of 9 h in one week are both half-exempted',
+      },
+      {
+        archivo: 'src/services/payroll/mx/overtime-week.ts',
+        de: 'if (unknown.greaterThan(0) && worst.greaterThan(limit)) {',
+        a: 'if (false) {',
+        porque:
+          'THE DEFECT OF MNE-001-1318: a fortnight with 14 hours that do not say their week passes, and five of them, paid triple, are exempted by half',
       },
       {
         archivo: 'src/services/payroll/mx/isr-exemption.ts',
@@ -3192,7 +3227,7 @@ export const E4_1: Criterio[] = [
         porque: 'an off-cycle run of the same period gets a fresh cap for the same weeks of service, and ISR is under-withheld',
       },
       {
-        archivo: 'src/services/payroll/mx/isr-exemption.ts',
+        archivo: 'src/services/payroll/mx/overtime-week.ts',
         de: "if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0) {",
         a: 'if (false) {',
         porque: 'an overtime line with no hours is half-exempted with no check against the LFT limit: the check fails open',
@@ -3231,18 +3266,25 @@ export const E4_1: Criterio[] = [
       if (!/room: new Decimal\(cap\.value\)\.times\(String\(uma\)\)\.times\(weeks\)\.toDecimalPlaces\(2\)/.test(src)) {
         return falla('the overtime cap is not 5 UMA per week of the period');
       }
-      if (!/if \(law\.hoursLeft\.isNegative\(\)\) \{/.test(src) ||
+      const weekly = 'src/services/payroll/mx/overtime-week.ts';
+      if (!existe(weekly)) return falla('the LFT limit is no longer measured week by week (MNE-001-1318)');
+      const week = codigoDe(weekly);
+      if (!/if \(paid\.greaterThan\(limit\)\) \{/.test(week) ||
+          !/checkWeeklyHours\(lines, new Decimal\(hours\.value\), used\.hours\);/.test(src) ||
           !/legalParameterAt\('MX', OVERTIME_WEEKLY_HOURS_KEY, mx\.payDate\)/.test(src)) {
         return falla('overtime beyond the dated LFT weekly limit is no longer refused');
       }
-      if (!/law\.hoursLeft = law\.hoursLeft\.minus\(hours\);/.test(src)) {
-        return falla('the overtime hours of a paycheck no longer add up against the LFT limit');
+      if (!/stated\.set\(week, \(stated\.get\(week\) \?\? new Decimal\(0\)\)\.plus\(hours\)\);/.test(week)) {
+        return falla('the overtime hours of a week no longer add up against the LFT limit');
       }
-      if (!/if \(typeof hours !== 'number' \|\| !Number\.isFinite\(hours\) \|\| hours < 0\) \{/.test(src)) {
+      if (!/if \(unknown\.greaterThan\(0\) && worst\.greaterThan\(limit\)\) \{/.test(week)) {
+        return falla('hours that do not say their week pass the limit of one week unasked (MNE-001-1318)');
+      }
+      if (!/if \(typeof hours !== 'number' \|\| !Number\.isFinite\(hours\) \|\| hours < 0\) \{/.test(week)) {
         return falla('an overtime line without its hours is exempted with nothing checked');
       }
-      if (!/toDecimalPlaces\(2\)\.minus\(used\.exempt\),/.test(src) || !/hoursLeft: maxHours\.minus\(used\.hours\),/.test(src)) {
-        return falla('other runs of the same pay period no longer use up the overtime cap and hours');
+      if (!/toDecimalPlaces\(2\)\.minus\(used\.exempt\),/.test(src) || !/for \(const other of others\) add\(other\.week, other\.hours\);/.test(week)) {
+        return falla('other runs no longer use up the overtime cap of the period and the hours of the week');
       }
       if (!/law\.share = new Decimal\(1\);\s*law\.room = new Decimal\(Infinity\);/.test(src) ||
           !/annualSalary: emp\.annual_salary,/.test(codigoDe('src/services/payroll/common/paycheck-service.ts'))) {

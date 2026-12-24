@@ -59,7 +59,7 @@ let violations: ReturnType<typeof auditProgram>;
  */
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-const LEAVES = ['asset create', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset sale apply', 'asset book diff', 'asset list', 'asset show', 'asset reconcile', 'asset tax-schedule export', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
+const LEAVES = ['asset create', 'asset import', 'asset edit', 'asset retire', 'asset dispose', 'asset restore', 'asset sale apply', 'asset book diff', 'asset list', 'asset show', 'asset reconcile', 'asset tax-schedule export', 'asset category seed', 'asset category create', 'depreciation run', 'depreciation post'];
 
 beforeAll(() => {
   program = new Command('mnemosine');
@@ -92,7 +92,7 @@ describe('the rulebook', () => {
     expect(violations).toEqual([]);
   });
 
-  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset sale apply of MNE-001-1061, asset book diff of MNE-001-885, asset tax-schedule export of MNE-001-917, asset category create of MNE-001-887, asset list and asset show of MNE-001-886, asset reconcile of its part 2) and no invented surface', () => {
+  it('ships exactly the declared leaves (three of phase 1, category seed of #322, asset edit and asset retire of MNE-001-880, asset dispose and asset restore of MNE-001-879, asset sale apply of MNE-001-1061, asset book diff of MNE-001-885, asset tax-schedule export of MNE-001-917, asset category create of MNE-001-887, asset list and asset show of MNE-001-886, asset reconcile of its part 2, asset import of MNE-001-1269) and no invented surface', () => {
     const hojas: string[] = [];
     const walk = (cmd: Command, prefix: string[]) => {
       const path = [...prefix, cmd.name()];
@@ -118,6 +118,7 @@ describe('the bilingual surface', () => {
   const ALIASES: Record<string, string> = {
     asset: 'activo',
     'asset create': 'crear',
+    'asset import': 'importar',
     'asset sale': 'venta',
     'asset sale apply': 'aplicar',
     'asset book': 'libro',

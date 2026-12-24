@@ -19,7 +19,7 @@ import type { TranslationKey } from '../../../i18n/index.js';
 // The year-to-date readers (ytd-service.ts) add the row in force.
 //
 // In Mexico the same table holds the four figures of the year the annual ISR
-// counts (LISR art. 97; MNE-001-934, migration 423; mx/annual-isr.ts). A base
+// counts (LISR art. 97; MNE-001-934, migration 432; mx/annual-isr.ts). A base
 // is recorded only for a worker of its country.
 //
 // INSERT only, with its audit row; a correction is a new row and the highest

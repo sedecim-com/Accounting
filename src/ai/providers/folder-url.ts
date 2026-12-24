@@ -1,7 +1,7 @@
 import os from 'node:os';
 import { loadedFolderEnv, type FolderEnv } from '../../config/env-file.js';
 import { DEFAULT_BASE_URL as CONTALINK_URL } from '../../services/integrations/accounting/contalink-adapter.js';
-import { approvalMaterial, isApproved, recordApprovals } from './project-approvals.js';
+import { approvalMaterial, isApproved, recordApprovals } from '../../config/project-approvals.js';
 import type { KeyedText } from '../../utils/errors.js';
 import { t } from '../../i18n/index.js';
 
