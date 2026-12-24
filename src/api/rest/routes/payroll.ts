@@ -151,6 +151,8 @@ const createEmployeeSchema = z.object({
   hourly_rate: z.union([z.string(), z.number()]).optional(),
   // MNE-001-377: the worker's own minimum-wage zone, when it is not the entity's.
   minimum_wage_zone: z.enum(MINIMUM_WAGE_ZONES).optional(),
+  // MNE-001-1375: the position held from `hire_date` on.
+  position: boundedString({ min: 1, max: 100 }).optional(),
 }).passthrough();
 
 const compensationChangeSchema = z.object({

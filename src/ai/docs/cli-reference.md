@@ -13614,10 +13614,10 @@ Commands:
   edit|editar [options] <employee>  Correct what the payroll CFDI states of one
                                     employee: fiscal postal code, risk class,
                                     work state, integrated daily wage, SAT
-                                    contract and regime, employee number, RFC,
-                                    CURP, NSS; declare a Mexican employee's
-                                    minimum-wage zone; or record a US employee's
-                                    new Form W-4
+                                    contract and regime, employee number,
+                                    position, RFC, CURP, NSS; declare a Mexican
+                                    employee's minimum-wage zone; or record a US
+                                    employee's new Form W-4
   opening-ytd|acumulado-inicial     What a worker was paid in a year before
                                     payroll ran here: it counts toward the US
                                     yearly caps and the Mexican annual ISR
@@ -13655,7 +13655,7 @@ Examples:
   # The record lives in a file so RFC, CURP and NSS never reach shell history:
   #   {"employee_number":"E-0042","first_name":"Ana","last_name":"Ruiz",
   #    "rfc":"RUAA900101AB1","curp":"RUAA900101MDFZNN09","nss":"12345678901",
-  #    "sbc":450.25,"salary_type":"salary","annual_salary":180000}
+  #    "position":"Cajera","sbc":450.25,"salary_type":"salary","annual_salary":180000}
   mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01
   # Rehearse it: the real writer runs and is rolled back. Nothing is saved.
   mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01 --dry-run
@@ -13734,8 +13734,8 @@ Usage: mnemosine employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
 class, work state, integrated daily wage, SAT contract and regime, employee
-number, RFC, CURP, NSS; declare a Mexican employee's minimum-wage zone; or
-record a US employee's new Form W-4
+number, position, RFC, CURP, NSS; declare a Mexican employee's minimum-wage
+zone; or record a US employee's new Form W-4
 
 Arguments:
   employee                                 employee number or id
@@ -13757,6 +13757,8 @@ Options:
   --sat-contract <key>                     SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)
   --sat-regime <key>                       SAT regime (c_TipoRegimen), 02 to 13 or 99: 02, 03 or 04 with a contract 01 to 08, 05 to 99 with the others; from the next run, only 02 has the employment subsidy
   --number <number>                        a new employee number, unique in the firm; the payroll CFDI takes 15 characters with no vertical bar
+  --position <text>                        the position they hold, such as "Cajera": the Puesto of the payroll CFDI, and the one whose average PTU caps a worker with less than three years; needs --position-from
+  --position-from <date>                   the day they hold it from (YYYY-MM-DD), between their hire date and today
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail
@@ -13770,6 +13772,8 @@ Examples:
     mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
   A worker of a border entity who works in the general zone:
     mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"
+  A new position, from the day they hold it; the one before stays in the history:
+    mnemosine employee edit E-0042 --position "Cajera" --position-from 2026-03-01
   An asimilado recorded with the regime of a wage earner:
     mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:

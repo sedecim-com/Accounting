@@ -4319,6 +4319,8 @@
         {"name":"minimumWageZone","flags":"--minimum-wage-zone <zone>","type":"string","required":false},
         {"name":"number","flags":"--number <number>","type":"string","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"position","flags":"--position <text>","type":"string","required":false},
+        {"name":"positionFrom","flags":"--position-from <date>","type":"string","required":false},
         {"name":"postalCode","flags":"--postal-code <cp>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"reason","flags":"--reason <text>","type":"string","required":false},

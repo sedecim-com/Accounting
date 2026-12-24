@@ -6312,6 +6312,11 @@
                       "general",
                       "northern_border"
                     ]
+                  },
+                  "position": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 100
                   }
                 },
                 "required": [

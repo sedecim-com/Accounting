@@ -45,7 +45,7 @@ const FILE_FIELDS = new Set<string>([
   'hire_date', 'country_code', 'salary_type', 'annual_salary', 'hourly_rate',
   'currency_code', 'pay_schedule_id',
   'rfc', 'curp', 'nss', 'sbc', 'tipo_regimen_sat', 'tipo_contrato_sat', 'tipo_jornada_sat',
-  'riesgo_puesto', 'infonavit_credit_number', 'infonavit_credit_type', 'infonavit_credit_value', 'postal_code',
+  'riesgo_puesto', 'position', 'infonavit_credit_number', 'infonavit_credit_type', 'infonavit_credit_value', 'postal_code',
   'ssn', 'w4_data', 'work_state', 'residence_state', 'work_city',
   'bank_account', 'bank_name',
 ]);
@@ -111,7 +111,7 @@ Examples:
   # The record lives in a file so RFC, CURP and NSS never reach shell history:
   #   {"employee_number":"E-0042","first_name":"Ana","last_name":"Ruiz",
   #    "rfc":"RUAA900101AB1","curp":"RUAA900101MDFZNN09","nss":"12345678901",
-  #    "sbc":450.25,"salary_type":"salary","annual_salary":180000}
+  #    "position":"Cajera","sbc":450.25,"salary_type":"salary","annual_salary":180000}
   mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01
   # Rehearse it: the real writer runs and is rolled back. Nothing is saved.
   mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01 --dry-run
@@ -131,7 +131,7 @@ export function registerEmployeeCreate(family: Command, kit: EmployeeLeafKit): v
   declareRisk(create, {
     risk: 'escritura',
     agent: false,
-    writes: 'employees (one row) and employee_compensation_history (its initial row); no journal entry',
+    writes: 'employees (one row), employee_compensation_history (its initial row) and audit_log (the position, from the hire date); no journal entry',
   });
   create.addHelpText('after', EXAMPLES);
   create.action((opts: CreateOpts, cmd: Command) =>

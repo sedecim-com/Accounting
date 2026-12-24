@@ -5,6 +5,7 @@ import { encrypt } from '../../../utils/encryption.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 import { registrarAuditoria } from '../../audit/audit-log.js';
 import { todayFor } from '../../policy/today.js';
+import { isRealCalendarDate, toCalendarDate } from '../../../utils/calendar-date.js';
 import { parseW4, type FormW4 } from '../usa/federal/w4.js';
 import { individualTin } from '../../ap/vendor-w9.js';
 import { MINIMUM_WAGE_ZONES } from '../../../database/enums.js';
@@ -46,6 +47,8 @@ export interface EmployeeInput {
   tipo_contrato_sat?: string;
   tipo_jornada_sat?: string;
   riesgo_puesto?: string;
+  /** The position they hold from `hire_date` on (MNE-001-1375). */
+  position?: string;
   infonavit_credit_number?: string;
   infonavit_credit_type?: 'factor' | 'vsm' | 'pesos';
   infonavit_credit_value?: number;
@@ -94,9 +97,10 @@ export async function createEmployee(
   const ssn = input.ssn ? parseEmployeeSsn(input.ssn) : null;
   // The W-4 as the form holds it, refused by key otherwise, before anything is written (MNE-001-976).
   const w4 = parseW4(input.w4_data);
+  const hire = { ...input, position: input.position == null ? undefined : parseEmployeePosition(input.position) };
   return opts.client
-    ? insertEmployee(opts.client, input, w4, ssn)
-    : withTransaction((client) => insertEmployee(client, input, w4, ssn));
+    ? insertEmployee(opts.client, hire, w4, ssn)
+    : withTransaction((client) => insertEmployee(client, hire, w4, ssn));
 }
 
 /**
@@ -140,7 +144,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
       infonavit_credit_number, infonavit_credit_type, infonavit_credit_value,
       ssn_encrypted, w4_data, work_state, residence_state, work_city,
       salary_type, annual_salary, hourly_rate, currency_code, pay_schedule_id,
-      bank_account_encrypted, bank_name, created_by, minimum_wage_zone, postal_code, is_exempt_fit
+      bank_account_encrypted, bank_name, created_by, minimum_wage_zone, postal_code, is_exempt_fit, puesto
     ) VALUES (
       $1, $2, $3, $4,
       $5, $6, $7, $8, $9,
@@ -149,7 +153,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
       $20, $21, $22,
       $23, $24::jsonb, $25, $26, $27,
       $28, $29, $30, $31, $32,
-      $33, $34, $35, $36, $37, $38
+      $33, $34, $35, $36, $37, $38, $39
     )`,
     [
       id, input.tenant_id, input.entity_id, input.employee_number,
@@ -163,7 +167,7 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
       input.currency_code || (input.country_code === 'MX' ? 'MXN' : 'USD'), input.pay_schedule_id || null,
       bankEncrypted, input.bank_name || null, input.created_by, input.minimum_wage_zone ?? null,
       input.postal_code === undefined ? null : parseEmployeePostalCode(input.postal_code),
-      w4.exempt === true,
+      w4.exempt === true, input.position ?? null,
     ]
   );
 
@@ -173,6 +177,19 @@ async function insertEmployee(client: pg.PoolClient, input: EmployeeInput, w4: F
      VALUES ($1, $2, $3, $4, $5, 'initial', $6)`,
     [id, input.hire_date, input.salary_type || 'salary', input.annual_salary || null, input.hourly_rate || null, input.created_by]
   );
+
+  // The position starts its history where `employee edit --position` goes on with it.
+  if (input.position !== undefined) {
+    await registrarAuditoria(client, {
+      tenantId: input.tenant_id,
+      legalEntityId: input.entity_id,
+      userId: input.created_by,
+      action: 'create',
+      entityType: 'employees',
+      entityId: id,
+      newValues: { puesto: input.position, position_from: toCalendarDate(input.hire_date) },
+    });
+  }
 
   return id;
 }
@@ -201,7 +218,7 @@ export async function getEmployee(id: string, scope: Scope): Promise<Record<stri
     { idColumn: UUID_RE.test(id) ? 'id' : 'employee_number', columns: `id, tenant_id, entity_id, employee_number,
             first_name, last_name, second_last_name, email, phone,
             hire_date, termination_date, status, country_code,
-            rfc, curp, nss, sbc, tipo_regimen_sat, riesgo_puesto,
+            rfc, curp, nss, sbc, tipo_regimen_sat, riesgo_puesto, puesto,
             infonavit_credit_number, infonavit_credit_type, infonavit_credit_value,
             w4_data, work_state, residence_state, work_city,
             salary_type, annual_salary, hourly_rate, currency_code, pay_schedule_id,
@@ -277,6 +294,15 @@ export function riskClassOf(value: string): string | null {
   return v === '99' ? '99' : null;
 }
 
+/** The name of a position, one space between words: 1 to 100 characters with no vertical bar, as the payroll CFDI takes it. */
+export function parseEmployeePosition(value: string): string {
+  const position = String(value).trim().replace(/\s+/g, ' ');
+  if (!/^[^|]{1,100}$/u.test(position)) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.fiscal_datum_invalid', params: { field: 'position', value: String(value) } }, 'position');
+  }
+  return position;
+}
+
 /** The data `employee edit` sets: the payroll CFDI's receiver, and the employee's minimum-wage zone. */
 export interface EmployeeFiscalPatch {
   postal_code?: string;
@@ -298,6 +324,13 @@ export interface EmployeeFiscalPatch {
   /** A Mexican employee's c_TipoContrato and c_TipoRegimen (MNE-001-1039); the contract also decides their IMSS quotas and subsidy in the next run. */
   tipo_contrato_sat?: string;
   tipo_regimen_sat?: string;
+  /**
+   * The position and the day they hold it from (MNE-001-1375), for the payroll
+   * CFDI and the average the PTU cap takes. Each needs the other. The column keeps
+   * the current one; the audit trail, each one with its day, which the PTU sheet reads.
+   */
+  position?: string;
+  position_from?: string;
   /** The employer's own number of the employee, unique in the tenant: the CFDI's NumEmpleado (MNE-001-1039). */
   employee_number?: string;
 }
@@ -344,6 +377,16 @@ export function parseEmployeeFiscalPatch(patch: Omit<EmployeeFiscalPatch, 'w4_da
     if (value === undefined) continue;
     out[field] = country === 'MX' && keys.includes(value.trim()) ? value.trim() : refuse(field, value);
   }
+  if (patch.position !== undefined || patch.position_from !== undefined) {
+    if (patch.position === undefined || patch.position_from === undefined) {
+      throw new ValidationError({ key: 'payroll.employee.edit.position_needs_its_date' }, 'position_from');
+    }
+    out.position = parseEmployeePosition(patch.position);
+    out.position_from = patch.position_from.trim();
+    if (!isRealCalendarDate(out.position_from)) {
+      throw new ValidationError({ key: 'payroll.employee.edit.position_from_not_a_date', params: { value: patch.position_from } }, 'position_from');
+    }
+  }
   if (patch.employee_number !== undefined) {
     // The column takes 30 characters; a Mexican employee's number goes on the payroll CFDI, whose schema takes 15.
     const v = patch.employee_number.trim();
@@ -353,10 +396,10 @@ export function parseEmployeeFiscalPatch(patch: Omit<EmployeeFiscalPatch, 'w4_da
   return out;
 }
 
-/** The columns `setEmployeeFiscalData` reads before it writes, besides the employee's number: one per field of `EmployeeFiscalPatch`, and the W-4's exemption. */
+/** The columns `setEmployeeFiscalData` reads before it writes, besides the employee's number: one per field of `EmployeeFiscalPatch` but the position's day, and the W-4's exemption. */
 const FISCAL_COLUMNS = [
   'postal_code', 'rfc', 'curp', 'nss', 'riesgo_puesto', 'work_state', 'sbc', 'w4_data', 'is_exempt_fit', 'minimum_wage_zone',
-  'tipo_contrato_sat', 'tipo_regimen_sat',
+  'tipo_contrato_sat', 'tipo_regimen_sat', 'puesto',
 ];
 
 /** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
@@ -372,7 +415,8 @@ const shown = (field: string, value: unknown): unknown =>
  * run also takes for the IMSS quotas), which the stamp refuses to write as
  * zeros or a placeholder; the SAT contract and regime and the employee's
  * number, which it refuses when the SAT would (#1340, MNE-001-1039); a
- * Mexican employee's own minimum-wage zone (#1509); and a US employee's new
+ * Mexican employee's own minimum-wage zone (#1509); the position, from a day
+ * between the hire and the entity's today (MNE-001-1375); and a US employee's new
  * Form W-4 (MNE-001-976), which replaces the one on file with
  * `employees.is_exempt_fit` beside it, from its
  * `effective_from` (default: the entity's today; Pub 15 §9). Read
@@ -391,18 +435,28 @@ export async function setEmployeeFiscalData(
   // The W-4 is read before the database, as the other data are.
   const w4 = rawW4 === undefined ? undefined : parseW4(rawW4);
   return withTransaction(async (client) => {
-    const before = await requireByIdInScope<Record<string, unknown> & { id: string; employee_number: string; entity_id: string; country_code: string }>(
+    const before = await requireByIdInScope<Record<string, unknown> & { id: string; employee_number: string; entity_id: string; country_code: string; hire_date: Date | string }>(
       'employees',
       ref,
       scope,
       {
         client,
         idColumn: UUID_RE.test(ref) ? 'id' : 'employee_number',
-        columns: ['id', 'employee_number', 'entity_id', 'country_code', ...FISCAL_COLUMNS].join(', '),
+        columns: ['id', 'employee_number', 'entity_id', 'country_code', 'hire_date', ...FISCAL_COLUMNS].join(', '),
         forUpdate: true,
       }
     );
-    const changes: Record<string, unknown> = { ...parseEmployeeFiscalPatch(fiscal, before.country_code) };
+    const { position, position_from: since, ...parsed } = parseEmployeeFiscalPatch(fiscal, before.country_code);
+    const changes: Record<string, unknown> = { ...parsed };
+    if (since !== undefined) {
+      changes.puesto = position;
+      const hired = toCalendarDate(before.hire_date);
+      const today = await todayFor({ tenantId: scope.tenantId, entityId: before.entity_id }, { client });
+      if (since < hired || since > today) {
+        throw new ValidationError({ key: 'payroll.employee.edit.position_from_out_of_range', params: { value: since, hired, today } }, 'position_from');
+      }
+    }
+    const dated = since === undefined ? {} : { position_from: since };
     if (w4 !== undefined) {
       // A new W-4 replaces the one on file; paychecks already calculated keep their figures.
       w4.effective_from ??= await todayFor({ tenantId: scope.tenantId, entityId: before.entity_id }, { client });
@@ -432,10 +486,10 @@ export async function setEmployeeFiscalData(
       entityType: 'employees',
       entityId: before.id,
       oldValues: masked(before),
-      newValues: masked(changes),
+      newValues: { ...masked(changes), ...dated },
       reason: audit.reason,
     });
-    return { id: before.id, employee_number: (changes.employee_number as string | undefined) ?? before.employee_number, values: masked(changes) };
+    return { id: before.id, employee_number: (changes.employee_number as string | undefined) ?? before.employee_number, values: { ...masked(changes), ...dated } };
   });
 }
 

@@ -48,7 +48,10 @@ import { PTU_EARNING } from './isr-exemption.js';
 //     MNE-001-1352). The caller states it per worker (`positionAverages`), or
 //     it is the average the ledger holds for the workers of the same
 //     position in the employee file: per year the mean of what each received, then the
-//     mean of the years. The cap is the largest of the three figures. When the
+//     mean of the years. Each position is the one held that day (MNE-001-1375): when
+//     the PTU was paid, and at the end of the year (or on leaving) for the worker. A
+//     position nobody was paid PTU in averages zero, once the file has the position
+//     of everybody who was. The cap is the largest of the three figures. When the
 //     cap cuts such a worker and the average is not stated, nor in a ledger
 //     that covers the three years, the sheet names them
 //     (PTU-POSITION-AVERAGE-MISSING) and `ptu run` refuses to pay them.
@@ -230,6 +233,18 @@ export function cutWorkers(workers: readonly PtuShare[]): string {
   return workers.map((w) => `${w.employee_number} ${w.name} (${w.share} > ${w.cap})`).join('; ');
 }
 
+/**
+ * The position employee `e` held on `day`: of the ones the trail keeps with their
+ * day (`setEmployeeFiscalData`), the last recorded of those that had begun, so a
+ * correction wins over what it corrects; before the first, the one on file until
+ * then. A position with no trail is the one of the column. Reads the CTE `held`.
+ */
+const positionOn = (day: string): string => `lower(btrim(CASE
+  WHEN EXISTS (SELECT 1 FROM held h WHERE h.employee_id = e.id) THEN COALESCE(
+    (SELECT h.position FROM held h WHERE h.employee_id = e.id AND h.since <= ${day} ORDER BY h.at DESC LIMIT 1),
+    (SELECT h.before FROM held h WHERE h.employee_id = e.id ORDER BY h.at LIMIT 1))
+  ELSE e.puesto END))`;
+
 /** The live `ptu close` entry of a year, as `ptu close` finds it. One statement. */
 export async function liveClose(
   client: pg.PoolClient,
@@ -290,7 +305,12 @@ export async function readPtuDistribution(
       employee_id: string; employee_number: string; name: string; days: number; wages: string; prior: string[] | null;
       under_three: boolean; position_average: string | null;
     }>(
-      `WITH lines AS (
+      `WITH held AS (
+         SELECT a.entity_id AS employee_id, a.new_values->>'puesto' AS position, (a.new_values->>'position_from')::date AS since,
+                a.old_values->>'puesto' AS before, a."timestamp" AS at
+           FROM audit_log a
+          WHERE a.tenant_id = $2 AND a.legal_entity_id = $1 AND a.entity_type = 'employees' AND a.new_values ? 'position_from'
+       ), lines AS (
          SELECT p.employee_id, pp.id AS period_id, pp.period_start, pp.period_end, pe.amount,
                 GREATEST(e.hire_date, pp.period_start, $3::date) AS d0,
                 LEAST(COALESCE(e.termination_date, pp.period_end), pp.period_end, $4::date) AS d1
@@ -309,14 +329,15 @@ export async function readPtuDistribution(
                            / (period_end - period_start + 1))::text AS wages
            FROM lines GROUP BY employee_id
        ), ptu AS (
-         SELECT p.employee_id, EXTRACT(YEAR FROM pp.pay_date) AS yr, lower(btrim(e.puesto)) AS position, SUM(pe.amount) AS amount
+         SELECT p.employee_id, EXTRACT(YEAR FROM pp.pay_date) AS yr, SUM(pe.amount) AS amount,
+                (array_agg(${positionOn('pp.pay_date')} ORDER BY pp.pay_date DESC))[1] AS position
            FROM paychecks p
            JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2
            JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
            JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
            JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = $6
           WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN ($3::date - INTERVAL '2 years')::date AND $4::date
-          GROUP BY 1, 2, 3 HAVING SUM(pe.amount) > 0
+          GROUP BY 1, 2 HAVING SUM(pe.amount) > 0
        ), prior AS (
          SELECT employee_id, array_agg(amount::text ORDER BY yr) AS prior FROM ptu GROUP BY employee_id
        ), by_position AS (
@@ -328,11 +349,13 @@ export async function readPtuDistribution(
               concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
               d.days, w.wages, py.prior,
               e.hire_date + INTERVAL '3 years' > LEAST(e.termination_date, $4::date) + INTERVAL '1 day' AS under_three,
-              bp.average AS position_average
+              COALESCE(bp.average, CASE WHEN own.position <> '' AND NOT EXISTS (
+                SELECT 1 FROM ptu WHERE COALESCE(position, '') = '') THEN '0.00' END) AS position_average
          FROM days d JOIN wages w USING (employee_id)
          JOIN employees e ON e.id = d.employee_id
+        CROSS JOIN LATERAL (SELECT ${positionOn('LEAST(e.termination_date, $4::date)')} AS position) own
          LEFT JOIN prior py ON py.employee_id = d.employee_id
-         LEFT JOIN by_position bp ON bp.position = lower(btrim(e.puesto))
+         LEFT JOIN by_position bp ON bp.position = own.position
         ORDER BY e.employee_number COLLATE "C"`,
       [entityId, tenantId, from, to, SALARY_EARNINGS, PTU_EARNING]
     );
