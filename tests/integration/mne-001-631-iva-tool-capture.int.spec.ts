@@ -60,6 +60,7 @@ const BEFORE = {
     ['creditable.prorated', '106.78', '107'],
     ['withheld_by_customers', '0.00', '0'],
     ['prior_balance_in_favor', '0.00', '0'],
+    ['withheld_paid_in_month', '0.00', '0'],
     ['withheld_to_remit', '0.00', '0'],
   ],
   resultCents: '53.73',
@@ -98,9 +99,9 @@ async function paidPurchase(vendorId: string, date: string, amount: string, tax:
   const id = uuidv4();
   const total = (Number(amount) + Number(tax)).toFixed(4);
   await query(
-    `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
+    `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
        total_amount, amount_due, amount_paid, currency_code, bill_date, due_date, status, created_by, terms)
-     VALUES ($1,$2,$3,$4,$3,$5,$6,$7,$7,0,'MXN',$8,$8,'draft',$9,'PUE')`,
+     VALUES (upper(gen_random_uuid()::text),$1,$2,$3,$4,$3,$5,$6,$7,$7,0,'MXN',$8,$8,'draft',$9,'PUE')`,
     [id, f.entityId, `BILL-${id.slice(0, 8)}`, vendorId, amount, tax, total, date, f.userId]
   );
   await query(
