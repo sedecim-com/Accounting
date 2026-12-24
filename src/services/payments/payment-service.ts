@@ -48,7 +48,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { billsDecidedByIngestion, cashLimitFinding, type CashDeductibilityFinding } from '../ap/cash-deductibility.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
-import { FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
+import { CHECK_NUMBER_MAX, FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 
 // ============================================================
@@ -269,6 +269,11 @@ export function assertRastroDePago(
       params: { cheque, side: lado, method: entrada.paymentMethod },
     });
   }
+  // A longer number would make the whole vouchers file fail the XSD, so the
+  // payment or the receipt that brings it is refused (MNE-001-1283).
+  if (cheque.length > CHECK_NUMBER_MAX) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.cheque_too_long', params: { cheque } });
+  }
 }
 
 /** The payment methods whose node declares an origin bank: Cheque and Transferencia. */
@@ -283,20 +288,12 @@ const METHODS_WITH_AN_ORIGIN_BANK = ['check', 'spei', 'wire', 'ach'];
  * MNE-001-570 · `receipt trace record` runs it on the merged trace.
  */
 export function assertPayerTrace(
-  input: Pick<EntradaPago, 'paymentMethod' | 'checkNumber' | 'payerAccount' | 'payerBankCode' | 'payerForeignBank'>,
+  input: Pick<EntradaPago, 'paymentMethod' | 'payerAccount' | 'payerBankCode' | 'payerForeignBank'>,
   side: 'cliente' | 'proveedor'
 ): void {
   const bank = (input.payerBankCode ?? '').trim();
   const foreign = (input.payerForeignBank ?? '').trim();
   const account = (input.payerAccount ?? '').trim();
-  // Cheque/@Num allows 20 characters: a longer one would make the whole
-  // vouchers file fail the XSD, so the receipt that brings it is refused.
-  if (side === 'cliente' && (input.checkNumber ?? '').trim().length > 20) {
-    throw new ValidationError({
-      key: 'error.VALIDATION_ERROR.payment.cheque_too_long',
-      params: { cheque: (input.checkNumber ?? '').trim() },
-    });
-  }
   if (bank === '' && foreign === '' && account === '') return;
   if (side === 'proveedor') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_bank_on_vendor_payment' });
@@ -3817,15 +3814,7 @@ export async function applyVendorPayment(
       throw new ValidationError({ key: 'payment.apply.date_future', params: { ...dated, today } }, 'date');
     }
     const since = await lastPostedEventOf(client, entityId, pago);
-    // MNE-001-746: a price paid by check is paid the day the bank cashes it
-    // (LIVA art. 1o.-B), and once cashed, its application credits the bill's
-    // IVA on its own day (below). A cashing with the cash still on account
-    // posted no entry for `since` to see, so its day is read from the payment.
-    // Of the two days, the later one speaks.
-    const cashedOn = pago.check_cleared_on;
-    if (cashedOn !== null && cashedOn >= since && date < cashedOn) {
-      throw new ValidationError({ key: 'payment.apply.date_before_cashing', params: { ...dated, cashedOn } }, 'date');
-    }
+    assertNotBeforeCashing(pago, since, date, 'apply');
     if (date < since) {
       throw new ValidationError({ key: 'payment.apply.date_before_last_event', params: { ...dated, since } }, 'date');
     }
@@ -4016,7 +4005,7 @@ export async function applyVendorPayment(
       filas.push({ allocId, billId: bill.id });
     }
 
-    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked } = await postVendorApplicationEntry(
+    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked, heldByBill } = await postVendorApplicationEntry(
       client,
       {
         id: pago.id, entity_id: entityId, payment_number: pago.payment_number,
@@ -4041,8 +4030,10 @@ export async function applyVendorPayment(
     // written before anyone stored it.
     for (const fila of filas) {
       await client.query(
-        `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2, withheld_vat_parked = $3 WHERE id = $4`,
-        [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', parkedOf(parked, fila.billId), fila.allocId]
+        `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2, withheld_vat_parked = $3, vat_unsupported_amount = $5
+          WHERE id = $4`,
+        [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', parkedOf(parked, fila.billId), fila.allocId,
+          heldByBill.get(fila.billId) ?? '0']
       );
       // MNE-001-495 · and the received IEPS it made creditable, 0 included, so an unapply gives it back.
       await storeIepsReleased(client, entityId, {
@@ -4116,17 +4107,44 @@ async function lastPostedEventOf(client: pg.PoolClient, entityId: string, vp: Pa
 }
 
 /**
+ * MNE-001-746, MNE-001-780 · An application or a reversal is not dated before
+ * the day the bank cashed the payment's cheque: a price paid by cheque is paid
+ * that day (LIVA art. 1o.-B, second paragraph), so the cash is not applied nor
+ * the payment undone before it. A cashing with the cash still on account posted
+ * no entry for `since` (`lastPostedEventOf`) to see, so its day is read from
+ * the payment. Of the two days, the later one speaks.
+ */
+function assertNotBeforeCashing(
+  vp: PagoProveedorVivo,
+  since: string,
+  date: string,
+  event: 'apply' | 'reverse'
+): void {
+  const cashedOn = vp.check_cleared_on;
+  if (cashedOn !== null && cashedOn >= since && date < cashedOn) {
+    throw new ValidationError(
+      { key: `payment.${event}.date_before_cashing` as const, params: { payment: vp.payment_number, date, cashedOn } },
+      'date'
+    );
+  }
+}
+
+/**
  * An undo cannot be dated before the payment's last posted event: the ledger
- * would undo it before it happened.
+ * would undo it before it happened. A reversal undoes the cashing too, so it
+ * is held to that day as well (MNE-001-780). An unapply is not: it gives back
+ * what its rows store, and a row that released at the cashing has the
+ * cashing's entry above it.
  */
 async function assertAfterLastEvent(
   client: pg.PoolClient,
   entityId: string,
   vp: PagoProveedorVivo,
   date: string,
-  what: string
+  what: 'an unapply' | 'a reversal'
 ): Promise<void> {
   const since = await lastPostedEventOf(client, entityId, vp);
+  if (what === 'a reversal') assertNotBeforeCashing(vp, since, date, 'reverse');
   if (date < since) {
     throw new ValidationError(
       `${vp.payment_number} was last posted on ${since}: ${what} dated ${date} would undo it before it happened.`,
@@ -4404,10 +4422,11 @@ export interface VendorReverseResult {
  * deleted, and the payment turns 'reversed' (118) with that date.
  *
  * `date` (default today in the entity's zone, never the process clock,
- * MNE-001-745) cannot be in the future nor before the payment's last posted
- * event. A bill closed short is refused, as `payment unapply`
- * refuses it: the mirror would give the write-off back to the ledger while no
- * row says how much of it to give back to the bill.
+ * MNE-001-745) cannot be in the future, nor before the payment's last posted
+ * event, nor before the day the bank cashed its cheque (MNE-001-780). A bill
+ * closed short is refused, as `payment unapply` refuses it: the mirror would
+ * give the write-off back to the ledger while no row says how much of it to
+ * give back to the bill.
  */
 export async function reverseVendorPayment(
   entityId: string,

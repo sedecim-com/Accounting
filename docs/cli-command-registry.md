@@ -153,17 +153,18 @@ exactly that, and every catalog use of `pull`/`push` was a one-way fetch or send
 
 ## 2. NOUN REGISTRY
 
-232 canonical nouns. Singular, lowercase, hyphenated when multi-word, English. Spanish aliases are
+233 canonical nouns. Singular, lowercase, hyphenated when multi-word, English. Spanish aliases are
 singular nouns too. **One owner file per noun**; every other file references it.
 
 `--status` values are the noun's published state machine (R7), taken from the shipping schema where
 one exists. `—` means the noun is a stateless master or a pure verb-carrier.
 
-### 2.1 Root-level objectless commands — the closed list of 15 (R1)
+### 2.1 Root-level objectless commands — the closed list of 16 (R1)
 
 `ask`·`pregunta` · `chat`·(none) · `review`·`revisar` · `close`·`cierre` · `doctor`·(none) ·
 `status`·`estado` · `init`·`configurar` · `onboard`·`alta` · `login`·`entrar` · `logout`·`salir` ·
-`whoami`·`quien` · `lang`·`idioma` · `ingest`·`ingesta` · `compact`·`compactar` · `help`·`ayuda`.
+`whoami`·`quien` · `lang`·`idioma` · `ingest`·`ingesta` · `compact`·`compactar` · `help`·`ayuda` ·
+`portfolio`·`cartera` (the clients of the firm, one row each).
 
 Every other command shipped at root today becomes `<noun> <verb>` and keeps its old name as an R9
 deprecated alias with a stderr notice: `entities`→`entity list`, `providers`→`ai-provider list`,
@@ -259,7 +260,7 @@ domain invariants are `asset check` / `inventory check`.
 
 `cfdi`·`cfdi` `pending \| validating \| ready \| processing \| completed \| rejected \| error` (005:87) ·
 `sat`·`sat` · `pac`·`pac` · `diot`·`diot` ·
-`filing`·`declaracion` `draft \| ready \| filed \| accepted \| rejected \| amended` (008:490) — **fiscal-mx owns the noun; fiscal-us and payroll contribute `--form` values only** ·
+`filing`·`declaracion` `draft \| ready \| filed \| accepted \| rejected \| amended` (008:490) `\| no_effect` (the last return of a period, which left the obligation without effect: RMF 2.8.3.3 fr. II, MNE-001-748) — **fiscal-mx owns the noun; fiscal-us and payroll contribute `--form` values only** ·
 `obligation`·`obligacion` `pending \| due \| filed \| waived` — **same ruling: fiscal-mx owns, the other two contribute `--jurisdiction`/`--form` values** ·
 `party`·`contraparte` · `rep`·`rep` · `annual`·`anual` ·
 `e-accounting`·`contabilidad-electronica` (**was `eaccounting`·`contae` — not a word, and the alias was opaque**) ·

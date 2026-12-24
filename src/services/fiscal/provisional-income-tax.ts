@@ -387,11 +387,13 @@ export async function buildProvisionalIncomeTaxWorkpaper(
     };
 
     // Art. 14 is the general regime of Title II (c_RegimenFiscal 601). RESICO
-    // (626) and the other regimes pay on a different base: fail closed.
+    // (626) and the other regimes pay on a different base: fail closed, and the
+    // same with none declared (MNE-001-1312): art. 211 takes what was collected
+    // less what was paid, so the regime decides which figure is the payment.
     const regime = entity[0].tax_regime;
     if (regime === null) {
-      findings.push({ codigo: 'ISR-WP-REGIME-UNDECLARED', severidad: 'aviso',
-        mensaje: 'La entidad no declara su régimen fiscal: el papel asume el régimen general (601, LISR art. 14).' });
+      findings.push({ codigo: 'ISR-WP-REGIME-UNDECLARED', severidad: 'bloqueante',
+        mensaje: { key: 'filing.workpaper.isr.finding_regime_undeclared' } });
     } else if (regime !== GENERAL_REGIME) {
       block('ISR-WP-REGIME',
         `La entidad tributa en el régimen ${regime}: el pago provisional del art. 14 LISR es del régimen general (601).`);

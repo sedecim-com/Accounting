@@ -697,6 +697,8 @@ mirror	memory	E4.1 imss-rate-fix-verified-by-running-it	tests/integration/migrac
 mirror	memory	E4.1 imss-rate-fix-verified-by-running-it	tests/integration/migracion-070-cuota-obrera.int.spec.ts	la base deja de ser PRE-070 y la 070 se aplica en el montaje: la prueba seguiría verde comprobando el resultado de su propio andamio en vez del efecto de la migración — el escenario que se mide a sí mismo
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/policy-service.ts	la guarda de escritura sólo ve respuestas NUEVAS: una fila ya resuelta con 25 —o sembrada desde un catálogo viejo, que seedPolicies no revisita— vuelve a convertirse en un importe cien veces mayor
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/policy-service.ts	la errata deja de detenerse en el teclado: `pending define prima_vacacional_pct 25` vuelve a imprimir «✔» y el fallo aparece el día que alguien causa baja, ya archivado como decisión del despacho
+mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/answer-check.ts	la única comprobación de la escritura y de la lectura deja de mirar la cota: `25` vuelve a ser una prima vacacional en las dos puertas a la vez
+mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/answer-check.ts	MNE-001-1276: any value passes for an option of a closed list again, and each engine picks one in its place
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/payroll/mx/finiquito-calculator.ts	el piso se mide contra la ley de HOY y no contra la de la baja: un finiquito reexpedido de un año anterior deja de dar el mismo número, que es exactamente la pregunta que la 080 existe para contestar
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/accruals/provisions-run.ts	el finiquito queda blindado y la corrida mensual sigue acreditando al mayor un aguinaldo ilegal, mes tras mes y posteando sola: es el ÚNICO camino de estas claves que escribe en los libros
 mirror	memory	E4.1 policy-panel-is-per-entity	src/cli/pending-command.ts	the preview shows the entity and the write lands on the tenant: the accountant is shown one company's evidence and the gate opens on all of them
@@ -748,10 +750,11 @@ mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/service
 mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/isr-exemption.ts	the 5 UMA stop being per week of service: a 15-day period gets the cap of one week and is over-withheld
 mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/database/migrations/164_overtime_is_exempt_by_art_93_fraction_one.sql	the whole overtime becomes exempt: the law gives half to workers above the minimum wage, and ISR is under-withheld
 mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/policy/pending-catalog.ts	the default stops being the law: a firm that never answers the panel over-withholds every paycheck with overtime
-mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/isr-exemption.ts	a line paying hours beyond the LFT limit is exempted by half, triple pay included, and ISR is under-withheld
-mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/isr-exemption.ts	the hours stop adding up across the lines of a paycheck: two lines of 9 h in one week are both half-exempted
+mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/overtime-week.ts	a line paying hours beyond the LFT limit is exempted by half, triple pay included, and ISR is under-withheld
+mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/overtime-week.ts	the hours stop adding up across the lines of a paycheck: two lines of 9 h in one week are both half-exempted
+mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/overtime-week.ts	THE DEFECT OF MNE-001-1318: a fortnight with 14 hours that do not say their week passes, and five of them, paid triple, are exempted by half
 mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/isr-exemption.ts	an off-cycle run of the same period gets a fresh cap for the same weeks of service, and ISR is under-withheld
-mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/isr-exemption.ts	an overtime line with no hours is half-exempted with no check against the LFT limit: the check fails open
+mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/overtime-week.ts	an overtime line with no hours is half-exempted with no check against the LFT limit: the check fails open
 mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/isr-exemption.ts	THE DEFECT OF MNE-001-633, made worse: the overtime of a worker who earns the minimum wage of their zone is taxed whole, while fr. I exempts all of it
 mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/isr-exemption.ts	THE DEFECT OF MNE-001-937: the rest day worked falls back to the plain branch and is taxed whole, while fr. I exempts it in the same words as the overtime
 mirror	memory	E4.1 overtime-exempt-by-fraction-one-as-the-panel-says	src/services/payroll/mx/isr-exemption.ts	the rest day exempted in an off-cycle run of the period stops coming off the room it shares with the overtime: the same weeks get the 5 UMA twice, and ISR is under-withheld
@@ -1121,7 +1124,7 @@ anchor	src/plan/criteria/e1-2.ts	de: "const asOf = input.as_of_date ?? (await to
 anchor	src/plan/criteria/e1-2.ts	de: 'const asOfValue = filters.asOf ?? (needsToday ? await todayForEntity(entityId) : undefined);',
 anchor	src/plan/criteria/e1-2.ts	de: 'params.push(filters.asOf ?? (await todayForEntity(entityId)));',
 anchor	src/plan/criteria/e1-2.ts	de: "`Today's date: ${today}.`",
-anchor	src/plan/criteria/e1-2.ts	de: 'return zoneFor(tenantId ? { tenantId, entityId } : null);',
+anchor	src/plan/criteria/e1-2.ts	de: 'return zoneFor(tenantId ? { tenantId, entityId } : null, client);',
 anchor	src/plan/criteria/e1-2.ts	de: 'if (advanceCurrency !== functionalCurrency) {',
 anchor	src/plan/criteria/e1-2.ts	de: 'const functionalCurrency = await functionalCurrencyOf(client, entrada.entityId);',
 anchor	src/plan/criteria/e1-2.ts	de: 'vendorAdvanceCurrency ?? currencyOf(documentos), entrada.paymentMethod',
@@ -1560,8 +1563,10 @@ anchor	src/plan/criteria/e4-1.ts	de: " case 'weekly': return 'weekly';",
 anchor	src/plan/criteria/e4-1.ts	de: "('MX','isr',2026,NULL,'monthly', 1, 0.01, 844.59,",
 anchor	src/plan/criteria/e4-1.ts	de: "describe('la 070 sobre una instalación que ya cobraba de más'",
 anchor	src/plan/criteria/e4-1.ts	de: 'for (const archivo of migracionesHasta(69))',
-anchor	src/plan/criteria/e4-1.ts	de: ' validarDominio(spec, row.resolved_value);',
-anchor	src/plan/criteria/e4-1.ts	de: ' validarDominio(spec, value);',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (unreadable) throw unreadable;',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (spec) assertAnswer(spec, value, await writtenJurisdiction(ctx, spec));',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (spec.dominio) return assertInDomain(spec, value);',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (options.some((o) => o.value === value)) return;',
 anchor	src/plan/criteria/e4-1.ts	de: " String(await getPolicyNumber(panel, 'dias_aguinaldo')),\n input.termination_date",
 anchor	src/plan/criteria/e4-1.ts	de: " const dias = Number(\n await exigirPisoLegal('dias_aguinaldo', String(await getPolicyNumber(ctx, 'dias_aguinaldo')), enFecha)\n );",
 anchor	src/plan/criteria/e4-1.ts	de: 'await resolvePolicy(scope, key',
@@ -1613,8 +1618,9 @@ anchor	src/plan/criteria/e4-1.ts	de: "} else if (mx && e.earning_type === 'overt
 anchor	src/plan/criteria/e4-1.ts	de: 'room: new Decimal(cap.value).times(String(uma)).times(weeks).toDecimalPlaces(2).minus(used.exempt),',
 anchor	src/plan/criteria/e4-1.ts	de: "'income_tax.exempt_share.overtime', '2014-01-01', '0.5000', 'rate',",
 anchor	src/plan/criteria/e4-1.ts	de: "defaultValue: 'exempt_by_law',",
-anchor	src/plan/criteria/e4-1.ts	de: 'if (law.hoursLeft.isNegative()) {',
-anchor	src/plan/criteria/e4-1.ts	de: 'law.hoursLeft = law.hoursLeft.minus(hours);',
+anchor	src/plan/criteria/e4-1.ts	de: 'if (paid.greaterThan(limit)) {',
+anchor	src/plan/criteria/e4-1.ts	de: 'stated.set(week, (stated.get(week) ?? new Decimal(0)).plus(hours));',
+anchor	src/plan/criteria/e4-1.ts	de: 'if (unknown.greaterThan(0) && worst.greaterThan(limit)) {',
 anchor	src/plan/criteria/e4-1.ts	de: 'toDecimalPlaces(2).minus(used.exempt),',
 anchor	src/plan/criteria/e4-1.ts	de: "if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0) {",
 anchor	src/plan/criteria/e4-1.ts	de: ' law.share = new Decimal(1);',

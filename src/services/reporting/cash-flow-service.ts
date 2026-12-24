@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { isUnknownPolicyValue } from '../policy/policy-hint.js';
 import { avisoDeCierreEnRango, type AvisoDeCierre } from './criterio-cierre.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
 import { jurisdictionOf } from '../jurisdiction/jurisdiction.js';
@@ -182,7 +183,9 @@ async function conDefecto(
 ): Promise<string> {
   try {
     return (await leer()).value;
-  } catch {
+  } catch (err) {
+    // An answer the system cannot read is not a panel it cannot reach (MNE-001-1276).
+    if (isUnknownPolicyValue(err)) throw err;
     return porOmision;
   }
 }

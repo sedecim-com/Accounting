@@ -1,8 +1,8 @@
 import type pg from 'pg';
 import Decimal from 'decimal.js';
-import { withTransaction } from '../../../database/connection.js';
+import { query, withTransaction } from '../../../database/connection.js';
 import type { TranslationKey } from '../../../i18n/index.js';
-import { ValidationError } from '../../../utils/errors.js';
+import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
@@ -14,6 +14,7 @@ import {
   type CriterioEstadoIsn,
   type HallazgoNomina,
 } from '../mx/isn-calculator.js';
+import { isnDueDate, isnStateRulesAt, type IsnStateRules } from '../mx/isn-state-rules.js';
 import { accrueUsLiabilities } from '../usa/us-employer-liability.js';
 import type { UsDepositSchedule } from '../usa/us-deposit-schedule.js';
 
@@ -35,12 +36,11 @@ import type { UsDepositSchedule } from '../usa/us-deposit-schedule.js';
 // suyo; un renglón «ISN nacional» de tres estados sumados no se puede pagar en
 // ninguna ventanilla ni conciliar contra ninguna declaración.
 //
-// DOS POLÍTICAS DEL PANEL GOBIERNAN ESTO, y ninguna se pregunta aquí:
-//  · `provision_cuotas_patronales` decide si el IMSS/INFONAVIT patronal se
-//    apunta con CADA CORRIDA (omisión) o UNA VEZ AL MES, que es como se pagan.
-//  · `isn_momento_de_causacion` decide si el ISN se devenga con la nómina
-//    (omisión) o con el pago, lo que mueve el renglón de mes cuando el periodo
-//    cruza el fin de mes.
+// ONE PANEL KEY GOVERNS THIS, and it is not asked here:
+// `provision_cuotas_patronales` says whether the employer IMSS and INFONAVIT are
+// booked with EACH RUN (the default) or ONCE A MONTH, which is how they are paid.
+// The month of the ISN is no longer a key: the law causes it at the payment
+// (MNE-001-1351).
 //
 // CORRER EL CIERRE DOS VECES NO DUPLICA NADA, y no por una guarda de servicio:
 //  · Los renglones por corrida se apoyan en `employer_tax_liab_una_por_corrida`
@@ -54,12 +54,9 @@ import type { UsDepositSchedule } from '../usa/us-deposit-schedule.js';
 //    cierres simultáneos es un pg_advisory_xact_lock, que es de la base y no
 //    del proceso: dos instancias de la app comparten la base, no la memoria.
 //  · Ninguna de las dos cosas basta cuando entre los dos cierres CAMBIA LA
-//    RESPUESTA DEL PANEL, que es lo que un panel existe para permitir. La
-//    llave del índice lleva `period_start`, y `isn_momento_de_causacion` es
-//    justo quien decide ese mes: contestarla después del primer cierre mueve
-//    la llave, el ON CONFLICT no encuentra a quién pisar e inserta un SEGUNDO
-//    ISN de la misma nómina. Lo mismo con `provision_cuotas_patronales`, que
-//    mueve el pasivo entre el renglón de la corrida y el del mes. Por eso, al
+//    RESPUESTA DEL PANEL, que es lo que un panel existe para permitir:
+//    `provision_cuotas_patronales` mueve el pasivo entre el renglón de la
+//    corrida y el del mes. Por eso, al
 //    escribir, se barre el apunte que este mismo cierre acaba de dejar
 //    obsoleto — sólo si el reemplazo ya está escrito, sólo dentro de la misma
 //    corrida y sólo si el viejo sigue en 'pending'—, y se dice en un hallazgo.
@@ -69,33 +66,28 @@ import type { UsDepositSchedule } from '../usa/us-deposit-schedule.js';
 // NO SE PISA LO YA DEPOSITADO. Un renglón con status distinto de 'pending' ya
 // se pagó o se dispensó; reescribirle el importe borraría la evidencia de lo
 // que se pagó. Se deja intacto y se dice.
+//
+// NOR IS AN ISN ROW ALREADY STORED (MNE-001-1350). An earlier version wrote it
+// with the 17th, in the month the period closed and on a wider base, and its
+// entry may be posted: it is named with what the rule gives today, never moved.
 // ============================================================
 
 /** Los importes se escriben en una columna NUMERIC(14,2): se redondea aquí, a la vista. */
 const ESCALA_COLUMNA = 2;
 
 export type CriterioProvision = 'por_corrida' | 'mensual_al_cierre';
-export type CriterioCausacionIsn = 'devengo' | 'pago';
 
-export type AccionPasivo = 'creado' | 'actualizado' | 'intacto';
+/** 'conservado': an unpaid ISN row an earlier version wrote, left as it was (MNE-001-1350). */
+export type AccionPasivo = 'creado' | 'actualizado' | 'intacto' | 'conservado';
 
 // ------------------------------------------------------------
-// LAS DOS POLÍTICAS SE LEEN CERRADAS, COMO LA DEL SUBSIDIO
+// THE POLICY IS READ CLOSED, LIKE THE SUBSIDY'S
 //
-// Los dos criterios salían de un ternario —`=== 'pago' ? 'pago' : 'devengo'`—
-// y ahí vivía un defecto que no se ve mirando el camino feliz. `pending
-// define` acepta respuesta LIBRE a propósito («A free-form value is
-// accepted», policy-service.ts), así que el despacho puede contestar `pagos`
-// o `mensual` y la fila queda 'resolved' con ese valor. El ternario lo
-// colapsaba al valor de OMISIÓN y el resultado seguía informando
-// `provisionDefinida: true` / `causacionIsnDefinida: true`: el sistema
-// aplicaba su omisión y la firmaba como criterio del despacho, que es
-// exactamente lo que este tramo dice no hacer.
-//
-// La consecuencia es una fecha: con un periodo que cruza el fin de mes, la
-// diferencia entre devengo y pago es el MES al que pertenece el ISN y, con
-// él, su fecha límite. Un pasivo apuntado un mes antes de lo que el despacho
-// decidió no se distingue de uno correcto hasta que llega el requerimiento.
+// `pending define` used to take any answer, so a firm could answer `mensual` and
+// the row was 'resolved' with that value. A ternary folded it into the DEFAULT
+// while the result still said `provisionDefinida: true`: the system applied its
+// default and signed it as the firm's criterion. `getPolicy` stops at such a row
+// since MNE-001-1276; this is the reader's own guard for the same thing.
 //
 // Se lanza en vez de avisar, y no contradice el «NO LANZA» de
 // `acumularPasivoPatronal`: eso vale para lo que falta de CAPTURAR —una tasa
@@ -106,11 +98,6 @@ export type AccionPasivo = 'creado' | 'actualizado' | 'intacto';
 const PROVISIONES_CONOCIDAS: Record<string, CriterioProvision> = {
   por_corrida: 'por_corrida',
   mensual_al_cierre: 'mensual_al_cierre',
-};
-
-const CAUSACIONES_CONOCIDAS: Record<string, CriterioCausacionIsn> = {
-  devengo: 'devengo',
-  pago: 'pago',
 };
 
 function exigirCriterio<T extends string>(
@@ -140,15 +127,6 @@ export function criterioProvisionDe(valor: string): CriterioProvision {
   );
 }
 
-export function criterioCausacionDe(valor: string): CriterioCausacionIsn {
-  return exigirCriterio(
-    CAUSACIONES_CONOCIDAS,
-    'isn_momento_de_causacion',
-    valor,
-    'error.VALIDATION_ERROR.payroll.policy.isn_momento_de_causacion'
-  );
-}
-
 export interface RenglonPasivo {
   taxType: string;
   jurisdiction: string;
@@ -157,7 +135,7 @@ export interface RenglonPasivo {
   periodEnd: string;
   /** Importe tal como quedó en la tabla, dos decimales. */
   importe: string;
-  /** null: a US state row, whose deposit date is not computed (MNE-001-979). */
+  /** null: a US state row (MNE-001-979), or an ISN of a state whose text was not read (MNE-001-1350). */
   fechaLimite: string | null;
   frecuencia: string | null;
   /** null en el renglón mensual, que no pertenece a una corrida sola. */
@@ -170,8 +148,6 @@ export interface ResultadoAcumulacion {
   criterioProvision: CriterioProvision;
   /** false = nadie contestó la política; se está usando su omisión. */
   provisionDefinida: boolean;
-  criterioCausacionIsn: CriterioCausacionIsn;
-  causacionIsnDefinida: boolean;
   criterioEstadoIsn: CriterioEstadoIsn;
   estadoIsnDefinido: boolean;
   /** `us_federal_deposit_schedule`, when the run has US paychecks of the entity (MNE-001-979). */
@@ -188,15 +164,13 @@ export interface EntradaAcumulacion {
 // ------------------------------------------------------------
 // FECHAS LÍMITE
 //
-// Las tres que este archivo necesita salen de la misma regla legal —día 17 del
-// mes siguiente— y NO se ajustan a día hábil: el ajuste del art. 12 del CFF
+// Las del IMSS y el INFONAVIT salen de la misma regla legal —día 17 del mes
+// siguiente— y NO se ajustan a día hábil: el ajuste del art. 12 del CFF
 // necesita un calendario de días inhábiles que este sistema no tiene, y
 // moverla «al lunes» a ojo produciría una fecha que parece cierta.
 //
-// El ISN es el caso incómodo: cada estado publica su propio calendario y
-// varios no usan el 17. Ese dato no está en mx_isn_tasas_estatales y no se
-// puede inventar por estado; se usa la regla general y ÉSTE es el único lugar
-// donde habrá que cambiarlo cuando el calendario estatal se capture.
+// The ISN's is the day of each state, a dated fact read in
+// ../mx/isn-state-rules.ts (MNE-001-1350).
 // ------------------------------------------------------------
 
 function partesDeFecha(fecha: string): { anio: number; mes: number } {
@@ -223,7 +197,7 @@ export function finDeMes(fecha: string): string {
   return isoUtc(anio, mes + 1, 0);
 }
 
-/** IMSS e ISN: día 17 del mes siguiente al que cierra el periodo (LSS art. 39). */
+/** IMSS: día 17 del mes siguiente al que cierra el periodo (LSS art. 39). */
 export function fechaLimiteDia17(finPeriodo: string): string {
   const { anio, mes } = partesDeFecha(finPeriodo);
   return isoUtc(anio, mes + 1, 17);
@@ -294,13 +268,11 @@ async function apuntarPorCorrida(
   // CAMBIE DE MES.
   //
   // El índice único de la 067 lleva `period_start` en la llave, y hace bien:
-  // es lo que distingue el pasivo de enero del de febrero. Pero `period_start`
-  // del ISN no lo fija el calendario, lo fija `isn_momento_de_causacion`: con
-  // devengo es el mes en que cierra el periodo y con pago el mes en que sale
-  // el dinero. Contestar esa política DESPUÉS de un primer cierre y volver a
-  // cerrar mueve la llave, el ON CONFLICT ya no encuentra a quién pisar, e
-  // inserta un SEGUNDO renglón — dos ISN por la misma nómina, el doble de
-  // pasivo, cada uno en un mes.
+  // es lo que distingue el pasivo de enero del de febrero. Pero un renglón que
+  // una versión anterior apuntó entero en el mes en que cierra el periodo ya no
+  // es la llave de hoy: el ON CONFLICT no encuentra a quién pisar e inserta un
+  // SEGUNDO renglón por la misma nómina. The ISN never gets here with an old
+  // row: `acumular` keeps the stored one.
   //
   // Se barre sólo cuando acaba de escribirse el reemplazo, sólo dentro de la
   // MISMA corrida y el mismo impuesto y jurisdicción, y sólo si el viejo
@@ -372,6 +344,87 @@ async function apuntarMensual(
     ]
   );
   return 'creado';
+}
+
+/** An ISN row a run already has, and whether it is still unpaid. */
+type StoredIsn = Omit<RenglonPasivo, 'accion'> & { pending: boolean };
+
+async function storedIsnOf(
+  client: pg.PoolClient, tenantId: string, entityId: string, payRunId: string
+): Promise<StoredIsn[]> {
+  const r = await client.query<StoredIsn>(
+    `SELECT tax_type AS "taxType", jurisdiction, period_start::text AS "periodStart", period_end::text AS "periodEnd",
+            amount::text AS importe, due_date::text AS "fechaLimite", deposit_frequency AS frecuencia,
+            pay_run_id AS "payRunId", status = 'pending' AS pending
+       FROM employer_tax_liabilities
+      WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id = $3 AND tax_type = 'isn'
+      ORDER BY period_start`,
+    [tenantId, entityId, payRunId]
+  );
+  return r.rows;
+}
+
+/** Whether a stored ISN row is what the accrual writes today. */
+function sameRow(stored: StoredIsn, row: FilaPasivo): boolean {
+  return stored.periodStart === row.periodStart && stored.fechaLimite === row.fechaLimite
+    && new Decimal(stored.importe).equals(row.importe);
+}
+
+/** «MX-JAL 2026-05 300.00, due 2026-06-17; today it would be 2026-05, due 2026-06-12». */
+function keptIsnText(
+  stored: Pick<StoredIsn, 'jurisdiction' | 'periodStart' | 'importe' | 'fechaLimite'>,
+  monthStart: string,
+  due: string | null,
+  amount: string = stored.importe
+): ErrorMessageKey {
+  return {
+    key: 'payroll.finding.isn_stored_liability_kept.row',
+    params: {
+      jurisdiction: stored.jurisdiction, storedMonth: stored.periodStart.slice(0, 7),
+      storedAmount: stored.importe, storedDue: stored.fechaLimite ?? 'none',
+      month: monthStart.slice(0, 7), due: due ?? 'none',
+      amount: new Decimal(amount).equals(stored.importe) ? 'same' : amount,
+    },
+  };
+}
+
+function keptIsnFinding(rows: ErrorMessageKey[]): HallazgoNomina {
+  return {
+    codigo: 'isn_stored_liability_kept',
+    severidad: 'aviso',
+    mensaje: { key: 'payroll.finding.isn_stored_liability_kept', params: { count: rows.length } },
+    lists: { rows },
+  };
+}
+
+/**
+ * The unpaid ISN rows among `ids` whose month or due date is not the one of
+ * their payment and their state, for whoever reads the list. It writes nothing:
+ * what was stored stays (MNE-001-1350).
+ */
+export async function storedIsnOutOfRule(tenantId: string, ids: readonly string[]): Promise<HallazgoNomina | null> {
+  const { rows } = await query<{
+    jurisdiction: string; periodStart: string; importe: string; fechaLimite: string | null; payDate: string;
+  }>(
+    `SELECT l.jurisdiction, l.period_start::text AS "periodStart", l.amount::text AS importe,
+            l.due_date::text AS "fechaLimite", pp.pay_date::text AS "payDate"
+       FROM employer_tax_liabilities l
+       JOIN pay_runs pr ON pr.id = l.pay_run_id AND pr.tenant_id = l.tenant_id
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+      WHERE l.tenant_id = $1 AND l.id = ANY($2::uuid[]) AND l.tax_type = 'isn' AND l.status = 'pending'
+      ORDER BY l.period_start, l.jurisdiction`,
+    [tenantId, [...ids]]
+  );
+  const rules = new Map<string, IsnStateRules>();
+  const kept: ErrorMessageKey[] = [];
+  for (const row of rows) {
+    if (!rules.has(row.payDate)) rules.set(row.payDate, await isnStateRulesAt(row.payDate));
+    const rule = rules.get(row.payDate)!.get(row.jurisdiction.replace(/^MX-/, ''));
+    const due = rule ? isnDueDate(rule, row.payDate) : null;
+    const month = inicioDeMes(row.payDate);
+    if (row.periodStart !== month || row.fechaLimite !== due) kept.push(keptIsnText(row, month, due));
+  }
+  return kept.length > 0 ? keptIsnFinding(kept) : null;
 }
 
 /** One payslip's employer contributions with the period they were earned in. */
@@ -488,12 +541,8 @@ async function acumular(
   const entityId = c.entity_id;
   const ctxPolitica = { tenantId, entityId };
 
-  const [pProvision, pCausacion] = await Promise.all([
-    getPolicy(ctxPolitica, 'provision_cuotas_patronales', client),
-    getPolicy(ctxPolitica, 'isn_momento_de_causacion', client),
-  ]);
+  const pProvision = await getPolicy(ctxPolitica, 'provision_cuotas_patronales', client);
   const criterioProvision = criterioProvisionDe(pProvision.value);
-  const criterioCausacionIsn = criterioCausacionDe(pCausacion.value);
 
   const renglones: RenglonPasivo[] = [];
   const hallazgos: HallazgoNomina[] = [];
@@ -751,43 +800,48 @@ async function acumular(
   // ---- ISN, uno por estado ----
   //
   // El ISN no lo gobierna `provision_cuotas_patronales`: esa política habla de
-  // las cuotas de seguridad social. El ISN se apunta siempre con su corrida, y
-  // lo que `isn_momento_de_causacion` mueve es EL MES al que pertenece — el
-  // devengo lo manda al mes en que cierra el periodo; el pago, al mes en que
-  // sale el dinero. Con un periodo que cruza el fin de mes, las dos respuestas
-  // dan meses distintos, y por eso es una decisión del despacho y no del motor.
-  const causacion = criterioCausacionIsn === 'pago' ? c.pay_date : c.period_end;
-  const isnInicio = inicioDeMes(causacion);
-  const isnFin = finDeMes(causacion);
-
-  const { criterio: criterioEstadoIsn, criterioDefinido, bases } = await basesIsnDeCorrida({
-    tenantId, entityId, payRunId, client,
+  // las cuotas de seguridad social. El ISN se apunta siempre con su corrida, in
+  // the month of the PAYMENT and with its rate: the state laws read tax the
+  // payment and cause it when it is made (Mexico City, art. 159). A fortnight of
+  // December paid on 5 January is January's (MNE-001-1351).
+  const { criterio: criterioEstadoIsn, criterioDefinido, bases, rules } = await basesIsnDeCorrida({
+    tenantId, entityId, payRunId, payDate: c.pay_date, client,
   });
   const isn = await calcularIsn({
     bases,
     periodoInicio: c.period_start,
     periodoFin: c.period_end,
-    fechaCausacion: causacion,
+    fechaCausacion: c.pay_date,
+    rules,
     client,
   });
   hallazgos.push(...isn.hallazgos);
 
+  const stored = await storedIsnOf(client, tenantId, entityId, payRunId);
+  const keptRows: ErrorMessageKey[] = [];
   for (const r of isn.porEstado) {
-    const importe = aColumna(r.importe);
-    if (new Decimal(importe).isZero()) continue;
     const fila: FilaPasivo = {
       tenantId, entityId, payRunId,
       taxType: 'isn',
       // La jurisdicción lleva el estado, como 'US-CA' en el lado americano:
       // es lo que hace que dos estados sean dos renglones y no una suma.
       jurisdiction: `MX-${r.estado}`,
-      periodStart: isnInicio, periodEnd: isnFin, importe,
-      fechaLimite: fechaLimiteDia17(isnFin), frecuencia: 'monthly',
+      periodStart: inicioDeMes(c.pay_date), periodEnd: finDeMes(c.pay_date), importe: aColumna(r.importe),
+      fechaLimite: r.dueDate, frecuencia: r.depositFrequency,
     };
+    const old = stored.find((x) => x.jurisdiction === fila.jurisdiction && !sameRow(x, fila));
+    if (old) {
+      renglones.push({ ...old, accion: old.pending ? 'conservado' : 'intacto' });
+      if (old.pending) {
+        keptRows.push(keptIsnText(old, fila.periodStart, fila.fechaLimite, fila.importe));
+      }
+      continue;
+    }
+    if (new Decimal(fila.importe).isZero()) continue;
     const r2 = await apuntarPorCorrida(client, fila);
-    reubicados += r2.reubicados;
     if (r2.accion) renglones.push({ ...fila, accion: r2.accion });
   }
+  if (keptRows.length > 0) hallazgos.push({ ...keptIsnFinding(keptRows), periodo: `${c.period_start} a ${c.period_end}` });
 
   // ---- The United States: the 941, FUTA and each state (MNE-001-979) ----
   const us = await accrueUsLiabilities({
@@ -830,8 +884,6 @@ async function acumular(
     entityId,
     criterioProvision,
     provisionDefinida: pProvision.defined,
-    criterioCausacionIsn,
-    causacionIsnDefinida: pCausacion.defined,
     criterioEstadoIsn,
     estadoIsnDefinido: criterioDefinido,
     ...(us.schedule ? { usDepositSchedule: us.schedule } : {}),

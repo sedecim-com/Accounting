@@ -11,6 +11,7 @@ import {
 } from '../../../src/ai/providers/credential-state.js';
 import type { ProviderProfile } from '../../../src/ai/providers/types.js';
 import { approveProjectProfile } from '../../../src/ai/providers/config.js';
+import { writeApprovedEnv } from '../../helpers/folder-env.js';
 
 // MNE-001-443: one answer to «is this provider ready?». Every value here is
 // invented; no helper is ever run, so a helper that would leave a marker file
@@ -139,7 +140,7 @@ describe('credentialState — an installation secret is not a provider credentia
   });
 
   it('even when ./.env defines it, nothing more is said about it', () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'DATABASE_URL=postgres://fake\n');
+    writeApprovedEnv(cwd, 'DATABASE_URL=postgres://fake\n', home);
     const s = credentialState(remote({ api_key_env: 'DATABASE_URL' }), { cwd, home, env: {} });
     expect(s.label).toBe('DATABASE_URL is not a provider credential');
     expect(s.folderEnv).toBeNull();
@@ -148,7 +149,7 @@ describe('credentialState — an installation secret is not a provider credentia
 
 describe('credentialState — the folder\'s ./.env', () => {
   it('warns when ./.env defines the variable: that key serves everyone who runs mnemosine there', () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'OTHER=1\nFAKE_PROVIDER_KEY=fake-folder-key\n');
+    writeApprovedEnv(cwd, 'OTHER=1\nFAKE_PROVIDER_KEY=fake-folder-key\n', home);
     const s = credentialState(remote(), { cwd, home, env: { FAKE_PROVIDER_KEY: 'fake-folder-key' } });
     expect(s.folderEnv).toBe('key');
     expect(s.label).toBe(
@@ -158,7 +159,7 @@ describe('credentialState — the folder\'s ./.env', () => {
   });
 
   it('an empty definition in ./.env is named: it hides ~/.mnemosine/.env', () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'FAKE_PROVIDER_KEY=\n');
+    writeApprovedEnv(cwd, 'FAKE_PROVIDER_KEY=\n', home);
     const s = credentialState(remote(), { cwd, home, env: { FAKE_PROVIDER_KEY: '' } });
     expect(s.source.kind).toBe('missing');
     expect(s.folderEnv).toBe('empty');
@@ -169,7 +170,12 @@ describe('credentialState — the folder\'s ./.env', () => {
 
   it('no ./.env, or one without the variable: nothing to say', () => {
     expect(credentialState(remote(), { cwd, home, env: {} }).folderEnv).toBeNull();
-    fs.writeFileSync(path.join(cwd, '.env'), 'OTHER=1\n');
+    writeApprovedEnv(cwd, 'OTHER=1\n', home);
+    expect(credentialState(remote(), { cwd, home, env: {} }).folderEnv).toBeNull();
+  });
+
+  it('one that is not taken: nothing to say, because it gives nothing', () => {
+    fs.writeFileSync(path.join(cwd, '.env'), 'FAKE_PROVIDER_KEY=\n');
     expect(credentialState(remote(), { cwd, home, env: {} }).folderEnv).toBeNull();
   });
 });

@@ -20,7 +20,7 @@ Cuando el agente quiere escribir algo, la escritura ocurre en dos tiempos: prime
 
 | Cola | Tabla | Qué guarda | Quién la vacía |
 |---|---|---|---|
-| Asientos propuestos | `ai_drafts` | La propuesta completa de póliza en JSONB, con confianza, razonamiento y modelo | `mnemosine review` |
+| Asientos propuestos | `ai_drafts` | La propuesta completa de póliza en JSONB, con confianza, razonamiento y modelo | `mnemosine review`, o `mnemosine draft approve` por id y hash |
 | Efectos hacia el mundo | `ai_external_ops` | La operación contra el sistema contable externo del cliente | `mnemosine outbox run --live` |
 
 La pregunta obvia es por qué no una sola tabla con una columna `tipo`. La respuesta es que **son dos ciclos de vida distintos y dos invariantes distintas**, y meterlas en una tabla obligaría a expresar cada invariante como un `CHECK` condicionado a la columna discriminadora — es decir, a confiar en una bandera.
@@ -81,7 +81,7 @@ mnemosine pending --verbose
 mnemosine pending define umbral_capitalizacion_mxn 15000 --note "acuerdo con el cliente, junta de marzo"
 ```
 
-Sin valor, `define` pregunta de forma interactiva y muestra la pregunta, el impacto y las opciones numeradas. Se acepta un valor fuera del catálogo —los catálogos no cubren todo— pero se anota como tal para que no pase inadvertido. También hay `pending dismiss` (no aplica a este despacho) y `pending reopen` (la política cambió). El código está en [`pending-command.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/pending-command.ts) y [`policy-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/policy-service.ts).
+Sin valor, `define` pregunta de forma interactiva y muestra la pregunta, el impacto y las opciones numeradas. Un valor que no es una de las opciones de la clave se rechaza con la lista de las que admite, y no se guarda nada; los importes, los días, la zona horaria y la tabla de vacaciones se validan con su propia regla. Una respuesta guardada antes de esa comprobación no se reescribe: la operación que la necesita se detiene y la nombra, y `mnemosine doctor` y `mnemosine pending` listan todas las que haya. También hay `pending dismiss` (no aplica a este despacho) y `pending reopen` (la política cambió). Los tres verbos piden el permiso `settings:manage`. El código está en [`pending-command.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/pending-command.ts) y [`policy-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/policy-service.ts).
 
 Una nota honesta sobre el catálogo: la clave `pac_ofrece_descarga` **se retiró**, y el comentario que la sustituye explica por qué. No existía camino de código cuya conducta la respuesta pudiera cambiar, y una pregunta sin efecto posible entrena al despacho a ignorar el panel. Volverá con el flujo de descarga, como su primera clave.
 

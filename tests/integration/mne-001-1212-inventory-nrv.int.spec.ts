@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, storeUncheckedAnswer, type Fixture } from './helpers/tenant-fixture.js';
 import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { createInventoryItem } from '../../src/services/inventory/item-service.js';
 import { recordInventoryMovements } from '../../src/services/inventory/movement-writer.js';
@@ -433,10 +433,12 @@ describe('what a capture refuses, writing nothing', () => {
 
   it('an answer the key does not offer, and an item of another entity of the firm', async () => {
     await caseE('BAD-2');
-    await answer('reserva');
+    await answer(null);
+    await storeUncheckedAnswer(f, KEY, 'reserva');
+    answered = true;
     try {
       const r = await refusal(nrv('BAD-2', '1450.00'));
-      expect(r.key).toBe('error.INVENTORY_NRV_CREDIT_UNKNOWN');
+      expect(r.key).toBe('error.POLICY_VALUE_UNKNOWN.stored');
       expect(r.en).toContain('reserva');
     } finally {
       await answer(null);

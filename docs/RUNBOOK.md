@@ -26,7 +26,12 @@
 - El volcado no lleva la bóveda: su carpeta se copia aparte, y su llave también (ver «Secretos»).
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
 - `backup restore` crea la base nueva con la codificación y el orden del texto de la base respaldada, y **no la deja lista para usarse**: al terminar imprime, en orden, lo que falta (roles y permisos, dueño, `.env`, `npm run migrate`, `doctor`) con sus comandos. Con `--json` van en `nextSteps`.
-- Un respaldo hecho antes de que se cifraran se restaura igual, con un aviso. `backup list` dice en la columna `encryption` cuál es cuál.
+- **Una restauración a medias es una falla**, en `backup restore` y en `backup verify --restore`: el código de salida no es cero, no hay ✔ y el manifiesto la anota como fallida. Lo que queda depende de cómo terminó:
+  - `pg_restore` no llegó al final (lo mataron, se cortó el archivo o la conexión): la base nueva se elimina. Vuelve a intentarlo.
+  - Llegó al final, pero con errores o con menos tablas, políticas de aislamiento, llaves primarias y foráneas, restricciones CHECK o disparadores de los que lleva el respaldo: el error dice qué falta y la base nueva se conserva, sólo para copiar lo que sí salió. No apuntes el programa a ella.
+- El manifiesto dice cuántos objetos lleva el respaldo (`contents`). Uno anterior no lo dice: se compara con lo que el propio archivo lista, y la salida nombra lo que no se pudo comparar.
+- Con el rol de respaldos de la guía es normal un aviso de `pg_restore` sobre una extensión que instaló el administrador (`pg_stat_statements`, por ejemplo). No es una falla.
+- Un respaldo hecho antes de que se cifraran no lleva sello, y nada muestra que esté como se hizo: `backup restore` y `backup verify --restore` lo rechazan, y se restaura con `--allow-unsealed`, con un aviso antes de empezar. Úsalo sólo con un archivo cuyo origen conozcas. `backup list` dice en la columna `encryption` cuál es cuál.
 
 ### La llave de los respaldos
 
@@ -213,9 +218,16 @@ Cada secreto es un archivo cifrado (AES-256-GCM, modo 600) en `VAULT_DIR`, y la 
 
 ## Dónde vive el `.env`
 
-El CLI carga `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. `mnemosine init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya exista; si no hay ninguno, pregunta (por omisión `./.env` dentro de un checkout, `~/.mnemosine/.env` fuera de uno), y sin terminal aplica esa misma regla y dice cuál eligió. El archivo queda en modo 600 y `~/.mnemosine/` en 700, aunque ya existieran más abiertos.
+El CLI, la API y los guiones cargan `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. El `./.env` se toma en dos casos (MNE-001-975):
 
-La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si `./.env` define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
+- **La carpeta es la de la instalación**: el checkout o el paquete donde vive el programa que corre, por su ruta real. No hay nada que hacer. Es el caso de `~/mnemosine` con su `.env`, de la CI, de un worktree y de la imagen de Docker.
+- **Aprobaste ese archivo**, con `mnemosine config approve` corrido en la carpeta, como `direnv allow` con un `.envrc`. Muestra la ruta y los nombres de las variables, nunca un valor, y pregunta. La aprobación es sólo tuya y para ese contenido: si el archivo cambia, vuelve a pedirla.
+
+En cualquier otra carpeta el `./.env` no da nada: un renglón en stderr nombra el archivo y el comando, y el programa sigue con tu shell y tu `~/.mnemosine/.env`. Para un servicio o un trabajo programado que corre en otra carpeta, lee el archivo y corre ahí una vez `mnemosine config approve --yes`, con la cuenta que lo corre; o pasa los ajustes al `~/.mnemosine/.env` de esa cuenta. Las aprobaciones se guardan como un hash en `~/.mnemosine/project-approvals.json`, junto con las de `mnemosine providers approve`: borrar ese archivo las retira todas.
+
+`mnemosine init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya se tome; si no hay ninguno, pregunta (por omisión `./.env` en el checkout de la instalación, `~/.mnemosine/.env` en cualquier otra carpeta), y sin terminal aplica esa misma regla y dice cuál eligió. El `./.env` que init crea queda aprobado, y uno aprobado lo sigue estando después de que init lo edita. Uno sin aprobar no lo lee ni lo escribe: usa `~/.mnemosine/.env`. El archivo queda en modo 600 y `~/.mnemosine/` en 700, aunque ya existieran más abiertos.
+
+La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si un `./.env` que se toma define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
 
 ## El orden del texto de la base
 

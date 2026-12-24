@@ -66,7 +66,7 @@ Los tres comandos que reciben renglones usan **una sola forma**: `clave=valor` s
 
 | Comando | Clave del IVA | Es |
 |---|---|---|
-| `invoice create` | `tax-rate=16` | una **tasa** en por ciento (16 %) |
+| `invoice create` | `tax-rate=16`, o `vat=16`, `vat=8`, `vat=0`, `vat=exento`, `vat=no_objeto` | una **tasa** en por ciento (16 %), o el régimen del renglón |
 | `bill create` | `tax-amount=160` | un **monto** en pesos ($160.00) |
 | `entry create` | no existe | el IVA es un renglón más |
 
@@ -111,6 +111,26 @@ mnemosine invoice create \
   --date 2026-08-31 --terms "Net 30" \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios de agosto"
 ```
+
+En una entidad mexicana cada renglón dice su IVA, porque un cero no distingue una venta al 0 % de una exenta ni de una no objeto, y la ley las trata distinto:
+
+| Si la venta… | Escribe en el renglón |
+|---|---|
+| lleva el 16 % | `tax-rate=16` o `vat=16` |
+| lleva el 8 % de la región fronteriza | `tax-rate=8` o `vat=8`; la entidad tiene que haber declarado su región con `entity edit --border-region` |
+| va al 0 % (exportación, alimentos, medicinas) | `vat=0` |
+| está exenta (venta o renta de casa habitación) | `vat=exento` |
+| no es objeto del impuesto | `vat=no_objeto` |
+
+Un renglón que no dice nada, o una tasa que no está vigente en la fecha de la factura, se niega: el mensaje dice cuáles puedes usar ese día.
+
+Una factura capturada antes de que el sistema lo pidiera puede tener renglones sin IVA que no dicen cuál de las tres cosas son. El papel de IVA los cuenta al 0 %. En un mes que acredita el IVA de los gastos en una proporción, el papel se detiene y nombra esas facturas; en los demás meses sólo avisa. Dilo así, con la factura ya emitida:
+
+```bash
+mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"
+```
+
+Vale `0`, `exento` o `no_objeto`. No cambia los importes ni la póliza, y queda en la bitácora con tu motivo. Si ya presentaste ese mes, la declaración se queda como está: `obligation list` te dice la diferencia con los libros, y tú decides si procede una complementaria.
 
 Punto y coma entre las claves. `tax-rate=16` es la tasa. Si omites `--due-date`, se deriva de los términos del cliente; si los términos no son de una forma que el sistema sepa leer, exige la fecha explícita en vez de inventarla.
 
@@ -257,11 +277,24 @@ mnemosine credit-note apply CN-2026-00007 --invoice "F-2026-0088:2320.00"
 
 Los tipos son `devolucion`, `descuento`, `correccion` y `anticipo`. `issue` contabiliza —cargo a devoluciones y al IVA, abono a clientes— y **no timbra**: el CFDI de egreso se timbra en el PAC, como la factura. Lígala con `--invoice` siempre que la factura esté en el sistema: la liga es la que decide el IVA. Si la factura era PPD y no se ha cobrado, la nota revierte el IVA aparcado y no el trasladado. Si la factura no está en el sistema, usa `--customer` con `--relates-to <uuid del CFDI original>`.
 
-`apply` baja el saldo de la factura, así que la antigüedad de saldos y el mayor dicen lo mismo. Lo que no apliques queda como saldo a favor del cliente:
+`apply` baja el saldo de la factura, así que la antigüedad de saldos y el mayor dicen lo mismo. Lleva la fecha de hoy, o la de `--date`, que no puede ser anterior a la nota ni a la factura, ni caer en un mes cerrado. Lo que no apliques queda como saldo a favor del cliente, y `customer show` lo resta de lo que te debe desde el día en que emitiste la nota, en su propio renglón («Notas de crédito por aplicar»):
 
 ```bash
 mnemosine credit-note list --open
 ```
+
+Si la factura ya estaba cobrada, la nota es dinero que le debes al cliente. Cuando se lo devuelvas, registra el reembolso con el día en que salió el dinero; o aplica la nota a otra factura PUE suya:
+
+```bash
+mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --dry-run
+mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15
+```
+
+Contabiliza cargo a clientes y abono al banco, y no mueve dinero: la transferencia la haces tú. Sin `--amount` es todo lo que le queda a la nota. Si te equivocaste, reversa esa póliza con `entry reverse`; `credit-note show` dice cuál es.
+
+**De ese día depende el IVA** (RLIVA art. 24). Lo que la nota baja de una factura que todavía te debían se resta en el mes de la nota. Lo que ya te habían pagado se resta en el mes en que lo devuelves o lo aplicas a otra factura, no en el que emites la nota: mientras tanto el papel de IVA lo nombra como «IVA por restituir». La póliza de la nota no cambia, así que el papel también dice que la cuenta 2120 se movió en otro mes y por qué nota.
+
+**Las notas de un mes se restan hasta el valor de sus ventas gravadas**, tasa por tasa, y lo que sobra pasa a los meses siguientes hasta agotarse (RLIVA art. 24). Con 10,000.00 de ventas al 16 % y notas por 15,000.00, el mes causa 0.00 y quedan 5,000.00 de base y 800.00 de IVA para el siguiente. El papel de IVA dice cuánto queda y de qué mes viene, y empieza por el más antiguo, porque el artículo no señala un orden.
 
 Si la aplicaste a la factura equivocada, o la nota no procedía, deshaz la aplicación con su motivo:
 
@@ -272,7 +305,7 @@ mnemosine credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se a
 
 La factura vuelve a deber ese importe y la nota vuelve a tenerlo por aplicar. No se contabiliza ninguna póliza, porque `apply` tampoco contabilizó. La aplicación no se borra: queda cerrada, con quién la deshizo, qué día y por qué, y `credit-note show` la lista. Lleva la fecha de hoy, o la de `--date`, que no puede caer antes de la aplicación ni en un mes cerrado.
 
-Una nota que no procedía se anula con su motivo, mientras no esté aplicada a una factura:
+Una nota que no procedía se anula con su motivo, mientras no esté aplicada a una factura ni tenga un reembolso vigente:
 
 ```bash
 mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run

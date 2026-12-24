@@ -268,10 +268,10 @@ Por omisión **todo queda en borrador**. El auto-posteo se decide por precedenci
 ### 2. Ver lo que propuso
 
 ```bash
-npm run mnemosine -- drafts
+npm run mnemosine -- draft list
 ```
 
-Lista los borradores con su fecha, descripción, número de renglones, confianza y estado. Se filtra con `-s pending_review | approved | rejected`.
+Lista los que esperan revisión, con su estado, fecha, descripción, número de renglones, total y confianza. Con `-s pending_review | approved | rejected` se elige el estado, y `draft show <id>` enseña uno completo.
 
 ### 3. Aprobar o rechazar
 

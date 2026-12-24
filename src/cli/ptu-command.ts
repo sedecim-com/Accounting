@@ -54,7 +54,7 @@ interface Opts {
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
   year?: string; accumulableIncome?: string; authorizedDeductions?: string; nonDeductibleExemptPay?: string;
   source?: string; dryRun?: boolean; cappedAmount?: string; capSource?: string;
-  excluded?: string; eventual?: string; confidence?: string;
+  excluded?: string; eventual?: string; confidence?: string; positionAverage?: string;
   period?: string; estimatedPtu?: string;
 }
 
@@ -92,8 +92,23 @@ function yearOf(value: string | undefined): number {
   return year;
 }
 
-/** The year and the role of each worker named in --excluded, --eventual and --confidence; a worker named twice is refused. No query. */
-export function parsePtuAllocate(opts: Opts): { year: number; roles: Map<string, Exclude<PtuRole, 'ordinary'>> } {
+/** --position-average, `number=amount` pairs to the cent; a pair that is not one, or a worker named twice, is refused. */
+function positionAveragesOf(value: string | undefined): Map<string, string> {
+  const averages = new Map<string, string>();
+  for (const pair of (value ?? '').split(',').map((x) => x.trim()).filter((x) => x !== '')) {
+    const cut = pair.lastIndexOf('=');
+    const worker = pair.slice(0, Math.max(cut, 0)).trim();
+    const digits = CENTS.exec(pair.slice(cut + 1).trim());
+    if (worker === '' || !digits || averages.has(worker)) throw usageError({ key: 'ptu.allocate.position_average_invalid', params: { value: pair } });
+    averages.set(worker, `${digits[1].replace(/^0+(?=\d)/, '')}.${(digits[2] ?? '').padEnd(2, '0')}`);
+  }
+  return averages;
+}
+
+/** The year, the role of each worker named in --excluded, --eventual and --confidence, and the averages of --position-average; a worker named twice is refused. No query. */
+export function parsePtuAllocate(
+  opts: Opts
+): { year: number; roles: Map<string, Exclude<PtuRole, 'ordinary'>>; positionAverages: Map<string, string> } {
   const year = yearOf(opts.year);
   const roles = new Map<string, Exclude<PtuRole, 'ordinary'>>();
   for (const role of ['excluded', 'eventual', 'confidence'] as const) {
@@ -102,7 +117,7 @@ export function parsePtuAllocate(opts: Opts): { year: number; roles: Map<string,
       roles.set(n, role);
     }
   }
-  return { year, roles };
+  return { year, roles, positionAverages: positionAveragesOf(opts.positionAverage) };
 }
 
 /** The flags as the year, its figures and the capped figure if any, or the refusal of the first one that fails. No query. */
@@ -190,25 +205,26 @@ export function registerPtuCommand(program: Command, deps: PtuDeps): void {
   optionByKey(allocate, '--excluded <numbers>', 'help.ptu.allocate.option.excluded');
   optionByKey(allocate, '--eventual <numbers>', 'help.ptu.allocate.option.eventual');
   optionByKey(allocate, '--confidence <numbers>', 'help.ptu.allocate.option.confidence');
+  optionByKey(allocate, '--position-average <number=amount,...>', 'help.ptu.allocate.option.position_average');
   declareRisk(allocate, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
   allocate.addHelpText('after', () => `\n${t('help.ptu.allocate.footer')}\n`);
   allocate.action(async (opts: Opts) => {
     try {
-      const { year, roles } = parsePtuAllocate(opts);
+      const { year, roles, positionAverages } = parsePtuAllocate(opts);
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
-      const s = await readPtuDistribution(entityScope(ctx.tenantId, ctx.entityId), { year, roles });
+      const s = await readPtuDistribution(entityScope(ctx.tenantId, ctx.entityId), { year, roles, positionAverages });
       const rows: Array<Record<string, string | number | null>> = s.workers.map((w) => ({
         employee_number: w.employee_number, name: w.name, role: w.role, status: w.status, days: w.days,
         wages: w.wages, wages_counted: w.wages_counted, day_share: w.day_share, wage_share: w.wage_share,
-        share: w.share, three_months_salary: w.three_months_salary, prior_average: w.prior_average,
+        share: w.share, three_months_salary: w.three_months_salary, prior_average: w.prior_average, position_average: w.position_average,
         cap: w.cap, paid: w.paid, over_cap: w.over_cap,
       }));
       // The last row is the sheet: the PTU in `share`, what the caps leave in `paid` and `over_cap`.
       rows.push({
         employee_number: null, name: null, role: null, status: 'total', days: s.total_days, wages: null,
         wages_counted: s.total_wages, day_share: s.half, wage_share: s.half, share: s.amount,
-        three_months_salary: null, prior_average: null, cap: null, paid: s.distributed, over_cap: s.undistributed,
+        three_months_salary: null, prior_average: null, position_average: null, cap: null, paid: s.distributed, over_cap: s.undistributed,
       });
       render(rows, { ...opts, idField: 'employee_number' });
       if (legible(opts)) {

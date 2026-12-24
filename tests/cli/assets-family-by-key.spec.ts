@@ -1066,6 +1066,7 @@ describe('MNE-001-917 · asset tax-schedule export speaks by key', () => {
   const row = (partial: Partial<InvestmentDeduction> = {}): InvestmentDeduction => ({
     asset_id: 'fa-1', asset_number: 'AF-2026-00001', asset_name: 'Automóvil', acquired: '2025-12-10',
     deductible_investment: '175000.00', months: 12, use_from: '2026-01', use_through: '2026-12', deduction: '43750.00',
+    complete_months: null, complete_months_deduction: null,
     oldest_month: '2025-12', oldest_index: '130.000000', latest_month: '2026-06', latest_index: '136.500000',
     index_base: '2018-Jul2=100', factor: '1.0500', factor_applied: '1.0500', updated_deduction: '45937.50',
     blocked: null, reason: null, ...partial,
@@ -1088,6 +1089,22 @@ describe('MNE-001-917 · asset tax-schedule export speaks by key', () => {
     );
     const { asset_id: _id, reason: _reason, ...figures } = row();
     expect((JSON.parse((await cli([...EXPORT, '--json'])).out) as { rows: unknown[] }).rows).toEqual([figures]);
+  });
+
+  it('MNE-001-1354: names an asset registered before the complete-months rule with both figures, and exits 0', async () => {
+    vi.mocked(investmentDeductionSchedule).mockResolvedValue(schedule([
+      row({ asset_number: 'AF-2026-00003', months: 10, deduction: '10000.00', complete_months: 9, complete_months_deduction: '9000.00' }),
+    ]));
+    const r = await cli(EXPORT);
+    expect(r.code).toBe(ExitCode.OK);
+    expect(r.err).toContain(
+      '  ⚠ AF-2026-00003 was registered before the tax schedule counted only complete months of use (LISR art. 31): 2026 holds ' +
+        '10000.00 over 10 months, and complete months give 9000.00 over 9 months. Its schedule was not moved.'
+    );
+    setLanguage('es');
+    expect((await cli(EXPORT)).err).toContain(
+      '2026 tiene 10000.00 en 10 meses, y con meses completos son 9000.00 en 9 meses. Su calendario no se movió.'
+    );
   });
 
   it('names what is not updated and exits 4; a factor below 1 is said and exits 0', async () => {

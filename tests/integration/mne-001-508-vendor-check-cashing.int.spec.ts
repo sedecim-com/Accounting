@@ -61,9 +61,9 @@ async function bill(): Promise<{ billId: string; vendorId: string }> {
     [vendorId, f.entityId, `V-${tag}`, f.userId]
   );
   await query(
-    `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
+    `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
        total_amount, amount_due, amount_paid, currency_code, bill_date, due_date, status, created_by, terms)
-     VALUES ($1,$2,$3,$4,$5,1000,160,1160,1160,0,'MXN','2026-01-05','2026-01-05','draft',$6,'PPD')`,
+     VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,$5,1000,160,1160,1160,0,'MXN','2026-01-05','2026-01-05','draft',$6,'PPD')`,
     [billId, f.entityId, `BILL-${tag}`, vendorId, `CFDI-${tag}`, f.userId]
   );
   await query(
@@ -386,6 +386,69 @@ describe('a cheque to a vendor credits its IVA the day the bank cashes it', () =
       [f.entityId, paymentId]
     );
     expect(open.rows, 'every entry of the payment has its mirror').toEqual([]);
+    expect(await ivaOf(billId, paymentId)).toEqual({ '1130': '0.00', '1135': '160.00' });
+  }, 120_000);
+
+  it('T7b · MNE-001-780 · a cheque cashed while on account is not reversed on a day before its cashing', async () => {
+    const { billId, vendorId } = await bill();
+    const paymentId = await pay(vendorId, 'check');
+    // On account there is no IVA to release: the cashing posts no entry and only the payment keeps its day.
+    expect((await cash(paymentId)).entryId).toBeNull();
+    const reverse = (date: string) => reverseVendorPayment(f.entityId, paymentId, { reason: 'Cheque devuelto', date }, f.userId);
+    const status = async () =>
+      (await query<{ s: string }>(`SELECT status AS s FROM vendor_payments WHERE id = $1 AND entity_id = $2`, [paymentId, f.entityId])).rows[0].s;
+    const mirrors = async () =>
+      (await query<{ d: string }>(
+        `SELECT to_char(m.entry_date, 'YYYY-MM-DD') AS d FROM journal_entries m JOIN journal_entries o ON o.id = m.reverses_entry_id
+          WHERE o.entity_id = $1 AND o.source_id = $2`,
+        [f.entityId, paymentId]
+      )).rows.map((r) => r.d);
+
+    // Signed on 2026-01-15, cashed on 2026-03-10: March 9th is after every entry of the payment.
+    const refused = await reverse('2026-03-09').then(() => null, (e: unknown) => e as AppError);
+    expect(refused, 'a reversal dated before the cashing is refused').not.toBeNull();
+    expect({ key: refused?.messageKey?.key, status: refused?.statusCode, field: refused?.field }).toEqual({
+      key: 'payment.reverse.date_before_cashing', status: 422, field: 'date',
+    });
+    expect(refused?.message).toMatch(/cashed the cheque of VPMT-\S+ on 2026-03-10: a reversal dated 2026-03-09 /);
+    expect(refused?.localized('es')).toMatch(/cobró el cheque del pago VPMT-\S+ el 2026-03-10: una reversa fechada el 2026-03-09 /);
+    expect([await status(), await mirrors()], 'nothing was written').toEqual(['completed', []]);
+
+    // Of the two days the later one speaks: with an application of March 20th, it is the last entry.
+    await applyVendorPayment(f.entityId, paymentId, [{ documentId: billId, amountApplied: '1160.00' }], f.userId, { date: '2026-03-20' });
+    await expect(reverse('2026-03-15')).rejects.toThrow(/last posted on 2026-03-20/);
+    await expect(reverse('2026-03-09')).rejects.toThrow(/last posted on 2026-03-20/);
+    await reverse('2026-03-20');
+    expect([await status(), await mirrors()]).toEqual(['reversed', ['2026-03-20', '2026-03-20']]);
+  }, 120_000);
+
+  it('T7c · MNE-001-780 · the cashing day takes the reversal, and with no cashing, or no cheque, its date is bound as before', async () => {
+    const dayOf = async (paymentId: string) =>
+      (await query<{ d: string }>(
+        `SELECT to_char(reversed_at, 'YYYY-MM-DD') AS d FROM vendor_payments WHERE id = $1 AND entity_id = $2`, [paymentId, f.entityId]
+      )).rows[0].d;
+    const { vendorId } = await bill();
+    const cashed = await pay(vendorId, 'check');
+    await cash(cashed);
+    await reverseVendorPayment(f.entityId, cashed, { reason: 'Cheque devuelto', date: CASHED }, f.userId);
+    expect(await dayOf(cashed)).toBe(CASHED);
+    for (const method of ['check', 'spei']) {
+      const paymentId = await pay(vendorId, method);
+      await reverseVendorPayment(f.entityId, paymentId, { reason: 'Regresado', date: '2026-02-20' }, f.userId);
+      expect(await dayOf(paymentId), method).toBe('2026-02-20');
+    }
+  }, 120_000);
+
+  it('T7d · MNE-001-780 · an unapply is not held to the cashing: it gives back what its row stores, on its own day', async () => {
+    const { billId, vendorId } = await bill();
+    // The cheque of T6: its own entry credited the IVA in January, so its cashing posts no entry.
+    const paymentId = await pay(vendorId, 'spei', billId);
+    await query(
+      `UPDATE vendor_payments SET payment_method = 'check', check_number = 'OLD-3' WHERE id = $1 AND entity_id = $2`, [paymentId, f.entityId]
+    );
+    expect((await cash(paymentId)).entryId).toBeNull();
+    const r = await unapplyVendorPayment(f.entityId, paymentId, { billId, reason: 'Gasto equivocado', date: '2026-02-20' }, f.userId);
+    expect(await ivaLines(r.journalEntry.id)).toEqual(['1130 0.00 160.00', '1135 160.00 0.00']);
     expect(await ivaOf(billId, paymentId)).toEqual({ '1130': '0.00', '1135': '160.00' });
   }, 120_000);
 

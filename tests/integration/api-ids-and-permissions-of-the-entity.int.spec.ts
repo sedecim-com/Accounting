@@ -97,7 +97,7 @@ const bill = (vendor: string, account: string): Record<string, unknown> => ({
 
 const invoice = (customer: string, account: string): Record<string, unknown> => ({
   entity_id: a.entityId, customer_id: customer, invoice_date: '2026-08-15', due_date: '2026-09-15',
-  lines: [{ description: 'servicio', quantity: 1, unit_price: '100.00', revenue_account_id: account }],
+  lines: [{ description: 'servicio', quantity: 1, unit_price: '100.00', vat_regime: '16', revenue_account_id: account }],
 });
 
 describe("a document's counterparty and accounts belong to its entity", () => {

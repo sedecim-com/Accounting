@@ -4,6 +4,7 @@ import { ConflictError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, type AccionAuditada } from '../audit/audit-log.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
+import { isUnknownPolicyValue } from '../policy/policy-hint.js';
 import { REQUIRED_ACCOUNTS, type AccountSpec } from '../xml-ingestion/account-roles-seed.js';
 import type { AccountRole } from '../xml-ingestion/cfdi-taxonomy.js';
 
@@ -292,7 +293,15 @@ export async function applyWithholdingLayout(
  * doctor keeps warning. Returns what happened, one line per entity.
  */
 export async function followWithholdingPolicy(ctx: PolicyContext, resolvedBy: string): Promise<string[]> {
-  const plans = (await censusWithholdingLayout(ctx)).filter((p) => p.existing === 'repoint' && needsSync(p));
+  let plans: WithholdingPlan[];
+  try {
+    plans = (await censusWithholdingLayout(ctx)).filter((p) => p.existing === 'repoint' && needsSync(p));
+  } catch (err) {
+    // The answer is filed already. The OTHER of the two keys may hold one the
+    // system cannot read (MNE-001-1276): nothing moves, and it is said.
+    if (isUnknownPolicyValue(err)) return [(err as Error).message];
+    throw err;
+  }
   if (plans.length === 0) return [];
   const user = await query<{ id: string }>(
     `SELECT id FROM users WHERE tenant_id = $1 AND is_active = true AND (email = $2 OR id::text = $2) LIMIT 1`,

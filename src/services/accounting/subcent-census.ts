@@ -34,8 +34,13 @@ import { createJournalEntry, SUBCENT_ADJUSTMENT_PRODUCER, subcentAdjustmentRefer
 // one of the parent's two columns. So the census also names each parent and
 // the months that only the roll-up breaks, summed by the trial balance's own
 // roll-up (`rollUpTrialBalanceRows`). A month one of its subaccounts already
-// fails is left to that subaccount. With every fraction on one side, the
-// parent always squares.
+// fails is left to that subaccount.
+//
+// ONE SIDE (MNE-001-1165). Under the panel key `subcent_adjustment_side` =
+// `one_side`, the draft puts the fractions below a parent its own month would
+// break on the one side that squares it: 6130 at −5.0040 is credited 0.0060
+// (to −5.01) instead of debited 0.0040. That takes some balances a cent past
+// their nearest cent, so the entity asks for it; by default the census warns.
 //
 // THE ADJUSTMENT is ONE draft a person posts with `entry post`: a line per
 // account for its fraction, and what the fractions do not cancel (whole
@@ -65,6 +70,8 @@ export { SUBCENT_ADJUSTMENT_PRODUCER, subcentAdjustmentReference };
 
 const CENT_DIFFERENCE_POLICY = 'fx_conversion_cent_difference';
 const CENT_DIFFERENCE_VALUES = ['exchange_difference_line', 'largest_line'];
+const SIDE_POLICY = 'subcent_adjustment_side';
+const SIDE_VALUES = ['nearest_cent', 'one_side'];
 /** The ledger's scale: DECIMAL(19,4). */
 const SCALE = 4;
 
@@ -335,6 +342,90 @@ export function planSubcentAdjustment(findings: readonly SubcentFinding[]): Subc
   };
 }
 
+/** The monthly sums as they stand once the fractions of `findings` are posted in `month`. */
+function withFractionsTakenOut(rows: readonly AccountMonth[], findings: readonly SubcentFinding[], month: string): AccountMonth[] {
+  const taken = new Map(findings.map((x) => [x.account_id, new Decimal(x.fraction)]));
+  return byAccount(rows).flatMap((months) => {
+    const fraction = taken.get(months[0].account_id);
+    if (!fraction) return months;
+    const same = months.find((m) => m.month === month) ?? { ...months[0], month, debit: '0', credit: '0', fine: true };
+    const adjusted = {
+      ...same,
+      debit: new Decimal(same.debit).plus(fraction.isNegative() ? fraction.abs() : 0).toFixed(SCALE),
+      credit: new Decimal(same.credit).plus(fraction.isNegative() ? 0 : fraction).toFixed(SCALE),
+    };
+    return [...months.filter((m) => m.month !== month), adjusted].sort((a, b) => (a.month < b.month ? -1 : 1));
+  });
+}
+
+/** The parents the adjustment's own month would leave broken, by the census's own judgement. */
+function brokenByTheAdjustment(
+  rows: readonly AccountMonth[], tree: readonly CensusTreeAccount[], findings: readonly SubcentFinding[], month: string
+): string[] {
+  return buildSubcentParents(withFractionsTakenOut(rows, findings, month), tree)
+    .filter((p) => p.unsquared_months.includes(month))
+    .map((p) => p.account_id);
+}
+
+/**
+ * Pure (MNE-001-1165): the same findings with the fractions below each parent
+ * that `month` would break moved to one side, the one that squares it; when
+ * both do, the one that takes fewer accounts past their nearest cent. The
+ * highest broken parent goes first, because the ones below it square with it.
+ * A parent neither side squares, because its month already holds fractions on
+ * both, keeps the nearest cents and stays named by the census.
+ */
+export function fractionsOnOneSide(
+  rows: readonly AccountMonth[], tree: readonly CensusTreeAccount[], findings: readonly SubcentFinding[], month: string, decimals: number
+): SubcentFinding[] {
+  const unit = new Decimal(10).pow(-decimals);
+  const parentOf = new Map(tree.map((a) => [a.account_id, a.parent_id]));
+  const isUnder = (id: string, ancestor: string): boolean => {
+    const seen = new Set([id]);
+    for (let p = parentOf.get(id); p && !seen.has(p); p = parentOf.get(p)) {
+      if (p === ancestor) return true;
+      seen.add(p);
+    }
+    return false;
+  };
+  const squares = (placed: readonly SubcentFinding[], top: string): boolean =>
+    !brokenByTheAdjustment(rows, tree, placed, month).some((id) => id === top || isUnder(id, top)) &&
+    !byAccount(withFractionsTakenOut(rows, placed, month))
+      .some((months) => isUnder(months[0].account_id, top) && judgeOwnMonths(months).unsquared.includes(month));
+
+  let placed = [...findings];
+  const tried = new Set<string>();
+  for (;;) {
+    const broken = brokenByTheAdjustment(rows, tree, placed, month).filter((id) => !tried.has(id));
+    const top = broken.find((id) => !broken.some((other) => isUnder(id, other)));
+    if (!top) return placed;
+    tried.add(top);
+    const options = [1, -1].map((side) => {
+      let moved = 0;
+      const lines = findings.map((x, i) => {
+        if (!isUnder(x.account_id, top)) return placed[i];
+        const fraction = new Decimal(x.fraction);
+        if (fraction.isNegative() === (side < 0)) return x;
+        moved += 1;
+        return { ...x, fraction: fraction.plus(unit.times(side)).toFixed(SCALE) };
+      });
+      return { lines, moved };
+    }).filter(({ lines }) => squares(lines, top)).sort((a, b) => a.moved - b.moved);
+    if (options[0]) placed = options[0].lines;
+  }
+}
+
+/** Whether the entity asked for the fractions on one side; any other value of the key fails closed. */
+async function asksForOneSide(client: pg.PoolClient, scope: { tenantId: string; entityId: string }): Promise<boolean> {
+  const { value } = await getPolicy(scope, SIDE_POLICY, client);
+  if (!SIDE_VALUES.includes(value)) {
+    throw new AccountingError('FX_POLITICA_DESCONOCIDA', {
+      key: 'error.FX_POLITICA_DESCONOCIDA.policy', params: { policy: SIDE_POLICY, value, known: SIDE_VALUES.join(', ') },
+    });
+  }
+  return value === 'one_side';
+}
+
 /** The account of the cent the fractions do not cancel, as the panel key says; any other value fails closed. */
 async function counterAccount(
   client: pg.PoolClient,
@@ -361,8 +452,8 @@ async function counterAccount(
 
 /**
  * THE DOOR THAT WRITES: one draft, never a posted entry. Four statements
- * before the entry's own inserts, six when there is a cent to place; none per
- * account.
+ * before the entry's own inserts, one more when its month would break a parent
+ * and two more when there is a cent to place; none per account.
  */
 export async function draftSubcentAdjustment(
   scope: { tenantId: string; entityId: string },
@@ -389,7 +480,8 @@ export async function draftSubcentAdjustment(
       throw new ConflictError({ key: 'ledger.ledger.subcent.draft_pending', params: { entry: live.rows[0].entry_number } });
     }
 
-    const findings = await censusSubcentBalances(scope.entityId, client);
+    const { rows, tree, decimals } = await censusRows(scope.entityId, client);
+    const findings = buildSubcentCensus(rows, decimals);
     if (findings.length === 0) throw new ConflictError({ key: 'ledger.ledger.subcent.nothing_to_adjust' });
 
     const from = findings.reduce((last, x) => (x.last_fine_month > last ? x.last_fine_month : last), '');
@@ -403,7 +495,10 @@ export async function draftSubcentAdjustment(
     const target = period.rows[0];
     if (!target) throw new ConflictError({ key: 'ledger.ledger.subcent.no_open_period', params: { month: from } });
 
-    const plan = planSubcentAdjustment(findings);
+    // Asked only when the answer changes something: a month that squares keeps the nearest cents.
+    const month = target.end_date.slice(0, 7);
+    const oneSide = brokenByTheAdjustment(rows, tree, findings, month).length > 0 && await asksForOneSide(client, scope);
+    const plan = planSubcentAdjustment(oneSide ? fractionsOnOneSide(rows, tree, findings, month, decimals) : findings);
     const tags = { producer: SUBCENT_ADJUSTMENT_PRODUCER };
     const lines = plan.lines.map((l) => ({ ...l, description: 'Balance brought to the minor unit', tags }));
     if (plan.counter) {

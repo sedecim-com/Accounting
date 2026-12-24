@@ -120,11 +120,11 @@ describe('the key is an amount in the legal currency of the jurisdiction', () =>
     expect(p).not.toHaveProperty('currency');
   });
 
-  it('a stored value that is not a number falls back to the default of the entity’s jurisdiction', async () => {
-    mockQuery.mockResolvedValueOnce(answer('US', { status: 'resolved', resolved_value: 'n/a' }));
-    expect(await getPolicyNumber({ tenantId: 't', entityId: 'e' }, KEY)).toBe(2500);
-    mockQuery.mockResolvedValueOnce(answer('MX', { status: 'resolved', resolved_value: 'n/a' }));
-    expect(await getPolicyNumber({ tenantId: 't', entityId: 'e' }, KEY)).toBe(20000);
+  it('a stored value that is not a number stops, and does not fall back to a default (MNE-001-1276)', async () => {
+    for (const asked of ['US', 'MX']) {
+      mockQuery.mockResolvedValueOnce(answer(asked, { status: 'resolved', resolved_value: 'n/a' }));
+      await expect(getPolicyNumber({ tenantId: 't', entityId: 'e' }, KEY)).rejects.toMatchObject({ code: 'POLICY_VALUE_UNKNOWN' });
+    }
   });
 
   it('the United States options are worded under their own keys', () => {

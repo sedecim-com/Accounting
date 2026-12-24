@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import pg from 'pg';
 
 /**
- * Migration 422 (MNE-001-1270) · the kinds of migration_source_files gain the
+ * Migration 431 (MNE-001-1270) · the kinds of migration_source_files gain the
  * files of customers, vendors and assets, over a database that already keeps
  * the files of two firms.
  *

@@ -235,7 +235,7 @@ La otra pieza es el **auxiliar**, con la forma que pide el XML XC: por cuenta y 
 mnemosine ledger auxiliary show --account 1130 --period March
 ```
 
-Y aquí hay un rojo que un despacho tiene que conocer antes de firmar nada: el saldo inicial sale de `account_balances.beginning_balance`, que **sólo lo siembra el cierre duro**. En un periodo abierto ese campo dice cero, y eso es ausencia de arrastre, no un saldo. La vista lo dice con `period_status` y con `inicial_confiable` en vez de fingir: si el periodo anterior no está en cierre duro, marca que el inicial no es de fiar.
+El saldo inicial es la suma de todo lo posteado antes del periodo, la misma cifra que da la balanza, aunque el mes anterior siga abierto. Mientras ese mes no esté en cierre duro, el comando avisa que el inicial todavía puede cambiar, porque una póliza posteada ahí lo mueve. Si el cierre arrastró otra cifra, se muestra la del mayor y el comando dice la diferencia.
 
 **Lo que hoy se puede generar sin PAC**: la balanza de comprobación, el mayor, el auxiliar con la forma del XC, el estado de cobertura del agrupador, y los XML del Anexo 24: el catálogo, la balanza, las pólizas y los auxiliares, con la familia `e-accounting`. **Lo que no**: el envío al buzón tributario, que lo haces tú.
 

@@ -181,6 +181,11 @@ short-lived token from **your own** login:
   `mnemosine providers approve contalink` and `sat` do it for
   `CONTALINK_BASE_URL` and `SAT_DESCARGA_*`, whose credential is in the vault.
   The provider's own address asks nothing.
+- **A folder's `./.env` is taken when it is the one mnemosine is installed in,
+  or when you approved that file**, with `mnemosine config approve` run there:
+  it shows the path and the names of the variables, never a value, and holds
+  while the content does not change. Otherwise the program goes on with your
+  shell and `~/.mnemosine/.env`, and one line on stderr says so.
 - **Variables that change how programs load are not taken from the folder's
   `./.env`** (`NODE_OPTIONS`, `NODE_PATH`, `LD_*`, `PYTHON*`, `GIT_*`, …): one
   line on stderr names them. They go in your shell or `~/.mnemosine/.env`.
@@ -225,8 +230,17 @@ npm run mnemosine -- review            # [a]pprove  [r]eject  [s]kip  [q]uit
 npm run mnemosine -- review --user admin@demo.com   # attribute to another reviewer
 
 # List drafts and their status
-npm run mnemosine -- drafts
-npm run mnemosine -- drafts --status rejected
+npm run mnemosine -- draft list
+npm run mnemosine -- draft list --status rejected
+npm run mnemosine -- draft show <id>
+
+# Why an entry, or a draft, is there: who proposed it and who approved it
+npm run mnemosine -- entry explain JE-2026-00042
+npm run mnemosine -- draft explain <id>
+
+# Approve or reject by id: the hash is the one `draft show` printed
+npm run mnemosine -- draft approve <id> --hash <hash> --yes
+npm run mnemosine -- draft reject <id> --reason "It belongs to July"
 
 # Agent questions: answer (they become precedents) or dismiss
 npm run mnemosine -- dudas

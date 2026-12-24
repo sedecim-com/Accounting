@@ -23,7 +23,9 @@ import type { DeductionLine } from '../common/paycheck-service.js';
 // default (garnishment-service.ts `resolveAmount`): exactly one of
 //   · `fixed`: the amount per pay period, withheld in the regular run only, so
 //     a bonus run in the same period does not take it a second time;
-//   · `percent_gross`: a percentage of the paycheck's perceptions, all of them;
+//   · `percent_gross`: a percentage of the paycheck's perceptions, all of them
+//     but the wages a disability leave discounts (006): LFT art. 42 fr. II
+//     suspends them, so the worker did not earn them (MNE-001-1273);
 //   · `percent_disposable`: a percentage of the perceptions less the taxes
 //     withheld by law (the ISR after the subsidy and the worker's IMSS quota,
 //     the paycheck's `employeeTaxes`). The INFONAVIT credit is not one: the

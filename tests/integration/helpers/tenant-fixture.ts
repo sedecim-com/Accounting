@@ -31,6 +31,8 @@ export interface OpcionesInquilino {
   pais?: string;
   moneda?: string;
   norma?: 'mx_nif' | 'us_gaap' | 'ifrs';
+  /** c_RegimenFiscal the entity declares; none by default. */
+  taxRegime?: string;
 }
 
 export async function crearInquilino(
@@ -69,10 +71,10 @@ export async function crearInquilino(
   );
   await query(
     `INSERT INTO legal_entities (id, tenant_id, organization_id, name, entity_type, tax_id, tax_id_type,
-      incorporation_country, functional_currency, accounting_standard, fiscal_year_start_month, is_active)
-     VALUES ($1, $2, $3, $4, 'corporation', $5, $6, $7, $8, $9, 1, true)`,
+      incorporation_country, functional_currency, accounting_standard, fiscal_year_start_month, is_active, tax_regime)
+     VALUES ($1, $2, $3, $4, 'corporation', $5, $6, $7, $8, $9, 1, true, $10)`,
     [entityId, tenantId, orgId, nombre, pais === 'US' ? '12-3456789' : 'XAXX010101000',
-     pais === 'US' ? 'ein' : 'rfc', pais, moneda, norma]
+     pais === 'US' ? 'ein' : 'rfc', pais, moneda, norma, opciones.taxRegime ?? null]
   );
 
   enterTenant(tenantId);
@@ -262,9 +264,10 @@ export async function crearEntidadHermana(
   );
   await query(
     `INSERT INTO legal_entities (id, tenant_id, organization_id, name, entity_type, tax_id, tax_id_type,
-      incorporation_country, functional_currency, accounting_standard, fiscal_year_start_month, is_active)
-     VALUES ($1, $2, $3, $4, 'corporation', $5, 'rfc', 'MX', 'MXN', 'mx_nif', 1, true)`,
-    [entityId, padre.tenantId, orgId, nombre, 'XAXX010101000']
+      incorporation_country, functional_currency, accounting_standard, fiscal_year_start_month, is_active, tax_regime)
+     VALUES ($1, $2, $3, $4, 'corporation', $5, 'rfc', 'MX', 'MXN', 'mx_nif', 1, true,
+      (SELECT tax_regime FROM legal_entities WHERE id = $6))`,
+    [entityId, padre.tenantId, orgId, nombre, 'XAXX010101000', padre.entityId]
   );
 
   enterTenant(padre.tenantId);
@@ -359,4 +362,20 @@ export async function saldoDe(cuentaId: string, periodoId: string): Promise<numb
     [cuentaId, periodoId]
   );
   return Number(rows[0]?.s ?? 0);
+}
+
+/**
+ * MNE-001-1276 (#1520). An answer as a version before the check stored it, on
+ * the entity's own row: any text at all. `resolvePolicy` refuses it today, so
+ * the row is born with the value in force and the text is written over it.
+ */
+export async function storeUncheckedAnswer(
+  f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>, key: string, value: string
+): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  await resolvePolicy(ctx, key, (await getPolicy(ctx, key)).value, f.userId);
+  await query(
+    'UPDATE policy_decisions SET resolved_value = $4 WHERE tenant_id = $1 AND entity_id = $2 AND key = $3 AND jurisdiction IS NULL',
+    [f.tenantId, f.entityId, key, value]
+  );
 }

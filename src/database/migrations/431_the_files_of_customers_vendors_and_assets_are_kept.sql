@@ -1,5 +1,5 @@
 -- ============================================================
--- 422 · THE FILES OF CUSTOMERS, VENDORS AND ASSETS ARE KEPT (#1327 · MNE-001-1270)
+-- 431 · THE FILES OF CUSTOMERS, VENDORS AND ASSETS ARE KEPT (#1327 · MNE-001-1270)
 --
 -- `customer import`, `vendor import` and `asset import` create an entity's
 -- records from a CSV file, and each record's audit row carries the SHA-256 of

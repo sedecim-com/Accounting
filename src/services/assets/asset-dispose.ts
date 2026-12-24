@@ -12,7 +12,9 @@ import { money, sumTax } from '../xml-ingestion/cfdi-amounts.js';
 import type { CFDIParsed } from '../xml-ingestion/cfdi-parser.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
+import { libroQueRige } from './asset-lookup.js';
 import { LIVE_ROW } from './depreciation.js';
+import { scheduleStartSql } from './tax-months.js';
 import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './asset-disposal-link.js';
 
 // ============================================================
@@ -282,13 +284,15 @@ export async function disposeAsset(
     // opening accumulated depreciation, the months before its first live row
     // (or before the month of `through`, with none) are the opening's, as the
     // run reads them (`rowToPost`).
+    // MNE-001-1354 · From the first month of the book the panel posts.
+    const starts = scheduleStartSql('fa', (await libroQueRige(tenantId, entityId, client)).libro);
     const unposted = fa.status !== 'active' ? [] : (await client.query<{ end_date: string; period_name: string }>(
       `SELECT fp.end_date::text AS end_date, fp.period_name
          FROM fiscal_periods fp
          JOIN fixed_assets fa ON fa.id = $1 AND fa.entity_id = fp.entity_id
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'
-          AND fp.end_date >= fa.depreciation_start_date AND fp.end_date <= $3::date
-          AND fp.start_date < fa.depreciation_start_date + make_interval(months => fa.useful_life_months)
+          AND fp.end_date >= ${starts} AND fp.end_date <= $3::date
+          AND fp.start_date < ${starts} + make_interval(months => fa.useful_life_months)
           AND (fa.opening_accumulated_depreciation = 0 OR fp.start_date >= COALESCE(
                 (SELECT MIN(fp2.start_date) FROM depreciation_schedules ds
                    JOIN fiscal_periods fp2 ON fp2.id = ds.fiscal_period_id AND fp2.entity_id = fa.entity_id

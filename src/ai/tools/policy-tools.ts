@@ -10,7 +10,8 @@ import {
   policyWording,
   type SeededWording,
 } from '../../services/policy/policy-service.js';
-import { getPolicySpec, policyAppliesIn } from '../../services/policy/pending-catalog.js';
+import { isPolicyShown } from '../../services/policy/pending-catalog.js';
+import { whyUnreadable } from '../../services/policy/answer-check.js';
 import type { JurisdictionCode } from '../../services/jurisdiction/jurisdiction.js';
 import type { AgentContext } from '../context.js';
 import type { ToolDeps } from './observer.js';
@@ -42,16 +43,12 @@ import type { ToolDeps } from './observer.js';
 //  · Alcance: inquilino + entidad de la sesión, en el SQL. La fila de
 //    la entidad gana sobre la del inquilino, igual que en getPolicy.
 //
-// UNA DIVERGENCIA DELIBERADA CON getPolicy, DECLARADA AQUÍ. Ante una fila
-// 'resolved' con `resolved_value` en blanco, getPolicy devuelve ese blanco con
-// defined:true —y getPolicyNumber lo convierte en 0, que como umbral de
-// capitalización significa «capitalízalo todo»—. Esta herramienta NO lo imita:
-// un blanco no es criterio del despacho, así que sale 'unanswered' con el
-// defecto etiquetado como tal y con `answer_defect` diciendo por qué. La
-// divergencia no se resuelve aquí: se cierra en la escritura (que `pending
-// define` por argumento y `resolvePolicy` rechacen un valor vacío) y en
-// getPolicyNumber, y hasta entonces este lado es el conservador — el que
-// pregunta.
+// AN ANSWER NO ENGINE READS (MNE-001-1276). A 'resolved' row whose value is
+// blank, or is not an answer of its key, stops `getPolicy` with
+// POLICY_VALUE_UNKNOWN. This tool does not stop: a turn needs the rest of the
+// panel. The row comes out 'unanswered', and `answer_defect` says why, so the
+// agent asks and does not book. A blank shows the default, which has nothing
+// else to show; any other value travels as it is stored.
 //
 // SOBRE LA CONFIANZA DEL TEXTO — el panel NO es dato de tercero: lo
 // escribe el propio despacho (catálogo en código + valor y nota
@@ -150,21 +147,25 @@ const COMO_USARLO =
  * guarda criterio ninguno; pero la cadena de `??` la presentaba como
  * `answered` CON EL DEFECTO DEL SISTEMA en `value`, bajo el sello «answered =
  * your firm decided this; follow it». Es la herramienta leyendo el panel para
- * SALTÁRSELO, que es lo contrario de este tramo, y es alcanzable: la ruta por
- * argumento de `pending define` no trimea ni valida, y `resolvePolicy`
- * tampoco.
+ * SALTÁRSELO, que es lo contrario de este tramo. The write refuses a blank
+ * today; a row older than that refusal is still there.
  *
  * Aquí una respuesta en blanco NO es respuesta: la política sale 'unanswered'
- * (que es la verdad: nadie decidió nada) y este texto dice por qué, porque el
- * humano tampoco lo va a ver — `mnemosine pending` sólo lista status
- * 'pending', así que la fila rota es invisible para quien podría arreglarla.
+ * (que es la verdad: nadie decidió nada) y este texto dice por qué.
  */
 const DEFECTO_RESPUESTA_VACIA =
   'This row is marked resolved but its stored answer is blank once sanitized (spaces, newlines ' +
   'or control characters only): there is no criterion in it. Treat it as UNANSWERED — `value` ' +
-  'is the system default, not a decision. It will NOT appear in `mnemosine pending` (that list ' +
-  'only shows status "pending"), so nobody will be asked again: name this key when you ask with ' +
-  'ask_user, so a human can re-answer it with `mnemosine pending define <key> <value>`.';
+  'is the system default, not a decision. Nobody is asked again by itself, and an operation that ' +
+  'needs this key stops until a human answers it: name this key when you ask with ask_user. They run ' +
+  '`mnemosine pending reopen <key>` and then `mnemosine pending define <key> <value>`.';
+
+/** `why` is the panel's own refusal, in English like the rest of this result. */
+const unreadableDefect = (key: string, why: string): string =>
+  'This row is marked resolved and its stored answer is not one the system can read. ' +
+  `${why} Treat it as UNANSWERED: \`value\` is what is stored, not a criterion to follow, and an ` +
+  'operation that needs this key stops until a human answers it again. Name this key when you ask with ' +
+  `ask_user: \`mnemosine pending reopen ${key}\` and then \`mnemosine pending define ${key} <value>\`.`;
 
 /**
  * Un solo campo de texto libre no puede comerse el resultado entero: un valor
@@ -238,10 +239,7 @@ export async function leerPanel(
   // still answered, with the value its reader gets there.
   const shown = filtro
     ? r.rows
-    : r.rows.filter((row) => {
-        const spec = getPolicySpec(row.key);
-        return !spec || policyAppliesIn(spec, row.asked_jurisdiction as JurisdictionCode | null);
-      });
+    : r.rows.filter((row) => isPolicyShown(row.key, row.asked_jurisdiction as JurisdictionCode | null));
   const policies: PoliticaDelPanel[] = shown.map((fila) => {
     // Misma condición que getPolicy: sólo 'resolved' CON valor cuenta como
     // contestada. Una 'dismissed' vuelve al defecto, y por tanto no es
@@ -250,16 +248,18 @@ export async function leerPanel(
     // …y CON valor quiere decir con valor DE VERDAD: lo que decide es el texto
     // que sobrevive a neutralizar, no el hecho de que la columna no sea NULL.
     const respuesta = marcadaResuelta ? textoLlano(fila.resolved_value) : null;
-    const contestada = respuesta !== null;
+    // MNE-001-324: the default the entity's books run on, which its
+    // jurisdiction may declare; the same rule `getPolicy` applies.
+    const effectiveDefault = defaultIn(fila.key, fila.default_value, fila.asked_jurisdiction);
+    const why = respuesta === null ? null : whyUnreadable({ ...fila, default_value: effectiveDefault });
+    // MNE-001-1276: and only an answer the engines read counts; see the header.
+    const contestada = respuesta !== null && why === null;
     // Wording is the system's text (the catalog, or the seed-time copy of it
     // for a retired key), so it is not run through `textoLlano`. The answer
     // columns are: `resolved_value` is typed by a person, and
     // `resolution_notes` mixes a person's note with system annotations such as
     // `[value outside the catalog]` or `Defined during setup`.
     const wording = policyWording(fila, panelTranslator());
-    // MNE-001-324: the default the entity's books run on, which its
-    // jurisdiction may declare; the same rule `getPolicy` applies.
-    const effectiveDefault = defaultIn(fila.key, fila.default_value, fila.asked_jurisdiction);
     return {
       key: fila.key,
       category: fila.category,
@@ -271,7 +271,9 @@ export async function leerPanel(
       scope: fila.entity_id === null ? 'tenant' : 'entity',
       ...(contestada ? {} : { options: wording.options }),
       notes: textoLlano(fila.resolution_notes),
-      answer_defect: marcadaResuelta && !contestada ? DEFECTO_RESPUESTA_VACIA : null,
+      answer_defect: !marcadaResuelta || contestada
+        ? null
+        : why ? unreadableDefect(fila.key, textoLlano(why.message) ?? '') : DEFECTO_RESPUESTA_VACIA,
     };
   });
 
@@ -350,7 +352,7 @@ export interface CompactPolicy {
   /** `value` is cut to COMPACT_VALUE_CHARS here, or to less; the keyed call carries it whole. */
   value_trimmed?: true;
   /** A short code for a non-null `answer_defect`; the keyed call explains it. */
-  answer_defect?: 'resolved_but_blank';
+  answer_defect?: 'resolved_but_blank' | 'not_an_option';
 }
 
 /** The result of a call without `keys`. */
@@ -392,7 +394,9 @@ function compactRow(p: PoliticaDelPanel, chars: number): CompactPolicy {
     scope: p.scope,
     ...(p.notes !== null ? { has_notes: true as const } : {}),
     ...(long ? { value_trimmed: true as const } : {}),
-    ...(p.answer_defect !== null ? { answer_defect: 'resolved_but_blank' as const } : {}),
+    ...(p.answer_defect !== null
+      ? { answer_defect: p.answered_value === null ? 'resolved_but_blank' as const : 'not_an_option' as const }
+      : {}),
   };
 }
 
@@ -409,6 +413,12 @@ function largestThatFits(max: number, budget: number, sizeOf: (n: number) => num
   return low;
 }
 
+/** A result and the keys it carries with their value; a key it only names is not one of them. */
+interface SerializedPanel {
+  text: string;
+  keys: string[];
+}
+
 /**
  * The compact list. A key says more than the tail of a long answer, so when the
  * whole list does not fit, the long values are cut shorter, all alike, before
@@ -416,7 +426,7 @@ function largestThatFits(max: number, budget: number, sizeOf: (n: number) => num
  * remaining keys bare; the notice sits right after the instructions, where a
  * cut by the result cap cannot reach it.
  */
-function serializeCompact(panel: PanelDelDespacho, budget = TOPE_DEL_PANEL): string {
+function serializeCompact(panel: PanelDelDespacho, budget = TOPE_DEL_PANEL): SerializedPanel {
   const total = panel.policies.length;
   const build = (n: number, chars: number): string => {
     const rows = panel.policies.map((p) => compactRow(p, chars));
@@ -441,7 +451,8 @@ function serializeCompact(panel: PanelDelDespacho, budget = TOPE_DEL_PANEL): str
   };
   // Never below 1: a value that is there does not read as an empty one.
   const chars = Math.max(1, largestThatFits(COMPACT_VALUE_CHARS, budget, (c) => build(total, c).length));
-  return build(largestThatFits(total, budget, (n) => build(n, chars).length), chars);
+  const n = largestThatFits(total, budget, (k) => build(k, chars).length);
+  return { text: build(n, chars), keys: panel.policies.slice(0, n).map((p) => p.key) };
 }
 
 /**
@@ -453,7 +464,7 @@ function serializeDetail(
   panel: PanelDelDespacho,
   requested: string[],
   budget = TOPE_DEL_PANEL
-): string {
+): SerializedPanel {
   const byKey = new Map(panel.policies.map((p) => [p.key, p]));
   const asked = [...new Set(requested)];
   const found = asked.filter((k) => byKey.has(k));
@@ -466,7 +477,8 @@ function serializeDetail(
       ...(n < found.length ? { not_included: found.slice(n) } : {}),
       ...(unknown.length > 0 ? { unknown_keys: unknown } : {}),
     } satisfies PolicyDetail);
-  return build(largestThatFits(found.length, budget, (n) => build(n).length));
+  const n = largestThatFits(found.length, budget, (k) => build(k).length);
+  return { text: build(n), keys: found.slice(0, n) };
 }
 
 export function buildPolicyTools(ctx: AgentContext, deps: ToolDeps) {
@@ -499,9 +511,14 @@ export function buildPolicyTools(ctx: AgentContext, deps: ToolDeps) {
     }),
     run: async (input) => {
       deps.observe?.('get_accounting_policies', input);
+      const reads = deps.readsRef?.current;
       const keys = input.keys?.length ? input.keys : undefined;
       const panel = await leerPanel(ctx, keys);
-      if (keys) return serializeDetail(panel, keys);
+      if (keys) {
+        const detail = serializeDetail(panel, keys);
+        reads?.addPolicies(detail.keys, 'in_full');
+        return detail.text;
+      }
       if (panel.policies.length === 0) {
         return (
           'The policy panel has no rows for this entity. That is NOT "no criteria apply": it ' +
@@ -513,7 +530,9 @@ export function buildPolicyTools(ctx: AgentContext, deps: ToolDeps) {
             account_roles: panel.account_roles, unmapped_roles: panel.unmapped_roles })
         );
       }
-      return serializeCompact(panel);
+      const list = serializeCompact(panel);
+      reads?.addPolicies(list.keys, 'listed');
+      return list.text;
     },
   });
 

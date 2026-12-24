@@ -16,13 +16,14 @@ import {
   INFORMATIVE_OBLIGATIONS,
   type FiledChain,
   type FiledReturn,
-  type FiledReturnObligation,
+  type MonthlyReturnObligation,
 } from './filed-returns.js';
 import { filingDueDate, rmfOf, type FilingDueDate } from './filing-due-dates.js';
 import { generateFilingWorkpaper, inReadOnlySnapshot, type FilingForm, type FormSection } from './filing-workpaper.js';
 import { roundToWhole } from './iva-workpaper.js';
 import { withheldInRange } from './provisional-income-tax.js';
 import { readWithheldVatCreditMonth, type WithheldVatRemittance } from './withheld-vat-credit.js';
+import { withheldVatToRemitOfMonth } from './withheld-vat-to-remit.js';
 
 // ============================================================
 // THE MONTHLY RETURNS OF A MONTH, AND WHETHER EACH WAS FILED WELL (#1321)
@@ -43,17 +44,21 @@ import { readWithheldVatCreditMonth, type WithheldVatRemittance } from './withhe
 //   · HOW IT WAS FILED: late, not paid, paid short or late. An amendment is filed
 //     late by nature, so the month's first return says whether it was in time.
 //   · WHETHER IT SAYS WHAT THE BOOKS SAY. No figure is computed here: the IVA and
-//     the ISR are the filing workpaper's, the withholdings are the ledger's by
-//     role through the ISR paper's own reader, and the DIOT is checked by the
+//     the ISR are the filing workpaper's, the ISR withheld is the ledger's by
+//     role through the ISR paper's own reader, the IVA withheld to vendors is
+//     the IVA paper's reading of the payments, and the DIOT is checked by the
 //     function of `diot check`. The trial balance is compared by the day its file
 //     was generated or sealed; the day of the filing itself says nothing, because
 //     the record holds a day and no hour. No paper computes the IEPS: said so.
 //
 // WHAT IS WITHHELD TO A VENDOR IS OWED FROM THE MONTH IT IS PAID (LIVA art.
-// 1-A), AND THE LEDGER CREDITS IT WITH THE BILL. When a bill with a withholding
-// was not paid in the month of its entry, the accounts of that month are not
-// what the return declares: then no figure is compared, and a month whose only
-// withholdings are of unpaid bills is not known, instead of missing.
+// 1-A), AND THE LEDGER CREDITS IT WITH THE BILL. The IVA is read from the
+// payments (`withheld-vat-to-remit.ts`, MNE-001-910), so it is always compared,
+// and a month filed with the figure of its entries is named. The ISR still
+// comes from the accounts: when a bill with ISR withheld was not paid in the
+// month of its entry, they are not what the return declares, so its total is
+// not compared, and a month whose only withholdings are of unpaid bills is not
+// known, instead of missing.
 //
 // A RETURN IS FILED IN WHOLE UNITS (CFF art. 20). A difference under one,
 // or under one for each withholding account added into one figure, is rounding.
@@ -80,7 +85,7 @@ export interface ObligationFinding {
 }
 
 export interface MonthlyObligation {
-  obligation: FiledReturnObligation;
+  obligation: MonthlyReturnObligation;
   applies: Applies;
   why: KeyedText;
   due: FilingDueDate;
@@ -119,7 +124,7 @@ interface BooksView {
   why: KeyedText;
   /** Whole units, and the same in cents, with how many roundings they add up. */
   figure?: { whole: Decimal; cents: Decimal; parts: number };
-  /** The IVA inside a remittance of withholdings. */
+  /** The IVA inside a remittance of withholdings: what the payments of the month withheld to vendors (MNE-001-910). */
   withheldVat?: { whole: Decimal; cents: Decimal };
   /** Why `figure` is missing. */
   notCompared?: KeyedText;
@@ -296,17 +301,23 @@ async function withholdingsByTheBooks(r: Reading): Promise<BooksView> {
       parts: Math.max(accounts.length, 1),
     };
   };
-  const all = [...new Set([...isr, ...vat])];
-  const figure = await total(all);
-  const other = await withheldInAnotherMonth(r, all);
+  // MNE-001-910: the IVA is what the month's payments withheld. The ISR is still the accounts', and an account that
+  // holds both (the `single` layout) is read whole: with every bill of the month paid in it, the two agree.
+  const { toRemit } = await withheldVatToRemitOfMonth(r.client, r.scope, r.year, r.month);
+  const withheldVat = { whole: roundToWhole(toRemit), cents: new Decimal(toRemit) };
+  const apart = vat.every((id) => !isr.includes(id));
+  const fromAccounts = await total(apart ? isr : [...new Set([...isr, ...vat])]);
+  const figure = !apart || withheldVat.cents.isZero() ? fromAccounts : {
+    whole: fromAccounts.whole.plus(withheldVat.whole), cents: fromAccounts.cents.plus(withheldVat.cents),
+    parts: fromAccounts.cents.isZero() ? 1 : fromAccounts.parts + 1,
+  };
+  const other = await withheldInAnotherMonth(r, isr);
   if (other.unpaid + other.earlier > 0) {
     const notCompared = says('obligation.books.withheld_in_another_month', { unpaid: other.unpaid, earlier: other.earlier });
-    return other.earlier > 0
-      ? { applies: 'yes', why: says('obligation.why.withholdings_paid_bills'), notCompared }
-      : { applies: 'unknown', why: notCompared, notCompared };
+    return other.earlier > 0 || withheldVat.cents.greaterThan(0)
+      ? { applies: 'yes', why: says('obligation.why.withholdings_paid_bills'), notCompared, withheldVat }
+      : { applies: 'unknown', why: notCompared, notCompared, withheldVat };
   }
-  // One account for both taxes (the `single` layout) cannot say how much of it is IVA.
-  const withheldVat = vat.length > 0 && vat.every((id) => !isr.includes(id)) ? await total(vat) : undefined;
   if (figure.cents.greaterThan(0)) return { applies: 'yes', why: says('obligation.why.withholdings'), figure, withheldVat };
   return r.booked
     ? { applies: 'unknown', why: says('obligation.why.withholdings_nothing'), figure, withheldVat }
@@ -413,7 +424,7 @@ function sameAmount(declared: Decimal, books: { whole: Decimal; cents: Decimal; 
   return declared.minus(books.whole).abs().lessThan(1) || declared.minus(books.cents).abs().lessThan(books.parts ?? 1);
 }
 
-async function obligationOf(r: Reading, obligation: FiledReturnObligation): Promise<MonthlyObligation> {
+async function obligationOf(r: Reading, obligation: MonthlyReturnObligation): Promise<MonthlyObligation> {
   const { today } = r.options;
   const filed = await filedReturnInForce(r.scope, obligation, r.period, r.client);
   const chain = await filedChainOf(r.scope, obligation, r.period, r.client);
@@ -473,7 +484,7 @@ async function obligationOf(r: Reading, obligation: FiledReturnObligation): Prom
 }
 
 /** In the order a month is filed: the payments of the 17th, then what only informs. */
-const ORDER: readonly FiledReturnObligation[] =
+const ORDER: readonly MonthlyReturnObligation[] =
   ['iva_monthly', 'isr_provisional', 'withholdings', 'ieps_monthly', 'diot', 'e_accounting'];
 
 /** Every monthly return to the SAT of one Mexican entity for one month. A foreign entity answers 404. */
