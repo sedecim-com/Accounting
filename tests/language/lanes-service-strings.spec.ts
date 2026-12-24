@@ -5,6 +5,7 @@ import type { Lane } from '../../scripts/language/lane.js';
 import { compare } from '../../scripts/language-status.js';
 import { judgeLanguage, userStringsUnder } from '../../scripts/language/extract.js';
 import { SAT_CATALOGS } from '../../src/services/xml-ingestion/sat-catalogs.js';
+import { PRODUCT_KEY_FAMILIES } from '../../src/services/xml-ingestion/withholding-families.js';
 import {
   SERVICE_DATA_STRINGS,
   SERVICE_EXCLUDED,
@@ -29,6 +30,7 @@ const ROOT = path.resolve(__dirname, '..', '..');
 const SAT_CATALOGUE = 'src/services/accounting/sat-agrupadores-catalogo.ts';
 const LAW_SEED = 'src/services/jurisdiction/legal-parameters-seed.ts';
 const CFDI_CATALOGUES = 'src/services/xml-ingestion/sat-catalogs.ts';
+const KEY_FAMILIES = 'src/services/xml-ingestion/withholding-families.ts';
 
 describe('serviceUserStrings: what is counted', () => {
   it('counts Spanish prose whether it reaches the error directly or through a variable, and logs too', () => {
@@ -51,7 +53,7 @@ describe('serviceUserStrings: what is counted', () => {
     const code = "export const ROWS = [['101', 'Caja y efectivo de la entidad', 1]];";
     expect(serviceUserStrings(code, 'src/services/accounting/elsewhere.ts')).toHaveLength(1);
     expect(serviceUserStrings(code, SAT_CATALOGUE)).toEqual([]);
-    expect(Object.keys(SERVICE_EXCLUDED)).toEqual([SAT_CATALOGUE, LAW_SEED, CFDI_CATALOGUES]);
+    expect(Object.keys(SERVICE_EXCLUDED)).toEqual([SAT_CATALOGUE, LAW_SEED, CFDI_CATALOGUES, KEY_FAMILIES]);
     expect(SERVICE_EXCLUDED[SAT_CATALOGUE]).toMatch(/SAT/);
     expect(userStringsUnder(SAT_CATALOGUE).length).toBeGreaterThan(0);
     expect(serviceUserStringsUnder(SAT_CATALOGUE)).toEqual([]);
@@ -74,6 +76,15 @@ describe('the law seed is left out only for its verbatim quotes', () => {
   it('would still see Spanish prose outside a quote, so the exclusion is not a blanket one', () => {
     const prose = "LFT art. 87: «por lo menos». El mínimo es de la ley y vive en el panel del despacho.";
     expect(judgeLanguage(prose.replace(/«[^»]*»/g, ' ')).spanish).toBe(true);
+  });
+});
+
+describe('the product key families are left out only for the SAT\'s descriptions (MNE-001-1313)', () => {
+  it('every string the shared recognizer finds there is the description of a family', () => {
+    const descriptions = new Set(PRODUCT_KEY_FAMILIES.map((x) => x.satDescription));
+    const hits = userStringsUnder(KEY_FAMILIES);
+    expect(hits.length).toBeGreaterThan(0);
+    for (const hit of hits) expect(descriptions, `${hit.file}:${hit.line}`).toContain(hit.text);
   });
 });
 

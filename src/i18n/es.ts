@@ -3576,7 +3576,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.withholding_mismatch.question':
     "¿Qué pasa cuando un CFDI recibido declara una retención (ISR o IVA) distinta de la que la ley le exige a tu empresa como retenedora?",
   'policy.withholding_mismatch.impact':
-    "Gobierna los CFDI recibidos sobre los que una persona moral retiene por ley (honorarios o arrendamiento de una persona física, fletes, una persona física del RESICO) y cuya retención declarada difiere de la de ley más allá del redondeo; los honorarios del régimen 612 que no declaran ISR retenido siguen fees_without_withholding. «request_substitute_cfdi» deja el CFDI en espera en la bandeja, no escribe nada en el mayor y dice que se le pida al proveedor un CFDI sustituto. «withhold_by_law» propone la póliza con la retención de ley y la deja en revisión. «record_as_issued» contabiliza el CFDI con la retención que declara, y la lista de verificación del cierre lo muestra en honorarios sin retención.",
+    "Gobierna los CFDI recibidos sobre los que una persona moral retiene por ley (honorarios, comisión o arrendamiento de inmuebles o de bienes muebles de una persona física, fletes, desperdicios comprados para la industria o el comercio, una persona física del RESICO) y cuya retención declarada difiere de la de ley más allá del redondeo; los honorarios del régimen 612 que no declaran ISR retenido siguen fees_without_withholding. «request_substitute_cfdi» deja el CFDI en espera en la bandeja, no escribe nada en el mayor y dice que se le pida al proveedor un CFDI sustituto. «withhold_by_law» propone la póliza con la retención de ley y la deja en revisión. «record_as_issued» contabiliza el CFDI con la retención que declara, y la lista de verificación del cierre lo muestra en honorarios sin retención.",
   'policy.withholding_mismatch.rationale':
     "Quien paga es responsable solidario del impuesto que debió retener (CFF 26-I) y el gasto sólo es deducible si la retención se hizo y se enteró (LISR 27-V). El CFDI es de un tercero: el remedio limpio es un sustituto del proveedor, y no se registra nada sobre una cifra que va a cambiar.",
   'policy.withholding_mismatch.why':
@@ -8765,6 +8765,10 @@ QUÉ QUEDA REGISTRADO
   // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
   'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'No es combustible para vehículos: aplica el límite general de efectivo',
   // ---- end of #1511 ----
+  // ---- MNE-001-1313 (#1524) · what waste is bought for decides its VAT withholding, cfdi-decisions.ts ----
+  'inbox.decision.scrap_use.industry_or_trade': 'Es insumo de su industria o se compró para venderlo: se retiene todo el IVA',
+  'inbox.decision.scrap_use.other_use': 'Es para otro uso, o no es desperdicio: no se le retiene IVA',
+  // ---- end of MNE-001-1313 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
   'help.bill.inbox.answer.description':
     'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',
@@ -8776,7 +8780,11 @@ QUÉ QUEDA REGISTRADO
     '  Detenido por «Requires a decision: efectivo_no_deducible»: la forma de pago en efectivo de este CFDI está mal. `bill inbox run` lo contabiliza después:\n' +
     '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
     '  Una compra arriba del umbral de capitalización que es gasto del periodo. `cfdi explain` muestra las opciones y la respuesta:\n' +
-    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto\n' +
+    '  Chatarra comprada para venderla o como insumo de la industria: se retiene todo su IVA (LIVA art. 1o.-A fr. II b). `other_use` no retiene nada:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 scrap_use industry_or_trade\n\n' +
+    'La bandeja comprueba el IVA retenido de honorarios, arrendamientos, comisiones, autotransporte de carga y desperdicios. Los bienes\n' +
+    'comprados a un residente en el extranjero (LIVA art. 1o.-A fr. III) no traen CFDI, así que nada comprueba aquí esa retención.',
   'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: contestada sólo para este CFDI.',
   'error.CFDI_ANSWER_NOT_OPEN':
     'El pre-registro {id} está "{status}" o ya tiene su factura: una decisión se contesta mientras el CFDI espera en la bandeja (draft, ready o error, sin factura y sin póliza). No se escribió nada.',

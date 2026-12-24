@@ -3,6 +3,7 @@ import type { CfdiFacts } from './cfdi-facts.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
+import { isScrapPurchase } from './withholding-law.js';
 
 // ============================================================
 // DECISION POINTS
@@ -36,6 +37,12 @@ export interface DecisionOption {
    * one that does (decision-answers.ts, `answeredRole`).
    */
   defers?: true;
+  /**
+   * The answer states a fact the classifier itself reads (what waste is bought
+   * for), and says nothing of the expense line: it is answered per document as
+   * the ones with a role are, and never joins their agreement (decision-answers.ts).
+   */
+  statesFact?: true;
 }
 
 export interface DecisionPoint {
@@ -318,6 +325,11 @@ const COMBUSTIBLE_PREFIXES = ['1510', '15111510', '15111511', '15111512'];
 /** Decision review #1511 · The answer that sends a fuel back to the general cash limit. */
 export const NOT_VEHICLE_FUEL = 'not_vehicle_fuel';
 
+/** MNE-001-1313 · The question on what waste is bought for, which decides its VAT withholding (LIVA art. 1o.-A fr. II b). */
+export const SCRAP_USE = 'scrap_use';
+/** The answer under which no VAT is withheld on the waste. */
+export const SCRAP_OTHER_USE = 'other_use';
+
 export const DECISIONS: DecisionPoint[] = [
   // ── Classification of the disbursement ──
   {
@@ -534,6 +546,31 @@ export const DECISIONS: DecisionPoint[] = [
       f.pagadoEnEfectivo &&
       f.clavesProdServ.some((c) => COMBUSTIBLE_PREFIXES.some((p) => c.startsWith(p))),
     basis: 'LISR art. 27 sec. III, second paragraph (fuel for vehicles: always through banking channels); LIVA art. 5 sec. I.',
+  },
+
+  // ── Withholdings ──
+  {
+    id: SCRAP_USE,
+    severity: 'blocking',
+    question: 'Is this waste an input of the industry of the company, or bought to be sold? Then its whole VAT is withheld.',
+    context: (f) =>
+      `${f.emisorNombre} · ${money(f.subtotal, f.moneda)} · product keys ${f.clavesProdServ.join(', ')} · ` +
+      `"${f.conceptosDescripcion.slice(0, 160)}"\n` +
+      `The CFDI declares ${money(f.ivaRetenido, f.moneda)} of VAT withheld. RMF 2026 rule 4.1.2 says what is waste: ` +
+      'recycled metals, glass, plastics, paper, cellulose and textiles, and products thrown away at the end of their life.',
+    options: [
+      {
+        value: 'industry_or_trade', label: 'An input of its industry, or bought to be sold: the whole VAT is withheld',
+        labelKey: 'inbox.decision.scrap_use.industry_or_trade', statesFact: true,
+      },
+      {
+        value: SCRAP_OTHER_USE, label: 'For another use, or not waste: no VAT is withheld on it',
+        labelKey: 'inbox.decision.scrap_use.other_use', statesFact: true,
+      },
+    ],
+    topic: (f) => `${SCRAP_USE}:${f.emisorRfc}`,
+    applies: isScrapPurchase,
+    basis: 'LIVA art. 1o.-A sec. II b); RMF 2026 rule 4.1.2; RLIVA art. 3 does not reduce it.',
   },
 
   // ── Account and dimensions ──

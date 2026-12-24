@@ -195,6 +195,7 @@ Hay escenarios donde el **mismo XML** admite varios registros válidos según in
 | `combustible_efectivo` — combustible en efectivo, sin importar el monto (clase 1510, y gas LP y gas natural 15111510, 15111511 y 15111512); si no es combustible para vehículos, aplica el límite general | LISR 27 fr. III, segundo párrafo; LIVA 5 fr. I | bloqueante |
 | `consumo_restaurante` — sólo el 8.5 % es deducible (clave de restaurante de la clase 9010) | LISR 28 fr. XX | consultiva |
 | `food_service_kind` — banquete, cáterin o cafetería (901016xx, 901017xx), o una comida que sólo nombra la descripción: no se parte sin respuesta | LISR 28 fr. XX y XXI | bloqueante |
+| `scrap_use` — si una compra de chatarra u otro desperdicio (111916, 111917 y 111416) es insumo de la industria o se compró para venderla: entonces se retiene todo su IVA. Sólo se pregunta cuando el CFDI no declara esa retención | LIVA 1o.-A fr. II b); RMF 4.1.2 | bloqueante |
 | `gasto_vs_activo` — capitalizar o mandar a resultados | LISR 31-38 (el umbral es política de la empresa, no regla del SAT) | bloqueante |
 | `anticipo_o_gasto` — anticipo o gasto ya devengado | Guía de llenado del Anexo 20, apéndice 6 | bloqueante |
 | `ieps_acreditable` — acreditable o parte del costo | LIEPS art. 4 | consultiva |

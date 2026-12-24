@@ -5200,6 +5200,11 @@ Examples:
     mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto
   A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:
     mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto
+  Scrap bought to be sold or as an input of the industry: its whole VAT is withheld (LIVA art. 1o.-A fr. II b). `other_use` withholds none:
+    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 scrap_use industry_or_trade
+
+The inbox checks the VAT withheld of fees, leases, commissions, land freight and scrap. Goods bought from a resident abroad
+(LIVA art. 1o.-A fr. III) come with no CFDI, so nothing here checks that withholding.
 ```
 
 #### `mnemosine bill inbox restore` (alias: restaurar)

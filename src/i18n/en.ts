@@ -4010,7 +4010,7 @@ export const EN = {
   'policy.withholding_mismatch.question':
     "A received CFDI declares a withholding (ISR or VAT) other than the one the law requires of your company as payer. What happens?",
   'policy.withholding_mismatch.impact':
-    "Governs received CFDIs on which a legal entity withholds by law (an individual's fees or lease, land freight, an individual in RESICO) and whose declared withholding differs from the law's beyond rounding; professional fees under regime 612 that declare no ISR withheld follow fees_without_withholding instead. \"request_substitute_cfdi\" holds the CFDI in the inbox, writes nothing to the ledger and says to ask the vendor for a substitute CFDI. \"withhold_by_law\" proposes the entry with the law's withholding and holds it for review. \"record_as_issued\" posts the CFDI with its declared withholding, and the close checklist lists it under fees-without-withholding.",
+    "Governs received CFDIs on which a legal entity withholds by law (an individual's fees, commission or lease of real estate or movable goods, land freight, scrap bought for the industry or trade, an individual in RESICO) and whose declared withholding differs from the law's beyond rounding; professional fees under regime 612 that declare no ISR withheld follow fees_without_withholding instead. \"request_substitute_cfdi\" holds the CFDI in the inbox, writes nothing to the ledger and says to ask the vendor for a substitute CFDI. \"withhold_by_law\" proposes the entry with the law's withholding and holds it for review. \"record_as_issued\" posts the CFDI with its declared withholding, and the close checklist lists it under fees-without-withholding.",
   'policy.withholding_mismatch.rationale':
     "The payer is jointly liable for the tax it should have withheld (CFF 26-I) and the expense is deductible only if the withholding was made and paid (LISR 27-V). The CFDI belongs to a third party: the clean remedy is a substitute from the vendor, and nothing is booked on a figure that will change.",
   'policy.withholding_mismatch.why':
@@ -9773,6 +9773,10 @@ WHAT IS RECORDED
   // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
   'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'Not fuel for vehicles: the general cash limit applies',
   // ---- end of #1511 ----
+  // ---- MNE-001-1313 (#1524) · what waste is bought for decides its VAT withholding, cfdi-decisions.ts ----
+  'inbox.decision.scrap_use.industry_or_trade': 'An input of its industry, or bought to be sold: the whole VAT is withheld',
+  'inbox.decision.scrap_use.other_use': 'For another use, or not waste: no VAT is withheld on it',
+  // ---- end of MNE-001-1313 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
   // Decision ids, option values and commands are parameters or literals, never translated.
   'help.bill.inbox.answer.description':
@@ -9785,7 +9789,11 @@ WHAT IS RECORDED
     '  Held for «Requires a decision: efectivo_no_deducible»: the cash payment form of this CFDI is wrong. `bill inbox run` posts it next:\n' +
     '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
     '  A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:\n' +
-    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto\n' +
+    '  Scrap bought to be sold or as an input of the industry: its whole VAT is withheld (LIVA art. 1o.-A fr. II b). `other_use` withholds none:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 scrap_use industry_or_trade\n\n' +
+    'The inbox checks the VAT withheld of fees, leases, commissions, land freight and scrap. Goods bought from a resident abroad\n' +
+    '(LIVA art. 1o.-A fr. III) come with no CFDI, so nothing here checks that withholding.',
   'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: answered for this CFDI alone.',
   /** `AccountingError('CFDI_ANSWER_NOT_OPEN')`: the pre-registration is posted, rejected or processing. */
   'error.CFDI_ANSWER_NOT_OPEN':

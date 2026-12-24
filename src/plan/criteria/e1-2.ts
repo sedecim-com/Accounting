@@ -3805,8 +3805,8 @@ export const E1_2: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/xml-ingestion/withholding-law.ts',
-        de: "if (allConceptsIn(f, [LAND_FREIGHT_PREFIX])) return isBorderRateFreight(f) ? null : 'freight';",
-        a: '',
+        de: "if (operation === 'land_freight' && freightService) {",
+        a: 'if (false) {',
         porque: 'freight is booked with whatever VAT the carrier declares, and one declaring none is booked with none',
       },
       {
@@ -3829,9 +3829,21 @@ export const E1_2: Criterio[] = [
       },
       {
         archivo: 'src/services/xml-ingestion/withholding-law.ts',
-        de: 'const taxed = Decimal.max(0, base.minus(f.ivaTasaCero).minus(f.importeExento));',
-        a: 'const taxed = base;',
+        de: 'if (c.vat.isZero()) continue;',
+        a: '',
         porque: 'zero-rated freight legs enter the base: more VAT is withheld than the carrier charged on them',
+      },
+      {
+        archivo: 'src/services/xml-ingestion/withholding-law.ts',
+        de: "if (operation === 'movable_lease' || operation === 'commission') return true;",
+        a: '',
+        porque: "the VAT of an individual's commission or lease of movable goods is not withheld, and nobody is asked (#1524)",
+      },
+      {
+        archivo: 'src/services/xml-ingestion/withholding-law.ts',
+        de: 'scrapVat = scrapVat.plus(c.vat);',
+        a: '',
+        porque: 'waste bought for the industry or the trade is paid with its VAT whole (#1524)',
       },
       {
         archivo: 'src/database/migrations/175_withholdings_on_freight_and_resico_come_from_the_law.sql',
@@ -3842,7 +3854,7 @@ export const E1_2: Criterio[] = [
     ],
     evaluar: () => {
       const law = codigoDe('src/services/xml-ingestion/withholding-law.ts');
-      if (!/if \(allConceptsIn\(f, \[LAND_FREIGHT_PREFIX\]\)\) return isBorderRateFreight\(f\) \? null : 'freight';/.test(law)) {
+      if (!/if \(operation === 'land_freight' && freightService\) \{/.test(law)) {
         return falla('land freight is no longer told from the CFDI: its 4 % VAT is not withheld by law');
       }
       if (!/if \(f\.issuerRegime === RESICO_REGIME\) return 'resico';/.test(law)) {
@@ -3856,7 +3868,11 @@ export const E1_2: Criterio[] = [
       if (!/answers\.withholding_mismatch = withholdingMismatch\.value;/.test(codigoDe('src/services/xml-ingestion/pre-registration-service.ts'))) {
         return falla('ingestion does not pass the withholding_mismatch answer to the classifier');
       }
-      if (!/const taxed = Decimal\.max\(0, base\.minus\(/.test(law)) {
+      if (!/if \(operation === 'movable_lease' \|\| operation === 'commission'\) return true;/.test(law) ||
+          !/scrapVat = scrapVat\.plus\(c\.vat\);/.test(law)) {
+        return falla("the VAT of an individual's commission or lease of movable goods, or of waste, is no longer withheld by law (#1524)");
+      }
+      if (!/if \(c\.vat\.isZero\(\)\) continue;/.test(law)) {
         return falla('the freight VAT withholding is no longer computed only on the concepts that carry VAT');
       }
       const mig = 'src/database/migrations/175_withholdings_on_freight_and_resico_come_from_the_law.sql';

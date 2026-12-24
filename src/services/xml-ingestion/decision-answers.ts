@@ -19,8 +19,9 @@ import { CODABLE_STATUSES } from './pre-registration-coding.js';
 //
 // ONE RULE SAYS WHICH DECISIONS, read from the decision's own options: a
 // blocking decision is answered per document when EVERY option names the role
-// it posts to, because that is the only kind of answer the classifier turns
-// into an entry (`answeredRole`). The decisions whose options carry no
+// it posts to (`answeredRole`), or states a fact the classifier reads
+// (`statesFact`, MNE-001-1313: what waste is bought for), because those are the
+// only answers the classifier turns into an entry. The decisions whose options carry no
 // role (a new vendor, a closed period, a cancelled CFDI) are refused: the
 // classifier only asks whether an answer exists, so «do not record» would
 // release the CFDI and post it.
@@ -38,9 +39,9 @@ export interface TrailDecision {
   answered_at?: string;
 }
 
-/** True for a decision a person answers for one CFDI: blocking, and every option says where it posts. */
+/** True for a decision a person answers for one CFDI: blocking, and every option says where it posts or states a fact. */
 export function answeredPerDocument(d: DecisionPoint | undefined): d is DecisionPoint {
-  return d !== undefined && d.severity === 'blocking' && d.options.length > 0 && d.options.every((o) => o.role);
+  return d !== undefined && d.severity === 'blocking' && d.options.length > 0 && d.options.every((o) => o.role || o.statesFact);
 }
 
 const asTrail = (decisions: unknown): TrailDecision[] => (Array.isArray(decisions) ? (decisions as TrailDecision[]) : []);
