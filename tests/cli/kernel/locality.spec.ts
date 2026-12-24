@@ -212,6 +212,8 @@ describe('the locality baseline', () => {
       'asset show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-886 part 2: asset reconcile reads the database only.
       'asset reconcile': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1348: it reads the bank's data of the company and writes the bank file, both on this machine.
+      'pay-run deposit generate': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
       // MNE-001-1269: asset import reads the CSV on this machine and writes the database only.
       'asset import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
       // MNE-001-1061: a new leaf declares its locality. It only writes the database, and takes no file.
@@ -236,6 +238,8 @@ describe('the locality baseline', () => {
       // Decision review #1502 · they read and write the database only.
       'employee benefit-terms set': local({ remote: 'server', file_outputs: ['output'] }),
       'employee benefit-terms list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1323: bill edit writes the bill's exchange rate in the database only.
+      'bill edit': local({ remote: 'server' }),
       // MNE-001-1325: it only writes the database, and --yes answers its confirmation.
       'bill support add': local({ remote: 'server' }),
       // MNE-001-1249: it reads and writes the database only.

@@ -43,7 +43,7 @@ const LEAVES = [
   'vendor list', 'vendor show', 'vendor create', 'vendor import', 'vendor edit', 'vendor terms set', 'vendor tax set',
   // MNE-001-991 part 2 (#124): the W-9 and the doors of the 1099-NEC.
   'vendor w9 record', 'vendor 1099 generate', 'vendor 1099 list', 'vendor 1099 mark-filed',
-  'bill list', 'bill show', 'bill create', 'bill line set', 'bill approve', 'bill void', 'bill support add',
+  'bill list', 'bill show', 'bill create', 'bill edit', 'bill line set', 'bill approve', 'bill void', 'bill support add',
   // F04: la bandeja de CFDI —por donde entra el mes— y el cuadre del subdiario
   // contra la cuenta de control, que es con lo que se cierra CxP.
   'bill inbox list', 'bill inbox edit', 'bill inbox run',
@@ -129,6 +129,7 @@ describe('the bilingual surface', () => {
     'bill list': 'listar',
     'bill show': 'ver',
     'bill create': 'crear',
+    'bill edit': 'editar',
     'bill line': 'linea',
     'bill line set': 'fijar',
     'bill approve': 'aprobar',
@@ -184,7 +185,7 @@ describe('safety declarations', () => {
     for (const path of [
       'vendor create', 'vendor import', 'vendor edit', 'vendor terms set', 'vendor tax set',
       'vendor w9 record', 'vendor 1099 generate', 'vendor 1099 mark-filed',
-      'bill create', 'bill line set', 'bill approve', 'bill void', 'bill support add',
+      'bill create', 'bill edit', 'bill line set', 'bill approve', 'bill void', 'bill support add',
       // `bill inbox run` contabiliza y puede dar de alta al emisor del CFDI:
       // es la fila que el catálogo marca IA ✗ por el hueco de control.
       'bill inbox run',

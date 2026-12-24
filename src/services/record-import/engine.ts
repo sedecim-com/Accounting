@@ -8,10 +8,13 @@ import { NotFoundError, ValidationError, reasonOf, textIn, type KeyedText } from
 import { archiveSourceFile, sourceFileOf, type SourceFileKind } from '../accounting/source-file-archive.js';
 import type { RegisterTie } from '../assets/asset-reconcile.js';
 import {
+  classedTaxId,
   normalizeTaxId,
   taxIdTypeForCountry,
   TAX_ID_TYPES,
   type TaxIdType,
+  VENDOR_TAX_ID_TYPES,
+  type VendorTaxIdType,
 } from '../ap/vendor-service.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 
@@ -37,6 +40,8 @@ import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.
 // 5. THE FILE IS KEPT WITH WHAT IT CREATED (MNE-001-1270), in the same
 //    transaction and once per file, under the SHA-256 its audit rows carry. A
 //    load that adds none keeps nothing: no audit row would name that file.
+//    A file with a datum that is only stored encrypted is not kept either
+//    (`notKept`, MNE-001-1368); its fingerprint still is, in the audit rows.
 // ============================================================
 
 /** Where a record came from, for its audit row: the file's fingerprint and the row a spreadsheet shows. */
@@ -91,6 +96,8 @@ export interface RecordImport<Input> {
   refusedHeader?: (key: string, header: string) => KeyedText | null;
   read(row: RowReader, ctx: ImportContext): Promise<Input>;
   identity(input: Input): RecordIdentity;
+  /** True when the row carries a datum that is only stored encrypted: its file is not kept, or the datum would be there in clear. */
+  notKept?(input: Input): boolean;
   stored(client: pg.PoolClient, entityId: string): Promise<StoredRecord[]>;
   create(client: pg.PoolClient, input: Input, source: RecordSource, ctx: ImportContext): Promise<{ id: string; number: string }>;
   /**
@@ -233,8 +240,15 @@ export class RowReader {
     return undefined;
   }
 
-  /** The tax id under the rule of its country, by `normalizeTaxId`, the one rule of the terminal. */
-  async taxId(country: string | null | undefined): Promise<{ taxId: string; taxIdType: TaxIdType } | null> {
+  /**
+   * The tax id under the rule of its country, by `normalizeTaxId`, the one rule
+   * of the terminal. Nine digits in a row take their class from the row and never
+   * from the country (`classedTaxId`, MNE-001-1368). `types` is what the kind takes.
+   */
+  async taxId(
+    country: string | null | undefined,
+    types: readonly string[] = TAX_ID_TYPES
+  ): Promise<{ taxId: string; taxIdType: VendorTaxIdType } | null> {
     const raw = this.text('tax_id');
     const stated = this.text('tax_id_type')?.toLowerCase() ?? null;
     if (raw === null) {
@@ -242,11 +256,14 @@ export class RowReader {
       return null;
     }
     const type = stated ?? taxIdTypeForCountry(country);
-    if (type === undefined || !(TAX_ID_TYPES as readonly string[]).includes(type)) {
-      const types = TAX_ID_TYPES.join(', ');
-      this.defect('tax_id_type', type === undefined
-        ? { key: 'record_import.tax_id_type_needed', params: { types } }
-        : { key: 'record_import.tax_id_type_unknown', params: { value: type, types } });
+    if (stated !== null && !(VENDOR_TAX_ID_TYPES as readonly string[]).includes(stated)) {
+      this.defect('tax_id_type', { key: 'record_import.tax_id_type_unknown', params: { value: stated, types: types.join(', ') } });
+      return null;
+    }
+    const classed = await this.attempt('tax_id', () => classedTaxId(raw, stated));
+    if (classed !== null) return classed ?? null;
+    if (type === undefined) {
+      this.defect('tax_id_type', { key: 'record_import.tax_id_type_needed', params: { types: types.join(', ') } });
       return null;
     }
     return (await this.attempt('tax_id', () => normalizeTaxId(raw, type as TaxIdType))) ?? null;
@@ -476,7 +493,7 @@ export async function importRecords<Input>(
         ...(spec.tie ? { register_tie: await spec.tie(client, ctx, records.length - already) } : {}),
         records,
       };
-      if (result.created > 0) await archiveSourceFile(client, ctx.scope, spec.keptAs, source, ctx.userId);
+      if (result.created > 0 && !read.some((r) => spec.notKept?.(r.input))) await archiveSourceFile(client, ctx.scope, spec.keptAs, source, ctx.userId);
       if (dryRun) throw new Rehearsal(result);
       return result;
     });

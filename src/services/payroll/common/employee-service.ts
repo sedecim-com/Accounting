@@ -7,7 +7,7 @@ import { registrarAuditoria } from '../../audit/audit-log.js';
 import { todayFor } from '../../policy/today.js';
 import { isRealCalendarDate, toCalendarDate } from '../../../utils/calendar-date.js';
 import { parseW4, type FormW4 } from '../usa/federal/w4.js';
-import { individualTin } from '../../ap/vendor-w9.js';
+import { individualTin } from '../../ap/individual-tin.js';
 import { MINIMUM_WAGE_ZONES } from '../../../database/enums.js';
 import {
   condicionDeAlcance,

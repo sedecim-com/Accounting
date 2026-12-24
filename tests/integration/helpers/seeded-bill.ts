@@ -22,6 +22,8 @@ export interface SeededBill {
   sourceType?: string;
   /** MNE-001-910 · A bill in dollars at this rate: the figures above are then dollars, and the entry is in pesos. */
   usdRate?: string;
+  /** MNE-001-1370 · Paid on behalf of a third party: the entry debits the whole of it, VAT included, to this account. */
+  owedByThirdPartyIn?: string;
 }
 
 /**
@@ -70,8 +72,10 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
   const entry = await createJournalEntry(
     f.entityId, bill.postedOn ?? bill.date, JournalEntryType.AUTO_BILL, `Bill ${number} (seeded)`,
     [
-      { account_id: f.cuentas['6100'], debit_amount: booked(subtotal), credit_amount: null, description: 'Expense' },
-      ...(Number(vat) === 0 ? [] : [{ account_id: f.cuentas[bill.vatCode], debit_amount: booked(vat), credit_amount: null, description: 'VAT' }]),
+      bill.owedByThirdPartyIn
+        ? { account_id: bill.owedByThirdPartyIn, debit_amount: booked((Number(subtotal) + Number(vat)).toFixed(2)), credit_amount: null, description: 'Owed by the third party' }
+        : { account_id: f.cuentas['6100'], debit_amount: booked(subtotal), credit_amount: null, description: 'Expense' },
+      ...(Number(vat) === 0 || bill.owedByThirdPartyIn ? [] : [{ account_id: f.cuentas[bill.vatCode], debit_amount: booked(vat), credit_amount: null, description: 'VAT' }]),
       ...(bill.withheld
         ? [
             { account_id: f.cuentas['2141'], debit_amount: null, credit_amount: booked(isr), description: 'ISR withheld' },

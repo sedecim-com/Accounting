@@ -41,6 +41,16 @@ function refusal(fn: () => unknown): AppError {
 }
 
 describe('parseLegalParameterRows', () => {
+  it('a key may end in the two capitals of a US state, and nowhere else hold one (MNE-001-1116)', () => {
+    const raw = (key: string) => [{ jurisdiction: 'US', key, effective_from: '2027-01-01', value: '9000', unit: 'USD' }];
+    for (const key of ['suta.wage_base.TX', 'futa.credit_reduction.CA']) {
+      expect(parseLegalParameterRows(raw(key))[0].key).toBe(key);
+    }
+    for (const key of ['TX', 'suta.TX.wage_base', 'suta.wage_base.Tx', 'suta.wage_base.TXS', 'suta.wage_base.']) {
+      expect(refusal(() => parseLegalParameterRows(raw(key))).messageKey?.params, key).toMatchObject({ row: 1, value: key });
+    }
+  });
+
   it('reads a row as written, and null as a repeal', () => {
     expect(
       parseLegalParameterRows([

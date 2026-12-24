@@ -2746,8 +2746,8 @@ export const E4_1: Criterio[] = [
       },
       {
         archivo: 'src/services/payroll/usa/state/state-tax-calculator.ts',
-        de: "const brackets = requireBrackets(\n      await getBrackets(this.jurisdiction, 'sit'",
-        a: "const brackets = (\n      await getBrackets(this.jurisdiction, 'sit'",
+        de: "const brackets = requireBrackets(\n      await getBrackets(this.jurisdiction, SIT_TABLE",
+        a: "const brackets = (\n      await getBrackets(this.jurisdiction, SIT_TABLE",
         porque:
           'an empty SIT table goes back to a silent 0.00 instead of naming the missing filing status (MNE-001-353)',
       },
@@ -2834,7 +2834,7 @@ export const E4_1: Criterio[] = [
       if (!/requireBrackets\(\s*await getBrackets\(this\.jurisdiction, 'fit'/.test(codigoDe(fit))) {
         return falla('the FIT lookup no longer fails on an empty table: married_separately withholds 0.00 in silence');
       }
-      if (!/requireBrackets\(\s*await getBrackets\(this\.jurisdiction, 'sit'/.test(codigoDe('src/services/payroll/usa/state/state-tax-calculator.ts'))) {
+      if (!/requireBrackets\(\s*await getBrackets\(this\.jurisdiction, SIT_TABLE/.test(codigoDe('src/services/payroll/usa/state/state-tax-calculator.ts'))) {
         return falla('the SIT lookup no longer fails on an empty table: the state withholds 0.00 in silence');
       }
 

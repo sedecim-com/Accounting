@@ -55,8 +55,8 @@ async function issuedInvoice(subtotal: string, iva: string, currency: string): P
   );
   await query(
     `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-       revenue_account_id, tax_amount, line_amount, total_amount)
-     VALUES ($1,$2,1,'Servicio',1,$3,$4,$5,$3,$6)`,
+       revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+     VALUES ($1,$2,1,'Servicio',1,$3,$4,$5,$3,$6, 'tasa', CASE WHEN $5::numeric > 0 THEN 16 ELSE 0 END)`,
     [uuidv4(), id, subtotal, f.cuentas['4100'], iva, total]
   );
   await issueInvoice(id, f.userId, { entityId: f.entityId });

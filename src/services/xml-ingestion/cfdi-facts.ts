@@ -65,6 +65,16 @@ export interface PagoREP {
   docsRelacionados: DoctoRelacionado[];
 }
 
+/** One concept as the VAT withholding reads it (withholding-law.ts): its key, its net amount and its transferred VAT. */
+export interface ConceptVat {
+  /** c_ClaveProdServ. */
+  key: string;
+  /** Without VAT, less the discount of the concept. */
+  amount: number;
+  vat16: number;
+  vat8: number;
+}
+
 export interface CfdiFacts {
   // Identity
   uuid: string;
@@ -167,6 +177,8 @@ export interface CfdiFacts {
   /** Items with key 84111506 (advance payment) or an advance-payment description. */
   esAnticipo: boolean;
   clavesProdServ: string[];
+  /** MNE-001-1313: the concepts one by one, in the order of the file. Absent only from facts nobody read off a CFDI. */
+  concepts?: ConceptVat[];
   conceptosDescripcion: string;
 }
 
@@ -249,8 +261,19 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     usoCfdi: cfdi.receptor.usoCFDI,
     esAnticipo: detectAnticipo(cfdi),
     clavesProdServ: cfdi.conceptos.map((c) => c.claveProdServ).filter(Boolean),
+    concepts: cfdi.conceptos.map(conceptVatOf),
     conceptosDescripcion: cfdi.conceptos.map((c) => c.descripcion).join(' | ').slice(0, 500),
   };
+}
+
+/** The net amount of a concept and the VAT it transfers, by rate. */
+function conceptVatOf(c: CFDIParsed['conceptos'][number]): ConceptVat {
+  const at = (percent: number): number =>
+    (c.impuestos?.traslados ?? [])
+      .filter((t) => impuestoClave(t.impuesto) === '002' && Math.round(num(t.tasaOCuota) * 100) === percent)
+      .reduce((sum, t) => sum.plus(num(t.importe)), new Decimal(0))
+      .toNumber();
+  return { key: c.claveProdServ, amount: new Decimal(num(c.importe)).minus(num(c.descuento)).toNumber(), vat16: at(16), vat8: at(8) };
 }
 
 /**

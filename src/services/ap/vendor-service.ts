@@ -6,6 +6,7 @@ import { findByIdInScope, requireByIdInScope, requireIdsOfEntity, type EntitySco
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { encrypt } from '../../utils/encryption.js';
 import { nextVendorNumber } from '../../utils/sequence.js';
+import { individualTin } from './individual-tin.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { Vendor } from '../../types/index.js';
 import { bookAmountDueSql, LEDGER_SCALE, PAYABLE_OPEN_STATUSES } from '../reporting/report-service.js';
@@ -51,6 +52,13 @@ import {
 
 export const TAX_ID_TYPES = ['rfc', 'ein', 'vat'] as const;
 export type TaxIdType = (typeof TAX_ID_TYPES)[number];
+/** The number of a person. A vendor takes the two of them with the treatment of its Form W-9 (vendor-w9.ts). */
+export const INDIVIDUAL_TIN_TYPES = ['ssn', 'itin'] as const;
+export type IndividualTinType = (typeof INDIVIDUAL_TIN_TYPES)[number];
+export const VENDOR_TAX_ID_TYPES = [...TAX_ID_TYPES, ...INDIVIDUAL_TIN_TYPES] as const;
+export type VendorTaxIdType = (typeof VENDOR_TAX_ID_TYPES)[number];
+export const isIndividualTinType = (type: string | null | undefined): type is IndividualTinType =>
+  (INDIVIDUAL_TIN_TYPES as readonly (string | null | undefined)[]).includes(type);
 
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -122,6 +130,47 @@ export function normalizeTaxId(raw: string, type: TaxIdType): TaxIdCheck {
     throw new ValidationError(`"${raw}" is not a valid VAT number. Rule applied — ${rule}.`, 'tax_id');
   }
   return { taxId: value, taxIdType: 'vat', rule };
+}
+
+/** A US identifier in the format of the class it was stated with. */
+export interface ClassedTaxId {
+  /** NN-NNNNNNN for an EIN, XXX-XX-XXXX for an SSN or ITIN. */
+  taxId: string;
+  taxIdType: 'ein' | IndividualTinType;
+}
+
+/**
+ * MNE-001-1368 (#1533) · THE IDENTIFIER SAYS ITS CLASS. Nine digits in a row are
+ * an EIN or an SSN, and each has its own format and treatment, so the class is
+ * stated: `stated` is what the caller was told, never a default taken from the
+ * country or from the record. With none, the identifier is refused.
+ *
+ * Null for any other identifier, the hyphenated NN-NNNNNNN of an EIN included:
+ * each door keeps its own rule for those. No refusal repeats the number.
+ */
+export function classedTaxId(raw: string | null | undefined, stated: string | null | undefined): ClassedTaxId | null {
+  const type = stated?.trim().toLowerCase() ?? '';
+  const malformed = () =>
+    new ValidationError({ key: 'error.VALIDATION_ERROR.vendor.w9_tin_malformed', params: { type } }, 'tax_id');
+  if (isIndividualTinType(type)) {
+    const taxId = individualTin(raw ?? '');
+    if (taxId === null) throw malformed();
+    return { taxId, taxIdType: type };
+  }
+  const compact = (raw ?? '').replace(/\s+/g, '');
+  if (!/^\d{9}$/.test(compact.replace(/-/g, '')) || /^\d{2}-\d{7}$/.test(compact)) return null;
+  if (type !== 'ein') {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.tax_id.class_needed' }, 'tax_id_type');
+  }
+  if (!EIN_RE.test(compact)) throw malformed();
+  return { taxId: normalizeTaxId(compact, 'ein').taxId, taxIdType: 'ein' };
+}
+
+/** The columns an identifier goes to: a person's number is encrypted with its last four digits beside it, and `tax_id` stays empty (354). */
+function taxIdColumns(taxId: string | null, taxIdType: string | null) {
+  return isIndividualTinType(taxIdType) && taxId !== null
+    ? { tax_id: null, tax_id_type: taxIdType, tin_encrypted: encrypt(taxId), tin_last4: taxId.slice(-4) }
+    : { tax_id: taxId, tax_id_type: taxIdType, tin_encrypted: null, tin_last4: null };
 }
 
 // ---------------------------------------------------------------
@@ -550,6 +599,8 @@ const VENDOR_AUDIT_FIELDS = [
 function vendorParaRastro(row: Record<string, unknown>): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   for (const f of VENDOR_AUDIT_FIELDS) out[f] = row[f] ?? null;
+  // Of a person's number, the last four digits: what the audit row of the W-9 keeps.
+  if (row.tin_last4) out.tin_last4 = row.tin_last4;
   out.bank_details_on_file = BANK_SECRET_COLUMNS.some(
     (c) => row[c] !== null && row[c] !== undefined
   );
@@ -576,6 +627,8 @@ export async function createVendor(
   // de alta sin dejar quién lo hizo es el hueco que el argumento de venta de
   // mnemosine no puede permitirse.
   const diot = checkedDiotIdentity({}, input as unknown as Record<string, unknown>);
+  const classed = classedTaxId(input.tax_id, input.tax_id_type);
+  const tax = taxIdColumns(classed?.taxId ?? (input.tax_id || null), classed?.taxIdType ?? (input.tax_id_type || null));
   const create = async (client: pg.PoolClient): Promise<Record<string, unknown>> => {
     await requireIdsOfEntity('accounts', [input.default_expense_account_id], input.entity_id, client);
     const vendorNumber = await nextVendorNumber(client, input.entity_id);
@@ -590,17 +643,18 @@ export async function createVendor(
           is_1099_vendor, email, phone, payment_terms, default_expense_account_id,
           currency_code, bank_account_number_encrypted, bank_routing_number_encrypted,
           clabe_encrypted, bank_name, created_by, tipo_tercero, tipo_operacion, id_fiscal_extranjero,
-          pais_residencia, nacionalidad, foreign_tax_jurisdiction, supplies_merchandise
-        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25) RETURNING *`,
+          pais_residencia, nacionalidad, foreign_tax_jurisdiction, supplies_merchandise, tin_encrypted, tin_last4
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26,$27) RETURNING *`,
         [
           uuidv4(), input.entity_id, vendorNumber, input.company_name, input.contact_name || null,
-          input.tax_id || null, input.tax_id_type || null, input.is_1099_vendor || false,
+          tax.tax_id, tax.tax_id_type, input.is_1099_vendor || false,
           input.email || null, input.phone || null, input.payment_terms || 'Net 30',
           input.default_expense_account_id || null, currency,
           input.bank_account_number ? encrypt(input.bank_account_number) : null,
           input.bank_routing_number ? encrypt(input.bank_routing_number) : null,
           input.clabe ? encrypt(input.clabe) : null, input.bank_name || null,
           input.created_by, ...VENDOR_DIOT_FIELDS.map((f) => diot[f]), input.supplies_merchandise === true,
+          tax.tin_encrypted, tax.tin_last4,
         ]
       );
     } catch (err) {

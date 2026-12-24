@@ -254,12 +254,12 @@ describe('I8.8 · vendor speaks by key', () => {
     vi.mocked(requireExplicitEntity).mockResolvedValueOnce({ ...CTX, country: 'BR' } as never);
     const noType = await run(['vendor', 'create', 'Papeleria Sintetica', '--tax-id', 'X1']);
     expect(noType.error?.message).toBe(
-      'This entity is incorporated in "BR", which has no default tax id type. Say which one with --tax-id-type rfc|ein|vat.'
+      'This entity is incorporated in "BR", which has no default tax id type. Say which one with --tax-id-type rfc|ein|vat|ssn|itin.'
     );
     expect(noType.error?.localized('es')).toMatch(/^Esta entidad está constituida en "BR", que no tiene un tipo de identificador fiscal/);
     const unknown = await run(['vendor', 'create', 'Papeleria Sintetica', '--tax-id', 'X1', '--tax-id-type', 'cuit']);
-    expect(unknown.error?.message).toBe('Unknown --tax-id-type "cuit". Use one of: rfc, ein, vat.');
-    expect(unknown.error?.localized('es')).toBe('--tax-id-type "cuit" no existe. Usa uno de: rfc, ein, vat.');
+    expect(unknown.error?.message).toBe('Unknown --tax-id-type "cuit". Use one of: rfc, ein, vat, ssn, itin.');
+    expect(unknown.error?.localized('es')).toBe('--tax-id-type "cuit" no existe. Usa uno de: rfc, ein, vat, ssn, itin.');
     const alone = await run(['vendor', 'create', 'Papeleria Sintetica', '--tax-id-type', 'rfc']);
     expect(alone.error?.message).toBe('--tax-id-type was given without --tax-id.');
     expect(alone.error?.localized('es')).toBe('Llegó --tax-id-type sin --tax-id.');

@@ -1189,7 +1189,9 @@ export async function recordCustomerPayment(
  * that of the invoices it collects. A stated treatment that finds nothing to
  * carry it or an entity off Mexican books is refused, as for an advance
  * with no invoice; one taken from the invoices is not, and the cash on
- * account then posts as before, so no invocation that worked is refused.
+ * account then posts as before. The one refusal is a sale whose lines never
+ * said their regime (MNE-001-1380): 0 %, exempt and not subject weigh apart
+ * in LIVA art. 5o. fr. V, and the treatment stored would be a guess.
  *
  * MNE-001-558 · An advance by cheque keeps its split; the receipt's entry
  * holds it whole in 2150 and the recorded cashing causes its IVA.
@@ -1220,6 +1222,14 @@ async function advanceSplitOf(
   if (stated !== undefined) return splitAdvance(excess.toFixed(2), stated);
   // Read under the lock the loop above already holds on each invoice.
   const sale = await treatmentOfSales(client, input.entityId, input.applications.map((a) => a.documentId));
+  // A line with no tax that never said its regime decides nothing beside one that carries IVA; alone, it is asked for.
+  if (sale.unstated.length > 0 && sale.treatment !== '16' && sale.treatment !== '8') {
+    const number = new Map(documents.map((d) => [d.id, d.numero]));
+    throw new ValidationError({ key: 'receipt.advance.sale_regime_unstated', params: {
+      excess: excess.toFixed(2),
+      invoices: sale.unstated.map((u) => `${number.get(u.invoiceId) ?? u.invoiceId} (${u.lines.join(', ')})`).join('; '),
+    } });
+  }
   const from = { invoices: documents.map((d) => d.numero).join(', '), assumed: sale.assumed };
   return { ...splitAdvance(excess.toFixed(2), sale.treatment), from };
 }

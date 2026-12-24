@@ -215,15 +215,16 @@ describe('when the payment counts', () => {
     expect(june.vsLedger).toContain('has 1066.6700 of its IVA withheld not paid');
   }, 240_000);
 
-  it('B4 · cash on account counts the day it is applied, as the DIOT counts it, and the paper says when it left', async () => {
+  it('B4 · cash on account counts the day it left, not the day it is applied, and the month of the application says so (MNE-001-1370)', async () => {
     const advance = await pay(null, '9533.33', '2026-07-20');
     const fees = await bill('2026-08-03');
     await applyVendorPayment(f.entityId, advance, [{ documentId: fees.id, amountApplied: '9533.33' }], f.userId, { date: '2026-08-04' });
     const august = await month(8);
-    expect(august.figures).toBe(all('1066.67'));
-    expect(august.vsLedger).toBe('');
-    expect(august.advance).toContain(`bill ${fees.number}, paid on 2026-07-20 and applied on 2026-08-04`);
-    expect((await month(7)).figures, 'July is still the cheque\'s').toBe(all('1066.67'));
+    expect(august.figures).toBe(all('0.00'));
+    explained(august.vsLedger, '-1066.6700');
+    expect(august.vsLedger).toContain(`bill ${fees.number}, posted on 2026-08-03, was paid in an earlier month`);
+    expect(august.advance).toContain(`bill ${fees.number}: 1066.6700, paid on 2026-07-20 and applied on 2026-08-04, is of 2026-07`);
+    expect((await month(7)).figures, 'the cheque\'s and the advance\'s').toBe(all('2133.34'));
   }, 240_000);
 
   it('B5 · a payment undone comes off the month as in the DIOT, and off no remittance', async () => {

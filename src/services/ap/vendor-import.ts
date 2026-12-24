@@ -1,9 +1,11 @@
-import { auditedSource, taxIdKeys, type RecordImport } from '../record-import/engine.js';
+import { auditedSource, nameKey, taxIdKeys, type RecordImport } from '../record-import/engine.js';
 import { resolveAccount } from '../accounting/account-service.js';
 import {
   checkedDiotIdentity,
   createVendor,
+  isIndividualTinType,
   parsePaymentTerms,
+  VENDOR_TAX_ID_TYPES,
   type CreateVendorInput,
 } from './vendor-service.js';
 
@@ -29,6 +31,13 @@ const foreignKey = (country: string | null | undefined, id: string | null | unde
   const key = (id ?? '').toUpperCase().replace(/[\s-]/g, '');
   return key === '' ? [] : [`foreign_tax_id:${(country ?? '').trim().toUpperCase()}:${key}`];
 };
+
+/**
+ * MNE-001-1368 · What is stored of a person's number is encrypted: a stored
+ * vendor is known again by its last four digits and its name. Nothing is decrypted.
+ */
+const last4Key = (last4: string | null | undefined, name: string): string[] =>
+  last4 ? [`tax_id:last4:${last4}:${nameKey(name)}`] : [];
 
 export const vendorImport: RecordImport<CreateVendorInput> = {
   kind: 'vendor',
@@ -67,7 +76,7 @@ export const vendorImport: RecordImport<CreateVendorInput> = {
   async read(row, ctx) {
     const name = row.text('name');
     if (name === null) row.defect('name', { key: 'record_import.name_missing' });
-    const tax = await row.taxId(ctx.country);
+    const tax = await row.taxId(ctx.country, VENDOR_TAX_ID_TYPES);
 
     const stated = row.text('terms') ?? 'Net 30';
     const terms = parsePaymentTerms(stated);
@@ -107,17 +116,23 @@ export const vendorImport: RecordImport<CreateVendorInput> = {
   },
 
   identity: (input) => ({
-    keys: [...taxIdKeys(input.tax_id), ...foreignKey(input.pais_residencia, input.id_fiscal_extranjero)],
+    keys: [
+      ...taxIdKeys(input.tax_id),
+      ...(isIndividualTinType(input.tax_id_type) ? last4Key(input.tax_id?.slice(-4), input.company_name) : []),
+      ...foreignKey(input.pais_residencia, input.id_fiscal_extranjero),
+    ],
     hasTaxId: Boolean(input.tax_id ?? input.id_fiscal_extranjero),
     name: input.company_name,
   }),
 
+  notKept: (input) => isIndividualTinType(input.tax_id_type),
+
   async stored(client, entityId) {
     const { rows } = await client.query<{
-      id: string; vendor_number: string; company_name: string; tax_id: string | null;
+      id: string; vendor_number: string; company_name: string; tax_id: string | null; tin_last4: string | null;
       pais_residencia: string | null; id_fiscal_extranjero: string | null;
     }>(
-      `SELECT id, vendor_number, company_name, tax_id, pais_residencia, id_fiscal_extranjero FROM vendors
+      `SELECT id, vendor_number, company_name, tax_id, tin_last4, pais_residencia, id_fiscal_extranjero FROM vendors
         WHERE entity_id = $1 ORDER BY vendor_number COLLATE "C"`,
       [entityId]
     );
@@ -125,8 +140,11 @@ export const vendorImport: RecordImport<CreateVendorInput> = {
       id: r.id,
       number: r.vendor_number,
       name: r.company_name,
-      keys: [...taxIdKeys(r.tax_id), ...foreignKey(r.pais_residencia, r.id_fiscal_extranjero)],
-      hasTaxId: Boolean(r.tax_id ?? r.id_fiscal_extranjero),
+      keys: [
+        ...taxIdKeys(r.tax_id), ...last4Key(r.tin_last4, r.company_name),
+        ...foreignKey(r.pais_residencia, r.id_fiscal_extranjero),
+      ],
+      hasTaxId: Boolean(r.tax_id ?? r.tin_last4 ?? r.id_fiscal_extranjero),
     }));
   },
 

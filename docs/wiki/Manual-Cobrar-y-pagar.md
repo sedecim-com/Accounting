@@ -355,6 +355,16 @@ Punto y coma como separador, y `tax-amount=160` es el **monto** del IVA, no la t
 
 El `PPD` dentro de `--terms` es, otra vez, la única forma de declarar el método de pago en una captura manual. Aquí importa menos que del lado del cliente: PUE o PPD, el IVA de un gasto se aparca en la 1135 y se acredita cuando registras el pago. El valor conservador del lado **recibido** es **PPD**, y de él depende que `rep missing list` espere un REP: si la factura era PUE, dilo.
 
+Una factura en otra moneda guarda su tipo de cambio al capturarse y dice de dónde sale:
+
+```bash
+mnemosine bill create "Nube Sintética" --bill-date 2026-07-15 --currency USD \
+  --exchange-rate 18.60 \
+  --line "account=6100;price=1000.00;vat=no_objeto"
+```
+
+Sin `--exchange-rate` toma el que la fuente de `fuente_tipo_cambio` publicó para la fecha de la factura. Si tampoco hay uno publicado, la captura se niega y nombra `mnemosine fx rate download`. Mientras la factura no esté aprobada, `mnemosine bill edit <factura> --exchange-rate 18.70` lo cambia, y `--exchange-rate` sin cifra vuelve al publicado. La que viene de un CFDI sigue la clave `received_cfdi_exchange_rate`.
+
 ### 3. Recodificar antes de aprobar
 
 ```bash

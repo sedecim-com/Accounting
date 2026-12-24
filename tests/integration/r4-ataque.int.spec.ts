@@ -324,9 +324,10 @@ describe('el bill en USD posteado conserva su origen', () => {
        VALUES ($1,$2,1,$3,'x',1,100,100,16,116)`,
       [uuidv4(), billId, f.cuentas['6100']]
     );
-    await expect(approveBill(billId, f.userId, { entityId: f.entityId })).rejects.toThrow(
-      /capture default|lose its origin/
-    );
+    // MNE-001-1323: approval looks for the published rate of that day, and none is loaded.
+    await expect(approveBill(billId, f.userId, { entityId: f.entityId })).rejects.toMatchObject({
+      code: 'FX_RATE_MISSING', messageKey: { key: 'error.FX_RATE_MISSING.policy_source', params: { from: 'USD', date: '2026-08-15' } },
+    });
   });
 });
 
@@ -362,8 +363,8 @@ describe('MNE-001-081 · a USD invoice posts, converted at the rate of the fuent
     );
     await query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-        revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,160,1000,1160)`,
+        revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,160,1000,1160, 'tasa', 16)`,
       [uuidv4(), invId, f.cuentas['4100']]
     );
     return { invId, custId };
@@ -453,8 +454,8 @@ describe('MNE-001-082 · collecting a USD invoice recognises the realised exchan
     );
     await query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-        revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,$4,1000,$5)`,
+        revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,$4,1000,$5, 'tasa', CASE WHEN $4::numeric > 0 THEN 16 ELSE 0 END)`,
       [uuidv4(), invId, f.cuentas['4100'], tax, total]
     );
     if ((opts.status ?? 'draft') === 'draft') {

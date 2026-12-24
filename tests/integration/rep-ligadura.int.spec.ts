@@ -668,8 +668,8 @@ describe('an issued REP in USD, under each value of rep_moneda_extranjera', () =
     );
     await query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-         revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,0,1000,1000)`,
+         revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,0,1000,1000, 'tasa', 0)`,
       [uuidv4(), invoiceId, await cuentaPorCodigo(f.entityId, '4100')]
     );
     await issueInvoice(invoiceId, f.userId, { entityId: f.entityId });

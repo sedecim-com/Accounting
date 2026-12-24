@@ -2,10 +2,11 @@ import Decimal from 'decimal.js';
 import type pg from 'pg';
 import type { EntityScope } from '../../database/scope.js';
 import type { KeyedText } from '../../utils/errors.js';
+import { getPolicy } from '../policy/policy-service.js';
 import { queryEntriesNetOnAccounts, type EntryNetRow } from '../reporting/report-service.js';
 import {
-  APPLICATION_CREDIT_DATE, APPLIED_ON, CREDIT_DATE, hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, UNDONE_ON, withheldVatStanding,
-  type Hallazgo, type HechoPagado, type RangoDelMes, type VendorUndoIvaMonth,
+  hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, thirdPartyVatTreatment, THIRD_PARTY_VAT_POLICY, withheldVatStanding,
+  type Hallazgo, type RangoDelMes, type VendorUndoIvaMonth, type WithheldByMoney,
 } from '../sat/diot/index.js';
 import { withholdingsRemittedIn } from './filed-returns.js';
 import { withheldInRange } from './provisional-income-tax.js';
@@ -21,9 +22,21 @@ import { withheldInRange } from './provisional-income-tax.js';
 // no panel key: the law leaves no choice of month.
 //
 // NO FIGURE IS COMPUTED HERE THAT THE DIOT DOES NOT DECLARE. What a month
-// withheld is what the DIOT's own facts carry as withheld, the one reading of
-// what was paid: field 48 of the DIOT and the IVA paper cannot differ, but for
-// the third parties' bills that `diot_third_party_vat` leaves out of the file.
+// withheld is what the DIOT's own reading says (`withheldByMoney`): field 48 of
+// the DIOT and the IVA paper cannot differ, but for the bills of third parties.
+//
+// A THIRD PARTY'S BILL IS REMITTED (MNE-001-1370). `diot_third_party_vat =
+// exclude` leaves it out of the DIOT because its acts and its IVA are the third
+// party's. The withholding is not: the CFDI is in the entity's name, the entity
+// paid the supplier less that amount and still holds it, and a withholder
+// answers for what it had to collect (LIVA art. 1o.-A; CFF art. 26 fr. I). So
+// the paper keeps counting it and `THIRD-PARTY` says by how much field 48 is
+// lower, and why.
+//
+// AN ADVANCE WITHHOLDS WHEN ITS MONEY LEAVES (MNE-001-1370), not when it is
+// applied: the paper of the month that applies it names the month it is of,
+// and, when that month's return is recorded without it, that it asks for a
+// complementary return (CFF art. 32). Nothing here files or moves it.
 //
 // THE ENTRY DOES NOT CHANGE. The ledger credits the withheld-VAT payable with
 // the bill, so the account and the paper differ whenever a bill is booked in one
@@ -34,7 +47,8 @@ import { withheldInRange } from './provisional-income-tax.js';
 // undone payment out in the month of the undo, and the DIOT is net of it. The
 // remittance is not: a bill whose payments were undone counts zero in it, and
 // what was remitted over belongs in a complementary return of the month that
-// paid.
+// paid. Cash undone and applied again was withheld on once: what the month
+// applies of it is owed only above what the same month's undoes gave back.
 //
 // The same reading serves `obligation list`, which compares it with the return
 // recorded. A month filed with the figure of the entries is named there and in
@@ -51,6 +65,8 @@ export interface WithheldOnPayment {
   toRemit: string;
   /** The bill's own entry, which credited the account. */
   entryId: string | null;
+  /** That entry is of a later month: an advance, or a bill booked after it was paid. */
+  bookedLater: boolean;
 }
 
 export interface WithheldVatToRemit {
@@ -132,25 +148,33 @@ async function billsOf(client: pg.PoolClient, entityId: string, paid: readonly s
   return rows;
 }
 
-/** The bills the month settled with cash that had left in an earlier one: the DIOT counts them on the day of the application. */
-async function advancesApplied(
-  client: pg.PoolClient, entityId: string, billIds: readonly string[], range: RangoDelMes
-): Promise<Array<{ bill: string; paid_on: string; applied_on: string }>> {
-  if (billIds.length === 0) return [];
-  const { rows } = await client.query<{ bill: string; paid_on: string; applied_on: string }>(
-    `SELECT b.bill_number AS bill, to_char(MIN(${CREDIT_DATE}), 'YYYY-MM-DD') AS paid_on, to_char(MIN(${APPLIED_ON}), 'YYYY-MM-DD') AS applied_on
-       FROM payment_applications pa
-       JOIN bills b ON b.id = pa.bill_id
-       JOIN vendor_payments vp ON vp.id = pa.payment_id
-      WHERE b.entity_id = $1 AND vp.entity_id = $1 AND pa.bill_id = ANY($2::uuid[])
-        AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void' AND vp.payment_method <> 'vendor_credit'
-        AND ${APPLICATION_CREDIT_DATE} BETWEEN $3::date AND $4::date AND ${CREDIT_DATE} < $3::date
-        AND (${UNDONE_ON} IS NULL OR ${UNDONE_ON} > $4::date)
-      GROUP BY b.id, b.bill_number
-      ORDER BY b.bill_number`,
-    [entityId, [...billIds], range.desde, range.hasta]
-  );
-  return rows;
+/** What a month remits of each bill: its net, never under zero, less what falls on cash the same month's undoes had freed. */
+function remittances(withheld: readonly WithheldByMoney[]): Map<string, Decimal> {
+  let freed = withheld.reduce((s, w) => s.plus(Decimal.min(0, w.amount)), ZERO).negated();
+  return new Map(withheld.map((w) => {
+    const net = Decimal.max(0, w.amount);
+    const again = Decimal.min(freed, w.reused, net);
+    freed = freed.minus(again);
+    return [w.billId, net.minus(again)];
+  }));
+}
+
+/** MNE-001-1370 · Of the months whose advances this one applied, those whose recorded return declares less than they withheld. */
+async function filedWithoutTheirAdvances(
+  client: pg.PoolClient, scope: EntityScope, periods: readonly string[], undoMonth: VendorUndoIvaMonth
+): Promise<KeyedText[]> {
+  const out: KeyedText[] = [];
+  for (const period of periods) {
+    const filed = await withholdingsRemittedIn(scope, period, client);
+    if (!filed) continue;
+    const { withheldByMoney } = await hechosDelMes(client, scope.entityId, Number(period.slice(0, 4)), Number(period.slice(5)), undoMonth, 'withheld');
+    const owed = [...remittances(withheldByMoney).values()].reduce((s, x) => s.plus(x), ZERO);
+    if (owed.minus(filed.withheldVatPayable).lessThan(1)) continue;
+    out.push({ key: `${PREFIX}.advance_filed_month`, params: {
+      period, acknowledgement: filed.acknowledgementNumber, declared: filed.withheldVatPayable, owed: q4(owed),
+    } });
+  }
+  return out;
 }
 
 type CauseKind = 'cause_undone' | 'cause_reversed' | 'cause_booked_elsewhere' | 'cause_not_paid' | 'cause_paid_elsewhere' | 'cause_amount';
@@ -166,20 +190,19 @@ function causeOf(b: { paid: Decimal; booked: Decimal; left: Decimal; whole: Deci
 }
 
 /**
- * What the month's payments withheld, from the facts its caller already read,
+ * What the month's payments withheld, from the reading its caller already made,
  * with what differs from the account and from the return recorded.
  */
 export async function withheldVatToRemit(
   client: pg.PoolClient,
   scope: EntityScope,
   range: RangoDelMes,
-  facts: readonly HechoPagado[],
+  ledger: Pick<Awaited<ReturnType<typeof hechosDelMes>>, 'hechos' | 'withheldByMoney' | 'thirdPartyBills'>,
   undoMonth: VendorUndoIvaMonth
 ): Promise<WithheldVatToRemit> {
   const { entityId } = scope;
-  const withheld = facts.filter((h) => !new Decimal(h.ivaRetenido).isZero());
-  const paidBy = new Map<string, Decimal>();
-  for (const h of withheld) paidBy.set(h.billId, (paidBy.get(h.billId) ?? ZERO).plus(h.ivaRetenido));
+  const paidBy = new Map(ledger.withheldByMoney.map((w) => [w.billId, new Decimal(w.amount)]));
+  const remittedOf = remittances(ledger.withheldByMoney);
 
   const accounts = await withheldAccounts(client, scope);
   const entries = await bookedInMonth(client, entityId, accounts.ids, range);
@@ -204,7 +227,8 @@ export async function withheldVatToRemit(
     booking = booking.plus(booked);
     if (paidBy.has(b.id)) {
       documents.push({
-        documentId: b.id, documentNumber: b.bill_number, paid: q4(paid), toRemit: q4(Decimal.max(paid, 0)), entryId: b.entry_id,
+        documentId: b.id, documentNumber: b.bill_number, paid: q4(paid), toRemit: q4(remittedOf.get(b.id) ?? 0), entryId: b.entry_id,
+        bookedLater: b.posted_on !== null && b.posted_on > range.hasta,
       });
     }
     const difference = paid.minus(booked);
@@ -244,11 +268,24 @@ export async function withheldVatToRemit(
       bills: documents.filter((d) => new Decimal(d.paid).isNegative()).map((d) => d.documentNumber).join(', '),
     } });
   }
-  const advances = await advancesApplied(client, entityId, documents.filter((d) => new Decimal(d.toRemit).greaterThan(0)).map((d) => d.documentId), range);
+  const advances = ledger.hechos.flatMap((h) => h.withheldOnAdvances.filter((a) => !a.reused).map((a) => ({ ...a, bill: h.billNumber })));
   if (advances.length > 0) {
     find('ADVANCE', { key: `${PREFIX}.finding_advance`, params: { period }, lists: { bills: { join: '; ', items: advances.map((a): KeyedText => ({
-      key: `${PREFIX}.advance_bill`, params: { bill: a.bill, paidOn: a.paid_on, appliedOn: a.applied_on },
+      key: `${PREFIX}.advance_bill`, params: { bill: a.bill, amount: a.amount, paidOn: a.paidOn, appliedOn: a.appliedOn, month: a.period },
     })) } } });
+    const short = await filedWithoutTheirAdvances(client, scope, [...new Set(advances.map((a) => a.period))].sort(), undoMonth);
+    if (short.length > 0) {
+      find('ADVANCE-FILED', { key: `${PREFIX}.finding_advance_filed`, lists: { months: { join: '; ', items: short } } });
+    }
+  }
+  const ofThirdParties = documents.filter((d) => ledger.thirdPartyBills.has(d.documentId));
+  if (ofThirdParties.length > 0) {
+    const { value } = await getPolicy({ tenantId: scope.tenantId, entityId }, THIRD_PARTY_VAT_POLICY, client);
+    if (thirdPartyVatTreatment(value, []) === 'exclude') {
+      find('THIRD-PARTY', { key: `${PREFIX}.finding_third_party`, params: {
+        period, bills: ofThirdParties.map((d) => d.documentNumber).join(', '), amount: q4(ofThirdParties.reduce((s, d) => s.plus(d.paid), ZERO)),
+      } });
+    }
   }
   const filed = await withholdingsRemittedIn(scope, period, client);
   // A return is filed in whole units (CFF art. 20): under one is rounding.
@@ -265,6 +302,6 @@ export async function withheldVatToRemitOfMonth(
   client: pg.PoolClient, scope: EntityScope, year: number, month: number
 ): Promise<WithheldVatToRemit> {
   const undoMonth = await readVendorUndoIvaMonth({ tenantId: scope.tenantId, entityId: scope.entityId }, client);
-  const { hechos: facts } = await hechosDelMes(client, scope.entityId, year, month, undoMonth.value, 'withheld');
-  return withheldVatToRemit(client, scope, rangoDelMes(year, month), facts, undoMonth.value);
+  const ledger = await hechosDelMes(client, scope.entityId, year, month, undoMonth.value, 'withheld');
+  return withheldVatToRemit(client, scope, rangoDelMes(year, month), ledger, undoMonth.value);
 }

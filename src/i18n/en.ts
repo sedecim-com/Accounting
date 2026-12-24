@@ -1857,7 +1857,7 @@ export const EN = {
   'error.VALIDATION_ERROR.legal_parameter.row_not_object': 'Row {row} of the file is not an object with jurisdiction, key, effective_from, value and unit. Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.unknown_field': 'Row {row} of the file has the field "{field}", which a row of the law does not take: use jurisdiction, key, effective_from, value, unit and source_note (the source is --source, one for the whole file). Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.jurisdiction': 'Row {row}: the jurisdiction "{value}" is not MX or US. Nothing was written.',
-  'error.VALIDATION_ERROR.legal_parameter.key': 'Row {row}: the key "{value}" is not valid: use lower case words joined by dots, at most 80 characters (for example vat.withholding.freight_rate). Nothing was written.',
+  'error.VALIDATION_ERROR.legal_parameter.key': 'Row {row}: the key "{value}" is not valid: use lower case words joined by dots, at most 80 characters (for example vat.withholding.freight_rate); only the last may be the two capitals of a US state (suta.wage_base.TX). Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.effective_from': 'Row {row}: effective_from "{value}" is not a real day: use YYYY-MM-DD, the day the law starts to rule. Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.value': 'Row {row}: the value {value} is not a figure: write it as a string of digits with an optional point (for example "0.1600"), or null for a repeal. Nothing was written.',
   'error.VALIDATION_ERROR.legal_parameter.unit': 'Row {row}: the unit "{value}" is not valid: one word of at most 24 letters, digits or underscores (rate, MXN, USD, UMA, days). Nothing was written.',
@@ -2050,6 +2050,12 @@ export const EN = {
     'The rate block "{block}" of MX for {taxYear} is missing: without it the contribution would come out as zero with the right contribution days, which is a payslip that is credible and false.',
   'error.TAX_RATES_MISSING.rates':
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
+  // MNE-001-514 part 2 (#662): the figures of a state payroll; `missing` is a list of legal_parameters keys,
+  // each with the date of its last row when that row is of an earlier year (MNE-001-1116, #1302), and the table.
+  'error.US_STATE_FIGURES_NOT_LOADED':
+    'The payroll paid on {date} needs the {year} figures of the state {state}, and this installation has none for: {missing}. No figure of another state or another year is used in their place. Load each, in force from 1 January {year} and even if its value did not change, from the state agency\'s own publication with `mnemosine legal-parameter import <file.json> --source <url>`. Nothing was written.',
+  'error.US_STATE_FIGURES_NOT_LOADED.since': '{key} (the last one loaded rules from {since})',
+  'error.US_STATE_FIGURES_NOT_LOADED.table': 'the income tax withholding table (it comes with a version of the system)',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
   'error.FIT_W4_FIELD_INVALID':
     'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)), exempt and nonresident_alien are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',
@@ -3806,6 +3812,8 @@ export const EN = {
     'Line {line}: 8 % is the VAT of the border-region decrees, and on {date} this entity cannot use it: {why, select, undeclared {it has not declared its border region} none {it declared that it is in no border region} starts_later {it declared its border region only from {from}} other {no decree in force that day grants it}}. It can use {allowed}.{why, select, not_in_force {} other { If its establishment is in the region and it filed the aviso, declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>`.}} Nothing was written.',
   'error.VALIDATION_ERROR.invoice.vat_contradicted':
     'Line {line} says two things of its VAT: vat={regime} and {other}. Leave the one that is right. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.issue_line_vat':
+    'Invoice {invoice} is not issued.{hasUnsaid, select, yes { It does not say the VAT of line {unsaid}: it was captured before each line had to, and a zero does not tell a sale at 0 % from an exempt one or one not subject to the tax.} other {}}{hasOffRate, select, yes { The VAT rate of line {offRate} is not in force on {date}.} other {}} Type its lines again, all of them, each with {allowed}, vat=exento (exempt: LIVA arts. 9, 15 and 20) or vat=no_objeto (not subject: LIVA art. 4-A): `mnemosine invoice edit {invoice} --line "account=…;price=…;vat=16"`. Then issue it. Nothing was written.',
   'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
     'Line {line} states a Mexican VAT regime (vat=), and this entity does not keep Mexican books. Take it out of the line. Nothing was written.',
   'error.VALIDATION_ERROR.invoice.line_vat_unknown':
@@ -4053,7 +4061,7 @@ export const EN = {
   'policy.withholding_mismatch.question':
     "A received CFDI declares a withholding (ISR or VAT) other than the one the law requires of your company as payer. What happens?",
   'policy.withholding_mismatch.impact':
-    "Governs received CFDIs on which a legal entity withholds by law (an individual's fees or lease, land freight, an individual in RESICO) and whose declared withholding differs from the law's beyond rounding; professional fees under regime 612 that declare no ISR withheld follow fees_without_withholding instead. \"request_substitute_cfdi\" holds the CFDI in the inbox, writes nothing to the ledger and says to ask the vendor for a substitute CFDI. \"withhold_by_law\" proposes the entry with the law's withholding and holds it for review. \"record_as_issued\" posts the CFDI with its declared withholding, and the close checklist lists it under fees-without-withholding.",
+    "Governs received CFDIs on which a legal entity withholds by law (an individual's fees, commission or lease of real estate or movable goods, land freight, scrap bought for the industry or trade, an individual in RESICO) and whose declared withholding differs from the law's beyond rounding; professional fees under regime 612 that declare no ISR withheld follow fees_without_withholding instead. \"request_substitute_cfdi\" holds the CFDI in the inbox, writes nothing to the ledger and says to ask the vendor for a substitute CFDI. \"withhold_by_law\" proposes the entry with the law's withholding and holds it for review. \"record_as_issued\" posts the CFDI with its declared withholding, and the close checklist lists it under fees-without-withholding.",
   'policy.withholding_mismatch.rationale':
     "The payer is jointly liable for the tax it should have withheld (CFF 26-I) and the expense is deductible only if the withholding was made and paid (LISR 27-V). The CFDI belongs to a third party: the clean remedy is a substitute from the vendor, and nothing is booked on a figure that will change.",
   'policy.withholding_mismatch.why':
@@ -4714,7 +4722,7 @@ export const EN = {
   'policy.diot_third_party_vat.question':
     'A vendor bill was paid on behalf of a third party (a CFDI with ACuentaTerceros, answered cxc_tercero): does the entity\'s DIOT declare it?',
   'policy.diot_third_party_vat.impact':
-    'Governs `diot generate` and `diot export`; diot-service.ts reads it once for each DIOT and applies it to the bills whose own entry debits the account of the role cxc_terceros (MNE-001-1003). Either way such a bill credits none of its IVA: its entry took the whole CFDI, IVA included, to what the third party owes, and its payments release nothing. With "exclude" the DIOT leaves the bill out, its acts and its IVA, and names it with DIOT-THIRD-PARTY-LEFT-OUT. With "declare_not_creditable" the DIOT declares its acts with no creditable IVA, and the SAT file puts its IVA in field 37 of the 2025 layout (§3.4; field 45 for a foreign supplier), as for a non-deductible expense. The IVA workpaper is the same under both.',
+    'Governs `diot generate` and `diot export`; diot-service.ts reads it once for each DIOT and applies it to the bills whose own entry debits the account of the role cxc_terceros (MNE-001-1003). Either way such a bill credits none of its IVA: its entry took the whole CFDI, IVA included, to what the third party owes, and its payments release nothing. With "exclude" the DIOT leaves the bill out, its acts and its IVA, and names it with DIOT-THIRD-PARTY-LEFT-OUT. With "declare_not_creditable" the DIOT declares its acts with no creditable IVA, and the SAT file puts its IVA in field 37 of the 2025 layout (§3.4; field 45 for a foreign supplier), as for a non-deductible expense. The figures of the IVA workpaper are the same under both: what was withheld on such a bill is still remitted (LIVA art. 1o.-A), and with "exclude" the paper says by how much its IVA withheld is above the DIOT\'s (MNE-001-1370).',
   'policy.diot_third_party_vat.rationale':
     'The IVA of a bill paid on behalf of a third party is the third party\'s: the entity paid it for that third party, who owes it back in full, so the outlay is not the entity\'s to deduct, and LIVA art. 5o. fr. I, as the payables manual of this system quotes it, makes IVA creditable only on outlays the taxpayer itself deducts. Leaving the bill out keeps the entity\'s DIOT to its own operations, the conservative option of ADR-0006 and the owner\'s decision of 21 Dec 2026. The corpus carries no rule of the RMF or its annexes for this case, so none is cited; a firm that declares every payment it made answers "declare_not_creditable".',
   'policy.diot_third_party_vat.why':
@@ -5462,7 +5470,7 @@ export const EN = {
   'policy.received_cfdi_exchange_rate.question':
     'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
   'policy.received_cfdi_exchange_rate.impact':
-    'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
+    'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft, and the approval of a draft bill of such a CFDI that has no rate yet; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
   'policy.received_cfdi_exchange_rate.rationale':
     'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the exchange rate of its date. Which figure stands for that rate, the one the vendor wrote on the CFDI or the published one, is a choice of accepted practice, and the CFDI\'s rate is the vendor\'s figure. Holding posts nothing at a rate the firm did not choose: the conservative option of ADR-0006.',
   'policy.received_cfdi_exchange_rate.why':
@@ -7455,6 +7463,8 @@ export const EN = {
     'With an invoice, --tax-rate states the treatment of the excess a collection leaves on account, so it goes with --on-account. Without it the cash only settles the invoice. Nothing was recorded.',
   'receipt.advance.nothing_on_account':
     'A treatment was stated for the cash this receipt of {amount} leaves on account, and it leaves none: it applies all of it to invoices. Drop --tax-rate, or record the amount that exceeds what they owe. Nothing was recorded.',
+  'receipt.advance.sale_regime_unstated':
+    'This receipt leaves {excess} on account, an advance that takes the VAT treatment of the sale it collects, and that sale does not say it. Invoice (lines): {invoices}. At 0 %, exempt or not subject, the three carry no VAT and count apart in the proportion that credits the VAT paid (LIVA art. 5o. fr. V), so none is assumed. Say it on the sale with `mnemosine invoice line set <invoice> --line <n> --vat 0|exento|no_objeto --reason "<why>"` and record the receipt again, or state the treatment of the excess with --tax-rate. Nothing was recorded.',
   'receipt.excess.from': 'rate of {invoices}',
   'receipt.excess.from_highest': 'rate of {invoices}: it carries several, and the highest is assumed; --tax-rate states another',
   'receipt.excess.from_exempt': 'rate of {invoices}: none of its treatments carries IVA, and exempt is assumed; --tax-rate states another',
@@ -9542,6 +9552,14 @@ WHAT IS RECORDED
     'This entity is incorporated in "{country}", which has no default tax id type. Say which one with --tax-id-type {types}.',
   'ap.vendor.create.tax_id_type_unknown': 'Unknown --tax-id-type "{value}". Use one of: {types}.',
   'ap.vendor.create.tax_id_type_alone': '--tax-id-type was given without --tax-id.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class.
+  'ap.vendor.create.individual_in_argv':
+    'An SSN or ITIN is not given in --tax-id. Leave --tax-id out: with --tax-id-type ssn or itin the number is read from a pipe or from a prompt that does not echo. Nothing was written.',
+  'ap.vendor.create.tin_terminal':
+    'The number is read from a pipe or from a prompt that does not echo, and this terminal has no prompt. Pipe it: printf \'%s\' "$TIN" | mnemosine vendor create … --tax-id-type ssn',
+  'ap.vendor.create.individual_accepted': '{type} {tin} accepted: it is stored encrypted, as with the W-9, and shown by its last four digits.',
+  'ap.vendor.tax.set.individual':
+    'An {class} is recorded with `mnemosine vendor w9 record {vendor} --tin-type {type} …`, which reads the number without showing it. Nothing was written.',
   'ap.vendor.create.terms_not_understood':
     'Payment terms "{terms}" were not understood, so no due date could ever be computed from them. Use "Net 30", "2/10 Net 30" or "Due on receipt".',
   'ap.vendor.create.tax_id_accepted': 'Tax id {taxId} accepted under: {rule}.',
@@ -9655,6 +9673,10 @@ WHAT IS RECORDED
   'ap.bill.create.legacy_tax_key':
     'tax= is the AMOUNT of the IVA of the line, not the rate; use tax-amount= so that it is explicit. tax= stops being accepted in version {version}.',
   'ap.bill.create.done': '· {subtotal} + {tax} tax = {total} {currency} · due {due}',
+  /** MNE-001-1323 · the rate a bill in another currency takes. `origin`: written by a person, published by `source` for `date`, or of its CFDI, where `source` is the answer of the panel. */
+  'ap.bill.exchange_rate.notice':
+    '{currency} at {rate}: {origin, select, written {written by hand} published {published by {source} for {date}} other {from its CFDI, received_cfdi_exchange_rate = {source}}}.',
+  'ap.bill.edit.nothing': 'Nothing to change: pass --exchange-rate, with a figure or alone for the published rate.',
   'ap.bill.create.draft_note': 'Status draft: nothing is in the ledger until `bill approve`.',
   /** #1511 · `bill create`: lines with no tax and no vat= */
   'ap.bill.create.vat_regime_unstated':
@@ -9681,7 +9703,7 @@ WHAT IS RECORDED
   'ap.bill.approve.entry_title': 'Entry {entry} · {date}',
   /** The ledger refusals of `bill approve`; `message` is the engine's. */
   'ap.bill.approve.period_closed':
-    '{bill} cannot be posted: {message}. Its bill date falls in a period that is closed or locked. Reopen the period, or post it in an open one once `bill edit` exists to move the date.',
+    '{bill} cannot be posted: {message}. Its bill date falls in a period that is closed or locked. Reopen the period, or take the bill back with `bill void` and capture it again with a date in an open one: `bill edit` does not move the date.',
   'ap.bill.approve.missing_role': '{bill} cannot be posted: {message}',
   /** `bill inbox`: shared by list, edit and run. */
   'ap.bill.inbox.id_invalid': '"{id}" is not a pre-registration id (uuid). Take it from `bill inbox list`.',
@@ -9833,6 +9855,10 @@ WHAT IS RECORDED
   // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
   'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'Not fuel for vehicles: the general cash limit applies',
   // ---- end of #1511 ----
+  // ---- MNE-001-1313 (#1524) · what waste is bought for decides its VAT withholding, cfdi-decisions.ts ----
+  'inbox.decision.scrap_use.industry_or_trade': 'An input of its industry, or bought to be sold: the whole VAT is withheld',
+  'inbox.decision.scrap_use.other_use': 'For another use, or not waste: no VAT is withheld on it',
+  // ---- end of MNE-001-1313 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document (issue #1075) ====
   // Decision ids, option values and commands are parameters or literals, never translated.
   'help.bill.inbox.answer.description':
@@ -9845,7 +9871,11 @@ WHAT IS RECORDED
     '  Held for «Requires a decision: efectivo_no_deducible»: the cash payment form of this CFDI is wrong. `bill inbox run` posts it next:\n' +
     '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
     '  A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:\n' +
-    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto\n' +
+    '  Scrap bought to be sold or as an input of the industry: its whole VAT is withheld (LIVA art. 1o.-A fr. II b). `other_use` withholds none:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 scrap_use industry_or_trade\n\n' +
+    'The inbox checks the VAT withheld of fees, leases, commissions, land freight and scrap. Goods bought from a resident abroad\n' +
+    '(LIVA art. 1o.-A fr. III) come with no CFDI, so nothing here checks that withholding.',
   'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: answered for this CFDI alone.',
   /** `AccountingError('CFDI_ANSWER_NOT_OPEN')`: the pre-registration is posted, rejected or processing. */
   'error.CFDI_ANSWER_NOT_OPEN':
@@ -9883,6 +9913,10 @@ WHAT IS RECORDED
     '{amount} of the IVA withheld to suppliers in {period} ({bills}) is creditable this month and is not in this DIOT: its layout takes the creditable IVA of a rate only beside acts of that rate, and the supplier has none this month. The IVA return credits it all the same (LIVA art. 5o. fr. IV); ask the accountant whether to declare it in the portal.',
   'diot.finding.withheld_vat_not_remitted':
     '{amount} of the IVA withheld to suppliers in {period} is not declared as creditable in {month}: no recorded withholdings return covers it. If it was remitted, record it with filing record --form withholdings --period {period} and generate this DIOT again; the IVA workpaper also takes a person\'s statement, and this DIOT does not.',
+  'diot.finding.withheld_vat_advance_waits':
+    "{amount} of the IVA of the bills of {month} ({bills}) was withheld on cash paid in {period}, before them. {period} declares it in the IVA withheld (LIVA art. 1o.-A), and {month} does not declare it as creditable: no recorded withholdings return of {period} covers it (art. 5o. fr. IV). Record that return, or its complementary one, with filing record --form withholdings --period {period}, and generate this DIOT again.",
+  'diot.finding.withheld_on_advance':
+    "Bill {billNumber}: {amount} of IVA was withheld this month on cash paid before the bill, and its acts are declared in the month that applied it. LIVA art. 1o.-A withholds when the price is paid, so it is in the IVA withheld of this month (field 48 of the 2025 layout) with no acts beside it. The layout marks every amount as optional and does not say whether the portal takes a supplier with only that one: check it when you upload the file.",
   'diot.finding.third_party_left_out':
     'Bill {billNumber} is left out of the DIOT. It was paid on behalf of a third party, and its entry made the whole of it, IVA included, a debt of that third party (role cxc_terceros): its acts and the {iva} of IVA paid this month are the third party\'s, not the entity\'s (diot_third_party_vat = exclude). To declare that IVA as not creditable (field 37 of the 2025 layout), answer declare_not_creditable.',
   // ==== end of MNE-001-906 ====
@@ -12506,6 +12540,26 @@ WHAT IS RECORDED
   'help.pay_run.post.option.method':
     'how the net pay moves: direct_deposit, check or cash; required, never assumed: a terminal asks for it',
   'help.pay_run.post.option.post': 'post the entry to the ledger now instead of leaving a draft for review',
+  'help.pay_run.deposit.description': 'The US direct-deposit file of a run, the one a person delivers to the bank',
+  'help.pay_run.deposit.generate.description':
+    'Build the ACH (NACHA) file of an approved US run and name each paycheck it does not carry, with the reason; nothing is sent to the bank',
+  'help.pay_run.deposit.generate.argument.id': 'approved pay run whose net pay is deposited',
+  'help.pay_run.deposit.generate.option.file': 'JSON with the data the bank gave the company, the company_info of the API',
+  'help.pay_run.deposit.generate.option.output':
+    'where the file is written, readable by its owner only; required except with --dry-run, and a file already there is not written over',
+  'help.pay_run.deposit.generate.option.replace':
+    'deposit file of the run that was never delivered or that the bank refused: it becomes rejected and this one takes its place; needs --reason',
+  'help.pay_run.deposit.generate.option.reason': 'why the file is replaced, kept in the audit log; goes with --replace',
+  'help.pay_run.deposit.generate.footer':
+    '--file is a JSON with what the bank gave the company:\n' +
+    '  {company}\n' +
+    '\nExamples:\n' +
+    '  Always first: who goes in the file and who does not, and nothing written:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run\n' +
+    '  The file, readable by you only:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach\n' +
+    '  A paycheck goes in one file only; one never delivered, or refused by the bank, is replaced by its id:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07-b.ach --replace 1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e --reason "The bank refused it"',
   'help.pay_schedule.description': 'Pay schedules of the entity: the frequency and dates its pay periods follow',
   'help.pay_schedule.create.description': 'Create a pay schedule with its frequency, first period start and pay day rule',
   'help.pay_schedule.create.option.name': 'name of the schedule, as the accountant knows it',
@@ -12821,6 +12875,10 @@ WHAT IS RECORDED
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
   // MNE-001-1307 (#1534). `months` is `2026-07 (1066.67)`, joined by commas; `count` is how many.
+  'filing.workpaper.withheld_vat.finding_advance_credited':
+    "{amount} of IVA withheld in {period} on cash paid before its bills ({bills}) is credited in this paper, the month that has the CFDI and the payment applied to it (LIVA art. 5o. fr. II to IV): {recorded, select, yes {the withholdings return recorded for {period}, acuse {acknowledgement}, remitted {remitted} of IVA} other {its remittance is stated with acuse {acknowledgement}, printed as typed and not checked by the system}}.",
+  'filing.workpaper.withheld_vat.finding_advance_waits':
+    "{amount} of IVA withheld in {period} on cash paid before its bills ({bills}) is not credited in this paper: {recorded, select, yes {the withholdings return recorded for {period}, acuse {acknowledgement}, remitted {remitted} of IVA and does not cover it} other {no withholdings return is recorded for {period}}}. It is credited in the paper of {month} and in no other, once it is remitted (LIVA art. 5o. fr. IV): record the return of {period}, or its complementary one, and generate this paper again.",
   'filing.workpaper.withheld_vat.finding_credited_early':
     'The panel still says withheld_vat_credit_month = payment_month, which is no longer an option: LIVA art. 5o. fr. IV credits the IVA withheld and remitted in the monthly return after the one that remitted it. It is read as after_remittance. {count, plural, =0 {The ledger credited none of it with its payment} other {With that answer the ledger credited it with its payment in: {months}. What was posted and filed is not touched: whether those months need an amended return is for a person to decide (CFF art. 32)}}. While the answer stays, the paper does not credit a second time what the original return of a month may have carried; once that is settled, answer the key again (pending reopen, then pending define) and this notice ends.',
   'filing.workpaper.withheld_vat.finding_already_credited':
@@ -12847,9 +12905,15 @@ WHAT IS RECORDED
   'filing.workpaper.withheld_to_remit.finding_undone':
     "The month undid payments that had withheld IVA ({bills}). withheld_paid_in_month is net of them, {paid}, as the DIOT is; withheld_to_remit is {remit}, without taking off their {amount}, because nothing lowers what is remitted of a withholding (LIVA art. 1o.-A). If that IVA was remitted for the month that paid, it is corrected with a complementary return of that month (CFF art. 32).",
   'filing.workpaper.withheld_to_remit.finding_advance':
-    "{period} settled bills with cash paid in an earlier month, and counts their IVA withheld on the day the cash was applied, as the DIOT counts the payment: {bills}. LIVA art. 1o.-A withholds when the price is paid: if that cash already was the price of these bills, their IVA withheld was owed for the month it was paid. Review it before filing.",
+    "{period} settled bills with cash paid in an earlier month. LIVA art. 1o.-A withholds when the price is paid, and art. 1o.-B counts an advance as collected, so what was withheld on that cash is of the month it left, in this paper, in the DIOT and in the list of obligations, and is not in the figures of {period}: {bills}. Their acts stay in {period}, which has their CFDI.",
   'filing.workpaper.withheld_to_remit.advance_bill':
-    "bill {bill}, paid on {paidOn} and applied on {appliedOn}",
+    "bill {bill}: {amount}, paid on {paidOn} and applied on {appliedOn}, is of {month}",
+  'filing.workpaper.withheld_to_remit.finding_advance_filed':
+    "The withholdings return of an earlier month was recorded without what its advances withheld, which was known when they were applied: {months}. LIVA art. 1o.-A remits a withholding with the tax of the month that made it, so that month asks for a complementary return (CFF art. 32). Nothing here files or changes it: file it, and record it with filing correct.",
+  'filing.workpaper.withheld_to_remit.advance_filed_month':
+    "{period}, acuse {acknowledgement}, declares {declared} of IVA withheld and its payments withheld {owed}: it asks for a complementary return",
+  'filing.workpaper.withheld_to_remit.finding_third_party':
+    "The IVA withheld of {period} includes {amount} of bills paid on behalf of a third party ({bills}). The DIOT leaves those bills out (diot_third_party_vat = exclude), so its field 48 is that much lower than this paper. The withholding is still remitted: the CFDI is in the entity's name, the entity paid the supplier less that amount, and a withholder answers for it (LIVA art. 1o.-A; CFF art. 26 fr. I). For the DIOT to declare them, answer declare_not_creditable.",
   'filing.workpaper.withheld_to_remit.finding_filed_differs':
     "The withholdings return recorded for {period}, acuse {acknowledgement}, declares {declared} of IVA withheld, and the payments of the month withheld {remit} (LIVA art. 1o.-A). The entries of the month booked {booked}, the figure this paper gave before it followed the payments. The return stays as it was recorded: if it was filed with another figure than the law asks for, correct it with a complementary return of {period} (CFF art. 32) and record that one with filing correct.",
   'filing.workpaper.asset_sale.finding_restore_kept':
@@ -13139,7 +13203,7 @@ WHAT IS RECORDED
   'obligation.books.isr_only_general': 'The ISR workpaper only computes the general regime (601), and the entity is in {regime}.',
   'obligation.books.ieps_no_paper': 'The system has no IEPS workpaper.',
   'obligation.why.withholdings_paid_bills': 'Applies: the month paid bills with tax withheld (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
-  'obligation.books.withheld_in_another_month': 'The accounts of ISR withheld are not what the month\'s return declares: what is withheld to a vendor is owed from the month it is paid (LISR art. 106; LIVA art. 1o.-A), and the books credit it with the bill. Bills of the month with ISR not paid in full by its end: {unpaid}; earlier ones paid in the month: {earlier}. Compare the ISR by hand; the IVA withheld is taken from the payments and is compared on its own.',
+  'obligation.books.withheld_in_another_month': 'The accounts of ISR withheld are not what the month\'s return declares: what is withheld to a vendor is owed from the month it is paid (LISR art. 106; LIVA art. 1o.-A), and the books credit it with the bill. Bills of the month with ISR not paid in full by its end: {unpaid}; earlier ones paid in the month: {earlier}; paid in the month and booked after it: {later}. Compare the ISR by hand; the IVA withheld is taken from the payments and is compared on its own.',
   'obligation.finding.not_filed': 'Missing: it was due on {due_on} and no return in force is recorded. If it was filed, record it with `filing record`.',
   'obligation.finding.not_filed_applies_unknown': 'No return is recorded, and if it applies it was due on {due_on}.',
   'obligation.finding.filed_late': 'Filed late: {acknowledgement} is of {filed_on}, and it was due on {due_on}.',
@@ -14653,7 +14717,7 @@ WHAT IS RECORDED
   'help.customer.create.option.first_name': 'given name, for an individual',
   'help.customer.create.option.last_name': 'family name, for an individual',
   'help.customer.create.option.tax_id': 'RFC (MX), EIN (US) or VAT number',
-  'help.customer.create.option.tax_id_type': "one of: {types}; inferred from the entity's country",
+  'help.customer.create.option.tax_id_type': "one of: {types}; inferred from the entity's country, except for nine digits in a row, which need it stated",
   'help.customer.create.option.email': 'billing contact email',
   'help.customer.create.option.phone': 'contact phone',
   'help.customer.create.option.terms': 'payment terms, e.g. "Net 30"',
@@ -14844,10 +14908,22 @@ WHAT IS RECORDED
   'help.bill.create.option.line':
     'one line, repeatable: "account=5100;qty=1;price=1000;tax-amount=160". See the key list below',
   'help.bill.create.option.currency': "3-letter ISO code; defaults to the vendor's currency",
+  'help.bill.create.option.exchange_rate':
+    "the books' currency per unit of the bill's; only for a bill in another currency. Defaults to the rate published for the bill date by the source of fuente_tipo_cambio",
   'help.bill.create.option.terms': 'payment terms recorded on the bill; defaults to the vendor terms',
   'help.bill.create.option.description': 'what this bill is for',
   'help.bill.create.option.from_file': 'read the bill as JSON instead: {shape}',
   'help.bill.create.option.json': 'JSON output',
+  'help.bill.edit.description': 'Change the exchange rate of a bill in another currency that has not been approved yet',
+  'help.bill.edit.argument.bill': 'bill number, vendor invoice number or id',
+  'help.bill.edit.option.exchange_rate':
+    "the books' currency per unit of the bill's; with no figure, the rate published for the bill date",
+  'help.bill.edit.footer':
+    'Examples:\n' +
+    '  The rate the dollars of this draft were bought at:\n' +
+    '    mnemosine bill edit BILL-2026-00007 --exchange-rate 18.60\n' +
+    '  Back to the rate published for the date of the bill:\n' +
+    '    mnemosine bill edit BILL-2026-00007 --exchange-rate',
   'help.bill.line.description': 'Line coding',
   'help.bill.line.set.description': 'Re-code one line of a bill that has not been approved yet, or state its VAT destination on any live bill',
   'help.bill.line.set.argument.bill': 'bill number, vendor invoice number or id',
@@ -15087,6 +15163,17 @@ WHAT IS RECORDED
     'The pair "{pair}" converts a currency to itself; the rate would be 1 by definition.',
   'error.VALIDATION_ERROR.fx_rate.source_unknown': 'Unknown source "{source}". The valid sources are: {known}.',
   'error.VALIDATION_ERROR.fx_rate.type_unknown': 'Unknown rate type "{type}". The valid types are: {known}.',
+  // ---- MNE-001-1323 (#1528) · the exchange rate of a vendor bill, ap/bill-exchange-rate.ts ----
+  'error.VALIDATION_ERROR.bill_rate.books_currency':
+    "The bill is in {currency}, the currency of the books: it takes no exchange rate. Nothing was written.",
+  'error.VALIDATION_ERROR.bill_rate.one':
+    'An exchange rate of 1 from {currency} to {functional} is not a rate: it would record the amount in {currency} as if it were {functional}. Nothing was written.',
+  'error.VALIDATION_ERROR.bill_rate.from_cfdi':
+    'This bill comes from a CFDI: its exchange rate is the one the firm chose in {policy}, not one written by hand. Leave the figure out, or change the answer with: mnemosine pending define {policy}. Nothing was written.',
+  'error.VALIDATION_ERROR.bill_rate.not_a_draft':
+    '{bill} is "{status}": its exchange rate only changes while it is a draft. Take it back with `bill void` and capture it again. Nothing was written.',
+  'error.CONFLICT.bill_rate': '{bill} changed while its exchange rate was being stored; nothing was written.',
+  // ---- end of MNE-001-1323 ----
   'error.VALIDATION_ERROR.fx_rate.not_a_number': 'The exchange rate "{rate}" is not a number.',
   'error.VALIDATION_ERROR.fx_rate.not_positive': 'The exchange rate "{rate}" must be a positive number.',
   'error.VALIDATION_ERROR.fx_rate.too_fine':
@@ -15230,8 +15317,8 @@ WHAT IS RECORDED
   'help.vendor.create.description':
     'Register a vendor with its tax id, terms, currency and default expense account',
   'help.vendor.create.argument.name': 'company name',
-  'help.vendor.create.option.tax_id': 'RFC (Mexico), EIN (USA) or VAT number',
-  'help.vendor.create.option.tax_id_type': "{types} (defaults from the entity's country)",
+  'help.vendor.create.option.tax_id': 'RFC (Mexico), EIN (USA) or VAT number; an SSN or ITIN is read without it, from a pipe or a hidden prompt',
+  'help.vendor.create.option.tax_id_type': "{types} (defaults from the entity's country; nine digits in a row need it stated)",
   'help.vendor.create.option.contact': 'contact person',
   'help.vendor.create.option.email': 'contact email',
   'help.vendor.create.option.phone': 'contact phone',
@@ -15304,7 +15391,7 @@ WHAT IS RECORDED
     'Correct the tax id of a vendor, with the reason and an audit row that keeps the old and the new value; no posted document is rewritten',
   'help.vendor.tax.set.argument.vendor': 'vendor number, name or id',
   'help.vendor.tax.set.option.tax_id': 'the correct RFC (Mexico), EIN (USA) or VAT number; its shape is validated before anything is written (required)',
-  'help.vendor.tax.set.option.tax_id_type': "{types} (defaults to the type the vendor has, then to the entity's country)",
+  'help.vendor.tax.set.option.tax_id_type': "{types} (defaults to the type the vendor has, then to the entity's country; nine digits in a row need it stated)",
   'help.vendor.tax.set.option.json': 'JSON output',
   'help.vendor.tax.set.footer':
     'This changes one row of the vendor master and writes its audit row: the old tax id, the new one, who and why.\n' +
@@ -17077,6 +17164,62 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.deposit_file.run_not_approved':
     'No deposit file was built for run {id}: it is {status}, and a deposit file is built only for a run ' +
     'that is approved or paid. Nothing was written.',
+  // The US deposit file names who is not in it (MNE-001-1348, #1533).
+  'payrun.deposit_file.excluded.no_net_pay':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, there is no net pay to deposit.',
+  'payrun.deposit_file.excluded.employee_not_us':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, the employee is not registered in the United States. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.no_bank_account':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, has no bank account on file. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.incomplete_bank_account':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, the bank account on file has no routing number or no account number. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.already_in_file':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, it is already in file {batch}, made on {day}.',
+  'payrun.deposit_file.nothing_left':
+    'No deposit file was built for run {id}, there is no paycheck to put in it: {reasons}. Nothing was written.',
+  'payrun.deposit_file.nothing_left.already_in_file':
+    '{count, plural, one {# is} other {# are}} already in file {batch}, made on {day}, which is replaced only when it was never delivered or the bank refused it',
+  'payrun.deposit_file.nothing_left.no_net_pay': '{count, plural, one {# has} other {# have}} no net pay to deposit',
+  'payrun.deposit_file.nothing_left.employee_not_us':
+    '{count, plural, one {# is of an employee} other {# are of employees}} not registered in the United States',
+  'payrun.deposit_file.nothing_left.no_bank_account': '{count, plural, one {# has} other {# have}} no bank account on file',
+  'payrun.deposit_file.nothing_left.incomplete_bank_account':
+    '{count, plural, one {# has} other {# have}} a bank account on file with no routing number or no account number',
+  'payrun.deposit_file.nothing_left.no_paychecks': 'the run has no paychecks',
+  'payrun.deposit_file.batch_not_found': 'Run {id} has no deposit file {batch}. Nothing was written.',
+  'payrun.deposit_file.not_replaceable':
+    'Deposit file {batch} is {status}, and only one that is draft, submitted or returned is replaced. Nothing was written.',
+  'payrun.deposit_file.reason_required':
+    'Replacing a deposit file needs the reason: it was never delivered, or the bank refused it. Nothing was written.',
+  'payrun.deposit_file.replace_and_reason':
+    '--replace <batch-id> and --reason <text> go together: the file that was never delivered or that the bank refused, and why.',
+  'payrun.deposit_file.replaces': 'This file replaces {batch}, which becomes rejected and lets its paychecks go.',
+  'payrun.deposit_file.bank_account_unreadable':
+    'No deposit file was built for run {id}: the bank account on file of {count, plural, one {this employee} other {these employees}} ' +
+    'cannot be read: {employees}. Capture it again and generate the file. Nothing was written.',
+  'payrun.deposit_file.does_not_add_up':
+    'No deposit file was built for run {id}: the paychecks in the file add up to {included} and those left out to {excluded}, ' +
+    'and the run pays {net} net. Nothing was written.',
+  'payrun.deposit_file.changed_meanwhile':
+    'No deposit file was built for run {id}: its paychecks changed while the file was being built. Nothing was written; try again.',
+  'payrun.deposit_file.output_required':
+    'Name the file with --output <path>: it carries bank accounts, so it is never printed. --dry-run needs none.',
+  'payrun.deposit_file.exists': '{path} already exists and is not written over. Name another path with --output.',
+  'payrun.deposit_file.confirm':
+    'Generate the deposit file of run {id} with {count, plural, one {# payment} other {# payments}} for {total}' +
+    '{out, plural, =0 {} one {, leaving # paycheck out for {left}} other {, leaving # paychecks out for {left}}}? Its paychecks go in no other file unless --replace names this one.',
+  'payrun.deposit_file.aborted': 'Nothing was generated.',
+  'payrun.deposit_file.dry_run':
+    'Rehearsal of run {id}: {count, plural, one {# payment} other {# payments}} in the file for {total}, ' +
+    '{out, plural, one {# paycheck} other {# paychecks}} left out for {left}, {net} in all. Nothing was written.',
+  'payrun.deposit_file.done':
+    'Deposit file of run {id} in {path}: {count, plural, one {# payment} other {# payments}} for {total}, ' +
+    '{out, plural, one {# paycheck} other {# paychecks}} left out for {left}, {net} in all. A person delivers it to the bank.',
+  'payrun.deposit_file.repeated':
+    'The deposit file of run {id} was already generated under this key, in {path}: the recorded result is shown.',
   // A paycheck that holds a payroll CFDI is not stamped again (MNE-001-736, #601).
   'payrun.cfdi.already_stamped':
     'Paycheck {id} was not stamped again: it already has a payroll CFDI, folio {uuid} ({status}), stamped at ' +
@@ -17718,6 +17861,11 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'record_import.not_yes_no': '"{value}" is neither yes nor no.',
   'record_import.currency_invalid': '"{value}" is not a currency code of three letters, such as MXN.',
   'record_import.tax_id_type_alone': 'it states the type of a tax id, and the row has no tax id.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class: said by the services, so by every door.
+  'error.VALIDATION_ERROR.tax_id.class_needed':
+    'Nine digits in a row are an EIN or an SSN, and each has its own format. State the class in tax_id_type (--tax-id-type): ein, ssn or itin. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_id.customer_individual':
+    'A customer is not registered with an {type}: register it without the identifier, or with its EIN. Nothing was written.',
   'record_import.tax_id_type_needed':
     "the entity's country has no tax id type of its own, so each tax id needs this column with one of: {types}.",
   'record_import.tax_id_type_unknown': '"{value}" is not one of: {types}.',
@@ -17740,7 +17888,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.customer.import.option.file':
     'CSV file in UTF-8, comma or semicolon; its first row names the columns',
   'help.customer.import.footer':
-    'The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
+    'The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. Nine digits in a row need their tax_id_type, ein; a customer is not loaded with an SSN or ITIN. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
     '\nExamples:\n' +
     '  Always first: the row and the column of every datum that cannot be loaded, and nothing written:\n' +
     '    mnemosine customer import --file ./customers.csv --dry-run\n' +
@@ -17752,7 +17900,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.vendor.import.option.file':
     'CSV file in UTF-8, comma or semicolon; its first row names the columns',
   'help.vendor.import.footer':
-    'The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
+    'The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. Nine digits in a row need their tax_id_type: ein, ssn or itin. An SSN or ITIN is stored encrypted, and a file that carries one is not kept. Any other file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
     '\nExamples:\n' +
     '  Always first: the row and the column of every datum that cannot be loaded, and nothing written:\n' +
     '    mnemosine vendor import --file ./vendors.csv --dry-run\n' +

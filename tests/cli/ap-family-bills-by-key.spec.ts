@@ -36,6 +36,7 @@ vi.mock('../../src/services/ap/bill-service.js', async (original) => ({
   getBillById: vi.fn(),
   resolveBill: vi.fn(),
   createBill: vi.fn(),
+  setBillExchangeRate: vi.fn(),
   setBillLine: vi.fn(),
   setBillLineIvaCredit: vi.fn(),
   approveBill: vi.fn(),
@@ -91,7 +92,7 @@ import { legacyTaxKeyWarning, registerBillCommand } from '../../src/cli/bill-com
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { AccountingError, ConflictError } from '../../src/utils/errors.js';
-import { approveBill, createBill, getBillById, resolveBill, setBillLine, setBillLineIvaCredit, voidBill } from '../../src/services/ap/bill-service.js';
+import { approveBill, createBill, getBillById, resolveBill, setBillExchangeRate, setBillLine, setBillLineIvaCredit, voidBill } from '../../src/services/ap/bill-service.js';
 import { supportBill } from '../../src/services/ap/bill-support.js';
 import { uncodedLines } from '../../src/services/xml-ingestion/expense-line-account.js';
 import { codePreRegistration, restorePreRegistration } from '../../src/services/xml-ingestion/pre-registration-coding.js';
@@ -282,6 +283,21 @@ const CASES: Case[] = [
     es: '--from-file "array.json" debe contener un objeto JSON con un arreglo "lines".' },
   { key: 'ap.bill.line_number_invalid', argv: ['bill', 'line', 'set', 'BILL-9', '--line', 'x'], where: 'error',
     en: '--line must be a line number; got "x".', es: '--line debe ser un número de línea; llegó "x".' },
+  { key: 'ap.bill.edit.nothing', argv: ['bill', 'edit', 'BILL-9'], where: 'error',
+    en: 'Nothing to change: pass --exchange-rate, with a figure or alone for the published rate.',
+    es: 'Nada que cambiar: pasa --exchange-rate, con una cifra o solo para tomar el tipo publicado.' },
+  ...([
+    [{ rate: '18.6', origin: 'written', date: null }, 'written by hand', 'escrito a mano'],
+    [{ rate: '18.5', origin: 'dof', date: '2026-07-15' }, 'published by dof for 2026-07-15', 'publicado por dof para el 2026-07-15'],
+    [{ rate: '18.55', origin: 'document_rate', date: null }, 'from its CFDI, received_cfdi_exchange_rate = document_rate', 'el de su CFDI, received_cfdi_exchange_rate = document_rate'],
+  ] as const).map(([rate, en, es]): Case => ({
+    key: 'ap.bill.exchange_rate.notice', argv: ['bill', 'edit', 'BILL-9', '--exchange-rate'], where: 'out',
+    setup: () => {
+      withBill()();
+      vi.mocked(setBillExchangeRate).mockResolvedValue({ bill: { bill_number: 'BILL-2026-00007', currency_code: 'USD' }, rate } as never);
+    },
+    en: `✔ BILL-2026-00007 USD at ${rate.rate}: ${en}.\n`, es: `✔ BILL-2026-00007 USD a ${rate.rate}: ${es}.\n`,
+  })),
   { key: 'ap.bill.line.set.done', argv: ['bill', 'line', 'set', 'BILL-9', '--line', '2', '--account', '6130'], where: 'out',
     setup: () => { withBill()(); vi.mocked(setBillLine).mockResolvedValue({ line: { line_number: 2, total_amount: '116.00' } } as never); },
     en: '✔ BILL-2026-00007 line 2 recoded (116.00)\n', es: '✔ BILL-2026-00007 línea 2 recodificada (116.00)\n' },
@@ -305,8 +321,8 @@ const CASES: Case[] = [
     es: 'La factura BILL-2026-00007 está en "void", no en draft o pending_approval. Sólo se aprueba una factura que todavía se está trabajando.' },
   { key: 'ap.bill.approve.period_closed', argv: ['bill', 'approve', 'BILL-9', '--dry-run'], where: 'error',
     setup: approving(Object.assign(new Error('Period 2026-07 is closed'), { code: 'PERIOD_CLOSED' })),
-    en: 'BILL-2026-00007 cannot be posted: Period 2026-07 is closed. Its bill date falls in a period that is closed or locked. Reopen the period, or post it in an open one once `bill edit` exists to move the date.',
-    es: 'BILL-2026-00007 no se puede contabilizar: Period 2026-07 is closed. Su fecha cae en un periodo cerrado o bloqueado. Reabre el periodo, o contabilízala en uno abierto cuando exista `bill edit` para mover la fecha.' },
+    en: 'BILL-2026-00007 cannot be posted: Period 2026-07 is closed. Its bill date falls in a period that is closed or locked. Reopen the period, or take the bill back with `bill void` and capture it again with a date in an open one: `bill edit` does not move the date.',
+    es: 'BILL-2026-00007 no se puede contabilizar: Period 2026-07 is closed. Su fecha cae en un periodo cerrado o bloqueado. Reabre el periodo, o anúlala con `bill void` y captúrala otra vez con una fecha de uno abierto: `bill edit` no mueve la fecha.' },
   { key: 'ap.bill.approve.missing_role', argv: ['bill', 'approve', 'BILL-9', '--dry-run'], where: 'error',
     setup: approving(Object.assign(new Error('no ap_control role'), { code: 'MISSING_ROLE_ACCOUNT' })),
     en: 'BILL-2026-00007 cannot be posted: no ap_control role', es: 'BILL-2026-00007 no se puede contabilizar: no ap_control role' },

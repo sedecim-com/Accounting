@@ -25,7 +25,7 @@ import { encrypt } from '../../src/utils/encryption.js';
 // floridarevenue.com and the five legislatures: proxy 403).
 //
 // 2026 law: FUTA base 7,000, 6.0 % less the 5.4 % credit = 0.6 %; Texas is in
-// no credit reduction list; TX SUTA 2.7 % on 9,000 (migration 009).
+// no credit reduction list; TX SUTA 2.7 % on 9,000 (migration 439).
 //
 // Hand figures, written before the code:
 //  · A (the acceptance case): 1,500.00 of salary + 500.00 exempt from FUTA and

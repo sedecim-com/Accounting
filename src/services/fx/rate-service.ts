@@ -257,22 +257,28 @@ export interface EntradaFijar {
   creadoPor: string;
 }
 
-/** Inserta un tipo, con su renglón de auditoría. One per firm, pair, date, type and source: the key of 418. */
-export async function fijarTipo(entrada: EntradaFijar): Promise<RenglonTipoDeCambio> {
-  let tasa: Decimal;
+/** A rate a person writes, as the column holds it: a positive number of at most 10 decimals, or a refusal that quotes it. */
+export function requireRate(written: string): Decimal {
+  let rate: Decimal;
   try {
-    tasa = new Decimal(entrada.tasa);
+    rate = new Decimal(written);
   } catch {
-    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.not_a_number', params: { rate: entrada.tasa } });
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.not_a_number', params: { rate: written } });
   }
-  if (!tasa.isFinite() || tasa.lte(0)) {
-    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.not_positive', params: { rate: entrada.tasa } });
+  if (!rate.isFinite() || rate.lte(0)) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.not_positive', params: { rate: written } });
   }
   // DECIMAL(19,10): más decimales se rechazan en vez de dejarse redondear en
   // silencio — la conversión del mayor se verifica contra la tasa GUARDADA.
-  if (tasa.decimalPlaces() > 10) {
-    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.too_fine', params: { rate: entrada.tasa } });
+  if (rate.decimalPlaces() > 10) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.fx_rate.too_fine', params: { rate: written } });
   }
+  return rate;
+}
+
+/** Inserta un tipo, con su renglón de auditoría. One per firm, pair, date, type and source: the key of 418. */
+export async function fijarTipo(entrada: EntradaFijar): Promise<RenglonTipoDeCambio> {
+  const tasa = requireRate(entrada.tasa);
 
   const rateType = entrada.rateType ?? 'spot';
   const id = uuidv4();

@@ -57,8 +57,8 @@ async function invoice(day: string, amounts: string[]): Promise<string> {
   for (const [i, amount] of amounts.entries()) {
     await query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-         revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,$3,'Servicio',1,$4,$5,0,$4,$4)`,
+         revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,$3,'Servicio',1,$4,$5,0,$4,$4, 'tasa', 0)`,
       [uuidv4(), id, i + 1, amount, f.cuentas[i === 0 ? '4100' : '4200'] ?? f.cuentas['4100']]
     );
   }

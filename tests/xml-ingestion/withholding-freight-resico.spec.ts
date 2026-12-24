@@ -8,6 +8,8 @@ import { classifyXml } from '../../src/services/xml-ingestion/cfdi-classifier.js
 import { ROLE_MAP } from '../../src/services/xml-ingestion/account-roles-seed.js';
 import type { LegalParameterInForce } from '../../src/services/jurisdiction/legal-parameters.js';
 import { WITHHOLDING_KEYS, type LegalParameterReader } from '../../src/services/xml-ingestion/withholding-law.js';
+import { keyedOperationOf, PRODUCT_KEY_FAMILIES } from '../../src/services/xml-ingestion/withholding-families.js';
+import { DEFAULT_THRESHOLDS } from '../../src/services/xml-ingestion/cfdi-decisions.js';
 
 // ============================================================
 // MNE-001-057 · #309: freight (4 % VAT) and RESICO (1.25 % ISR) are withheld
@@ -155,7 +157,7 @@ describe('withholdings on freight and RESICO, by law', () => {
     expect(calls).toEqual([]);
   });
 
-  it('freight next to a good is not taken for freight: every concept must be land freight', async () => {
+  it('freight next to a good is not computed: it may be part of the sale (LIVA 12), and the warning says so', async () => {
     const calls: string[] = [];
     const xml = cfdiOf(CARRIER, [
       { code: '78101802', amount: 10000, vat: 16, vatWithheld: 400 },
@@ -163,20 +165,10 @@ describe('withholdings on freight and RESICO, by law', () => {
     ]);
     const c = await classify(xml, readerOf(LAW, calls));
     expect(calls).toEqual([]);
-    // Not the law's case: what the carrier declares is booked.
+    // What the CFDI declares is booked.
     expect(c.verdict, c.reason).toBe('ready');
     expect(withheld(c)).toEqual([['2142', 400]]);
-  });
-
-  it('freight next to a service (loading) is not freight either: it posts as declared, even with nothing withheld', async () => {
-    const calls: string[] = [];
-    const c = await classify(cfdiOf(CARRIER, [
-      { code: '78101802', amount: 10000, vat: 16 },
-      { code: '78141500', amount: 500, vat: 16 },
-    ]), readerOf(LAW, calls));
-    expect(calls).toEqual([]);
-    expect(c.verdict, c.reason).toBe('ready');
-    expect(withheld(c)).toEqual([]);
+    expect(c.warnings.join('\n')).toMatch(/Land freight of 10000\.00 billed next to goods: .*VAT withheld 400\.00.*LIVA art\. 12/);
   });
 });
 
@@ -369,5 +361,177 @@ describe('by_concept layout: RESICO ISR withheld lands where the layout declares
     const c = await byConcept(cfdiOf(RESICO_PF, [{ code: '44121600', amount: 10000, vat: 16, isrWithheld: 125 }]));
     expect(c.verdict, c.reason).toBe('ready');
     expect(withheld(c)).toEqual([['2145', 125]]);
+  });
+});
+
+// ── MNE-001-1313 (#1524) · the operations of LIVA 1-A II the classifier did not know ──
+
+const INDIVIDUAL = { rfc: 'MOPL800101HB3', regime: '612' };
+/** The SAT keys used below, with the catalogue's own description. */
+const CRANE = '72154503'; // Servicio de alquiler de grúas
+const COMMISSION = '80141628'; // Servicio de distribuidores por comisión
+const STEEL_SCRAP = '11191602'; // Chatarra de acero básico
+const LOADING = '78121601'; // Carga y descarga de mercancías
+
+const answeringWith = (xml: string, answers: Record<string, string>) =>
+  classifyXml(xml, {
+    entityId: 'e1', entityRfc: ENTITY_RFC, roleMap: SEEDED, satStatus: 'vigente', vendorExists: true,
+    periodOpen: true, readLegalParameter: readerOf(LAW), answers,
+  });
+const asked = (c: Awaited<ReturnType<typeof classify>>) => c.decisions.filter((d) => d.severity === 'blocking').map((d) => d.id);
+
+describe('MNE-001-1313: the lease of movable goods and the commission of an individual', () => {
+  it.each([['a crane', CRANE, 'movable lease'], ['a commission', COMMISSION, 'commission']])(
+    '%s of 10,000.00 + 1,600.00 with nothing withheld is asked, and 1,066.67 proposed, with no ISR', async (_name, code, label) => {
+      const c = await classify(cfdiOf(INDIVIDUAL, [{ code, amount: 10000, vat: 16 }]), readerOf(LAW));
+      expect(c.verdict).toBe('needs_input');
+      expect(asked(c)).toEqual(['withholding_mismatch']);
+      expect(c.reason).toContain(`on a ${label} CFDI: ISR 0.00 and VAT 1066.67, but the CFDI declares ISR 0.00 and VAT 0.00`);
+      expect(withheld(c)).toEqual([['2142', 1066.67]]);
+    });
+
+  it.each([['a crane', CRANE], ['a commission', COMMISSION]])(
+    '%s of an individual in RESICO: the 1.25 % of ISR and 1,066.67 of VAT', async (_name, code) => {
+      const bare = await classify(cfdiOf(RESICO_PF, [{ code, amount: 10000, vat: 16, isrWithheld: 125 }]), readerOf(LAW));
+      expect(asked(bare)).toEqual(['withholding_mismatch']);
+      expect(withheld(bare)).toEqual([['2141', 125], ['2142', 1066.67]]);
+      const right = await classify(cfdiOf(RESICO_PF, [{ code, amount: 10000, vat: 16, isrWithheld: 125, vatWithheld: 1066.67 }]), readerOf(LAW));
+      expect(right.verdict, right.reason).toBe('ready');
+    });
+
+  it('the one that declares it posts, and a legal entity that rents or sells on commission withholds nothing', async () => {
+    const right = await classify(cfdiOf(INDIVIDUAL, [{ code: CRANE, amount: 10000, vat: 16, vatWithheld: 1066.67 }]), readerOf(LAW));
+    expect(right.verdict, right.reason).toBe('ready');
+    expect(withheld(right)).toEqual([['2142', 1066.67]]);
+    for (const code of [CRANE, COMMISSION]) {
+      const c = await classify(cfdiOf(CARRIER, [{ code, amount: 10000, vat: 16 }]), readerOf(LAW));
+      expect(c.verdict, c.reason).toBe('ready');
+    }
+  });
+
+  it('10 % of ISR declared on a crane is a discrepancy: LISR 106 and 116 do not reach it', async () => {
+    for (const regime of ['612', '606']) {
+      const c = await classify(
+        cfdiOf({ ...INDIVIDUAL, regime }, [{ code: CRANE, amount: 10000, vat: 16, isrWithheld: 1000, vatWithheld: 1066.67 }]), readerOf(LAW));
+      expect(c.reason, regime).toContain('ISR 0.00 and VAT 1066.67, but the CFDI declares ISR 1000.00');
+      expect(asked(c), regime).toEqual(['withholding_mismatch']);
+    }
+  });
+
+  it('fees next to a crane: the ISR is taken on the fees alone, two thirds of the VAT on both', async () => {
+    const c = await classify(cfdiOf(INDIVIDUAL, [
+      { code: '80101500', amount: 10000, vat: 16, isrWithheld: 1000, vatWithheld: 1066.67 },
+      { code: CRANE, amount: 3000, vat: 16, vatWithheld: 320 },
+    ]), readerOf(LAW));
+    expect(c.verdict, c.reason).toBe('ready');
+    expect(withheld(c)).toEqual([['2141', 1000], ['2142', 1386.67]]);
+  });
+
+  it('a RESICO consultant who also sells goods: the VAT of the service alone', async () => {
+    const c = await classify(cfdiOf(RESICO_PF, [
+      { code: '80101500', amount: 10000, vat: 16, isrWithheld: 125, vatWithheld: 1066.67 },
+      { code: '44121600', amount: 1000, vat: 16, isrWithheld: 12.5 },
+    ]), readerOf(LAW));
+    expect(c.verdict, c.reason).toBe('ready');
+    expect(withheld(c)).toEqual([['2141', 137.5], ['2142', 1066.67]]);
+  });
+
+  it('a trailer is rented, not carried: the longest family wins over land freight', async () => {
+    const c = await classify(cfdiOf(INDIVIDUAL, [{ code: '78101805', amount: 10000, vat: 16 }]), readerOf(LAW));
+    expect(c.reason).toContain('on a movable lease CFDI: ISR 0.00 and VAT 1066.67');
+  });
+});
+
+describe('MNE-001-1313: waste bought for the industry or the trade', () => {
+  const scrap = (vatWithheld?: number) => cfdiOf(CARRIER, [{ code: STEEL_SCRAP, amount: 10000, vat: 16, vatWithheld }]);
+
+  it('10,000.00 of scrap with nothing withheld: the whole 1,600.00 is proposed, whoever sells it, and what it is for is asked', async () => {
+    for (const issuer of [CARRIER, INDIVIDUAL]) {
+      const c = await classify(cfdiOf(issuer, [{ code: STEEL_SCRAP, amount: 10000, vat: 16 }]), readerOf(LAW));
+      expect(c.verdict).toBe('needs_input');
+      expect(asked(c)).toEqual(['scrap_use']);
+      expect(c.decisions[0].options.map((o) => o.value)).toEqual(['industry_or_trade', 'other_use']);
+      expect(c.reason).toContain('ISR 0.00 and VAT 1600.00');
+      expect(c.reason).toContain('LIVA art. 1o.-A fr. II b)');
+      expect(withheld(c)).toEqual([['2142', 1600]]);
+    }
+  });
+
+  it('for its industry or trade: the firm\'s answer to a mismatch then applies', async () => {
+    const c = await answeringWith(scrap(), { scrap_use: 'industry_or_trade' });
+    expect(asked(c)).toEqual(['withholding_mismatch']);
+    expect(withheld(c)).toEqual([['2142', 1600]]);
+    const held = await answeringWith(scrap(), { scrap_use: 'industry_or_trade', withholding_mismatch: 'request_substitute_cfdi' });
+    expect(held.reason).toMatch(/ask the vendor for a substitute CFDI/);
+  });
+
+  it('for another use nothing is withheld, and it posts', async () => {
+    const c = await answeringWith(scrap(), { scrap_use: 'other_use', withholding_mismatch: 'request_substitute_cfdi' });
+    expect(c.verdict, c.reason).toBe('ready');
+    expect(withheld(c)).toEqual([]);
+  });
+
+  it('the firm\'s answer to a mismatch never answers what the waste is for', async () => {
+    for (const policy of ['request_substitute_cfdi', 'withhold_by_law', 'record_as_issued']) {
+      const c = await answeringWith(scrap(), { withholding_mismatch: policy });
+      expect(asked(c), policy).toEqual(['scrap_use']);
+      expect(c.lines.length, policy).toBeGreaterThan(0);
+    }
+  });
+
+  it('the one that declares the whole VAT posts and asks nothing', async () => {
+    const c = await classify(scrap(1600), readerOf(LAW));
+    expect(c.verdict, c.reason).toBe('ready');
+    expect(withheld(c)).toEqual([['2142', 1600]]);
+  });
+
+  it('on periodic inventories, scrap of a merchandise vendor still goes to cost of sales once answered', async () => {
+    const c = await classifyXml(scrap(), {
+      entityId: 'e1', entityRfc: ENTITY_RFC, roleMap: SEEDED, satStatus: 'vigente', vendorExists: true, periodOpen: true,
+      readLegalParameter: readerOf(LAW), answers: { scrap_use: 'industry_or_trade', withholding_mismatch: 'withhold_by_law' }, merchandiseVendor: true,
+      thresholds: { ...DEFAULT_THRESHOLDS, inventoryPolicy: 'periodico' },
+    });
+    expect(c.lines.map((l) => l.role)).toContain('costo_ventas');
+  });
+});
+
+describe('MNE-001-1313: freight next to other services', () => {
+  it('freight of 10,000.00 and loading of 2,000.00: 4 % of the freight alone, 400.00', async () => {
+    const bare = await classify(cfdiOf(CARRIER, [
+      { code: '78101802', amount: 10000, vat: 16 }, { code: LOADING, amount: 2000, vat: 16 },
+    ]), readerOf(LAW));
+    expect(bare.reason).toContain('on a freight CFDI: ISR 0.00 and VAT 400.00, but the CFDI declares ISR 0.00 and VAT 0.00');
+    expect(withheld(bare)).toEqual([['2142', 400]]);
+    const right = await classify(cfdiOf(CARRIER, [
+      { code: '78101802', amount: 10000, vat: 16, vatWithheld: 400 }, { code: LOADING, amount: 2000, vat: 16 },
+    ]), readerOf(LAW));
+    expect(right.verdict, right.reason).toBe('ready');
+    const onBoth = await classify(cfdiOf(CARRIER, [
+      { code: '78101802', amount: 10000, vat: 16, vatWithheld: 400 }, { code: LOADING, amount: 2000, vat: 16, vatWithheld: 80 },
+    ]), readerOf(LAW));
+    expect(onBoth.reason).toContain('VAT 400.00, but the CFDI declares ISR 0.00 and VAT 480.00');
+  });
+
+  it('freight at 8 % next to loading keeps its notice, on the freight alone, and its declared figures', async () => {
+    const c = await classify(cfdiOf(CARRIER, [
+      { code: '78101802', amount: 10000, vat: 8 }, { code: LOADING, amount: 2000, vat: 8 },
+    ]), readerOf(LAW));
+    expect(c.verdict, c.reason).toBe('ready');
+    expect(c.warnings.join('\n')).toMatch(/4 % of the consideration, 400\.00 on 10000\.00.*halved it would be 200\.00/);
+  });
+});
+
+describe('MNE-001-1313: the families of product keys are data', () => {
+  it('each family has the description of the SAT, and no prefix twice', () => {
+    expect(PRODUCT_KEY_FAMILIES.every((x) => /^\d{6}(\d{2})?$/.test(x.prefix) && x.satDescription.length > 0)).toBe(true);
+    expect(new Set(PRODUCT_KEY_FAMILIES.map((x) => x.prefix)).size).toBe(PRODUCT_KEY_FAMILIES.length);
+    expect(PRODUCT_KEY_FAMILIES.find((x) => x.prefix === CRANE)?.satDescription).toBe('Servicio de alquiler de grúas');
+  });
+
+  it.each([
+    ['78101802', 'land_freight'], ['78101805', 'movable_lease'], ['80131502', 'real_estate_lease'], ['80131505', 'movable_lease'],
+    ['11191607', 'scrap'], ['11141608', null], ['80131601', null], ['81112502', null], ['', null],
+  ])('%s is %s', (key, operation) => {
+    expect(keyedOperationOf(key)).toBe(operation);
   });
 });

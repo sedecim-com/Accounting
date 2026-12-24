@@ -91,6 +91,9 @@ export const CABECERA_REPETIDO = 'Idempotency-Replayed';
  */
 type RespuestaGrabada = { estado: number; cuerpo?: unknown };
 
+/** What the record of the request keeps of an answer's body. The answer itself goes out whole. */
+export type RecordedBody = (body: unknown) => unknown;
+
 /**
  * Rechazo interno para «hubo respuesta, pero no se graba»: el manejador ya
  * contestó (con un 4xx, o con la conexión rota), así que `conLlave` no debe
@@ -251,7 +254,7 @@ function runGuardsOfTheRoute(req: Request, res: Response): void {
  * `externo`. Ésa es la única razón por la que no puede olvidarse en una
  * ruta nueva — la clase es obligatoria, y la clase trae la llave.
  */
-export function bajoLlaveDeIdempotencia(): RequestHandler {
+export function bajoLlaveDeIdempotencia(recorded: RecordedBody = (body) => body): RequestHandler {
   return (req, res, next) => {
     let clave: string | undefined;
     try {
@@ -332,7 +335,7 @@ export function bajoLlaveDeIdempotencia(): RequestHandler {
               soltarEnd(...args);
             };
             if (res.statusCode >= 200 && res.statusCode < 300) {
-              resolve({ estado: res.statusCode, cuerpo: seCapturo ? capturado : undefined });
+              resolve({ estado: res.statusCode, cuerpo: seCapturo ? recorded(capturado) : undefined });
             } else {
               // El fallo no consuma la llave: el reintento tiene que poder
               // volver a intentarlo cuando se arregle lo que falló.

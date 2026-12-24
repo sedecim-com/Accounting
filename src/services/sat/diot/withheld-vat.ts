@@ -23,6 +23,9 @@ import type { DocumentoDelRenglon } from './modelo.js';
 // (`withheldParked`): a payment posted before migration 410 was declared whole
 // in its month, and a month already presented does not change by itself.
 //
+// MNE-001-1370 · What was withheld on an advance is field 48 of the month its cash left, and is
+// credited with its bill once that month's recorded return covers it, by the paper's own reading.
+//
 // The remittance is the record's alone. The paper also takes a person's
 // statement, on the one command that prints it; the DIOT has no such flag.
 // ============================================================
@@ -52,11 +55,13 @@ export async function withheldVatOfDiot(
   period: { year: number; month: number },
   undoMonth: VendorUndoIvaMonth,
   exemptBase: PoliticaBaseExenta,
-  retiredAnswer: boolean
+  retiredAnswer: boolean,
+  facts: readonly HechoPagado[]
 ): Promise<WithheldVatOfDiot> {
   // NOTE: imported when called: that module imports this folder's index, which exports the DIOT.
-  const { creditedEarly, creditedEarlyNotice, splitWithheld, withheldOfMonthBefore } = await import('../../fiscal/withheld-vat-credit.js');
+  const { advancesCredited, creditedEarly, creditedEarlyNotice, splitWithheld, withheldOfMonthBefore, withheldOnAdvancesOf } = await import('../../fiscal/withheld-vat-credit.js');
   const before = await withheldOfMonthBefore(client, scope, period, null, undoMonth, exemptBase);
+  const advances = await advancesCredited(client, scope, period, facts, null, undoMonth);
   const month = `${period.year}-${String(period.month).padStart(2, '0')}`;
   const waiting: Array<{ bill: string; vat: Decimal }> = [];
   const early = retiredAnswer
@@ -65,9 +70,11 @@ export async function withheldVatOfDiot(
 
   return {
     creditedOf: (h, breakdown) => {
-      const { paid, withheld } = splitWithheld({ ivaPagado: h.ivaPagado, ivaRetenido: h.withheldParked }, breakdown);
-      const vat = new Decimal(ivaDelDesglose(withheld));
-      if (!vat.isZero()) waiting.push({ bill: h.billNumber, vat });
+      const held = new Decimal(h.withheldParked).minus(advances.creditedOf(h).parked);
+      const { paid, withheld } = splitWithheld({ ivaPagado: h.ivaPagado, ivaRetenido: held.toFixed(DECIMALES_DIOT) }, breakdown);
+      const ofAdvances = withheldOnAdvancesOf(h).parked.minus(advances.creditedOf(h).parked);
+      const vat = new Decimal(ivaDelDesglose(withheld)).minus(ofAdvances);
+      if (vat.greaterThan(0)) waiting.push({ bill: h.billNumber, vat });
       return paid;
     },
     addRemitted: (documentsOf) => {
@@ -78,6 +85,12 @@ export async function withheldVatOfDiot(
         findings.push({
           codigo: 'DIOT-WITHHELD-VAT-WAITS', severidad: 'aviso', politica: POLICY,
           mensaje: { key: 'diot.finding.withheld_vat_waits', params: { amount: money(total(waiting)), bills: names(waiting), month } },
+        });
+      }
+      for (const w of advances.waiting.filter((x) => !zero(x.parked))) {
+        findings.push({
+          codigo: 'DIOT-WITHHELD-VAT-WAITS', severidad: 'aviso', politica: POLICY,
+          mensaje: { key: 'diot.finding.withheld_vat_advance_waits', params: { amount: money(w.parked), bills: w.bills.join(', '), period: w.period, month } },
         });
       }
       const credited: Array<{ bill: string; vat: Decimal }> = [];

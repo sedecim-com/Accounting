@@ -1651,7 +1651,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.legal_parameter.row_not_object': 'La fila {row} del archivo no es un objeto con jurisdiction, key, effective_from, value y unit. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.unknown_field': 'La fila {row} del archivo trae el campo «{field}», que una fila de la ley no lleva: usa jurisdiction, key, effective_from, value, unit y source_note (la fuente es --source, una para todo el archivo). No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.jurisdiction': 'Fila {row}: la jurisdicción «{value}» no es MX ni US. No se escribió nada.',
-  'error.VALIDATION_ERROR.legal_parameter.key': 'Fila {row}: la clave «{value}» no es válida: usa palabras en minúsculas unidas por puntos, de 80 caracteres como máximo (por ejemplo vat.withholding.freight_rate). No se escribió nada.',
+  'error.VALIDATION_ERROR.legal_parameter.key': 'Fila {row}: la clave «{value}» no es válida: usa palabras en minúsculas unidas por puntos, de 80 caracteres como máximo (por ejemplo vat.withholding.freight_rate); sólo la última puede ser las dos mayúsculas de un estado de EE. UU. (suta.wage_base.TX). No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.effective_from': 'Fila {row}: effective_from «{value}» no es un día real: usa AAAA-MM-DD, el día en que la ley empieza a regir. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.value': 'Fila {row}: el valor {value} no es una cifra: escríbelo como texto de dígitos con punto opcional (por ejemplo "0.1600"), o null si la ley se derogó. No se escribió nada.',
   'error.VALIDATION_ERROR.legal_parameter.unit': 'Fila {row}: la unidad «{value}» no es válida: una palabra de hasta 24 letras, dígitos o guiones bajos (rate, MXN, USD, UMA, days). No se escribió nada.',
@@ -1813,6 +1813,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'Falta el bloque de tasas «{block}» de MX para {taxYear}: sin él la cuota saldría en cero con los días cotizados correctos, que es un recibo creíble y falso.',
   'error.TAX_RATES_MISSING.rates':
     'Faltan tasas en «{block}» de MX para {taxYear}: {missing}. Una tasa ausente no es una tasa de cero.',
+  // MNE-001-514 part 2 (#662): the figures of a state payroll; see en.ts.
+  'error.US_STATE_FIGURES_NOT_LOADED':
+    'La nómina pagada el {date} necesita las cifras de {year} del estado {state}, y esta instalación no tiene: {missing}. No se usa en su lugar la cifra de otro estado ni la de otro año. Carga cada una, vigente desde el 1 de enero de {year} y aunque su valor no haya cambiado, desde la publicación de la agencia del estado con `mnemosine legal-parameter import <archivo.json> --source <url>`. No se escribió nada.',
+  'error.US_STATE_FIGURES_NOT_LOADED.since': '{key} (la última cargada rige desde el {since})',
+  'error.US_STATE_FIGURES_NOT_LOADED.table': 'la tabla de retención del impuesto sobre la renta (llega con una versión del sistema)',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1; see en.ts ----
   'error.FIT_W4_FIELD_INVALID':
     'El campo {field} del Form W-4 guarda {value}, que no es lo que el formulario lleva ahí. Un W-4 es un objeto JSON: form_year es el año impreso en el formulario, un entero desde 1900; filing_status (paso 1(c)) es single, married_jointly, head_of_household o married_separately; multiple_jobs_box (paso 2(c)), exempt y nonresident_alien son true o false; dependents_amount, other_income, deductions y extra_withholding (pasos 3, 4(a), 4(b) y 4(c)) son importes en dólares desde 0, al centavo; allowances, un entero desde 0, sólo existe en un formulario de 2019 o anterior; effective_from es una fecha, AAAA-MM-DD. Corrige el W-4 del trabajador.',
@@ -3390,6 +3395,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Renglón {line}: el 8 % es el IVA de los decretos de la región fronteriza, y el {date} esta entidad no puede usarlo: {why, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} starts_later {declaró su región fronteriza sólo desde el {from}} other {ningún decreto vigente ese día lo concede}}. Puede usar {allowed}.{why, select, not_in_force {} other { Si su establecimiento está en la región y presentó el aviso, decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`.}} No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_contradicted':
     'El renglón {line} dice dos cosas de su IVA: vat={regime} y {other}. Deja la correcta. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.issue_line_vat':
+    'La factura {invoice} no se emite.{hasUnsaid, select, yes { No dice el IVA del renglón {unsaid}: se capturó antes de que cada renglón lo pidiera, y un cero no distingue una venta a tasa 0 % de una exenta o de una no objeto del impuesto.} other {}}{hasOffRate, select, yes { La tasa de IVA del renglón {offRate} no rige el {date}.} other {}} Vuelve a escribir sus renglones, todos, cada uno con {allowed}, vat=exento (exento: LIVA arts. 9o., 15 y 20) o vat=no_objeto (no objeto: LIVA art. 4o.-A): `mnemosine invoice edit {invoice} --line "account=…;price=…;vat=16"`. Después emítela. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
     'El renglón {line} declara un régimen de IVA mexicano (vat=) y esta entidad no lleva libros mexicanos. Quítalo del renglón. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.line_vat_unknown':
@@ -3613,7 +3620,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.withholding_mismatch.question':
     "¿Qué pasa cuando un CFDI recibido declara una retención (ISR o IVA) distinta de la que la ley le exige a tu empresa como retenedora?",
   'policy.withholding_mismatch.impact':
-    "Gobierna los CFDI recibidos sobre los que una persona moral retiene por ley (honorarios o arrendamiento de una persona física, fletes, una persona física del RESICO) y cuya retención declarada difiere de la de ley más allá del redondeo; los honorarios del régimen 612 que no declaran ISR retenido siguen fees_without_withholding. «request_substitute_cfdi» deja el CFDI en espera en la bandeja, no escribe nada en el mayor y dice que se le pida al proveedor un CFDI sustituto. «withhold_by_law» propone la póliza con la retención de ley y la deja en revisión. «record_as_issued» contabiliza el CFDI con la retención que declara, y la lista de verificación del cierre lo muestra en honorarios sin retención.",
+    "Gobierna los CFDI recibidos sobre los que una persona moral retiene por ley (honorarios, comisión o arrendamiento de inmuebles o de bienes muebles de una persona física, fletes, desperdicios comprados para la industria o el comercio, una persona física del RESICO) y cuya retención declarada difiere de la de ley más allá del redondeo; los honorarios del régimen 612 que no declaran ISR retenido siguen fees_without_withholding. «request_substitute_cfdi» deja el CFDI en espera en la bandeja, no escribe nada en el mayor y dice que se le pida al proveedor un CFDI sustituto. «withhold_by_law» propone la póliza con la retención de ley y la deja en revisión. «record_as_issued» contabiliza el CFDI con la retención que declara, y la lista de verificación del cierre lo muestra en honorarios sin retención.",
   'policy.withholding_mismatch.rationale':
     "Quien paga es responsable solidario del impuesto que debió retener (CFF 26-I) y el gasto sólo es deducible si la retención se hizo y se enteró (LISR 27-V). El CFDI es de un tercero: el remedio limpio es un sustituto del proveedor, y no se registra nada sobre una cifra que va a cambiar.",
   'policy.withholding_mismatch.why':
@@ -4274,7 +4281,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.diot_third_party_vat.question':
     'Un gasto se pagó a cuenta de un tercero (un CFDI con ACuentaTerceros, contestado cxc_tercero): ¿lo declara la DIOT de la entidad?',
   'policy.diot_third_party_vat.impact':
-    'Rige `diot generate` y `diot export`; diot-service.ts la lee una vez por cada DIOT y la aplica a los gastos cuya propia póliza carga la cuenta del rol cxc_terceros (MNE-001-1003). Con cualquiera de las dos el gasto no acredita nada de su IVA: su póliza llevó el CFDI entero, IVA incluido, a lo que el tercero debe, y sus pagos no liberan nada. Con "exclude" la DIOT deja fuera el gasto, sus actos y su IVA, y lo nombra con DIOT-THIRD-PARTY-LEFT-OUT. Con "declare_not_creditable" la DIOT declara sus actos sin IVA acreditable, y el archivo del SAT pone su IVA en el campo 37 del formato 2025 (§3.4; el 45 si el proveedor es extranjero), como el de un gasto no deducible. El papel de trabajo del IVA es el mismo con las dos.',
+    'Rige `diot generate` y `diot export`; diot-service.ts la lee una vez por cada DIOT y la aplica a los gastos cuya propia póliza carga la cuenta del rol cxc_terceros (MNE-001-1003). Con cualquiera de las dos el gasto no acredita nada de su IVA: su póliza llevó el CFDI entero, IVA incluido, a lo que el tercero debe, y sus pagos no liberan nada. Con "exclude" la DIOT deja fuera el gasto, sus actos y su IVA, y lo nombra con DIOT-THIRD-PARTY-LEFT-OUT. Con "declare_not_creditable" la DIOT declara sus actos sin IVA acreditable, y el archivo del SAT pone su IVA en el campo 37 del formato 2025 (§3.4; el 45 si el proveedor es extranjero), como el de un gasto no deducible. Las cifras del papel de trabajo del IVA son las mismas con las dos: lo retenido en ese gasto se entera de todos modos (LIVA art. 1o.-A), y con "exclude" el papel dice en cuánto supera su IVA retenido al de la DIOT (MNE-001-1370).',
   'policy.diot_third_party_vat.rationale':
     'El IVA de un gasto pagado a cuenta de un tercero es del tercero: la entidad lo pagó por ese tercero, que se lo debe completo, así que la erogación no es deducible para la entidad, y la LIVA art. 5o. fr. I, como la cita el manual de cuentas por pagar de este sistema, sólo hace acreditable el IVA de las erogaciones que el propio contribuyente deduce. Dejar fuera el gasto mantiene la DIOT de la entidad en sus propias operaciones, la opción conservadora del ADR-0006 y la decisión del dueño del 21 de diciembre de 2026. El corpus no trae una regla de la RMF ni de sus anexos para este caso, así que no se cita ninguna; un despacho que declara todo pago que hizo contesta "declare_not_creditable".',
   'policy.diot_third_party_vat.why':
@@ -5022,7 +5029,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.received_cfdi_exchange_rate.question':
     'Llega el CFDI de un proveedor en una moneda distinta de aquella en que se llevan los libros: ¿a qué tipo de cambio se registra?',
   'policy.received_cfdi_exchange_rate.impact':
-    'Gobierna todo CFDI recibido en otra moneda que se vuelve un gasto: `bill inbox run`, las rutas REST que procesan la bandeja, una regla del despacho en modo automático y la aprobación de un borrador; pre-registration-service.ts la lee una vez por cada CFDI así. Con «hold» ninguno se contabiliza: el CFDI espera en la bandeja nombrando su moneda y su tipo de cambio. Con «document_rate» la póliza y el gasto toman el TipoCambio del propio CFDI; un CFDI que no declara ninguno, o declara 1, espera. Con «published_rate» toman el tipo que la fuente de fuente_tipo_cambio publicó para la fecha del CFDI; sin tipo para ese día el CFDI espera y nombra `mnemosine fx rate set`. Cada renglón de la póliza conserva su importe en la moneda del CFDI y el tipo de cambio, y el pago realiza la diferencia con el tipo de su propio día.',
+    'Gobierna todo CFDI recibido en otra moneda que se vuelve un gasto: `bill inbox run`, las rutas REST que procesan la bandeja, una regla del despacho en modo automático y la aprobación de un borrador, y la aprobación de una factura en borrador de un CFDI así que aún no tiene tipo; pre-registration-service.ts la lee una vez por cada CFDI así. Con «hold» ninguno se contabiliza: el CFDI espera en la bandeja nombrando su moneda y su tipo de cambio. Con «document_rate» la póliza y el gasto toman el TipoCambio del propio CFDI; un CFDI que no declara ninguno, o declara 1, espera. Con «published_rate» toman el tipo que la fuente de fuente_tipo_cambio publicó para la fecha del CFDI; sin tipo para ese día el CFDI espera y nombra `mnemosine fx rate set`. Cada renglón de la póliza conserva su importe en la moneda del CFDI y el tipo de cambio, y el pago realiza la diferencia con el tipo de su propio día.',
   'policy.received_cfdi_exchange_rate.rationale':
     'La NIF B-15, como la lleva el manual contable de este sistema, reconoce una operación en moneda extranjera al tipo de cambio de su fecha. Qué cifra representa ese tipo, la que el proveedor escribió en el CFDI o la publicada, es una elección de práctica aceptada, y el tipo del CFDI es la cifra del proveedor. Esperar no contabiliza nada a un tipo de cambio que el despacho no eligió: la opción conservadora del ADR-0006.',
   'policy.received_cfdi_exchange_rate.why':
@@ -6917,6 +6924,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Con una factura, --tax-rate declara el tratamiento del excedente que un cobro deja a cuenta, así que va con --on-account. Sin él el efectivo sólo liquida la factura. No se registró nada.',
   'receipt.advance.nothing_on_account':
     'Se declaró un tratamiento para el efectivo que este cobro de {amount} deja a cuenta, y no deja nada: lo aplica todo a facturas. Quita --tax-rate, o registra el importe que excede lo que deben. No se registró nada.',
+  'receipt.advance.sale_regime_unstated':
+    'Este cobro deja {excess} a cuenta, un anticipo que toma el tratamiento de IVA de la venta que cobra, y esa venta no lo dice. Factura (renglones): {invoices}. A tasa 0 %, exento o no objeto, los tres van sin IVA y cuentan distinto en la proporción que acredita el IVA pagado (LIVA art. 5o. fr. V), así que no se supone ninguno. Dilo en la venta con `mnemosine invoice line set <factura> --line <n> --vat 0|exento|no_objeto --reason "<por qué>"` y registra otra vez el cobro, o declara el tratamiento del excedente con --tax-rate. No se registró nada.',
   'receipt.excess.from': 'tasa de {invoices}',
   'receipt.excess.from_highest': 'tasa de {invoices}: lleva varias y se supone la más alta; --tax-rate declara otra',
   'receipt.excess.from_exempt': 'tasa de {invoices}: ninguno de sus tratamientos lleva IVA y se supone exento; --tax-rate declara otro',
@@ -8562,6 +8571,14 @@ QUÉ QUEDA REGISTRADO
     'Esta entidad está constituida en "{country}", que no tiene un tipo de identificador fiscal por omisión. Di cuál con --tax-id-type {types}.',
   'ap.vendor.create.tax_id_type_unknown': '--tax-id-type "{value}" no existe. Usa uno de: {types}.',
   'ap.vendor.create.tax_id_type_alone': 'Llegó --tax-id-type sin --tax-id.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class.
+  'ap.vendor.create.individual_in_argv':
+    'Un SSN o ITIN no se da en --tax-id. Quita --tax-id: con --tax-id-type ssn o itin el número se lee de una tubería o de una pregunta que no muestra lo tecleado. No se escribió nada.',
+  'ap.vendor.create.tin_terminal':
+    'El número se lee de una tubería o de una pregunta que no muestra lo tecleado, y esta terminal no tiene pregunta. Pásalo por tubería: printf \'%s\' "$TIN" | mnemosine vendor create … --tax-id-type ssn',
+  'ap.vendor.create.individual_accepted': '{type} {tin} aceptado: se guarda cifrado, como con el W-9, y se muestra por sus últimos cuatro dígitos.',
+  'ap.vendor.tax.set.individual':
+    'Un {class} se registra con `mnemosine vendor w9 record {vendor} --tin-type {type} …`, que lee el número sin mostrarlo. No se escribió nada.',
   'ap.vendor.create.terms_not_understood':
     'Las condiciones de pago "{terms}" no se entendieron, así que nunca podría calcularse un vencimiento con ellas. Usa "Net 30", "2/10 Net 30" o "Due on receipt".',
   'ap.vendor.create.tax_id_accepted': 'Identificador fiscal {taxId} aceptado bajo: {rule}.',
@@ -8655,6 +8672,9 @@ QUÉ QUEDA REGISTRADO
   'ap.bill.create.legacy_tax_key':
     'tax= es el MONTO del IVA de la línea, no la tasa; usa tax-amount= para que quede explícito. tax= deja de aceptarse en la versión {version}.',
   'ap.bill.create.done': '· {subtotal} + {tax} IVA = {total} {currency} · vence {due}',
+  'ap.bill.exchange_rate.notice':
+    '{currency} a {rate}: {origin, select, written {escrito a mano} published {publicado por {source} para el {date}} other {el de su CFDI, received_cfdi_exchange_rate = {source}}}.',
+  'ap.bill.edit.nothing': 'Nada que cambiar: pasa --exchange-rate, con una cifra o solo para tomar el tipo publicado.',
   'ap.bill.create.draft_note': 'Estado draft: nada está en el mayor hasta `bill approve`.',
   'ap.bill.create.vat_regime_unstated':
     'Los renglones {lines} no traen IVA ni declaran régimen: la DIOT preguntará si son al 0 %, exentos o no objeto. Pon vat=0, vat=exento o vat=no_objeto en el renglón para decirlo.',
@@ -8675,7 +8695,7 @@ QUÉ QUEDA REGISTRADO
   'ap.bill.approve.no_entry': '{bill} no produce asiento (ya estaba contabilizada, o su total es cero).',
   'ap.bill.approve.entry_title': 'Asiento {entry} · {date}',
   'ap.bill.approve.period_closed':
-    '{bill} no se puede contabilizar: {message}. Su fecha cae en un periodo cerrado o bloqueado. Reabre el periodo, o contabilízala en uno abierto cuando exista `bill edit` para mover la fecha.',
+    '{bill} no se puede contabilizar: {message}. Su fecha cae en un periodo cerrado o bloqueado. Reabre el periodo, o anúlala con `bill void` y captúrala otra vez con una fecha de uno abierto: `bill edit` no mueve la fecha.',
   'ap.bill.approve.missing_role': '{bill} no se puede contabilizar: {message}',
   'ap.bill.inbox.id_invalid': '"{id}" no es el id de un pre-registro (uuid). Sácalo de `bill inbox list`.',
   'ap.bill.inbox.value_unknown': '{flag} "{value}" no existe. Los valores posibles son: {values}.',
@@ -8814,6 +8834,10 @@ QUÉ QUEDA REGISTRADO
   // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
   'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'No es combustible para vehículos: aplica el límite general de efectivo',
   // ---- end of #1511 ----
+  // ---- MNE-001-1313 (#1524) · what waste is bought for decides its VAT withholding, cfdi-decisions.ts ----
+  'inbox.decision.scrap_use.industry_or_trade': 'Es insumo de su industria o se compró para venderlo: se retiene todo el IVA',
+  'inbox.decision.scrap_use.other_use': 'Es para otro uso, o no es desperdicio: no se le retiene IVA',
+  // ---- end of MNE-001-1313 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
   'help.bill.inbox.answer.description':
     'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',
@@ -8825,7 +8849,11 @@ QUÉ QUEDA REGISTRADO
     '  Detenido por «Requires a decision: efectivo_no_deducible»: la forma de pago en efectivo de este CFDI está mal. `bill inbox run` lo contabiliza después:\n' +
     '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
     '  Una compra arriba del umbral de capitalización que es gasto del periodo. `cfdi explain` muestra las opciones y la respuesta:\n' +
-    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto\n' +
+    '  Chatarra comprada para venderla o como insumo de la industria: se retiene todo su IVA (LIVA art. 1o.-A fr. II b). `other_use` no retiene nada:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 scrap_use industry_or_trade\n\n' +
+    'La bandeja comprueba el IVA retenido de honorarios, arrendamientos, comisiones, autotransporte de carga y desperdicios. Los bienes\n' +
+    'comprados a un residente en el extranjero (LIVA art. 1o.-A fr. III) no traen CFDI, así que nada comprueba aquí esa retención.',
   'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: contestada sólo para este CFDI.',
   'error.CFDI_ANSWER_NOT_OPEN':
     'El pre-registro {id} está "{status}" o ya tiene su factura: una decisión se contesta mientras el CFDI espera en la bandeja (draft, ready o error, sin factura y sin póliza). No se escribió nada.',
@@ -8856,6 +8884,10 @@ QUÉ QUEDA REGISTRADO
     '{amount} del IVA retenido a proveedores en {period} ({bills}) es acreditable este mes y no está en esta DIOT: su formato recibe el IVA acreditable de una tasa sólo junto a actos de esa tasa, y el proveedor no tiene ninguno este mes. La declaración de IVA lo acredita de todos modos (LIVA art. 5o. fr. IV); pregunta al contador si hay que declararlo en el portal.',
   'diot.finding.withheld_vat_not_remitted':
     '{amount} del IVA retenido a proveedores en {period} no se declara como acreditable en {month}: ninguna declaración de retenciones registrada lo cubre. Si se enteró, regístrala con filing record --form withholdings --period {period} y genera esta DIOT otra vez; el papel del IVA también recibe lo que una persona declara, y esta DIOT no.',
+  'diot.finding.withheld_vat_advance_waits':
+    "{amount} del IVA de los gastos de {month} ({bills}) se retuvo sobre dinero pagado en {period}, antes que ellos. {period} lo declara en el IVA retenido (LIVA art. 1o.-A), y {month} no lo declara como acreditable: ninguna declaración de retenciones registrada de {period} lo cubre (art. 5o. fr. IV). Registra esa declaración, o su complementaria, con filing record --form withholdings --period {period}, y genera esta DIOT otra vez.",
+  'diot.finding.withheld_on_advance':
+    "Gasto {billNumber}: este mes se retuvieron {amount} de IVA sobre dinero pagado antes que el gasto, y sus actos se declaran en el mes que lo aplicó. La LIVA art. 1o.-A retiene al pagar el precio, así que va en el IVA retenido de este mes (campo 48 del formato 2025) sin actos a su lado. El formato marca todos los importes como opcionales y no dice si el portal recibe a un proveedor sólo con ése: compruébalo al subir el archivo.",
   'diot.finding.third_party_left_out':
     'El gasto {billNumber} queda fuera de la DIOT. Se pagó a cuenta de un tercero, y su póliza hizo del total, IVA incluido, una deuda de ese tercero (rol cxc_terceros): sus actos y los {iva} de IVA pagado este mes son del tercero, no de la entidad (diot_third_party_vat = exclude). Para declarar ese IVA como no acreditable (campo 37 del formato 2025), contesta declare_not_creditable.',
   // ==== end of MNE-001-906 ====
@@ -11229,6 +11261,26 @@ QUÉ QUEDA REGISTRADO
     'cómo sale el neto: direct_deposit, check o cash; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.pay_run.post.option.post':
     'contabiliza la póliza en el mayor de inmediato, en lugar de dejarla en borrador para revisión',
+  'help.pay_run.deposit.description': 'El archivo de depósito directo de EE. UU. de una corrida, el que una persona entrega al banco',
+  'help.pay_run.deposit.generate.description':
+    'Arma el archivo ACH (NACHA) de una corrida aprobada de EE. UU. y nombra cada recibo que no lleva, con su razón; no se envía nada al banco',
+  'help.pay_run.deposit.generate.argument.id': 'corrida aprobada cuyo neto se deposita',
+  'help.pay_run.deposit.generate.option.file': 'JSON con los datos que el banco le dio a la empresa, el company_info del API',
+  'help.pay_run.deposit.generate.option.output':
+    'dónde se escribe el archivo, legible sólo para su dueño; obligatorio salvo con --dry-run, y no sobrescribe uno que ya existe',
+  'help.pay_run.deposit.generate.option.replace':
+    'archivo de depósito de la corrida que nunca se entregó o que el banco rechazó: queda como rejected y éste toma su lugar; pide --reason',
+  'help.pay_run.deposit.generate.option.reason': 'por qué se reemplaza el archivo, guardado en la bitácora; va con --replace',
+  'help.pay_run.deposit.generate.footer':
+    '--file es un JSON con lo que el banco le dio a la empresa:\n' +
+    '  {company}\n' +
+    '\nEjemplos:\n' +
+    '  Siempre primero: quién va en el archivo y quién no, sin escribir nada:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run\n' +
+    '  El archivo, legible sólo para ti:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach\n' +
+    '  Un recibo va en un solo archivo; el que nunca se entregó, o que el banco rechazó, se reemplaza por su id:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07-b.ach --replace 1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e --reason "El banco lo rechazó"',
   'help.pay_schedule.description':
     'Calendarios de nómina de la entidad: la frecuencia y las fechas que siguen sus periodos de pago',
   'help.pay_schedule.create.description':
@@ -11546,6 +11598,10 @@ QUÉ QUEDA REGISTRADO
     'La declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {vat} de IVA, y los libros no tienen IVA retenido a proveedores que cuente en {period}: no se acredita nada. Revisa a cuál de los dos le falta un documento.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
+  'filing.workpaper.withheld_vat.finding_advance_credited':
+    "{amount} de IVA retenido en {period} sobre dinero pagado antes que sus facturas ({bills}) se acredita en este papel, el mes que tiene el CFDI y el pago aplicado a él (LIVA art. 5o. fr. II a IV): {recorded, select, yes {la declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {remitted} de IVA} other {su entero se declaró con el acuse {acknowledgement}, impreso como se escribió y sin comprobar por el sistema}}.",
+  'filing.workpaper.withheld_vat.finding_advance_waits':
+    "{amount} de IVA retenido en {period} sobre dinero pagado antes que sus facturas ({bills}) no se acredita en este papel: {recorded, select, yes {la declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {remitted} de IVA y no lo cubre} other {no hay declaración de retenciones registrada de {period}}}. Se acredita en el papel de {month}, y en ningún otro, una vez enterado (LIVA art. 5o. fr. IV): registra la declaración de {period}, o su complementaria, y genera este papel otra vez.",
   'filing.workpaper.withheld_vat.finding_credited_early':
     'El panel dice todavía withheld_vat_credit_month = payment_month, que ya no es una opción: LIVA art. 5o. fr. IV acredita el IVA retenido y enterado en la declaración mensual siguiente a la que lo enteró. Se lee como after_remittance. {count, plural, =0 {El mayor no acreditó nada de ese IVA con su pago} other {Con esa respuesta el mayor lo acreditó con su pago en: {months}. Lo contabilizado y lo presentado no se tocan: si esos meses piden una complementaria lo decide una persona (CFF art. 32)}}. Mientras la respuesta siga ahí, el papel no acredita por segunda vez lo que la declaración original de un mes pudo llevar; cuando quede resuelto, contesta la clave otra vez (pending reopen y después pending define) y este aviso termina.',
   'filing.workpaper.withheld_vat.finding_already_credited':
@@ -11572,9 +11628,15 @@ QUÉ QUEDA REGISTRADO
   'filing.workpaper.withheld_to_remit.finding_undone':
     "El mes deshizo pagos que habían retenido IVA ({bills}). withheld_paid_in_month va neto de ellos, {paid}, igual que la DIOT; withheld_to_remit es {remit}, sin restar sus {amount}, porque nada disminuye el entero de una retención (LIVA art. 1o.-A). Si ese IVA se enteró por el mes que pagó, se corrige con una complementaria de ese mes (CFF art. 32).",
   'filing.workpaper.withheld_to_remit.finding_advance':
-    "{period} liquidó facturas con dinero que salió en un mes anterior y cuenta su IVA retenido el día en que ese dinero se aplicó, como la DIOT cuenta el pago: {bills}. La LIVA art. 1o.-A retiene al pagar el precio: si ese dinero ya era el precio de estas facturas, su IVA retenido se debía por el mes en que se pagó. Revísalo antes de declarar.",
+    "{period} liquidó facturas con dinero que salió en un mes anterior. La LIVA art. 1o.-A retiene al pagar el precio, y el art. 1o.-B cuenta el anticipo como cobrado, así que lo retenido sobre ese dinero es del mes en que salió, en este papel, en la DIOT y en la lista de obligaciones, y no está en las cifras de {period}: {bills}. Sus actos se quedan en {period}, que tiene su CFDI.",
   'filing.workpaper.withheld_to_remit.advance_bill':
-    "factura {bill}, pagada el {paidOn} y aplicada el {appliedOn}",
+    "factura {bill}: {amount}, pagada el {paidOn} y aplicada el {appliedOn}, es de {month}",
+  'filing.workpaper.withheld_to_remit.finding_advance_filed':
+    "La declaración de retenciones de un mes anterior se registró sin lo que retuvieron sus anticipos, que se supo al aplicarlos: {months}. La LIVA art. 1o.-A entera la retención con el impuesto del mes que la hizo, así que ese mes pide una complementaria (CFF art. 32). Nada aquí la presenta ni la cambia: preséntala y regístrala con filing correct.",
+  'filing.workpaper.withheld_to_remit.advance_filed_month':
+    "{period}, acuse {acknowledgement}, declara {declared} de IVA retenido y sus pagos retuvieron {owed}: pide una complementaria",
+  'filing.workpaper.withheld_to_remit.finding_third_party':
+    "El IVA retenido de {period} incluye {amount} de facturas pagadas a cuenta de un tercero ({bills}). La DIOT deja fuera esas facturas (diot_third_party_vat = exclude), así que su campo 48 es menor que este papel en esa cantidad. La retención se entera de todos modos: el CFDI está a nombre de la entidad, la entidad le pagó al proveedor menos esa cantidad, y el retenedor responde por ella (LIVA art. 1o.-A; CFF art. 26 fr. I). Para que la DIOT las declare, contesta declare_not_creditable.",
   'filing.workpaper.withheld_to_remit.finding_filed_differs':
     "La declaración de retenciones registrada de {period}, acuse {acknowledgement}, declara {declared} de IVA retenido, y los pagos del mes retuvieron {remit} (LIVA art. 1o.-A). Las pólizas del mes registraron {booked}, la cifra que este papel daba antes de seguir los pagos. La declaración se queda como se registró: si se presentó con otra cifra que la que pide la ley, corrígela con una complementaria de {period} (CFF art. 32) y registra esa con filing correct.",
   'filing.workpaper.asset_sale.finding_restore_kept':
@@ -11864,7 +11926,7 @@ QUÉ QUEDA REGISTRADO
   'obligation.books.isr_only_general': 'El papel de trabajo del ISR sólo calcula el régimen general (601), y la entidad está en el {regime}.',
   'obligation.books.ieps_no_paper': 'El sistema no tiene papel de trabajo del IEPS.',
   'obligation.why.withholdings_paid_bills': 'Toca: en el mes se pagaron facturas con impuesto retenido (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
-  'obligation.books.withheld_in_another_month': 'Las cuentas de ISR retenido no son lo que declara el entero del mes: lo retenido a un proveedor se debe desde el mes en que se le paga (LISR art. 106; LIVA art. 1o.-A), y los libros lo abonan con la factura. Facturas del mes con ISR sin pagar por completo al cierre: {unpaid}; anteriores pagadas en el mes: {earlier}. Compara el ISR a mano; el IVA retenido se toma de los pagos y se compara aparte.',
+  'obligation.books.withheld_in_another_month': 'Las cuentas de ISR retenido no son lo que declara el entero del mes: lo retenido a un proveedor se debe desde el mes en que se le paga (LISR art. 106; LIVA art. 1o.-A), y los libros lo abonan con la factura. Facturas del mes con ISR sin pagar por completo al cierre: {unpaid}; anteriores pagadas en el mes: {earlier}; pagadas en el mes y contabilizadas después: {later}. Compara el ISR a mano; el IVA retenido se toma de los pagos y se compara aparte.',
   'obligation.finding.not_filed': 'Falta: venció el {due_on} y no hay declaración vigente registrada. Si ya se presentó, regístrala con `filing record`.',
   'obligation.finding.not_filed_applies_unknown': 'No hay declaración registrada; si toca, venció el {due_on}.',
   'obligation.finding.filed_late': 'Presentada tarde: {acknowledgement} es del {filed_on}, y vencía el {due_on}.',
@@ -13390,7 +13452,7 @@ QUÉ QUEDA REGISTRADO
   'help.customer.create.option.first_name': 'nombre de pila, para una persona física',
   'help.customer.create.option.last_name': 'apellidos, para una persona física',
   'help.customer.create.option.tax_id': 'RFC (MX), EIN (EE. UU.) o número de IVA (VAT)',
-  'help.customer.create.option.tax_id_type': 'uno de: {types}; se infiere del país de la entidad',
+  'help.customer.create.option.tax_id_type': 'uno de: {types}; se infiere del país de la entidad, salvo con nueve dígitos seguidos, que piden decirlo',
   'help.customer.create.option.email': 'correo del contacto de facturación',
   'help.customer.create.option.phone': 'teléfono de contacto',
   'help.customer.create.option.terms': 'condiciones de pago, p. ej. "Net 30"',
@@ -13579,11 +13641,23 @@ QUÉ QUEDA REGISTRADO
   'help.bill.create.option.line':
     'una línea, se puede repetir: "account=5100;qty=1;price=1000;tax-amount=160". La lista de claves está abajo',
   'help.bill.create.option.currency': 'código ISO de 3 letras; por omisión, la moneda del proveedor',
+  'help.bill.create.option.exchange_rate':
+    'moneda de los libros por unidad de la moneda de la factura; sólo para una factura en otra moneda. Por omisión, el tipo que publicó para su fecha la fuente de fuente_tipo_cambio',
   'help.bill.create.option.terms':
     'condiciones de pago que se registran en la factura; por omisión, las del proveedor',
   'help.bill.create.option.description': 'a qué corresponde esta factura',
   'help.bill.create.option.from_file': 'lee la factura de un archivo JSON en lugar de teclearla: {shape}',
   'help.bill.create.option.json': 'salida en JSON',
+  'help.bill.edit.description': 'Cambia el tipo de cambio de una factura en otra moneda que todavía no se aprueba',
+  'help.bill.edit.argument.bill': 'número propio, folio del proveedor o id',
+  'help.bill.edit.option.exchange_rate':
+    'moneda de los libros por unidad de la moneda de la factura; sin cifra, el tipo publicado para su fecha',
+  'help.bill.edit.footer':
+    'Ejemplos:\n' +
+    '  El tipo al que se compraron los dólares de este borrador:\n' +
+    '    mnemosine bill edit BILL-2026-00007 --exchange-rate 18.60\n' +
+    '  De vuelta al tipo publicado para la fecha de la factura:\n' +
+    '    mnemosine bill edit BILL-2026-00007 --exchange-rate',
   'help.bill.line.description': 'Codificación de las líneas',
   'help.bill.line.set.description': 'Recodifica una línea de una factura que todavía no está aprobada, o fija el destino de su IVA en cualquier factura viva',
   'help.bill.line.set.argument.bill': 'número propio, folio del proveedor o id',
@@ -13825,6 +13899,17 @@ QUÉ QUEDA REGISTRADO
     'El par "{pair}" convierte una moneda a sí misma; el tipo sería 1 por definición.',
   'error.VALIDATION_ERROR.fx_rate.source_unknown': 'Fuente "{source}" desconocida. Las fuentes válidas son: {known}.',
   'error.VALIDATION_ERROR.fx_rate.type_unknown': 'Tipo de tasa "{type}" desconocido. Los tipos válidos son: {known}.',
+  // ---- MNE-001-1323 (#1528) · the exchange rate of a vendor bill, ap/bill-exchange-rate.ts ----
+  'error.VALIDATION_ERROR.bill_rate.books_currency':
+    'La factura está en {currency}, la moneda de los libros: no lleva tipo de cambio. No se escribió nada.',
+  'error.VALIDATION_ERROR.bill_rate.one':
+    'Un tipo de cambio de 1 de {currency} a {functional} no es un tipo: registraría el importe en {currency} como si fuera {functional}. No se escribió nada.',
+  'error.VALIDATION_ERROR.bill_rate.from_cfdi':
+    'Esta factura viene de un CFDI: su tipo de cambio es el que el despacho eligió en {policy}, no uno escrito a mano. Quita la cifra, o cambia la respuesta con: mnemosine pending define {policy}. No se escribió nada.',
+  'error.VALIDATION_ERROR.bill_rate.not_a_draft':
+    '{bill} está en "{status}": su tipo de cambio sólo cambia mientras es borrador. Anúlala con `bill void` y captúrala otra vez. No se escribió nada.',
+  'error.CONFLICT.bill_rate': '{bill} cambió mientras se guardaba su tipo de cambio; no se escribió nada.',
+  // ---- end of MNE-001-1323 ----
   'error.VALIDATION_ERROR.fx_rate.not_a_number': 'El tipo de cambio "{rate}" no es un número.',
   'error.VALIDATION_ERROR.fx_rate.not_positive': 'El tipo de cambio "{rate}" debe ser un número positivo.',
   'error.VALIDATION_ERROR.fx_rate.too_fine':
@@ -13969,8 +14054,8 @@ QUÉ QUEDA REGISTRADO
     'Da de alta un proveedor con su identificador fiscal, sus condiciones de pago, su moneda y su cuenta de ' +
     'gasto por omisión',
   'help.vendor.create.argument.name': 'razón social',
-  'help.vendor.create.option.tax_id': 'RFC (México), EIN (EE. UU.) o número de IVA (VAT)',
-  'help.vendor.create.option.tax_id_type': '{types} (por omisión, según el país de la entidad)',
+  'help.vendor.create.option.tax_id': 'RFC (México), EIN (EE. UU.) o número de IVA (VAT); un SSN o ITIN se lee sin ella, de una tubería o de una pregunta oculta',
+  'help.vendor.create.option.tax_id_type': '{types} (por omisión, según el país de la entidad; nueve dígitos seguidos piden decirlo)',
   'help.vendor.create.option.contact': 'persona de contacto',
   'help.vendor.create.option.email': 'correo de contacto',
   'help.vendor.create.option.phone': 'teléfono de contacto',
@@ -14044,7 +14129,7 @@ QUÉ QUEDA REGISTRADO
     'Corrige el identificador fiscal de un proveedor, con el motivo y un registro de auditoría que guarda el valor anterior y el nuevo; no se reescribe ningún documento contabilizado',
   'help.vendor.tax.set.argument.vendor': 'número, nombre o id del proveedor',
   'help.vendor.tax.set.option.tax_id': 'el RFC (México), EIN (EE. UU.) o número de IVA (VAT) correcto; su forma se valida antes de escribir nada (obligatorio)',
-  'help.vendor.tax.set.option.tax_id_type': '{types} (por omisión, el tipo que ya tiene el proveedor y, si no tiene, según el país de la entidad)',
+  'help.vendor.tax.set.option.tax_id_type': '{types} (por omisión, el tipo que ya tiene el proveedor y, si no tiene, según el país de la entidad; nueve dígitos seguidos piden decirlo)',
   'help.vendor.tax.set.option.json': 'salida en JSON',
   'help.vendor.tax.set.footer':
     'Cambia un renglón del catálogo de proveedores y escribe su registro de auditoría: el identificador anterior, el nuevo, quién y por qué.\n' +
@@ -15728,6 +15813,63 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.deposit_file.run_not_approved':
     'No se generó el archivo de depósito de la corrida {id}: está en estado {status}, y el archivo de depósito ' +
     'sólo se genera para una corrida aprobada o pagada. No se escribió nada.',
+  // The US deposit file names who is not in it (MNE-001-1348, #1533).
+  'payrun.deposit_file.excluded.no_net_pay':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, no hay neto que depositar.',
+  'payrun.deposit_file.excluded.employee_not_us':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, el empleado no está registrado en Estados Unidos. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.excluded.no_bank_account':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, no tiene cuenta bancaria registrada. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.excluded.incomplete_bank_account':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, a su cuenta bancaria registrada le falta el número de ruta o el de cuenta. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.excluded.already_in_file':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, ya está en el archivo {batch}, generado el {day}.',
+  'payrun.deposit_file.nothing_left':
+    'No se generó el archivo de depósito de la corrida {id}, no hay recibo que poner en él: {reasons}. No se escribió nada.',
+  'payrun.deposit_file.nothing_left.already_in_file':
+    '{count, plural, one {# ya está} other {# ya están}} en el archivo {batch}, generado el {day}, que sólo se reemplaza si nunca se entregó o el banco lo rechazó',
+  'payrun.deposit_file.nothing_left.no_net_pay': '{count, plural, one {# no tiene} other {# no tienen}} neto que depositar',
+  'payrun.deposit_file.nothing_left.employee_not_us':
+    '{count, plural, one {# es de un empleado que no está registrado} other {# son de empleados que no están registrados}} en Estados Unidos',
+  'payrun.deposit_file.nothing_left.no_bank_account':
+    '{count, plural, one {# no tiene} other {# no tienen}} cuenta bancaria registrada',
+  'payrun.deposit_file.nothing_left.incomplete_bank_account':
+    'a la cuenta bancaria registrada de {count} le falta el número de ruta o el de cuenta',
+  'payrun.deposit_file.nothing_left.no_paychecks': 'la corrida no tiene recibos',
+  'payrun.deposit_file.batch_not_found': 'La corrida {id} no tiene un archivo de depósito {batch}. No se escribió nada.',
+  'payrun.deposit_file.not_replaceable':
+    'El archivo de depósito {batch} está en estado {status}, y sólo se reemplaza uno en draft, submitted o returned. No se escribió nada.',
+  'payrun.deposit_file.reason_required':
+    'Reemplazar un archivo de depósito pide la razón: nunca se entregó, o el banco lo rechazó. No se escribió nada.',
+  'payrun.deposit_file.replace_and_reason':
+    '--replace <batch-id> y --reason <text> van juntos: el archivo que nunca se entregó o que el banco rechazó, y por qué.',
+  'payrun.deposit_file.replaces': 'Este archivo reemplaza al {batch}, que queda como rejected y suelta sus recibos.',
+  'payrun.deposit_file.bank_account_unreadable':
+    'No se generó el archivo de depósito de la corrida {id}: no se puede leer la cuenta bancaria registrada de ' +
+    '{count, plural, one {este empleado} other {estos empleados}}: {employees}. Captúrala de nuevo y genera el archivo. No se escribió nada.',
+  'payrun.deposit_file.does_not_add_up':
+    'No se generó el archivo de depósito de la corrida {id}: los recibos que van suman {included} y los que no van {excluded}, ' +
+    'y la corrida paga {net} netos. No se escribió nada.',
+  'payrun.deposit_file.changed_meanwhile':
+    'No se generó el archivo de depósito de la corrida {id}: sus recibos cambiaron mientras se armaba. No se escribió nada; inténtalo de nuevo.',
+  'payrun.deposit_file.output_required':
+    'Nombra el archivo con --output <path>: lleva cuentas bancarias, así que nunca se imprime. --dry-run no lo pide.',
+  'payrun.deposit_file.exists': '{path} ya existe y no se sobrescribe. Nombra otra ruta con --output.',
+  'payrun.deposit_file.confirm':
+    '¿Generar el archivo de depósito de la corrida {id} con {count, plural, one {# pago} other {# pagos}} por {total}' +
+    '{out, plural, =0 {} one {, dejando fuera # recibo por {left}} other {, dejando fuera # recibos por {left}}}? Sus recibos no van en otro archivo, salvo que --replace nombre a éste.',
+  'payrun.deposit_file.aborted': 'No se generó nada.',
+  'payrun.deposit_file.dry_run':
+    'Ensayo de la corrida {id}: {count, plural, one {# pago} other {# pagos}} en el archivo por {total}, ' +
+    '{out, plural, one {# recibo} other {# recibos}} fuera por {left}, {net} en total. No se escribió nada.',
+  'payrun.deposit_file.done':
+    'Archivo de depósito de la corrida {id} en {path}: {count, plural, one {# pago} other {# pagos}} por {total}, ' +
+    '{out, plural, one {# recibo} other {# recibos}} fuera por {left}, {net} en total. Una persona lo entrega al banco.',
+  'payrun.deposit_file.repeated':
+    'El archivo de depósito de la corrida {id} ya se generó con esta llave, en {path}: se muestra el resultado grabado.',
   // A paycheck that holds a payroll CFDI is not stamped again (MNE-001-736, #601).
   'payrun.cfdi.already_stamped':
     'El recibo {id} no se timbró otra vez: ya tiene un CFDI de nómina, folio {uuid} ({status}), timbrado el ' +
@@ -16360,6 +16502,11 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'record_import.not_yes_no': '«{value}» no es sí ni no.',
   'record_import.currency_invalid': '«{value}» no es una clave de moneda de tres letras, como MXN.',
   'record_import.tax_id_type_alone': 'dice el tipo de un identificador fiscal que el renglón no trae.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class: said by the services, so by every door.
+  'error.VALIDATION_ERROR.tax_id.class_needed':
+    'Nueve dígitos seguidos son un EIN o un SSN, y cada uno tiene su formato. Di la clase en tax_id_type (--tax-id-type): ein, ssn o itin. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_id.customer_individual':
+    'Un cliente no se da de alta con un {type}: dalo de alta sin el identificador, o con su EIN. No se escribió nada.',
   'record_import.tax_id_type_needed':
     'el país de la entidad no tiene un tipo de identificador fiscal propio, así que cada identificador necesita esta columna con uno de: {types}.',
   'record_import.tax_id_type_unknown': '«{value}» no es uno de: {types}.',
@@ -16382,7 +16529,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.customer.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.customer.import.footer':
-    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
+    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre. Nueve dígitos seguidos piden su tipo_de_identificador, ein; un cliente no se carga con un SSN o ITIN. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine customer import --file ./clientes.csv --dry-run\n' +
@@ -16394,7 +16541,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.vendor.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.vendor.import.footer':
-    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
+    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre. Nueve dígitos seguidos piden su tipo_de_identificador: ein, ssn o itin. Un SSN o ITIN se guarda cifrado, y un archivo que lo trae no se conserva. Cualquier otro archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine vendor import --file ./proveedores.csv --dry-run\n' +

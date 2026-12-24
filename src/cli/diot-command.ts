@@ -295,6 +295,8 @@ export const CODIGOS_POR_CHECK = Object.freeze({
   /** MNE-001-909 · The IVA withheld to a supplier: declared as creditable after its remittance (LIVA art. 5o. fr. IV). */
   'withheld-iva': Object.freeze([
     'DIOT-WITHHELD-VAT-WAITS',
+    // MNE-001-1370: a supplier whose record carries only the IVA withheld on an advance.
+    'DIOT-WITHHELD-ON-ADVANCE',
     'DIOT-WITHHELD-VAT-CREDITED',
     'DIOT-WITHHELD-VAT-NOT-DECLARED',
     'DIOT-WITHHELD-VAT-CREDITED-EARLY',

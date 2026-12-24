@@ -4367,8 +4367,8 @@ Options:
   -e, --entity <idOrName>                         legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                               tenant (firm) whose data to scope to
   -u, --user <email>                              acting user, for attribution and permissions
-  --tax-id <id>                                   RFC (Mexico), EIN (USA) or VAT number
-  --tax-id-type <type>                            rfc | ein | vat (defaults from the entity's country)
+  --tax-id <id>                                   RFC (Mexico), EIN (USA) or VAT number; an SSN or ITIN is read without it, from a pipe or a hidden prompt
+  --tax-id-type <type>                            rfc | ein | vat | ssn | itin (defaults from the entity's country; nine digits in a row need it stated)
   --contact <name>                                contact person
   --email <address>                               contact email
   --phone <number>                                contact phone
@@ -4418,7 +4418,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
 
-The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
+The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. Nine digits in a row need their tax_id_type: ein, ssn or itin. An SSN or ITIN is stored encrypted, and a file that carries one is not kept. Any other file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
 
 Examples:
   Always first: the row and the column of every datum that cannot be loaded, and nothing written:
@@ -4549,7 +4549,8 @@ Options:
                            its shape is validated before anything is written
                            (required)
   --tax-id-type <type>     rfc | ein | vat (defaults to the type the vendor has,
-                           then to the entity's country)
+                           then to the entity's country; nine digits in a row
+                           need it stated)
   --reason <text>          justification recorded in the audit trail (required)
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
@@ -4761,6 +4762,9 @@ Commands:
                                     entry and its source CFDI
   create|crear [options] [vendor]   Capture a vendor bill with its lines and
                                     their account coding
+  edit|editar [options] <bill>      Change the exchange rate of a bill in
+                                    another currency that has not been approved
+                                    yet
   line|linea                        Line coding
   approve|aprobar [options] <bill>  Approve a bill and recognize the liability
                                     in the ledger (DR expense + IVA / CR
@@ -4875,6 +4879,10 @@ Options:
                                   See the key list below
   --currency <code>               3-letter ISO code; defaults to the vendor's
                                   currency
+  --exchange-rate <rate>          the books' currency per unit of the bill's;
+                                  only for a bill in another currency. Defaults
+                                  to the rate published for the bill date by the
+                                  source of fuente_tipo_cambio
   --terms <text>                  payment terms recorded on the bill; defaults
                                   to the vendor terms
   --description <text>            what this bill is for
@@ -4907,6 +4915,36 @@ Examples:
   mnemosine bill create "Papeleria del Centro" --vendor-invoice-number A-4471 --bill-date 2026-07-08 --line "account=6100;qty=1;price=12500.00;tax-amount=2000.00;description=Papeleria de oficina"
   # Two lines, one of them capital equipment; the due date comes from the vendor terms.
   mnemosine bill create --vendor "Papeleria del Centro" --description "Compras de julio" --line "account=6100;price=8600.00;tax-amount=1376.00" --line "account=1220;qty=2;price=15900.00;tax-amount=5088.00"
+  # In dollars, at the rate they were bought at; without --exchange-rate, the one published for 8 July.
+  mnemosine bill create "Nube Sintetica" --bill-date 2026-07-08 --currency USD --exchange-rate 18.60 --line "account=6100;price=1000.00;vat=no_objeto"
+```
+
+### `mnemosine bill edit` (alias: editar)
+
+```
+Usage: mnemosine bill edit|editar [options] <bill>
+
+Change the exchange rate of a bill in another currency that has not been
+approved yet
+
+Arguments:
+  bill                     bill number, vendor invoice number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --exchange-rate [rate]   the books' currency per unit of the bill's; with no
+                           figure, the rate published for the bill date
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  The rate the dollars of this draft were bought at:
+    mnemosine bill edit BILL-2026-00007 --exchange-rate 18.60
+  Back to the rate published for the date of the bill:
+    mnemosine bill edit BILL-2026-00007 --exchange-rate
 ```
 
 ### `mnemosine bill line` (alias: linea)
@@ -5211,6 +5249,11 @@ Examples:
     mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto
   A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:
     mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto
+  Scrap bought to be sold or as an input of the industry: its whole VAT is withheld (LIVA art. 1o.-A fr. II b). `other_use` withholds none:
+    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 scrap_use industry_or_trade
+
+The inbox checks the VAT withheld of fees, leases, commissions, land freight and scrap. Goods bought from a resident abroad
+(LIVA art. 1o.-A fr. III) come with no CFDI, so nothing here checks that withholding.
 ```
 
 #### `mnemosine bill inbox restore` (alias: restaurar)
@@ -5477,7 +5520,8 @@ Options:
   --last-name <text>       family name, for an individual
   --tax-id <id>            RFC (MX), EIN (US) or VAT number
   --tax-id-type <type>     one of: rfc, ein, vat; inferred from the entity's
-                           country
+                           country, except for nine digits in a row, which need
+                           it stated
   --email <address>        billing contact email
   --phone <number>         contact phone
   --terms <text>           payment terms, e.g. "Net 30"
@@ -5515,7 +5559,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
 
-The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
+The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. Nine digits in a row need their tax_id_type, ein; a customer is not loaded with an SSN or ITIN. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
 
 Examples:
   Always first: the row and the column of every datum that cannot be loaded, and nothing written:
@@ -11185,6 +11229,8 @@ Commands:
   post|contabilizar [options] <id>   Build the payroll entry of an approved run
                                      and leave it as a draft for `mnemosine
                                      review`; --post posts it directly
+  deposit|deposito                   The US direct-deposit file of a run, the
+                                     one a person delivers to the bank
   help [command]                     display help for command
 ```
 
@@ -11340,6 +11386,63 @@ Examples:
   mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit
   # The escape: post it directly, with a key so a retry does not post twice.
   mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method check --post --yes --idempotency-key poliza-2026-07-1
+```
+
+### `mnemosine pay-run deposit` (alias: deposito)
+
+```
+Usage: mnemosine pay-run deposit|deposito [options] [command]
+
+The US direct-deposit file of a run, the one a person delivers to the bank
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  generate|generar [options] <id>  Build the ACH (NACHA) file of an approved US
+                                   run and name each paycheck it does not carry,
+                                   with the reason; nothing is sent to the bank
+  help [command]                   display help for command
+```
+
+#### `mnemosine pay-run deposit generate` (alias: generar)
+
+```
+Usage: mnemosine pay-run deposit generate|generar [options] <id>
+
+Build the ACH (NACHA) file of an approved US run and name each paycheck it does
+not carry, with the reason; nothing is sent to the bank
+
+Arguments:
+  id                                       approved pay run whose net pay is deposited
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      where the file is written, readable by its owner only; required except with --dry-run, and a file already there is not written over
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --file <path>                            JSON with the data the bank gave the company, the company_info of the API
+  --replace <batch-id>                     deposit file of the run that was never delivered or that the bank refused: it becomes rejected and this one takes its place; needs --reason
+  --reason <text>                          why the file is replaced, kept in the audit log; goes with --replace
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  client dedupe key, stored on success: a retry with the same key and payload returns the recorded result
+  -h, --help                               display help for command
+
+--file is a JSON with what the bank gave the company:
+  {"immediate_destination":"021000021","immediate_origin":"1234567890","company_name":"SAMPLE CO","company_identification":"1234567890","odfi_routing":"02100002"}
+
+Examples:
+  Always first: who goes in the file and who does not, and nothing written:
+    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run
+  The file, readable by you only:
+    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach
+  A paycheck goes in one file only; one never delivered, or refused by the bank, is replaced by its id:
+    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07-b.ach --replace 1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e --reason "The bank refused it"
 ```
 
 ## `mnemosine pay-schedule` (alias: calendario-nomina)

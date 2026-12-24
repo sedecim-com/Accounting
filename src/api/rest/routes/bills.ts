@@ -16,6 +16,7 @@ import {
   approveBill,
 } from '../../../services/ap/bill-service.js';
 import { VAT_REGIMES } from '../../../services/fiscal/vat-regime.js';
+import type { BillRate } from '../../../services/ap/bill-exchange-rate.js';
 import type { DuplicateVendorInvoice } from '../../../services/ap/vendor-invoice-guard.js';
 import type { PaginationMeta } from '../../../types/index.js';
 import { declararRiesgoRuta } from '../risk.js';
@@ -69,6 +70,9 @@ const createBillSchema = z.object({
   bill_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   currency_code: boundedString({ length: 3 }).optional(),
+  // CONTRACT (MNE-001-1323): the books' currency per unit of the bill's. Absent on a bill in
+  // another currency, the rate published for its date is stored; with neither, 422.
+  exchange_rate: numericLike.optional(),
   // El porqué del número, en topes.ts.
   lines: arregloAcotado(billLineSchema, {
     tope: MAX_RENGLONES_POR_DOCUMENTO,
@@ -163,10 +167,15 @@ router.get('/:id', requirePermission('bills:read'), requireEntityAccess, asyncHa
 router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "bills, bill_lines; with no currency_code, in the entity's functional currency" }), requirePermission('bills:create'), requireEntityAccess, validateBody(createBillSchema), asyncHandler(async (req: Request, res: Response) => {
   // CONTRACT (MNE-001-953): an invoice number a live bill of the vendor carries answers 409 under
   // `duplicate_vendor_bill = refuse`; under `warn` it is created and meta names those bills.
+  // CONTRACT (MNE-001-1323): meta.exchange_rate {rate, origin, date} on a bill in another currency.
   let duplicateInvoice: DuplicateVendorInvoice | null = null;
-  const bill = await createBill({ ...req.body, created_by: req.user!.user_id }, { onDuplicateVendorInvoice: (d) => { duplicateInvoice = d; } });
+  let exchangeRate: BillRate | null = null;
+  const bill = await createBill({ ...req.body, created_by: req.user!.user_id }, {
+    onDuplicateVendorInvoice: (d) => { duplicateInvoice = d; },
+    onExchangeRate: (r) => { exchangeRate = r; },
+  });
 
-  res.status(201).json({ data: bill, meta: { ...meta(req), ...(duplicateInvoice ? { duplicate_vendor_invoice: duplicateInvoice } : {}) } });
+  res.status(201).json({ data: bill, meta: { ...meta(req), ...(duplicateInvoice ? { duplicate_vendor_invoice: duplicateInvoice } : {}), ...(exchangeRate ? { exchange_rate: exchangeRate } : {}) } });
 }));
 
 // POST /v1/bills/:id/approve
@@ -179,7 +188,7 @@ router.post('/:id/approve', declararRiesgoRuta({ riesgo: 'irreversible', escribe
   // `approveBill` is what scopes the UPDATE. Without the second, this route
   // approved the sibling company's bill and posted into its ledger — the POST
   // one line above mounted the guard, and this one did not.
-  const { bill, attestation, deductibilityFindings, duplicateInvoice } = await approveBill(req.params.id, req.user!.user_id, {
+  const { bill, attestation, deductibilityFindings, duplicateInvoice, exchangeRate } = await approveBill(req.params.id, req.user!.user_id, {
     entityId: req.entityId!,
   });
   if (attestation && req.tenantId) {
@@ -196,6 +205,8 @@ router.post('/:id/approve', declararRiesgoRuta({ riesgo: 'irreversible', escribe
       ...meta(req),
       deductibility_findings: deductibilityFindings.map((f) => withCashFindingMessage(f, responseLanguage(res))),
       ...(duplicateInvoice ? { duplicate_vendor_invoice: duplicateInvoice } : {}),
+      // CONTRACT (MNE-001-1323): the rate approval gave a draft that had none.
+      ...(exchangeRate ? { exchange_rate: exchangeRate } : {}),
     },
   });
 }));

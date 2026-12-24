@@ -79,6 +79,9 @@ export const SERVICE_EXCLUDED: Readonly<Record<string, string>> = {
   'src/services/xml-ingestion/sat-catalogs.ts':
     'data: the SAT\'s own descriptions of c_RegimenFiscal, c_UsoCFDI, c_MetodoPago, c_FormaPago and the ' +
     'cancellation reasons, the authority\'s names as published (rule 5 of docs/language.md), never translated',
+  'src/services/xml-ingestion/withholding-families.ts':
+    'data: the SAT\'s own description of each c_ClaveProdServ family the VAT withholding reads, as the catalogue ' +
+    'publishes it (rule 5 of docs/language.md, MNE-001-1313), never translated',
 };
 
 /** The reasons of `SERVICE_DATA_STRINGS` that more than one entry gives. */

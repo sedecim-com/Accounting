@@ -315,8 +315,8 @@ describe('computeBill', () => {
 // ============================================================
 
 describe('createBill', () => {
-  // A stated currency, so the sequences below need no read of the entity;
-  // with none, the two tests at the end (MNE-001-1180).
+  // Every row answers the books' currency too: the first read of a bill's
+  // currency asks it (MNE-001-1323), so its INSERT is the second statement.
   const input = {
     entity_id: ENTITY, vendor_id: 'v1', created_by: USER, currency_code: 'MXN',
     bill_date: '2026-08-10', due_date: '2026-09-09',
@@ -327,42 +327,42 @@ describe('createBill', () => {
     requireIds.mockRejectedValueOnce(new NotFoundError('Vendor', 'v1'));
     await expect(createBill(input)).rejects.toThrow(NotFoundError);
     expect(mockQuery).not.toHaveBeenCalled();
-    mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
+    mockQuery.mockResolvedValue({ rows: [{ id: 'new', functional_currency: 'MXN' }] });
     requireIds.mockClear();
     await createBill(input);
     expect(requireIds.mock.calls.map((c: unknown[]) => c.slice(0, 3))).toEqual([['vendors', ['v1'], ENTITY], ['accounts', ['a1'], ENTITY]]);
   });
 
   it('writes the header and its lines in ONE transaction', async () => {
-    mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
+    mockQuery.mockResolvedValue({ rows: [{ id: 'new', functional_currency: 'MXN' }] });
     await createBill(input);
     expect(mockTx).toHaveBeenCalledTimes(1);
     expect(committed).toBe(true);
-    expect(sql(0)).toMatch(/INSERT INTO bills/);
-    expect(sql(1)).toMatch(/INSERT INTO bill_lines/);
+    expect(sql(1)).toMatch(/INSERT INTO bills/);
+    expect(sql(2)).toMatch(/INSERT INTO bill_lines/);
   });
 
   it('writes the rate, the factor type and the value of the acts of each line', async () => {
-    mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
+    mockQuery.mockResolvedValue({ rows: [{ id: 'new', functional_currency: 'MXN' }] });
     await createBill(input);
-    expect(sql(1)).toMatch(/tax_rate, tipo_factor, valor_actos, iva_credit_destination/);
+    expect(sql(2)).toMatch(/tax_rate, tipo_factor, valor_actos, iva_credit_destination/);
     // Decision review #1516: a line that states no destination follows its account (NULL).
-    expect(params(1).slice(-4)).toEqual(['16.00', 'tasa', '3000.0000', null]);
+    expect(params(2).slice(-4)).toEqual(['16.00', 'tasa', '3000.0000', null]);
   });
 
   it('opens the bill as a draft, with amount_due equal to the total', async () => {
-    mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
+    mockQuery.mockResolvedValue({ rows: [{ id: 'new', functional_currency: 'MXN' }] });
     await createBill(input);
-    expect(sql(0)).toMatch(/'draft'/);
-    const p = params(0);
+    expect(sql(1)).toMatch(/'draft'/);
+    const p = params(1);
     expect(p[7]).toBe('3480.0000'); // total_amount
     expect(p[8]).toBe('3480.0000'); // amount_due
   });
 
   it('draws the number from the atomic per-entity counter, not COUNT(*)', async () => {
-    mockQuery.mockResolvedValue({ rows: [{ id: 'new' }] });
+    mockQuery.mockResolvedValue({ rows: [{ id: 'new', functional_currency: 'MXN' }] });
     await createBill(input);
-    expect(params(0)[2]).toBe('BILL-2026-00007');
+    expect(params(1)[2]).toBe('BILL-2026-00007');
   });
 
   it('with no currency takes the entity\'s functional currency, read in its transaction, never USD (MNE-001-1180)', async () => {
@@ -372,22 +372,32 @@ describe('createBill', () => {
     await createBill({ ...input, currency_code: undefined });
     expect(sql(0)).toMatch(/SELECT functional_currency FROM legal_entities WHERE id = \$1/);
     expect(params(0)).toEqual([ENTITY]);
-    expect(sql(1)).toMatch(/INSERT INTO bills/);
-    expect(params(1)[9]).toBe('MXN');
+    expect(sql(2)).toMatch(/INSERT INTO bills/);
+    expect(params(2)[9]).toBe('MXN');
     expect(mockTx).toHaveBeenCalledTimes(1);
   });
 
-  it('counts a blank currency as none, and keeps a stated one without reading the entity', async () => {
+  it('counts a blank currency as none, and keeps a stated one with the rate written for it (MNE-001-1323)', async () => {
     mockQuery.mockImplementation((text: string) =>
       Promise.resolve({ rows: [/functional_currency/.test(text) ? { functional_currency: 'MXN' } : { id: 'new' }] })
     );
     await createBill({ ...input, currency_code: '   ' });
-    expect(params(1)[9]).toBe('MXN');
+    expect(params(2)[9]).toBe('MXN');
 
     mockQuery.mockClear();
-    await createBill({ ...input, currency_code: 'USD' });
-    expect(sql(0)).toMatch(/INSERT INTO bills/);
-    expect(params(0)[9]).toBe('USD');
+    await createBill({ ...input, currency_code: 'USD', exchange_rate: '18.60' });
+    expect(sql(1)).toMatch(/INSERT INTO bills/);
+    expect(params(1)[9]).toBe('USD');
+    expect((params(1) as unknown[]).at(-1)).toBe('18.6');
+  });
+
+  it('a rate on a bill in the books\' currency is refused before its number is drawn (MNE-001-1323)', async () => {
+    mockQuery.mockResolvedValue({ rows: [{ id: 'new', functional_currency: 'MXN' }] });
+    await expect(createBill({ ...input, exchange_rate: '18.60' })).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.bill_rate.books_currency', params: { currency: 'MXN' } },
+    });
+    expect(committed).toBe(false);
+    expect(mockQuery.mock.calls.some((call) => /INSERT/.test(String(call[0])))).toBe(false);
   });
 
   it('rejects a bill with no lines before opening a transaction', async () => {
@@ -442,10 +452,12 @@ describe('setBillLine', () => {
 // ============================================================
 
 describe('approveBill', () => {
-  const approved = { id: BILL, entity_id: ENTITY, bill_number: 'BILL-7', total_amount: '3480.0000' };
+  const approved = { id: BILL, entity_id: ENTITY, bill_number: 'BILL-7', total_amount: '3480.0000', currency_code: 'MXN', exchange_rate: '1.0000000000' };
+  const books = { rows: [{ functional_currency: 'MXN' }] }; // MNE-001-1323: a stored 1 asks the books' currency
 
   function primeApproval(entry: { id: string; entry_number: string } | null): void {
     mockQuery.mockResolvedValueOnce({ rows: [approved] });      // UPDATE ... RETURNING
+    mockQuery.mockResolvedValueOnce(books);
     mockQuery.mockResolvedValueOnce({ rows: [{ line_number: 1 }] }); // bill_lines
     mockPost.mockResolvedValueOnce(entry);
     if (entry) mockQuery.mockResolvedValueOnce({ rows: [{ line_number: 1 }] }); // entry lines
@@ -509,6 +521,7 @@ describe('approveBill', () => {
 
   it('does not swallow a real failure as if it were a dry run', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [approved] });
+    mockQuery.mockResolvedValueOnce(books);
     mockQuery.mockResolvedValueOnce({ rows: [{ line_number: 1 }] });
     mockPost.mockRejectedValueOnce(new Error('MISSING_ROLE_ACCOUNT'));
     await expect(approveBill(BILL, USER, { entityId: ENTITY, dryRun: true })).rejects.toThrow('MISSING_ROLE_ACCOUNT');

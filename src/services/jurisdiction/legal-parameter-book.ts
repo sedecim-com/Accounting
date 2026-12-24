@@ -27,8 +27,11 @@ import type { JurisdictionCode } from './jurisdiction.js';
 // ============================================================
 
 const JURISDICTIONS: readonly JurisdictionCode[] = ['MX', 'US'];
-/** `vat.withholding.freight_rate`: lower case, dotted, at most 80 (the column). */
-const KEY_RE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/;
+/**
+ * `vat.withholding.freight_rate`: lower case, dotted, at most 80 (the column). The last word
+ * may be a US state's two capitals, as in `suta.wage_base.TX` (MNE-001-1116).
+ */
+const KEY_RE = /^[a-z][a-z0-9_]*(\.[a-z0-9_]+)*\.([a-z0-9_]+|[A-Z]{2})$/;
 const KEY_MAX = 80;
 /** `rate`, `MXN`, `UMA`, `days`: a word, at most 24 (the column). */
 const UNIT_RE = /^[A-Za-z][A-Za-z0-9_]{0,23}$/;

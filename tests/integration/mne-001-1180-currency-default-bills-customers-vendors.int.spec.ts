@@ -101,7 +101,7 @@ describe('MNE-001-1180 · no currency means the entity\'s functional currency, n
 
     it('a stated currency is kept, and a bill stored before keeps its own', async () => {
       const vendor = await vendorIn(mx, 'MXN');
-      const before = created(await pedir(mxSrv, 'POST', '/v1/bills', billBody(mx, vendor, { currency_code: 'USD' })));
+      const before = created(await pedir(mxSrv, 'POST', '/v1/bills', billBody(mx, vendor, { currency_code: 'USD', exchange_rate: '18.50' })));
       created(await pedir(mxSrv, 'POST', '/v1/bills', billBody(mx, vendor)));
       expect(before.currency_code).toBe('USD');
       expect(await storedIn('bills', before.id)).toBe('USD');
