@@ -16640,6 +16640,12 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'not declare {count, plural, one {it} other {them}}: without the fiscal folio the authority cannot cross-check ' +
     'the operation (RMF 2026 rule 2.8.1.5, section III). Check that the CFDI is registered in this entity and ' +
     'generate again.',
+  // MNE-001-1284 (#1532) · a document a payment settles that holds no UUID.
+  'anexo24.voucher.settled_without_uuid':
+    'This voucher settles {count, plural, one {a document} other {documents}} with no fiscal folio in this entity: ' +
+    '{documents}. The file cannot declare {count, plural, one {it} other {them}} and makes no folio up. If ' +
+    '{count, plural, one {it has} other {they have}} a CFDI, record its folio on the document and generate again; ' +
+    'a document of a resident abroad has none.',
   // The origin of a CFDI left out for its counterparty RFC, named inside that finding's reason (MNE-001-896).
   'anexo24.voucher.origin.received_credit_note': 'the received credit note',
   'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',

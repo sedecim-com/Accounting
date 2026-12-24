@@ -15319,6 +15319,11 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{count, plural, one {lo declara} other {los declara}}: sin el folio fiscal la autoridad no puede cruzar la ' +
     'operación (RMF 2026 regla 2.8.1.5 fr. III). Revisa que el CFDI esté registrado en esta entidad y vuelve a ' +
     'generar.',
+  'anexo24.voucher.settled_without_uuid':
+    'Esta póliza liquida {count, plural, one {un documento} other {documentos}} sin folio fiscal en esta entidad: ' +
+    '{documents}. El archivo no {count, plural, one {lo puede} other {los puede}} declarar y no inventa ningún folio. Si ' +
+    '{count, plural, one {tiene} other {tienen}} CFDI, registra su folio en el documento y vuelve a generar; el ' +
+    'documento de un residente en el extranjero no tiene.',
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
   'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',

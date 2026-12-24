@@ -6,10 +6,13 @@ import { getPolicy } from '../../policy/policy-service.js';
 import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import { getTrialBalance } from '../../reporting/report-service.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../../xml-ingestion/received-credit-note.js';
+import { PAY_RUN_PAYMENT_SOURCE } from '../../payroll/common/pay-run-entry-link.js';
+import { CREDIT_NOTE_REFUND_SOURCE } from '../../ar/customer-service.js';
 import { formatearImporte, naturDe } from './balanza-invariantes.js';
 import { closingPeriodOf, resolverPeriodoDeBalanza, type PeriodoDeBalanza } from './balanza-service.js';
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
 import { importeAnexo24 } from './xml.js';
+import { cfdisByLine, paymentSideOf, settledBy, settledDocumentsOf, type SettledDocument } from './settled-documents.js';
 import { MINIMUM_LEVELS, minimumFilingAccounts } from './minimum-levels.js';
 import { CHECK_NUMBER_MAX, EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters } from './official-enumerations.js';
 import {
@@ -86,8 +89,20 @@ import {
 //   source_type 'vendor_credit_note' → the received note's own CFDI row (`xml_documents`, by the
 //                                    UUID in `reference`) + its issuer's RFC (MNE-001-896)
 //   source_type 'pay_run'          → one CompNal per stamped receipt of the run + the worker's RFC
-//   source_type 'vendor_payment'   → el REP del pago, si lo hay, y su RASTRO
-//   source_type 'customer_payment' → ídem del lado del cobro
+//   source_type 'vendor_payment'   → the payment's REP, if any, the CFDI of each bill it
+//                                    settles (MNE-001-1284), and its TRACE
+//   source_type 'customer_payment' → the same on the receipt's side, with its invoices
+//   the later events of either     → an application, an application taken off, a cheque
+//                                    cleared or cashed: the REP and the documents that event
+//                                    moves (settled-documents.ts)
+//   source_type 'pay_run_payment'  → the receipts of the run it pays
+//   source_type 'credit_note_refund' → the note's own CFDI
+//
+// MNE-001-1284: every line the document moves carries its CFDI, the bank's
+// included, and not only the line of the control account
+// (PolizasPeriodo_1_3.xsd:24 asks for it on each account affected). The
+// payment node stays on the money line alone. A document settled with no
+// UUID is named by `origin-cfdi-without-node`, and none is made up.
 //
 // MNE-001-896: a CFDI node in another currency states the document's rate too,
 // when the document keeps one (PolizasPeriodo_1_3.xsd:62 makes it required
@@ -1005,6 +1020,16 @@ const DOCUMENT_NOUN: Readonly<Record<DocumentSource, string>> = {
   credit_note: 'la nota de crédito',
 };
 
+/** The accounts that keep the money of a payment left on account: no settled document moves them. */
+async function advanceAccounts(entityId: string): Promise<Set<string>> {
+  const r = await query<{ account_id: string }>(
+    `SELECT account_id::text AS account_id FROM account_roles
+      WHERE entity_id = $1 AND role IN ('anticipo_proveedores', 'anticipo_clientes') AND qualifier IS NULL`,
+    [entityId]
+  );
+  return new Set(r.rows.map((x) => x.account_id));
+}
+
 /** Los documentos del periodo, también por lote y con la entidad en el SQL. */
 async function documentosDePolizas(
   entityId: string,
@@ -1199,6 +1224,11 @@ interface Lectura {
   payrollReceipts: Map<string, PayrollReceiptRow[]>;
   pagos: Map<string, FilaDePago>;
   cobros: Map<string, FilaDePago>;
+  /** MNE-001-1284 · what each payment settles, by payment id. */
+  settledBills: Map<string, SettledDocument[]>;
+  settledInvoices: Map<string, SettledDocument[]>;
+  /** MNE-001-1284 · the accounts of money left on account. */
+  advances: Set<string>;
   /** MNE-001-595 · the traces of typed entries, by entry id. */
   entryTraces: Map<string, EntryTraceRow>;
   /** MNE-001-875 · by entry id. */
@@ -1218,6 +1248,11 @@ function origenes(filas: readonly FilaDePoliza[], tipo: string): string[] {
     if (f.source_type === tipo && f.source_id !== null) ids.push(f.source_id);
   }
   return ids;
+}
+
+/** The `source_id` of the entries of one side's payments: the payment and its later events. */
+function paymentIdsOf(filas: readonly FilaDePoliza[], side: 'vendor' | 'customer'): string[] {
+  return [...new Set(filas.flatMap((f) => (paymentSideOf(f.source_type) === side && f.source_id !== null ? [f.source_id] : [])))];
 }
 
 async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura> {
@@ -1242,7 +1277,9 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
   const noteUuids = filas.flatMap((f) =>
     f.source_type === VENDOR_CREDIT_NOTE_SOURCE && f.reference !== null ? [f.reference.trim()] : []
   );
-  const [dinero, control, bancos, catalogoBancos, gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis, debitCardCode] =
+  const vendorPaymentIds = paymentIdsOf(filas, 'vendor');
+  const receiptIds = paymentIdsOf(filas, 'customer');
+  const [dinero, control, bancos, catalogoBancos, gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, settledBills, settledInvoices, advances, entryTraces, linkedCfdis, debitCardCode] =
     await Promise.all([
       cuentasDeDinero(entityId),
       cuentasDeControl(entityId),
@@ -1250,18 +1287,22 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
       catalogoDeBancos(),
       documentosDePolizas(entityId, 'bill', origenes(filas, 'bill')),
       documentosDePolizas(entityId, 'invoice', origenes(filas, 'invoice')),
-      documentosDePolizas(entityId, 'credit_note', origenes(filas, 'credit_note')),
+      documentosDePolizas(entityId, 'credit_note', [...origenes(filas, 'credit_note'), ...origenes(filas, CREDIT_NOTE_REFUND_SOURCE)]),
       receivedCreditNoteRows(entityId, noteUuids),
-      payrollReceiptRows(entityId, origenes(filas, 'pay_run')),
-      pagosAProveedores(entityId, origenes(filas, 'vendor_payment')),
-      cobrosDeClientes(entityId, origenes(filas, 'customer_payment')),
+      payrollReceiptRows(entityId, [...new Set([...origenes(filas, 'pay_run'), ...origenes(filas, PAY_RUN_PAYMENT_SOURCE)])]),
+      pagosAProveedores(entityId, vendorPaymentIds),
+      cobrosDeClientes(entityId, receiptIds),
+      settledDocumentsOf(entityId, 'vendor', vendorPaymentIds),
+      settledDocumentsOf(entityId, 'customer', receiptIds),
+      advanceAccounts(entityId),
       entryTracesOf(entityId, filas.filter((f) => f.source_type === null && !f.is_reversal).map((f) => f.id)),
       linkedCfdiRows(entityId, filas.map((f) => f.id)),
       debitCardCodeOf(entityId, e.tenant_id),
     ]);
   return {
     e, periodo, withClosing: closing !== null, filas, renglones, dinero, control, bancos, catalogoBancos,
-    gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis, debitCardCode,
+    gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, settledBills, settledInvoices, advances,
+    entryTraces, linkedCfdis, debitCardCode,
   };
 }
 
@@ -1279,6 +1320,17 @@ interface Soporte extends RemedyCause {
   dropped?: Omit<DroppedCfdi, 'numUnIdenPol'>[];
   /** MNE-001-896 · Every UUID the origin carries, declared or not. */
   originCfdis?: string[];
+  /** MNE-001-1284 · The node of each settled document, by its number: a line that names one carries that one. */
+  settled?: ReadonlyMap<string, Comprobante>;
+  /** MNE-001-1284 · The settled documents that hold no UUID, by their number. */
+  withoutUuid?: string[];
+}
+
+/** What the origin of a voucher carries, for `origin-cfdi-without-node`; nothing when it carries nothing. */
+function voucherOrigin(numUnIdenPol: string, s: Soporte): VoucherCfdis[] {
+  const uuids = s.originCfdis ?? [];
+  if (uuids.length === 0 && s.withoutUuid === undefined) return [];
+  return [{ numUnIdenPol, uuids, ...(s.withoutUuid !== undefined ? { withoutUuid: s.withoutUuid } : {}) }];
 }
 
 /** One CFDI of the origin: its CompNal, or why its counterparty RFC cannot travel. */
@@ -1371,10 +1423,69 @@ function soporteDe(f: FilaDePoliza, L: Lectura, sanear: Saneador = SANEADOR_MUDO
   };
 }
 
+/**
+ * MNE-001-1284 · The CFDI of a payment's entry: its REP, the CFDI that
+ * documents the movement, and then the one of each document the entry settles,
+ * at the document's own total, currency and rate. A document with no UUID is
+ * returned apart, by its number, for the finding that names it.
+ */
+function paymentCfdis(p: FilaDePago, f: FilaDePoliza, side: 'vendor' | 'customer', L: Lectura): Soporte {
+  const cfdis: OriginCfdi[] = [];
+  if (p.cfdi_uuid !== null) {
+    const rfc = rfcDeclarable(p.contraparte_rfc);
+    const rate = rateAttribute(p.currency_code, p.exchange_rate);
+    cfdis.push(
+      rfc !== null
+        ? {
+            uuid: p.cfdi_uuid,
+            node: {
+              clase: 'nacional',
+              uuid: p.cfdi_uuid,
+              rfc,
+              montoTotal: importeAnexo24(p.payment_amount).texto,
+              ...(p.currency_code !== 'MXN' ? { moneda: p.currency_code } : {}),
+              ...(rate !== undefined ? { tipCamb: rate } : {}),
+            },
+          }
+        : {
+            uuid: p.cfdi_uuid,
+            dropped: {
+              uuid: p.cfdi_uuid,
+              motivo:
+                `el pago ${p.payment_number} trae el REP ${p.cfdi_uuid} y el RFC de la contraparte es ` +
+                `«${(p.contraparte_rfc ?? '').trim()}», que no tiene forma de RFC. El comprobante de pago ` +
+                `NO se declara.`,
+            },
+          }
+    );
+  }
+  const documents = settledBy(
+    (side === 'vendor' ? L.settledBills : L.settledInvoices).get(f.source_id ?? '') ?? [],
+    f.id,
+    (L.renglones.get(f.id) ?? []).map((l) => l.description)
+  );
+  const settled = new Map<string, Comprobante>();
+  const withoutUuid: string[] = [];
+  for (const d of documents) {
+    const uuid = (d.cfdi_uuid ?? '').trim();
+    if (uuid === '') {
+      withoutUuid.push(d.number);
+      continue;
+    }
+    // Two rows with one UUID are one CompNal: the file does not repeat a CFDI on a line.
+    if (cfdis.some((c) => c.uuid.toUpperCase() === uuid.toUpperCase())) continue;
+    const cfdi = originCfdi({ ...d, cfdi_uuid: uuid }, `${DOCUMENT_NOUN[side === 'vendor' ? 'bill' : 'invoice']} ${d.number}`);
+    cfdis.push(cfdi);
+    if ('node' in cfdi) settled.set(d.number, cfdi.node);
+  }
+  return { ...supportOfCfdis(cfdis), settled, ...(withoutUuid.length > 0 ? { withoutUuid } : {}) };
+}
+
 function originSupport(f: FilaDePoliza, L: Lectura, sanear: Saneador): Soporte {
-  if (f.source_type !== null && DOCUMENT_SOURCES.includes(f.source_type)) {
+  const documentSource = f.source_type === CREDIT_NOTE_REFUND_SOURCE ? 'credit_note' : f.source_type;
+  if (documentSource !== null && DOCUMENT_SOURCES.includes(documentSource)) {
     if (f.source_id === null) return { comprobantes: [] };
-    const source = f.source_type as DocumentSource;
+    const source = documentSource as DocumentSource;
     const doc =
       source === 'bill'
         ? L.gastos.get(f.source_id)
@@ -1398,7 +1509,7 @@ function originSupport(f: FilaDePoliza, L: Lectura, sanear: Saneador): Soporte {
     return supportOfCfdis([originCfdi({ ...note, cfdi_uuid: note.cfdi_uuid ?? uuid }, who)]);
   }
 
-  if (f.source_type === 'pay_run') {
+  if (f.source_type === 'pay_run' || f.source_type === PAY_RUN_PAYMENT_SOURCE) {
     const receipts = f.source_id !== null ? (L.payrollReceipts.get(f.source_id) ?? []) : [];
     return supportOfCfdis(
       receipts.map((r) =>
@@ -1407,61 +1518,29 @@ function originSupport(f: FilaDePoliza, L: Lectura, sanear: Saneador): Soporte {
     );
   }
 
-  if (f.source_type === 'vendor_payment' || f.source_type === 'customer_payment') {
+  const side = paymentSideOf(f.source_type);
+  if (side !== null) {
+    const p = f.source_id === null ? undefined : (side === 'vendor' ? L.pagos : L.cobros).get(f.source_id);
+    // Only the payment's own entry moves the money; a later event on it declares its CFDI and no trace.
+    if (f.source_type !== 'vendor_payment' && f.source_type !== 'customer_payment') {
+      return p === undefined ? { comprobantes: [] } : paymentCfdis(p, f, side, L);
+    }
     if (f.source_id === null) {
       return { comprobantes: [], motivoSinRastro: 'el asiento dice venir de un pago y no dice de cuál' };
     }
-    const p =
-      f.source_type === 'vendor_payment'
-        ? L.pagos.get(f.source_id)
-        : L.cobros.get(f.source_id);
-    if (!p) {
+    if (p === undefined) {
       return {
         comprobantes: [],
         motivoSinRastro: `el pago ${f.source_id} del que dice venir el asiento no existe en esta entidad`,
       };
     }
     const banco = p.bank_account_id !== null ? L.bancos.get(p.bank_account_id) : undefined;
-    const rastro = rastroDePago(
-      p,
-      f.source_type === 'vendor_payment' ? 'sale' : 'entra',
-      banco,
-      sanear,
-      f.entry_number,
-      L.debitCardCode
-    );
-    const comprobantes: Comprobante[] = [];
-    const rfc = rfcDeclarable(p.contraparte_rfc);
-    const dropped: Omit<DroppedCfdi, 'numUnIdenPol'>[] = [];
-    if (p.cfdi_uuid !== null && rfc !== null) {
-      // El REP: el CFDI de pago que documenta este movimiento. Los CFDI de las
-      // facturas que el pago liquida NO se repiten aquí — se declaran en la
-      // póliza de cada factura, que es donde nacieron.
-      const rate = rateAttribute(p.currency_code, p.exchange_rate);
-      comprobantes.push({
-        clase: 'nacional',
-        uuid: p.cfdi_uuid,
-        rfc,
-        montoTotal: importeAnexo24(p.payment_amount).texto,
-        ...(p.currency_code !== 'MXN' ? { moneda: p.currency_code } : {}),
-        ...(rate !== undefined ? { tipCamb: rate } : {}),
-      });
-    } else if (p.cfdi_uuid !== null) {
-      dropped.push({
-        uuid: p.cfdi_uuid,
-        motivo:
-          `el pago ${p.payment_number} trae el REP ${p.cfdi_uuid} y el RFC de la contraparte es ` +
-          `«${(p.contraparte_rfc ?? '').trim()}», que no tiene forma de RFC. El comprobante de pago ` +
-          `NO se declara.`,
-      });
-    }
+    const rastro = rastroDePago(p, side === 'vendor' ? 'sale' : 'entra', banco, sanear, f.entry_number, L.debitCardCode);
     return {
-      comprobantes,
+      ...paymentCfdis(p, f, side, L),
       ...(rastro.pago !== undefined ? { pago: rastro.pago } : {}),
       ...(rastro.motivo !== undefined ? { motivoSinRastro: rastro.motivo } : {}),
       ...remedyCause(rastro),
-      dropped,
-      originCfdis: p.cfdi_uuid !== null ? [p.cfdi_uuid] : [],
     };
   }
 
@@ -1572,24 +1651,19 @@ export async function generarPolizas(
     // camino que `DesCta` y `Concepto`, y por tanto se denuncia igual.
     const soporte = soporteDe(f, L, texto);
     for (const d of soporte.dropped ?? []) sinComprobante.push({ numUnIdenPol: f.entry_number, ...d });
-    if ((soporte.originCfdis ?? []).length > 0) {
-      originCfdis.push({ numUnIdenPol: f.entry_number, uuids: soporte.originCfdis ?? [] });
-    }
+    originCfdis.push(...voucherOrigin(f.entry_number, soporte));
     const mueveDinero = lineas.some((l) => L.dinero.has(l.account_id));
 
     // DÓNDE CUELGA CADA NODO, y por qué ahí:
-    //   · el comprobante, del renglón de la cuenta de CONTROL (la contraparte),
-    //     que es la que el documento mueve;
+    //   · the CFDI, on every line it moves (MNE-001-1284): the expense, the
+    //     VAT, the vendor and the bank. A line that names one of the documents
+    //     a payment settles carries that one and not the others (`cfdisByLine`);
     //   · el pago, del renglón de la CUENTA DE DINERO, que es la que el
-    //     movimiento bancario mueve.
-    // Colgar los dos del primer renglón habría sido más fácil y habría atado
-    // el archivo al orden en que el motor escribe las líneas, que no es un
-    // hecho contable.
+    //     movimiento bancario mueve, y sólo de ése.
     const iDinero = lineas.findIndex((l) => L.dinero.has(l.account_id));
-    // El renglón de control es el de la cuenta de proveedores o clientes. Si el
-    // asiento no toca ninguna —un gasto pagado de contado, un ajuste—, cae al
-    // primer renglón que no sea de dinero, y eso ES una convención: se escribe
-    // aquí en vez de dejarla implícita en el orden de las líneas.
+    // The control line is the one of the vendors' or customers' account or, in
+    // an entry that touches neither, the first that moves no money. It takes a
+    // CFDI no other line took.
     const iRol = lineas.findIndex((l) => L.control.has(l.account_id));
     const iControl = iRol >= 0 ? iRol : lineas.findIndex((l) => !L.dinero.has(l.account_id));
 
@@ -1601,10 +1675,16 @@ export async function generarPolizas(
     const withoutRegisteredPayment =
       mueveDinero && soporte.pago === undefined && soporte.motivoSinRastro === undefined;
 
+    // The advance account of the payment's own entry holds what settled nothing;
+    // in an application the same account is what the document consumes.
+    const ownEntry = f.source_type === 'vendor_payment' || f.source_type === 'customer_payment';
+    const cfdis = cfdisByLine(
+      lineas, soporte.comprobantes, soporte.settled ?? new Map(), ownEntry ? L.advances : new Set(), Math.max(iControl, 0)
+    );
     const transacciones: Transaccion[] = lineas.map((l, i) => {
       const debe = importeAnexo24(l.debit_amount ?? '0').texto;
       const haber = importeAnexo24(l.credit_amount ?? '0').texto;
-      const comprobantes = i === iControl ? soporte.comprobantes : [];
+      const comprobantes = cfdis[i];
       const pagos = i === iDinero && soporte.pago !== undefined ? [soporte.pago] : [];
       return {
         numCta: l.code,
@@ -1791,9 +1871,7 @@ export async function generarAuxiliar(
     for (const f of L.filas) {
       const soporte = soporteDe(f, L);
       for (const d of soporte.dropped ?? []) droppedCfdis.push({ numUnIdenPol: f.entry_number, ...d });
-      if ((soporte.originCfdis ?? []).length > 0) {
-        originCfdis.push({ numUnIdenPol: f.entry_number, uuids: soporte.originCfdis ?? [] });
-      }
+      originCfdis.push(...voucherOrigin(f.entry_number, soporte));
       // Sólo las pólizas CON comprobante. Una sin él no se omite por comodidad:
       // el auxiliar de folios relaciona folios, y un nodo vacío no relaciona
       // nada — el vacío ya lo denuncia `voucher generate`, que es su sitio.
