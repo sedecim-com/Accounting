@@ -327,6 +327,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'filing.workpaper.iva.finding_proration_by_destination':
     'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los renglones de gasto que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable hasta que una persona postea el borrador de cierre que lleva la de cada gasto a su cuenta (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
+  // ---- MNE-001-631 · what the SAT's IVA tool captures from 2024; see en.ts ----
+  'filing.workpaper.iva.finding_tool_check_more_tax':
+    'Renglón de comprobación {line}: la base de {base} pesos enteros a la tasa de {rate} % da {check}, {difference} {direction, select, above {arriba} other {abajo}} de los {ledger} del mayor en {against}. Desde 2024 la herramienta del IVA del SAT captura el valor de los actos, así que determinaría más impuesto del que muestra el mayor. La liquidación conserva la cifra del mayor; cómo redondea la herramienta el impuesto no está verificado.',
+  'filing.workpaper.iva.finding_tool_check_less_tax':
+    'Renglón de comprobación {line}: la base de {base} pesos enteros a la tasa de {rate} % da {check}, {difference} {direction, select, above {arriba} other {abajo}} de los {ledger} del mayor en {against}. Desde 2024 la herramienta del IVA del SAT captura el valor de los actos, así que determinaría menos impuesto del que muestra el mayor: revísalo antes de declarar. El impuesto es la tasa aplicada a los valores (LIVA art. 1o., segundo párrafo), y sólo es acreditable el IVA que efectivamente se trasladó (art. 4o., segundo párrafo). La liquidación conserva la cifra del mayor; cómo redondea la herramienta el impuesto no está verificado.',
+  'filing.workpaper.iva.finding_tool_withheld_above_charged':
+    'El IVA que retuvieron los clientes ({withheld}) es mayor que el IVA trasladado del mes ({charged}). La herramienta del IVA del SAT rechaza un «IVA retenido» mayor que el «Total de IVA a cargo», porque las retenciones se calculan sobre los actos cobrados (SAT, IVA personas morales 2024, preguntas frecuentes, pregunta 13): la liquidación no se puede declarar así. Revisa el IVA trasladado y las retenciones del mes.',
+  'filing.workpaper.iva.finding_tool_form_unverified':
+    'El IVA de {year} se presenta en «Otras obligaciones», no en la herramienta «IVA personas morales» de los periodos desde enero de 2024 (preguntas frecuentes del SAT, pregunta 2). Su formato no se verificó: el papel no marca ningún renglón como capturado ni agrega renglones de comprobación.',
+  // ---- end of MNE-001-631 ----
   // ---- MNE-001-1172 · an income or expense account states it holds interest; see en.ts ----
   'error.VALIDATION_ERROR.account_cash_flow_interest_unknown':
     'Interés del flujo de efectivo desconocido "{value}": uno de {known}, o vacío para dejar la cuenta en la utilidad neta.',
@@ -5387,19 +5397,19 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sus días pagan todos los ramos de las cuotas del IMSS',
 
   'policy.filing_rounding_to_pesos.question':
-    'En el papel de trabajo fiscal del mes, ¿qué cifras ajustas a pesos: cada renglón que capturas o sólo el importe a pagar?',
+    'En el papel de trabajo fiscal del mes, ¿qué cifras ajustas a pesos: cada renglón o sólo el importe a pagar?',
   'policy.filing_rounding_to_pesos.impact':
     'Puede mover el IVA a pagar uno o dos pesos: ajustar cada renglón y sumar pesos no es lo mismo que sumar centavos y ajustar el resultado.',
   'policy.filing_rounding_to_pesos.rationale':
-    'El art. 20 del CFF ajusta a pesos las cantidades de una declaración (de 1 a 50 centavos a la unidad anterior, de 51 a 99 a la siguiente), después de redondear al centavo los cuatro decimales del mayor. Ajustar cada renglón antes de sumarlo deja en pesos cada cifra capturada, como la ley pide de cada cantidad. Premisa sin verificar: que el formulario vigente de IVA en Declaraciones y Pagos capture cada renglón en pesos; si captura sólo las bases y calcula él el impuesto, ninguna de las dos opciones lo modela.',
+    'El art. 20 del CFF determina las contribuciones considerando, inclusive, las fracciones del peso, y sólo ajusta a pesos el monto que se paga (de 1 a 50 centavos a la unidad anterior, de 51 a 99 a la siguiente). La opción por omisión ajusta cada renglón, después de redondear al centavo los cuatro decimales del mayor, así que cada renglón ya está en pesos enteros: descansa en seguir al portal, no en ese artículo, que leído a la letra se acerca más a ajustar sólo el pago. Las preguntas frecuentes del SAT de marzo de 2024 muestran que desde enero de 2024 su herramienta «IVA personas morales» captura el valor de los actos (preguntas 7 y 9) y determina ella el impuesto, al menos el de los actos de la región fronteriza (pregunta 11): ninguna de las dos opciones reproduce su cifra, y el renglón de comprobación por tasa del papel del IVA muestra la diferencia. Sin verificar: si sus campos toman pesos enteros y cómo redondea el impuesto que determina.',
   'policy.filing_rounding_to_pesos.why':
-    'El art. 20 del CFF dice que las cantidades de una declaración se ajustan a pesos, pero no en qué paso del cálculo. Los despachos lo hacen de las dos maneras, y el IVA a pagar que declaran puede diferir uno o dos pesos.',
+    'El art. 20 del CFF determina las contribuciones con las fracciones del peso y sólo ajusta el monto que se paga; no dice si también se ajustan los renglones de una declaración. Los despachos lo hacen de las dos maneras, y el IVA a pagar que declaran puede diferir uno o dos pesos.',
   'policy.filing_rounding_to_pesos.what':
     'El papel de trabajo muestra siempre dos columnas, los centavos rastreables al mayor y los pesos a capturar, y obtiene el IVA a pagar o a favor como elijas aquí.',
   'policy.filing_rounding_to_pesos.if_skipped':
     'Ajusto cada renglón a pesos antes de sumarlo.',
   'policy.filing_rounding_to_pesos.option.cada_renglon':
-    'Cada renglón: cada cifra capturada se ajusta a pesos y el cálculo sigue en pesos enteros',
+    'Cada renglón: se ajusta a pesos antes de sumarlo, y el cálculo sigue en pesos enteros',
   'policy.filing_rounding_to_pesos.option.solo_el_pago':
     'Sólo el pago: el cálculo corre en centavos y sólo el resultado se ajusta a pesos',
   'policy.iva_creditable_proration.question':
@@ -6776,6 +6786,9 @@ export const ES: Record<keyof typeof EN, string> = {
   // Decision review #1506: the application entry does not convert a foreign advance yet.
   'payment.apply.foreign_currency':
     'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
+  // MNE-001-780; see en.ts.
+  'payment.reverse.date_before_cashing':
+    'El banco cobró el cheque del pago {payment} el {cashedOn}: una reversa fechada el {date} desharía el pago antes de que el cheque se pagara. Féchala el {cashedOn} o después. No se escribió nada.',
   // MNE-001-898, part 2; see en.ts.
   'payment.reverse.vendor_credit':
     '{payment} no es un pago: es el saldo que dejó la nota de crédito {note} al contabilizarse sobre el gasto pagado {bill}. Deshaz la nota, con: mnemosine vendor-credit unapply {note} --bill {bill} --reason "<por qué>". No se escribió nada.',

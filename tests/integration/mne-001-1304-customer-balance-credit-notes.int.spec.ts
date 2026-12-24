@@ -139,6 +139,22 @@ describe('the balance of a customer with a credit note', () => {
     await query(`UPDATE fiscal_periods SET status = 'open' WHERE entity_id = $1 AND start_date = '2026-07-01'`, [f.entityId]);
     expect((await balance(id, '2026-07-31')).notes).toBe('232.00');
   });
+
+  it('without a date, the write does what its rehearsal said, also where today has no open period', async () => {
+    const id = await customer('F');
+    const invoice = await sale(id, '2026-07-10', '2026-08-15');
+    const cn = await note(invoice.id, '2026-07-20');
+    const open = (await query<{ id: string }>(`SELECT id FROM fiscal_periods WHERE entity_id = $1 AND status = 'open'`, [f.entityId])).rows.map((r) => r.id);
+    const apply = (opts: { dryRun?: boolean; rehearsedOn?: string }) =>
+      applyCreditNote(f.entityId, cn.id, [{ invoiceId: invoice.id, amount: '232.00' }], f.userId, opts);
+    await query(`UPDATE fiscal_periods SET status = 'hard_close' WHERE id = ANY($1)`, [open]);
+    try {
+      const rehearsal = await apply({ dryRun: true });
+      expect(await apply({ rehearsedOn: rehearsal.date })).toEqual(rehearsal);
+    } finally {
+      await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = ANY($1)`, [open]);
+    }
+  });
 });
 
 describe('invoice list --overdue-days --as-of', () => {

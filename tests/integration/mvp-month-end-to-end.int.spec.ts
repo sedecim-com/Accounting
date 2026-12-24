@@ -2646,7 +2646,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const iva = sectionOf<IvaPaper>(run);
       expect(iva.blockedBy).toEqual([]);
       const zero = (key: string): [string, string, string] => [key, '0.00', '0'];
-      expect(iva.lines.map((l) => [l.key, l.cents, l.whole])).toEqual([
+      // MNE-001-631: the check lines of the SAT's IVA tool sit beside these and never enter the result.
+      expect(iva.lines.filter((l) => !l.key.endsWith('.check')).map((l) => [l.key, l.cents, l.whole])).toEqual([
         ['charged.tasa16.base', '22000.00', '22000'], ['charged.tasa16.iva', '3520.00', '3520'],
         zero('charged.tasa8.base'), zero('charged.tasa8.iva'), zero('charged.tasa0.base'), zero('charged.tasa0.iva'),
         zero('charged.exento.base'), zero('charged.exento.iva'), zero('charged.no_objeto.base'),
@@ -2701,7 +2702,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(iva.blockedBy).toEqual([]);
       const zero = (key: string): [string, string, string] => [key, '0.00', '0'];
       const boxes = (side: string, rates: string[]): [string, string, string][] => rates.flatMap((r) => [zero(`${side}.${r}.base`), zero(`${side}.${r}.iva`)]);
-      expect(iva.lines.map((l) => [l.key, l.cents, l.whole])).toEqual([
+      // MNE-001-631: the check lines of the SAT's IVA tool sit beside these and never enter the result.
+      expect(iva.lines.filter((l) => !l.key.endsWith('.check')).map((l) => [l.key, l.cents, l.whole])).toEqual([
         ...boxes('charged', ['tasa16', 'tasa8', 'tasa0', 'exento']), zero('charged.no_objeto.base'),
         zero('creditable.tasa16.base'), ['creditable.tasa16.iva', '1066.67', '1067'],
         ...boxes('creditable', ['tasa8', 'tasa0', 'exento']),
