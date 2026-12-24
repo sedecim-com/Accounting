@@ -18,7 +18,7 @@ import { encrypt } from '../../src/utils/encryption.js';
 // (`POST /pay-runs/:id/calculate`) meet, so it refuses there, by key, naming
 // each worker with `employee edit <n> --work-state <key>`, and writes nothing.
 //
-// Hand figure (2026, migration 009: TX SUTA 2.7 % on 9,000; Texas has no
+// Hand figure (2026, migration 439: TX SUTA 2.7 % on 9,000; Texas has no
 // income tax): 2,000.00 paid 2026-07-31 → SUTA 2,000.00 × 0.027 = 54.00, no
 // SIT row. All data synthetic.
 // ============================================================

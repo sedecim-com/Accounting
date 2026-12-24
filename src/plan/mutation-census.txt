@@ -1595,7 +1595,7 @@ anchor	src/plan/criteria/e4-1.ts	de: " CHECK (amount_type IN ('fixed', 'percent_
 anchor	src/plan/criteria/e4-1.ts	de: "const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));",
 anchor	src/plan/criteria/e4-1.ts	de: 'export function validFilingStatus(',
 anchor	src/plan/criteria/e4-1.ts	de: "const brackets = requireBrackets(\n await getBrackets(this.jurisdiction, 'fit'",
-anchor	src/plan/criteria/e4-1.ts	de: "const brackets = requireBrackets(\n await getBrackets(this.jurisdiction, 'sit'",
+anchor	src/plan/criteria/e4-1.ts	de: "const brackets = requireBrackets(\n await getBrackets(this.jurisdiction, SIT_TABLE",
 anchor	src/plan/criteria/e4-1.ts	de: 'const fs = validFilingStatus(declaredStatus);',
 anchor	src/plan/criteria/e4-1.ts	de: 'if (brackets.length > 0) bracketCache.set(key, brackets);',
 anchor	src/plan/criteria/e4-1.ts	de: 'n(b.sit) + n(b.sdi) + n(b.local_tax)',

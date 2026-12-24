@@ -50,6 +50,8 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/usa/federal/supplemental-wages.ts': ['src/services/payroll/usa/federal/supplemental-wages.ts'],
   'src/services/payroll/usa/forms/form-941-generator.ts': ['src/services/payroll/usa/forms/form-941-generator.ts'],
   'src/services/payroll/usa/garnishments/garnishment-engine.ts': ['src/services/payroll/usa/garnishments/garnishment-engine.ts'],
+  // MNE-001-1116: the figures that take a new value every year, by the keys each reader spells.
+  'src/services/jurisdiction/annual-figures.ts': ['src/services/payroll/usa/state/state-figures.ts'],
   'src/services/payroll/usa/us-deposit-schedule.ts': ['src/services/payroll/usa/us-deposit-schedule.ts'],
   'src/services/policy/policy-preview.ts': ['src/services/xml-ingestion/cfdi-decisions.ts'],
   'src/services/policy/policy-service.ts': ['src/services/policy/pending-catalog.ts'],
@@ -96,8 +98,10 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // the 34 rates of LISR arts. 34 (21) and 35 (13) the seeded classes do not use (MNE-001-1231);
     // the 18 of the state payroll tax (#1778): five due days, five of profit sharing, one quarterly limit,
     // four indemnities due by law and three due by contract;
-    // and the income limit of LISR art. 97 b) (MNE-001-934).
-    expect(ids.length).toBe(141);
+    // the income limit of LISR art. 97 b) (MNE-001-934);
+    // and the 14 of the US state payroll (MNE-001-514 part 2): five SUTA wage bases, five new employer rates,
+    // the SDI rates of CA and NY, and the flat rate and the exemption of IL.
+    expect(ids.length).toBe(155);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {

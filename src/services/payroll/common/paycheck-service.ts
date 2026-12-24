@@ -13,6 +13,7 @@ import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
 import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw, type GarnishmentResult } from '../usa/garnishments/garnishment-engine.js';
 import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
+import { assertStateFigures, usStateFigures, type UsStateFigures } from '../usa/state/state-figures.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import { creditReductionRateToAccrue, type FutaCreditReductionReadings } from '../usa/federal/futa-credit-reduction.js';
 import { fitExemptionInEffect, fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
@@ -210,6 +211,8 @@ export interface RunReadings {
   fica?: UsFicaRates;
   /** The Worksheet 1A amounts of lines 1g and 1k on the run's pay date (MNE-001-976). */
   fitW4?: UsFitWorksheetFigures;
+  /** Each work state's figures on the run's pay date, by state (MNE-001-514 part 2). */
+  usStates?: Map<string, UsStateFigures>;
   /** The Pub 15 §7 rates and threshold on the run's pay date, once a paycheck has supplemental wages (MNE-001-977). */
   supplemental?: UsSupplementalFigures;
   /** The panel's us_supplemental_wage_method, read for the first paycheck with supplemental wages (MNE-001-977). */
@@ -493,6 +496,14 @@ export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod:
   }
 }
 
+/** The work state's figures on the pay date: one read per run and state (MNE-001-514 part 2). */
+async function stateFiguresOf(run: RunReadings, state: string, payDate: string): Promise<UsStateFigures> {
+  run.usStates ??= new Map();
+  const read = run.usStates.get(state) ?? (await usStateFigures(state, payDate));
+  run.usStates.set(state, read);
+  return read;
+}
+
 /**
  * The bracket-table gaps one US employee's paycheck would hit, WITHOUT writing
  * anything (MNE-001-353). Empty for a non-US employee.
@@ -515,6 +526,10 @@ export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = 
   if (input.earnings.some((e) => isSupplementalLine(scope.run.run_type, e))) {
     run.supplemental ??= await supplementalFigures(toCalendarDate(period.pay_date));
   }
+  const sit = emp.work_state ? taxRegistry.get(`US-${emp.work_state}`, 'sit') : undefined;
+  const usState = sit && emp.work_state ? await stateFiguresOf(run, emp.work_state, toCalendarDate(period.pay_date)) : undefined;
+  // And the state's figures: a gap refuses by key, naming the state and every figure it lacks.
+  if (usState) await assertStateFigures(usState);
   const probe: TaxInput = {
     taxable_wages: 1,
     pay_frequency: period.frequency,
@@ -524,9 +539,9 @@ export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = 
     fit_exempt: emp.is_exempt_fit === true,
     state: emp.work_state || undefined,
     fit_w4: run.fitW4,
+    us_state: usState,
   };
   const calculators = [taxRegistry.getRequired('US-FEDERAL', 'fit')];
-  const sit = emp.work_state ? taxRegistry.get(`US-${emp.work_state}`, 'sit') : undefined;
   if (sit) calculators.push(sit);
   const problems: string[] = [];
   for (const calc of calculators) {
@@ -905,8 +920,9 @@ export async function calculatePaycheck(
     if (emp.work_state) {
       const juris = `US-${emp.work_state}`;
       const sitCalc = taxRegistry.get(juris, 'sit');
+      const us_state = sitCalc ? await stateFiguresOf(run, emp.work_state, toCalendarDate(period.pay_date)) : undefined;
       if (sitCalc) {
-        const sit = await sitCalc.calculate({ ...baseTaxInput, taxable_wages: taxableState });
+        const sit = await sitCalc.calculate({ ...baseTaxInput, taxable_wages: taxableState, us_state });
         breakdown.sit = sit.tax_amount;
         employeeTaxes = employeeTaxes.plus(sit.tax_amount);
         apuntar(sit, 'EE', { taxable_wages: taxableState });
@@ -915,14 +931,14 @@ export async function calculatePaycheck(
       if (sutaCalc) {
         // Per-state SUTA YTD (each state has its own wage base)
         const sutaYtd = await getEmployeeSutaYtd(input.employee_id, input.pay_run_id, emp.work_state);
-        const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableSuta, ytd_wages: sutaYtd });
+        const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableSuta, ytd_wages: sutaYtd, us_state });
         breakdown.suta = suta.tax_amount;
         employerTaxes = employerTaxes.plus(suta.tax_amount);
         apuntar(suta, 'ER');
       }
       const sdiCalc = taxRegistry.get(juris, 'sdi');
       if (sdiCalc) {
-        const sdi = await sdiCalc.calculate({ ...baseTaxInput, taxable_wages: taxableState });
+        const sdi = await sdiCalc.calculate({ ...baseTaxInput, taxable_wages: taxableState, us_state });
         if (sdi.tax_amount > 0) {
           breakdown.sdi = sdi.tax_amount;
           employeeTaxes = employeeTaxes.plus(sdi.tax_amount);

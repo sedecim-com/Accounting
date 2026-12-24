@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { copyStateFigures } from './helpers/state-figures.js';
 import { legalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
 import { calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { entityScope } from '../../src/database/scope.js';
@@ -24,12 +25,12 @@ import { encrypt } from '../../src/utils/encryption.js';
 //     192,300) = 192,300.00 × 6.2 % = 11,922.60, employee and employer alike
 //     (not 184,500.00 × 6.2 % = 11,439.00).
 //
-// The workers work in Texas (MNE-001-1117). Migration 009 seeds the TX SUTA row only for
-// 2026, and no migration loads 2027 state rows, so the file copies it to 2027,
-// synthetic (2.7 % on 9,000), and `apartarCatalogos` restores the catalogue after it.
+// The workers work in Texas (MNE-001-1117). Texas names no 2027 SUTA figure and no migration
+// loads one (439), so the file copies its 2026 figures to 2027, synthetic (2.7 % on 9,000),
+// and `apartarCatalogos` restores the catalogue after it.
 // ============================================================
 
-apartarCatalogos('tax_parameters');
+apartarCatalogos('legal_parameters');
 
 let f: Fixture;
 const schedules: Record<'weekly' | 'monthly', string> = { weekly: '', monthly: '' };
@@ -73,11 +74,7 @@ async function runOn(frequency: 'weekly' | 'monthly', periodStart: string, payDa
 
 beforeAll(async () => {
   f = await crearInquilino('#1515 · 2027 federal figures', { pais: 'US' });
-  await query(
-    `INSERT INTO tax_parameters (jurisdiction, tax_year, params, effective_from, effective_to)
-     SELECT 'US-TX', 2027, params, DATE '2027-01-01', DATE '2027-12-31'
-       FROM tax_parameters WHERE jurisdiction = 'US-TX' AND tax_year = 2026`
-  );
+  await copyStateFigures('TX', 2027);
   for (const frequency of ['weekly', 'monthly'] as const) {
     schedules[frequency] = uuidv4();
     await query(
