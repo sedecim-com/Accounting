@@ -3,13 +3,14 @@ import { betaZodTool } from '@anthropic-ai/sdk/helpers/beta/zod';
 import { boundedString } from '../../utils/zod-compat.js';
 import type { AgentContext } from '../context.js';
 import type { ToolDeps } from './observer.js';
+import { MAX_TOOL_RESULT_CHARS } from './result-cap.js';
 import {
   createQuestion,
   recordAnsweredQuestion,
   searchPrecedents,
 } from '../question-service.js';
 import { groupConflicts, type ConflictScope } from '../memory-service.js';
-import { envolverDatosDeTerceros } from '../untrusted.js';
+import { envolverDatosDeTerceros, UNTRUSTED_CLOSE } from '../untrusted.js';
 
 // ============================================================
 // QUESTION TOOLS (questions + precedents)
@@ -65,6 +66,23 @@ const CONFLICT_NOTE =
   'one stands, and keep working on what does not depend on it. The human resolves it with ' +
   '`mnemosine memory --conflicts`.';
 
+/** What closes the block after the last precedent. */
+const AFTER_THE_PRECEDENTS = `]}${UNTRUSTED_CLOSE}`;
+
+/**
+ * How many of the precedents the model gets, whole or in part: the cap cuts the
+ * result at its end, and one that starts past the cut was not returned.
+ */
+function precedentsWithinTheCap(frame: string, data: SearchPrecedentsResult): number {
+  const startOf = (n: number): number =>
+    frame.length +
+    envolverDatosDeTerceros({ ...data, precedents: data.precedents.slice(0, n) }).length -
+    AFTER_THE_PRECEDENTS.length;
+  let n = data.precedents.length;
+  while (n > 0 && startOf(n - 1) >= MAX_TOOL_RESULT_CHARS) n--;
+  return n;
+}
+
 export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
   const askUserTool = betaZodTool({
     name: 'ask_user',
@@ -92,6 +110,7 @@ export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
     }),
     run: async (input) => {
       deps.observe?.('ask_user', input);
+      const reads = deps.readsRef?.current;
 
       if (deps.askUser) {
         const answer = await deps.askUser({
@@ -116,6 +135,7 @@ export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
               answer: trimmed,
               answeredBy: 'chat',
             });
+            reads?.addPrecedents([precedentId]);
           } catch (err) {
             warning =
               'The answer could NOT be saved as a precedent (database error); use it anyway.';
@@ -166,6 +186,7 @@ export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
     }),
     run: async (input) => {
       deps.observe?.('search_precedents', input);
+      const reads = deps.readsRef?.current;
       const rows = await searchPrecedents(ctx, input.search);
       if (rows.length === 0) return 'No precedents for that search.';
 
@@ -209,6 +230,8 @@ export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
       // system's own note stays outside. The census in src/plan/criteria/e5-1.ts
       // (`agent-tools-fence-third-party-text`) turns red if a path skips this.
       const frame = groups.length > 0 ? `${CONFLICT_NOTE}\n` : '';
+      // The ids come from the query: the model is not given them (MNE-001-1263).
+      reads?.addPrecedents(rows.slice(0, precedentsWithinTheCap(frame, data)).map((r) => r.id));
       return frame + envolverDatosDeTerceros(data);
     },
   });

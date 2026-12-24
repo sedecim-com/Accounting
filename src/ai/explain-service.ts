@@ -5,6 +5,7 @@ import { toCalendarDate } from '../utils/calendar-date.js';
 import { onlyAPersonApproves } from './approval-policy.js';
 import type { AgentContext } from './context.js';
 import { canonicalDraftHash, getDraft, type DraftRow } from './draft-service.js';
+import type { Consulted } from './tools/observer.js';
 
 // ============================================================
 // WHY AN ENTRY, OR A DRAFT, IS THERE (MNE-001-1262, #1366)
@@ -41,6 +42,13 @@ export interface DraftReview {
   notes: string | null;
 }
 
+/**
+ * What the agent's tools had returned when it proposed the draft, as the program
+ * recorded it. Three empty lists: none of it in that turn. `not_kept`: a draft
+ * older than the record. `engine`: no agent proposed it, so there is nothing to keep.
+ */
+export type ConsultedAnswer = ({ kept: true } & Consulted) | { kept: false; reason: 'not_kept' | 'engine' };
+
 export interface DraftExplanation {
   id: string;
   status: DraftRow['status'];
@@ -58,8 +66,7 @@ export interface DraftExplanation {
   /** Whether what was approved differs from what was proposed; null when it was not approved, or what is stored cannot tell. */
   corrected: boolean | null;
   approved_hash: string | null;
-  /** What the agent read before proposing. No record is written yet (MNE-001-1263), so it is never kept. */
-  consulted: { kept: false };
+  consulted: ConsultedAnswer;
 }
 
 /**
@@ -107,11 +114,12 @@ function wasCorrected(draft: DraftRow, approvedHash: string | null): boolean | n
 }
 
 async function describeDraft(ctx: Scope, draft: DraftRow): Promise<DraftExplanation> {
-  const review = (await query<{ reviewed_at: Date | null; approved_content_hash: string | null }>(
-    `SELECT reviewed_at, approved_content_hash FROM ai_drafts WHERE id = $1 AND entity_id = $2 AND tenant_id = $3`,
+  const review = (await query<{ reviewed_at: Date | null; approved_content_hash: string | null; consulted: Consulted | null }>(
+    `SELECT reviewed_at, approved_content_hash, consulted FROM ai_drafts WHERE id = $1 AND entity_id = $2 AND tenant_id = $3`,
     [draft.id, ctx.entityId, ctx.tenantId]
   )).rows[0];
   const hash = review?.approved_content_hash ?? null;
+  const proposedBy = onlyAPersonApproves(draft.ai_model) ? 'engine' : 'agent';
   return {
     id: draft.id,
     status: draft.status,
@@ -120,7 +128,7 @@ async function describeDraft(ctx: Scope, draft: DraftRow): Promise<DraftExplanat
     cfdi_uuid: draft.origin?.cfdi_uuid ?? null,
     issuer_rfc: draft.origin?.issuer_rfc ?? null,
     issuer_name: draft.origin?.issuer_name ?? null,
-    proposed_by: onlyAPersonApproves(draft.ai_model) ? 'engine' : 'agent',
+    proposed_by: proposedBy,
     model: draft.ai_model,
     confidence: String(draft.ai_confidence),
     reasoning: draft.ai_reasoning,
@@ -134,7 +142,9 @@ async function describeDraft(ctx: Scope, draft: DraftRow): Promise<DraftExplanat
       : null,
     corrected: wasCorrected(draft, hash),
     approved_hash: hash,
-    consulted: { kept: false },
+    consulted: review?.consulted
+      ? { kept: true, ...review.consulted }
+      : { kept: false, reason: proposedBy === 'engine' ? 'engine' : 'not_kept' },
   };
 }
 

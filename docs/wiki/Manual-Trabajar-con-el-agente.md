@@ -117,7 +117,15 @@ mnemosine entry explain JE-2026-00042     # desde la póliza
 mnemosine draft explain <id>              # desde el borrador
 ```
 
-Si la póliza nació de un borrador, sale el UUID del CFDI, el borrador, el modelo, su razonamiento, quién lo revisó y cuándo, si lo corrigió y el hash aprobado. Si se capturó a mano, lo dice. En los dos casos nombra a quien la creó y a quien la contabilizó según la bitácora. Lo que escribieron el modelo o un tercero sale entre los marcadores `<<<UNTRUSTED_CFDI_DATA>>>` y `<<<END_UNTRUSTED_CFDI_DATA>>>`: es su texto, no un hecho verificado. Qué precedentes y qué claves del panel consultó el agente todavía no se guarda, y la salida lo dice.
+Si la póliza nació de un borrador, sale el UUID del CFDI, el borrador, el modelo, su razonamiento, quién lo revisó y cuándo, si lo corrigió y el hash aprobado. Si se capturó a mano, lo dice. En los dos casos nombra a quien la creó y a quien la contabilizó según la bitácora. Lo que escribieron el modelo o un tercero sale entre los marcadores `<<<UNTRUSTED_CFDI_DATA>>>` y `<<<END_UNTRUSTED_CFDI_DATA>>>`: es su texto, no un hecho verificado.
+
+También sale qué había leído el agente cuando lo propuso: los precedentes, por su identificador, y las claves del panel de políticas. Lo anota el programa con lo que sus herramientas le devolvieron en ese turno, no el modelo, y ya no se puede cambiar. Hay tres respuestas que no son lo mismo:
+
+- **«nada»**: en ese turno ninguna herramienta le devolvió un precedente ni una clave;
+- **«no se guardó»**: el borrador es anterior a este registro;
+- **«no aplica»**: lo calculó un motor del sistema, no un modelo.
+
+Lo que el agente trae de turnos anteriores de la conversación, y el resumen de precedentes con el que empieza cada sesión, no entran en la lista.
 
 ### Trabajar la cola
 
