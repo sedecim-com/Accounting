@@ -181,6 +181,11 @@ short-lived token from **your own** login:
   `mnemosine providers approve contalink` and `sat` do it for
   `CONTALINK_BASE_URL` and `SAT_DESCARGA_*`, whose credential is in the vault.
   The provider's own address asks nothing.
+- **A folder's `./.env` is taken when it is the one mnemosine is installed in,
+  or when you approved that file**, with `mnemosine config approve` run there:
+  it shows the path and the names of the variables, never a value, and holds
+  while the content does not change. Otherwise the program goes on with your
+  shell and `~/.mnemosine/.env`, and one line on stderr says so.
 - **Variables that change how programs load are not taken from the folder's
   `./.env`** (`NODE_OPTIONS`, `NODE_PATH`, `LD_*`, `PYTHON*`, `GIT_*`, …): one
   line on stderr names them. They go in your shell or `~/.mnemosine/.env`.

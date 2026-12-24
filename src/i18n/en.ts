@@ -862,15 +862,27 @@ export const EN = {
     'The database "{database}" already exists. The restore creates a NEW database on purpose: overwriting a live one would destroy what it is meant to save. Choose another name.',
   'error.VALIDATION_ERROR.backup.nothing_restored':
     'pg_restore restored nothing: "{database}" was left without a single table, so it was dropped. {said, select, yes {What pg_restore said: {reason}. } other {}}If the file is the export of one tenant (.ndjson), `backup restore` does not read it: it is an export, not a backup, and its own manifest says so with `restaurable: false`.',
+  'error.VALIDATION_ERROR.backup.restore_cut_short':
+    'pg_restore did not finish ({reason}), so "{database}" held only a part of the backup and was dropped. The backup file was not touched: try again, and if it ends the same way use another backup.',
+  'error.VALIDATION_ERROR.backup.restore_not_whole':
+    'The restore into "{database}" is not whole: {reason}. The database was kept only so that what came out can be copied: do not point the program at it. To try again, delete it or give another name.',
+  /** What a restore that is not whole left out; also the detail of `backup verify --restore`. */
+  'platform.backup.restore.incomplete':
+    '{counted, select, yes {the restored database has {missing}} other {part of the backup did not go in}}{said, select, yes {. pg_restore said: {errors}} other {}}',
+  'platform.backup.restore.missing.tables': '{restored} of {expected} tables',
+  'platform.backup.restore.missing.policies': '{restored} of {expected} isolation policies',
+  'platform.backup.restore.missing.keys': '{restored} of {expected} keys (primary, unique and foreign)',
+  'platform.backup.restore.missing.checks': '{restored} of {expected} CHECK constraints',
+  'platform.backup.restore.missing.triggers': '{restored} of {expected} triggers',
   'platform.backup.role.unreadable': 'the current role could not be read',
   'platform.backup.role.superuser': 'superuser',
   'platform.backup.role.limited':
     'the role "{role}" is subject to the isolation policies (FORCE ROW LEVEL SECURITY), so pg_dump would fail halfway through the dump, and a partial backup is worse than none, because it looks like one.\nPoint BACKUP_DATABASE_URL to a role with BYPASSRLS (or a superuser): a backup has to see every row by definition. It is not inherited from the migrator, on purpose.',
   'platform.backup.ended.signal': 'it ended by the signal {signal} without a chance to explain itself',
+  'platform.backup.ended.signal_said': 'it ended by the signal {signal}; before that it said: {said}',
   'platform.backup.ended.silent':
     'it ended with {code, select, unknown {an unknown code} other {code {code}}} and said nothing on stderr',
   'platform.backup.verify.reviewed': 'restored and reviewed: {entities} entity(ies), {findings} finding(s)',
-  'platform.backup.verify.could_not_restore': 'it could not be restored',
   'platform.backup.verify.entry_unbalanced': 'debits {debits} ≠ credits {credits} in a POSTED entry',
   'platform.backup.verify.balance_apart':
     'materialized balance {stored} ≠ sum of posted lines {posted} (period {period})',
@@ -8337,6 +8349,8 @@ export const EN = {
   'platform.backup.list.never_verified': 'never',
   /** When the restore was last rehearsed, and its findings. Stored English in the row; the table renders it. */
   'platform.backup.list.verified_on': '{date} ({findings, plural, one {# finding} other {# findings}})',
+  /** The last rehearsal did not restore it whole. Stored English in the row; the table renders it. */
+  'platform.backup.list.verify_failed': 'did NOT restore ({date})',
   /** An export has no restore to rehearse. Stored English in the row; the table renders it. */
   'platform.backup.list.export_not_verified': 'n/a (export, not restorable)',
   /** `backup verify` of a file that is not there. */
@@ -8353,6 +8367,18 @@ export const EN = {
   'platform.backup.verify.restored': 'restored into a throwaway database',
   /** The rehearsed restore failed. */
   'platform.backup.verify.not_restored': 'did NOT restore',
+  /** Before restoring a file with no seal that the person allowed. */
+  'platform.backup.restore.unsealed': '{file} has no seal, so nothing shows that it is as it was made.',
+  'platform.backup.verify.allow_unsealed_alone':
+    '--allow-unsealed only goes with --restore: without it nothing is restored.',
+  /** An older manifest does not count what the backup holds, and the file does not list everything. */
+  'platform.backup.restore.not_compared':
+    'Neither the manifest nor the file says how many of these the backup holds, so they were not compared: {kinds}.',
+  'platform.backup.contents.tables': 'tables',
+  'platform.backup.contents.policies': 'isolation policies',
+  'platform.backup.contents.keys': 'primary, unique and foreign keys',
+  'platform.backup.contents.checks': 'CHECK constraints',
+  'platform.backup.contents.triggers': 'triggers',
   /** What the rehearsed restore checked. */
   'platform.backup.verify.counts':
     '{entities, plural, one {# entity checked} other {# entities checked}} · {findings, plural, one {# finding} other {# findings}}',
@@ -8588,6 +8614,9 @@ export const EN = {
   'backup.sealed.unknown_format': '{file} was sealed by a newer version of the program. Open it with that version.',
   'backup.sealed.expected':
     'The manifest of {file} says it is sealed, and it is not: it is not the file that was made with that manifest, so it was not used.',
+  /** `backup restore` and `backup verify --restore` of a file with no seal, without --allow-unsealed. */
+  'backup.sealed.missing':
+    '{file} has no seal: it was made before backups were encrypted, or not by this program, and nothing shows that it is as it was made. Nothing was restored. If you know where it comes from, run it again with --allow-unsealed.',
   'backup.sealed.exists': '{file} already exists, and a file is never written over another.',
   'backup.sealed.not_a_backup':
     '{file} is an export of one firm, not a backup: it cannot be restored. To read it: `mnemosine backup decrypt {file} --output <path>`.',
@@ -15549,10 +15578,14 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.backup.verify.option.restore':
     'RESTORE it into a throwaway database and run the ledger checks (the only real proof)',
   'help.backup.verify.option.strict': 'exit 4 on warnings too',
+  'help.backup.verify.option.allow_unsealed':
+    'with --restore: restore a file that has no seal, made before backups were encrypted; only one you know the origin of',
   'help.backup.restore.description': 'Restore a backup into a NEW database; never over an existing one',
   'help.backup.restore.argument.file': 'backup file to restore',
   'help.backup.restore.option.target': 'name of the NEW database to create and restore into',
   'help.backup.restore.option.json': 'JSON output',
+  'help.backup.restore.option.allow_unsealed':
+    'restore a file that has no seal, made before backups were encrypted; only one you know the origin of',
   'help.status.description': 'Health snapshot: config, live provider probes, database and RLS (redacted, shareable)',
   'help.status.option.all': 'Probe every configured profile, not only the active failover chain',
   'help.status.option.tenant': 'Tenant (for the RLS-active check)',
@@ -16545,6 +16578,36 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // ==== MNE-001-975: what a folder's ./.env may set (src/config/env-file.ts, src/ai/providers/folder-url.ts) ====
   'config.env_file.not_taken':
     '{file}: {variables} not taken. A variable that changes how programs load goes in your shell or ~/.mnemosine/.env, not in the .env of a folder.',
+  'config.env_file.unapproved':
+    '{file}: its settings are not taken, because you have not approved that file with its present content. To see what it sets and approve it, run `{command}` in that folder.',
+  'config.env_file.not_written': '{file} is not approved, so nothing was written to it. Approve it with `{command}` and repeat.',
+  'help.config.description': 'The settings of the folder you work in',
+  'help.config.approve.description':
+    'Approve, for you alone, the .env of this folder, so that its settings are taken (as direnv allow)',
+  'help.config.approve.footer':
+    'It shows the path of the file and the names of the variables it sets, never a value, and asks.\n' +
+    'The approval is for that file with that content: when it changes, it asks again. The .env of the\n' +
+    'folder where mnemosine is installed, and your own ~/.mnemosine/.env, need no approval.\n' +
+    'Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosine/project-approvals.json.\n' +
+    'Examples:\n' +
+    '  See what the .env of this folder sets, and approve it:\n' +
+    '    mnemosine config approve\n' +
+    '  The same for a scheduled job, with the account that runs it and once you have read the file:\n' +
+    '    mnemosine config approve --yes',
+  'config.approve.absent': 'There is no {file}: there is nothing to approve.',
+  'config.approve.unreadable': '{file} cannot be read as a file, so it cannot be approved.',
+  'config.approve.already_own': '{file} is your own: there is nothing to approve.',
+  'config.approve.already_installation': '{file} is the one of the folder mnemosine is installed in: there is nothing to approve.',
+  'config.approve.already_approved': '{file} is already approved with this content.',
+  'config.approve.names': 'It sets: {names}',
+  'config.approve.no_names': 'It sets no variable.',
+  'config.approve.never_taken':
+    'Not taken even when approved: {names}. A variable that changes how programs load goes in your shell or ~/.mnemosine/.env.',
+  'config.approve.scope':
+    'Its settings can choose the database, the vault, the model provider and the addresses the program calls when you work in this folder. Approve it only if you know who wrote it.',
+  'config.approve.confirm': 'Take the settings of this file from now on?',
+  'config.approve.no_terminal': 'There is no terminal to confirm on. Read the file, then repeat with --yes. Nothing was approved.',
+  'config.approve.done': 'Approved for you: {file}, with this content. When it changes, it asks again.',
   'provider.folder_url.refused':
     'Provider {name}: {variable} in {file} leads to {host}, and {credential} does not come from that file, so nothing was sent. If you trust {host} with it, run: {command}. Another host asks again.',
   'provider.folder_url.credential.anthropic': 'your Anthropic sign-in',

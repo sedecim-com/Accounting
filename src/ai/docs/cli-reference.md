@@ -126,6 +126,7 @@ Commands:
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
   vault|boveda                           The vault of secrets on this machine: the e.firma and the API keys, encrypted
+  config|configuracion                   The settings of the folder you work in
   report|reporte                         Financial statements, trial balance, general ledger and ageing
   ledger|mayor                           The general ledger itself: integrity checks, stale drafts, auxiliaries and balances
   cfdi                                   The CFDI mirror: list, inspect, SAT status, the classifier trail, and posting an issued CFDI
@@ -13689,6 +13690,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --restore                                RESTORE it into a throwaway database and run the ledger checks (the only real proof)
   --strict                                 exit 4 on warnings too
+  --allow-unsealed                         with --restore: restore a file that has no seal, made before backups were encrypted; only one you know the origin of
   -h, --help                               display help for command
 ```
 
@@ -13709,6 +13711,8 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --target <database>      name of the NEW database to create and restore into
   --json                   JSON output
+  --allow-unsealed         restore a file that has no seal, made before backups
+                           were encrypted; only one you know the origin of
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external
@@ -13795,6 +13799,45 @@ Examples:
 
 VAULT_KEY_FILE names the current key until the rotation ends; then point it to the new one.
 If it is interrupted, run the same command again: it goes on where it stopped.
+```
+
+## `mnemosine config` (alias: configuracion)
+
+```
+Usage: mnemosine config|configuracion [options] [command]
+
+The settings of the folder you work in
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  approve|aprobar [options]  Approve, for you alone, the .env of this folder, so
+                             that its settings are taken (as direnv allow)
+  help [command]             display help for command
+```
+
+### `mnemosine config approve` (alias: aprobar)
+
+```
+Usage: mnemosine config approve|aprobar [options]
+
+Approve, for you alone, the .env of this folder, so that its settings are taken
+(as direnv allow)
+
+Options:
+  -y, --yes   skip the confirmation prompt
+  -h, --help  display help for command
+
+It shows the path of the file and the names of the variables it sets, never a value, and asks.
+The approval is for that file with that content: when it changes, it asks again. The .env of the
+folder where mnemosine is installed, and your own ~/.mnemosine/.env, need no approval.
+Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosine/project-approvals.json.
+Examples:
+  See what the .env of this folder sets, and approve it:
+    mnemosine config approve
+  The same for a scheduled job, with the account that runs it and once you have read the file:
+    mnemosine config approve --yes
 ```
 
 ## `mnemosine report` (alias: reporte)

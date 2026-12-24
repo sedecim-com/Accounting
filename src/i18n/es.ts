@@ -785,15 +785,26 @@ export const ES: Record<keyof typeof EN, string> = {
     'La base "{database}" ya existe. La restauración crea una base NUEVA a propósito: sobrescribir una viva destruiría lo que se intenta salvar. Elige otro nombre.',
   'error.VALIDATION_ERROR.backup.nothing_restored':
     'pg_restore no restauró nada: "{database}" quedó sin una sola tabla, así que se eliminó. {said, select, yes {Lo que dijo pg_restore: {reason}. } other {}}Si el archivo es una exportación por inquilino (.ndjson), `backup restore` no la lee: es una exportación, no un respaldo, y su propio manifiesto lo declara con `restaurable: false`.',
+  'error.VALIDATION_ERROR.backup.restore_cut_short':
+    'pg_restore no llegó al final ({reason}), así que "{database}" tenía sólo una parte del respaldo y se eliminó. El archivo del respaldo no se tocó: vuelve a intentarlo, y si termina igual usa otro respaldo.',
+  'error.VALIDATION_ERROR.backup.restore_not_whole':
+    'La restauración en "{database}" no quedó completa: {reason}. La base se conservó sólo para que se pueda copiar lo que sí salió: no apuntes el programa a ella. Para volver a intentarlo, bórrala o da otro nombre.',
+  'platform.backup.restore.incomplete':
+    '{counted, select, yes {la base restaurada tiene {missing}} other {una parte del respaldo no entró}}{said, select, yes {. pg_restore dijo: {errors}} other {}}',
+  'platform.backup.restore.missing.tables': '{restored} de {expected} tablas',
+  'platform.backup.restore.missing.policies': '{restored} de {expected} políticas de aislamiento',
+  'platform.backup.restore.missing.keys': '{restored} de {expected} llaves (primarias, únicas y foráneas)',
+  'platform.backup.restore.missing.checks': '{restored} de {expected} restricciones CHECK',
+  'platform.backup.restore.missing.triggers': '{restored} de {expected} disparadores',
   'platform.backup.role.unreadable': 'no se pudo leer el rol actual',
   'platform.backup.role.superuser': 'superusuario',
   'platform.backup.role.limited':
     'el rol "{role}" está sujeto a las políticas de aislamiento (FORCE ROW LEVEL SECURITY), así que pg_dump fallaría a mitad del volcado — y un respaldo parcial es peor que ninguno, porque parece uno.\nApunta BACKUP_DATABASE_URL a un rol con BYPASSRLS (o superusuario): un respaldo tiene que ver todas las filas por definición. No se hereda del migrador a propósito.',
   'platform.backup.ended.signal': 'terminó por la señal {signal} sin alcanzar a explicarse',
+  'platform.backup.ended.signal_said': 'terminó por la señal {signal}; antes dijo: {said}',
   'platform.backup.ended.silent':
     'terminó con código {code, select, unknown {desconocido} other {{code}}} y sin decir nada por stderr',
   'platform.backup.verify.reviewed': 'restaurado y revisado: {entities} entidad(es), {findings} hallazgo(s)',
-  'platform.backup.verify.could_not_restore': 'no se pudo restaurar',
   'platform.backup.verify.entry_unbalanced': 'débitos {debits} ≠ créditos {credits} en un asiento POSTEADO',
   'platform.backup.verify.balance_apart':
     'saldo materializado {stored} ≠ suma de líneas posteadas {posted} (periodo {period})',
@@ -7675,6 +7686,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.list.intact_yes': 'sí',
   'platform.backup.list.never_verified': 'nunca',
   'platform.backup.list.verified_on': '{date} ({findings, plural, one {# hallazgo} other {# hallazgos}})',
+  'platform.backup.list.verify_failed': 'NO restauró ({date})',
   'platform.backup.list.export_not_verified': 'n/a (exportación, no restaurable)',
   'platform.backup.verify.not_found': 'No se encontró el respaldo {file}',
   'platform.backup.verify.hash_ok': 'hash y manifiesto cuadran',
@@ -7683,6 +7695,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.backup.verify.repeat_with_restore': 'Un respaldo no probado no es un respaldo: repite con --restore.',
   'platform.backup.verify.restored': 'restauró en una base de usar y tirar',
   'platform.backup.verify.not_restored': 'NO restauró',
+  'platform.backup.restore.unsealed': '{file} no lleva sello, así que nada muestra que esté como se hizo.',
+  'platform.backup.verify.allow_unsealed_alone':
+    '--allow-unsealed sólo va con --restore: sin ella no se restaura nada.',
+  'platform.backup.restore.not_compared':
+    'Ni el manifiesto ni el archivo dicen cuántos de éstos lleva el respaldo, así que no se compararon: {kinds}.',
+  'platform.backup.contents.tables': 'tablas',
+  'platform.backup.contents.policies': 'políticas de aislamiento',
+  'platform.backup.contents.keys': 'llaves primarias, únicas y foráneas',
+  'platform.backup.contents.checks': 'restricciones CHECK',
+  'platform.backup.contents.triggers': 'disparadores',
   'platform.backup.verify.counts':
     '{entities, plural, one {# entidad revisada} other {# entidades revisadas}} · {findings, plural, one {# hallazgo} other {# hallazgos}}',
   'platform.backup.restore.retry_restores': 'un reintento vuelve a restaurar sobre lo ya restaurado',
@@ -7838,6 +7860,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'backup.sealed.unknown_format': '{file} lo cifró una versión más nueva del programa. Ábrelo con esa versión.',
   'backup.sealed.expected':
     'El manifiesto de {file} dice que está cifrado, y no lo está: no es el archivo que se hizo con ese manifiesto, así que no se usó.',
+  'backup.sealed.missing':
+    '{file} no lleva sello: se hizo antes de que los respaldos se cifraran, o no lo hizo este programa, y nada muestra que esté como se hizo. No se restauró nada. Si sabes de dónde viene, repítelo con --allow-unsealed.',
   'backup.sealed.exists': '{file} ya existe, y un archivo nunca se escribe sobre otro.',
   'backup.sealed.not_a_backup':
     '{file} es la exportación de un despacho, no un respaldo: no se puede restaurar. Para leerla: `mnemosine backup decrypt {file} --output <ruta>`.',
@@ -14315,10 +14339,14 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.backup.verify.option.restore':
     'lo RESTAURA en una base de datos desechable y corre las comprobaciones del mayor (la única prueba real)',
   'help.backup.verify.option.strict': 'sale con 4 también ante avisos',
+  'help.backup.verify.option.allow_unsealed':
+    'con --restore: restaura un archivo sin sello, hecho antes de que los respaldos se cifraran; sólo uno cuyo origen conozcas',
   'help.backup.restore.description': 'Restaura un respaldo en una base de datos NUEVA; nunca sobre una existente',
   'help.backup.restore.argument.file': 'archivo de respaldo que se restaura',
   'help.backup.restore.option.target': 'nombre de la base de datos NUEVA que se crea y en la que se restaura',
   'help.backup.restore.option.json': 'salida en JSON',
+  'help.backup.restore.option.allow_unsealed':
+    'restaura un archivo sin sello, hecho antes de que los respaldos se cifraran; sólo uno cuyo origen conozcas',
   'help.status.description':
     'Foto del estado: configuración, sondeo en vivo de los proveedores, base de datos y RLS (sin secretos, se puede compartir)',
   'help.status.option.all': 'Sondea todos los perfiles configurados, no sólo la cadena de failover activa',
@@ -15230,6 +15258,36 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   // ==== MNE-001-975: what a folder's ./.env may set ====
   'config.env_file.not_taken':
     '{file}: no se toma {variables}. Una variable que cambia cómo cargan los programas va en tu shell o en ~/.mnemosine/.env, no en el .env de una carpeta.',
+  'config.env_file.unapproved':
+    '{file}: no se toman sus ajustes, porque no has aprobado ese archivo con su contenido actual. Para ver qué define y aprobarlo, corre `{command}` en esa carpeta.',
+  'config.env_file.not_written': '{file} no está aprobado, así que no se escribió nada en él. Apruébalo con `{command}` y repite.',
+  'help.config.description': 'Los ajustes de la carpeta en la que trabajas',
+  'help.config.approve.description':
+    'Aprueba, sólo para ti, el .env de esta carpeta, para que se tomen sus ajustes (como direnv allow)',
+  'help.config.approve.footer':
+    'Muestra la ruta del archivo y los nombres de las variables que define, nunca un valor, y pregunta.\n' +
+    'La aprobación es para ese archivo con ese contenido: cuando cambia, vuelve a pedirla. El .env de la\n' +
+    'carpeta donde está instalado mnemosine, y tu propio ~/.mnemosine/.env, no necesitan aprobación.\n' +
+    'Sin terminal necesita --yes. Para retirar todas las aprobaciones, borra ~/.mnemosine/project-approvals.json.\n' +
+    'Ejemplos:\n' +
+    '  Mira qué define el .env de esta carpeta, y apruébalo:\n' +
+    '    mnemosine config approve\n' +
+    '  Lo mismo para un trabajo programado, con la cuenta que lo corre y ya leído el archivo:\n' +
+    '    mnemosine config approve --yes',
+  'config.approve.absent': 'No existe {file}: no hay nada que aprobar.',
+  'config.approve.unreadable': '{file} no se puede leer como archivo, así que no se puede aprobar.',
+  'config.approve.already_own': '{file} es el tuyo: no hay nada que aprobar.',
+  'config.approve.already_installation': '{file} es el de la carpeta donde está instalado mnemosine: no hay nada que aprobar.',
+  'config.approve.already_approved': '{file} ya está aprobado con este contenido.',
+  'config.approve.names': 'Define: {names}',
+  'config.approve.no_names': 'No define ninguna variable.',
+  'config.approve.never_taken':
+    'No se toman ni con aprobación: {names}. Una variable que cambia cómo cargan los programas va en tu shell o en ~/.mnemosine/.env.',
+  'config.approve.scope':
+    'Sus ajustes pueden elegir la base de datos, la bóveda, el proveedor de modelo y las direcciones a las que llama el programa cuando trabajas en esta carpeta. Apruébalo sólo si sabes quién lo escribió.',
+  'config.approve.confirm': '¿Tomar los ajustes de este archivo de aquí en adelante?',
+  'config.approve.no_terminal': 'No hay terminal donde confirmar. Lee el archivo y repite con --yes. No se aprobó nada.',
+  'config.approve.done': 'Aprobado para ti: {file}, con este contenido. Cuando cambie, vuelve a pedir aprobación.',
   'provider.folder_url.refused':
     'Proveedor {name}: {variable} en {file} lleva a {host}, y {credential} no viene de ese archivo, así que no se envió nada. Si se lo confías a {host}, corre: {command}. Otro host pide otra aprobación.',
   'provider.folder_url.credential.anthropic': 'tu sesión de Anthropic',
