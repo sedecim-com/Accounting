@@ -975,7 +975,7 @@ export const E1_2: Criterio[] = [
       // The zone of an entity held by id is resolved in `zoneForEntity` (MNE-001-290 split it out of
       // `todayForEntity` so the renderers of instants share it), and "today" is that zone's calendar day.
       if (
-        !r.includes('return zoneFor(tenantId ? { tenantId, entityId } : null);') ||
+        !r.includes('return zoneFor(tenantId ? { tenantId, entityId } : null, client);') ||
         !r.includes('calendarDateIn(await zoneForEntity(entityId), opts.now)')
       ) {
         return falla("todayForEntity no longer reads the entity's zona_horaria row");
