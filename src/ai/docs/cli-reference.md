@@ -10981,7 +10981,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id
-  --type <N|C>                             envelope type: N normal, C amended (needs --modified) (default: "N")
+  --type <N|C>                             envelope type: N normal, C amended (needs --modified). Without it, N; or C when the month already has a sealed normal balance
   --closing                                the year-end balance, filed as month 13 — not December again
   --modified <date>                        date the balance being amended was modified (FechaModBal); required with --type C
   --dry-run                                build it and show the verdict; archive nothing and write no file
@@ -10998,7 +10998,8 @@ through the Buzón Tributario in the SAT portal is always yours.
 Examples:
   # The monthly balance, shown and checked before it is archived.
   mnemosine e-accounting balance generate --period 2026-07 --dry-run
-  # An amended filing: type C needs the date the balance it replaces was modified.
+  # An amended filing: type C needs the date the balance was modified. Without
+  # --type it is N, or C when the month already has a sealed normal balance.
   mnemosine e-accounting balance generate --period 2026-07 --type C --modified 2026-09-15 --yes
   # The year-end balance, filed as month 13. With --closing the period names the
   # FISCAL YEAR: it declares the closing adjustments, not December again.
@@ -11102,8 +11103,8 @@ Options:
   -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
-  --closing                                the vouchers of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)
+  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; December carries the year-end vouchers too
+  --closing                                not for these files: their schemas have no month 13, and the year-end vouchers go in December (--period 2026-12)
   --request-type <AF|FC|DE|CO>             the request the file answers (TipoSolicitud): AF audit, FC compulsory check, DE refund, CO offset; no default
   --order-number <number>                  audit order number (NumOrden), required with AF and FC: ABC1234567/26
   --procedure-number <number>              filing number (NumTramite), required with DE and CO: DE202600000009
@@ -11124,8 +11125,8 @@ Examples:
   mnemosine e-accounting voucher generate --period 2026-07 --request-type AF --order-number ABC1234567/26 --dry-run
   # A refund request: DE and CO carry the procedure number, not an order number.
   mnemosine e-accounting voucher generate --period 2026-07 --request-type DE --procedure-number DE202600000009 -o polizas-2026-07.xml --yes
-  # Month 13: with --closing, --period names the fiscal year.
-  mnemosine e-accounting voucher generate --closing --period 2026 --request-type AF --order-number ABC1234567/26 --dry-run
+  # December also carries the vouchers of the year-end period: these files have no month 13.
+  mnemosine e-accounting voucher generate --period 2026-12 --request-type AF --order-number ABC1234567/26 --dry-run
 ```
 
 ### `mnemosine e-accounting subledger` (alias: auxiliar)
@@ -11163,8 +11164,8 @@ Options:
   -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
-  --closing                                the auxiliary of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)
+  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; December carries the year-end vouchers too
+  --closing                                not for these files: their schemas have no month 13, and the year-end vouchers go in December (--period 2026-12)
   --request-type <AF|FC|DE|CO>             the request the file answers (TipoSolicitud): AF audit, FC compulsory check, DE refund, CO offset; no default
   --order-number <number>                  audit order number (NumOrden), required with AF and FC: ABC1234567/26
   --procedure-number <number>              filing number (NumTramite), required with DE and CO: DE202600000009
@@ -11185,8 +11186,8 @@ Examples:
   mnemosine e-accounting subledger generate --period 2026-07 --kind folios --request-type AF --order-number ABC1234567/26 --dry-run
   # The account and sub-account auxiliary for an offset request, written to disk.
   mnemosine e-accounting subledger generate --period 2026-07 --kind accounts --request-type CO --procedure-number CO202600000011 -o auxiliar-2026-07.xml --yes
-  # Month 13: with --closing, --period names the fiscal year.
-  mnemosine e-accounting subledger generate --closing --period 2026 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
+  # December also carries the vouchers of the year-end period: these files have no month 13.
+  mnemosine e-accounting subledger generate --period 2026-12 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
 ```
 
 ## `mnemosine diot`
