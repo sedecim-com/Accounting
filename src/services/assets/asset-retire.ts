@@ -5,7 +5,9 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { todayFor } from '../policy/today.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
+import { libroQueRige } from './asset-lookup.js';
 import { LIVE_ROW } from './depreciation.js';
+import { scheduleStartSql } from './tax-months.js';
 
 // ============================================================
 // MNE-001-880 (#1069), part 2 · `asset retire`: AN ASSET THAT MUST NOT
@@ -204,14 +206,15 @@ export async function undoAssetRetirement(
     // The months of its life from the retirement to today with no live row.
     const tenantId = await tenantDe(client, entityId);
     const today = await todayFor({ tenantId, entityId }, { client, now: opts.now });
+    const starts = scheduleStartSql('fa', (await libroQueRige(tenantId, entityId, client)).libro);
     const unposted = await client.query<{ period_name: string }>(
       `SELECT fp.period_name
          FROM fiscal_periods fp
          JOIN fixed_assets fa ON fa.id = $1 AND fa.entity_id = fp.entity_id
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'
-          AND fp.end_date >= GREATEST($3::date, fa.depreciation_start_date)
+          AND fp.end_date >= GREATEST($3::date, ${starts})
           AND fp.start_date <= $4::date
-          AND fp.start_date < fa.depreciation_start_date + make_interval(months => fa.useful_life_months)
+          AND fp.start_date < ${starts} + make_interval(months => fa.useful_life_months)
           AND NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
              WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = fp.id AND ${LIVE_ROW})

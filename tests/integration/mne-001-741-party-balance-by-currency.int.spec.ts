@@ -197,10 +197,12 @@ describe('MNE-001-741 · customer list --with-balance never adds currencies', ()
       {
         currency_code: 'MXN', open_documents: 1, open_balance: '2400.0000', overdue_balance: '2400.0000',
         book_open_balance: '2400.0000', book_overdue_balance: '2400.0000',
+        unapplied_credit_notes: '0.0000', book_unapplied_credit_notes: '0.0000',
       },
       {
         currency_code: 'USD', open_documents: 1, open_balance: '1000.0000', overdue_balance: '1000.0000',
         book_open_balance: '17500.0000', book_overdue_balance: '17500.0000',
+        unapplied_credit_notes: '0.0000', book_unapplied_credit_notes: '0.0000',
       },
     ]);
     expect([alfa.open_balance, alfa.overdue_balance, alfa.book_currency, alfa.open_documents])

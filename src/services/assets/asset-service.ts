@@ -9,6 +9,7 @@ import { findLegalParameterAt, legalParameterAt } from '../jurisdiction/legal-pa
 import { fiscalStratumOf, type FiscalStratum } from '../jurisdiction/jurisdiction.js';
 import { DepreciationMethod } from '../../types/index.js';
 import { MACRS_CLASSES, baseDeLaVida, macrsTableOf, type BaseDepreciacion } from './depreciation-math.js';
+import { firstCompleteMonth } from './tax-months.js';
 import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 
@@ -462,7 +463,10 @@ export interface ResultadoDeAlta {
   tax_rate: string | null;
   /** MNE-001-916 · The investment the tax schedule deducts, when the law caps it; null: the cost. */
   tax_base: string | null;
+  /** Where the books start. */
   depreciation_start_date: string;
+  /** MNE-001-1354 · The first month the Mexican tax schedule deducts; null off LISR and on land. */
+  tax_start_date: string | null;
   /** Qué decidió el panel, para que la respuesta lo pueda decir. */
   politicas: { base_depreciacion: string; convencion_primer_mes: string };
   /** What the registration left to say, each a key the surface renders in the reader's language. */
@@ -647,13 +651,29 @@ export function openingAccumulated(typed: string | undefined, base: string): str
  * Desde qué día corre la depreciación cuando el llamador no lo fija.
  *
  * Bajo `mes_completo` el arranque se normaliza al día 1 del mes de
- * adquisición: eso es literalmente lo que significa la convención —la LISR
- * cuenta meses completos— y deja al motor un calendario de meses enteros sin
+ * adquisición: eso es literalmente lo que significa la convención, y deja al motor un calendario de meses enteros sin
  * un caso especial para el primero. Bajo `proporcional_dias` el arranque es el
  * día de la compra, que es lo que el motor necesita para prorratear.
+ * It is the start of the BOOKS; the tax schedule's is `taxScheduleStart`.
  */
 export function inicioDeDepreciacion(adquisicion: string, convencion: string): string {
   return convencion === 'proporcional_dias' ? adquisicion : `${adquisicion.slice(0, 7)}-01`;
+}
+
+/**
+ * MNE-001-1354 · Where the tax schedule starts: on the first month used whole
+ * (LISR art. 31), on Mexican books only. Null elsewhere, and for MACRS, whose
+ * first year is its own half-year convention: that schedule follows the book start.
+ */
+export async function taxScheduleStart(
+  client: pg.PoolClient,
+  entityId: string,
+  method: DepreciationMethod | null,
+  acquired: string,
+  started: string
+): Promise<string | null> {
+  if (method === DepreciationMethod.MACRS || (await stratumOfEntity(client, entityId)).stratum !== 'MX') return null;
+  return firstCompleteMonth(acquired, started);
 }
 
 /**
@@ -1028,6 +1048,7 @@ export async function crearActivo(
     // error: es la convención de mes completo. Lo que no se admite es que el
     // usuario fije a mano un arranque anterior al día en que el bien existió.
     if (datos.depreciation_start_date !== undefined) startNotBeforeAcquisition(inicio, adquisicion);
+    const taxStart = land ? null : await taxScheduleStart(client, entityId, metodoFiscal, adquisicion, inicio);
 
     // ── LAS TRES CUENTAS ───────────────────────────────────────────────
     const cuentaActivo = datos.asset_account_id ?? categoria.default_asset_account_id;
@@ -1085,6 +1106,7 @@ export async function crearActivo(
         convencion_primer_mes: convencion.value,
         metodo_contable: metodoContable,
         metodo_fiscal: metodoFiscal,
+        ...(taxStart === null ? {} : { tax_start: taxStart }),
         // MNE-001-916 · read back by `asset edit`, which measures a corrected car again.
         ...(datos.automobile === undefined ? {} : { automovil: datos.automobile }),
       },
@@ -1220,6 +1242,7 @@ export async function crearActivo(
       tax_rate: taxRate,
       tax_base: taxBase?.base ?? null,
       depreciation_start_date: inicio,
+      tax_start_date: taxStart,
       politicas: { base_depreciacion: base.value, convencion_primer_mes: convencion.value },
       avisos,
     };

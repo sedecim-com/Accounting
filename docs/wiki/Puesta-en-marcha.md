@@ -62,7 +62,7 @@ Sólo los usa el servidor REST (`npm start`). El CLI los ignora. `APP_NAME=mnemo
 
 La cadena de conexión de la **aplicación**. Va como el rol `mnemosine_app`: sólo DML, no posee nada, sujeto a RLS. Sin contexto de inquilino no ve una sola fila, y eso es correcto.
 
-En una instalación de desarrollo sin roles provisionados puedes apuntarla a tu superusuario y todo «funcionará» — con la trampa de que RLS no filtrará nada y una política ausente jamás se notará. `doctor` te lo dirá con todas sus letras en la comprobación `Tenant isolation`.
+En una instalación de desarrollo sin roles provisionados puedes apuntarla a tu superusuario y todo «funcionará» — con la trampa de que RLS no filtrará nada y una política ausente jamás se notará. `doctor` te lo dirá con todas sus letras en la comprobación «Aislamiento por inquilino».
 
 ### `DATABASE_POOL_MIN` / `DATABASE_POOL_MAX`
 
@@ -106,7 +106,7 @@ Por eso [`src/config/index.ts`](https://github.com/sedecim-com/Accounting/blob/m
 
 Es cifrado simétrico: los datos escritos con una llave sólo se leen con esa llave. Cambiarla después vuelve **ilegible** todo lo ya cifrado — las cuentas bancarias de los proveedores, las CLABE, el material de la e.firma. No hay rotación automática ni recifrado en la puesta en marcha, así que el momento barato de decidirla es antes de que exista la primera fila; después ya no es un cambio de configuración, es una migración de datos que nadie escribió.
 
-Si arrancaste con la llave de ejemplo, `doctor` no lo tolera: `ENCRYPTION_KEY is the EXAMPLE key (zeros)` sale como `fail`, no como advertencia.
+Si arrancaste con la llave de ejemplo, `doctor` no lo tolera: «ENCRYPTION_KEY es la llave de EJEMPLO (ceros)» sale como `fail`, no como advertencia.
 
 ### `MNEMOSINE_TENANT`
 
@@ -116,9 +116,9 @@ El inquilino por omisión del CLI. Tiene su sección propia más abajo.
 
 Sólo para `npm run test:integration`, que crea y destruye una base efímera por corrida y por tanto necesita un rol con `CREATE DATABASE`. `mnemosine_owner` **no** lo tiene, a propósito. Detalles en [[Pruebas-y-CI]].
 
-### Lo que `.env.example` no lista
+### Las demás variables
 
-El ejemplo es el mínimo para trabajar, no el inventario completo. `src/config/index.ts` también lee, entre otras: `DATABASE_SSL_MODE` y `DATABASE_SSL_CA` (TLS; sin valor explícito se infiere `disable` en local y `verify-full` fuera), `DATABASE_SSH_HOST` y compañía (túnel SSH hacia una base autoalojada, para no exponer el 5432 a internet), `DATABASE_PROVIDER`, `AUTH_OIDC_*` (identidad externa), `PAC_*`, `SAT_STATUS_MODE`, `RATE_LIMIT_*`, y la bandera de apagado que menciona [[Home]]: `PUBLIC_VERIFICATION_ENABLED`. (Hubo una segunda, `GRAPHQL_ENABLED`, que ya no enciende nada: la superficie se retiró en T14b.)
+`.env.example` lista más, cada una con su nota. Entre otras: `DATABASE_SSL_MODE` y `DATABASE_SSL_CA` (TLS; sin valor explícito se infiere `disable` en local y `verify-full` fuera), `DATABASE_SSH_HOST` y compañía (túnel SSH hacia una base autoalojada, para no exponer el 5432 a internet), `DATABASE_PROVIDER`, `AUTH_OIDC_*` (identidad externa), `PAC_*`, `SAT_STATUS_MODE`, `RATE_LIMIT_*`, y la bandera de apagado que menciona [[Home]]: `PUBLIC_VERIFICATION_ENABLED`. (Hubo una segunda, `GRAPHQL_ENABLED`, que ya no enciende nada: la superficie se retiró en T14b.)
 
 ---
 
@@ -178,7 +178,7 @@ Esta página no dice cuántas migraciones ni cuántas tablas hay: la cifra caduc
 
 ```bash
 ls src/database/migrations/*.sql | wc -l          # migraciones en el árbol
-npm run mnemosine -- doctor                        # la partida «Migrations» dice cuántas están aplicadas y cuáles faltan
+npm run mnemosine -- doctor                        # la partida «Migraciones» dice cuántas están aplicadas y cuáles faltan
 psql "$MIGRATION_DATABASE_URL" -Atc \
   "SELECT count(*) FROM information_schema.tables WHERE table_schema = 'public' AND table_type = 'BASE TABLE'"
 ```
@@ -219,13 +219,13 @@ Pega el UUID en el `.env`:
 MNEMOSINE_TENANT=<el Tenant ID que imprimió el seed>
 ```
 
-**Si no la pones**, no revienta nada: los comandos corren sin contexto y las consultas no ven filas. La pista aparece donde más se nota — `entities` responde `No entities visible. If the database enforces tenant isolation, specify one with --tenant <uuid> or MNEMOSINE_TENANT.` — y `status` reporta `no tenant context`. Para una corrida suelta contra otro cliente, la bandera basta:
+**Si no la pones**, no revienta nada: los comandos corren sin contexto y las consultas no ven filas. La pista aparece donde más se nota — `entity list` responde «No hay entidades visibles. Si la base aplica aislamiento por inquilino, indica uno con --tenant <uuid> o MNEMOSINE_TENANT.» — y `status` reporta «sin contexto de despacho». Para una corrida suelta contra otro cliente, la bandera basta:
 
 ```bash
 npm run mnemosine -- -T <uuid> entity list
 ```
 
-Los únicos comandos que no exigen base de datos son `lang` y su alias `idioma`, que sólo leen y escriben un JSON local.
+Unos pocos comandos no exigen base de datos: `lang`, `providers`, y `doctor`, que te dice si falta.
 
 ---
 
@@ -235,8 +235,9 @@ Los únicos comandos que no exigen base de datos son `lang` y su alias `idioma`,
 npm run mnemosine -- init
 ```
 
-Es un asistente en seis secciones, en un orden que no es arbitrario: cada una supone resueltas las anteriores. Sin base de datos no hay entidad; sin entidad no hay usuarios a quién atribuir; sin proveedor no hay agente; las políticas necesitan que la entidad exista para poder previsualizar su efecto sobre datos reales; y la importación va al final porque necesita entidad **y** proveedor, y es el puente de la instalación al trabajo de verdad.
+Es un asistente en siete secciones, en un orden que no es arbitrario: cada una supone resueltas las anteriores. Sin base de datos no hay entidad; sin entidad no hay usuarios a quién atribuir; sin proveedor no hay agente; las políticas necesitan que la entidad exista para poder previsualizar su efecto sobre datos reales; y la importación va al final porque necesita entidad **y** proveedor, y es el puente de la instalación al trabajo de verdad.
 
+- `language` — el idioma del CLI y del agente.
 - `infra` — `.env`, conexión, migraciones, llave de cifrado. Reutiliza las mismas comprobaciones de `doctor`, más una prueba de humo de RLS: entra al inquilino fijado y corre un `SELECT` con alcance, de modo que la cadena entera (variable → `set_config` dentro de la transacción → política) se ejercita de verdad en vez de suponerse.
 - `identity` — la entidad legal, y escribe `MNEMOSINE_TENANT` en el `.env`.
 - `users` — los usuarios y sus roles.
@@ -267,10 +268,10 @@ Por omisión **todo queda en borrador**. El auto-posteo se decide por precedenci
 ### 2. Ver lo que propuso
 
 ```bash
-npm run mnemosine -- drafts
+npm run mnemosine -- draft list
 ```
 
-Lista los borradores con su fecha, descripción, número de renglones, confianza y estado. Se filtra con `-s pending_review | approved | rejected`.
+Lista los que esperan revisión, con su estado, fecha, descripción, número de renglones, total y confianza. Con `-s pending_review | approved | rejected` se elige el estado, y `draft show <id>` enseña uno completo.
 
 ### 3. Aprobar o rechazar
 
@@ -302,29 +303,29 @@ npm run mnemosine -- doctor
 
 Diseñado para responder «¿por qué no funciona?» sin leer código: cada comprobación dice qué está mal **y el comando que lo arregla**, nunca sólo el síntoma. Sale con código 1 únicamente si hay `fail` — un `warn` no debe romper una tubería de CI —, y admite `--json` para consumirlo desde un guion.
 
-Lo que revisa, en orden. Si la base no responde, se detiene ahí y sólo evalúa lo que no la necesita: sin base, las demás comprobaciones no significan nada.
+Lo principal de lo que revisa. Si la base no responde, sólo evalúa lo que no la necesita: sin base, las demás comprobaciones no significan nada.
 
 | Comprobación | Qué responde |
 |---|---|
-| `Database` | Si hay conexión, y con qué versión. |
-| `Migrations` | Cuántas aplicadas, y cuáles faltan por aplicar. |
-| `Legal entities` | Cuántas entidades activas hay. Cero es lo que ves antes del `seed` o del `init`. |
-| `Account roles` | Si el catálogo tiene mapeados los roles de cuenta que el motor necesita — incluidas las **cuatro** de IVA: acreditable, pendiente de acreditar, trasladado y trasladado no cobrado. México acredita el IVA al pago, así que sin las cuatro el mayor no puede expresar el tratamiento que exige la ley. |
-| `Payroll GL mapping` | Si la nómina puede postear. Es `fail` sólo si la entidad tiene empleados activos: una entidad sin empleados no está mal configurada por no tener mapeo. |
-| `SAT product-code mapping` | Calidad, no bloqueo: sin mapeo de `ClaveProdServ` cada CFDI recibido cae a la conjetura por patrón histórico. |
-| `Employer tax liabilities (USA)` | `fail` si hay empleados activos en EE. UU., por la razón de la portada: las formas 940 y 941 suman esa tabla y con cero filas declaran cero impuesto patronal. |
-| `Orphaned capability` | Tablas con lector y sin escritor, y exportaciones sin consumidor. Nunca es `fail`: lee sólo el código y desde el código no se puede saber si esta instalación usa esa capacidad. |
-| `Connection transport` | TLS y túnel: si vas cifrado y si de verdad estás verificando el certificado. |
-| `CLI consistency` | Si el árbol del binario sigue casando con lo declarado. |
-| `Tenant isolation` | **La importante.** No pregunta si RLS está activa, sino si además **significa algo**: si el rol con el que estás conectado es superusuario o tiene `BYPASSRLS`, reporta que la ignora y te dice que conectes como `mnemosine_app`. La diferencia entre creer que hay aislamiento y tenerlo. |
-| `Ledger integrity` | Si el mayor cuadra. |
-| `Segregación de funciones (permisos)` | Permisos que, juntos, dejan a una persona ser quien propone y quien aprueba. |
-| `Reopened periods` | Periodos que se reabrieron y siguen abiertos. |
-| `Pending work` | Qué hay en cola esperando a un humano. |
-| `Fiscal credentials` | Vigencia de la e.firma y los CSD. |
-| `Model provider` | Qué perfil resuelve y con qué modelo. |
-| `Encryption key` | Si es tuya, si falta (`warn`) o si es la de ejemplo o mide mal (`fail`). |
+| «Base de datos» | Si hay conexión, y con qué versión. |
+| «Migraciones» | Cuántas aplicadas, y cuáles faltan por aplicar. |
+| «Entidades legales» | Cuántas entidades activas hay. Cero es lo que ves antes del `seed` o del `init`. |
+| «Roles de cuenta» | Si el catálogo tiene mapeados los roles de cuenta que el motor necesita — incluidas las **cuatro** de IVA: acreditable, pendiente de acreditar, trasladado y trasladado no cobrado. México acredita el IVA al pago, así que sin las cuatro el mayor no puede expresar el tratamiento que exige la ley. |
+| «Mapeo contable de la nómina» | Si la nómina puede postear. Es `fail` sólo si la entidad tiene empleados activos: una entidad sin empleados no está mal configurada por no tener mapeo. |
+| «Mapeo de claves de producto del SAT» | Calidad, no bloqueo: sin mapeo de `ClaveProdServ` cada CFDI recibido cae a la conjetura por patrón histórico. |
+| «Impuestos patronales (EE. UU.)» | `fail` si hay empleados activos en EE. UU. y la tabla está vacía: las formas 940 y 941 la suman y con cero filas declaran cero impuesto patronal. |
+| «Capacidad huérfana» | Tablas con lector y sin escritor, y exportaciones sin consumidor. Nunca es `fail`: lee sólo el código y desde el código no se puede saber si esta instalación usa esa capacidad. |
+| «Transporte de la conexión» | TLS y túnel: si vas cifrado y si de verdad estás verificando el certificado. |
+| «Coherencia del CLI» | Si el árbol del binario sigue casando con lo declarado. |
+| «Aislamiento por inquilino» | **La importante.** No pregunta si RLS está activa, sino si además **significa algo**: si el rol con el que estás conectado es superusuario o tiene `BYPASSRLS`, reporta que la ignora y te dice que conectes como `mnemosine_app`. La diferencia entre creer que hay aislamiento y tenerlo. |
+| «Integridad del mayor» | Si el mayor cuadra. |
+| «Segregación de funciones (permisos)» | Permisos que, juntos, dejan a una persona ser quien propone y quien aprueba. |
+| «Periodos reabiertos» | Periodos que se reabrieron y siguen abiertos. |
+| «Trabajo pendiente» | Qué hay en cola esperando a un humano. |
+| «Credenciales fiscales» | Vigencia de la e.firma y los CSD. |
+| «Proveedor del modelo» | Qué perfil resuelve y con qué modelo. |
+| «Llave de cifrado» | Si es tuya, si falta (`warn`) o si es la de ejemplo o mide mal (`fail`). |
 
-Una corrida limpia sobre la instalación de demostración termina en `All good.` o en `Operational with warnings.` — lo segundo es normal si no cargaste credenciales fiscales ni configuraste un proveedor de modelo.
+Una instalación sana termina en «Todo en orden.» o en «Opera con avisos.». La de demostración sale con dos fallos esperados: los roles de cuenta, que siembra `mnemosine account role seed`, y el proveedor de modelo mientras no lo configures; sin él se puede trabajar a mano.
 
 Y para saber en qué estado está el **proyecto**, no tu instalación, pregúntaselo a los dos medidores: `npm run plan:status` y `npm run catalogo:estado`. Cómo leerlos, en [[El-tablero-y-los-criterios]].

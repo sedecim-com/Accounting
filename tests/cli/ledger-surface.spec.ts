@@ -85,7 +85,7 @@ describe('the surface obeys the kernel', () => {
 });
 
 describe('what the agent may and may not do with the ledger', () => {
-  const reads = ['entry list', 'entry show', 'entry check', 'period list', 'period show', 'year list', 'year show'];
+  const reads = ['entry list', 'entry show', 'entry explain', 'entry check', 'period list', 'period show', 'year list', 'year show'];
   // F06b: `period reopen` entra directo a la lista negra — el catálogo la
   // marca irreversible e IA ✗ sin excepción, como toda reapertura.
   const forbidden = ['entry post', 'entry reverse', 'entry void', 'period open', 'year create', 'period reopen'];

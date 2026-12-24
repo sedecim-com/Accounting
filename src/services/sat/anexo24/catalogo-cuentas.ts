@@ -1,5 +1,6 @@
+import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
-import { ValidationError } from '../../../utils/errors.js';
+import { ValidationError, textIn, type KeyedText } from '../../../utils/errors.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import type { PolicyContext } from '../../policy/policy-service.js';
 import { serializar, type NodoXml } from './xml.js';
@@ -20,6 +21,8 @@ import {
 } from './validador.js';
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
 import { MINIMUM_LEVELS, minimumFiledCodes } from './minimum-levels.js';
+import { accountsToLeaveOut, isUngrouped } from './accounts-left-out.js';
+import { getTrialBalance } from '../../reporting/report-service.js';
 
 // ============================================================
 // F07b · EL CATÁLOGO DE CUENTAS — CtaCatalogo 1.3
@@ -75,6 +78,12 @@ export interface CuentaParaCatalogo {
   normal_balance: string;
   account_type: string;
   lineas_posteadas: number;
+  /**
+   * The month's balance has something to say of it (`accounts-left-out.ts`).
+   * Read only where an ungrouped account may be left out; absent counts as yes,
+   * so an account nobody measured is never dropped in silence.
+   */
+  carries_figures?: boolean;
   /** La naturaleza que el SAT espera para ese agrupador. NULL hoy: ver abajo. */
   naturaleza_agrupador: string | null;
   estado_agrupador: EstadoAgrupador;
@@ -126,6 +135,51 @@ function nombrar(cuentas: readonly { code: string; name: string }[]): string {
   const primeras = cuentas.slice(0, MAXIMO_NOMBRADAS).map((c) => `${c.code} ${c.name}`);
   const resto = cuentas.length - primeras.length;
   return resto > 0 ? `${primeras.join('; ')}; y ${resto} más` : primeras.join('; ');
+}
+
+/** A finding of this file, by key: the screen renders it in its reader's language (#608). */
+function keyedFinding(
+  rule: string,
+  severity: Hallazgo['severidad'],
+  key: KeyedText['key'],
+  params: KeyedText['params'],
+  numCta?: string
+): Hallazgo {
+  const messageKey: KeyedText = { key, params };
+  return {
+    regla: rule,
+    severidad: severity,
+    procedencia: 'coherencia_interna',
+    mensaje: textIn(messageKey, 'en'),
+    messageKey,
+    ...(numCta !== undefined && { numCta }),
+  };
+}
+
+/**
+ * The accounts the month's balance has a figure for, each with its
+ * subaccounts, as the balance file declares them.
+ *
+ * NOTE: by dates and not by fiscal period, so that December takes the
+ * entries of period 13 too: the closing balance (month 13) files against the
+ * same catalogue, and it is the one the closing entries show up in.
+ */
+async function accountsWithFigures(entityId: string, year: number, month: number): Promise<Set<string>> {
+  const until = finDeMes(year, month);
+  const balance = await getTrialBalance(entityId, {
+    rollUp: true,
+    sinceDate: `${until.slice(0, 8)}01`,
+    untilDate: until,
+  });
+  return new Set(
+    balance.rows
+      .filter((r) =>
+        [r.beginning_balance ?? '0', r.debit_total, r.credit_total, r.final_balance ?? r.ending_balance].some(
+          (v) => !new Decimal(v).isZero()
+        )
+      )
+      .map((r) => r.account_code)
+  );
 }
 
 /**
@@ -236,27 +290,64 @@ export function construirCatalogoCuentas(entrada: EntradaCatalogo): CatalogoCons
 
   // ── 2. EL AGRUPADOR QUE FALTA ─────────────────────────────────────────
   const sinAgrupador = dentro
-    .filter((c) => c.codigo_agrupador_sat === null || c.codigo_agrupador_sat.trim() === '')
+    .filter((c) => isUngrouped(c.codigo_agrupador_sat))
     .map((c) => ({ code: c.code, name: c.name }));
 
   let presentables = dentro;
 
+  const refused = (): CatalogoConstruido => ({
+    xml: null,
+    hash: null,
+    bytes: 0,
+    filas: [],
+    omitidas,
+    sinAgrupador,
+    hallazgos,
+    puedeEntregarse: false,
+    sellado: false,
+    notaDeSellado,
+    politicas: entrada.politicas,
+  });
+
   if (sinAgrupador.length > 0) {
     if (entrada.politicas.sinAgrupador === 'omitir_y_avisar') {
-      const excluidos = new Set(sinAgrupador.map((c) => c.code));
-      presentables = dentro.filter((c) => !excluidos.has(c.code));
-      for (const c of sinAgrupador) {
+      // MNE-001-1281: only what the month's files can do without is left out.
+      const leftOut = accountsToLeaveOut(
+        dentro.map((c) => ({
+          code: c.code,
+          parentCode: c.parent_code,
+          needed: !isUngrouped(c.codigo_agrupador_sat) || c.carries_figures !== false,
+        }))
+      );
+      presentables = dentro.filter((c) => !leftOut.has(c.code));
+      const omitted = sinAgrupador.filter((c) => leftOut.has(c.code));
+      const needed = sinAgrupador.filter((c) => !leftOut.has(c.code));
+      for (const c of omitted) {
         omitidas.push({ code: c.code, name: c.name, motivo: 'sin_agrupador' });
       }
-      hallazgos.push({
-        regla: 'CAT-SIN-AGRUPADOR-OMITIDAS',
-        severidad: 'aviso',
-        procedencia: 'coherencia_interna',
-        mensaje:
-          `${sinAgrupador.length} cuenta(s) quedan FUERA del archivo por no tener código agrupador ` +
-          `(política anexo24_cuenta_sin_agrupador = omitir_y_avisar): ${nombrar(sinAgrupador)}. ` +
-          `La balanza que se presente después no puede referenciarlas.`,
-      });
+      if (omitted.length > 0) {
+        hallazgos.push(
+          keyedFinding('CAT-SIN-AGRUPADOR-OMITIDAS', 'aviso', 'anexo24.catalog.ungrouped_left_out', {
+            count: omitted.length,
+            accounts: omitted.slice(0, MAXIMO_NOMBRADAS).map((c) => `${c.code} ${c.name}`).join('; '),
+            more: Math.max(0, omitted.length - MAXIMO_NOMBRADAS),
+          })
+        );
+      }
+      if (needed.length > 0) {
+        for (const c of needed) {
+          hallazgos.push(
+            keyedFinding(
+              'CAT-SIN-AGRUPADOR-CON-CIFRAS',
+              'bloquea',
+              'anexo24.catalog.ungrouped_needed',
+              { account: c.code, name: c.name },
+              c.code
+            )
+          );
+        }
+        return refused();
+      }
     } else {
       // 'bloquear', el defecto del panel: no se genera y se NOMBRAN.
       hallazgos.push({
@@ -268,19 +359,7 @@ export function construirCatalogoCuentas(entrada: EntradaCatalogo): CatalogoCons
           `agrupador del SAT. Mapéalas con \`account map set <code> --scheme sat-agrupador --value <c_CodAgrup>\` ` +
           `o cambia la política anexo24_cuenta_sin_agrupador. Son: ${nombrar(sinAgrupador)}.`,
       });
-      return {
-        xml: null,
-        hash: null,
-        bytes: 0,
-        filas: [],
-        omitidas,
-        sinAgrupador,
-        hallazgos,
-        puedeEntregarse: false,
-        sellado: false,
-        notaDeSellado,
-        politicas: entrada.politicas,
-      };
+      return refused();
     }
   }
 
@@ -321,7 +400,7 @@ export function construirCatalogoCuentas(entrada: EntradaCatalogo): CatalogoCons
     //
     // HONESTIDAD SOBRE ESTA COMPROBACIÓN: hoy no puede saltar contra el
     // catálogo sembrado, y no por un defecto de aquí. F07a dejó
-    // `sat_codigos_agrupadores.naturaleza` en NULL en las 1060 filas, porque
+    // `sat_codigos_agrupadores.naturaleza` en NULL en todas sus filas, porque
     // la tabla que el SAT publica trae tres columnas —nivel, código, nombre—
     // y ninguna dice si el agrupador es deudor o acreedor; deducirla del
     // rango del rubro es falso (108 «Estimación de cuentas incobrables» vive
@@ -647,6 +726,13 @@ export async function generarCatalogoCuentas(
   );
   const hayCatalogo = cobertura.rows[0]?.hay === true;
 
+  // Measured only where something depends on it: the default blocks every
+  // ungrouped account, with figures or without.
+  const withFigures =
+    sinAgrupador.value === 'omitir_y_avisar' && cuentas.rows.some((r) => isUngrouped(r.codigo_agrupador_sat))
+      ? await accountsWithFigures(opts.entityId, opts.anio, opts.mes)
+      : null;
+
   const entrada: EntradaCatalogo = {
     rfc,
     anio: opts.anio,
@@ -662,6 +748,7 @@ export async function generarCatalogoCuentas(
       normal_balance: r.normal_balance,
       account_type: r.account_type,
       lineas_posteadas: r.lineas_posteadas,
+      ...(withFigures !== null && { carries_figures: withFigures.has(r.code) }),
       naturaleza_agrupador: r.naturaleza_agrupador,
       estado_agrupador: estadoDelAgrupador(r.codigo_agrupador_sat, r.agrupador_en_catalogo, hayCatalogo),
     })),

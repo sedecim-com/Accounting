@@ -39,8 +39,8 @@ const body = (f: Fixture, customerId: string, extra: Record<string, unknown> = {
   customer_id: customerId,
   invoice_date: fechaEnPeriodo(),
   due_date: fechaEnPeriodo(),
-  // 100.5 at 10 %: 100.50 + 10.05 = 110.55 at the cent, 101 + 10 = 111 in whole yen.
-  lines: [{ unit_price: '100.5', tax_rate: '10', revenue_account_id: f.cuentas['4100'] }],
+  // 100.5 at 16 %: 100.50 + 16.08 = 116.58 at the cent, 101 + 16 = 117 in whole yen.
+  lines: [{ unit_price: '100.5', tax_rate: '16', revenue_account_id: f.cuentas['4100'] }],
   ...extra,
 });
 
@@ -63,7 +63,7 @@ async function invoiceCreate(f: Fixture, customerNumber: string): Promise<{ curr
     await program.parseAsync([
       'node', 'mnemosine', 'invoice', 'create', '--customer', customerNumber,
       '--date', '2026-08-15', '--due-date', '2026-08-15',
-      '--line', 'account=4100;price=100.5;tax-rate=10',
+      '--line', 'account=4100;price=100.5;tax-rate=16',
       '--user', await emailOf(f), '--json', '-e', f.entityId, '-t', f.tenantId,
     ]);
   } finally {
@@ -100,12 +100,12 @@ describe('MNE-001-1166 · an invoice with no currency takes its customer\'s, the
       expect(await stored(data.id)).toBe('USD');
     });
 
-    it('a yen customer gets 111 JPY in whole yen, not 110.55 MXN', async () => {
+    it('a yen customer gets 117 JPY in whole yen, not 116.58 MXN', async () => {
       const customer = await customerOf(mx, 'JPY');
       const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id));
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       const { data } = r.body as unknown as Created;
-      expect([data.currency_code, data.subtotal, data.tax_amount, data.total_amount]).toEqual(['JPY', '101.0000', '10.0000', '111.0000']);
+      expect([data.currency_code, data.subtotal, data.tax_amount, data.total_amount]).toEqual(['JPY', '101.0000', '16.0000', '117.0000']);
     });
 
     it('a peso customer of a dollar entity gets a draft in pesos', async () => {
@@ -120,7 +120,7 @@ describe('MNE-001-1166 · an invoice with no currency takes its customer\'s, the
       const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id));
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       const { data } = r.body as unknown as Created;
-      expect([data.currency_code, data.total_amount]).toEqual(['MXN', '110.5500']);
+      expect([data.currency_code, data.total_amount]).toEqual(['MXN', '116.5800']);
     });
 
     it('a blank currency_code counts as none: the customer\'s, where it used to answer 500', async () => {

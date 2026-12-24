@@ -46,6 +46,7 @@ const mundo = vi.hoisted(() => ({
     nombre: 'Bancos nacionales' as string | null,
     accion: 'aceptar',
     aviso: undefined as KeyedText | undefined,
+    headingNotice: undefined as KeyedText | undefined,
   },
   /** Cuántas veces se preparó la validación: el ensayo tiene que pasar por ella. */
   validaciones: 0,
@@ -155,6 +156,7 @@ beforeEach(() => {
     nombre: 'Bancos nacionales',
     accion: 'aceptar',
     aviso: undefined,
+    headingNotice: undefined,
   };
 });
 
@@ -273,11 +275,25 @@ describe('account map set · --year y el ensayo que sí valida', () => {
     mundo.validacion = {
       codigo: '102.01', veredicto: 'sin_catalogo', nombre: null, accion: 'aceptar_con_aviso',
       aviso: { key: 'accounting.grouping_code.catalog_not_seeded', params: { date: '2022-12-31', code: '102.01' } },
+      headingNotice: undefined,
     };
     const r = await correr(
       'map', 'set', '1120', '--scheme', 'sat-agrupador', '--value', '102.01', '--year', '2022', '--dry-run'
     );
     expect(r.err).toMatch(/no está sembrado para 2022-12-31/);
+  });
+
+  it('MNE-001-1280: a heading is accepted and the terminal names its subaccounts', async () => {
+    mundo.validacion = {
+      codigo: '105', veredicto: 'valido', nombre: 'Clientes', accion: 'aceptar', aviso: undefined,
+      headingNotice: {
+        key: 'accounting.grouping_code.heading',
+        params: { code: '105', name: 'Clientes', subaccounts: '105.01 Clientes nacionales', more: 3, last: '105.04' },
+      },
+    };
+    const r = await correr('map', 'set', '1120', '--scheme', 'sat-agrupador', '--value', '105', '--dry-run');
+    expect(r.err).toContain('105.01 Clientes nacionales, y 3 más, hasta 105.04.');
+    expect(r.code).toBe(0);
   });
 
   it('limpiar el mapeo no pasa por el catálogo: borrar no puede estar fuera de él', async () => {

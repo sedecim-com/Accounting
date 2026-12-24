@@ -7,6 +7,9 @@ import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { payrollDataGap } from '../tax-engine/tax-tables.js';
 import { CERTIFIED_LEAVE_DETAIL } from './disability-leave.js';
+import {
+  EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL, SUBSIDY_MONTH_COLUMNS, subsidyMonthOf, type SubsidyMonth, type SubsidyMonthRow,
+} from './employment-subsidy-month.js';
 // Types only: minimum-wage-worker.ts imports this module, and a type import
 // leaves no import cycle at run time.
 import type { MINIMUM_WAGE_ISR_DETAIL, MinimumWageIsr } from './minimum-wage-worker.js';
@@ -138,10 +141,10 @@ export async function readEmploymentSubsidyRounding(
 //
 //   · recompute_on_combined_income (default): the subsidy is computed once on
 //     the income of every paycheck of the period together, and the later
-//     paycheck causes only what the earlier ones did not. A negative
-//     difference (the combined income is over the cap, so the subsidy already
-//     caused was not due) is credited as 0 and not recovered; whether to
-//     recover it is a question to the owner on #430.
+//     paycheck causes only what the earlier ones did not, never less than
+//     zero. What was given and was not due, or was due and not given, is the
+//     month's question, not the period's: the last paycheck of the month
+//     settles it under either value (./employment-subsidy-month.ts).
 //   · none_on_separate_paycheck: the SEPARATE paycheck carries no subsidy and
 //     the regular one keeps its own. Separate means what the paycheck is, not
 //     when it was calculated: a paycheck of a run that is not `regular`, or
@@ -197,7 +200,7 @@ export interface OtherPaychecksInPeriod {
    * its ISR net of that credit (`subsidyNotWithheldCredited`, MNE-001-1009).
    */
   isr: Decimal;
-  /** The subsidy they caused: credited against their ISR plus delivered in cash. */
+  /** The subsidy they caused: credited against their ISR plus delivered in cash. What one of them took back is the month's. */
   subsidy: Decimal;
   /**
    * The worker's and the employer's IMSS quota they charged. A worker's quota
@@ -228,6 +231,8 @@ export interface OtherPaychecksInPeriod {
   subsidyNotWithheld: Decimal;
   /** What later paychecks of the period already credited of that subsidy against their ISR (MNE-001-1009). */
   subsidyNotWithheldCredited: Decimal;
+  /** The calendar month: its income, the subsidy given in it and its later pay dates (MNE-001-1315). */
+  month: SubsidyMonth;
 }
 
 /**
@@ -277,7 +282,7 @@ export async function otherPaychecksInPeriod(ctx: {
   /** The period's payment date: its calendar month is the subsidy's (MNE-001-942). */
   payDate: string;
 }): Promise<OtherPaychecksInPeriod> {
-  const r = await query<{
+  const r = await query<SubsidyMonthRow & {
     paychecks: number;
     taxable: string;
     isr: string;
@@ -296,7 +301,7 @@ export async function otherPaychecksInPeriod(ctx: {
     `SELECT COUNT(*)::int AS paychecks,
             COALESCE(SUM(p.taxable_wages_isr), 0) AS taxable,
             COALESCE(SUM(p.isr_withheld), 0) AS isr,
-            COALESCE(SUM(p.subsidio_empleo), 0) AS subsidy,
+            COALESCE(SUM(GREATEST(p.subsidio_empleo, 0)), 0) AS subsidy,
             COALESCE(SUM(p.imss_employee), 0) AS imss_employee,
             COALESCE(SUM(p.imss_employer), 0) AS imss_employer,
             COALESCE(SUM((p.calculation_details ->> $5)::numeric), 0) AS imss_quota_absorbed,
@@ -318,7 +323,7 @@ export async function otherPaychecksInPeriod(ctx: {
                          AND mr.id <> $4
                          AND mr.status IN ('calculated', 'approved', 'paid')
                          AND mp.pay_date >= date_trunc('month', $6::date)
-                         AND mp.pay_date < date_trunc('month', $6::date) + interval '1 month'), 0) AS subsidy_in_month
+                         AND mp.pay_date < date_trunc('month', $6::date) + interval '1 month'), 0) AS subsidy_in_month,${SUBSIDY_MONTH_COLUMNS}
        FROM paychecks p
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1
@@ -329,6 +334,7 @@ export async function otherPaychecksInPeriod(ctx: {
     [
       ctx.tenantId, ctx.employeeId, ctx.payPeriodId, ctx.payRunId, IMSS_WORKER_QUOTA_ABSORBED, ctx.payDate,
       ART_96_DETAIL, ART_96_NOT_WITHHELD, SUBSIDY_CREDITED_FROM_PAYCHECKS_NOT_WITHHELD, CERTIFIED_LEAVE_DETAIL,
+      EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL,
     ]
   );
   const row = r.rows[0];
@@ -347,6 +353,7 @@ export async function otherPaychecksInPeriod(ctx: {
     subsidyInMonth: new Decimal(row?.subsidy_in_month ?? 0),
     subsidyNotWithheld: new Decimal(row?.subsidy_not_withheld ?? 0),
     subsidyNotWithheldCredited: new Decimal(row?.subsidy_not_withheld_credited ?? 0),
+    month: subsidyMonthOf(row),
   };
 }
 

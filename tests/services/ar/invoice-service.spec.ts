@@ -25,6 +25,10 @@ vi.mock('../../../src/services/policy/today.js', () => ({
   zoneForEntity: vi.fn(async () => 'America/Hermosillo'),
 }));
 
+// The rule each line's VAT is captured under is tests/services/ar/sale-line-vat.spec.ts;
+// here, that the service asks it, of what, and stores what it answers.
+vi.mock('../../../src/services/ar/sale-line-vat.js', () => ({ vatOfSaleLines: vi.fn() }));
+
 vi.mock('../../../src/services/accounting/ar-ap-posting.js', () => ({ postInvoiceEntry: vi.fn() }));
 vi.mock('../../../src/services/accounting/posting.js', () => ({ voidJournalEntryInTx: vi.fn() }));
 vi.mock('../../../src/services/inventory/sale-returns.js', () => ({ reverseInvoiceCost: vi.fn(async () => null), attestReturns: vi.fn() }));
@@ -47,6 +51,7 @@ import {
   listEntitySequences,
   SEQUENCE_PREFIXES,
 } from '../../../src/services/ar/invoice-service.js';
+import { vatOfSaleLines } from '../../../src/services/ar/sale-line-vat.js';
 import { query } from '../../../src/database/connection.js';
 import { nextEntityNumber } from '../../../src/utils/sequence.js';
 import { postInvoiceEntry } from '../../../src/services/accounting/ar-ap-posting.js';
@@ -56,6 +61,7 @@ import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES } from '../../../src/s
 import { ConflictError, NotFoundError, ValidationError } from '../../../src/utils/errors.js';
 
 const mockQuery = query as unknown as Mock;
+const mockVat = vatOfSaleLines as unknown as Mock;
 const mockPost = postInvoiceEntry as unknown as Mock;
 const mockVoidJe = voidJournalEntryInTx as unknown as Mock;
 
@@ -69,6 +75,9 @@ beforeEach(() => {
   client.query.mockReset();
   mockPost.mockReset();
   mockVoidJe.mockReset();
+  mockVat.mockReset();
+  mockVat.mockImplementation(async (_c, _e, _d, lines: Array<{ tax_rate?: unknown }>) =>
+    lines.map((l) => ({ tipo_factor: l.tax_rate ? 'tasa' : null, tax_rate: l.tax_rate ? String(l.tax_rate) : null })));
 });
 
 const sql = (call: number) => String(mockQuery.mock.calls[call][0]).replace(/\s+/g, ' ');
@@ -147,7 +156,7 @@ describe('listInvoices', () => {
     expect(sql(1)).toMatch(/pa\.unapplied_at IS NULL OR pa\.unapplied_at = p\.reversed_at OR pa\.unapplied_at::date >/);
     expect(sql(1)).toMatch(/p\.status <> 'reversed' OR \(p\.reversed_at AT TIME ZONE \$\d+::text\)::date >/);
     expect(sql(1)).toMatch(/FROM credit_note_applications cna/);
-    expect(sql(1)).toMatch(/\(cna\.created_at AT TIME ZONE \$\d+::text\)::date <=/);
+    expect(sql(1)).toMatch(/COALESCE\(cna\.applied_on, \(cna\.created_at AT TIME ZONE \$\d+::text\)::date\) <=/);
     expect(params(1)).toContain('America/Hermosillo');
     expect(params(0)).not.toContain('America/Hermosillo');
     // Never-receivable documents are left out, as customer show does.
@@ -335,7 +344,7 @@ describe('createInvoice', () => {
     });
 
     it('editing a draft refuses the same line before its lines are replaced', async () => {
-      client.query.mockResolvedValueOnce({ rows: [{ id: INVOICE, status: 'draft', currency_code: 'MXN', invoice_number: 'INV-2026-00007' }] });
+      client.query.mockResolvedValueOnce({ rows: [{ id: INVOICE, status: 'draft', currency_code: 'MXN', invoice_number: 'INV-2026-00007', invoice_date: '2026-07-31' }] });
       client.query.mockResolvedValue({ rows: [] });
       const e = await refusal(
         updateDraftInvoice(INVOICE, { entityId: ENTITY, lines: [{ unit_price: '0.004', revenue_account_id: 'a' }] }, USER)

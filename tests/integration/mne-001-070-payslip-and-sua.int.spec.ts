@@ -198,7 +198,8 @@ describe('a fortnight from the terminal', () => {
     expect(first).toBe(sheetFirstLine(2026, 7));
     expect(first).toMatch(/^# Cédula de cotejo de las cuotas del IMSS y del INFONAVIT de 2026-07: .* NO es el archivo de importación del SUA/);
     expect(lines).toHaveLength(2);
-    expect(lines.every((l) => /^\d{11}/.test(l) && l.length === 173)).toBe(true);
+    // 173 positions and, since MNE-001-1273, the two of the leave days: none here.
+    expect(lines.every((l) => /^\d{11}/.test(l) && l.length === 175 && l.endsWith('00'))).toBe(true);
     // Positions after NSS, RFC, CURP and three names (123) + SBC (8) + days (2):
     // IMSS employer and INFONAVIT employer, in cents.
     const cents = (line: string, at: number) => new Decimal(line.slice(at, at + 10)).div(100);

@@ -144,7 +144,7 @@ describe('the restored database stores and sorts text as its source', () => {
     const foreign = path.join(dir, 'foreign.dump');
     fs.writeFileSync(foreign, bytes);
 
-    const r = await restaurarRespaldo(foreign, ELSEWHERE);
+    const r = await restaurarRespaldo(foreign, ELSEWHERE, { allowUnsealed: true });
     expect(r.sealed).toBe(false);
     expect(r.textOrder.fromDump).toBe(false);
     expect(r.textOrder.refusal).toMatch(/locale/);

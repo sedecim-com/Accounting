@@ -4,6 +4,7 @@ import { AccountingError } from '../../../utils/errors.js';
 import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js';
+import { LEAVE_DEDUCTION_KEY } from './disability-leave.js';
 import type { IsrEarning, IsrExemptionContext } from './isr-exemption.js';
 
 // ============================================================
@@ -39,6 +40,12 @@ import type { IsrEarning, IsrExemptionContext } from './isr-exemption.js';
 // income, not of its taxed part, and counting more can only withhold more.
 // The exemptions of the paragraph after it (pensions, medical refunds,
 // savings funds, insurance) are other earnings and do not take this cap.
+//
+// TWO THINGS ARE NOT IN IT (MNE-001-1273, #1769). The wages a leave discounts
+// (deduction 006): the worker did not earn them (LFT art. 42 fr. II). And a
+// line that states an indemnity for a work risk or an illness (fr. III), which
+// that same paragraph lifts from the limit: it takes nothing from the room,
+// neither as income nor as social welfare already exempted.
 // ============================================================
 
 export const SOCIAL_WELFARE_EARNING = 'social_welfare';
@@ -67,7 +74,8 @@ function knownAnswer<T extends string>(answer: { value: unknown }, key: string, 
 /**
  * The social welfare this paycheck may still exempt: the year's room less
  * what other paychecks of the year exempted. `earnings` are the paycheck's
- * own lines; their income other than social welfare counts for the year.
+ * own lines; their income other than social welfare counts for the year,
+ * less what its leaves discount (`mx.leaveDiscount`).
  */
 export async function socialWelfareRoom(mx: IsrExemptionContext, earnings: readonly IsrEarning[]): Promise<Decimal> {
   const ctx = { tenantId: mx.tenantId, entityId: mx.entityId };
@@ -87,24 +95,40 @@ export async function socialWelfareRoom(mx: IsrExemptionContext, earnings: reado
   }
 
   // Scope: the tenant and the employee, as `exemptRoom` reads the year.
-  const r = await query<{ income: string; used: string }>(
+  const r = await query<{ income: string; used: string; discounted: string }>(
     `SELECT COALESCE(SUM(pe.amount) FILTER (WHERE pe.earning_type <> 'social_welfare'), 0) AS income,
-            COALESCE(SUM(pe.isr_exempt_amount) FILTER (WHERE pe.earning_type = 'social_welfare'), 0) AS used
+            COALESCE(SUM(pe.isr_exempt_amount) FILTER (WHERE pe.earning_type = 'social_welfare'), 0) AS used,
+            COALESCE((SELECT SUM(d.amount)
+                        FROM paycheck_deductions d
+                        JOIN paychecks dp ON dp.id = d.paycheck_id
+                        JOIN pay_runs dr ON dr.id = dp.pay_run_id
+                        JOIN pay_periods dd ON dd.id = dr.pay_period_id
+                       WHERE dp.tenant_id = $1
+                         AND dp.employee_id = $2
+                         AND d.cfdi_clave_sat = $6
+                         AND NOT d.is_employer_contribution
+                         AND dr.status IN ('calculated', 'approved', 'paid')
+                         AND dd.pay_date >= make_date($3, 1, 1)
+                         AND dd.pay_date <= $4::date
+                         AND dr.id <> $5), 0) AS discounted
        FROM paycheck_earnings pe
        JOIN paychecks p ON p.id = pe.paycheck_id
        JOIN pay_runs pr ON pr.id = p.pay_run_id
        JOIN pay_periods pp ON pp.id = pr.pay_period_id
       WHERE p.tenant_id = $1
         AND p.employee_id = $2
+        AND pe.disability_indemnity_due_by IS NULL
         AND pr.status IN ('calculated', 'approved', 'paid')
         AND pp.pay_date >= make_date($3, 1, 1)
         AND pp.pay_date <= $4::date
         AND pr.id <> $5`,
-    [mx.tenantId, mx.employeeId, year, mx.payDate, mx.payRunId]
+    [mx.tenantId, mx.employeeId, year, mx.payDate, mx.payRunId, LEAVE_DEDUCTION_KEY]
   );
-  let income = earnings
-    .filter((e) => e.earning_type !== SOCIAL_WELFARE_EARNING)
+  const discounted = new Decimal(r.rows[0]?.discounted ?? 0).plus(mx.leaveDiscount ?? 0);
+  const paid = earnings
+    .filter((e) => e.earning_type !== SOCIAL_WELFARE_EARNING && !e.disability_indemnity_due_by)
     .reduce((sum, e) => sum.plus(e.amount), new Decimal(r.rows[0]?.income ?? 0));
+  let income = Decimal.max(0, paid.minus(discounted));
   if (yearIncome === 'greater_of_annual_salary_and_year_to_date' && mx.annualSalary) {
     income = Decimal.max(income, mx.annualSalary);
   }

@@ -29,11 +29,11 @@ import {
 interface RunOpts {
   entity?: string; tenant?: string; user?: string;
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
-  year?: string; excluded?: string; eventual?: string; confidence?: string; unclaimed?: string;
+  year?: string; excluded?: string; eventual?: string; confidence?: string; positionAverage?: string; unclaimed?: string;
   dryRun?: boolean; yes?: boolean; reason?: string;
 }
 
-type ParseSheet = (opts: RunOpts) => { year: number; roles: Map<string, Exclude<PtuRole, 'ordinary'>> };
+type ParseSheet = (opts: RunOpts) => { year: number; roles: Map<string, Exclude<PtuRole, 'ordinary'>>; positionAverages: Map<string, string> };
 
 /** A state refusal of the service is exit 5 (blocked by state), as in the `pay-run` family. */
 async function blockedOnConflict<T>(fn: () => Promise<T>): Promise<T> {
@@ -86,6 +86,7 @@ export function registerPtuRun(family: Command, deps: PtuDeps, parseSheet: Parse
   optionByKey(pay, '--excluded <numbers>', 'help.ptu.allocate.option.excluded');
   optionByKey(pay, '--eventual <numbers>', 'help.ptu.allocate.option.eventual');
   optionByKey(pay, '--confidence <numbers>', 'help.ptu.allocate.option.confidence');
+  optionByKey(pay, '--position-average <number=amount,...>', 'help.ptu.allocate.option.position_average');
   optionByKey(pay, '--unclaimed <numbers>', 'help.ptu.run.option.unclaimed');
   // Who is excluded and who has not collected are the employer's facts, so the agent does not type them.
   declareRisk(pay, {
@@ -95,13 +96,13 @@ export function registerPtuRun(family: Command, deps: PtuDeps, parseSheet: Parse
   pay.addHelpText('after', () => `\n${t('help.ptu.run.footer')}\n`);
   pay.action((id: string, opts: RunOpts, cmd: Command) => act(async () => {
     gateMutation(cmd, opts as unknown as Record<string, unknown>);
-    const { year, roles } = parseSheet(opts);
+    const { year, roles, positionAverages } = parseSheet(opts);
     const unclaimed = (opts.unclaimed ?? '').split(',').map((n) => n.trim()).filter((n) => n !== '');
     const { scope, userId } = await writer(opts);
     const before = await getPayRun(id, scope);
     await blockedOnConflict(() => calculatePayRun(
       id, { tenant_id: scope.tenantId, pay_period_id: before.pay_period_id, employee_inputs: [], created_by: userId },
-      scope, { scope, year, roles, unclaimed }));
+      scope, { scope, year, roles, positionAverages, unclaimed }));
     render([{ ...payRunRow(await getPayRun(id, scope)), ptu_year: year }], {
       ...opts, idField: 'id', numeric: ['gross', 'employee_taxes', 'employer_taxes', 'net_pay', 'employer_cost'],
     });

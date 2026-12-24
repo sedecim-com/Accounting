@@ -121,10 +121,10 @@ beforeAll(async () => {
   const billId = uuidv4();
   const day = fechaEnPeriodo(MONTH, 10);
   await query(
-    `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number,
+    `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number,
        subtotal, tax_amount, total_amount, amount_due, amount_paid,
        currency_code, bill_date, due_date, status, created_by, terms)
-     VALUES ($1,$2,'BILL-1516',$3,'INV-1516','1000.00','160.00','1160.00','1160.00',0,'MXN',$4,$4,'draft',$5,'PPD')`,
+     VALUES (upper(gen_random_uuid()::text), $1,$2,'BILL-1516',$3,'INV-1516','1000.00','160.00','1160.00','1160.00',0,'MXN',$4,$4,'draft',$5,'PPD')`,
     [billId, f.entityId, vendorId, day, f.userId]
   );
   await query(

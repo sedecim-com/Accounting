@@ -56,11 +56,16 @@ export type Permission = (typeof PERMISSIONS)[number];
  * de aquí.
  */
 export const RESERVADOS: Readonly<Record<string, string>> = Object.freeze({
-  'periods:reopen': 'reopenClosedPeriod existe pero sólo lo invoca el backfill de IVA; falta su ruta y su comando.',
-  'reports:export': 'los reportes se sirven en JSON y tabla; la exportación a archivo no está construida.',
-  'users:manage': 'el alta de usuarios vive en `mnemosine init`, que no pasa por requirePermission.',
-  'settings:read': 'lectura de configuración sin ruta propia todavía.',
-  'audit:read': 'la bitácora no tiene ruta de consulta; hoy se lee por SQL.',
+  'periods:reopen':
+    'reopened with `mnemosine period reopen`; there is no REST route that would require it.',
+  'reports:export':
+    'reports are written to a file by the CLI (`--format csv -o <path>`), not by REST; no route exports one.',
+  'users:manage':
+    'users are managed with `mnemosine user create`, `list` and `archive`, and with `mnemosine init`; there is no REST route that would require it.',
+  'settings:read':
+    'the REST routes that read settings require `settings:manage`; none asks for the read permission alone.',
+  'audit:read':
+    'the log is read with `mnemosine audit list` and `audit show`; there is no REST route that would require it.',
 });
 
 /** El comodín de PERMISOS. No es comodín de entidades: ver la nota de arriba. */

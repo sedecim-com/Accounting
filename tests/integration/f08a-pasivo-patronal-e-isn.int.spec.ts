@@ -224,14 +224,12 @@ describe('con la tasa capturada: un pasivo POR ESTADO, y la tasa que rige la fec
     ]);
   });
 
-  it('fecha el ISN en el MES de causación, con su día 17', async () => {
+  it('dates the ISN in the MONTH of the payment, and with no due date: the text of neither state was read', async () => {
     const isn = (await pasivosDe(corrida.payRunId)).filter((x) => x.tax_type === 'isn');
     for (const fila of isn) {
-      // Devengo (la omisión): el mes en que cierra el periodo, completo,
-      // porque la declaración estatal es mensual y no quincenal.
-      expect([fila.period_start, fila.period_end, fila.due_date]).toEqual([
-        '2026-03-01', '2026-03-31', '2026-04-17',
-      ]);
+      // The period closes on 31 March and is paid on 1 April: the whole month of
+      // the payment (MNE-001-1351), as the state return is monthly.
+      expect([fila.period_start, fila.period_end, fila.due_date]).toEqual(['2026-04-01', '2026-04-30', null]);
     }
   });
 
@@ -336,35 +334,33 @@ describe('provision_cuotas_patronales · mensual al cierre', () => {
 
   it('el ISN sigue siendo por corrida: esa política no habla de él', async () => {
     // `provision_cuotas_patronales` gobierna las cuotas de seguridad social.
-    // El ISN es un impuesto estatal con su propia declaración y su propia
-    // política de causación; meterlo en el renglón mensual lo escondería.
+    // El ISN es un impuesto estatal con su propia declaración; meterlo en el
+    // renglón mensual lo escondería. Paid on 1 June, so it is June's.
     const isn = (await pasivosDe(segunda.payRunId)).filter((x) => x.tax_type === 'isn');
     expect(isn.map((x) => [x.jurisdiction, x.amount, x.period_start])).toEqual([
-      ['MX-NL', '200.00', '2026-05-01'],
+      ['MX-NL', '200.00', '2026-06-01'],
     ]);
   });
 });
 
-describe('isn_momento_de_causacion · pago', () => {
-  it('mueve el ISN al mes en que sale el dinero', async () => {
-    await resolvePolicy(
+describe('the month of the ISN is the one of the payment, and no answer of the panel moves it (MNE-001-1351)', () => {
+  it('an answer to the key it had is refused, and the tax goes to the month the money leaves', async () => {
+    await expect(resolvePolicy(
       { tenantId: f.tenantId, entityId: f.entityId },
       'isn_momento_de_causacion',
-      'pago',
+      'devengo',
       'prueba de integración'
-    );
-    // Periodo que CRUZA el fin de mes: es el único caso donde las dos
-    // respuestas de la política dan meses distintos.
+    )).rejects.toThrow(/no longer a decision of the firm/);
+    await capturarTasa('NLE', '2025-01-01', null, '0.020000');
     const corrida = await crearCorrida('2026-06-16', '2026-06-30', '2026-07-03');
-    const emp = await crearTrabajador('NL', 'PAGO-1');
+    const emp = await crearTrabajador('NLE', 'PAGO-1');
     await crearRecibo(corrida.payRunId, emp, '10000.00', '1000.00', '500.00');
 
-    const r = await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: corrida.payRunId });
-    expect(r.criterioCausacionIsn).toBe('pago');
+    await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: corrida.payRunId });
 
     const isn = (await pasivosDe(corrida.payRunId)).filter((x) => x.tax_type === 'isn');
     expect(isn.map((x) => [x.period_start, x.period_end, x.due_date])).toEqual([
-      // Julio, el mes del pago — no junio, el mes en que se devengó.
+      // Julio, el mes del pago — no junio, el mes en que se devengó. Nuevo León, art. 158: the 17th.
       ['2026-07-01', '2026-07-31', '2026-08-17'],
     ]);
   });
