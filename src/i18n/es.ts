@@ -6230,7 +6230,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy_preview.auto_post.too_few':
     '  · todavía son muy pocos para saber cuántas veces acertaría',
   'policy_preview.auto_post.shadow_some':
-    '  · sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por una persona, acuerdo {agreement} (encender "on" exige al menos {minDays} días, {minDecided} decididos y {minAgreement} de acuerdo)',
+    '  · sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por una persona, acuerdo {agreement}{corrected, plural, =0 {} one { (# aprobado sólo tras corregirlo, que no es acuerdo)} other { (# aprobados sólo tras corregirlos, que no es acuerdo)}} (encender "on" exige al menos {minDays} días, {minDecided} decididos y {minAgreement} de acuerdo)',
   'policy_preview.auto_post.shadow_none':
     '  · aún sin historial de sombra: responde "shadow" primero; "on" exige esa evidencia',
   'policy_preview.amounts.intro':
@@ -7719,6 +7719,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'Aviso: el auto-posteo pedido por bandera o por mnemosine.config.json se IGNORA: el panel del despacho no lo autoriza.',
   'root.ingest.auto_post_turn_on':
     'Encender es del panel (`mnemosine pending`), y exige la evidencia de sombra. Apagar sí puede ser local.',
+  'root.ingest.cap_not_counted':
+    'Aviso: el tope de {asked} pedido por {source} NO contó: rige {governs}.',
+  'root.ingest.confidence_not_counted':
+    'Aviso: la confianza mínima de {asked} pedida por {source} NO contó: rige {governs}.',
+  'root.ingest.tightening_is_local':
+    'Un archivo o una bandera pueden bajar el tope y subir la confianza. Subir el tope es del panel (`mnemosine pending`).',
   'root.lang.unsupported': 'Idioma no admitido «{language}». Opciones: {options}, o {languages}',
   'root.setup.run_now': '¿Configurar ahora?',
   // ==== end of I8.2 ====
@@ -8021,7 +8027,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.ai.stats.events':
     'eventos: {suspicions, plural, one {# sospecha de inyección} other {# sospechas de inyección}}, {nudges, plural, one {# nudge de grounding} other {# nudges de grounding}}, {failovers, plural, one {# failover} other {# failovers}}',
   'platform.ai.stats.shadow':
-    'sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por humano, acuerdo {agreement} (encender «on» exige ≥{minDays} días, ≥{minDecided} decididos y ≥{minAgreement})',
+    'sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por humano, acuerdo {agreement}{corrected, plural, =0 {} one { (# aprobado sólo tras corregirlo, que no es acuerdo)} other { (# aprobados sólo tras corregirlos, que no es acuerdo)}} (encender «on» exige ≥{minDays} días, ≥{minDecided} decididos y ≥{minAgreement})',
   'platform.jobs.run_due.retry_reruns': 'un reintento vuelve a ejecutar los trabajos vencidos',
 
   // MNE-001-453 (#646): qué trabajos vencidos corre `jobs run-due` con la credencial de su operador.
@@ -13831,7 +13837,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
     '"{value}" ya no es una opción de "{policy}": el IVA retenido y enterado se acredita en la declaración mensual siguiente a la que lo enteró (LIVA art. 5o. fr. IV), nunca con el pago. La única respuesta es "after_remittance", que también es la omisión. No se guardó nada.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
-    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
+    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}{corrected, plural, =0 {} one {, # aprobado sólo tras corregirlo, que no es acuerdo} other {, # aprobados sólo tras corregirlos, que no es acuerdo}}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
   // src/services/reporting, the cash flow statement and its tie-out
   'error.VALIDATION_ERROR.cash_flow.list_not_supported':
     'La política `flujo_efectivo_cuentas_de_efectivo` dice «lista», y esta versión no tiene dónde guardar esa lista: declarar cuentas de efectivo una por una necesita `mnemosine cashflow category set`, que todavía no existe. Resuelve la política como «rol» (el mapa de roles) o «subtipo» con `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` mientras tanto — no se emite un estado por rol llamándolo lista.',
@@ -14623,8 +14629,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Activa la contabilización automática por umbrales (por omisión, todo se queda en borrador)',
   'help.ingest.option.no_auto_post':
     'Desactiva la contabilización automática aunque la configuración la tenga encendida',
-  'help.ingest.option.min_confidence': 'Confianza mínima para contabilizar en automático (0-1)',
-  'help.ingest.option.max_amount': 'Monto máximo que se puede contabilizar en automático',
+  'help.ingest.option.min_confidence': 'Confianza mínima para contabilizar en automático (0-1). Puede subir la vigente, nunca bajarla',
+  'help.ingest.option.max_amount': 'Monto máximo que se puede contabilizar en automático. Puede bajar el tope vigente, nunca subirlo',
   'help.ingest.option.retry':
     'Reprocesa los CFDI ya registrados cuyo procesamiento falló, en vez de reportarlos como duplicados',
   'help.question.option.entity': 'Entidad legal (id, RFC o parte del nombre)',

@@ -32,7 +32,7 @@ beforeEach(() => {
 describe("A4 · encender ingest_auto_post='on' exige la evidencia de sombra", () => {
   it('sin historial suficiente, el encendido se RECHAZA con la evidencia en el mensaje', async () => {
     concordanciaMock.mockResolvedValue({
-      veredictos: 3, decididos: 3, acuerdos: 3, tasa_acuerdo: '1.000', dias_con_veredictos: 2,
+      veredictos: 3, decididos: 3, acuerdos: 3, corregidos: 0, tasa_acuerdo: '1.000', dias_con_veredictos: 2,
     });
     await expect(
       resolvePolicy(CTX, 'ingest_auto_post', 'on', 'victor@test')
@@ -45,7 +45,7 @@ describe("A4 · encender ingest_auto_post='on' exige la evidencia de sombra", ()
     concordanciaMock.mockResolvedValue({
       veredictos: 30,
       decididos: FLOOR_SOMBRA_VEREDICTOS,
-      acuerdos: FLOOR_SOMBRA_VEREDICTOS,
+      acuerdos: FLOOR_SOMBRA_VEREDICTOS, corregidos: 0,
       tasa_acuerdo: '1.000',
       dias_con_veredictos: FLOOR_SOMBRA_DIAS,
     });
@@ -66,11 +66,20 @@ describe("A4 · encender ingest_auto_post='on' exige la evidencia de sombra", ()
 
   it('acuerdo por debajo del piso rechaza aunque los días y el volumen sobren', async () => {
     concordanciaMock.mockResolvedValue({
-      veredictos: 100, decididos: 50, acuerdos: 30, tasa_acuerdo: '0.600', dias_con_veredictos: 30,
+      veredictos: 100, decididos: 50, acuerdos: 30, corregidos: 0, tasa_acuerdo: '0.600', dias_con_veredictos: 30,
     });
     await expect(
       resolvePolicy(CTX, 'ingest_auto_post', 'on', 'victor@test')
     ).rejects.toThrow(new RegExp(`≥ ${FLOOR_SOMBRA_ACUERDO}`));
+  });
+
+  it('the refusal says how many approvals carried a correction (MNE-001-1338)', async () => {
+    concordanciaMock.mockResolvedValue({
+      veredictos: 10, decididos: 10, acuerdos: 7, corregidos: 3, tasa_acuerdo: '0.700', dias_con_veredictos: 30,
+    });
+    await expect(
+      resolvePolicy(CTX, 'ingest_auto_post', 'on', 'victor@test')
+    ).rejects.toThrow(/it is 0\.700, 3 approved only after a correction/);
   });
 
   it("las demás respuestas de la MISMA clave no pagan el peaje: 'shadow' y 'off' pasan sin historial", async () => {

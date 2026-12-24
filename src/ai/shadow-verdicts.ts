@@ -36,15 +36,25 @@ export interface ConcordanciaSombra {
   /** Veredictos cuyo borrador ya decidió un HUMANO (auto/política excluidos). */
   decididos: number;
   acuerdos: number;
+  /** Of `decididos`, what the shadow would have posted and a person approved only after correcting it. */
+  corregidos: number;
   /** acuerdos / decididos, null sin decisiones. */
   tasa_acuerdo: string | null;
   dias_con_veredictos: number;
 }
 
 /**
- * El cruce sombra-vs-humano: acuerdo = (habría posteado y el humano aprobó)
- * o (no habría y el humano rechazó). Los aprobados por política o por
- * umbral se excluyen: la concordancia mide contra el juicio HUMANO.
+ * Whether the approval of draft `d` carried a correction (MNE-001-1338). It is
+ * a datum since migration 437; an older approval is read by the difference it
+ * stored, which `approveDraft` always wrote under this heading.
+ */
+const CORRECTED = `COALESCE(d.approved_with_correction, d.review_notes LIKE 'corrected by % before approval:%', FALSE)`;
+
+/**
+ * The shadow against the person: they agree when it would have posted and the
+ * person approved without correcting, or when it would not have and the person
+ * rejected. What a policy or the threshold approved is left out: the agreement
+ * is measured against the judgement of a PERSON.
  *
  * The entity is REQUIRED (T6 · #93). The filter used to be
  * `$2 IS NULL OR v.entity_id = $2`, an optional filter that the one caller
@@ -56,17 +66,18 @@ export async function concordanciaSombra(
   ctx: { tenantId: string; entityId: string }
 ): Promise<ConcordanciaSombra> {
   const r = await query<{
-    veredictos: number; decididos: number; acuerdos: number; dias: number;
+    veredictos: number; decididos: number; acuerdos: number; corregidos: number; dias: number;
   }>(
     `SELECT COUNT(*)::int AS veredictos,
             COUNT(*) FILTER (WHERE d.status IN ('approved','rejected')
               AND COALESCE(d.review_notes,'') NOT LIKE 'auto-post by threshold%'
               AND COALESCE(d.reviewed_by,'') NOT LIKE 'policy:%')::int AS decididos,
             COUNT(*) FILTER (WHERE
-              (v.would_auto_post AND d.status = 'approved'
+              (v.would_auto_post AND d.status = 'approved' AND NOT ${CORRECTED}
                 AND COALESCE(d.review_notes,'') NOT LIKE 'auto-post by threshold%'
                 AND COALESCE(d.reviewed_by,'') NOT LIKE 'policy:%')
               OR (NOT v.would_auto_post AND d.status = 'rejected'))::int AS acuerdos,
+            COUNT(*) FILTER (WHERE v.would_auto_post AND d.status = 'approved' AND ${CORRECTED})::int AS corregidos,
             COUNT(DISTINCT v.created_at::date)::int AS dias
        FROM ai_shadow_verdicts v
        JOIN ai_drafts d ON d.id = v.draft_id
@@ -78,6 +89,7 @@ export async function concordanciaSombra(
     veredictos: fila.veredictos,
     decididos: fila.decididos,
     acuerdos: fila.acuerdos,
+    corregidos: fila.corregidos,
     tasa_acuerdo: fila.decididos > 0 ? (fila.acuerdos / fila.decididos).toFixed(3) : null,
     dias_con_veredictos: fila.dias,
   };

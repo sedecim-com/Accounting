@@ -1030,9 +1030,9 @@ async function approveDraftInternal(
       `UPDATE ai_drafts
        SET status = 'approved', journal_entry_id = $1,
            reviewed_by = $2, reviewed_at = NOW(), review_notes = $3,
-           approved_content_hash = $4
-       WHERE id = $5 AND entity_id = $6 AND status = 'pending_review'`,
-      [entry.id, reviewedByAs, notesToStore, contentHash, draftId, ctx.entityId]
+           approved_content_hash = $4, approved_with_correction = $5
+       WHERE id = $6 AND entity_id = $7 AND status = 'pending_review'`,
+      [entry.id, reviewedByAs, notesToStore, contentHash, correction !== undefined, draftId, ctx.entityId]
     );
     if (updated.rowCount !== 1) {
       throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.changed_status', params: { id: draftId } });

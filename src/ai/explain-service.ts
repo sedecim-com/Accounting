@@ -102,20 +102,22 @@ function reviewedBy(who: string, notes: string | null): ReviewedBy {
 }
 
 /**
- * The stored proposal is never rewritten, so its hash is that of what was
+ * Whether the approval carried a correction is a datum since migration 437.
+ * Before it, it is read from the hashes: the stored proposal is never rewritten, so its hash is that of what was
  * approved unless a person corrected it, and then the note says so. A sale of
  * an asset may be linked to its CFDI after it posted, which adds the origin
  * to the hash: the one without it counts too. Anything else is not known.
  */
-function wasCorrected(draft: DraftRow, approvedHash: string | null): boolean | null {
+function wasCorrected(draft: DraftRow, approvedHash: string | null, datum: boolean | null): boolean | null {
+  if (datum !== null) return datum;
   if (draft.status !== 'approved' || !approvedHash) return null;
   if ([draft.origin, null].some((origin) => canonicalDraftHash(draft.payload, origin) === approvedHash)) return false;
   return draft.review_notes?.startsWith('corrected by ') ? true : null;
 }
 
 async function describeDraft(ctx: Scope, draft: DraftRow): Promise<DraftExplanation> {
-  const review = (await query<{ reviewed_at: Date | null; approved_content_hash: string | null; consulted: Consulted | null }>(
-    `SELECT reviewed_at, approved_content_hash, consulted FROM ai_drafts WHERE id = $1 AND entity_id = $2 AND tenant_id = $3`,
+  const review = (await query<{ reviewed_at: Date | null; approved_content_hash: string | null; approved_with_correction: boolean | null; consulted: Consulted | null }>(
+    `SELECT reviewed_at, approved_content_hash, approved_with_correction, consulted FROM ai_drafts WHERE id = $1 AND entity_id = $2 AND tenant_id = $3`,
     [draft.id, ctx.entityId, ctx.tenantId]
   )).rows[0];
   const hash = review?.approved_content_hash ?? null;
@@ -140,7 +142,7 @@ async function describeDraft(ctx: Scope, draft: DraftRow): Promise<DraftExplanat
           notes: draft.review_notes,
         }
       : null,
-    corrected: wasCorrected(draft, hash),
+    corrected: wasCorrected(draft, hash, review?.approved_with_correction ?? null),
     approved_hash: hash,
     consulted: review?.consulted
       ? { kept: true, ...review.consulted }

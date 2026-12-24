@@ -348,8 +348,10 @@ Options:
                            everything stays as draft)
   --no-auto-post           Disables auto-posting even if the config has it
                            turned on
-  --min-confidence <n>     Minimum confidence for auto-post (0-1)
-  --max-amount <n>         Maximum auto-postable amount
+  --min-confidence <n>     Minimum confidence for auto-post (0-1). It can raise
+                           the one in force, never lower it
+  --max-amount <n>         Maximum auto-postable amount. It can lower the cap in
+                           force, never raise it
   --retry                  Reprocess CFDI already registered whose processing
                            failed, instead of reporting them as duplicates
   --kind <kind>            What the files are: xml (CFDI one by one), zip (a SAT
@@ -372,7 +374,7 @@ Examples:
   # Turn auto-posting OFF for this run, even if the firm's panel allows it.
   mnemosine ingest ./cfdi/julio/*.xml --no-auto-post --user contador@despacho.mx
   # Confirm the auto-posting the panel already authorized, with your own ceiling.
-  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.95 --max-amount 20000
+  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.97 --max-amount 8000
   # Reprocess the CFDI whose processing failed (model down, no key) instead of «duplicate».
   mnemosine ingest ./cfdi/julio/*.xml --retry
   # Load the SAT census of the month from the portal's metadata file.

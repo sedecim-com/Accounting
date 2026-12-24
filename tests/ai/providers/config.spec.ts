@@ -209,8 +209,10 @@ describe('resolveIngestThresholds', () => {
   it('keeps conservative defaults and applies finite overrides', () => {
     const d = resolveIngestThresholds({}, tmpDir);
     expect(d).toEqual({ autoPost: false, minConfidence: 0.95, maxAmount: 10000 });
-    const o = resolveIngestThresholds({ autoPost: true, minConfidence: 0.7, maxAmount: 5000 }, tmpDir);
-    expect(o).toEqual({ autoPost: true, minConfidence: 0.7, maxAmount: 5000 });
+    const o = resolveIngestThresholds({ autoPost: true, minConfidence: 0.97, maxAmount: 5000 }, tmpDir);
+    expect(o).toEqual({ autoPost: true, minConfidence: 0.97, maxAmount: 5000 });
+    // MNE-001-1338: asking for less confidence than the default does not lower it.
+    expect(resolveIngestThresholds({ minConfidence: 0.7 }, tmpDir).minConfidence).toBe(0.95);
   });
 
   it('ignores NaN overrides (invalid --min-confianza must not open the auto-post gate)', () => {

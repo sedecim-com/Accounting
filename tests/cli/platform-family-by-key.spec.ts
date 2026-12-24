@@ -813,7 +813,7 @@ describe('I8.6 · ai stats speaks by key', () => {
     vi.mocked(stats.estadisticasDelAgente).mockResolvedValue({
       buckets: [],
       resumen: summary(partial),
-      sombra: { veredictos: 5, dias_con_veredictos: 1, decididos: 3, tasa_acuerdo: '0.900' },
+      sombra: { veredictos: 5, dias_con_veredictos: 1, decididos: 3, corregidos: 0, tasa_acuerdo: '0.900' },
     } as never);
   const aiStats = () => leaf(registerAiCommand as unknown as Register, ['ai', 'stats', '--entity', 'ent-1']);
 
@@ -829,6 +829,18 @@ describe('I8.6 · ai stats speaks by key', () => {
     expect(r.err).toContain(
       'shadow: 5 verdicts over 1 day, 3 decided by a person, agreement 0.900 (turning "on" requires ≥7 days, ≥10 decided and ≥0.90)\n'
     );
+  });
+
+  // MNE-001-1338: what a person corrected is not agreement, and the line says how many.
+  it('what a person approved only after a correction is said next to the agreement', async () => {
+    vi.mocked(stats.estadisticasDelAgente).mockResolvedValue({
+      buckets: [],
+      resumen: summary(),
+      sombra: { veredictos: 10, dias_con_veredictos: 7, decididos: 10, corregidos: 3, tasa_acuerdo: '0.700' },
+    } as never);
+    expect((await aiStats()).err).toContain('agreement 0.700 (3 approved only after a correction, which is no agreement) (');
+    setLanguage('es');
+    expect((await aiStats()).err).toContain('acuerdo 0.700 (3 aprobados sólo tras corregirlos, que no es acuerdo) (');
   });
 
   // MNE-001-293: what no person decided is said apart, or the line would not add up.

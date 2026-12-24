@@ -1237,7 +1237,7 @@ anchor	src/plan/criteria/e1-2.ts	de: 'if (withholdingMismatch.defined) answers.w
 anchor	src/plan/criteria/e1-2.ts	de: 'const taxed = Decimal.max(0, base.minus(f.ivaTasaCero).minus(f.importeExento));',
 anchor	src/plan/criteria/e1-2.ts	de: "'income_tax.withholding.resico_rate', '2022-01-01', '0.0125', 'rate',",
 anchor	src/plan/criteria/e1-3.ts	de: 'if (autorizado) {',
-anchor	src/plan/criteria/e1-3.ts	de: 'const tope = maxPolitica ?? Infinity;',
+anchor	src/plan/criteria/e1-3.ts	de: 'const tope = maxPolitica ?? UMBRALES_INGESTA_OMISION.maxAmount;',
 anchor	src/plan/criteria/e1-3.ts	de: 'AND entity_id IS NOT DISTINCT FROM $6::uuid',
 anchor	src/plan/criteria/e1-3.ts	de: 'wouldAutoPost: habriaPosteado',
 anchor	src/plan/criteria/e1-3.ts	de: "if (residual && !opts.shortPayReason?.trim()) {",

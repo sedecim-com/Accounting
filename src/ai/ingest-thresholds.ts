@@ -2,6 +2,7 @@ import {
   ingestFileValues,
   UMBRALES_INGESTA_OMISION,
   type IngestThresholds,
+  type ThresholdNotCounted,
 } from './providers/config.js';
 import { getPolicy } from '../services/policy/policy-service.js';
 
@@ -30,7 +31,8 @@ import { getPolicy } from '../services/policy/policy-service.js';
 // cero evidencia registrada, en silencio. Tres puertas al auto-posteo y una
 // sola custodiada.
 //
-// La regla ya existía para el tope de monto y ahora rige las tres decisiones:
+// La regla ya existía para el tope de monto y ahora rige las tres decisiones,
+// the default of the cap and the minimum confidence included (MNE-001-1338):
 // quien pagó el peaje de la evidencia es quien puede gastarlo.
 //
 // Cada valor sale con su FUENTE, porque cuando algo se postea sin humano la
@@ -111,58 +113,50 @@ export async function resolverUmbralesConPanel(
     !autorizado &&
     (archivo.autoPost === true || overrides.autoPost === true);
 
-  // ── maxAmount ──
-  let maxAmount = UMBRALES_INGESTA_OMISION.maxAmount;
-  let fuenteMax: 'bandera' | 'archivo' | 'politica' | 'omision' = 'omision';
+  // MNE-001-1338: the same asymmetry for the two figures. What governs starts
+  // at the panel (or its default), and a local layer moves it only towards more
+  // care; what asked for less is kept in `notCounted`, so that the run says it.
+  const notCounted: ThresholdNotCounted[] = [];
+
+  // ── maxAmount ── (the hard floor of floor.ts stays under all of this: not
+  // even the panel goes over FLOOR_MAX_AUTO_POST)
   const polMax = await getPolicy(ctx, 'ingest_auto_post_max_monto');
   // MNE-001-325 part 2b: a default the entity's jurisdiction declares (0 USD
-  // in the United States: nothing posts without review) binds like an answer,
-  // so no file or flag can loosen it; the universal default stays the code's.
+  // in the United States: nothing posts without review) binds like an answer;
+  // the universal default is the code's, and it binds too.
   const fromPanel = polMax.defined || polMax.link === 'jurisdiction_default';
   const maxPolitica = fromPanel ? num(Number(polMax.value)) : undefined;
-  if (maxPolitica !== undefined) {
-    maxAmount = maxPolitica;
-    if (polMax.defined) fuenteMax = 'politica';
-  }
-  if (archivo.maxAmount !== undefined) {
-    // El tope del archivo sólo gana si es MÁS ESTRICTO que el del despacho.
-    // El operador puede bajar la exposición de su máquina; subirla por encima
-    // de lo que el despacho contestó en el panel invertiría quién responde
-    // por la contabilidad.
-    if (maxPolitica === undefined || archivo.maxAmount <= maxPolitica) {
-      maxAmount = archivo.maxAmount;
-      fuenteMax = 'archivo';
-    }
-  }
-  if (overrides.maxAmount !== undefined && num(overrides.maxAmount) !== undefined) {
-    // A7: la bandera vivía FUERA de la asimetría que el archivo ya respetaba,
-    // así que `--max-amount 999999` subía el tope por encima de lo que el
-    // despacho contestó en el panel. Apretar es de cualquiera; aflojar, del
-    // panel. (El piso duro de floor.ts sigue debajo de todo esto: ni el panel
-    // puede pasar de FLOOR_MAX_AUTO_POST.)
-    const tope = maxPolitica ?? Infinity;
-    if (overrides.maxAmount <= tope) {
-      maxAmount = overrides.maxAmount;
-      fuenteMax = 'bandera';
-    }
-  }
+  const tope = maxPolitica ?? UMBRALES_INGESTA_OMISION.maxAmount;
+  let maxAmount = tope;
+  let fuenteMax: 'bandera' | 'archivo' | 'politica' | 'omision' = polMax.defined ? 'politica' : 'omision';
+  const capAt = (asked: number | undefined, source: 'archivo' | 'bandera'): void => {
+    if (asked === undefined) return;
+    if (asked <= maxAmount) {
+      maxAmount = asked;
+      fuenteMax = source;
+    } else notCounted.push({ setting: 'maxAmount', source, asked, governs: maxAmount });
+  };
+  capAt(archivo.maxAmount, 'archivo');
+  capAt(num(overrides.maxAmount), 'bandera');
 
-  // ── minConfidence ── (sin clave en el panel: bandera > archivo > omisión)
+  // ── minConfidence ── (no key in the panel: the code's default is what governs)
   let minConfidence = UMBRALES_INGESTA_OMISION.minConfidence;
   let fuenteConf: 'bandera' | 'archivo' | 'omision' = 'omision';
-  if (archivo.minConfidence !== undefined) {
-    minConfidence = archivo.minConfidence;
-    fuenteConf = 'archivo';
-  }
-  if (num(overrides.minConfidence) !== undefined) {
-    minConfidence = overrides.minConfidence as number;
-    fuenteConf = 'bandera';
-  }
+  const askAtLeast = (asked: number | undefined, source: 'archivo' | 'bandera'): void => {
+    if (asked === undefined) return;
+    if (asked >= minConfidence) {
+      minConfidence = asked;
+      fuenteConf = source;
+    } else notCounted.push({ setting: 'minConfidence', source, asked, governs: minConfidence });
+  };
+  askAtLeast(archivo.minConfidence, 'archivo');
+  askAtLeast(num(overrides.minConfidence), 'bandera');
 
   return {
     sombra,
     autoPost,
     encendidoIgnorado,
+    notCounted,
     minConfidence: Math.min(1, Math.max(0, minConfidence)),
     maxAmount: Math.max(0, maxAmount),
     // MNE-001-1058: an MXN cap says so too, so books in USD do not measure a USD CFDI against it as MXN.

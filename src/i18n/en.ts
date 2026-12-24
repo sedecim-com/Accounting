@@ -6668,7 +6668,7 @@ export const EN = {
   'policy_preview.auto_post.too_few':
     '  · too few yet to tell how often I would be right',
   'policy_preview.auto_post.shadow_some':
-    '  · shadow: {verdicts, plural, one {# verdict} other {# verdicts}} over {days, plural, one {# day} other {# days}}, {decided} human-decided, agreement {agreement} (turning "on" requires at least {minDays} days, {minDecided} decided and {minAgreement} agreement)',
+    '  · shadow: {verdicts, plural, one {# verdict} other {# verdicts}} over {days, plural, one {# day} other {# days}}, {decided} human-decided, agreement {agreement}{corrected, plural, =0 {} one { (# approved only after a correction, which is no agreement)} other { (# approved only after a correction, which is no agreement)}} (turning "on" requires at least {minDays} days, {minDecided} decided and {minAgreement} agreement)',
   'policy_preview.auto_post.shadow_none':
     '  · no shadow history yet: answer "shadow" first — "on" requires that evidence',
   'policy_preview.amounts.intro':
@@ -8294,6 +8294,13 @@ export const EN = {
   /** `ingest`: the second line of that warning, where turning it on belongs. */
   'root.ingest.auto_post_turn_on':
     'Turning it on belongs to the panel (`mnemosine pending`), and it requires the shadow evidence. Turning it off can be local.',
+  /** `ingest`: a cap a file or a flag asked for, looser than the one in force. {source} is the file or the flag. */
+  'root.ingest.cap_not_counted':
+    'Warning: the cap of {asked} asked for by {source} does NOT count: {governs} governs.',
+  'root.ingest.confidence_not_counted':
+    'Warning: the minimum confidence of {asked} asked for by {source} does NOT count: {governs} governs.',
+  'root.ingest.tightening_is_local':
+    'A file or a flag can lower the cap and raise the confidence. Raising the cap belongs to the panel (`mnemosine pending`).',
   /** `lang`: a language that is not one of the accepted spellings. */
   'root.lang.unsupported': 'Unsupported language "{language}". Options: {options}, or {languages}',
   /** The first-run prompt, asked with `yesNoPrompt(q, 'yes')`. */
@@ -8743,7 +8750,7 @@ export const EN = {
     'events: {suspicions, plural, one {# injection suspicion} other {# injection suspicions}}, {nudges, plural, one {# grounding nudge} other {# grounding nudges}}, {failovers, plural, one {# failover} other {# failovers}}',
   /** The shadow history, and the floors `on` requires (src/ai/floor.ts). */
   'platform.ai.stats.shadow':
-    'shadow: {verdicts, plural, one {# verdict} other {# verdicts}} over {days, plural, one {# day} other {# days}}, {decided, plural, one {# decided} other {# decided}} by a person, agreement {agreement} (turning "on" requires ≥{minDays} days, ≥{minDecided} decided and ≥{minAgreement})',
+    'shadow: {verdicts, plural, one {# verdict} other {# verdicts}} over {days, plural, one {# day} other {# days}}, {decided, plural, one {# decided} other {# decided}} by a person, agreement {agreement}{corrected, plural, =0 {} one { (# approved only after a correction, which is no agreement)} other { (# approved only after a correction, which is no agreement)}} (turning "on" requires ≥{minDays} days, ≥{minDecided} decided and ≥{minAgreement})',
   /** Why `jobs run-due` does not honour an idempotency key. */
   'platform.jobs.run_due.retry_reruns': 'a retry runs the due jobs again',
 
@@ -15087,7 +15094,7 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
     '"{value}" is no longer an option of "{policy}": the IVA withheld and remitted is credited in the monthly return after the one that remitted it (LIVA art. 5o. fr. IV), never with the payment. The one answer is "after_remittance", which is also the default. Nothing was stored.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
-    "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
+    "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}{corrected, plural, =0 {} one {, # approved only after a correction, which is no agreement} other {, # approved only after a correction, which is no agreement}}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
   // src/services/reporting, the cash flow statement and its tie-out
   'error.VALIDATION_ERROR.cash_flow.list_not_supported':
     'The policy `flujo_efectivo_cuentas_de_efectivo` says "lista", and this version has nowhere to store that list: declaring cash accounts one by one needs `mnemosine cashflow category set`, which does not exist yet. Answer the policy with "rol" (the map of roles) or "subtipo" with `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` in the meantime: a statement by role is not issued under the name of a list.',
@@ -15881,8 +15888,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.ingest.option.user': 'User the ingestion is attributed to (default: sole active user)',
   'help.ingest.option.auto_post': 'Enables threshold-based auto-posting (default: everything stays as draft)',
   'help.ingest.option.no_auto_post': 'Disables auto-posting even if the config has it turned on',
-  'help.ingest.option.min_confidence': 'Minimum confidence for auto-post (0-1)',
-  'help.ingest.option.max_amount': 'Maximum auto-postable amount',
+  'help.ingest.option.min_confidence': 'Minimum confidence for auto-post (0-1). It can raise the one in force, never lower it',
+  'help.ingest.option.max_amount': 'Maximum auto-postable amount. It can lower the cap in force, never raise it',
   'help.ingest.option.retry':
     'Reprocess CFDI already registered whose processing failed, instead of reporting them as duplicates',
   'help.question.option.entity': 'Legal entity (id, RFC or name fragment)',
