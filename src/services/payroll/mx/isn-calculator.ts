@@ -2,8 +2,10 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
 import { getPolicy } from '../../policy/policy-service.js';
+import type { MessageParams } from '../../../i18n/index.js';
 import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
 import { LEAVE_DEDUCTION_KEY } from './disability-leave.js';
+import { isnDueDate, isnStateRulesAt, type IsnStateRules } from './isn-state-rules.js';
 
 // ============================================================
 // ISN · EL IMPUESTO SOBRE NÓMINAS QUE NO EXISTÍA
@@ -115,10 +117,13 @@ export interface EntradaIsn {
   /** 'YYYY-MM-DD' — fin del periodo de nómina. */
   periodoFin: string;
   /**
-   * Fecha con la que se elige la vigencia. La decide `isn_momento_de_causacion`:
-   * devengo → fin del periodo; pago → fecha de pago.
+   * The day of the payment. The laws read cause the tax «en el momento en que se
+   * realicen las erogaciones» (Mexico City, art. 159): it fixes the rate, the
+   * month the tax belongs to and its due date (MNE-001-1351).
    */
   fechaCausacion: string;
+  /** What the law of each state read says on that day; `basesIsnDeCorrida` returns it. */
+  rules: IsnStateRules;
   /** Cliente del llamador, para leer DENTRO de su transacción. */
   client?: pg.PoolClient;
 }
@@ -133,6 +138,9 @@ export interface RenglonIsn {
   vigenciaDesde: string;
   fundamento: string;
   trabajadores: number;
+  /** 'YYYY-MM-DD'; null: the text of the state was not read (MNE-001-1350). */
+  dueDate: string | null;
+  depositFrequency: 'monthly' | null;
 }
 
 export interface ResultadoIsn {
@@ -233,7 +241,7 @@ export function vigenteEn(tasas: readonly TasaIsn[], fecha: string): TasaIsn | u
  * eso detiene el cierre; lo que no puede pasar es que se vuelva un cero.
  */
 export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
-  const { bases, periodoInicio, periodoFin, fechaCausacion, client } = entrada;
+  const { bases, periodoInicio, periodoFin, fechaCausacion, rules, client } = entrada;
   const periodo = periodoLegible(periodoInicio, periodoFin);
   const porEstado: RenglonIsn[] = [];
   const hallazgos: HallazgoNomina[] = [];
@@ -258,20 +266,9 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
       continue;
     }
 
-    // LA VENTANA DE BÚSQUEDA TIENE QUE ALCANZAR A LA CAUSACIÓN, Y LA
-    // CAUSACIÓN CAE FUERA DEL PERIODO EN CUANTO EL CRITERIO ES «pago».
-    //
-    // Se buscaba entre `periodoInicio` y `periodoFin`, y después se elegía la
-    // vigencia que cubre `fechaCausacion`. Con `isn_momento_de_causacion` en
-    // `pago` esa fecha es el día de pago, que normalmente cae DESPUÉS del
-    // cierre del periodo: una quincena del 16 al 30 de junio pagada el 5 de
-    // julio se causa en julio, y la tasa que rige desde el 1 de julio no
-    // entraba en la consulta porque su `vigencia_desde` es posterior al fin
-    // del periodo. El resultado era el hallazgo «no hay tasa capturada»
-    // señalando a una tasa que SÍ está capturada y que sí cubre la causación,
-    // y —peor— el pasivo de ISN de esa corrida no se apuntaba en ninguna
-    // parte. La ventana se estira hasta abarcar la fecha con la que después
-    // se va a elegir; el intervalo semiabierto no cambia.
+    // The window of the search reaches the payment, which normally falls after
+    // the period closes: a rate in force from 1 July taxes the second fortnight
+    // of June paid on 5 July, and it starts after that period ends.
     const ventanaInicio = fechaCausacion < periodoInicio ? fechaCausacion : periodoInicio;
     const ventanaFin = fechaCausacion > periodoFin ? fechaCausacion : periodoFin;
     const tasas = await vigenciasDeIsn(estado, ventanaInicio, ventanaFin, client);
@@ -341,6 +338,21 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
       });
     }
 
+    // ONLY A STATE WHOSE TEXT WAS READ GETS A DATE (MNE-001-1350). The rest are
+    // named: the 17th written for all of them was the day of the IMSS.
+    const rule = rules.get(estado);
+    const notice = (code: 'isn_state_text_not_read' | 'isn_quarterly_by_headcount', params: MessageParams): void => {
+      hallazgos.push({
+        codigo: code, severidad: 'aviso', estado, periodo,
+        mensaje: { key: `payroll.finding.${code}`, params: { state: estado, ...params } },
+      });
+    };
+    if (!rule) {
+      notice('isn_state_text_not_read', { date: fechaCausacion, read: [...rules.keys()].sort().join(', ') || 'none' });
+    } else if (rule.quarterlyUpToWorkers !== null) {
+      notice('isn_quarterly_by_headcount', { workers: rule.quarterlyUpToWorkers, day: rule.dueDay });
+    }
+
     const base = new Decimal(b.base).toDecimalPlaces(ESCALA);
     const importe = base.times(vigente.tasa).toDecimalPlaces(ESCALA);
     total = total.plus(importe);
@@ -352,6 +364,8 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
       vigenciaDesde: vigente.vigenciaDesde,
       fundamento: vigente.fundamento,
       trabajadores: b.trabajadores,
+      dueDate: rule ? isnDueDate(rule, fechaCausacion) : null,
+      depositFrequency: rule ? 'monthly' : null,
     });
   }
 
@@ -404,6 +418,8 @@ export interface ContextoBasesIsn {
   tenantId: string;
   entityId: string;
   payRunId: string;
+  /** 'YYYY-MM-DD', the day of the payment: the law of each state is read on it. */
+  payDate: string;
   client?: pg.PoolClient;
 }
 
@@ -412,6 +428,8 @@ export interface BasesIsnDeCorrida {
   /** false = nadie contestó la política y se está usando su omisión. */
   criterioDefinido: boolean;
   bases: BaseIsn[];
+  /** The law of each state read, in force on the day of the payment. */
+  rules: IsnStateRules;
 }
 
 /**
@@ -447,6 +465,7 @@ export async function basesIsnDeCorrida(ctx: ContextoBasesIsn): Promise<BasesIsn
     ctx.client
   );
   const criterio = criterioEstadoDe(politica.value);
+  const rules = await isnStateRulesAt(ctx.payDate, ctx.client);
 
   // La frontera de inquilino y la de entidad van DENTRO del SQL, no en un if:
   // p.tenant_id acota el inquilino y e.entity_id la entidad, y el JOIN de
@@ -504,6 +523,7 @@ export async function basesIsnDeCorrida(ctx: ContextoBasesIsn): Promise<BasesIsn
   return {
     criterio,
     criterioDefinido: politica.defined,
+    rules,
     bases: r.rows.map((f) => ({
       estado: f.estado === '' ? null : f.estado,
       base: f.base,

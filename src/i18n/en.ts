@@ -1857,8 +1857,6 @@ export const EN = {
   // the employer liability and the ISN: an answer of the panel the engine does not know
   'error.VALIDATION_ERROR.payroll.policy.provision_cuotas_patronales':
     'The policy provision_cuotas_patronales is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides whether the employer contributions are booked with each run or once a month, and applying the default as if it were your criterion leaves the month\'s liability split between two ways of counting it. Correct it with `mnemosine pending define provision_cuotas_patronales <{choices}>`.',
-  'error.VALIDATION_ERROR.payroll.policy.isn_momento_de_causacion':
-    'The policy isn_momento_de_causacion is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which MONTH the ISN of a payroll that crosses the month end belongs to, and with it its due date: a liability booked a month earlier than decided cannot be told from a correct one until the authority\'s demand arrives. Correct it with `mnemosine pending define isn_momento_de_causacion <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa':
     'The policy isn_estado_que_causa is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which state the ISN is declared to, and applying the default as if it were your criterion is how a firm ends up owing a state for years. Correct it with `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
@@ -1917,6 +1915,14 @@ export const EN = {
     'The ISN rate of {state} in force since {since} is captured as regime «{regime}»{exempt, select, none {} other { (it exempts {exempt} a month)}}, and this engine can only compute a flat rate. The base of {base} of the period {start} to {end} is NOT computed: applying the rate as if it were flat would give an amount of the right size and the wrong value.',
   'payroll.finding.isn_tasa_cambia_dentro_del_periodo':
     '{state} changed its rate within the period {start} to {end}: the rate in force on {causation} ({rate}, since {since}) was applied to the whole base, without splitting it by days.',
+  'payroll.finding.isn_state_text_not_read':
+    '{state}: the text of its law in force on {date} was not read, so its state payroll tax carries NO due date and nothing is taken out of its base (profit sharing and work-risk indemnities stay in). A date from memory would look certain. Read so far on that date: {read, select, none {no state} other {{read}}}. Check the law of the state before you file.',
+  'payroll.finding.isn_quarterly_by_headcount':
+    '{state}: the due date is the monthly one, day {day} of the month after the payment. Its law takes the tax by the quarter, on day {day} of April, July, October and January, from an employer with up to {workers} workers on the monthly average of the year before, or in its first year. The text does not say how that average is counted, so it is not decided here: check which one is yours.',
+  'payroll.finding.isn_stored_liability_kept':
+    '{count} state payroll tax row(s) already stored and not paid were NOT moved: {rows}. They were written before each state had its own day, month and base. Check them before you file, because the state goes by its law.',
+  'payroll.finding.isn_stored_liability_kept.row':
+    '{jurisdiction} {storedMonth} {storedAmount}, due {storedDue, select, none {no date} other {{storedDue}}}; today it would be {month}{amount, select, same {} other { {amount}}}, due {due, select, none {no date} other {{due}}}',
   'payroll.finding.recibos_de_otra_entidad_en_la_corrida':
     '{count} Mexican payslip(s) of this run belong to workers of ANOTHER legal entity and are not part of the liability of {entityId}, which is the entity of the run\'s schedule. Their IMSS, INFONAVIT and ISN are not accrued anywhere.',
   'payroll.finding.imss_patronal_en_cero':
@@ -1929,7 +1935,7 @@ export const EN = {
   'payroll.finding.share_in_already_settled_month':
     'The run crosses the month end: {days} contribution day(s), from {start} to {end}, fall in the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its quota reconciliation sheet already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its quota reconciliation sheet already generated}}. That share of the contributions arrives after the month was closed: the sheet already generated counts it short and, if the month\'s row was already deposited, it is not rewritten. File the complementary return for that month.',
   'payroll.finding.pasivo_reubicado_de_mes':
-    '{count} liability row(s) of this run changed month in this close and the previous entry was removed: the answer of `isn_momento_de_causacion` moves the ISN to the month of accrual or to the month of payment, and leaving both would have doubled the tax. Check the due dates of the month that was emptied and of the one that was filled.',
+    '{count} liability row(s) of this run changed month in this close and the previous entry was removed: each month now carries only its share, and leaving both would have doubled the tax. Check the due dates of the month that was emptied and of the one that was filled.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
     '{count} liability row(s) are no longer in \'pending\' —deposited, waived or marked late— and were NOT rewritten: {rows}. Changing their amount would erase the evidence of what was paid.',
   'payroll.finding.us_state_deposit_date_not_computed':
@@ -5907,23 +5913,6 @@ export const EN = {
     'Where the work is performed (the employee\'s work state)',
   'policy.isn_taxing_state.option.domicilio_fiscal':
     'The state of the firm\'s tax domicile, for every worker',
-
-  'policy.isn_recognition_basis.question':
-    'Do you accrue the ISN when the payroll is earned, or when it is paid?',
-  'policy.isn_recognition_basis.impact':
-    'It moves the expense between months whenever a pay period straddles a month end.',
-  'policy.isn_recognition_basis.rationale':
-    'The payroll expense it rides on is accrued, and splitting the tax from its base puts the two in different months for no reason. Firms on a cash criterion for state taxes can say so here.',
-  'policy.isn_recognition_basis.why':
-    'A pay period that starts in one month and ends in the next has to land somewhere, and the two answers give different monthly results.',
-  'policy.isn_recognition_basis.what':
-    'I date the ISN liability by the criterion you choose here, and the due date by the state calendar either way.',
-  'policy.isn_recognition_basis.if_skipped':
-    'It accrues with the payroll that caused it.',
-  'policy.isn_recognition_basis.option.devengo':
-    'When earned, with the payroll it belongs to',
-  'policy.isn_recognition_basis.option.pago':
-    'When paid, with the cash that leaves',
 
   'policy.employer_contribution_accrual.question':
     'Do you accrue the employer IMSS and INFONAVIT contributions with every pay run, or once a month when they are paid?',
@@ -10805,9 +10794,11 @@ WHAT IS RECORDED
   'payroll.isn_calculate.run_required': '--run <payRunId> is required: the ISN is computed from the paychecks of one pay run, because that is where the remunerations and the states are.',
   'payroll.isn_calculate.run_not_found': 'No pay run {id} in this entity. A run of another entity is not visible here on purpose: the ISN of a run belongs to the entity whose calendar produced it.',
   'payroll.isn_calculate.heading': 'ISN — pay run {id}',
-  'payroll.isn_calculate.window': '{start} -> {end} ({status}) · accrual date {date}',
+  'payroll.isn_calculate.window':
+    '{start} -> {end} ({status}) · paid {date}, the day that causes the tax',
   /** The two commands carry the two ISN panel keys, untranslated. */
-  'payroll.isn_calculate.defaults_unanswered': 'At least one criterion is a declared DEFAULT and not a decision of the firm. Answer them with `{stateCommand}` / `{momentCommand}`.',
+  'payroll.isn_calculate.defaults_unanswered':
+    'The state each worker is taxed in follows a declared DEFAULT and not a decision of the firm. Answer it with `{stateCommand}`.',
   'payroll.isn_calculate.total': 'ISN computed: {amount} MXN across {count} state(s)',
   'payroll.isn_calculate.findings': '{blocking} blocking, {warnings} warning(s). A blocking finding means a base was NOT computed: that is a hole in the number above, not a zero.',
   'payroll.isn_calculate.not_accrued': 'Nothing was accrued here. The liability is written when the run closes.',
@@ -10817,8 +10808,10 @@ WHAT IS RECORDED
   /** `scope` is `all` with --all-entities. */
   'payroll.tax_deposit.summary': '{shown} of {total} row(s) · {amount} MXN shown · status {statuses}{scope, select, all { · all entities} other {}}',
   'payroll.tax_deposit.overdue': '{count} row(s) are past their due date and still open. Overdue employer tax accrues surcharges and updating by law; the date is the date.',
-  'payroll.tax_deposit.due_date_rule': 'Due dates here follow the general rule (the 17th of the following month) and are NOT adjusted to a business day: article 12 of the CFF needs a holiday calendar this system does not have, and several states publish their own ISN calendar. Check the state calendar before you rely on an ISN date.',
-  'payroll.tax_deposit.not_computed': '{count} row(s) have no deposit date: {jurisdictions}. A US state sets its own deposit schedule and this system does not compute it yet; they are listed under --until whatever the date, so that none is left out.',
+  'payroll.tax_deposit.due_date_rule':
+    'The IMSS and INFONAVIT dates are the 17th of the law and a state payroll tax carries the day of its own state. None is adjusted to a business day: article 12 of the CFF needs a holiday calendar this system does not have.',
+  'payroll.tax_deposit.not_computed':
+    '{count} row(s) have no due date: {jurisdictions}. The deposit schedule of a US state is not computed yet, and a Mexican state whose law was not read gets no date; they are listed under --until whatever the date, so that none is left out.',
   'payroll.employee.create.file_missing': 'Missing --file: identifiers are read from a file, never from flags.',
   'payroll.employee.create.file_not_json': '--file is not valid JSON.',
   'payroll.employee.create.file_not_object': '--file must hold ONE employee as a JSON object; bulk loading is `{command}`.',
@@ -14405,6 +14398,8 @@ WHAT IS RECORDED
     '"{policy}" is {value} and the law sets a minimum of {floor} on {date}. {note} That minimum is not up to the firm and the panel cannot offer to lower it: paying above it is a benefit, paying below it is a labor claim with the calculation of this system as evidence.',
   'error.VALIDATION_ERROR.policy.blank':
     'A policy is not answered with a blank: "{policy}" would be marked as decided by the firm with an empty value, and the engine would read it as zero. Give a value, or leave it pending.',
+  'error.VALIDATION_ERROR.policy.retired':
+    '{policy} is no longer a decision of the firm: the law answers it. Nothing was stored.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
     "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
   // src/services/reporting, the cash flow statement and its tie-out

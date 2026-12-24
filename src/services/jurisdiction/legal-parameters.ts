@@ -246,6 +246,27 @@ export async function findLegalParameterAt(
 }
 
 /**
+ * MNE-001-1350 · `findLegalParameterAt` for several keys in one query: the row in
+ * force of each that has one, by key. A repealed row comes with its null value.
+ */
+export async function findLegalParametersAt(
+  jurisdiction: JurisdictionCode,
+  keys: readonly string[],
+  onDate: string,
+  client?: pg.PoolClient
+): Promise<Map<string, LegalParameter>> {
+  assertDate(onDate);
+  const r = await executor(client)<LegalParameter>(
+    `SELECT DISTINCT ON (key) ${SELECT_COLUMNS}
+       FROM legal_parameters
+      WHERE jurisdiction = $1 AND key = ANY($2::text[]) AND effective_from <= $3::date
+      ORDER BY key, effective_from DESC`,
+    [jurisdiction, [...keys], onDate]
+  );
+  return new Map(r.rows.map((row) => [row.key, row]));
+}
+
+/**
  * El valor vigente en la fecha del hecho. SIN FILA VIGENTE, LANZA.
  *
  * Es el lector que usan los motores: devuelve la cifra con su fecha de

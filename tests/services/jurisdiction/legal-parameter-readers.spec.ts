@@ -33,6 +33,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/mx/employment-subsidy.ts': ['src/services/payroll/mx/employment-subsidy.ts'],
   'src/services/payroll/mx/imss-calculator.ts': ['src/services/payroll/mx/old-age-band.ts'],
   'src/services/payroll/mx/infonavit-calculator.ts': ['src/services/payroll/mx/infonavit-calculator.ts'],
+  'src/services/payroll/mx/isn-state-rules.ts': ['src/services/payroll/mx/isn-state-rules.ts'],
   'src/services/payroll/mx/isr-calculator.ts': ['src/services/payroll/mx/isr-calculator.ts'],
   'src/services/payroll/mx/isr-exemption.ts': ['src/services/payroll/mx/isr-exemption.ts'],
   'src/services/payroll/mx/separation-isr.ts': ['src/services/payroll/mx/separation-isr.ts'],
@@ -87,8 +88,10 @@ describe('LEGAL_PARAMETER_READERS', () => {
     // the share of the profit losses may reduce, the 0.9667 test and the 50 million threshold;
     // the two automobile caps of LISR art. 36 fr. II (MNE-001-916);
     // the three amortization rates of LISR art. 33 fr. I-III (MNE-001-887);
-    // the 34 rates of LISR arts. 34 (21) and 35 (13) the seeded classes do not use (MNE-001-1231).
-    expect(ids.length).toBe(122);
+    // the 34 rates of LISR arts. 34 (21) and 35 (13) the seeded classes do not use (MNE-001-1231);
+    // the 18 of the state payroll tax (#1778): five due days, five of profit sharing, one quarterly limit,
+    // four indemnities due by law and three due by contract.
+    expect(ids.length).toBe(140);
   });
 
   it('every key is spelled in the file that reads it (whole, or as a quoted prefix and its last segment)', () => {
@@ -104,7 +107,7 @@ describe('LEGAL_PARAMETER_READERS', () => {
   it('every file that calls the reader is a known call site whose keys the list names', () => {
     const callers = tsFilesUnder('src')
       .filter((f) => !f.startsWith('src/plan/') && f !== 'src/services/jurisdiction/legal-parameters.ts')
-      .filter((f) => /\b(legalParameterAt|findLegalParameterAt)\(/.test(read(f)))
+      .filter((f) => /\b(legalParameterAt|findLegalParameters?At)\(/.test(read(f)))
       .sort();
     expect(callers, 'a new reader of legal_parameters: add its keys to LEGAL_PARAMETER_READERS and its file here').toEqual(
       Object.keys(CALL_SITES).sort()

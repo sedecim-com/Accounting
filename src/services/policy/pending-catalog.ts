@@ -4116,31 +4116,6 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 43,
   },
   {
-    key: 'isn_momento_de_causacion',
-    textKey: 'isn_recognition_basis',
-    jurisdictions: MEXICO_ONLY,
-    category: 'contable',
-    question:
-      'Do you accrue the ISN when the payroll is earned, or when it is paid?',
-    impact:
-      'It moves the expense between months whenever a pay period straddles a month end.',
-    options: [
-      { value: 'devengo', label: 'When earned, with the payroll it belongs to' },
-      { value: 'pago', label: 'When paid, with the cash that leaves' },
-    ],
-    defaultValue: 'devengo',
-    defaultRationale:
-      'The payroll expense it rides on is accrued, and splitting the tax from its base puts the two ' +
-      'in different months for no reason. Firms on a cash criterion for state taxes can say so here.',
-    whyAsking:
-      'A pay period that starts in one month and ends in the next has to land somewhere, and the two answers give different monthly results.',
-    whatIDo:
-      'I date the ISN liability by the criterion you choose here, and the due date by the state calendar either way.',
-    ifSkipped:
-      'It accrues with the payroll that caused it.',
-    priority: 44,
-  },
-  {
     // MNE-001-941 (#1330) · When the net pay of a run is owed. Reader:
     // buildPayRunEntry, through WAGES_RECOGNITION_KEY (gl-posting-service.ts).
     key: 'payroll_wages_recognition',
@@ -4998,6 +4973,23 @@ export const POLICY_CATALOG: PolicySpec[] = [
 
 ];
 
+
+/**
+ * Keys the panel asked and the law answers (ADR-0006, amendment of 23 December
+ * 2026). Their rows stay as history: nothing reads, lists or takes them.
+ * The state laws cause the payroll tax at the payment (MNE-001-1351).
+ */
+const RETIRED_POLICY_KEYS: ReadonlySet<string> = new Set(['isn_momento_de_causacion']);
+
+export function isRetiredPolicy(key: string): boolean {
+  return RETIRED_POLICY_KEYS.has(key);
+}
+
+/** Whether a stored row is a question of `jurisdiction`: an orphan row still is, a retired key is not. */
+export function isPolicyShown(key: string, jurisdiction: JurisdictionCode | null | undefined): boolean {
+  const spec = getPolicySpec(key);
+  return spec ? policyAppliesIn(spec, jurisdiction) : !isRetiredPolicy(key);
+}
 
 export function getPolicySpec(key: string): PolicySpec | undefined {
   return POLICY_CATALOG.find((p) => p.key === key);

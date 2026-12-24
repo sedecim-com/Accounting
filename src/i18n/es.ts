@@ -1636,8 +1636,6 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- MNE-001-730 ·I9 by folder, part 7: the refusals of src/services/payroll; see en.ts ----
   'error.VALIDATION_ERROR.payroll.policy.provision_cuotas_patronales':
     'La política provision_cuotas_patronales vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende si las cuotas patronales se apuntan con cada corrida o una vez al mes, y aplicar la omisión como si fuera tu criterio deja el pasivo del mes repartido entre dos formas de contarlo. Corrígela con `mnemosine pending define provision_cuotas_patronales <{choices}>`.',
-  'error.VALIDATION_ERROR.payroll.policy.isn_momento_de_causacion':
-    'La política isn_momento_de_causacion vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué MES pertenece el ISN de una nómina que cruza el fin de mes, y con él su fecha límite: un pasivo apuntado un mes antes de lo decidido no se distingue de uno correcto hasta que llega el requerimiento. Corrígela con `mnemosine pending define isn_momento_de_causacion <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa':
     'La política isn_estado_que_causa vale "{value}" y este motor sólo entiende {known}. No se elige uno por ti: de esa respuesta depende a qué estado se le declara el ISN, y aplicar la omisión como si fuera tu criterio es cómo se le acaba debiendo a un estado durante años. Corrígela con `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
@@ -1689,6 +1687,14 @@ export const ES: Record<keyof typeof EN, string> = {
     'La tasa de ISN de {state} vigente desde {since} está capturada como régimen «{regime}»{exempt, select, none {} other { (exime {exempt} al mes)}}, y este motor sólo sabe calcular tasa plana. La base de {base} del periodo {start} a {end} NO se calcula: aplicarle la tasa como si fuera plana daría un importe de la magnitud correcta y del valor equivocado.',
   'payroll.finding.isn_tasa_cambia_dentro_del_periodo':
     '{state} cambió de tasa dentro del periodo {start} a {end}: se aplicó la vigente al {causation} ({rate}, desde {since}) a la base completa, sin partirla por días.',
+  'payroll.finding.isn_state_text_not_read':
+    '{state}: no se leyó el texto de su ley vigente al {date}, así que su impuesto sobre nómina NO lleva fecha límite y nada sale de su base (la PTU y las indemnizaciones por riesgo de trabajo se quedan). Una fecha de memoria parecería cierta. Leídos hasta ahora a esa fecha: {read, select, none {ningún estado} other {{read}}}. Revisa la ley del estado antes de declarar.',
+  'payroll.finding.isn_quarterly_by_headcount':
+    '{state}: la fecha límite es la mensual, el día {day} del mes siguiente al pago. Su ley cobra el impuesto por trimestre, el día {day} de abril, julio, octubre y enero, al patrón con hasta {workers} trabajadores en el promedio mensual del año anterior, o en su primer año. El texto no dice cómo se cuenta ese promedio, así que aquí no se decide: revisa cuál es la tuya.',
+  'payroll.finding.isn_stored_liability_kept':
+    '{count} renglón(es) de impuesto sobre nómina ya guardados y sin pagar NO se movieron: {rows}. Se escribieron antes de que cada estado tuviera su día, su mes y su base. Revísalos antes de declarar, porque el estado se rige por su ley.',
+  'payroll.finding.isn_stored_liability_kept.row':
+    '{jurisdiction} {storedMonth} {storedAmount}, vence {storedDue, select, none {sin fecha} other {{storedDue}}}; hoy sería {month}{amount, select, same {} other { {amount}}}, vence {due, select, none {sin fecha} other {{due}}}',
   'payroll.finding.recibos_de_otra_entidad_en_la_corrida':
     '{count} recibo(s) mexicanos de esta corrida son de trabajadores de OTRA entidad legal y no entran en el pasivo de {entityId}, que es la del calendario de la corrida. Su IMSS, INFONAVIT e ISN no quedan acumulados en ninguna parte.',
   'payroll.finding.imss_patronal_en_cero':
@@ -1701,7 +1707,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.share_in_already_settled_month':
     'La corrida cruza el cambio de mes: {days} día(s) cotizados, del {start} al {end}, caen en el mes que inicia el {monthStart}, que ya tiene {settled, select, rows {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados} sua {su cédula de cotejo de cuotas ya generada} other {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados y su cédula de cotejo de cuotas ya generada}}. Esa parte de las cuotas llega después de cerrado el mes: la cédula ya generada la cuenta de menos y, si el renglón del mes ya se depositó, no se reescribe. Presenta la complementaria de ese mes.',
   'payroll.finding.pasivo_reubicado_de_mes':
-    '{count} renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se retiró: la respuesta de `isn_momento_de_causacion` mueve el ISN al mes del devengo o al del pago, y dejar los dos habría duplicado el impuesto. Revisa las fechas límite del mes que se vació y del que se llenó.',
+    '{count} renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se retiró: cada mes lleva ahora sólo su parte, y dejar los dos habría duplicado el impuesto. Revisa las fechas límite del mes que se vació y del que se llenó.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
     '{count} renglón(es) de pasivo ya no están en \'pending\' —depositados, dispensados o marcados como tardíos— y NO se reescribieron: {rows}. Cambiarles el importe borraría la evidencia de lo que se pagó.',
   'payroll.finding.us_state_deposit_date_not_computed':
@@ -5478,23 +5484,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'Donde se presta el trabajo (el estado donde trabaja el empleado)',
   'policy.isn_taxing_state.option.domicilio_fiscal':
     'El estado del domicilio fiscal del despacho, para cada trabajador',
-
-  'policy.isn_recognition_basis.question':
-    '¿Devengas el ISN cuando se gana la nómina, o cuando se paga?',
-  'policy.isn_recognition_basis.impact':
-    'Mueve el gasto entre meses cada vez que un periodo de pago cruza un fin de mes.',
-  'policy.isn_recognition_basis.rationale':
-    'El gasto de nómina sobre el que va montado está devengado, y separar el impuesto de su base pone los dos en meses distintos sin razón. Los despachos con criterio de flujo de efectivo para los impuestos estatales pueden decirlo aquí.',
-  'policy.isn_recognition_basis.why':
-    'Un periodo de pago que empieza en un mes y termina en el siguiente tiene que caer en algún lado, y las dos respuestas dan resultados mensuales distintos.',
-  'policy.isn_recognition_basis.what':
-    'Fecho el pasivo de ISN con el criterio que elijas aquí, y el vencimiento con el calendario del estado en cualquier caso.',
-  'policy.isn_recognition_basis.if_skipped':
-    'Se devenga con la nómina que lo causó.',
-  'policy.isn_recognition_basis.option.devengo':
-    'Cuando se gana, con la nómina a la que pertenece',
-  'policy.isn_recognition_basis.option.pago':
-    'Cuando se paga, con el efectivo que sale',
 
   'policy.employer_contribution_accrual.question':
     '¿Devengas las cuotas patronales del IMSS y del INFONAVIT con cada corrida de nómina, o una vez al mes cuando se pagan?',
@@ -9660,8 +9649,10 @@ QUÉ QUEDA REGISTRADO
   'payroll.isn_calculate.run_required': '--run <payRunId> es obligatorio: el ISN se calcula con los recibos de una corrida de nómina, porque ahí están las remuneraciones y los estados.',
   'payroll.isn_calculate.run_not_found': 'No hay corrida de nómina {id} en esta entidad. Una corrida de otra entidad no se ve aquí a propósito: el ISN de una corrida es de la entidad cuyo calendario la produjo.',
   'payroll.isn_calculate.heading': 'ISN — corrida de nómina {id}',
-  'payroll.isn_calculate.window': '{start} -> {end} ({status}) · fecha de causación {date}',
-  'payroll.isn_calculate.defaults_unanswered': 'Al menos un criterio es un DEFECTO declarado y no una decisión del despacho. Contéstalos con `{stateCommand}` / `{momentCommand}`.',
+  'payroll.isn_calculate.window':
+    '{start} -> {end} ({status}) · pagada el {date}, el día que causa el impuesto',
+  'payroll.isn_calculate.defaults_unanswered':
+    'El estado donde causa cada trabajador sigue un DEFECTO declarado y no una decisión del despacho. Contéstalo con `{stateCommand}`.',
   'payroll.isn_calculate.total': 'ISN calculado: {amount} MXN en {count, plural, one {# estado} other {# estados}}',
   'payroll.isn_calculate.findings': '{blocking, plural, one {# bloqueante} other {# bloqueantes}}, {warnings, plural, one {# aviso} other {# avisos}}. Un hallazgo bloqueante quiere decir que una base NO se calculó: es un hueco en el número de arriba, no un cero.',
   'payroll.isn_calculate.not_accrued': 'Aquí no se acumuló nada. El pasivo se escribe cuando la corrida cierra.',
@@ -9670,8 +9661,10 @@ QUÉ QUEDA REGISTRADO
   'payroll.tax_deposit.none': 'No hay nada acumulado que coincida. `employer_tax_liabilities` se escribe cuando una corrida de nómina CIERRA (aprobada o pagada), no cuando se calcula: una lista vacía casi siempre quiere decir que todavía no se ha cerrado ninguna corrida en esta ventana, no que no se deba nada.',
   'payroll.tax_deposit.summary': '{shown} de {total, plural, one {# renglón} other {# renglones}} · {amount} MXN a la vista · estado {statuses}{scope, select, all { · todas las entidades} other {}}',
   'payroll.tax_deposit.overdue': '{count, plural, one {# renglón ya pasó su fecha límite y sigue abierto} other {# renglones ya pasaron su fecha límite y siguen abiertos}}. El impuesto patronal vencido causa recargos y actualización por ley; la fecha es la fecha.',
-  'payroll.tax_deposit.due_date_rule': 'Aquí las fechas límite siguen la regla general (el día 17 del mes siguiente) y NO se recorren al día hábil: el artículo 12 del CFF necesita un calendario de días inhábiles que este sistema no tiene, y varios estados publican su propio calendario de ISN. Revisa el calendario del estado antes de fiarte de una fecha de ISN.',
-  'payroll.tax_deposit.not_computed': '{count} renglón(es) no tienen fecha de depósito: {jurisdictions}. Un estado de EE. UU. fija su propio calendario de depósito y este sistema todavía no lo calcula; se listan con --until cualquiera que sea la fecha, para que ninguno quede fuera.',
+  'payroll.tax_deposit.due_date_rule':
+    'Las fechas del IMSS y del INFONAVIT son el día 17 de la ley y el impuesto sobre nómina lleva el día de su estado. Ninguna se recorre al día hábil: el artículo 12 del CFF necesita un calendario de días inhábiles que este sistema no tiene.',
+  'payroll.tax_deposit.not_computed':
+    '{count} renglón(es) no tienen fecha límite: {jurisdictions}. El calendario de depósito de un estado de EE. UU. todavía no se calcula, y un estado mexicano cuya ley no se leyó no lleva fecha; se listan con --until cualquiera que sea la fecha, para que ninguno quede fuera.',
   'payroll.employee.create.file_missing': 'Falta --file: los identificadores se leen de un archivo, nunca de banderas.',
   'payroll.employee.create.file_not_json': '--file no es JSON válido.',
   'payroll.employee.create.file_not_object': '--file tiene que traer UN empleado como objeto JSON; la carga masiva es `{command}`.',
@@ -13167,6 +13160,8 @@ QUÉ QUEDA REGISTRADO
     '"{policy}" vale {value} y la ley fija un mínimo de {floor} a la fecha {date}. {note} Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.',
   'error.VALIDATION_ERROR.policy.blank':
     'Una política no se contesta en blanco: "{policy}" quedaría marcada como decidida por el despacho con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.',
+  'error.VALIDATION_ERROR.policy.retired':
+    '{policy} ya no es una decisión del despacho: la contesta la ley. No se guardó nada.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
     "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
   // src/services/reporting, the cash flow statement and its tie-out
