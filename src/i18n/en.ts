@@ -390,6 +390,10 @@ export const EN = {
     'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
+  /** `audit list|show` in a firm with several entities, by who is granted none (MNE-001-1340). */
+  'error.FORBIDDEN.audit_no_grants': 'The user {email} has no entity granted in this firm, so there is no trail to read.',
+  /** `audit list --firm-wide` by who is granted some of the entities. */
+  'error.FORBIDDEN.audit_firm_wide': '--firm-wide shows the rows of every entity of the firm, and you are granted only some of them. Without it, the list is the one of the entity you ask for.',
   'error.FORBIDDEN.policy_answer_not_admin':
     'The administrator answers the policy panel: it takes a user with settings:manage, and {user} has no such permission. Nothing was written for {policy}. Name another user with --user.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -8706,7 +8710,10 @@ export const EN = {
   'platform.audit.list.user_removed': '(user removed)',
   /** `audit list` with no rows. */
   'platform.audit.list.no_rows':
-    'No rows. The trail belongs to the TENANT: `audit_log` has no legal-entity column, so --entity only chose which tenant to look at.',
+    'Widen the dates or the filters, or ask for another entity with --entity.',
+  /** Rows under the same filters that carry no legal entity. `readable`: whether this person may list them (MNE-001-1340). */
+  'platform.audit.list.unplaced':
+    '{count, plural, one {# row of the firm names} other {# rows of the firm name}} no entity and {count, plural, one {is} other {are}} not in this list: {readable, select, yes {--firm-wide shows every row of the firm.} other {only who is granted every entity of the firm reads them.}}',
   /** A label of `audit show`. */
   'platform.audit.show.when': 'when',
   /** A label of `audit show`. */
@@ -11492,6 +11499,8 @@ WHAT IS RECORDED
   'platform.user.password.missing': 'No password: pipe it with --password-stdin or set {variable}. It is never accepted as an argument, where ps would show it.',
   'platform.user.create.email_required': '--email is required.',
   'platform.user.create.role_required': '--role is required: a login never gets a role by default.',
+  /** The first login of a firm: nobody was there to sign it (MNE-001-1340). */
+  'platform.user.create.signed_by_system': 'The firm had no active user yet, so this first login is signed by the system. From now on, each change of its users is signed by who makes it.',
   // ==== end of I8b · platform, part 1 ====
   // ==== I8b · run-time strings by key, family platform, usage, webhooks, sweep and compact (MNE-001-809, issue #150) ====
   // `usage`, `webhooks`, `subscription delivery sweep` and `compact`: their English byte for byte (every "(s)", "(ies)"
@@ -12267,6 +12276,7 @@ WHAT IS RECORDED
   'help.user.create.option.role': 'role of src/auth/roles.ts (owner, admin, controller, contador, revisor, auditor, viewer) or its alias',
   'help.user.create.option.password_stdin': 'read the password from stdin (never pass it as an argument)',
   'help.user.create.option.json': 'JSON output',
+  'help.user.option.user': 'who makes the change and signs it (email); needed when the firm has several users and no session is open',
   'help.user.archive.description': 'Archive a user: it can no longer sign in, and nothing it did is erased',
   'help.user.archive.argument.email': 'email of the user to archive',
   'cli.rls_bypass.notice': 'Warning: role "{role}" bypasses row level security ({reason}); isolation between firms depends on the code alone in this session. Connect as mnemosine_app (scripts/provision-roles.sql).',
@@ -16250,7 +16260,9 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.outbox.run.option.user': 'Who executes (default: sole active user of the tenant)',
   // ==== MNE-001-428 · help by key, audit, backup, status, subscription and completion (issue #314) ====
   'help.audit.description': 'Read the audit trail: who changed what, when, and from which value',
-  'help.audit.list.description': 'Audit trail of mutations: who, when, which object, and which fields changed',
+  'help.audit.list.description': 'Audit trail of one legal entity: who, when, which object, and which fields changed',
+  'help.audit.option.as': 'who reads (email), when the firm has several entities and no session is open; the trail shows the entities granted to that person',
+  'help.audit.list.option.firm_wide': 'every row of the firm, the ones that name no entity included; needs every entity granted',
   'help.audit.list.option.user': 'only entries written by this user (email); this command attributes nothing',
   'help.audit.list.option.since': 'inclusive lower bound on the entry timestamp (YYYY-MM-DD)',
   'help.audit.list.option.until': 'inclusive upper bound on the entry timestamp (YYYY-MM-DD)',

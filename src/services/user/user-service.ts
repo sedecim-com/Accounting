@@ -3,7 +3,7 @@ import type pg from 'pg';
 import { withTransaction, query } from '../../database/connection.js';
 import { ValidationError, ConflictError, NotFoundError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
-import { ensureSystemUser } from '../entity/entity-service.js';
+import { ensureSystemUser, SYSTEM_USER_EMAIL } from '../entity/entity-service.js';
 import { ROLES, type RoleName } from '../../auth/roles.js';
 
 // ============================================================
@@ -44,7 +44,12 @@ export interface CreateUserInput {
   /** A role name of src/auth/roles.ts, or its Spanish alias. */
   role: string;
   password: string;
+  /** Who creates it: an active user of the firm. Absent only while the firm has none (see `signerOf`). */
+  operatorId?: string;
 }
+
+/** Why the row of a firm's first login names the system: nobody was there to sign it. */
+export const FIRST_USER_REASON = 'First login of the firm: it had no active user yet, so the system signs it.';
 
 /** A role name or its alias (`dueño` → `owner`), or a validation error listing them. */
 export function resolveRole(input: string): RoleName {
@@ -109,11 +114,49 @@ export async function resolveUserTenant(named: string | null | undefined): Promi
   );
 }
 
+/** Whether somebody of the firm can sign yet. */
+export async function hasActiveUser(tenantId: string): Promise<boolean> {
+  const r = await query(
+    'SELECT 1 FROM public.users WHERE tenant_id = $1 AND is_active = true AND NOT roles @> $2::jsonb LIMIT 1',
+    [tenantId, JSON.stringify([SYSTEM_ROLE])]
+  );
+  return r.rows.length > 0;
+}
+
+interface Signer { id: string; email: string; bySystem: boolean }
+
+/**
+ * Who a change of the firm's logins is attributed to (#1517 · MNE-001-1340):
+ * the person who made it, active and of this firm. The system account signs
+ * only the first login, when nobody else could; from the second on, a caller
+ * that names nobody is refused, because the trail cannot be corrected later.
+ */
+async function signerOf(client: pg.PoolClient, tenantId: string, operatorId?: string): Promise<Signer> {
+  const active = await client.query<{ id: string; email: string }>(
+    `SELECT id, email FROM public.users
+      WHERE tenant_id = $1 AND is_active = true AND NOT roles @> $2::jsonb AND ($3::uuid IS NULL OR id = $3::uuid)
+      LIMIT 1`,
+    [tenantId, JSON.stringify([SYSTEM_ROLE]), operatorId ?? null]
+  );
+  if (operatorId) {
+    if (active.rows.length === 0) throw new NotFoundError(`Active user ${operatorId} in this firm`);
+    return { ...active.rows[0], bySystem: false };
+  }
+  if (active.rows.length > 0) {
+    throw new ValidationError('This firm already has users: say who makes the change; nothing was changed.');
+  }
+  return { id: await ensureSystemUser(client, tenantId), email: SYSTEM_USER_EMAIL, bySystem: true };
+}
+
 /** Runs `fn` with the tenant set for this transaction, so audit rows pass RLS. */
-async function inTenant<T>(tenantId: string, fn: (client: pg.PoolClient, systemUser: string) => Promise<T>): Promise<T> {
+async function inTenant<T>(
+  tenantId: string,
+  operatorId: string | undefined,
+  fn: (client: pg.PoolClient, signer: Signer) => Promise<T>
+): Promise<T> {
   return withTransaction(async (client) => {
     await client.query('SELECT set_config($1, $2, true)', ['app.current_tenant', tenantId]);
-    return fn(client, await ensureSystemUser(client, tenantId));
+    return fn(client, await signerOf(client, tenantId, operatorId));
   });
 }
 
@@ -123,11 +166,13 @@ async function inTenant<T>(tenantId: string, fn: (client: pg.PoolClient, systemU
  * user's role is what the wizard's upsert did, and a retried script must not
  * be able to do it.
  */
-export async function createUser(input: CreateUserInput): Promise<{ id: string; email: string; role: RoleName }> {
+export async function createUser(
+  input: CreateUserInput
+): Promise<{ id: string; email: string; role: RoleName; signedBy: string; signedBySystem: boolean }> {
   const { email, role } = normalizeUserInput(input);
   const hash = await bcrypt.hash(input.password, BCRYPT_ROUNDS);
 
-  return inTenant(input.tenantId, async (client, systemUser) => {
+  return inTenant(input.tenantId, input.operatorId, async (client, signer) => {
     // Addresses are compared case-insensitively: an OIDC login is stored as
     // the provider spelled it (Ana@Example.com), and the UNIQUE constraint on
     // (tenant_id, email) is case-sensitive, so ON CONFLICT alone would let a
@@ -153,13 +198,14 @@ export async function createUser(input: CreateUserInput): Promise<{ id: string; 
     await registrarAuditoria(client, {
       tenantId: input.tenantId,
       legalEntityId: null,
-      userId: systemUser,
+      userId: signer.id,
       action: 'create',
       entityType: 'users',
       entityId: id,
       newValues: { email, roles: [role] },
+      reason: signer.bySystem ? FIRST_USER_REASON : null,
     });
-    return { id, email, role };
+    return { id, email, role, signedBy: signer.email, signedBySystem: signer.bySystem };
   });
 }
 
@@ -180,9 +226,9 @@ export async function listUsers(tenantId: string): Promise<UserRow[]> {
  * it did is erased. The last active owner of a firm cannot be archived, since
  * nobody would be left who can manage the firm.
  */
-export async function archiveUser(input: { tenantId: string; email: string; reason: string }): Promise<{ id: string; email: string }> {
+export async function archiveUser(input: { tenantId: string; email: string; reason: string; operatorId?: string }): Promise<{ id: string; email: string }> {
   const email = input.email.trim().toLowerCase();
-  return inTenant(input.tenantId, async (client, systemUser) => {
+  return inTenant(input.tenantId, input.operatorId, async (client, signer) => {
     // Locking the active owners serialises two concurrent archives of the
     // last two owners, which would otherwise each see the other one left.
     const owners = await client.query<{ email: string }>(
@@ -225,7 +271,7 @@ export async function archiveUser(input: { tenantId: string; email: string; reas
     await registrarAuditoria(client, {
       tenantId: input.tenantId,
       legalEntityId: null,
-      userId: systemUser,
+      userId: signer.id,
       action: 'update',
       entityType: 'users',
       entityId: id,

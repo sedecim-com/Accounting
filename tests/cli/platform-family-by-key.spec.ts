@@ -736,15 +736,29 @@ describe('I8.6 · audit list speaks by key', () => {
     );
   });
 
-  it('no rows says whose the trail is', async () => {
-    vi.mocked(query).mockResolvedValueOnce({ rows: [{ n: '0' }] } as never).mockResolvedValueOnce({ rows: [] } as never);
-    const r = await audit(['list']);
-    expect(r.err).toContain('No rows. The trail belongs to the TENANT: `audit_log` has no legal-entity column');
+  /** The reads of `audit list` in a firm with one entity: its entities, the counts, the rows. */
+  const answers = (count: { n: string; unplaced: string }, rows: unknown[]) =>
+    vi.mocked(query)
+      .mockResolvedValueOnce({ rows: [{ id: 'ent-1' }] } as never)
+      .mockResolvedValueOnce({ rows: [count] } as never)
+      .mockResolvedValueOnce({ rows } as never);
+
+  it('no rows says so, and the rows that name no entity are counted, in both languages', async () => {
+    answers({ n: '0', unplaced: '0' }, []);
+    expect((await audit(['list'])).err).toBe('No rows.\nWiden the dates or the filters, or ask for another entity with --entity.\n');
+    answers({ n: '0', unplaced: '2' }, []);
+    expect((await audit(['list'])).err).toContain(
+      '2 rows of the firm name no entity and are not in this list: --firm-wide shows every row of the firm.'
+    );
+    setLanguage('es');
+    answers({ n: '0', unplaced: '1' }, []);
+    expect((await audit(['list'])).err).toContain(
+      '1 fila del despacho no lleva entidad y no está en esta lista: --firm-wide muestra todas las filas del despacho.'
+    );
   });
 
   it('a removed user is labelled in the table, in both languages, and stays English in --json', async () => {
-    const twice = () =>
-      vi.mocked(query).mockResolvedValueOnce({ rows: [{ n: '1' }] } as never).mockResolvedValueOnce({ rows: [AUDIT_ROW] } as never);
+    const twice = () => answers({ n: '1', unplaced: '0' }, [AUDIT_ROW]);
     twice();
     expect((await audit(['list'])).out).toContain('(user removed)');
     setLanguage('es');
@@ -763,6 +777,7 @@ describe('I8.6 · audit list speaks by key', () => {
 });
 
 describe('I8.6 · audit show speaks by key', () => {
+  // One row also for the read of the firm's entities: a firm with one.
   beforeEach(() => vi.mocked(query).mockReset().mockResolvedValue({ rows: [{ ...AUDIT_ROW, new_values: null, request_id: null, ip_address: null }] } as never));
 
   it('the human block, in English', async () => {

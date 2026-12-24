@@ -169,7 +169,7 @@
     "src/services/accounting/ar-ap-posting.ts": "999307d02715f9a0a55878904554fc1a400585af",
     "src/ai/providers/index.ts": "a1eb62c57a08de42feb868c7ede22a3ca60e9503",
     "src/ai/providers/config.ts": "6d37664697b77dec2b0b41dfc72cb2385509ee35",
-    "src/ai/draft-service.ts": "6ca9f6b4bad6ffff68ff4e179d4398d3c7d0ba10",
+    "src/ai/draft-service.ts": "02cfff46cc6683421c12785d075690f7ba824023",
     "src/ai/question-service.ts": "b688cacd9d47d3cd3aac2c250fa796e41085c5b9",
     "src/ai/budget.ts": "501401dcfc093c50e86ab33976d41ba7805010b6",
     "src/ai/floor.ts": "f1a5ebed1e5d3e8f4bdea31b831c812d86e4c6b7",

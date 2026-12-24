@@ -1,6 +1,9 @@
 import type { Command } from 'commander';
-import { bootstrapTenant } from '../ai/context.js';
+import { bootstrapTenant, noSuchEntity } from '../ai/context.js';
+import { resolveReviewer } from '../ai/draft-service.js';
 import { query } from '../database/connection.js';
+import { personGrants, portfolioCallerOf } from '../services/portfolio/portfolio-service.js';
+import { ForbiddenError } from '../utils/errors.js';
 import type { Palette } from './palette.js';
 import {
   argumentByKey,
@@ -55,13 +58,20 @@ import { t, type TranslationKey } from '../i18n/index.js';
 //    escribiera concluiría que nadie contabilizó nada. El vocabulario lo fija
 //    un CHECK de la 001; aquí se compara contra él antes de consultar.
 //
-// 3. EL RASTRO ES DEL INQUILINO, NO DE LA ENTIDAD LEGAL. `audit_log` no
-//    tiene `entity_id` de entidad legal —su `entity_id` es el id del OBJETO
-//    tocado—, así que no se puede preguntar «qué pasó en esta empresa».
-//    `-e/--entity` sigue existiendo porque resuelve QUÉ INQUILINO mirar
-//    cuando no se da `-t`, y el encabezado lo dice para que nadie lea un
-//    listado creyendo que está acotado a una entidad. Es un hueco real del
-//    esquema, no de este comando.
+// 3. A TRAIL IS READ BY LEGAL ENTITY, AND ONLY BY WHO IS GRANTED IT
+//    (#1517 · MNE-001-1340). Since migration 324 a row says the entity of its
+//    fact in `legal_entity_id` (its `entity_id` is the object touched), and
+//    `audit list` answers for one: the one of `-e/--entity`, or the active one.
+//    A row may name none: a fact of the whole firm, or one written before 324.
+//    Those are never mixed in: a note counts them and `--firm-wide` lists them.
+//
+//    The boundary is `users.accessible_entities`, the one of the API. In a firm
+//    with several entities the reader is the person of the session, or of
+//    `--as` where there is no identity provider (`-u/--user` is the filter: see
+//    the leaf), and an entity or a row outside their grants answers exactly
+//    like one that does not exist. A row that names no entity may be about any
+//    of them, so only who is granted all of them reads it. A firm with one
+//    entity has no such boundary, and nobody is asked who they are.
 //
 // 4. EL LISTADO NO SIRVE LOS VALORES, SÓLO SUS NOMBRES. `old_values` y
 //    `new_values` son JSONB de tamaño arbitrario y meterlos en una celda de
@@ -82,6 +92,8 @@ interface CommonOpts {
   entity?: string;
   tenant?: string;
   user?: string;
+  /** Who reads, where no session says it. `user` is whose rows. */
+  as?: string;
   format?: string;
   json?: boolean;
   fields?: string | boolean;
@@ -98,6 +110,16 @@ interface ListOpts extends CommonOpts {
   entityType?: string;
   limit?: number;
   offset?: number;
+  firmWide?: boolean;
+}
+
+/** What one invocation may read of the trail. */
+interface Reach {
+  tenantId: string;
+  /** The entity asked for, or the active one. */
+  entityId: string;
+  /** The entities the reader is granted; null when that is every one of the firm. */
+  granted: string[] | null;
 }
 
 /**
@@ -204,6 +226,8 @@ Examples:
   mnemosine audit list --object ledger --since 2026-07-01 --until 2026-07-31
   # Only what the agent posted, which is the question a reviewer asks first.
   mnemosine audit list --actor agent --action post --limit 20
+  # Every entity of the firm, and the rows that name none.
+  mnemosine audit list --firm-wide --since 2026-07-01
 `,
   show: `
 Examples:
@@ -233,13 +257,25 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
     }
   };
 
-  const inquilinoDe = async (opts: CommonOpts): Promise<string> => {
+  /** Decision 3 of the header. */
+  const reachOf = async (opts: CommonOpts): Promise<Reach> => {
     bootstrapTenant(opts.tenant);
     const { ctx } = await resolveActiveEntity(
       { entity: opts.entity },
       { home: deps.home, warn: (m) => process.stderr.write(deps.palette.yellow(`${m}\n`)) }
     );
-    return ctx.tenantId;
+    const { tenantId, entityId } = ctx;
+    const firm = await query<{ id: string }>('SELECT id FROM legal_entities WHERE tenant_id = $1', [tenantId]);
+    if (firm.rows.length <= 1) return { tenantId, entityId, granted: null };
+
+    const { userId, email } = await resolveReviewer(tenantId, opts.as, '--as');
+    const { entities } = await personGrants(tenantId, userId);
+    const { entityIds } = portfolioCallerOf({ user: { tenant_id: tenantId, entities } });
+    if (entityIds.length === 0) {
+      throw new ForbiddenError({ key: 'error.FORBIDDEN.audit_no_grants', params: { email } });
+    }
+    if (!entityIds.includes(entityId)) throw noSuchEntity(opts.entity ?? entityId);
+    return { tenantId, entityId, granted: firm.rows.every((e) => entityIds.includes(e.id)) ? null : entityIds };
   };
 
   /**
@@ -277,6 +313,8 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
   // arrastra `--period`, `--as-of` y `--date-basis`, y una bitácora no
   // tiene base de fecha que elegir —tiene UNA marca de tiempo—. Declarar
   // cinco banderas para rechazar tres es peor superficie que declarar dos.
+  optionByKey(list, '--as <email>', 'help.audit.option.as');
+  optionByKey(list, '--firm-wide', 'help.audit.list.option.firm_wide');
   optionByKey(list, '--since <date>', 'help.audit.list.option.since');
   optionByKey(list, '--until <date>', 'help.audit.list.option.until');
   optionByKey(list, '--actor <who>', 'help.audit.list.option.actor');
@@ -359,7 +397,10 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         }
       }
 
-      const tenantId = await inquilinoDe(opts);
+      const { tenantId, entityId, granted } = await reachOf(opts);
+      if (opts.firmWide && granted) {
+        throw new ForbiddenError({ key: 'error.FORBIDDEN.audit_firm_wide' });
+      }
 
       const cond: string[] = ['a.tenant_id = $1'];
       const params: unknown[] = [tenantId];
@@ -388,8 +429,14 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         params.push(await usuarioDe(tenantId, opts.user));
       }
 
-      const total = await query<{ n: string }>(
-        `SELECT count(*)::text AS n FROM audit_log a WHERE ${cond.join(' AND ')}`,
+      // The scope goes last, so that one read counts the rows of the entity and,
+      // under the same filters, the ones that name none.
+      const scope = opts.firmWide ? 'TRUE' : `a.legal_entity_id = $${i++}`;
+      if (!opts.firmWide) params.push(entityId);
+      const total = await query<{ n: string; unplaced: string }>(
+        `SELECT count(*) FILTER (WHERE ${scope})::text AS n,
+                count(*) FILTER (WHERE a.legal_entity_id IS NULL)::text AS unplaced
+           FROM audit_log a WHERE ${cond.join(' AND ')}`,
         params
       );
 
@@ -404,12 +451,14 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         old_values: unknown;
         new_values: unknown;
         reason: string | null;
+        legal_entity: string | null;
       }>(
         `SELECT a.id, a.timestamp, u.email AS actor, a.action, a.entity_type, a.entity_id,
-                a.old_values, a.new_values, a.reason
+                a.old_values, a.new_values, a.reason, e.name AS legal_entity
            FROM audit_log a
            LEFT JOIN users u ON u.id = a.user_id
-          WHERE ${cond.join(' AND ')}
+           LEFT JOIN legal_entities e ON e.id = a.legal_entity_id AND e.tenant_id = a.tenant_id
+          WHERE ${cond.join(' AND ')} AND ${scope}
           ORDER BY a.timestamp DESC, a.id DESC
           LIMIT $${i++} OFFSET $${i}`,
         [...params, limite, opts.offset ?? 0]
@@ -430,6 +479,7 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         object_id: r.entity_id,
         fields: camposTocados(r.old_values, r.new_values),
         reason: r.reason ?? '',
+        entity: r.legal_entity ?? '',
       }));
 
       render(rows, {
@@ -441,6 +491,11 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
 
       if (result.rows.length === 0) {
         process.stderr.write(deps.palette.dim(`${t('platform.audit.list.no_rows')}\n`));
+      }
+      const unplaced = Number(total.rows[0].unplaced);
+      if (!opts.firmWide && !opts.quiet && unplaced > 0) {
+        const note = t('platform.audit.list.unplaced', { count: unplaced, readable: granted ? 'no' : 'yes' });
+        process.stderr.write(deps.palette.dim(`${note}\n`));
       }
     })
   );
@@ -454,11 +509,12 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
   argumentByKey(show, '<id>', 'help.audit.show.argument.id');
   withOutput(withContext(show));
   describirFiltroDeUsuario(show, 'help.audit.show.option.user');
+  optionByKey(show, '--as <email>', 'help.audit.option.as');
   declareRisk(show, { risk: 'lectura', agent: true });
   show.addHelpText('after', EJEMPLOS.show);
   show.action((id: string, opts: CommonOpts) =>
     run(async () => {
-      const tenantId = await inquilinoDe(opts);
+      const { tenantId, granted } = await reachOf(opts);
       const r = await query<{
         id: string;
         timestamp: Date;
@@ -476,11 +532,13 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
                 a.old_values, a.new_values, a.reason, a.request_id, a.ip_address::text
            FROM audit_log a
            LEFT JOIN users u ON u.id = a.user_id
-          WHERE a.id = $1 AND a.tenant_id = $2`,
-        [id, tenantId]
+          WHERE a.id = $1 AND a.tenant_id = $2
+            AND ($3::uuid[] IS NULL OR a.legal_entity_id = ANY($3::uuid[]))`,
+        [id, tenantId, granted]
       );
-      // La frontera va DENTRO del SQL (`a.tenant_id = $2`), no en un `if`
-      // sobre la fila leída: una comprobación después de traerla ya la trajo.
+      // La frontera va DENTRO del SQL (`a.tenant_id = $2` y las entidades de
+      // $3), no en un `if` sobre la fila leída: una comprobación después de
+      // traerla ya la trajo.
       if (r.rows.length === 0) throw notFound('Audit entry', id);
       const a = r.rows[0];
 

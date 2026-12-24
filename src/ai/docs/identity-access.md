@@ -37,6 +37,14 @@ entity is resolved, its tenant becomes the context automatically.
   than one active user, so reviewer attribution cannot be guessed. Every
   approval is an audit event (read it back with `mnemosine audit list`); ask
   WHO is approving and pass `--user <email>`.
+- **`user create` or `user archive` asks for `--user`** → the change of a login
+  is signed by the person who makes it, as any other write, and with several
+  users and no session nobody can be assumed. Only the first login of a firm
+  with no active user is signed by the system, and its audit row says so.
+- **`audit list` asks for `--as`** → the firm has several legal entities and no
+  session is open: the trail is read within the entities granted to a person, so
+  it needs to know who reads. (`--user` there filters whose rows.) "No active
+  entity" for an entity that exists means it is not granted to that person.
 - **`--user` rejected: "your session is X and --user says Y"** → the flag can
   RESTRICT but never SUBSTITUTE the authenticated subject. Naming yourself is
   accepted; naming anyone else is refused, because the fact would be attributed

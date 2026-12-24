@@ -326,6 +326,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  'error.FORBIDDEN.audit_no_grants': 'El usuario {email} no tiene ninguna entidad asignada en este despacho, así que no hay bitácora que leer.',
+  'error.FORBIDDEN.audit_firm_wide': '--firm-wide muestra las filas de todas las entidades del despacho, y tú tienes asignadas sólo algunas. Sin esa bandera, la lista es la de la entidad que pidas.',
   'error.FORBIDDEN.policy_answer_not_admin':
     'El panel de políticas lo contesta el administrador: hace falta un usuario con settings:manage, y {user} no tiene ese permiso. No se escribió nada para {policy}. Nombra a otro usuario con --user.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -7999,7 +8001,9 @@ export const ES: Record<keyof typeof EN, string> = {
     '--object «{object}» y --entity-type «{type}» no se cruzan: la familia no contiene ese tipo. Da una de las dos.',
   'platform.audit.list.user_removed': '(usuario dado de baja)',
   'platform.audit.list.no_rows':
-    'Sin filas. El rastro es del INQUILINO: `audit_log` no tiene columna de entidad legal, así que --entity sólo eligió a qué inquilino mirar.',
+    'Amplía las fechas o los filtros, o pide otra entidad con --entity.',
+  'platform.audit.list.unplaced':
+    '{count, plural, one {# fila del despacho no lleva} other {# filas del despacho no llevan}} entidad y no {count, plural, one {está} other {están}} en esta lista: {readable, select, yes {--firm-wide muestra todas las filas del despacho.} other {sólo las lee quien tiene asignadas todas las entidades del despacho.}}',
   'platform.audit.show.when': 'cuándo',
   'platform.audit.show.who': 'quién',
   'platform.audit.show.why': 'por qué',
@@ -10299,6 +10303,7 @@ QUÉ QUEDA REGISTRADO
   'platform.user.password.missing': 'Sin contraseña: pásala por una tubería con --password-stdin o define {variable}. Nunca se acepta como argumento, donde ps la mostraría.',
   'platform.user.create.email_required': '--email es obligatorio.',
   'platform.user.create.role_required': '--role es obligatorio: un acceso nunca recibe un rol por omisión.',
+  'platform.user.create.signed_by_system': 'El despacho no tenía ningún usuario activo, así que este primer acceso lo firma el sistema. Desde ahora, cada cambio de sus usuarios lo firma quien lo hace.',
   // ==== end of I8b · platform, part 1 ====
   // ==== I8b · run-time strings by key, family platform, usage, webhooks, sweep and compact (MNE-001-809, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Commands, flags, option values, paths, ids and counts are parameters.
@@ -10999,6 +11004,7 @@ QUÉ QUEDA REGISTRADO
   'help.user.create.option.role': 'rol de src/auth/roles.ts (owner, admin, controller, contador, revisor, auditor, viewer) o su alias',
   'help.user.create.option.password_stdin': 'lee la contraseña de stdin (nunca como argumento)',
   'help.user.create.option.json': 'salida en JSON',
+  'help.user.option.user': 'quién hace el cambio y lo firma (correo); hace falta cuando el despacho tiene varios usuarios y no hay sesión abierta',
   'help.user.archive.description': 'Archiva un usuario: ya no puede entrar, y nada de lo que hizo se borra',
   'help.user.archive.argument.email': 'correo del usuario que se archiva',
   'cli.rls_bypass.notice': 'Aviso: el rol «{role}» ignora row level security ({reason}); en esta sesión el aislamiento entre despachos depende sólo del código. Conecta como mnemosine_app (scripts/provision-roles.sql).',
@@ -14995,7 +15001,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.outbox.run.option.user': 'Quién ejecuta (por omisión: el único usuario activo del inquilino)',
   // ==== MNE-001-428 · help by key, audit, backup, status, subscription and completion (issue #314) ====
   'help.audit.description': 'Lee la bitácora de auditoría: quién cambió qué, cuándo y desde qué valor',
-  'help.audit.list.description': 'Bitácora de los cambios: quién, cuándo, qué objeto y qué campos cambiaron',
+  'help.audit.list.description': 'Bitácora de los cambios de una entidad legal: quién, cuándo, qué objeto y qué campos cambiaron',
+  'help.audit.option.as': 'quién lee (correo), cuando el despacho tiene varias entidades y no hay sesión abierta; se ven las entidades asignadas a esa persona',
+  'help.audit.list.option.firm_wide': 'todas las filas del despacho, incluidas las que no llevan entidad; pide tener asignadas todas las entidades',
   'help.audit.list.option.user': 'sólo los registros que escribió este usuario (correo); este comando no atribuye nada',
   'help.audit.list.option.since': 'límite inferior inclusivo de la fecha y hora del registro (AAAA-MM-DD)',
   'help.audit.list.option.until': 'límite superior inclusivo de la fecha y hora del registro (AAAA-MM-DD)',

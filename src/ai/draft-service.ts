@@ -620,15 +620,19 @@ export interface Reviewer {
  * por política atribuye al humano que la concedió y para eso está
  * `resolvePolicyGrantor`, que no autentica porque el otorgante no es
  * quien está delante de la terminal.
+ *
+ * `flag` is the option the person typed `email` in, for the messages:
+ * `audit list --user` already means whose rows, so there it is `--as`.
  */
-export async function resolveReviewer(tenantId: string, email?: string): Promise<Reviewer> {
+export async function resolveReviewer(tenantId: string, email?: string, flag = '--user'): Promise<Reviewer> {
   const sesion = await sujetoAutenticado();
   const elegido = decidirSujeto(sesion, email, {
     exigeAutenticacion: autenticacionExigida(),
+    flag,
   });
 
   if (!elegido.autenticado && email) {
-    avisarIdentidadDeclarada(email);
+    avisarIdentidadDeclarada(email, flag);
   }
 
   // Con sesión se busca primero por el `sub` del proveedor, que no
@@ -654,7 +658,7 @@ export async function resolveReviewer(tenantId: string, email?: string): Promise
     return usuarioActivoPorCorreo(tenantId, elegido.email, elegido.autenticado);
   }
 
-  return unicoUsuarioActivo(tenantId);
+  return unicoUsuarioActivo(tenantId, flag);
 }
 
 /**
@@ -694,7 +698,7 @@ async function usuarioActivoPorCorreo(
   return { userId: result.rows[0].id, email: result.rows[0].email };
 }
 
-async function unicoUsuarioActivo(tenantId: string): Promise<Reviewer> {
+async function unicoUsuarioActivo(tenantId: string, flag: string): Promise<Reviewer> {
   const result = await query<{ id: string; email: string }>(
     `SELECT id, email FROM users
      WHERE tenant_id = $1 AND is_active = true
@@ -706,7 +710,9 @@ async function unicoUsuarioActivo(tenantId: string): Promise<Reviewer> {
   }
   if (result.rows.length > 1) {
     throw new Error(
-      'There are multiple active users in this tenant; specify the reviewer with --user <email> to attribute the journal entry correctly'
+      flag === '--user'
+        ? 'There are multiple active users in this tenant; specify the reviewer with --user <email> to attribute the journal entry correctly'
+        : `There are multiple active users in this tenant; say which one you are with ${flag} <email>`
     );
   }
   return { userId: result.rows[0].id, email: result.rows[0].email };
