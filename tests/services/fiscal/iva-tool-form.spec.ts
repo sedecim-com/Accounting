@@ -32,7 +32,7 @@ function month(): IvaWorkpaperFigures {
   creditable.tasa16 = { base: '600.6000', iva: '95.4000' };
   return {
     charged, chargedNotSubject: '0.0000', creditable,
-    withheldByCustomers: '0.0000', withheldToRemit: '0.0000', priorBalanceInFavor: '0.0000', proration: null,
+    withheldByCustomers: '0.0000', withheldPaidInMonth: '0.0000', withheldToRemit: '0.0000', priorBalanceInFavor: '0.0000', proration: null,
   };
 }
 

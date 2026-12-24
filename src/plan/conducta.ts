@@ -2931,12 +2931,11 @@ async function main(salida: string): Promise<void> {
   let collation: DatabaseCollation | undefined;
   const escribir = (v: Veredicto): void => fs.writeFileSync(salida, JSON.stringify({ ...v, collation }), 'utf-8');
 
-  // dotenv aquí y no en config: hay que decidir la URL de ADMINISTRACIÓN antes
-  // de que exista un `config`, y config sólo se puede importar cuando
-  // DATABASE_URL ya apunta a la base efímera.
-  const { default: dotenv } = await import('dotenv');
-  const { envFileCandidates } = await import('../config/env-file.js');
-  dotenv.config({ path: envFileCandidates(process.cwd()), quiet: true });
+  // The loader of src/config by itself, not config: the ADMINISTRATION URL has
+  // to be decided before there is a `config`, which can only be imported once
+  // DATABASE_URL points at the disposable database.
+  const { loadEnvFiles } = await import('../config/env-file.js');
+  loadEnvFiles();
 
   const admin =
     process.env.TEST_ADMIN_DATABASE_URL ||

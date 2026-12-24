@@ -3,9 +3,10 @@ import pg from 'pg';
 import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
+import { addCalendarDays } from '../../src/utils/calendar-date.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
-import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { setEntityMinimumWageZone } from '../../src/services/payroll/mx/minimum-wage-zone.js';
 
@@ -42,6 +43,8 @@ const annualOf = (daily: string): string => new Decimal(daily).times(365).toFixe
 describe('the overtime of a worker who earns the minimum wage of their zone is exempt in full', () => {
   let f: Fixture;
   let scheduleId: string;
+  /** The first day of the quincena of each run. */
+  const firstDay: Record<string, string> = {};
 
   async function employee(number: string, daily: string | null, zone: 'northern_border' | null = null): Promise<string> {
     const id = uuidv4();
@@ -73,24 +76,33 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
        VALUES ($1, $2, $3, 'regular', 'calculating', 2026, $4)`,
       [runId, f.tenantId, periodId, f.userId]
     );
+    firstDay[runId] = start;
     return runId;
   }
 
-  /** «ISR base / exempt overtime» of one paycheck with a salary and 19 overtime hours. */
+  /**
+   * «ISR base / exempt overtime» of one paycheck with a salary and 19 overtime
+   * hours: 9, 9 and 1 in the three weeks from the first day of the quincena,
+   * since the LFT limit is of each week (MNE-001-1318).
+   */
   async function paycheck(employeeId: string, salary: number, overtime: number, run: string): Promise<string> {
+    const nine = new Decimal(overtime).times(9).dividedBy(19).toDecimalPlaces(2);
     const r = await calculatePaycheck({
       tenant_id: f.tenantId,
       pay_run_id: run,
       employee_id: employeeId,
       earnings: [
         { earning_type: 'salary', amount: salary, cfdi_clave_sat: '001' },
-        { earning_type: 'overtime', amount: overtime, hours: 19, cfdi_clave_sat: '019' },
+        ...[nine, nine, new Decimal(overtime).minus(nine.times(2))].map((amount, i) => ({
+          earning_type: 'overtime', amount: amount.toNumber(), hours: [9, 9, 1][i], cfdi_clave_sat: '019',
+          overtime_week: addCalendarDays(firstDay[run], 7 * i),
+        })),
       ],
     });
     const { rows } = await query<{ base: string; exempt: string }>(
-      `SELECT p.taxable_wages_isr::text AS base, pe.isr_exempt_amount::text AS exempt
+      `SELECT p.taxable_wages_isr::text AS base, SUM(pe.isr_exempt_amount)::text AS exempt
          FROM paychecks p JOIN paycheck_earnings pe ON pe.paycheck_id = p.id
-        WHERE p.id = $1 AND p.tenant_id = $2 AND pe.earning_type = 'overtime'`,
+        WHERE p.id = $1 AND p.tenant_id = $2 AND pe.earning_type = 'overtime' GROUP BY p.id`,
       [r.paycheck_id, f.tenantId]
     );
     return `${rows[0].base} / ${rows[0].exempt}`;
@@ -168,6 +180,50 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
     // its paychecks, these paychecks are calculated one by one.
     // MNE-001-945 adds four more to each, for the same reason: the panel key
     // imss_quota_rounding, one policy read per run.
-    expect({ rich, poor }).toEqual({ rich: 103, poor: 116 });
+    // MNE-001-1318 adds two to each: this overtime is three lines, one per week, so two rows more.
+    expect({ rich, poor }).toEqual({ rich: 105, poor: 118 });
+  });
+
+  // MNE-001-1316 (#1778) · the legal-minimum aguinaldo of the same worker, and
+  // the option that taxes the overtime of the others. 15 × 315.04 = 4,725.60;
+  // 30 UMA of 117.31 = 3,519.30. A worker of the whole year.
+  describe('the legal-minimum benefits (MNE-001-1316)', () => {
+    const answer = (key: string, value: string) => resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, key, value, f.userId);
+
+    async function one(employeeId: string, run: string, earning: { earning_type: string; amount: number; hours?: number }): Promise<{ exempt: string; recorded: unknown }> {
+      const r = await calculatePaycheck({ tenant_id: f.tenantId, pay_run_id: run, employee_id: employeeId, earnings: [earning] });
+      await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1`, [run]);
+      const { rows } = await query<{ exempt: string; recorded: unknown }>(
+        `SELECT pe.isr_exempt_amount::text AS exempt, p.calculation_details -> 'minimum_wage_benefits_exempt' AS recorded
+           FROM paychecks p JOIN paycheck_earnings pe ON pe.paycheck_id = p.id WHERE p.id = $1 AND p.tenant_id = $2`,
+        [r.paycheck_id, f.tenantId]);
+      return rows[0];
+    }
+
+    it('ACCEPTANCE: the 15-day aguinaldo is exempt whole; after a raise the year keeps the whole general cap', async () => {
+      const worker = await employee('MX-1316-01', '315.04');
+      const yearEndBonus = (amount: number) => ({ earning_type: 'aguinaldo', amount });
+      expect(await one(worker, await runIn(1), yearEndBonus(4725.6))).toEqual({ exempt: '4725.60', recorded: { aguinaldo: '4725.60' } });
+      // At the minimum wage the year's minimum is used up; above it, fr. I used no room of fr. XIV.
+      expect(await one(worker, await runIn(1, 2), yearEndBonus(1000))).toEqual({ exempt: '0.00', recorded: null });
+      await query('UPDATE employees SET annual_salary = $2 WHERE id = $1', [worker, annualOf('500.00')]);
+      expect(await one(worker, await runIn(11), yearEndBonus(3000))).toEqual({ exempt: '3000.00', recorded: null });
+      expect(await one(worker, await runIn(11, 2), yearEndBonus(3000))).toEqual({ exempt: '519.30', recorded: null });
+      expect((await one(await employee('MX-1316-02', '315.05'), await runIn(12), yearEndBonus(4725.6))).exempt).toBe('3519.30');
+    });
+
+    it('above the legal minimum, minimum_wage_benefit_excess decides between 4,725.60 and 8,244.90', async () => {
+      const forty = { earning_type: 'aguinaldo', amount: 12601.6 };
+      expect((await one(await employee('MX-1316-03', '315.04'), await runIn(12, 2), forty)).exempt).toBe('4725.60');
+      await answer('minimum_wage_benefit_excess', 'general_cap_on_the_excess');
+      expect(await one(await employee('MX-1316-04', '315.04'), await runIn(10, 2), forty)).toEqual({ exempt: '8244.90', recorded: { aguinaldo: '4725.60' } });
+    });
+
+    it('ACCEPTANCE: with taxed_in_full, four double hours of a minimum-wage worker are exempt and those of the others taxed', async () => {
+      await answer('overtime_isr_exemption', 'taxed_in_full');
+      const four = { earning_type: 'overtime', amount: 315.04, hours: 4 };
+      expect((await one(await employee('MX-1316-05', '315.04'), await runIn(3, 2), four)).exempt).toBe('315.04');
+      expect((await one(await employee('MX-1316-06', '315.05'), await runIn(4, 2), four)).exempt).toBe('0.00');
+    });
   });
 });

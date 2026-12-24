@@ -7,6 +7,8 @@ import {
   POLICY_CATALOG,
   TIME_ZONE_POLICY_KEY,
   getPolicySpec,
+  isPolicyShown,
+  isRetiredPolicy,
   policyAppliesIn,
   specIn,
   type PolicyOption,
@@ -186,10 +188,7 @@ export async function listPolicies(
   // read for is not this scope's question, even when an older seed left its
   // row. A tenant read (no jurisdiction) lists every key.
   return r.rows
-    .filter((row) => {
-      const spec = getPolicySpec(row.key);
-      return !spec || policyAppliesIn(spec, row.asked_jurisdiction as JurisdictionCode | null);
-    })
+    .filter((row) => isPolicyShown(row.key, row.asked_jurisdiction as JurisdictionCode | null))
     .map((row) => ({
       ...row,
       default_value: defaultIn(row.key, row.default_value, row.asked_jurisdiction),
@@ -837,6 +836,9 @@ export async function resolvePolicy(
   resolvedBy: string,
   notes?: string
 ): Promise<string[]> {
+  if (isRetiredPolicy(key)) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.policy.retired', params: { policy: key } }, 'key');
+  }
   const spec = getPolicySpec(key);
   // A retired option is filed as the one that replaced it (decision review #1514).
   value = currentOption(spec, value);

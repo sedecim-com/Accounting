@@ -167,9 +167,14 @@ export function requestRefusal(request: Solicitud): { key: string; params: Recor
   return { key: 'e_accounting.request.filing_shape', params: { value: filing } };
 }
 
-/** The month the file declares is asked for, never guessed. */
+/**
+ * The month the file declares is asked for, never guessed. `--closing` is
+ * still read, to say where the year-end vouchers go: the SAT's schemas list no
+ * month 13 for these files, and December's carries them (MNE-001-1283).
+ */
 export function requirePeriod(opts: RequestFileOpts): void {
-  if ((opts.period ?? '').trim() === '' && opts.closing !== true) {
+  if (opts.closing === true) throw usageError({ key: 'e_accounting.request.closing_in_december' });
+  if ((opts.period ?? '').trim() === '') {
     throw usageError({ key: 'e_accounting.period.missing' });
   }
 }
@@ -265,8 +270,8 @@ Examples:
   mnemosine e-accounting voucher generate --period 2026-07 --request-type AF --order-number ABC1234567/26 --dry-run
   # A refund request: DE and CO carry the procedure number, not an order number.
   mnemosine e-accounting voucher generate --period 2026-07 --request-type DE --procedure-number DE202600000009 -o polizas-2026-07.xml --yes
-  # Month 13: with --closing, --period names the fiscal year.
-  mnemosine e-accounting voucher generate --closing --period 2026 --request-type AF --order-number ABC1234567/26 --dry-run
+  # December also carries the vouchers of the year-end period: these files have no month 13.
+  mnemosine e-accounting voucher generate --period 2026-12 --request-type AF --order-number ABC1234567/26 --dry-run
 `,
   subledger: `
 Examples:
@@ -274,8 +279,8 @@ Examples:
   mnemosine e-accounting subledger generate --period 2026-07 --kind folios --request-type AF --order-number ABC1234567/26 --dry-run
   # The account and sub-account auxiliary for an offset request, written to disk.
   mnemosine e-accounting subledger generate --period 2026-07 --kind accounts --request-type CO --procedure-number CO202600000011 -o auxiliar-2026-07.xml --yes
-  # Month 13: with --closing, --period names the fiscal year.
-  mnemosine e-accounting subledger generate --closing --period 2026 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
+  # December also carries the vouchers of the year-end period: these files have no month 13.
+  mnemosine e-accounting subledger generate --period 2026-12 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
 `,
 };
 
@@ -289,7 +294,7 @@ const RISK = {
 } as const;
 
 /** The flags both leaves share, in the order the help lists them. */
-function requestFlags(cmd: Command, leaf: 'voucher' | 'subledger'): void {
+function requestFlags(cmd: Command): void {
   withContext(cmd);
   withOutput(cmd);
   // Here `-o` names the XML, as in the sibling generate leaves; its help says
@@ -297,11 +302,7 @@ function requestFlags(cmd: Command, leaf: 'voucher' | 'subledger'): void {
   const output = cmd.options.find((o) => o.long === '--output');
   if (output) describeOption(output, 'help.e_accounting.request.option.output');
   optionByKey(cmd, '--period <expr>', 'help.e_accounting.request.option.period');
-  optionByKey(
-    cmd,
-    '--closing',
-    leaf === 'voucher' ? 'help.e_accounting.voucher.option.closing' : 'help.e_accounting.subledger.option.closing'
-  );
+  optionByKey(cmd, '--closing', 'help.e_accounting.request.option.closing');
   optionByKey(cmd, '--request-type <AF|FC|DE|CO>', 'help.e_accounting.request.option.request_type');
   optionByKey(cmd, '--order-number <number>', 'help.e_accounting.request.option.order_number');
   optionByKey(cmd, '--procedure-number <number>', 'help.e_accounting.request.option.procedure_number');
@@ -353,7 +354,7 @@ export function registerRequestFileLeaves(family: Command, h: RequestFileHelpers
     voucher.command('generate').alias('generar'),
     'help.e_accounting.voucher.generate.description'
   );
-  requestFlags(voucherGenerate, 'voucher');
+  requestFlags(voucherGenerate);
   optionByKey(voucherGenerate, '--validate-uuids', 'help.e_accounting.voucher.option.validate_uuids');
   optionByKey(voucherGenerate, '--dry-run', 'help.e_accounting.request.option.dry_run');
   optionByKey(voucherGenerate, '-y, --yes', 'help.e_accounting.request.option.yes');
@@ -370,7 +371,6 @@ export function registerRequestFileLeaves(family: Command, h: RequestFileHelpers
 
       const p = await engine.vouchers(scope.entityId, {
         ...(opts.period !== undefined ? { periodo: opts.period } : {}),
-        ...(opts.closing === true ? { cierre: true } : {}),
         solicitud: request,
         validarUuids: opts.validateUuids === true,
         generadoPor: reviewer.userId,
@@ -426,7 +426,7 @@ export function registerRequestFileLeaves(family: Command, h: RequestFileHelpers
     subledger.command('generate').alias('generar'),
     'help.e_accounting.subledger.generate.description'
   );
-  requestFlags(subledgerGenerate, 'subledger');
+  requestFlags(subledgerGenerate);
   optionByKey(subledgerGenerate, '--kind <folios|accounts>', 'help.e_accounting.subledger.option.kind');
   optionByKey(subledgerGenerate, '--dry-run', 'help.e_accounting.request.option.dry_run');
   optionByKey(subledgerGenerate, '-y, --yes', 'help.e_accounting.request.option.yes');
@@ -444,7 +444,6 @@ export function registerRequestFileLeaves(family: Command, h: RequestFileHelpers
 
       const a = await engine.subledger(scope.entityId, kind, {
         ...(opts.period !== undefined ? { periodo: opts.period } : {}),
-        ...(opts.closing === true ? { cierre: true } : {}),
         solicitud: request,
         generadoPor: reviewer.userId,
         dryRun,

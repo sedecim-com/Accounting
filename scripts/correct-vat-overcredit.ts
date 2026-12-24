@@ -1,8 +1,4 @@
 #!/usr/bin/env tsx
-import dotenv from 'dotenv';
-// Not `import 'dotenv/config'`: that form takes no options, and since dotenv 17
-// it prints its banner to stdout, which here is the script's output.
-dotenv.config({ quiet: true });
 import Decimal from 'decimal.js';
 import { query, enterTenant, closeDatabase } from '../src/database/connection.js';
 import {

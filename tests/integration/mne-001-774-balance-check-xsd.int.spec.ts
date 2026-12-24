@@ -91,7 +91,7 @@ describe('balance check and the official XSD', () => {
 
   it('has no blocking finding for the balance the schema accepts, with the six checks run', async () => {
     const r = await verificarBalanza(f.entityId, { periodo: f.periodos[1] });
-    expect(r.checks).toEqual(['saldos', 'redondeo', 'cuentas-en-catalogo', 'natur-coherente', 'sin-sello', 'xsd']);
+    expect(r.checks).toEqual(['saldos', 'redondeo', 'cuentas-en-catalogo', 'natur-coherente', 'sin-sello', 'previous-submission', 'xsd']);
     expect(r.conteo.blocking).toBe(0);
   });
 });

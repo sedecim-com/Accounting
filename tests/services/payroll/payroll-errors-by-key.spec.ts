@@ -24,7 +24,6 @@ import { getPolicy } from '../../../src/services/policy/policy-service.js';
 import { resetLanguage, t, type MessageParams, type TranslationKey } from '../../../src/i18n/index.js';
 import { AccountingError, ValidationError } from '../../../src/utils/errors.js';
 import {
-  criterioCausacionDe,
   criterioProvisionDe,
   inicioDeMes,
 } from '../../../src/services/payroll/common/employer-liability-service.js';
@@ -52,13 +51,6 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
       'apuntan con cada corrida o una vez al mes, y aplicar la omisión como si fuera tu criterio deja el ' +
       'pasivo del mes repartido entre dos formas de contarlo. Corrígela con ' +
       '`mnemosine pending define provision_cuotas_patronales <por_corrida|mensual_al_cierre>`.'],
-  ['error.VALIDATION_ERROR.payroll.policy.isn_momento_de_causacion',
-    { value: 'pagos', known: 'devengo, pago', choices: 'devengo|pago' },
-    'La política isn_momento_de_causacion vale "pagos" y este motor sólo entiende devengo, pago. No se ' +
-      'elige uno por ti: de esa respuesta depende a qué MES pertenece el ISN de una nómina que cruza el fin ' +
-      'de mes, y con él su fecha límite: un pasivo apuntado un mes antes de lo decidido no se distingue de ' +
-      'uno correcto hasta que llega el requerimiento. Corrígela con ' +
-      '`mnemosine pending define isn_momento_de_causacion <devengo|pago>`.'],
   ['error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa',
     { value: 'domicilio', known: 'centro_de_trabajo, domicilio_fiscal', choices: 'centro_de_trabajo|domicilio_fiscal' },
     'La política isn_estado_que_causa vale "domicilio" y este motor sólo entiende centro_de_trabajo, ' +
@@ -91,13 +83,6 @@ const ENGLISH: readonly Case[] = [
       'contributions are booked with each run or once a month, and applying the default as if it were your ' +
       'criterion leaves the month\'s liability split between two ways of counting it. Correct it with ' +
       '`mnemosine pending define provision_cuotas_patronales <por_corrida|mensual_al_cierre>`.'],
-  ['error.VALIDATION_ERROR.payroll.policy.isn_momento_de_causacion',
-    { value: 'pagos', known: 'devengo, pago', choices: 'devengo|pago' },
-    'The policy isn_momento_de_causacion is set to "pagos" and this engine only understands devengo, pago. ' +
-      'None is chosen for you: that answer decides which MONTH the ISN of a payroll that crosses the month ' +
-      'end belongs to, and with it its due date: a liability booked a month earlier than decided cannot be ' +
-      'told from a correct one until the authority\'s demand arrives. Correct it with ' +
-      '`mnemosine pending define isn_momento_de_causacion <devengo|pago>`.'],
   ['error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa',
     { value: 'domicilio', known: 'centro_de_trabajo, domicilio_fiscal', choices: 'centro_de_trabajo|domicilio_fiscal' },
     'The policy isn_estado_que_causa is set to "domicilio" and this engine only understands ' +
@@ -149,7 +134,6 @@ describe('each key renders what its site printed', () => {
 describe('the sites throw the key, with the code and field they always had', () => {
   it.each([
     ['provision_cuotas_patronales', criterioProvisionDe, 'mensual'],
-    ['isn_momento_de_causacion', criterioCausacionDe, 'pagos'],
     ['isn_estado_que_causa', criterioEstadoDe, 'domicilio'],
   ] as const)('an unknown answer of %s is a keyed VALIDATION_ERROR on that field', (policy, read, value) => {
     const key = `error.VALIDATION_ERROR.payroll.policy.${policy}` as TranslationKey;

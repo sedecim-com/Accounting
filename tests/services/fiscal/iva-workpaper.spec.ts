@@ -62,6 +62,7 @@ function month(): IvaWorkpaperFigures {
     chargedNotSubject: '0.0000',
     creditable,
     withheldByCustomers: '10.2600',
+    withheldPaidInMonth: '-2.6667',
     withheldToRemit: '5.3333',
     priorBalanceInFavor: '0.0000',
     proration: null,
@@ -78,6 +79,7 @@ describe('settleIva', () => {
     expect(line('creditable.tasa16.iva')).toMatchObject({ cents: '96.50', whole: '96', sign: -1 });
     expect(line('withheld_by_customers')).toMatchObject({ cents: '10.26', whole: '10', sign: -1 });
     // Shown, never netted: the entity's own withholdings are #309's return.
+    expect(line('withheld_paid_in_month')).toMatchObject({ cents: '-2.67', whole: '-3', sign: 0 });
     expect(line('withheld_to_remit')).toMatchObject({ cents: '5.33', whole: '5', sign: 0 });
     // 160.05 + 40.50 − 96.50 − 10.26 = 93.79 in cents.
     expect(s.resultCents).toBe('93.79');

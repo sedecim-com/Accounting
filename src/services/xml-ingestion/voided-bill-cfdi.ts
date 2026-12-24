@@ -38,7 +38,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 // ============================================================
 
 /** The SAT's word on a CFDI, as migration 340 reads it: the mirror, the census, or the bill's own mark. */
-const CANCELLED_AT_SAT = `(x.sat_validation_status IS NOT DISTINCT FROM 'cancelled'
+export const CANCELLED_AT_SAT = `(x.sat_validation_status IS NOT DISTINCT FROM 'cancelled'
     OR b.cfdi_cancellation_noted_at IS NOT NULL
     OR EXISTS (SELECT 1 FROM sat_cfdi_census c
                 WHERE c.entity_id = x.entity_id AND c.cfdi_uuid::text = lower(x.cfdi_uuid) AND c.sat_status = 'cancelled'))`;

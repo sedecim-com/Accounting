@@ -1,12 +1,11 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import dotenv from 'dotenv';
 import {
   isInstallationSecretVariable, listProfiles, profileFolderUrl, projectHelperGate, projectPairGate, userConfigPath,
 } from './config.js';
 import { credentialName, isFolderUrlApproved, type FolderUrl } from './folder-url.js';
-import type { FolderEnv } from '../../config/env-file.js';
+import { takenFolderEnv, type FolderEnv } from '../../config/env-file.js';
 import type { MnemosineConfig } from './config.js';
 import type { ProviderProfile } from './types.js';
 import { t } from '../../i18n/index.js';
@@ -139,16 +138,6 @@ export function isLoopbackUrl(url: string | undefined): boolean {
 
 function collapseHome(p: string, home: string): string {
   return p === home || p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p;
-}
-
-/** The folder's ./.env as dotenv parses it, or null when there is none. */
-function readFolderEnv(cwd: string): Record<string, string> | null {
-  const file = path.join(cwd, '.env');
-  try {
-    return dotenv.parse(fs.readFileSync(file));
-  } catch {
-    return null;
-  }
 }
 
 // ============================================================
@@ -398,8 +387,8 @@ export function credentialState(profile: ProviderProfile, options: CredentialSta
       ? []
       : ['OPENAI_BASE_URL'];
   const watchKey = !!variable && source.kind !== 'refused';
-  // One parse of ./.env for both questions.
-  const parsed = watchKey || routing.length > 0 ? readFolderEnv(cwd) : null;
+  // One parse of ./.env for both questions; one that is not taken says nothing here.
+  const parsed = watchKey || routing.length > 0 ? takenFolderEnv(cwd, { home }) : null;
   let folderEnv: CredentialState['folderEnv'] = null;
   if (watchKey && parsed && Object.prototype.hasOwnProperty.call(parsed, variable)) {
     folderEnv = parsed[variable] === '' ? 'empty' : 'key';

@@ -82,7 +82,7 @@ type RefusalReason =
   | 'bill_foreign_currency' | 'other_vendor' | 'bill_not_payable' | 'release_not_recorded'
   | 'exceeds_balance' | 'vat_out_of_proportion' | 'capitalised_line'
   | 'exceeds_paid' | 'cheque_not_cashed'
-  | 'spread_on_hold' | 'exceeds_balances' | 'share_exceeds_balance' | 'share_vat_out_of_proportion';
+  | 'spread_on_hold' | 'exceeds_balances' | 'share_exceeds_balance' | 'share_vat_out_of_proportion' | 'undone_share_exceeds_balance';
 
 /**
  * What the note takes off one of its bills: total and VAT, to the cent.
@@ -93,6 +93,9 @@ export interface NoteShare<B extends RelatedBill = RelatedBill> { bill: B; total
 
 /** Why the note waits, or the bills it lowers and by how much. */
 export type NotePlan<B extends RelatedBill = RelatedBill> = { refusal: ErrorMessageKey } | { shares: NoteShare<B>[] };
+
+/** MNE-001-1271 · A share a note over several bills was posted with, in that order, and whether its entry still stands. */
+export interface PostedShare<B extends RelatedBill = RelatedBill> { bill: B; total: string; stands: boolean }
 
 /** NOTE: the statuses a payment accepts too (the same list in payments/payment-service.ts). */
 export const PAYABLE = ['approved', 'posted', 'partially_paid'];
@@ -122,9 +125,13 @@ export function refusalOf(note: CfdiFacts, bills: readonly RelatedBill[], spread
  * waits). Each share's VAT is the note's in the share's proportion, the last
  * share taking the remainder, and must be its bill's own proportion within a
  * cent, as the whole note is on one bill.
+ *
+ * MNE-001-1271: with `before`, the shares the note was posted with, some of
+ * them undone, it plans the undone ones alone, at what they were: the shares
+ * that stand are part of the same note, so no other spread adds up to it.
  */
 export function planOf<B extends RelatedBill>(
-  note: CfdiFacts, bills: readonly B[], spread: ReceivedCreditNoteSpread = 'hold'
+  note: CfdiFacts, bills: readonly B[], spread: ReceivedCreditNoteSpread = 'hold', before: readonly PostedShare<B>[] = []
 ): NotePlan<B> {
   const refuse = (reason: RefusalReason, params: Record<string, string | number> = {}): NotePlan<B> => ({ refusal: {
     key: `credit_note.received.refusal.${reason}`,
@@ -147,7 +154,9 @@ export function planOf<B extends RelatedBill>(
   if (otherTaxes.some((amount) => amount !== 0)) return refuse('other_taxes');
 
   if (bills.length === 0) return refuse('related_bills', { count: 0 });
-  for (const bill of bills) {
+  const standing = new Set(before.filter((share) => share.stands).map((share) => share.bill));
+  const asked = bills.filter((bill) => before.length === 0 || before.some((share) => share.bill === bill && !share.stands));
+  for (const bill of asked) {
     const named = { bill: bill.billNumber };
     if (bill.foreignCurrency) return refuse('bill_foreign_currency', { ...named, currency: bill.currency });
     if (bill.vendorRfc !== note.emisorRfc) {
@@ -163,12 +172,16 @@ export function planOf<B extends RelatedBill>(
   const total = new Decimal(note.total);
   const many = bills.length > 1;
   const listed = { bills: bills.map((bill) => bill.billNumber).join(', ') };
-  if (many && spread === 'hold') return refuse('spread_on_hold', { ...listed, count: bills.length, key: SPREAD_KEY });
+  const again = before.length > 0;
+  if (many && !again && spread === 'hold') return refuse('spread_on_hold', { ...listed, count: bills.length, key: SPREAD_KEY });
   const owed = bills.reduce((sum, bill) => sum.plus(bill.amountDue), new Decimal(0));
-  if (many && total.greaterThan(owed)) return refuse('exceeds_balances', { ...listed, total: money(total), due: money(owed) });
+  if (many && !again && total.greaterThan(owed)) return refuse('exceeds_balances', { ...listed, total: money(total), due: money(owed) });
 
   const vat = noteVat(note);
-  const shares = withVat(many ? spreadTotal(total, bills, spread) : [{ bill: bills[0], total }], total, vat);
+  const totals = again
+    ? before.map((share) => ({ bill: share.bill, total: new Decimal(share.total) }))
+    : many ? spreadTotal(total, bills, spread) : [{ bill: bills[0], total }];
+  const shares = withVat(totals, total, vat).filter((share) => !standing.has(share.bill));
   for (const share of shares) {
     const named = { bill: share.bill.billNumber };
     const expected = share.total.times(share.bill.taxAmount).dividedBy(share.bill.totalAmount);
@@ -195,11 +208,13 @@ export function planOf<B extends RelatedBill>(
     if (!many && off) return refuse('vat_out_of_proportion', { ...named, vat: money(vat), expected: money(expected) });
     const spreadBy = { ...named, spread, share: money(share.total) };
     if (many && share.total.greaterThan(share.bill.amountDue)) {
-      return refuse('share_exceeds_balance', { ...spreadBy, due: money(share.bill.amountDue) });
+      return again
+        ? refuse('undone_share_exceeds_balance', { ...named, share: money(share.total), due: money(share.bill.amountDue) })
+        : refuse('share_exceeds_balance', { ...spreadBy, due: money(share.bill.amountDue) });
     }
     if (off) return refuse('share_vat_out_of_proportion', { ...spreadBy, vat: money(share.vat), expected: money(expected) });
   }
-  for (const bill of bills) {
+  for (const bill of asked) {
     const capitalised = bill.lines.flatMap((line) => line.roles).find((role) => CAPITALISED_ROLES.includes(role));
     if (capitalised) return refuse('capitalised_line', { bill: bill.billNumber, role: capitalised });
   }

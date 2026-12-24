@@ -116,8 +116,10 @@ describe('under es-MX, credit-note and customer print Spanish', () => {
     expect(await es(['credit-note', 'issue', 'N'], true)).toContain('¿Contabilizar CN-2026-00003 (116.00 MXN contra la cuenta por cobrar) en el mayor? Esto no se deshace.✔ CN-2026-00003 emitida como JE-41 · la nota ya es saldo a favor del cliente');
     expect(await es(['credit-note', 'apply', 'N'])).toContain('Di a qué factura o facturas:');
     expect(await es(['credit-note', 'apply', 'N', '--invoice', 'A', '--invoice', 'B:1'])).toContain('La factura "A" no trae importe.');
-    mock(cn.applyCreditNote).mockResolvedValue({ creditNoteNumber: 'CN-2026-00003', documentos: [DOC], disponibleAnterior: '116.00', disponibleNuevo: '0.00', notaStatus: 'applied' });
-    expect(await es(['credit-note', 'apply', 'N', '--invoice', 'X:116'], true)).toContain('¿Aplicar CN-2026-00003 a INV-2026-00007 (1160.00 → 0.00) en Entidad Sintetica SA?✔ CN-2026-00003 aplicada: INV-2026-00007 1160.00 → 0.00 (paid) · disponible 0.00 · nota applied');
+    mock(cn.applyCreditNote).mockResolvedValue({ creditNoteNumber: 'CN-2026-00003', documentos: [DOC], disponibleAnterior: '116.00', disponibleNuevo: '0.00', notaStatus: 'applied', date: '2026-07-20' });
+    expect(await es(['credit-note', 'apply', 'N', '--invoice', 'X:116'], true)).toContain('¿Aplicar CN-2026-00003 a INV-2026-00007 (1160.00 → 0.00) en Entidad Sintetica SA, con fecha 2026-07-20?✔ CN-2026-00003 aplicada: INV-2026-00007 1160.00 → 0.00 (paid) · disponible 0.00 · nota applied');
+    // The day of the rehearsal goes as such, not as one the person typed.
+    expect(mock(cn.applyCreditNote).mock.lastCall?.[4]).toEqual({ date: undefined, rehearsedOn: '2026-07-20' });
   });
   it('customer refusals, show, archive, restore and tax', async () => {
     expect(await es(['customer', 'list', '--balance-gt', 'abc'])).toContain('--balance-gt tiene que ser un número; llegó "abc".');
@@ -126,9 +128,9 @@ describe('under es-MX, credit-note and customer print Spanish', () => {
     expect(await es(['customer', 'tax', 'list', '--status', 'x'])).toContain('`customer tax list` no tiene filtro de ciclo de vida: usa --missing.');
     mock(cu.resolveCustomer).mockResolvedValue({ id: 'c1', customer_number: 'C-0001' });
     mock(cu.getCustomerById).mockResolvedValueOnce({ customer_number: 'C-0001', company_name: 'Cliente Sintetico SA', is_active: false, payment_terms: 'Net 30',
-      credit_status: 'approved', open_balance: '0.00', book_currency: 'MXN', balances_by_currency: [], open_invoices: [], recent_payments: [] });
+      credit_status: 'approved', open_balance: '928.00', book_currency: 'MXN', balances_by_currency: [{ currency_code: 'MXN', open_balance: '928.00', overdue_balance: '0', unapplied_credit_notes: '232.00' }], open_invoices: [], recent_payments: [] });
     const text = await es(['customer', 'show', 'C']);
-    for (const s of ['C-0001 [archivado]', 'Condiciones Net 30', 'Estado de crédito approved', 'Documentos abiertos (0)', 'Cobros recientes (0)']) expect(text).toContain(s);
+    for (const s of ['C-0001 [archivado]', 'Condiciones Net 30', 'Estado de crédito approved', 'Saldo por cobrar MXN 928.00', 'Notas de crédito por aplicar MXN 232.00', 'Documentos abiertos (0)', 'Cobros recientes (0)']) expect(text).toContain(s);
     mock(cu.archiveCustomer).mockResolvedValueOnce({ balance: { open_documents: 1, balances_by_currency: [{ currency_code: 'MXN', open_balance: '10.00' }], open_balance: '10.00', book_currency: 'MXN' } });
     expect(await es(['customer', 'archive', 'C', '--reason', 'r', '--force'])).toContain('✔ C-0001 archivado. Queda 1 documento abierto por MXN 10.00 en los libros.');
     mock(cu.restoreCustomer).mockResolvedValueOnce({ customer_number: 'C-0001' });

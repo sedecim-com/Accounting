@@ -66,6 +66,7 @@ const NEW_TWIN = new Map<string, string>([
   ['error.VALIDATION_ERROR.bank_treasury.finer_than_minor_unit', 'it was English for every reader'],
   ['bank.treasury.skipped.finer_than_minor_unit', 'it was English for every reader'],
   ['bank.statement.check.line', 'a check name and a finding, no words'],
+  ['bank.check.reconcile.note.without_document', 'born with MNE-001-1325, in both languages'],
 ]);
 
 /** The one row with no words: the cell of a bank file and, after it, why it was not read. */
