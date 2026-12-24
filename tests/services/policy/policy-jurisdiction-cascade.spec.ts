@@ -271,10 +271,12 @@ describe('the writers by jurisdiction', () => {
   it("an entity answer copies the row the entity reads, its jurisdiction's first, in the same statement", async () => {
     mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
     await resolvePolicy({ tenantId: 't1', entityId: 'e1' }, KEY2, 'dof', 'u');
-    expect(mockQuery).toHaveBeenCalledTimes(2);
-    expect(sqlOf(0)).toContain('FROM legal_entities ent');
-    expect(sqlOf(0)).toContain('ORDER BY jurisdiction IS NULL ASC LIMIT 1');
-    expect(mockQuery.mock.calls[0][1]).toEqual(['t1', KEY2, 'e1', null]);
+    // MNE-001-1083: the first read says whose options the answer is compared with.
+    expect(mockQuery).toHaveBeenCalledTimes(3);
+    expect(sqlOf(0)).toMatch(/^SELECT COALESCE\(NULL::text, .* AS asked_jurisdiction$/);
+    expect(sqlOf(1)).toContain('FROM legal_entities ent');
+    expect(sqlOf(1)).toContain('ORDER BY jurisdiction IS NULL ASC LIMIT 1');
+    expect(mockQuery.mock.calls[1][1]).toEqual(['t1', KEY2, 'e1', null]);
   });
 
   it('dismiss and reopen take the same scope', async () => {

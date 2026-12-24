@@ -812,6 +812,22 @@ function numberOrDefault(value: string | null | undefined, key: string, asked: s
   return n;
 }
 
+/**
+ * The jurisdiction whose options an answer is compared with (MNE-001-1083): the
+ * scope's, else the entity's, as the readers derive it. NULL for the universal
+ * tenant row, which no jurisdiction decides: the universal options. The entity
+ * is read only for a key that some jurisdiction offers other options for.
+ */
+async function writtenJurisdiction(ctx: PolicyContext, spec: PolicySpec): Promise<string | null> {
+  if (ctx.jurisdiction || !ctx.entityId) return ctx.jurisdiction ?? null;
+  if (!Object.values(spec.jurisdictions ?? {}).some((o) => o?.options)) return null;
+  const r = await query<{ asked_jurisdiction: string | null }>(
+    `SELECT ${askedJurisdictionSql('$1', '$2', 'NULL')} AS asked_jurisdiction`,
+    [ctx.tenantId, ctx.entityId]
+  );
+  return r.rows[0]?.asked_jurisdiction ?? null;
+}
+
 // THE WRITERS NAME ONE SCOPE, AND THE READERS READ IT (MNE-001-324).
 //
 // J0.2 left an asymmetry declared here: `getPolicy` read the jurisdiction as
@@ -935,7 +951,9 @@ export async function resolvePolicy(
 
   // A free-form value is accepted (catalogs don't cover everything), but a
   // note is added when it is not among the options so it doesn't go unnoticed.
-  const known = vacationSchedule || (spec?.options.some((o) => o.value === value) ?? true);
+  // MNE-001-1083: the options of the jurisdiction that decides.
+  const known =
+    vacationSchedule || !spec || specIn(spec, await writtenJurisdiction(ctx, spec)).options.some((o) => o.value === value);
   const finalNotes = known ? notes ?? null : `${notes ?? ''} [value outside the catalog]`.trim();
 
   // A7 · LA DECISIÓN SE ESCRIBE EN EL MISMO ALCANCE QUE SE MIDIÓ.
