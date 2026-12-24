@@ -112,7 +112,8 @@ export async function periodFiledRecord(
           FROM sat_anexo24_artefactos a
          WHERE a.entity_id = p.entity_id
            AND CASE WHEN p.year_end
-                    THEN a.mes = 13 AND a.anio = extract(year FROM p.end_date)
+                    THEN a.anio = extract(year FROM p.end_date)
+                     AND (a.mes = 13 OR (a.mes = 12 AND a.tipo IN ('poliza', 'auxiliar_folios', 'auxiliar_cuentas')))
                     ELSE a.mes <= 12
                      AND make_date(a.anio, a.mes, 1) BETWEEN date_trunc('month', p.start_date)::date AND p.end_date
                END) AS anexo24_files,

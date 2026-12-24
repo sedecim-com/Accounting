@@ -16,6 +16,12 @@ export interface SeededBill {
   withheld?: { isr: string; vat: string };
   /** MNE-001-495 · The IEPS its CFDI transfers and the pending account its entry debits it to: part of the total. */
   ieps?: { amount: string; accountId: string };
+  /** MNE-001-910 · The entry's day when it is not the bill's: a CFDI of a closed month is booked in the open one. */
+  postedOn?: string;
+  /** MNE-001-910 · The entry's source when it is not the bill's door: `opening_balance`. */
+  sourceType?: string;
+  /** MNE-001-910 · A bill in dollars at this rate: the figures above are then dollars, and the entry is in pesos. */
+  usdRate?: string;
 }
 
 /**
@@ -34,6 +40,7 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
   const { isr, vat: vatWithheld } = bill.withheld ?? { isr: '0.00', vat: '0.00' };
   const total = (Number(subtotal) + Number(vat) + Number(bill.ieps?.amount ?? 0) - Number(isr) - Number(vatWithheld)).toFixed(2);
   const number = `BILL-${uuid.slice(0, 8)}`;
+  const booked = (amount: string): string => (bill.usdRate ? (Number(amount) * Number(bill.usdRate)).toFixed(2) : amount);
   await query(
     `INSERT INTO xml_documents (id, entity_id, document_type, cfdi_uuid, cfdi_version, cfdi_fecha, emisor_rfc, receptor_rfc,
                                 import_source, subtotal, total, metodo_pago, xml_content, xml_hash, processing_status,
@@ -43,9 +50,9 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
   );
   await query(
     `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number, cfdi_uuid, subtotal, tax_amount,
-                        total_amount, amount_due, currency_code, bill_date, due_date, status, created_by)
-     VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $8, 'MXN', $9, $9, 'posted', $10)`,
-    [id, f.entityId, number, bill.vendorId, uuid, subtotal, vat, total, bill.date, f.userId]
+                        total_amount, amount_due, currency_code, bill_date, due_date, status, created_by, exchange_rate)
+     VALUES ($1, $2, $3, $4, $5, $5, $6, $7, $8, $8, $11, $9, $9, 'posted', $10, $12::numeric)`,
+    [id, f.entityId, number, bill.vendorId, uuid, subtotal, vat, total, bill.date, f.userId, bill.usdRate ? 'USD' : 'MXN', bill.usdRate ?? '1']
   );
   await query(
     `INSERT INTO bill_lines (bill_id, line_number, account_id, description, unit_price, line_amount, tax_amount,
@@ -61,21 +68,21 @@ export async function seedBill(f: Fixture, bill: SeededBill): Promise<{ id: stri
       bill.ieps ? JSON.stringify({ traslados: [{ impuesto: '003', importe: Number(bill.ieps.amount) }, { impuesto: '002', importe: Number(vat) }] }) : null]
   );
   const entry = await createJournalEntry(
-    f.entityId, bill.date, JournalEntryType.AUTO_BILL, `Bill ${number} (seeded)`,
+    f.entityId, bill.postedOn ?? bill.date, JournalEntryType.AUTO_BILL, `Bill ${number} (seeded)`,
     [
-      { account_id: f.cuentas['6100'], debit_amount: subtotal, credit_amount: null, description: 'Expense' },
-      ...(Number(vat) === 0 ? [] : [{ account_id: f.cuentas[bill.vatCode], debit_amount: vat, credit_amount: null, description: 'VAT' }]),
+      { account_id: f.cuentas['6100'], debit_amount: booked(subtotal), credit_amount: null, description: 'Expense' },
+      ...(Number(vat) === 0 ? [] : [{ account_id: f.cuentas[bill.vatCode], debit_amount: booked(vat), credit_amount: null, description: 'VAT' }]),
       ...(bill.withheld
         ? [
-            { account_id: f.cuentas['2141'], debit_amount: null, credit_amount: isr, description: 'ISR withheld' },
-            { account_id: f.cuentas['2142'], debit_amount: null, credit_amount: vatWithheld, description: 'VAT withheld' },
+            { account_id: f.cuentas['2141'], debit_amount: null, credit_amount: booked(isr), description: 'ISR withheld' },
+            { account_id: f.cuentas['2142'], debit_amount: null, credit_amount: booked(vatWithheld), description: 'VAT withheld' },
           ]
         : []),
-      { account_id: f.cuentas['2110'], debit_amount: null, credit_amount: total, description: 'Vendors' },
-      ...(bill.ieps ? [{ account_id: bill.ieps.accountId, debit_amount: bill.ieps.amount, credit_amount: null, description: 'IEPS' }] : []),
+      { account_id: f.cuentas['2110'], debit_amount: null, credit_amount: booked(total), description: 'Vendors' },
+      ...(bill.ieps ? [{ account_id: bill.ieps.accountId, debit_amount: booked(bill.ieps.amount), credit_amount: null, description: 'IEPS' }] : []),
     ],
     f.userId,
-    { autoPost: true, sourceType: 'bill', sourceId: id }
+    { autoPost: true, sourceType: bill.sourceType ?? 'bill', sourceId: id }
   );
   await query(`UPDATE bills SET journal_entry_id = $1 WHERE id = $2 AND entity_id = $3`, [entry.id, id, f.entityId]);
   return { id, uuid, entryId: entry.id };

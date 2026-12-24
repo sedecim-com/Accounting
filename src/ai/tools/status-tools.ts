@@ -68,7 +68,7 @@ const NEXT_STEP: Record<EntityStage, string> = {
     'no receivable, payable or pending-IVA balance.',
   operating:
     'The company is operating. Daily flow: `mnemosine ingest *.xml` for CFDIs, then `mnemosine review` ' +
-    'for my drafts, `mnemosine questions` for my questions, `mnemosine close` at month end.',
+    'for my drafts, `mnemosine question answer` for my questions, `mnemosine close` at month end.',
 };
 
 /**

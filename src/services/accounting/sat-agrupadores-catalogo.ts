@@ -10,14 +10,18 @@
 //   DOF    : martes 13 de enero de 2026.
 //   URL    : https://www.sat.gob.mx/minisitio/NormatividadRMFyRGCE/
 //            documentos2026/rmf/anexos/Anexo_24_RMF2026-13012026.pdf
-//   Método : extracción del texto del PDF oficial (pdftotext -layout) y
-//            recorte a la tabla del apartado A; NO transcripción de memoria
-//            ni de un blog. Se verificó en la extracción que ninguna
-//            subcuenta quede sin su rubro y que el nivel declarado por el
-//            SAT coincida con el que implica la forma del código.
+//   Método : `scripts/grouping-code-catalogue.ts` sobre el texto del PDF
+//            oficial (pdftotext -layout), leído el 24 dic 2026; NO
+//            transcripción de memoria ni de un blog. El script no escribe
+//            nada si los códigos no son los de la enumeración c_CodAgrup de
+//            CatalogosParaEsqContE.xsd (MNE-001-1280).
 //
 // LO QUE ESTA LISTA ES: la tabla COMPLETA de esa publicación —
-// 1060 códigos: 141 rubros (nivel 1) y 919 subcuentas (nivel 2).
+// 1080 códigos: 148 rubros (nivel 1) y 932 subcuentas (nivel 2).
+//
+// NOTE: `000` is the last row on its own terms. The Anexo 24 keeps it for the
+// financial sector and prints its level as «n*», the level the account has in
+// the taxpayer's own chart. The table admits 1 or 2, so it is stored as 1.
 //
 // LO QUE ESTA LISTA NO ES, y hay que saberlo antes de confiar en ella:
 //
@@ -45,7 +49,7 @@
 export interface AgrupadorOficial {
   codigo: string;
   nombre: string;
-  /** 1 = rubro (`100`); 2 = subcuenta (`100.01`). Lo dice la publicación. */
+  /** 1 = rubro (`100`); 2 = subcuenta (`100.01`). Lo dice la forma del código. */
   nivel: 1 | 2;
 }
 
@@ -203,8 +207,8 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '166.01', nombre: 'Equipo de comunicación satelital', nivel: 2 },
   { codigo: '167', nombre: 'Equipo de adaptaciones para personas con capacidades diferentes', nivel: 1 },
   { codigo: '167.01', nombre: 'Equipo de adaptaciones para personas con capacidades diferentes', nivel: 2 },
-  { codigo: '168', nombre: 'Maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de', nivel: 1 },
-  { codigo: '168.01', nombre: 'Maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de', nivel: 2 },
+  { codigo: '168', nombre: 'Maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de cogeneración de electricidad eficiente', nivel: 1 },
+  { codigo: '168.01', nombre: 'Maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de cogeneración de electricidad eficiente', nivel: 2 },
   { codigo: '169', nombre: 'Otra maquinaria y equipo', nivel: 1 },
   { codigo: '169.01', nombre: 'Otra maquinaria y equipo', nivel: 2 },
   { codigo: '170', nombre: 'Adaptaciones y mejoras', nivel: 1 },
@@ -212,7 +216,7 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '171', nombre: 'Depreciación acumulada de activos fijos', nivel: 1 },
   { codigo: '171.01', nombre: 'Depreciación acumulada de edificios', nivel: 2 },
   { codigo: '171.02', nombre: 'Depreciación acumulada de maquinaria y equipo', nivel: 2 },
-  { codigo: '171.03', nombre: 'Depreciación acumulada de automóviles, autobuses, camiones de carga, tractocamiones,', nivel: 2 },
+  { codigo: '171.03', nombre: 'Depreciación acumulada de automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques', nivel: 2 },
   { codigo: '171.04', nombre: 'Depreciación acumulada de mobiliario y equipo de oficina', nivel: 2 },
   { codigo: '171.05', nombre: 'Depreciación acumulada de equipo de cómputo', nivel: 2 },
   { codigo: '171.06', nombre: 'Depreciación acumulada de equipo de comunicación', nivel: 2 },
@@ -225,13 +229,13 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '171.13', nombre: 'Depreciación acumulada de equipo de comunicaciones telefónicas', nivel: 2 },
   { codigo: '171.14', nombre: 'Depreciación acumulada de equipo de comunicación satelital', nivel: 2 },
   { codigo: '171.15', nombre: 'Depreciación acumulada de equipo de adaptaciones para personas con capacidades diferentes', nivel: 2 },
-  { codigo: '171.16', nombre: 'Depreciación acumulada de maquinaria y equipo de generación de energía de fuentes', nivel: 2 },
+  { codigo: '171.16', nombre: 'Depreciación acumulada de maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de cogeneración de electricidad eficiente', nivel: 2 },
   { codigo: '171.17', nombre: 'Depreciación acumulada de adaptaciones y mejoras', nivel: 2 },
   { codigo: '171.18', nombre: 'Depreciación acumulada de otra maquinaria y equipo', nivel: 2 },
   { codigo: '172', nombre: 'Pérdida por deterioro acumulado de activos fijos', nivel: 1 },
   { codigo: '172.01', nombre: 'Pérdida por deterioro acumulado de edificios', nivel: 2 },
   { codigo: '172.02', nombre: 'Pérdida por deterioro acumulado de maquinaria y equipo', nivel: 2 },
-  { codigo: '172.03', nombre: 'Pérdida por deterioro acumulado de             automóviles,   autobuses,   camiones   de   carga,', nivel: 2 },
+  { codigo: '172.03', nombre: 'Pérdida por deterioro acumulado de automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques', nivel: 2 },
   { codigo: '172.04', nombre: 'Pérdida por deterioro acumulado de mobiliario y equipo de oficina', nivel: 2 },
   { codigo: '172.05', nombre: 'Pérdida por deterioro acumulado de equipo de cómputo', nivel: 2 },
   { codigo: '172.06', nombre: 'Pérdida por deterioro acumulado de equipo de comunicación', nivel: 2 },
@@ -243,8 +247,8 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '172.12', nombre: 'Pérdida por deterioro acumulado de troqueles, moldes, matrices y herramental', nivel: 2 },
   { codigo: '172.13', nombre: 'Pérdida por deterioro acumulado de equipo de comunicaciones telefónicas', nivel: 2 },
   { codigo: '172.14', nombre: 'Pérdida por deterioro acumulado de equipo de comunicación satelital', nivel: 2 },
-  { codigo: '172.15', nombre: 'Pérdida por deterioro acumulado de equipo de adaptaciones para personas con capacidades', nivel: 2 },
-  { codigo: '172.16', nombre: 'Pérdida por deterioro acumulado de maquinaria y equipo de generación de energía de fuentes', nivel: 2 },
+  { codigo: '172.15', nombre: 'Pérdida por deterioro acumulado de equipo de adaptaciones para personas con capacidades diferentes', nivel: 2 },
+  { codigo: '172.16', nombre: 'Pérdida por deterioro acumulado de maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de cogeneración de electricidad eficiente', nivel: 2 },
   { codigo: '172.17', nombre: 'Pérdida por deterioro acumulado de adaptaciones y mejoras', nivel: 2 },
   { codigo: '172.18', nombre: 'Pérdida por deterioro acumulado de otra maquinaria y equipo', nivel: 2 },
   { codigo: '173', nombre: 'Gastos diferidos', nivel: 1 },
@@ -581,7 +585,7 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '504.06', nombre: 'Otras cuentas de costos incurridos con partes relacionadas extranjeras', nivel: 2 },
   { codigo: '504.07', nombre: 'Depreciación de edificios', nivel: 2 },
   { codigo: '504.08', nombre: 'Depreciación de maquinaria y equipo', nivel: 2 },
-  { codigo: '504.09', nombre: 'Depreciación de automóviles, autobuses, camiones de carga, tractocamiones, montacargas y', nivel: 2 },
+  { codigo: '504.09', nombre: 'Depreciación de automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques', nivel: 2 },
   { codigo: '504.10', nombre: 'Depreciación de mobiliario y equipo de oficina', nivel: 2 },
   { codigo: '504.11', nombre: 'Depreciación de equipo de cómputo', nivel: 2 },
   { codigo: '504.12', nombre: 'Depreciación de equipo de comunicación', nivel: 2 },
@@ -594,7 +598,7 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '504.19', nombre: 'Depreciación de equipo de comunicaciones telefónicas', nivel: 2 },
   { codigo: '504.20', nombre: 'Depreciación de equipo de comunicación satelital', nivel: 2 },
   { codigo: '504.21', nombre: 'Depreciación de equipo de adaptaciones para personas con capacidades diferentes', nivel: 2 },
-  { codigo: '504.22', nombre: 'Depreciación de maquinaria y equipo de generación de energía de fuentes renovables o de', nivel: 2 },
+  { codigo: '504.22', nombre: 'Depreciación de maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de cogeneración de electricidad eficiente', nivel: 2 },
   { codigo: '504.23', nombre: 'Depreciación de adaptaciones y mejoras', nivel: 2 },
   { codigo: '504.24', nombre: 'Depreciación de otra maquinaria y equipo', nivel: 2 },
   { codigo: '504.25', nombre: 'Otras cuentas de costos', nivel: 2 },
@@ -988,7 +992,7 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '613', nombre: 'Depreciación contable', nivel: 1 },
   { codigo: '613.01', nombre: 'Depreciación de edificios', nivel: 2 },
   { codigo: '613.02', nombre: 'Depreciación de maquinaria y equipo', nivel: 2 },
-  { codigo: '613.03', nombre: 'Depreciación de automóviles, autobuses, camiones de carga, tractocamiones, montacargas y', nivel: 2 },
+  { codigo: '613.03', nombre: 'Depreciación de automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques', nivel: 2 },
   { codigo: '613.04', nombre: 'Depreciación de mobiliario y equipo de oficina', nivel: 2 },
   { codigo: '613.05', nombre: 'Depreciación de equipo de cómputo', nivel: 2 },
   { codigo: '613.06', nombre: 'Depreciación de equipo de comunicación', nivel: 2 },
@@ -1001,7 +1005,7 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '613.13', nombre: 'Depreciación de equipo de comunicaciones telefónicas', nivel: 2 },
   { codigo: '613.14', nombre: 'Depreciación de equipo de comunicación satelital', nivel: 2 },
   { codigo: '613.15', nombre: 'Depreciación de equipo de adaptaciones para personas con capacidades diferentes', nivel: 2 },
-  { codigo: '613.16', nombre: 'Depreciación de maquinaria y equipo de generación de energía de fuentes renovables o de', nivel: 2 },
+  { codigo: '613.16', nombre: 'Depreciación de maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de cogeneración de electricidad eficiente', nivel: 2 },
   { codigo: '613.17', nombre: 'Depreciación de adaptaciones y mejoras', nivel: 2 },
   { codigo: '613.18', nombre: 'Depreciación de otra maquinaria y equipo', nivel: 2 },
   { codigo: '614', nombre: 'Amortización contable', nivel: 1 },
@@ -1043,7 +1047,7 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '703.01', nombre: 'Pérdida en venta y/o baja de terrenos', nivel: 2 },
   { codigo: '703.02', nombre: 'Pérdida en venta y/o baja de edificios', nivel: 2 },
   { codigo: '703.03', nombre: 'Pérdida en venta y/o baja de maquinaria y equipo', nivel: 2 },
-  { codigo: '703.04', nombre: 'Pérdida en venta y/o baja de automóviles, autobuses, camiones de carga, tractocamiones,', nivel: 2 },
+  { codigo: '703.04', nombre: 'Pérdida en venta y/o baja de automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques', nivel: 2 },
   { codigo: '703.05', nombre: 'Pérdida en venta y/o baja de mobiliario y equipo de oficina', nivel: 2 },
   { codigo: '703.06', nombre: 'Pérdida en venta y/o baja de equipo de cómputo', nivel: 2 },
   { codigo: '703.07', nombre: 'Pérdida en venta y/o baja de equipo de comunicación', nivel: 2 },
@@ -1056,7 +1060,7 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '703.14', nombre: 'Pérdida en venta y/o baja de equipo de comunicaciones telefónicas', nivel: 2 },
   { codigo: '703.15', nombre: 'Pérdida en venta y/o baja de equipo de comunicación satelital', nivel: 2 },
   { codigo: '703.16', nombre: 'Pérdida en venta y/o baja de equipo de adaptaciones para personas con capacidades diferentes', nivel: 2 },
-  { codigo: '703.17', nombre: 'Pérdida en venta y/o baja de maquinaria y equipo de generación de energía de fuentes', nivel: 2 },
+  { codigo: '703.17', nombre: 'Pérdida en venta y/o baja de maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de cogeneración de electricidad eficiente', nivel: 2 },
   { codigo: '703.18', nombre: 'Pérdida en venta y/o baja de otra maquinaria y equipo', nivel: 2 },
   { codigo: '703.19', nombre: 'Pérdida por enajenación de acciones', nivel: 2 },
   { codigo: '703.20', nombre: 'Pérdida por enajenación de partes sociales', nivel: 2 },
@@ -1065,7 +1069,7 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '704.01', nombre: 'Ganancia en venta y/o baja de terrenos', nivel: 2 },
   { codigo: '704.02', nombre: 'Ganancia en venta y/o baja de edificios', nivel: 2 },
   { codigo: '704.03', nombre: 'Ganancia en venta y/o baja de maquinaria y equipo', nivel: 2 },
-  { codigo: '704.04', nombre: 'Ganancia en venta y/o baja de automóviles, autobuses, camiones de carga, tractocamiones,', nivel: 2 },
+  { codigo: '704.04', nombre: 'Ganancia en venta y/o baja de automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques', nivel: 2 },
   { codigo: '704.05', nombre: 'Ganancia en venta y/o baja de mobiliario y equipo de oficina', nivel: 2 },
   { codigo: '704.06', nombre: 'Ganancia en venta y/o baja de equipo de cómputo', nivel: 2 },
   { codigo: '704.07', nombre: 'Ganancia en venta y/o baja de equipo de comunicación', nivel: 2 },
@@ -1077,8 +1081,8 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '704.13', nombre: 'Ganancia en venta y/o baja de troqueles, moldes, matrices y herramental', nivel: 2 },
   { codigo: '704.14', nombre: 'Ganancia en venta y/o baja de equipo de comunicaciones telefónicas', nivel: 2 },
   { codigo: '704.15', nombre: 'Ganancia en venta y/o baja de equipo de comunicación satelital', nivel: 2 },
-  { codigo: '704.16', nombre: 'Ganancia en venta y/o baja de equipo de adaptaciones para personas con capacidades', nivel: 2 },
-  { codigo: '704.17', nombre: 'Ganancia en venta de maquinaria y equipo de generación de energía de fuentes renovables o de', nivel: 2 },
+  { codigo: '704.16', nombre: 'Ganancia en venta y/o baja de equipo de adaptaciones para personas con capacidades diferentes', nivel: 2 },
+  { codigo: '704.17', nombre: 'Ganancia en venta de maquinaria y equipo de generación de energía de fuentes renovables o de sistemas de cogeneración de electricidad eficiente', nivel: 2 },
   { codigo: '704.18', nombre: 'Ganancia en venta y/o baja de otra maquinaria y equipo', nivel: 2 },
   { codigo: '704.19', nombre: 'Ganancia por enajenación de acciones', nivel: 2 },
   { codigo: '704.20', nombre: 'Ganancia por enajenación de partes sociales', nivel: 2 },
@@ -1118,6 +1122,26 @@ export const C_CODAGRUP: readonly AgrupadorOficial[] = [
   { codigo: '810.02', nombre: 'Contra cuenta deducción de inversiones', nivel: 2 },
   { codigo: '811', nombre: 'Utilidad o pérdida fiscal en venta y/o baja de activo fijo', nivel: 1 },
   { codigo: '811.01', nombre: 'Utilidad o pérdida fiscal en venta y/o baja de activo fijo', nivel: 2 },
+  { codigo: '811.02', nombre: 'Contra cuenta utilidad o pérdida fiscal en venta y/o baja de activo fijo', nivel: 2 },
+  { codigo: '812', nombre: 'Utilidad o pérdida fiscal en venta acciones o partes sociales', nivel: 1 },
+  { codigo: '812.01', nombre: 'Utilidad o pérdida fiscal en venta acciones o partes sociales', nivel: 2 },
+  { codigo: '812.02', nombre: 'Contra cuenta utilidad o pérdida fiscal en venta acciones o partes sociales', nivel: 2 },
+  { codigo: '813', nombre: 'Pérdidas fiscales pendientes de amortizar actualizadas de ejercicios anteriores', nivel: 1 },
+  { codigo: '813.01', nombre: 'Pérdidas fiscales pendientes de amortizar actualizadas de ejercicios anteriores', nivel: 2 },
+  { codigo: '813.02', nombre: 'Actualización de pérdidas fiscales pendientes de amortizar de ejercicios anteriores', nivel: 2 },
+  { codigo: '814', nombre: 'Mercancías recibidas en consignación', nivel: 1 },
+  { codigo: '814.01', nombre: 'Mercancías recibidas en consignación', nivel: 2 },
+  { codigo: '814.02', nombre: 'Consignación de mercancías recibidas', nivel: 2 },
+  { codigo: '815', nombre: 'Crédito fiscal de IVA e IEPS por la importación de mercancías para empresas certificadas', nivel: 1 },
+  { codigo: '815.01', nombre: 'Crédito fiscal de IVA e IEPS por la importación de mercancías', nivel: 2 },
+  { codigo: '815.02', nombre: 'Importación de mercancías con aplicación de crédito fiscal de IVA e IEPS', nivel: 2 },
+  { codigo: '816', nombre: 'Crédito fiscal de IVA e IEPS por la importación de activos fijos para empresas certificadas', nivel: 1 },
+  { codigo: '816.01', nombre: 'Crédito fiscal de IVA e IEPS por la importación de activo fijo', nivel: 2 },
+  { codigo: '816.02', nombre: 'Importación de activo fijo con aplicación de crédito fiscal de IVA e IEPS', nivel: 2 },
+  { codigo: '899', nombre: 'Otras cuentas de orden', nivel: 1 },
+  { codigo: '899.01', nombre: 'Otras cuentas de orden', nivel: 2 },
+  { codigo: '899.02', nombre: 'Contra cuenta otras cuentas de orden', nivel: 2 },
+  { codigo: '000', nombre: 'Código para uso exclusivo de contribuyentes del sector financiero', nivel: 1 },
 ];
 
 /** El rubro (nivel 1) al que cuelga una subcuenta: `105.02` → `105`. */

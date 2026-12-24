@@ -7,6 +7,7 @@ import type { Command } from 'commander';
 import { JournalEntryStatus, type JournalEntry } from '../types/index.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
+import { explainEntry } from '../ai/explain-service.js';
 import {
   listJournalEntries,
   getJournalEntryDetail,
@@ -70,6 +71,7 @@ import {
   type ExitCodeValue,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
+import { printEntryExplanation } from './explain-view.js';
 import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
 import { AppError, textIn } from '../utils/errors.js';
@@ -492,7 +494,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       if (veredicto.si) return;
       throw abortedByUser(
         veredicto.incomprendida !== undefined
-          ? `Aborted — ${noEntendi(veredicto.incomprendida)}.`
+          ? { key: 'bank.confirm.taken_as_no', params: { reason: noEntendi(veredicto.incomprendida) } }
           : undefined
       );
     } finally {
@@ -648,6 +650,16 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         out.write('\n');
       }
     })
+  );
+
+  // ---- entry explain (MNE-001-1262) --------------------------------
+  const explain = describeCommand(entry.command('explain').alias('explicar'), 'help.entry.explain.description');
+  argumentByKey(explain, '<number>', 'help.entry.explain.argument.number');
+  withOutput(withContext(explain));
+  declareRisk(explain, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  explain.addHelpText('after', () => `\n${t('help.entry.explain.footer')}\n`);
+  explain.action((number: string, opts: CommonOpts) =>
+    run(async () => printEntryExplanation(await explainEntry(await entityOf(opts), number), opts, deps.palette))
   );
 
   // ---- entry create ------------------------------------------------

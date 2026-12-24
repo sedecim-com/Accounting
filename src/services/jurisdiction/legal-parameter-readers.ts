@@ -113,6 +113,13 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'src/services/payroll/mx/old-age-band.ts',
     OLD_AGE_BANDS.map((band) => `imss.old_age.employer_rate.${band}`)
   ),
+  // The state payroll tax: each state's due day and what its law leaves out of the base (#1778).
+  ...MX('src/services/payroll/mx/isn-state-rules.ts', [
+    ...['bcn', 'cmx', 'jal', 'nle', 'que'].flatMap((state) => [`isn.due_day.${state}`, `isn.ptu_excluded.${state}`]),
+    'isn.quarterly_up_to_workers.bcn',
+    ...['cmx', 'jal', 'nle', 'que'].map((state) => `isn.risk_indemnity_by_law_excluded.${state}`),
+    ...['jal', 'nle', 'que'].map((state) => `isn.risk_indemnity_by_contract_excluded.${state}`),
+  ]),
   // LISR and LIVA withholdings on a received CFDI.
   ...MX('src/services/xml-ingestion/withholding-law.ts', [
     'income_tax.withholding.professional_fees_rate',

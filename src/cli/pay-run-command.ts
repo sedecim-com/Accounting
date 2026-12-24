@@ -102,6 +102,8 @@ const leaveSchema = {
   disability_type: z.string().optional(),
   disability_from: z.string().optional(),
   disability_imss_certified: z.boolean().optional(),
+  // Only on a 014 line that is an indemnity: "law", "collective_contract" or "law_contract" (MNE-001-1273).
+  disability_indemnity_due_by: z.string().optional(),
 };
 const earningSchema = z
   .object({
@@ -109,6 +111,8 @@ const earningSchema = z
     amount: z.number().finite(),
     hours: z.number().finite().nonnegative().optional(),
     days: z.number().int().positive().optional(),
+    // The first day of the week of an overtime line's hours (MNE-001-1318); the date is checked in the service.
+    overtime_week: z.string().optional(),
     ...leaveSchema,
   })
   .passthrough();
@@ -198,7 +202,6 @@ export function staleParameterText(s: StaleAnnualParameter): string {
 const LEAVE_NOTICE_TEXT: Readonly<Record<DisabilityLeaveNotice['reason'], TranslationKey>> = {
   not_certified: 'payrun.calculate.leave_not_certified',
   child_care_licence: 'payrun.calculate.leave_child_care_licence',
-  discount_in_the_isr_base: 'payrun.calculate.leave_discount_in_isr_base',
   already_charged: 'payrun.calculate.leave_already_charged',
 };
 
@@ -251,12 +254,25 @@ Examples:
   # Gross to net for every employee in the file: [{"employee_id": "…",
   # "earnings": [{"earning_type": "salary", "amount": 7500}]}, …]
   mnemosine pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
-  # In that file, a disability leave the employer pays is one more line of
+  # In that file, overtime paid double is one line of "earnings" for each week,
+  # with its hours and the first day of that week. The labour limit is of each
+  # week (9 hours in 2026 and 2027); without "overtime_week" the hours pass only
+  # while they all fit in one week. The hours beyond it are paid triple, in a
+  # line of type "overtime_triple", which is taxed whole. The exempt part keeps
+  # its own cap, 5 UMA for each week of the period (key overtime_exempt_weeks).
+  # {"earning_type": "overtime", "amount": 1350, "hours": 9, "days": 3,
+  #  "overtime_week": "2026-07-06"}
+  # A disability leave the employer pays is one more line of
   # "earnings". A leave it discounts is a line of "deductions" with
   # "cfdi_clave_sat": "006", "is_pre_tax": false and the same leave data:
   # {"earning_type": "social_welfare", "cfdi_clave_sat": "014", "amount": 1650,
   #  "days": 5, "disability_type": "02", "disability_from": "2026-07-06",
   #  "disability_imss_certified": true}
+  # That line is a subsidy, exempt from ISR up to the yearly limit of social
+  # welfare. If it is an indemnity for a work risk ("01") or an illness ("02"),
+  # add what makes it due and it is exempt whole: "law", "collective_contract"
+  # or "law_contract".
+  #  "disability_indemnity_due_by": "collective_contract"
 `,
   approve: `
 Examples:

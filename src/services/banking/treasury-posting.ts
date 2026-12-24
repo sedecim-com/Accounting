@@ -19,6 +19,7 @@ import { rangoDelPeriodo } from './reconciliation-service.js';
 import { functionalCurrencyOf, resolverTipoCambio } from '../accounting/moneda-origen.js';
 import { creditedBy, realisedDifferenceLine, reclassPairLines, type JeLine, type ReleasedVat } from '../accounting/ar-ap-posting.js';
 import { parkedOf, parkWithheldVat, type ParkedVat } from '../accounting/withheld-vat-parking.js';
+import { billsWithoutVatSupport } from '../accounting/vat-support.js';
 import { atMinorUnit, DEFAULT_FUNCTIONAL_CURRENCY, minorUnitDecimals } from '../fx/conversion.js';
 import { queryFeeVatParked } from '../reporting/report-service.js';
 import { advanceBackOnAccount, heldIepsLeft, keptOnAccount, shareBy, storedAdvanceTreatment } from '../payments/customer-advance.js';
@@ -1752,9 +1753,13 @@ export async function conciliarCheque(
     // read at each bill's rate, the one 1135 holds it at.
     const functional = await functionalCurrencyOf(client, entityId);
     const currency = pago.currency_code.trim();
-    const { items, alreadyCredited, releaseDays } = flujoDeEfectivo
+    const { items: shares, alreadyCredited, releaseDays } = flujoDeEfectivo
       ? await vatHeldByVendorCheck(client, entityId, pago.id, fechaDeCobro, currency !== functional)
       : { items: [], alreadyCredited: false, releaseDays: [] };
+    // MNE-001-1325: a bill with no document for the cashing's month keeps its VAT in 1135, as on a payment.
+    const unsupported = await billsWithoutVatSupport(client, entityId, shares.map((i) => i.documentId), releaseDays[0] ?? fechaDeCobro);
+    const items = shares.filter((i) => !unsupported.has(i.documentId));
+    const held = shares.filter((i) => unsupported.has(i.documentId));
     const totalIva = items.reduce((s, i) => s.plus(i.amount), new Decimal(0));
     if (releaseDays.length > 1) {
       throw new ValidationError({
@@ -1857,6 +1862,12 @@ export async function conciliarCheque(
         ? { key: 'bank.check.reconcile.note.nothing_parked' }
         : { key: 'bank.check.reconcile.note.not_cash_basis' };
     }
+    if (held.length > 0) {
+      nota = {
+        key: 'bank.check.reconcile.note.without_document',
+        params: { iva: held.reduce((s, i) => s.plus(i.amount), new Decimal(0)).toFixed(2), bills: held.map((i) => i.documentNumber).join(', ') },
+      };
+    }
 
     // LAS DOS COLUMNAS VAN JUNTAS o el CHECK `pago_cheque_cobro_coherente` de
     // la 055 rechaza la fila: la fecha sin el movimiento es una afirmación sin
@@ -1888,6 +1899,15 @@ export async function conciliarCheque(
             AND vp.id = pa.payment_id AND vp.entity_id = $4
             AND pa.unapplied_at IS NULL AND pa.iva_reclass_amount IS NOT NULL`,
         [item.amount, item.applicationId, pago.id, entityId, parkedOf(parked, item.documentId)]
+      );
+      if (kept.rowCount !== 1) throw changedMeanwhile(pago);
+    }
+    for (const item of held) {
+      const kept = await client.query(
+        `UPDATE payment_applications pa SET vat_unsupported_amount = COALESCE(pa.vat_unsupported_amount, 0) + $1::numeric
+           FROM vendor_payments vp
+          WHERE pa.id = $2 AND pa.payment_id = $3 AND vp.id = pa.payment_id AND vp.entity_id = $4 AND pa.unapplied_at IS NULL`,
+        [item.amount, item.applicationId, pago.id, entityId]
       );
       if (kept.rowCount !== 1) throw changedMeanwhile(pago);
     }

@@ -66,6 +66,8 @@ export const FLAG_DICTIONARY: Record<string, string | null> = {
   // catálogo promete); con --restore ENSAYA la restauración de verdad, que es
   // lo único que demuestra que un respaldo sirve.
   '--restore': null,
+  // MNE-001-975: the person's word to restore a backup file that has no seal.
+  '--allow-unsealed': null,
   // F04 · la bandeja de CFDI (`bill inbox list|run`). El catálogo las nombra
   // desde antes de que existieran. Entran aquí para congelar la grafía: sin
   // esto `--query` reaparece como --filter o --where en la próxima sesión, y

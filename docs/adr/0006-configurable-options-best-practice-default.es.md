@@ -1,6 +1,6 @@
 # ADR-0006 · Opciones configurables, con la mejor práctica por omisión
 
-> Gemela en español de [`0006-configurable-options-best-practice-default.md`](0006-configurable-options-best-practice-default.md) · source_sha: e52ce99a0cf01bab920da26c0e3d8b572a71a4ea
+> Gemela en español de [`0006-configurable-options-best-practice-default.md`](0006-configurable-options-best-practice-default.md) · source_sha: e7088c2981b7cb939df4ed4d39125d54dc159ba9
 
 - **Fecha:** 2026-09-29
 - **Estado:** aceptada por el owner (@vic2099).
@@ -53,3 +53,15 @@ El owner, al leer las preguntas que la revisión de decisiones del 15 dic 2026 l
 2. **Qué decide el producto.** El producto pone las opciones y la omisión. La omisión sigue siendo la opción más conservadora, por la regla 1, y su porqué sigue citando la norma. Un PR ya no le pregunta al owner del producto cómo lleva sus libros una entidad. En «Open points» nombra la clave, sus opciones, la omisión y la cita, y el administrador puede cambiar la respuesta en el panel o en el wizard de su capítulo.
 3. **Qué sigue yendo al owner del producto.** Sólo el alcance, la planeación de versiones y los cambios a archivos resguardados.
 4. **Las omisiones que el owner ya fijó se quedan.** Donde la revisión encontró que la norma apunta a otra opción, el wizard muestra esa recomendación junto a la omisión, para que el administrador decida con la norma a la vista.
+
+## Enmienda — 23 dic 2026: se investigan todas las fuentes y luego pregunta el wizard
+
+El owner, sobre una duda de IVA que se le había dirigido al contador del despacho:
+
+> «Para resolver esto primero investiga a fondo en todas las fuentes posibles en busca de la norma. Si aún así no encuentras la respuesta entonces se convierte en una opción configurable para el administrador que debe de estar en un wizard configurable. Haz esto con todas las decisiones que no tengan una norma perfectamente definida»
+
+1. **Todas las fuentes, en este orden.** La ley; su reglamento; la RMF, sus anexos y los decretos del DOF; los criterios y las guías de llenado del SAT; la jurisprudencia y las tesis de la SCJN, los tribunales colegiados y el TFJA; los criterios de PRODECON; y las NIF, INIF o IFRS cuando la duda es contable. Un artículo leído solo no deja abierta una duda.
+2. **Una fuente que contesta termina la duda.** Se aplica y se cita, sin clave.
+3. **Cuando ninguna contesta, o dos se contradicen, es una clave del panel.** Cada lectura que tiene fuente es una opción, y su texto nombra esa fuente y lo que arriesga. Una lectura sin fuente no se ofrece. La omisión sigue siendo la opción más conservadora.
+4. **La clave la pregunta un wizard.** `mnemosine init` pregunta todas las claves pendientes del panel, y los wizards por capítulo de #1485 las calibran después. Una decisión que sólo vive en un comentario de código, un manual o una nota de versión no cumple esta regla.
+5. **Lo que se buscó queda registrado** en el porqué de la clave: las fuentes leídas, con su fecha, y los sitios oficiales que no abrieron.

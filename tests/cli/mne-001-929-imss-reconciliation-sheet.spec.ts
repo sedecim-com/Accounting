@@ -16,7 +16,7 @@ import {
 // ============================================================
 // MNE-001-929 · `imss sua export` SAYS WHAT ITS OUTPUT IS
 //
-// The output has twelve fields per worker. The SUA does not import it, and no
+// The output has thirteen fields per worker. The SUA does not import it, and no
 // official import layout is versioned in this repository, so nothing may call
 // it the SUA import file: the help in both languages, the name of the file,
 // its first line and the manuals call it a reconciliation sheet of the month's

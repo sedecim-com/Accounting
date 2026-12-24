@@ -469,8 +469,8 @@ const CASES: Case[] = [
   { key: 'ledger.ledger.subcent.found', argv: ['ledger', 'subcent', 'list'], where: 'err', setup: subcent(2),
     en: '2 accounts hold a fraction of a cent.', es: '2 cuentas guardan una fracción de centavo.' },
   { key: 'ledger.ledger.subcent.parents', argv: ['ledger', 'subcent', 'list'], where: 'err', setup: subcent(0, 1),
-    en: '1 parent account does not square once rounded in the months named, declared with its subaccounts summed, although every subaccount squares: the file rounds the debits and the credits apart. ledger subcent correct posts on subaccounts only and does not square those months; posted, its own month can join them when the fractions below one parent lie on both sides.\n',
-    es: '1 cuenta mayor no cuadra redondeada en los meses nombrados, declarada con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados.\n' },
+    en: '1 parent account does not square once rounded in the months named, declared with its subaccounts summed, although every subaccount squares: the file rounds the debits and the credits apart. ledger subcent correct posts on subaccounts only and does not square those months; posted, its own month can join them when the fractions below one parent lie on both sides, unless subcent_adjustment_side answers one_side.\n',
+    es: '1 cuenta mayor no cuadra redondeada en los meses nombrados, declarada con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados, salvo que subcent_adjustment_side diga one_side.\n' },
   { key: 'ledger.ledger.subcent.parents', argv: ['ledger', 'subcent', 'list'], where: 'err', setup: subcent(1, 2),
     en: '2 parent accounts do not square', es: '2 cuentas mayores no cuadran' },
   { key: 'ledger.ledger.subcent.drafted', argv: ['ledger', 'subcent', 'correct'], where: 'out', setup: subcentDrafted(2),
@@ -497,17 +497,22 @@ const CASES: Case[] = [
   // ---- ledger auxiliary show ----
   { key: 'ledger.ledger.auxiliary.heading', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err', setup: auxiliary(),
     en: '1120 Bancos · July 2026 (open) · beginning 1000.00\n', es: '1120 Bancos · July 2026 (open) · inicial 1000.00\n' },
-  { key: 'ledger.ledger.auxiliary.no_carry', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err',
+  { key: 'ledger.ledger.auxiliary.not_final', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err',
     setup: auxiliary({ inicial_confiable: false, periodo_anterior: { period_name: 'June 2026', status: 'soft_close' } }),
-    en: "· beginning 1000.00 (no carry-forward: June 2026 is 'soft_close')\n", es: "· inicial 1000.00 (sin arrastre: June 2026 está 'soft_close')\n" },
+    en: "· beginning 1000.00 (not final: June 2026 is 'soft_close', and an entry posted there changes it)\n", es: "· inicial 1000.00 (todavía puede cambiar: June 2026 está 'soft_close' y admite pólizas)\n" },
   { key: 'ledger.ledger.auxiliary.no_previous', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err',
     setup: auxiliary({ inicial_confiable: false }),
-    en: '(no previous period: there is no cumulative balance to carry)\n', es: '(sin periodo anterior: no hay acumulado que arrastrar)\n' },
+    en: '(no period before this one)\n', es: '(no hay un periodo anterior)\n' },
   { key: 'ledger.ledger.auxiliary.totals', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err', setup: auxiliary(),
     en: 'debits 500.00 · credits 200.00 · ending 1300.00\n', es: 'cargos 500.00 · abonos 200.00 · final 1300.00\n' },
   { key: 'ledger.ledger.auxiliary.drift', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err',
     setup: auxiliary({ final_calculado: '1299.00' }),
     en: 'ending 1300.00 (computed 1299.00: there is drift — run ledger check)\n', es: 'final 1300.00 (calculado 1299.00: hay deriva — corre ledger check)\n' },
+
+  { key: 'ledger.balance.carry_differs', argv: ['ledger', 'auxiliary', 'show', '--account', '1120', '--period', '2026-07'], where: 'err',
+    setup: auxiliary({ arrastre_distinto: { carried: '990.00', difference: '10.00' } }),
+    en: 'The close carried 990.00 into July 2026 and the ledger says 10.00 more: the ledger is what is shown. Run `mnemosine ledger check` to find the difference.\n',
+    es: 'El cierre arrastró 990.00 a July 2026 y el mayor dice 10.00 más: se muestra el mayor. Corre `mnemosine ledger check` para encontrar la diferencia.\n' },
 
   // ---- ledger balance show ----
   { key: 'ledger.ledger.balance.dim_unavailable', argv: ['ledger', 'balance', 'show', '--account', '1111', '--dim', 'cc'], where: 'error',
@@ -515,8 +520,8 @@ const CASES: Case[] = [
     es: '--dim aún no está disponible: las dimensiones no tienen maestro todavía (familia dimension).' },
   { key: 'ledger.account.balance.open_period_note', argv: ['ledger', 'balance', 'show', '--account', '1111'], where: 'err',
     setup: () => { vi.mocked(getAccountBalanceByPeriod).mockResolvedValue([{ period_name: 'July 2026', period_status: 'open' }] as never); },
-    en: 'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.\n',
-    es: 'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.\n' },
+    en: 'Note: beginning_balance is everything posted before the period. While a period is open, an entry posted in it changes the periods after it.\n',
+    es: 'Nota: beginning_balance es todo lo posteado antes del periodo. Mientras un periodo siga abierto, una póliza posteada en él cambia los que siguen.\n' },
 
   // ---- entry ----
   { key: 'ledger.entry.preview.heading', argv: ['entry', 'preview', 'JE-0007'], where: 'err',

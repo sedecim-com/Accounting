@@ -1,7 +1,4 @@
 #!/usr/bin/env tsx
-import dotenv from 'dotenv';
-// Not `import 'dotenv/config'`: since dotenv 17 that form prints its banner to stdout.
-dotenv.config({ quiet: true });
 import { enterTenant, closeDatabase } from '../src/database/connection.js';
 import { AppError } from '../src/utils/errors.js';
 import {

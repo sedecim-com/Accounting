@@ -1,5 +1,5 @@
 -- ============================================================
--- 422 · A RETURN THAT LEAVES AN OBLIGATION WITHOUT EFFECT IS KEPT (#1405 · MNE-001-748)
+-- 430 · A RETURN THAT LEAVES AN OBLIGATION WITHOUT EFFECT IS KEPT (#1405 · MNE-001-748)
 --
 -- Rule 2.8.3.3 of the RMF 2026 (DOF 28-12-2025) names three complementary
 -- returns. The record (337) keeps the first, which modifies an obligation, and

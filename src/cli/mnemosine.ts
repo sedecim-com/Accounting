@@ -54,7 +54,6 @@ import { zoneFor } from '../services/policy/today.js';
 // from reading as the other.
 import { LANGUAGES, setLanguage as pinPrintedLanguage, t } from '../i18n/index.js';
 import { languageInEffectLine, languageName, otherLanguageOffer, rungPhrase, shownPath } from './lang-line.js';
-import { formatMoney } from '../i18n/format.js';
 import { sessionLanguage } from '../ai/session-language.js';
 import { AppError } from '../utils/errors.js';
 import { printable, printableJson, terminalLines, terminalText } from '../utils/printable-text.js';
@@ -144,6 +143,7 @@ import { registerTenantCommand } from './tenant-command.js';
 import { registerUserCommand } from './user-command.js';
 import { noticeRlsBypassOnce } from './rls-bypass-notice.js';
 import { registerAccountCommand } from './account-command.js';
+import { draftCard, registerDraftCommand } from './draft-command.js';
 import { registerEntryCommand } from './entry-command.js';
 import { registerPeriodCommand, registerYearCommand } from './period-command.js';
 import { registerVendorCommand } from './vendor-command.js';
@@ -159,7 +159,6 @@ import { registerApCommand } from './ap-command.js';
 import { registerBankCommand } from './bank-command.js';
 import { registerAssetCommand } from './asset-command.js';
 import { registerInventoryCommand } from './inventory-command.js';
-import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { registerDepreciationCommand } from './depreciation-command.js';
 import { registerBatchCommand } from './batch-command.js';
 import { registerClosingCommand } from './closing-command.js';
@@ -200,6 +199,7 @@ import { registerAuditCommand } from './audit-command.js';
 import { registerWebhookSweepCommand } from './webhook-sweep-command.js';
 import { registerBackupCommand } from './backup-command.js';
 import { registerVaultCommand } from './vault-command.js';
+import { registerConfigCommand } from './config-command.js';
 import { registerReportCommand } from './report-command.js';
 import { recordUsage, estimateCostUsd, clampTokenCount } from '../ai/usage-ledger.js';
 import { registrarEventoEnSegundoPlano } from '../ai/agent-events.js';
@@ -1147,8 +1147,9 @@ const NO_DB_COMMANDS = new Set(['lang', 'idioma']);
 // missing DATABASE_URL or a dead tunnel must not stop it. A bare 'start' in
 // NO_DB_COMMANDS would silently exempt every other `<noun> start` too (the
 // catalog already has `daemon start`), so leaves with a common verb go here.
-// The two leaves of `vault key` (MNE-001-969) touch files of this machine only.
-const NO_DB_COMMAND_PATHS = new Set(['web start', 'vault key create', 'vault key rotate', 'backup decrypt']);
+// The two leaves of `vault key` (MNE-001-969) touch files of this machine only,
+// and `config approve` decides whether the settings that name the database are taken.
+const NO_DB_COMMAND_PATHS = new Set(['web start', 'vault key create', 'vault key rotate', 'backup decrypt', 'config approve']);
 
 /** The canonical path of a command below the root: `web start`, `bank account list`. */
 function commandPathOf(cmd: Command): string {
@@ -1832,57 +1833,9 @@ sessionsCommand
     }
   });
 
-function renderDraft(stored: DraftRow, index: number, total: number): void {
-  // The texts of the card come from the document and from the model: printed as text, one line each.
-  const draft = printable(stored);
-  const p = draft.payload;
+function renderDraft(draft: DraftRow, index: number, total: number): void {
   console.log(c.bold(`\n─── ${t('root.review.card.heading', { index: index + 1, total })} ───`));
-  console.log(`${c.dim('id:')} ${draft.id}`);
-  console.log(`${c.dim(t('root.review.card.date'))} ${p.entry_date}   ${c.dim(t('root.review.card.confidence'))} ${draft.ai_confidence}`);
-  console.log(`${c.dim(t('root.review.card.description'))} ${p.description}`);
-  if (p.reference) console.log(`${c.dim(t('root.review.card.reference'))} ${p.reference}`);
-  const o = draft.origin;
-  // MNE-001-1028: the sale of an asset linked to its CFDI births no customer invoice.
-  if (o && assetOfDisposalDraft(draft)) {
-    console.log(c.bold(t('review.draft.asset_sale_cfdi', {
-      uuid: o.cfdi_uuid ?? '?', customer: o.receiver_name ?? '?', rfc: o.receiver_rfc ?? '?',
-      method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
-    })));
-  } else if (o?.document_type === 'invoice') {
-    console.log(c.bold(t('review.draft.invoice_to_be_born', {
-      uuid: o.cfdi_uuid ?? '?', customer: o.receiver_name ?? '?', rfc: o.receiver_rfc ?? '?',
-      method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
-    })));
-  } else if (o) {
-    console.log(c.bold(t('review.draft.bill_to_be_born', {
-      uuid: o.cfdi_uuid ?? '?', issuer: o.issuer_name ?? '?', rfc: o.issuer_rfc ?? '?',
-      method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
-    })));
-  }
-  console.log(`${c.dim(t('root.review.card.reasoning'))} ${c.dim(terminalLines(stored.ai_reasoning ?? ''))}`);
-  console.log('');
-  const [account, description, debit, credit] = (['account', 'description', 'debit', 'credit'] as const).map((k) => t(`root.review.column.${k}`));
-  console.log(c.dim(`  ${account.padEnd(10)}  ${description.padEnd(40)}  ${debit.padStart(11)}  ${credit.padStart(11)}`));
-  let debits = 0;
-  let credits = 0;
-  // Defensive render: payload is JSONB — a malformed draft (missing code,
-  // string amounts) must not crash the whole review session.
-  const money = (v: unknown) => (typeof v === 'number' ? v.toFixed(2) : '');
-  for (const l of p.lines ?? []) {
-    if (typeof l.debit === 'number') debits += l.debit;
-    if (typeof l.credit === 'number') credits += l.credit;
-    const desc = (l.description ?? '').slice(0, 40);
-    console.log(
-      `  ${String(l.account_code ?? '??').padEnd(10)}  ${desc.padEnd(40)}  ${money(l.debit).padStart(11)}  ${money(l.credit).padStart(11)}`
-    );
-    // MNE-001-1025: the origin is part of what is approved (it is in the hash), so it is shown.
-    if (l.currency != null || l.foreign_amount != null || l.exchange_rate != null) {
-      console.log(c.dim(`  ${''.padEnd(10)}  ${t('root.review.card.origin', {
-        currency: String(l.currency ?? '?'), amount: String(l.foreign_amount ?? '?'), rate: String(l.exchange_rate ?? '?'),
-      })}`));
-    }
-  }
-  console.log(c.dim(`  ${''.padEnd(54)}  ${debits.toFixed(2).padStart(11)}  ${credits.toFixed(2).padStart(11)}`));
+  console.log(draftCard(draft, c));
 }
 
 const draftsCommand = describeCommand(program.command('drafts').alias('borradores'), 'help.drafts.description');
@@ -2407,7 +2360,7 @@ ingest.action(async (files: string[], opts: {
       }
       const reviewer = censusReviewer ?? await resolveReviewer(ctx.tenantId, opts.user);
 
-      // No interactive channel: the AI's questions land in `mnemosine questions`.
+      // No interactive channel: the AI's questions land in `mnemosine question answer`.
       const capture: DraftCapture = { drafts: [] };
       // `capture.drafts` se VACÍA en cada archivo (ingest-service lo reinicia
       // antes de cada turno), así que no sirve para saber cuántos borradores
@@ -3631,6 +3584,7 @@ registerVendorCreditCommand(program, { palette: c, shutdown, reportError });
 registerAccountCommand(program, { palette: c, shutdown, reportError });
 registerAnexo24MigrationCommands(program, { palette: c, shutdown, reportError });
 registerEntryCommand(program, { palette: c, shutdown, reportError });
+registerDraftCommand(program, { palette: c, shutdown, reportError });
 registerPeriodCommand(program, { palette: c, shutdown, reportError });
 registerYearCommand(program, { palette: c, shutdown, reportError });
 registerVendorCommand(program, { palette: c, shutdown, reportError, readSecret: (p) => readSecretFromTty(p, stderr) });
@@ -3737,6 +3691,7 @@ registerWebhookSweepCommand(subscription, { palette: c, shutdown, reportError })
 registerBackupCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-969: the key file of the vault on the firm's own machine.
 registerVaultCommand(program, { palette: c, shutdown, reportError });
+registerConfigCommand(program, { palette: c, shutdown, reportError });
 registerReportCommand(program, { palette: c, shutdown, reportError });
 registerLedgerCommand(program, { palette: c, shutdown, reportError });
 registerCfdiCommand(program, { palette: c, shutdown, reportError });

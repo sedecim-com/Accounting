@@ -441,7 +441,7 @@ describe('memory flush', () => {
     const prompt = buildFlushPrompt();
     expect(prompt).toContain(FLUSH_MARKER);
     expect(prompt).toMatch(/ask_user/);
-    expect(prompt).toMatch(/mnemosine questions/);
+    expect(prompt).toMatch(/mnemosine question answer/);
     expect(prompt).not.toMatch(/draft_journal_entry/); // no ledger writes invited
   });
 });

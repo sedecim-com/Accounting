@@ -19,8 +19,8 @@ function input(over: Partial<IncomeCfdiInput> = {}): IncomeCfdiInput {
     issuer: { rfc: 'EKU9003173C9', name: 'ESCUELA KEMPER URGATE', taxRegime: '601', postalCode: '06600' },
     receiver: { rfc: 'URE180429TM6', name: 'ACEROS & CIA "SUR"', taxRegime: '601', postalCode: '65000', cfdiUse: 'G03' },
     lines: [
-      { lineNumber: 1, description: 'Consultoria', quantity: '1.0000', unitPrice: '100.0000', taxCode: 'IVA16', taxRate: '16.00', productCode: '84111506', unitCode: 'E48' },
-      { lineNumber: 2, description: 'Libro', quantity: '2.0000', unitPrice: '100.0000', taxCode: 'exento', taxRate: null, productCode: '55101500', unitCode: 'H87' },
+      { lineNumber: 1, description: 'Consultoria', quantity: '1.0000', unitPrice: '100.0000', factor: 'tasa', taxRate: '16.00', productCode: '84111506', unitCode: 'E48' },
+      { lineNumber: 2, description: 'Libro', quantity: '2.0000', unitPrice: '100.0000', factor: 'exento', taxRate: null, productCode: '55101500', unitCode: 'H87' },
     ],
     ...over,
   };
@@ -52,7 +52,7 @@ describe('CFDI 4.0 ingreso builder (MNE-001-295)', () => {
     const xml = buildValidatedIncomeCfdi(
       input({
         invoice: { ...base.invoice, subtotal: '100.00', totalAmount: '100.00' },
-        lines: [{ ...base.lines[0], taxCode: null, taxRate: null }],
+        lines: [{ ...base.lines[0], factor: 'no_objeto', taxRate: null }],
       })
     );
     expect(xml).toContain('ObjetoImp="01"');
@@ -116,6 +116,12 @@ describe('CFDI 4.0 ingreso builder (MNE-001-295)', () => {
     for (const gap of ['issuer.tax_regime', 'issuer.tax_postal_code', 'receiver.uso_cfdi', 'line 1.cfdi_product_code']) {
       expect(message).toContain(gap);
     }
+  });
+
+  it('MNE-001-1305 · a line that states no VAT regime is a gap, not a line outside the tax', () => {
+    const base = input();
+    expect(() => buildIncomeCfdiXml(input({ lines: [{ ...base.lines[0], factor: null, taxRate: null }] }))).toThrow(/line 1\.vat_regime/);
+    expect(() => buildIncomeCfdiXml(input({ lines: [{ ...base.lines[0], taxRate: null }] }))).toThrow(/line 1\.tax_rate/);
   });
 
   it('refuses a document whose Total differs from the invoice', () => {

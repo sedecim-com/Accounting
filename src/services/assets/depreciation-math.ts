@@ -108,7 +108,7 @@ export interface DepreciationInput {
    * table belongs to a tax year.
    */
   tax_year_start_month?: number;
-  /** Por omisión, mes completo: es lo que cuenta la LISR. */
+  /** The whole first month by default. On the Mexican tax schedule always: it starts on a complete month (tax-months.ts). */
   convencion?: ConvencionPrimerMes;
   /**
    * Annual TAX rate as a fraction ('0.3500'). When present, straight line
@@ -730,7 +730,10 @@ export function rowToPost(a: {
 export function metadatosDeCalculo(a: {
   metodo: DepreciationMethod;
   base: BaseDepreciacion;
+  /** The convention this row was computed under. */
   convencion: ConvencionPrimerMes;
+  /** What the panel said, when the row does not follow it (the Mexican tax schedule). */
+  panelConvention?: ConvencionPrimerMes;
   indice: number;
   periodos: number;
   vidaUtilMeses: number;
@@ -753,7 +756,7 @@ export function metadatosDeCalculo(a: {
     investment_base: a.investmentBase,
     politicas: {
       base_depreciacion: { valor: a.base, definida: a.baseDefinida },
-      convencion_primer_mes: { valor: a.convencion, definida: a.convencionDefinida },
+      convencion_primer_mes: { valor: a.panelConvention ?? a.convencion, definida: a.convencionDefinida },
     },
   };
 }

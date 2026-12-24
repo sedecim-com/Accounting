@@ -7,7 +7,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 
 import * as policyService from '../../../src/services/policy/policy-service.js';
-import { seedPolicies, listPolicies } from '../../../src/services/policy/policy-service.js';
+import { listPolicies, resolvePolicy, seedPolicies } from '../../../src/services/policy/policy-service.js';
 import { POLICY_CATALOG, getPolicySpec, policyAppliesIn } from '../../../src/services/policy/pending-catalog.js';
 import { query } from '../../../src/database/connection.js';
 
@@ -60,15 +60,15 @@ describe('the reclassification of the catalog', () => {
     }
   });
 
-  it('85 keys are Mexican only, 63 universal, and three are of the United States only (MNE-001-979, MNE-001-977, MNE-001-981)', () => {
-    expect(POLICY_CATALOG).toHaveLength(151);
-    expect(mexicoOnly()).toHaveLength(85);
+  it('88 keys are Mexican only, 63 universal, and three are of the United States only (MNE-001-979, MNE-001-977, MNE-001-981)', () => {
+    expect(POLICY_CATALOG).toHaveLength(154);
+    expect(mexicoOnly()).toHaveLength(88);
     expect(unitedStatesOnly()).toEqual(['us_federal_deposit_schedule', 'us_supplemental_wage_method', 'us_futa_credit_reduction_accrual']);
   });
 
   it('docs/jurisdicciones.md §3.3 classifies the same keys the catalog does, each once', () => {
     const doc = fs.readFileSync(path.join(process.cwd(), 'docs/jurisdicciones.md'), 'utf8');
-    const from = doc.indexOf('**Reclasificación de las 151 claves.**');
+    const from = doc.indexOf('**Reclasificación de las 154 claves.**');
     expect(from).toBeGreaterThan(0);
     const table = doc.slice(from, doc.indexOf('\n\n', doc.indexOf('\n|', from)));
     const groups = new Map<string, string[]>();
@@ -101,7 +101,7 @@ describe('seedPolicies: the keys of the seed jurisdictions, in one statement', (
     const [tenant, entity, catalog, jurisdiction] = mockQuery.mock.calls[0][1] as [string, null, string, null];
     expect([tenant, entity, jurisdiction]).toEqual(['t1', null, null]);
     const rows = JSON.parse(catalog) as Array<{ key: string; not_in: string[]; default_value: string }>;
-    expect(rows).toHaveLength(151);
+    expect(rows).toHaveLength(154);
     expect(rows.find((x) => x.key === 'us_federal_deposit_schedule')?.not_in).toEqual(['MX']);
     expect(rows.find((x) => x.key === 'us_supplemental_wage_method')?.not_in).toEqual(['MX']);
     expect(rows.find((x) => x.key === 'rep_ventana_dias')?.not_in).toEqual(['US']);
@@ -138,6 +138,17 @@ describe('listPolicies: a key that does not apply where it is read is not listed
       expect(rows.map((r) => r.key)).toEqual(expected);
     }
     expect(mockQuery).toHaveBeenCalledTimes(3);
+  });
+
+  it('a key the law answers is history: neither its question nor its old answer is listed, and no answer is taken (MNE-001-1351)', async () => {
+    const answered = { ...row('isn_momento_de_causacion', 'MX'), status: 'resolved', resolved_value: 'devengo' };
+    mockQuery.mockResolvedValueOnce({ rows: [answered, row('an_orphan_nobody_retired', 'MX')], rowCount: 2 });
+    expect((await listPolicies({ tenantId: 't1', entityId: 'e1' })).map((r) => r.key)).toEqual(['an_orphan_nobody_retired']);
+    mockQuery.mockClear();
+    await expect(resolvePolicy({ tenantId: 't1' }, 'isn_momento_de_causacion', 'devengo', 'u')).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.policy.retired' },
+    });
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 });
 

@@ -128,8 +128,8 @@ beforeAll(async () => {
   );
   await issueCreditNote(f.entityId, note.id, f.userId);
   await applyCreditNote(f.entityId, note.id, [{ invoiceId: credited.id, amount: '11600.00' }], f.userId);
-  // The clock of the application, as `NOW()` would have written it that evening.
-  await query(`UPDATE credit_note_applications SET created_at = $1 WHERE invoice_id = $2`, [EVENING_IN_MEXICO, credited.id]);
+  // An application written before `applied_on`, which states no day: the clock `NOW()` would have written that evening.
+  await query(`UPDATE credit_note_applications SET applied_on = NULL, created_at = $1 WHERE invoice_id = $2`, [EVENING_IN_MEXICO, credited.id]);
 
   bounced = await issued();
   receipt = (await recordCustomerPayment(
@@ -197,7 +197,7 @@ describe('the receivables aging as of a date reads the evening on the entity cal
 
   it("the day follows the entity's own zona_horaria answer, not a fixed zone", async () => {
     // 23:30 on 31 Jan in Mexico City is 00:30 on 1 Feb in Cancún (UTC−5).
-    await query(`UPDATE credit_note_applications SET created_at = '2026-02-01T05:30:00Z' WHERE invoice_id = $1`, [credited.id]);
+    await query(`UPDATE credit_note_applications SET applied_on = NULL, created_at = '2026-02-01T05:30:00Z' WHERE invoice_id = $1`, [credited.id]);
     try {
       expect((await receivables(CUTOFF))[credited.invoice_number]).toBeUndefined();
       await answerZone('America/Cancun');
@@ -205,7 +205,7 @@ describe('the receivables aging as of a date reads the evening on the entity cal
       expect((await receivables('2026-02-01'))[credited.invoice_number]).toBeUndefined();
     } finally {
       await answerZone('America/Mexico_City');
-      await query(`UPDATE credit_note_applications SET created_at = $1 WHERE invoice_id = $2`, [EVENING_IN_MEXICO, credited.id]);
+      await query(`UPDATE credit_note_applications SET applied_on = NULL, created_at = $1 WHERE invoice_id = $2`, [EVENING_IN_MEXICO, credited.id]);
     }
   });
 

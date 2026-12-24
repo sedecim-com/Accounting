@@ -1852,8 +1852,10 @@ describe('the IVA paper bank fee and issued credit note reads (MNE-001-623)', ()
     'WHERE (je.entry_date >= $2::date AND je.entry_date <= $3::date) ' +
     'OR (m.entry_date >= $2::date AND m.entry_date <= $3::date) ' +
     'ORDER BY je.entry_date, je.entry_number';
-  const ISSUED_NOTES =
-    'SELECT cn.id::text, cn.credit_note_number, cn.status, cn.invoice_id::text, ' +
+  // MNE-001-1308: the figures and the rows, pinned; the laterals between them are what the note had applied and given
+  // back on each side of the range, which the integration spec of that task reads over real rows.
+  const ISSUED_NOTES_FIGURES =
+    'SELECT cn.id::text, cn.credit_note_number, cn.type, cn.status, cn.invoice_id::text, ' +
     'cn.subtotal::text, cn.tax_amount::text, cn.total_amount::text, ' +
     'je.id::text AS entry_id, je.entry_number, je.entry_date::text AS entry_date, ' +
     'm.entry_number AS mirror_number, m.entry_date::text AS mirror_date, ' +
@@ -1862,14 +1864,23 @@ describe('the IVA paper bank fee and issued credit note reads (MNE-001-623)', ()
     '(SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0) FROM journal_entry_lines l ' +
     `WHERE l.journal_entry_id = je.id AND l.account_id IN ${role('iva_trasladado_no_cobrado')})::text AS parked, ` +
     'i.invoice_number, i.total_amount::text AS invoice_total, i.tax_amount::text AS invoice_tax, ' +
-    'i.exchange_rate::text AS invoice_rate, i.terms, i.memo, i.cfdi_uuid ' +
+    'i.exchange_rate::text AS invoice_rate, i.terms, i.memo, i.cfdi_uuid, ';
+  const ISSUED_NOTES_ROWS =
     'FROM credit_notes cn ' +
     "JOIN journal_entries je ON je.id = cn.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted' AND je.source_type = 'credit_note' " +
     "LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $1 AND m.status = 'posted' " +
-    'LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = $1 ' +
+    'LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = $1 ';
+  const ISSUED_NOTES_FILTER =
     "WHERE cn.entity_id = $1 AND cn.status <> 'draft' " +
-    'AND ((je.entry_date >= $2::date AND je.entry_date <= $3::date) OR (m.entry_date >= $2::date AND m.entry_date <= $3::date)) ' +
+    'AND ((je.entry_date >= $2::date AND je.entry_date <= $3::date) OR (m.entry_date >= $2::date AND m.entry_date <= $3::date) ' +
+    "OR (je.entry_date < $2::date AND cn.status <> 'void' AND m.id IS NULL AND cn.type <> 'anticipo' " +
+    'AND LEAST(a.own_before + a.other_before + r.refunded_before, a.own_end + a.other_end + r.refunded_end) < cn.total_amount)) ' +
     'ORDER BY cn.credit_note_number';
+  const readsIssuedNotes = (text: string): void => {
+    expect(text.startsWith(ISSUED_NOTES_FIGURES)).toBe(true);
+    expect(text).toContain(ISSUED_NOTES_ROWS);
+    expect(text.endsWith(ISSUED_NOTES_FILTER)).toBe(true);
+  };
 
   it('bank fees: each fee entry of the month with what it moved on 1130, its mirror and its fee\'s base, on the caller\'s client', async () => {
     // By hand: a release of 40.0000 whose bank_fee entry debited 6310 by 250.00 and 1135 by 40.00.
@@ -1896,31 +1907,32 @@ describe('the IVA paper bank fee and issued credit note reads (MNE-001-623)', ()
     expect(params(0)).toEqual([ENTITY, '2026-07-01', '2026-07-31', 'r', 'f']);
   });
 
-  it('issued notes: each note whose entry or mirror is in the month, with what its entry moved on 2120 and 2125, on the caller\'s client', async () => {
+  it('issued notes: each note whose entry or mirror is in the month, or that had something left to give back, with what its entry moved on 2120 and 2125, on the caller\'s client', async () => {
     // By hand: a note of 1 000.00 + 160.00 whose entry debited 2120 by 160.00 and 2125 by nothing.
     const row = {
-      id: 'cn-1', credit_note_number: 'NC-0001', status: 'issued', invoice_id: null,
+      id: 'cn-1', credit_note_number: 'NC-0001', type: 'devolucion', status: 'issued', invoice_id: null,
       subtotal: '1000.0000', tax_amount: '160.0000', total_amount: '1160.0000',
       entry_id: 'je-2', entry_number: 'JE-0102', entry_date: '2026-06-15', mirror_number: null, mirror_date: null,
       iva: '160.0000', parked: '0', invoice_number: null, invoice_total: null, invoice_tax: null,
-      invoice_rate: null, terms: null, memo: null, cfdi_uuid: null,
+      invoice_rate: null, terms: null, memo: null, cfdi_uuid: null, owed: null,
+      own_before: '0', own_end: '0', other_before: '0', other_end: '1160.0000', refunded_before: '0', refunded_end: '0',
     };
     const { clientQuery, client } = onClient([row]);
-    expect(await queryIssuedCreditNoteEntriesInRange(ENTITY, '2026-06-01', '2026-06-30', client)).toEqual([row]);
+    expect(await queryIssuedCreditNoteEntriesInRange(ENTITY, '2026-06-01', '2026-06-30', 'America/Monterrey', client)).toEqual([row]);
     expect(mockQuery).not.toHaveBeenCalled();
     expect(clientQuery).toHaveBeenCalledTimes(1);
     const [text, values] = call(clientQuery);
-    expect(values).toEqual([ENTITY, '2026-06-01', '2026-06-30']);
-    expect(folded(text)).toBe(ISSUED_NOTES);
+    expect(values).toEqual([ENTITY, '2026-06-01', '2026-06-30', 'America/Monterrey']);
+    readsIssuedNotes(folded(text));
     expect(String(text)).not.toContain(COUNTED_BY_E1_2);
   });
 
   it('issued notes read through the pool without a client', async () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
-    expect(await queryIssuedCreditNoteEntriesInRange(ENTITY, '2026-07-01', '2026-07-31')).toEqual([]);
+    expect(await queryIssuedCreditNoteEntriesInRange(ENTITY, '2026-07-01', '2026-07-31', 'America/Monterrey')).toEqual([]);
     expect(mockQuery).toHaveBeenCalledTimes(1);
-    expect(folded(sql(0))).toBe(ISSUED_NOTES);
-    expect(params(0)).toEqual([ENTITY, '2026-07-01', '2026-07-31']);
+    readsIssuedNotes(folded(sql(0)));
+    expect(params(0)).toEqual([ENTITY, '2026-07-01', '2026-07-31', 'America/Monterrey']);
   });
 });
 

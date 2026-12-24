@@ -18,6 +18,7 @@ import {
   refuseLifeOnLand,
   refuseUnitsOfProduction,
   startNotBeforeAcquisition,
+  taxScheduleStart,
   vidaUtilCoherente,
 } from './asset-service.js';
 import { LIVE_ROW } from './depreciation.js';
@@ -78,6 +79,8 @@ type AssetRow = Record<Column, string | number | null> & {
   opening_accumulated_depreciation: string;
   tax_rate: string | null;
   non_depreciable: boolean;
+  /** MNE-001-1354 · Where its tax schedule starts (tax-months.ts); null: it follows the book start. */
+  tax_start: string | null;
   /** MNE-001-916 · The car's propulsion when registered under the art. 36 fr. II cap. */
   automobile: string | null;
 };
@@ -87,7 +90,7 @@ export interface AssetEdit {
   asset_number: string;
   asset_name: string;
   /** One line per column that changed, in the order of the register. */
-  changes: Array<{ field: Column; before: string; after: string }>;
+  changes: Array<{ field: Column | 'tax_start'; before: string; after: string }>;
   /** The start moved because the acquisition date did and no start was typed. */
   startRederived: boolean;
 }
@@ -125,7 +128,7 @@ export async function editAsset(
               acquisition_date::text, depreciation_start_date::text,
               asset_account_id, accumulated_depreciation_account_id, depreciation_expense_account_id,
               opening_accumulated_depreciation::text, tax_rate::text,
-              tags->'depreciacion'->>'automovil' AS automobile
+              tags->'depreciacion'->>'automovil' AS automobile, tags->'depreciacion'->>'tax_start' AS tax_start
          FROM fixed_assets
         WHERE entity_id = $1 AND ${assetKey(ref)} = $2
           FOR UPDATE`,
@@ -209,6 +212,19 @@ export async function editAsset(
       start = inicioDeDepreciacion(acquired, convention.value);
     }
 
+    // MNE-001-1354 · Typed dates say when it was first used, so they put its tax
+    // schedule on the months used whole, an asset registered before that rule
+    // included. Nothing else moves one.
+    const redated = c.acquisition_date !== undefined || c.depreciation_start_date !== undefined;
+    const remethod = c.tax_depreciation_method !== undefined && current.tax_start !== null;
+    const taxStart =
+      !current.non_depreciable && (redated || remethod)
+        ? await taxScheduleStart(client, entityId, tax as DepreciationMethod | null, acquired, start)
+        : current.tax_start;
+    const taxStartMoved = taxStart !== current.tax_start;
+    const taxStartLine = { before: current.tax_start ?? String(current.depreciation_start_date), after: taxStart ?? start };
+    const taxStartShown = taxStartMoved && taxStartLine.before !== taxStartLine.after;
+
     // MNE-001-916 · A car is measured against the cap again, on the cost and
     // the acquisition date it is left with: either one moves its tax base.
     const taxBase =
@@ -251,28 +267,32 @@ export async function editAsset(
       depreciation_expense_account_id: c.depreciation_expense_account_id ?? current.depreciation_expense_account_id,
     };
     const changed = EDITABLE.filter((column) => String(next[column]) !== String(current[column]));
-    if (changed.length === 0) {
+    if (changed.length === 0 && !taxStartShown) {
       throw new ValidationError(
         { key: 'error.VALIDATION_ERROR.asset.edit_no_change', params: { asset: current.asset_number } },
         'asset'
       );
     }
 
-    const taxBaseSet = taxBase === null ? '' : `tax_base = $${changed.length + 5}, tax_base_parameter_id = $${changed.length + 6},`;
+    const params: unknown[] = [current.id, entityId, current.status, cost];
+    const put = (value: unknown): string => `$${params.push(value)}`;
+    const sets = changed.map((column) => `${column} = ${put(next[column])}`);
+    if (taxBase !== null) sets.push(`tax_base = ${put(taxBase.base)}`, `tax_base_parameter_id = ${put(taxBase.parameterId)}`);
+    if (taxStartMoved) {
+      sets.push(`tags = jsonb_set(COALESCE(tags, '{}'), '{depreciacion}',
+                 COALESCE(tags->'depreciacion', '{}') || jsonb_build_object('tax_start', ${put(taxStart)}::text))`);
+    }
 
     // Guarded by entity and by the state read; the column names come from the
     // closed list above. The book value follows the cost: with no live row
     // the accumulated depreciation on the card is the opening one (MNE-001-886).
     const updated = await client.query(
       `UPDATE fixed_assets
-          SET ${changed.map((column, i) => `${column} = $${i + 5}`).join(', ')}, ${taxBaseSet}
+          SET ${[...sets, ''].join(', ')}
               current_book_value = $4::numeric - accumulated_depreciation,
               updated_at = NOW()
         WHERE id = $1 AND entity_id = $2 AND status = $3`,
-      [
-        current.id, entityId, current.status, cost, ...changed.map((column) => next[column]),
-        ...(taxBase === null ? [] : [taxBase.base, taxBase.parameterId]),
-      ]
+      params
     );
     if (updated.rowCount !== 1) throw new NotFoundError('Asset', ref);
 
@@ -285,8 +305,8 @@ export async function editAsset(
       action: 'update',
       entityType: 'fixed_assets',
       entityId: current.id,
-      oldValues: pick(current),
-      newValues: pick(next),
+      oldValues: { ...pick(current), ...(taxStartMoved ? { tax_start: current.tax_start } : {}) },
+      newValues: { ...pick(next), ...(taxStartMoved ? { tax_start: taxStart } : {}) },
       reason: reason.trim(),
     });
 
@@ -294,7 +314,10 @@ export async function editAsset(
       id: current.id,
       asset_number: current.asset_number,
       asset_name: current.asset_name,
-      changes: changed.map((field) => ({ field, before: String(current[field]), after: String(next[field]) })),
+      changes: [
+        ...changed.map((field) => ({ field, before: String(current[field]), after: String(next[field]) })),
+        ...(taxStartShown ? [{ field: 'tax_start' as const, ...taxStartLine }] : []),
+      ],
       startRederived: c.depreciation_start_date === undefined && changed.includes('depreciation_start_date'),
     };
   };

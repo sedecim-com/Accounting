@@ -4,6 +4,7 @@ import { query } from '../../database/connection.js';
 import { dayOrToday } from '../policy/today.js';
 import { libroQueRige, type LibroDeDepreciacion } from './asset-lookup.js';
 import { LIVE_ROW } from './depreciation.js';
+import { scheduleStartSql } from './tax-months.js';
 
 // ============================================================
 // MNE-001-885 part 2 · `asset book diff`: THE TWO BOOKS, PER ASSET.
@@ -31,6 +32,9 @@ import { LIVE_ROW } from './depreciation.js';
 //   · missing_months: a month the governing book posted with no row on the
 //     other book, before that book's schedule ended. A month run before part
 //     1 is one; the next run writes it (part 1's backfill).
+//     MNE-001-1354 · Not one before the tax schedule starts: a first month used
+//     in part is on the books and is not deducted. When the tax book governs,
+//     that month is compared all the same: the ledger owed nothing on it.
 //   · locked: an asset with live rows on the book the panel does not post
 //     (the panel changed after it posted). The run refuses it (`basisLock`),
 //     and a figure for it here would mix the two books.
@@ -75,6 +79,8 @@ export interface ScheduleRow {
   expense: string;
   idx: number | null;
   total: number | null;
+  /** YYYY-MM: the first month the tax schedule deducts (tax-months.ts). */
+  tax_from?: string;
 }
 
 /** The month after which a book owes nothing: its latest row, when it is the last of its schedule. */
@@ -106,7 +112,8 @@ export async function scheduleRowsThrough(
             ds.schedule_type AS book, ds.is_posted AS posted,
             ds.depreciation_expense::text AS expense,
             (ds.calculation_metadata->>'indice_calendario')::int AS idx,
-            (ds.calculation_metadata->>'periodos_totales')::int AS total
+            (ds.calculation_metadata->>'periodos_totales')::int AS total,
+            to_char(${scheduleStartSql('fa', 'tax')}, 'YYYY-MM') AS tax_from
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id AND fa.entity_id = $1
        JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id AND fp.entity_id = $1
@@ -132,17 +139,20 @@ export interface AssetBooks {
 /** `null` when the asset is locked: it has live rows on the book the panel does not post. */
 export function booksOf(all: readonly ScheduleRow[], governing: LibroDeDepreciacion): AssetBooks | null {
   if (all.some((x) => x.posted && x.book !== governing)) return null;
+  const taxFrom = all[0]?.tax_from ?? '';
   const posted = all.filter((x) => x.posted && x.book === governing);
-  const other = all.filter((x) => !x.posted && x.book !== governing);
+  // An unposted tax row before that month was written before `asset edit` moved it.
+  const other = all.filter((x) => !x.posted && x.book !== governing && (x.book === 'book' || x.month >= taxFrom));
   const postedMonths = new Set(posted.map((x) => x.month));
   const governingEnd = endOf(posted);
   const compared = other.filter(
-    (x) => postedMonths.has(x.month) || (governingEnd !== null && x.month > governingEnd)
+    (x) => postedMonths.has(x.month) || (governingEnd !== null && x.month > governingEnd) ||
+      (governing === 'tax' && x.month < taxFrom)
   );
   const otherMonths = new Set(other.map((x) => x.month));
   const otherEnd = endOf(other);
   const missing = [...postedMonths].filter(
-    (m) => !otherMonths.has(m) && !(otherEnd !== null && m > otherEnd)
+    (m) => !otherMonths.has(m) && !(otherEnd !== null && m > otherEnd) && (governing === 'tax' || m >= taxFrom)
   );
   const months = new Set([...postedMonths, ...compared.map((x) => x.month)]).size;
   const governingSum = sum(posted);

@@ -109,12 +109,20 @@ export function auditLogMiddleware(req: Request, res: Response, next: NextFuncti
   const originalJson = res.json.bind(res);
   const requestId = uuidv4();
   req.headers['x-request-id'] = requestId;
+  // Read now: while a route answers, its router has cut the mount from `req.path`, and
+  // `POST /customers` reads as `/`, which names no entity and left no row.
+  const path = req.path;
 
-  res.json = function (body: unknown) {
+  const originalSend = res.send.bind(res);
+  let recorded = false;
+  const record = (body?: unknown): void => {
+    // `res.json` answers through `res.send`: one row per request.
+    if (recorded) return;
+    recorded = true;
     // Only log mutations
     if (['POST', 'PUT', 'PATCH', 'DELETE'].includes(req.method) && res.statusCode < 300) {
-      const entityType = extractEntityType(req.path);
-      const entityId = extractEntityId(req.path, body as Record<string, unknown>);
+      const entityType = extractEntityType(path);
+      const entityId = extractEntityId(path, body as Record<string, unknown>);
 
       if (entityType && req.user) {
         query(
@@ -136,8 +144,16 @@ export function auditLogMiddleware(req: Request, res: Response, next: NextFuncti
         ).catch((err) => console.error('Audit log error:', { request_id: requestId, ...safeErrorLog(err) }));
       }
     }
+  };
 
+  res.json = function (body: unknown) {
+    record(body);
     return originalJson(body);
+  };
+  // A 204 has no body and never reaches `res.json`.
+  res.send = function (body?: unknown) {
+    record();
+    return originalSend(body);
   };
 
   next();
@@ -145,27 +161,32 @@ export function auditLogMiddleware(req: Request, res: Response, next: NextFuncti
 
 /** Read from the whole URL: inside a router `req.path` has lost the mount, `/payroll` included. */
 function isPayroll(req: Request): boolean {
-  return extractEntityType(req.originalUrl.split('?')[0]) === 'payroll';
+  return mountOf(req.originalUrl.split('?')[0])[0] === 'payroll';
 }
 
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** Mounts that hold several resources: the row names the resource, `employees` and not `payroll`. */
+const GROUPS = new Set(['payroll', 'xml', 'ai', 'admin']);
+
+/** The mount and what follows it, without the version prefix. */
+const mountOf = (path: string): string[] => path.split('/').filter((s) => s && s !== 'v1');
+
 function extractEntityType(path: string): string | null {
-  const segments = path.split('/').filter(Boolean);
-  // Skip version prefix (v1)
-  const resourceSegments = segments.filter((s) => s !== 'v1');
-  return resourceSegments[0] || null;
+  const [mount, resource] = mountOf(path);
+  if (!mount) return null;
+  return GROUPS.has(mount) && resource && !UUID.test(resource) ? resource : mount;
 }
 
 function extractEntityId(path: string, body?: Record<string, unknown>): string | null {
   const segments = path.split('/').filter(Boolean);
-  // Look for UUID pattern in path
-  const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-  const idSegment = segments.find((s) => uuidPattern.test(s));
+  const idSegment = segments.find((s) => UUID.test(s));
   if (idSegment) return idSegment;
 
   // Try response body
   if (body && typeof body === 'object') {
     const data = (body).data as Record<string, unknown>;
-    return (data?.id as string) || null;
+    // The column is a UUID: an id of another shape would lose the row.
+    return typeof data?.id === 'string' && UUID.test(data.id) ? data.id : null;
   }
 
   return null;

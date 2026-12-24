@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import pg from 'pg';
 
 /**
- * Migration 422 (MNE-001-748) · the record of filed returns gains the return
+ * Migration 430 (MNE-001-748) · the record of filed returns gains the return
  * that leaves an obligation without effect, over a database that already keeps
  * the returns of two firms.
  *

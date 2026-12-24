@@ -74,7 +74,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
     try {
       const verdict = await confirmarConReintento((p) => rl.question(p).catch(() => null), yesNoPrompt(question));
       if (verdict.si) return;
-      throw abortedByUser(verdict.incomprendida !== undefined ? `Aborted — ${noEntendi(verdict.incomprendida)}.` : undefined);
+      throw abortedByUser(verdict.incomprendida !== undefined ? { key: 'bank.confirm.taken_as_no', params: { reason: noEntendi(verdict.incomprendida) } } : undefined);
     } finally {
       rl.close();
     }
@@ -138,7 +138,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
         render([{
           note: result.note, bill: result.billNumber, unapplied: result.amount,
           credit_reversed: result.credit?.number ?? null, credit_amount: result.credit?.amount ?? null,
-          due_before: result.dueBefore, due_after: result.dueAfter, status: result.status,
+          due_before: result.dueBefore, due_after: result.dueAfter, status: result.status, pre_registration: result.preRegistrationId,
           mirror_entry: dryRun ? null : result.mirror.entryNumber, mirror_date: result.mirror.date,
           mirror_lines: result.mirrorLines, dry_run: dryRun,
         }], { json: true });
@@ -149,6 +149,9 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
           credit: result.credit?.number ?? 'none', creditAmount: result.credit?.amount ?? '0.00',
         });
         process.stdout.write(`${dryRun ? '' : `${p.green('✔')} `}${line}\n`);
+        if (!dryRun && result.preRegistrationId) {
+          process.stderr.write(p.dim(`  ${t('ap.vendor_credit.unapply.post_again', { id: result.preRegistrationId })}\n`));
+        }
       }
       if (dryRun) process.stderr.write(p.dim(`${t('ap.vendor_credit.unapply.dry_run')}\n`));
       if (opts.idempotencyKey) process.stderr.write(p.dim(`  ${t('ap.vendor_credit.unapply.key_not_needed')}\n`));

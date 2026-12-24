@@ -130,7 +130,7 @@ describe('getCloseReadiness', () => {
     mockBlockers({ questions: '2', ops: '1' });
     const r = await getCloseReadiness(CTX, PERIOD);
     expect(r.canClose).toBe(true); // does not block
-    expect(r.warnings.some((w) => w.includes('mnemosine questions'))).toBe(true);
+    expect(r.warnings.some((w) => w.includes('mnemosine question answer'))).toBe(true);
     expect(r.warnings.some((w) => w.includes('mnemosine outbox'))).toBe(true);
   });
 
@@ -145,7 +145,7 @@ describe('getCloseReadiness', () => {
     const r = await getCloseReadiness(CTX, PERIOD);
     expect(r.blockingIssues).toEqual(['2 unposted journal entries']);
     expect(r.warnings[0]).toMatch(/bank account/);
-    expect(r.warnings[1]).toMatch(/mnemosine questions/);
+    expect(r.warnings[1]).toMatch(/mnemosine question answer/);
   });
 
   it('does not mutate the engine arrays (copies them)', async () => {
