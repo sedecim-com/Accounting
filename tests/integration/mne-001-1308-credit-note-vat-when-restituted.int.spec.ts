@@ -221,7 +221,8 @@ describe('a month already filed', () => {
       replacesAcknowledgement: 'OP-SYN-1308', withoutEffect: true,
     });
     expect(box(await paper(f, 7))).toEqual(['0.00', '0.00']);
-    expect(box(await paper(f, 9))).toEqual(['-200.00', '-32.00']);
+    await sale(f, '2026-09-01');
+    expect(box(await paper(f, 9))).toEqual(['800.00', '128.00']);
   });
 });
 
