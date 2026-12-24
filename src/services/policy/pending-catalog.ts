@@ -1907,12 +1907,13 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'A voucher moves bank money with no registered payment behind it (a bank fee, interest, a pay run, a transfer between own accounts): what do the Anexo 24 vouchers do?',
     impact:
       'Decides whether `e-accounting voucher generate` delivers a month with such entries. "block" ' +
-      'refuses the file (exit 4) and names each voucher until a payment with its trace is captured. ' +
-      '"warn" delivers it without the payment node and names each voucher. Neither changes the ' +
-      'ledger. Declaring an OtrMetodoPago node instead is not offered: the XSD requires its Benef ' +
-      'and RFC, and with no payment record the ledger has neither, so they would be invented.',
+      'refuses the file (exit 4) and names each voucher until it has its trace: a payment\'s, or its ' +
+      'own from `entry trace record`. "warn" delivers it without the payment node and names each ' +
+      'voucher. Neither changes the ledger. Declaring an OtrMetodoPago node on its own is not ' +
+      'offered: the XSD requires its Benef and RFC and the ledger has neither, so they would be ' +
+      'invented; `entry trace record` takes them from the person.',
     options: [
-      { value: 'block', label: 'Refuse the file until each one has a registered payment with its trace' },
+      { value: 'block', label: 'Refuse the file until each one has its payment trace' },
       { value: 'warn', label: 'Deliver the file without the payment node and list the vouchers' },
     ],
     defaultValue: 'block',

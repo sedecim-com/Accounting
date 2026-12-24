@@ -16,11 +16,13 @@ vi.mock('../../src/services/accounting/journal-entry-service.js', async (importO
   ...(await importOriginal<typeof import('../../src/services/accounting/journal-entry-service.js')>()),
   resolveJournalEntry: vi.fn(async () => ({ id: 'je-1', entry_number: 'JE-2025-00012' })),
 }));
-vi.mock('../../src/services/payments/entry-trace-service.js', () => ({
+vi.mock('../../src/services/payments/entry-trace-service.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/payments/entry-trace-service.js')>()),
   recordEntryTrace: vi.fn(),
 }));
 vi.mock('../../src/services/banking/bank-statement-service.js', () => ({
-  resolverCuentaBancaria: vi.fn(async () => ({ id: 'ba-1', account_name: 'BBVA Operativa MXN' })),
+  resolverCuentaBancaria: vi.fn(async (_entity: string, ref: string) =>
+    ref === 'Ahorro' ? { id: 'ba-2', account_name: 'Ahorro' } : { id: 'ba-1', account_name: 'BBVA Operativa MXN' }),
 }));
 
 import { recordEntryTrace, type EntryTraceResult } from '../../src/services/payments/entry-trace-service.js';
@@ -106,7 +108,10 @@ describe('entry trace record is declared (MNE-001-595)', () => {
     for (const [flag, key] of [
       ['--bank', 'bank'], ['--method', 'method'], ['--to-account', 'to_account'], ['--to-bank', 'to_bank'],
       ['--to-foreign-bank', 'to_foreign_bank'], ['--check-number', 'check_number'], ['--beneficiary', 'beneficiary'],
-      ['--beneficiary-rfc', 'beneficiary_rfc'], ['--json', 'json'],
+      ['--beneficiary-rfc', 'beneficiary_rfc'], ['--json', 'json'], ['--to-own-account', 'to_own_account'],
+      ['--payer-bank', 'payer_bank'], ['--payer-foreign-bank', 'payer_foreign_bank'], ['--payer-account', 'payer_account'],
+      ['--sat-method', 'sat_method'], ['--currency', 'currency'], ['--exchange-rate', 'exchange_rate'],
+      ['--foreign-amount', 'foreign_amount'],
     ] as const) {
       const option = cmd.options.find((o) => o.long === flag);
       expect(option, flag).toBeDefined();
@@ -115,9 +120,9 @@ describe('entry trace record is declared (MNE-001-595)', () => {
     expect(helpKeyOf(cmd.options.find((o) => o.long === '--reason')!)).toBe('cli.flag.reason');
     expect(helpKeyOf(cmd)).toBe('help.entry.trace.record.description');
     expect(t('help.entry.trace.record.description', {}, 'es')).not.toBe(t('help.entry.trace.record.description', {}, 'en'));
-    // The bank account, the method and the beneficiary with their RFC: the node requires all four.
+    // The other party and their RFC are required too, by the service: between own accounts they default to the entity (MNE-001-1285).
     expect(cmd.options.filter((o) => o.mandatory).map((o) => o.long).sort())
-      .toEqual(['--bank', '--beneficiary', '--beneficiary-rfc', '--method']);
+      .toEqual(['--bank', '--method']);
   });
 
   it('its Spanish path is `asiento rastro registrar`, and `poliza` names it too', () => {
@@ -138,7 +143,7 @@ describe('entry trace record is declared (MNE-001-595)', () => {
 });
 
 describe('entry trace record refuses before reading, and repeats what the service answered', () => {
-  it('with a method that is neither transfer nor check it is a usage error (exit 2), and nothing is called', async () => {
+  it('with a method off the list it is a usage error (exit 2), and nothing is called', async () => {
     const { errs } = await trace([...TRANSFER.map((a) => (a === 'transfer' ? 'cash' : a)), '--reason', 'CEP', '--yes']);
     expect(errs).toHaveLength(1);
     expect(exitCodeFor(errs[0])).toBe(2);
@@ -171,6 +176,20 @@ describe('entry trace record refuses before reading, and repeats what the servic
     expect(err).toContain(t('payment.trace.archived_files', { count: 1, period: '2025-12' }, 'en'));
     expect(err).toContain(t('entry.trace.dry_run', {}, 'en'));
     expect(out).not.toContain('014180000000002228');
+  });
+
+  it('passes the payer, our other account by its id, the SAT code and the currency as they were given (MNE-001-1285)', async () => {
+    service.mockResolvedValue(result());
+    const { errs } = await trace([
+      '--bank', 'BBVA Operativa MXN', '--method', 'other', '--to-own-account', 'Ahorro', '--payer-bank', '072', '--payer-account', '3331',
+      '--payer-foreign-bank', 'Synthetic Bank NA', '--sat-method', '99', '--currency', 'USD', '--exchange-rate', '18.5',
+      '--foreign-amount', '500', '--dry-run',
+    ]);
+    expect(errs).toEqual([]);
+    expect(service.mock.calls[0][2]).toEqual({
+      bankAccountId: 'ba-1', method: 'other', toOwnAccountId: 'ba-2', payerBank: '072', payerAccount: '3331',
+      payerForeignBank: 'Synthetic Bank NA', satMethod: '99', currency: 'USD', exchangeRate: '18.5', foreignAmount: '500',
+    });
   });
 
   it('confirmed, it writes once after the preview and --json carries what was recorded', async () => {

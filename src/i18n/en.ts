@@ -4657,7 +4657,7 @@ export const EN = {
   'policy.anexo24_voucher_money_without_trace.question':
     'A voucher moves bank money with no registered payment behind it (a bank fee, interest, a pay run, a transfer between own accounts): what do the Anexo 24 vouchers do?',
   'policy.anexo24_voucher_money_without_trace.impact':
-    'Decides whether `e-accounting voucher generate` delivers a month with such entries. "block" refuses the file (exit 4) and names each voucher until a payment with its trace is captured. "warn" delivers it without the payment node and names each voucher. Neither changes the ledger. Declaring an OtrMetodoPago node instead is not offered: the XSD requires its Benef and RFC, and with no payment record the ledger has neither, so they would be invented.',
+    'Decides whether `e-accounting voucher generate` delivers a month with such entries. "block" refuses the file (exit 4) and names each voucher until it has its trace: a payment\'s, or its own from `entry trace record`. "warn" delivers it without the payment node and names each voucher. Neither changes the ledger. Declaring an OtrMetodoPago node on its own is not offered: the XSD requires its Benef and RFC and the ledger has neither, so they would be invented; `entry trace record` takes them from the person.',
   'policy.anexo24_voucher_money_without_trace.rationale':
     'In PolizasPeriodo 1.3 (Anexo 24 RMF) the Cheque, Transferencia and OtrMetodoPago nodes are optional, and each "becomes required" when resources go out or come in by that method; Transferencia is also required for every transaction between the taxpayer\'s own accounts (the XSD documentation of each node). With no payment record the system cannot tell which of those cases an entry is, and a file that lacks a required node is incomplete books (CFF 28-IV). So the default refuses and names the voucher. A firm whose untraced entries are bank charges no instrument moved can answer "warn".',
   'policy.anexo24_voucher_money_without_trace.why':
@@ -4667,7 +4667,7 @@ export const EN = {
   'policy.anexo24_voucher_money_without_trace.if_skipped':
     'I refuse the file and name each voucher.',
   'policy.anexo24_voucher_money_without_trace.option.block':
-    'Refuse the file until each one has a registered payment with its trace',
+    'Refuse the file until each one has its payment trace',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Deliver the file without the payment node and list the vouchers',
   'policy.anexo24_debit_card_method.question':
@@ -7463,29 +7463,50 @@ export const EN = {
   'payment.trace.archived_files':
     '{count, plural, one {# journal file} other {# journal files}} of {period} were archived before this completion: they are kept as they are, and one generated now will differ from them.',
   // MNE-001-595 (#612): the trace of a typed bank entry, recorded once from its evidence.
-  'entry.trace.method': '--method is transfer or check: how the money left the bank account. Nothing was written.',
+  'entry.trace.method': '--method is transfer, check or other: how the money moved. Nothing was written.',
   'entry.trace.transfer_fields':
-    'A transfer names where the money went: --to-account and --to-bank (or --to-foreign-bank for a foreign bank), and no --check-number. Nothing was written.',
+    'A transfer tells one side: --to-account and --to-bank (or --to-foreign-bank) when the money went out, --payer-bank (or --payer-foreign-bank) when it came in, or --to-own-account between two of ours; and no --check-number. Nothing was written.',
   'entry.trace.check_fields':
-    'A cheque is recorded by its --check-number alone: the issuing bank and the origin account are those of the bank account named by --bank. Nothing was written.',
+    'A cheque of ours is recorded by its --check-number alone: its bank and account are those of --bank. One received adds --payer-account and --payer-bank (or --payer-foreign-bank), the account it was drawn on. Nothing was written.',
   'entry.trace.beneficiary_required':
-    'The payment node of the journal file requires its beneficiary: give --beneficiary "<name>" as the evidence names them. Nothing was written.',
+    'The payment node of the journal file requires the other party: give --beneficiary "<name>" as the evidence names them. Nothing was written.',
   'entry.trace.rfc_invalid':
-    '"{rfc}" is not an RFC (12 characters for a company, 13 for a person), and the payment node requires the beneficiary\'s. Nothing was written.',
+    '"{rfc}" is not an RFC (12 characters for a company, 13 for a person), and the payment node requires one. Nothing was written.',
   'entry.trace.reason_required':
     'Recording the trace of an entry requires --reason "<why>", naming the evidence it comes from: it is written to the audit trail.',
   'entry.trace.not_posted':
     'The entry {number} is "{status}": only a posted entry is a voucher of the journal file. Nothing was written.',
   'entry.trace.mirror': 'The entry {number} is the mirror of a reversal: it takes no trace of its own. Nothing was written.',
   'entry.trace.has_source':
-    'The entry {number} comes from {source}: its trace belongs to that record (a payment with `payment trace record`, a receipt with `receipt trace record`). This command takes only an entry typed with no source. Nothing was written.',
+    'The entry {number} comes from {source}: its trace belongs to that record (a payment with `payment trace record`, a receipt with `receipt trace record`). This command takes only an entry that moved the bank with no payment registered. Nothing was written.',
   'entry.trace.no_bank': 'The entry {number} moves no bank account, so its voucher declares no payment node. Nothing was written.',
   'entry.trace.two_banks':
-    'The entry {number} moves two bank accounts ({accounts}): a transfer between own accounts has two sides and is not this command. Nothing was written.',
+    'The entry {number} moves several bank accounts ({accounts}) and no single payment node tells that movement. Nothing was written.',
   'entry.trace.bank_not_in_entry':
     'The entry {number} moved {moved}; "{account}" posts to {candidate}. Recording it would make the voucher declare a bank the ledger did not move. Nothing was written.',
   'entry.trace.money_in':
-    'The entry {number} brought money into {moved}: this command records the trace of money that went out, a transfer sent or a cheque issued. Nothing was written.',
+    'The entry {number} brought money into {moved}: give the payer\'s side, --payer-bank (or --payer-foreign-bank) and --payer-account, instead of a destination. Nothing was written.',
+  'entry.trace.money_out':
+    'The entry {number} took money out of {moved}: give where it went, not --payer-bank or --payer-account. Nothing was written.',
+  'entry.trace.between_own':
+    'The entry {number} moved money between two of our accounts ({moved}): it is a transfer, with --bank the account the money left and --to-own-account the one that received it. Nothing was written.',
+  'entry.trace.one_account':
+    'The entry {number} moved only {moved}, so there is no other account of ours to name with --to-own-account. Nothing was written.',
+  'entry.trace.no_net':
+    'The entry {number} puts back into its bank account what it takes out, so it moved no money. Nothing was written.',
+  'entry.trace.other_fields':
+    '--method other takes --sat-method "<c_MetPagos code>" and no account, bank or cheque number; the code goes with no other method. Nothing was written.',
+  'entry.trace.sat_method':
+    '"{code}" is not a code of c_MetPagos for another means of payment: a cheque (02) and a transfer (03) have a --method of their own. Nothing was written.',
+  'entry.trace.currency_fields':
+    'A movement in another currency takes --currency, --exchange-rate and --foreign-amount together, and pesos take none. Nothing was written.',
+  'entry.trace.currency_off_list': '"{currency}" is not on the SAT\'s c_Moneda list. Nothing was written.',
+  'entry.trace.not_a_number':
+    '{flag} "{value}" is not an amount greater than zero with up to {decimals} decimals. Nothing was written.',
+  'entry.trace.currency_differs':
+    'The bank line of entry {number} already keeps {amount} {currency} at {rate}, and the trace declares those: leave out --currency, --exchange-rate and --foreign-amount. Nothing was written.',
+  'entry.trace.currency_not_the_entry':
+    '{amount} {currency} at {rate} is {stated} pesos and the entry {number} moved {pesos}. Nothing was written.',
   'entry.trace.already_recorded':
     'The entry {number} already has a trace with other values: a recorded trace is kept as recorded, and correcting it is not this command. Nothing was written.',
   'entry.trace.race': '{number} got a trace while this one was being recorded; nothing was written.',
@@ -15510,25 +15531,44 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.entry.void.option.date':
     "date of the mirror of a POSTED entry (YYYY-MM-DD); defaults to today in the entity's time zone",
   // MNE-001-595 (#612): the trace of a typed bank entry.
-  'help.entry.trace.description': 'The payment trace of a typed bank entry: the transfer or cheque that moved its money',
+  'help.entry.trace.description': 'The payment trace of an entry with no payment behind it: how its money moved',
   'help.entry.trace.record.description':
-    'Record the trace of a posted entry typed with no payment behind it, from its evidence: once, audited, posting nothing',
+    'Record the trace of a posted entry that moved the bank with no payment registered, from its evidence: once, audited, posting nothing',
   'help.entry.trace.record.argument.entry': 'entry number or id',
-  'help.entry.trace.record.option.bank': 'bank account (name or id) the money went out of; it must post to the ledger account the entry moved',
-  'help.entry.trace.record.option.method': 'how the money went out: transfer or check',
+  'help.entry.trace.record.option.bank':
+    'our bank account (name or id): the one the money left or, if it came in, entered; it must post to the ledger account the entry moved',
+  'help.entry.trace.record.option.method': 'how the money moved: transfer, check or other',
   'help.entry.trace.record.option.to_account': 'account that received the transfer (CtaDest of the SAT voucher)',
   'help.entry.trace.record.option.to_bank': 'destination bank key from the SAT c_Banco catalogue (3 digits)',
   'help.entry.trace.record.option.to_foreign_bank': 'destination bank name when it is a foreign one',
+  'help.entry.trace.record.option.to_own_account':
+    'our other bank account (name or id), in a transfer between two of ours',
+  'help.entry.trace.record.option.payer_bank':
+    'bank the money came from, a key of the SAT c_Banco catalogue (3 digits); only when money came in',
+  'help.entry.trace.record.option.payer_foreign_bank': 'name of the bank the money came from when it is a foreign one',
+  'help.entry.trace.record.option.payer_account': 'account the money came from; a cheque received requires it',
+  'help.entry.trace.record.option.sat_method':
+    'SAT c_MetPagos code of another means of payment; only with --method other',
+  'help.entry.trace.record.option.currency': 'currency that moved, when the entry\'s bank line keeps only pesos',
+  'help.entry.trace.record.option.exchange_rate': 'pesos per unit of --currency',
+  'help.entry.trace.record.option.foreign_amount': 'amount that moved, in --currency',
   'help.entry.trace.record.option.check_number': 'cheque number; only with --method check',
-  'help.entry.trace.record.option.beneficiary': 'who received the money (Benef of the SAT voucher)',
-  'help.entry.trace.record.option.beneficiary_rfc': 'RFC of whoever received the money (RFC of the SAT voucher)',
+  'help.entry.trace.record.option.beneficiary':
+    'the other party: who received the money or who paid it (Benef of the SAT voucher); between own accounts, this entity unless you name another',
+  'help.entry.trace.record.option.beneficiary_rfc':
+    'RFC of the other party (RFC of the SAT voucher); between own accounts, this entity\'s unless you name another',
   'help.entry.trace.record.option.json': 'JSON output',
   'help.entry.trace.record.footer':
     'Examples:\n' +
     '  A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.\n' +
     '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"\n' +
     '  A check: its number; our bank account gives the issuing bank and the origin account.\n' +
-    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
+    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run\n' +
+    '  Money that came in: who paid it, from which bank and account.\n' +
+    '    mnemosine entry trace record JE-2025-00014 --bank "Operativa BBVA" --method transfer --payer-bank 014 --payer-account 014180000000003331 --beneficiary "Cliente Sintetico SA de CV" --beneficiary-rfc CSI010101AB2 --reason "CEP received"\n' +
+    '  A transfer between two of our accounts, and a charge of the bank.\n' +
+    '    mnemosine entry trace record JE-2025-00015 --bank "Operativa BBVA" --method transfer --to-own-account "Nomina Santander" --reason "statement of the day"\n' +
+    '    mnemosine entry trace record JE-2025-00016 --bank "Operativa BBVA" --method other --sat-method 99 --beneficiary "Banco Sintetico SA" --beneficiary-rfc BSI010101AB3 --reason "fee of the statement"',
   // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
   'help.entry.support.description':
     'The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none',
@@ -16649,7 +16689,13 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // The origin of a CFDI left out for its counterparty RFC, named inside that finding's reason (MNE-001-896).
   'anexo24.voucher.origin.received_credit_note': 'the received credit note',
   'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
-  'anexo24.voucher.entry_trace_remedy': 'If it went out by transfer or check, give it its trace (`{command}`) and generate again.',
+  'anexo24.voucher.entry_trace_remedy': 'Give it its trace from its evidence (`{command}`) and generate again.',
+  'anexo24.voucher.trace_command.out':
+    'entry trace record {number} --bank <account> --method <transfer|check|other> --beneficiary <name> --beneficiary-rfc <rfc> --reason <reason>',
+  'anexo24.voucher.trace_command.in':
+    'entry trace record {number} --bank <account> --method <transfer|check|other> --payer-bank <code> --payer-account <account> --beneficiary <payer> --beneficiary-rfc <rfc> --reason <reason>',
+  'anexo24.voucher.trace_command.own':
+    'entry trace record {number} --bank <account it left> --method transfer --to-own-account <account it entered> --reason <reason>',
   'anexo24.voucher.cheque_number_too_long':
     'cheque number «{cheque}» is longer than the {max} characters the Cheque node admits',
   'anexo24.voucher.cheque_number_stays': 'a cheque number already recorded is not replaced',

@@ -21,12 +21,14 @@ const passThrough = (raw: string): string => raw;
 
 const bank: BankAccount = {
   id: 'ba-1', account_name: 'BBVA Operativa MXN', gl_account_id: 'gl-1111', sat_bank_code: '012', bank_name: 'BBVA México',
-  clabe_encrypted: encrypt(OUR_CLABE), clabe_last4: '1111', account_number_encrypted: null, account_number_last4: null, bank_is_foreign: false,
+  clabe_encrypted: encrypt(OUR_CLABE), clabe_last4: '1111', account_number_encrypted: null, account_number_last4: null, bank_is_foreign: false, currency_code: 'MXN',
 };
 
 const trace = (over: Partial<Trace> = {}): Trace => ({
   id: 'tr-1', journal_entry_id: 'je-1', bank_account_id: 'ba-1', method: 'transfer', check_number: null,
   cuenta_destino: TO_ACCOUNT, banco_destino_sat: '014', banco_destino_extranjero: null,
+  direction: 'out', to_bank_account_id: null, payer_account: null, payer_bank_code: null, payer_foreign_bank: null,
+  sat_method_code: null, currency_code: 'MXN', exchange_rate: null, foreign_amount: null,
   beneficiario: 'Equipos Sinteticos SA de CV', beneficiario_rfc: 'ESI010101AB1', ...over,
 });
 
@@ -68,13 +70,13 @@ describe('the remedy of a typed bank entry with no trace names `entry trace reco
   it('under warn it is said with the warning, and under block with the blocking finding', () => {
     const [warned] = polizaConDineroSinRastro([typed], 'warn');
     expect(warned).toMatchObject({ severity: 'warning' });
-    expect(warned.detalle).toContain(`Si salió por transferencia o cheque, dale su rastro (\`${typed.entryTraceRecord}\`) y vuelve a generar.`);
+    expect(warned.detalle).toContain(`Dale su rastro con su evidencia (\`${typed.entryTraceRecord}\`) y vuelve a generar.`);
     const [blocked] = polizaConDineroSinRastro([typed], 'block');
     expect(blocked).toMatchObject({ severity: 'blocking' });
     expect(blocked.detalle).toContain(remedy);
   });
 
-  it('an entry with a source, or a mirror, is not sent to it', () => {
+  it('an entry the command would refuse is not sent to it', () => {
     const { entryTraceRecord: _none, ...fee0 } = typed;
     const [fee] = polizaConDineroSinRastro([fee0], 'warn');
     expect(fee.detalle).not.toContain('entry trace record');

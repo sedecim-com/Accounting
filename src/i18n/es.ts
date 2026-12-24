@@ -4226,7 +4226,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_voucher_money_without_trace.question':
     'Una póliza mueve dinero del banco sin un pago registrado detrás (una comisión, intereses, una nómina, un traspaso entre cuentas propias): ¿qué hacen las pólizas del Anexo 24?',
   'policy.anexo24_voucher_money_without_trace.impact':
-    'Decide si `e-accounting voucher generate` entrega un mes con esos asientos. «block» rechaza el archivo (código 4) y nombra cada póliza hasta que se capture un pago con su rastro. «warn» lo entrega sin nodo de pago y nombra cada póliza. Ninguna toca el mayor. Declarar un nodo OtrMetodoPago no se ofrece: el XSD exige su Benef y su RFC, y sin un pago registrado el mayor no tiene ninguno de los dos, así que se inventarían.',
+    'Decide si `e-accounting voucher generate` entrega un mes con esos asientos. «block» rechaza el archivo (código 4) y nombra cada póliza hasta que tenga su rastro: el de un pago, o el suyo con `entry trace record`. «warn» lo entrega sin nodo de pago y nombra cada póliza. Ninguna toca el mayor. Declarar un nodo OtrMetodoPago por su cuenta no se ofrece: el XSD exige su Benef y su RFC y el mayor no tiene ninguno de los dos, así que se inventarían; `entry trace record` los toma de la persona.',
   'policy.anexo24_voucher_money_without_trace.rationale':
     'En PolizasPeriodo 1.3 (Anexo 24 de la RMF) los nodos Cheque, Transferencia y OtrMetodoPago son opcionales y cada uno «se convierte en requerido» cuando hay una salida o entrada de recursos por ese método; Transferencia también es requerido en toda transacción entre cuentas propias del contribuyente (la documentación del XSD de cada nodo). Sin un pago registrado el sistema no sabe cuál de esos casos es el asiento, y un archivo al que le falta un nodo requerido es contabilidad incompleta (CFF 28-IV). Por eso, por omisión, se rechaza y se nombra la póliza. Un despacho cuyos asientos sin rastro son cargos del banco que ningún instrumento movió puede contestar «warn».',
   'policy.anexo24_voucher_money_without_trace.why':
@@ -4236,7 +4236,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_voucher_money_without_trace.if_skipped':
     'Rechazo el archivo y nombro cada póliza.',
   'policy.anexo24_voucher_money_without_trace.option.block':
-    'Rechazar el archivo hasta que cada una tenga un pago registrado con su rastro',
+    'Rechazar el archivo hasta que cada una tenga su rastro de pago',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
   'policy.anexo24_debit_card_method.question':
@@ -6936,29 +6936,50 @@ export const ES: Record<keyof typeof EN, string> = {
   'payment.trace.archived_files':
     '{count, plural, one {# archivo de pólizas} other {# archivos de pólizas}} de {period} se archivaron antes de este complemento: se quedan como están, y uno generado ahora será distinto de ellos.',
   // MNE-001-595 (#612): the trace of a typed bank entry, recorded once with its evidence.
-  'entry.trace.method': '--method es transfer o check: cómo salió el dinero de la cuenta bancaria. No se escribió nada.',
+  'entry.trace.method': '--method es transfer, check u other: cómo se movió el dinero. No se escribió nada.',
   'entry.trace.transfer_fields':
-    'Una transferencia dice a dónde fue el dinero: --to-account y --to-bank (o --to-foreign-bank si el banco es extranjero), y sin --check-number. No se escribió nada.',
+    'Una transferencia dice un lado: --to-account y --to-bank (o --to-foreign-bank) si el dinero salió, --payer-bank (o --payer-foreign-bank) si entró, o --to-own-account entre dos cuentas nuestras; y sin --check-number. No se escribió nada.',
   'entry.trace.check_fields':
-    'Un cheque se registra sólo con su --check-number: el banco emisor y la cuenta de origen son los de la cuenta bancaria que nombra --bank. No se escribió nada.',
+    'Un cheque nuestro se registra sólo con su --check-number: su banco y su cuenta son los de --bank. Uno recibido agrega --payer-account y --payer-bank (o --payer-foreign-bank), la cuenta contra la que se giró. No se escribió nada.',
   'entry.trace.beneficiary_required':
-    'El nodo de pago del archivo de pólizas exige su beneficiario: da --beneficiary "<nombre>" como lo nombra la evidencia. No se escribió nada.',
+    'El nodo de pago del archivo de pólizas exige a la otra parte: da --beneficiary "<nombre>" como la nombra la evidencia. No se escribió nada.',
   'entry.trace.rfc_invalid':
-    '«{rfc}» no es un RFC (12 caracteres para una persona moral, 13 para una física), y el nodo de pago exige el del beneficiario. No se escribió nada.',
+    '«{rfc}» no es un RFC (12 caracteres para una persona moral, 13 para una física), y el nodo de pago exige uno. No se escribió nada.',
   'entry.trace.reason_required':
     'Registrar el rastro de una póliza exige --reason "<por qué>", nombrando la evidencia de donde sale: se escribe en la bitácora.',
   'entry.trace.not_posted':
     'La póliza {number} está en «{status}»: sólo una póliza contabilizada es comprobante del archivo de pólizas. No se escribió nada.',
   'entry.trace.mirror': 'La póliza {number} es el espejo de una reversa: no lleva rastro propio. No se escribió nada.',
   'entry.trace.has_source':
-    'La póliza {number} viene de {source}: su rastro es de ese registro (un pago con `payment trace record`, un cobro con `receipt trace record`). Este comando sólo toma una póliza tecleada sin origen. No se escribió nada.',
+    'La póliza {number} viene de {source}: su rastro es de ese registro (un pago con `payment trace record`, un cobro con `receipt trace record`). Este comando sólo toma una póliza que movió el banco sin un pago registrado. No se escribió nada.',
   'entry.trace.no_bank': 'La póliza {number} no mueve ninguna cuenta bancaria, así que su comprobante no declara nodo de pago. No se escribió nada.',
   'entry.trace.two_banks':
-    'La póliza {number} mueve dos cuentas bancarias ({accounts}): un traspaso entre cuentas propias tiene dos lados y no es este comando. No se escribió nada.',
+    'La póliza {number} mueve varias cuentas bancarias ({accounts}) y ningún nodo de pago dice solo ese movimiento. No se escribió nada.',
   'entry.trace.bank_not_in_entry':
     'La póliza {number} movió {moved}; «{account}» postea a {candidate}. Registrarla haría que el comprobante declarara un banco que el mayor no movió. No se escribió nada.',
   'entry.trace.money_in':
-    'La póliza {number} metió dinero a {moved}: este comando registra el rastro del dinero que salió, una transferencia enviada o un cheque girado. No se escribió nada.',
+    'La póliza {number} metió dinero a {moved}: da el lado de quien pagó, --payer-bank (o --payer-foreign-bank) y --payer-account, en vez de un destino. No se escribió nada.',
+  'entry.trace.money_out':
+    'La póliza {number} sacó dinero de {moved}: di a dónde fue, no --payer-bank ni --payer-account. No se escribió nada.',
+  'entry.trace.between_own':
+    'La póliza {number} movió dinero entre dos cuentas nuestras ({moved}): es una transferencia, con --bank la cuenta de la que salió y --to-own-account la que lo recibió. No se escribió nada.',
+  'entry.trace.one_account':
+    'La póliza {number} sólo movió {moved}, así que no hay otra cuenta nuestra que nombrar con --to-own-account. No se escribió nada.',
+  'entry.trace.no_net':
+    'La póliza {number} regresa a su cuenta bancaria lo que saca de ella, así que no movió dinero. No se escribió nada.',
+  'entry.trace.other_fields':
+    '--method other lleva --sat-method "<clave de c_MetPagos>" y ninguna cuenta, banco ni número de cheque; la clave no va con otro método. No se escribió nada.',
+  'entry.trace.sat_method':
+    '«{code}» no es una clave de c_MetPagos para otro medio de pago: el cheque (02) y la transferencia (03) tienen su propio --method. No se escribió nada.',
+  'entry.trace.currency_fields':
+    'Un movimiento en otra moneda lleva --currency, --exchange-rate y --foreign-amount juntos, y uno en pesos no lleva ninguno. No se escribió nada.',
+  'entry.trace.currency_off_list': '«{currency}» no está en el catálogo c_Moneda del SAT. No se escribió nada.',
+  'entry.trace.not_a_number':
+    '{flag} «{value}» no es un importe mayor que cero con hasta {decimals} decimales. No se escribió nada.',
+  'entry.trace.currency_differs':
+    'El renglón de banco de la póliza {number} ya guarda {amount} {currency} a {rate}, y el rastro declara eso: quita --currency, --exchange-rate y --foreign-amount. No se escribió nada.',
+  'entry.trace.currency_not_the_entry':
+    '{amount} {currency} a {rate} son {stated} pesos y la póliza {number} movió {pesos}. No se escribió nada.',
   'entry.trace.already_recorded':
     'La póliza {number} ya tiene un rastro con otros valores: un rastro registrado se queda como se registró, y corregirlo no es este comando. No se escribió nada.',
   'entry.trace.race': '{number} recibió un rastro mientras se registraba éste; no se escribió nada.',
@@ -14272,25 +14293,45 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.entry.void.option.date':
     'fecha del espejo de una póliza CONTABILIZADA (AAAA-MM-DD); por omisión, hoy en la zona horaria de la entidad',
   // MNE-001-595 (#612): the trace of a typed bank entry.
-  'help.entry.trace.description': 'El rastro de pago de un asiento de banco tecleado: la transferencia o el cheque que movió su dinero',
+  'help.entry.trace.description': 'El rastro de pago de una póliza sin pago detrás: cómo se movió su dinero',
   'help.entry.trace.record.description':
-    'Registra el rastro de una póliza contabilizada tecleada sin pago detrás, con su evidencia: una vez, auditado, sin postear nada',
+    'Registra el rastro de una póliza contabilizada que movió el banco sin un pago registrado, con su evidencia: una vez, auditado, sin postear nada',
   'help.entry.trace.record.argument.entry': 'número o id de la póliza',
-  'help.entry.trace.record.option.bank': 'cuenta bancaria (nombre o id) de la que salió el dinero; debe postear a la cuenta de mayor que movió la póliza',
-  'help.entry.trace.record.option.method': 'cómo salió el dinero: transfer o check',
+  'help.entry.trace.record.option.bank':
+    'nuestra cuenta bancaria (nombre o id): de la que salió el dinero o, si entró, a la que entró; debe postear a la cuenta de mayor que movió la póliza',
+  'help.entry.trace.record.option.method': 'cómo se movió el dinero: transfer, check u other',
   'help.entry.trace.record.option.to_account': 'cuenta que recibió la transferencia (CtaDest del comprobante del SAT)',
   'help.entry.trace.record.option.to_bank': 'clave del banco destino en el catálogo c_Banco del SAT (3 dígitos)',
   'help.entry.trace.record.option.to_foreign_bank': 'nombre del banco destino cuando es extranjero',
+  'help.entry.trace.record.option.to_own_account':
+    'nuestra otra cuenta bancaria (nombre o id), en un traspaso entre dos cuentas propias',
+  'help.entry.trace.record.option.payer_bank':
+    'banco del que vino el dinero, clave del catálogo c_Banco del SAT (3 dígitos); sólo cuando entró dinero',
+  'help.entry.trace.record.option.payer_foreign_bank': 'nombre del banco del que vino el dinero cuando es extranjero',
+  'help.entry.trace.record.option.payer_account': 'cuenta de la que vino el dinero; un cheque recibido la exige',
+  'help.entry.trace.record.option.sat_method':
+    'clave de c_MetPagos del SAT de otro medio de pago; sólo con --method other',
+  'help.entry.trace.record.option.currency':
+    'moneda que se movió, cuando el renglón de banco de la póliza sólo guarda pesos',
+  'help.entry.trace.record.option.exchange_rate': 'pesos por unidad de --currency',
+  'help.entry.trace.record.option.foreign_amount': 'importe que se movió, en --currency',
   'help.entry.trace.record.option.check_number': 'número de cheque; sólo con --method check',
-  'help.entry.trace.record.option.beneficiary': 'quién recibió el dinero (Benef del comprobante del SAT)',
-  'help.entry.trace.record.option.beneficiary_rfc': 'RFC de quien recibió el dinero (RFC del comprobante del SAT)',
+  'help.entry.trace.record.option.beneficiary':
+    'la otra parte: quién recibió el dinero o quién lo pagó (Benef del comprobante del SAT); entre cuentas propias, esta entidad si no nombras a otra',
+  'help.entry.trace.record.option.beneficiary_rfc':
+    'RFC de la otra parte (RFC del comprobante del SAT); entre cuentas propias, el de esta entidad si no nombras a otra',
   'help.entry.trace.record.option.json': 'salida JSON',
   'help.entry.trace.record.footer':
     'Ejemplos:\n' +
     '  Una compra pagada por SPEI y tecleada como póliza: dale la transferencia de su CEP.\n' +
     '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP del SPEI"\n' +
     '  Un cheque: su número; nuestra cuenta bancaria da el banco emisor y la cuenta de origen.\n' +
-    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
+    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run\n' +
+    '  Dinero que entró: quién lo pagó, de qué banco y de qué cuenta.\n' +
+    '    mnemosine entry trace record JE-2025-00014 --bank "Operativa BBVA" --method transfer --payer-bank 014 --payer-account 014180000000003331 --beneficiary "Cliente Sintetico SA de CV" --beneficiary-rfc CSI010101AB2 --reason "CEP recibido"\n' +
+    '  Un traspaso entre dos cuentas nuestras, y un cargo del banco.\n' +
+    '    mnemosine entry trace record JE-2025-00015 --bank "Operativa BBVA" --method transfer --to-own-account "Nomina Santander" --reason "estado de cuenta del día"\n' +
+    '    mnemosine entry trace record JE-2025-00016 --bank "Operativa BBVA" --method other --sat-method 99 --beneficiary "Banco Sintetico SA" --beneficiary-rfc BSI010101AB3 --reason "comisión del estado de cuenta"',
   // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
   'help.entry.support.description':
     'Los comprobantes de una póliza: liga un CFDI que la entidad tiene, lista las ligas y las pólizas manuales sin ninguno',
@@ -15326,7 +15367,13 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'documento de un residente en el extranjero no tiene.',
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
-  'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.entry_trace_remedy': 'Dale su rastro con su evidencia (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.trace_command.out':
+    'entry trace record {number} --bank <cuenta> --method <transfer|check|other> --beneficiary <nombre> --beneficiary-rfc <rfc> --reason <motivo>',
+  'anexo24.voucher.trace_command.in':
+    'entry trace record {number} --bank <cuenta> --method <transfer|check|other> --payer-bank <clave> --payer-account <cuenta> --beneficiary <quien pagó> --beneficiary-rfc <rfc> --reason <motivo>',
+  'anexo24.voucher.trace_command.own':
+    'entry trace record {number} --bank <cuenta de la que salió> --method transfer --to-own-account <cuenta que lo recibió> --reason <motivo>',
   'anexo24.voucher.cheque_number_too_long':
     'el número de cheque «{cheque}» pasa de los {max} caracteres que admite el nodo Cheque',
   'anexo24.voucher.cheque_number_stays': 'un número de cheque ya registrado no se reemplaza',

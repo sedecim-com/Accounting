@@ -167,9 +167,9 @@ export interface UntracedMoney {
    */
   completedBy?: string;
   /**
-   * MNE-001-595 · The command line that gives a typed bank entry (no source,
-   * not a mirror) the trace of its transfer or check, named by its number.
-   * Absent on money with a source, such as a bank fee from reconciliation.
+   * MNE-001-595 · The command line that gives an entry with no payment behind
+   * it its trace, named by its number and with the flags of its direction.
+   * Absent when the command would refuse the entry (`traceCommandFor`).
    */
   entryTraceRecord?: string;
 }
@@ -279,7 +279,7 @@ export function polizaCuadra(polizas: readonly Poliza[]): HallazgoPoliza[] {
   return hs;
 }
 
-/** MNE-001-595 · what a typed bank entry is told: the command that gives it its trace. */
+/** MNE-001-595 · what an entry with no payment behind it is told: the command that gives it its trace. */
 const entryTraceRemedy = (s: UntracedMoney): string =>
   s.entryTraceRecord !== undefined
     ? ` ${textIn({ key: 'anexo24.voucher.entry_trace_remedy', params: { command: s.entryTraceRecord } }, 'es')}`
@@ -306,7 +306,7 @@ export function polizaConDineroSinRastro(
         s.numUnIdenPol,
         `Mueve dinero y sale SIN nodo de pago: ${s.motivo}. El despacho contestó \`warn\` en ` +
           `anexo24_voucher_money_without_trace. El XSD pide Transferencia en todo traspaso entre ` +
-          `cuentas propias; si ésta lo es, captúralo como pago y vuelve a generar.` +
+          `cuentas propias.` +
           entryTraceRemedy(s)
       );
     }

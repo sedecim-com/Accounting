@@ -13,6 +13,7 @@ import { closingPeriodOf, resolverPeriodoDeBalanza, type PeriodoDeBalanza } from
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
 import { importeAnexo24 } from './xml.js';
 import { cfdisByLine, paymentSideOf, settledBy, settledDocumentsOf, type SettledDocument } from './settled-documents.js';
+import { moneyLegsOf, movementOf, takesOwnTrace, traceCommandFor, transferredLeg } from './traceable-entry.js';
 import { MINIMUM_LEVELS, minimumFilingAccounts } from './minimum-levels.js';
 import { CHECK_NUMBER_MAX, EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters } from './official-enumerations.js';
 import {
@@ -192,6 +193,11 @@ interface FilaDeRenglon {
   description: string | null;
   debit_amount: string | null;
   credit_amount: string | null;
+  /** MNE-001-1285 · the line's own currency, amount and rate, for the trace of an entry with no payment. */
+  currency_code: string | null;
+  foreign_debit: string | null;
+  foreign_credit: string | null;
+  exchange_rate: string | null;
 }
 
 /**
@@ -246,7 +252,9 @@ async function renglonesDe(entityId: string, ids: readonly string[]): Promise<Fi
   const r = await query<FilaDeRenglon>(
     `SELECT jel.journal_entry_id::text AS journal_entry_id, jel.line_number,
             jel.account_id::text AS account_id, a.code, a.name, jel.description,
-            jel.debit_amount::text AS debit_amount, jel.credit_amount::text AS credit_amount
+            jel.debit_amount::text AS debit_amount, jel.credit_amount::text AS credit_amount,
+            jel.currency_code, jel.foreign_debit::text AS foreign_debit, jel.foreign_credit::text AS foreign_credit,
+            jel.exchange_rate::text AS exchange_rate
        FROM journal_entry_lines jel
        JOIN journal_entries je ON je.id = jel.journal_entry_id AND je.entity_id = $1
        JOIN accounts a ON a.id = jel.account_id AND a.entity_id = $1
@@ -300,6 +308,7 @@ interface FilaDeCuentaBancaria {
   account_number_last4: string | null;
   /** MNE-001-502 · a person recorded that the bank is not resident in Mexico (343). */
   bank_is_foreign: boolean;
+  currency_code: string | null;
 }
 
 /**
@@ -324,7 +333,7 @@ interface FilaDeCuentaBancaria {
 async function cuentasBancarias(entityId: string): Promise<Map<string, FilaDeCuentaBancaria>> {
   const r = await query<FilaDeCuentaBancaria>(
     `SELECT id::text AS id, account_name, gl_account_id::text AS gl_account_id, sat_bank_code, bank_name,
-            clabe_encrypted, clabe_last4, account_number_encrypted, account_number_last4, bank_is_foreign
+            clabe_encrypted, clabe_last4, account_number_encrypted, account_number_last4, bank_is_foreign, currency_code
        FROM bank_accounts WHERE entity_id = $1`,
     [entityId]
   );
@@ -436,7 +445,7 @@ async function cobrosDeClientes(
   return new Map(r.rows.map((x) => [x.id, x]));
 }
 
-/** MNE-001-595 · the trace `entry trace record` kept for a typed bank entry (370). */
+/** MNE-001-595 · the trace `entry trace record` kept for an entry with no payment behind it (370). */
 interface EntryTraceRow {
   id: string;
   journal_entry_id: string;
@@ -446,16 +455,27 @@ interface EntryTraceRow {
   cuenta_destino: string | null;
   banco_destino_sat: string | null;
   banco_destino_extranjero: string | null;
+  direction: 'out' | 'in' | 'own';
+  to_bank_account_id: string | null;
+  payer_account: string | null;
+  payer_bank_code: string | null;
+  payer_foreign_bank: string | null;
+  sat_method_code: string | null;
+  currency_code: string;
+  exchange_rate: string | null;
+  foreign_amount: string | null;
   beneficiario: string;
   beneficiario_rfc: string;
 }
 
-/** The traces of the period's typed entries, by entry, in one query and bounded by entity. */
+/** The traces of the period's entries that take one, by entry, in one query and bounded by entity. */
 async function entryTracesOf(entityId: string, ids: readonly string[]): Promise<Map<string, EntryTraceRow>> {
   if (ids.length === 0) return new Map();
   const r = await query<EntryTraceRow>(
     `SELECT id::text AS id, journal_entry_id::text AS journal_entry_id, bank_account_id::text AS bank_account_id,
             method, check_number, cuenta_destino, banco_destino_sat, banco_destino_extranjero,
+            direction, to_bank_account_id::text AS to_bank_account_id, payer_account, payer_bank_code, payer_foreign_bank,
+            sat_method_code, currency_code, exchange_rate::text AS exchange_rate, foreign_amount::text AS foreign_amount,
             beneficiario, beneficiario_rfc
        FROM journal_entry_payment_traces
       WHERE entity_id = $1 AND journal_entry_id = ANY($2::uuid[])`,
@@ -465,11 +485,11 @@ async function entryTracesOf(entityId: string, ids: readonly string[]): Promise<
 }
 
 /**
- * MNE-001-595 · A TYPED ENTRY'S TRACE, READ AS THE PAYMENT IT STANDS FOR, so
+ * MNE-001-595 · AN ENTRY'S OWN TRACE, READ AS THE PAYMENT IT STANDS FOR, so
  * `rastroDePago` builds its node with the same checks: the entry's date, the
- * amount that left the bank line, our bank account read live, and the
- * beneficiary and RFC the trace typed. Always pesos: the command refuses a
- * bank account kept in another currency. Exported for its unit spec.
+ * amount the bank line moved, our bank account read live, and the other party
+ * and RFC the trace typed. In another currency (MNE-001-1285) the amount is the
+ * trace's own, with its rate. Exported for its unit spec.
  */
 export function paymentOfTrace(
   t: EntryTraceRow,
@@ -478,24 +498,52 @@ export function paymentOfTrace(
 ): FilaDePago {
   return {
     payment_number: f.entry_number,
-    payment_amount: amount,
+    payment_amount: t.foreign_amount ?? amount,
     payment_date: f.entry_date,
-    payment_method: t.method === 'check' ? 'check' : 'spei',
-    currency_code: 'MXN',
-    exchange_rate: '1',
+    payment_method: t.method === 'transfer' ? 'spei' : t.method,
+    currency_code: t.currency_code,
+    exchange_rate: t.exchange_rate ?? '1',
     bank_account_id: t.bank_account_id,
     check_number: t.check_number,
     cuenta_destino: t.cuenta_destino,
     banco_destino_sat: t.banco_destino_sat,
     banco_destino_extranjero: t.banco_destino_extranjero,
-    cuenta_origen: null,
-    banco_origen_sat: null,
-    banco_origen_extranjero: null,
+    cuenta_origen: t.payer_account,
+    banco_origen_sat: t.payer_bank_code,
+    banco_origen_extranjero: t.payer_foreign_bank,
     cfdi_uuid: null,
     contraparte: t.beneficiario,
     contraparte_id: t.id,
     contraparte_rfc: t.beneficiario_rfc,
   };
+}
+
+/**
+ * MNE-001-1285 · The payment node of an entry's own trace. Money out and money
+ * in are a payment's and a receipt's. Between own accounts the destination is
+ * read as a receipt's (the account that received, its bank and its gaps) and
+ * then declared as the destination of the transfer the first account sent.
+ */
+function nodeOfTrace(t: EntryTraceRow, f: FilaDePoliza, L: Pick<Lectura, 'renglones' | 'dinero' | 'bancos'>, clean: Saneador): RastroResuelto {
+  const from = L.bancos.get(t.bank_account_id);
+  const to = t.to_bank_account_id === null ? undefined : L.bancos.get(t.to_bank_account_id);
+  const m = movementOf(moneyLegsOf(L.renglones.get(f.id) ?? [], L.dinero));
+  // The command refused every movement a node cannot tell, and a posted entry's lines do not change.
+  const leg = m.direction === 'own' ? transferredLeg(m.from, m.to, from?.currency_code === to?.currency_code) : m.direction === null ? undefined : m.leg;
+  const row = paymentOfTrace(t, f, (leg?.netOut ?? new Decimal(0)).abs().toFixed(4));
+  if (t.direction !== 'own') {
+    return rastroDePago(row, t.direction === 'in' ? 'entra' : 'sale', from, clean, f.entry_number, undefined, t.sat_method_code ?? undefined);
+  }
+  const received = rastroDePago({ ...row, banco_origen_sat: FOREIGN_BANK_CODE }, 'entra', to, SANEADOR_MUDO, f.entry_number);
+  if (received.pago?.clase !== 'transferencia') return received;
+  const destination = received.pago;
+  return rastroDePago(
+    {
+      ...row, cuenta_destino: destination.ctaDest,
+      ...(destination.bancoDestExt === undefined ? { banco_destino_sat: destination.bancoDestNal } : { banco_destino_extranjero: to?.bank_name ?? null }),
+    },
+    'sale', from, clean, f.entry_number
+  );
 }
 
 /**
@@ -619,7 +667,9 @@ export function rastroDePago(
   sanear: Saneador,
   numUnIdenPol: string,
   /** The panel's code for a debit card (`debitCardMetPago`); 99 when the caller read none. */
-  debitCardCode: string = METODO_A_SAT.debit_card
+  debitCardCode: string = METODO_A_SAT.debit_card,
+  /** The c_MetPagos code an entry's own trace names (MNE-001-1285); a payment's comes from its method. */
+  satMethodCode?: string
 ): RastroResuelto {
   const monto = importeAnexo24(p.payment_amount).texto;
   const moneda = p.currency_code;
@@ -953,7 +1003,7 @@ export function rastroDePago(
   return {
     pago: {
       clase: 'otro',
-      metPagoPol: p.payment_method === 'debit_card' ? debitCardCode : (METODO_A_SAT[p.payment_method] ?? '99'),
+      metPagoPol: satMethodCode ?? (p.payment_method === 'debit_card' ? debitCardCode : (METODO_A_SAT[p.payment_method] ?? '99')),
       fecha: p.payment_date,
       benef: emittedBenef(),
       rfc: rfcBenef,
@@ -1229,7 +1279,7 @@ interface Lectura {
   settledInvoices: Map<string, SettledDocument[]>;
   /** MNE-001-1284 · the accounts of money left on account. */
   advances: Set<string>;
-  /** MNE-001-595 · the traces of typed entries, by entry id. */
+  /** MNE-001-595 · the traces of the entries with no payment behind them, by entry id. */
   entryTraces: Map<string, EntryTraceRow>;
   /** MNE-001-875 · by entry id. */
   linkedCfdis: Map<string, LinkedCfdiRow[]>;
@@ -1295,7 +1345,7 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
       settledDocumentsOf(entityId, 'vendor', vendorPaymentIds),
       settledDocumentsOf(entityId, 'customer', receiptIds),
       advanceAccounts(entityId),
-      entryTracesOf(entityId, filas.filter((f) => f.source_type === null && !f.is_reversal).map((f) => f.id)),
+      entryTracesOf(entityId, filas.filter((f) => takesOwnTrace(f.source_type, f.is_reversal)).map((f) => f.id)),
       linkedCfdiRows(entityId, filas.map((f) => f.id)),
       debitCardCodeOf(entityId, e.tenant_id),
     ]);
@@ -1408,7 +1458,16 @@ export function rfcDeclarable(crudo: string | null): string | null {
  * a CFDI of the voucher, so `origin-cfdi-without-node` names it.
  */
 function soporteDe(f: FilaDePoliza, L: Lectura, sanear: Saneador = SANEADOR_MUDO): Soporte {
-  const origin = originSupport(f, L, sanear);
+  const trace = L.entryTraces.get(f.id);
+  const source = originSupport(f, L, sanear);
+  // MNE-001-595 · the trace `entry trace record` kept, for an entry with no payment registered behind it.
+  const node: RastroResuelto = trace === undefined ? {} : nodeOfTrace(trace, f, L, sanear);
+  const origin: Soporte = {
+    ...source,
+    ...(node.pago !== undefined ? { pago: node.pago } : {}),
+    ...(node.motivo !== undefined ? { motivoSinRastro: node.motivo } : {}),
+    ...remedyCause(node),
+  };
   const declared = new Set((origin.originCfdis ?? []).map((u) => u.toUpperCase()));
   const linked = (L.linkedCfdis.get(f.id) ?? []).filter((d) => !declared.has(d.cfdi_uuid));
   if (linked.length === 0) return origin;
@@ -1544,24 +1603,6 @@ function originSupport(f: FilaDePoliza, L: Lectura, sanear: Saneador): Soporte {
     };
   }
 
-  // MNE-001-595 · a typed entry with the trace `entry trace record` kept.
-  const trace = f.source_type === null ? L.entryTraces.get(f.id) : undefined;
-  if (trace !== undefined) {
-    // What left the bank line: the command refused an entry that moved two.
-    const amount = (L.renglones.get(f.id) ?? [])
-      .filter((l) => L.dinero.has(l.account_id))
-      .reduce((sum, l) => sum.plus(l.credit_amount ?? '0').minus(l.debit_amount ?? '0'), new Decimal(0));
-    const node = rastroDePago(
-      paymentOfTrace(trace, f, amount.toFixed(4)), 'sale', L.bancos.get(trace.bank_account_id), sanear, f.entry_number
-    );
-    return {
-      comprobantes: [],
-      ...(node.pago !== undefined ? { pago: node.pago } : {}),
-      ...(node.motivo !== undefined ? { motivoSinRastro: node.motivo } : {}),
-      ...remedyCause(node),
-    };
-  }
-
   return { comprobantes: [] };
 }
 
@@ -1636,6 +1677,7 @@ export async function generarPolizas(
   const originCfdis: VoucherCfdis[] = [];
   const normalizados: { numUnIdenPol: string; campo: string; texto: string }[] = [];
   let conRastro = 0;
+  const traceable = new Set([...L.bancos.values()].map((b) => b.gl_account_id));
 
   /** Limpia y, si tuvo que cambiar algo, lo apunta para que salga en un aviso. */
   const texto = (crudo: string, numUnIdenPol: string, campo: string): string => {
@@ -1708,13 +1750,12 @@ export async function generarPolizas(
       if (soporte.pago !== undefined && iDinero >= 0) {
         conRastro++;
       } else {
+        const traceCommand = traceCommandFor(f, moneyLegsOf(lineas, L.dinero), traceable);
         sinRastro.push({
           numUnIdenPol: f.entry_number,
           ...(withoutRegisteredPayment ? { withoutRegisteredPayment: true } : {}),
-          // MNE-001-595 · a typed entry (no source, not a mirror) can be given its trace.
-          ...(withoutRegisteredPayment && f.source_type === null && !f.is_reversal
-            ? { entryTraceRecord: `entry trace record ${f.entry_number} --bank <cuenta> --method <transfer|check> --beneficiary <nombre> --beneficiary-rfc <rfc> --reason <motivo>` }
-            : {}),
+          // MNE-001-595 · proposed only when `entry trace record` would take the entry (MNE-001-1285).
+          ...(withoutRegisteredPayment && traceCommand !== undefined ? { entryTraceRecord: traceCommand } : {}),
           ...remedyCause(soporte),
           motivo:
             soporte.motivoSinRastro ??
