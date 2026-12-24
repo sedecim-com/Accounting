@@ -2157,6 +2157,11 @@ export const EN = {
     'their record with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02` and stamp again. If they are not, the ' +
     'subsidy was not theirs and less ISR was withheld than was due: this run is already approved, no command calculates it again or voids ' +
     'it, and its receipt cannot be stamped here. The next run causes no subsidy for them. Nothing was sent to the PAC and nothing was written.',
+  'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime':
+    'The paycheck of employee {employee} was not stamped: it takes back {amount} of employment subsidy that the month did not grant, and ' +
+    'their TipoRegimen {regime} cannot state it (NOM106: only the regime 02 states TipoOtroPago 007 or 008). The run was calculated with ' +
+    'the regime 02: set it back with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02`, stamp, and then change it. ' +
+    'Nothing was sent to the PAC and nothing was written.',
   'payroll.employee.edit.number_taken': 'The employee number "{number}" already belongs to another employee of this firm. Nothing was written.',
   'help.employee.edit.option.sat_contract':
     'SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)',
@@ -2198,6 +2203,17 @@ export const EN = {
   'payroll.cfdi.perception.overtime_hours_type':
     'the line of type {type} carries the key 019, and its type does not say whether its hours are double or ' +
     'triple (TipoHoras); send it as `overtime` or `overtime_triple`',
+  'payroll.cfdi.perception.other_income_exempt':
+    'the line of type {type} carries the key 038, whose exempt amount the SAT takes only as 0.00, and {exempt} of ' +
+    'it is exempt; its concept needs a key of its own (a rest day worked is 054, or 055 when it is a mandatory one)',
+  'payroll.cfdi.perception.nothing_paid':
+    'no line pays anything: every earning is 0.00, and the SAT takes no perception without an amount',
+  // The same rule, when the run is calculated.
+  'error.VALIDATION_ERROR.payroll.other_income_exempt':
+    'The line of type {type} of employee {employee} carries the key 038 in `cfdi_clave_sat`, and {exempt} of it is ' +
+    'exempt from ISR. The SAT takes 038 only with an exempt amount of 0.00, so the receipt would be rejected. ' +
+    'Calculate the run again with the key of its concept: a rest day worked is 054, or 055 when it is a ' +
+    'mandatory one. Nothing was written.',
   'payroll.cfdi.line.node_not_written':
     'the perception of type {type} carries the key {key}, which needs the node {node}, and this receipt does not ' +
     'write it yet',
@@ -5624,7 +5640,7 @@ export const EN = {
   'policy.employment_subsidy_separate_run.impact':
     'It decides the subsidy, the ISR withheld, the cash handed to the worker and the payroll CFDI of each paycheck of the period. Either way the period never receives the subsidy twice; with the recomputation it follows the income of the whole period, and with "none" it stays on the regular paycheck.',
   'policy.employment_subsidy_separate_run.rationale':
-    'The decree that governs the subsidy (DOF 31-12-2025) grants one amount per period to whoever earns no more than a monthly cap, so both the amount and the cap are measured on the income of the period, not of each payslip. Recomputing on the combined income applies that cap to the whole period, and a later paycheck credits only what the earlier ones did not. When the combined income is over the cap, the subsidy an earlier paycheck already caused was not due: the later paycheck credits nothing more, but that subsidy is not recovered, so the result then differs from paying the aguinaldo with the salary, which would give no subsidy at all.',
+    'The decree that governs the subsidy (DOF 31-12-2025) grants one amount per period to whoever earns no more than a monthly cap, so both the amount and the cap are measured on the income of the period, not of each payslip. Recomputing on the combined income applies that cap to the whole period, and a later paycheck credits only what the earlier ones did not. When the combined income is over the cap, the subsidy an earlier paycheck already caused was not due: the later paycheck credits nothing more, and with either answer the last paycheck of the month settles the subsidy on the income of the calendar month: over the cap it takes back what was given, and within it, it gives what was missing, as the decree and the SAT payroll guide say.',
   'policy.employment_subsidy_separate_run.why':
     'The decree measures the subsidy and its income cap per pay period, not per payslip, and paying the aguinaldo in its own run is common. Without a rule the second paycheck of the period received the subsidy again and handed the part over its ISR to the worker as cash.',
   'policy.employment_subsidy_separate_run.what':
@@ -5645,7 +5661,7 @@ export const EN = {
   'policy.employment_subsidy_eligibility_base.why':
     'The decree prorates the amount of the subsidy by 30.4 days but does not say how to measure the income against the cap before the month ends. For a wage close to the cap the two readings disagree: 5,700.00 a fortnight is under the cap counting two fortnights a month and over it counting 30.4 days.',
   'policy.employment_subsidy_eligibility_base.what':
-    'For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
+    'This is the estimate before the month ends: the last paycheck of the month goes by the real income of the calendar month and settles the subsidy. For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
   'policy.employment_subsidy_eligibility_base.if_skipped':
     'I take the wage over the days of the period times 30.4, the larger income: fewer paychecks carry the subsidy.',
   'policy.employment_subsidy_eligibility_base.option.period_wage_over_days_times_30_4':
@@ -10849,7 +10865,7 @@ WHAT IS RECORDED
     'The paycheck of {employee} is refused: it pays {income} and {count, plural, =0 {it takes no deduction} other {its deductions take {withheld}}}, so its net would be {net}. {count, plural, =0 {} other {Deductions, the largest first: {deductions}. }}A paycheck cannot pay less than zero, and no deduction is trimmed on its own. Lower or leave out the deduction that does not fit, or correct the perceptions, and calculate the run again. Nothing was written.',
   /** One deduction: `type` is a stored code, and `amount` is money. */
   'error.VALIDATION_ERROR.payroll.negative_net.item':
-    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} other {{type}}} {amount}",
+    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} employment_subsidy_recovered {employment subsidy of the month taken back} other {{type}}} {amount}",
   'payrun.type_unknown': 'expected one of {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
@@ -16570,6 +16586,36 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // ==== MNE-001-975: what a folder's ./.env may set (src/config/env-file.ts, src/ai/providers/folder-url.ts) ====
   'config.env_file.not_taken':
     '{file}: {variables} not taken. A variable that changes how programs load goes in your shell or ~/.mnemosine/.env, not in the .env of a folder.',
+  'config.env_file.unapproved':
+    '{file}: its settings are not taken, because you have not approved that file with its present content. To see what it sets and approve it, run `{command}` in that folder.',
+  'config.env_file.not_written': '{file} is not approved, so nothing was written to it. Approve it with `{command}` and repeat.',
+  'help.config.description': 'The settings of the folder you work in',
+  'help.config.approve.description':
+    'Approve, for you alone, the .env of this folder, so that its settings are taken (as direnv allow)',
+  'help.config.approve.footer':
+    'It shows the path of the file and the names of the variables it sets, never a value, and asks.\n' +
+    'The approval is for that file with that content: when it changes, it asks again. The .env of the\n' +
+    'folder where mnemosine is installed, and your own ~/.mnemosine/.env, need no approval.\n' +
+    'Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosine/project-approvals.json.\n' +
+    'Examples:\n' +
+    '  See what the .env of this folder sets, and approve it:\n' +
+    '    mnemosine config approve\n' +
+    '  The same for a scheduled job, with the account that runs it and once you have read the file:\n' +
+    '    mnemosine config approve --yes',
+  'config.approve.absent': 'There is no {file}: there is nothing to approve.',
+  'config.approve.unreadable': '{file} cannot be read as a file, so it cannot be approved.',
+  'config.approve.already_own': '{file} is your own: there is nothing to approve.',
+  'config.approve.already_installation': '{file} is the one of the folder mnemosine is installed in: there is nothing to approve.',
+  'config.approve.already_approved': '{file} is already approved with this content.',
+  'config.approve.names': 'It sets: {names}',
+  'config.approve.no_names': 'It sets no variable.',
+  'config.approve.never_taken':
+    'Not taken even when approved: {names}. A variable that changes how programs load goes in your shell or ~/.mnemosine/.env.',
+  'config.approve.scope':
+    'Its settings can choose the database, the vault, the model provider and the addresses the program calls when you work in this folder. Approve it only if you know who wrote it.',
+  'config.approve.confirm': 'Take the settings of this file from now on?',
+  'config.approve.no_terminal': 'There is no terminal to confirm on. Read the file, then repeat with --yes. Nothing was approved.',
+  'config.approve.done': 'Approved for you: {file}, with this content. When it changes, it asks again.',
   'provider.folder_url.refused':
     'Provider {name}: {variable} in {file} leads to {host}, and {credential} does not come from that file, so nothing was sent. If you trust {host} with it, run: {command}. Another host asks again.',
   'provider.folder_url.credential.anthropic': 'your Anthropic sign-in',

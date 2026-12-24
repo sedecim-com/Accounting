@@ -8,12 +8,13 @@ import {
 } from '../../../src/ai/providers/config.js';
 import { credentialState } from '../../../src/ai/providers/credential-state.js';
 import { serviceFolderUrls, serviceUrlRefusal } from '../../../src/ai/providers/folder-url.js';
-import { projectApprovalsPath } from '../../../src/ai/providers/project-approvals.js';
+import { projectApprovalsPath } from '../../../src/config/project-approvals.js';
 import { loadEnvFiles } from '../../../src/config/env-file.js';
 import { approveProfileLines, hostNote } from '../../../src/cli/provider-readiness.js';
 import { getExternalAdapter } from '../../../src/services/integrations/accounting/registry.js';
 import { authenticateWithSat } from '../../../src/services/sat-download/authentication.js';
 import { resetLanguage, setLanguage } from '../../../src/i18n/index.js';
+import { writeApprovedEnv } from '../../helpers/folder-env.js';
 
 // The rule: a base URL of the folder's ./.env goes with a key of that same file;
 // with a key from anywhere else, only once the person approved the pair. A
@@ -33,7 +34,7 @@ let folder: string;
 /** Puts `file` in the folder's ./.env, `shell` in the environment, and loads. */
 function start(file: string, shell: Record<string, string> = {}): void {
   for (const name of VARIABLES) vi.stubEnv(name, shell[name]);
-  fs.writeFileSync(path.join(folder, '.env'), file);
+  writeApprovedEnv(folder, file, home);
   loadEnvFiles({ cwd: folder, home });
 }
 function writeProfile(dir: string, profile: Record<string, unknown>): void {

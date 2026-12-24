@@ -29,6 +29,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/fiscal/deduction-control.ts': ['src/services/fiscal/deduction-control.ts'],
   'src/services/fiscal/provisional-income-tax-inputs.ts': ['src/services/fiscal/provisional-income-tax-inputs.ts'],
   'src/services/jurisdiction/border-region.ts': ['src/services/jurisdiction/border-region.ts'],
+  'src/services/payroll/common/paycheck-service.ts': ['src/services/payroll/mx/isr-calculator.ts'],
   'src/services/payroll/mx/annual-parameters.ts': ['src/services/payroll/mx/isr-calculator.ts'],
   'src/services/payroll/mx/employment-subsidy.ts': ['src/services/payroll/mx/employment-subsidy.ts'],
   'src/services/payroll/mx/imss-calculator.ts': ['src/services/payroll/mx/old-age-band.ts'],

@@ -3557,8 +3557,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'monthly cap, so both the amount and the cap are measured on the income of the period, not of each payslip. ' +
       'Recomputing on the combined income applies that cap to the whole period, and a later paycheck credits only what the ' +
       'earlier ones did not. When the combined income is over the cap, the subsidy an earlier paycheck already caused was not ' +
-      'due: the later paycheck credits nothing more, but that subsidy is not recovered, so the result then differs from paying ' +
-      'the aguinaldo with the salary, which would give no subsidy at all.',
+      'due: the later paycheck credits nothing more, and with either answer the last paycheck of the month settles the ' +
+      'subsidy on the income of the calendar month: over the cap it takes back what was given, and within it, it gives what was ' +
+      'missing, as the decree and the SAT payroll guide say.',
     whyAsking:
       'The decree measures the subsidy and its income cap per pay period, not per payslip, and paying the aguinaldo in its own ' +
       'run is common. Without a rule the second paycheck of the period received the subsidy again and handed the part over its ' +
@@ -3596,7 +3597,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'The decree prorates the amount of the subsidy by 30.4 days but does not say how to measure the income against the cap before the month ends. For a wage close to the cap the two readings disagree: 5,700.00 a fortnight is under the cap counting two fortnights a month and over it counting 30.4 days.',
     whatIDo:
-      'For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
+      'This is the estimate before the month ends: the last paycheck of the month goes by the real income of the calendar month and settles the subsidy. For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
     ifSkipped: 'I take the wage over the days of the period times 30.4, the larger income: fewer paychecks carry the subsidy.',
     priority: 42,
   },

@@ -286,6 +286,8 @@ describe('the locality baseline', () => {
       // MNE-001-969 · the key file and the encrypted folder are this machine's; --yes answers the confirmation.
       'vault key create': local({ file_outputs: ['output'] }),
       'vault key rotate': local({ file_inputs: ['newKeyFile'] }),
+      // MNE-001-975 · it reads the .env of the folder and writes the person's own store; --yes answers the confirmation.
+      'config approve': local({}),
       'web start': local({ file_outputs: ['output'], long_running: true }),
       // MNE-001-888 · they write a draft and its audit row to the database only.
       'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),
