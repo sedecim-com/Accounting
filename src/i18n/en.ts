@@ -2586,7 +2586,7 @@ export const EN = {
   'help.asset.tax_schedule.export.option.base':
     'the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one',
   'help.asset.tax_schedule.export.footer':
-    'The deduction is what the tax calendar holds for the months of the year, posted or not. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.\n' +
+    'The deduction is what the tax calendar holds for the months of the year, posted or not; a month used in part is not deducted. An asset registered before that rule keeps its months and is named with both figures. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.\n' +
     '\nExamples:\n' +
     '  The year, per asset:\n' +
     '    mnemosine asset tax-schedule export --year 2026\n' +
@@ -2598,6 +2598,9 @@ export const EN = {
     'Deduction of investments of {year}, {count, plural, one {# asset} other {# assets}}: {deduction}, updated {updated}. Nothing was posted.',
   /** `reason` is one of assets.tax_schedule.blocked.*. */
   'assets.tax_schedule.not_updated': '{asset} is not updated and is not in the total: {reason}.',
+  /** An asset registered before MNE-001-1354: its own figure, and the one of the rule. */
+  'assets.tax_schedule.not_moved':
+    '{asset} was registered before the tax schedule counted only complete months of use (LISR art. 31): {year} holds {deduction} over {months, plural, one {# month} other {# months}}, and complete months give {completeDeduction} over {completeMonths, plural, one {# month} other {# months}}. Its schedule was not moved.',
   'assets.tax_schedule.factor_below_one':
     '{asset}: the factor comes out at {factor}, below 1, so 1 is applied (CFF art. 17-A).',
   'assets.tax_schedule.blocked.tax_book_locked':
@@ -2765,7 +2768,7 @@ export const EN = {
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Sold to a dealer"',
   'policy.asset_disposal_month_depreciation.question': 'An asset is disposed of during a month: is that month depreciated first?',
   'policy.asset_disposal_month_depreciation.impact':
-    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower. On Mexican books the tax schedule counts the month of the disposal only when the asset leaves on its last day (LISR art. 31, complete months of use).',
   'policy.asset_disposal_month_depreciation.rationale':
     'NIF C-6 depreciates an asset from the moment it is available for use, as the registry manual of this system carries it, and convencion_primer_mes "mes_completo" charges that first month whole. Leaving out the month the asset leaves is the mirror of that convention: no month is depreciated twice and nothing is depreciated past the day the asset was held, the conservative option of ADR-0006. Either way the result of the disposal is what was received less the book value (IAS 16, as the IFRS manual of this system carries it); depreciating the month of the disposal first is also accepted.',
   'policy.asset_disposal_month_depreciation.why':
@@ -3755,17 +3758,17 @@ export const EN = {
   'policy.first_month_convention.question':
     'An asset bought mid-month: does it depreciate that whole month, or only the days it was owned?',
   'policy.first_month_convention.impact':
-    'Governs the first and last amount of every asset. "mes_completo" charges the full month of the in-service date; "proporcional_dias" charges only the days owned and pushes the remainder to the final month. Over the life of the asset the total is identical — what changes is which period carries it, and therefore every monthly result in between.',
+    'Governs the first and last amount of every asset in the books. "mes_completo" charges the full month of the in-service date; "proporcional_dias" charges only the days owned and pushes the remainder to the final month. Over the life of the asset the total is identical — what changes is which period carries it, and therefore every monthly result in between. The tax schedule on Mexican books does not read it: LISR art. 31 deducts by the complete months of use, so a first month used in part is not deducted.',
   'policy.first_month_convention.rationale':
-    'It is what the income tax law counts, it is simpler to audit, and it avoids a partial amount that no one can reproduce a year later without knowing the exact purchase day.',
+    'It rules the books only. It is simpler to audit, and it avoids a partial amount that no one can reproduce a year later without knowing the exact purchase day. The income tax law does not decide it: LISR art. 31 deducts by «el número de meses completos del ejercicio en los que el bien haya sido utilizado», and the tax schedule counts those whatever you answer here.',
   'policy.first_month_convention.why':
     'You buy a machine on the 20th. Charging the whole month overstates that month slightly; charging eleven days understates it and leaves a stub at the end. Neither is wrong — your firm picks one and stays with it.',
   'policy.first_month_convention.what':
-    'I apply the convention you pick to the first and last month of every asset, and I record it on the schedule row so the amount can be reproduced.',
+    'I apply the convention you pick to the first and last month of every asset in the books, and I record it on the schedule row so the amount can be reproduced.',
   'policy.first_month_convention.if_skipped':
-    'I charge the whole month, which matches how the tax law counts and is the easier of the two to defend.',
+    'I charge the whole month in the books, the easier of the two to reproduce.',
   'policy.first_month_convention.option.mes_completo':
-    'Whole month from the month it entered service (LISR counts whole months)',
+    'Whole month from the month it entered service',
   'policy.first_month_convention.option.proporcional_dias':
     'Pro rata by days owned in the first and last month',
   // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----

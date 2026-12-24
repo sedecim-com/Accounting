@@ -21,7 +21,9 @@ import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './w
 import { censusRiskPremiumOfNextPeriod } from '../payroll/mx/risk-premium-of-next-period.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
-import { LIVE_ROW } from '../assets/depreciation.js';
+import { LIVE_ROW, inquilinoDeLaEntidad } from '../assets/depreciation.js';
+import { libroQueRige } from '../assets/asset-lookup.js';
+import { scheduleStartSql } from '../assets/tax-months.js';
 import { reconcileInventory } from '../inventory/reconcile.js';
 import { reconcileAssetRegister } from '../assets/asset-reconcile.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -360,9 +362,11 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
   'fees-without-withholding': (entityId, periodId, limit) =>
     filas(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, limit]),
 
-  // The same predicate the checklist box counts with (`LIVE_ROW`); land owes no month (MNE-001-887).
-  'depreciation-posted': (entityId, periodId, limit) =>
-    filas(
+  // The same predicate the checklist box counts with (`LIVE_ROW`); land owes no month (MNE-001-887),
+  // nor does an asset before its tax schedule starts when the panel posts it (MNE-001-1354).
+  'depreciation-posted': async (entityId, periodId, limit) => {
+    const book = (await libroQueRige(await inquilinoDeLaEntidad(entityId), entityId)).libro;
+    return filas(
       `SELECT fa.asset_number, fa.asset_name,
               to_char(fa.acquisition_date, 'YYYY-MM-DD') AS acquisition_date,
               fa.acquisition_cost::text AS acquisition_cost,
@@ -372,10 +376,12 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
           AND NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
              WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW})
+          AND ($4 = 'book' OR ${scheduleStartSql('fa', 'tax')} <= (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1))
         ORDER BY fa.asset_number
         LIMIT $3`,
-      [entityId, periodId, limit]
-    ),
+      [entityId, periodId, limit, book]
+    );
+  },
 
   // The same review the checklist box reads (`prepaidAmortizedCheck`), so
   // the list and the count cannot drift apart.

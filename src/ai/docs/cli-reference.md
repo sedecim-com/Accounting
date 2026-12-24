@@ -8611,7 +8611,7 @@ Options:
   --base <base>                            the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one
   -h, --help                               display help for command
 
-The deduction is what the tax calendar holds for the months of the year, posted or not. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
+The deduction is what the tax calendar holds for the months of the year, posted or not; a month used in part is not deducted. An asset registered before that rule keeps its months and is named with both figures. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
 
 Examples:
   The year, per asset:

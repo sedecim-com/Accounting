@@ -4,6 +4,7 @@ import type { KeyedText } from '../../utils/errors.js';
 import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 import { libroQueRige } from '../assets/asset-lookup.js';
 import { booksOf, scheduleRowsThrough } from '../assets/asset-book-diff.js';
+import { completeMonthsBeforeSale, scheduleStartSql } from '../assets/tax-months.js';
 import { ASSET_DISPOSAL_MONTH_DEPRECIATION_KEY } from '../assets/asset-dispose.js';
 import { factorEntrePeriodos } from './inpc/inpc-service.js';
 import { ultimoMesDeLaPrimeraMitad } from './inpc/factor.js';
@@ -30,6 +31,13 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 //   proceeds without VAT − updated pending deduction = gain, or a loss when
 //   negative (art. 18 fr. IV accumulates the gain).
 //
+// A PARTIALLY DEDUCTIBLE INVESTMENT IS NOT UPDATED (MNE-001-1353). Its gain, in
+// the penultimate paragraph of art. 31, is the price less the deductible
+// original amount net of the deductions taken on it; and the sixth paragraph,
+// whose deduction of the pending part is the one the factor adjusts, excludes
+// it by name (section D-1 of the NIF manual). So a car above the cap has no factor, and needs neither a
+// month of use nor an INPC.
+//
 // WHAT THE TAX BOOK DEDUCTED is its column in `asset book diff`
 // (`booksOf`): the live rows when the panel posts the tax book, else the
 // unposted rows it writes beside the posted book (MNE-001-885). A month that
@@ -43,6 +51,9 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 // months, so the two figures describe one period; the default, whole months
 // only, is also the earlier half and so the smaller factor and the larger
 // gain (ADR-0006). A row already in the month of the sale puts that month in.
+// MNE-001-1354 · On an asset whose tax schedule counts complete months
+// (assets/tax-months.ts), the month of the sale is in neither figure unless it
+// was sold on its last day, and the first month is the first one used whole.
 //
 // IT FAILS CLOSED, naming the reason, instead of guessing (`blocked`):
 //   · no_month_of_use / one_month_of_use: the period has no month, or one,
@@ -98,6 +109,7 @@ export interface AssetSaleTaxSchedule {
   /** YYYY-MM, the period of use in the year of the sale; null with no month. */
   useFrom: string | null;
   useThrough: string | null;
+  /** Null while blocked, and on a partially deductible investment: it takes no factor. */
   updateMonth: string | null;
   factor: string | null;
   updated: string | null;
@@ -129,23 +141,28 @@ export function useInYearOfSale(
   return compararPeriodos(from, through) > 0 ? null : { from, through };
 }
 
-/** The pending deduction, updated by the factor (never below 1), and the result, at the cent. */
-export function settleAssetSale(a: { originalInvestment: string; deducted: string; factor: string; proceeds: string }): {
+/** The pending deduction, updated by the factor (never below 1; null is no update), and the result, at the cent. */
+export function settleAssetSale(a: { originalInvestment: string; deducted: string; factor: string | null; proceeds: string }): {
   pending: string;
   updated: string;
   result: string;
 } {
   const pending = new Decimal(a.originalInvestment).minus(a.deducted);
-  const updated = new Decimal(toCents(pending.times(Decimal.max(a.factor, 1))));
+  const updated = new Decimal(toCents(pending.times(Decimal.max(a.factor ?? 1, 1))));
   return { pending: toCents(pending), updated: updated.toFixed(2), result: toCents(new Decimal(a.proceeds).minus(updated)) };
 }
 
 interface AssetRow {
   id: string;
   acquired: string;
+  /** The first month its tax schedule deducts. */
   started: string;
+  /** Its tax schedule counts complete months (MNE-001-1354). */
+  complete: boolean;
   /** What the law lets deduct: the cost, or a car's capped base (MNE-001-1232). */
   investment: string;
+  /** The cap leaves part of the cost out (art. 36 fr. II). */
+  partial: boolean;
   land: boolean;
 }
 
@@ -183,9 +200,11 @@ export async function assetSaleTaxSchedules(
   const { entityId } = ctx;
   const ids = [...new Set(sales.map((s) => s.assetId))];
   const { rows: assets } = await client.query<AssetRow>(
-    `SELECT id::text AS id, acquisition_date::text AS acquired, depreciation_start_date::text AS started,
-            COALESCE(tax_base, acquisition_cost)::text AS investment, non_depreciable AS land
-       FROM fixed_assets WHERE entity_id = $1 AND id = ANY($2::uuid[])`,
+    `SELECT id::text AS id, acquisition_date::text AS acquired, ${scheduleStartSql('fa', 'tax')}::text AS started,
+            tags->'depreciacion'->>'tax_start' IS NOT NULL AS complete,
+            COALESCE(tax_base, acquisition_cost)::text AS investment,
+            COALESCE(tax_base < acquisition_cost, false) AS partial, non_depreciable AS land
+       FROM fixed_assets fa WHERE entity_id = $1 AND id = ANY($2::uuid[])`,
     [entityId, ids]
   );
   const asset = new Map(assets.map((a) => [a.id, a]));
@@ -206,12 +225,14 @@ export async function assetSaleTaxSchedules(
     // A row in the month of the sale means that month was depreciated, and so
     // used, whatever the panel says today.
     const saleMonthRun = books?.taxRows.some((r) => r.month === formatearPeriodo(sold)) ?? false;
-    const use = useInYearOfSale(sale.date, a.started, throughSaleMonth || saleMonthRun);
-    const deducted = books?.tax ?? new Decimal(0);
+    const taxRows = completeMonthsBeforeSale(books?.taxRows ?? [], a.complete ? sale.date : null);
+    const saleMonthLeftOut = a.complete && completeMonthsBeforeSale([{ month: formatearPeriodo(sold) }], sale.date).length === 0;
+    const use = useInYearOfSale(sale.date, a.started, !saleMonthLeftOut && (throughSaleMonth || saleMonthRun));
+    const deducted = taxRows.reduce((s, r) => s.plus(r.expense), new Decimal(0));
     const base: AssetSaleTaxSchedule = {
       assetId: a.id, assetNumber: sale.assetNumber, assetName: sale.assetName, date: sale.date,
       entryNumber: sale.entryNumber, acquired: a.acquired, originalInvestment: toCents(new Decimal(a.investment)),
-      deducted: toCents(deducted), deductedMonths: books?.taxRows.length ?? 0,
+      deducted: toCents(deducted), deductedMonths: taxRows.length,
       pending: toCents(new Decimal(a.investment).minus(deducted)),
       useFrom: use ? formatearPeriodo(use.from) : null, useThrough: use ? formatearPeriodo(use.through) : null,
       updateMonth: null, factor: null, updated: null, proceeds: sale.proceeds, result: null, blocked: null, reason: null,
@@ -224,6 +245,10 @@ export async function assetSaleTaxSchedules(
     if (books.missing.length > 0) { block('tax_rows_missing', { months: books.missing.join(', ') }); continue; }
     if (a.started.slice(0, 4) < year && !books.taxRows.some((r) => r.idx === 0)) {
       block('prior_deductions', { started: a.started.slice(0, 7), first: books.taxRows[0]?.month ?? '-' });
+      continue;
+    }
+    if (a.partial) {
+      out.push({ ...base, ...settleAssetSale({ originalInvestment: a.investment, deducted: deducted.toString(), factor: null, proceeds: sale.proceeds }) });
       continue;
     }
     if (!use) { block('no_month_of_use', { year }); continue; }
