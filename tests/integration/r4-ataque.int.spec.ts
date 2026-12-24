@@ -109,10 +109,10 @@ async function gastoUsd(
   );
   await query(
     `INSERT INTO bills (
-       id, entity_id, bill_number, vendor_id, vendor_invoice_number,
+       cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number,
        subtotal, tax_amount, total_amount, amount_due, amount_paid,
        currency_code, exchange_rate, bill_date, due_date, status, created_by
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,0,'USD',$9,$10,$10,'draft',$11)`,
+     ) VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,$5,$6,$7,$8,$8,0,'USD',$9,$10,$10,'draft',$11)`,
     [billId, fixture.entityId, `BILL-USD-${marca}`, vendorId, `INV-${marca}`,
      opts.subtotal, opts.iva, total, opts.tasa, fecha, fixture.userId]
   );
@@ -314,9 +314,9 @@ describe('el bill en USD posteado conserva su origen', () => {
     );
     await query(
       `INSERT INTO bills (
-         id, entity_id, bill_number, vendor_id, subtotal, tax_amount, total_amount, amount_due,
+         cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount, total_amount, amount_due,
          amount_paid, currency_code, bill_date, due_date, status, created_by
-       ) VALUES ($1,$2,$3,$4,100,16,116,116,0,'USD',$5,$5,'draft',$6)`,
+       ) VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,100,16,116,116,0,'USD',$5,$5,'draft',$6)`,
       [billId, f.entityId, `BILL-SIN-${marca}`, vendorId, '2026-08-15', f.userId]
     );
     await query(
@@ -792,9 +792,9 @@ describe('la diferencia cambiaria realizada', () => {
     // Un bill como los dejó el mundo pre-R4: posteado, USD, tasa default.
     await query(
       `INSERT INTO bills (
-         id, entity_id, bill_number, vendor_id, subtotal, tax_amount, total_amount, amount_due,
+         cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount, total_amount, amount_due,
          amount_paid, currency_code, bill_date, due_date, status, created_by
-       ) VALUES ($1,$2,$3,$4,100,16,116,116,0,'USD',$5,$5,'posted',$6)`,
+       ) VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,100,16,116,116,0,'USD',$5,$5,'posted',$6)`,
       [billId, f.entityId, `BILL-PRE-${marca}`, vendorId, '2026-08-10', f.userId]
     );
     await expect(

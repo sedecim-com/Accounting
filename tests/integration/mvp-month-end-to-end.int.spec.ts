@@ -1493,6 +1493,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
           '--line', 'account=6100;price=5000.00;tax-amount=800.00;description=Papeleria', '--json'])
       );
       ok(['bill', 'approve', bill.bill_number, '--yes']);
+      // Captured by hand, it has no CFDI: its customs document is what lets the payment credit its 800.00 (MNE-001-1325).
+      ok(['bill', 'support', 'add', bill.bill_number, '--customs-number', '25 47 3987 5000001', '--customs-date', '2025-12-08', '--customs-vat', '800.00', '--yes']);
       expect(ok(['payment', 'create', bill.bill_number, '--amount', '5800.00', '--date', '2025-12-20', '--yes']).out)
         .toContain('5800.00 → 0.00 (paid)');
 

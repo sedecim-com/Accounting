@@ -46,6 +46,7 @@ import {
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
+import { periodBalanceView } from './period-balance.js';
 import {
   CASH_FLOW_ACTIVITIES, IVA_CREDIT_DESTINATIONS, INCOME_STATEMENT_CATEGORIES, type CashFlowActivity,
   type IncomeStatementCategory, type IvaCreditDestination,
@@ -551,13 +552,9 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
         period: opts.period,
         asOf: opts.asOf,
       });
-      // El inicial solo lo siembra el cierre DURO: en periodos abiertos un
-      // beginning de 0 es ausencia de arrastre, no un saldo. Decirlo evita
-      // que alguien lea un acumulado donde solo hay actividad del periodo.
-      if (rows.some((r) => r.period_status === 'open' || r.period_status === 'soft_close')) {
-        process.stderr.write(deps.palette.dim(`${t('ledger.account.balance.open_period_note')}\n`));
-      }
-      render(rows as unknown as Record<string, unknown>[], { ...opts, idField: 'period_name' });
+      const view = periodBalanceView(rows);
+      for (const n of view.notes) process.stderr.write(deps.palette.dim(`${n}\n`));
+      render(view.rows, { ...opts, idField: 'period_name' });
     })
   );
 

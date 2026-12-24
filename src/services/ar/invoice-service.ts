@@ -19,6 +19,7 @@ import { attestInvoiceCost, costIssuedInvoice, type InvoiceCost } from '../inven
 import { recordLineLots } from '../inventory/lots.js';
 import { attestReturns, reverseInvoiceCost, type CostReversal } from '../inventory/sale-returns.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import { vatOfSaleLines } from './sale-line-vat.js';
 
 // ============================================================
 // CUSTOMER INVOICES — domain service
@@ -301,6 +302,8 @@ export interface InvoiceLineInput {
   project_id?: string | null;
   cfdi_product_code?: string | null;
   cfdi_unit_code?: string | null;
+  /** What the line says of its VAT, one of `VAT_REGIMES` (MNE-001-1305). Mexican books need it, or `tax_rate`; `vatOfSaleLines` is the rule. */
+  vat_regime?: string | null;
 }
 
 /**
@@ -370,6 +373,8 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
     const currency = input.currency_code?.trim()
       || (await customerCurrencyOf(client, input.entity_id, input.customer_id))
       || (await functionalCurrencyOf(client, input.entity_id));
+    // Before the number is drawn: a line that does not say its VAT writes nothing.
+    const vat = await vatOfSaleLines(client, input.entity_id, toCalendarDate(input.invoice_date), input.lines);
     const invoiceNumber = await nextEntityNumber(client, input.entity_id, 'invoice', 'INV', input.invoice_date);
 
     let subtotal = new Decimal(0);
@@ -378,7 +383,7 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
     const processedLines = input.lines.map((line, i) => {
       const qty = new Decimal((line.quantity as number) || 1);
       const price = new Decimal(line.unit_price);
-      const { lineAmount, lineTax } = lineMoney(line, qty, currency);
+      const { lineAmount, lineTax } = lineMoney({ ...line, ...vat[i] }, qty, currency);
       const totalAmt = lineAmount.plus(lineTax);
 
       subtotal = subtotal.plus(lineAmount);
@@ -394,7 +399,8 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
         unit_price: price.toFixed(4),
         revenue_account_id: line.revenue_account_id,
         tax_code: line.tax_code || null,
-        tax_rate: line.tax_rate || null,
+        tax_rate: vat[i].tax_rate,
+        tipo_factor: vat[i].tipo_factor,
         tax_amount: lineTax.toFixed(4),
         line_amount: lineAmount.toFixed(4),
         total_amount: totalAmt.toFixed(4),
@@ -429,13 +435,13 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
           id, invoice_id, line_number, item_id, description,
           quantity, unit_price, revenue_account_id,
           tax_code, tax_rate, tax_amount, line_amount, total_amount,
-          cost_center_id, project_id, cfdi_product_code, cfdi_unit_code
-        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17)`,
+          cost_center_id, project_id, cfdi_product_code, cfdi_unit_code, tipo_factor
+        ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18)`,
         [
           line.id, invoiceId, line.line_number, line.item_id, line.description,
           line.quantity, line.unit_price, line.revenue_account_id,
           line.tax_code, line.tax_rate, line.tax_amount, line.line_amount, line.total_amount,
-          line.cost_center_id, line.project_id, line.cfdi_product_code, line.cfdi_unit_code,
+          line.cost_center_id, line.project_id, line.cfdi_product_code, line.cfdi_unit_code, line.tipo_factor,
         ]
       );
     }
@@ -882,12 +888,13 @@ export async function updateDraftInvoice(
     if (input.lines) {
       if (input.lines.length === 0) throw new ValidationError('At least 1 line required');
       await requireIdsOfEntity('accounts', input.lines.map((l) => l.revenue_account_id), input.entityId, client);
+      const vat = await vatOfSaleLines(client, input.entityId, toCalendarDate(input.invoice_date ?? factura.invoice_date), input.lines);
       let subtotal = new Decimal(0);
       let taxAmount = new Decimal(0);
       const procesadas = input.lines.map((line, i) => {
         const qty = new Decimal(line.quantity || 1);
         const price = new Decimal(line.unit_price);
-        const { lineAmount, lineTax } = lineMoney(line, qty, factura.currency_code);
+        const { lineAmount, lineTax } = lineMoney({ ...line, ...vat[i] }, qty, factura.currency_code);
         subtotal = subtotal.plus(lineAmount);
         taxAmount = taxAmount.plus(lineTax);
         return {
@@ -900,7 +907,8 @@ export async function updateDraftInvoice(
           unit_price: price.toFixed(4),
           revenue_account_id: line.revenue_account_id,
           tax_code: line.tax_code || null,
-          tax_rate: line.tax_rate || null,
+          tax_rate: vat[i].tax_rate,
+          tipo_factor: vat[i].tipo_factor,
           tax_amount: lineTax.toFixed(4),
           line_amount: lineAmount.toFixed(4),
           total_amount: lineAmount.plus(lineTax).toFixed(4),
@@ -918,13 +926,13 @@ export async function updateDraftInvoice(
             id, invoice_id, line_number, item_id, description,
             quantity, unit_price, revenue_account_id,
             tax_code, tax_rate, tax_amount, line_amount, total_amount,
-            cost_center_id, project_id, cfdi_product_code, cfdi_unit_code
-          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17)`,
+            cost_center_id, project_id, cfdi_product_code, cfdi_unit_code, tipo_factor
+          ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18)`,
           [
             line.id, invoiceId, line.line_number, line.item_id, line.description,
             line.quantity, line.unit_price, line.revenue_account_id,
             line.tax_code, line.tax_rate, line.tax_amount, line.line_amount, line.total_amount,
-            line.cost_center_id, line.project_id, line.cfdi_product_code, line.cfdi_unit_code,
+            line.cost_center_id, line.project_id, line.cfdi_product_code, line.cfdi_unit_code, line.tipo_factor,
           ]
         );
       }
@@ -934,6 +942,16 @@ export async function updateDraftInvoice(
       cambios.tax_amount = taxAmount.toFixed(4);
       cambios.total_amount = total.toFixed(4);
       cambios.amount_due = total.toFixed(4);
+    } else if (input.invoice_date !== undefined) {
+      // A new date asks again whether each rate is in force: the 8 % of the border decrees ends on a day.
+      // The lines of a draft state their VAT all or none: one captured before the column is left as it is.
+      const { rows } = await client.query<{ vat_regime: string | null; tax_rate: string | null }>(
+        `SELECT NULLIF(il.tipo_factor, 'tasa') AS vat_regime, il.tax_rate::text
+           FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id AND i.entity_id = $2
+          WHERE il.invoice_id = $1 AND il.tipo_factor IS NOT NULL ORDER BY il.line_number`,
+        [invoiceId, input.entityId]
+      );
+      if (rows.length > 0) await vatOfSaleLines(client, input.entityId, toCalendarDate(input.invoice_date), rows);
     }
 
     if (Object.keys(cambios).length === 0) {

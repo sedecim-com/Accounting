@@ -11,6 +11,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { PolicyContext } from '../policy/policy-service.js';
 import { resolvePeriod } from './fiscal-calendar-service.js';
+import { accountBalancesByPeriod, type CarryDifference } from '../reporting/report-service.js';
 import {
   prepararValidacionAgrupador,
   validarCodigoAgrupador,
@@ -829,9 +830,9 @@ export async function setAccountGovernance(
 // show` y `ledger balance show` (el catálogo tiene las dos puertas y
 // no las reconcilia; dos servicios serían la deriva asegurada).
 //
-// Honestidad del inicial: beginning_balance solo lo siembra el cierre
-// duro (carryForwardBalances). Cada fila dice el status de su periodo
-// para que el lector sepa si el inicial es arrastre real o cero.
+// MNE-001-1302 (#1782): the beginning comes from the ledger, not from the
+// carry the hard close writes, which read 0.00 until that close. The status
+// of each period tells the reader which figures can still change.
 // ============================================================
 
 export interface SaldoPorPeriodo {
@@ -844,6 +845,8 @@ export interface SaldoPorPeriodo {
   debit_total: string;
   credit_total: string;
   ending_balance: string;
+  /** Only when the hard close carried another figure than the ledger's. */
+  carry_differs?: CarryDifference;
 }
 
 export async function getAccountBalanceByPeriod(
@@ -851,45 +854,28 @@ export async function getAccountBalanceByPeriod(
   accountId: string,
   filtros: { period?: string; asOf?: string } = {}
 ): Promise<SaldoPorPeriodo[]> {
-  const cond: string[] = ['ab.account_id = $1', 'fp.entity_id = $2'];
-  const params: unknown[] = [accountId, entityId];
-  let i = 3;
-  if (filtros.period) {
-    // Por id, no por texto: un `ILIKE` que no casa ningún periodo devuelve una
-    // lista vacía, y una lista vacía se lee como «esta cuenta no tuvo
-    // movimiento», que es una respuesta distinta de «no encontré ese periodo».
-    // `resolvePeriod` acepta uuid, «2026-08» o parte inequívoca del nombre, y
-    // se niega en vez de contestar sobre la nada.
-    const periodo = await resolvePeriod(entityId, filtros.period);
-    cond.push(`fp.id = $${i++}`);
-    params.push(periodo.id);
+  if (filtros.asOf !== undefined && !/^\d{4}-\d{2}-\d{2}$/.test(filtros.asOf)) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.account_as_of_unreadable',
+      params: { date: filtros.asOf },
+    });
   }
-  if (filtros.asOf) {
-    if (!/^\d{4}-\d{2}-\d{2}$/.test(filtros.asOf)) {
-      throw new ValidationError({
-        key: 'error.VALIDATION_ERROR.account_as_of_unreadable',
-        params: { date: filtros.asOf },
-      });
-    }
-    cond.push(`fp.start_date <= $${i}::date AND fp.end_date >= $${i}::date`);
-    params.push(filtros.asOf);
-    i++;
-  }
-  const result = await query<SaldoPorPeriodo>(
-    `SELECT fp.period_number, fp.period_name,
-            fp.start_date::text AS start_date, fp.end_date::text AS end_date,
-            fp.status AS period_status,
-            ab.beginning_balance::text AS beginning_balance,
-            ab.debit_total::text AS debit_total,
-            ab.credit_total::text AS credit_total,
-            ab.ending_balance::text AS ending_balance
-       FROM account_balances ab
-       JOIN fiscal_periods fp ON fp.id = ab.fiscal_period_id
-      WHERE ${cond.join(' AND ')}
-      ORDER BY fp.start_date`,
-    params
-  );
-  return result.rows;
+  // Por id, no por texto: `resolvePeriod` acepta uuid, «2026-08» o parte
+  // inequívoca del nombre, y se niega en vez de contestar sobre la nada.
+  const periodId = filtros.period ? (await resolvePeriod(entityId, filtros.period)).id : undefined;
+  const balances = await accountBalancesByPeriod(entityId, accountId, { periodId, asOf: filtros.asOf });
+  return balances.map((b) => ({
+    period_number: b.period_number,
+    period_name: b.period_name,
+    start_date: b.start_date,
+    end_date: b.end_date,
+    period_status: b.period_status,
+    beginning_balance: b.beginning.toFixed(4),
+    debit_total: b.debits.toFixed(4),
+    credit_total: b.credits.toFixed(4),
+    ending_balance: b.beginning.plus(b.debits).minus(b.credits).toFixed(4),
+    ...(b.carry_differs ? { carry_differs: b.carry_differs } : {}),
+  }));
 }
 
 // ============================================================

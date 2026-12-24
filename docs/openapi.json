@@ -4957,6 +4957,19 @@
                             "string",
                             "null"
                           ]
+                        },
+                        "vat_regime": {
+                          "type": [
+                            "string",
+                            "null"
+                          ],
+                          "enum": [
+                            "0",
+                            "8",
+                            "16",
+                            "exento",
+                            "no_objeto"
+                          ]
                         }
                       },
                       "required": [

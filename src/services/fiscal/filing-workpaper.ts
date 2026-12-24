@@ -486,9 +486,9 @@ async function isrSection(
       value: wp.assetSaleFiscalGain,
       schedules: wp.assetSaleSchedules
         .map((x) => `${x.assetNumber}:${x.originalInvestment}-${x.deducted}=${x.pending}` +
-          `x${x.factor ?? '?'}=${x.updated ?? '?'};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
+          `${x.factor === null && !x.blocked ? '' : `x${x.factor ?? '?'}=${x.updated ?? '?'}`};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
         .join(' '),
-      rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC; gains only, a loss waits for the annual return',
+      rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC, not updated when the investment is partially deductible; gains only, a loss waits for the annual return',
     } } : {}),
   };
   return {
