@@ -3788,6 +3788,8 @@ export const EN = {
     'Line {line}: 8 % is the VAT of the border-region decrees, and on {date} this entity cannot use it: {why, select, undeclared {it has not declared its border region} none {it declared that it is in no border region} starts_later {it declared its border region only from {from}} other {no decree in force that day grants it}}. It can use {allowed}.{why, select, not_in_force {} other { If its establishment is in the region and it filed the aviso, declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>`.}} Nothing was written.',
   'error.VALIDATION_ERROR.invoice.vat_contradicted':
     'Line {line} says two things of its VAT: vat={regime} and {other}. Leave the one that is right. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.issue_line_vat':
+    'Invoice {invoice} is not issued.{hasUnsaid, select, yes { It does not say the VAT of line {unsaid}: it was captured before each line had to, and a zero does not tell a sale at 0 % from an exempt one or one not subject to the tax.} other {}}{hasOffRate, select, yes { The VAT rate of line {offRate} is not in force on {date}.} other {}} Type its lines again, all of them, each with {allowed}, vat=exento (exempt: LIVA arts. 9, 15 and 20) or vat=no_objeto (not subject: LIVA art. 4-A): `mnemosine invoice edit {invoice} --line "account=…;price=…;vat=16"`. Then issue it. Nothing was written.',
   'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
     'Line {line} states a Mexican VAT regime (vat=), and this entity does not keep Mexican books. Take it out of the line. Nothing was written.',
   'error.VALIDATION_ERROR.invoice.line_vat_unknown':
@@ -7437,6 +7439,8 @@ export const EN = {
     'With an invoice, --tax-rate states the treatment of the excess a collection leaves on account, so it goes with --on-account. Without it the cash only settles the invoice. Nothing was recorded.',
   'receipt.advance.nothing_on_account':
     'A treatment was stated for the cash this receipt of {amount} leaves on account, and it leaves none: it applies all of it to invoices. Drop --tax-rate, or record the amount that exceeds what they owe. Nothing was recorded.',
+  'receipt.advance.sale_regime_unstated':
+    'This receipt leaves {excess} on account, an advance that takes the VAT treatment of the sale it collects, and that sale does not say it. Invoice (lines): {invoices}. At 0 %, exempt or not subject, the three carry no VAT and count apart in the proportion that credits the VAT paid (LIVA art. 5o. fr. V), so none is assumed. Say it on the sale with `mnemosine invoice line set <invoice> --line <n> --vat 0|exento|no_objeto --reason "<why>"` and record the receipt again, or state the treatment of the excess with --tax-rate. Nothing was recorded.',
   'receipt.excess.from': 'rate of {invoices}',
   'receipt.excess.from_highest': 'rate of {invoices}: it carries several, and the highest is assumed; --tax-rate states another',
   'receipt.excess.from_exempt': 'rate of {invoices}: none of its treatments carries IVA, and exempt is assumed; --tax-rate states another',

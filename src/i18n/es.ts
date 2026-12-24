@@ -3375,6 +3375,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Renglón {line}: el 8 % es el IVA de los decretos de la región fronteriza, y el {date} esta entidad no puede usarlo: {why, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} starts_later {declaró su región fronteriza sólo desde el {from}} other {ningún decreto vigente ese día lo concede}}. Puede usar {allowed}.{why, select, not_in_force {} other { Si su establecimiento está en la región y presentó el aviso, decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`.}} No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_contradicted':
     'El renglón {line} dice dos cosas de su IVA: vat={regime} y {other}. Deja la correcta. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.issue_line_vat':
+    'La factura {invoice} no se emite.{hasUnsaid, select, yes { No dice el IVA del renglón {unsaid}: se capturó antes de que cada renglón lo pidiera, y un cero no distingue una venta a tasa 0 % de una exenta o de una no objeto del impuesto.} other {}}{hasOffRate, select, yes { La tasa de IVA del renglón {offRate} no rige el {date}.} other {}} Vuelve a escribir sus renglones, todos, cada uno con {allowed}, vat=exento (exento: LIVA arts. 9o., 15 y 20) o vat=no_objeto (no objeto: LIVA art. 4o.-A): `mnemosine invoice edit {invoice} --line "account=…;price=…;vat=16"`. Después emítela. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
     'El renglón {line} declara un régimen de IVA mexicano (vat=) y esta entidad no lleva libros mexicanos. Quítalo del renglón. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.line_vat_unknown':
@@ -6902,6 +6904,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Con una factura, --tax-rate declara el tratamiento del excedente que un cobro deja a cuenta, así que va con --on-account. Sin él el efectivo sólo liquida la factura. No se registró nada.',
   'receipt.advance.nothing_on_account':
     'Se declaró un tratamiento para el efectivo que este cobro de {amount} deja a cuenta, y no deja nada: lo aplica todo a facturas. Quita --tax-rate, o registra el importe que excede lo que deben. No se registró nada.',
+  'receipt.advance.sale_regime_unstated':
+    'Este cobro deja {excess} a cuenta, un anticipo que toma el tratamiento de IVA de la venta que cobra, y esa venta no lo dice. Factura (renglones): {invoices}. A tasa 0 %, exento o no objeto, los tres van sin IVA y cuentan distinto en la proporción que acredita el IVA pagado (LIVA art. 5o. fr. V), así que no se supone ninguno. Dilo en la venta con `mnemosine invoice line set <factura> --line <n> --vat 0|exento|no_objeto --reason "<por qué>"` y registra otra vez el cobro, o declara el tratamiento del excedente con --tax-rate. No se registró nada.',
   'receipt.excess.from': 'tasa de {invoices}',
   'receipt.excess.from_highest': 'tasa de {invoices}: lleva varias y se supone la más alta; --tax-rate declara otra',
   'receipt.excess.from_exempt': 'tasa de {invoices}: ninguno de sus tratamientos lleva IVA y se supone exento; --tax-rate declara otro',

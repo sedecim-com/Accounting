@@ -301,8 +301,8 @@ describe('an issued credit note in another currency than the books', () => {
       [invoiceId, f.entityId, `INV-897-USD-${invoiceId.slice(0, 8)}`, customer, invoiceUuid, f.userId]
     );
     await query(
-      `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price, revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,1,'Consultoria',1,1000,$3,160,1000,1160)`,
+      `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price, revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,1,'Consultoria',1,1000,$3,160,1000,1160, 'tasa', 16)`,
       [uuidv4(), invoiceId, f.cuentas['4100']]
     );
     await issueInvoice(invoiceId, f.userId, { entityId: f.entityId });

@@ -147,12 +147,16 @@ export function treatmentOfSale(sale: Pick<SaleSource, 'lines' | 'notSubject'>):
  * with `saleSources` as the IVA paper reads them. A sale with no line and no
  * CFDI is read from its header, as one line whose rate is measured against
  * its subtotal and IVA (`clasificarRenglon`). Entity-scoped in the SQL.
+ *
+ * MNE-001-1380 · `unstated`: the lines with no tax that never said their
+ * regime, by sale. They are read at 0 % here, and the caller that would store
+ * that answer asks instead.
  */
 export async function treatmentOfSales(
   client: pg.PoolClient,
   entityId: string,
   invoiceIds: readonly string[]
-): Promise<SaleTreatment> {
+): Promise<SaleTreatment & { unstated: Array<{ invoiceId: string; lines: number[] }> }> {
   const sources = await saleSources(client, entityId, invoiceIds);
   const missing = invoiceIds.filter((id) => !sources.has(id));
   const headers = missing.length === 0 ? [] : (await client.query<{ subtotal: string; tax_amount: string }>(
@@ -165,5 +169,6 @@ export async function treatmentOfSales(
   ];
   const notSubject = [...sources.values()].reduce((s, x) => s.plus(x.notSubject), new Decimal(0));
   // A sale that says nothing carries no IVA a line can show: 0 %, as the paper boxes it.
-  return treatmentOfSale({ lines, notSubject: notSubject.toFixed(4) }) ?? { treatment: '0', assumed: null };
+  const unstated = [...sources].flatMap(([invoiceId, s]) => (s.unstated ? [{ invoiceId, lines: s.unstated.lines }] : []));
+  return { ...(treatmentOfSale({ lines, notSubject: notSubject.toFixed(4) }) ?? { treatment: '0', assumed: null }), unstated };
 }

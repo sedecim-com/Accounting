@@ -240,6 +240,13 @@ provides:
     # stamped as not subject. A numeric 0 is now stored as a rate of 0. `tax_code: exento`
     # keeps working. An entity with no Mexican books answers as before. The lines returned
     # carry `tipo_factor` (tasa, exento, no_objeto, or null: it did not say).
+    # CONTRACT (MNE-001-1380): POST /v1/invoices/:id/send answers 422 VALIDATION_ERROR (key
+    # `error.VALIDATION_ERROR.invoice.issue_line_vat`) for a draft of an entity with Mexican
+    # books with a line that says neither a rate nor a regime, or a rate not in force on the
+    # invoice's date: one captured before MNE-001-1305. It used to be issued. A receipt that
+    # leaves cash on account over a sale whose untaxed lines do not say their regime, with no
+    # rate of its own, answers 422 (`receipt.advance.sale_regime_unstated`); the excess used
+    # to be kept at 0 %.
     # CONTRACT (MNE-001-1334): POST /v1/invoices, for an entity with Mexican books, needs
     # `cfdi_metodo_pago`, PUE or PPD, and answers 422 VALIDATION_ERROR (keys
     # `error.VALIDATION_ERROR.invoice.payment_method_*`) without it; such a body used to be

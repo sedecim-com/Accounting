@@ -60,8 +60,8 @@ async function usdInvoice(total = '1000.00'): Promise<{ id: string; number: stri
   );
   await query(
     `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-       revenue_account_id, tax_amount, line_amount, total_amount)
-     VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,0,$3,$3)`,
+       revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+     VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,0,$3,$3, 'tasa', 0)`,
     [uuidv4(), id, total, f.cuentas['4100']]
   );
   await issueInvoice(id, f.userId, { entityId: f.entityId });
