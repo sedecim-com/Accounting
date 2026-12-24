@@ -12,11 +12,13 @@ import { finerThanMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import type { JournalEntry } from '../../types/index.js';
 import { CREDIT_NOTE_TYPES } from '../../database/enums.js';
-import { todayFor } from '../policy/today.js';
+import { todayFor, zoneForEntity } from '../policy/today.js';
 import { queryOpenInvoicedAdvance } from '../reporting/report-service.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
+import { requirePeriodTakes } from './credit-note-unapply.js';
+import { noteAppliedOnSql } from './customer-service.js';
 import { attestReturns, recordNoteReturns, returnNoteUnits, type NoteReturn, type ReturnedUnits } from '../inventory/sale-returns.js';
 
 // ============================================================
@@ -304,8 +306,8 @@ export interface CreditNoteDetail extends CreditNote {
   invoice_number: string | null;
   journal_entry_number: string | null;
   amount_available: string;
-  /** The undone ones too: `unapplied_on` is the day `credit-note unapply` closed it (414), null while it stands. */
-  aplicaciones: { invoice_number: string; amount_applied: string; created_at: Date; unapplied_on: string | null; unapply_reason: string | null }[];
+  /** The undone ones too: `applied_on` is its day (MNE-001-1304); `unapplied_on`, the one `credit-note unapply` closed it, null while it stands. */
+  aplicaciones: { invoice_number: string; amount_applied: string; created_at: Date; applied_on: string; unapplied_on: string | null; unapply_reason: string | null }[];
 }
 
 export async function getCreditNote(entityId: string, ref: string): Promise<CreditNoteDetail> {
@@ -320,12 +322,13 @@ export async function getCreditNote(entityId: string, ref: string): Promise<Cred
     [nota.id, entityId]
   );
   const apps = await query<CreditNoteDetail['aplicaciones'][number]>(
-    `SELECT i.invoice_number, a.amount_applied::text, a.created_at, a.unapplied_on::text, a.unapply_reason
+    `SELECT i.invoice_number, a.amount_applied::text, a.created_at, ${noteAppliedOnSql('a', '$3')}::text AS applied_on,
+            a.unapplied_on::text, a.unapply_reason
        FROM credit_note_applications a
        JOIN invoices i ON i.id = a.invoice_id AND i.entity_id = $2
       WHERE a.credit_note_id = $1
       ORDER BY a.created_at`,
-    [nota.id, entityId]
+    [nota.id, entityId, await zoneForEntity(entityId)]
   );
   const disponible =
     nota.status === 'issued' || nota.status === 'applied'
@@ -339,6 +342,7 @@ export async function getCreditNote(entityId: string, ref: string): Promise<Cred
       invoice_number: a.invoice_number,
       amount_applied: new Decimal(a.amount_applied).toFixed(2),
       created_at: a.created_at,
+      applied_on: a.applied_on,
       unapplied_on: a.unapplied_on,
       unapply_reason: a.unapply_reason,
     })),
@@ -575,19 +579,26 @@ export interface ResultadoAplicacionNota {
   disponibleAnterior: string;
   disponibleNuevo: string;
   notaStatus: string;
+  /** The day the application takes effect (`applied_on`). */
+  date: string;
 }
 
 /**
  * Aplica la nota emitida a una o varias facturas. Sin asiento: el mayor se
  * movió al emitir; esto reparte el crédito en el auxiliar. La restricción de
  * liga fiscal (ver cabecera) se impone aquí.
+ *
+ * MNE-001-1304: the application keeps its day. `date` is the one a person
+ * states: never before the note or an invoice it lowers, never in the future,
+ * and in a period that takes postings, because it moves the invoice's balance
+ * at every date from it on. Without it, today in the entity's zone.
  */
 export async function applyCreditNote(
   entityId: string,
   noteId: string,
   aplicaciones: AplicacionNota[],
   userId: string,
-  opts: { dryRun?: boolean; client?: pg.PoolClient } = {}
+  opts: { dryRun?: boolean; client?: pg.PoolClient; date?: string } = {}
 ): Promise<ResultadoAplicacionNota> {
   if (aplicaciones.length === 0) {
     throw new ValidationError({ key: 'credit_note.apply.which_invoices' });
@@ -622,6 +633,23 @@ export async function applyCreditNote(
       });
     }
 
+    const ctx = { tenantId: nota.tenant_id, entityId };
+    const today = await todayFor(ctx, { client });
+    const date = opts.date === undefined ? today : toCalendarDate(opts.date);
+    const notBefore = (document: string, on: Date | string): void => {
+      if (opts.date !== undefined && date < toCalendarDate(on)) {
+        throw new ValidationError({
+          key: 'credit_note.apply.date_before_document',
+          params: { note: nota.credit_note_number, document, documentDate: toCalendarDate(on), date },
+        }, 'date');
+      }
+    };
+    if (date > today) {
+      throw new ValidationError({ key: 'credit_note.apply.date_future', params: { note: nota.credit_note_number, date, today } }, 'date');
+    }
+    notBefore(nota.credit_note_number, nota.credit_date);
+    if (opts.date !== undefined) await requirePeriodTakes(client, ctx, date, 'apply');
+
     const cashBasis = await entityUsesCashBasisIva(client, entityId);
     const documentos: ResultadoAplicacionNota['documentos'] = [];
 
@@ -629,10 +657,10 @@ export async function applyCreditNote(
       const inv = await client.query<{
         id: string; invoice_number: string; amount_due: string; status: string;
         customer_id: string; currency_code: string; cfdi_uuid: string | null;
-        terms: string | null; memo: string | null;
+        terms: string | null; memo: string | null; invoice_date: Date | string;
       }>(
         `SELECT id, invoice_number, amount_due, status, customer_id, currency_code,
-                cfdi_uuid, terms, memo
+                cfdi_uuid, terms, memo, invoice_date
            FROM invoices WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
         [app.invoiceId, entityId]
       );
@@ -656,6 +684,7 @@ export async function applyCreditNote(
           },
         });
       }
+      notBefore(factura.invoice_number, factura.invoice_date);
       // La liga fiscal (ver cabecera): ligada → sólo su factura; suelta →
       // sólo facturas PUE, porque el asiento de la nota sacó el IVA de
       // iva_trasladado y aplicarla a una PPD dejaría el aparcado varado.
@@ -692,9 +721,9 @@ export async function applyCreditNote(
       }
 
       await client.query(
-        `INSERT INTO credit_note_applications (id, credit_note_id, invoice_id, amount_applied, created_by)
-         VALUES ($1,$2,$3,$4,$5)`,
-        [uuidv4(), noteId, app.invoiceId, aplicado.toFixed(4), userId]
+        `INSERT INTO credit_note_applications (id, credit_note_id, invoice_id, amount_applied, created_by, applied_on)
+         VALUES ($1,$2,$3,$4,$5,$6::date)`,
+        [uuidv4(), noteId, app.invoiceId, aplicado.toFixed(4), userId, date]
       );
       // amount_paid NO se toca: una nota no es efectivo. El saldo baja y el
       // estado refleja «saldado», que es lo que 'paid' significa aquí.
@@ -732,6 +761,7 @@ export async function applyCreditNote(
       newValues: {
         evento: 'apply',
         aplicado: total.toFixed(2),
+        date,
         documentos: documentos.length,
         status: statusNota,
       },
@@ -743,6 +773,7 @@ export async function applyCreditNote(
       disponibleAnterior: disponible.toFixed(2),
       disponibleNuevo: disponible.minus(total).toFixed(2),
       notaStatus: statusNota,
+      date,
     };
     if (opts.dryRun) throw new EnsayoNota(salida);
     return salida;

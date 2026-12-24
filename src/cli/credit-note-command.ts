@@ -144,6 +144,8 @@ Examples:
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
   # Two invoices at once, run for real and rolled back, to check the arithmetic.
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
+  # Settled with the customer on 5 August and captured later: the invoice owes less from that day.
+  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00" --date 2026-08-05
 `,
 } as const;
 
@@ -318,7 +320,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
           nota.aplicaciones.map((a) => ({
             invoice: a.invoice_number,
             applied: a.amount_applied,
-            date: day(a.created_at),
+            date: a.applied_on,
             state: t('ar.credit_note.show.application_state', { live: a.unapplied_on === null ? 'yes' : 'no', date: a.unapplied_on ?? '' }),
           })),
           { format: 'table', numeric: ['applied'] }
@@ -454,6 +456,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
   withContext(apply);
   optionByKey(apply, '--invoice <spec...>', 'help.credit_note.apply.option.invoice');
   optionByKey(apply, '--amount <amount>', 'help.credit_note.apply.option.amount');
+  optionByKey(apply, '--date <date>', 'help.credit_note.apply.option.date');
   optionByKey(apply, '--dry-run', 'help.credit_note.apply.option.dry_run');
   optionByKey(apply, '--json', 'help.credit_note.apply.option.json');
   declareRisk(apply, {
@@ -463,7 +466,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
   });
   apply.addHelpText('after', EJEMPLOS.apply);
   apply.action(
-    (ref: string, opts: CommonOpts & { invoice?: string[]; amount?: string }) =>
+    (ref: string, opts: CommonOpts & { invoice?: string[]; amount?: string; date?: string }) =>
       run(async () => {
         const ctx = await writeEntityOf(opts);
         const p = deps.palette;
@@ -490,11 +493,11 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
         }
 
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-        const previo = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId, { dryRun: true });
+        const previo = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId, { dryRun: true, date: opts.date });
 
         if (opts.dryRun) {
           process.stdout.write(
-            `${p.bold(t('ap.payment.apply.would', { payment: nota.credit_note_number }))}: ` +
+            `${p.bold(t('ap.payment.apply.would', { payment: nota.credit_note_number }))}: ${previo.date} · ` +
               previo.documentos.map((d) => `${d.numero} ${d.saldoAnterior} → ${d.saldoNuevo}`).join(', ') +
               p.dim(` · ${t('ar.credit_note.apply.available', { before: previo.disponibleAnterior, after: previo.disponibleNuevo })}\n`)
           );
@@ -505,11 +508,12 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
         await confirmOrAbort(
           opts,
           t('ar.credit_note.apply.confirm', {
-            number: nota.credit_note_number, documents: previo.documentos.map((d) => `${d.numero} (${d.saldoAnterior} → ${d.saldoNuevo})`).join(', '), entity: ctx.entityName,
+            number: nota.credit_note_number, documents: previo.documentos.map((d) => `${d.numero} (${d.saldoAnterior} → ${d.saldoNuevo})`).join(', '), entity: ctx.entityName, date: previo.date,
           })
         );
 
-        const result = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId);
+        // The day the person saw and confirmed, even if midnight passes in between.
+        const result = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId, { date: opts.date ?? previo.date });
 
         if (opts.json) {
           render(
@@ -520,6 +524,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
               amount_due_after: d.saldoNuevo,
               invoice_status: d.estado,
               available_after: result.disponibleNuevo,
+              applied_on: result.date,
               note_status: result.notaStatus,
             })),
             { json: true }

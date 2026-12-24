@@ -7157,6 +7157,10 @@ export const EN = {
     'Credit note {note} is linked to another invoice: apply it to that one, or issue a new credit note linked to this one. Crossing them would throw off the VAT by payment method.',
   'credit_note.apply.unlinked_to_ppd':
     '{invoice} is PPD and credit note {note} was issued with no link (its VAT treated as PUE): applying it here would leave VAT parked forever. Create the credit note linked to the invoice (--invoice) so that its VAT leaves the right account.',
+  'credit_note.apply.date_future': 'A credit note cannot be applied in the future: {date} is after today, {today}, and {note} was not applied. Nothing was written.',
+  'credit_note.apply.date_before_document': '{note} cannot be applied on {date}, before {document} existed ({documentDate}). Nothing was written.',
+  'credit_note.apply.period_closed':
+    'No open fiscal period takes {date}: applying the note that day would change the balance of an invoice in a closed month. Give it a date in an open period (--date), or reopen the period. Nothing was written.',
   'credit_note.apply.amount_not_positive': 'The amount to apply has to be greater than zero.',
   'error.VALIDATION_ERROR.customer.tax_regime_unknown':
     "Tax regime '{regime}' is not in c_RegimenFiscal: use a code of the catalogue (601, 612, 626…).",
@@ -10699,7 +10703,7 @@ WHAT IS RECORDED
   'ar.credit_note.apply.invoice_missing': 'Say which invoice(s): --invoice "INV-2026-00042:2500" (repeatable), or --invoice <ref> --amount <n>. An issued note with nothing applied already IS the customer\'s credit — no command needed for that.',
   'ar.credit_note.apply.no_amount': 'The invoice "{spec}" has no amount. With several invoices each carries its own ("folio:amount"); with one it can go in --amount.',
   'ar.credit_note.apply.available': 'available {before} → {after}',
-  'ar.credit_note.apply.confirm': 'Apply {number} to {documents} in {entity}?',
+  'ar.credit_note.apply.confirm': 'Apply {number} to {documents} in {entity}, dated {date}?',
   'ar.credit_note.apply.applied': '{number} applied',
   'ar.credit_note.apply.applied_detail': 'available {available} · note {status}',
   /** The state column of a note's applications in `credit-note show`; `date` is the day the row was undone. */
@@ -10730,6 +10734,7 @@ WHAT IS RECORDED
   'ar.customer.show.credit_status': 'Credit status',
   'ar.customer.show.credit_limit': 'Credit limit',
   'ar.customer.show.amount_due': 'Amount due',
+  'ar.customer.show.unapplied_notes': 'Credit notes to apply',
   'ar.customer.show.past_due': 'Past due',
   'ar.customer.show.oldest_due': 'Oldest due',
   'ar.customer.show.as_of': 'As of',
@@ -14116,6 +14121,7 @@ WHAT IS RECORDED
   'help.credit_note.apply.option.invoice':
     'invoice with amount: "INV-2026-00042:2500" (repeatable), or a bare ref with --amount',
   'help.credit_note.apply.option.amount': 'amount for a single --invoice without an inline amount',
+  'help.credit_note.apply.option.date': 'day of the application (YYYY-MM-DD, default today in the entity\'s time zone), from which the invoice owes less; never before the note or the invoice, and only in an open period',
   'help.credit_note.apply.option.dry_run': 'run the real path and roll back',
   'help.credit_note.apply.option.json': 'JSON output',
   'help.credit_note.unapply.description':

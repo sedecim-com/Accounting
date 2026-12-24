@@ -6394,6 +6394,10 @@ Options:
                            (repeatable), or a bare ref with --amount
   --amount <amount>        amount for a single --invoice without an inline
                            amount
+  --date <date>            day of the application (YYYY-MM-DD, default today in
+                           the entity's time zone), from which the invoice owes
+                           less; never before the note or the invoice, and only
+                           in an open period
   --dry-run                run the real path and roll back
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
@@ -6404,6 +6408,8 @@ Examples:
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
   # Two invoices at once, run for real and rolled back, to check the arithmetic.
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
+  # Settled with the customer on 5 August and captured later: the invoice owes less from that day.
+  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00" --date 2026-08-05
 ```
 
 ### `mnemosine credit-note unapply` (alias: desaplicar)

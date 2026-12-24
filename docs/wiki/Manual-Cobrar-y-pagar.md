@@ -275,7 +275,7 @@ mnemosine credit-note apply CN-2026-00007 --invoice "F-2026-0088:2320.00"
 
 Los tipos son `devolucion`, `descuento`, `correccion` y `anticipo`. `issue` contabiliza —cargo a devoluciones y al IVA, abono a clientes— y **no timbra**: el CFDI de egreso se timbra en el PAC, como la factura. Lígala con `--invoice` siempre que la factura esté en el sistema: la liga es la que decide el IVA. Si la factura era PPD y no se ha cobrado, la nota revierte el IVA aparcado y no el trasladado. Si la factura no está en el sistema, usa `--customer` con `--relates-to <uuid del CFDI original>`.
 
-`apply` baja el saldo de la factura, así que la antigüedad de saldos y el mayor dicen lo mismo. Lo que no apliques queda como saldo a favor del cliente:
+`apply` baja el saldo de la factura, así que la antigüedad de saldos y el mayor dicen lo mismo. Lleva la fecha de hoy, o la de `--date`, que no puede ser anterior a la nota ni a la factura, ni caer en un mes cerrado. Lo que no apliques queda como saldo a favor del cliente, y `customer show` lo resta de lo que te debe desde el día en que emitiste la nota, en su propio renglón («Notas de crédito por aplicar»):
 
 ```bash
 mnemosine credit-note list --open

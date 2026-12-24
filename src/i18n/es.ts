@@ -6634,6 +6634,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'La nota {note} está ligada a otra factura: se aplica a ella o se emite una nota nueva ligada a ésta. Cruzarlas descuadraría el IVA por método de pago.',
   'credit_note.apply.unlinked_to_ppd':
     '{invoice} es PPD y la nota {note} se emitió sin liga (IVA tratado como PUE): aplicarla aquí dejaría IVA aparcado para siempre. Crea la nota ligada a la factura (--invoice) para que su IVA salga de la cuenta correcta.',
+  'credit_note.apply.date_future': 'Una nota de crédito no se puede aplicar en el futuro: {date} es posterior a hoy, {today}, y {note} no se aplicó. No se escribió nada.',
+  'credit_note.apply.date_before_document': '{note} no se puede aplicar el {date}, antes de que existiera {document} ({documentDate}). No se escribió nada.',
+  'credit_note.apply.period_closed':
+    'Ningún periodo contable abierto admite el {date}: aplicar la nota ese día cambiaría el saldo de una factura en un mes cerrado. Dale una fecha de un periodo abierto (--date) o reabre el periodo. No se escribió nada.',
   'credit_note.apply.amount_not_positive': 'El importe a aplicar tiene que ser mayor que cero.',
   'error.VALIDATION_ERROR.customer.tax_regime_unknown':
     "El régimen '{regime}' no está en c_RegimenFiscal: usa un código del catálogo (601, 612, 626…).",
@@ -9567,7 +9571,7 @@ QUÉ QUEDA REGISTRADO
   'ar.credit_note.apply.invoice_missing': 'Di a qué factura o facturas: --invoice "INV-2026-00042:2500" (repetible), o --invoice <ref> --amount <n>. Una nota emitida sin nada aplicado YA ES el saldo a favor del cliente — para eso no hace falta ningún comando.',
   'ar.credit_note.apply.no_amount': 'La factura "{spec}" no trae importe. Con varias facturas cada una lleva el suyo ("folio:importe"); con una sola puede ir en --amount.',
   'ar.credit_note.apply.available': 'disponible {before} → {after}',
-  'ar.credit_note.apply.confirm': '¿Aplicar {number} a {documents} en {entity}?',
+  'ar.credit_note.apply.confirm': '¿Aplicar {number} a {documents} en {entity}, con fecha {date}?',
   'ar.credit_note.apply.applied': '{number} aplicada',
   'ar.credit_note.apply.applied_detail': 'disponible {available} · nota {status}',
   'ar.credit_note.show.application_state': '{live, select, yes {vigente} other {deshecha el {date}}}',
@@ -9596,6 +9600,7 @@ QUÉ QUEDA REGISTRADO
   'ar.customer.show.credit_status': 'Estado de crédito',
   'ar.customer.show.credit_limit': 'Límite de crédito',
   'ar.customer.show.amount_due': 'Saldo por cobrar',
+  'ar.customer.show.unapplied_notes': 'Notas de crédito por aplicar',
   'ar.customer.show.past_due': 'Vencido',
   'ar.customer.show.oldest_due': 'Vencimiento más antiguo',
   'ar.customer.show.as_of': 'Al',
@@ -12884,6 +12889,7 @@ QUÉ QUEDA REGISTRADO
   'help.credit_note.apply.option.invoice':
     'factura con importe: "INV-2026-00042:2500" (repetible), o sólo el folio junto con --amount',
   'help.credit_note.apply.option.amount': 'importe para una sola --invoice que no trae importe',
+  'help.credit_note.apply.option.date': 'día de la aplicación (AAAA-MM-DD, por omisión hoy en la zona horaria de la entidad), desde el que la factura debe menos; nunca antes de la nota ni de la factura, y sólo en un periodo abierto',
   'help.credit_note.apply.option.dry_run': 'recorre el camino real y lo revierte al final',
   'help.credit_note.apply.option.json': 'salida en JSON',
   'help.credit_note.unapply.description':

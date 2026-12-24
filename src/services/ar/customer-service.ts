@@ -15,6 +15,7 @@ import { todayForCustomer, todayForEntity, zoneFor, zoneForEntity } from '../pol
 // lives in the report layer (E4.2).
 import { bookAmountDueSql } from '../reporting/report-service.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
+import { minorUnitDecimalsSql } from '../fx/conversion.js';
 
 // ============================================================
 // CUSTOMERS (AR master data) — domain service
@@ -97,17 +98,24 @@ export interface CurrencyBalance {
   overdue_balance: string;
   book_open_balance: string;
   book_overdue_balance: string;
+  /** Credit notes issued and not applied yet; `open_balance` already subtracts them (MNE-001-1304). */
+  unapplied_credit_notes: string;
+  book_unapplied_credit_notes: string;
 }
 
 export interface CustomerBalance {
   /**
    * What the customer owes, at book value in the functional currency
    * (`book_currency`): each open document's amount_due at the rate it was
-   * posted at, the figure ar reconcile weighs against the control account
-   * (MNE-001-741). Balances of different currencies are never added raw.
+   * posted at, less the credit notes issued and not applied, the figure ar
+   * reconcile weighs against the control account (MNE-001-741, MNE-001-1304).
+   * Negative when the customer is owed. Balances of different currencies are
+   * never added raw.
    */
   open_balance: string;
-  /** The part of it already past due at the reference date, at book value. */
+  /** The credit notes issued and not applied, at book value: `open_balance` subtracts them, and no invoice shows them. */
+  unapplied_credit_notes: string;
+  /** The invoices past due at the reference date, at book value. An unapplied note lowers the customer, not an invoice. */
   overdue_balance: string;
   open_documents: number;
   oldest_due_date: string | null;
@@ -123,7 +131,7 @@ export interface CustomerBalance {
  */
 export function amountsByCurrency(
   balances: CurrencyBalance[] | undefined,
-  field: 'open_balance' | 'overdue_balance' = 'open_balance'
+  field: 'open_balance' | 'overdue_balance' | 'unapplied_credit_notes' = 'open_balance'
 ): string {
   return (balances ?? []).map((b) => `${b.currency_code} ${b[field]}`).join('; ');
 }
@@ -189,17 +197,16 @@ export interface CustomerListPage {
  *     `payment_allocations`, so it must be subtracted here or a fully
  *     credited invoice reappears as owed.
  *
- * NOTE: `credit_note_applications` has only `created_at` (migration 049), no
- * application date; its undo has one, `unapplied_on` (414), a day already on
- * the entity's calendar. Dating a credit note "as of" therefore uses
- * the moment it was applied, not the note's issue date: a note issued in
- * January and applied in March still leaves the invoice owed at 31 January,
- * which is what the auxiliary showed that day.
+ * NOTE: a credit note lowers an INVOICE from the day it was applied
+ * (`noteAppliedOnSql`), not from its issue: one issued in January and applied
+ * in March leaves the invoice owed at 31 January. The CUSTOMER owes less from
+ * January, because the note's entry credited the receivable that day; that is
+ * `unappliedNoteAsOfSql`, in the balance and not here (MNE-001-1304).
  *
  * #1504 · AN INSTANT IS A DAY ONLY ON THE ENTITY'S CALENDAR. The receipt's
  * reversal (`reversed_at`, and the `unapplied_at` it writes on its allocations
- * with the same NOW()) and the note's application (`created_at`) are instants:
- * they are cut to the calendar day in the entity's `zona_horaria`
+ * with the same NOW()) and an application of a note that says no day of its own
+ * (`created_at`) are instants: they are cut to the calendar day in the entity's `zona_horaria`
  * (`zoneParam`, a SQL parameter the caller binds from `zoneForEntity`), the
  * day the system fills in for everything else, never in the database
  * session's zone, which nothing sets and a UTC server would read as the next
@@ -235,9 +242,47 @@ export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
       - COALESCE((
           SELECT SUM(cna.amount_applied)
           FROM credit_note_applications cna
-          WHERE cna.invoice_id = i.id AND ${dayOf('cna.created_at')} <= ${asOf}
+          WHERE cna.invoice_id = i.id AND ${noteAppliedOnSql('cna', zoneParam)} <= ${asOf}
             AND (cna.unapplied_on IS NULL OR cna.unapplied_on > ${asOf})
         ), 0) END)`;
+}
+
+/** The day application `alias` of a credit note took effect: the one it states, or, on a row written before `applied_on`, that of the row in the entity's zone. */
+export function noteAppliedOnSql(alias: string, zoneParam: string): string {
+  return `COALESCE(${alias}.applied_on, (${alias}.created_at AT TIME ZONE ${zoneParam}::text)::date)`;
+}
+
+/**
+ * What issued credit note `cn` had left to apply at the end of `asOfParam`
+ * (MNE-001-1304): its total less its applications standing that day. The one
+ * definition of `ar reconcile --as-of` and of the customer's dated balance.
+ */
+export function unappliedNoteAsOfSql(asOfParam: string, zoneParam: string): string {
+  return `(cn.total_amount - COALESCE((
+        SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
+         WHERE cna.credit_note_id = cn.id AND ${noteAppliedOnSql('cna', zoneParam)} <= ${asOfParam}::date
+           AND (cna.unapplied_on IS NULL OR cna.unapplied_on > ${asOfParam}::date)
+      ), 0))`;
+}
+
+/**
+ * Whether credit note `cn` stood at the end of `asOfParam`: issued by then,
+ * and not voided by then (MNE-001-1220), by the day of its entry's mirror.
+ */
+export function noteStoodOnSql(asOfParam: string): string {
+  return `(cn.credit_date <= ${asOfParam}::date
+     AND (cn.status IN ('issued', 'applied') OR (cn.status = 'void' AND ${voidedAfterSql(asOfParam, 'cn')})))`;
+}
+
+/**
+ * `amount` of note `cn` in the functional currency, at the rate of its invoice
+ * `i` (MNE-001-112): applying it lowers that invoice's book value at that rate,
+ * so the note holds the same figure until then. A foreign note with no invoice
+ * has no rate to read and stays at face.
+ */
+export function bookNoteAmountSql(amount: string, functional: string): string {
+  return `(CASE WHEN cn.currency_code = ${functional} OR i.id IS NULL THEN ${amount}
+        ELSE ROUND(${amount} * i.exchange_rate, ${minorUnitDecimalsSql(functional)}) END)`;
 }
 
 /**
@@ -312,6 +357,11 @@ function openDocumentExpr(
  * the raw amounts stay per currency. `entityParam` names the entity whose
  * functional currency is read, uncorrelated so it is read once. OFFSET 0
  * keeps the document's balance from being inlined into every sum below.
+ *
+ * MNE-001-1304: the credit notes issued and not applied join as rows of their
+ * own, by the definitions `ar reconcile` reads. The entry of a note credits the
+ * receivable the day it is issued, so the balance the ledger gives (RCFF art.
+ * 33, apartado B, fr. V) is already lower that day; the invoices are not.
  */
 function balanceLateral(
   customerRef: string,
@@ -323,35 +373,56 @@ function balanceLateral(
 ): string {
   const { amount, where } = openDocumentExpr(asOfParam, statusParam, reconstruct, zoneParam);
   const overdue = `i.due_date < ${asOfParam}::date`;
+  const functional = `(SELECT functional_currency FROM legal_entities WHERE id = ${entityParam})`;
+  const note = reconstruct
+    ? { amount: unappliedNoteAsOfSql(asOfParam, zoneParam), where: noteStoodOnSql(asOfParam) }
+    : { amount: '(cn.total_amount - cn.amount_applied)', where: `cn.status = 'issued'` };
   return `LEFT JOIN LATERAL (
       SELECT COALESCE(SUM(cur.book_open), 0) AS open_balance,
              COALESCE(SUM(cur.book_overdue), 0) AS overdue_balance,
              COALESCE(SUM(cur.documents), 0)::int AS open_documents,
              MIN(cur.oldest_due_date) AS oldest_due_date,
-             (SELECT functional_currency FROM legal_entities WHERE id = ${entityParam}) AS book_currency,
+             ${functional} AS book_currency,
+             COALESCE(SUM(cur.book_unapplied), 0) AS unapplied_credit_notes,
              COALESCE(json_agg(json_build_object(
                'currency_code', cur.currency_code,
                'open_documents', cur.documents,
                'open_balance', cur.open::text,
                'overdue_balance', cur.overdue::text,
                'book_open_balance', cur.book_open::text,
-               'book_overdue_balance', cur.book_overdue::text
+               'book_overdue_balance', cur.book_overdue::text,
+               'unapplied_credit_notes', cur.unapplied::text,
+               'book_unapplied_credit_notes', cur.book_unapplied::text
              ) ORDER BY cur.currency_code COLLATE "C"), '[]'::json) AS balances_by_currency
       FROM (
-        SELECT i.currency_code,
-               COUNT(*)::int AS documents,
-               SUM(d.amount) AS open,
-               SUM(CASE WHEN ${overdue} THEN d.amount ELSE 0 END) AS overdue,
-               SUM(d.book) AS book_open,
-               SUM(CASE WHEN ${overdue} THEN d.book ELSE 0 END) AS book_overdue,
-               MIN(i.due_date) FILTER (WHERE ${overdue}) AS oldest_due_date
+        SELECT doc.currency_code,
+               COUNT(*) FILTER (WHERE doc.is_invoice)::int AS documents,
+               SUM(doc.amount - doc.unapplied) AS open,
+               SUM(CASE WHEN doc.overdue THEN doc.amount ELSE 0 END) AS overdue,
+               SUM(doc.book - doc.book_unapplied) AS book_open,
+               SUM(CASE WHEN doc.overdue THEN doc.book ELSE 0 END) AS book_overdue,
+               SUM(doc.unapplied) AS unapplied,
+               SUM(doc.book_unapplied) AS book_unapplied,
+               MIN(doc.due_date) FILTER (WHERE doc.overdue) AS oldest_due_date
+        FROM (
+        SELECT true AS is_invoice, i.currency_code, i.due_date, ${overdue} AS overdue, d.amount, d.book,
+               0::numeric(19,4) AS unapplied, 0::numeric(19,4) AS book_unapplied
         FROM invoices i
         CROSS JOIN LATERAL (SELECT ${amount} AS amount OFFSET 0) a
         CROSS JOIN LATERAL (SELECT a.amount, ${bookAmountDueSql('i', entityParam, 'a.amount')} AS book) d
         WHERE i.customer_id = ${customerRef}
           AND a.amount > 0
           AND ${where}
-        GROUP BY i.currency_code
+        UNION ALL
+        SELECT false, cn.currency_code, NULL, false, 0, 0, n.amount, ${bookNoteAmountSql('n.amount', functional)}
+        FROM credit_notes cn
+        LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = cn.entity_id
+        CROSS JOIN LATERAL (SELECT ${note.amount} AS amount OFFSET 0) n
+        WHERE cn.customer_id = ${customerRef}
+          AND n.amount > 0
+          AND ${note.where}
+        ) doc
+        GROUP BY doc.currency_code
       ) cur
     ) bal ON true`;
 }
@@ -409,7 +480,7 @@ export async function listCustomers(
     join = ` ${balanceLateral('c.id', asOfParam, statusParam, reconstruct, '$1', zoneParam)}`;
     balanceColumns =
       ', bal.open_balance, bal.overdue_balance, bal.open_documents, bal.oldest_due_date,' +
-      ' bal.book_currency, bal.balances_by_currency';
+      ' bal.book_currency, bal.unapplied_credit_notes, bal.balances_by_currency';
 
     if (filters.overdueOnly) where.push('bal.overdue_balance > 0');
     if (filters.balanceGreaterThan !== undefined) {
@@ -493,7 +564,7 @@ export async function getCustomerBalance(
   const reconstruct = asOf !== undefined;
   const result = await query<CustomerBalance>(
     `SELECT bal.open_balance, bal.overdue_balance, bal.open_documents, bal.oldest_due_date,
-            bal.book_currency, bal.balances_by_currency
+            bal.book_currency, bal.unapplied_credit_notes, bal.balances_by_currency
      FROM (SELECT $1::uuid AS id) c
      ${balanceLateral('c.id', '$2', '$3', reconstruct, entityOfCustomer('$1'), '$4')}`,
     await balanceParams(customerId, asOf, zone)
