@@ -8283,6 +8283,24 @@ export const EN = {
     'Invoice {id} was not stamped again: it already has a CFDI, folio {uuid} ({status}), stamped at ' +
     '{stamped_at}. A second stamp would be a second CFDI before the SAT for the same sale. Nothing was sent ' +
     'to the PAC and nothing was written.',
+  // Only an issued invoice with its entry is stamped (MNE-001-1335, #1531).
+  'ar.invoice.cfdi.stamp_draft':
+    'Invoice {number} was not stamped: it is a draft, and a CFDI is issued for a sale already made. Issue it first, ' +
+    'with `mnemosine invoice issue {number}` or POST /v1/invoices/{id}/send, and then stamp it. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.stamp_void':
+    'Invoice {number} was not stamped: it is {status}, and nothing was sold with it. If the sale stands, capture it ' +
+    'again with `mnemosine invoice create`, issue it and stamp that one. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.stamp_not_posted':
+    'Invoice {number} was not stamped: it is {status} and has no posted entry of its own, so its CFDI would state a ' +
+    'sale that the books do not have. Post it with `mnemosine invoice issue {number}` and then stamp it. Nothing was ' +
+    'sent to the PAC.',
+  'ar.invoice.cfdi.stamp_opening':
+    'Invoice {number} was not stamped: it came in with the opening balance, so the previous system issued it and its ' +
+    'CFDI. Another one would be a second CFDI for the same sale. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.no_rate':
+    'Invoice {number} is in {currency} and its entry says no exchange rate in pesos, which its CFDI must state ' +
+    '(TipoCambio, Anexo 20). It cannot be stamped here: the entity does not keep its books in pesos, or the entry was ' +
+    'posted without converting it. Nothing was sent to the PAC.',
   'ar.invoice.cfdi.stamp_in_progress':
     'Invoice {id} was not stamped by this attempt: another stamp of it, or another change to it, is still in ' +
     'progress and this attempt stopped waiting. It sent nothing to the PAC and wrote nothing. Read the invoice ' +

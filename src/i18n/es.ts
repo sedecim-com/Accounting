@@ -7697,6 +7697,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'La factura {id} no se timbró otra vez: ya tiene un CFDI, folio {uuid} ({status}), timbrado el ' +
     '{stamped_at}. Un segundo timbre sería un segundo CFDI ante el SAT por la misma venta. No se envió nada al ' +
     'PAC ni se escribió nada.',
+  'ar.invoice.cfdi.stamp_draft':
+    'La factura {number} no se timbró: es un borrador, y un CFDI se expide por una venta ya hecha. Emítela primero, ' +
+    'con `mnemosine invoice issue {number}` o POST /v1/invoices/{id}/send, y después tímbrala. No se envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_void':
+    'La factura {number} no se timbró: está en {status} y con ella no se vendió nada. Si la venta sigue en pie, ' +
+    'captúrala de nuevo con `mnemosine invoice create`, emítela y timbra esa. No se envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_not_posted':
+    'La factura {number} no se timbró: está en {status} y no tiene póliza propia contabilizada, así que su CFDI diría ' +
+    'una venta que los libros no tienen. Contabilízala con `mnemosine invoice issue {number}` y después tímbrala. No se ' +
+    'envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_opening':
+    'La factura {number} no se timbró: entró con el saldo inicial, así que la emitió el sistema anterior, con su CFDI. ' +
+    'Otro sería un segundo CFDI por la misma venta. No se envió nada al PAC.',
+  'ar.invoice.cfdi.no_rate':
+    'La factura {number} está en {currency} y su póliza no dice un tipo de cambio en pesos, que su CFDI debe llevar ' +
+    '(TipoCambio, Anexo 20). No se puede timbrar aquí: la entidad no lleva sus libros en pesos, o la póliza se ' +
+    'contabilizó sin convertirla. No se envió nada al PAC.',
   'ar.invoice.cfdi.stamp_in_progress':
     'Este intento no timbró la factura {id}: otro timbrado de la misma factura, u otro cambio sobre ella, sigue ' +
     'en curso y este intento dejó de esperar. No envió nada al PAC ni escribió nada. Lee la factura antes de ' +

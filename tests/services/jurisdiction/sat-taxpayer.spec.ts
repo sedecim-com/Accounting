@@ -146,7 +146,7 @@ const SITES: Site[] = [
           .fn()
           .mockResolvedValueOnce({
             rows: [{
-              invoice_number: 'F-1', currency_code: 'MXN', exchange_rate: '1', subtotal: '100', total_amount: '116',
+              invoice_number: 'F-1', currency_code: 'MXN', entry_rate: null, subtotal: '100', total_amount: '116',
               e_rfc: taxId(p), e_name: 'Acme', e_regime: '601', e_postal: '06600', e_id_type: p.type, e_country: p.country,
               c_rfc: 'URE180429TM6', c_id_type: 'rfc', c_name: 'Cliente', c_regime: '601', c_postal: '65000', c_uso: 'G03',
             }],

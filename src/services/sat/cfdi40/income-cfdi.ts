@@ -73,7 +73,8 @@ export interface CfdiInvoiceLine {
 export interface CfdiInvoice {
   invoiceNumber: string;
   currencyCode: string;
-  exchangeRate: string;
+  /** Pesos per unit of the currency, as the entry of the invoice was posted; null when it is in pesos. */
+  exchangeRate: string | null;
   /** What the invoice booked; the recomputed document must equal them. */
   subtotal: string;
   totalAmount: string;
@@ -123,6 +124,7 @@ function gaps(input: IncomeCfdiInput): string[] {
   need(input.receiver.taxRegime, 'receiver.tax_regime');
   need(input.receiver.postalCode, 'receiver.tax_postal_code');
   need(input.receiver.cfdiUse, 'receiver.uso_cfdi');
+  if (input.invoice.currencyCode !== 'MXN') need(input.invoice.exchangeRate, 'invoice.exchange_rate');
   for (const line of input.lines) {
     need(line.description, `line ${line.lineNumber}.description`);
     need(line.productCode, `line ${line.lineNumber}.cfdi_product_code`);
@@ -249,7 +251,7 @@ export function buildIncomeCfdiXml(input: IncomeCfdiInput): string {
     '@_FormaPago': PAYMENT_FORM,
     '@_SubTotal': money(subtotal),
     '@_Moneda': input.invoice.currencyCode,
-    ...(isMxn ? {} : { '@_TipoCambio': new Decimal(input.invoice.exchangeRate).toFixed() }),
+    ...(isMxn ? {} : { '@_TipoCambio': new Decimal(input.invoice.exchangeRate as string).toFixed() }),
     '@_Total': money(total),
     '@_TipoDeComprobante': 'I',
     '@_Exportacion': '01',

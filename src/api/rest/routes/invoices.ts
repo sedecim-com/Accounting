@@ -24,6 +24,7 @@ import {
 } from '../../../services/ar/invoice-service.js';
 import { PAYMENT_METHODS, pueDueAfterMonth } from '../../../services/ar/invoice-payment-method.js';
 import { VAT_REGIMES } from '../../../services/fiscal/vat-regime.js';
+import { holdInvoiceToStamp, requireIssuedAndPosted } from '../../../services/ar/invoice-stamp.js';
 import { buildInvoiceCfdiXml } from '../../../services/sat/cfdi40/income-cfdi-service.js';
 import { estadoParaPersistir } from '../../../services/integrations/mexico/pac/simulacion.js';
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../../services/integrations/mexico/pac/stamp-once.js';
@@ -381,21 +382,7 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
     // Cero filas significa a la vez «no existe» y «no es tuya», y las dos salen
     // por el mismo 404 con el mismo cuerpo: distinguirlas reabriría por prosa el
     // oráculo que el SQL acaba de cerrar.
-    //
-    // FOR NO KEY UPDATE, not FOR UPDATE: while the PAC answers, an insert that
-    // only references the invoice (an application of a collection) is not held.
-    const { rows } = await tx.query<{
-      id: string;
-      cfdi_uuid: string | null;
-      cfdi_status: string | null;
-      stamped_at: Date | null;
-    }>(
-      `SELECT i.id, i.cfdi_uuid, i.cfdi_status, i.stamped_at
-         FROM invoices i
-        WHERE i.id = $1 AND i.entity_id = $2
-          FOR NO KEY UPDATE OF i`,
-      [invoiceId, entityId]
-    ).catch((error: unknown) => {
+    const factura = await holdInvoiceToStamp(tx, entityId, invoiceId).catch((error: unknown) => {
       // 55P03 lock_not_available: `lock_timeout` ran out while another stamp, or
       // another writer of the invoice, held the row. This attempt sent nothing.
       if ((error as { code?: string }).code === '55P03') {
@@ -403,7 +390,6 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
       }
       throw error;
     });
-    const factura = rows[0];
     if (!factura) throw new NotFoundError('Invoice', invoiceId);
 
     // THE INVOICE'S OWN CFDI, READ UNDER THE LOCK ABOVE, before anything is
@@ -420,6 +406,8 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
         },
       });
     }
+    // CONTRACT: MNE-001-1335 · a draft, a void invoice and one with no entry of its own answer 409.
+    requireIssuedAndPosted(factura);
 
     // The whole CFDI 4.0 ingreso (Emisor, Receptor, Conceptos, Impuestos), valid
     // against the SAT's XSD. It carries no Sello yet: sealing is MNE-001-296, and

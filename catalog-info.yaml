@@ -248,6 +248,12 @@ provides:
     # due after the last day of its month is created, and `meta.pue_due_after_month` is
     # {due_date, last_day, rule, message}. Every invoice returned carries `cfdi_metodo_pago`
     # (null: it did not say, as every invoice stored before).
+    # CONTRACT (MNE-001-1335): POST /v1/invoices/:id/cfdi/stamp answers 409, before the PAC is
+    # called, for an invoice that is a draft, `void` or `cancelled`, that has no posted entry of
+    # its own, or that came in with the opening balance (keys `ar.invoice.cfdi.stamp_*`); each
+    # message says the state and what follows. It used to stamp them. An invoice in another
+    # currency whose entry was not posted at a rate in pesos answers 422
+    # (`ar.invoice.cfdi.no_rate`); its CFDI used to state a rate of 1.
     # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
     # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
     # customer or the vendor in the entity's functional currency; it used to be USD

@@ -95,6 +95,8 @@ describe('CFDI 4.0 ingreso builder (MNE-001-295)', () => {
     );
     expect(usd).toContain('TipoCambio="17.5"');
     expect(buildIncomeCfdiXml(input())).not.toContain('TipoCambio');
+    expect(() => buildIncomeCfdiXml(input({ invoice: { ...base.invoice, currencyCode: 'USD', exchangeRate: null } })))
+      .toThrow(/invoice\.exchange_rate/);
   });
 
   it('fails closed and names every missing datum', () => {

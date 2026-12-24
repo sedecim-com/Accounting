@@ -16,7 +16,7 @@ import { buildValidatedIncomeCfdi, type IncomeCfdiInput } from './income-cfdi.js
 interface InvoiceRow {
   invoice_number: string;
   currency_code: string;
-  exchange_rate: string;
+  entry_rate: string | null;
   subtotal: string;
   total_amount: string;
   e_rfc: string | null;
@@ -40,7 +40,12 @@ export async function loadIncomeCfdiInput(
   db: Queryable = { query }
 ): Promise<IncomeCfdiInput> {
   const { rows } = await db.query<InvoiceRow>(
-    `SELECT i.invoice_number, i.currency_code, i.exchange_rate::text, i.subtotal::text, i.total_amount::text,
+    // The rate is the one its own entry was posted at, not the row's: an invoice issued before MNE-001-081 kept the
+    // 1.0 of its capture there. TipoCambio is pesos per unit (Anexo 20), so an entry in other books says none.
+    `SELECT i.invoice_number, i.currency_code, i.subtotal::text, i.total_amount::text,
+            (SELECT MAX(l.exchange_rate) FROM journal_entry_lines l
+              WHERE l.journal_entry_id = i.journal_entry_id AND l.currency_code = i.currency_code
+                AND e.functional_currency = 'MXN')::text AS entry_rate,
             e.tax_id AS e_rfc, e.name AS e_name, e.tax_regime AS e_regime, e.tax_postal_code AS e_postal,
             e.tax_id_type AS e_id_type, e.incorporation_country AS e_country,
             c.tax_id AS c_rfc, c.tax_id_type AS c_id_type,
@@ -57,6 +62,12 @@ export async function loadIncomeCfdiInput(
   assertSatTaxpayer({ name: r.e_name, incorporation_country: r.e_country, tax_id_type: r.e_id_type }, 'cfdi');
   if (r.c_id_type !== null && r.c_id_type !== 'rfc') {
     throw new ValidationError('A CFDI for a customer without an RFC (foreign receiver) is not supported yet');
+  }
+
+  if (r.currency_code !== 'MXN' && r.entry_rate === null) {
+    throw new ValidationError({
+      key: 'ar.invoice.cfdi.no_rate', params: { number: r.invoice_number, currency: r.currency_code },
+    });
   }
 
   const lines = await db.query<{
@@ -76,7 +87,7 @@ export async function loadIncomeCfdiInput(
     invoice: {
       invoiceNumber: r.invoice_number,
       currencyCode: r.currency_code,
-      exchangeRate: r.exchange_rate,
+      exchangeRate: r.currency_code === 'MXN' ? null : r.entry_rate,
       subtotal: r.subtotal,
       totalAmount: r.total_amount,
     },

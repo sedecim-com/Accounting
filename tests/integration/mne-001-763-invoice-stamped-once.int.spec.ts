@@ -5,6 +5,7 @@ import pg from 'pg';
 import { getClient, query } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
+import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import invoicesRouter from '../../src/api/rest/routes/invoices.js';
 import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
@@ -26,22 +27,18 @@ describe('an invoice with a stamped CFDI is not stamped again', () => {
   let srv: Servidor;
   let customerId: string;
 
-  /** An invoice whose CFDI 4.0 ingreso builds and validates, never stamped. */
+  /** An issued and posted invoice whose CFDI 4.0 ingreso builds and validates, never stamped. */
   async function invoice(): Promise<string> {
-    const id = uuidv4();
-    await query(
-      `INSERT INTO invoices (id, entity_id, invoice_number, customer_id, subtotal, tax_amount, total_amount,
-         amount_due, currency_code, invoice_date, due_date, status, created_by)
-       VALUES ($1, $2, $3, $4, 1000, 160, 1160, 1160, 'MXN', $5, $5, 'sent', $6)`,
-      [id, f.entityId, `INV-763-${id.slice(0, 8)}`, customerId, fechaEnPeriodo(), f.userId]
-    );
-    await query(
-      `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price, revenue_account_id,
-         tax_code, tax_rate, tax_amount, line_amount, total_amount, cfdi_product_code, cfdi_unit_code)
-       VALUES ($1, $2, 1, 'Servicio mensual', 1, 1000, $3, 'IVA16', 16, 160, 1000, 1160, '84111506', 'E48')`,
-      [uuidv4(), id, f.cuentas['4100']]
-    );
-    return id;
+    const draft = await createInvoice({
+      entity_id: f.entityId, customer_id: customerId, invoice_date: fechaEnPeriodo(), due_date: fechaEnPeriodo(),
+      currency_code: 'MXN', cfdi_metodo_pago: 'PPD', created_by: f.userId,
+      lines: [{
+        revenue_account_id: f.cuentas['4100'], description: 'Servicio mensual', quantity: '1', unit_price: '1000.00',
+        tax_rate: '16', cfdi_product_code: '84111506', cfdi_unit_code: 'E48',
+      }],
+    });
+    await issueInvoice(draft.id, f.userId, { entityId: f.entityId });
+    return draft.id;
   }
 
   interface Stored { uuid: string | null; status: string | null; provider: string | null; at: Date | null }
