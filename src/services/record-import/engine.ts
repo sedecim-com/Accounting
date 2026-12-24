@@ -1,9 +1,12 @@
 import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import type { EntityScope } from '../../database/scope.js';
+import type { TranslationKey } from '../../i18n/index.js';
+import { isRealCalendarDate } from '../../utils/calendar-date.js';
 import { parseCsv, type CsvRow } from '../../utils/csv.js';
 import { NotFoundError, ValidationError, reasonOf, textIn, type KeyedText } from '../../utils/errors.js';
 import { sourceFileOf } from '../accounting/source-file-archive.js';
+import type { RegisterTie } from '../assets/asset-reconcile.js';
 import {
   normalizeTaxId,
   taxIdTypeForCountry,
@@ -15,10 +18,10 @@ import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.
 // ============================================================
 // MNE-001-1267 (#1327) · RECORDS CREATED FROM A CSV FILE
 //
-// The engine behind `customer import` and `vendor import`. What a kind of
-// record says for itself is its `RecordImport`: its columns, how a row
-// becomes the input of its create function, and how two records are the same
-// one. The engine keeps the rules every load shares:
+// The engine behind `customer import`, `vendor import` and `asset import`.
+// What a kind of record says for itself is its `RecordImport`: its columns,
+// how a row becomes the input of its create function, and how two records are
+// the same one. The engine keeps the rules every load shares:
 //
 // 1. THE FILE IS READ WHOLE BEFORE ANYTHING IS WRITTEN. Every defect comes
 //    out in one refusal, each with its row and its column, and with one
@@ -72,17 +75,25 @@ export interface StoredRecord extends RecordIdentity {
 
 export interface RecordImport<Input> {
   /** Names the lock and the audit rows (`audit_log.entity_type`). */
-  kind: 'customer' | 'vendor';
-  auditedAs: 'customers' | 'vendor';
+  kind: 'customer' | 'vendor' | 'asset';
+  auditedAs: 'customers' | 'vendor' | 'fixed_assets';
   columns: readonly ImportColumn[];
   /** The file needs one of these columns. */
   anyOf: readonly string[];
+  /** What the refusal of a repeated row and the warning of a shared name say, for a kind no tax id identifies. */
+  texts?: { repeated: TranslationKey; sameName: TranslationKey };
   /** A header this kind refuses for a reason of its own; the whole file is refused with it. */
   refusedHeader?: (key: string, header: string) => KeyedText | null;
   read(row: RowReader, ctx: ImportContext): Promise<Input>;
   identity(input: Input): RecordIdentity;
   stored(client: pg.PoolClient, entityId: string): Promise<StoredRecord[]>;
   create(client: pg.PoolClient, input: Input, source: RecordSource, ctx: ImportContext): Promise<{ id: string; number: string }>;
+  /**
+   * MNE-001-1269 · Compares the records with the ledger once they are all
+   * created, in the load's own transaction: `created` of them are new. What
+   * it throws undoes the load, and the rehearsal too.
+   */
+  tie?(client: pg.PoolClient, ctx: ImportContext, created: number): Promise<RegisterTie>;
 }
 
 export interface ImportContext {
@@ -98,7 +109,7 @@ export interface ImportedRecord {
   /** Empty in a rehearsal: the number is drawn when the record is created. */
   number: string;
   name: string;
-  /** The number of a stored record with this name and another tax id: the reader decides if it is the same one. */
+  /** The number of a stored record with this name that nothing else says is the same one: the reader decides. */
   same_name_as: string;
 }
 
@@ -108,6 +119,8 @@ export interface RecordImportResult {
   rows: number;
   created: number;
   already_there: number;
+  /** Each control account, for a kind that has them (`RecordImport.tie`). */
+  register_tie?: RegisterTie;
   records: ImportedRecord[];
 }
 
@@ -185,6 +198,36 @@ export class RowReader {
     return null;
   }
 
+  /** A day written YYYY-MM-DD, that exists. Any other order is refused: 03/04 is two different days. */
+  date(name: string): string | null {
+    const value = this.text(name);
+    if (value === null || (/^\d{4}-\d{2}-\d{2}$/.test(value) && isRealCalendarDate(value))) return value;
+    this.defect(name, { key: 'record_import.date_invalid', params: { value } });
+    return null;
+  }
+
+  /**
+   * An amount of zero or more, as a decimal string: 120000, 120000.00 or
+   * 120,000.00, with or without its currency sign. The decimal comma is refused,
+   * and so is 120.000, which half the world reads as 120 thousand.
+   */
+  amount(name: string): string | null {
+    const value = this.text(name);
+    if (value === null) return null;
+    const bare = value.replace(/^\$ ?/, '');
+    if (/^(\d+|[1-9]\d{0,2}(,\d{3})+)(\.\d+)?$/.test(bare) && !/^\d{1,3}\.\d{3}$/.test(bare)) return bare.replaceAll(',', '');
+    this.defect(name, { key: 'record_import.amount_invalid', params: { value } });
+    return null;
+  }
+
+  wholeNumber(name: string): number | undefined {
+    const value = this.text(name);
+    if (value === null) return undefined;
+    if (/^\d{1,4}$/.test(value)) return Number(value);
+    this.defect(name, { key: 'record_import.not_whole', params: { value } });
+    return undefined;
+  }
+
   /** The tax id under the rule of its country, by `normalizeTaxId`, the one rule of the terminal. */
   async taxId(country: string | null | undefined): Promise<{ taxId: string; taxIdType: TaxIdType } | null> {
     const raw = this.text('tax_id');
@@ -210,9 +253,14 @@ export class RowReader {
       return await rule();
     } catch (err) {
       if (!(err instanceof ValidationError || err instanceof NotFoundError)) throw err;
-      this.defect(this.columns.find((c) => c.field === err.field)?.name ?? name, reasonOf(err));
+      this.refused(err, name);
       return undefined;
     }
+  }
+
+  /** A refusal of the services, as a defect of the column whose datum it names, or of `name`. */
+  refused(err: ValidationError | NotFoundError, name = ''): void {
+    this.defect(this.columns.find((c) => c.field === err.field)?.name ?? name, reasonOf(err));
   }
 
   defect(name: string, reason: string | KeyedText): void {
@@ -261,11 +309,13 @@ function readHeader<Input>(spec: RecordImport<Input>, header: CsvRow): (ImportCo
 
 interface ReadRecord<Input> {
   row: number;
+  reader: RowReader;
   input: Input;
   identity: RecordIdentity;
 }
 
-const nameKey = (name: string): string => name.normalize('NFC').toLowerCase();
+/** The key two names are compared by: letter case ignored, one spelling of an accent. */
+export const nameKey = (name: string): string => name.normalize('NFC').toLowerCase();
 
 /** Reads and checks the whole file. No row reaches the database if one of them has a defect. */
 export async function readRecords<Input>(
@@ -311,11 +361,11 @@ export async function readRecords<Input>(
     const repeated = keys.find((k) => seen.has(k));
     if (repeated !== undefined) {
       const column = headers.get(repeated.split(':')[0]) ?? header.cells[0];
-      defects.push({ row, column, reason: { key: 'record_import.repeated', params: { first: seen.get(repeated)! } } });
+      defects.push({ row, column, reason: { key: spec.texts?.repeated ?? 'record_import.repeated', params: { first: seen.get(repeated)! } } });
       continue;
     }
     for (const key of keys) seen.set(key, row);
-    records.push({ row, input, identity });
+    records.push({ row, reader, input, identity });
   }
   if (defects.length > 0) refuse(defects, rows.length);
   return records;
@@ -374,7 +424,8 @@ export async function importRecords<Input>(
       const before = await loadedBefore(client, ctx.scope, spec.auditedAs, sha256);
 
       const records: ImportedRecord[] = [];
-      for (const { row, input, identity } of read) {
+      const defects: Defect[] = [];
+      for (const { row, reader, input, identity } of read) {
         const namesakes = byName.get(nameKey(identity.name)) ?? [];
         const there =
           byId.get(before.get(row) ?? '') ??
@@ -395,8 +446,10 @@ export async function importRecords<Input>(
           // Only what the row can answer for: a conflict of numbers or a lost
           // connection is not a defect of the file.
           if (!(err instanceof ValidationError || err instanceof NotFoundError)) throw err;
-          const { field } = err;
-          return refuse([{ row, column: spec.columns.find((c) => c.field === field)?.name ?? '', reason: reasonOf(err) }], read.length);
+          // The rows after it are tried too, so one refusal names them all.
+          reader.refused(err);
+          defects.push(...reader.defects);
+          continue;
         }
         records.push({
           row,
@@ -406,6 +459,7 @@ export async function importRecords<Input>(
           same_name_as: namesakes[0]?.number ?? '',
         });
       }
+      if (defects.length > 0) return refuse(defects, read.length);
       const already = records.filter((r) => r.status === 'already_there').length;
       const result: RecordImportResult = {
         source_sha256: sha256,
@@ -413,6 +467,7 @@ export async function importRecords<Input>(
         rows: records.length,
         created: records.length - already,
         already_there: already,
+        ...(spec.tie ? { register_tie: await spec.tie(client, ctx, records.length - already) } : {}),
         records,
       };
       if (dryRun) throw new Rehearsal(result);

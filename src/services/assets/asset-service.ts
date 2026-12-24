@@ -913,7 +913,8 @@ export async function crearActivo(
   entityId: string,
   datos: DatosDeAlta,
   userId: string,
-  opts?: { client?: pg.PoolClient }
+  /** `auditedSource`: the file and the row the asset came from, for its audit row (MNE-001-1269). */
+  opts?: { client?: pg.PoolClient; auditedSource?: Record<string, unknown> }
 ): Promise<ResultadoDeAlta> {
   const correr = async (client: pg.PoolClient): Promise<ResultadoDeAlta> => {
     const tenantId = await tenantDe(client, entityId);
@@ -1185,6 +1186,7 @@ export async function crearActivo(
         contabilizacion: datos.contabilizacion,
         opening_accumulated_depreciation: opening,
         ...(taxBase === null ? {} : { tax_base: taxBase.base, tax_base_parameter_id: taxBase.parameterId }),
+        ...opts?.auditedSource,
       },
       reason: `Alta de activo fijo (${categoria.name})`,
     });

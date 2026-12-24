@@ -16710,6 +16710,41 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '  All of them, or none:\n' +
     '    mnemosine vendor import --file ./vendors.csv --yes',
 
+  // ==== asset_import.* — `asset import` (MNE-001-1269, #1301) ====
+  // services/assets/asset-import.ts, on the engine above.
+
+  'record_import.date_invalid': '"{value}" is not a day that exists written YYYY-MM-DD, such as 2025-01-31.',
+  'record_import.amount_invalid':
+    '"{value}" is not an amount this load can read without guessing. Write 120000.00 or 120,000.00: a point before the cents, and no sign.',
+  'record_import.not_whole': '"{value}" is not a whole number.',
+  'asset_import.category_missing': 'the asset needs its class: it brings the accounts, and the useful life when the row has none.',
+  'asset_import.acquired_missing':
+    'the asset needs its acquisition date. On Mexican books the deduction of each year is updated by the INPC from the month of the acquisition (LISR art. 31), and without the date that factor is lost.',
+  'asset_import.after_opening':
+    'it was acquired on {acquired}, after the opening balance of {opening}, so its cost is not in it. Register it with asset create.',
+  'asset_import.cost_missing': 'the asset needs its acquisition cost.',
+  'asset_import.method_unknown': '"{value}" is not a depreciation method. They are: {methods}.',
+  'asset_import.repeated':
+    'it has the name, the date and the cost of row {first}. If it is the same asset, leave one of the two; if they are two alike, give each its number or its serial.',
+  'asset_import.same_name':
+    'Row {row}: {number} already has the name "{name}", with another number, date, cost or serial. Check that they are not the same asset.',
+  'error.VALIDATION_ERROR.asset_import.no_opening':
+    'This entity has no opening balance posted, and the assets of a file are compared with it before they are registered: load it first (mnemosine opening-balance import) and post it if it was left as a draft. An asset bought since is registered with asset create. Nothing was written.',
+  'error.VALIDATION_ERROR.asset_import.not_tied':
+    'Nothing was written: with the assets of this file, the register does not agree with the opening balance of {date} in {count, plural, one {# account} other {# accounts}} (difference = ledger − register).\n{list}\nThe file carries the whole register of that day, every class in one file. Complete it or correct it, or correct the opening balance, and load it again.',
+  'help.asset.import.description':
+    'Register the fixed assets of a CSV file, all of them or none, if they agree with the opening balance; posts nothing',
+  'help.asset.import.option.file':
+    'CSV file in UTF-8, comma or semicolon; its first row names the columns',
+  'help.asset.import.footer':
+    'The first row names the columns. Every asset needs name, category (the name of its class), acquired (YYYY-MM-DD) and cost. The rest are optional: accumulated (the depreciation the opening balance already carries), salvage, life_months or life_years (the class gives it otherwise), in_service, number, serial, description, location, method, tax_method, macrs_class, automobile, and asset_account, accum_account and expense_account (codes of the chart; the class gives them otherwise). Their Spanish names work too (nombre, clase, fecha_de_adquisicion, costo, depreciacion_acumulada, valor_de_desecho, vida_util_meses, inicio_de_uso, numero, serie).\n' +
+    '\nThe purchases are already in the opening balance, so no entry is written, and the months it carries are not depreciated again. The cost and the accumulated depreciation of the whole register are compared with each account of that balance: with a difference, nothing is loaded. The number tells one asset from another; without it, the name, the date, the cost and the serial do.\n' +
+    '\nExamples:\n' +
+    '  Always first: each datum that cannot be loaded, each account that does not agree, and nothing written:\n' +
+    '    mnemosine asset import --file ./assets.csv --dry-run\n' +
+    '  All of them, or none:\n' +
+    '    mnemosine asset import --file ./assets.csv --yes',
+
 // Not `as const`: the literal type of every message no longer fits what tsc
 // serializes for the declaration (TS7056). Only the keys are read as types
 // (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.

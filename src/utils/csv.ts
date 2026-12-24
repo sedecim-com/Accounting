@@ -10,7 +10,7 @@
 //
 // It also READS (MNE-001-1183): `parseCsv` is the one reader of the files a
 // person hands to an import (`entry import`, `customer import`, `vendor
-// import`), so a line break inside a quoted cell is read once and well.
+// import`, `asset import`), so a line break inside a quoted cell is read once and well.
 // ============================================================
 
 import { ValidationError } from './errors.js';

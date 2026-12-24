@@ -15388,4 +15388,38 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '    mnemosine vendor import --file ./proveedores.csv --dry-run\n' +
     '  Todos, o ninguno:\n' +
     '    mnemosine vendor import --file ./proveedores.csv --yes',
+
+  // ==== asset_import.* — `asset import` (MNE-001-1269, #1301); see en.ts ====
+
+  'record_import.date_invalid': '«{value}» no es un día que exista escrito AAAA-MM-DD, como 2025-01-31.',
+  'record_import.amount_invalid':
+    '«{value}» no es un importe que se pueda leer sin adivinar. Escribe 120000.00 o 120,000.00: punto antes de los centavos, y sin signo.',
+  'record_import.not_whole': '«{value}» no es un número entero.',
+  'asset_import.category_missing': 'al activo le falta su clase: de ella salen las cuentas, y la vida útil cuando el renglón no la trae.',
+  'asset_import.acquired_missing':
+    'al activo le falta su fecha de adquisición. En libros mexicanos la deducción de cada año se actualiza por el INPC desde el mes en que se adquirió (LISR art. 31), y sin la fecha ese factor se pierde.',
+  'asset_import.after_opening':
+    'se adquirió el {acquired}, después de la balanza de apertura del {opening}, así que su costo no está en ella. Dalo de alta con asset create.',
+  'asset_import.cost_missing': 'al activo le falta su costo de adquisición.',
+  'asset_import.method_unknown': '«{value}» no es un método de depreciación. Son: {methods}.',
+  'asset_import.repeated':
+    'tiene el nombre, la fecha y el costo del renglón {first}. Si es el mismo activo, deja uno de los dos; si son dos iguales, dale a cada uno su número o su serie.',
+  'asset_import.same_name':
+    'Renglón {row}: {number} ya tiene el nombre «{name}», con otro número, fecha, costo o serie. Revisa que no sean el mismo activo.',
+  'error.VALIDATION_ERROR.asset_import.no_opening':
+    'Esta entidad no tiene una balanza de apertura contabilizada, y los activos de un archivo se comparan con ella antes de darlos de alta: cárgala primero (mnemosine opening-balance import) y contabilízala si quedó como borrador. Un activo comprado después se da de alta con asset create. No se escribió nada.',
+  'error.VALIDATION_ERROR.asset_import.not_tied':
+    'No se escribió nada: con los activos de este archivo, el registro no cuadra con la balanza de apertura del {date} en {count, plural, one {# cuenta} other {# cuentas}} (diferencia = mayor − registro).\n{list}\nEl archivo trae el registro completo de ese día, con todas las clases en un solo archivo. Complétalo o corrígelo, o corrige la balanza de apertura, y vuelve a cargarlo.',
+  'help.asset.import.description':
+    'Da de alta los activos fijos de un archivo CSV, todos o ninguno, si cuadran con la balanza de apertura; no contabiliza nada',
+  'help.asset.import.option.file':
+    'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
+  'help.asset.import.footer':
+    'El primer renglón nombra las columnas. Cada activo necesita nombre, clase (el nombre de su clase), fecha_de_adquisicion (AAAA-MM-DD) y costo. Las demás son opcionales: depreciacion_acumulada (la que ya trae la balanza de apertura), valor_de_desecho, vida_util_meses o vida_util_anos (si no, la da la clase), inicio_de_uso, numero, serie, descripcion, ubicacion, metodo, metodo_fiscal, clase_macrs, automovil, y cuenta_de_activo, cuenta_de_depreciacion_acumulada y cuenta_de_gasto (códigos del catálogo; si no, las da la clase). También valen sus nombres en inglés (name, category, acquired, cost, accumulated).\n' +
+    '\nLas compras ya están en la balanza de apertura, así que no se escribe ninguna póliza, y los meses que trae no se deprecian otra vez. El costo y la depreciación acumulada de todo el registro se comparan con cada cuenta de esa balanza: con una diferencia, no se carga nada. El número distingue a un activo de otro; sin él, lo hacen el nombre, la fecha, el costo y la serie.\n' +
+    '\nEjemplos:\n' +
+    '  Siempre primero: cada dato que no se puede cargar, cada cuenta que no cuadra, sin escribir nada:\n' +
+    '    mnemosine asset import --file ./activos.csv --dry-run\n' +
+    '  Todos, o ninguno:\n' +
+    '    mnemosine asset import --file ./activos.csv --yes',
 };
