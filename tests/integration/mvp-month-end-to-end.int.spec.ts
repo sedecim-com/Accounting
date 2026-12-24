@@ -2524,8 +2524,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     it('the two auxiliaries of the month, by account and by folio, are produced on request and validate against their XSD — MNE-001-054', () => {
       // By account: each account December moved, from its beginning to its
       // ending in its own nature, with its lines. The beginnings are the
-      // opening's; the endings are those of step 7. 3300 and 3900 moved in
-      // period 13, which is not December.
+      // opening's; the endings are those of step 7 after the two closing
+      // entries of period 13, which the SAT's schema has no other month for
+      // (MNE-001-1283): income and expense at zero, 3900 back at zero, and in
+      // 3300 the loss of 6,880.
       const byAccount = path.join(workDir, 'auxiliar-cuentas-2025-12.xml');
       ok(['e-accounting', 'subledger', 'generate', '--period', '2025-12', '--kind', 'accounts', ...AUDIT, '-o', byAccount, '--json']);
       const accounts = fs.readFileSync(byAccount, 'utf-8');
@@ -2533,8 +2535,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const own = (v: string): string => new Decimal(v).abs().toFixed(2);
       const opening: Record<string, string> = { '1111': BANK_BASELINE, '1120': '3480.00', '1135': '320.00', '2110': '2320.00', '2125': '480.00' };
       const expected = Object.fromEntries(
-        [...Object.keys(ENDING).filter((c) => !['1320', '3100', '3200'].includes(c)), '2150'].sort()
-          .map((c) => [c, `${opening[c] ?? '0.00'} ${c === '2150' ? '0.00' : own(ENDING[c as keyof typeof ENDING])}`])
+        [...Object.keys(ENDING).filter((c) => !['1320', '3100', '3200'].includes(c)), '2150', '3300', '3900'].sort()
+          .map((c) => [c, `${opening[c] ?? '0.00'} ${
+            c === '3300' ? NET_INCOME : /^(2150|3900|[46])/.test(c) ? '0.00' : own(ENDING[c as keyof typeof ENDING])}`])
       );
       const declared = anexo24Rows(accounts, 'AuxiliarCtas:Cuenta');
       expect(Object.fromEntries(Object.entries(declared).map(([c, r]) => [c, `${r.SaldoIni} ${r.SaldoFin}`]))).toEqual(expected);
