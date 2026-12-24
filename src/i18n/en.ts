@@ -9951,6 +9951,11 @@ WHAT IS RECORDED
   'ledger.period.reopen.filed.obligation.ieps_monthly': 'Monthly IEPS',
   'ledger.period.reopen.filed.obligation.diot': 'DIOT',
   'ledger.period.reopen.filed.obligation.e_accounting': 'Electronic accounting',
+  'ledger.period.reopen.filed.obligation.isr_annual': 'Annual ISR',
+  'ledger.period.reopen.filed.obligation.imss_fees': 'IMSS fees',
+  'ledger.period.reopen.filed.obligation.imss_retirement_fees': 'IMSS retirement fees (RCV)',
+  'ledger.period.reopen.filed.obligation.infonavit': 'INFONAVIT contributions',
+  'ledger.period.reopen.filed.obligation.state_payroll_tax': 'State payroll tax (ISN)',
   'ledger.period.reopen.filed.return_type.original': 'original',
   'ledger.period.reopen.filed.return_type.amended': 'complementary',
   'ledger.period.reopen.filed.kind.catalogo': 'chart of accounts',
@@ -12397,11 +12402,12 @@ WHAT IS RECORDED
   // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Record a monthly return already filed in the SAT portal (IVA, provisional ISR, withholdings, IEPS, DIOT or electronic accounting): its acuse, what it left payable or in favour, its payment and, for the IVA, the balances it credited',
-  'help.filing.record.option.form': 'which return it is: {forms} (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)',
-  'help.filing.record.option.period': 'month the return covers',
-  'help.filing.record.option.filed_on': 'day the return was filed (YYYY-MM-DD), after its month ends',
-  'help.filing.record.option.acuse': 'operation number of the acknowledgement («acuse»): how the record names this return',
+    'Record a return already filed: the monthly ones to the SAT (IVA, provisional ISR, withholdings, IEPS, DIOT, electronic accounting), the annual ISR, the IMSS, the INFONAVIT or the payroll tax of a state. It keeps its acuse, what it left payable or in favour, its payment and, for the IVA, the balances it credited',
+  'help.filing.record.option.form': 'which return it is: {forms} (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent, isr-annual the annual ISR, imss the monthly fees of the IMSS, rcv its retirement, severance and old-age fees, infonavit the housing contribution, isn the payroll tax of a state)',
+  'help.filing.record.option.period': 'what the return covers: a month 2026-08; two months 2026-B4 (rcv, infonavit, or isn where its state says so); a quarter 2026-Q3 (isn only); the year FY2026 (isr-annual)',
+  'help.filing.record.option.state': 'isn only, and required there: the state the payroll tax was paid to, by its key in the SAT catalogue (JAL, CMX, NLE)',
+  'help.filing.record.option.filed_on': 'day the return was filed (YYYY-MM-DD), after its period ends',
+  'help.filing.record.option.acuse': 'operation number of the acknowledgement («acuse»), or the folio of the payment to the IMSS or to the state: how the record names this return',
   'help.filing.record.option.same_submission':
     'this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused',
   'help.filing.record.option.capture_line': 'payment reference the SAT gave with the filing (the capture line), when the return has something to pay',
@@ -12424,9 +12430,14 @@ WHAT IS RECORDED
     '  January\'s provisional ISR, 12,000.00 payable and paid that day; the workpaper of February takes it as a payment already made (LISR art. 14 fr. III):\n' +
     '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17\n' +
     '  March\'s withholdings, 2,067.00 remitted that day: 1,067.00 of IVA withheld to vendors and 1,000.00 of ISR:\n' +
-    '    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17',
+    '    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17\n' +
+    '  The INFONAVIT of July and August, and Jalisco\'s payroll tax of August, each with its own period:\n' +
+    '    mnemosine filing record --form infonavit --period 2026-B4 --filed-on 2026-09-17 --acuse SUA-0901 --payable 9800.00 --paid 9800.00 --paid-on 2026-09-17\n' +
+    '    mnemosine filing record --form isn --state JAL --period 2026-08 --filed-on 2026-09-11 --acuse JAL-0801 --payable 3000.00 --paid 3000.00 --paid-on 2026-09-11',
   'filing.record.form_invalid': '--form "{value}" is not a return this command records: use {forms}. Nothing was written.',
-  'filing.record.period_invalid': '--period "{value}" is not a month: use YYYY-MM (for example 2026-08). Nothing was written.',
+  'filing.record.period_invalid': '--period "{value}" is not a period of --form {form}: write it as {examples}. Nothing was written.',
+  'filing.record.state_only_isn': '--state goes with --form isn only: a return of --form {form} is not paid to a state. Nothing was written.',
+  'filing.record.state_invalid': '--form isn needs the state it was paid to, and --state "{value}" is not one: use its key in the SAT\'s catalogue ({states}). Nothing was written.',
   'filing.record.date_invalid': '{flag} "{value}" is not a real day: use YYYY-MM-DD (for example 2026-09-15). Nothing was written.',
   'filing.record.acuse_required': 'Missing --acuse: the operation number of the acknowledgement is how the record names a return. Nothing was written.',
   'filing.record.capture_line_blank': '--capture-line is blank: give it, or leave it out when the return has nothing to pay. Nothing was written.',
@@ -12443,8 +12454,8 @@ WHAT IS RECORDED
   'filing.record.recorded': 'Recorded: {acuse} is the {period} return in force. Nothing was sent to the SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Record an amended monthly return («complementaria») already filed in the SAT portal, linked to the return it replaces; both are kept',
-  'help.filing.correct.option.replaces': 'acuse of the return in force this one replaces: the last one filed for that month',
+    'Record an amended return («complementaria») already filed in the SAT portal, linked to the return it replaces; both are kept',
+  'help.filing.correct.option.replaces': 'acuse of the return in force this one replaces: the last one filed for that period',
   'help.filing.correct.footer':
     'This records an amended return a person already filed (CFF art. 32). It sends nothing to the SAT.\n' +
     'The return it replaces stays in the record. From now on the month is read from the amended one, and later working papers take its balance in favour from it.\n' +
@@ -12455,7 +12466,7 @@ WHAT IS RECORDED
     '    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run\n' +
     '  Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:\n' +
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
-  'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a month is recorded with `mnemosine filing record`. Nothing was written.',
+  'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a period is recorded with `mnemosine filing record`. Nothing was written.',
   // ==== MNE-001-915 · filing post, the month's IVA determination as a draft (issues #308 and #1321) ====
   'help.filing.post.description':
     'Propose the month\'s IVA determination entry as a draft for review: the IVA charged settled against the IVA creditable, into IVA payable or in favour',
@@ -12517,19 +12528,19 @@ WHAT IS RECORDED
   'filing.balance.ieps_refund': 'An IEPS balance is refunded only to a taxpayer whose exports are at least 90 % of the month\'s activities; anyone else offsets it (LIEPS art. 5). The record does not check it.',
   'filing.balance.dry_run': 'Dry run: the record is valid and was rolled back; nothing was written.',
   'filing.balance.recorded': 'Recorded. Nothing was sent to the SAT.',
-  'help.filing.list.description': 'List the monthly returns recorded for a year, with their acknowledgement and their amendments',
-  'help.filing.list.option.year': 'year of the months the returns cover, for example 2027',
+  'help.filing.list.description': 'List the returns recorded for a year, with their acknowledgement and their amendments',
+  'help.filing.list.option.year': 'year of the periods the returns cover, for example 2027',
   'help.filing.list.option.form': 'only this return: {forms}',
   'help.filing.list.option.status': 'only the returns in this state: {states} (filed is the one in force, amended the one a later return replaced)',
   'help.filing.list.option.all_entities': 'every client you were granted, instead of one entity',
   'help.filing.list.footer':
-    'Examples:\n  mnemosine filing list --year 2027\n  mnemosine filing list --year 2027 --form iva --all-entities --status filed\n\nIt lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. A month with no record is not a row; what is missing or late is in `obligation list`.',
+    'Examples:\n  mnemosine filing list --year 2027\n  mnemosine filing list --year 2027 --form iva --all-entities --status filed\n\nIt lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. Each row says its period: a month, two (2027-B1), a quarter (2027-Q1) or the year (FY2027). A period with no record is not a row; `obligation list` says what is missing or late among the monthly returns to the SAT.',
   'filing.list.form_invalid': '--form "{value}" is not a return the record keeps: use {known}.',
   'filing.list.year_invalid': '--year "{value}" is not a year: use four digits (for example 2027).',
   'filing.list.status_invalid': '--status "{value}" does not exist: use {known}.',
   'filing.list.status.filed': 'in force',
   'filing.list.status.amended': 'replaced',
-  'filing.list.coverage': 'A month with no record is not listed: `mnemosine obligation list` says what is missing or late.',
+  'filing.list.coverage': 'A period with no record is not listed: `mnemosine obligation list` says what is missing or late among the monthly returns to the SAT.',
   'help.portfolio.description': 'List the clients you were granted: the current period of each, its ended periods still open, and the drafts and questions that wait for a person',
   'help.portfolio.option.attention': 'show only the clients that need work',
   'help.portfolio.option.check': 'exit with 4 when a client needs work',
@@ -13115,12 +13126,16 @@ WHAT IS RECORDED
   'filed_return.informative_states_no_amount': 'A {obligation} return only informs: it states no amount payable, balance in favour, capture line or payment. Nothing was written.',
   'filed_return.number_held_by_another': 'The operation number {acknowledgement} is already the {holder} return of {period}. Check the acknowledgement: if this tax was declared in that same submission, say so with --same-submission. Nothing was written.',
   'filed_return.number_of_another_submission': 'The operation number {acknowledgement} is already the {holder} return of {period}, and a {apart} return is always a submission of its own, with its own number. Check the acknowledgement. Nothing was written.',
-  'filed_return.submission_differs': 'The operation number {acknowledgement} is the {holder} return, recorded with {recorded}; this return says {given}. One submission has one month, one filing date and one capture line: check the acknowledgement. Nothing was written.',
+  'filed_return.submission_differs': 'The operation number {acknowledgement} is the {holder} return, recorded with {recorded}; this return says {given}. The returns of one submission cover periods that end together, and have one filing date and one capture line: check the acknowledgement. Nothing was written.',
   'filed_return.submission_unknown': 'No other return of this entity has the operation number {acknowledgement}, so there is no submission to share. Check the number; for the first return of a submission leave --same-submission out. Nothing was written.',
   'filed_return.obligation_invalid': '"{value}" is not an obligation of the record of filed returns: use {obligations}.',
   'filed_return.period_invalid': '"{value}" is not a month: use YYYY-MM (for example 2026-08).',
+  'filed_return.period_not_of_obligation': '"{value}" is not a period of a {obligation} return: write it as {examples}. Nothing was written.',
+  'filed_return.period_overlaps': 'The return for {held} (number {acknowledgement}) already covers part of {period} for that state: a month is filed once. Check the period. Nothing was written.',
+  'filed_return.state_invalid': 'The payroll tax states the state it was paid to, and "{value}" is not one: use its key in the SAT\'s catalogue ({states}). Nothing was written.',
+  'filed_return.state_not_for_obligation': 'A {obligation} return has no state: only the payroll tax is paid to one. Nothing was written.',
   'filed_return.filed_on_not_a_day': 'The filing date "{value}" is not a real day: use YYYY-MM-DD (for example 2026-09-15). Nothing was written.',
-  'filed_return.filed_before_period_ends': 'The return for {period} is filed once its month ends, on {earliest} or later: {value} cannot be its filing date. Nothing was written.',
+  'filed_return.filed_before_period_ends': 'The return for {period} is filed once its period ends, on {earliest} or later: {value} cannot be its filing date. Nothing was written.',
   'filed_return.paid_on_not_a_day': 'The payment date "{value}" is not a real day: use YYYY-MM-DD (for example 2026-09-16). Nothing was written.',
   'filed_return.paid_before_filed': 'The payment on {paidOn} comes before the filing on {filedOn}: a return is paid with the capture line its filing gives, that day or later. Nothing was written.',
   'filed_return.payment_incomplete': 'A payment states both what was paid and the day it was paid. Nothing was written.',
@@ -13136,12 +13151,12 @@ WHAT IS RECORDED
   'filed_return.credit_above_available': 'Return {acknowledgement} ({sourcePeriod}) has {available} of its balance in favour left to credit, after what the returns in force of other months credited, what was compensated and any refund request: {requested} cannot be credited from it (LIVA art. 6). Nothing was written.',
   'filed_return.amended_below_used': 'The amended return leaves {balance} in favour for {period}, but {used} of that balance is already used: {credited} credited by the returns in force {returns}, and {compensated} compensated. Amend those returns first, then record this one (LIVA art. 6, CFF art. 32). Nothing was written.',
   'filed_return.replaced_unknown': 'No return with operation number {acknowledgement} is recorded for this entity and tax: an amended return replaces one already recorded. Nothing was written.',
-  'filed_return.replaced_other_period': 'Return {acknowledgement} covers {replacedPeriod}: an amended return for {period} replaces a return of the same month. Nothing was written.',
+  'filed_return.replaced_other_period': 'Return {acknowledgement} covers {replacedPeriod}: an amended return for {period} replaces a return of the same period. Nothing was written.',
   'filed_return.amended_before_replaced': 'The amended return is filed on {filedOn}, before return {acknowledgement}, which it replaces, was filed on {replacedFiledOn}: an amendment comes after (CFF art. 32). Nothing was written.',
   'filed_return.acknowledgement_taken': 'The operation number {acknowledgement} is already recorded for this tax of the entity: one submission is one return of each tax it declares. Nothing was written.',
   'iva_reclass.month_invalid': 'The month must be YYYY-MM, e.g. 2026-03; got «{value}». Nothing was read or written.',
   'iva_reclass.month_filed': 'The {month} VAT return of this entity is kept as filed (acknowledgement {acknowledgement}): its VAT is not reclassified. That month changes only by an amended return (CFF art. 32). Nothing was written.',
-  'filed_return.original_exists': 'The {period} return of this tax is already recorded: another return for that month is an amendment, which names the return in force it replaces. Nothing was written.',
+  'filed_return.original_exists': 'The {period} return of this tax is already recorded: another return for that period is an amendment, which names the return in force it replaces. Nothing was written.',
   'filed_return.already_replaced': 'Return {acknowledgement} was already replaced by another amended return: an amendment replaces the return in force of {period}, the last one filed. Nothing was written.',
   'help.diot.description':
     'Mexican DIOT: build the month from paid transactions, check it, and export the working paper',

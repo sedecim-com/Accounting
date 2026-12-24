@@ -88,6 +88,17 @@ describe('parseFilingRecord', () => {
     expect(refusal({ ...march, withheldVat: '-1' })).toEqual({ exit: 2, key: 'filing.record.amount_invalid' });
   });
 
+  it('MNE-001-1266 · each of the new forms takes its own period, and the payroll tax its state', () => {
+    const paid = { filedOn: '2027-03-30', acuse: 'OP-SYN-Y', payable: '10.00' };
+    const base = { filedOn: '2027-03-30', acknowledgementNumber: 'OP-SYN-Y', amountPayable: '10.00' };
+    expect(parseFilingRecord({ ...paid, form: 'isr-annual', period: 'fy2026' })).toEqual({ ...base, obligation: 'isr_annual', period: 'FY2026' });
+    expect(parseFilingRecord({ ...paid, form: 'imss', period: '2026-08' })).toEqual({ ...base, obligation: 'imss_fees', period: '2026-08' });
+    expect(parseFilingRecord({ ...paid, form: 'rcv', period: '2026-B4' })).toEqual({ ...base, obligation: 'imss_retirement_fees', period: '2026-B4' });
+    expect(parseFilingRecord({ ...paid, form: 'infonavit', period: '2026-b4' })).toEqual({ ...base, obligation: 'infonavit', period: '2026-B4' });
+    expect(parseFilingRecord({ ...paid, form: 'isn', period: '2026-Q3', state: ' nle ' }))
+      .toEqual({ ...base, obligation: 'state_payroll_tax', period: '2026-Q3', stateCode: 'NLE' });
+  });
+
   it('a return at zero is stated with --payable 0', () => {
     expect(parseFilingRecord({ ...AUGUST, payable: '0', paid: undefined, paidOn: undefined, credit: undefined }))
       .toMatchObject({ amountPayable: '0' });
@@ -99,6 +110,9 @@ describe('parseFilingRecord', () => {
     ['an amount on a return that only informs', { form: 'diot' }, 'filing.record.informative_amount'],
     ['no --period', { period: undefined }, 'filing.record.period_invalid'],
     ['a period that is not a month', { period: '2026-13' }, 'filing.record.period_invalid'],
+    ['a period of another form', { period: '2026-B4' }, 'filing.record.period_invalid'],
+    ['a state on a return that has none', { state: 'JAL' }, 'filing.record.state_only_isn'],
+    ['a payroll tax without --state', { form: 'isn' }, 'filing.record.state_invalid'],
     ['no --filed-on', { filedOn: undefined }, 'filing.record.date_invalid'],
     ['a filing date that is not a day', { filedOn: '2026-02-30' }, 'filing.record.date_invalid'],
     ['no --acuse', { acuse: undefined }, 'filing.record.acuse_required'],

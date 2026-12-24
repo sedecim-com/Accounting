@@ -8868,6 +8868,11 @@ QUÉ QUEDA REGISTRADO
   'ledger.period.reopen.filed.obligation.ieps_monthly': 'IEPS mensual',
   'ledger.period.reopen.filed.obligation.diot': 'operaciones con terceros (DIOT)',
   'ledger.period.reopen.filed.obligation.e_accounting': 'contabilidad electrónica',
+  'ledger.period.reopen.filed.obligation.isr_annual': 'ISR anual',
+  'ledger.period.reopen.filed.obligation.imss_fees': 'cuotas del IMSS',
+  'ledger.period.reopen.filed.obligation.imss_retirement_fees': 'cuotas de retiro, cesantía y vejez (RCV)',
+  'ledger.period.reopen.filed.obligation.infonavit': 'aportaciones al INFONAVIT',
+  'ledger.period.reopen.filed.obligation.state_payroll_tax': 'impuesto estatal sobre nóminas (ISN)',
   'ledger.period.reopen.filed.return_type.original': 'normal',
   'ledger.period.reopen.filed.return_type.amended': 'complementaria',
   'ledger.period.reopen.filed.kind.catalogo': 'catálogo de cuentas',
@@ -11152,11 +11157,12 @@ QUÉ QUEDA REGISTRADO
   // ==== end of MNE-001-914 ====
   // ==== MNE-001-577 · filing record (issue #308, part 3/3) ====
   'help.filing.record.description':
-    'Registra una declaración mensual ya presentada en el portal del SAT (IVA, ISR provisional, retenciones, IEPS, DIOT o contabilidad electrónica): su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
-  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional, withholdings el ISR y el IVA retenidos que se enteraron, ieps el IEPS mensual, diot la información de proveedores, e-accounting la balanza enviada)',
-  'help.filing.record.option.period': 'mes que cubre la declaración',
-  'help.filing.record.option.filed_on': 'día en que se presentó (AAAA-MM-DD), después de que termina su mes',
-  'help.filing.record.option.acuse': 'número de operación del acuse: así nombra el registro a esta declaración',
+    'Registra una declaración ya presentada: las mensuales al SAT (IVA, ISR provisional, retenciones, IEPS, DIOT, contabilidad electrónica), la anual de ISR, el IMSS, el INFONAVIT o el impuesto sobre nóminas de un estado. Guarda su acuse, lo que quedó a cargo o a favor, su pago y, en el IVA, los saldos que acreditó',
+  'help.filing.record.option.form': 'qué declaración es: {forms} (iva el IVA mensual, isr el ISR provisional, withholdings el ISR y el IVA retenidos que se enteraron, ieps el IEPS mensual, diot la información de proveedores, e-accounting la balanza enviada, isr-annual la anual de ISR, imss las cuotas mensuales del IMSS, rcv las de retiro, cesantía y vejez, infonavit las aportaciones de vivienda, isn el impuesto sobre nóminas de un estado)',
+  'help.filing.record.option.period': 'lo que cubre la declaración: un mes 2026-08; un bimestre 2026-B4 (rcv, infonavit, o isn donde su estado lo dice); un trimestre 2026-Q3 (sólo isn); el ejercicio FY2026 (isr-annual)',
+  'help.filing.record.option.state': 'sólo en isn, y ahí obligatorio: el estado al que se pagó el impuesto sobre nóminas, con su clave del catálogo del SAT (JAL, CMX, NLE)',
+  'help.filing.record.option.filed_on': 'día en que se presentó (AAAA-MM-DD), después de que termina su periodo',
+  'help.filing.record.option.acuse': 'número de operación del acuse, o el folio del pago al IMSS o al estado: así nombra el registro a esta declaración',
   'help.filing.record.option.same_submission':
     'esta declaración fue en el mismo envío que otra ya registrada, con el mismo número de operación; sin esta bandera se rechaza un número que ya tiene otra declaración',
   'help.filing.record.option.capture_line': 'línea de captura del pago, cuando la declaración tiene algo que pagar',
@@ -11179,9 +11185,14 @@ QUÉ QUEDA REGISTRADO
     '  El ISR provisional de enero, 12,000.00 a cargo pagados ese día; el papel de trabajo de febrero lo toma como pago ya hecho (LISR art. 14 fr. III):\n' +
     '    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17\n' +
     '  Las retenciones de marzo, 2,067.00 enterados ese día: 1,067.00 de IVA retenido a proveedores y 1,000.00 de ISR:\n' +
-    '    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17',
+    '    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17\n' +
+    '  El INFONAVIT de julio y agosto, y el impuesto sobre nóminas de Jalisco de agosto, cada uno con su periodo:\n' +
+    '    mnemosine filing record --form infonavit --period 2026-B4 --filed-on 2026-09-17 --acuse SUA-0901 --payable 9800.00 --paid 9800.00 --paid-on 2026-09-17\n' +
+    '    mnemosine filing record --form isn --state JAL --period 2026-08 --filed-on 2026-09-11 --acuse JAL-0801 --payable 3000.00 --paid 3000.00 --paid-on 2026-09-11',
   'filing.record.form_invalid': '--form "{value}" no es una declaración que este comando registre: usa {forms}. No se escribió nada.',
-  'filing.record.period_invalid': '--period "{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08). No se escribió nada.',
+  'filing.record.period_invalid': '--period "{value}" no es un periodo de --form {form}: escríbelo como {examples}. No se escribió nada.',
+  'filing.record.state_only_isn': '--state va sólo con --form isn: una declaración de --form {form} no se paga a un estado. No se escribió nada.',
+  'filing.record.state_invalid': '--form isn necesita el estado al que se pagó, y --state "{value}" no es uno: usa su clave del catálogo del SAT ({states}). No se escribió nada.',
   'filing.record.date_invalid': '{flag} "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
   'filing.record.acuse_required': 'Falta --acuse: el número de operación del acuse es como el registro nombra a una declaración. No se escribió nada.',
   'filing.record.capture_line_blank': '--capture-line está en blanco: dala, o déjala fuera cuando la declaración no tiene nada que pagar. No se escribió nada.',
@@ -11198,8 +11209,8 @@ QUÉ QUEDA REGISTRADO
   'filing.record.recorded': 'Registrada: {acuse} es la declaración vigente de {period}. No se envió nada al SAT.',
   // ==== MNE-001-629 · filing correct (issue #308) ====
   'help.filing.correct.description':
-    'Registra una declaración complementaria mensual ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
-  'help.filing.correct.option.replaces': 'acuse de la declaración vigente que ésta sustituye: la última presentada de ese mes',
+    'Registra una declaración complementaria ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
+  'help.filing.correct.option.replaces': 'acuse de la declaración vigente que ésta sustituye: la última presentada de ese periodo',
   'help.filing.correct.footer':
     'Esto registra una complementaria que una persona ya presentó (CFF art. 32). No envía nada al SAT.\n' +
     'La declaración que sustituye se queda en el registro. Desde ahora el mes se lee de la complementaria, y los papeles de trabajo posteriores toman de ella su saldo a favor.\n' +
@@ -11210,7 +11221,7 @@ QUÉ QUEDA REGISTRADO
     '    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run\n' +
     '  Corregir agosto: 8,500.00 de IVA menos los mismos 3,000.00 acreditados de julio, 5,500.00 a cargo, y los 500.00 de diferencia pagados ese día:\n' +
     '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
-  'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un mes se registra con `mnemosine filing record`. No se escribió nada.',
+  'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un periodo se registra con `mnemosine filing record`. No se escribió nada.',
   // ==== MNE-001-915 · filing post, the month's IVA determination as a draft; see en.ts ====
   'help.filing.post.description':
     'Propone como borrador para revisión la póliza de determinación del IVA del mes: el trasladado saldado contra el acreditable, a IVA por pagar o a favor',
@@ -11272,19 +11283,19 @@ QUÉ QUEDA REGISTRADO
   'filing.balance.ieps_refund': 'Un saldo de IEPS sólo se devuelve a quien sus exportaciones son al menos el 90 % de sus actividades del mes; los demás lo compensan (LIEPS art. 5). El registro no lo revisa.',
   'filing.balance.dry_run': 'Simulación: el registro es válido y se deshizo; no se escribió nada.',
   'filing.balance.recorded': 'Registrado. No se envió nada al SAT.',
-  'help.filing.list.description': 'Lista las declaraciones mensuales registradas de un año, con su acuse y sus complementarias',
-  'help.filing.list.option.year': 'año de los meses que cubren las declaraciones, por ejemplo 2027',
+  'help.filing.list.description': 'Lista las declaraciones registradas de un año, con su acuse y sus complementarias',
+  'help.filing.list.option.year': 'año de los periodos que cubren las declaraciones, por ejemplo 2027',
   'help.filing.list.option.form': 'sólo esta declaración: {forms}',
   'help.filing.list.option.status': 'sólo las declaraciones en este estado: {states} (filed es la vigente, amended la que otra posterior sustituyó)',
   'help.filing.list.option.all_entities': 'todos los clientes que tienes asignados, en vez de una entidad',
   'help.filing.list.footer':
-    'Ejemplos:\n  mnemosine filing list --year 2027\n  mnemosine filing list --year 2027 --form iva --all-entities --status filed\n\nLista lo que una persona registró con `filing record` y `filing correct`: no se consulta al SAT. Un mes sin registro no es un renglón; lo que falta o va tarde está en `obligation list`.',
+    'Ejemplos:\n  mnemosine filing list --year 2027\n  mnemosine filing list --year 2027 --form iva --all-entities --status filed\n\nLista lo que una persona registró con `filing record` y `filing correct`: no se consulta al SAT. Cada renglón dice su periodo: un mes, un bimestre (2027-B1), un trimestre (2027-Q1) o el ejercicio (FY2027). Un periodo sin registro no es un renglón; `obligation list` dice lo que falta o va tarde de las mensuales al SAT.',
   'filing.list.form_invalid': '--form "{value}" no es una declaración que el registro guarde: usa {known}.',
   'filing.list.year_invalid': '--year "{value}" no es un año: usa cuatro dígitos (por ejemplo 2027).',
   'filing.list.status_invalid': '--status "{value}" no existe: usa {known}.',
   'filing.list.status.filed': 'vigente',
   'filing.list.status.amended': 'sustituida',
-  'filing.list.coverage': 'Un mes sin registro no sale en la lista: `mnemosine obligation list` dice lo que falta o va tarde.',
+  'filing.list.coverage': 'Un periodo sin registro no sale en la lista: `mnemosine obligation list` dice lo que falta o va tarde de las mensuales al SAT.',
   'help.portfolio.description': 'Lista los clientes que tienes asignados: el periodo en curso de cada uno, sus periodos vencidos aún abiertos, y los borradores y dudas que esperan a una persona',
   'help.portfolio.option.attention': 'muestra sólo los clientes que necesitan trabajo',
   'help.portfolio.option.check': 'sale con 4 cuando algún cliente necesita trabajo',
@@ -11869,12 +11880,16 @@ QUÉ QUEDA REGISTRADO
   'filed_return.informative_states_no_amount': 'Una declaración {obligation} sólo informa: no dice importe a cargo, saldo a favor, línea de captura ni pago. No se escribió nada.',
   'filed_return.number_held_by_another': 'El número de operación {acknowledgement} ya es el de la declaración {holder} de {period}. Revisa el acuse: si este impuesto se declaró en ese mismo envío, dilo con --same-submission. No se escribió nada.',
   'filed_return.number_of_another_submission': 'El número de operación {acknowledgement} ya es el de la declaración {holder} de {period}, y una declaración {apart} siempre es un envío aparte, con su propio número. Revisa el acuse. No se escribió nada.',
-  'filed_return.submission_differs': 'El número de operación {acknowledgement} es el de la declaración {holder}, registrada con {recorded}; ésta dice {given}. Un envío tiene un solo mes, una sola fecha de presentación y una sola línea de captura: revisa el acuse. No se escribió nada.',
+  'filed_return.submission_differs': 'El número de operación {acknowledgement} es el de la declaración {holder}, registrada con {recorded}; ésta dice {given}. Las declaraciones de un envío cubren periodos que terminan juntos, con una sola fecha de presentación y una sola línea de captura: revisa el acuse. No se escribió nada.',
   'filed_return.submission_unknown': 'Ninguna otra declaración de esta entidad tiene el número de operación {acknowledgement}, así que no hay envío que compartir. Revisa el número; en la primera declaración de un envío, deja fuera --same-submission. No se escribió nada.',
   'filed_return.obligation_invalid': '"{value}" no es una obligación del registro de declaraciones presentadas: usa {obligations}.',
   'filed_return.period_invalid': '"{value}" no es un mes: usa AAAA-MM (por ejemplo 2026-08).',
+  'filed_return.period_not_of_obligation': '"{value}" no es un periodo de una declaración {obligation}: escríbelo como {examples}. No se escribió nada.',
+  'filed_return.period_overlaps': 'La declaración de {held} (número {acknowledgement}) ya cubre parte de {period} en ese estado: un mes se declara una vez. Revisa el periodo. No se escribió nada.',
+  'filed_return.state_invalid': 'El impuesto sobre nóminas dice a qué estado se pagó, y "{value}" no es uno: usa su clave del catálogo del SAT ({states}). No se escribió nada.',
+  'filed_return.state_not_for_obligation': 'Una declaración {obligation} no lleva estado: sólo el impuesto sobre nóminas se paga a uno. No se escribió nada.',
   'filed_return.filed_on_not_a_day': 'La fecha de presentación "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-15). No se escribió nada.',
-  'filed_return.filed_before_period_ends': 'La declaración de {period} se presenta cuando termina su mes, el {earliest} o después: {value} no puede ser su fecha de presentación. No se escribió nada.',
+  'filed_return.filed_before_period_ends': 'La declaración de {period} se presenta cuando termina su periodo, el {earliest} o después: {value} no puede ser su fecha de presentación. No se escribió nada.',
   'filed_return.paid_on_not_a_day': 'La fecha de pago "{value}" no es un día real: usa AAAA-MM-DD (por ejemplo 2026-09-16). No se escribió nada.',
   'filed_return.paid_before_filed': 'El pago del {paidOn} es anterior a la presentación del {filedOn}: una declaración se paga con la línea de captura que da su presentación, ese día o después. No se escribió nada.',
   'filed_return.payment_incomplete': 'Un pago dice cuánto se pagó y qué día, las dos cosas. No se escribió nada.',
@@ -11890,12 +11905,12 @@ QUÉ QUEDA REGISTRADO
   'filed_return.credit_above_available': 'A la declaración {acknowledgement} ({sourcePeriod}) le quedan {available} de su saldo a favor por acreditar, después de lo que acreditaron las declaraciones vigentes de otros meses, lo compensado y cualquier solicitud de devolución: no se pueden acreditar {requested} de ella (LIVA art. 6). No se escribió nada.',
   'filed_return.amended_below_used': 'La complementaria deja {balance} a favor en {period}, pero ya se usaron {used} de ese saldo: {credited} acreditados por las declaraciones vigentes {returns} y {compensated} compensados. Corrige primero esas declaraciones y luego registra esta (LIVA art. 6, CFF art. 32). No se escribió nada.',
   'filed_return.replaced_unknown': 'No hay registrada una declaración con número de operación {acknowledgement} para esta entidad y este impuesto: una complementaria reemplaza una ya registrada. No se escribió nada.',
-  'filed_return.replaced_other_period': 'La declaración {acknowledgement} es de {replacedPeriod}: una complementaria de {period} reemplaza una declaración del mismo mes. No se escribió nada.',
+  'filed_return.replaced_other_period': 'La declaración {acknowledgement} es de {replacedPeriod}: una complementaria de {period} reemplaza una declaración del mismo periodo. No se escribió nada.',
   'filed_return.amended_before_replaced': 'La complementaria se presenta el {filedOn}, antes de que se presentara el {replacedFiledOn} la declaración {acknowledgement} que reemplaza: una complementaria va después (CFF art. 32). No se escribió nada.',
   'filed_return.acknowledgement_taken': 'El número de operación {acknowledgement} ya está registrado para este impuesto de la entidad: un envío es una declaración de cada impuesto que declara. No se escribió nada.',
   'iva_reclass.month_invalid': 'El mes va como AAAA-MM, p. ej. 2026-03; llegó «{value}». No se leyó ni se escribió nada.',
   'iva_reclass.month_filed': 'La declaración de IVA de {month} de esta entidad está guardada como presentada (acuse {acknowledgement}): su IVA no se reclasifica. Ese mes sólo cambia con una complementaria (CFF art. 32). No se escribió nada.',
-  'filed_return.original_exists': 'La declaración de {period} de este impuesto ya está registrada: otra declaración de ese mes es una complementaria, que nombra la vigente que reemplaza. No se escribió nada.',
+  'filed_return.original_exists': 'La declaración de {period} de este impuesto ya está registrada: otra declaración de ese periodo es una complementaria, que nombra la vigente que reemplaza. No se escribió nada.',
   'filed_return.already_replaced': 'La declaración {acknowledgement} ya la reemplazó otra complementaria: una complementaria reemplaza la vigente de {period}, la última presentada. No se escribió nada.',
   'help.diot.description':
     'DIOT de México: armar el mes a partir de operaciones pagadas, verificarlo y exportar el papel de trabajo',

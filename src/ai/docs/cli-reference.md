@@ -11328,22 +11328,23 @@ Options:
 Commands:
   workpaper|papel-trabajo      The auditable working paper of the month, line by
                                line
-  record|registrar [options]   Record a monthly return already filed in the SAT
-                               portal (IVA, provisional ISR, withholdings, IEPS,
-                               DIOT or electronic accounting): its acuse, what
-                               it left payable or in favour, its payment and,
-                               for the IVA, the balances it credited
-  correct|corregir [options]   Record an amended monthly return
-                               («complementaria») already filed in the SAT
-                               portal, linked to the return it replaces; both
-                               are kept
+  record|registrar [options]   Record a return already filed: the monthly ones
+                               to the SAT (IVA, provisional ISR, withholdings,
+                               IEPS, DIOT, electronic accounting), the annual
+                               ISR, the IMSS, the INFONAVIT or the payroll tax
+                               of a state. It keeps its acuse, what it left
+                               payable or in favour, its payment and, for the
+                               IVA, the balances it credited
+  correct|corregir [options]   Record an amended return («complementaria»)
+                               already filed in the SAT portal, linked to the
+                               return it replaces; both are kept
   post|contabilizar [options]  Propose the month's IVA determination entry as a
                                draft for review: the IVA charged settled against
                                the IVA creditable, into IVA payable or in favour
   balance|saldo                The balances in favour that the recorded returns
                                left
-  list|listar [options]        List the monthly returns recorded for a year,
-                               with their acknowledgement and their amendments
+  list|listar [options]        List the returns recorded for a year, with their
+                               acknowledgement and their amendments
   prepare|preparar [options]   Prepare a US employer return line by line from
                                the approved pay runs, kept as the one filing of
                                its quarter or year until it is filed
@@ -11416,8 +11417,9 @@ Examples:
 ```
 Usage: mnemosine filing record|registrar [options]
 
-Record a monthly return already filed in the SAT portal (IVA, provisional ISR,
-withholdings, IEPS, DIOT or electronic accounting): its acuse, what it left
+Record a return already filed: the monthly ones to the SAT (IVA, provisional
+ISR, withholdings, IEPS, DIOT, electronic accounting), the annual ISR, the IMSS,
+the INFONAVIT or the payroll tax of a state. It keeps its acuse, what it left
 payable or in favour, its payment and, for the IVA, the balances it credited
 
 Options:
@@ -11429,10 +11431,11 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
-  --period <YYYY-MM>                       month the return covers
-  --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
-  --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
+  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting | isr-annual | imss | rcv | infonavit | isn (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent, isr-annual the annual ISR, imss the monthly fees of the IMSS, rcv its retirement, severance and old-age fees, infonavit the housing contribution, isn the payroll tax of a state)
+  --period <period>                        what the return covers: a month 2026-08; two months 2026-B4 (rcv, infonavit, or isn where its state says so); a quarter 2026-Q3 (isn only); the year FY2026 (isr-annual)
+  --state <key>                            isn only, and required there: the state the payroll tax was paid to, by its key in the SAT catalogue (JAL, CMX, NLE)
+  --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its period ends
+  --acuse <number>                         operation number of the acknowledgement («acuse»), or the folio of the payment to the IMSS or to the state: how the record names this return
   --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
@@ -11457,6 +11460,9 @@ Examples:
     mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17
   March's withholdings, 2,067.00 remitted that day: 1,067.00 of IVA withheld to vendors and 1,000.00 of ISR:
     mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17
+  The INFONAVIT of July and August, and Jalisco's payroll tax of August, each with its own period:
+    mnemosine filing record --form infonavit --period 2026-B4 --filed-on 2026-09-17 --acuse SUA-0901 --payable 9800.00 --paid 9800.00 --paid-on 2026-09-17
+    mnemosine filing record --form isn --state JAL --period 2026-08 --filed-on 2026-09-11 --acuse JAL-0801 --payable 3000.00 --paid 3000.00 --paid-on 2026-09-11
 ```
 
 ### `mnemosine filing correct` (alias: corregir)
@@ -11464,8 +11470,8 @@ Examples:
 ```
 Usage: mnemosine filing correct|corregir [options]
 
-Record an amended monthly return («complementaria») already filed in the SAT
-portal, linked to the return it replaces; both are kept
+Record an amended return («complementaria») already filed in the SAT portal,
+linked to the return it replaces; both are kept
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -11476,11 +11482,12 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
-  --period <YYYY-MM>                       month the return covers
-  --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that month
-  --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
-  --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
+  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting | isr-annual | imss | rcv | infonavit | isn (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent, isr-annual the annual ISR, imss the monthly fees of the IMSS, rcv its retirement, severance and old-age fees, infonavit the housing contribution, isn the payroll tax of a state)
+  --period <period>                        what the return covers: a month 2026-08; two months 2026-B4 (rcv, infonavit, or isn where its state says so); a quarter 2026-Q3 (isn only); the year FY2026 (isr-annual)
+  --state <key>                            isn only, and required there: the state the payroll tax was paid to, by its key in the SAT catalogue (JAL, CMX, NLE)
+  --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that period
+  --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its period ends
+  --acuse <number>                         operation number of the acknowledgement («acuse»), or the folio of the payment to the IMSS or to the state: how the record names this return
   --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
@@ -11601,8 +11608,8 @@ The record cannot be edited or deleted. Nothing is sent to the SAT and nothing i
 ```
 Usage: mnemosine filing list|listar [options]
 
-List the monthly returns recorded for a year, with their acknowledgement and
-their amendments
+List the returns recorded for a year, with their acknowledgement and their
+amendments
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -11614,8 +11621,8 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --year <YYYY>                            year of the months the returns cover, for example 2027
-  --form <form>                            only this return: iva | isr | withholdings | ieps | diot | e-accounting
+  --year <YYYY>                            year of the periods the returns cover, for example 2027
+  --form <form>                            only this return: iva | isr | withholdings | ieps | diot | e-accounting | isr-annual | imss | rcv | infonavit | isn
   -s, --status <status>                    only the returns in this state: filed | amended (filed is the one in force, amended the one a later return replaced)
   --all-entities                           every client you were granted, instead of one entity
   -h, --help                               display help for command
@@ -11624,7 +11631,7 @@ Examples:
   mnemosine filing list --year 2027
   mnemosine filing list --year 2027 --form iva --all-entities --status filed
 
-It lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. A month with no record is not a row; what is missing or late is in `obligation list`.
+It lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. Each row says its period: a month, two (2027-B1), a quarter (2027-Q1) or the year (FY2027). A period with no record is not a row; `obligation list` says what is missing or late among the monthly returns to the SAT.
 ```
 
 ### `mnemosine filing prepare` (alias: preparar)

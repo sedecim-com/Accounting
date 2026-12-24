@@ -16,7 +16,7 @@ import {
   INFORMATIVE_OBLIGATIONS,
   type FiledChain,
   type FiledReturn,
-  type FiledReturnObligation,
+  type MonthlyReturnObligation,
 } from './filed-returns.js';
 import { filingDueDate, rmfOf, type FilingDueDate } from './filing-due-dates.js';
 import { generateFilingWorkpaper, inReadOnlySnapshot, type FilingForm, type FormSection } from './filing-workpaper.js';
@@ -80,7 +80,7 @@ export interface ObligationFinding {
 }
 
 export interface MonthlyObligation {
-  obligation: FiledReturnObligation;
+  obligation: MonthlyReturnObligation;
   applies: Applies;
   why: KeyedText;
   due: FilingDueDate;
@@ -413,7 +413,7 @@ function sameAmount(declared: Decimal, books: { whole: Decimal; cents: Decimal; 
   return declared.minus(books.whole).abs().lessThan(1) || declared.minus(books.cents).abs().lessThan(books.parts ?? 1);
 }
 
-async function obligationOf(r: Reading, obligation: FiledReturnObligation): Promise<MonthlyObligation> {
+async function obligationOf(r: Reading, obligation: MonthlyReturnObligation): Promise<MonthlyObligation> {
   const { today } = r.options;
   const filed = await filedReturnInForce(r.scope, obligation, r.period, r.client);
   const chain = await filedChainOf(r.scope, obligation, r.period, r.client);
@@ -473,7 +473,7 @@ async function obligationOf(r: Reading, obligation: FiledReturnObligation): Prom
 }
 
 /** In the order a month is filed: the payments of the 17th, then what only informs. */
-const ORDER: readonly FiledReturnObligation[] =
+const ORDER: readonly MonthlyReturnObligation[] =
   ['iva_monthly', 'isr_provisional', 'withholdings', 'ieps_monthly', 'diot', 'e_accounting'];
 
 /** Every monthly return to the SAT of one Mexican entity for one month. A foreign entity answers 404. */

@@ -7,6 +7,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 
 import {
   filedReturnInForce,
+  periodSpan,
   provisionalPaymentsBefore,
   recordFiledReturn,
   type FiledReturnFiling,
@@ -96,6 +97,14 @@ describe('recordFiledReturn refuses by key, before Postgres speaks', () => {
       credits: [{ sourceAcknowledgement: 'OP-SYN-0701', amount: '1000.00' },
         { sourceAcknowledgement: ' OP-SYN-0701', amount: '2000.00' }],
     }, 'credits[1].sourceAcknowledgement', 'filed_return.credit_repeated'],
+    ['MNE-001-1266 · an INFONAVIT of one month, whose periods are of two', { obligation: 'infonavit', credits: [] },
+      'period', 'filed_return.period_not_of_obligation'],
+    ['one of two months filed before the second ends',
+      { obligation: 'infonavit', credits: [], period: '2026-B4', filedOn: '2026-08-31' }, 'filedOn', 'filed_return.filed_before_period_ends'],
+    ['an annual return filed before its year ends',
+      { obligation: 'isr_annual', credits: [], period: 'FY2026', filedOn: '2026-12-31', paidOn: '2026-12-31' }, 'filedOn', 'filed_return.filed_before_period_ends'],
+    ['a payroll tax that does not say its state', { obligation: 'state_payroll_tax', credits: [] }, 'stateCode', 'filed_return.state_invalid'],
+    ['a state on a return that is not paid to one', { stateCode: 'JAL' }, 'stateCode', 'filed_return.state_not_for_obligation'],
     ['an amendment with no return named', { replacesAcknowledgement: '' }, 'replacesAcknowledgement',
       'filed_return.acknowledgement_required'],
   ])('%s', async (_, change, field, key) => {
@@ -194,7 +203,7 @@ describe('recordFiledReturn says the three UNIQUE violations in words', () => {
     await expect(recordFiledReturn(scope, august, client as never)).rejects.toThrow('stop');
     expect(mockTransaction).not.toHaveBeenCalled();
     expect(client.query.mock.calls[0][1]).toEqual(
-      ['entity-1', 'tenant-1', null, 'iva_monthly', ['OP-SYN-0801', 'OP-SYN-0701']]);
+      ['entity-1', 'tenant-1', null, 'iva_monthly', ['OP-SYN-0801', 'OP-SYN-0701'], null]);
 
     mockTransaction.mockImplementation((fn: (c: unknown) => unknown) => fn(clientFailingOnInsert(new Error('tx'))));
     await expect(recordFiledReturn(scope, august)).rejects.toThrow('tx');
@@ -215,12 +224,27 @@ describe('recordFiledReturn says the three UNIQUE violations in words', () => {
   });
 });
 
+describe('the period of each return (MNE-001-1266)', () => {
+  it.each<[FiledReturnFiling['obligation'], string, { start: string; months: number } | null]>([
+    ['iva_monthly', '2026-08', { start: '2026-08', months: 1 }],
+    ['infonavit', '2026-B1', { start: '2026-01', months: 2 }],
+    ['imss_retirement_fees', '2026-B6', { start: '2026-11', months: 2 }],
+    ['state_payroll_tax', '2026-Q4', { start: '2026-10', months: 3 }],
+    ['isr_annual', 'FY2026', { start: '2026-01', months: 12 }],
+    ['iva_monthly', '2026-B4', null], ['imss_fees', '2026-B4', null], ['infonavit', '2026-08', null],
+    ['infonavit', '2026-B7', null], ['state_payroll_tax', 'FY2026', null], ['isr_annual', '2026', null],
+  ])('%s %s', (obligation, period, span) => expect(periodSpan(obligation, period)).toEqual(span));
+});
+
 describe('filedReturnInForce', () => {
   it('refuses a period or an obligation it does not know, by key', async () => {
     const bad = await filedReturnInForce(scope, 'iva_monthly', '2026-8').catch((e: unknown) => e);
     expect((bad as AppError).messageKey?.key).toBe('filed_return.period_invalid');
     const other = await filedReturnInForce(scope, 'iva_annual' as never, '2026-08').catch((e: unknown) => e);
     expect((other as AppError).messageKey?.key).toBe('filed_return.obligation_invalid');
+    // The record keeps the annual return, and this reader answers for one month.
+    const annual = await filedReturnInForce(scope, 'isr_annual' as never, '2026-01').catch((e: unknown) => e);
+    expect((annual as AppError).messageKey?.key).toBe('filed_return.obligation_invalid');
     expect(mockQuery).not.toHaveBeenCalled();
   });
 

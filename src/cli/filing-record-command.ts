@@ -7,10 +7,13 @@ import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
 import {
   INFORMATIVE_OBLIGATIONS,
+  periodExamples,
+  periodSpan,
   recordFiledReturn,
   type CreditLeftOut,
   type FiledReturnFiling,
 } from '../services/fiscal/filed-returns.js';
+import { MX_STATE_KEYS } from '../services/payroll/common/employee-service.js';
 import { todayFor } from '../services/policy/today.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import type { Palette } from './palette.js';
@@ -43,7 +46,10 @@ import {
 // `--withheld-vat`, the part of `--payable` that is IVA, and with neither
 // `--credit` nor `--in-favor` (LIVA art. 1o.-A). `--form ieps` records the
 // monthly IEPS, and `--form diot` and `--form e-accounting` two returns that
-// only inform: neither takes an amount. Returns declared in one submission
+// only inform: neither takes an amount. Five more cover periods of their own
+// (MNE-001-1266): `isr-annual` a year, `imss` a month, `rcv`
+// and `infonavit` two months, and `isn`, the payroll tax of a state, one, two
+// or three, with `--state`. Returns declared in one submission
 // share its operation number, and every one after the first says so with
 // `--same-submission`: without it a number another return holds is refused,
 // because it is usually the wrong one. It writes
@@ -96,7 +102,7 @@ export interface FilingRecordDeps {
 interface Opts {
   entity?: string; tenant?: string; user?: string;
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
-  form?: string; period?: string; filedOn?: string; captureLine?: string;
+  form?: string; period?: string; state?: string; filedOn?: string; captureLine?: string;
   // NOTE: `--acuse` is the catalogue's spelling of the flag (the SAT's word on
   // the acknowledgement), and Commander derives this attribute from it. The
   // quoted key mirrors that contract; it is not a name this code chose.
@@ -109,10 +115,10 @@ interface Opts {
 /** The forms this leaf records, as typed, and the obligation of the record each one is. */
 export const OBLIGATION_OF = {
   iva: 'iva_monthly', isr: 'isr_provisional', withholdings: 'withholdings', ieps: 'ieps_monthly',
-  diot: 'diot', 'e-accounting': 'e_accounting',
+  diot: 'diot', 'e-accounting': 'e_accounting', 'isr-annual': 'isr_annual',
+  imss: 'imss_fees', rcv: 'imss_retirement_fees', infonavit: 'infonavit', isn: 'state_payroll_tax',
 } as const;
 export const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
-const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 /** DECIMAL(19,2) of migration 337: up to seventeen digits before the point and two after. */
 const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;
 
@@ -147,8 +153,15 @@ function credit(value: string): { sourceAcknowledgement: string; amount: string 
 export function parseFilingRecord(opts: Opts): FilingCapture {
   const form = FORMS.find((f) => f === opts.form?.trim().toLowerCase());
   if (!form) throw usageError({ key: 'filing.record.form_invalid', params: { value: opts.form ?? '', forms: FORMS.join(', ') } });
-  const period = opts.period?.trim() ?? '';
-  if (!PERIOD.test(period)) throw usageError({ key: 'filing.record.period_invalid', params: { value: period } });
+  const period = opts.period?.trim().toUpperCase() ?? '';
+  if (!periodSpan(OBLIGATION_OF[form], period)) {
+    throw usageError({ key: 'filing.record.period_invalid', params: { value: period, form, examples: periodExamples(OBLIGATION_OF[form]) } });
+  }
+  const stateCode = opts.state?.trim().toUpperCase();
+  if (form !== 'isn' && stateCode !== undefined) throw usageError({ key: 'filing.record.state_only_isn', params: { form } });
+  if (form === 'isn' && !MX_STATE_KEYS.includes(stateCode ?? '')) {
+    throw usageError({ key: 'filing.record.state_invalid', params: { value: stateCode ?? '', states: MX_STATE_KEYS.join(', ') } });
+  }
   const filedOn = day('--filed-on', opts.filedOn);
   const acknowledgementNumber = opts['acuse']?.trim() ?? '';
   if (acknowledgementNumber === '') throw usageError({ key: 'filing.record.acuse_required' });
@@ -180,7 +193,7 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
   const paidOn = opts.paidOn === undefined ? undefined : day('--paid-on', opts.paidOn);
   const credits = (opts.credit ?? []).map(credit);
   return {
-    obligation: OBLIGATION_OF[form], period, filedOn, acknowledgementNumber,
+    obligation: OBLIGATION_OF[form], period, ...(stateCode === undefined ? {} : { stateCode }), filedOn, acknowledgementNumber,
     ...(opts.captureLine === undefined ? {} : { captureLine: opts.captureLine.trim() }),
     ...(amountPayable === undefined ? {} : { amountPayable }),
     ...(balanceInFavor === undefined ? {} : { balanceInFavor }),
@@ -227,7 +240,7 @@ export async function rehearse<T>(write: (c: pg.PoolClient) => Promise<T>): Prom
   });
 }
 
-/** What tells the two leaves apart: the first return of a month, or the amended one that replaces it. */
+/** What tells the two leaves apart: the first return of a period, or the amended one that replaces it. */
 const LEAVES = {
   record: {
     alias: 'registrar', parse: parseFilingRecord, description: 'help.filing.record.description',
@@ -253,7 +266,8 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
   withContext(leaf);
   withOutput(leaf);
   optionByKey(leaf, '--form <form>', 'help.filing.record.option.form', { params: { forms: FORMS.join(' | ') } });
-  optionByKey(leaf, '--period <YYYY-MM>', 'help.filing.record.option.period');
+  optionByKey(leaf, '--period <period>', 'help.filing.record.option.period');
+  optionByKey(leaf, '--state <key>', 'help.filing.record.option.state');
   if (name === 'correct') optionByKey(leaf, '--replaces <acuse>', 'help.filing.correct.option.replaces');
   optionByKey(leaf, '--filed-on <date>', 'help.filing.record.option.filed_on');
   optionByKey(leaf, '--acuse <number>', 'help.filing.record.option.acuse');
@@ -298,7 +312,7 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
       render(
         [{
           id: dryRun ? '' : saved.id, form: FORMS.find((x) => OBLIGATION_OF[x] === saved.obligation),
-          period: saved.period, return_type: saved.returnType,
+          period: saved.period, state: saved.stateCode, return_type: saved.returnType,
           ...(name === 'correct' ? { replaces: saved.replacesAcknowledgement } : {}),
           filed_on: saved.filedOn, acuse: saved.acknowledgementNumber, capture_line: saved.captureLine,
           payable: saved.amountPayable, in_favor: saved.balanceInFavor, withheld_vat: saved.withheldVatPayable, paid: saved.amountPaid, paid_on: saved.paidOn,
@@ -315,7 +329,7 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
         const note = dryRun
           ? t('filing.record.dry_run')
           : t(recorded, {
-              acuse: saved.acknowledgementNumber, period: saved.period, replaced: saved.replacesAcknowledgement ?? '',
+              acuse: saved.acknowledgementNumber, period: [saved.period, saved.stateCode].filter(Boolean).join(' '), replaced: saved.replacesAcknowledgement ?? '',
             });
         process.stderr.write(deps.palette.dim(`  ${note}\n`));
       }

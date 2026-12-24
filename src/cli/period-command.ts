@@ -116,6 +116,11 @@ const FILED_NAMES: Readonly<Record<string, Readonly<Record<string, TranslationKe
     ieps_monthly: 'ledger.period.reopen.filed.obligation.ieps_monthly',
     diot: 'ledger.period.reopen.filed.obligation.diot',
     e_accounting: 'ledger.period.reopen.filed.obligation.e_accounting',
+    isr_annual: 'ledger.period.reopen.filed.obligation.isr_annual',
+    imss_fees: 'ledger.period.reopen.filed.obligation.imss_fees',
+    imss_retirement_fees: 'ledger.period.reopen.filed.obligation.imss_retirement_fees',
+    infonavit: 'ledger.period.reopen.filed.obligation.infonavit',
+    state_payroll_tax: 'ledger.period.reopen.filed.obligation.state_payroll_tax',
   },
   return_type: {
     original: 'ledger.period.reopen.filed.return_type.original',
@@ -148,7 +153,7 @@ export function filedRecordLines(periodName: string, record: PeriodFiledRecord):
   const items = [
     ...record.filed_returns.map((r) =>
       t('ledger.period.reopen.filed.return', {
-        obligation: named('obligation', r.obligation),
+        obligation: [named('obligation', r.obligation), r.state].filter(Boolean).join(' '),
         type: named('return_type', r.return_type),
         month: r.period,
         filed_on: r.filed_on,

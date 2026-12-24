@@ -14,7 +14,7 @@ import {
   recordFiledReturn,
   type BalanceUseInput,
   type FiledReturnFiling,
-  type FiledReturnObligation,
+  type MonthlyReturnObligation,
 } from '../../src/services/fiscal/filed-returns.js';
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -62,7 +62,7 @@ const refusalOf = async (p: Promise<unknown>) => {
 const uses = async (entityId: string): Promise<number> =>
   Number((await query<{ n: string }>('SELECT count(*) AS n FROM tax_balance_uses WHERE entity_id = $1', [entityId])).rows[0].n);
 
-const left = async (obligation: FiledReturnObligation, period: string, at = scope): Promise<string | undefined> => {
+const left = async (obligation: MonthlyReturnObligation, period: string, at = scope): Promise<string | undefined> => {
   const source = (await balancesInFavorBefore(at, obligation, '2027-06')).find((x) => x.period === period);
   return source && availableOf(source).toFixed(2);
 };
