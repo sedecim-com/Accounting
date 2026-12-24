@@ -3130,6 +3130,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'IVA por restituir al {through}: {total}, de notas de crédito sobre ventas ya cobradas: {notes}. El papel todavía no lo resta. RLIVA art. 24: la deducción espera «hasta que la contraprestación, anticipo o depósito correspondiente, se haya restituido efectivamente al adquirente» y se haga constar en el documento, o hasta que se extinga la obligación de devolverla; y «tratándose de descuentos y bonificaciones, la deducción procederá cuando aquéllos efectivamente se apliquen». Se resta en el mes en que registres el reembolso (`credit-note refund record <nota> --date`) o apliques la nota a otra factura (`credit-note apply`).',
   'filing.workpaper.iva.finding_note_filed_month':
     'La nota de crédito {note} del {date} ({iva} de IVA) se restó entera en la declaración de {month}, presentada el {filedOn}, antes de que este papel esperara a que se devolviera el dinero (RLIVA art. 24). Se queda en ese mes y ningún otro la resta. Si el reembolso llegó después, un contador decide si se corrige con una complementaria (CFF art. 32).',
+  /** `taken` and `left`: `none`, or a list of `month, rate: base + IVA`. */
+  'filing.workpaper.iva.finding_note_remainder':
+    'Las notas de crédito se restan hasta el valor de los actos gravados del mes, tasa por tasa, y lo que sobra pasa a los meses siguientes (RLIVA art. 24: «hasta por el valor de las actividades por las que se deba pagar el Impuesto. En el caso de resultar remanentes se deducirán en las siguientes declaraciones de pagos mensuales hasta agotarlos»). Restado aquí de meses anteriores (mes, tasa: base + IVA): {taken, select, none {nada} other {{taken}}}. Queda para los meses siguientes: {left, select, none {nada} other {{left}}}. El artículo no dice en qué orden se restan los remanentes de varios meses: este papel empieza por el más antiguo.',
+  'filing.workpaper.iva.line_note_remainder': 'notas de crédito de {month}, remanente',
+  'filing.workpaper.iva.cause_note_remainder':
+    'las notas de crédito de {month} {way, select, left {pasan de los actos gravados de su mes, y lo que sobra va a los siguientes} other {dejaron un remanente que este mes resta, y 2120 ya se había movido con sus pólizas}} (RLIVA art. 24)',
   'filing.workpaper.iva.cause_note_waits':
     'la nota de crédito {note} mueve 2120 con su póliza {entry} del {date}, y el papel resta su IVA cuando se le devuelve al cliente o se aplica (RLIVA art. 24)',
   'filing.workpaper.iva.cause_note_given_back':

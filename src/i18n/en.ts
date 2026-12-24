@@ -3478,6 +3478,12 @@ export const EN = {
     'IVA to restitute at {through}: {total}, of credit notes on sales already collected: {notes}. The paper does not subtract it yet. RLIVA art. 24: the deduction waits «hasta que la contraprestación, anticipo o depósito correspondiente, se haya restituido efectivamente al adquirente» and it is stated in the document, or until the obligation to give it back ends; and «tratándose de descuentos y bonificaciones, la deducción procederá cuando aquéllos efectivamente se apliquen». It goes in the month you record the refund (`credit-note refund record <note> --date`) or apply the note to another invoice (`credit-note apply`).',
   'filing.workpaper.iva.finding_note_filed_month':
     'Credit note {note} of {date} ({iva} of IVA) was subtracted whole in the return of {month}, filed on {filedOn} before this paper waited for the money to be given back (RLIVA art. 24). It stays in that month and no other month subtracts it. If the refund came later, an accountant decides whether to amend that return (CFF art. 32).',
+  /** `taken` and `left`: `none`, or a list of `month, rate: base + IVA`. */
+  'filing.workpaper.iva.finding_note_remainder':
+    'Credit notes are subtracted up to the value of the taxed acts of the month, rate by rate, and the rest goes to the following months (RLIVA art. 24: «hasta por el valor de las actividades por las que se deba pagar el Impuesto. En el caso de resultar remanentes se deducirán en las siguientes declaraciones de pagos mensuales hasta agotarlos»). Subtracted here from earlier months (month, rate: base + IVA): {taken}. Left for the following months: {left}. The article does not say in which order the remainders of several months go: this paper starts with the oldest.',
+  'filing.workpaper.iva.line_note_remainder': 'credit notes of {month}, remainder',
+  'filing.workpaper.iva.cause_note_remainder':
+    'the credit notes of {month} {way, select, left {exceed the taxed acts of their month, and the rest goes to the following ones} other {left a remainder that this month subtracts, and 2120 had moved with their entries}} (RLIVA art. 24)',
   'filing.workpaper.iva.cause_note_waits':
     'credit note {note} moves 2120 with its entry {entry} of {date}, and the paper subtracts its IVA when it is given back to the customer or applied (RLIVA art. 24)',
   'filing.workpaper.iva.cause_note_given_back':

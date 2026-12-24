@@ -38,7 +38,8 @@ import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/
 //       reversed: a correction DR 2150 32 / CR 2120 32. October 0 / 0.
 //   P5  P1 reversed taken_back: the money arrived, its IVA was caused and N
 //       restituted it (rule 3) the day it was taken back, 5 November
-//       (MNE-001-1308). October 0 / 0 names N; November −100 / −16.
+//       (MNE-001-1308). October 0 / 0 names N; November has no act to take
+//       it from, so it leaves 100 / 16 for later months (MNE-001-1309).
 //   P6  S 100 + 16 collected and reversed not_collected, no note: nothing
 //       new, October 0 / 0 with no finding.
 //   P7  P1 with the reversal on 09-20, before N's date though after its
@@ -195,8 +196,8 @@ describe('controls: a taken-back receipt caused its IVA, and with no note nothin
     expect(reversedFinding(october, r.paymentNumber)).toBeUndefined();
     expect(gap(october)?.mensaje).toContain(`explican 16.0000: la nota de crédito ${n}`);
     const november = await paper(b, 11);
-    expect(at16(november)).toEqual({ base: '-100.00', iva: '-16.00' });
-    expect(gap(november)?.mensaje).toContain(`-16.0000: la nota de crédito ${n}`);
+    expect(at16(november)).toEqual({ base: '0.00', iva: '0.00' });
+    expect(november.noteRemainders).toEqual([{ month: '2026-11', box: 'tasa16', base: '100.0000', iva: '16.0000' }]);
   }, 120_000);
 
   it('P6 · no note: October has nothing to name', async () => {

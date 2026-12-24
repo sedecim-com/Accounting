@@ -237,6 +237,7 @@ describe('credit-note refund record', () => {
       .toBe('credit_note.apply.date_before_undo');
     expect((await left('2026-10-04'))[0]).toBe('0.00');
     expect((await left('2026-10-05'))[0]).toBe('232.00');
+    await sale(f, '2026-09-01'); // September has acts to subtract the refund from (MNE-001-1309).
     expect(box(await paper(f, 10))).toEqual(['200.00', '32.00']);
   });
 });

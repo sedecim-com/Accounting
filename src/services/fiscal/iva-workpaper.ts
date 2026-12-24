@@ -12,12 +12,13 @@ import {
 import type { BorderRegion, BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
 import { netUnstated, unstatedSaleFinding, type UnstatedSale } from './unstated-sales.js';
-import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
+import { RESTITUTION_RULE_SINCE, issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
+import { difference, remaindersAfter, remaindersBefore, splitOf, type NoteRemainder } from './credit-note-ceiling.js';
 import { assetSalesOfRange, readAssetSaleRestoreIva, salesAwaitingCfdi, type AssetSaleRestoreIva } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
 import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } from './credit-destination.js';
-import { balancesInFavorBefore } from './filed-returns.js';
+import { balancesInFavorBefore, monthsFiledBefore } from './filed-returns.js';
 import { settlementMovementOnAccounts } from './iva-settlement-link.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
 import {
@@ -2207,6 +2208,9 @@ interface ChargedOfMonth {
   /** MNE-001-518 · the charged IVA each receipt put into the month, and what its taxed cash on account moved. */
   ivaByReceipt: Map<string, Decimal>;
   cashOnAccount: Map<string, { back: Decimal; taken: Decimal; neverReleased: Decimal }>;
+  /** MNE-001-1309 · what the notes alone subtract, before the ceiling of RLIVA art. 24, and what they leave for later months. */
+  notes: Desglose;
+  noteRemainders: NoteRemainder[];
   /** MNE-001-565 · the cancelled credit notes whose entries moved 2120 in the month. */
   noteCauses: NoteGapCause[];
   /** Decision review #1507 · the asset sales the paper counts apart from 2120 under asset_sale_restore_iva. */
@@ -2221,7 +2225,77 @@ interface ChargedOfMonth {
   unstated: UnstatedSale[];
 }
 
+/**
+ * The charged side of a range, a month or the prior year of art. 5-B, with its
+ * credit notes up to the value of its taxed acts and the remainder of the
+ * months before it (MNE-001-1309, `credit-note-ceiling.ts`). What a month left
+ * over less what it took of earlier ones goes on lines of its own, by the
+ * month it comes from, so the lines still add up to the figures.
+ */
 async function chargedOfMonth(
+  client: pg.PoolClient,
+  entityId: string,
+  range: RangoDelMes,
+  restoreIva: AssetSaleRestoreIva
+): Promise<ChargedOfMonth> {
+  const charged = await chargedBeforeCeiling(client, entityId, range, restoreIva);
+  const month = range.desde.slice(0, 7);
+  const oneMonth = month === range.hasta.slice(0, 7);
+  // A month filed under the rule before subtracted its notes whole, and it stays so (MNE-001-1308).
+  if (oneMonth && (await monthsFiledBefore(client, entityId, 'iva_monthly', RESTITUTION_RULE_SINCE)).has(month)) return charged;
+  const actsOfNotes = (c: ChargedOfMonth) => ({ acts: sumarDesgloses(c.breakdown, negated(c.notes)), notes: c.notes });
+  const before = (day: string): Promise<NoteRemainder[]> => remaindersBefore(client, entityId, day, {
+    monthOf: async (r) => actsOfNotes(await chargedBeforeCeiling(client, entityId, r, restoreIva)),
+    notesUntil: async (day) => (await issuedCreditNotesOfRange(client, entityId, { desde: '1900-01-01', hasta: day }, charged.uncaused)).breakdown,
+  });
+  const carried = await before(range.desde);
+  const left = oneMonth
+    ? remaindersAfter({ month, ...actsOfNotes(charged) }, carried)
+    : await before(`${Number(range.hasta.slice(0, 4)) + 1}-01-01`);
+  const moved = difference(left, carried);
+  if (moved.length === 0 && left.length === 0) return charged;
+
+  const byMonth = new Map<string, Desglose>();
+  for (const r of moved) byMonth.set(r.month, sumarDesgloses(byMonth.get(r.month) ?? desgloseCero(), splitOf(r)));
+  for (const [origin, split] of byMonth) {
+    charged.breakdown = sumarDesgloses(charged.breakdown, split);
+    // Spanish prose, as the paper's other line names and its tie-out, until MNE-001-837 keys them.
+    charged.contributions.push({
+      documentId: `credit-note-remainder:${origin}`,
+      documentNumber: textIn({ key: 'filing.workpaper.iva.line_note_remainder', params: { month: origin } }, 'es'),
+      documentKind: 'credit_note',
+      entryIds: [],
+      breakdown: split,
+      notSubject: q4(0),
+      withheld: { amount: q4(0), entryId: null },
+    });
+    const iva = new Decimal(ivaDelDesglose(split));
+    if (!iva.isZero()) {
+      charged.noteCauses.push({
+        amount: iva,
+        text: textIn({ key: 'filing.workpaper.iva.cause_note_remainder', params: { month: origin, way: iva.isNegative() ? 'taken' : 'left' } }, 'es'),
+      });
+    }
+  }
+  charged.noteRemainders = left;
+  charged.findings.push(remainderFinding(moved.filter((r) => new Decimal(r.base).isNegative()), left));
+  return charged;
+}
+
+/** MNE-001-1309 · Names what the month took of earlier ones and what it leaves, each as `month, rate: base + IVA`. */
+function remainderFinding(taken: readonly NoteRemainder[], left: readonly NoteRemainder[]): Hallazgo {
+  const rates: Record<string, string> = { tasa16: '16 %', tasa8: '8 %', tasa0: '0 %' };
+  const list = (rs: readonly NoteRemainder[]): string => rs.length === 0 ? 'none' : rs.map((r) =>
+    `${r.month}, ${rates[r.box] ?? r.box}: ${new Decimal(r.base).abs().toFixed(2)} + ${new Decimal(r.iva).abs().toFixed(2)}`).join('; ');
+  return {
+    codigo: 'IVA-WP-CREDIT-NOTE-REMAINDER',
+    severidad: 'aviso',
+    mensaje: { key: 'filing.workpaper.iva.finding_note_remainder', params: { taken: list(taken), left: list(left) } },
+  };
+}
+
+/** The charged side as the documents of the range leave it, its notes whole: `chargedOfMonth` puts the ceiling on them. */
+async function chargedBeforeCeiling(
   client: pg.PoolClient,
   entityId: string,
   range: RangoDelMes,
@@ -2429,6 +2503,8 @@ async function chargedOfMonth(
     findings,
     ivaByReceipt,
     cashOnAccount: new Map(cashOnAccount.map((c) => [c.paymentId, { back: c.back, taken: c.taken, neverReleased: c.neverReleased }])),
+    notes: notes.breakdown,
+    noteRemainders: [],
     noteCauses: notes.causes,
     assetCauses: assets.causes,
     uncaused,
@@ -2599,6 +2675,8 @@ export interface IvaWorkpaper {
    * the per-line trace of the filing workpaper (MNE-001-060) is a sum over these.
    */
   contributions: { charged: DocumentContribution[]; creditable: DocumentContribution[] };
+  /** MNE-001-1309 · What the credit notes leave for the following months, by the month they come from and the rate (RLIVA art. 24). Never stored. */
+  noteRemainders: NoteRemainder[];
   /**
    * Null while a blocking finding stands: some figure is missing, and a
    * settlement computed without it would look declarable and not be.
@@ -3023,6 +3101,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       proration: { key: CREDITABLE_PRORATION_POLICY, value: method, defined: reading.defined },
       figures,
       contributions: { charged: charged.contributions, creditable: creditableContributions },
+      noteRemainders: charged.noteRemainders,
       settlement: blockedBy.length > 0 ? null : settleIva(figures, rounding),
       blockedBy,
       priorBalance: {

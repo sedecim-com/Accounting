@@ -292,6 +292,8 @@ Contabiliza cargo a clientes y abono al banco, y no mueve dinero: la transferenc
 
 **De ese día depende el IVA** (RLIVA art. 24). Lo que la nota baja de una factura que todavía te debían se resta en el mes de la nota. Lo que ya te habían pagado se resta en el mes en que lo devuelves o lo aplicas a otra factura, no en el que emites la nota: mientras tanto el papel de IVA lo nombra como «IVA por restituir». La póliza de la nota no cambia, así que el papel también dice que la cuenta 2120 se movió en otro mes y por qué nota.
 
+**Las notas de un mes se restan hasta el valor de sus ventas gravadas**, tasa por tasa, y lo que sobra pasa a los meses siguientes hasta agotarse (RLIVA art. 24). Con 10,000.00 de ventas al 16 % y notas por 15,000.00, el mes causa 0.00 y quedan 5,000.00 de base y 800.00 de IVA para el siguiente. El papel de IVA dice cuánto queda y de qué mes viene, y empieza por el más antiguo, porque el artículo no señala un orden.
+
 Si la aplicaste a la factura equivocada, o la nota no procedía, deshaz la aplicación con su motivo:
 
 ```bash
