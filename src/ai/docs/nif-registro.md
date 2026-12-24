@@ -113,7 +113,10 @@ cumplir). Consecuencias de registro:
   deducido ni en el periodo (MNE-001-1354, ver C-6). Sin poder
   calcularla, la venta bloquea el papel con `ISR-WP-ASSET-SALE-FISCAL-GAIN`,
   que nombra el activo, la fecha, el precio, el resultado contable y el
-  motivo: ningún mes de uso en el año, uno solo (su mitad cae fuera del
+  motivo: ningún mes de uso en el año, un activo adquirido en el único mes
+  en que se usó (un solo mes es impar y se actualiza hasta «el mes inmediato
+  anterior», MNE-001-1360: usado sólo en enero, hasta diciembre del año
+  anterior; si ese mes es anterior a la adquisición, el art. 31 no da un
   periodo), un INPC que falta o en otra base, el activo con renglones vivos
   en el libro que el panel no contabiliza, meses que el libro contabilizado
   corrió sin renglón fiscal, o un activo que se depreciaba antes del año de
@@ -351,7 +354,8 @@ definida) — la NIF define QUÉ es PPyE, no el monto mínimo.
   en que termina la deducción, el periodo acaba con ella, porque el primer
   párrafo la mide por meses «con las mismas reglas que se aplican para los
   ejercicios irregulares». Falla cerrado por activo, nombra el motivo, lo
-  deja fuera del total y sale con 4: un mes sin correr, un solo mes de uso,
+  deja fuera del total y sale con 4: un mes sin correr, un activo adquirido en el
+  único mes en que se usó,
   un INPC que falta o en otra base, o renglones vivos en el libro que el
   panel no contabiliza. De un activo vendido en el año trae sólo los meses
   anteriores a la venta; lo pendiente está en la cédula de la venta

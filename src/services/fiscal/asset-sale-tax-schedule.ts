@@ -56,8 +56,10 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 // was sold on its last day, and the first month is the first one used whole.
 //
 // IT FAILS CLOSED, naming the reason, instead of guessing (`blocked`):
-//   · no_month_of_use / one_month_of_use: the period has no month, or one,
-//     whose half falls outside it (factor.ts refuses to choose);
+//   · no_month_of_use: the period has no month;
+//   · one_month_of_use: it was acquired in the only month it was used, so the
+//     month before, where art. 31 ends the update, precedes the acquisition
+//     that starts it (MNE-001-1360);
 //   · inpc: an index is missing, or the two are on different bases;
 //   · tax_book_locked: the asset has live rows on the book the panel does
 //     not post;
@@ -252,14 +254,12 @@ export async function assetSaleTaxSchedules(
       continue;
     }
     if (!use) { block('no_month_of_use', { year }); continue; }
-    let half: Periodo;
-    try {
-      half = ultimoMesDeLaPrimeraMitad(use.from, use.through).mes;
-    } catch {
+    const half = ultimoMesDeLaPrimeraMitad(use.from, use.through).mes;
+    const acquired = periodOf(a.acquired);
+    if (compararPeriodos(half, acquired) < 0) {
       block('one_month_of_use', { year, month: formatearPeriodo(use.from) });
       continue;
     }
-    const acquired = periodOf(a.acquired);
     let factor: string;
     try {
       factor = (await factorEntrePeriodos(acquired, half)).factor;

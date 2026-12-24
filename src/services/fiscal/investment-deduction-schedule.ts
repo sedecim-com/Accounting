@@ -58,8 +58,9 @@ import {
 // total leaves that asset out:
 //   · tax_book_locked: live rows on the book the panel does not post;
 //   · months_missing: a month of the year the tax calendar owes has no row;
-//   · one_month_of_use: the half of one month falls outside it, and
-//     factor.ts refuses to choose;
+//   · one_month_of_use: it was acquired in the only month it was used, so the
+//     month before, where art. 31 ends the update, precedes the acquisition
+//     that starts it (MNE-001-1360); used later, one month is updated;
 //   · inpc: an index is missing, or the two are on different bases.
 // ============================================================
 
@@ -259,8 +260,8 @@ export async function investmentDeductionSchedule(
 
     const from = exigirPeriodo(inYear[0].month);
     const through = exigirPeriodo(inYear[inYear.length - 1].month);
-    if (compararPeriodos(from, through) === 0) { block('one_month_of_use', { month: inYear[0].month }); continue; }
     const half = ultimoMesDeLaPrimeraMitad(from, through).mes;
+    if (compararPeriodos(half, acquired) < 0) { block('one_month_of_use', { month: inYear[0].month }); continue; }
     row.latest_month = formatearPeriodo(half);
     try {
       const f = await factorEntrePeriodos(acquired, half, { base: opts.base });
