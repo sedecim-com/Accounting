@@ -73,8 +73,11 @@ const BACKUP_ROLE = ['current_user AS rol', [{ rol: 'backup_role', superusuario:
 const RESTORER = ['rolname AS name', [{ name: 'backup_role', bootstrap: false }]] as const;
 const ENDED: World['ended'] = { code: 0, signal: null, stdout: '', stderr: '' };
 
+/** What a database has (MNE-001-975): these doubles have nothing in it. */
+const EMPTY = ['FROM pg_constraint', [{ tables: 0, policies: 0, keys: 0, checks: 0, triggers: 0 }]] as const;
+
 function backups(rows: World['rows'], ended: Partial<World['ended']> = {}, url = 'postgres://backup_role@db/books'): void {
-  world.rows = rows;
+  world.rows = [...rows, EMPTY];
   world.ended = { ...ENDED, ...ended };
   vi.stubEnv('BACKUP_DATABASE_URL', url);
   vi.stubEnv('DATABASE_URL', '');

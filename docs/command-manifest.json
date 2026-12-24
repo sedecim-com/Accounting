@@ -1187,6 +1187,7 @@
         {"name":"file","type":"string","required":true}
       ],
       "options": [
+        {"name":"allowUnsealed","flags":"--allow-unsealed","type":"boolean","required":false},
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
@@ -1202,7 +1203,7 @@
       "path": "backup verify",
       "aliases": ["comprobar"],
       "risk": "lectura",
-      "agent": true,
+      "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
       "locality": null,
@@ -1210,6 +1211,7 @@
         {"name":"file","type":"string","required":true}
       ],
       "options": [
+        {"name":"allowUnsealed","flags":"--allow-unsealed","type":"boolean","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
