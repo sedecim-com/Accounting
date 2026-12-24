@@ -1,5 +1,6 @@
 import type { KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { isUnknownPolicyValue } from '../policy/policy-hint.js';
 import { ACCOUNT_FS_CATEGORIES, ACCOUNT_TYPES } from '../../database/enums.js';
 
 // ============================================================
@@ -123,6 +124,8 @@ export function asCoherenceCriterion(value: string): CoherenceCriterion {
  * Reads the firm's criterion. Fails OPEN — with the declared default — rather
  * than letting a policy lookup break the creation of an account: the panel
  * decides how strict the rule is, never whether the catalogue can be written.
+ * An answer the system cannot read does stop it (MNE-001-1276): the firm chose
+ * something, and no strictness may be picked in its place.
  */
 export async function coherenceCriterion(
   tenantId: string,
@@ -131,7 +134,8 @@ export async function coherenceCriterion(
   try {
     const policy = await getPolicy({ tenantId, entityId }, COHERENCE_POLICY_KEY);
     return asCoherenceCriterion(policy.value);
-  } catch {
+  } catch (err) {
+    if (isUnknownPolicyValue(err)) throw err;
     return asCoherenceCriterion(COHERENCE_DEFAULT);
   }
 }

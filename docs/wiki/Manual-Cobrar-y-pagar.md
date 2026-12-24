@@ -91,6 +91,8 @@ El cliente se da de alta con `--name`; el proveedor, más abajo, con un argument
 
 `--tax-id-type` se infiere del país de la entidad, así que en una entidad mexicana puedes omitirlo. El RFC sí se valida con un patrón que acepta `Ñ` y `&`, los dos caracteres legales que rompen las validaciones ingenuas.
 
+Para dar de alta muchos de una vez, `customer import --file clientes.csv` los toma de un CSV, todos o ninguno; corre antes `--dry-run`, que nombra el renglón y la columna de lo que no se puede cargar.
+
 Para ver la cartera:
 
 ```bash
@@ -106,11 +108,20 @@ mnemosine customer show "Comercializadora del Norte"
 ```bash
 mnemosine invoice create \
   --customer "Comercializadora del Norte" \
-  --date 2026-08-31 --terms "Net 30" \
+  --date 2026-08-31 --terms "Net 30" --payment-method PPD \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios de agosto"
 ```
 
-En una entidad mexicana cada renglón dice su IVA, porque un cero no distingue una venta al 0 % de una exenta ni de una no objeto, y la ley las trata distinto:
+En una entidad mexicana la factura dice su método de pago, porque de él depende el mes en que se causa su IVA:
+
+| Si el cliente… | Escribe |
+|---|---|
+| la paga completa a más tardar el último día del mes en que la emites | `--payment-method PUE` |
+| la paga después, o en parcialidades | `--payment-method PPD` |
+
+Sin él, la factura no se crea. Los días de crédito no lo dicen por ti: una venta a 20 días puede ser cualquiera de las dos. Si escribes PUE y la factura vence después de que acaba su mes, se crea con un aviso que cita la regla 2.7.1.39 de la RMF 2026: una PUE que no se cobra a tiempo se cancela y se emite otra como PPD. Mientras sea borrador, lo cambias con `invoice edit <factura> --payment-method PPD`.
+
+También cada renglón dice su IVA, porque un cero no distingue una venta al 0 % de una exenta ni de una no objeto, y la ley las trata distinto:
 
 | Si la venta… | Escribe en el renglón |
 |---|---|
@@ -159,20 +170,14 @@ Esto sí toca el mayor: cargo a cuentas por cobrar, abono a ingresos por rengló
 - **PUE** (pago en una sola exhibición): el IVA se causa al emitir → rol `iva_trasladado`, la 2120 del catálogo sembrado.
 - **PPD** (pago en parcialidades o diferido): al emitir **no** se causa → rol `iva_trasladado_no_cobrado`, la 2125, y se mueve a la 2120 cuando entra el dinero.
 
-¿De dónde sale el PUE/PPD de una factura capturada a mano? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), función `decideMetodoPago`):
+¿De dónde sale el PUE/PPD de una factura? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), función `decideMetodoPago`):
 
-1. Un `MetodoPago` en el propio documento — la columna todavía no existe.
+1. **El método que la propia factura dice**, el de `--payment-method`. Lo tienen todas las que captures desde ahora, e `invoice show` lo enseña.
 2. El `MetodoPago` del CFDI timbrado detrás, cuando lo hay.
-3. **El literal `PUE` o `PPD` escrito dentro de `--terms` o `--memo`.**
+3. El literal `PUE` o `PPD` escrito dentro de `--terms` o `--memo`.
 4. Si nada dijo: el valor conservador, que del lado emitido es **PUE**.
 
-No hay bandera `--metodo-pago`. En una captura manual, la fuente 3 es la única que tienes:
-
-```bash
-mnemosine invoice create --customer "..." --terms "Net 30 PPD" --line "..."
-```
-
-El token tiene que ir suelto: `PPD-2026-04` no cuenta como PPD, y `Entrega en Cholula, Pue.` no cuenta como PUE. Si el texto nombra los dos, no cuenta ninguno y gana el valor conservador. Cuando el valor se supuso, el asiento lo dice en su propia descripción: `· MetodoPago missing: PUE assumed`. Búscalo en `entry show` cuando algo no cuadre.
+Las tres últimas sólo cuentan en una factura capturada antes de que el sistema pidiera el método. Ahí el token tiene que ir suelto: `PPD-2026-04` no cuenta como PPD, y `Entrega en Cholula, Pue.` no cuenta como PUE. Si el texto nombra los dos, no cuenta ninguno y gana el valor conservador. Cuando el valor se supuso, el asiento lo dice en su propia descripción: `· MetodoPago missing: PUE assumed`. Búscalo en `entry show` cuando algo no cuadre.
 
 ### 5. ❌ Timbrar el CFDI
 
@@ -190,7 +195,7 @@ mnemosine receipt record F-2026-0088 \
   --reference "SPEI 4471129"
 ```
 
-Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. Los métodos válidos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`; el valor por omisión es `spei`.
+Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. `--method` es obligatorio y dice cómo se movió el dinero: `cash`, `check`, `ach`, `wire`, `spei`, `credit_card`, `debit_card`, `stripe`, `paypal` u `other`. No tiene valor por omisión, porque un cheque mueve su IVA hasta que el banco lo cobra (LIVA art. 1o.-B). Si lo omites en una terminal te lo pregunta sin marcar ninguna respuesta; con `--json` o sin terminal se niega y los lista.
 
 El cobro hace dos cosas a la vez, en la misma póliza:
 
@@ -201,7 +206,7 @@ El prorrateo se calcula como la diferencia entre dos acumulados, no importe por 
 
 Una factura se puede cobrar mientras esté en `sent`, `viewed`, `partially_paid` u `overdue`. Un borrador no: primero hay que contabilizarlo.
 
-Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; `bank account list -q` imprime los ids. Sin la bandera se usa el rol `banco` de la entidad. Ver [[Manual-Bancos-y-conciliacion]].
+Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; `bank account list -q` imprime los ids. Sin ella se usa la única cuenta bancaria activa, y el pago la guarda; en efectivo, la única caja (`petty-cash`), y un pago con nuestra tarjeta, la única cuenta de tarjeta. Con varias se niega y las nombra, y tampoco supone una cuenta en otra moneda que los pesos del pago. Una entidad sin ninguna cuenta activa que corresponda al banco sigue en la cuenta contable del rol `banco`, con un aviso. Una cuenta sin cuenta contable de la entidad se niega y el mensaje da el comando que la liga (`bank account set --gl-account`). Ver [[Manual-Bancos-y-conciliacion]].
 
 ### 7. ❌ Emitir el REP
 
@@ -326,6 +331,8 @@ mnemosine vendor create "Papelería del Centro SA de CV" \
 
 Aquí el nombre va como argumento posicional, no como `--name`.
 
+Muchos de una vez entran con `vendor import --file proveedores.csv`, todos o ninguno; un archivo con una columna de banco, cuenta o CLABE se niega entero.
+
 Y hay una bandera que vale su peso en el mes de la DIOT:
 
 ```bash
@@ -347,6 +354,16 @@ mnemosine bill create "Papelería del Centro" \
 Punto y coma como separador, y `tax-amount=160` es el **monto** del IVA, no la tasa. Las claves que acepta el renglón son `account`, `qty`, `quantity`, `price`, `unit-price`, `tax-amount`, `tax` (en desuso), `description`, `cost-center`, `project`, `vat`, `iva-credit`, `item` y `landed`; cualquier otra la rechaza nombrando la lista completa.
 
 El `PPD` dentro de `--terms` es, otra vez, la única forma de declarar el método de pago en una captura manual. Aquí importa menos que del lado del cliente: PUE o PPD, el IVA de un gasto se aparca en la 1135 y se acredita cuando registras el pago. El valor conservador del lado **recibido** es **PPD**, y de él depende que `rep missing list` espere un REP: si la factura era PUE, dilo.
+
+Una factura en otra moneda guarda su tipo de cambio al capturarse y dice de dónde sale:
+
+```bash
+mnemosine bill create "Nube Sintética" --bill-date 2026-07-15 --currency USD \
+  --exchange-rate 18.60 \
+  --line "account=6100;price=1000.00;vat=no_objeto"
+```
+
+Sin `--exchange-rate` toma el que la fuente de `fuente_tipo_cambio` publicó para la fecha de la factura. Si tampoco hay uno publicado, la captura se niega y nombra `mnemosine fx rate download`. Mientras la factura no esté aprobada, `mnemosine bill edit <factura> --exchange-rate 18.70` lo cambia, y `--exchange-rate` sin cifra vuelve al publicado. La que viene de un CFDI sigue la clave `received_cfdi_exchange_rate`.
 
 ### 3. Recodificar antes de aprobar
 
@@ -381,7 +398,7 @@ mnemosine payment create A-1234 \
   --amount 1160 --date 2026-09-09 --method spei
 ```
 
-Registra que el dinero **ya salió**. Igual que del lado del cobro, hace dos cosas en la misma póliza: mueve el efectivo y **traspasa el IVA** de la 1135 a la 1130 en proporción a lo pagado.
+Registra que el dinero **ya salió**. `--method` es obligatorio, con la misma regla que en el cobro (`stripe` y `paypal` sólo existen al cobrar). Igual que del lado del cobro, hace dos cosas en la misma póliza: mueve el efectivo y **traspasa el IVA** de la 1135 a la 1130 en proporción a lo pagado.
 
 Una factura sólo se paga si su pasivo está en el mayor. Si intentas pagar un borrador, el mensaje lo dice completo: *«A-1234 está en "draft" y sólo se puede pagar un gasto approved, posted, partially_paid: su pasivo tiene que estar en el mayor primero.»*
 
@@ -426,6 +443,21 @@ Ese pago sólo se crea cuando **la forma de pago del complemento movió dinero**
 
 Si la entidad tiene más de una cuenta bancaria activa, sin contar cajas ni tarjetas de crédito, el pago de las formas de banco toma la cuenta propia que el REP nombra (`CtaOrdenante` si es recibido, `CtaBeneficiario` si es emitido, por su CLABE, número o IBAN completos). Si no nombra ninguna, o la que nombra no es una de las tuyas, espera: registra el pago a mano en su cuenta con `payment create --bank` (un cobro, con `receipt record --bank`), con la fecha del pago, y corre `rep reconcile`, que lo liga sin contabilizar nada más.
 
+Con una sola cuenta bancaria activa, el pago la nombra, y la póliza del Anexo 24 sale con nuestro banco sin completarla a mano. El asiento es el de siempre, contra la cuenta contable del rol `banco`. Si esa cuenta bancaria contabiliza en otra cuenta contable, está en otra moneda, o el REP emitido dice otra en `CtaBeneficiario`, el pago nace sin nombrarla y el REP guarda un aviso con el motivo.
+
+Un REP también espera, sin póliza y sin liberar IVA, cuando sus datos no se sostienen:
+
+- **No dice una `FechaPago` legible.** No se toma la fecha del CFDI, que puede emitirse hasta el quinto día del mes siguiente (RMF 2.7.1.32): el IVA va en el mes del pago. El emisor sustituye el complemento.
+- **Es recibido y su `CtaOrdenante` no es tu única cuenta bancaria activa.** La LISR art. 27 fr. III pide pagar «desde cuentas abiertas a nombre del contribuyente». El motivo enseña los últimos cuatro dígitos. Si es tu cuenta y le falta el número, captúralo con `bank account edit`; si es otra tuya, registra el pago a mano con `payment create --bank`; y corre `rep reconcile`. Si el REP no dice la cuenta, sigue. También sigue si dice el número de una tarjeta (forma `28`, o `03` con 16 dígitos) o de un celular (`03` con 10): el catálogo `c_FormaPago` los admite ahí y no dicen de qué cuenta salió el dinero, así que el pago nace sin nombrar la nuestra y con un aviso.
+- **Es recibido y la factura que paga está anulada, tiene su CFDI cancelado en el SAT, o hay dos vivas con su UUID.** El motivo las nombra.
+- **Su dinero ya está registrado a cuenta.** Hay un cobro (o un pago) del mismo tercero, sin REP, dentro de `rep_ventana_dias`, que conserva a cuenta al menos ese importe. Crear otro movería el banco dos veces. El motivo nombra todos los que podrían ser. Si es el mismo dinero, aplícalo con `receipt apply` (o `payment apply`) y la fecha del pago; si es otro, regístralo a mano. Después corre `rep reconcile`, que liga el aplicado.
+
+Lo que se ligó antes de estas reglas no se deshace. Para verlo, sin escribir nada:
+
+```bash
+mnemosine ap check --check rep-linked-in-doubt
+```
+
 La compensación misma aún carece de documento propio en mnemosine: su REP espera.
 
 El resultado de esa ligadura es uno de cuatro: `ya_ligado`, `casado`, `creado` o `revision`. Los que caen en `revision` quedan aparcados, esperando una decisión humana, y se reintentan cuando cambia lo que les faltaba:
@@ -448,7 +480,7 @@ Seis criterios del despacho gobiernan ese casado, y viven en el panel de decisio
 | `rep_tolerancia_importe` | Cuánta diferencia sigue siendo redondeo | `0.01` |
 | `rep_ventana_dias` | Cuántos días de separación siguen siendo el mismo evento | `3` |
 | `rep_documento_desconocido` | Qué hacer con el IVA de una factura que no tenemos | `esperar` |
-| `rep_voided_document` | Qué hacer cuando un pago de un REP emitido cubre una factura viva y otra anulada | `review` |
+| `rep_voided_document` | Qué hacer cuando un pago de un REP, emitido o recibido, cubre una factura viva y otra anulada (o, si es recibida, con su CFDI cancelado en el SAT) | `review` |
 | `rep_moneda_extranjera` | Qué hacer con la diferencia cambiaria | `no_casar` |
 
 ```bash
@@ -480,7 +512,6 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 | Registrar que un proveedor te devolvió en efectivo el saldo a favor que dejó su nota de crédito | ❌ No existe. El saldo sólo se aplica a otro gasto del mismo proveedor con `payment apply` (ver «La nota de crédito», arriba) | Póliza del depósito contra 1150 con `entry create`; el saldo `VCR-…` sigue en la lista de `report aged-payable show` |
 | Corregir una factura de proveedor ya aprobada | ❌ No se edita. Se anula con `bill void` mientras se deba entera; si la bajó una nota de crédito recibida, primero se deshace la nota | `vendor-credit unapply <uuid-de-la-nota> --bill <factura> --reason "..."` si hace falta, luego `bill void <factura> --reason "..."` y volver a capturar |
 | Programar un pago | ❌ No existe, y el sistema lo dice: no tiene programador de pagos ni conexión con ningún banco | Pagar en el banco y registrar el hecho con `payment create` |
-| Alta masiva de clientes o proveedores | ❌ No hay `customer import` ni `vendor import` | Capturar uno a uno |
 | Declarar PUE/PPD con una bandera | ❌ No hay `--metodo-pago` | Escribir el literal `PUE` o `PPD` dentro de `--terms` |
 
 ---

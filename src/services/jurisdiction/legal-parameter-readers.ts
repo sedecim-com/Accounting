@@ -92,6 +92,8 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.social_welfare.income_limit_annual_uma',
     'income_tax.exempt_cap.social_welfare_annual_uma',
   ]),
+  // LISR art. 97, last paragraph, b): above it the employer computes no annual tax (migration 432, MNE-001-934).
+  ...MX('src/services/payroll/mx/annual-isr.ts', ['income_tax.annual_calculation.income_limit']),
   ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
   // The employment subsidy of the 2026 decree and its excess over the ISR.
   ...MX('src/services/payroll/mx/isr-calculator.ts', [
@@ -182,6 +184,14 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'fit.supplemental.optional_flat_rate',
     'fit.supplemental.mandatory_flat_rate',
     'fit.supplemental.mandatory_threshold',
+  ]),
+  // The state payroll figures of the five states migration 439 loads, by pay date (MNE-001-514 part 2).
+  ...US('src/services/payroll/usa/state/state-figures.ts', [
+    'suta.wage_base.CA', 'suta.wage_base.NY', 'suta.wage_base.IL', 'suta.wage_base.TX', 'suta.wage_base.FL',
+    'suta.new_employer_rate.CA', 'suta.new_employer_rate.NY', 'suta.new_employer_rate.IL',
+    'suta.new_employer_rate.TX', 'suta.new_employer_rate.FL',
+    'sdi.employee_rate.CA', 'sdi.employee_rate.NY',
+    'sit.flat_rate.IL', 'sit.personal_exemption.IL',
   ]),
   ...US('src/services/ap/form-1099-nec.ts', ['form_1099_nec.threshold', 'backup_withholding.rate']),
   // IRS Publication 15 §11 and §14: the next-day and FUTA deposit thresholds, read when a US run is approved (MNE-001-979).

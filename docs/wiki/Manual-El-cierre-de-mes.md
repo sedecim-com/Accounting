@@ -78,7 +78,7 @@ mnemosine ledger stale-draft list --days 7 --period 2026-08
 ```
 
 ```bash
-mnemosine drafts -s pending_review
+mnemosine draft list
 ```
 
 ```bash
@@ -127,7 +127,7 @@ mnemosine invoice issue F-2026-0091
 
 Activos fijos activos sin depreciación contabilizada del periodo.
 
-Con el registro vacío la partida tampoco sale en verde: dice «0 activos fijos registrados: no se pudo comprobar», y si las cuentas de activo fijo sí traen saldo te pide registrarlos con `asset create`. Con activos registrados, la depreciación del mes se calcula, se mira y después se contabiliza, una póliza por activo:
+Con el registro vacío la partida tampoco sale en verde: dice «0 activos fijos registrados: no se pudo comprobar», y si las cuentas de activo fijo sí traen saldo te pide registrarlos con `asset create` (o todos a la vez, si vienen de la balanza de apertura, con `asset import`: ver [[Manual-Primer-cliente]], Paso 6). Con activos registrados, la depreciación del mes se calcula, se mira y después se contabiliza, una póliza por activo:
 
 ```bash
 mnemosine asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" \
@@ -543,7 +543,7 @@ mnemosine close --period 2026-08 --check
 
 # 1 · pólizas sin contabilizar (BLOQUEA)
 mnemosine ledger stale-draft list --days 7 --period 2026-08
-mnemosine drafts -s pending_review
+mnemosine draft list
 mnemosine review
 mnemosine entry list -s draft --period 2026-08
 

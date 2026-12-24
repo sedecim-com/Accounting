@@ -93,7 +93,9 @@ beforeEach(() => {
   vi.clearAllMocks();
   mockQuery.mockReset();
   mockEntity.mockResolvedValue(CTX);
-  mockReviewer.mockResolvedValue({ email: 'admin@demo.com' });
+  mockReviewer.mockResolvedValue({ userId: 'u-1', email: 'admin@demo.com' });
+  // The answerer's permissions (MNE-001-1276), the only thing this file reads by SQL.
+  mockQuery.mockResolvedValue({ rows: [{ permissions: ['settings:manage'] }], rowCount: 1 });
   mockListPending.mockResolvedValue([row()]);
   mockListPolicies.mockResolvedValue([]);
   mockResolvePolicy.mockResolvedValue([]);

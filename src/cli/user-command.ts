@@ -1,6 +1,7 @@
 import type { Command } from 'commander';
 import { inquilinoDeLaSesion } from '../ai/context.js';
-import { archiveUser, createUser, listUsers, resolveUserTenant } from '../services/user/user-service.js';
+import { resolveReviewer } from '../ai/draft-service.js';
+import { archiveUser, createUser, hasActiveUser, listUsers, resolveUserTenant } from '../services/user/user-service.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -136,6 +137,12 @@ export function registerUserCommand(program: Command, deps: UserCommandDeps): vo
     }
   };
   const tenant = (): Promise<string> => resolveUserTenant(inquilinoDeLaSesion().tenantId);
+  /**
+   * Who signs the change: the person of the session or of `--user`, as in every
+   * other write. Nobody only while the firm has no active user (MNE-001-1340).
+   */
+  const operator = async (tenantId: string, named?: string): Promise<{ operatorId?: string }> =>
+    named || (await hasActiveUser(tenantId)) ? { operatorId: (await resolveReviewer(tenantId, named)).userId } : {};
   // Every leaf acts on ONE firm; the preAction hook reads -t into the session.
   const scoped = (cmd: Command): Command => optionByKey(cmd, '-t, --tenant <id>', 'cli.flag.tenant_scope');
 
@@ -174,17 +181,22 @@ export function registerUserCommand(program: Command, deps: UserCommandDeps): vo
   optionByKey(create, '--email <address>', 'help.user.create.option.email');
   optionByKey(create, '--role <name>', 'help.user.create.option.role');
   optionByKey(create, '--password-stdin', 'help.user.create.option.password_stdin');
+  optionByKey(create, '-u, --user <email>', 'help.user.option.user');
   optionByKey(create, '--json', 'help.user.create.option.json');
   declareRisk(create, { risk: 'escritura', agent: false, writes: 'users, audit_log' });
   create.addHelpText('after', EXAMPLES.create);
   create.action((_opts: unknown, command: Command) =>
     run(async () => {
-      const opts = globalsOf<{ email?: string; role?: string; passwordStdin?: boolean; json?: boolean }>(command);
+      const opts = globalsOf<{ email?: string; role?: string; passwordStdin?: boolean; user?: string; json?: boolean }>(command);
       if (!opts.email) throw usageError({ key: 'platform.user.create.email_required' });
       if (!opts.role) throw usageError({ key: 'platform.user.create.role_required' });
       const tenantId = await tenant();
+      const signer = await operator(tenantId, opts.user);
       const password = await readPassword(opts, deps);
-      const result = await createUser({ tenantId, email: opts.email, role: opts.role, password });
+      const { signedBySystem, ...result } = await createUser({
+        tenantId, email: opts.email, role: opts.role, password, ...signer,
+      });
+      if (signedBySystem) process.stderr.write(`${deps.palette.yellow(t('platform.user.create.signed_by_system'))}\n`);
       if (opts.json) {
         render([{ ...result, tenantId }], { json: true });
         return;
@@ -202,14 +214,16 @@ export function registerUserCommand(program: Command, deps: UserCommandDeps): vo
     'help.user.archive.description'
   );
   scoped(archive);
+  optionByKey(archive, '-u, --user <email>', 'help.user.option.user');
   // --reason is declareRisk's: archive is an undo verb, so the reason is required.
   declareRisk(archive, { risk: 'escritura', agent: false, writes: 'users.is_active, audit_log' });
   archive.addHelpText('after', EXAMPLES.archive);
   archive.action((email: string, _opts: unknown, command: Command) =>
     run(async () => {
-      const opts = globalsOf<{ reason?: string }>(command);
+      const opts = globalsOf<{ reason?: string; user?: string }>(command);
       const { reason } = gateMutation(archive, opts);
-      const result = await archiveUser({ tenantId: await tenant(), email, reason: reason ?? '' });
+      const tenantId = await tenant();
+      const result = await archiveUser({ tenantId, email, reason: reason ?? '', ...(await operator(tenantId, opts.user)) });
       process.stdout.write(`${deps.palette.green('✔')} ${t('platform.archived', { name: result.email })}\n`);
     })
   );

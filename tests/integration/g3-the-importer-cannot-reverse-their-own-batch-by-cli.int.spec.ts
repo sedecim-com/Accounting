@@ -83,7 +83,7 @@ async function cli(family: 'entry' | 'batch', ...argv: string[]): Promise<Run> {
 
 async function policy(value: string): Promise<void> {
   const ctx = { tenantId: f.tenantId, entityId: f.entityId };
-  await reopenPolicy(ctx, 'segregacion_de_funciones').catch(() => undefined);
+  await reopenPolicy(ctx, 'segregacion_de_funciones', 'it@example.test').catch(() => undefined);
   await resolvePolicy(ctx, 'segregacion_de_funciones', value, 'sod@example.test');
 }
 

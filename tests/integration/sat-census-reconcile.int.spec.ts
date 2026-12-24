@@ -98,7 +98,7 @@ async function answer(value: string): Promise<void> {
     `SELECT status FROM policy_decisions WHERE tenant_id = $1 AND entity_id = $2 AND key = 'census_missing_at_close'`,
     [f.tenantId, f.entityId]
   );
-  if (r.rows[0]?.status !== 'pending') await reopenPolicy(ctx(), 'census_missing_at_close');
+  if (r.rows[0]?.status !== 'pending') await reopenPolicy(ctx(), 'census_missing_at_close', 'it@example.test');
   await resolvePolicy(ctx(), 'census_missing_at_close', value, f.userId);
 }
 

@@ -5,7 +5,7 @@ import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts 
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
   decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
-  RESTAURANT_SPLIT,
+  RESTAURANT_SPLIT, SCRAP_OTHER_USE, SCRAP_USE,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
 import { legalParameterAt, LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
@@ -16,7 +16,7 @@ import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import {
-  borderFreightNotice, isUnwithheldProfessionalFees, settleWithholding, substituteCfdiFinding,
+  borderFreightNotice, freightWithGoodsNotice, isScrapPurchase, isUnwithheldProfessionalFees, settleWithholding, substituteCfdiFinding,
   unwithheldFeesPolicyOf, withholdingByLaw, withholdingMismatchPolicyOf, withholdingQualifierOf,
   WITHHOLDING_MISMATCH_POLICIES, type LegalParameterReader,
 } from './withholding-law.js';
@@ -411,12 +411,13 @@ export async function classifyParsed(
   // ── Withholdings the entity owes by law (MNE-001-056): the rates come from
   // `legal_parameters`, and a missing rate fails closed instead of booking none.
   const readLaw: LegalParameterReader = opts.readLegalParameter ?? ((key, onDate) => legalParameterAt('MX', key, onDate));
-  const law = await withholdingByLaw(
-    facts,
-    readLaw,
-    feesPolicy === 'withhold_by_law' ? 'professional_fees' : undefined
-  );
   const answers = opts.answers ?? {};
+  const law = await withholdingByLaw(facts, readLaw, {
+    ...(feesPolicy === 'withhold_by_law' ? { which: 'professional_fees' as const } : {}),
+    // MNE-001-1313: taken as bought for the industry or trade until a person says otherwise.
+    scrapForBusiness: answers[SCRAP_USE] !== SCRAP_OTHER_USE,
+  });
+  let asksScrapUse = false;
   let heldForReview: string | null = null;
   let mismatchQuestion: PendingDecision | null = null;
   if (law) {
@@ -426,7 +427,10 @@ export async function classifyParsed(
     // `withholding_mismatch`, the firm's answer to the question below. It is
     // said by name, never as an entry that merely fails to balance, and the
     // CFDI, a third party's, is never corrected.
-    const onMismatch = feesPolicy ? null : withholdingMismatchPolicyOf(answers.withholding_mismatch);
+    // MNE-001-1313: whether the VAT of waste is withheld at all is a fact of the purchase, so it is
+    // asked before the firm's answer to a mismatch is applied. A CFDI that already declares it asks nothing.
+    asksScrapUse = settled.mismatch !== null && isScrapPurchase(facts) && answers[SCRAP_USE] === undefined;
+    const onMismatch = feesPolicy || asksScrapUse ? null : withholdingMismatchPolicyOf(answers.withholding_mismatch);
     if (settled.mismatch && onMismatch === 'record_as_issued') {
       delete facts.withholdingDue;
       facts.withholdingMismatch = onMismatch;
@@ -454,11 +458,15 @@ export async function classifyParsed(
       heldForReview = `Held for review by policy withholding_mismatch=withhold_by_law. ${settled.mismatch}`;
     } else if (settled.mismatch && onMismatch === null) {
       heldForReview = settled.mismatch;
-      mismatchQuestion = withholdingMismatchQuestion(facts, settled.mismatch);
+      if (!asksScrapUse) {
+        mismatchQuestion = withholdingMismatchQuestion(facts, settled.mismatch);
+      }
     }
   }
   const borderFreight = await borderFreightNotice(facts, readLaw);
   if (borderFreight) warnings.push(borderFreight);
+  const freightWithGoods = freightWithGoodsNotice(facts);
+  if (freightWithGoods) warnings.push(freightWithGoods);
   if (feesPolicy === 'record_as_issued') {
     warnings.push(
       'Professional fees from an individual (regime 612) recorded as issued, with no ISR withheld, by ' +
@@ -497,7 +505,7 @@ export async function classifyParsed(
 
   // ── Decisions applicable given the facts + those from external context
   const effectiveThresholds = opts.thresholds ?? DEFAULT_THRESHOLDS;
-  const caseDecisions = [...(matched.decisions ?? []), ...(advanceAnsweredExpense ? [ADVANCE_OR_EXPENSE] : [])];
+  const caseDecisions = [...(matched.decisions ?? []), ...(advanceAnsweredExpense ? [ADVANCE_OR_EXPENSE] : []), ...(asksScrapUse ? [SCRAP_USE] : [])];
   const lisr = await readLawFigures(
     lawFiguresNeeded(facts, caseDecisions, answers),
     toCalendarDate(facts.fecha),

@@ -63,7 +63,7 @@ async function invoice(o: { ieps?: boolean; iepsAmount?: string; date?: string }
   const date = o.date ?? '2026-05-10';
   const draft = await createInvoice({
     entity_id: mx.entityId, customer_id: customerId, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms: 'PPD',
+    currency_code: 'MXN', cfdi_metodo_pago: 'PPD',
     lines: [
       { revenue_account_id: mx.cuentas['4100'] ?? mx.roles.ingreso, description: 'Synthetic goods', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' },
       ...(o.ieps === false ? [] : [{ revenue_account_id: mx.cuentas['2181'], description: 'IEPS transferred', quantity: '1', unit_price: o.iepsAmount ?? '80.00', tax_rate: '16.0000' }]),
@@ -111,7 +111,7 @@ const since = async (before: Record<Codes, string>) => {
   return Object.fromEntries((Object.keys(now) as Codes[]).map((k) => [k, new Decimal(now[k]).minus(before[k]).toFixed(4)]));
 };
 
-const record = (inv: string, amount: string, date = '2026-05-15') => leaf(['record', inv, '--amount', amount, '--date', date]);
+const record = (inv: string, amount: string, date = '2026-05-15') => leaf(['record', inv, '--amount', amount, '--method', 'spei', '--date', date]);
 const unapply = (pmt: string, inv: string, date = '2026-05-20') =>
   leaf(['unapply', pmt, '--invoice', inv, '--reason', 'applied to the wrong sale', '--date', date]);
 const apply = (pmt: string, target: string, date = '2026-05-25') => leaf(['apply', pmt, '--invoice', target, '--date', date]);

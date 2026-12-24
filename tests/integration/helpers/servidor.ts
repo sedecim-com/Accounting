@@ -2,6 +2,7 @@ import express, { type Router, type Request, type Response, type NextFunction } 
 import type { AddressInfo } from 'node:net';
 import { createServer, type Server } from 'node:http';
 import { errorHandler } from '../../../src/api/rest/middleware/error-handler.js';
+import { emptyBodyAsObject } from '../../../src/api/rest/middleware/async-handler.js';
 import { tenantContext } from '../../../src/api/rest/middleware/tenant-context.js';
 import type { Fixture } from './tenant-fixture.js';
 
@@ -47,6 +48,8 @@ export interface Servidor {
 export async function levantar(monturas: Array<[string, Router]>, sesion: Sesion): Promise<Servidor> {
   const app = express();
   app.use(express.json());
+  // As src/index.ts does right after its parser: no body reads as `{}`.
+  app.use(emptyBodyAsObject);
 
   app.use((req: Request, _res: Response, next: NextFunction) => {
     req.user = {

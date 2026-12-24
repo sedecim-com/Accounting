@@ -117,7 +117,7 @@ describe('MNE-001-643 · the validation exempts by the origin the engine sets, n
   it('the invoice engine posts its own entry to the closed account, with its origin', async () => {
     await closeToManual(false);
     const draft = await createInvoice({
-      entity_id: f.entityId, customer_id: customer, invoice_date: DAY, due_date: DAY, currency_code: 'MXN', terms: 'PUE',
+      entity_id: f.entityId, customer_id: customer, invoice_date: DAY, due_date: DAY, currency_code: 'MXN', cfdi_metodo_pago: 'PUE',
       lines: [{ revenue_account_id: f.roles.ingreso, description: 'Synthetic service', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
       created_by: f.userId,
     });

@@ -3,7 +3,7 @@ import Decimal from 'decimal.js';
 import { bootstrapTenant, type AgentContext } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
-import { t } from '../i18n/index.js';
+import { t, type TranslationKey } from '../i18n/index.js';
 import {
   generate1099NecForUsPayer,
   list1099NecFilings,
@@ -86,11 +86,11 @@ const filingRow = (f: Form1099NecFiling): Record<string, unknown> => ({
   vendor_id: f.vendorId,
 });
 
-async function readTin(io: VendorTaxFormIo): Promise<string> {
+export async function readTin(io: VendorTaxFormIo, noPrompt: TranslationKey = 'ap.vendor.w9.record.tin_terminal'): Promise<string> {
   const stdin = io.stdin ?? process.stdin;
   if (stdin.isTTY) {
     // SECURITY: a terminal in cooked mode echoes what is typed; only the hidden prompt reads there.
-    if (!io.readSecret) throw usageError({ key: 'ap.vendor.w9.record.tin_terminal' });
+    if (!io.readSecret) throw usageError({ key: noPrompt });
     const typed = await io.readSecret(`  ${t('ap.vendor.w9.record.tin_prompt')} `);
     if (typed === null) throw usageError({ key: 'ap.vendor.w9.record.tin_cancelled' });
     return typed;

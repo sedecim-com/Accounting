@@ -5,11 +5,14 @@ import {
   listPolicies,
   resolvePolicy,
   policyWording,
+  type PolicyContext,
   type PolicyRow,
 } from '../../services/policy/policy-service.js';
 import { previewFor } from '../../services/policy/policy-preview.js';
 import { panelTranslator, previewText } from '../../i18n/panel-text.js';
-import { t } from '../../i18n/index.js';
+import { getLanguage, t } from '../../i18n/index.js';
+import { reasonOf, textIn } from '../../utils/errors.js';
+import { jurisdictionOf } from '../../services/jurisdiction/jurisdiction.js';
 import { specWording } from '../../services/policy/policy-text-key.js';
 import { getPolicySpec } from '../../services/policy/pending-catalog.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
@@ -58,6 +61,17 @@ export const HIGH_IMPACT_POLICIES: CheckIdentity = {
   },
 };
 
+/**
+ * The scope the wizard reads and answers: the whole firm. For a company outside
+ * Mexico, the firm's row of its jurisdiction (MNE-001-1276): the universal row
+ * offers the universal options, and an answer among those may be one the
+ * company's own jurisdiction does not have.
+ */
+function wizardScope(entity: { tenantId: string; country: string; accountingStandard: string }): PolicyContext {
+  const { fiscal } = jurisdictionOf({ incorporation_country: entity.country, accounting_standard: entity.accountingStandard });
+  return fiscal === 'MX' ? { tenantId: entity.tenantId } : { tenantId: entity.tenantId, jurisdiction: fiscal };
+}
+
 /** A policy the wizard chooses to raise now, with its context ready. */
 interface PreparedQuestion {
   row: PolicyRow;
@@ -75,7 +89,7 @@ export class PoliciesSection implements SetupSection {
   async status(): Promise<SectionStatus> {
     try {
       const ctx = await resolveEntity(undefined);
-      const all = await listPolicies({ tenantId: ctx.tenantId });
+      const all = await listPolicies(wizardScope(ctx));
       if (all.length === 0) return 'missing';
       const pending = all.filter((p) => p.status === 'pending').length;
       if (pending === 0) return 'ok';
@@ -95,7 +109,8 @@ export class PoliciesSection implements SetupSection {
     }
 
     await seedPolicies({ tenantId: entity.tenantId });
-    const pending = await listPending({ tenantId: entity.tenantId });
+    const scope = wizardScope(entity);
+    const pending = await listPending(scope);
 
     if (pending.length === 0) {
       ctx.print(`  ${t('init.policies.all_defined')}`);
@@ -135,7 +150,7 @@ export class PoliciesSection implements SetupSection {
 
     let answered = 0;
     for (let i = 0; i < prepared.length; i++) {
-      const result = await this.askOne(ctx, prepared[i], i + 1, prepared.length, entity.tenantId);
+      const result = await this.askOne(ctx, prepared[i], i + 1, prepared.length, scope);
       if (result === 'quit') {
         ctx.print('');
         ctx.print(`  ${t('init.policies.stopping')}`);
@@ -144,7 +159,7 @@ export class PoliciesSection implements SetupSection {
       if (result === 'answered') answered++;
     }
 
-    const left = (await listPending({ tenantId: entity.tenantId })).length;
+    const left = (await listPending(scope)).length;
     ctx.print('');
     const rest =
       left > 0 ? t('init.policies.still_open', { left, command: 'mnemosine pending' }) : t('init.policies.nothing_open');
@@ -157,7 +172,7 @@ export class PoliciesSection implements SetupSection {
     q: PreparedQuestion,
     index: number,
     total: number,
-    tenantId: string
+    scope: PolicyContext
   ): Promise<'answered' | 'skipped' | 'quit'> {
     const { row, preview } = q;
 
@@ -229,7 +244,7 @@ export class PoliciesSection implements SetupSection {
 
     try {
       await resolvePolicy(
-        { tenantId },
+        scope,
         row.key,
         chosen,
         ctx.flags.user ?? 'init',
@@ -238,7 +253,7 @@ export class PoliciesSection implements SetupSection {
       ctx.print(`     ✔ ${row.key} = ${chosen}`);
       return 'answered';
     } catch (err) {
-      ctx.print(`     ${t('init.policies.could_not_save', { message: err instanceof Error ? err.message : String(err) })}`);
+      ctx.print(`     ${t('init.policies.could_not_save', { message: textIn(reasonOf(err), getLanguage()) })}`);
       return 'skipped';
     }
   }
@@ -247,7 +262,7 @@ export class PoliciesSection implements SetupSection {
     const checks: CheckResult[] = [];
     try {
       const entity = await resolveEntity(undefined);
-      const all = await listPolicies({ tenantId: entity.tenantId });
+      const all = await listPolicies(wizardScope(entity));
       const pending = all.filter((p) => p.status === 'pending');
 
       checks.push({

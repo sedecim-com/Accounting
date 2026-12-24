@@ -58,6 +58,7 @@ let unappliedBill: { id: string; number: string };
 async function issued(): Promise<Invoice> {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: DOC, due_date: DOC, currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Service', quantity: '1', unit_price: '10000.00', tax_rate: '16' }],
     created_by: f.userId,
   });

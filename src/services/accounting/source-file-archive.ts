@@ -10,13 +10,22 @@ import type pg from 'pg';
 // ZIPs (310). The audit rows of the load carry the fingerprint, which is the
 // key back to the bytes.
 //
+// `customer import`, `vendor import` and `asset import` do the same since
+// MNE-001-1270. Their loads made before it have the fingerprint and no row
+// here: a reader that finds none says that the file was not kept.
+//
 // The CLI hands the services the file as a Buffer, so the fingerprint is the
 // one the auditor computes on the file on disk. A caller that passes a string
 // archives its UTF-8 bytes: the same bytes for a file that was UTF-8.
 // ============================================================
 
-/** Which file of the migration a row holds. Values are English (docs/language.md rule 4). */
-export type SourceFileKind = 'chart_of_accounts' | 'trial_balance';
+/**
+ * Which file of the migration a row holds. Values are English (docs/language.md rule 4).
+ *
+ * SECURITY: the employees' file has no kind here, on purpose. It carries RFC,
+ * CURP and NSS, and these bytes are stored readable and never deleted.
+ */
+export type SourceFileKind = 'chart_of_accounts' | 'trial_balance' | 'customers' | 'vendors' | 'fixed_assets';
 
 export interface SourceFile {
   bytes: Buffer;

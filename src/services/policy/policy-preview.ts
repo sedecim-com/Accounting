@@ -146,6 +146,7 @@ export const PREVIEWS: Record<string, PreviewFn> = {
             sombra.tasa_acuerdo === null
               ? '—'
               : ctx.text.number(Number(sombra.tasa_acuerdo), { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          corrected: sombra.corregidos,
           minDays: FLOOR_SOMBRA_DIAS,
           minDecided: FLOOR_SOMBRA_VEREDICTOS,
           minAgreement: ctx.text.number(FLOOR_SOMBRA_ACUERDO, { minimumFractionDigits: 2, maximumFractionDigits: 2 }),

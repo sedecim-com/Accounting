@@ -229,7 +229,8 @@ El límite general del agente —propone, la persona dispone— está en
 
 Dos tablas son de **sólo `INSERT`**:
 
-- **`audit_log`** — quién hizo qué (migración 033).
+- **`audit_log`** — quién hizo qué (migración 033), y desde la 438 qué clase de
+  actor fue: persona, política, umbral o sistema.
 - **`fiscal_credential_access_log`** — quién descifró la e.firma, cuándo y para
   qué (migración 035).
 
@@ -527,6 +528,12 @@ empleado se cifran el SSN y la cuenta bancaria. Su RFC, su CURP, su NSS y su
 sueldo se guardan legibles, protegidos por el aislamiento y los permisos; cifrar
 los tres identificadores es de la 1.1. El detalle está en
 [«Retención y cifrado» del alcance](https://github.com/sedecim-com/Accounting/blob/main/docs/SCOPE.md).
+Los archivos con que se cargan clientes, proveedores y activos se guardan
+enteros y legibles, con los RFC, correos y teléfonos que traigan, protegidos
+igual: por el aislamiento y los permisos. La tabla es de sólo agregar, así que
+nadie los cambia ni los borra desde la aplicación. Un archivo de proveedores con
+una columna de banco, cuenta o CLABE se niega antes de guardarse, y la tabla no
+admite el de empleados.
 
 **Limitador de tasa.** Hay uno **antes** de autenticar, con cubeta propia por IP:
 sin él, verificar una firma JWT —trabajo de CPU— era gratis para quien no tiene

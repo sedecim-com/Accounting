@@ -514,7 +514,7 @@ const TRANSFERS = [
 //   12-04 received exempt 6100 Dr 450.00 / 2110 Cr 450.00, and paid that day
 //                        (magazines it resells, LIVA art. 9 fr. III: no IVA at all)
 //   12-05 invoice        1120 Dr 11,600.00 / 4100 Cr 10,000.00, 2120 Cr 1,600.00
-//                        (16 % of 10,000; no MetodoPago on a typed invoice → PUE)
+//                        (16 % of 10,000; typed with --payment-method PUE)
 //   12-08 bill           6100 Dr 5,000.00, 1135 Dr 800.00 / 2110 Cr 5,800.00
 //                        (no MetodoPago on a typed bill → PPD, IVA parked in 1135)
 //   12-09 lodging        6100 Dr 1,000.00, 6150 Dr 30.00, 1135 Dr 160.00 / 2110 Cr
@@ -1310,7 +1310,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // on its date, and the payment moves its 160.00 to 1130. The numbers are derived:
       // `bill inbox run --json` carries them only inside its Spanish prose.
       for (const [bill, date] of [['BILL-2025-00002', '2025-12-12'], ['BILL-2025-00003', '2025-12-19']]) {
-        expect(ok(['payment', 'create', bill, '--amount', '1160.00', '--date', date, '--yes']).out)
+        expect(ok(['payment', 'create', bill, '--amount', '1160.00', '--method', 'spei', '--date', date, '--yes']).out)
           .toContain('1160.00 → 0.00 (paid)');
       }
       expect(rowsOf<{ bill_number: string; bill_date: string; status: string }>(ok(['bill', 'list', '--json']))
@@ -1358,7 +1358,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(exempt.lines).toEqual([expect.objectContaining({ tipo_factor: 'exento', tax_rate: null, account_code: '6100' })]);
       expect(exempt.entry).toEqual(['6100 Dr 450.00', '2110 Cr 450.00']);
       for (const c of received) {
-        expect(ok(['payment', 'create', bills[c.invoiceNumber], '--amount', c.amount, '--date', c.date, '--yes']).out)
+        expect(ok(['payment', 'create', bills[c.invoiceNumber], '--amount', c.amount, '--method', 'spei', '--date', c.date, '--yes']).out)
           .toContain(`${c.amount} → 0.00 (paid)`);
       }
       // 6100: 10,000 + 1,200 + 450; the bank: −2,320 − 1,200 − 450; no IVA moved.
@@ -1389,7 +1389,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const bill = postToExpense(lodging, 'H4001', '1190.00');
       expect(billPosting(bill).entry)
         .toEqual(['6100 Dr 1000.00', `${LODGING_TAX_ACCOUNT} Dr 30.00`, '1135 Dr 160.00', '2110 Cr 1190.00']);
-      expect(ok(['payment', 'create', bill, '--amount', '1190.00', '--date', '2025-12-09', '--yes']).out)
+      expect(ok(['payment', 'create', bill, '--amount', '1190.00', '--method', 'spei', '--date', '2025-12-09', '--yes']).out)
         .toContain('1190.00 → 0.00 (paid)');
       // 6100: 11,650 + 1,000; 1130: 1,600 + 160; the bank: −3,970 − 1,190.
       expect(decemberMoves(['6100', LODGING_TAX_ACCOUNT, '1130', '2110', '1111'])).toEqual(
@@ -1410,7 +1410,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         .toEqual(['6100 Dr 10000.00', '1135 Dr 1600.00', '2141 Cr 1000.00', '2142 Cr 1066.67', '2110 Cr 9533.33']);
       // Paying the net settles the vendor and touches neither withholding:
       // 2141 and 2142 stay owed to the SAT until the company remits them.
-      expect(ok(['payment', 'create', bill, '--amount', '9533.33', '--date', '2025-12-16', '--yes']).out)
+      expect(ok(['payment', 'create', bill, '--amount', '9533.33', '--method', 'spei', '--date', '2025-12-16', '--yes']).out)
         .toContain('9533.33 → 0.00 (paid)');
       // 6100: 12,650 + 10,000; 1130: 1,760 + 1,600 − 1,066.67, which waits in 1137; the bank: −5,160 − 9,533.33.
       expect(decemberMoves(['6100', '1130', '2141', '2142', '2110', '1111'])).toEqual(
@@ -1480,10 +1480,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
     it('issues an invoice, collects half, captures and pays a bill, and issues a credit note', () => {
       ok(['customer', 'create', '--name', 'Cliente Sintetico SA de CV', '--tax-id', CUSTOMER_RFC, '--terms', 'Net 30']);
-      ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-05',
+      ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-05', '--payment-method', 'PUE',
         '--line', 'account=4100;qty=1;price=10000.00;tax-rate=16;description=Mercancia']);
       ok(['invoice', 'issue', 'INV-2025-00002', '--yes']);
-      expect(ok(['receipt', 'record', 'INV-2025-00002', '--amount', '5800.00', '--date', '2025-12-15', '--yes']).out)
+      expect(ok(['receipt', 'record', 'INV-2025-00002', '--amount', '5800.00', '--method', 'spei', '--date', '2025-12-15', '--yes']).out)
         .toContain('11600.00 → 5800.00 (partially_paid)');
 
       ok(['vendor', 'create', 'Proveedor Sintetico SA de CV', '--tax-id', VENDOR_RFC, '--terms', 'Net 30']);
@@ -1495,7 +1495,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       ok(['bill', 'approve', bill.bill_number, '--yes']);
       // Captured by hand, it has no CFDI: its customs document is what lets the payment credit its 800.00 (MNE-001-1325).
       ok(['bill', 'support', 'add', bill.bill_number, '--customs-number', '25 47 3987 5000001', '--customs-date', '2025-12-08', '--customs-vat', '800.00', '--yes']);
-      expect(ok(['payment', 'create', bill.bill_number, '--amount', '5800.00', '--date', '2025-12-20', '--yes']).out)
+      expect(ok(['payment', 'create', bill.bill_number, '--amount', '5800.00', '--method', 'spei', '--date', '2025-12-20', '--yes']).out)
         .toContain('5800.00 → 0.00 (paid)');
 
       ok(['credit-note', 'create', '--type', 'devolucion', '--invoice', 'INV-2025-00002',
@@ -1531,7 +1531,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     it('records a customer advance with no invoice from the terminal: its IVA is caused the day it is collected — MNE-001-421', () => {
       // 1,160.00 at 16 %: the base is 1,160 / 1.16 = 1,000.00 and the IVA the other 160.00.
       const [advance] = rowsOf<Record<string, string>>(
-        ok(['receipt', 'record', '--customer', 'Cliente Sintetico', '--amount', '1160.00', '--tax-rate', '16',
+        ok(['receipt', 'record', '--customer', 'Cliente Sintetico', '--amount', '1160.00', '--method', 'spei', '--tax-rate', '16',
           '--date', '2025-12-10', '--yes', '--json'])
       );
       expect(advance).toMatchObject({ document: null, advance_base: '1000.00', advance_tax_rate: '16', advance_iva: '160.00' });
@@ -1546,9 +1546,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     }, STEP_TIMEOUT_MS);
 
     it('applies the customer advance to the invoice of its sale on 12-22, cancelling the IVA it caused instead of causing it twice — MNE-001-422', () => {
-      // The sale the advance was for: 5,000.00 + 800.00, typed, so PUE (its IVA is caused when issued).
+      // The sale the advance was for: 5,000.00 + 800.00, stated PUE (its IVA is caused when issued).
       const [sale] = rowsOf<{ invoice_number: string }>(
-        ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-22',
+        ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-22', '--payment-method', 'PUE',
           '--line', 'account=4100;qty=1;price=5000.00;tax-rate=16;description=Mercancia anticipada', '--json'])
       );
       // December's third invoice: the issued PPD of 12-02 drew 00001 and section 3's typed one 00002.
@@ -2044,7 +2044,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(new Decimal(owed('imss_employer')).gt(0)).toBe(true);
 
       const [posted] = rowsOf<{ mode: string; entry_date: string; total_debits: string; total_credits: string }>(
-        ok(['pay-run', 'post', payRunId, '--post', '--yes', '--json'])
+        ok(['pay-run', 'post', payRunId, '--method', 'direct_deposit', '--post', '--yes', '--json'])
       );
       expect(posted).toMatchObject({ mode: 'posted', entry_date: '2026-01-15' });
       expect(money(posted.total_credits)).toBe(money(posted.total_debits));
@@ -2403,12 +2403,12 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         '2025-12-31 48.00 Reversal: the reconciliation reopened',
       ].sort());
 
-      // Of the seven, only the computers are an entry typed with no source:
-      // their finding names `entry trace record` with the entry's number. The
-      // fee comes from the reconciliation and the mirrors are mirrors.
+      // Of the seven, the computers and the fee's four entries can take a
+      // trace of their own, so their finding names `entry trace record` with
+      // the entry's number (MNE-001-1285). The two mirrors never do.
       const computers = unpaid.find((f) => described(f.voucher) === '2025-12-01 36000.00 Computer equipment')?.voucher ?? '';
       for (const f of unpaid) {
-        expect(f.detail.includes('entry trace record'), described(f.voucher)).toBe(f.voucher === computers);
+        expect(f.detail.includes('entry trace record'), described(f.voucher)).toBe(!described(f.voucher).includes('Reversal'));
       }
       expect(untraced(blocked).find((f) => f.voucher === computers)?.detail).toContain(`entry trace record ${computers} --bank <cuenta>`);
 
@@ -2504,9 +2504,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         const block = voucher(voucherOf[t.payment]);
         expect(block, `${t.payment} in ${voucherOf[t.payment]}`).toContain(node);
         expect(block, t.payment).not.toContain(`RFC="${COMPANY_RFC}"`);
-        // One node, on the line of 1111.
+        // One node, on the line of 1111, after the CFDI that line carries (MNE-001-1284).
         expect(block.match(/<PLZ:(Transferencia|Cheque|OtrMetodoPago) /g), t.payment).toHaveLength(1);
-        expect(block).toMatch(/<PLZ:Transaccion NumCta="1111"[^>]*>\s*<PLZ:Transferencia /);
+        expect(block).toMatch(/<PLZ:Transaccion NumCta="1111"[^>]*>(?:\s*<PLZ:CompNal [^>]*>)*\s*<PLZ:Transferencia /);
       }
       // The computers' node, by hand: from our CLABE and BBVA to the vendor's
       // CLABE and Santander, on the entry's date, for what left 1111.
@@ -2556,6 +2556,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // its counterparty and its total. The issued PPD and its REP, the seven
       // received invoices posted, and the consultant's REP; a REP's total is
       // what it paid. The gardener's CFDI waits uncoded and has no voucher.
+      // The six PUE bills are there twice, on one date: in the voucher of the
+      // purchase and in the one of its payment (MNE-001-1284). The first CFDI
+      // of each voucher is listed here; the vouchers of the two REPs name the
+      // PPD document they pay after it.
       const byVoucher = path.join(workDir, 'auxiliar-folios-2025-12.xml');
       ok(['e-accounting', 'subledger', 'generate', '--period', '2025-12', '--kind', 'folios', ...AUDIT, '-o', byVoucher, '--json']);
       const vouchers = fs.readFileSync(byVoucher, 'utf-8');
@@ -2564,15 +2568,26 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         .map(([, date, uuid, rfc, total]) => `${date} ${uuid.toUpperCase()} ${rfc} ${total}`)).toEqual([
         `2025-12-02 ${ISSUED_PPD_UUID} ${WHOLESALER_RFC} 9280.00`,
         `2025-12-03 ${ZERO_RATE_UUID} ${BOOKSHOP_RFC} 1200.00`,
+        `2025-12-03 ${ZERO_RATE_UUID} ${BOOKSHOP_RFC} 1200.00`,
         `2025-12-04 ${EXEMPT_UUID} ${BOOKSHOP_RFC} 450.00`,
+        `2025-12-04 ${EXEMPT_UUID} ${BOOKSHOP_RFC} 450.00`,
+        `2025-12-09 ${LODGING_UUID} ${HOTEL_RFC} 1190.00`,
         `2025-12-09 ${LODGING_UUID} ${HOTEL_RFC} 1190.00`,
         `2025-12-10 ${PPD_UUID} ${CONSULTANT_RFC} 9280.00`,
         `2025-12-11 ${ISSUED_REP_UUID} ${WHOLESALER_RFC} 9280.00`,
         `2025-12-12 ${CLEANER_PUE_UUIDS[0]} ${CLEANER_RFC} 1160.00`,
+        `2025-12-12 ${CLEANER_PUE_UUIDS[0]} ${CLEANER_RFC} 1160.00`,
         `2025-12-16 ${FEES_UUID} ${FEES_RFC} 9533.33`,
+        `2025-12-16 ${FEES_UUID} ${FEES_RFC} 9533.33`,
+        `2025-12-19 ${CLEANER_PUE_UUIDS[1]} ${CLEANER_RFC} 1160.00`,
         `2025-12-19 ${CLEANER_PUE_UUIDS[1]} ${CLEANER_RFC} 1160.00`,
         `2025-12-22 ${REP_UUID} ${CONSULTANT_RFC} 9280.00`,
       ]);
+      const cfdisOn = (date: string): string[] =>
+        [...(vouchers.split('<RepAuxFol:DetAuxFol ').filter((b) => b.includes(`Fecha="${date}"`)).join('')).matchAll(/UUID_CFDI="([^"]+)"/g)]
+          .map(([, uuid]) => uuid.toUpperCase());
+      expect(cfdisOn('2025-12-11')).toEqual([ISSUED_REP_UUID, ISSUED_PPD_UUID]);
+      expect(cfdisOn('2025-12-22')).toEqual([REP_UUID, PPD_UUID]);
     }, STEP_TIMEOUT_MS);
 
     it('`diot export --layout sat` matches, byte for byte, the file written by hand — MNE-001-055, MNE-001-027', () => {
@@ -2646,7 +2661,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const iva = sectionOf<IvaPaper>(run);
       expect(iva.blockedBy).toEqual([]);
       const zero = (key: string): [string, string, string] => [key, '0.00', '0'];
-      expect(iva.lines.map((l) => [l.key, l.cents, l.whole])).toEqual([
+      // MNE-001-631: the check lines of the SAT's IVA tool sit beside these and never enter the result.
+      expect(iva.lines.filter((l) => !l.key.endsWith('.check')).map((l) => [l.key, l.cents, l.whole])).toEqual([
         ['charged.tasa16.base', '22000.00', '22000'], ['charged.tasa16.iva', '3520.00', '3520'],
         zero('charged.tasa8.base'), zero('charged.tasa8.iva'), zero('charged.tasa0.base'), zero('charged.tasa0.iva'),
         zero('charged.exento.base'), zero('charged.exento.iva'), zero('charged.no_objeto.base'),
@@ -2701,7 +2717,8 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(iva.blockedBy).toEqual([]);
       const zero = (key: string): [string, string, string] => [key, '0.00', '0'];
       const boxes = (side: string, rates: string[]): [string, string, string][] => rates.flatMap((r) => [zero(`${side}.${r}.base`), zero(`${side}.${r}.iva`)]);
-      expect(iva.lines.map((l) => [l.key, l.cents, l.whole])).toEqual([
+      // MNE-001-631: the check lines of the SAT's IVA tool sit beside these and never enter the result.
+      expect(iva.lines.filter((l) => !l.key.endsWith('.check')).map((l) => [l.key, l.cents, l.whole])).toEqual([
         ...boxes('charged', ['tasa16', 'tasa8', 'tasa0', 'exento']), zero('charged.no_objeto.base'),
         zero('creditable.tasa16.base'), ['creditable.tasa16.iva', '1066.67', '1067'],
         ...boxes('creditable', ['tasa8', 'tasa0', 'exento']),

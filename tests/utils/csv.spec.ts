@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { csvField, toCsv, csvAttachment } from '../../src/utils/csv.js';
+import { csvField, toCsv, csvAttachment, parseCsv } from '../../src/utils/csv.js';
 
 describe('csvField', () => {
   it('emits ordinary values bare', () => {
@@ -131,5 +131,48 @@ describe('csvAttachment', () => {
 
   it('falls back to a fixed stem when nothing survives stripping', () => {
     expect(csvAttachment('///')).toBe('attachment; filename="export.csv"');
+  });
+});
+
+describe('MNE-001-1183 · parseCsv, the one reader of the imports', () => {
+  const cells = (text: string) => parseCsv(text).map((r) => r.cells);
+
+  it('a quoted cell keeps its line break, its comma and its doubled quote', () => {
+    expect(cells('a,b\r\n"two\nlines, ""here""",2\r\n')).toEqual([['a', 'b'], ['two\nlines, "here"', '2']]);
+    expect(cells('"dos\r\nrenglones",x')).toEqual([['dos\r\nrenglones', 'x']]);
+  });
+
+  it('reads the row a spreadsheet shows: a line break in a cell adds none, a blank line counts', () => {
+    expect(parseCsv('h1,h2\n"a\nb",1\n\n,\nc,2').map((r) => r.row)).toEqual([1, 2, 5]);
+  });
+
+  it('drops the byte order mark, and takes the semicolon a spreadsheet in Spanish writes', () => {
+    expect(cells('\uFEFFname;rfc\n"Acme; SA";X\nBeta, SC;Y')).toEqual([['name', 'rfc'], ['Acme; SA', 'X'], ['Beta, SC', 'Y']]);
+  });
+
+  it('a separator inside a quoted header does not decide the separator', () => {
+    expect(cells('"a;b;c",d\n1,2')).toEqual([['a;b;c', 'd'], ['1', '2']]);
+  });
+
+  it('a short row comes back short: whether it is refused is the caller\'s', () => {
+    expect(cells('a,b,c\n1')).toEqual([['a', 'b', 'c'], ['1']]);
+  });
+
+  it('reads back what csvField wrote, the formula guard included', () => {
+    const written = ['=1+1', '-21000.0000', '- rent', '+52 55 1234', '@x', 'a,b', 'two\nlines', 'say "hi"', "'quoted"];
+    expect(cells(toCsv(['v', 'w'], written.map((v) => ({ v, w: 'x' })))).slice(1).map((r) => r[0])).toEqual(written);
+  });
+
+  it('a quote that never closes is refused with its row, never read to the end of the file as one cell', () => {
+    expect(() => parseCsv('a,b\n1,2\n"open,3\n4,5')).toThrow(/^Row 3 /);
+  });
+
+  it('a quote inside a bare cell is only a quote', () => {
+    expect(cells('pipe 5" wide,2')).toEqual([['pipe 5" wide', '2']]);
+  });
+
+  it('an empty file has no rows', () => {
+    expect(parseCsv('')).toEqual([]);
+    expect(parseCsv('\uFEFF\r\n\r\n')).toEqual([]);
   });
 });

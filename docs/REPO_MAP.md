@@ -56,6 +56,7 @@ Qué es cada cosa y por qué: [`docs/SCOPE.md`](SCOPE.md), [`AGENTS.md`](../AGEN
 | `src/services/payroll/` | Nómina México y Estados Unidos: cálculo, corridas, asiento, cédula de cotejo de cuotas y formularios. |
 | `src/services/policy/` | Panel de decisiones del despacho: cada bifurcación de criterio contable, con su lector. |
 | `src/services/portfolio/` | Cartera del despacho: una fila por entidad del token dentro de su inquilino (`GET /v1/portfolio`). |
+| `src/services/record-import/` | La carga de un CSV de registros maestros (`customer import`, `vendor import`, `asset import`): se lee entero, se niega por renglón y columna, se crean todos o ninguno con la función de alta de cada servicio, y el archivo queda guardado con la carga. |
 | `src/services/reporting/` | Estados financieros, balanza y flujo de efectivo. |
 | `src/services/sat/` | Obligaciones ante el SAT: Anexo 24, DIOT y estado de CFDI. |
 | `src/services/sat-census/` | The SAT census: the `~` metadata file and ZIP packages of CFDI read into sat_cfdi_census (MNE-001-096). |
@@ -105,6 +106,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/plan/criteria/shared.ts`
 - `src/services/accounting/account-service.ts`
 - `src/services/accounting/ar-ap-posting.ts`
+- `src/services/accounting/batch-service.ts`
 - `src/services/accounting/closing-conductor.ts`
 - `src/services/accounting/fiscal-calendar-service.ts`
 - `src/services/accounting/iva-cash-basis.ts`
@@ -125,6 +127,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `src/services/banking/reconciliation-service.ts`
 - `src/services/banking/reconciling-items.ts`
 - `src/services/banking/treasury-posting.ts`
+- `src/services/fiscal/filed-returns.ts`
 - `src/services/fiscal/iva-workpaper.ts`
 - `src/services/payments/payment-service.ts`
 - `src/services/payroll/common/garnishment-service.ts`
@@ -150,6 +153,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/cli/diot-command.spec.ts`
 - `tests/cli/e-accounting-command.spec.ts`
 - `tests/cli/init/sections.spec.ts`
+- `tests/cli/ledger-family-fx-ledger-entry-period-by-key.spec.ts`
 - `tests/cli/payroll-isn-command.spec.ts`
 - `tests/cli/report-command.spec.ts`
 - `tests/integration/a6-conductor-y-expediente.int.spec.ts`

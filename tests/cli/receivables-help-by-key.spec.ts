@@ -221,7 +221,8 @@ describe('the receivables families, help by key, family by family (#314, MNE-001
     ] as const) {
       expect(option(path, long)?.mandatory, `${path} ${long}`).toBe(true);
     }
-    expect(option('receipt record', '--method')?.defaultValue).toBe('spei');
+    // MNE-001-1333: how the money moved is stated, never assumed.
+    expect(option('receipt record', '--method')?.defaultValue).toBeUndefined();
     // #1513: no default VAT; with --invoice it is the invoice's proportion, without it is stated.
     expect(option('credit-note create', '--tax')?.defaultValue).toBeUndefined();
     expect(option('rep missing list', '--direction')?.defaultValue).toBe('received');

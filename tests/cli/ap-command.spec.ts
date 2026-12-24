@@ -40,15 +40,17 @@ let violations: ReturnType<typeof auditProgram>;
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
 const LEAVES = [
-  'vendor list', 'vendor show', 'vendor create', 'vendor edit', 'vendor terms set', 'vendor tax set',
+  'vendor list', 'vendor show', 'vendor create', 'vendor import', 'vendor edit', 'vendor terms set', 'vendor tax set',
   // MNE-001-991 part 2 (#124): the W-9 and the doors of the 1099-NEC.
   'vendor w9 record', 'vendor 1099 generate', 'vendor 1099 list', 'vendor 1099 mark-filed',
-  'bill list', 'bill show', 'bill create', 'bill line set', 'bill approve', 'bill void', 'bill support add',
+  'bill list', 'bill show', 'bill create', 'bill edit', 'bill line set', 'bill approve', 'bill void', 'bill support add',
   // F04: la bandeja de CFDI —por donde entra el mes— y el cuadre del subdiario
   // contra la cuenta de control, que es con lo que se cierra CxP.
   'bill inbox list', 'bill inbox edit', 'bill inbox run',
   // MNE-001-906 (#1075): the answer to a decision one held CFDI waits on.
   'bill inbox answer',
+  // MNE-001-1249 (#1442): the way back from a rejection.
+  'bill inbox restore',
   // ING-2 (#319, MNE-001-032): the firm's processing rules.
   'bill rule create', 'bill rule list',
   'ap reconcile',
@@ -113,6 +115,7 @@ describe('the bilingual surface', () => {
     'vendor list': 'listar',
     'vendor show': 'ver',
     'vendor create': 'crear',
+    'vendor import': 'importar',
     'vendor edit': 'editar',
     'vendor terms': 'terminos',
     'vendor terms set': 'fijar',
@@ -126,6 +129,7 @@ describe('the bilingual surface', () => {
     'bill list': 'listar',
     'bill show': 'ver',
     'bill create': 'crear',
+    'bill edit': 'editar',
     'bill line': 'linea',
     'bill line set': 'fijar',
     'bill approve': 'aprobar',
@@ -136,6 +140,7 @@ describe('the bilingual surface', () => {
     'bill inbox list': 'listar',
     'bill inbox edit': 'editar',
     'bill inbox answer': 'responder',
+    'bill inbox restore': 'restaurar',
     'bill inbox run': 'ejecutar',
     'bill rule': 'regla',
     'bill rule create': 'crear',
@@ -178,15 +183,25 @@ describe('safety declarations', () => {
       expect(risks.get(path)?.agentAllowed, path).toBe(true);
     }
     for (const path of [
-      'vendor create', 'vendor edit', 'vendor terms set', 'vendor tax set',
+      'vendor create', 'vendor import', 'vendor edit', 'vendor terms set', 'vendor tax set',
       'vendor w9 record', 'vendor 1099 generate', 'vendor 1099 mark-filed',
-      'bill create', 'bill line set', 'bill approve', 'bill void', 'bill support add',
+      'bill create', 'bill edit', 'bill line set', 'bill approve', 'bill void', 'bill support add',
       // `bill inbox run` contabiliza y puede dar de alta al emisor del CFDI:
       // es la fila que el catálogo marca IA ✗ por el hueco de control.
       'bill inbox run',
+      // Who undoes a rejection is a person, never the agent.
+      'bill inbox restore',
     ]) {
       expect(risks.get(path)?.agentAllowed, path).toBe(false);
     }
+  });
+
+  it('returns a rejected CFDI as a write that says where it runs, takes one id and no selection', () => {
+    const back = find('bill inbox restore');
+    expect(riskOf(back)).toMatchObject({ risk: 'escritura', remote: 'server' });
+    const longs = back.options.map((o) => o.long);
+    expect(longs).toContain('--reason');
+    for (const batch of ['--bulk', '--query', '--action']) expect(longs).not.toContain(batch);
   });
 
   it('declares approval irreversible: it posts to the ledger', () => {
@@ -251,7 +266,7 @@ describe('safety declarations', () => {
     // a second approver. Until those exist, a flag that looks like the gate is
     // worse than no flag at all.
     const banky = /clabe|routing|bank/i;
-    for (const cmd of [find('vendor create'), find('vendor edit'), find('vendor terms set'), find('vendor tax set'), find('vendor w9 record')]) {
+    for (const cmd of [find('vendor create'), find('vendor import'), find('vendor edit'), find('vendor terms set'), find('vendor tax set'), find('vendor w9 record')]) {
       expect(cmd.options.filter((o) => banky.test(o.long ?? '')), cmd.name()).toEqual([]);
     }
   });

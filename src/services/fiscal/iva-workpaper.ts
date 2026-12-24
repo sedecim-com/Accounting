@@ -21,8 +21,10 @@ import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } 
 import { balancesInFavorBefore, monthsFiledBefore } from './filed-returns.js';
 import { settlementMovementOnAccounts } from './iva-settlement-link.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
+import { capturesValues, toolCheckFindings, toolChecks, toolFormFindings, type IvaToolCheck } from './iva-tool-form.js';
 import {
-  awaitingFinding, checkedRemittance, readWithheldVatCreditMonth, splitWithheld, withheldInLedger, withheldOfMonthBefore,
+  advancesCredited, awaitingFinding, checkedRemittance, creditedEarly, creditedEarlyNotice, readWithheldVatCreditMonth, splitWithheld, withheldInLedger,
+  withheldOfMonthBefore, withheldOnAdvancesOf,
   type WithheldOfBill, type WithheldVatCredit, type WithheldVatRemittance,
 } from './withheld-vat-credit.js';
 import { withheldVatToRemit, type WithheldOnPayment } from './withheld-vat-to-remit.js';
@@ -299,8 +301,8 @@ export interface IvaWorkpaperFigures {
   /** LIVA art. 5 fr. V. Null when the reference period collected no exempt or no objeto act. */
   proration: Proration | null;
   /**
-   * MNE-001-909 · Under `withheld_vat_credit_month = after_remittance`, and only when not zero: the IVA withheld
-   * on this month's payments, which `creditable` leaves out, and the month before's it includes as remitted.
+   * MNE-001-909 · Only when not zero: the IVA withheld on this month's payments,
+   * which `creditable` leaves out, and the month before's it includes as remitted.
    */
   withheldAwaitingRemittance?: string;
   withheldRemitted?: string;
@@ -2720,6 +2722,11 @@ export interface IvaWorkpaper {
   ledger: Record<IvaRole, string>;
   /** MNE-001-909 · The answer to `withheld_vat_credit_month` and what the paper did with the IVA withheld to vendors. */
   withheldVat: WithheldVatCredit;
+  /**
+   * MNE-001-631 · Whether the period is filed in the SAT's «IVA personas morales» tool, which captures the value
+   * of the acts (from 2024), and its check line per taxed rate: none while blocked or before 2024 (`iva-tool-form.ts`).
+   */
+  toolForm: { capturesValues: boolean; checks: IvaToolCheck[] };
   /** The part of the creditable IVA the ledger holds in PARKED_WITHHELD_VAT_ROLE, which the month's determination takes out of there (MNE-001-915). */
   parkedVatSettled: string;
   findings: Hallazgo[];
@@ -2738,8 +2745,7 @@ export interface IvaWorkpaperOptions {
   priorBalanceReason?: string;
   /**
    * MNE-001-909 · The remittance of the IVA withheld in the month before, which this month's return credits, stated
-   * by a person with the acknowledgement of the return that remitted it: that month and no other, and repeated it is one
-   * statement. Refused under `withheld_vat_credit_month = payment_month`.
+   * by a person with the acknowledgement of the return that remitted it: that month and no other; repeated, it is one.
    */
   withheldVatRemittances?: readonly WithheldVatRemittance[];
   client?: pg.PoolClient;
@@ -2924,12 +2930,17 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
 
     // MNE-001-754: read once a month; under payment_month the facts name what they count apart from the ledger.
     const undoMonth = await readVendorUndoIvaMonth(ctx, client);
-    const { hechos: facts, hallazgos: factFindings, apartFromLedger } = await hechosDelMes(client, entityId, year, month, undoMonth.value);
+    const paidLedger = await hechosDelMes(client, entityId, year, month, undoMonth.value);
+    const { hechos: facts, hallazgos: factFindings, apartFromLedger } = paidLedger;
     findings.push(...factFindings);
-    // MNE-001-909: read once a month; under payment_month nothing below holds anything back.
+    // MNE-001-909: read once a month. MNE-001-1307: its one option holds back the IVA withheld on what the month paid.
     const withheldPolicy = await readWithheldVatCreditMonth(ctx, client);
-    const remitted = checkedRemittance(opts.withheldVatRemittances, { year, month }, withheldPolicy.value);
+    const remitted = checkedRemittance(opts.withheldVatRemittances, { year, month });
     const heldBack: WithheldOfBill[] = [];
+    // MNE-001-1370: what was withheld on an advance is credited here with its bill, once the return of its own month
+    // shows it remitted; the rest of what is held back is this month's, and the next paper's.
+    const advances = await advancesCredited(client, ctx, { year, month }, facts, remitted, undoMonth.value);
+    const awaitsNext: WithheldOfBill[] = [];
     let creditable = desgloseCero();
     const billEntries = await billEntryIds(client, entityId, facts, range);
     const creditableContributions: DocumentContribution[] = [];
@@ -2944,9 +2955,12 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
         politicaBaseExenta: exemptBase,
         unstatedRegime,
       });
-      const split = withheldPolicy.value === 'after_remittance' ? splitWithheld(h, r.desglose) : null;
-      const paid = split?.paid ?? r.desglose;
-      if (split && paid !== r.desglose) heldBack.push({ documentId: h.billId, documentNumber: h.billNumber, breakdown: split.withheld });
+      const heldOf = (part: Decimal) => splitWithheld({ ivaPagado: h.ivaPagado, ivaRetenido: q4(new Decimal(h.ivaRetenido).minus(part)) }, r.desglose);
+      const { paid, withheld } = heldOf(advances.creditedOf(h).amount);
+      const bill = { documentId: h.billId, documentNumber: h.billNumber };
+      if (paid !== r.desglose) heldBack.push({ ...bill, breakdown: withheld });
+      const ofMonth = heldOf(withheldOnAdvancesOf(h).amount);
+      if (ofMonth.paid !== r.desglose) awaitsNext.push({ ...bill, breakdown: ofMonth.withheld });
       creditable = sumarDesgloses(creditable, paid);
       findings.push(...r.hallazgos);
       creditableContributions.push({
@@ -2960,21 +2974,26 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       });
     }
     const awaiting = q4(heldBack.reduce((sum, b) => sum.plus(ivaDelDesglose(b.breakdown)), new Decimal(0)));
-    const withheldVat: WithheldVatCredit = { ...withheldPolicy, awaitingRemittance: awaiting, credited: [], notCredited: [] };
-    if (withheldPolicy.value === 'after_remittance') {
-      const earlier = await withheldOfMonthBefore(client, ctx, { year, month }, remitted, undoMonth.value, exemptBase);
-      creditable = sumarDesgloses(creditable, earlier.breakdown);
-      creditableContributions.push(...earlier.contributions.map((b): DocumentContribution => ({
-        ...b, documentKind: 'bill', entryIds: [], notSubject: q4(0), withheld: { amount: q4(0), entryId: null },
-      })));
-      Object.assign(withheldVat, { credited: earlier.credited, notCredited: earlier.notCredited });
-      if (heldBack.length > 0) findings.push(awaitingFinding({ year, month }, heldBack));
-      findings.push(...earlier.findings);
+    const { retired: retiredAnswer, ...answer } = withheldPolicy;
+    const earlier = await withheldOfMonthBefore(client, ctx, { year, month }, remitted, undoMonth.value, exemptBase, retiredAnswer);
+    creditable = sumarDesgloses(creditable, earlier.breakdown);
+    creditableContributions.push(...earlier.contributions.map((b): DocumentContribution => ({
+      ...b, documentKind: 'bill', entryIds: [], notSubject: q4(0), withheld: { amount: q4(0), entryId: null },
+    })));
+    const withheldVat: WithheldVatCredit = {
+      ...answer, awaitingRemittance: awaiting, credited: earlier.credited, notCredited: earlier.notCredited,
+    };
+    if (awaitsNext.length > 0) findings.push(awaitingFinding({ year, month }, awaitsNext));
+    findings.push(...advances.findings);
+    findings.push(...earlier.findings);
+    if (retiredAnswer) {
+      findings.push({ codigo: 'IVA-WP-WITHHELD-VAT-CREDITED-EARLY', ...creditedEarlyNotice(await creditedEarly(client, entityId, undoMonth.value)) });
     }
     // Part 2: the payment parks what it withheld apart from the creditable account, so the tie-out reads both accounts.
     const monthBefore = rangoDelMes(month === 1 ? year - 1 : year, month === 1 ? 12 : month - 1);
     const withheldLedger = await withheldInLedger(
-      client, entityId, { from: range.desde, to: range.hasta }, { from: monthBefore.desde, to: monthBefore.hasta }, withheldVat
+      client, entityId, { from: range.desde, to: range.hasta }, { from: monthBefore.desde, to: monthBefore.hasta }, withheldVat,
+      facts.reduce((sum, h) => sum.plus(advances.creditedOf(h).parked), new Decimal(0))
     );
     const fees = await bankFeesOfRange(client, entityId, range);
     creditable = sumarDesgloses(creditable, fees.breakdown);
@@ -3028,7 +3047,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     tieOut(findings, 'IVA-WP-WITHHELD-VS-LEDGER', 'IVA retenido que las ventas del mes registraron al emitirse', 'iva_retenido_a_favor (cargos)', charged.withheldPostedAtIssuance, ledger.iva_retenido_a_favor.debit);
 
     // MNE-001-910: what the entity withheld follows the payments, never the month's credits to the account.
-    const toVendors = await withheldVatToRemit(client, entityScope(tenantId, entityId), range, facts, undoMonth.value);
+    const toVendors = await withheldVatToRemit(client, entityScope(tenantId, entityId), range, paidLedger, undoMonth.value);
     findings.push(...toVendors.findings);
 
     const reading = await proportionOfMonth(client, ctx, year, month, charged);
@@ -3113,7 +3132,12 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const proposal = proposePriorCredit(sources, rounding === 'cada_renglon' ? before.resultWhole : before.resultCents, rounding);
     findings.push(...(override === null ? proposal.findings : overrideFindings(override, reason ?? '', proposal, rounding)));
     const figures: IvaWorkpaperFigures = { ...noPrior, priorBalanceInFavor: override ?? q4(proposal.credited) };
+    // MNE-001-631 · The tool refuses a withholding above the IVA charged (Q13); before 2024 its form is unverified.
+    findings.push(...toolFormFindings(year, figures.withheldByCustomers, ivaDelDesglose(figures.charged)));
     const blockedBy = [...new Set(findings.filter((h) => h.severidad === 'bloqueante').map((h) => h.codigo))];
+    const settlement = blockedBy.length > 0 ? null : settleIva(figures, rounding);
+    const checks = settlement && capturesValues(year) ? toolChecks(settlement.lines) : [];
+    findings.push(...toolCheckFindings(checks));
     return {
       period: { year, month, ...range },
       rounding: { key: FILING_ROUNDING_POLICY, value: rounding, defined: roundingPolicy.defined },
@@ -3124,7 +3148,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       withheldOnPayment: toVendors.documents.map((d) => ({
         ...d, entryIds: [...new Set([...(billEntries.get(d.documentId) ?? []), ...(d.entryId ? [d.entryId] : [])])],
       })),
-      settlement: blockedBy.length > 0 ? null : settleIva(figures, rounding),
+      settlement,
       blockedBy,
       priorBalance: {
         origin: override === null ? 'filed_returns' : 'override',
@@ -3140,6 +3164,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       borderRegion: { ofMonth: regionOfMonth, declared: declaredRegion },
       ledger: Object.fromEntries(ROLES.map((r) => [r, q4(net(r))])) as Record<IvaRole, string>,
       withheldVat,
+      toolForm: { capturesValues: capturesValues(year), checks },
       parkedVatSettled: q4(withheldLedger.settled),
       findings,
     };

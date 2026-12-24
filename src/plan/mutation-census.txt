@@ -281,7 +281,7 @@ mirror	memory	E1.2 iva-ppd-reclass-posts-at-scale-4	src/services/accounting/iva-
 mirror	memory	E1.2 iva-ppd-reclass-posts-at-scale-4	src/services/accounting/iva-ppd-reclass.ts	the reclass computes its own share again, inline, beside the one that is tested
 mirror	memory	E1.2 reconciling-item-datable-and-correctable	src/cli/bank-command.ts	sin la hoja que fecha una partida, `close` exige una fecha que nadie puede escribir y la primera sesión con una partida queda bloqueada para siempre
 mirror	memory	E1.2 reconciliation-session-covers-period	src/services/accounting/period-close.ts	la sesión de septiembre volvería a tildar la casilla de agosto: la casilla diría «conciliado» sobre un mes que nadie miró
-mirror	memory	E1.2 text-similarity-never-auto-applies	src/services/banking/matching.ts	la compuerta deja de mirar el veto de la regla: un desempate decidido por la descripción vuelve a aplicarse en firme y a sellar la partida de libros
+mirror	memory	E1.2 text-similarity-never-auto-applies	src/services/banking/match-service.ts	la compuerta deja de mirar el veto de la regla: un desempate decidido por la descripción vuelve a aplicarse en firme y a sellar la partida de libros
 mirror	memory	E1.2 text-similarity-never-auto-applies	src/services/banking/matching.ts	la regla que desempata por texto se autoriza a sí misma: es exactamente lo que el catálogo prohíbe en la fila 1225
 mirror	memory	E1.2 book-item-bank-account-scoped	src/services/banking/matching.ts	el motor vuelve a proponer CUALQUIER línea posteada de la entidad: sellaría un gasto de renta como conciliado contra un banco que nunca lo vio, y esa línea queda inservible para la conciliación que sí le tocaba
 mirror	memory	E1.2 match-candidate-uses-open-balance	src/services/banking/matching.ts	vuelve el defecto: se filtra por el saldo y se compara contra el total, así que una factura parcialmente cobrada no puede casar jamás — y es el caso más común de una conciliación real
@@ -361,6 +361,8 @@ mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/service
 mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/cfdi-classifier.ts	a discrepancy only shows up as an entry that does not balance: nobody is asked about the CFDI
 mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/pre-registration-service.ts	the firm answers withholding_mismatch and every discrepancy stays held: the answer never reaches the question
 mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/withholding-law.ts	zero-rated freight legs enter the base: more VAT is withheld than the carrier charged on them
+mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/withholding-law.ts	the VAT of an individual's commission or lease of movable goods is not withheld, and nobody is asked (#1524)
+mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/withholding-law.ts	waste bought for the industry or the trade is paid with its VAT whole (#1524)
 mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/database/migrations/175_withholdings_on_freight_and_resico_come_from_the_law.sql	RESICO is withheld 1 % instead of the 1.25 % of LISR 113-J
 mirror	memory	E1.3 policy-panel-owns-auto-post	src/ai/ingest-thresholds.ts	la capa local vuelve a encender sobre un panel que no lo autorizó: la puerta que A7 cerró
 mirror	memory	E1.3 policy-panel-owns-auto-post	src/ai/ingest-thresholds.ts	la bandera vuelve a aflojar el tope por encima del panel
@@ -697,6 +699,8 @@ mirror	memory	E4.1 imss-rate-fix-verified-by-running-it	tests/integration/migrac
 mirror	memory	E4.1 imss-rate-fix-verified-by-running-it	tests/integration/migracion-070-cuota-obrera.int.spec.ts	la base deja de ser PRE-070 y la 070 se aplica en el montaje: la prueba seguiría verde comprobando el resultado de su propio andamio en vez del efecto de la migración — el escenario que se mide a sí mismo
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/policy-service.ts	la guarda de escritura sólo ve respuestas NUEVAS: una fila ya resuelta con 25 —o sembrada desde un catálogo viejo, que seedPolicies no revisita— vuelve a convertirse en un importe cien veces mayor
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/policy-service.ts	la errata deja de detenerse en el teclado: `pending define prima_vacacional_pct 25` vuelve a imprimir «✔» y el fallo aparece el día que alguien causa baja, ya archivado como decisión del despacho
+mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/answer-check.ts	la única comprobación de la escritura y de la lectura deja de mirar la cota: `25` vuelve a ser una prima vacacional en las dos puertas a la vez
+mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/policy/answer-check.ts	MNE-001-1276: any value passes for an option of a closed list again, and each engine picks one in its place
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/payroll/mx/finiquito-calculator.ts	el piso se mide contra la ley de HOY y no contra la de la baja: un finiquito reexpedido de un año anterior deja de dar el mismo número, que es exactamente la pregunta que la 080 existe para contestar
 mirror	memory	E4.1 policy-number-checked-on-read-and-write	src/services/accruals/provisions-run.ts	el finiquito queda blindado y la corrida mensual sigue acreditando al mayor un aguinaldo ilegal, mes tras mes y posteando sola: es el ÚNICO camino de estas claves que escribe en los libros
 mirror	memory	E4.1 policy-panel-is-per-entity	src/cli/pending-command.ts	the preview shows the entity and the write lands on the tenant: the accountant is shown one company's evidence and the gate opens on all of them
@@ -1041,7 +1045,7 @@ anchor	src/plan/criteria/e0-3.ts	de: 'ON CONFLICT (anio, mes, base) DO NOTHING',
 anchor	src/plan/criteria/e0-3.ts	de: 'AS inverse_rate FROM exchange_rates_of($1)',
 anchor	src/plan/criteria/e0-3.ts	de: `SELECT get_exchange_rate($1, $2, $3, $4::date, $5, $6)`,
 anchor	src/plan/criteria/e0-3.ts	de: ` SELECT max(effective_date) INTO v_day
-anchor	src/plan/criteria/e0-3.ts	de: 'JSON.stringify(redactarSensibles(req.body, { payroll: isPayroll(req) }))',
+anchor	src/plan/criteria/e0-3.ts	de: 'newValues: redactarSensibles(req.body, { payroll: isPayroll(req) })',
 anchor	src/plan/criteria/e0-3.ts	de: "'secret', 'password', ",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status <> 'posted' OR (posted_at IS NOT NULL AND posted_by IS NOT NULL))",
 anchor	src/plan/criteria/e0-3.ts	de: "CHECK (status NOT IN ('approved', 'posted') OR approval_hash IS NOT NULL)",
@@ -1153,7 +1157,7 @@ anchor	src/plan/criteria/e1-2.ts	de: 'return atMinorUnit(new Decimal(iva).times(
 anchor	src/plan/criteria/e1-2.ts	de: 'const aReclasificar = unpaidShareOfIva(h.importe, h.saldo_documento, h.total_documento);',
 anchor	src/plan/criteria/e1-2.ts	de: " .command('assign')",
 anchor	src/plan/criteria/e1-2.ts	de: ' AND rs.start_date <= (SELECT start_date FROM fiscal_periods WHERE id = $2)',
-anchor	src/plan/criteria/e1-2.ts	de: ' if (!result.auto_applicable) return false;',
+anchor	src/plan/criteria/e1-2.ts	de: " if (!autoApplicable) return 'solo-similitud';",
 anchor	src/plan/criteria/e1-2.ts	de: ' auto_applicable: importeExacto && empatanEnImporte === 1,',
 anchor	src/plan/criteria/e1-2.ts	de: ' AND jel.account_id = $4',
 anchor	src/plan/criteria/e1-2.ts	de: "`SELECT id, 'invoice' as type, amount_due as amount, invoice_date as date,",
@@ -1228,14 +1232,16 @@ anchor	src/plan/criteria/e1-2.ts	de: 'acc.mixed = acc.mixed.plus(share.times(new
 anchor	src/plan/criteria/e1-2.ts	de: "...rateLines('creditable', f.creditable, f.proration ? 0 : -1),",
 anchor	src/plan/criteria/e1-2.ts	de: "method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` }",
 anchor	src/plan/criteria/e1-2.ts	de: "defaultValue: 'monthly',",
-anchor	src/plan/criteria/e1-2.ts	de: "if (allConceptsIn(f, [LAND_FREIGHT_PREFIX])) return isBorderRateFreight(f) ? null : 'freight';",
+anchor	src/plan/criteria/e1-2.ts	de: "if (operation === 'land_freight' && freightService) {",
 anchor	src/plan/criteria/e1-2.ts	de: "if (f.issuerRegime === RESICO_REGIME) return 'resico';",
 anchor	src/plan/criteria/e1-2.ts	de: 'mismatchQuestion = withholdingMismatchQuestion(facts, settled.mismatch);',
 anchor	src/plan/criteria/e1-2.ts	de: 'if (withholdingMismatch.defined) answers.withholding_mismatch = withholdingMismatch.value;',
-anchor	src/plan/criteria/e1-2.ts	de: 'const taxed = Decimal.max(0, base.minus(f.ivaTasaCero).minus(f.importeExento));',
+anchor	src/plan/criteria/e1-2.ts	de: 'if (c.vat.isZero()) continue;',
+anchor	src/plan/criteria/e1-2.ts	de: "if (operation === 'movable_lease' || operation === 'commission') return true;",
+anchor	src/plan/criteria/e1-2.ts	de: 'scrapVat = scrapVat.plus(c.vat);',
 anchor	src/plan/criteria/e1-2.ts	de: "'income_tax.withholding.resico_rate', '2022-01-01', '0.0125', 'rate',",
 anchor	src/plan/criteria/e1-3.ts	de: 'if (autorizado) {',
-anchor	src/plan/criteria/e1-3.ts	de: 'const tope = maxPolitica ?? Infinity;',
+anchor	src/plan/criteria/e1-3.ts	de: 'const tope = maxPolitica ?? UMBRALES_INGESTA_OMISION.maxAmount;',
 anchor	src/plan/criteria/e1-3.ts	de: 'AND entity_id IS NOT DISTINCT FROM $6::uuid',
 anchor	src/plan/criteria/e1-3.ts	de: 'wouldAutoPost: habriaPosteado',
 anchor	src/plan/criteria/e1-3.ts	de: "if (residual && !opts.shortPayReason?.trim()) {",
@@ -1285,9 +1291,9 @@ anchor	src/plan/criteria/e2-1.ts	de: "const entity = scope.kind === 'entity' ? `
 anchor	src/plan/criteria/e2-1.ts	de: "WHERE id = $1 AND tenant_id = $2${porEntidad ? ' AND entity_id = $3' : ''}",
 anchor	src/plan/criteria/e2-1.ts	de: 'approveBill(req.params.id, req.user!.user_id, {\n entityId: req.entityId!,\n })',
 anchor	src/plan/criteria/e2-1.ts	de: "IVA acreditable' }), requirePermission('bills:approve'), requireEntityAccess, asyncHandler(",
-anchor	src/plan/criteria/e2-1.ts	de: 'const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info);',
+anchor	src/plan/criteria/e2-1.ts	de: 'const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info, { userId: req.user!.user_id, replaces });',
 anchor	src/plan/criteria/e2-1.ts	de: "corridaEnEntidad('pr.pay_period_id', 3)",
-anchor	src/plan/criteria/e2-1.ts	de: 'AND p.net_pay > 0 AND e.entity_id = $2',
+anchor	src/plan/criteria/e2-1.ts	de: 'WHERE p.pay_run_id = $1 AND e.entity_id = $2',
 anchor	src/plan/criteria/e2-1.ts	de: 'JOIN benefits_plans bp ON bp.id = $3 AND bp.entity_id = e.entity_id',
 anchor	src/plan/criteria/e2-1.ts	de: "'pay_schedules', payScheduleId, scope, {",
 anchor	src/plan/criteria/e2-1.ts	de: "requireByIdInScope('journal_entries', entryId, entityScope(req.tenantId!, req.entityId!), {",
@@ -1561,8 +1567,10 @@ anchor	src/plan/criteria/e4-1.ts	de: " case 'weekly': return 'weekly';",
 anchor	src/plan/criteria/e4-1.ts	de: "('MX','isr',2026,NULL,'monthly', 1, 0.01, 844.59,",
 anchor	src/plan/criteria/e4-1.ts	de: "describe('la 070 sobre una instalación que ya cobraba de más'",
 anchor	src/plan/criteria/e4-1.ts	de: 'for (const archivo of migracionesHasta(69))',
-anchor	src/plan/criteria/e4-1.ts	de: ' validarDominio(spec, row.resolved_value);',
-anchor	src/plan/criteria/e4-1.ts	de: ' validarDominio(spec, value);',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (unreadable) throw unreadable;',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (spec) assertAnswer(spec, value, await writtenJurisdiction(ctx, spec));',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (spec.dominio) return assertInDomain(spec, value);',
+anchor	src/plan/criteria/e4-1.ts	de: ' if (options.some((o) => o.value === value)) return;',
 anchor	src/plan/criteria/e4-1.ts	de: " String(await getPolicyNumber(panel, 'dias_aguinaldo')),\n input.termination_date",
 anchor	src/plan/criteria/e4-1.ts	de: " const dias = Number(\n await exigirPisoLegal('dias_aguinaldo', String(await getPolicyNumber(ctx, 'dias_aguinaldo')), enFecha)\n );",
 anchor	src/plan/criteria/e4-1.ts	de: 'await resolvePolicy(scope, key',
@@ -1587,7 +1595,7 @@ anchor	src/plan/criteria/e4-1.ts	de: " CHECK (amount_type IN ('fixed', 'percent_
 anchor	src/plan/criteria/e4-1.ts	de: "const uma = new Decimal(requiredParameter(params, 'uma_daily', 'MX', tax_year));",
 anchor	src/plan/criteria/e4-1.ts	de: 'export function validFilingStatus(',
 anchor	src/plan/criteria/e4-1.ts	de: "const brackets = requireBrackets(\n await getBrackets(this.jurisdiction, 'fit'",
-anchor	src/plan/criteria/e4-1.ts	de: "const brackets = requireBrackets(\n await getBrackets(this.jurisdiction, 'sit'",
+anchor	src/plan/criteria/e4-1.ts	de: "const brackets = requireBrackets(\n await getBrackets(this.jurisdiction, SIT_TABLE",
 anchor	src/plan/criteria/e4-1.ts	de: 'const fs = validFilingStatus(declaredStatus);',
 anchor	src/plan/criteria/e4-1.ts	de: 'if (brackets.length > 0) bracketCache.set(key, brackets);',
 anchor	src/plan/criteria/e4-1.ts	de: 'n(b.sit) + n(b.sdi) + n(b.local_tax)',

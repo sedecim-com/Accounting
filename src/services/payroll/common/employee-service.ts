@@ -6,7 +6,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../../utils/er
 import { registrarAuditoria } from '../../audit/audit-log.js';
 import { todayFor } from '../../policy/today.js';
 import { parseW4, type FormW4 } from '../usa/federal/w4.js';
-import { individualTin } from '../../ap/vendor-w9.js';
+import { individualTin } from '../../ap/individual-tin.js';
 import { MINIMUM_WAGE_ZONES } from '../../../database/enums.js';
 import {
   condicionDeAlcance,
@@ -248,7 +248,8 @@ export const MX_STATE_KEYS: readonly string[] = [
 /**
  * c_TipoContrato 01 to 08: a subordinate work relationship, which states the
  * employer registration on the payroll CFDI and contributes to the IMSS on the
- * SBC (LSS art. 12 fr. I). An employee with no contract recorded is taken as 01.
+ * SBC (LSS art. 12 fr. I). The calculation takes an employee with no contract
+ * recorded as 01; the payroll CFDI asks for it (MNE-001-1322).
  */
 export const SUBORDINATE_CONTRACTS = /^0[1-8]$/;
 

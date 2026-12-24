@@ -50,7 +50,7 @@ const account = (over: Partial<BankAccount> = {}): BankAccount => ({
   clabe_last4: CLABE.slice(-4),
   account_number_encrypted: null,
   account_number_last4: null,
-  bank_is_foreign: false,
+  bank_is_foreign: false, currency_code: 'MXN',
   ...over,
 });
 
@@ -62,7 +62,7 @@ const foreignAccount = (over: Partial<BankAccount> = {}): BankAccount =>
     id: 'ba-f', account_name: 'Cuenta en Nueva York', sat_bank_code: null, bank_name: F_BANK,
     clabe_encrypted: null, clabe_last4: null,
     account_number_encrypted: encrypt(F_NUMBER), account_number_last4: F_NUMBER.slice(-4),
-    bank_is_foreign: true, ...over,
+    bank_is_foreign: true, currency_code: 'MXN', ...over,
   });
 
 /** What the accountant reads: the motive from the service, the remedy from the invariant. */

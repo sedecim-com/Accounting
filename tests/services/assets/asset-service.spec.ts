@@ -452,11 +452,14 @@ describe('MNE-001-1043 · every door that creates an asset goes through crearAct
     ]);
   });
 
-  it('crearActivo is called only by `asset create`: no REST route and no agent tool registers an asset', () => {
+  it('crearActivo is called only by `asset create` and `asset import`: no REST route and no agent tool registers an asset', () => {
     expect(src.filter((f) => /\bcrearActivo\s*\(/.test(f.text)).map((f) => f.path).sort()).toEqual([
       'src/cli/asset-command.ts',
+      'src/services/assets/asset-import.ts',
       'src/services/assets/asset-service.ts',
     ]);
+    // And the load is reached only from the terminal, by a person (`agent: false` in record-import-command.ts).
+    expect(src.filter((f) => /\/asset-import\.js'/.test(f.text)).map((f) => f.path)).toEqual(['src/cli/asset-command.ts']);
   });
 });
 

@@ -60,7 +60,7 @@ async function underWarnOnly<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } finally {
-    await reopenPolicy(ctx, KEY);
+    await reopenPolicy(ctx, KEY, 'it@example.test');
   }
 }
 
@@ -168,7 +168,7 @@ describe('customer advances on the provisional ISR (LISR art. 17 fr. I)', () => 
   it('applied to its invoice in April, the advance does not count twice: 900,000.00 and 27,000.00', async () => {
     const draft = await createInvoice({
       entity_id: f.entityId, customer_id: customer, invoice_date: '2026-04-10', due_date: '2026-04-10',
-      currency_code: 'MXN', terms: 'PUE',
+      currency_code: 'MXN', cfdi_metodo_pago: 'PUE',
       lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Synthetic service', quantity: '1', unit_price: '100000.00', tax_rate: '16.0000' }],
       created_by: f.userId,
     });

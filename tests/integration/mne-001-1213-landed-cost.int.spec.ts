@@ -198,7 +198,7 @@ describe('G · freight of 80.00 on goods of which half were sold', () => {
   });
 
   it('under weighted average the pool of both purchases takes it: 20.00 to the 50 sold of 200', async () => {
-    await reopenPolicy(scope(), 'inventory_cost_formula');
+    await reopenPolicy(scope(), 'inventory_cost_formula', 'it@example.test');
     await resolvePolicy(scope(), 'inventory_cost_formula', 'weighted_average', email);
     try {
       const g = await goods('G-AVG');
@@ -206,7 +206,7 @@ describe('G · freight of 80.00 on goods of which half were sold', () => {
       expect(freight.approved!.inventory!.entries.map((e) => `${e.date} ${e.amount}`)).toEqual(['2026-03-20 20.00']);
       expect(await cache(g.id)).toBe('150.0000 / 1710.00');
     } finally {
-      await reopenPolicy(scope(), 'inventory_cost_formula');
+      await reopenPolicy(scope(), 'inventory_cost_formula', 'it@example.test');
       await resolvePolicy(scope(), 'inventory_cost_formula', 'fifo', email);
     }
   });

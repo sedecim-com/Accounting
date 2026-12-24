@@ -181,7 +181,7 @@ describe('openPeriod — the transition that had no driver', () => {
     expect(txSql(3)).toMatch(/INSERT INTO audit_log/);
     expect(txSql(3)).not.toMatch(/COALESCE/);
     expect(txParams(3)).toContain('capturing March in advance');
-    expect((txParams(3) as unknown[]).slice(0, 3)).toEqual([USER, 'tenant-1', ENTITY]);
+    expect((txParams(3) as unknown[]).slice(1, 4)).toEqual([USER, 'tenant-1', ENTITY]);
   });
 
   it('refuses a period that is already open', async () => {

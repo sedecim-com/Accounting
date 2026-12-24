@@ -1,9 +1,10 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
-vi.mock('../../../src/database/connection.js', () => ({
-  query: vi.fn(),
-  withTransaction: vi.fn(),
-}));
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  // One client, whose statements land in the same list, in the order they ran.
+  return { query, withTransaction: vi.fn(<T>(work: (client: unknown) => T): T => work({ query })) };
+});
 vi.mock('../../../src/services/policy/policy-service.js', () => ({
   getPolicy: vi.fn(),
 }));
@@ -318,14 +319,17 @@ describe('setAccountMapping — la validación va ANTES del UPDATE', () => {
       .mockResolvedValueOnce({ rows: [{ entity_id: ENTIDAD, tenant_id: TENANT }] })
       .mockResolvedValueOnce({ rows: [{ hay: true }] })
       .mockResolvedValueOnce({ rows: [{ codigo: '102.01', nombre: 'Bancos nacionales', nivel: 2 }] })
+      .mockResolvedValueOnce({ rows: [{ entity_id: ENTIDAD, before: '102.01' }] })
       .mockResolvedValueOnce({ rows: [{ id: 'cuenta-1' }] });
 
     await setAccountMapping('cuenta-1', 'sat-agrupador', '102.01', 'u1');
 
-    const [sql, params] = mockQuery.mock.calls[3] as [string, unknown[]];
+    // MNE-001-1342: the account already had that code, so the UPDATE is the last statement and nothing is logged.
+    expect(mockQuery.mock.calls).toHaveLength(5);
+    const [sql, params] = mockQuery.mock.calls[4] as [string, unknown[]];
     expect(sql).toMatch(/UPDATE accounts SET codigo_agrupador_sat = \$1/);
     expect(sql).not.toMatch(/mx_nif_code/);
-    expect(params).toEqual(['102.01', 'u1', 'cuenta-1']);
+    expect(params).toEqual(['102.01', 'u1', 'cuenta-1', ENTIDAD]);
   });
 
   describe('the default validation date is the entity-zone day (MNE-001-290)', () => {
@@ -341,6 +345,7 @@ describe('setAccountMapping — la validación va ANTES del UPDATE', () => {
         .mockResolvedValueOnce({ rows: [{ entity_id: ENTIDAD, tenant_id: TENANT }] })
         .mockResolvedValueOnce({ rows: [{ hay: true }] })
         .mockResolvedValueOnce({ rows: [{ codigo: '102.01', nombre: 'Bancos nacionales', nivel: 2 }] })
+        .mockResolvedValueOnce({ rows: [{ entity_id: ENTIDAD, before: '102.01' }] })
         .mockResolvedValueOnce({ rows: [{ id: 'cuenta-1' }] });
 
       await setAccountMapping('cuenta-1', 'sat-agrupador', '102.01', 'u1');
@@ -368,6 +373,7 @@ describe('setAccountMapping — la validación va ANTES del UPDATE', () => {
       mockQuery
         .mockResolvedValueOnce({ rows: [{ entity_id: ENTIDAD, tenant_id: TENANT }] })
         .mockResolvedValueOnce({ rows: [{ codigo: '102.01', nombre: 'Bancos nacionales', nivel: 2 }] })
+        .mockResolvedValueOnce({ rows: [{ entity_id: ENTIDAD, before: '102.01' }] })
         .mockResolvedValueOnce({ rows: [{ id: 'cuenta-1' }] });
       const batch = { politica: 'rechazar', hayCatalogo: true, fecha: '2026-06-30' };
 
@@ -378,17 +384,21 @@ describe('setAccountMapping — la validación va ANTES del UPDATE', () => {
   });
 
   it('limpiar el mapeo (null) no se valida: borrar no puede estar fuera de catálogo', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'cuenta-1' }] });
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ entity_id: ENTIDAD, before: null }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'cuenta-1' }] });
     await setAccountMapping('cuenta-1', 'sat-agrupador', null, 'u1');
-    expect(mockQuery.mock.calls).toHaveLength(1);
+    expect(mockQuery.mock.calls).toHaveLength(2);
     expect(mockGetPolicy).not.toHaveBeenCalled();
   });
 
   it('los otros esquemas no pasan por el catálogo del SAT', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'cuenta-1' }] });
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ entity_id: ENTIDAD, before: 'LO-QUE-SEA' }] })
+      .mockResolvedValueOnce({ rows: [{ id: 'cuenta-1' }] });
     await setAccountMapping('cuenta-1', 'us-tax-line', 'LO-QUE-SEA', 'u1');
-    expect(mockQuery.mock.calls).toHaveLength(1);
-    expect(mockQuery.mock.calls[0][0]).toMatch(/us_gaap_code = \$1/);
+    expect(mockQuery.mock.calls).toHaveLength(2);
+    expect(mockQuery.mock.calls[1][0]).toMatch(/us_gaap_code = \$1/);
     expect(mockGetPolicy).not.toHaveBeenCalled();
   });
 });

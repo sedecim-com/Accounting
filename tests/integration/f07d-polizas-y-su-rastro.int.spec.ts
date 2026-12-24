@@ -173,6 +173,7 @@ async function issuedInvoice(month: number, unitPrice: string): Promise<{ invoic
     invoice_date: day,
     due_date: day,
     currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [
       {
         revenue_account_id: await cuentaPorCodigo(f.entityId, '4100'),
@@ -312,19 +313,19 @@ describe('el XML de pólizas lleva el rastro del pago', () => {
     expect(r.xml).toContain('Benef="Aceros &amp; Cía"');
   });
 
-  it('el CFDI del gasto cuelga del renglón de la cuenta de control, no del de banco', async () => {
+  it('the CFDI of a bill hangs from every line of its voucher, not only from the control account (MNE-001-1284)', async () => {
     const g = await gastoAprobado(f.entityId, f.userId, '500.00', '80.00');
     const r = await generarPolizas(f.entityId, {
       periodo: `2026-0${MES}`,
       solicitud: SOLICITUD,
     });
-    const lineas = r.xml.split('\n');
-    const iComp = lineas.findIndex((l) => l.includes(`UUID_CFDI="${g.uuid}"`));
-    expect(iComp, 'el CFDI del gasto tiene que estar en el archivo').toBeGreaterThan(0);
-    // El nodo anterior con NumCta es el renglón del que cuelga: ha de ser la
-    // cuenta de proveedores (2110), no la de bancos (1120).
-    const renglon = [...lineas.slice(0, iComp)].reverse().find((l) => l.includes('NumCta='));
-    expect(renglon).toContain('NumCta="2110"');
+    const voucher = r.xml.split('<PLZ:Poliza ').find((block) => block.includes(`UUID_CFDI="${g.uuid}"`)) ?? '';
+    const lines = voucher.split('<PLZ:Transaccion ').slice(1);
+    // The expense (6100), its VAT and the vendor (2110).
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(line).toContain(`UUID_CFDI="${g.uuid}"`);
+    expect(voucher).toContain('NumCta="6100"');
+    expect(voucher).toContain('NumCta="2110"');
   });
 
   it('el archivo sale SIN SELLAR y lo dice', async () => {
@@ -671,8 +672,8 @@ describe('a payment node without its c_Banco code is left out and its entry is n
         paymentAmount: g.total,
         paymentDate: fechaEnPeriodo(TRACE_MONTH),
         paymentMethod: method,
-        // `--bank` is optional in `payment create`: 'none' is what it leaves.
-        ...(bank === 'none' ? {} : { bankAccountId: bank === 'with code' ? bancoId : noCodeBankId }),
+        // 'none' is a payment that names no account of ours: one recorded before MNE-001-1332, or a REP's.
+        ...(bank === 'none' ? { bankLeftUnnamed: true } : { bankAccountId: bank === 'with code' ? bancoId : noCodeBankId }),
         ...captured,
         applications: [{ documentId: g.billId, amountApplied: g.total }],
       },
@@ -967,7 +968,7 @@ describe('a receipt declares the payer bank and account, and our account as the 
     const issued = await issuedInvoice(RECEIPT_MONTH, unitPrice);
     const r = await recordCustomerPayment(
       {
-        entityId: f.entityId,
+        entityId: f.entityId, bankLeftUnnamed: true,
         paymentAmount: issued.total,
         paymentDate: fechaEnPeriodo(RECEIPT_MONTH, 20),
         ...payer,
@@ -1082,10 +1083,12 @@ describe('a receipt declares the payer bank and account, and our account as the 
     expect(voucher(c1.entry)).toContain('Benef="Cliente Puntual SA" RFC="CPU010101AB1" Monto="232.00"');
     for (const entry of [t1.entry, c1.entry]) expect(voucher(entry)).not.toContain(`RFC="${ours}"`);
 
-    // Neither receipt is named. The file's shared bank account posts to 1120,
+    // Neither receipt is named for its trace: only for the invoice it collects,
+    // which this fixture issues with no folio (MNE-001-1284). The file's shared bank account posts to 1120,
     // so this fixture's invoices read as bank moves with no payment: those
     // are the only blocking findings left, and none is a receipt's.
-    expect(r.hallazgos.filter((h) => h.referencia === t1.entry || h.referencia === c1.entry)).toEqual([]);
+    expect(r.hallazgos.filter((h) => h.referencia === t1.entry || h.referencia === c1.entry).map((h) => h.messageKey?.key))
+      .toEqual(['anexo24.voucher.settled_without_uuid', 'anexo24.voucher.settled_without_uuid']);
     const blocking = r.hallazgos.filter((h) => h.severity === 'blocking');
     expect(blocking.every((h) => h.detalle.includes('(source_type invoice)')), JSON.stringify(blocking)).toBe(true);
   });
@@ -1189,7 +1192,7 @@ describe('a foreign bank is declared as 999 with its name (#532)', () => {
     const issued = await issuedInvoice(FOREIGN_MONTH, unitPrice);
     const r = await recordCustomerPayment(
       {
-        entityId: f.entityId,
+        entityId: f.entityId, bankLeftUnnamed: true,
         paymentAmount: issued.total,
         paymentDate: fechaEnPeriodo(FOREIGN_MONTH, 20),
         ...over,
@@ -1254,8 +1257,8 @@ describe('a foreign bank is declared as 999 with its name (#532)', () => {
     for (const entry of [entries.x1, entries.x2, entries.x3]) {
       expect(of(entry).filter((h) => h.check === 'poliza-con-dinero-sin-rastro' || h.check === 'banco-en-catalogo')).toEqual([]);
     }
-    // The cheque's name was cleaned to leave, and that is said.
-    expect(of(entries.x3).map((h) => [h.check, h.severity])).toEqual([['texto-normalizado', 'warning']]);
+    // The cheque's name was cleaned to leave, and that is said, as is its invoice's missing folio.
+    expect(of(entries.x3).map((h) => [h.check, h.severity])).toEqual([['texto-normalizado', 'warning'], ['origin-cfdi-without-node', 'warning']]);
     // A bare 999 leaves with its node and one warning naming its voucher.
     for (const [entry, attribute] of [[entries.x4, 'BancoDestNal'], [entries.x5, 'BanEmisNal']] as const) {
       expect(of(entry).map((h) => [h.check, h.severity])).toEqual([['banco-en-catalogo', 'warning']]);

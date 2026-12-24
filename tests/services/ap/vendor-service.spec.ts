@@ -508,9 +508,9 @@ describe('updateVendor', () => {
     await updateVendor('v1', SCOPE, { email: 'new@x' }, { userId: USER, tenantId: TENANT, reason: 'por telefono' });
     expect(sql(2)).toMatch(/INSERT INTO audit_log/);
     expect(params(2)[3]).toBe('e-1'); // legal_entity_id
-    expect(params(2)[5]).toBe('{"email":"old@x"}');
-    expect(params(2)[6]).toBe('{"email":"new@x"}');
-    expect(params(2)[7]).toBe('por telefono');
+    expect(params(2)[7]).toBe('{"email":"old@x"}');
+    expect(params(2)[8]).toBe('{"email":"new@x"}');
+    expect(params(2)[9]).toBe('por telefono');
   });
 
   it('skips the audit row when there is no tenant to attribute it to', async () => {

@@ -41,7 +41,7 @@ const ORDINARY = {
   subsidio_entregado_efectivo: '0.0000', imss_employee: '71.25', infonavit_withheld: '300.00',
   net_pay: '2508.75',
 };
-const SAVINGS = { cfdi_clave_sat: null, amount: '50.00', description: 'Fondo de ahorro', deduction_type: 'savings_fund' };
+const SAVINGS = { cfdi_clave_sat: '004', amount: '50.00', description: 'Fondo de ahorro', deduction_type: 'savings_fund' };
 
 /** A fortnight with nothing deducted: no ISR, no IMSS of the worker, no credit, no stored deduction. */
 const NO_DEDUCTION = { isr_withheld: '0.00', imss_employee: '0.00', infonavit_withheld: '0.00', net_pay: '3000.00' };

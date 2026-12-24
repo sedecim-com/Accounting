@@ -749,9 +749,9 @@ describe('duplicate_vendor_bill — the text names its reader and its doors, and
 describe('withheld_vat_credit_month — the text names its reader and cites the law the corpus carries', () => {
   const s = spec('withheld_vat_credit_month');
 
-  it('names withheld-vat-parking.ts as its reader, which the IVA workpaper calls once and the ledger on each payment, and the default is the conservative answer', () => {
+  it('names withheld-vat-parking.ts as its reader, which the IVA workpaper calls once, and the law\'s month is the one answer it offers', () => {
     expect(s.impact).toMatch(/its reader is in withheld-vat-parking\.ts, and the paper asks it once for each month it builds/);
-    expect(s.impact).toMatch(/The ledger reads it too, on each payment/);
+    expect(s.impact).toMatch(/The ledger does the same on each payment/);
     const [reader] = sourcesNamed('withheld-vat-parking.ts').map((p) => fs.readFileSync(p, 'utf8'));
     expect(reader).toMatch(/WITHHELD_VAT_CREDIT_MONTH_KEY = 'withheld_vat_credit_month'/);
     expect(reader).toMatch(/getPolicy\(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client\)/);
@@ -762,7 +762,11 @@ describe('withheld_vat_credit_month — the text names its reader and cites the 
     expect(sourcesNamed('diot-service.ts').map((p) => fs.readFileSync(p, 'utf8')).join('').match(/await readWithheldVatCreditMonth\(ctx, client\)/g)).toHaveLength(1);
     expect(s.impact).toMatch(/up to what the withholdings return recorded for the month says was remitted \(`filing record --form withholdings`\)/);
     expect(sourcesNamed('withheld-vat-credit.ts').map((p) => fs.readFileSync(p, 'utf8')).join('')).toMatch(/withholdingsRemittedIn\(/);
-    expect([s.defaultValue, s.options.map((o) => o.value)]).toEqual(['after_remittance', ['after_remittance', 'payment_month']]);
+    expect([s.defaultValue, s.options.map((o) => o.value)]).toEqual(['after_remittance', ['after_remittance']]);
+    // MNE-001-1307: what the law does not allow is retired, and a new answer of it is refused with the article.
+    expect(s.retiredOptions).toEqual([
+      { retired: 'payment_month', readAs: 'after_remittance', refusal: 'error.VALIDATION_ERROR.policy.withheld_vat_payment_month' },
+    ]);
   });
 
   it('cites LIVA art. 5o. fr. IV, whose text the payables manual quotes with its source and the day it was read', () => {
@@ -1238,6 +1242,32 @@ describe('us_futa_credit_reduction_accrual — the text names its reader and cit
       expect(text).toMatch(/ADR-0006/);
       expect(text).toMatch(/IRC §3302\(c\)\(2\)/);
       expect(text).toMatch(/Schedule A \(Form 940\)/);
+    }
+  });
+});
+
+describe('subcent_adjustment_side — the text names its reader, the default only warns, and it cites what the corpus carries (MNE-001-1165)', () => {
+  const s = spec('subcent_adjustment_side');
+
+  it('names subcent-census.ts as its reader, which reads it once and knows its two values; the default is the nearest cent', () => {
+    expect(s.impact).toMatch(/subcent-census\.ts reads it only when the draft's own month would leave a parent account unsquared/);
+    const reader = fs.readFileSync(sourcesNamed('subcent-census.ts')[0], 'utf8');
+    expect(reader).toMatch(/SIDE_POLICY = 'subcent_adjustment_side'/);
+    expect(reader).toMatch(/SIDE_VALUES = \['nearest_cent', 'one_side'\]/);
+    expect(reader.match(/SIDE_POLICY, client\)/g)).toHaveLength(1);
+    expect(s.defaultValue).toBe('nearest_cent');
+    expect(s.options.map((o) => o.value)).toEqual(['nearest_cent', 'one_side']);
+    expect(s.jurisdictions).toEqual({ US: { applies: false } });
+  });
+
+  it('cites rule 2.8.1.5 fr. II where mexico-cfdi.md carries it, the same in English and in Spanish', () => {
+    const manual = fs.readFileSync(path.join(ROOT, 'src/ai/docs/mexico-cfdi.md'), 'utf8');
+    expect(manual).toContain('rule 2.8.1.5');
+    expect(manual).toContain('«que incluya saldos iniciales, movimientos del periodo y saldos finales de todas y cada una de las cuentas');
+    expect(s.defaultRationale).toBe(t('policy.subcent_adjustment_side.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.subcent_adjustment_side.impact', {}, 'en'));
+    for (const lang of ['en', 'es'] as const) {
+      expect(t('policy.subcent_adjustment_side.rationale', {}, lang)).toMatch(/2\.8\.1\.5 fr\. II.*ADR-0006/);
     }
   });
 });

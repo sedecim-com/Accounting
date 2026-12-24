@@ -73,6 +73,7 @@ async function issued(amount: string, currency = 'MXN', date = DOC): Promise<Inv
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date === DOC ? DUE : date,
     currency_code: currency,
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Service', quantity: '1', unit_price: amount, tax_rate: '0' }],
     created_by: f.userId,
   });
@@ -84,7 +85,7 @@ async function collect(invoice: Invoice, amount: string, date: string, currency 
     {
       entityId: f.entityId, counterpartyId: customerId, paymentAmount: amount, paymentDate: date,
       paymentMethod: 'spei', applications: [{ documentId: invoice.id, amountApplied: amount }],
-      ...(currency === 'MXN' ? {} : { currencyCode: currency, exchangeRate: '17.5000', bankAccountId: await bankAccountIn(f, currency) }),
+      ...(currency === 'MXN' ? { bankLeftUnnamed: true } : { currencyCode: currency, exchangeRate: '17.5000', bankAccountId: await bankAccountIn(f, currency) }),
     },
     f.userId
   );
@@ -126,7 +127,7 @@ async function approved(subtotal = '1000.00', vat = '160.00'): Promise<string> {
 async function pay(billId: string, amount: string, date: string): Promise<string> {
   const r = await recordVendorPayment(
     {
-      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: amount, paymentDate: date, paymentMethod: 'spei',
+      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: amount, paymentDate: date, paymentMethod: 'spei', bankLeftUnnamed: true,
       applications: [{ documentId: billId, amountApplied: amount }],
     },
     f.userId

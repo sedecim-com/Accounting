@@ -129,5 +129,11 @@ describe('the readers of the rate source, each entity with its own default', () 
       tasa: '0.0548000000', fuente: 'fed', politica: 'fed',
     });
     expect(await inTransaction(mx)).toMatchObject({ fuente: 'dof' });
+    // MNE-001-1083: an option of its own jurisdiction is not annotated as one the catalogue lacks.
+    const { rows } = await query<{ resolution_notes: string | null }>(
+      `SELECT resolution_notes FROM policy_decisions WHERE tenant_id = $1 AND entity_id = $2 AND key = $3`,
+      [us.tenantId, us.entityId, SOURCE]
+    );
+    expect(rows[0].resolution_notes).toBeNull();
   });
 });

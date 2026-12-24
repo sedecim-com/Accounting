@@ -2,7 +2,9 @@ import * as readline from 'node:readline/promises';
 import { stdin, stdout } from 'node:process';
 import type { Command } from 'commander';
 import { resolveEntity, type AgentContext } from '../ai/context.js';
-import { resolveReviewer } from '../ai/draft-service.js';
+import { resolveReviewer, type Reviewer } from '../ai/draft-service.js';
+import { hasPermission } from '../auth/roles.js';
+import { query } from '../database/connection.js';
 import { getPendingBoard, type PendingBoard } from '../ai/pending-service.js';
 import {
   seedPolicies,
@@ -19,16 +21,20 @@ import {
   type PolicyRow,
 } from '../services/policy/policy-service.js';
 import { JURISDICTIONS, jurisdictionOf } from '../services/jurisdiction/jurisdiction.js';
+import { listPolicyHistory, type PolicyHistoryRow } from '../services/policy/policy-history.js';
 import { getPolicySpec, policyAppliesIn } from '../services/policy/pending-catalog.js';
 import { previewFor } from '../services/policy/policy-preview.js';
+import { whyUnreadable } from '../services/policy/answer-check.js';
+import { changePolicyHint, isUnknownPolicyValue } from '../services/policy/policy-hint.js';
 import { panelTranslator, previewText } from '../i18n/panel-text.js';
 import { specWording } from '../services/policy/policy-text-key.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
 import {
   argumentByKey, declareRisk, describeCommand, exitCodeFor, notFound, optionByKey, render, usageError, withOutput,
   type RenderOptions, type Row,
 } from './kernel/index.js';
 import { calendarDateIn } from '../utils/calendar-date.js';
+import { ForbiddenError, textIn } from '../utils/errors.js';
 import { zoneFor } from '../services/policy/today.js';
 import { ambiguityQuestion, interpretPolicyAnswer, resolveAmbiguity } from './policy-answer.js';
 
@@ -115,13 +121,60 @@ function writeScope(ctx: AgentContext, given: string | undefined): PolicyContext
  * receipts. The jurisdiction is the tenant scope's, else the entity's.
  */
 function assertApplies(ctx: AgentContext, scope: PolicyContext, key: string): void {
+  const code = doesNotApplyIn(ctx, scope, key);
+  if (code) throw usageError({ key: 'pending.jurisdiction.not_applicable', params: { key, code } });
+}
+
+/** The jurisdiction of the scope when the key does not apply there; else NULL. */
+function doesNotApplyIn(ctx: AgentContext, scope: PolicyContext, key: string): string | null {
   const spec = getPolicySpec(key);
   const code =
     scope.jurisdiction ??
     jurisdictionOf({ incorporation_country: ctx.country, accounting_standard: ctx.accountingStandard }).fiscal;
-  if (spec && !policyAppliesIn(spec, code)) {
-    throw usageError({ key: 'pending.jurisdiction.not_applicable', params: { key, code } });
+  return spec && !policyAppliesIn(spec, code) ? code : null;
+}
+
+/**
+ * Whether `reopen` may act on a key that does not apply in the scope: only on
+ * an answer it inherits and nobody can read, which a reader that still asks for
+ * the key stops at (MNE-001-1276).
+ */
+async function assertReopens(ctx: AgentContext, scope: PolicyContext, key: string): Promise<void> {
+  if (doesNotApplyIn(ctx, scope, key) && (await explainPolicy(scope, key)).unreadable) return;
+  assertApplies(ctx, scope, key);
+}
+
+/**
+ * Who answers the panel (ADR-0006, MNE-001-1276): an active user whose
+ * permissions carry `settings:manage`. The entities a login may open are not
+ * looked at here: `init` and `user create` leave that list empty.
+ */
+async function panelAdministrator(ctx: AgentContext, email: string | undefined, key: string): Promise<Reviewer> {
+  const reviewer = await resolveReviewer(ctx.tenantId, email);
+  const { rows } = await query<{ permissions: unknown }>(
+    'SELECT permissions FROM users WHERE id = $1 AND tenant_id = $2 AND is_active = true',
+    [reviewer.userId, ctx.tenantId]
+  );
+  const granted = Array.isArray(rows[0]?.permissions) ? (rows[0].permissions as string[]) : [];
+  if (!hasPermission(granted, 'settings:manage')) {
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.policy_answer_not_admin', params: { user: reviewer.email, policy: key } });
   }
+  return reviewer;
+}
+
+/** The answers in force of a scope that no reader takes, with why and how to answer again; nothing when all read. */
+export function renderUnreadable(rows: PolicyRow[], c: Palette): string[] {
+  const found = rows.flatMap((row) => {
+    const why = whyUnreadable(row);
+    return why ? [{ key: row.key, why: why.localized() }] : [];
+  });
+  if (found.length === 0) return [];
+  const out = ['', c.bold(t('pending.policies.unreadable_heading', { count: found.length }))];
+  for (const { key, why } of found) {
+    out.push(`⚠ ${c.bold(key)}`, ...wrapLines('   ', '   ', why));
+    out.push(c.dim(`   ${t('pending.policies.unreadable_fix', { fix: textIn(changePolicyHint(key), getLanguage()) })}`));
+  }
+  return out;
 }
 
 /** The line that says a write landed on the tenant row of a jurisdiction. */
@@ -326,6 +379,7 @@ export async function renderAll(
   const policies = await listPending(scope);
 
   out.push(...renderBoard(board, ctx.entityName, c));
+  out.push(...renderUnreadable(await listPolicies(scope), c));
 
   if (policies.length > 0) {
     // Only verbose asks for previews: each one is a query against this
@@ -389,7 +443,11 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
           );
           if (closed.length > 0) {
             console.log(c.bold(`\n${t('pending.policies.already_defined')}`));
-            const zone = await zoneFor(ctx);
+            // A zone nobody can read is on the list above; these dates take the panel's default.
+            const zone = await zoneFor(ctx).catch((err: unknown) => {
+              if (isUnknownPolicyValue(err)) return zoneFor(null);
+              throw err;
+            });
             for (const p of closed) {
               const icon = p.status === 'resolved' ? '✔' : '✘';
               const date = p.resolved_at ? calendarDateIn(zone, new Date(p.resolved_at)) : '';
@@ -424,7 +482,7 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
         const ctx = await resolveEntity(optOf<string>(opts, command, 'entity'));
         const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
         assertApplies(ctx, scope, key);
-        const reviewer = await resolveReviewer(ctx.tenantId, optOf<string>(opts, command, 'user'));
+        const reviewer = await panelAdministrator(ctx, optOf<string>(opts, command, 'user'), key);
         await seedPolicies({ tenantId: ctx.tenantId });
 
         const pending = await listPending(scope);
@@ -517,7 +575,7 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
         const ctx = await resolveEntity(optOf<string>(opts, command, 'entity'));
         const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
         assertApplies(ctx, scope, key);
-        const reviewer = await resolveReviewer(ctx.tenantId, optOf<string>(opts, command, 'user'));
+        const reviewer = await panelAdministrator(ctx, optOf<string>(opts, command, 'user'), key);
         await dismissPolicy(scope, key, reviewer.email, optOf<string>(opts, command, 'note'));
         console.log(t('pending.dismiss.done', { key }));
         for (const line of scopeLine(scope, c)) console.log(line);
@@ -530,17 +588,49 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
 
   const reopen = describeCommand(cmd.command('reopen').aliases(['reabrir']).argument('<key>'), 'help.pending.reopen.description');
   optionByKey(reopen, '-e, --entity <idOrName>', 'help.pending.reopen.option.entity');
+  optionByKey(reopen, '-u, --user <email>', 'help.pending.reopen.option.user');
   optionByKey(reopen, '--jurisdiction <code>', 'help.pending.reopen.option.jurisdiction');
   reopen.addHelpText('after', () => `\n${t('help.pending.reopen.footer')}\n`);
   reopen
-    .action(async (key: string, opts: { entity?: string; jurisdiction?: string }, command: unknown) => {
+    .action(async (key: string, opts: { entity?: string; user?: string; jurisdiction?: string; reason?: string }, command: unknown) => {
       try {
         const ctx = await resolveEntity(optOf<string>(opts, command, 'entity'));
         const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
-        assertApplies(ctx, scope, key);
-        await reopenPolicy(scope, key);
+        await assertReopens(ctx, scope, key);
+        const reviewer = await panelAdministrator(ctx, optOf<string>(opts, command, 'user'), key);
+        await reopenPolicy(scope, key, reviewer.email, opts.reason);
         console.log(t('pending.reopen.done', { key }));
         for (const line of scopeLine(scope, c)) console.log(line);
+        await shutdown(0);
+      } catch (err) {
+        reportError(err);
+        await shutdown(exitCodeFor(err));
+      }
+    });
+
+  // MNE-001-1342: one decision, or every answer it has had. A read: it seeds nothing.
+  const show = describeCommand(cmd.command('show').alias('ver'), 'help.pending.show.description');
+  argumentByKey(show, '<key>', 'help.pending.show.argument.key');
+  optionByKey(show, '-e, --entity <idOrName>', 'help.pending.show.option.entity');
+  optionByKey(show, '--jurisdiction <code>', 'help.pending.show.option.jurisdiction');
+  optionByKey(show, '--history', 'help.pending.show.option.history');
+  withOutput(show);
+  declareRisk(show, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  show.addHelpText('after', () => `\n${t('help.pending.show.footer')}\n`);
+  show
+    .action(async (key: string, opts: RenderOptions & Record<string, unknown>, command: unknown) => {
+      try {
+        const ctx = await resolveEntity(optOf<string>(opts, command, 'entity'));
+        const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
+        // A key that left the catalog still shows its history: an entry of its time may rest on it.
+        const history = await listPolicyHistory(scope, key);
+        if (!getPolicySpec(key) && history.length === 0) throw notFound(t('pending.explain.not_found', { key }));
+        const now = await explainPolicy(scope, key);
+        // Without the flag, the row that governs: the last one of the most specific link that holds a row.
+        const governs = now.links.find((l) => l.state !== 'absent' && l.state !== 'out_of_scope')?.link;
+        const rows = opts.history ? history : history.filter((h) => h.scope === governs).slice(-1);
+        if (isMachine(opts)) render(historyRows(key, rows), { ...opts, idField: 'effective_from' });
+        else for (const line of renderHistory(now, ctx.entityName, rows, await zoneFor(ctx), c)) console.log(line);
         await shutdown(0);
       } catch (err) {
         reportError(err);
@@ -563,10 +653,7 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
         const scope = writeScope(ctx, optOf<string>(opts, command, 'jurisdiction'));
         if (!getPolicySpec(key)) throw notFound(t('pending.explain.not_found', { key }));
         const e = await explainPolicy(scope, key);
-        // The screen for a person; any other shape (--json, --format, -o,
-        // --fields, -q) is the five links as rows, under the output contract.
-        const machine = opts.json || (opts.format ?? 'table') !== 'table' || opts.output || opts.fields || opts.quiet;
-        if (machine) render(cascadeRows(e), { ...opts, idField: 'link' });
+        if (isMachine(opts)) render(cascadeRows(e), { ...opts, idField: 'link' });
         else for (const line of renderCascade(e, ctx.entityName, c)) console.log(line);
         await shutdown(0);
       } catch (err) {
@@ -574,6 +661,46 @@ export function registerPendingCommands(program: Command, deps: PendingCommandDe
         await shutdown(exitCodeFor(err));
       }
     });
+}
+
+/** The screen for a person; any other shape (--json, --format, -o, --fields, -q) is rows, under the output contract. */
+const isMachine = (o: RenderOptions): boolean =>
+  Boolean(o.json || (o.format ?? 'table') !== 'table' || o.output || o.fields || o.quiet);
+
+/** The history as rows: what `pending show --json` and every non-table format print. */
+export function historyRows(key: string, rows: readonly PolicyHistoryRow[]): Row[] {
+  return rows.map((h) => ({
+    effective_from: h.effectiveFrom.toISOString(),
+    event: h.event,
+    value: h.value,
+    decided_by: h.decidedBy,
+    reason: h.reason,
+    scope: h.scope,
+    carried_over: h.carriedOver,
+    key,
+  }));
+}
+
+/**
+ * `pending show`: the value in use and, under it, each answer with the day it
+ * governs from, who gave it and why (MNE-001-1342). Pure: the caller prints it.
+ */
+export function renderHistory(e: PolicyExplanation, entityName: string, rows: readonly PolicyHistoryRow[], zone: string, c: Palette): string[] {
+  const code = e.jurisdiction;
+  const out = [c.bold(t('pending.explain.heading', { key: e.key, scope: scopeText(e, entityName) }))];
+  out.push(t('pending.show.value', { value: e.effective.value }));
+  if (rows.length === 0) out.push(c.dim(t('pending.show.never_answered')));
+  for (const h of rows) {
+    out.push(
+      t(`pending.show.row.${h.event}`, {
+        date: calendarDateIn(zone, h.effectiveFrom), value: h.value ?? '', known: h.value === null ? 'no' : 'yes',
+        by: h.decidedBy ?? t('pending.show.by_unknown'),
+      }) + c.dim(` · ${linkLabel(h.scope, code)}`)
+    );
+    if (h.reason) out.push(...wrapLines('   ', '   ', h.reason).map((l) => c.dim(l)));
+    if (h.carriedOver) out.push(c.dim(`   ${t('pending.show.carried_over')}`));
+  }
+  return out;
 }
 
 /** The five links as rows: what `--json` and every non-table format print. */
@@ -584,6 +711,7 @@ export function cascadeRows(e: PolicyExplanation): Row[] {
     state: l.state,
     value: l.value ?? '',
     answers: l.link === e.effective.link,
+    unreadable: l.link === e.effective.link && e.unreadable !== null,
     shadowed: e.shadowed?.by === l.link,
     key: e.key,
     jurisdiction: e.jurisdiction ?? '',
@@ -600,6 +728,11 @@ function linkLabel(link: PolicyLink, code: string | null): string {
   return t(`pending.explain.link.${link}`, { code: code ?? '—' });
 }
 
+/** The scope a key was read in: one entity, or the tenant answer of a jurisdiction. */
+const scopeText = (e: PolicyExplanation, entityName: string): string => e.links[0].state === 'out_of_scope'
+  ? t('pending.explain.scope.jurisdiction', { code: e.jurisdiction ?? '—' })
+  : t('pending.explain.scope.entity', { entity: entityName, code: e.jurisdiction ?? '—' });
+
 /**
  * `pending explain`: the five links of one key, the one that answered marked
  * with an arrow, and why it was that one (MNE-001-325). Pure: the caller
@@ -607,10 +740,7 @@ function linkLabel(link: PolicyLink, code: string | null): string {
  */
 export function renderCascade(e: PolicyExplanation, entityName: string, c: Palette): string[] {
   const code = e.jurisdiction;
-  const where = e.links[0].state === 'out_of_scope'
-    ? t('pending.explain.scope.jurisdiction', { code: code ?? '—' })
-    : t('pending.explain.scope.entity', { entity: entityName, code: code ?? '—' });
-  const out = [c.bold(t('pending.explain.heading', { key: e.key, scope: where }))];
+  const out = [c.bold(t('pending.explain.heading', { key: e.key, scope: scopeText(e, entityName) }))];
   const labels = LINK_ORDER.map((l, i) => `${i + 1}. ${linkLabel(l, code)}`);
   const width = Math.max(...labels.map((l) => l.length));
   e.links.forEach((l, i) => {
@@ -621,6 +751,10 @@ export function renderCascade(e: PolicyExplanation, entityName: string, c: Palet
   out.push('');
   out.push(t('pending.explain.value', { value: e.effective.value, n: LINK_ORDER.indexOf(e.effective.link) + 1 }));
   out.push(c.dim(t(`pending.explain.why.${e.effective.link}`, { code: code ?? '—' })));
+  if (e.unreadable) {
+    out.push(...wrapLines('', '', t('pending.explain.unreadable', { why: e.unreadable.localized() })));
+    out.push(t('pending.policies.unreadable_fix', { fix: textIn(changePolicyHint(e.key), getLanguage()) }));
+  }
   if (e.shadowed) {
     out.push(
       c.dim(

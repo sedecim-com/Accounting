@@ -211,7 +211,7 @@ describe('policy-preview.ts: wording by key, figures by the formatter', () => {
   it('the shadow line reads the floors from the code constants, in both languages', async () => {
     mockQuery.mockResolvedValue({ rows: [{ status: 'approved', n: '12' }] });
     mockShadow.mockResolvedValue({
-      veredictos: 5, dias_con_veredictos: 1, decididos: 3, tasa_acuerdo: '0.900',
+      veredictos: 5, dias_con_veredictos: 1, decididos: 3, corregidos: 0, tasa_acuerdo: '0.900',
     });
     setLanguage('en');
     const en = await PREVIEWS.ingest_auto_post(ctx());
@@ -225,13 +225,13 @@ describe('policy-preview.ts: wording by key, figures by the formatter', () => {
     expect(es.at(-1)).toContain('sombra: 5 veredictos en 1 día');
     expect(es.at(-1)).toContain('3 decididos por una persona, acuerdo 0.90');
     mockShadow.mockResolvedValue({
-      veredictos: 1, dias_con_veredictos: 1, decididos: 1, tasa_acuerdo: null,
+      veredictos: 1, dias_con_veredictos: 1, decididos: 1, corregidos: 0, tasa_acuerdo: null,
     });
     expect((await PREVIEWS.ingest_auto_post(ctx())).at(-1)).toContain('1 decidido por una persona, acuerdo —');
   });
 
   it('the track record reads the shadow floor constant, not a literal 10', async () => {
-    mockShadow.mockResolvedValue({ veredictos: 0, dias_con_veredictos: 0, decididos: 0, tasa_acuerdo: null });
+    mockShadow.mockResolvedValue({ veredictos: 0, dias_con_veredictos: 0, decididos: 0, corregidos: 0, tasa_acuerdo: null });
     setLanguage('en');
     mockQuery.mockResolvedValue({ rows: [{ status: 'approved', n: String(FLOOR_SOMBRA_VEREDICTOS - 1) }] });
     expect((await PREVIEWS.ingest_auto_post(ctx()))[2]).toBe(t('policy_preview.auto_post.too_few'));

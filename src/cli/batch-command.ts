@@ -452,6 +452,7 @@ export function registerBatchCommand(program: Command, deps: BatchCommandDeps): 
           filas.map((f) => ({
             fila: f.row_number,
             fecha: f.date ?? '',
+            entry_type: f.entry_type,
             lineas: f.lineas ?? '',
             total_debe: f.total_debe ?? '',
             poliza: f.entry_number ?? '',

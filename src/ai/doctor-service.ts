@@ -1,7 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { checkSoDViolations } from '../api/rest/middleware/auth.js';
-import { query, withTenant } from '../database/connection.js';
+import { query, withTenant, withTransaction } from '../database/connection.js';
 import {
   CI_COLLATION, CI_COLLATION_STAND_IN, COLLATION_COLUMNS, readCollation, type CollationRow,
 } from '../database/ci-collation.js';
@@ -22,7 +22,11 @@ import {
 } from '../services/accounting/withholding-accounts.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
+import { isUnknownPolicyValue } from '../services/policy/policy-hint.js';
+import { censusUnreadableAnswers, entitiesOnRetiredOption } from '../services/policy/unreadable-answers.js';
+import type { AppError } from '../utils/errors.js';
 import { censusVatWithoutDocument } from '../services/accounting/vat-support.js';
+import { censusPayrollCfdiData } from '../services/payroll/mx/payroll-cfdi-census.js';
 import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../services/payroll/mx/risk-premium-of-next-period.js';
 import { config } from '../config/index.js';
 import { isLocalHost, defaultSslMode } from '../database/ssl.js';
@@ -105,9 +109,12 @@ export const CHECK_IDENTITIES = {
   migrations: { id: 'migrations-applied', get name(): string { return t('doctor.check.migrations_applied'); } },
   entities: { id: 'active-legal-entities', get name(): string { return t('doctor.check.active_legal_entities'); } },
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
+  policyAnswers: { id: 'policy-answers-readable', get name(): string { return t('doctor.check.policy_answers_readable'); } },
+  withheldVatMonth: { id: 'withheld-vat-credit-month', get name(): string { return t('doctor.check.withheld_vat_credit_month'); } },
   withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
   receivedIepsRoles: { id: 'creditable-ieps-can-post', get name(): string { return t('doctor.check.creditable_ieps_can_post'); } },
   riskPremium: { id: 'risk-premium-of-next-pay-period', get name(): string { return t('doctor.check.risk_premium_of_next_pay_period'); } },
+  payrollCfdiData: { id: 'payroll-cfdi-data-recorded', get name(): string { return t('doctor.check.payroll_cfdi_data_recorded'); } },
   vatWithoutDocument: { id: 'bill-vat-has-its-document', get name(): string { return t('doctor.check.bill_vat_has_its_document'); } },
   cliConsistency: { id: 'cli-surface-baseline', get name(): string { return t('doctor.check.cli_surface_baseline'); } },
   connectionTransport: { id: 'database-transport-security', get name(): string { return t('doctor.check.database_transport_security'); } },
@@ -162,10 +169,13 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await checkMigrations(deps));
     checks.push(await checkEntities());
     checks.push(await checkAccountRoles());
-    checks.push(await checkWithholdingAccounts());
-    checks.push(await checkReceivedIepsRoles());
+    checks.push(await checkPolicyAnswers());
+    checks.push(await overThePanel(CHECK_IDENTITIES.withheldVatMonth, () => checkWithheldVatCreditMonth()));
+    checks.push(await overThePanel(CHECK_IDENTITIES.withholdingAccounts, () => checkWithholdingAccounts()));
+    checks.push(await overThePanel(CHECK_IDENTITIES.receivedIepsRoles, () => checkReceivedIepsRoles()));
     checks.push(await checkRiskPremiumOfNextPeriod(toCalendarDate(deps.now ?? new Date())));
-    checks.push(await checkVatWithoutDocument());
+    checks.push(await checkPayrollCfdiData());
+    checks.push(await overThePanel(CHECK_IDENTITIES.vatWithoutDocument, () => checkVatWithoutDocument()));
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
     checks.push(checkOrphanedCapability(deps));
@@ -185,7 +195,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     // se contradice, luego el que no llega al prompt, luego el que choca con
     // el panel — que es el orden en que hacen daño.
     checks.push(await checkMemoryConflicts());
-    checks.push(await checkMemoryVisibility());
+    checks.push(await overThePanel(CHECK_IDENTITIES.memoryVisibility, () => checkMemoryVisibility()));
     checks.push(await checkMemoryAgainstPolicies());
     checks.push(await checkCredentials(deps.now ?? new Date()));
   }
@@ -393,6 +403,76 @@ export async function checkAccountRoles(): Promise<CheckResult> {
 }
 
 /**
+ * A check that reads the panel, when the answer it needs is one the system
+ * cannot read (MNE-001-1276): a warning that says so, and the report goes on.
+ * `checkPolicyAnswers` names every such answer, this one included.
+ */
+async function overThePanel(identity: CheckIdentity, check: () => Promise<CheckResult>): Promise<CheckResult> {
+  try {
+    return await check();
+  } catch (err) {
+    if (!isUnknownPolicyValue(err)) throw err;
+    return { ...identity, level: 'warn', detail: (err as AppError).localized() };
+  }
+}
+
+/**
+ * MNE-001-1276 (#1520): the answers of the panel no engine reads, every one of
+ * them and with every entity that runs on it, so that a firm finds them here
+ * and not at the operation that stops. A warning: what stops is the operation
+ * that needs the answer, and the rest of the books go on.
+ */
+export async function checkPolicyAnswers(scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const found = await censusUnreadableAnswers(scope);
+  if (found.length === 0) {
+    return { ...CHECK_IDENTITIES.policyAnswers, level: 'ok', detail: t('doctor.policy_answers.ok') };
+  }
+  return {
+    ...CHECK_IDENTITIES.policyAnswers,
+    level: 'warn',
+    detail: t('doctor.policy_answers.unreadable', {
+      count: found.length,
+      list: found.map((a) => `${a.entities.join(', ')}: ${a.why.localized()}`).join(' · '),
+    }),
+    fix: t('doctor.policy_answers.fix', {
+      reopen: 'mnemosine pending reopen <key> --entity <entity>',
+      define: 'mnemosine pending define <key> --entity <entity>',
+    }),
+  };
+}
+
+/**
+ * MNE-001-1307 (#1534): the entities whose row still says `payment_month`, the
+ * option LIVA art. 5o. fr. IV does not allow, each with the months its books
+ * credited withheld IVA in too soon. A warning: what was posted and filed stays
+ * as it is, and whether a month needs an amended return is a person's decision
+ * (CFF art. 32).
+ */
+export async function checkWithheldVatCreditMonth(scope: { tenantId?: string; entityId?: string } = {}): Promise<CheckResult> {
+  const { creditedEarly, monthsText, WITHHELD_VAT_CREDIT_MONTH_KEY: key } = await import('../services/fiscal/withheld-vat-credit.js');
+  const { readVendorUndoIvaMonth } = await import('../services/sat/diot/index.js');
+  const entities = await entitiesOnRetiredOption(key, 'payment_month', scope);
+  if (entities.length === 0) {
+    return { ...CHECK_IDENTITIES.withheldVatMonth, level: 'ok', detail: t('doctor.withheld_vat_month.ok') };
+  }
+  const named: string[] = [];
+  for (const e of entities) {
+    const months = await withTransaction(async (client) =>
+      creditedEarly(client, e.entityId, (await readVendorUndoIvaMonth({ tenantId: e.tenantId, entityId: e.entityId }, client)).value));
+    named.push(t('doctor.withheld_vat_month.entity', { entity: e.entityName, count: months.length, months: monthsText(months) }));
+  }
+  return {
+    ...CHECK_IDENTITIES.withheldVatMonth,
+    level: 'warn',
+    detail: t('doctor.withheld_vat_month.retired', { count: entities.length, list: named.join(' · ') }),
+    fix: t('doctor.withheld_vat_month.fix', {
+      reopen: `mnemosine pending reopen ${key} --entity <entity>`,
+      define: `mnemosine pending define ${key} after_remittance --entity <entity>`,
+    }),
+  };
+}
+
+/**
  * MNE-001-147 (#309): entities whose withholding roles do not follow
  * `withholding_accounts_layout` — the ones seeded before MNE-001-056 still
  * have both on 2140, with payroll ISR. A warning, never a failure: they post
@@ -495,6 +575,42 @@ export async function checkRiskPremiumOfNextPeriod(today: string, scope: { tenan
         .join(' · '),
     }),
     fix: missing.map(riskPremiumCommand).join(' · '),
+  };
+}
+
+/**
+ * MNE-001-1322 (#1526): the Mexican workers whose payroll CFDI used to be
+ * stamped on a supposition, and is refused now: no contract type or no regime
+ * on file, or a deduction with no SAT key in the last regular run. A warning:
+ * the books are right. Every worker is named, since each one is corrected.
+ */
+export async function checkPayrollCfdiData(scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const { workers, lacking } = await censusPayrollCfdiData(scope);
+  if (lacking.length === 0) {
+    return {
+      ...CHECK_IDENTITIES.payrollCfdiData,
+      level: 'ok',
+      detail: workers === 0 ? t('doctor.payroll_cfdi_data.no_workers') : t('doctor.payroll_cfdi_data.ok', { count: workers }),
+    };
+  }
+  const lacks = (w: (typeof lacking)[number]): string => [
+    ...(w.lacksContract ? [t('doctor.payroll_cfdi_data.contract')] : []),
+    ...(w.lacksRegime ? [t('doctor.payroll_cfdi_data.regime')] : []),
+    ...(w.deductions ? [t('doctor.payroll_cfdi_data.deductions', { types: w.deductions })] : []),
+  ].join('; ');
+  return {
+    ...CHECK_IDENTITIES.payrollCfdiData,
+    level: 'warn',
+    detail: t('doctor.payroll_cfdi_data.lacking', {
+      count: lacking.length,
+      list: lacking.map((w) => `${w.entityName} ${w.employeeNumber} (${lacks(w)})`).join(' · '),
+    }),
+    fix: [
+      ...(lacking.some((w) => w.lacksContract || w.lacksRegime)
+        ? [t('doctor.payroll_cfdi_data.fix_employee', { command: 'mnemosine employee edit <employee> --sat-contract <key> --sat-regime <key>' })]
+        : []),
+      ...(lacking.some((w) => w.deductions) ? [t('doctor.payroll_cfdi_data.fix_deductions')] : []),
+    ].join(' · '),
   };
 }
 

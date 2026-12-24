@@ -170,10 +170,9 @@ export function metodoPagoFromText(text: string | null | undefined): MetodoPago 
 
 export interface MetodoPagoSignals {
   /**
-   * A MetodoPago on the document row. Reserved for the `cfdi_metodo_pago`
-   * column the schema lane still owns — see the migration spec in the
-   * lane report. Read defensively so the day the column lands the value
-   * is used with no further change here.
+   * The MetodoPago the document itself states: `invoices.cfdi_metodo_pago`,
+   * written when a Mexican sale is captured (MNE-001-500 and 1334). Bills have
+   * no such column: the CFDI behind the bill says it.
    */
   documentMetodoPago?: unknown;
   /** metodo_pago of the stamped CFDI behind the document, when there is one. */
@@ -471,6 +470,9 @@ export async function entityUsesCashBasisIva(
  * read whichever row the planner reached first — another entity's. An invoice
  * with no UUID asks nothing of the mirror.
  *
+ * `document`: the method the invoice itself states (MNE-001-1334). It is read
+ * here and not off the caller's row, because most callers hold a few columns.
+ *
  * `opening` (MNE-001-946, migration 348): what the opening load said of an
  * invoice it created, `invoices.opening_iva_pending`. Pending collects as a
  * PPD invoice does: its IVA waits in the pending account of the opening and
@@ -483,12 +485,13 @@ export async function entityUsesCashBasisIva(
 async function invoiceMethodFacts(
   client: pg.PoolClient,
   invoice: InvoiceMetodoSource
-): Promise<{ cfdi: string | null; opening: MetodoPago | null }> {
+): Promise<{ document: string | null; cfdi: string | null; opening: MetodoPago | null }> {
   const cfdi = invoice.cfdi_uuid
     ? '(SELECT metodo_pago FROM xml_documents WHERE lower(cfdi_uuid) = lower($1) AND entity_id = $2 LIMIT 1)'
     : '$1::text';
-  const { rows } = await client.query<{ metodo_pago: string | null; opening: MetodoPago | null }>(
+  const { rows } = await client.query<{ document: string | null; metodo_pago: string | null; opening: MetodoPago | null }>(
     `SELECT ${cfdi} AS metodo_pago,
+            (SELECT i.cfdi_metodo_pago FROM invoices i WHERE i.id = $3 AND i.entity_id = $2) AS document,
             (SELECT CASE WHEN i.opening_iva_pending THEN 'PPD'
                          WHEN i.opening_iva_pending IS FALSE THEN 'PUE'
                          WHEN i.tax_amount > 0 AND EXISTS (
@@ -500,7 +503,7 @@ async function invoiceMethodFacts(
                FROM invoices i WHERE i.id = $3 AND i.entity_id = $2) AS opening`,
     [invoice.cfdi_uuid ?? null, invoice.entity_id, invoice.id]
   );
-  return { cfdi: rows[0]?.metodo_pago ?? null, opening: rows[0]?.opening ?? null };
+  return { document: rows[0]?.document ?? null, cfdi: rows[0]?.metodo_pago ?? null, opening: rows[0]?.opening ?? null };
 }
 
 /**
@@ -575,7 +578,7 @@ export async function resolveInvoiceMetodoPago(
   const decision: MetodoPagoDecision = facts.opening !== null
     ? { metodo: facts.opening, origin: 'opening', assumed: false }
     : decideMetodoPago('issued', {
-        documentMetodoPago: (invoice as { cfdi_metodo_pago?: unknown }).cfdi_metodo_pago,
+        documentMetodoPago: facts.document,
         cfdiMetodoPago: facts.cfdi,
         terms: invoice.terms,
         memo: invoice.memo,
@@ -593,7 +596,6 @@ export async function resolveBillMetodoPago(
   const decision: MetodoPagoDecision = facts.opening !== null
     ? { metodo: facts.opening, origin: 'opening', assumed: false }
     : decideMetodoPago('received', {
-        documentMetodoPago: (bill as { cfdi_metodo_pago?: unknown }).cfdi_metodo_pago,
         cfdiMetodoPago: facts.cfdi,
         terms: bill.terms,
         memo: bill.memo,
@@ -1077,7 +1079,8 @@ export async function receivedReleaseAtSettlement(
                 FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id
                 JOIN account_roles ar ON ar.account_id = jel.account_id AND ar.entity_id = $1
                                      AND ar.role = 'cxp' AND ar.qualifier IS NULL
-               WHERE je.entity_id = $1 AND je.source_type = $3 AND je.source_id = b.id AND je.status = 'posted')`,
+               WHERE je.entity_id = $1 AND je.source_type = $3 AND je.source_id = b.id AND je.status = 'posted'
+                 AND je.reversed_by_entry_id IS NULL)`,
     [entityId, billId, VENDOR_CREDIT_NOTE_SOURCE]
   );
   if (rows.length === 0) return proRata;

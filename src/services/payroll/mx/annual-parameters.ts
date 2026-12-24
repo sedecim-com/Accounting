@@ -1,4 +1,5 @@
 import type { PoolClient } from 'pg';
+import { lastDueOnOrBefore } from '../../jurisdiction/annual-figures.js';
 import { findLegalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { taxParameterValuesSince } from '../tax-engine/tax-tables.js';
 import { MINIMUM_WAGE_PARAMETER_OF } from './minimum-wage-zone.js';
@@ -27,7 +28,7 @@ import { EMPLOYMENT_SUBSIDY_LAW } from './isr-calculator.js';
 //     legal-parameters-seed.ts.
 //
 // Left out on purpose: the employment subsidy rate and cap (by decree, on no
-// fixed day), the ISR tariff (looked up by its year label, and it already
+// fixed day), the ISR tariff (looked up by date within its year, and it already
 // fails closed), the old-age table (loaded through 2030), and the art. 93 caps
 // and LFT minimums (statutory, not yearly).
 // ============================================================
@@ -61,12 +62,6 @@ export interface StaleAnnualParameter {
   /** 'YYYY-MM-DD': the due day it has not met. */
   dueFrom: string;
   payDate: string;
-}
-
-/** The last `MM-DD` on or before `onDate` ('YYYY-MM-DD'). */
-export function lastDueOnOrBefore(dueEachYear: string, onDate: string): string {
-  const year = Number(onDate.slice(0, 4));
-  return onDate.slice(5) >= dueEachYear ? `${year}-${dueEachYear}` : `${year - 1}-${dueEachYear}`;
 }
 
 /**

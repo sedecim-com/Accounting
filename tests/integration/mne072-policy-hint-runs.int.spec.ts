@@ -53,7 +53,7 @@ async function run(argv: string[]) {
 function hintedCommands(value: string): string[][] {
   const cmds = [...textIn(changePolicyHint(KEY), 'en').matchAll(/`([^`]+)`/g)].map((m) => m[1].split(' '));
   expect(cmds.map((c) => c.slice(0, 3).join(' '))).toEqual(['mnemosine pending reopen', 'mnemosine pending define']);
-  return cmds.map((c) => (c[2] === 'define' ? [...c, value, '--user', reviewer] : c));
+  return cmds.map((c) => [...c, ...(c[2] === 'define' ? [value] : []), '--user', reviewer]);
 }
 
 beforeAll(async () => {

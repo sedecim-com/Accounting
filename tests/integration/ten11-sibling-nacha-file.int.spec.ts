@@ -82,7 +82,7 @@ const COMPANIA = {
   immediate_destination: '021000021',
   immediate_origin: '1234567890',
   company_name: 'TEN11 CO',
-  company_id: '1234567890',
+  company_identification: '1234567890',
   odfi_routing: '02100002',
 };
 

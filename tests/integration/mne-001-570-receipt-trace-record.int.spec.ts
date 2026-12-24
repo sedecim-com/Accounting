@@ -40,6 +40,7 @@ async function issuedInvoice(unitPrice: string, date: string): Promise<{ invoice
   const revenue = (await query<{ id: string }>(`SELECT id FROM accounts WHERE entity_id = $1 AND code = '4100'`, [f.entityId])).rows[0].id;
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: revenue, description: 'Servicio', quantity: '1', unit_price: unitPrice, tax_rate: '16.0000' }],
     created_by: f.userId,
   });
@@ -47,7 +48,7 @@ async function issuedInvoice(unitPrice: string, date: string): Promise<{ invoice
   return { invoiceId: issued.invoice.id, total: new Decimal(unitPrice).times('1.16').toFixed(2) };
 }
 
-/** A receipt of the whole invoice with no `--bank` and nothing of the payer's but what `extra` gives. */
+/** A receipt of the whole invoice that names no account of ours (as before MNE-001-1332) and nothing of the payer's but what `extra` gives. */
 async function received(
   unitPrice: string,
   date: string,
@@ -56,7 +57,7 @@ async function received(
   const inv = await issuedInvoice(unitPrice, date);
   const r = await recordCustomerPayment(
     {
-      entityId: f.entityId, paymentAmount: inv.total, paymentDate: date, paymentMethod: 'spei', ...extra,
+      entityId: f.entityId, paymentAmount: inv.total, paymentDate: date, paymentMethod: 'spei', bankLeftUnnamed: true, ...extra,
       applications: [{ documentId: inv.invoiceId, amountApplied: inv.total }],
     },
     f.userId
@@ -191,20 +192,21 @@ describe('R2 · the receipt an issued REP created (rep_pago_no_registrado = crea
        ) VALUES ($1,$2,'INV-570-PPD',$3,8000.00,1280.00,9280.00,9280.00,0,'MXN','2026-10-05','2026-10-05','sent',$4,$5)`,
       [invoiceId, f.entityId, customerId, invoiceUuid, f.userId]
     );
-    // MNE-001-948: with two active bank accounts a REP that names none waits, so a receipt is
-    // born with no account only while the entity has one. The second is closed for the linkage.
-    const second = (active: boolean) =>
-      query(`UPDATE bank_accounts SET is_active = $3 WHERE id = $1 AND entity_id = $2`, [payrollBankId, f.entityId, active]);
-    await second(false);
+    // MNE-001-948: with two active bank accounts a REP that names none waits, and with one the
+    // receipt names it (MNE-001-1246), so a receipt is born with no account only while the entity
+    // has none active. Both are closed for the linkage.
+    const ours = (active: boolean) =>
+      query(`UPDATE bank_accounts SET is_active = $3 WHERE id = ANY($1::uuid[]) AND entity_id = $2`, [[operativaId, payrollBankId], f.entityId, active]);
+    await ours(false);
     const rep = await ligarPagoREP({
       tenantId: f.tenantId, entityId: f.entityId, userId: f.userId, cfdiUuid: uuidv4(), direction: 'emitido', indice: 0,
       pago: {
         fechaPago: '2026-10-20T12:00:00', formaDePagoP: '03', monedaP: 'MXN', monto: 9280,
         docsRelacionados: [{ uuid: invoiceUuid, impSaldoAnt: 9280, impPagado: 9280, impSaldoInsoluto: 0, monedaDR: 'MXN' }],
       },
-      fechaCfdi: new Date('2026-10-20T12:00:00Z'), monedaFuncional: 'MXN',
+      monedaFuncional: 'MXN',
     });
-    await second(true);
+    await ours(true);
     expect(rep.accion, rep.motivo).toBe('creado');
     const row = (await query<{ payment_number: string; entry: string }>(
       `SELECT cp.payment_number, je.entry_number AS entry FROM customer_payments cp

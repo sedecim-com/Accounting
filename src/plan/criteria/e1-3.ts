@@ -136,7 +136,7 @@ export const E1_3: Criterio[] = [
       }
       // El tope: la bandera vivía FUERA de la regla que el archivo ya
       // respetaba, así que --max-amount subía el techo del panel.
-      return /const tope = maxPolitica \?\? Infinity/.test(t)
+      return /const tope = maxPolitica \?\? UMBRALES_INGESTA_OMISION\.maxAmount/.test(t)
         ? ok('encender y aflojar el tope son del panel; apagar y apretar, de cualquier capa, y lo ignorado se dice')
         : falla('la bandera puede volver a aflojar el tope por encima de lo que el despacho contestó');
     },
@@ -149,7 +149,7 @@ export const E1_3: Criterio[] = [
       },
       {
         archivo: 'src/ai/ingest-thresholds.ts',
-        de: 'const tope = maxPolitica ?? Infinity;',
+        de: 'const tope = maxPolitica ?? UMBRALES_INGESTA_OMISION.maxAmount;',
         a: 'const tope = Infinity;',
         porque: 'la bandera vuelve a aflojar el tope por encima del panel',
       },

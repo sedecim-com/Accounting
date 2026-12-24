@@ -1,9 +1,7 @@
 import Decimal from 'decimal.js';
-import { query, withTransaction } from '../../database/connection.js';
-import { findByIdInScope, requireByIdInScope, type Scope } from '../../database/scope.js';
+import { query } from '../../database/connection.js';
+import { findByIdInScope, type Scope } from '../../database/scope.js';
 import { floorMaxAutoAmount, FLOOR_MAX_AUTO_POST } from '../../ai/floor.js';
-import { getPolicy } from '../policy/policy-service.js';
-import { NotFoundError } from '../../utils/errors.js';
 import { bankLineInAccountCurrencySql } from '../reporting/report-service.js';
 import { thresholdInDocumentCurrency } from '../xml-ingestion/threshold-currency.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
@@ -513,25 +511,6 @@ export async function findBestMatch(
   return evaluarReglas(transaction, candidates);
 }
 
-export interface AutoMatchOptions {
-  /**
-   * El alcance del llamador. OBLIGATORIO, y por eso está en el tipo: el único
-   * llamador —POST /v1/bank-accounts/:account_id/auto-match— pasaba
-   * `req.params.account_id` crudo y su ruta no lleva `requireEntityAccess`.
-   * Con el campo en el tipo, un llamador sin alcance no compila.
-   */
-  scope: Scope;
-  /**
-   * La sesión de conciliación a la que pertenecen los cotejos, cuando la hay.
-   *
-   * Se dejaba en NULL siempre mientras su único lector —GET
-   * /reconciliations/:id— filtra por esta columna, así que la sesión mostraba
-   * `matches: []` aunque el motor hubiera cotejado el extracto entero. El dato
-   * existía y no llegaba a la única pantalla que lo pide.
-   */
-  sessionId?: string;
-}
-
 /**
  * El techo de importe VIGENTE: lo configurado en el panel, apretado por el
  * piso irrompible.
@@ -613,145 +592,6 @@ export function lineCeilingReader(
     }
     return read;
   };
-}
-
-/**
- * Las dos compuertas del auto-cotejo, juntas y sin base de datos detrás.
- *
- * Son independientes a propósito: la confianza mide cuánto se parecen dos
- * registros, y el importe mide cuánto cuesta equivocarse. Una transferencia de
- * medio millón que se parece perfectamente a una factura sigue siendo la que
- * cualquiera querría ver con sus propios ojos.
- */
-export function puedeAutoAplicarse(
-  result: MatchResult,
-  txAmount: string,
-  umbralConfianza: number,
-  techoMonto: number
-): boolean {
-  // La regla lo dijo primero: sin segunda señal dura, esto se propone y no se
-  // aplica. Ningún umbral configurado levanta este veto.
-  if (!result.auto_applicable) return false;
-
-  // La confianza NO es dinero —es un DECIMAL(3,2) de dos decimales fijos— y
-  // por eso se compara como número. El importe de abajo sí lo es.
-  if (!Number.isFinite(umbralConfianza) || result.confidence < umbralConfianza) return false;
-
-  return new Decimal(txAmount).abs().lessThanOrEqualTo(new Decimal(techoMonto.toString()));
-}
-
-export async function autoMatchUnreconciled(
-  bankAccountId: string,
-  opts: AutoMatchOptions
-): Promise<{
-  matched: number;
-  unmatched: number;
-  /** `ceiling`: the one a proposal was weighed against, in the line's currency (MNE-001-1082). */
-  results: Array<{ transaction_id: string; match: MatchResult | null; ceiling?: LineCeiling }>;
-}> {
-  // Se exige la cuenta ANTES de tocar nada. getCandidates ya no cruzaría la
-  // frontera —devolvería lista vacía—, pero eso daría un 200 con «0 conciliadas»
-  // sobre una cuenta ajena, que sigue siendo un oráculo: distingue «no existe»
-  // de «existe y está toda conciliada». Aquí las dos dan 404.
-  const cuenta = await requireByIdInScope<{ id: string; entity_id: string; currency_code: string }>(
-    'bank_accounts',
-    bankAccountId,
-    opts.scope,
-    { columns: 'id, entity_id, currency_code' }
-  );
-
-  // LA SESIÓN SE COMPRUEBA ANTES DE ESCRIBIRLA, y se comprueba contra la
-  // cuenta y contra la entidad. `reconciliation_sessions` sí tiene entity_id,
-  // así que colgar cotejos de una sesión ajena sería meter movimientos de esta
-  // cuenta en la conciliación de otro despacho — y la fila no delata de quién
-  // era: cero filas significa a la vez «no existe» y «no es tuya».
-  if (opts.sessionId) {
-    const sesion = await query<{ id: string }>(
-      `SELECT id FROM reconciliation_sessions
-        WHERE id = $1 AND bank_account_id = $2 AND entity_id = $3`,
-      [opts.sessionId, bankAccountId, cuenta.entity_id]
-    );
-    if (sesion.rows.length === 0) {
-      throw new NotFoundError('Reconciliation Session', opts.sessionId);
-    }
-  }
-
-  // LAS DOS COMPUERTAS SE LEEN UNA VEZ Y ANTES DEL BUCLE. El 0.85 estaba
-  // escrito a mano en la comparación de abajo: nadie lo había elegido, no
-  // aparecía en ninguna bandera y no se podía cambiar sin recompilar. Ahora es
-  // una decisión del panel con su defecto declarado, y el techo por importe es
-  // la segunda —independiente de la confianza y sujeta al piso.
-  //
-  // Las dos fallan CERRADAS ante un valor ilegible —el panel admite respuesta
-  // libre— y no vuelven al defecto del catálogo: un umbral que no se entiende
-  // deja el extracto entero en manos de un humano, que es el desenlace caro
-  // pero no el peligroso.
-  const politicaCtx = { tenantId: opts.scope.tenantId, entityId: cuenta.entity_id };
-  const umbral = Number((await getPolicy(politicaCtx, 'cotejo_umbral_confianza')).value);
-  const ceilingAnswer = await getPolicy(politicaCtx, 'cotejo_monto_maximo_auto');
-  const ceilingFor = lineCeilingReader(
-    politicaCtx,
-    { amount: techoDeMontoAuto(ceilingAnswer.value), currency: ceilingAnswer.currency },
-    cuenta.currency_code
-  );
-
-  const unmatched = await query<BankTransaction>(
-    `SELECT * FROM bank_transactions WHERE bank_account_id = $1 AND is_matched = false ORDER BY transaction_date`,
-    [bankAccountId]
-  );
-
-  let matched = 0;
-  const results: Array<{ transaction_id: string; match: MatchResult | null; ceiling?: LineCeiling }> = [];
-
-  for (const tx of unmatched.rows) {
-    const result = await findBestMatch(bankAccountId, tx, opts.scope);
-    // Only a proposal is weighed, so only a proposal costs a rate read.
-    const ceiling = result ? await ceilingFor(tx.transaction_date) : undefined;
-    results.push({ transaction_id: tx.id, match: result, ...(ceiling && { ceiling }) });
-
-    if (result && ceiling && puedeAutoAplicarse(result, tx.amount, umbral, ceiling.amount)) {
-      // LAS DOS ESCRITURAS SON UN SOLO HECHO, Y AHORA CAEN JUNTAS.
-      //
-      // Eran dos `query()` sueltas, cada una con su propia conexión y su
-      // propio COMMIT implícito. Si el INSERT fallaba —un CHECK del enum de
-      // tipos, la caída del pool entre una y otra— el UPDATE ya estaba
-      // confirmado y el movimiento quedaba `is_matched = true` SIN fila de
-      // cotejo: invisible para «no cotejados» porque dice estar cotejado, e
-      // invisible para «cotejados» porque no hay match que mostrar. Un
-      // movimiento que desaparece de las dos listas no lo encuentra nadie, y
-      // period-close.ts lee ese estado como evidencia de cierre.
-      await withTransaction(async (client) => {
-        // El UPDATE lleva bank_account_id además del id de la fila: la
-        // pertenencia de la cuenta ya está probada, así que atarlo a ella deja
-        // la escritura acotada por construcción y no por que el SELECT de
-        // arriba haya filtrado bien.
-        await client.query(
-          `UPDATE bank_transactions SET is_matched = true, matched_at = NOW(), confidence_score = $1
-            WHERE id = $2 AND bank_account_id = $3`,
-          [result.confidence, tx.id, bankAccountId]
-        );
-
-        await client.query(
-          `INSERT INTO reconciliation_matches (
-            id, reconciliation_session_id, bank_transaction_id, match_type,
-            matched_entity_type, matched_entity_id, matched_amount, confidence_score
-          ) VALUES (uuid_generate_v4(), $1, $2, 'automatic', $3, $4, $5, $6)`,
-          [
-            opts.sessionId ?? null,
-            tx.id,
-            result.match_type,
-            result.match_id,
-            result.matched_amount,
-            result.confidence,
-          ]
-        );
-      });
-
-      matched++;
-    }
-  }
-
-  return { matched, unmatched: unmatched.rows.length - matched, results };
 }
 
 export { descriptionSimilarity, jaccardSimilarity, extractKeywords, levenshteinDistance };

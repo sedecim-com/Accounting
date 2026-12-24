@@ -82,7 +82,7 @@ function cfdiOfSale(uuid: string): string {
 /** A PUE service invoice of September: at 16 %, or exempt. */
 async function serviceSale(price: string, rate: string | null): Promise<void> {
   const draft = await createInvoice({
-    entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-09-20', due_date: '2026-09-20', currency_code: 'MXN', terms: 'PUE',
+    entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-09-20', due_date: '2026-09-20', currency_code: 'MXN', cfdi_metodo_pago: 'PUE',
     lines: [{
       revenue_account_id: f.cuentas['4100'], description: 'Synthetic service', quantity: '1', unit_price: price,
       tax_rate: rate, tax_code: rate === null ? 'exento' : null,

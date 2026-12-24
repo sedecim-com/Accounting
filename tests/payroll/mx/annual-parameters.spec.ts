@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { lastDueOnOrBefore, MX_ANNUAL_PARAMETERS } from '../../../src/services/payroll/mx/annual-parameters.js';
+import { lastDueOnOrBefore } from '../../../src/services/jurisdiction/annual-figures.js';
+import { MX_ANNUAL_PARAMETERS } from '../../../src/services/payroll/mx/annual-parameters.js';
 import { staleParameterText } from '../../../src/cli/pay-run-command.js';
 
 // MNE-001-636 (#953): the due day of a yearly parameter, on or before a pay date.

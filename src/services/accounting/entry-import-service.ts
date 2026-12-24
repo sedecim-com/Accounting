@@ -1,6 +1,8 @@
 import { v4 as uuidv4 } from 'uuid';
 import { withTransaction } from '../../database/connection.js';
 import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
+import { parseCsv } from '../../utils/csv.js';
+import { MANUAL_ENTRY_TYPES } from './journal-entry-service.js';
 
 // ============================================================
 // F01 · ENTRY IMPORT — preparar el lote, jamás el mayor (045)
@@ -13,6 +15,8 @@ import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 //            [,currency,foreign_amount,exchange_rate]] (MNE-001-864: the line's foreign origin)
 //   Both also read what `entry export` writes (MNE-001-1025): its csv by
 //   the names of its header, its ndjson rows grouped back into entries.
+//   Its reference and entry_type come back too (MNE-001-1183); its status
+//   does not: a batch is staged, and `batch check` and `batch post` decide.
 //
 // Los layouts propietarios (contpaqi, aspel, iif, sat-polizas) se
 // RECHAZAN con mensaje: un parser de formato propietario sin fixtures
@@ -64,7 +68,23 @@ export function assertLayoutSoportado(layout: string): void {
 
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
+/**
+ * The entry type a staged entry declares, under the two names `entry create
+ * --file` takes; undefined when it declares none.
+ */
+export function declaredType(p: Record<string, unknown>): unknown {
+  const type = p.type ?? p.entry_type;
+  return type === '' || type === null ? undefined : type;
+}
+
 function validarPoliza(p: Record<string, unknown>): KeyedText | null {
+  // SECURITY: a file declares a type a person may type by hand, or is refused:
+  // an engine's type is the engine's (MNE-001-643), and the type never exempts
+  // the entry from anything (`source_type` does, and a batch sets its own).
+  const type = declaredType(p);
+  if (type !== undefined && !(MANUAL_ENTRY_TYPES as readonly unknown[]).includes(type)) {
+    return { key: 'entry_import.row.type_not_manual', params: { type: typeof type === 'string' ? type : JSON.stringify(type), types: MANUAL_ENTRY_TYPES.join(', ') } };
+  }
   if (typeof p.date !== 'string' || !DATE_RE.test(p.date)) return { key: 'entry_import.row.date_unreadable', params: { value: String(p.date) } };
   if (!Array.isArray(p.lines) || p.lines.length < 2) return { key: 'entry_import.row.two_lines' };
   for (const [i, l] of (p.lines as Record<string, unknown>[]).entries()) {
@@ -95,7 +115,7 @@ export function parseNdjson(contenido: string): LoteParseado {
   // a file made only of those is grouped back into its entries, like the csv.
   const isExportRow = (p: Record<string, unknown> | null) => p !== null && 'entry_number' in p && 'account_code' in p && !('lines' in p);
   if (filas.length > 0 && filas.every((f) => isExportRow(f.payload))) {
-    return groupLines(filas.map((f) => rowByName(f.payload as Record<string, unknown>)));
+    return groupLines(filas.map((f) => ({ cells: rowByName(f.payload as Record<string, unknown>) })));
   }
   return resumen(filas);
 }
@@ -115,56 +135,59 @@ function rowByName(row: Record<string, unknown>): Record<string, string> {
   );
 }
 
-/** One csv line split as RFC 4180: a quoted cell keeps its commas, and `""` inside it is one quote. */
-function splitCsvLine(line: string): string[] {
-  const cells: string[] = [];
-  let cell = '';
-  let quoted = false;
-  for (let i = 0; i < line.length; i++) {
-    const c = line[i];
-    if (quoted && c === '"' && line[i + 1] === '"') {
-      cell += '"';
-      i++;
-    } else if (c === '"' && (quoted || cell.trim() === '')) {
-      quoted = !quoted;
-    } else if (c === ',' && !quoted) {
-      cells.push(cell.trim());
-      cell = '';
-    } else {
-      cell += c;
-    }
-  }
-  cells.push(cell.trim());
-  return cells;
+/** One entry LINE by the names of the positional layout, with the defect of its row, if any. */
+interface LineRecord {
+  cells: Record<string, string>;
+  defect?: KeyedText;
 }
+
+/** The cells a row of the documented layout cannot go without: up to `credit`. */
+const POSITIONAL_MINIMUM = 6;
 
 export function parseCsvEntradas(contenido: string): LoteParseado {
-  const lineas = contenido.replace(/^\uFEFF/, '').split(/\r?\n/).filter((l) => l.trim() !== '');
-  let columns = POSITIONAL_COLUMNS;
-  const records: Record<string, string>[] = [];
-  for (const [idx, cruda] of lineas.entries()) {
-    const celdas = splitCsvLine(cruda);
-    if (idx === 0 && /^entry_key/i.test(celdas[0])) continue;
-    // MNE-001-1025: the header `entry export` writes is read by NAME. Any other
-    // header, or none, keeps the positional reading of the documented layout.
-    if (idx === 0 && celdas[0] === 'entry_number') {
-      columns = celdas.map((c) => EXPORT_NAMES[c] ?? c);
-      continue;
-    }
-    if (celdas.length < 6) continue;
-    records.push(Object.fromEntries(columns.map((c, i) => [c, celdas[i] ?? ''])));
-  }
-  return groupLines(records);
+  const [header, ...rest] = parseCsv(contenido);
+  if (!header) return groupLines([]);
+  // MNE-001-1025: the header `entry export` writes is read by NAME. Any other
+  // header, or none, keeps the positional reading of the documented layout.
+  const byName = header.cells[0] === 'entry_number';
+  const columns = byName ? header.cells.map((c) => EXPORT_NAMES[c] ?? c) : POSITIONAL_COLUMNS;
+  const rows = byName || /^entry_key/i.test(header.cells[0]) ? rest : [header, ...rest];
+  const expected = byName ? columns.length : POSITIONAL_MINIMUM;
+  return groupLines(
+    rows.map(({ row, cells }) => {
+      // A row cut short is refused with its number: skipped, as it was, the
+      // entry lost a line and only its unbalanced total said so. Text beyond
+      // the header is a comma nobody quoted, and every cell after it is shifted.
+      const wrong = cells.length < expected || (byName && cells.slice(expected).some((c) => c !== ''));
+      return {
+        cells: Object.fromEntries(columns.map((c, i) => [c, cells[i] ?? ''])),
+        ...(wrong ? { defect: { key: 'entry_import.row.cell_count', params: { row, cells: cells.length, expected } } } : {}),
+      };
+    })
+  );
 }
 
+/** What the whole entry says once and `entry export` repeats on each of its lines (MNE-001-1183). */
+const ENTRY_FIELDS = ['reference', 'entry_type'] as const;
+
 /** Rows of one entry LINE each, by column name, grouped into entries by their key in first-seen order. */
-function groupLines(records: Record<string, string>[]): LoteParseado {
-  const groups = new Map<string, { date: string; description: string; lines: Record<string, unknown>[]; errores: KeyedText[] }>();
-  for (const r of records) {
+function groupLines(records: LineRecord[]): LoteParseado {
+  const groups = new Map<string, { first: Record<string, string>; lines: Record<string, unknown>[]; errores: KeyedText[] }>();
+  for (const { cells: r, defect } of records) {
     const key = r.entry_key;
-    if (!groups.has(key)) groups.set(key, { date: r.entry_date, description: r.description, lines: [], errores: [] });
+    if (!groups.has(key)) groups.set(key, { first: r, lines: [], errores: [] });
     const g = groups.get(key)!;
-    if (g.date !== r.entry_date) g.errores.push({ key: 'entry_import.row.mixed_dates', params: { entry: key, first: g.date, other: r.entry_date } });
+    if (defect) {
+      g.errores.push(defect);
+      continue;
+    }
+    if (g.first.entry_date !== r.entry_date) {
+      g.errores.push({ key: 'entry_import.row.mixed_dates', params: { entry: key, first: g.first.entry_date, other: r.entry_date } });
+    }
+    for (const field of ENTRY_FIELDS) {
+      const [first, other] = [g.first[field] ?? '', r[field] ?? ''];
+      if (first !== other) g.errores.push({ key: 'entry_import.row.mixed_field', params: { entry: key, field, first, other } });
+    }
     g.lines.push({
       account: r.account_code,
       debit: r.debit || null,
@@ -178,7 +201,9 @@ function groupLines(records: Record<string, string>[]): LoteParseado {
   }
 
   const filas: FilaImportada[] = [...groups].map(([key, g], i) => {
-    const payload = { entry_key: key, date: g.date, description: g.description, lines: g.lines };
+    const payload: Record<string, unknown> = { entry_key: key, date: g.first.entry_date, description: g.first.description };
+    for (const field of ENTRY_FIELDS) if (g.first[field]) payload[field] = g.first[field];
+    payload.lines = g.lines;
     return importedRow(i + 1, payload, g.errores[0] ?? validarPoliza(payload));
   });
   return resumen(filas);

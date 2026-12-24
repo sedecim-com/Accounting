@@ -60,7 +60,7 @@ async function receipt(argv: string[]): Promise<{ exitCode?: number; out: string
 }
 
 const advance = (...extra: string[]): string[] =>
-  ['record', '--customer', CUSTOMER, '--amount', '1160.00', '--tax-rate', '16', '--date', '2026-08-15', ...extra];
+  ['record', '--customer', CUSTOMER, '--amount', '1160.00', '--method', 'spei', '--tax-rate', '16', '--date', '2026-08-15', ...extra];
 
 const rowOf = (out: string): Record<string, unknown> => (JSON.parse(out) as { rows: Record<string, unknown>[] }).rows[0];
 
@@ -187,7 +187,7 @@ describe('an advance owes its own CFDI, not a REP', () => {
     // What an approved advance CFDI leaves in the books: 1120 Dr 1,160.00 / 2150 Cr 1,000.00 / 2120 Cr 160.00.
     const draft = await createInvoice({
       entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-08-10', due_date: '2026-08-10',
-      currency_code: 'MXN', terms: null, created_by: f.userId,
+      currency_code: 'MXN', cfdi_metodo_pago: 'PUE', created_by: f.userId,
       lines: [{ revenue_account_id: f.cuentas['2150'], description: 'Advance', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
     });
     const { invoice } = await issueInvoice(draft.id, f.userId, { entityId: f.entityId });

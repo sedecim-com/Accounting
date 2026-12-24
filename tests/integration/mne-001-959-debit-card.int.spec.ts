@@ -16,7 +16,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
-import { crearInquilino, fechaEnPeriodo, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, fechaEnPeriodo, storeUncheckedAnswer, type Fixture } from './helpers/tenant-fixture.js';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { approveBill } from '../../src/services/ap/bill-service.js';
@@ -118,7 +118,7 @@ describe('a vendor payment by debit card', () => {
   /** Answers the key for the entity, reopening an earlier answer first. */
   async function answer(code: string): Promise<void> {
     const ctx = { tenantId: f.tenantId, entityId: f.entityId };
-    if ((await getPolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY)).link === 'entity') await reopenPolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY);
+    if ((await getPolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY)).link === 'entity') await reopenPolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY, 'it@example.test');
     await resolvePolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY, code, f.userId);
   }
 
@@ -128,9 +128,9 @@ describe('a vendor payment by debit card', () => {
     expect(await paymentNodeOf(credit.entry)).toMatch(/^<PLZ:OtrMetodoPago MetPagoPol="04" /);
   }, 90_000);
 
-  it('an answer off the offered codes (04, tarjetas de crédito) never reaches the file: it declares 99', async () => {
-    await answer('04');
-    expect((await getPolicy({ tenantId: f.tenantId, entityId: f.entityId }, DEBIT_CARD_MET_PAGOS_KEY)).value).toBe('04');
-    expect(await paymentNodeOf(debit.entry)).toMatch(/^<PLZ:OtrMetodoPago MetPagoPol="99" /);
+  it('an answer off the offered codes (04, tarjetas de crédito) never reaches the file: the build stops and names it', async () => {
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, DEBIT_CARD_MET_PAGOS_KEY, 'it@example.test');
+    await storeUncheckedAnswer(f, DEBIT_CARD_MET_PAGOS_KEY, '04');
+    await expect(paymentNodeOf(debit.entry)).rejects.toMatchObject({ code: 'POLICY_VALUE_UNKNOWN' });
   }, 90_000);
 });

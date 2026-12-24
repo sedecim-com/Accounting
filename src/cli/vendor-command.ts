@@ -4,7 +4,9 @@ import {
   listVendors,
   getVendorById,
   resolveVendor,
+  classedTaxId,
   createVendor,
+  isIndividualTinType,
   updateVendor,
   setVendorTerms,
   setVendorTaxId,
@@ -12,11 +14,13 @@ import {
   taxIdTypeForCountry,
   parsePaymentTerms,
   TAX_ID_TYPES,
+  VENDOR_TAX_ID_TYPES,
   type TaxIdType,
+  type VendorTaxIdType,
 } from '../services/ap/vendor-service.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { resolveReviewer } from '../ai/draft-service.js';
-import type { Palette } from './palette.js';
+import { vendorImport } from '../services/ap/vendor-import.js';
 import { t } from '../i18n/index.js';
 import { entityScope } from '../database/scope.js';
 import {
@@ -34,7 +38,8 @@ import {
   optionByKey,
   argumentByKey,
 } from './kernel/index.js';
-import { registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099-command.js';
+import { addRecordImportLeaf, type RecordImportDeps } from './record-import-command.js';
+import { maskedTin, readTin, registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099-command.js';
 
 // ============================================================
 // mnemosine vendor
@@ -65,20 +70,19 @@ import { registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099
 // A US payee's W-9 and the 1099-NEC live in vendor-1099-command.ts
 // (`vendor w9 record`, `vendor 1099 generate|list|mark-filed`,
 // MNE-001-991): the TIN of an individual never travels in argv.
+// `vendor create --tax-id-type ssn` reads it the same way, and nine
+// digits in a row say their class in both writers (MNE-001-1368).
 //
 // There is no bank flag anywhere in this family. Changing a
 // vendor's bank details is one of the three gates a human never
 // delegates, and it needs a pending state, out-of-band
 // verification and a second approver — none of which exist yet.
 // A `--clabe` here would look like that gate and be none of it.
+// `vendor import` refuses a whole file for a bank column, for the
+// same reason (MNE-001-1268).
 // ============================================================
 
-export interface VendorCommandDeps extends VendorTaxFormIo {
-  palette: Palette;
-  shutdown: (code: number) => Promise<void> | void;
-  reportError: (err: unknown) => void;
-  home?: string;
-}
+export type VendorCommandDeps = VendorTaxFormIo & RecordImportDeps;
 
 interface CommonOpts {
   entity?: string;
@@ -301,7 +305,7 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
   withContext(create);
   optionByKey(create, '--tax-id <id>', 'help.vendor.create.option.tax_id');
   optionByKey(create, '--tax-id-type <type>', 'help.vendor.create.option.tax_id_type', {
-    params: { types: TAX_ID_TYPES.join(' | ') },
+    params: { types: VENDOR_TAX_ID_TYPES.join(' | ') },
   });
   optionByKey(create, '--contact <name>', 'help.vendor.create.option.contact');
   optionByKey(create, '--email <address>', 'help.vendor.create.option.email');
@@ -332,22 +336,28 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
 
         // ---- tax id: which country's rule, said out loud ----
         let taxId: string | null = null;
-        let taxIdType: TaxIdType | null = null;
+        let taxIdType: VendorTaxIdType | null = null;
         let taxRule: string | null = null;
-        if (opts.taxId) {
+        if (isIndividualTinType(opts.taxIdType)) {
+          if (opts.taxId) throw usageError({ key: 'ap.vendor.create.individual_in_argv' });
+          taxId = await readTin(deps, 'ap.vendor.create.tin_terminal');
+          taxIdType = opts.taxIdType;
+        } else if (opts.taxId) {
           const declared = opts.taxIdType ?? taxIdTypeForCountry(ctx.country);
           if (!declared) {
             throw usageError({
               key: 'ap.vendor.create.no_default_tax_id_type',
-              params: { country: ctx.country, types: TAX_ID_TYPES.join('|') },
+              params: { country: ctx.country, types: VENDOR_TAX_ID_TYPES.join('|') },
             });
           }
           if (!(TAX_ID_TYPES as readonly string[]).includes(declared)) {
             throw usageError({
               key: 'ap.vendor.create.tax_id_type_unknown',
-              params: { value: declared, types: TAX_ID_TYPES.join(', ') },
+              params: { value: declared, types: VENDOR_TAX_ID_TYPES.join(', ') },
             });
           }
+          // What the person stated, never the country's default: nine digits say their class.
+          classedTaxId(opts.taxId, opts.taxIdType);
           const checked = normalizeTaxId(opts.taxId, declared as TaxIdType);
           taxId = checked.taxId;
           taxIdType = checked.taxIdType;
@@ -399,11 +409,24 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
           process.stderr.write(
             deps.palette.dim(`  ${t('ap.vendor.create.tax_id_accepted', { taxId: taxId ?? '', rule: taxRule })}\n`)
           );
+        } else if (created.tin_last4) {
+          const type = String(created.tax_id_type);
+          const tin = maskedTin(type, String(created.tin_last4));
+          process.stderr.write(deps.palette.dim(`  ${t('ap.vendor.create.individual_accepted', { tin, type: type.toUpperCase() })}\n`));
         } else {
           process.stderr.write(deps.palette.yellow(`  ${t('ap.vendor.create.no_tax_id')}\n`));
         }
       })
   );
+
+  // ---- vendor import (MNE-001-1268) ----------------------------------
+  addRecordImportLeaf(vendor, deps, vendorImport, {
+    command: 'vendor import',
+    description: 'help.vendor.import.description',
+    file: 'help.vendor.import.option.file',
+    footer: 'help.vendor.import.footer',
+    table: 'vendors',
+  });
 
   // ---- vendor edit -------------------------------------------------
   const edit = describeCommand(vendor.command('edit').alias('editar'), 'help.vendor.edit.description');
@@ -521,6 +544,12 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
         bootstrapTenant(opts.tenant);
         const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
         const target = await resolveVendor(ctx.entityId, ref);
+        if (isIndividualTinType(opts.taxIdType)) {
+          throw usageError({
+            key: 'ap.vendor.tax.set.individual',
+            params: { vendor: target.vendor_number, type: opts.taxIdType, class: opts.taxIdType.toUpperCase() },
+          });
+        }
         // The vendor's own type first: a US vendor of a Mexican entity keeps its EIN.
         const declared = opts.taxIdType ?? target.tax_id_type ?? taxIdTypeForCountry(ctx.country);
         if (!declared) {
@@ -535,6 +564,8 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
             params: { value: declared, types: TAX_ID_TYPES.join(', ') },
           });
         }
+        // What the person stated, never the type the vendor has: nine digits say their class.
+        classedTaxId(opts.taxId, opts.taxIdType);
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
         const { vendor: updated, previous, rule, posted } = await setVendorTaxId(
           target.id,

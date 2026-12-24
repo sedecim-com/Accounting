@@ -2,7 +2,7 @@ import { describe, it, expect, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, crearEntidadHermana, fechaEnPeriodo } from './helpers/tenant-fixture.js';
-import { buildInvoiceCfdiXml } from '../../src/services/sat/cfdi40/income-cfdi-service.js';
+import { buildInvoiceCfdi } from '../../src/services/sat/cfdi40/income-cfdi-service.js';
 import { NotFoundError, ValidationError } from '../../src/utils/errors.js';
 
 /**
@@ -46,7 +46,7 @@ async function world(complete: boolean) {
 describe('MNE-001-295 CFDI 4.0 ingreso from the invoice', () => {
   it('builds the full document from the stored rows and it validates', async () => {
     const { f, invoiceId } = await world(true);
-    const xml = await buildInvoiceCfdiXml(invoiceId, f.entityId, new Date('2026-09-30T18:00:00Z'));
+    const { xml } = await buildInvoiceCfdi(invoiceId, f.entityId, new Date('2026-09-30T18:00:00Z'));
     expect(xml).toContain('Fecha="2026-09-30T12:00:00"');
     expect(xml).toContain('Rfc="EKU9003173C9"');
     expect(xml).toContain('Nombre="Cliente 295 &amp; Hijos"');
@@ -59,7 +59,7 @@ describe('MNE-001-295 CFDI 4.0 ingreso from the invoice', () => {
     const at = new Date('2027-01-01T05:30:00Z');
     const issuedFrom = async (code: string): Promise<string> => {
       await query('UPDATE legal_entities SET tax_postal_code = $2 WHERE id = $1', [f.entityId, code]);
-      return buildInvoiceCfdiXml(invoiceId, f.entityId, at);
+      return (await buildInvoiceCfdi(invoiceId, f.entityId, at)).xml;
     };
     expect(await issuedFrom('77500')).toContain(' Fecha="2027-01-01T00:30:00"');
     expect(await issuedFrom('22000')).toContain(' Fecha="2026-12-31T21:30:00"');
@@ -68,13 +68,13 @@ describe('MNE-001-295 CFDI 4.0 ingreso from the invoice', () => {
 
   it('refuses an entity without a declared regime, naming the gap', async () => {
     const { f, invoiceId } = await world(false);
-    await expect(buildInvoiceCfdiXml(invoiceId, f.entityId)).rejects.toThrow(/issuer\.tax_regime/);
-    await expect(buildInvoiceCfdiXml(invoiceId, f.entityId)).rejects.toBeInstanceOf(ValidationError);
+    await expect(buildInvoiceCfdi(invoiceId, f.entityId)).rejects.toThrow(/issuer\.tax_regime/);
+    await expect(buildInvoiceCfdi(invoiceId, f.entityId)).rejects.toBeInstanceOf(ValidationError);
   });
 
   it('does not read an invoice of a sibling entity', async () => {
     const { f, invoiceId } = await world(true);
     const sister = await crearEntidadHermana(f);
-    await expect(buildInvoiceCfdiXml(invoiceId, sister.entityId)).rejects.toBeInstanceOf(NotFoundError);
+    await expect(buildInvoiceCfdi(invoiceId, sister.entityId)).rejects.toBeInstanceOf(NotFoundError);
   });
 });

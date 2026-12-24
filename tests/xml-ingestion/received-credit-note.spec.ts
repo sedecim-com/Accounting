@@ -197,6 +197,16 @@ describe('planOf: a note over several bills, as received_credit_note_spread says
     expect(sharesOf(planOf(rebate, short, 'oldest_first'))).toEqual([['A-1', '100.00', '13.79'], ['A-2', '132.00', '18.21']]);
   });
 
+  it('with shares it was posted with, plans the undone one alone, at what it was, whatever the spread answers now (MNE-001-1271)', () => {
+    const before = [{ bill: two[0], total: '100.0000', stands: true }, { bill: two[1], total: '132.0000', stands: false }];
+    expect(sharesOf(planOf(rebate, two, 'hold', before))).toEqual([['A-2', '132.00', '18.21']]);
+    expect(sharesOf(planOf(rebate, [small({ billNumber: 'A-1', status: 'paid', amountDue: '0.0000' }), two[1]], 'hold',
+      [{ ...before[0] }, before[1]]))).toEqual([['A-2', '132.00', '18.21']]);
+    const low = small({ billNumber: 'A-2', amountDue: '50.0000' });
+    expect(reasonOf(planOf(rebate, [two[0], low], 'hold', [before[0], { ...before[1], bill: low }]))).toEqual([
+      'credit_note.received.refusal.undone_share_exceeds_balance', expect.stringMatching(/had put 132\.00 on bill A-2 before it was undone, and that bill now owes 50\.00/)]);
+  });
+
   it('a share whose VAT is out of its bill\'s proportion waits: a bill at 8 % among bills at 16 %', () => {
     const eight = small({ billNumber: 'A-2', taxAmount: '80.0000', totalAmount: '1080.0000', amountDue: '1080.0000' });
     expect(reasonOf(planOf(rebate, [two[0], eight], 'pro_rata_by_total'))).toEqual(['credit_note.received.refusal.share_vat_out_of_proportion',

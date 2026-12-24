@@ -388,7 +388,7 @@ describe('diot_tercero_sin_rfc decide, y se nota contra la base', () => {
       valor: 'declarar_global', definida: true,
     });
     expect(esEntregable(diot)).toBe(true);
-    await reopenPolicy({ tenantId: f.tenantId }, 'diot_tercero_sin_rfc');
+    await reopenPolicy({ tenantId: f.tenantId }, 'diot_tercero_sin_rfc', 'it@example.test');
   }, 60_000);
 });
 
@@ -424,7 +424,7 @@ describe('diot_iva_exento_y_base decide, y se nota contra la base', () => {
     expect(r?.desglose.exento.base).toBe('500.0000');
     expect(diot.hallazgos.map((h) => h.codigo)).toContain('DIOT-BASE-EXENTA-DERIVADA');
     expect(esEntregable(diot)).toBe(true);
-    await reopenPolicy({ tenantId: f.tenantId }, 'diot_iva_exento_y_base');
+    await reopenPolicy({ tenantId: f.tenantId }, 'diot_iva_exento_y_base', 'it@example.test');
   }, 60_000);
 });
 
@@ -450,7 +450,7 @@ describe('diot_tipo_operacion_por_omision decide, y se nota contra la base', () 
     const bloqueada = await construirDiot({ tenantId: f.tenantId, entityId: f.entityId, anio: 2026, mes });
     expect(esEntregable(bloqueada)).toBe(false);
     expect(bloqueada.renglones).toHaveLength(0);
-    await reopenPolicy({ tenantId: f.tenantId }, 'diot_tipo_operacion_por_omision');
+    await reopenPolicy({ tenantId: f.tenantId }, 'diot_tipo_operacion_por_omision', 'it@example.test');
   }, 60_000);
 });
 

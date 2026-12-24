@@ -53,7 +53,7 @@ async function entity(name: string): Promise<Fixture> {
 
 async function sale(f: Fixture, date: string, terms: 'PUE' | 'PPD' = 'PUE'): Promise<string> {
   const draft = await createInvoice({
-    entity_id: f.entityId, customer_id: customers.get(f.entityId)!, invoice_date: date, due_date: date, currency_code: 'MXN', terms, created_by: f.userId,
+    entity_id: f.entityId, customer_id: customers.get(f.entityId)!, invoice_date: date, due_date: date, currency_code: 'MXN', cfdi_metodo_pago: terms, created_by: f.userId,
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: '1000', tax_rate: '16' }],
   });
   return (await issueInvoice(draft.id, f.userId, { entityId: f.entityId })).invoice.id;
@@ -214,6 +214,15 @@ describe('a month already filed', () => {
     const september = await paper(f, 9);
     expect(box(september)).toEqual(['0.00', '0.00']);
     expect(said(september, FILED)).toContain(n.number);
+
+    // Left without effect (MNE-001-748), the month is not filed: the note waits for its refund like any other.
+    await recordFiledReturn(entityScope(f.tenantId, f.entityId), {
+      obligation: 'iva_monthly', period: '2026-07', filedOn: '2026-08-20', acknowledgementNumber: 'OP-SYN-1309',
+      replacesAcknowledgement: 'OP-SYN-1308', withoutEffect: true,
+    });
+    expect(box(await paper(f, 7))).toEqual(['0.00', '0.00']);
+    await sale(f, '2026-09-01');
+    expect(box(await paper(f, 9))).toEqual(['800.00', '128.00']);
   });
 });
 

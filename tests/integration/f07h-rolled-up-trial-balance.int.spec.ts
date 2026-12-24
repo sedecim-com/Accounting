@@ -113,7 +113,7 @@ describe('#323 · the ledger account carries its subaccounts', () => {
         `SELECT status FROM policy_decisions WHERE tenant_id = $1 AND key = $2 AND entity_id IS NULL`,
         [f.tenantId, key]
       );
-      if (r.rows[0]?.status !== 'pending') await reopenPolicy({ tenantId: f.tenantId }, key);
+      if (r.rows[0]?.status !== 'pending') await reopenPolicy({ tenantId: f.tenantId }, key, 'it@example.test');
       await resolvePolicy({ tenantId: f.tenantId }, key, value, f.userId, 'prueba de integración F07h');
     };
     await setLevels('hasta_nivel_2');

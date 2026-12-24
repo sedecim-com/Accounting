@@ -1,12 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
+import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
 import { findByIdInScope, condicionDeAlcance, requireIdsOfEntity, type Scope } from '../../database/scope.js';
-import { registrarAuditoria } from '../audit/audit-log.js';
+import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { NotFoundError, ValidationError, ConflictError } from '../../utils/errors.js';
 import { generateEntryNumber } from '../../utils/sequence.js';
 import type { Customer } from '../../types/index.js';
 import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
-import { normalizeTaxId } from '../ap/vendor-service.js';
+import { classedTaxId, isIndividualTinType, normalizeTaxId } from '../ap/vendor-service.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 import { todayForCustomer, todayForEntity, zoneFor, zoneForEntity } from '../policy/today.js';
 // NOTE: an import cycle (report-service imports amountDueAsOfSql from here).
@@ -706,47 +707,102 @@ export interface CreateCustomerInput {
 /** Postgres unique-violation. */
 const UNIQUE_VIOLATION = '23505';
 
-export async function createCustomer(input: CreateCustomerInput): Promise<Customer> {
+export interface CreateCustomerOptions {
+  /**
+   * The caller's transaction (MNE-001-1267): the count, the INSERT and the
+   * audit row go on it, so a file's customers are all created or none is.
+   */
+  client?: pg.PoolClient;
+  /** What the audit row says of where the customer came from. Given, the create leaves its audit row. */
+  auditedSource?: Record<string, unknown>;
+}
+
+/** What the audit row of a create keeps: enumerated, so a new column is not published in it unnoticed. */
+const CUSTOMER_AUDIT_FIELDS = [
+  'customer_number', 'company_name', 'first_name', 'last_name', 'tax_id', 'tax_id_type',
+  'email', 'phone', 'payment_terms', 'credit_limit', 'currency_code',
+];
+
+/**
+ * MNE-001-1368 (#1533) · The identifier of a new customer: nine digits say their
+ * class, as a vendor's do (`classedTaxId`). `customers` has no column for a
+ * person's number with its treatment, so an SSN or an ITIN is refused.
+ */
+export function customerTaxId(
+  taxId: string | null | undefined,
+  taxIdType: string | null | undefined
+): { taxId: string | null; taxIdType: string | null } {
+  const type = taxIdType?.trim().toLowerCase();
+  if (isIndividualTinType(type)) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.tax_id.customer_individual', params: { type: type.toUpperCase() } },
+      'tax_id_type'
+    );
+  }
+  return classedTaxId(taxId, taxIdType) ?? { taxId: taxId || null, taxIdType: taxIdType || null };
+}
+
+export async function createCustomer(
+  input: CreateCustomerInput,
+  opts: CreateCustomerOptions = {}
+): Promise<Customer> {
   if (!input.company_name && !input.first_name) {
     throw new ValidationError('company_name or first_name is required');
   }
+  const tax = customerTaxId(input.tax_id, input.tax_id_type);
 
-  await requireIdsOfEntity('accounts', [input.default_revenue_account_id, input.default_ar_account_id], input.entity_id);
+  await requireIdsOfEntity('accounts', [input.default_revenue_account_id, input.default_ar_account_id], input.entity_id, opts.client);
 
   // Historical numbering, kept byte for byte: C-<year>-<count+1>. It is
   // COUNT-based and therefore race-prone, which is why the unique violation
   // below is translated instead of surfacing as an unhandled 500.
-  const counted = await query<{ count: string }>(
-    'SELECT COUNT(*) as count FROM customers WHERE entity_id = $1',
-    [input.entity_id]
-  );
+  // On the caller's client it also counts the ones its transaction created.
+  const COUNTED = 'SELECT COUNT(*) as count FROM customers WHERE entity_id = $1';
+  const counted = opts.client
+    ? await opts.client.query<{ count: string }>(COUNTED, [input.entity_id])
+    : await query<{ count: string }>(COUNTED, [input.entity_id]);
   const customerNumber = generateEntryNumber('C', parseInt(counted.rows[0].count, 10));
 
   try {
     // MNE-001-1180: with no currency (absent or blank) the customer keeps the
     // entity's functional one, read in the same transaction as the INSERT;
     // it was USD whatever the entity kept its books in.
-    const result = await withTransaction(async (client) => client.query<Customer>(
-      `INSERT INTO customers (
-        id, entity_id, customer_number, company_name, first_name, last_name,
-        tax_id, tax_id_type, email, phone,
-        billing_address, shipping_address, payment_terms,
-        credit_limit, currency_code, default_revenue_account_id,
-        default_ar_account_id, created_by
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
-      [
-        uuidv4(), input.entity_id, customerNumber,
-        input.company_name || null, input.first_name || null, input.last_name || null,
-        input.tax_id || null, input.tax_id_type || null, input.email || null, input.phone || null,
-        input.billing_address ? JSON.stringify(input.billing_address) : null,
-        input.shipping_address ? JSON.stringify(input.shipping_address) : null,
-        input.payment_terms || 'Net 30', input.credit_limit || null,
-        input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id)),
-        input.default_revenue_account_id || null,
-        input.default_ar_account_id || null, input.created_by,
-      ]
-    ));
-    return result.rows[0];
+    const insert = async (client: pg.PoolClient): Promise<Customer> => {
+      const result = await client.query<Customer>(
+        `INSERT INTO customers (
+          id, entity_id, customer_number, company_name, first_name, last_name,
+          tax_id, tax_id_type, email, phone,
+          billing_address, shipping_address, payment_terms,
+          credit_limit, currency_code, default_revenue_account_id,
+          default_ar_account_id, created_by
+        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18) RETURNING *`,
+        [
+          uuidv4(), input.entity_id, customerNumber,
+          input.company_name || null, input.first_name || null, input.last_name || null,
+          tax.taxId, tax.taxIdType, input.email || null, input.phone || null,
+          input.billing_address ? JSON.stringify(input.billing_address) : null,
+          input.shipping_address ? JSON.stringify(input.shipping_address) : null,
+          input.payment_terms || 'Net 30', input.credit_limit || null,
+          input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id)),
+          input.default_revenue_account_id || null,
+          input.default_ar_account_id || null, input.created_by,
+        ]
+      );
+      const created = result.rows[0];
+      if (opts.auditedSource) {
+        await registrarAuditoria(client, {
+          tenantId: await tenantDe(client, input.entity_id),
+          legalEntityId: input.entity_id,
+          userId: input.created_by,
+          action: 'create',
+          entityType: 'customers',
+          entityId: created.id,
+          newValues: { ...pick(created as unknown as Record<string, unknown>, CUSTOMER_AUDIT_FIELDS), ...opts.auditedSource },
+        });
+      }
+      return created;
+    };
+    return await (opts.client ? insert(opts.client) : withTransaction(insert));
   } catch (err) {
     if ((err as { code?: string }).code === UNIQUE_VIOLATION) {
       throw new ConflictError(

@@ -142,8 +142,8 @@ describe('period reopen names the record of the month before it writes', () => {
     const row = rowOf(r);
     expect(row).toMatchObject({ period: 'Periodo 10/2026', previous_status: 'hard_close', dry_run: true, complementary_may_be_due: true });
     expect(row.filed_returns).toEqual([
-      { obligation: 'isr_provisional', period: '2026-10', return_type: 'original', filed_on: '2026-11-17', acknowledgement: 'OP-SYN-1002' },
-      { obligation: 'iva_monthly', period: '2026-10', return_type: 'original', filed_on: '2026-11-17', acknowledgement: 'OP-SYN-1001' },
+      { obligation: 'isr_provisional', period: '2026-10', state: null, return_type: 'original', filed_on: '2026-11-17', acknowledgement: 'OP-SYN-1002' },
+      { obligation: 'iva_monthly', period: '2026-10', state: null, return_type: 'original', filed_on: '2026-11-17', acknowledgement: 'OP-SYN-1001' },
     ]);
     expect((row.anexo24_files as Row[]).map((x) => [x.kind, x.year, x.month, x.submission, x.sealed])).toEqual([
       ['balanza', 2026, 10, 'N', false],

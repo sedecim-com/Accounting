@@ -168,6 +168,13 @@ provides:
     # otherwise it answers 422 VALIDATION_ERROR naming the line, at create and at
     # POST /v1/bills/:id/approve. An entity with no item keeps today's answer: the field
     # is stored and not read. Approval and void then write the item's movements.
+    # CONTRACT (MNE-001-1323, #1528): POST /v1/bills accepts an optional `exchange_rate`, the
+    # books' currency per unit of the bill's. A bill in another currency is stored with it or,
+    # absent, with the rate published for its bill_date by the source of `fuente_tipo_cambio`, and
+    # `meta.exchange_rate` {rate, origin, date} says which. With neither it answers 422
+    # FX_RATE_MISSING, where it used to store 1 and be refused at approval; a rate on a bill in
+    # the books' currency is a 422 VALIDATION_ERROR. POST /v1/bills/:id/approve gives its rate to a
+    # draft stored with 1, and says so in the same meta field. No field is removed or renamed.
     # CONTRACT (MNE-001-1213, compatible): a line of POST /v1/bills may carry
     # `landed_bill_line_id`, the id of a line of another bill of the entity: its cost is added at
     # approval to the goods that line received. It answers 422 VALIDATION_ERROR naming the line,
@@ -240,6 +247,49 @@ provides:
     # stamped as not subject. A numeric 0 is now stored as a rate of 0. `tax_code: exento`
     # keeps working. An entity with no Mexican books answers as before. The lines returned
     # carry `tipo_factor` (tasa, exento, no_objeto, or null: it did not say).
+    # CONTRACT (MNE-001-1380): POST /v1/invoices/:id/send answers 422 VALIDATION_ERROR (key
+    # `error.VALIDATION_ERROR.invoice.issue_line_vat`) for a draft of an entity with Mexican
+    # books with a line that says neither a rate nor a regime, or a rate not in force on the
+    # invoice's date: one captured before MNE-001-1305. It used to be issued. A receipt that
+    # leaves cash on account over a sale whose untaxed lines do not say their regime, with no
+    # rate of its own, answers 422 (`receipt.advance.sale_regime_unstated`); the excess used
+    # to be kept at 0 %.
+    # CONTRACT (MNE-001-1370): the DIOT and the IVA workpaper (SAT deliverables) count the IVA
+    # withheld on a vendor advance in the month its cash left, no longer in the month it was
+    # applied (LIVA arts. 1o.-A and 1o.-B). A supplier may have a DIOT record with only field 48.
+    # The acts do not move. The withheld IVA of an advance is credited in the month of its
+    # application, once the recorded withholdings return of the month of the cash covers it.
+    # A bill with no advance, and a month with none, answer as before.
+    # CONTRACT (MNE-001-1348, #1533): POST /v1/payroll/nacha answers `excluded`, `excluded_total`,
+    # `run_net_pay` and `replaces_batch_id`: every paycheck of the run is in the file or named with
+    # its reason. One already in a file that is draft, submitted or settled goes in no other
+    # (`already_in_file`, with `batch_id` and `file_made_on`); a run with nobody left to put in a
+    # file answers 409, where it used to answer a file. `replaces_batch_id` with `reason` rejects a
+    # file never delivered or refused by the bank and makes this one in its place. `company_info`
+    # is validated: a field missing, malformed or unknown is a 422 VALIDATION_ERROR that names it.
+    # With an Idempotency-Key, `content` is only in the first answer: the record of the request
+    # keeps the summary, not the file. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1334): POST /v1/invoices, for an entity with Mexican books, needs
+    # `cfdi_metodo_pago`, PUE or PPD, and answers 422 VALIDATION_ERROR (keys
+    # `error.VALIDATION_ERROR.invoice.payment_method_*`) without it; such a body used to be
+    # accepted, and its VAT was posted as PUE. Nothing is deduced from the due date. For an
+    # entity with no Mexican books the field is absent or null, and 422 if it is stated. A PUE
+    # due after the last day of its month is created, and `meta.pue_due_after_month` is
+    # {due_date, last_day, rule, message}. Every invoice returned carries `cfdi_metodo_pago`
+    # (null: it did not say, as every invoice stored before).
+    # CONTRACT (MNE-001-1335): POST /v1/invoices/:id/cfdi/stamp answers 409, before the PAC is
+    # called, for an invoice that is a draft, `void` or `cancelled`, that has no posted entry of
+    # its own, or that came in with the opening balance (keys `ar.invoice.cfdi.stamp_*`); each
+    # message says the state and what follows. It used to stamp them. An invoice in another
+    # currency whose entry was not posted at a rate in pesos answers 422
+    # (`ar.invoice.cfdi.no_rate`); its CFDI used to state a rate of 1.
+    # CONTRACT (MNE-001-501): the CFDI that POST /v1/invoices/:id/cfdi/stamp sends states the
+    # invoice's own `cfdi_metodo_pago` (it was always PPD with form 99), and a stamp the PAC
+    # really makes stores it. An invoice that does not say its method is stamped PPD, and the VAT
+    # that its entry posted as owed on issue moves to not yet collected in the same transaction.
+    # Before the PAC is called it answers 422 when that VAT cannot be moved (a collection, a
+    # credit note or another month: keys `ar.invoice.cfdi.vat_*`) and when a PUE invoice is not
+    # collected or its receipt names no form of payment (`ar.invoice.cfdi.pue_*`).
     # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
     # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
     # customer or the vendor in the entity's functional currency; it used to be USD
@@ -267,6 +317,20 @@ provides:
     # account over 50 or a name over 150 characters. Not compatible for one case: the body
     # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
     # is now refused with 422 naming it (`additionalProperties: false`).
+    # CONTRACT (MNE-001-1333, breaking by refusal): `payment_method` of POST
+    # /v1/bills/payments and POST /v1/invoices/:id/payments is one of the published
+    # values: a word that is none answered 500 and now answers 422 naming the field. POST
+    # /v1/payroll/pay-runs/:id/post-to-gl, which took no body, requires `payment_method`
+    # (direct_deposit, check or cash), keeps it on the paychecks of the run, and answers
+    # 422 VALIDATION_ERROR without it.
+    # CONTRACT (MNE-001-1332, breaking by refusal): POST /v1/bills/payments and POST
+    # /v1/invoices/:id/payments without `bank_account_id` take the entity's only active
+    # bank account (in cash, its only cash box; a payment by credit card, its only card
+    # account) and store it. Where they posted to the ledger account of the bank role in
+    # silence they answer 422 VALIDATION_ERROR on `bank_account_id`, naming the accounts:
+    # with several, with none for cash or a card, or when the only one is kept in another
+    # currency than the functional one that moved. The 201 body adds `bank_account_id`
+    # and `warnings`, which says when no account is registered and the role was used.
     # CONTRACT (MNE-001-1187, breaking by refusal): POST /v1/invoices/:id/payments no
     # longer publishes `amount`, `reference` and `notes`, which it accepted with a 201 and
     # dropped. A body that carries one answers 422 VALIDATION_ERROR naming the field that is
@@ -300,6 +364,10 @@ provides:
     # `journal_entries:post` besides `journal_entries:create`, or answer 403. Every built-in
     # role that holds the second holds the first; a user with a list of permissions of their
     # own may need it added.
+    # CONTRACT (compatible): GET /v1/ai/drafts gives the `hash` of each draft, and POST
+    # /v1/ai/drafts/:id/approve takes it, optional: a draft that changed since answers 409,
+    # and a malformed hash 422. That route and /reject now answer 404 for a draft that is
+    # not of the entity, and 409 for approving one already reviewed, where they answered 500.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
     # CONTRACT: GET /v1/admin/blockchain/attestations without `entity_id` lists the entities
@@ -332,6 +400,19 @@ provides:
     # 1500.50); the message names transactions[i], its bank_transaction_id, the amount and
     # the currency. It used to enter, and the treasury skipped it as finer-than-minor-unit.
     # Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1287, #1518): POST /v1/bank-accounts/transactions/{id}/match is the
+    # service of `bank match create`. New refusals: 422 for a remainder nobody declared
+    # (`residual` keep or write-off, the latter with `write_off_account_id`), for a
+    # `matched_amount` that is not what the movement and the document's open balance share,
+    # for opposite directions and for a line of an unposted entry; 409 for a movement of a
+    # closed, locked or missing period and for a document already matched; 404 for a book
+    # line of another ledger account. The 200 adds match_id, group_id, residual and
+    # residual_mode. POST /v1/bank-accounts/{account_id}/auto-match is `bank match run`: it
+    # leaves the lines of a period that is not open, reads up to 500 lines a
+    # call (`truncated`), takes optional `start_date`/`end_date` (422 when not a day), and
+    # each result adds group_id and reason; `unmatched` counts the lines of the call. Both
+    # write the group, the seal of the book line and the audit row they used to leave out.
+    # Rollback: revert the commit; nothing is migrated and stored matches do not change.
   - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
     # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to
     # model id (MNE-001-441, #644); a name that is no built-in and no profile of the same

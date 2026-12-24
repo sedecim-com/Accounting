@@ -195,7 +195,7 @@ describe('la balanza cuenta el cierre y lo advierte', () => {
 describe('informes_asientos_de_cierre manda de verdad', () => {
   afterAll(async () => {
     // El resto del archivo trabaja con el criterio por omisión.
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'informes_asientos_de_cierre');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'informes_asientos_de_cierre', 'it@example.test');
   });
 
   it('«excluir_siempre» saca el cierre también de la balanza', async () => {
@@ -210,7 +210,7 @@ describe('informes_asientos_de_cierre manda de verdad', () => {
   });
 
   it('«incluir_siempre_y_advertir» devuelve el cero al estado de resultados, pero avisado', async () => {
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'informes_asientos_de_cierre');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'informes_asientos_de_cierre', 'it@example.test');
     await politica('incluir_siempre_y_advertir');
     const is = await getIncomeStatement(f.entityId, {
       startDate: '2026-01-01',

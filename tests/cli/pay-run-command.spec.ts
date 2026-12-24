@@ -146,6 +146,17 @@ describe('the risk each leaf declares', () => {
     expect(flags).toEqual(expect.arrayContaining(['--post', '--dry-run', '--yes', '--idempotency-key']));
   });
 
+  it('deposit generate (MNE-001-1348) is irreversible, human only, and says which files it reads and writes', () => {
+    const generate = leaf('deposit').commands.find((c) => c.name() === 'generate')!;
+    expect([leaf('deposit').aliases(), generate.aliases()]).toEqual([['deposito'], ['generar']]);
+    expect(riskOf(generate)).toMatchObject({
+      risk: 'irreversible', agentAllowed: false, llave: { scope: 'pay-run deposit generate' },
+      fileInputs: ['file'], fileOutputs: ['output'],
+    });
+    const flags = generate.options.map((o) => o.long);
+    expect(flags).toEqual(expect.arrayContaining(['--file', '--output', '--dry-run', '--yes', '--idempotency-key']));
+  });
+
   it('the Spanish aliases are the catalog ones', () => {
     expect(program.commands.find((c) => c.name() === 'pay-run')!.aliases()).toEqual(['corrida']);
     expect(['create', 'calculate', 'approve', 'post'].map((n) => leaf(n).aliases()[0])).toEqual([

@@ -115,7 +115,10 @@ import { LATE_INVOICE_VAT_KEY, VAT_DOCUMENT_DATE } from '../../accounting/vat-su
 // the ledger debited the creditable account; cash applied before its cashing
 // still waits for the bank. A row with no stored day, written before the day
 // was kept, reads its payment's date as it always did, so no month already
-// shown moves.
+// shown moves. The two notices about checks read the same days (MNE-001-747,
+// `checksToFlag`): one that still waits for its cashing is named from the month
+// it was applied in, and one credited before its cashing in the month the facts
+// count that application in.
 //
 // THE DAY OF AN UNDO (MNE-001-682, #855)
 //
@@ -185,7 +188,45 @@ import { LATE_INVOICE_VAT_KEY, VAT_DOCUMENT_DATE } from '../../accounting/vat-su
 // When `bill support add` gives it its document, the application no longer holds
 // it and the month of the payment credits it.
 //
+// MNE-001-1370 · THE WITHHOLDING FOLLOWS THE MONEY, THE ACTS FOLLOW THE
+// APPLICATION. LIVA art. 1o.-A withholds at the moment the price or the
+// consideration is paid, on the amount effectively paid,
+// and art. 1o.-B counts an advance as consideration collected. So cash on account
+// applied to a bill in a later month withheld on the day it left
+// (`withheldLateral`), while the acts and their creditable IVA stay in the
+// month of the application, which has the CFDI (art. 5o. fr. II; MNE-001-679).
+// The facts keep the acts, with `ivaRetenido` as the part of them that was
+// withheld; `withheldByMoney` is what each month withheld, bill by bill, and
+// what the DIOT and the remittance read.
+//
 // ============================================================
+
+/** MNE-001-1370 · Of a fact, what was withheld on cash that left in a month before the application's. */
+export interface WithheldOnAdvance {
+  /** YYYY-MM of the day the cash left. */
+  period: string;
+  /** In the functional currency, four decimals. */
+  amount: string;
+  /** Of it, what the application took to the parked role's account. */
+  parked: string;
+  /** The first day the cash left and the first it was applied, 'AAAA-MM-DD'. */
+  paidOn: string;
+  appliedOn: string;
+  /** The cash had been applied before and undone: its month already withheld on it. */
+  reused: boolean;
+}
+
+/** MNE-001-1370 · What a month withheld on one bill, by the day its money left. */
+export interface WithheldByMoney {
+  billId: string;
+  billNumber: string;
+  vendorId: string;
+  method: MetodoPagoDecision;
+  /** Net of what the month undid, in the functional currency, four decimals. */
+  amount: string;
+  /** Of it, what falls on cash freed by an undo, which was withheld on before. */
+  reused: string;
+}
 
 /** Un documento y el tramo suyo que este mes declaró como pagado. */
 export interface HechoPagado {
@@ -202,8 +243,13 @@ export interface HechoPagado {
   ivaCabecera: string;
   /** El IVA acreditable que el mes reconoció, en moneda funcional. */
   ivaPagado: string;
-  /** El IVA retenido a este tercero en el tramo, en moneda funcional. */
+  /**
+   * The IVA withheld to this vendor in the stretch, in the functional currency: of the acts, whenever their money left. What the
+   * month itself withheld is `withheldByMoney` (MNE-001-1370).
+   */
   ivaRetenido: string;
+  /** MNE-001-1370 · Of `ivaRetenido`, what earlier months withheld, one row a month. Empty for a bill with no advance. */
+  withheldOnAdvances: WithheldOnAdvance[];
   /**
    * MNE-001-909 · Of `ivaRetenido`, what the month's payments took to the parked role's account (migration
    * 408): the DIOT credits it after its remittance. '0.0000' for a payment the ledger credited whole.
@@ -425,6 +471,46 @@ const stoodOn = (day: string): string =>
 const countsOn = (day: string, amend: string): string =>
   `(cd.credited_on <= ${day} AND (cd.undone_on IS NULL OR (NOT ${amend} AND cd.undone_on > ${day})))`;
 
+/**
+ * MNE-001-1370 · The days of an application's withholding, as `w`: when its
+ * cash left (`CREDIT_DATE`; a cheque, when the bank cashed it) and the day the
+ * month withholds on it, `withheld_on`. They are one but for two cases:
+ *
+ *   · a vendor credit moves no cash: it settles the bill, which counts as paid
+ *     (LIVA art. 1o.-B), on the day it is applied;
+ *   · cash freed by an undo and applied again was withheld on already. Under
+ *     `undo_month` the month that withheld keeps it and the month of the undo
+ *     gives it back, so what is applied again counts from the undo: the two net
+ *     to one withholding. `reused` marks it: the payment cannot cover this
+ *     application and every one before it. Under `payment_month` an undone
+ *     application counts nowhere, and nothing is reused.
+ *
+ * An application undone in the month it counted in withheld nothing, like its
+ * acts: `stood` is false. `amend` is the boolean parameter of the statement.
+ */
+const withheldLateral = (amend: string): string => `CROSS JOIN LATERAL (
+        SELECT ${CREDIT_DATE} AS left_on, ${APPLICATION_CREDIT_DATE} AS credited_on, ${UNDONE_ON} AS undone_on
+      ) cd
+      CROSS JOIN LATERAL (
+        SELECT (NOT ${amend} AND COALESCE(SUM(o.amount_applied), 0) + pa.amount_applied > vp.payment_amount) AS reused,
+               MAX(o.unapplied_at::date) FILTER (WHERE o.unapplied_at::date <= ${APPLIED_ON}) AS freed_on
+          FROM payment_applications o
+         WHERE o.payment_id = pa.payment_id AND (o.created_at, o.id) < (pa.created_at, pa.id)
+           AND (o.unapplied_at IS NULL
+             OR to_char(o.unapplied_at::date, 'YYYY-MM') > to_char(date_larger(COALESCE(o.applied_on, vp.payment_date), cd.left_on), 'YYYY-MM'))
+      ) before
+      CROSS JOIN LATERAL (
+        SELECT (before.reused AND before.freed_on IS NOT NULL AND vp.payment_method <> 'vendor_credit') AS reused,
+               CASE WHEN vp.payment_method = 'vendor_credit' THEN cd.credited_on
+                    WHEN before.reused AND before.freed_on IS NOT NULL THEN date_larger(cd.left_on, before.freed_on)
+                    ELSE cd.left_on END AS withheld_on,
+               (cd.undone_on IS NULL OR to_char(cd.undone_on, 'YYYY-MM') > to_char(cd.credited_on, 'YYYY-MM')) AS stood
+      ) w`;
+
+/** MNE-001-1370 · `countsOn`, for the withholding: from the day the money left. */
+const withheldBy = (day: string, amend: string): string =>
+  `(w.stood AND w.withheld_on <= ${day} AND (cd.undone_on IS NULL OR (NOT ${amend} AND cd.undone_on > ${day})))`;
+
 /** An application the month undid: one that counted before the month, when `before` is set. */
 const undoneInMonth = (before = false): string =>
   `(cd.undone_on >= $2::date AND cd.undone_on <= $3::date AND cd.credited_on ${before ? '< $2::date' : '<= cd.undone_on'})`;
@@ -502,19 +588,142 @@ async function gastosPagadosEnElMes(
   return rows;
 }
 
+interface WithheldRow extends FilaGasto {
+  withheld_through: string;
+  withheld_before: string;
+  reused: string;
+}
+
+/**
+ * MNE-001-1370 · The bills whose CFDI withheld IVA and whose withheld-on cash
+ * the month moved, with what stood at its end and at the end of the month
+ * before. Scoped at both ends, as `gastosPagadosEnElMes`.
+ */
+async function withheldInMonth(client: pg.PoolClient, entityId: string, range: RangoDelMes, amend: boolean): Promise<WithheldRow[]> {
+  const sum = (p: string): string => `COALESCE(SUM(pa.amount_applied) FILTER (WHERE ${p}), 0)`;
+  const atEnd = sum(withheldBy('$3::date', '$4::boolean'));
+  const atStart = sum(withheldBy('($2::date - 1)', '$4::boolean'));
+  const { rows } = await client.query<WithheldRow>(
+    `SELECT b.id, b.bill_number, b.vendor_id, b.tax_amount::text, b.total_amount::text, b.exchange_rate::text,
+            b.amount_paid::text, b.terms, b.memo, b.cfdi_uuid,
+            ${atEnd}::text AS withheld_through, ${atStart}::text AS withheld_before,
+            ${sum(`w.reused AND w.withheld_on >= $2::date AND ${withheldBy('$3::date', '$4::boolean')}`)}::text AS reused
+       FROM bills b
+       JOIN payment_applications pa ON pa.bill_id = b.id
+       JOIN vendor_payments vp ON vp.id = pa.payment_id
+      ${withheldLateral('$4::boolean')}
+      WHERE b.entity_id = $1 AND vp.entity_id = $1
+        AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void'
+        AND w.withheld_on <= $3::date
+        AND b.status NOT IN ('void', 'cancelled')
+        ${WITHHELD_ONLY}
+      GROUP BY b.id
+     HAVING ${atEnd} <> ${atStart}
+      ORDER BY b.bill_number`,
+    [entityId, range.desde, range.hasta, amend]
+  );
+  return rows;
+}
+
+interface AdvanceRow {
+  bill_id: string;
+  period: string;
+  applied: string;
+  parked: string;
+  paid_on: string;
+  applied_on: string;
+  reused: boolean;
+}
+
+/** MNE-001-1370 · What the month applied to these bills of cash that had left in an earlier one, by the month it left. */
+async function advancesAppliedInMonth(
+  client: pg.PoolClient, entityId: string, billIds: readonly string[], range: RangoDelMes, amend: boolean
+): Promise<Map<string, AdvanceRow[]>> {
+  const byBill = new Map<string, AdvanceRow[]>();
+  if (billIds.length === 0) return byBill;
+  const { rows } = await client.query<AdvanceRow>(
+    `SELECT pa.bill_id, to_char(cd.left_on, 'YYYY-MM') AS period, SUM(pa.amount_applied)::text AS applied,
+            COALESCE(SUM(pa.withheld_vat_parked), 0)::text AS parked, to_char(MIN(cd.left_on), 'YYYY-MM-DD') AS paid_on,
+            to_char(MIN(${APPLIED_ON}), 'YYYY-MM-DD') AS applied_on, w.reused
+       FROM payment_applications pa
+       JOIN bills b ON b.id = pa.bill_id
+       JOIN vendor_payments vp ON vp.id = pa.payment_id
+      ${withheldLateral('$5::boolean')}
+      WHERE b.entity_id = $1 AND vp.entity_id = $1 AND pa.bill_id = ANY($2::uuid[])
+        AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void' AND vp.payment_method <> 'vendor_credit'
+        AND cd.credited_on >= $3::date AND cd.left_on < $3::date AND ${countsOn('$4::date', '$5::boolean')}
+      GROUP BY pa.bill_id, 2, w.reused
+      ORDER BY pa.bill_id, 2, w.reused`,
+    [entityId, [...billIds], range.desde, range.hasta, amend]
+  );
+  for (const r of rows) byBill.set(r.bill_id, [...(byBill.get(r.bill_id) ?? []), r]);
+  return byBill;
+}
+
+/** MNE-001-1370 · What one month's cash withheld on what each month applied of it. */
+export interface WithheldApplied {
+  /** YYYY-MM the cash left in. */
+  period: string;
+  /** YYYY-MM it was applied in. */
+  appliedIn: string;
+  amount: string;
+}
+
+/**
+ * MNE-001-1370 · Of the cash that left in each of `periods`, what was withheld
+ * by the month that applied it, as it stands at the end of `through`: the order
+ * in which a recorded remittance of that month is credited.
+ */
+export async function withheldByApplicationMonth(
+  client: pg.PoolClient, entityId: string, periods: readonly string[], through: string, undoMonth: VendorUndoIvaMonth
+): Promise<WithheldApplied[]> {
+  if (periods.length === 0) return [];
+  const { rows } = await client.query<{ bill_id: string; total_amount: string; exchange_rate: string; period: string; applied_in: string; applied: string }>(
+    `SELECT b.id AS bill_id, b.total_amount::text, b.exchange_rate::text, to_char(cd.left_on, 'YYYY-MM') AS period,
+            to_char(cd.credited_on, 'YYYY-MM') AS applied_in, SUM(pa.amount_applied)::text AS applied
+       FROM bills b
+       JOIN payment_applications pa ON pa.bill_id = b.id
+       JOIN vendor_payments vp ON vp.id = pa.payment_id
+      ${withheldLateral('$4::boolean')}
+      WHERE b.entity_id = $1 AND vp.entity_id = $1
+        AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void' AND vp.payment_method <> 'vendor_credit'
+        AND to_char(cd.left_on, 'YYYY-MM') = ANY($2::text[]) AND ${countsOn('$3::date', '$4::boolean')}
+        AND b.status NOT IN ('void', 'cancelled')
+        ${WITHHELD_ONLY}
+      GROUP BY b.id, 4, 5
+      ORDER BY 4, 5, b.id`,
+    [entityId, [...periods], through, undoMonth === 'payment_month']
+  );
+  const stated = await retencionesDe(client, entityId, [...new Set(rows.map((r) => r.bill_id))]);
+  return rows.map((r) => ({
+    period: r.period, appliedIn: r.applied_in,
+    amount: acumuladoDelDocumento(stated.get(r.bill_id) ?? '0', r.applied, r.total_amount, r.exchange_rate),
+  }));
+}
+
 interface CheckRow extends FilaGasto {
   label: string;
   signed_on: string;
+  /** The days of the applications the row sums, in order (`APPLIED_ON`). */
+  applied_on: string;
   cashed_on: string | null;
   applied: string;
 }
 
 /**
  * The cheques the month has to speak of, one row per cheque and bill: the one
- * that holds its IVA and has no cashing recorded (signed up to the month's
- * end), and the one credited on its payment day, in this month, that the bank
- * cashed in a later one. Live applications of completed payments only, scoped
- * at both ends of the bridge.
+ * that holds its IVA and has no cashing recorded, and the one credited in this
+ * month that the bank cashed in a later one. Live applications of completed
+ * payments only, scoped at both ends of the bridge.
+ *
+ * CONTRACT: MNE-001-747 · each application is read on the day the facts read
+ * it, so the notices of the DIOT and of the IVA workpaper (SAT deliverables)
+ * speak of the month the facts count, and only of what was applied by then
+ * (LIVA art. 1o.-B). One credited before its cashing is named in the month of
+ * its `APPLICATION_CREDIT_DATE`. That day is NULL for a check that waits for
+ * its cashing, which is named from the month of its `APPLIED_ON`: before it,
+ * the check had paid nothing of the bill. The figures declared do not move,
+ * and a row with no stored day reads its payment's date, as it always did.
  */
 async function checksToFlag(
   client: pg.PoolClient,
@@ -528,6 +737,7 @@ async function checksToFlag(
             COALESCE(vp.check_number, vp.payment_number) AS label,
             to_char(vp.payment_date, 'YYYY-MM-DD') AS signed_on,
             to_char(vp.check_cleared_date, 'YYYY-MM-DD') AS cashed_on,
+            array_to_string(array_agg(DISTINCT ${APPLIED_ON} ORDER BY ${APPLIED_ON}), ', ') AS applied_on,
             SUM(pa.amount_applied)::text AS applied
        FROM bills b
        JOIN payment_applications pa ON pa.bill_id = b.id
@@ -540,9 +750,9 @@ async function checksToFlag(
         AND vp.payment_method = 'check'
         AND pa.unapplied_at IS NULL
         AND b.status NOT IN ('void', 'cancelled')
-        AND ((NOT e.early AND vp.check_cleared_date IS NULL AND vp.payment_date <= $3::date)
+        AND ((NOT e.early AND vp.check_cleared_date IS NULL AND ${APPLIED_ON} <= $3::date)
           OR (e.early AND vp.check_cleared_date > $3::date
-              AND vp.payment_date >= $2::date AND vp.payment_date <= $3::date))
+              AND ${APPLICATION_CREDIT_DATE} BETWEEN $2::date AND $3::date))
       GROUP BY b.id, vp.id
       ORDER BY vp.payment_date, vp.payment_number, b.bill_number`,
     [entityId, range.desde, range.hasta]
@@ -686,9 +896,9 @@ export interface WithheldVatStanding {
 
 /**
  * MNE-001-910 · The standing of each bill at the end of `through`, by the
- * readings the facts use: the CFDI's withholding, the applications that count
- * by then and the cumulative that spreads one over the other. For the bills
- * the month booked and did not pay, which have no fact.
+ * readings the facts use: the CFDI's withholding, the applications whose money
+ * had left by then (MNE-001-1370) and the cumulative that spreads one over the
+ * other. For the bills the month booked and did not pay, which have no fact.
  */
 export async function withheldVatStanding(
   client: pg.PoolClient,
@@ -699,7 +909,19 @@ export async function withheldVatStanding(
 ): Promise<Map<string, WithheldVatStanding>> {
   const ids = bills.map((b) => b.id);
   const stated = await retencionesDe(client, entityId, ids);
-  const applied = await appliedThrough(client, entityId, ids, through, undoMonth === 'payment_month');
+  const { rows } = ids.length === 0 ? { rows: [] } : await client.query<{ bill_id: string; applied: string }>(
+    `SELECT pa.bill_id, SUM(pa.amount_applied)::text AS applied
+       FROM payment_applications pa
+       JOIN bills b ON b.id = pa.bill_id
+       JOIN vendor_payments vp ON vp.id = pa.payment_id
+      ${withheldLateral('$4::boolean')}
+      WHERE b.entity_id = $1 AND vp.entity_id = $1 AND pa.bill_id = ANY($2::uuid[])
+        AND vp.journal_entry_id IS NOT NULL AND vp.status <> 'void'
+        AND ${withheldBy('$3::date', '$4::boolean')}
+      GROUP BY pa.bill_id`,
+    [entityId, ids, through, undoMonth === 'payment_month']
+  );
+  const applied = new Map(rows.map((r) => [r.bill_id, r.applied]));
   return new Map(bills.map((b) => {
     const upTo = (amount: string): string => acumuladoDelDocumento(stated.get(b.id) ?? '0', amount, b.total_amount, b.exchange_rate);
     return [b.id, { whole: upTo(b.total_amount), withheld: upTo(applied.get(b.id) ?? '0') }];
@@ -737,6 +959,8 @@ export async function hechosDelMes(
   apartFromLedger: ApartFromLedger[];
   /** MNE-001-1003 · The bills whose entry made them a third party's debt; the DIOT asks diot_third_party_vat about them. */
   thirdPartyBills: ReadonlySet<string>;
+  /** MNE-001-1370 · What the month withheld, bill by bill, by the day its money left: what is remitted and declared. */
+  withheldByMoney: WithheldByMoney[];
 }> {
   const rango = rangoDelMes(anio, mes);
   const hallazgos: Hallazgo[] = [];
@@ -748,11 +972,12 @@ export async function hechosDelMes(
   const withheldOnly = only === 'withheld';
   const datedInMonth = await gastosDelMes(client, entityId, rango, withheldOnly);
   const paidInMonth = await gastosPagadosEnElMes(client, entityId, rango, amend, withheldOnly);
+  const withheldRows = await withheldInMonth(client, entityId, rango, amend);
   const checks = withheldOnly ? [] : await checksToFlag(client, entityId, rango);
   // MNE-001-906: the month's bills whose IVA the ledger did not credit.
   // MNE-001-1189: and those reclassified as non-deductible by the month's end.
   const { whole: notCreditable, part: partlyCreditable, thirdParty: thirdPartyBills } = await vatNotCredited(
-    client, entityId, [...new Set([...datedInMonth, ...paidInMonth, ...checks].map((g) => g.id))], rango.hasta
+    client, entityId, [...new Set([...datedInMonth, ...paidInMonth, ...withheldRows, ...checks].map((g) => g.id))], rango.hasta
   );
 
   const byBill: FilaGasto[] = [];
@@ -847,7 +1072,22 @@ export async function hechosDelMes(
   const ids = [...byBill.map((g) => g.id), ...byPayment.map((g) => g.id)];
   const renglones = await renglonesDe(client, entityId, ids);
   const summaries = await cfdiSummariesOf(client, entityId, ids);
-  const retenciones = await retencionesDe(client, entityId, ids);
+  const retenciones = await retencionesDe(client, entityId, [...new Set([...ids, ...withheldRows.map((g) => g.id)])]);
+  const withheldOf = (id: string): string => retenciones.get(id) ?? '0';
+  const advances = await advancesAppliedInMonth(
+    client, entityId, byPayment.filter((g) => !new Decimal(withheldOf(g.id)).isZero()).map((g) => g.id), rango, amend
+  );
+  // MNE-001-1370: never more than the month's own part, which an undo of another payment can lower.
+  const onAdvances = (g: FilaGasto, whole: string): WithheldOnAdvance[] => {
+    let left = Decimal.max(0, whole);
+    return (advances.get(g.id) ?? []).flatMap((a): WithheldOnAdvance[] => {
+      const amount = Decimal.min(left, acumuladoDelDocumento(withheldOf(g.id), a.applied, g.total_amount, g.exchange_rate));
+      left = left.minus(amount);
+      return amount.isZero() ? [] : [{
+        period: a.period, amount: q(amount), parked: q(Decimal.min(amount, a.parked)), paidOn: a.paid_on, appliedOn: a.applied_on, reused: a.reused,
+      }];
+    });
+  };
 
   const arma = (
     g: FilaGasto,
@@ -855,22 +1095,26 @@ export async function hechosDelMes(
     porcion: PorcionPagada,
     ivaPagado: string,
     nonCreditableVat = q(new Decimal(0))
-  ): HechoPagado => ({
-    billId: g.id,
-    billNumber: g.bill_number,
-    vendorId: g.vendor_id,
-    metodo: clasificado.get(g.id)!,
-    event,
-    ivaCabecera: g.tax_amount,
-    ivaPagado,
-    ivaRetenido: porcionDelDocumento(retenciones.get(g.id) ?? '0', porcion),
-    withheldParked: q(new Decimal(event === 'payment' ? g.withheld_parked ?? '0' : '0')),
-    nonCreditableVat,
-    // Under payment_month the papers take nothing out, so nothing undone is traced.
-    undoneInMonth: q(new Decimal(amend ? '0' : g.undone_in_month ?? '0')),
-    porcion,
-    renglones: linesToSplit(renglones.get(g.id) ?? [], g.tax_amount, summaries.get(g.id)),
-  });
+  ): HechoPagado => {
+    const withheld = porcionDelDocumento(withheldOf(g.id), porcion);
+    return {
+      billId: g.id,
+      billNumber: g.bill_number,
+      vendorId: g.vendor_id,
+      metodo: clasificado.get(g.id)!,
+      event,
+      ivaCabecera: g.tax_amount,
+      ivaPagado,
+      ivaRetenido: withheld,
+      withheldOnAdvances: event === 'payment' ? onAdvances(g, withheld) : [],
+      withheldParked: q(new Decimal(event === 'payment' ? g.withheld_parked ?? '0' : '0')),
+      nonCreditableVat,
+      // Under payment_month the papers take nothing out, so nothing undone is traced.
+      undoneInMonth: q(new Decimal(amend ? '0' : g.undone_in_month ?? '0')),
+      porcion,
+      renglones: linesToSplit(renglones.get(g.id) ?? [], g.tax_amount, summaries.get(g.id)),
+    };
+  };
 
   // ── El gasto: un PUE sin IVA aparcado, entero en su mes ────────────────
   for (const g of byBill) {
@@ -1069,7 +1313,7 @@ export async function hechosDelMes(
 
   // ── The cheque: what the month does not credit yet, or credited early ──
   // Notices only. Waiting for the cashing never underpays, and a cheque
-  // credited on its payment day keeps that month: the past is not rewritten.
+  // credited before its cashing keeps that month: the past is not rewritten.
   // A bill declared by its own entry is not dated by its payments at all.
   for (const c of checks) {
     if ((await eventOf(c)) !== 'payment' || notCreditable.has(c.id)) continue;
@@ -1082,7 +1326,7 @@ export async function hechosDelMes(
             documentId: c.id,
             documentNumber: c.bill_number,
             mensaje:
-              `El cheque ${c.label} del ${c.signed_on} pagó ${q(new Decimal(c.applied))} del gasto ` +
+              `El cheque ${c.label} del ${c.signed_on} se aplicó el ${c.applied_on} por ${q(new Decimal(c.applied))} al gasto ` +
               `${c.bill_number} y no tiene cobro registrado: su IVA (${iva}) sigue en la 1135 y ningún mes ` +
               `lo acredita hasta que el banco lo cobre. Registra el cobro con \`bank check reconcile\`.`,
           }
@@ -1092,7 +1336,7 @@ export async function hechosDelMes(
             documentId: c.id,
             documentNumber: c.bill_number,
             mensaje:
-              `El cheque ${c.label} del ${c.signed_on} pagó el gasto ${c.bill_number} y su póliza acreditó ` +
+              `El cheque ${c.label} del ${c.signed_on} se aplicó el ${c.applied_on} al gasto ${c.bill_number} y su póliza acreditó ` +
               `el IVA ese día, pero el banco lo cobró el ${c.cashed_on}: el pago con cheque se da por hecho ` +
               `el día del cobro, así que ese IVA (${iva}) corresponde al mes ${c.cashed_on.slice(0, 7)}. Este ` +
               `mes lo conserva, como lo hizo el mayor; si su declaración ya se presentó con él, puede ` +
@@ -1101,5 +1345,19 @@ export async function hechosDelMes(
     );
   }
 
-  return { hechos, hallazgos, apartFromLedger, thirdPartyBills };
+  // ── What the month withheld: by the day the money left (MNE-001-1370) ──
+  // A bill declared whole by its own entry withholds with it, as its acts do.
+  const withheldByMoney: WithheldByMoney[] = [];
+  const withholds = (g: FilaGasto, amount: string, reused: string): void => {
+    if (new Decimal(amount).isZero()) return;
+    withheldByMoney.push({ billId: g.id, billNumber: g.bill_number, vendorId: g.vendor_id, method: clasificado.get(g.id)!, amount, reused });
+  };
+  for (const h of hechos.filter((x) => x.event === 'bill')) withholds(byBill.find((g) => g.id === h.billId)!, h.ivaRetenido, q(new Decimal(0)));
+  for (const g of withheldRows) {
+    if ((await eventOf(g)) !== 'payment') continue;
+    const upTo = (applied: string): string => acumuladoDelDocumento(withheldOf(g.id), applied, g.total_amount, g.exchange_rate);
+    withholds(g, q(new Decimal(upTo(g.withheld_through)).minus(upTo(g.withheld_before))), upTo(g.reused));
+  }
+
+  return { hechos, hallazgos, apartFromLedger, thirdPartyBills, withheldByMoney };
 }

@@ -27,9 +27,12 @@ const NOTICE = 'bypasses row level security';
 
 let f: Fixture;
 let home: string;
+/** Who signs each change of the binary: the firm has several users (MNE-001-1340). */
+let signer: string;
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-086 firm');
+  signer = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'mne086-'));
 }, 120_000);
 
@@ -54,8 +57,8 @@ function mnemosine(args: string[], opts: { input?: string; env?: Record<string, 
 describe('the service', () => {
   it('creates, lists and archives a login of one firm, and audits without the hash', async () => {
     const other = await crearInquilino('MNE-086 other firm');
-    const made = await createUser({ tenantId: f.tenantId, email: 'Lista@Example.com', role: 'revisor', password: SECRET });
-    await createUser({ tenantId: other.tenantId, email: 'lista@example.com', role: 'owner', password: SECRET });
+    const made = await createUser({ tenantId: f.tenantId, operatorId: f.userId, email: 'Lista@Example.com', role: 'revisor', password: SECRET });
+    await createUser({ tenantId: other.tenantId, operatorId: other.userId, email: 'lista@example.com', role: 'owner', password: SECRET });
 
     const mine = await listUsers(f.tenantId);
     expect(mine.map((u) => u.email)).toContain('lista@example.com');
@@ -65,7 +68,7 @@ describe('the service', () => {
     expect(theirs.map((u) => u.email)).toContain('lista@example.com');
     expect(theirs.map((u) => u.id)).not.toContain(made.id);
 
-    await archiveUser({ tenantId: f.tenantId, email: 'lista@example.com', reason: 'left' });
+    await archiveUser({ tenantId: f.tenantId, operatorId: f.userId, email: 'lista@example.com', reason: 'left' });
     const row = await query<{ is_active: boolean }>('SELECT is_active FROM users WHERE id = $1', [made.id]);
     expect(row.rows[0].is_active).toBe(false);
     const otherRow = await query<{ is_active: boolean }>(
@@ -82,9 +85,9 @@ describe('the service', () => {
   });
 
   it('a second create of the same address is a conflict, never a silent role change', async () => {
-    await createUser({ tenantId: f.tenantId, email: 'twice@example.com', role: 'viewer', password: SECRET });
+    await createUser({ tenantId: f.tenantId, operatorId: f.userId, email: 'twice@example.com', role: 'viewer', password: SECRET });
     await expect(
-      createUser({ tenantId: f.tenantId, email: 'twice@example.com', role: 'owner', password: SECRET })
+      createUser({ tenantId: f.tenantId, operatorId: f.userId, email: 'twice@example.com', role: 'owner', password: SECRET })
     ).rejects.toThrow(ConflictError);
     const r = await query<{ roles: string[] }>('SELECT roles FROM users WHERE tenant_id = $1 AND email = $2', [f.tenantId, 'twice@example.com']);
     expect(r.rows[0].roles).toEqual(['viewer']);
@@ -99,51 +102,51 @@ describe('the service', () => {
       [f.tenantId]
     );
     await expect(
-      createUser({ tenantId: f.tenantId, email: 'mixed@example.com', role: 'owner', password: SECRET })
+      createUser({ tenantId: f.tenantId, operatorId: f.userId, email: 'mixed@example.com', role: 'owner', password: SECRET })
     ).rejects.toThrow(ConflictError);
     const rows = await query('SELECT 1 FROM users WHERE tenant_id = $1 AND lower(email) = $2', [f.tenantId, 'mixed@example.com']);
     expect(rows.rows).toHaveLength(1);
 
-    const archived = await archiveUser({ tenantId: f.tenantId, email: 'Mixed@Example.com', reason: 'left' });
+    const archived = await archiveUser({ tenantId: f.tenantId, operatorId: f.userId, email: 'Mixed@Example.com', reason: 'left' });
     expect(archived).toEqual({ id: seeded.rows[0].id, email: 'Mixed@Example.com' });
     const row = await query<{ is_active: boolean }>('SELECT is_active FROM users WHERE id = $1', [seeded.rows[0].id]);
     expect(row.rows[0].is_active).toBe(false);
 
     // The last-owner guard ignores case too.
     const lone = await crearInquilino('MNE-086 mixed-case owner');
-    await query(
+    const chief = await query<{ id: string }>(
       `INSERT INTO users (tenant_id, email, password_hash, roles, permissions, accessible_entities)
-       VALUES ($1, 'Chief@Example.com', 'oidc', '["owner"]'::jsonb, '[]'::jsonb, '[]'::jsonb)`,
+       VALUES ($1, 'Chief@Example.com', 'oidc', '["owner"]'::jsonb, '[]'::jsonb, '[]'::jsonb) RETURNING id`,
       [lone.tenantId]
     );
     const others = await query<{ email: string }>(
       `SELECT email FROM users WHERE tenant_id = $1 AND is_active AND roles @> '["owner"]' AND email <> 'Chief@Example.com'`,
       [lone.tenantId]
     );
-    for (const o of others.rows) await archiveUser({ tenantId: lone.tenantId, email: o.email, reason: 'test' });
-    await expect(archiveUser({ tenantId: lone.tenantId, email: 'chief@example.com', reason: 'x' })).rejects.toThrow(ValidationError);
+    for (const o of others.rows) await archiveUser({ tenantId: lone.tenantId, operatorId: chief.rows[0].id, email: o.email, reason: 'test' });
+    await expect(archiveUser({ tenantId: lone.tenantId, operatorId: chief.rows[0].id, email: 'chief@example.com', reason: 'x' })).rejects.toThrow(ValidationError);
   });
 
   it('refuses to archive the last active owner, an unknown user, and an archived one', async () => {
     const lone = await crearInquilino('MNE-086 lone owner');
-    await createUser({ tenantId: lone.tenantId, email: 'boss@example.com', role: 'owner', password: SECRET });
+    const { id: boss } = await createUser({ tenantId: lone.tenantId, operatorId: lone.userId, email: 'boss@example.com', role: 'owner', password: SECRET });
     // The fixture may seed its own owner; archive every other owner first.
     const owners = await query<{ email: string }>(
       `SELECT email FROM users WHERE tenant_id = $1 AND is_active AND roles @> '["owner"]' AND email <> 'boss@example.com'`,
       [lone.tenantId]
     );
-    for (const o of owners.rows) await archiveUser({ tenantId: lone.tenantId, email: o.email, reason: 'test' });
-    await expect(archiveUser({ tenantId: lone.tenantId, email: 'boss@example.com', reason: 'x' })).rejects.toThrow(ValidationError);
-    await expect(archiveUser({ tenantId: lone.tenantId, email: 'ghost@example.com', reason: 'x' })).rejects.toThrow(NotFoundError);
-    await createUser({ tenantId: lone.tenantId, email: 'gone@example.com', role: 'viewer', password: SECRET });
-    await archiveUser({ tenantId: lone.tenantId, email: 'gone@example.com', reason: 'x' });
-    await expect(archiveUser({ tenantId: lone.tenantId, email: 'gone@example.com', reason: 'x' })).rejects.toThrow(ConflictError);
+    for (const o of owners.rows) await archiveUser({ tenantId: lone.tenantId, operatorId: boss, email: o.email, reason: 'test' });
+    await expect(archiveUser({ tenantId: lone.tenantId, operatorId: boss, email: 'boss@example.com', reason: 'x' })).rejects.toThrow(ValidationError);
+    await expect(archiveUser({ tenantId: lone.tenantId, operatorId: boss, email: 'ghost@example.com', reason: 'x' })).rejects.toThrow(NotFoundError);
+    await createUser({ tenantId: lone.tenantId, operatorId: boss, email: 'gone@example.com', role: 'viewer', password: SECRET });
+    await archiveUser({ tenantId: lone.tenantId, operatorId: boss, email: 'gone@example.com', reason: 'x' });
+    await expect(archiveUser({ tenantId: lone.tenantId, operatorId: boss, email: 'gone@example.com', reason: 'x' })).rejects.toThrow(ConflictError);
   });
 });
 
 describe('the binary, without a TTY', () => {
   it('user create reads the password from stdin, stores only its hash, and never prints it', () => {
-    const r = mnemosine(['user', 'create', '--email', 'piped@example.com', '--role', 'contador', '--password-stdin'], {
+    const r = mnemosine(['user', 'create', '--email', 'piped@example.com', '--role', 'contador', '--password-stdin', '--user', signer], {
       input: `${SECRET}\n`,
     });
     expect(r.status, r.err).toBe(0);
@@ -159,7 +162,7 @@ describe('the binary, without a TTY', () => {
   }, 120_000);
 
   it('user create takes the password from MNEMOSINE_USER_PASSWORD', () => {
-    const r = mnemosine(['user', 'create', '--email', 'env@example.com', '--role', 'lector'], {
+    const r = mnemosine(['user', 'create', '--email', 'env@example.com', '--role', 'lector', '--user', signer], {
       env: { MNEMOSINE_USER_PASSWORD: SECRET },
     });
     expect(r.status, r.err).toBe(0);
@@ -167,7 +170,7 @@ describe('the binary, without a TTY', () => {
   }, 120_000);
 
   it('without a source it refuses with usage, and a read says nothing about RLS', () => {
-    const refused = mnemosine(['user', 'create', '--email', 'none@example.com', '--role', 'viewer']);
+    const refused = mnemosine(['user', 'create', '--email', 'none@example.com', '--role', 'viewer', '--user', signer]);
     expect(refused.status).toBe(2);
     expect(refused.err).toContain('--password-stdin');
 
@@ -178,7 +181,7 @@ describe('the binary, without a TTY', () => {
   }, 240_000);
 
   it('user disable archives with the reason', () => {
-    const r = mnemosine(['user', 'disable', 'env@example.com', '--reason', 'left the firm']);
+    const r = mnemosine(['user', 'disable', 'env@example.com', '--reason', 'left the firm', '--user', signer]);
     expect(r.status, r.err).toBe(0);
     return query<{ is_active: boolean }>('SELECT is_active FROM users WHERE tenant_id = $1 AND email = $2', [f.tenantId, 'env@example.com'])
       .then((row) => expect(row.rows[0].is_active).toBe(false));

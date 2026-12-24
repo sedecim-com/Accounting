@@ -92,6 +92,11 @@ const PATTERN_SAMPLES: Readonly<Record<string, string>> = {
   '^\\d{4}-\\d{2}-\\d{2}$': '2024-01-15',
   // An SSN (MNE-001-1122): the suite's synthetic one.
   '^(\\d{3})-?(\\d{2})-?(\\d{4})$': '000-00-0977',
+  // The hash of a draft's content (MNE-001-1261): a synthetic sha256.
+  '^[0-9a-f]{64}$': 'a'.repeat(64),
+  // Bank routing numbers of a deposit file (MNE-001-1348): made up.
+  '^ ?\\d{9}$': '021000021',
+  '^\\d{8,9}$': '02100002',
 };
 
 function isNode(value: unknown): value is JsonNode {
@@ -378,6 +383,9 @@ const SAMPLE_FIXUPS: Readonly<Record<string, SampleFixup>> = {
   // refinement that JSON Schema cannot sample): every sample carries one.
   'POST /v1/bank-accounts/transactions/:id/match': (body) =>
     isNode(body) ? { ...body, matched_amount: '1.00' } : body,
+  // The days of an automatic match are real calendar days, a refinement (MNE-001-1287).
+  'POST /v1/bank-accounts/:account_id/auto-match': (body) =>
+    isNode(body) && 'start_date' in body ? { ...body, start_date: '2026-08-01', end_date: '2026-08-31' } : body,
   // Opening a reconciliation asserts the statement's closing balance, a decimal (MNE-001-286).
   'POST /v1/bank-accounts/:account_id/reconciliations': (body) =>
     isNode(body) ? { ...body, ending_balance_per_bank: '1.00' } : body,

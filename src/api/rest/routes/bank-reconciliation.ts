@@ -2,14 +2,20 @@ import { Router, Response } from 'express';
 import { z } from 'zod';
 import { boundedString, uuidString } from '../../../utils/zod-compat.js';
 import { schemaMessage } from '../../../utils/zod-client-errors.js';
+import { isRealCalendarDate } from '../../../utils/calendar-date.js';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
-import { query, withTransaction } from '../../../database/connection.js';
+import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { ConflictError, NotFoundError, NotImplementedError, ValidationError, textIn } from '../../../utils/errors.js';
-import { autoMatchUnreconciled } from '../../../services/banking/matching.js';
+import { NotFoundError, NotImplementedError, ValidationError, textIn } from '../../../utils/errors.js';
+import {
+  correrCotejo,
+  matchOneTransaction,
+  MODOS_RESIDUAL,
+  type MovimientoPrevisto,
+} from '../../../services/banking/match-service.js';
 import { abrirSesion } from '../../../services/banking/reconciliation-service.js';
 import { entityScope } from '../../../database/scope.js';
 import type { BankTransaction, ReconciliationSession } from '../../../types/index.js';
@@ -71,6 +77,19 @@ const matchTransactionSchema = z.object({
     (v) => /^\d{1,15}(\.\d{1,4})?$/.test(String(v)) && new Decimal(String(v)).gt(0),
     schemaMessage('error.VALIDATION_ERROR.schema.matched_amount_scale')
   ),
+  // CONTRACT (MNE-001-1287): what to do with the part of the movement the
+  // document does not cover, or of the document the movement does not pay. Left
+  // out, a remainder is refused with 422; `write-off` needs its ledger account.
+  residual: z.enum(MODOS_RESIDUAL).optional(),
+  write_off_account_id: uuidString().optional(),
+});
+
+// CONTRACT (MNE-001-1287): the days a run reads, both optional, so that a caller
+// can go past the lines one run looks at (`truncated`).
+const calendarDay = z.string().refine(isRealCalendarDate, schemaMessage('error.VALIDATION_ERROR.schema.date_format'));
+const autoMatchSchema = z.object({
+  start_date: calendarDay.optional(),
+  end_date: calendarDay.optional(),
 });
 
 // CONTRACT (MNE-001-286): the session is opened by `abrirSesion`, the service of
@@ -147,26 +166,6 @@ async function movimientoDelLlamador(req: Request, txId: string): Promise<BankTr
   );
   if (r.rows.length === 0) throw new NotFoundError('Bank Transaction', txId);
   return r.rows[0];
-}
-
-// SECURITY: the table that holds each matchable document kind, and how it reaches its
-// legal entity (the matched document must belong to the caller's entity; 404 and
-// not 403, see the banner above). Fixed literals: the type comes from a closed enum, never SQL.
-const DOCUMENT_ENTITY_SQL: Record<(typeof MATCHED_ENTITY_TYPES)[number], string> = {
-  invoice: 'SELECT 1 FROM invoices WHERE id = $1 AND entity_id = $2',
-  bill: 'SELECT 1 FROM bills WHERE id = $1 AND entity_id = $2',
-  // MNE-001-498 · a transfer of customer credit moved no money, so it is no bank match.
-  customer_payment: "SELECT 1 FROM customer_payments WHERE id = $1 AND entity_id = $2 AND payment_method <> 'balance_transfer'",
-  // MNE-001-898 · nor did the balance a vendor's credit note left.
-  vendor_payment: "SELECT 1 FROM vendor_payments WHERE id = $1 AND entity_id = $2 AND payment_method <> 'vendor_credit'",
-  journal_entry_line:
-    'SELECT 1 FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id WHERE l.id = $1 AND je.entity_id = $2',
-};
-
-/** 404 unless the matched document belongs to the caller's entity (same answer as a missing one). */
-async function callerOwnedDocument(req: Request, kind: (typeof MATCHED_ENTITY_TYPES)[number], id: string): Promise<void> {
-  const r = await query(DOCUMENT_ENTITY_SQL[kind], [id, req.entityId]);
-  if (r.rows.length === 0) throw new NotFoundError('Matched document', id);
 }
 
 /**
@@ -324,46 +323,35 @@ router.get('/transactions/:id/suggestions', requirePermission('journal_entries:r
 }));
 
 // POST /v1/bank-transactions/:id/match
-router.post('/transactions/:id/match', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'reconciliation_matches + bank_transactions.is_matched' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(matchTransactionSchema), asyncHandler(async (req: Request, res: Response) => {
-  const { matched_entity_type, matched_entity_id, matched_amount } = req.body as z.infer<typeof matchTransactionSchema>;
-  const tx = await movimientoDelLlamador(req, req.params.id);
-  await callerOwnedDocument(req, matched_entity_type, matched_entity_id);
-
-  // A match never books more than the bank movement (systems rule, not a policy
-  // fork: no treatment covers a match larger than the movement it settles).
-  // Covering less is a legitimate partial match and is flagged as such.
-  const amount = new Decimal(String(matched_amount));
-  const movement = new Decimal(String(tx.amount)).abs();
-  if (amount.gt(movement)) {
-    throw new ValidationError('matched_amount cannot exceed the bank transaction amount', 'matched_amount');
-  }
-
-  await withTransaction(async (client) => {
-    // Seal first: the guarded UPDATE is what makes a second match of the same
-    // movement impossible. Entity scope is re-stated in the same statement.
-    const sealed = await client.query(
-      `UPDATE bank_transactions bt
-          SET is_matched = true, matched_at = NOW(), matched_by = $1
-         FROM bank_accounts ba
-        WHERE bt.id = $2 AND bt.is_matched = false
-          AND ba.id = bt.bank_account_id AND ba.entity_id = $3`,
-      [req.user!.user_id, req.params.id, req.entityId]
-    );
-    if (sealed.rowCount !== 1) {
-      throw new ConflictError(`Bank transaction ${req.params.id} is already matched`);
-    }
-
-    await client.query(
-      `INSERT INTO reconciliation_matches (
-        id, bank_transaction_id, match_type, matched_entity_type,
-        matched_entity_id, matched_amount, is_partial, matched_by
-      ) VALUES ($1, $2, 'manual', $3, $4, $5, $6, $7)`,
-      [uuidv4(), req.params.id, matched_entity_type, matched_entity_id, amount.toFixed(4), amount.lt(movement), req.user!.user_id]
-    );
-  });
+//
+// CONTRACT (MNE-001-1287, #1518): one bank line against one document, by the
+// service of `bank match create`. This route wrote its own rows: it asked
+// nothing about the period, accepted a remainder nobody declared, hung the
+// match from no group, and left the book line unsealed and the audit log
+// empty. `matched_amount` is what the caller asserts the match covers, compared
+// with what it covers and never stored as given.
+router.post('/transactions/:id/match', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'reconciliation_match_groups + reconciliation_matches + is_matched + the seal of the book line; NEVER a journal entry' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(matchTransactionSchema), asyncHandler(async (req: Request, res: Response) => {
+  const body = req.body as z.infer<typeof matchTransactionSchema>;
+  const group = await matchOneTransaction(
+    entityScope(req.tenantId!, req.entityId!),
+    {
+      txId: req.params.id,
+      document: { tipo: body.matched_entity_type, id: body.matched_entity_id },
+      assertedAmount: String(body.matched_amount),
+      residual: body.residual,
+      writeOffAccountId: body.write_off_account_id,
+    },
+    { userId: req.user!.user_id }
+  );
 
   res.json({
-    data: { matched: true },
+    data: {
+      matched: true,
+      match_id: group.cotejos[0].matchId,
+      group_id: group.groupId,
+      residual: group.residual,
+      residual_mode: group.residualMode,
+    },
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));
@@ -446,21 +434,53 @@ router.get('/reconciliations/:id', requirePermission('journal_entries:read'), re
   });
 }));
 
-// POST /v1/bank-accounts/:account_id/auto-match (ML matching)
+/** What the engine proposed for a line, with the names this route always answered. */
+function proposalOf(line: MovimientoPrevisto) {
+  const p = line.propuesta;
+  return p && {
+    match_id: p.id,
+    match_type: p.tipo,
+    confidence: p.confianza,
+    matched_amount: p.importeCotejado,
+    rule: p.regla,
+    auto_applicable: p.autoApplicable,
+  };
+}
+
+// POST /v1/bank-accounts/:account_id/auto-match
 //
-// El account_id llegaba crudo al motor, y esta ruta no lleva
-// requireEntityAccess. Con el UUID de una cuenta ajena se conciliaba su
-// extracto entero: is_matched = true sobre SUS movimientos y filas nuevas en
-// reconciliation_matches. Y el efecto no se queda en el banco —period-close.ts
-// lee el estado de conciliación como evidencia de cierre—, así que era una
-// escritura contable en los libros de otro.
-router.post('/:account_id/auto-match', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'reconciliation_matches + bank_transactions.is_matched sobre el extracto entero' }), requirePermission('journal_entries:create'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
-  const result = await autoMatchUnreconciled(req.params.account_id, {
-    scope: entityScope(req.tenantId!, req.entityId!),
-  });
+// CONTRACT (MNE-001-1287, #1518): the run of `bank match run`, with the panel's
+// gates and no flag of its own. A second engine lived behind this route: it
+// matched lines of closed months, with no group, no seal and no audit row. The
+// account is resolved inside the caller's scope, so another entity's is a 404.
+router.post('/:account_id/auto-match', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'reconciliation_match_groups + reconciliation_matches + is_matched + the seal of the book line; NEVER a journal entry' }), requirePermission('journal_entries:create'), requireEntityAccess, validateBody(autoMatchSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { start_date, end_date } = req.body as z.infer<typeof autoMatchSchema>;
+  const run = await correrCotejo(
+    entityScope(req.tenantId!, req.entityId!),
+    { cuentaId: req.params.account_id, desde: start_date, hasta: end_date },
+    { userId: req.user!.user_id }
+  );
+  const groups = new Map(run.aplicados.map((a) => [a.txId, a.groupId]));
+  const reasons = new Map([
+    ...run.omitidos.map((o) => [o.txId, o.motivo] as const),
+    // Another request matched the line while this one was proposing.
+    ...run.yaAplicados.map((y) => [y.txId, 'ya-cotejado'] as const),
+  ]);
 
   res.json({
-    data: result,
+    data: {
+      matched: run.aplicados.length,
+      unmatched: run.evaluados - run.aplicados.length,
+      // More lines were waiting than one run reads: the counts are of this run.
+      truncated: run.truncado,
+      results: run.previstos.map((line) => ({
+        transaction_id: line.txId,
+        match: proposalOf(line),
+        ...(line.ceiling && { ceiling: line.ceiling }),
+        group_id: groups.get(line.txId) ?? null,
+        reason: reasons.get(line.txId) ?? null,
+      })),
+    },
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });
 }));

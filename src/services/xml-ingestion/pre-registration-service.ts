@@ -1422,7 +1422,7 @@ export class PreRegistrationService {
       receptor_rfc: string;
       cfdi_fecha: Date;
     }>(
-      `SELECT xml_content, cfdi_uuid, emisor_rfc, receptor_rfc, cfdi_fecha
+      `SELECT xml_content, cfdi_uuid, emisor_rfc, receptor_rfc
          FROM xml_documents WHERE id = $1`,
       [preReg.xml_document_id]
     );
@@ -1470,7 +1470,6 @@ export class PreRegistrationService {
           direction,
           indice,
           pago,
-          fechaCfdi: new Date(doc.rows[0].cfdi_fecha),
           monedaFuncional: moneda,
         })
       );
@@ -2148,7 +2147,8 @@ export interface ReceivedFx {
  *
  * Both functions that turn a received CFDI into a bill ask it before they
  * write: `createBillFromPreReg` (the inbox, the REST routes, the upload's auto
- * mode, its retry) and the approval of a draft bound to the CFDI. The firm
+ * mode, its retry) and the approval of a draft bound to the CFDI. So does the
+ * approval of a draft bill that has its CFDI and no rate (MNE-001-1323). The firm
  * answers `received_cfdi_exchange_rate` (invariant 6; NIF B-15):
  *   · `hold`, the default, or any value this reader does not know: refused.
  *     Nothing is posted at a rate the firm did not choose, and posting the
@@ -2160,7 +2160,7 @@ export interface ReceivedFx {
  *     `fx rate set`, and the CFDI waits.
  * The comparison is with the entity's own currency, not with MXN.
  */
-async function receivedFxOf(client: pg.PoolClient, preReg: Record<string, unknown>): Promise<ReceivedFx | null> {
+export async function receivedFxOf(client: pg.PoolClient, preReg: Record<string, unknown>): Promise<ReceivedFx | null> {
   const entity = await client.query<{ functional_currency: string; tenant_id: string }>(
     `SELECT functional_currency, tenant_id FROM legal_entities WHERE id = $1`,
     [preReg.entity_id]

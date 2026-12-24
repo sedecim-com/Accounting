@@ -1,7 +1,7 @@
 import { addCalendarDays, calendarDateOf } from '../../utils/calendar-date.js';
 import type { KeyedText } from '../../utils/errors.js';
 import { clasificarRfc } from '../sat/diot/rfc.js';
-import type { FiledReturnObligation } from './filed-returns.js';
+import type { MonthlyReturnObligation } from './filed-returns.js';
 
 // ============================================================
 // WHEN A MONTHLY RETURN TO THE SAT IS DUE (#1321)
@@ -129,7 +129,7 @@ const DAY_17 = {
 } as const;
 
 export interface DueDateQuestion {
-  obligation: FiledReturnObligation;
+  obligation: MonthlyReturnObligation;
   /** The month the return covers, YYYY-MM. */
   period: string;
   taxId: string | null;

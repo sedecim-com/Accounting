@@ -13,6 +13,7 @@ import '../tax-engine/register-all.js';
 import { getEmployeeYtd, getEmployeeSutaYtd } from '../tax-engine/ytd-service.js';
 import { calculateGarnishments, garnishmentLaw, type GarnishmentLaw, type GarnishmentResult } from '../usa/garnishments/garnishment-engine.js';
 import { ficaRates, socialSecurityWageBase, type UsFicaRates } from '../usa/federal/fica-calculator.js';
+import { assertStateFigures, usStateFigures, type UsStateFigures } from '../usa/state/state-figures.js';
 import { futaFigures, type UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import { creditReductionRateToAccrue, type FutaCreditReductionReadings } from '../usa/federal/futa-credit-reduction.js';
 import { fitExemptionInEffect, fitWorksheetFigures, type UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
@@ -35,6 +36,8 @@ import {
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
 import { FRACTION_ONE_DETAIL, fractionOneDetail } from '../mx/minimum-wage-benefits.js';
 import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
+import { deductionsWithoutSatKey, type DeductionWithoutSatKey } from '../mx/deduction-key.js';
+import { PAID_DAYS_DETAIL, checkPaidDays, daysForColumn, isOvertimeLine, statedPaidDays } from '../mx/paid-days.js';
 import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
@@ -138,7 +141,10 @@ import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine
 export interface EarningLine extends DisabilityLeaveData {
   earning_type: string;
   hours?: number;
-  /** The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares (MNE-001-931). */
+  /**
+   * On an overtime line, the days on which its hours were worked, which the payroll CFDI's overtime node declares
+   * (MNE-001-931). On any other, the days it pays: NumDiasPagados of an extraordinary run (MNE-001-1322).
+   */
   days?: number;
   /** 'YYYY-MM-DD', the first day of the week in which an overtime line's hours were worked: the LFT limit is the week's (MNE-001-1318). */
   overtime_week?: string;
@@ -205,6 +211,8 @@ export interface RunReadings {
   fica?: UsFicaRates;
   /** The Worksheet 1A amounts of lines 1g and 1k on the run's pay date (MNE-001-976). */
   fitW4?: UsFitWorksheetFigures;
+  /** Each work state's figures on the run's pay date, by state (MNE-001-514 part 2). */
+  usStates?: Map<string, UsStateFigures>;
   /** The Pub 15 §7 rates and threshold on the run's pay date, once a paycheck has supplemental wages (MNE-001-977). */
   supplemental?: UsSupplementalFigures;
   /** The panel's us_supplemental_wage_method, read for the first paycheck with supplemental wages (MNE-001-977). */
@@ -234,6 +242,8 @@ export interface CalculatedPaycheck {
   country_code: string;
   /** What the reader has to look at of the leaves of this paycheck (MNE-001-1258). */
   leave_notices: DisabilityLeaveNotice[];
+  /** The worker's deductions the payroll CFDI could not state (MNE-001-1322): one notice, or none. */
+  key_notices: DeductionWithoutSatKey[];
 }
 
 /**
@@ -459,15 +469,21 @@ export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
 }
 
 /**
- * The `days` of an earning line, when sent, are whole days of the pay period
+ * The `days` of an overtime line, when sent, are whole days of the pay period
  * (MNE-001-931): the payroll CFDI's overtime node declares them, the schema of
  * the complement takes a whole number of 1 or more, and a period cannot hold
- * more of them than its calendar days. Refused before anything is written.
+ * more of them than its calendar days. Those of any other line are the days it
+ * pays, which may be a fraction or exceed the period: 30 days of year-end bonus
+ * (`checkPaidDays`, MNE-001-1322). Refused before anything is written.
  * The days of a leave are checked with the rest of its data (`disabilityLeavesOf`).
  */
 export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod: number): void {
   for (const e of earnings) {
     if (e.days === undefined || e.days === null || e.cfdi_clave_sat === LEAVE_PERCEPTION_KEY) continue;
+    if (!isOvertimeLine(e)) {
+      checkPaidDays(e.earning_type, e.days);
+      continue;
+    }
     if (!Number.isInteger(e.days) || e.days < 1 || e.days > daysInPeriod) {
       throw new ValidationError(
         {
@@ -478,6 +494,14 @@ export function checkEarningDays(earnings: readonly EarningLine[], daysInPeriod:
       );
     }
   }
+}
+
+/** The work state's figures on the pay date: one read per run and state (MNE-001-514 part 2). */
+async function stateFiguresOf(run: RunReadings, state: string, payDate: string): Promise<UsStateFigures> {
+  run.usStates ??= new Map();
+  const read = run.usStates.get(state) ?? (await usStateFigures(state, payDate));
+  run.usStates.set(state, read);
+  return read;
 }
 
 /**
@@ -502,6 +526,10 @@ export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = 
   if (input.earnings.some((e) => isSupplementalLine(scope.run.run_type, e))) {
     run.supplemental ??= await supplementalFigures(toCalendarDate(period.pay_date));
   }
+  const sit = emp.work_state ? taxRegistry.get(`US-${emp.work_state}`, 'sit') : undefined;
+  const usState = sit && emp.work_state ? await stateFiguresOf(run, emp.work_state, toCalendarDate(period.pay_date)) : undefined;
+  // And the state's figures: a gap refuses by key, naming the state and every figure it lacks.
+  if (usState) await assertStateFigures(usState);
   const probe: TaxInput = {
     taxable_wages: 1,
     pay_frequency: period.frequency,
@@ -511,9 +539,9 @@ export async function checkUsTaxTables(input: PaycheckInput, run: RunReadings = 
     fit_exempt: emp.is_exempt_fit === true,
     state: emp.work_state || undefined,
     fit_w4: run.fitW4,
+    us_state: usState,
   };
   const calculators = [taxRegistry.getRequired('US-FEDERAL', 'fit')];
-  const sit = emp.work_state ? taxRegistry.get(`US-${emp.work_state}`, 'sit') : undefined;
   if (sit) calculators.push(sit);
   const problems: string[] = [];
   for (const calc of calculators) {
@@ -892,8 +920,9 @@ export async function calculatePaycheck(
     if (emp.work_state) {
       const juris = `US-${emp.work_state}`;
       const sitCalc = taxRegistry.get(juris, 'sit');
+      const us_state = sitCalc ? await stateFiguresOf(run, emp.work_state, toCalendarDate(period.pay_date)) : undefined;
       if (sitCalc) {
-        const sit = await sitCalc.calculate({ ...baseTaxInput, taxable_wages: taxableState });
+        const sit = await sitCalc.calculate({ ...baseTaxInput, taxable_wages: taxableState, us_state });
         breakdown.sit = sit.tax_amount;
         employeeTaxes = employeeTaxes.plus(sit.tax_amount);
         apuntar(sit, 'EE', { taxable_wages: taxableState });
@@ -902,14 +931,14 @@ export async function calculatePaycheck(
       if (sutaCalc) {
         // Per-state SUTA YTD (each state has its own wage base)
         const sutaYtd = await getEmployeeSutaYtd(input.employee_id, input.pay_run_id, emp.work_state);
-        const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableSuta, ytd_wages: sutaYtd });
+        const suta = await sutaCalc.calculate({ ...baseTaxInput, taxable_wages: taxableSuta, ytd_wages: sutaYtd, us_state });
         breakdown.suta = suta.tax_amount;
         employerTaxes = employerTaxes.plus(suta.tax_amount);
         apuntar(suta, 'ER');
       }
       const sdiCalc = taxRegistry.get(juris, 'sdi');
       if (sdiCalc) {
-        const sdi = await sdiCalc.calculate({ ...baseTaxInput, taxable_wages: taxableState });
+        const sdi = await sdiCalc.calculate({ ...baseTaxInput, taxable_wages: taxableState, us_state });
         if (sdi.tax_amount > 0) {
           breakdown.sdi = sdi.tax_amount;
           employeeTaxes = employeeTaxes.plus(sdi.tax_amount);
@@ -1573,6 +1602,7 @@ export async function calculatePaycheck(
   // El rastro de auditoría guarda, además del desglose, el importe entregado
   // y BAJO QUÉ CRITERIO se registró — incluida la advertencia de que nadie
   // contestó la política todavía, que es distinto de haberla contestado así.
+  const paidDays = emp.country_code === 'MX' ? statedPaidDays(input.earnings) : null;
   const detalleDelCalculo: Record<string, unknown> = {
     ...breakdown,
     subsidio_entregado_efectivo: subsidioEntregado.toFixed(4),
@@ -1605,6 +1635,7 @@ export async function calculatePaycheck(
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(subsidySettlementRecord ? { [EMPLOYMENT_SUBSIDY_SETTLEMENT_DETAIL]: subsidySettlementRecord } : {}),
     ...(subsidyRecoveryRecord ? { [EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL]: subsidyRecoveryRecord } : {}),
+    ...(paidDays ? { [PAID_DAYS_DETAIL]: paidDays.toNumber() } : {}),
     ...(garnishmentOrders ? { garnishment_orders: garnishmentOrders } : {}),
     ...(maintenanceOrders ? { [MAINTENANCE_ORDERS_DETAIL]: maintenanceOrders } : {}),
     ...(run.ptu?.has(input.employee_id) ? { [PTU_DETAIL]: run.ptu.get(input.employee_id) } : {}),
@@ -1623,6 +1654,7 @@ export async function calculatePaycheck(
   // --- Persist ---
   const paycheckId = uuidv4();
   const persist = async (client: PoolClient): Promise<void> => {
+    // payment_method NULL (MNE-001-1333): not stated until the run is posted or its deposit file is built, never the column's default.
     await client.query(
       `INSERT INTO paychecks (
         id, tenant_id, pay_run_id, employee_id,
@@ -1635,7 +1667,7 @@ export async function calculatePaycheck(
         isr_withheld, subsidio_empleo, imss_employee, infonavit_withheld,
         imss_employer, infonavit_employer,
         net_pay, ytd_snapshot, calculation_details, hours_worked,
-        local_tax_withheld, garnishments, subsidio_entregado_efectivo
+        local_tax_withheld, garnishments, subsidio_entregado_efectivo, payment_method
       ) VALUES (
         $1, $2, $3, $4,
         $5, $6, $7,
@@ -1647,7 +1679,7 @@ export async function calculatePaycheck(
         $24, $25, $26, $27,
         $28, $29,
         $30, $31::jsonb, $32::jsonb, $33,
-        $34, $35, $36
+        $34, $35, $36, NULL
       )`,
       [
         paycheckId, input.tenant_id, input.pay_run_id, input.employee_id,
@@ -1680,7 +1712,7 @@ export async function calculatePaycheck(
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
           e.is_taxable_isr !== false, e.is_taxable_imss !== false, supplementalLines[i] || e.is_supplemental || false,
           e.cfdi_clave_sat || null, e.description || null,
-          isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), e.days ?? null,
+          isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), daysForColumn(e.days),
           e.disability_type ?? null, e.disability_from ?? null, e.disability_imss_certified ?? null,
           e.disability_indemnity_due_by ?? null, e.overtime_week ?? null,
         ]
@@ -1743,5 +1775,8 @@ export async function calculatePaycheck(
     pay_date: toCalendarDate(period.pay_date),
     country_code: emp.country_code,
     leave_notices: notices,
+    key_notices: emp.country_code === 'MX'
+      ? deductionsWithoutSatKey(emp.employee_number, [...deductions, ...garnishmentDeductions])
+      : [],
   };
 }

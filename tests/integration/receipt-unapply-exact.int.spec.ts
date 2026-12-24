@@ -75,7 +75,7 @@ async function newCustomer(f: Fixture, currency: string): Promise<string> {
 async function invoice(f: Fixture, customer: string, currency: string, price: string, terms: string | null) {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customer, invoice_date: DAY, due_date: DAY,
-    currency_code: currency, terms,
+    currency_code: currency, cfdi_metodo_pago: currency === 'USD' ? null : terms ?? 'PUE',
     lines: [{
       revenue_account_id: f.roles.ingreso, description: 'Synthetic fees',
       quantity: '1', unit_price: price, tax_rate: '16.0000',
@@ -149,7 +149,7 @@ describe('every new allocation of a collection stores the IVA it released, 0 inc
     const inv = await invoice(mx, customerId, 'MXN', '1000.00', null);
     const before = await vat();
 
-    const recorded = await receipt(['record', inv.number, '--amount', '1160.00', '--date', DAY]);
+    const recorded = await receipt(['record', inv.number, '--amount', '1160.00', '--method', 'spei', '--date', DAY]);
     const pmt = recorded.payment_number;
     expect(await storedIva(pmt)).toEqual(['0.0000']);
 
@@ -173,7 +173,7 @@ describe('every new allocation of a collection stores the IVA it released, 0 inc
     const inv = await invoice(mx, customerId, 'MXN', '1000.00', 'PPD');
     const before = await vat();
 
-    const recorded = await receipt(['record', inv.number, '--amount', '580.00', '--date', DAY]);
+    const recorded = await receipt(['record', inv.number, '--amount', '580.00', '--method', 'spei', '--date', DAY]);
     expect(await storedIva(recorded.payment_number)).toEqual(['80.0000']);
     expect(moved(before, await vat())).toEqual({ caused: '80.0000', parked: '-80.0000' });
 
@@ -227,7 +227,7 @@ describe('the withheld net goes by its invoice: record, unapply, apply with --wi
   const route = async (terms: string | null) => {
     const inv = await invoice(mx, customerId, 'MXN', '10000.00', terms);
     const before = await vat();
-    const recorded = await receipt(['record', inv.number, '--amount', '9533.33', '--date', DAY]);
+    const recorded = await receipt(['record', inv.number, '--amount', '9533.33', '--method', 'spei', '--date', DAY]);
     const pmt = recorded.payment_number;
     const storedAtRecord = await storedIva(pmt);
     const undone = await unapply(pmt, inv.number);

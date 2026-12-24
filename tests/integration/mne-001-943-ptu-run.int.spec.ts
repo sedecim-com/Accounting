@@ -262,7 +262,7 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
   });
 
   it('the entry debits the provision for the whole PTU, and nothing to expense', async () => {
-    const { entry } = await postPayRunEntry(runs.first, f.userId, f.tenantId, f.entityId);
+    const { entry } = await postPayRunEntry(runs.first, f.userId, f.tenantId, f.entityId, 'direct_deposit');
     const debits = entry.lines.filter((l) => l.debit_amount !== null).map((l) => [l.account_code, l.debit_amount]);
     expect(debits).toEqual([['2205', '78000.00']]);
     expect(entry.lines.filter((l) => l.credit_amount !== null).map((l) => l.credit_amount)).toEqual(['61904.18', '16095.82']);
@@ -310,7 +310,7 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
     expect(none.exitCode).toBe(5);
     expect(none.err).toContain('No worker is left to pay in the PTU of 2025');
     await approvePayRun(runs.second, f.userId, scope);
-    await postPayRunEntry(runs.second, f.userId, f.tenantId, f.entityId);
+    await postPayRunEntry(runs.second, f.userId, f.tenantId, f.entityId, 'direct_deposit');
     expect(await provision()).toBe('0.00');
   });
 
@@ -340,7 +340,7 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
   });
 
   it('refuses to void while its draft waits for review, once it is paid, a run of another kind and a run of another entity', async () => {
-    const { draftId, paymentDraftId } = await draftPayRunEntry(runs.third, f.tenantId, f.entityId);
+    const { draftId, paymentDraftId } = await draftPayRunEntry(runs.third, f.tenantId, f.entityId, 'direct_deposit');
     const waiting = await cli(['ptu', 'void', runs.third, '--reason', 'test', '--yes']);
     expect(waiting.err).toContain('waits for review in');
     for (const id of [draftId, paymentDraftId]) expect(waiting.err).toContain(id);
@@ -362,7 +362,7 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
       { account_id: f.cuentas['2205'], debit_amount: '7.0600', credit_amount: null, description: 'PTU' },
       { account_id: f.cuentas['6117'], debit_amount: null, credit_amount: '7.0600', description: 'PTU' },
     ], f.userId, { autoPost: true });
-    await expect(postPayRunEntry(runs.third, f.userId, f.tenantId, f.entityId))
+    await expect(postPayRunEntry(runs.third, f.userId, f.tenantId, f.entityId, 'direct_deposit'))
       .rejects.toThrow('pays 12007.06 of PTU of 2025 and the provision 2205 holds 12000.00');
     await markPayRunPaid(runs.third, scope);
     expect((await cli(['ptu', 'void', runs.third, '--reason', 'test', '--yes'])).err).toContain('is paid: only a calculated or approved');
@@ -371,12 +371,12 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
   it('a `ptu` line typed before the close never reaches expense: not approved after it, or charged to the provision', async () => {
     await expect(approvePayRun(runs.typedCalculated, f.userId, scope)).rejects.toThrow('come from the distribution sheet and are not typed');
     // The provision owes 12,007.06 to the run above first; 14.06 more puts back what was cancelled and covers these 7.00.
-    await expect(postPayRunEntry(runs.typedApproved, f.userId, f.tenantId, f.entityId)).rejects.toThrow('the provision 2205 holds 0.00');
+    await expect(postPayRunEntry(runs.typedApproved, f.userId, f.tenantId, f.entityId, 'direct_deposit')).rejects.toThrow('the provision 2205 holds 0.00');
     await createJournalEntry(f.entityId, '2025-12-31', JournalEntryType.ADJUSTING, 'Provision restored', [
       { account_id: f.cuentas['6117'], debit_amount: '14.0600', credit_amount: null, description: 'PTU' },
       { account_id: f.cuentas['2205'], debit_amount: null, credit_amount: '14.0600', description: 'PTU' },
     ], f.userId, { autoPost: true });
-    const { entry } = await postPayRunEntry(runs.typedApproved, f.userId, f.tenantId, f.entityId);
+    const { entry } = await postPayRunEntry(runs.typedApproved, f.userId, f.tenantId, f.entityId, 'direct_deposit');
     expect(entry.lines.filter((l) => l.debit_amount !== null).map((l) => [l.account_code, l.debit_amount])).toEqual([['2205', '7.00']]);
   });
 

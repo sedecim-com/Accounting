@@ -201,7 +201,7 @@ describe('a net realizable value of an item held by lots', () => {
       expect((await getDraft(ctx, r.draft!.id))!.ai_reasoning).toContain('spread over the lots by their value');
       await approveDraft(ctx, r.draft!.id, reviewer);
     } finally {
-      await reopenPolicy(scope(), 'inventory_nrv_writedown_credit');
+      await reopenPolicy(scope(), 'inventory_nrv_writedown_credit', 'it@example.test');
     }
     expect(await lots('LOT-E')).toEqual(['1: 10.0000 / 909.09', '2: 5.0000 / 590.91']);
     expect((await count('LOT-E', '4', '2', '2026-04-01')).value).toBe('-118.18');

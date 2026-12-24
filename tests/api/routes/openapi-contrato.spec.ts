@@ -236,7 +236,10 @@ describe('el cuerpo publicado es el que la API valida', () => {
     // 65 since MNE-001-906: `POST /pre-registrations/:id/answer`, at both mounts of the ingestion router.
     // 66 since MNE-001-976: `PUT /payroll/employees/:id/w4`.
     // 67 since decision review #1515: `POST /payroll/employees/:id/opening-ytd`.
-    expect(conCuerpo.length).toBe(67);
+    // 68 since MNE-001-1287: `POST /bank-accounts/:account_id/auto-match`, the days it reads.
+    // 69 since MNE-001-1333: `POST /payroll/pay-runs/:id/post-to-gl` takes the method.
+    // 70 since MNE-001-1348: `POST /payroll/nacha` validates what the bank gave the company.
+    expect(conCuerpo.length).toBe(70);
   });
 
   it('el cuerpo es obligatorio cuando el esquema rechaza el objeto vacío', () => {

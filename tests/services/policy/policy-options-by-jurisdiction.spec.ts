@@ -1,10 +1,12 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
-vi.mock('../../../src/database/connection.js', () => ({
-  query: vi.fn(),
-}));
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  // One client, whose statements land in the same list, in the order they ran.
+  return { query, withTransaction: <T>(work: (client: unknown) => T): T => work({ query }) };
+});
 
-import { getPolicy } from '../../../src/services/policy/policy-service.js';
+import { getPolicy, resolvePolicy } from '../../../src/services/policy/policy-service.js';
 import { getPolicySpec, specIn } from '../../../src/services/policy/pending-catalog.js';
 import { specWording } from '../../../src/services/policy/policy-text-key.js';
 import { FUENTE_DE_LA_POLITICA, tipoParaConversion } from '../../../src/services/fx/rate-service.js';
@@ -142,5 +144,56 @@ describe('the readers of fuente_tipo_cambio understand the Federal Reserve optio
       code: 'FX_RATE_MISSING',
     });
     expect(client.query.mock.calls[1][1]).toEqual(['t', 'MXN', 'USD', '2026-07-08', 'manual']);
+  });
+});
+
+// MNE-001-1083 (#1354): the write compared an answer with the universal options
+// only, so an option of the entity's own jurisdiction was annotated as one the
+// catalogue does not have. MNE-001-1276 made the annotation a refusal.
+describe('an answer is compared with the options of the jurisdiction that decides', () => {
+  /** Answers the derived jurisdiction, and one written row to every other statement. */
+  function database(asked: string | null): void {
+    mockQuery.mockImplementation(async (sql: string) =>
+      /^\s*SELECT COALESCE/.test(sql) ? { rows: [{ asked_jurisdiction: asked }], rowCount: 1 } : { rows: [], rowCount: 1 });
+  }
+  /** The note the UPDATE files, or undefined when nothing was written. */
+  const filedNote = (): unknown =>
+    (mockQuery.mock.calls as [string, unknown[]][]).find(([sql]) => sql.includes('UPDATE policy_decisions'))?.[1][2];
+
+  it('fed on a United States entity is an answer of the catalogue: no note', async () => {
+    database('US');
+    await resolvePolicy(ctx, SOURCE, 'fed', 'u@x');
+    expect(filedNote()).toBeNull();
+  });
+
+  it('so is fed on the tenant row of the United States, whose jurisdiction is given and not asked for', async () => {
+    database(null);
+    await resolvePolicy({ tenantId: 't', jurisdiction: 'US' }, SOURCE, 'fed', 'u@x');
+    expect(filedNote()).toBeNull();
+    expect(mockQuery.mock.calls.some(([sql]) => /^\s*SELECT COALESCE/.test(String(sql)))).toBe(false);
+  });
+
+  it.each([
+    ['MX', 'fed'],
+    ['US', 'dof'],
+  ])('an option of another jurisdiction is refused and nothing is written: %s answers %s', async (asked, value) => {
+    database(asked);
+    await expect(resolvePolicy(ctx, SOURCE, value, 'u@x')).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.policy.not_an_option', params: { code: asked } },
+    });
+    expect(filedNote()).toBeUndefined();
+  });
+
+  it('a Mexican entity answers its options as before', async () => {
+    database('MX');
+    await resolvePolicy(ctx, SOURCE, 'fix_banxico', 'u@x');
+    expect(filedNote()).toBeNull();
+  });
+
+  it('a key no jurisdiction offers other options for costs no extra read', async () => {
+    database('MX');
+    await resolvePolicy(ctx, 'flujo_efectivo_metodo', 'directo', 'u@x');
+    expect(filedNote()).toBeNull();
+    expect(mockQuery.mock.calls.some(([sql]) => /^\s*SELECT COALESCE/.test(String(sql)))).toBe(false);
   });
 });

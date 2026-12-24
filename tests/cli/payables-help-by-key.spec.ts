@@ -3,7 +3,7 @@ import { program } from '../../src/cli/mnemosine.js';
 import { CLAVES_QUERY, MODOS_BANDEJA } from '../../src/cli/bill-command.js';
 import { INCLUDABLE } from '../../src/cli/vendor-command.js';
 import { helpKeyOf } from '../../src/cli/kernel/help.js';
-import { TAX_ID_TYPES } from '../../src/services/ap/vendor-service.js';
+import { VENDOR_TAX_ID_TYPES } from '../../src/services/ap/vendor-service.js';
 import { ESTADOS_DE_PASIVO } from '../../src/cli/payroll-isn-command.js';
 import { CONVENCIONES_AMORTIZACION } from '../../src/services/accruals/amortization-math.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
@@ -93,6 +93,9 @@ describe('the payables families, help by key, family by family (#314, MNE-001-23
     ['bill inbox', 'help.bill.inbox.answer.description'],
     ['bill inbox answer', 'help.bill.inbox.answer.argument.decision'],
     ['bill inbox answer', 'help.bill.inbox.answer.argument.value'],
+    ['bill inbox', 'help.bill.inbox.restore.description'],
+    ['bill inbox restore', 'help.bill.inbox.restore.argument.id'],
+    ['bill inbox restore', 'help.bill.inbox.restore.option.reason'],
     ['bill inbox run', 'help.bill.inbox.run.option.allow_new_vendor'],
     ['bill inbox run', 'help.bill.inbox.run.option.dry_run'],
     ['vendor', 'help.vendor.description'],
@@ -179,7 +182,7 @@ describe('the payables families, help by key, family by family (#314, MNE-001-23
     });
     expectSpanishHelp('bill inbox run', 'help.bill.inbox.run.option.query', { keys: CLAVES_QUERY.join(', ') });
     expectSpanishHelp('vendor show', 'help.vendor.show.option.include', { parts: INCLUDABLE.join(', ') });
-    expectSpanishHelp('vendor create', 'help.vendor.create.option.tax_id_type', { types: TAX_ID_TYPES.join(' | ') });
+    expectSpanishHelp('vendor create', 'help.vendor.create.option.tax_id_type', { types: VENDOR_TAX_ID_TYPES.join(' | ') });
     expectSpanishHelp('bill create', 'help.bill.create.option.from_file', { shape: '{ lines: [...], ... }' });
   });
 
@@ -201,6 +204,8 @@ describe('payment, prepaid and tax-deposit, help by key (#314, MNE-001-239)', ()
     ['payment create', 'help.payment.create.option.memo'],
     // MNE-001-955: what the bank moved, for a payment through an account in another currency.
     ['payment create', 'help.payment.create.option.bank_amount'],
+    ['payment', 'help.payment.show.description'],
+    ['payment show', 'help.payment.show.argument.payment'],
     ['payment apply', 'help.payment.apply.argument.payment'],
     ['payment apply', 'help.payment.apply.option.short_pay_reason'],
     ['payment unapply', 'help.payment.unapply.description'],
@@ -280,7 +285,8 @@ describe('payment, prepaid and tax-deposit, help by key (#314, MNE-001-239)', ()
         option('payment reverse', '--reason'),
       ].map((o) => o.mandatory)
     ).toEqual([true, true, true, true]);
-    expect(option('payment create', '--method').defaultValue).toBe('spei');
+    // MNE-001-1333: how the money moved is stated, never assumed.
+    expect(option('payment create', '--method').defaultValue).toBeUndefined();
     expect(option('payment apply', '--mode').defaultValue).toBe('partial');
     for (const long of ['--bill', '--amount', '--discount']) {
       expect(option('payment apply', long).parseArg?.('y', ['x']), long).toEqual(['x', 'y']);

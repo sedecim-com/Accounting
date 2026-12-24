@@ -22,7 +22,12 @@ import { JournalEntryType, type JournalEntry } from '../../types/index.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { bankLineInAccountCurrencySql, queryBankBookBalanceAsOf } from '../reporting/report-service.js';
 import { sellarPartidas } from './book-items.js';
-import { correrCotejo, liberarPartidas as releaseGroupSeal, type ResultadoCorrida } from './match-service.js';
+import {
+  correrCotejo,
+  liberarPartidas as releaseGroupSeal,
+  requireLinesInAdmittingPeriods,
+  type ResultadoCorrida,
+} from './match-service.js';
 import {
   importarEstadoDeCuenta,
   resolverCuentaBancaria,
@@ -2991,6 +2996,9 @@ async function reversePostedAdjustments(
         RETURNING bank_transaction_id`,
       [userId, groupIds]
     );
+    // A session's `post` may have matched a line of an earlier month, carried
+    // as an item; `reopenSession` asked only about the session's own range.
+    await requireLinesInAdmittingPeriods(client, entityId, closedMatches.rows.map((m) => m.bank_transaction_id));
     for (const g of groupIds) await releaseGroupSeal(client, entityId, g);
     await client.query(
       `UPDATE bank_transactions bt

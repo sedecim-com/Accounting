@@ -1730,7 +1730,7 @@ export const E4_1: Criterio[] = [
         archivo: 'src/services/payroll/mx/isr-calculator.ts',
         de: "const rate = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.rate, onDate);",
         a:
-          "const brackets = await getBrackets('MX', 'subsidio_empleo', paymentYear(input), null, 'monthly');\n" +
+          "const brackets = await getBrackets('MX', 'subsidio_empleo', payDateOrYearEnd(input), null, 'monthly');\n" +
           "    const rate = { value: String(brackets[0]?.base_tax ?? 0) };",
         porque:
           'restaura la tabla por tramos de la migración 009: el subsidio vuelve a ser el de la ley ' +
@@ -2116,17 +2116,31 @@ export const E4_1: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/policy/policy-service.ts',
-        de: '    validarDominio(spec, row.resolved_value);',
-        a: '    // validarDominio(spec, row.resolved_value);',
+        de: '  if (unreadable) throw unreadable;',
+        a: '  // if (unreadable) throw unreadable;',
         porque:
           'la guarda de escritura sólo ve respuestas NUEVAS: una fila ya resuelta con 25 —o sembrada desde un catálogo viejo, que seedPolicies no revisita— vuelve a convertirse en un importe cien veces mayor',
       },
       {
         archivo: 'src/services/policy/policy-service.ts',
-        de: '  validarDominio(spec, value);',
-        a: '  // validarDominio(spec, value);',
+        de: '  if (spec) assertAnswer(spec, value, await writtenJurisdiction(ctx, spec));',
+        a: '  // if (spec) assertAnswer(spec, value, await writtenJurisdiction(ctx, spec));',
         porque:
           'la errata deja de detenerse en el teclado: `pending define prima_vacacional_pct 25` vuelve a imprimir «✔» y el fallo aparece el día que alguien causa baja, ya archivado como decisión del despacho',
+      },
+      {
+        archivo: 'src/services/policy/answer-check.ts',
+        de: '  if (spec.dominio) return assertInDomain(spec, value);',
+        a: '  if (spec.dominio) return;',
+        porque:
+          'la única comprobación de la escritura y de la lectura deja de mirar la cota: `25` vuelve a ser una prima vacacional en las dos puertas a la vez',
+      },
+      {
+        archivo: 'src/services/policy/answer-check.ts',
+        de: '  if (options.some((o) => o.value === value)) return;',
+        a: '  if (options.length > 0) return;',
+        porque:
+          'MNE-001-1276: any value passes for an option of a closed list again, and each engine picks one in its place',
       },
       {
         archivo: 'src/services/payroll/mx/finiquito-calculator.ts',
@@ -2160,7 +2174,7 @@ export const E4_1: Criterio[] = [
       // dos veces: un criterio que sólo pregunta «¿está la llamada?» deja vivo
       // al mutante que la mueve detrás del `return`, donde no sirve de nada.
       const iBlanco = s.indexOf("value.trim() === ''");
-      const iEscritura = s.indexOf('validarDominio(spec, value)');
+      const iEscritura = s.indexOf('assertAnswer(spec, value,');
       const iUpdate = s.indexOf('UPDATE policy_decisions');
       if (iBlanco < 0 || iEscritura < 0 || iUpdate < 0) {
         return falla(
@@ -2172,19 +2186,33 @@ export const E4_1: Criterio[] = [
           'la guarda de dominio ya no está entre la del blanco y el UPDATE: comprobar después de escribir no comprueba nada'
         );
       }
-      const iResuelta = s.indexOf('validarDominio(spec, row.resolved_value)');
-      const iReturnResuelta = s.indexOf('value: row.resolved_value, defined: true');
-      const iRespaldo = s.indexOf('validarDominio(spec, fallback)');
-      const iReturnRespaldo = s.indexOf('value: fallback, defined: false');
-      if (iResuelta < 0 || iRespaldo < 0) {
+      // MNE-001-1276: one check over the reading, answer or default alike.
+      const lectura = s.slice(s.indexOf('async function readPolicy('), s.indexOf('async function uncheckedReading('));
+      const iLeida = lectura.indexOf('= unreadableValue(key, reading.effective, reading.asked)');
+      const iDetiene = lectura.indexOf('if (unreadable) throw unreadable;');
+      const iEntrega = lectura.indexOf('return reading;');
+      if (iLeida < 0 || iDetiene < 0 || iEntrega < 0) {
         return falla(
           'la guarda de dominio desapareció de la LECTURA: las filas ya resueltas y los default_value de un catálogo viejo vuelven a convertirse en importes'
         );
       }
-      if (!(iResuelta < iReturnResuelta && iRespaldo < iReturnRespaldo)) {
+      if (!(iLeida < iDetiene && iDetiene < iEntrega)) {
         return falla(
           'la guarda de dominio quedó DESPUÉS de su return: el valor sale sin pasar por ella, que es el mutante que una comprobación de mera presencia no mata'
         );
+      }
+
+      // Every reader goes through it. The value as stored has its own function and three callers:
+      // readPolicy, explainPolicy (which shows it) and resolvePolicy (which replaces it).
+      if ((s.match(/await readPolicy\(/g) ?? []).length !== 2 || (s.match(/uncheckedReading\(ctx, key/g) ?? []).length !== 3) {
+        return falla('getPolicy o getPolicyAmount leen el panel sin la comprobación: el valor sale tal como está guardado');
+      }
+      const check = codigoDe('src/services/policy/answer-check.ts');
+      if (!check.includes('if (spec.dominio) return assertInDomain(spec, value);')) {
+        return falla('assertAnswer dejó de mirar la cota del número: `25` vuelve a ser una prima vacacional');
+      }
+      if (!check.includes('if (options.some((o) => o.value === value)) return;')) {
+        return falla('assertAnswer dejó de comparar con las opciones: cada lector vuelve a escoger una por su cuenta');
       }
 
       // 2. EL PISO DE LA LEY VIVE EN LA LEY, Y EN LOS DOS SITIOS.
@@ -2329,13 +2357,13 @@ export const E4_1: Criterio[] = [
       },
       {
         archivo: 'src/services/policy/policy-service.ts',
-        de: "WHERE tenant_id = $1 AND key = $2 AND status != 'pending'\n       AND entity_id IS NOT DISTINCT FROM $3::uuid",
+        de: "WHERE tenant_id = $1 AND key = $2 AND status != 'pending'\n         AND entity_id IS NOT DISTINCT FROM $3::uuid",
         a: "WHERE tenant_id = $1 AND key = $2 AND status != 'pending'",
         porque: 'reopen in one entity reopens the key in every entity of the tenant',
       },
       {
         archivo: 'src/services/policy/policy-service.ts',
-        de: "WHERE tenant_id = $3 AND key = $4 AND status = 'pending'\n       AND entity_id IS NOT DISTINCT FROM $5::uuid",
+        de: "WHERE tenant_id = $3 AND key = $4 AND status = 'pending'\n         AND entity_id IS NOT DISTINCT FROM $5::uuid",
         a: "WHERE tenant_id = $3 AND key = $4 AND status = 'pending'",
         porque: 'dismiss in one entity dismisses the key in every entity of the tenant',
       },
@@ -2718,8 +2746,8 @@ export const E4_1: Criterio[] = [
       },
       {
         archivo: 'src/services/payroll/usa/state/state-tax-calculator.ts',
-        de: "const brackets = requireBrackets(\n      await getBrackets(this.jurisdiction, 'sit'",
-        a: "const brackets = (\n      await getBrackets(this.jurisdiction, 'sit'",
+        de: "const brackets = requireBrackets(\n      await getBrackets(this.jurisdiction, SIT_TABLE",
+        a: "const brackets = (\n      await getBrackets(this.jurisdiction, SIT_TABLE",
         porque:
           'an empty SIT table goes back to a silent 0.00 instead of naming the missing filing status (MNE-001-353)',
       },
@@ -2806,7 +2834,7 @@ export const E4_1: Criterio[] = [
       if (!/requireBrackets\(\s*await getBrackets\(this\.jurisdiction, 'fit'/.test(codigoDe(fit))) {
         return falla('the FIT lookup no longer fails on an empty table: married_separately withholds 0.00 in silence');
       }
-      if (!/requireBrackets\(\s*await getBrackets\(this\.jurisdiction, 'sit'/.test(codigoDe('src/services/payroll/usa/state/state-tax-calculator.ts'))) {
+      if (!/requireBrackets\(\s*await getBrackets\(this\.jurisdiction, SIT_TABLE/.test(codigoDe('src/services/payroll/usa/state/state-tax-calculator.ts'))) {
         return falla('the SIT lookup no longer fails on an empty table: the state withholds 0.00 in silence');
       }
 

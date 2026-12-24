@@ -76,7 +76,7 @@ async function book(name: string, key?: [string, string]): Promise<Book> {
 /** An issued PPD invoice of 1,000.00 at 16 % with a line of 80.00 of IEPS on 2181, as #699's fixture. */
 async function invoice(b: Book, date = '2026-05-10'): Promise<{ id: string; number: string }> {
   const draft = await createInvoice({
-    entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: date, due_date: date, currency_code: 'MXN', terms: 'PPD',
+    entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: date, due_date: date, currency_code: 'MXN', cfdi_metodo_pago: 'PPD',
     lines: [
       { revenue_account_id: b.f.cuentas['4100'], description: 'Synthetic goods', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' },
       { revenue_account_id: b.f.cuentas['2181'], description: 'IEPS 8 % transferred', quantity: '1', unit_price: '80.00', tax_rate: '16.0000' },

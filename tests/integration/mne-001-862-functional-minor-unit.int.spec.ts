@@ -57,8 +57,8 @@ async function invoice(day: string, amounts: string[]): Promise<string> {
   for (const [i, amount] of amounts.entries()) {
     await query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-         revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,$3,'Servicio',1,$4,$5,0,$4,$4)`,
+         revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,$3,'Servicio',1,$4,$5,0,$4,$4, 'tasa', 0)`,
       [uuidv4(), id, i + 1, amount, f.cuentas[i === 0 ? '4100' : '4200'] ?? f.cuentas['4100']]
     );
   }
@@ -255,7 +255,7 @@ describe('MNE-001-862 part 2f · a document in pesos is posted to the cent', () 
     // 10.01 × 16 % = 1.6016 → 1.60, as its CFDI states it
     const created = await createInvoice({
       entity_id: f.entityId, customer_id: await party('customers'), invoice_date: MAR, due_date: MAR, currency_code: 'MXN',
-      created_by: f.userId, lines: [{ unit_price: '10.01', quantity: '1', tax_rate: '16', revenue_account_id: f.cuentas['4100'] }],
+      created_by: f.userId, cfdi_metodo_pago: 'PUE', lines: [{ unit_price: '10.01', quantity: '1', tax_rate: '16', revenue_account_id: f.cuentas['4100'] }],
     });
     expect([created.tax_amount, created.total_amount, created.amount_due]).toEqual(['1.6000', '11.6100', '11.6100']);
     await issueInvoice(created.id, f.userId, { entityId: f.entityId });

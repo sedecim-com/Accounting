@@ -4,7 +4,8 @@ import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import { resolveJournalEntry } from '../services/accounting/journal-entry-service.js';
 import { resolverCuentaBancaria } from '../services/banking/bank-statement-service.js';
 import {
-  recordEntryTrace, type EntryTraceField, type EntryTraceInput, type EntryTraceResult,
+  ENTRY_TRACE_METHODS, recordEntryTrace, type EntryTraceField, type EntryTraceInput, type EntryTraceMethod,
+  type EntryTraceResult,
 } from '../services/payments/entry-trace-service.js';
 import {
   argumentByKey, declareRisk, describeCommand, gateMutation, optionByKey, render, usageError, withContext,
@@ -13,11 +14,12 @@ import type { Palette } from './palette.js';
 
 // ---- entry trace record (MNE-001-595, #612) --------------------------
 //
-// The trace of a typed bank entry, recorded once from its evidence: the bank
-// account, the transfer's destination or the check's number, and the
-// beneficiary with their RFC, posting nothing (see entry-trace-service.ts).
-// `trace record` as on `payment` and `receipt`; the destination flags are
-// `payment create`'s own spellings.
+// The trace of an entry that moved the bank with no payment registered,
+// recorded once from its evidence and posting nothing: money out, money in, a
+// transfer between own accounts, another currency or another means of payment
+// (see entry-trace-service.ts). `trace record` as on `payment` and `receipt`;
+// the destination flags are `payment create`'s spellings and the payer's are
+// `receipt trace record`'s.
 interface TraceOpts {
   entity?: string;
   user?: string;
@@ -26,9 +28,17 @@ interface TraceOpts {
   toAccount?: string;
   toBank?: string;
   toForeignBank?: string;
+  toOwnAccount?: string;
+  payerBank?: string;
+  payerForeignBank?: string;
+  payerAccount?: string;
   checkNumber?: string;
-  beneficiary: string;
-  beneficiaryRfc: string;
+  satMethod?: string;
+  currency?: string;
+  exchangeRate?: string;
+  foreignAmount?: string;
+  beneficiary?: string;
+  beneficiaryRfc?: string;
   reason?: string;
   json?: boolean;
   dryRun?: boolean;
@@ -82,9 +92,17 @@ export function registerEntryTraceRecord(
   optionByKey(record, '--to-account <number>', 'help.entry.trace.record.option.to_account');
   optionByKey(record, '--to-bank <code>', 'help.entry.trace.record.option.to_bank');
   optionByKey(record, '--to-foreign-bank <name>', 'help.entry.trace.record.option.to_foreign_bank');
+  optionByKey(record, '--to-own-account <ref>', 'help.entry.trace.record.option.to_own_account');
+  optionByKey(record, '--payer-bank <code>', 'help.entry.trace.record.option.payer_bank');
+  optionByKey(record, '--payer-foreign-bank <name>', 'help.entry.trace.record.option.payer_foreign_bank');
+  optionByKey(record, '--payer-account <number>', 'help.entry.trace.record.option.payer_account');
   optionByKey(record, '--check-number <number>', 'help.entry.trace.record.option.check_number');
-  optionByKey(record, '--beneficiary <name>', 'help.entry.trace.record.option.beneficiary', { mandatory: true });
-  optionByKey(record, '--beneficiary-rfc <rfc>', 'help.entry.trace.record.option.beneficiary_rfc', { mandatory: true });
+  optionByKey(record, '--sat-method <code>', 'help.entry.trace.record.option.sat_method');
+  optionByKey(record, '--currency <code>', 'help.entry.trace.record.option.currency');
+  optionByKey(record, '--exchange-rate <rate>', 'help.entry.trace.record.option.exchange_rate');
+  optionByKey(record, '--foreign-amount <amount>', 'help.entry.trace.record.option.foreign_amount');
+  optionByKey(record, '--beneficiary <name>', 'help.entry.trace.record.option.beneficiary');
+  optionByKey(record, '--beneficiary-rfc <rfc>', 'help.entry.trace.record.option.beneficiary_rfc');
   // `record` is not an undo verb, so the kernel does not inject --reason: the leaf declares it.
   optionByKey(record, '--reason <text>', 'cli.flag.reason');
   optionByKey(record, '--json', 'help.entry.trace.record.option.json');
@@ -98,16 +116,20 @@ export function registerEntryTraceRecord(
   record.addHelpText('after', () => `\n${t('help.entry.trace.record.footer')}\n`);
   record.action((ref: string, opts: TraceOpts) =>
     k.run(async () => {
-      const method = opts.method;
-      if (method !== 'transfer' && method !== 'check') throw usageError({ key: 'entry.trace.method' });
+      if (!(ENTRY_TRACE_METHODS as readonly string[]).includes(opts.method)) throw usageError({ key: 'entry.trace.method' });
+      const method = opts.method as EntryTraceMethod;
       const { dryRun, reason } = gateMutation(record, opts as unknown as Record<string, unknown>);
       if (!reason?.trim() && !dryRun) throw usageError({ key: 'entry.trace.reason_required' });
       const ctx = await k.writeEntityOf(opts);
       const target = await resolveJournalEntry(ctx.entityId, ref);
       const bank = await resolverCuentaBancaria(ctx.entityId, opts.bank.trim());
+      const own = opts.toOwnAccount?.trim();
       const input: EntryTraceInput = {
         bankAccountId: bank.id, method, checkNumber: opts.checkNumber,
         toAccount: opts.toAccount, toBank: opts.toBank, toForeignBank: opts.toForeignBank,
+        toOwnAccountId: own ? (await resolverCuentaBancaria(ctx.entityId, own)).id : undefined,
+        payerAccount: opts.payerAccount, payerBank: opts.payerBank, payerForeignBank: opts.payerForeignBank,
+        satMethod: opts.satMethod, currency: opts.currency, exchangeRate: opts.exchangeRate, foreignAmount: opts.foreignAmount,
         beneficiary: opts.beneficiary, beneficiaryRfc: opts.beneficiaryRfc,
       };
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);

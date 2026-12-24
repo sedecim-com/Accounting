@@ -99,7 +99,7 @@ async function book(name: string): Promise<Book> {
 async function ppd(b: Book): Promise<string> {
   const draft = await createInvoice({
     entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: day(5, 10), due_date: day(5, 10),
-    currency_code: 'MXN', terms: 'PPD',
+    currency_code: 'MXN', cfdi_metodo_pago: 'PPD',
     lines: [{ revenue_account_id: b.f.cuentas['4100'], description: 'Synthetic sale', quantity: '1', unit_price: '1000.00', tax_rate: '16' }],
     created_by: b.f.userId,
   });
@@ -113,7 +113,7 @@ async function collect(
   return recordCustomerPayment(
     {
       entityId: b.f.entityId, counterpartyId: b.customerId, paymentAmount: amount, paymentDate: day(5, 30),
-      paymentMethod: method, bankAccountId, checkNumber: method === 'check' ? checkNumber : null,
+      paymentMethod: method, bankAccountId, bankLeftUnnamed: bankAccountId === null, checkNumber: method === 'check' ? checkNumber : null,
       applications: [{ documentId: invoiceId, amountApplied: amount }],
     },
     b.f.userId
@@ -396,7 +396,7 @@ describe('an advance received by cheque', () => {
     );
     const draft = await createInvoice({
       entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: day(5, 31), due_date: day(5, 31),
-      currency_code: 'MXN', terms: null,
+      currency_code: 'MXN', cfdi_metodo_pago: 'PUE',
       lines: [{ revenue_account_id: b.f.cuentas['4100'], description: 'Synthetic sale', quantity: '1', unit_price: '1000.00', tax_rate: '16' }],
       created_by: b.f.userId,
     });

@@ -87,9 +87,9 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
     await query(
       `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name,
          hire_date, status, country_code, rfc, curp, nss, sbc, riesgo_puesto,
-         tipo_regimen_sat, pay_schedule_id, salary_type, currency_code, work_state)
+         tipo_contrato_sat, tipo_regimen_sat, pay_schedule_id, salary_type, currency_code, work_state)
        VALUES ($1, $2, $3, 'E-278', 'INGRID', 'XODAR JIMENEZ', '2025-01-06', 'active', 'MX',
-         'XOJI740919U48', 'XOJI740919MQTDMN01', '12345678901', '400.0000', '1', '02', $4, 'salary', 'MXN', 'QUE')`,
+         'XOJI740919U48', 'XOJI740919MQTDMN01', '12345678901', '400.0000', '1', '01', '02', $4, 'salary', 'MXN', 'QUE')`,
       [employeeId, f.tenantId, f.entityId, scheduleId]
     );
     const periodId = uuidv4();

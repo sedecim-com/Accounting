@@ -1,6 +1,9 @@
 import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
-vi.mock('../../src/database/connection.js', () => ({ query: vi.fn(), currentTenant: vi.fn() }));
+vi.mock('../../src/database/connection.js', () => {
+  const query = vi.fn();
+  return { query, currentTenant: vi.fn(), withTransaction: <T>(work: (client: unknown) => T): T => work({ query }) };
+});
 vi.mock('../../src/ai/shadow-verdicts.js', () => ({ concordanciaSombra: vi.fn() }));
 
 import { calendarDateIn, assertTimeZone } from '../../src/utils/calendar-date.js';

@@ -16,7 +16,7 @@ import { requireBrackets, getBrackets } from '../../src/services/payroll/tax-eng
 
 /**
  * MNE-001-353 (#127): a missing bracket table is an error, not a 0.00
- * withholding. The bracket cache is keyed by year, so each case uses its own.
+ * withholding. The bracket cache is keyed by date, so each case uses its own.
  */
 const input = (tax_year: number, filing_status: 'single' | 'married_separately') => ({
   taxable_wages: 3000, pay_frequency: 'monthly' as const, tax_year, filing_status,
@@ -84,8 +84,26 @@ describe('FIT undeclared status', () => {
 describe('getBrackets does not cache an empty table', () => {
   it('a table seeded after the gap is read by the next call', async () => {
     db.rows = [];
-    expect(await getBrackets('US-FEDERAL', 'fit', 2036, 'single', 'annual')).toEqual([]);
+    expect(await getBrackets('US-FEDERAL', 'fit', '2036-06-30', 'single', 'annual')).toEqual([]);
     db.rows = [{ bracket_order: 1, bracket_low: '0', bracket_high: null, rate: '0.10', base_tax: '0', data: {} }];
-    expect(await getBrackets('US-FEDERAL', 'fit', 2036, 'single', 'annual')).toHaveLength(1);
+    expect(await getBrackets('US-FEDERAL', 'fit', '2036-06-30', 'single', 'annual')).toHaveLength(1);
+  });
+});
+
+describe('SIT on a schedule that says «at least … but less than» (MNE-001-514 part 2)', () => {
+  // Synthetic: 1 % up to 1,000 and, from 1,000, 10 % of everything (as New York's Method III).
+  const jump = (bounds: string) => [
+    { bracket_order: 1, bracket_low: '0', bracket_high: '1000', rate: '0.01', base_tax: '0', data: { bounds } },
+    { bracket_order: 2, bracket_low: '1000', bracket_high: null, rate: '0.10', base_tax: '100', data: { bounds } },
+  ];
+  const annual = { ...input(2041, 'single'), pay_frequency: 'annual' as const, taxable_wages: 1000 };
+
+  it('wages exactly on a floor belong to the bracket that starts there: 100.00, not 10.00', async () => {
+    db.rows = jump('at_least_but_less_than');
+    expect((await new UsStateSitCalculator('NY').calculate(annual)).tax_amount).toBe(100);
+  });
+  it('on a schedule «over … but not over» they belong to the one that ends there: 10.00', async () => {
+    db.rows = jump('over_but_not_over');
+    expect((await new UsStateSitCalculator('CA').calculate(annual)).tax_amount).toBe(10);
   });
 });

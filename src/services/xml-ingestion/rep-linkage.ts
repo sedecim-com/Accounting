@@ -3,17 +3,21 @@ import { query } from '../../database/connection.js';
 import { AppError, textIn, type ErrorMessageKey } from '../../utils/errors.js';
 import { decrypt } from '../../utils/encryption.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
 import { TERMINAL_INVOICE_STATUSES } from '../ar/invoice-service.js';
 import {
   recordVendorPayment,
   recordCustomerPayment,
   type AplicacionPago,
 } from '../payments/payment-service.js';
+import { accountsOfKind } from '../payments/own-bank-account.js';
+import { cashOnAccountSql } from '../payments/cash-on-account.js';
 import type { PagoREP } from './cfdi-facts.js';
 import { clabeValida } from '../banking/bank-account-service.js';
 import { EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
 import { RFC_GENERICO_EXTRANJERO } from '../sat/diot/rfc.js';
 import { SAT_CATALOGS } from './sat-catalogs.js';
+import { CANCELLED_AT_SAT } from './voided-bill-cfdi.js';
 
 // ============================================================
 // EL REP SE LIGA AL PAGO; NO POSTEA EFECTIVO POR SU CUENTA.
@@ -85,11 +89,21 @@ interface DocumentoResuelto {
   ivaTrasladadoDR?: number;
 }
 
-/** Fecha del pago según el REP; si el complemento no la trae, la del CFDI. */
-function fechaDelPago(pago: PagoREP, fechaCfdi: Date): Date {
-  if (!pago.fechaPago) return fechaCfdi;
-  const d = new Date(pago.fechaPago);
-  return Number.isNaN(d.getTime()) ? fechaCfdi : d;
+/**
+ * The date the payment node states, or null when it states none that can be
+ * read. The date of the CFDI never stands in for it (MNE-001-1329, #1529): RMF
+ * 2026 rule 2.7.1.32 lets the receipt be issued up to the fifth day of the
+ * month after the payment, and LIVA art. 5 fr. III credits the VAT in the month
+ * of the payment. A day off the calendar (30 February) is not read as the next.
+ */
+export function paymentDateOf(pago: PagoREP): Date | null {
+  const stated = (pago.fechaPago ?? '').trim();
+  const [, year, month, day] = /^(\d{4})-(\d{2})-(\d{2})(?:T|$)/.exec(stated) ?? [];
+  if (day === undefined) return null;
+  const calendar = new Date(Date.UTC(Number(year), Number(month) - 1, Number(day)));
+  if (calendar.getUTCMonth() !== Number(month) - 1 || calendar.getUTCDate() !== Number(day)) return null;
+  const date = new Date(stated);
+  return Number.isNaN(date.getTime()) ? null : date;
 }
 
 /**
@@ -123,18 +137,35 @@ const reason = (key: ErrorMessageKey['key'], params: NonNullable<ErrorMessageKey
   textIn({ key, params }, 'es');
 
 /** An account identifier as it compares: its letters and digits, upper case. */
-const bare = (v: string | null | undefined): string => (v ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase();
+export const bare = (v: string | null | undefined): string => (v ?? '').replace(/[^0-9a-z]/gi, '').toUpperCase();
 
-interface OwnAccountRow {
-  id: string;
-  account_type: string;
+export interface OwnAccountIdentifiers {
   clabe_encrypted: string | null;
   account_number_encrypted: string | null;
   iban: string | null;
 }
 
+/**
+ * Whether a payer's number tells an account of a bank. In c_FormaPago the
+ * pattern of the payer's account is 16 digits alone for a debit card (28), and
+ * 10, 16 or 18 for a transfer (03): the number of a card or of a mobile phone
+ * belongs to an account it does not state, so no register of accounts can say
+ * whose it is.
+ */
+export const statesAnAccount = (form: string, number: string): boolean =>
+  !((['03', '28'].includes(form) && /^\d{16}$/.test(number)) || (form === '03' && /^\d{10}$/.test(number)));
+
+interface OwnAccountRow extends OwnAccountIdentifiers {
+  id: string;
+  account_name: string;
+  account_type: string;
+  currency_code: string;
+  gl_account_id: string;
+  ledger_code: string | null;
+}
+
 /** What identifies an own account, bare. Decrypted to compare and never returned. */
-function identifiersOf(account: OwnAccountRow): string[] {
+export function identifiersOf(account: OwnAccountIdentifiers): string[] {
   const found = [bare(account.iban)];
   for (const sealed of [account.clabe_encrypted, account.account_number_encrypted]) {
     if (!sealed) continue;
@@ -160,8 +191,10 @@ function identifiersOf(account: OwnAccountRow): string[] {
  *     fr. III lists the credit card as a means of payment of its own, and
  *     LIVA art. 1o.-B, fourth paragraph, dates a card payment on the day the
  *     card is accepted: what it moves is the card's liability, not the bank;
- *   · 02, 03, 04 issued, 28: with at most one active account where bank
- *     money sits, `null`, the `banco` role as before; with several, the one the receipt
+ *   · 02, 03, 04 issued, 28: with no active account where bank money sits,
+ *     `null`, so the bank role as before; with one, that one when naming it
+ *     moves nothing (`onlyAccount`), or waits when CtaOrdenante states
+ *     another (MNE-001-1329); with several, the one the receipt
  *     names (CtaOrdenante when received, CtaBeneficiario when issued) by its
  *     whole CLABE, number or IBAN, or waits. Never the last four digits: a
  *     guess would move the wrong account.
@@ -173,8 +206,9 @@ function identifiersOf(account: OwnAccountRow): string[] {
 async function ownAccountOf(
   entityId: string,
   lado: 'ap' | 'ar',
-  pago: PagoREP
-): Promise<{ method: string; bankAccountId: string | null } | { review: string }> {
+  pago: PagoREP,
+  currency: string
+): Promise<{ method: string; bankAccountId: string | null; warning?: string } | { review: string }> {
   const form = pago.formaDePagoP ?? '';
   const method = FORMA_PAGO[form]?.[lado];
   if (!method) {
@@ -188,18 +222,20 @@ async function ownAccountOf(
   }
   const command = lado === 'ap' ? 'payment create --bank' : 'receipt record --bank';
   const active = await query<OwnAccountRow>(
-    `SELECT id, account_type, clabe_encrypted, account_number_encrypted, iban
-       FROM bank_accounts WHERE entity_id = $1 AND is_active`,
+    `SELECT b.id, b.account_name, b.account_type, TRIM(b.currency_code) AS currency_code, b.gl_account_id,
+            a.code AS ledger_code, b.clabe_encrypted, b.account_number_encrypted, b.iban
+       FROM bank_accounts b LEFT JOIN accounts a ON a.id = b.gl_account_id AND a.entity_id = b.entity_id
+      WHERE b.entity_id = $1 AND b.is_active`,
     [entityId]
   );
   if (form === CASH_FORM) {
-    const boxes = active.rows.filter((a) => a.account_type === 'petty-cash');
+    const boxes = accountsOfKind(active.rows, 'cash');
     return boxes.length === 1
       ? { method, bankAccountId: boxes[0].id }
       : { review: reason('error.CFDI_REQUIERE_DECISION.rep_cash_box', { count: boxes.length, command }) };
   }
   if (form === CARD_FORM && lado === 'ap') {
-    const cards = active.rows.filter((a) => a.account_type === 'credit-card');
+    const cards = accountsOfKind(active.rows, 'card');
     const named = bare(pago.payerAccount);
     const card = cards.length === 1 ? cards : cards.filter((a) => named !== '' && identifiersOf(a).includes(named));
     if (card.length === 1) return { method, bankAccountId: card[0].id };
@@ -212,9 +248,18 @@ async function ownAccountOf(
       }),
     };
   }
-  const banks = active.rows.filter((a) => a.account_type !== 'petty-cash' && a.account_type !== 'credit-card');
-  if (banks.length <= 1) return { method, bankAccountId: null };
+  const banks = accountsOfKind(active.rows, 'bank');
+  if (banks.length === 0) return { method, bankAccountId: null };
   const named = bare(lado === 'ap' ? pago.payerAccount : pago.payeeAccount);
+  if (lado === 'ap' && banks.length === 1 && named !== '' && statesAnAccount(form, named) && !identifiersOf(banks[0]).includes(named)) {
+    // MNE-001-1329 (#1529): LISR art. 27 fr. III, «desde cuentas abiertas a nombre del contribuyente».
+    return {
+      review: reason('error.CFDI_REQUIERE_DECISION.rep_account_not_ours', {
+        account: banks[0].account_name, last4: named.slice(-4),
+      }),
+    };
+  }
+  if (banks.length === 1) return { method, ...(await onlyAccount(entityId, lado, banks[0], named, currency)) };
   const matches = named === '' ? [] : banks.filter((a) => identifiersOf(a).includes(named));
   if (matches.length === 1) return { method, bankAccountId: matches[0].id };
   return {
@@ -226,6 +271,55 @@ async function ownAccountOf(
       command,
     }),
   };
+}
+
+/**
+ * MNE-001-1246 (#1394) · The entity's one bank account, named on the payment
+ * so its Anexo 24 voucher can declare our bank, but only when naming it moves
+ * nothing. The payment posts to the ledger account of the bank role when it
+ * names no account and to the bank account's own when it does, so it is named
+ * when both are the same ledger account. Otherwise the payment is created as
+ * before, naming none, and a warning saved with the receipt says why:
+ *
+ *   · an issued REP states an account that is not this one: the voucher
+ *     would declare what the REP contradicts (a received one waits before
+ *     this is asked);
+ *   · a received REP states the number of a card or of a mobile phone, which
+ *     tells no account (`statesAnAccount`);
+ *   · the bank account posts to another ledger account: which of the two is
+ *     right is not in the REP;
+ *   · it is kept in another currency than the document (CFF art. 20: what the
+ *     bank converted is a datum the REP does not carry).
+ */
+async function onlyAccount(
+  entityId: string,
+  side: 'ap' | 'ar',
+  account: OwnAccountRow,
+  named: string,
+  currency: string
+): Promise<{ bankAccountId: string | null; warning?: string }> {
+  const unnamed = (why: 'stated' | 'no_account' | 'ledger' | 'currency', role = '') => ({
+    bankAccountId: null,
+    warning: reason('rep.own_account_not_named', {
+      why,
+      account: account.account_name,
+      field: side === 'ap' ? 'CtaOrdenante' : 'CtaBeneficiario',
+      last4: named.slice(-4),
+      ledger: account.ledger_code ?? account.gl_account_id,
+      role,
+      kept: account.currency_code,
+      currency,
+    }),
+  });
+  if (named !== '' && !identifiersOf(account).includes(named)) return unnamed(side === 'ap' ? 'no_account' : 'stated');
+  const role = (await query<{ account_id: string; code: string }>(
+    `SELECT r.account_id, a.code FROM account_roles r JOIN accounts a ON a.id = r.account_id AND a.entity_id = r.entity_id
+      WHERE r.entity_id = $1 AND r.role = 'banco' AND r.qualifier IS NULL`,
+    [entityId]
+  )).rows[0];
+  if (role?.account_id !== account.gl_account_id) return unnamed('ledger', role?.code ?? 'banco');
+  if (account.currency_code !== currency) return unnamed('currency');
+  return { bankAccountId: account.id };
 }
 
 /** The payer's side of a receipt's trace, as `recordCustomerPayment` takes it. */
@@ -283,7 +377,6 @@ export async function ligarPagoREP(opts: {
   direction: 'emitido' | 'recibido';
   indice: number;
   pago: PagoREP;
-  fechaCfdi: Date;
   monedaFuncional: string;
 }): Promise<ResultadoREP> {
   const avisos: string[] = [];
@@ -348,7 +441,7 @@ export async function ligarPagoREP(opts: {
       // No policy is read: taking one of two live invoices is never a legitimate choice.
       return {
         accion: 'revision',
-        motivo:
+        motivo: lado === 'ap' ? reason('error.CFDI_REQUIERE_DECISION.rep_live_bills', { bills: namesOf(found.live), uuid: dr.uuid }) :
           `Las facturas ${namesOf(found.live)} están todas vivas y llevan el UUID ${dr.uuid} que este ` +
           'complemento paga. Tomar una en silencio podría liquidar la equivocada, así que no se registró ' +
           'ni se ligó nada: cuando sólo una de ellas quede viva, corre `mnemosine rep reconcile`.',
@@ -367,7 +460,7 @@ export async function ligarPagoREP(opts: {
   // ── A document only annulled invoices carry (MNE-001-524, #672) ──
   //
   // A void or cancelled invoice holds no receivable, so the REP and the books
-  // contradict each other for it. This runs before the unknown-document check
+  // contradict each other for it; so do they for a bill (MNE-001-1329). This runs before the unknown-document check
   // and before the search for a captured payment: the reason names the invoice
   // under every policy, and a collection still applied to it is never linked.
   if (annulled.length > 0) {
@@ -376,7 +469,7 @@ export async function ligarPagoREP(opts: {
       // No option of any key posts this node, so none is read.
       return {
         accion: 'revision',
-        motivo:
+        motivo: lado === 'ap' ? reason('error.CFDI_REQUIERE_DECISION.rep_annulled_bill', { bills: invoices, live: 'no' }) :
           `Este pago del complemento no paga ninguna factura viva: el UUID que nombra está en ${invoices}, ` +
           `que los libros anularon. No se registró ni se ligó nada. ${WAYS_OUT}`,
         avisos,
@@ -386,7 +479,7 @@ export async function ligarPagoREP(opts: {
     if ((await getPolicy(ctx, 'rep_voided_document')).value !== 'post_live_documents') {
       return {
         accion: 'revision',
-        motivo:
+        motivo: lado === 'ap' ? reason('error.CFDI_REQUIERE_DECISION.rep_annulled_bill', { bills: invoices, live: 'yes' }) :
           `Este pago del complemento paga además ${invoices}, que los libros anularon, así que todo el ` +
           'pago espera y no se registró ni se ligó nada (política rep_voided_document; con ' +
           `post_live_documents sólo se cobran sus facturas vivas). ${WAYS_OUT}`,
@@ -394,6 +487,7 @@ export async function ligarPagoREP(opts: {
       };
     }
     avisos.push(
+      lado === 'ap' ? reason('rep.annulled_bill_left_out', { bills: invoices }) :
       `El complemento paga además ${invoices}, que los libros anularon. No se aplicó nada a lo anulado y su parte ` +
         'del movimiento de banco no está registrada: sólo se cobraron las facturas vivas (política ' +
         'rep_voided_document = post_live_documents).'
@@ -440,7 +534,17 @@ export async function ligarPagoREP(opts: {
     };
   }
 
-  const fecha = fechaDelPago(opts.pago, opts.fechaCfdi);
+  const fecha = paymentDateOf(opts.pago);
+  if (!fecha) {
+    const stated = (opts.pago.fechaPago ?? '').trim();
+    return {
+      accion: 'revision',
+      motivo: reason('error.CFDI_REQUIERE_DECISION.rep_payment_date', {
+        stated: stated === '' ? 'no' : 'yes', date: stated.slice(0, 40),
+      }),
+      avisos,
+    };
+  }
   const tolerancia = new Decimal(
     (await getPolicy(ctx, 'rep_tolerancia_importe')).value || '0.01'
   );
@@ -535,6 +639,35 @@ export async function ligarPagoREP(opts: {
     };
   }
 
+  // ── Its money may already be on file, on account (MNE-001-1330, #1529) ──
+  //
+  // Asked only of a form that moves money: with any other the node waits below
+  // for that reason, and one that pays nothing matches no money. Naming comes
+  // before the policy, because under either answer a person has to know the
+  // payment exists. It is never linked from here: two payments of one amount
+  // in one week can be two.
+  if (FORMA_PAGO[opts.pago.formaDePagoP ?? ''] && importe.greaterThan(0)) {
+    const currency = resueltos[0].currencyCode;
+    const unapplied = await paymentsOnAccount({
+      side: lado, entityId: opts.entityId, counterpartyId: [...contrapartes][0], currency,
+      amount: importe, tolerance: tolerancia, date: fecha, window: ventana,
+    });
+    if (unapplied.length > 0) {
+      return {
+        accion: 'revision',
+        motivo: reason('error.CFDI_REQUIERE_DECISION.rep_money_on_account', {
+          side: lado,
+          count: unapplied.length,
+          payments: unapplied.map((p) => reason('rep.payment_on_account', { ...p, currency })).join(', '),
+          amount: importe.toFixed(2),
+          currency,
+          date: (opts.pago.fechaPago ?? '').trim().slice(0, 10),
+        }),
+        avisos,
+      };
+    }
+  }
+
   // ── No hay pago: decide la política ──
   const pol = await getPolicy(ctx, 'rep_pago_no_registrado');
   if (pol.value !== 'crear_pago') {
@@ -548,8 +681,9 @@ export async function ligarPagoREP(opts: {
   }
 
   // MNE-001-948: the form and the own account decide before anything is written.
-  const own = await ownAccountOf(opts.entityId, lado, opts.pago);
+  const own = await ownAccountOf(opts.entityId, lado, opts.pago, resueltos[0].currencyCode);
   if ('review' in own) return { accion: 'revision', motivo: own.review, avisos };
+  if (own.warning) avisos.push(own.warning);
 
   const aplicaciones: AplicacionPago[] = resueltos.map((r) => ({
     documentId: r.documentId,
@@ -576,6 +710,8 @@ export async function ligarPagoREP(opts: {
     paymentDate: fecha,
     paymentMethod: own.method,
     bankAccountId: own.bankAccountId,
+    // MNE-001-1332: which account is already decided here; naming none is on purpose, and `own.warning` says why.
+    bankLeftUnnamed: own.bankAccountId === null,
     referenceNumber: opts.pago.numOperacion ?? null,
     memo: `REP ${opts.cfdiUuid}`,
     applications: aplicaciones,
@@ -624,7 +760,7 @@ type SystemDocument = Omit<DocumentoResuelto, 'uuid' | 'impPagado'>;
 /** Every document of the entity that carries a UUID, split by whether it still holds a balance. */
 interface DocumentLookup {
   live: Array<NamedInvoice & { doc: SystemDocument }>;
-  /** Void or cancelled invoices: known to the books, with no receivable. Always empty for bills. */
+  /** Void or cancelled invoices, and bills whose CFDI the SAT cancelled: known to the books, and no payment settles them. */
   annulled: NamedInvoice[];
 }
 
@@ -639,10 +775,12 @@ interface DocumentLookup {
  * census do: the parser stores it as written and the REP writes it as its
  * issuer did.
  *
- * A bill is looked up first through the pre-registration that created it (it
- * keeps the XML), the same detour the cash-basis VAT and the bill service
- * take; then, ING-1 (#318), by its own `bills.cfdi_uuid` (migration 037), the
- * column the DIOT and Anexo 24 already read. Same entity scope in every query.
+ * A bill is looked up the same way (MNE-001-1329, #1529) and by both of its
+ * roads: the pre-registration that created it, which keeps the XML, and its
+ * own `bills.cfdi_uuid` (migration 037, ING-1, #318). It is annulled when it is
+ * void or cancelled, or when the SAT reports its CFDI cancelled: LIVA art. 5
+ * fr. II credits the VAT a CFDI states, and that one no longer stands. Same
+ * entity scope in every query.
  */
 async function resolverDocumento(
   entityId: string,
@@ -682,39 +820,44 @@ async function resolverDocumento(
     }
     return lookup;
   }
-  const r = await query<{
-    id: string; vendor_id: string; currency_code: string;
-    tax_amount: string; total_amount: string;
+  const bills = await query<{
+    id: string; bill_number: string; status: string; vendor_id: string; currency_code: string;
+    tax_amount: string; total_amount: string; cfdi_cancelled: boolean;
   }>(
-    `SELECT b.id, b.vendor_id, b.currency_code,
-            b.tax_amount::text AS tax_amount, b.total_amount::text AS total_amount
-       FROM pre_registrations p
-       JOIN xml_documents x ON x.id = p.xml_document_id
-       JOIN bills b ON b.id = p.bill_id
-      WHERE p.entity_id = $1 AND x.entity_id = $1 AND lower(x.cfdi_uuid) = lower($2) AND p.bill_id IS NOT NULL
-      ORDER BY p.created_at LIMIT 1`,
+    `SELECT b.id, b.bill_number, b.status, b.vendor_id, b.currency_code,
+            b.tax_amount::text AS tax_amount, b.total_amount::text AS total_amount,
+            ${CANCELLED_AT_SAT} AS cfdi_cancelled
+       FROM bills b
+       CROSS JOIN (SELECT $1::uuid AS entity_id, $2::text AS cfdi_uuid,
+                          (SELECT d.sat_validation_status FROM xml_documents d
+                            WHERE d.entity_id = $1 AND lower(d.cfdi_uuid) = lower($2)) AS sat_validation_status) x
+      WHERE b.entity_id = $1
+        AND b.id IN (SELECT own.id FROM bills own WHERE own.entity_id = $1 AND lower(own.cfdi_uuid) = lower($2)
+                     UNION
+                     SELECT p.bill_id FROM pre_registrations p JOIN xml_documents d ON d.id = p.xml_document_id
+                      WHERE p.entity_id = $1 AND d.entity_id = $1 AND lower(d.cfdi_uuid) = lower($2))
+      ORDER BY b.created_at, b.bill_number COLLATE "C"`,
     [entityId, uuid]
   );
-  const row = r.rows[0] ?? (await query<typeof r.rows[0]>(
-    `SELECT id, vendor_id, currency_code,
-            tax_amount::text AS tax_amount, total_amount::text AS total_amount
-       FROM bills WHERE entity_id = $1 AND lower(cfdi_uuid) = lower($2)
-      ORDER BY created_at LIMIT 1`,
-    [entityId, uuid]
-  )).rows[0];
-  if (!row) return { live: [], annulled: [] };
-  // NOTE: the received side keeps its first-match lookup (out of scope of #672), so the
-  // bill is never named in a reason and its number and status are not read.
-  return {
-    live: [{
-      number: '', status: '',
+  const lookup: DocumentLookup = { live: [], annulled: [] };
+  for (const row of bills.rows) {
+    const named = {
+      number: row.bill_number,
+      status: row.cfdi_cancelled ? reason('rep.bill_with_cancelled_cfdi', { status: row.status }) : row.status,
+    };
+    if (row.cfdi_cancelled || row.status === 'void' || row.status === 'cancelled') {
+      lookup.annulled.push(named);
+      continue;
+    }
+    lookup.live.push({
+      ...named,
       doc: {
         documentId: row.id, counterpartyId: row.vendor_id, currencyCode: row.currency_code,
         taxAmount: row.tax_amount, totalAmount: row.total_amount,
       },
-    }],
-    annulled: [],
-  };
+    });
+  }
+  return lookup;
 }
 
 /**
@@ -739,26 +882,30 @@ async function buscarPagoExistente(p: {
   documentIds: string[];
 }): Promise<{ id: string; numero: string } | null> {
   const col = p.lado === 'ap' ? 'vendor_id' : 'customer_id';
+  // MNE-001-1330: only a live application counts, and what it put on these
+  // documents may be less than the payment: a payment of 2,000.00 a person
+  // applied for 1,160.00 is the one a REP of 1,160.00 documents.
   // El candidato tiene que estar APLICADO a alguno de los documentos que el
   // REP relaciona. Tercero, importe y fecha no bastan: dos pagos iguales al
   // mismo proveedor en la misma semana —una renta quincenal, una iguala— se
   // cruzarían, y el gasto equivocado quedaría «con comprobante» mientras el
   // del REP se queda sin pago y con su IVA aparcado. La aplicación es lo que
   // dice de qué hecho económico es el dinero.
-  const apps = p.lado === 'ap'
-    ? `SELECT 1 FROM payment_applications pa WHERE pa.payment_id = t.id AND pa.bill_id = ANY($7::uuid[])`
-    : `SELECT 1 FROM payment_allocations pa WHERE pa.payment_id = t.id AND pa.invoice_id = ANY($7::uuid[])`;
+  const applied = p.lado === 'ap'
+    ? 'payment_applications pa WHERE pa.payment_id = t.id AND pa.unapplied_at IS NULL AND pa.bill_id = ANY($7::uuid[])'
+    : 'payment_allocations pa WHERE pa.payment_id = t.id AND pa.unapplied_at IS NULL AND pa.invoice_id = ANY($7::uuid[])';
   const r = await query<{ id: string; numero: string }>(
     `SELECT t.id, t.payment_number AS numero
        FROM ${p.tabla} t
+       CROSS JOIN LATERAL (SELECT SUM(pa.amount_applied) AS amount FROM ${applied}) applied
       WHERE t.entity_id = $1
         AND t.${col} = $2
         AND t.cfdi_uuid IS NULL
         AND t.status = 'completed'
-        AND ABS(t.payment_amount - $3::numeric) <= $4::numeric
         AND t.payment_date BETWEEN $5::date - $6::int AND $5::date + $6::int
-        AND EXISTS (${apps})
-      ORDER BY ABS(t.payment_date - $5::date), t.payment_number
+        AND applied.amount IS NOT NULL
+        AND (ABS(t.payment_amount - $3::numeric) <= $4::numeric OR ABS(applied.amount - $3::numeric) <= $4::numeric)
+      ORDER BY ABS(t.payment_amount - $3::numeric) <= $4::numeric DESC, ABS(t.payment_date - $5::date), t.payment_number COLLATE "C"
       LIMIT 1`,
     [
       p.entityId,
@@ -771,4 +918,44 @@ async function buscarPagoExistente(p: {
     ]
   );
   return r.rows[0] ?? null;
+}
+
+/**
+ * MNE-001-1330 (#1529) · The payments of the counterparty with no REP yet, in
+ * the window and the currency of the node, that keep on account at least what
+ * it states: any of them can be its money. CFF art. 29-A fr. VII b) asks for
+ * one receipt per payment, so a second payment would be a second deposit that
+ * never happened. A credit of the vendor (`VENDOR_CREDIT_METHOD`) moved no
+ * money and is not one; a credit transferred from another customer is, since
+ * the deposit it came from is already in the bank.
+ */
+async function paymentsOnAccount(p: {
+  side: 'ap' | 'ar';
+  entityId: string;
+  counterpartyId: string;
+  currency: string;
+  amount: Decimal;
+  tolerance: Decimal;
+  date: Date;
+  window: number;
+}): Promise<Array<{ number: string; date: string; left: string }>> {
+  const [table, party, left] = p.side === 'ap'
+    ? ['vendor_payments', 'vendor_id', `(t.payment_amount - COALESCE((SELECT SUM(pa.amount_applied) FROM payment_applications pa
+                                          WHERE pa.payment_id = t.id AND pa.unapplied_at IS NULL), 0))`]
+    : ['customer_payments', 'customer_id', cashOnAccountSql('t')];
+  const r = await query<{ number: string; date: string; left: string }>(
+    `SELECT t.payment_number AS number, t.payment_date::text AS date, ${left}::numeric(19,2)::text AS left
+       FROM ${table} t
+      WHERE t.entity_id = $1
+        AND t.${party} = $2
+        AND t.cfdi_uuid IS NULL
+        AND t.status = 'completed'
+        AND t.payment_method <> $8
+        AND TRIM(t.currency_code) = $7
+        AND t.payment_date BETWEEN $5::date - $6::int AND $5::date + $6::int
+        AND ${left} > 0 AND ${left} >= $3::numeric - $4::numeric
+      ORDER BY ABS(t.payment_date - $5::date), t.payment_number COLLATE "C"`,
+    [p.entityId, p.counterpartyId, p.amount.toFixed(2), p.tolerance.toFixed(2), p.date, p.window, p.currency.trim(), VENDOR_CREDIT_METHOD]
+  );
+  return r.rows;
 }

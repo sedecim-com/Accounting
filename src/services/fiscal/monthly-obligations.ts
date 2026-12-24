@@ -16,13 +16,13 @@ import {
   INFORMATIVE_OBLIGATIONS,
   type FiledChain,
   type FiledReturn,
-  type FiledReturnObligation,
+  type MonthlyReturnObligation,
 } from './filed-returns.js';
 import { filingDueDate, rmfOf, type FilingDueDate } from './filing-due-dates.js';
 import { generateFilingWorkpaper, inReadOnlySnapshot, type FilingForm, type FormSection } from './filing-workpaper.js';
 import { roundToWhole } from './iva-workpaper.js';
 import { withheldInRange } from './provisional-income-tax.js';
-import { readWithheldVatCreditMonth, type WithheldVatRemittance } from './withheld-vat-credit.js';
+import type { WithheldVatRemittance } from './withheld-vat-credit.js';
 import { withheldVatToRemitOfMonth } from './withheld-vat-to-remit.js';
 
 // ============================================================
@@ -85,7 +85,7 @@ export interface ObligationFinding {
 }
 
 export interface MonthlyObligation {
-  obligation: FiledReturnObligation;
+  obligation: MonthlyReturnObligation;
   applies: Applies;
   why: KeyedText;
   due: FilingDueDate;
@@ -199,8 +199,6 @@ const figureOf = (s: FormSection): NonNullable<BooksView['figure']> =>
  * there and paid in full; otherwise the paper leaves it out and names it.
  */
 async function recordedRemittance(r: Reading): Promise<WithheldVatRemittance[] | undefined> {
-  const answer = await readWithheldVatCreditMonth(r.scope, r.client);
-  if (answer.value !== 'after_remittance') return undefined;
   const period = monthBefore(r.period);
   const filed = await filedReturnInForce(r.scope, 'withholdings', period, r.client);
   if (!filed || !new Decimal(filed.withheldVatPayable ?? 0).greaterThan(0)) return undefined;
@@ -303,7 +301,9 @@ async function withholdingsByTheBooks(r: Reading): Promise<BooksView> {
   };
   // MNE-001-910: the IVA is what the month's payments withheld. The ISR is still the accounts', and an account that
   // holds both (the `single` layout) is read whole: with every bill of the month paid in it, the two agree.
-  const { toRemit } = await withheldVatToRemitOfMonth(r.client, r.scope, r.year, r.month);
+  const { toRemit, documents } = await withheldVatToRemitOfMonth(r.client, r.scope, r.year, r.month);
+  // MNE-001-1370: an advance withholds before its bill is booked, so its ISR is in the accounts of a later month.
+  const later = documents.filter((d) => d.bookedLater).length;
   const withheldVat = { whole: roundToWhole(toRemit), cents: new Decimal(toRemit) };
   const apart = vat.every((id) => !isr.includes(id));
   const fromAccounts = await total(apart ? isr : [...new Set([...isr, ...vat])]);
@@ -312,8 +312,8 @@ async function withholdingsByTheBooks(r: Reading): Promise<BooksView> {
     parts: fromAccounts.cents.isZero() ? 1 : fromAccounts.parts + 1,
   };
   const other = await withheldInAnotherMonth(r, isr);
-  if (other.unpaid + other.earlier > 0) {
-    const notCompared = says('obligation.books.withheld_in_another_month', { unpaid: other.unpaid, earlier: other.earlier });
+  if (other.unpaid + other.earlier + later > 0) {
+    const notCompared = says('obligation.books.withheld_in_another_month', { unpaid: other.unpaid, earlier: other.earlier, later });
     return other.earlier > 0 || withheldVat.cents.greaterThan(0)
       ? { applies: 'yes', why: says('obligation.why.withholdings_paid_bills'), notCompared, withheldVat }
       : { applies: 'unknown', why: notCompared, notCompared, withheldVat };
@@ -424,7 +424,7 @@ function sameAmount(declared: Decimal, books: { whole: Decimal; cents: Decimal; 
   return declared.minus(books.whole).abs().lessThan(1) || declared.minus(books.cents).abs().lessThan(books.parts ?? 1);
 }
 
-async function obligationOf(r: Reading, obligation: FiledReturnObligation): Promise<MonthlyObligation> {
+async function obligationOf(r: Reading, obligation: MonthlyReturnObligation): Promise<MonthlyObligation> {
   const { today } = r.options;
   const filed = await filedReturnInForce(r.scope, obligation, r.period, r.client);
   const chain = await filedChainOf(r.scope, obligation, r.period, r.client);
@@ -484,7 +484,7 @@ async function obligationOf(r: Reading, obligation: FiledReturnObligation): Prom
 }
 
 /** In the order a month is filed: the payments of the 17th, then what only informs. */
-const ORDER: readonly FiledReturnObligation[] =
+const ORDER: readonly MonthlyReturnObligation[] =
   ['iva_monthly', 'isr_provisional', 'withholdings', 'ieps_monthly', 'diot', 'e_accounting'];
 
 /** Every monthly return to the SAT of one Mexican entity for one month. A foreign entity answers 404. */

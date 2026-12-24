@@ -37,6 +37,14 @@ entity is resolved, its tenant becomes the context automatically.
   than one active user, so reviewer attribution cannot be guessed. Every
   approval is an audit event (read it back with `mnemosine audit list`); ask
   WHO is approving and pass `--user <email>`.
+- **`user create` or `user archive` asks for `--user`** → the change of a login
+  is signed by the person who makes it, as any other write, and with several
+  users and no session nobody can be assumed. Only the first login of a firm
+  with no active user is signed by the system, and its audit row says so.
+- **`audit list` asks for `--as`** → the firm has several legal entities and no
+  session is open: the trail is read within the entities granted to a person, so
+  it needs to know who reads. (`--user` there filters whose rows.) "No active
+  entity" for an entity that exists means it is not granted to that person.
 - **`--user` rejected: "your session is X and --user says Y"** → the flag can
   RESTRICT but never SUBSTITUTE the authenticated subject. Naming yourself is
   accepted; naming anyone else is refused, because the fact would be attributed
@@ -57,24 +65,30 @@ entity is resolved, its tenant becomes the context automatically.
   `fiscal_credential_access_log`, `closing_packs` (the sealed close
   dossier), `income_tax_annual_inputs`, `income_tax_annual_return_totals` and
   `income_tax_returns_without_coefficient` (the annual-return figures of the
-  provisional ISR, and the returns that gave no profit coefficient), `sat_download_packages` (the SAT packages exactly as
+  provisional ISR, and the returns that gave no profit coefficient),
+  `income_tax_annual_workpaper_items` (the items of the annual ISR workpaper,
+  each with its source; MNE-001-850), `sat_download_packages` (the SAT packages exactly as
   delivered, the only copy once they expire) and the record of filed returns
   — `filed_tax_returns`, `filed_tax_return_credits` and `tax_balance_uses`,
   where an amended return is a new row linked to the one it replaces —,
-  `journal_entry_payment_traces` (the trace `entry trace record` gives a typed
-  bank entry, kept as recorded; MNE-001-595),
-  `migration_source_files` (the CatalogoCuentas and BalanzaComprobacion files
-  of `chart import` and `opening-balance import`, exactly as read), and
+  `journal_entry_payment_traces` (the trace `entry trace record` gives an entry
+  that moved the bank with no payment behind it, kept as recorded; MNE-001-595),
+  `migration_source_files` (the files of `chart import`, `opening-balance
+  import`, `customer import`, `vendor import` and `asset import`, exactly as
+  read), and
   `inventory_movements` (the item subledger, where each movement keeps the
   cost it posted and a later difference is a `recost` row; #1464, no command
-  writes it yet), and `payroll_opening_ytd` (the US wages a worker was paid
-  in the year before the system, which the yearly caps count; a correction
-  is a new row and the latest is in force; #1515),
+  writes it yet), and `payroll_opening_ytd` (what a worker was paid in the
+  year before the system, which the US yearly caps and the Mexican annual
+  ISR count; a correction is a new row and the latest is in force; #1515),
   `employee_benefit_terms` (a worker's own aguinaldo days, vacation premium
   and extra vacation days, dated; a change is a new row; #1502), and
   `year_close_attestations` (the going concern, subsequent events and
   inflationary environment attestations a person signs before the year is
-  sealed; signing again adds a row; MNE-001-869) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
+  sealed; signing again adds a row; MNE-001-869), and
+  `policy_decision_history` (each answer, dismissal and reopening of the
+  policy panel, with who, when and why; answering again adds a row;
+  MNE-001-1342) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
   refuses them anyway, reaching the schema owner too. A correction there is a
   new row, never a rewrite. The two layers live in different places: the
   trigger is created by the table's migration and nothing re-creates it if

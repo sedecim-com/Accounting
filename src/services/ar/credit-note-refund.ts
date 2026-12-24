@@ -1,10 +1,11 @@
 import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { withTransaction } from '../../database/connection.js';
-import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { attestEntryAsync } from '../accounting/posting.js';
 import { postCreditNoteRefundEntry } from '../accounting/ar-ap-posting.js';
+import { resolveOwnAccount } from '../payments/own-bank-account.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { todayFor } from '../policy/today.js';
 import { CREDIT_NOTE_REFUND_SOURCE, noteRefundedSql } from './customer-service.js';
@@ -34,6 +35,9 @@ export interface CreditNoteRefundResult {
   entryNumber: string;
   availableBefore: string;
   availableAfter: string;
+  /** MNE-001-1332 · our account the money left; null when the entry moved the bank role's. */
+  bankAccount?: { id: string; name: string } | null;
+  warnings?: ErrorMessageKey[];
   dryRun: boolean;
 }
 
@@ -70,6 +74,8 @@ export async function noteRefunds(
  * issued, or has nothing left; more than it has left; a day before the note or
  * before its last undo, or in the future; and a note in another currency, whose
  * exchange difference nothing here computes. A closed period refuses the entry.
+ * Without `bankAccountId`, the entity's only bank account, or a refusal naming
+ * them (`resolveOwnAccount`): the note keeps no method, so cash names its box.
  */
 export async function refundCreditNote(
   entityId: string,
@@ -119,18 +125,22 @@ export async function refundCreditNote(
       throw new ValidationError({ key: 'credit_note.refund.date', params: { ...named, date, from, to: today } }, 'date');
     }
 
+    const own = await resolveOwnAccount(client, {
+      entityId, direction: 'out', method: null, currency: note.currency_code, functional: note.functional, named: args.bankAccountId,
+    });
     const entry = await postCreditNoteRefundEntry(client, {
       id: noteId, entity_id: entityId, credit_note_number: note.credit_note_number, currency: note.currency_code,
-      amount: amount.toFixed(2), date, bank_account_id: args.bankAccountId ?? null,
+      amount: amount.toFixed(2), date, bank_account_id: own.account?.id ?? null,
     }, userId);
     const out: CreditNoteRefundResult = {
       creditNoteNumber: note.credit_note_number, amount: amount.toFixed(2), date, entryId: entry.id, entryNumber: entry.entry_number,
-      availableBefore: available.toFixed(2), availableAfter: available.minus(amount).toFixed(2), dryRun: opts.dryRun === true,
+      availableBefore: available.toFixed(2), availableAfter: available.minus(amount).toFixed(2),
+      bankAccount: own.account, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
     };
     await registrarAuditoria(client, {
       tenantId, legalEntityId: entityId, userId, action: 'update', entityType: 'credit_notes', entityId: noteId,
       oldValues: { available: out.availableBefore },
-      newValues: { evento: 'refund', amount: out.amount, date, entry: out.entryNumber, available: out.availableAfter },
+      newValues: { evento: 'refund', amount: out.amount, date, entry: out.entryNumber, available: out.availableAfter, bank_account: own.account?.name ?? null },
     });
     if (opts.dryRun) throw new RefundDryRunRollback(out);
     return out;

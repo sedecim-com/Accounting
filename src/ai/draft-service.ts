@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../services/accounting/posting.js';
+import { actingAs } from '../services/audit/audit-log.js';
 import { resolveLineOrigins, type OriginLine } from '../services/accounting/journal-entry-service.js';
 import { JournalEntryType } from '../types/index.js';
 import { matchApproval, onlyAPersonApproves, type MatchApprovalOpts } from './approval-policy.js';
@@ -31,8 +32,9 @@ import {
   avisarIdentidadDeclarada,
 } from '../auth/sujeto-activo.js';
 import { config } from '../config/index.js';
-import { ValidationError } from '../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
 import type { AgentContext } from './context.js';
+import type { Consulted } from './tools/observer.js';
 
 // ============================================================
 // AI DRAFT SERVICE
@@ -499,6 +501,12 @@ export interface CreateDraftInput {
    * with it, so there is no moment in which the draft is approvable unbound.
    */
   preRegistrationId?: string;
+  /**
+   * What the agent's tools had returned when it proposed this (MNE-001-1263).
+   * Set by the draft tool from the record of the turn, never by the model.
+   * Absent for an engine: the row then says it was not kept.
+   */
+  consulted?: Consulted;
 }
 
 export async function createDraft(
@@ -525,9 +533,9 @@ export async function createDraft(
   const inserted = await (client ? client.query.bind(client) : query)(
     `INSERT INTO ai_drafts (
       id, tenant_id, entity_id, draft_type, status, payload,
-      ai_confidence, ai_reasoning, ai_model, user_request, pre_registration_id
+      ai_confidence, ai_reasoning, ai_model, user_request, pre_registration_id, consulted
     )
-    SELECT $1, $2, $3, 'journal_entry', 'pending_review', $4::jsonb, $5, $6, $7, $8, $9::uuid
+    SELECT $1, $2, $3, 'journal_entry', 'pending_review', $4::jsonb, $5, $6, $7, $8, $9::uuid, $10::jsonb
      WHERE $9::uuid IS NULL
         OR EXISTS (SELECT 1 FROM pre_registrations WHERE id = $9::uuid AND entity_id = $3)`,
     [
@@ -536,6 +544,7 @@ export async function createDraft(
       input.confidence.toFixed(2), input.reasoning, input.model,
       input.userRequest ?? null,
       input.preRegistrationId ?? null,
+      input.consulted ? JSON.stringify(input.consulted) : null,
     ]
   );
   if (inserted.rowCount !== 1) {
@@ -612,15 +621,19 @@ export interface Reviewer {
  * por política atribuye al humano que la concedió y para eso está
  * `resolvePolicyGrantor`, que no autentica porque el otorgante no es
  * quien está delante de la terminal.
+ *
+ * `flag` is the option the person typed `email` in, for the messages:
+ * `audit list --user` already means whose rows, so there it is `--as`.
  */
-export async function resolveReviewer(tenantId: string, email?: string): Promise<Reviewer> {
+export async function resolveReviewer(tenantId: string, email?: string, flag = '--user'): Promise<Reviewer> {
   const sesion = await sujetoAutenticado();
   const elegido = decidirSujeto(sesion, email, {
     exigeAutenticacion: autenticacionExigida(),
+    flag,
   });
 
   if (!elegido.autenticado && email) {
-    avisarIdentidadDeclarada(email);
+    avisarIdentidadDeclarada(email, flag);
   }
 
   // Con sesión se busca primero por el `sub` del proveedor, que no
@@ -646,7 +659,7 @@ export async function resolveReviewer(tenantId: string, email?: string): Promise
     return usuarioActivoPorCorreo(tenantId, elegido.email, elegido.autenticado);
   }
 
-  return unicoUsuarioActivo(tenantId);
+  return unicoUsuarioActivo(tenantId, flag);
 }
 
 /**
@@ -686,7 +699,7 @@ async function usuarioActivoPorCorreo(
   return { userId: result.rows[0].id, email: result.rows[0].email };
 }
 
-async function unicoUsuarioActivo(tenantId: string): Promise<Reviewer> {
+async function unicoUsuarioActivo(tenantId: string, flag: string): Promise<Reviewer> {
   const result = await query<{ id: string; email: string }>(
     `SELECT id, email FROM users
      WHERE tenant_id = $1 AND is_active = true
@@ -698,7 +711,9 @@ async function unicoUsuarioActivo(tenantId: string): Promise<Reviewer> {
   }
   if (result.rows.length > 1) {
     throw new Error(
-      'There are multiple active users in this tenant; specify the reviewer with --user <email> to attribute the journal entry correctly'
+      flag === '--user'
+        ? 'There are multiple active users in this tenant; specify the reviewer with --user <email> to attribute the journal entry correctly'
+        : `There are multiple active users in this tenant; say which one you are with ${flag} <email>`
     );
   }
   return { userId: result.rows[0].id, email: result.rows[0].email };
@@ -775,6 +790,26 @@ export interface DraftCorrection {
   basedOnHash: string;
 }
 
+const draftNotFound = (id: string): NotFoundError =>
+  new NotFoundError({ key: 'error.RESOURCE_NOT_FOUND.draft', params: { id } });
+
+/**
+ * Refuses a draft that is no longer pending or, given the hash of what was
+ * reviewed, one whose content changed since. Returns the hash of what it
+ * holds. The approval asks it under the row lock; `draft approve` also asks
+ * it of every draft before it posts the first one.
+ */
+export function requirePending(draft: DraftRow, expectedHash?: string): string {
+  if (draft.status !== 'pending_review') {
+    throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.already_reviewed', params: { status: draft.status } });
+  }
+  const storedHash = canonicalDraftHash(draft.payload, draft.origin);
+  if (expectedHash !== undefined && storedHash !== expectedHash) {
+    throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.changed_after_review' });
+  }
+  return storedHash;
+}
+
 /**
  * Shared approval core for the human path (approveDraft) and the policy
  * path (autoApproveDraftByPolicy). Identical transaction, row lock, hash
@@ -799,18 +834,11 @@ async function approveDraftInternal(
       [draftId, ctx.entityId]
     );
     const draft = locked.rows[0] ? withOrigin(locked.rows[0]) : undefined;
-    if (!draft) throw new Error(`Draft ${draftId} does not exist in this entity`);
-    if (draft.status !== 'pending_review') {
-      throw new Error(`The draft was already ${draft.status === 'approved' ? 'approved' : 'rejected'}`);
-    }
-
+    if (!draft) throw draftNotFound(draftId);
     // Drift detection: the hash of what the human reviewed must match the
     // payload we are about to post, read UNDER the row lock.
+    const storedHash = requirePending(draft, expectedHash);
     const origin = draft.origin ?? null;
-    const storedHash = canonicalDraftHash(draft.payload, origin);
-    if (expectedHash !== undefined && storedHash !== expectedHash) {
-      throw new Error('Draft content changed after review; approval invalidated');
-    }
 
     // CORREGIR-Y-APROBAR. Sin corrección esto es literalmente el camino de
     // antes: approvedPayload === draft.payload y contentHash === storedHash.
@@ -822,15 +850,13 @@ async function approveDraftInternal(
       // camino que edita sin pasarlo no puede quedar con menos guardia que el
       // que sólo aprueba.
       if (correction.basedOnHash !== storedHash) {
-        throw new Error(
-          'Draft content changed after review; the correction was based on another version and is invalidated'
-        );
+        throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.correction_on_another_version' });
       }
       const diff = diffDraftPayloads(draft.payload, correction.payload);
       // El diff se escribe POR CONSTRUCCIÓN: no hay forma de corregir y
       // aprobar sin dejar registrado qué se cambió.
       if (diff.length === 0) {
-        throw new Error('The correction changes nothing; approve the draft as proposed instead');
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.draft.correction_changes_nothing' });
       }
       approvedPayload = correction.payload;
       notesToStore = [
@@ -1005,12 +1031,12 @@ async function approveDraftInternal(
       `UPDATE ai_drafts
        SET status = 'approved', journal_entry_id = $1,
            reviewed_by = $2, reviewed_at = NOW(), review_notes = $3,
-           approved_content_hash = $4
-       WHERE id = $5 AND entity_id = $6 AND status = 'pending_review'`,
-      [entry.id, reviewedByAs, notesToStore, contentHash, draftId, ctx.entityId]
+           approved_content_hash = $4, approved_with_correction = $5
+       WHERE id = $6 AND entity_id = $7 AND status = 'pending_review'`,
+      [entry.id, reviewedByAs, notesToStore, contentHash, correction !== undefined, draftId, ctx.entityId]
     );
     if (updated.rowCount !== 1) {
-      throw new Error(`Draft ${draftId} changed status during approval; everything was rolled back`);
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.changed_status', params: { id: draftId } });
     }
 
     return { entryId: entry.id, entryNumber: entry.entry_number };
@@ -1095,7 +1121,7 @@ export async function autoApproveDraftByPolicy(
   opts?: MatchApprovalOpts
 ): Promise<{ entryId: string; entryNumber: string; policyId: string }> {
   const draft = await getDraft(ctx, draftId);
-  if (!draft) throw new Error(`Draft ${draftId} does not exist in this entity`);
+  if (!draft) throw draftNotFound(draftId);
   if (draft.status !== 'pending_review') {
     throw new Error(`Draft ${draftId} is not pending review (status: ${draft.status})`);
   }
@@ -1138,13 +1164,15 @@ export async function autoApproveDraftByPolicy(
 
   // Hash binding to the exact content the policy matched.
   const matchedHash = canonicalDraftHash(draft.payload, draft.origin);
-  const result = await approveDraftInternal(
-    ctx,
-    draftId,
-    reviewer,
-    `auto-approved by policy ${policy.id} (${policy.mode})`,
-    matchedHash,
-    `policy:${policy.id}`
+  const result = await actingAs({ type: 'policy', label: policy.id }, () =>
+    approveDraftInternal(
+      ctx,
+      draftId,
+      reviewer,
+      `auto-approved by policy ${policy.id} (${policy.mode})`,
+      matchedHash,
+      `policy:${policy.id}`
+    )
   );
   return { ...result, policyId: policy.id };
 }
@@ -1162,6 +1190,6 @@ export async function rejectDraft(
     [reviewer.email, reason, draftId, ctx.entityId]
   );
   if (result.rowCount === 0) {
-    throw new Error(`No pending draft with id ${draftId} exists in this entity`);
+    throw new NotFoundError({ key: 'error.RESOURCE_NOT_FOUND.draft.none_pending', params: { id: draftId } });
   }
 }

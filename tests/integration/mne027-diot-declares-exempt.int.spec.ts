@@ -279,7 +279,7 @@ describe('the approval of an AI draft', () => {
         { tipo_factor: 'tasa', tax_rate: '16.00', valor_actos: '1000.0000', tax_amount: '160.0000' },
       ]);
     } finally {
-      await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lineas_factura_desde');
+      await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lineas_factura_desde', 'it@example.test');
     }
   }, 90_000);
 });

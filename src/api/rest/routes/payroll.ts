@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { boundedString, emailString, integerNumber, uuidString } from '../../../utils/zod-compat.js';
 import { keyedIssueParams, schemaMessage } from '../../../utils/zod-client-errors.js';
 import { parseW4 } from '../../../services/payroll/usa/federal/w4.js';
-import { INDIVIDUAL_TIN_RE } from '../../../services/ap/vendor-w9.js';
+import { INDIVIDUAL_TIN_RE } from '../../../services/ap/individual-tin.js';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
+import { depositExclusionText } from '../../../i18n/deposit-exclusion-text.js';
 import { t } from '../../../i18n/index.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import { AppError, NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
@@ -31,6 +32,7 @@ import {
   approvePayRun,
   markPayRunPaid,
 } from '../../../services/payroll/common/pay-run-service.js';
+import { PAYROLL_PAYMENT_METHODS } from '../../../services/payments/payment-method.js';
 import { postPayRunToGL } from '../../../services/payroll/common/gl-posting-service.js';
 import { generateAndStampCfdiNomina } from '../../../services/payroll/mx/cfdi-nomina-generator.js';
 import { generateSuaFile } from '../../../services/payroll/mx/sua-generator.js';
@@ -48,6 +50,7 @@ import {
 } from '../../../services/payroll/usa/benefits/benefits-service.js';
 import { generateIdseBatch } from '../../../services/payroll/integrations/imss-idse-adapter.js';
 import { generateNachaFile } from '../../../services/payroll/usa/nacha-generator.js';
+import { nachaCompanySchema } from '../../../services/payroll/usa/nacha-company.js';
 import { addOpeningYtd, listOpeningYtd, OPENING_YTD_BASES } from '../../../services/payroll/usa/opening-ytd.js';
 import { MINIMUM_WAGE_ZONES, PAY_RUN_TYPES } from '../../../database/enums.js';
 import { declararRiesgoRuta } from '../risk.js';
@@ -124,6 +127,14 @@ const openingYtdSchema = z.object({
   reason: boundedString({ min: 1, max: 500 }),
 }).strict();
 
+// `reason` is asked for with `replaces_batch_id`, by the service (MNE-001-1348).
+const nachaSchema = z.object({
+  pay_run_id: uuidString(),
+  company_info: nachaCompanySchema,
+  replaces_batch_id: uuidString().optional(),
+  reason: boundedString({ max: 500 }).optional(),
+});
+
 const createEmployeeSchema = z.object({
   entity_id: uuidString().optional(),
   // NOT NULL in `employees` and required by `employee create`: unpublished, a body that followed the contract was a 500 (MNE-001-1122).
@@ -159,6 +170,12 @@ const compensationChangeSchema = z.object({
   hourly_rate: z.union([z.string(), z.number()]).optional(),
   reason: z.string().optional(),
 });
+
+// CONTRACT (MNE-001-1333): how the net pay moves is stated, never assumed; it
+// stays on the paychecks of the run.
+const postPayRunSchema = z.object({
+  payment_method: z.enum(PAYROLL_PAYMENT_METHODS),
+}).strict();
 
 const createPayRunSchema = z.object({
   pay_period_id: uuidString(),
@@ -361,7 +378,8 @@ router.post(
     );
     const r = await query(`SELECT * FROM pay_runs WHERE id = $1`, [req.params.id]);
     // CONTRACT: `warnings` names each yearly parameter the pay date found without its new row (MNE-001-636),
-    // and each disability leave whose quotas the reader has to look at, with its `reason` (MNE-001-1258). The body's
+    // and each disability leave whose quotas the reader has to look at, with its `reason` (MNE-001-1258),
+    // and each worker whose deductions have no SAT key, which the payroll CFDI refuses (MNE-001-1322). The body's
     // lines take what the file of `pay-run calculate` takes, `disability_indemnity_due_by` (MNE-001-1273)
     // and `overtime_week` (MNE-001-1318) included.
     res.json({ data: { ...r.rows[0], warnings }, meta: meta(req) });
@@ -381,15 +399,17 @@ router.post(
 
 router.post(
   '/pay-runs/:id/post-to-gl',
-  declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'journal_entries POSTEADOS + account_balances' }),
+  declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'journal_entries POSTEADOS + account_balances + paychecks.payment_method' }),
   requirePermission('payroll:approve'),
   requireEntityAccess,
+  validateBody(postPayRunSchema),
   asyncHandler(async (req: Request, res: Response) => {
     const journalEntryId = await postPayRunToGL(
       req.params.id,
       req.user!.user_id,
       req.user!.tenant_id,
-      req.entityId!
+      req.entityId!,
+      (req.body as z.infer<typeof postPayRunSchema>).payment_method
     );
     res.json({ data: { journal_entry_id: journalEntryId }, meta: meta(req) });
   })
@@ -496,14 +516,28 @@ router.post('/form-940', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax
 }));
 
 // ---------- USA NACHA ----------
-router.post('/nacha', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'direct_deposit_batches + paychecks.direct_deposit_batch_id; produce la instruccion de pago que el banco ejecuta' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
-  const { pay_run_id, company_info } = req.body;
-  if (!pay_run_id || !company_info) throw new ValidationError('pay_run_id, company_info required');
+// CONTRACT (MNE-001-1348): the record of the request keeps the summary, not the
+// file, so `content` is only in the first answer to an Idempotency-Key.
+const summaryOnly = (body: unknown): unknown => {
+  const { data: { content: _file, ...summary }, ...rest } = body as { data: Record<string, unknown> };
+  return { ...rest, data: summary };
+};
+
+const NACHA_WRITES =
+  'direct_deposit_batches + paychecks.direct_deposit_batch_id + audit_log; produce la instruccion de pago que el banco ejecuta. ' +
+  'With an Idempotency-Key, data.content is only in the first answer: the record of the request keeps the summary, not the file';
+
+router.post('/nacha', declararRiesgoRuta({ riesgo: 'irreversible', recorded: summaryOnly, escribe: NACHA_WRITES }), requirePermission('payroll:approve'), requireEntityAccess, validateBody(nachaSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { pay_run_id, company_info, replaces_batch_id, reason } = req.body as z.infer<typeof nachaSchema>;
+  const replaces = replaces_batch_id === undefined ? undefined : { batchId: replaces_batch_id, reason: reason ?? '' };
   // TEN-11 (#235): the file carries every employee's account DECRYPTED, and a
   // session of company A got company B's. The guard validates the declared
   // entity; handing it to the generator is what scopes the run. Both.
-  const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info);
-  res.json({ data: result, meta: meta(req) });
+  const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info, { userId: req.user!.user_id, replaces });
+  // CONTRACT (MNE-001-1348): `excluded` names each paycheck the file does not
+  // carry; its `message` says so in the language the request negotiated.
+  const excluded = result.excluded.map((e) => ({ ...e, message: depositExclusionText(e, responseLanguage(res)) }));
+  res.json({ data: { ...result, excluded }, meta: meta(req) });
 }));
 
 // ---------- USA W-3 / EFW2 ----------

@@ -87,8 +87,8 @@ beforeAll(async () => {
   );
   await query(
     `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-       revenue_account_id, tax_amount, line_amount, total_amount)
-     VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,0,1000,1000)`,
+       revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+     VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,0,1000,1000, 'tasa', 0)`,
     [uuidv4(), invId, f.cuentas['4100']]
   );
   await issueInvoice(invId, f.userId, { entityId: f.entityId });
@@ -211,14 +211,14 @@ describe('MNE-001-112 · a revaluation key changes only without a live revaluati
 
   it('answering with the value already in force is not a change, and reopening it is', async () => {
     await resolvePolicy(tenant(), 'closing_exchange_rate_source', 'operations_source', f.userId);
-    await expect(reopenPolicy(tenant(), 'closing_exchange_rate_source')).rejects.toMatchObject({
+    await expect(reopenPolicy(tenant(), 'closing_exchange_rate_source', 'it@example.test')).rejects.toMatchObject({
       code: 'FX_REVALUATION_KEY_LOCKED',
     });
   });
 
   it("a tenant change passes over an entity that answers the key itself; that entity's own change does not", async () => {
     await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
-    await reopenPolicy(tenant(), 'closing_exchange_rate_source');
+    await reopenPolicy(tenant(), 'closing_exchange_rate_source', 'it@example.test');
     await resolvePolicy(tenant(), 'closing_exchange_rate_source', 'dof', f.userId);
     await expect(
       resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'closing_exchange_rate_source', 'fix_banxico', f.userId)
@@ -230,7 +230,7 @@ describe('MNE-001-112 · a revaluation key changes only without a live revaluati
       f.periodos[8],
       f.entityId,
     ]);
-    await reopenPolicy(tenant(), 'closing_exchange_rate_source');
+    await reopenPolicy(tenant(), 'closing_exchange_rate_source', 'it@example.test');
     await resolvePolicy(tenant(), 'closing_exchange_rate_source', 'fix_banxico', f.userId);
     const row = await query<{ resolved_value: string }>(
       `SELECT resolved_value FROM policy_decisions
@@ -258,8 +258,8 @@ async function usdInvoice(x: Fixture, day: string, amount: string): Promise<stri
   );
   await query(
     `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-       revenue_account_id, tax_amount, line_amount, total_amount)
-     VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,0,$3,$3)`,
+       revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+     VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,0,$3,$3, 'tasa', 0)`,
     [uuidv4(), invId, amount, x.cuentas['4100']]
   );
   await issueInvoice(invId, x.userId, { entityId: x.entityId });

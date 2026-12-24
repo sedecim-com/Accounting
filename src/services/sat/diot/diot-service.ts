@@ -60,9 +60,9 @@ import type {
 //   · diot_third_party_vat → whether a bill paid on behalf of a third party
 //     (the third-party receivable role, MNE-001-1003) is left out of the DIOT, the default,
 //     or declared with its IVA as not creditable (thirdPartyVatTreatment).
-//   · withheld_vat_credit_month → whether the IVA withheld to a supplier is
-//     declared as creditable with its payment or after its remittance
-//     (MNE-001-909; withheld-vat.ts).
+//   · withheld_vat_credit_month → the IVA withheld to a supplier is declared
+//     as creditable after its remittance, its one answer (MNE-001-909, 1307;
+//     withheld-vat.ts).
 //
 // ARMAR NO SE NIEGA; ENTREGAR SÍ. `construirDiot` termina siempre y devuelve
 // todos los hallazgos, porque las dos políticas que se niegan prometen
@@ -457,9 +457,9 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
     hallazgos.push(...hallazgosDelMayor);
 
     // ── EL DESGLOSE, DOCUMENTO POR DOCUMENTO ────────────────────────────
-    const withheldVat = pWithheldVat.value === 'after_remittance'
-      ? await withheldVatOfDiot(client, ctx, { year: anio, month: mes }, pUndoMonth.value, politicaBaseExenta)
-      : null;
+    const withheldVat = await withheldVatOfDiot(
+      client, ctx, { year: anio, month: mes }, pUndoMonth.value, politicaBaseExenta, pWithheldVat.retired, hechos
+    );
     const porTercero = new Map<string, { documentos: DocumentoDelRenglon[]; retenido: Decimal }>();
     for (const h of hechos) {
       const { desglose: whole, hallazgos: hallazgosDelDoc } = desglosarDocumento({
@@ -473,7 +473,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         unstatedRegime,
       });
       hallazgos.push(...hallazgosDelDoc);
-      const desglose = withheldVat?.creditedOf(h, whole) ?? whole;
+      const desglose = withheldVat.creditedOf(h, whole);
       if (h.renglones.length === 0) {
         hallazgos.push({
           codigo: 'DIOT-SIN-RENGLONES',
@@ -491,17 +491,38 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         metodo: h.metodo.metodo,
         origenDelMetodo: h.metodo.origin,
         ivaPagado: desglose === whole ? h.ivaPagado : ivaDelDesglose(desglose),
-        ivaRetenido: h.ivaRetenido,
+        // MNE-001-1370: by the day the money left, below.
+        ivaRetenido: new Decimal(0).toFixed(DECIMALES_DIOT),
         ...(new Decimal(h.nonCreditableVat).isZero() ? {} : { nonCreditableVat: h.nonCreditableVat }),
         desglose,
       });
-      acumulado.retenido = acumulado.retenido.plus(h.ivaRetenido);
       porTercero.set(h.vendorId, acumulado);
+    }
+
+    // MNE-001-1370 · Field 48 is what the month withheld, on the day its money left (LIVA art. 1o.-A). The bill
+    // of an advance is applied, and its acts declared, in a later month: it has its withholding here and no acts.
+    for (const w of ledger.withheldByMoney) {
+      if (thirdPartyVat === 'exclude' && ledger.thirdPartyBills.has(w.billId)) continue;
+      const row = porTercero.get(w.vendorId) ?? { documentos: [], retenido: new Decimal(0) };
+      const own = row.documentos.find((d) => d.billId === w.billId);
+      if (own) own.ivaRetenido = w.amount;
+      else {
+        row.documentos.push({
+          billId: w.billId, billNumber: w.billNumber, metodo: w.method.metodo, origenDelMetodo: w.method.origin,
+          ivaPagado: new Decimal(0).toFixed(DECIMALES_DIOT), ivaRetenido: w.amount, desglose: desgloseCero(),
+        });
+        hallazgos.push({
+          codigo: 'DIOT-WITHHELD-ON-ADVANCE', severidad: 'aviso', documentId: w.billId, documentNumber: w.billNumber,
+          mensaje: { key: 'diot.finding.withheld_on_advance', params: { billNumber: w.billNumber, amount: new Decimal(w.amount).toFixed(2) } },
+        });
+      }
+      row.retenido = row.retenido.plus(w.amount);
+      porTercero.set(w.vendorId, row);
     }
 
     // MNE-001-909 · Before the credit notes below: the VAT remitted is declared beside the month's acts of the
     // supplier, and §3.3 compares it with their value before the notes (field 12), not net of them.
-    if (withheldVat) hallazgos.push(...withheldVat.addRemitted((id) => porTercero.get(id)?.documentos));
+    hallazgos.push(...withheldVat.addRemitted((id) => porTercero.get(id)?.documentos));
 
     // ── THE RECEIVED CREDIT NOTES (MNE-001-791) ─────────────────────────
     // Each takes off its month what its own entry took out of 1130, read by the IVA paper's own reader in one

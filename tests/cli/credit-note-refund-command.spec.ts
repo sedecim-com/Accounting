@@ -70,7 +70,7 @@ beforeEach(() => {
   service.mockReset();
   service.mockImplementation(async (_e, _n, a, _u, o) => ({
     creditNoteNumber: 'CN-2026-00007', amount: a.amount ?? '232.00', date: a.date ?? '2026-09-15', entryId: 'je-1', entryNumber: 'JE-2026-00009',
-    availableBefore: '232.00', availableAfter: '0.00', dryRun: o?.dryRun === true,
+    availableBefore: '232.00', availableAfter: '0.00', bankAccount: { id: 'b1', name: 'Operativa' }, warnings: [], dryRun: o?.dryRun === true,
   }));
 });
 
@@ -86,10 +86,12 @@ describe('credit-note refund record', () => {
   it('confirmed, it rehearses and writes once, on the day of the rehearsal', async () => {
     const { out, errors } = await refund(['--yes', '--json']);
     expect(errors).toEqual([]);
-    expect(service.mock.calls.map((c) => [c[2].date, c[4]])).toEqual([[undefined, { dryRun: true }], ['2026-09-15', { dryRun: false }]]);
+    // And through the account of the rehearsal (MNE-001-1332).
+    expect(service.mock.calls.map((c) => [c[2].date, c[2].bankAccountId, c[4]]))
+      .toEqual([[undefined, null, { dryRun: true }], ['2026-09-15', 'b1', { dryRun: false }]]);
     expect((JSON.parse(out) as { rows: unknown[] }).rows[0]).toEqual({
       credit_note_number: 'CN-2026-00007', refunded: '232.00', date: '2026-09-15', journal_entry: 'JE-2026-00009',
-      available_before: '232.00', available_after: '0.00', dry_run: false,
+      available_before: '232.00', available_after: '0.00', bank_account: 'Operativa', warnings: [], dry_run: false,
     });
   });
 

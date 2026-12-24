@@ -49,8 +49,8 @@ async function post(path: string, body: unknown): Promise<void> {
   expect(await call('POST', path, body)).toBe(201);
 }
 
-const row = () => (query.mock.calls as unknown as [string, string[]][])[0][1].slice(3, 6);
-const written = (): unknown => JSON.parse((query.mock.calls as unknown as [string, string[]][])[0][1][6]);
+const row = () => (query.mock.calls as unknown as [string, string[]][])[0][1].slice(4, 7);
+const written = (): unknown => JSON.parse((query.mock.calls as unknown as [string, string[]][])[0][1][8]);
 
 describe('the audit log and a worker\'s RFC', () => {
   beforeEach(() => query.mockClear());
