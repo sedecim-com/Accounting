@@ -349,6 +349,14 @@
     },
     {
       "class": "column",
+      "where": "invoices.cfdi_metodo_pago",
+      "es": "cfdi_metodo_pago",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The `MetodoPago` attribute of CFDI 4.0, catalogue c_MetodoPago: PUE or PPD (migration 434, MNE-001-500). The same official field as `xml_documents.metodo_pago`, with the prefix the invoice's other CFDI columns carry; `payment_method` is already the name of how a receipt was paid."
+    },
+    {
+      "class": "column",
       "where": "legal_entities.curp",
       "es": "curp",
       "en": null,
