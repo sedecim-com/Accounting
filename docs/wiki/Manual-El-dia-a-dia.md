@@ -135,12 +135,12 @@ npm run mnemosine -- memory
 Mira cuántos son y de qué estado:
 
 ```bash
-npm run mnemosine -- drafts -s pending_review
+npm run mnemosine -- draft list
 ```
 
-**Qué vas a ver.** Una línea por borrador: fecha, descripción, número de renglones, confianza de la IA, estado e identificador.
+**Qué vas a ver.** Un renglón por borrador: identificador, estado, fecha, descripción, número de renglones, total, confianza de la IA y el UUID del CFDI. Con `draft show <id>` ves uno completo, con su razonamiento.
 
-**Lo que no vas a ver, y hay que saberlo:** `drafts` no muestra el importe, no tiene `--limit`, no tiene filtros por monto ni por confianza, y no tiene salida en JSON. Si tienes 180 borradores no hay forma de ordenarlos por materialidad para revisar primero los grandes. Es la limitación más incómoda del flujo, y no hay rodeo desde la terminal.
+**Lo que no hace, y hay que saberlo:** `draft list` no ordena ni filtra por monto ni por confianza. Si tienes 180 borradores y quieres revisar primero los grandes, pide `--limit 500 --json` y ordénalos fuera.
 
 Una preparación que sí ayuda mucho: **antes de entrar a la cola, abre una segunda terminal** con el espejo de CFDI. Dentro de la revisión no vas a poder consultar nada.
 

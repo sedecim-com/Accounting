@@ -230,8 +230,13 @@ npm run mnemosine -- review            # [a]pprove  [r]eject  [s]kip  [q]uit
 npm run mnemosine -- review --user admin@demo.com   # attribute to another reviewer
 
 # List drafts and their status
-npm run mnemosine -- drafts
-npm run mnemosine -- drafts --status rejected
+npm run mnemosine -- draft list
+npm run mnemosine -- draft list --status rejected
+npm run mnemosine -- draft show <id>
+
+# Approve or reject by id: the hash is the one `draft show` printed
+npm run mnemosine -- draft approve <id> --hash <hash> --yes
+npm run mnemosine -- draft reject <id> --reason "It belongs to July"
 
 # Agent questions: answer (they become precedents) or dismiss
 npm run mnemosine -- dudas

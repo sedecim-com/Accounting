@@ -17002,6 +17002,76 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'inventory.costing.return_before_sale': 'The return {movement} is dated before the sale {sale} it reverses.',
   'inventory.costing.return_exceeds_sale':
     'The return {movement} brings back {quantity} units of the sale {sale}, which has {left} left to return.',
+  // #1456 · `mnemosine draft`: the drafts for review, read by id (src/cli/draft-command.ts).
+  'help.draft.description': 'The journal entry drafts waiting for a person, by id: read them, and see the hash of what an approval would post',
+  'help.draft.argument.id': 'id of the draft, as `draft list` gives it',
+  'help.draft.list.description': 'List the review queue: each draft with its status, confidence, number of lines and total',
+  'help.draft.list.footer':
+    'Examples:\n' +
+    '  What is waiting for review:\n' +
+    '    mnemosine draft list\n' +
+    '  Every draft, approved and rejected too, for a script:\n' +
+    '    mnemosine draft list --all --json',
+  'help.draft.show.description': 'Show one draft: its lines, the reasoning and model behind it, the CFDI it comes from, and the hash of what an approval would post',
+  'help.draft.show.footer':
+    'Example:\n' +
+    '  One draft whole, for a script:\n' +
+    '    mnemosine draft show 11111111-1111-4111-8111-111111111111 --json',
+  'draft.not_found': 'No draft {id} in this entity. List them with `mnemosine draft list --all`.',
+  'draft.show.status': 'status:',
+  'draft.show.model': 'model:',
+  'draft.show.notes': 'review notes:',
+  'draft.show.hash': 'hash of what would be approved:',
+  'help.draft.argument.ids': 'id of a draft, as `draft list` gives it; several can follow',
+  'help.draft.approve.description':
+    'Approve drafts by id and POST them to the ledger, each bound to the hash of what you saw; with --query, only list what it would approve',
+  'help.draft.approve.option.hash': 'hash of the draft, as `draft show` gave it: one per id, in the same order (repeatable)',
+  'help.draft.approve.option.query': 'only list the pending drafts that match, with their hashes: vendor=<name or RFC>, confidence>=<n>, amount<=<n>',
+  'help.draft.approve.footer':
+    'Examples:\n' +
+    '  Approve what `draft show` printed, with its hash; it posts nothing if the draft changed since:\n' +
+    '    mnemosine draft approve 11111111-1111-4111-8111-111111111111 --hash e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 --yes\n' +
+    '  List what could be approved, and approve nothing:\n' +
+    '    mnemosine draft approve --query "vendor=RENTAS SA confidence>=0.9" --dry-run',
+  'help.draft.reject.description': 'Reject drafts by id with a reason, which is kept; nothing reaches the ledger',
+  'help.draft.reject.footer':
+    'Example:\n' +
+    '  Reject one draft:\n' +
+    '    mnemosine draft reject 11111111-1111-4111-8111-111111111111 --reason "It belongs to July"',
+  'draft.show.approve_with': 'To approve and post it: mnemosine draft approve {id} --hash {hash} --yes',
+  'draft.show.in_the_menu': 'An engine of the system proposed this draft: it is approved in the menu of `mnemosine review`.',
+  'draft.menu_only': 'Draft {id} was proposed by an engine of the system ({producer}), and is approved or rejected only in the menu of `mnemosine review`. Nothing was written.',
+  'draft.vendor_to_register':
+    'Approving draft {id} would register the vendor {name} (RFC {rfc}), and that yes is given only in the menu of `mnemosine review`. This draft was not posted.',
+  'draft.approve.needs_ids': 'Name the drafts to approve: mnemosine draft approve <id> --hash <hash> --yes. To list candidates use --query.',
+  'draft.approve.hash_malformed': '--hash takes the 64 hexadecimal characters that `draft show` prints, and got "{value}".',
+  'draft.approve.hash_count':
+    '{ids, plural, one {# draft was} other {# drafts were}} named with {hashes, plural, one {# hash} other {# hashes}}: give one --hash per id, in the same order, as `draft show` printed them.',
+  'draft.approve.needs_yes': 'Approving posts to the ledger: add --yes, or --dry-run to only check.',
+  'draft.approve.key_unneeded':
+    '--idempotency-key was not needed: each approval is bound to the hash of what was reviewed, and a repeat is refused by the status of the draft.',
+  'draft.approve.query_only_lists': '--query only lists: it takes no ids, no --hash and no --yes. Approve what you reviewed by its id and its hash.',
+  'draft.approve.query_unreadable':
+    'The query "{query}" cannot be read. Use vendor=<name or RFC>, confidence and amount with =, >= or <=, for example: vendor=RENTAS SA confidence>=0.9',
+  'draft.approve.query_total':
+    '{count, plural, one {# draft} other {# drafts}} for {total} in all. Nothing was approved: read each with `draft show`, then approve it by its id and its hash.',
+  'draft.approve.query_menu_only':
+    '{count, plural, one {# more matches} other {# more match}}, proposed by an engine of the system: `mnemosine review` has them.',
+  'draft.approve.invalid': 'Draft {id} cannot be posted as it is:\n- {errors}',
+  'draft.approve.dry_run': 'Dry run: {count, plural, one {the draft is} other {the # drafts are}} as you saw, and nothing was posted. What a CFDI asks (its vendor, its amounts) is checked only when it posts.',
+  'draft.approve.done': '{count, plural, one {# entry} other {# entries}} posted in the name of {email}.',
+  'draft.approve.stopped': 'Stopped at draft {id}: {posted} of {count} were posted. The rest are still pending.',
+  'draft.reject.dry_run': 'Dry run: {count, plural, one {# draft} other {# drafts}} would be rejected; nothing was written.',
+  'draft.reject.done': '{count, plural, one {# draft} other {# drafts}} rejected by {email}.',
+  // src/ai/draft-service.ts: what stops the approval of a draft, by any door.
+  'error.RESOURCE_NOT_FOUND.draft': 'Draft {id} does not exist in this entity',
+  'error.RESOURCE_NOT_FOUND.draft.none_pending': 'No pending draft with id {id} exists in this entity',
+  'error.RESOURCE_ALREADY_EXISTS.draft.already_reviewed': 'The draft was already {status, select, approved {approved} other {rejected}}',
+  'error.RESOURCE_ALREADY_EXISTS.draft.changed_after_review': 'Draft content changed after review; approval invalidated',
+  'error.RESOURCE_ALREADY_EXISTS.draft.correction_on_another_version':
+    'Draft content changed after review; the correction was based on another version and is invalidated',
+  'error.VALIDATION_ERROR.draft.correction_changes_nothing': 'The correction changes nothing; approve the draft as proposed instead',
+  'error.RESOURCE_ALREADY_EXISTS.draft.changed_status': 'Draft {id} changed status during approval; everything was rolled back',
 // Not `as const`: the literal type of every message no longer fits what tsc
 // serializes for the declaration (TS7056). Only the keys are read as types
 // (`keyof typeof EN`, es.ts, TranslationKey), and they stay exact.

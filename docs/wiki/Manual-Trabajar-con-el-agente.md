@@ -98,12 +98,17 @@ El día a día del agente pasa por dos comandos.
 ### Ver la cola
 
 ```bash
-mnemosine drafts
-mnemosine drafts -s pending_review
-mnemosine drafts -s rejected
+mnemosine draft list                      # lo que espera revisión
+mnemosine draft list -s rejected
+mnemosine draft list --all --json         # todos, para un script
+mnemosine draft show <id>                 # uno completo
 ```
 
-Cada renglón trae fecha, descripción, número de renglones, confianza, estatus e identificador. **No trae el importe**, y no hay filtros ni `--json`: es una lista, no una herramienta de triaje. Si la cola trae 200 borradores y quieres atacar primero los grandes, hoy no se puede desde aquí. Es la brecha más señalada de esta familia en [[Auditorias]].
+Cada renglón de `draft list` trae identificador, estatus, fecha, descripción, número de renglones, **total**, confianza y el UUID del CFDI. No ordena ni filtra por importe: para atacar primero los grandes, pide `--json` y ordénalos fuera. `drafts` sigue funcionando como antes, sin importe y sin salida de máquina.
+
+`draft show <id>` enseña un borrador completo: la misma ficha que `review`, más el modelo que lo propuso y el **hash de lo que se aprobaría**. Con `--json` salen los renglones, el razonamiento, el modelo, el UUID del CFDI y el hash. El identificador de un borrador de otra entidad responde «no encontrado», igual que uno que no existe.
+
+El razonamiento y los textos del CFDI los escribió un modelo o un tercero. Las dos hojas los imprimen sin secuencias de control: un salto de línea sale como un espacio y cualquier otro carácter de control como `�`.
 
 ### Trabajar la cola
 
@@ -125,6 +130,28 @@ Cuatro cosas que hay que saber antes de tocarlas:
 - **`s` no aprueba.** Aquí `s`, `sí` y `y` no valen: el sistema te lo explica y vuelve a preguntar. Enter pasa al siguiente sin tocar el borrador. Si no viste el mensaje «Asiento … creado y contabilizado.», no aprobaste.
 - **`r` pide el motivo.** Escríbelo bien: queda guardado y es lo que vas a leer dentro de tres meses cuando alguien pregunte por qué ese CFDI no está en el mayor. Después te ofrece sembrarlo como precedente.
 - **Apruebas lo que viste, no una fila.** El sistema calcula la huella del contenido que se te mostró y la vuelve a comprobar al aprobar. Si el borrador cambió entremedias, la aprobación se aborta en vez de postear algo distinto de lo que juzgaste.
+
+### Aprobar o rechazar por id
+
+Lo mismo que hace el menú, para quien ya leyó el borrador o lo hace desde un script:
+
+```bash
+mnemosine draft show <id>                                    # léelo; al pie va su hash
+mnemosine draft approve <id> --hash <hash> --yes             # lo contabiliza
+mnemosine draft reject <id> --reason "Va en julio"           # lo rechaza, con su motivo
+mnemosine draft approve --query "vendor=RENTAS SA confidence>=0.9" --dry-run   # sólo lista
+```
+
+- **El hash es tu sí a lo que leíste.** `draft approve` lo exige: uno por id, en el mismo orden. Si el borrador cambió después de que lo viste, sale con código 6 y no contabiliza nada; vuelve a leerlo con `draft show`.
+- **Aprobar contabiliza**, con las mismas comprobaciones y a nombre de la misma persona que en `review`: tu sesión, o el correo de `--user`. Aprobar dos veces deja una sola póliza.
+- **Con varios ids** se comprueban todos antes de contabilizar el primero. Si uno falla al contabilizarse, los anteriores quedan contabilizados, el comando los imprime y dice en cuál se detuvo.
+- **`--query` sólo lista** los pendientes que coinciden, con su total y su hash: `vendor=` (nombre o RFC del emisor), `confidence` y `amount`, con `=`, `>=` o `<=`. No lleva ids, ni `--hash`, ni `--yes`.
+- **Dos clases de borrador se quedan en `review`** y aquí se niegan con código 11: los que propone un motor del sistema (cierre, nómina, bajas de activo, conciliación) y el que daría de alta a un proveedor, porque ese sí se contesta en el menú.
+- **El agente no puede** correr ninguno de los dos.
+
+Por la API es lo mismo: `GET /v1/ai/drafts` da el `hash` de cada borrador, y `POST /v1/ai/drafts/:id/approve` lo acepta en el cuerpo. Con él, un borrador que cambió responde 409 y no contabiliza nada, y uno mal escrito responde 422. En esta versión es opcional: sin él no se compara nada.
+
+### Lo que revisa la aprobación
 
 Si el catálogo de cuentas cambió desde que se creó el borrador y ya no valida, `review` te lo dice con la lista de errores y lo deja pendiente en vez de tirarlo.
 
@@ -345,9 +372,9 @@ Esta lista existe para que no la descubras en un cierre.
 - **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
 - **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach` (o por el precedente que `review` te ofrece sembrar), no por el motivo del rechazo.
 - **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
-- **`review` no filtra ni aprueba en lote.** Es una cola primero-en-entrar, completa y sin cota. Con 200 borradores son 200 decisiones a mano.
+- **Nadie aprueba en lote lo que no leyó.** `review` es una cola primero-en-entrar, completa y sin filtro. `draft approve` acepta varios ids, pero pide el hash de cada uno: con 200 borradores siguen siendo 200 lecturas.
 - **La pantalla de revisión no trae el comprobante al lado.** Hay que copiar el UUID y consultarlo aparte.
-- **`drafts` no muestra importes ni tiene salida de máquina.** No se puede triar por materialidad desde la terminal.
+- **`draft list` no filtra ni ordena por importe.** Enseña el total y lo da en JSON; el orden por materialidad lo pones tú fuera.
 - **No timbra, no cancela ante el SAT, no presenta declaraciones y no mueve dinero.** Nada de eso es una herramienta suya, ni puede serlo.
 
 Cada uno de estos huecos está registrado con su evidencia en [[Auditorias]] y priorizado en [[Hoja-de-ruta]].
@@ -378,7 +405,7 @@ mnemosine usage --since 7d
 **Cada mes, antes de cerrar**
 
 ```bash
-mnemosine drafts -s pending_review    # que la cola quede en cero
+mnemosine draft list                  # que la cola quede en cero
 mnemosine ledger stale-draft list --days 7
 mnemosine ai stats                    # la evidencia, si estás midiendo en sombra
 ```

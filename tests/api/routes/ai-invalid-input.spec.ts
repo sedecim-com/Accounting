@@ -180,6 +180,13 @@ describe('/v1/ai bodies: invalid input is a 422 in the envelope', () => {
     expect(approveDraft).not.toHaveBeenCalled();
   });
 
+  it('POST /drafts/:id/approve with a hash that is not one, in the language of the request (MNE-001-1261)', async () => {
+    const { status, json } = await call('POST', '/v1/ai/drafts/d-1/approve', { hash: 'abc' }, { 'accept-language': 'es' });
+    expect(status).toBe(422);
+    expect(json.errors?.[0].message).toBe('Cuerpo de la petición inválido: hash: Formato inválido');
+    expect(approveDraft).not.toHaveBeenCalled();
+  });
+
   it('POST /drafts/:id/reject without a reason', async () => {
     const { status, json } = await call('POST', '/v1/ai/drafts/d-1/reject', {});
     expect(status).toBe(422);

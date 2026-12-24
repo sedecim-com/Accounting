@@ -31,7 +31,7 @@ import {
   avisarIdentidadDeclarada,
 } from '../auth/sujeto-activo.js';
 import { config } from '../config/index.js';
-import { ValidationError } from '../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
 import type { AgentContext } from './context.js';
 
 // ============================================================
@@ -775,6 +775,26 @@ export interface DraftCorrection {
   basedOnHash: string;
 }
 
+const draftNotFound = (id: string): NotFoundError =>
+  new NotFoundError({ key: 'error.RESOURCE_NOT_FOUND.draft', params: { id } });
+
+/**
+ * Refuses a draft that is no longer pending or, given the hash of what was
+ * reviewed, one whose content changed since. Returns the hash of what it
+ * holds. The approval asks it under the row lock; `draft approve` also asks
+ * it of every draft before it posts the first one.
+ */
+export function requirePending(draft: DraftRow, expectedHash?: string): string {
+  if (draft.status !== 'pending_review') {
+    throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.already_reviewed', params: { status: draft.status } });
+  }
+  const storedHash = canonicalDraftHash(draft.payload, draft.origin);
+  if (expectedHash !== undefined && storedHash !== expectedHash) {
+    throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.changed_after_review' });
+  }
+  return storedHash;
+}
+
 /**
  * Shared approval core for the human path (approveDraft) and the policy
  * path (autoApproveDraftByPolicy). Identical transaction, row lock, hash
@@ -799,18 +819,11 @@ async function approveDraftInternal(
       [draftId, ctx.entityId]
     );
     const draft = locked.rows[0] ? withOrigin(locked.rows[0]) : undefined;
-    if (!draft) throw new Error(`Draft ${draftId} does not exist in this entity`);
-    if (draft.status !== 'pending_review') {
-      throw new Error(`The draft was already ${draft.status === 'approved' ? 'approved' : 'rejected'}`);
-    }
-
+    if (!draft) throw draftNotFound(draftId);
     // Drift detection: the hash of what the human reviewed must match the
     // payload we are about to post, read UNDER the row lock.
+    const storedHash = requirePending(draft, expectedHash);
     const origin = draft.origin ?? null;
-    const storedHash = canonicalDraftHash(draft.payload, origin);
-    if (expectedHash !== undefined && storedHash !== expectedHash) {
-      throw new Error('Draft content changed after review; approval invalidated');
-    }
 
     // CORREGIR-Y-APROBAR. Sin corrección esto es literalmente el camino de
     // antes: approvedPayload === draft.payload y contentHash === storedHash.
@@ -822,15 +835,13 @@ async function approveDraftInternal(
       // camino que edita sin pasarlo no puede quedar con menos guardia que el
       // que sólo aprueba.
       if (correction.basedOnHash !== storedHash) {
-        throw new Error(
-          'Draft content changed after review; the correction was based on another version and is invalidated'
-        );
+        throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.correction_on_another_version' });
       }
       const diff = diffDraftPayloads(draft.payload, correction.payload);
       // El diff se escribe POR CONSTRUCCIÓN: no hay forma de corregir y
       // aprobar sin dejar registrado qué se cambió.
       if (diff.length === 0) {
-        throw new Error('The correction changes nothing; approve the draft as proposed instead');
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.draft.correction_changes_nothing' });
       }
       approvedPayload = correction.payload;
       notesToStore = [
@@ -1010,7 +1021,7 @@ async function approveDraftInternal(
       [entry.id, reviewedByAs, notesToStore, contentHash, draftId, ctx.entityId]
     );
     if (updated.rowCount !== 1) {
-      throw new Error(`Draft ${draftId} changed status during approval; everything was rolled back`);
+      throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.changed_status', params: { id: draftId } });
     }
 
     return { entryId: entry.id, entryNumber: entry.entry_number };
@@ -1095,7 +1106,7 @@ export async function autoApproveDraftByPolicy(
   opts?: MatchApprovalOpts
 ): Promise<{ entryId: string; entryNumber: string; policyId: string }> {
   const draft = await getDraft(ctx, draftId);
-  if (!draft) throw new Error(`Draft ${draftId} does not exist in this entity`);
+  if (!draft) throw draftNotFound(draftId);
   if (draft.status !== 'pending_review') {
     throw new Error(`Draft ${draftId} is not pending review (status: ${draft.status})`);
   }
@@ -1162,6 +1173,6 @@ export async function rejectDraft(
     [reviewer.email, reason, draftId, ctx.entityId]
   );
   if (result.rowCount === 0) {
-    throw new Error(`No pending draft with id ${draftId} exists in this entity`);
+    throw new NotFoundError({ key: 'error.RESOURCE_NOT_FOUND.draft.none_pending', params: { id: draftId } });
   }
 }

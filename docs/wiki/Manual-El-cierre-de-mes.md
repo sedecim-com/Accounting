@@ -78,7 +78,7 @@ mnemosine ledger stale-draft list --days 7 --period 2026-08
 ```
 
 ```bash
-mnemosine drafts -s pending_review
+mnemosine draft list
 ```
 
 ```bash
@@ -543,7 +543,7 @@ mnemosine close --period 2026-08 --check
 
 # 1 · pólizas sin contabilizar (BLOQUEA)
 mnemosine ledger stale-draft list --days 7 --period 2026-08
-mnemosine drafts -s pending_review
+mnemosine draft list
 mnemosine review
 mnemosine entry list -s draft --period 2026-08
 
