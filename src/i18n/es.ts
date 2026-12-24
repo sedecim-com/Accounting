@@ -6786,6 +6786,9 @@ export const ES: Record<keyof typeof EN, string> = {
   // Decision review #1506: the application entry does not convert a foreign advance yet.
   'payment.apply.foreign_currency':
     'El pago {payment} está en {currency} y esta entidad lleva sus libros en {functional}. Su saldo a cuenta se registró al tipo de cambio del pago y cada gasto al suyo, así que aplicarlo exige convertir y asentar una diferencia cambiaria realizada que `payment apply` todavía no asienta: movería {currency} al pasivo como si fueran {functional}. No se aplicó nada. Aplica un pago en {currency} a sus gastos al registrarlo.',
+  // MNE-001-780; see en.ts.
+  'payment.reverse.date_before_cashing':
+    'El banco cobró el cheque del pago {payment} el {cashedOn}: una reversa fechada el {date} desharía el pago antes de que el cheque se pagara. Féchala el {cashedOn} o después. No se escribió nada.',
   // MNE-001-898, part 2; see en.ts.
   'payment.reverse.vendor_credit':
     '{payment} no es un pago: es el saldo que dejó la nota de crédito {note} al contabilizarse sobre el gasto pagado {bill}. Deshaz la nota, con: mnemosine vendor-credit unapply {note} --bill {bill} --reason "<por qué>". No se escribió nada.',
