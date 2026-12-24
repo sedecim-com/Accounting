@@ -105,6 +105,13 @@ describe('recordFiledReturn refuses by key, before Postgres speaks', () => {
       { obligation: 'isr_annual', credits: [], period: 'FY2026', filedOn: '2026-12-31', paidOn: '2026-12-31' }, 'filedOn', 'filed_return.filed_before_period_ends'],
     ['a payroll tax that does not say its state', { obligation: 'state_payroll_tax', credits: [] }, 'stateCode', 'filed_return.state_invalid'],
     ['a state on a return that is not paid to one', { stateCode: 'JAL' }, 'stateCode', 'filed_return.state_not_for_obligation'],
+    ['MNE-001-748 · a DIOT left without effect, which the rule does not cover',
+      { obligation: 'diot', credits: [], withoutEffect: true, replacesAcknowledgement: 'OP-SYN-0801' },
+      'withoutEffect', 'filed_return.without_effect_not_for_obligation'],
+    ['a return without effect that names none', { withoutEffect: true, credits: [] },
+      'replacesAcknowledgement', 'filed_return.without_effect_names_none'],
+    ['a return without effect that states a figure', { withoutEffect: true, credits: [], replacesAcknowledgement: 'OP-SYN-0801' },
+      'amountPayable', 'filed_return.without_effect_states_no_amount'],
     ['an amendment with no return named', { replacesAcknowledgement: '' }, 'replacesAcknowledgement',
       'filed_return.acknowledgement_required'],
   ])('%s', async (_, change, field, key) => {
@@ -142,12 +149,13 @@ const clientWith = (credited: string, last: () => Promise<unknown>) => ({
       rows: [{
         entityFound: true, userFound: true,
         refs: [{ id: 'r-0701', acknowledgementNumber: 'OP-SYN-0701', period: '2026-07', filedOn: '2026-08-14',
-          balanceInFavor: '5000.00' }],
+          balanceInFavor: '5000.00', withoutEffectBy: null }],
       }],
     })
     .mockResolvedValueOnce({ rows: [{}] })
     .mockResolvedValueOnce(julyLeft(credited))
     .mockResolvedValueOnce({ rows: [{}] })
+    .mockResolvedValueOnce({ rows: [] })
     .mockResolvedValueOnce({ rows: [] })
     .mockImplementationOnce(last),
 });

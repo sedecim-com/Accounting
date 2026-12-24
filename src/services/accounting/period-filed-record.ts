@@ -62,9 +62,14 @@ export interface PeriodFiledRecord {
   closing_packs: ClosingPackOfPeriod[];
 }
 
-/** True when the period has something recorded as filed or generated for the SAT. */
+/**
+ * True when the period has something recorded as filed or generated for the
+ * SAT. An obligation whose last return left it without effect is not filed
+ * (MNE-001-748): each chain comes in the order it was filed, so its last row says it.
+ */
 export function complementaryMayBeDue(record: PeriodFiledRecord): boolean {
-  return record.filed_returns.length > 0 || record.anexo24_files.length > 0;
+  const last = new Map(record.filed_returns.map((r) => [`${r.obligation} ${r.period} ${r.state ?? ''}`, r.return_type]));
+  return [...last.values()].some((type) => type !== 'no_effect') || record.anexo24_files.length > 0;
 }
 
 export async function periodFiledRecord(

@@ -125,6 +125,7 @@ const FILED_NAMES: Readonly<Record<string, Readonly<Record<string, TranslationKe
   return_type: {
     original: 'ledger.period.reopen.filed.return_type.original',
     amended: 'ledger.period.reopen.filed.return_type.amended',
+    no_effect: 'ledger.period.reopen.filed.return_type.no_effect',
   },
   kind: {
     catalogo: 'ledger.period.reopen.filed.kind.catalogo',

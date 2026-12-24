@@ -11486,6 +11486,7 @@ Options:
   --period <period>                        what the return covers: a month 2026-08; two months 2026-B4 (rcv, infonavit, or isn where its state says so); a quarter 2026-Q3 (isn only); the year FY2026 (isr-annual)
   --state <key>                            isn only, and required there: the state the payroll tax was paid to, by its key in the SAT catalogue (JAL, CMX, NLE)
   --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that period
+  --without-effect                         this complementary return leaves the obligation without effect, because its period or its tax was wrong (RMF 2.8.3.3 fr. II): it states no figure; isr-annual, iva, isr, withholdings and ieps only
   --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its period ends
   --acuse <number>                         operation number of the acknowledgement («acuse»), or the folio of the payment to the IMSS or to the state: how the record names this return
   --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
@@ -11504,12 +11505,15 @@ This records an amended return a person already filed (CFF art. 32). It sends no
 The return it replaces stays in the record. From now on the month is read from the amended one, and later working papers take its balance in favour from it.
 An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. A credit left out or lowered is recorded as given, with a warning naming it. --paid is what was paid with this return's own capture line.
 It is refused when it leaves less in favour than later months already credited: amend those returns first.
+With --without-effect the period is left with no return in force: its balance in favour is gone, the balances it credited are free again, and what was paid with it is a payment of something not owed, to ask back or offset (CFF arts. 22 and 23). To file that obligation again, run this command naming the return that left it without effect.
 
 Examples:
   See the row an amended July return would leave, with 4,200.00 in favour where 5,000.00 were declared, writing nothing:
     mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
   Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:
     mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
+  The IVA filed for July was August's: leave July without effect, after a rehearsal:
+    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --without-effect --filed-on 2026-09-10 --acuse OP-0703 --dry-run
 ```
 
 ### `mnemosine filing post` (alias: contabilizar)
@@ -11623,7 +11627,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --year <YYYY>                            year of the periods the returns cover, for example 2027
   --form <form>                            only this return: iva | isr | withholdings | ieps | diot | e-accounting | isr-annual | imss | rcv | infonavit | isn
-  -s, --status <status>                    only the returns in this state: filed | amended (filed is the one in force, amended the one a later return replaced)
+  -s, --status <status>                    only the returns in this state: filed | amended | no_effect (filed is the one in force, amended the one a later return replaced, no_effect the last one of a period it left without effect)
   --all-entities                           every client you were granted, instead of one entity
   -h, --help                               display help for command
 

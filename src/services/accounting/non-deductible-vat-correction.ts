@@ -6,6 +6,7 @@ import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
 import { CASH_RECLASS_PRODUCER, CASH_RECLASS_REFERENCE_PREFIX, reclassRoles } from './iva-cash-basis.js';
+import { IN_FORCE } from '../fiscal/filed-returns.js';
 import { APPLICATION_CREDIT_DATE } from '../sat/diot/hechos.js';
 
 // ============================================================
@@ -154,8 +155,8 @@ SELECT substring(d.payload->>'reference' from ${REFERENCE_PREFIX.length + 1}) AS
  WHERE d.tenant_id = $1 AND d.entity_id = $2 AND d.ai_model = $4 AND d.status IN ('pending_review', 'approved')`;
 
 const FILED = `
-SELECT DISTINCT to_char(period, 'YYYY-MM') AS month FROM filed_tax_returns
- WHERE entity_id = $1 AND obligation = 'iva_monthly' ORDER BY 1`;
+SELECT to_char(r.period, 'YYYY-MM') AS month FROM filed_tax_returns r
+ WHERE r.entity_id = $1 AND r.obligation = 'iva_monthly' AND ${IN_FORCE('r')} ORDER BY 1`;
 
 const fmt = (d: Decimal): string => d.toFixed(SCALE);
 

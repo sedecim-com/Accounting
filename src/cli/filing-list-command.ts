@@ -29,8 +29,10 @@ import {
 // payroll tax: its acknowledgement, what it left, and its place in the chain of
 // its period.
 // The return in force is `filed`; one an amended return replaced is `amended`,
-// with the number of the one that took its place. Both words are the published
-// states of `filing` (registry, §2.8).
+// with the number of the one that took its place. The last return of a period
+// that left the obligation without effect (MNE-001-748) is `no_effect`: that
+// period has none in force. The words are the published states of `filing`
+// (registry, §2.8).
 //
 // `--all-entities` reads the entities the person was granted, in one
 // statement. A period with no record is not a row: what is missing or late is
@@ -50,8 +52,10 @@ interface Opts {
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
 }
 
-/** The two states a recorded return has, and how the table says each. */
-const STATES = { filed: 'filing.list.status.filed', amended: 'filing.list.status.amended' } as const satisfies Record<string, TranslationKey>;
+/** The states a recorded return has, and how the table says each. */
+const STATES = {
+  filed: 'filing.list.status.filed', amended: 'filing.list.status.amended', no_effect: 'filing.list.status.no_effect',
+} as const satisfies Record<string, TranslationKey>;
 const STATE_NAMES = Object.keys(STATES) as Array<keyof typeof STATES>;
 
 /** One of `known`, or the refusal that lists them. */
@@ -96,7 +100,7 @@ export function registerFilingListCommand(program: Command, deps: FilingListDeps
       const rows = returns
         .map((x) => ({
           entity_id: x.entityId, entity: x.entityName, form: FORMS.find((f) => OBLIGATION_OF[f] === x.obligation),
-          period: x.period, state: x.stateCode, return_type: x.returnType, status: x.replacedByAcknowledgement === null ? 'filed' : 'amended',
+          period: x.period, state: x.stateCode, return_type: x.returnType, status: x.replacedByAcknowledgement !== null ? 'amended' : x.returnType === 'no_effect' ? 'no_effect' : 'filed',
           filed_on: x.filedOn, acuse: x.acknowledgementNumber, payable: x.amountPayable, in_favor: x.balanceInFavor,
           paid: x.amountPaid, paid_on: x.paidOn, replaces: x.replacesAcknowledgement, replaced_by: x.replacedByAcknowledgement,
         }))

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import { riskOf } from '../../src/cli/kernel/risk.js';
-import { creditsLeftOutCell, creditsLeftOutNotes, parseFilingCorrect, parseFilingRecord } from '../../src/cli/filing-record-command.js';
+import { creditsLeftOutCell, creditsLeftOutNotes, leftWithoutEffectNotes, parseFilingCorrect, parseFilingRecord } from '../../src/cli/filing-record-command.js';
 import { creditsLeftOut, type FiledReturnCredit } from '../../src/services/fiscal/filed-returns.js';
 import { setLanguage } from '../../src/i18n/index.js';
 import { CliError } from '../../src/cli/kernel/cli-error.js';
@@ -149,10 +149,31 @@ describe('parseFilingCorrect', () => {
     });
   });
 
+  it('MNE-001-748 · --without-effect is a filing with no figure, and says what stays for the person', () => {
+    expect(parseFilingCorrect({ form: 'isr-annual', period: 'FY2025', filedOn: '2026-05-04', acuse: 'OP-SYN-A2', replaces: 'OP-SYN-A1', withoutEffect: true }))
+      .toEqual({
+        obligation: 'isr_annual', period: 'FY2025', filedOn: '2026-05-04', acknowledgementNumber: 'OP-SYN-A2', withoutEffect: true,
+        replacesAcknowledgement: 'OP-SYN-A1',
+      });
+    expect(leftWithoutEffectNotes(undefined, 'OP-SYN-A1')).toEqual([]);
+    expect(leftWithoutEffectNotes({ amountPaid: '0.00', refundRequested: '0.00' }, 'OP-SYN-A1')).toEqual([]);
+    const both = { amountPaid: '900.00', refundRequested: '70.00' };
+    setLanguage('en');
+    expect(leftWithoutEffectNotes(both, 'OP-SYN-A1')).toEqual([
+      expect.stringContaining('900.00 was paid with OP-SYN-A1'), expect.stringContaining('refund of the balance of OP-SYN-A1, 70.00'),
+    ]);
+    setLanguage('es');
+    expect(leftWithoutEffectNotes(both, 'OP-SYN-A1')).toEqual([
+      expect.stringContaining('pago de lo indebido'), expect.stringContaining('devolución del saldo de OP-SYN-A1, 70.00'),
+    ]);
+    resetLanguage();
+  });
+
   it.each<[string, Record<string, unknown>, string]>([
     ['no --replaces', { replaces: undefined }, 'filing.correct.replaces_required'],
     ['a --replaces of spaces', { replaces: '  ' }, 'filing.correct.replaces_required'],
     ['a flag of the return itself', { period: '2026-13' }, 'filing.record.period_invalid'],
+    ['MNE-001-748 · a figure with --without-effect', { withoutEffect: true }, 'filing.correct.without_effect_amount'],
   ])('refuses %s with exit 2 by key', (_, change, key) => {
     expect(refusal({ ...AMENDED, ...change }, parseFilingCorrect)).toEqual({ exit: 2, key });
   });

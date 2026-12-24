@@ -331,6 +331,7 @@ const BENCHED: Record<string, string> = {
   '367': THIS_SPEC,
   '420': 'migration-420-cfdi-stored-once.int.spec.ts',
   '421': 'mne-001-1266-filed-periods-migration.int.spec.ts',
+  '422': 'mne-001-748-without-effect-migration.int.spec.ts',
 };
 
 /** Number → what it writes, for migrations no spec runs as the owner. */

@@ -9958,6 +9958,7 @@ WHAT IS RECORDED
   'ledger.period.reopen.filed.obligation.state_payroll_tax': 'State payroll tax (ISN)',
   'ledger.period.reopen.filed.return_type.original': 'original',
   'ledger.period.reopen.filed.return_type.amended': 'complementary',
+  'ledger.period.reopen.filed.return_type.no_effect': 'complementary that leaves it without effect',
   'ledger.period.reopen.filed.kind.catalogo': 'chart of accounts',
   'ledger.period.reopen.filed.kind.balanza': 'trial balance',
   'ledger.period.reopen.filed.kind.poliza': 'journal entries',
@@ -12456,16 +12457,28 @@ WHAT IS RECORDED
   'help.filing.correct.description':
     'Record an amended return («complementaria») already filed in the SAT portal, linked to the return it replaces; both are kept',
   'help.filing.correct.option.replaces': 'acuse of the return in force this one replaces: the last one filed for that period',
+  'help.filing.correct.option.without_effect':
+    'this complementary return leaves the obligation without effect, because its period or its tax was wrong (RMF 2.8.3.3 fr. II): it states no figure; isr-annual, iva, isr, withholdings and ieps only',
   'help.filing.correct.footer':
     'This records an amended return a person already filed (CFF art. 32). It sends nothing to the SAT.\n' +
     'The return it replaces stays in the record. From now on the month is read from the amended one, and later working papers take its balance in favour from it.\n' +
     'An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. A credit left out or lowered is recorded as given, with a warning naming it. --paid is what was paid with this return\'s own capture line.\n' +
     'It is refused when it leaves less in favour than later months already credited: amend those returns first.\n' +
+    'With --without-effect the period is left with no return in force: its balance in favour is gone, the balances it credited are free again, and what was paid with it is a payment of something not owed, to ask back or offset (CFF arts. 22 and 23). To file that obligation again, run this command naming the return that left it without effect.\n' +
     '\nExamples:\n' +
     '  See the row an amended July return would leave, with 4,200.00 in favour where 5,000.00 were declared, writing nothing:\n' +
     '    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run\n' +
     '  Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:\n' +
-    '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
+    '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json\n' +
+    '  The IVA filed for July was August\'s: leave July without effect, after a rehearsal:\n' +
+    '    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --without-effect --filed-on 2026-09-10 --acuse OP-0703 --dry-run',
+  'filing.correct.without_effect_amount': 'A return that leaves the obligation without effect declares zero in every field: {flag} does not go with --without-effect. Nothing was written.',
+  'filing.correct.without_effect_paid':
+    'Warning: {paid} was paid with {replaced} and the returns before it. Left without effect, that is a payment of something not owed: it does not pay another return on its own; ask it back or offset it (CFF arts. 22 and 23).',
+  'filing.correct.without_effect_refund':
+    'Warning: the refund of the balance of {replaced}, {refund}, was already asked, and that balance no longer exists. The record keeps the request and cannot take it back: withdraw it with the SAT.',
+  'filing.correct.recorded_without_effect':
+    'Recorded: {acuse} leaves {replaced} without effect, so {period} has no return in force. Both are kept. To file it again, name {acuse} in --replaces. Nothing was sent to the SAT.',
   'filing.correct.replaces_required': 'Missing --replaces: give the acuse of the return in force this amended return replaces. The first return of a period is recorded with `mnemosine filing record`. Nothing was written.',
   // ==== MNE-001-915 · filing post, the month's IVA determination as a draft (issues #308 and #1321) ====
   'help.filing.post.description':
@@ -12531,7 +12544,7 @@ WHAT IS RECORDED
   'help.filing.list.description': 'List the returns recorded for a year, with their acknowledgement and their amendments',
   'help.filing.list.option.year': 'year of the periods the returns cover, for example 2027',
   'help.filing.list.option.form': 'only this return: {forms}',
-  'help.filing.list.option.status': 'only the returns in this state: {states} (filed is the one in force, amended the one a later return replaced)',
+  'help.filing.list.option.status': 'only the returns in this state: {states} (filed is the one in force, amended the one a later return replaced, no_effect the last one of a period it left without effect)',
   'help.filing.list.option.all_entities': 'every client you were granted, instead of one entity',
   'help.filing.list.footer':
     'Examples:\n  mnemosine filing list --year 2027\n  mnemosine filing list --year 2027 --form iva --all-entities --status filed\n\nIt lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. Each row says its period: a month, two (2027-B1), a quarter (2027-Q1) or the year (FY2027). A period with no record is not a row; `obligation list` says what is missing or late among the monthly returns to the SAT.',
@@ -12540,6 +12553,7 @@ WHAT IS RECORDED
   'filing.list.status_invalid': '--status "{value}" does not exist: use {known}.',
   'filing.list.status.filed': 'in force',
   'filing.list.status.amended': 'replaced',
+  'filing.list.status.no_effect': 'without effect',
   'filing.list.coverage': 'A period with no record is not listed: `mnemosine obligation list` says what is missing or late among the monthly returns to the SAT.',
   'help.portfolio.description': 'List the clients you were granted: the current period of each, its ended periods still open, and the drafts and questions that wait for a person',
   'help.portfolio.option.attention': 'show only the clients that need work',
@@ -12624,7 +12638,7 @@ WHAT IS RECORDED
   'obligation.books.ieps_no_paper': 'The system has no IEPS workpaper.',
   'obligation.why.withholdings_paid_bills': 'Applies: the month paid bills with tax withheld (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
   'obligation.books.withheld_in_another_month': 'The month\'s withholding accounts are not what the return declares: what is withheld to a vendor is owed from the month it is paid (LIVA art. 1o.-A), and the books credit it with the bill. Bills of the month not paid in full by its end: {unpaid}; earlier bills paid in the month: {earlier}. Compare it by hand.',
-  'obligation.finding.not_filed': 'Missing: it was due on {due_on} and no return is recorded. If it was filed, record it with `filing record`.',
+  'obligation.finding.not_filed': 'Missing: it was due on {due_on} and no return in force is recorded. If it was filed, record it with `filing record`.',
   'obligation.finding.not_filed_applies_unknown': 'No return is recorded, and if it applies it was due on {due_on}.',
   'obligation.finding.filed_late': 'Filed late: {acknowledgement} is of {filed_on}, and it was due on {due_on}.',
   'obligation.finding.extension_used': '{acknowledgement} was filed on {filed_on}, in time only by the extension of the sixth digit: without it, the day was {base}. Check that the entity has that extension.',
@@ -13110,6 +13124,7 @@ WHAT IS RECORDED
   'filed_return.use_amount_not_positive': 'An offset is of more than zero. Nothing was written.',
   'filed_return.use_source_unknown': 'No return with operation number {acknowledgement} is recorded for this entity and this tax: record it first with `filing record`. Nothing was written.',
   'filed_return.use_source_replaced': 'Return {acknowledgement} is no longer in force: {inForce} replaced it for {period}. The balance is the one of the return in force: name {inForce}. Nothing was written.',
+  'filed_return.use_source_without_effect': 'The {period} obligation was left without effect, so the balance of {acknowledgement} no longer exists: there is nothing to ask back or offset. Nothing was written.',
   'filed_return.use_no_balance': 'Return {acknowledgement} left no balance in favour: there is nothing to ask back or offset. Nothing was written.',
   'filed_return.use_before_filed': 'The balance of {acknowledgement} exists from {filedOn}, the day its return was filed: it was not used on {usedOn}. Nothing was written.',
   'filed_return.use_offset_not_later': 'The balance of {sourcePeriod} does not offset the tax of {offsetPeriod}: it is used in another month and, for the IEPS, in a later one (LIEPS art. 5). Nothing was written.',
@@ -13147,9 +13162,15 @@ WHAT IS RECORDED
   'filed_return.credit_repeated': 'The balance of return {acknowledgement} is credited twice in this return: put both amounts in one credit. Nothing was written.',
   'filed_return.credit_source_unknown': 'No return with operation number {acknowledgement} is recorded for this entity and tax: record that return first, then the one that credits its balance. Nothing was written.',
   'filed_return.credit_source_not_earlier': 'Return {acknowledgement} covers {sourcePeriod}: a return for {period} credits balances of earlier months only (LIVA art. 6). Nothing was written.',
+  'filed_return.credit_source_without_effect': 'Return {acknowledgement} ({sourcePeriod}) was left without effect by {by}: its balance in favour no longer exists, so nothing of it is credited (RMF 2.8.3.3 fr. II). Nothing was written.',
   'filed_return.credit_source_no_balance': 'Return {acknowledgement} left no balance in favour: there is nothing of it to credit. Nothing was written.',
   'filed_return.credit_above_available': 'Return {acknowledgement} ({sourcePeriod}) has {available} of its balance in favour left to credit, after what the returns in force of other months credited, what was compensated and any refund request: {requested} cannot be credited from it (LIVA art. 6). Nothing was written.',
   'filed_return.amended_below_used': 'The amended return leaves {balance} in favour for {period}, but {used} of that balance is already used: {credited} credited by the returns in force {returns}, and {compensated} compensated. Amend those returns first, then record this one (LIVA art. 6, CFF art. 32). Nothing was written.',
+  'filed_return.without_effect_not_for_obligation': 'A {obligation} return is not left without effect: that complementary return is of provisional, definitive and annual payments to the SAT ({obligations}; RMF 2.8.3.3). Nothing was written.',
+  'filed_return.without_effect_names_none': 'A return that leaves an obligation without effect names the return in force it replaces. Nothing was written.',
+  'filed_return.without_effect_states_no_amount': 'A return that leaves an obligation without effect declares zero: it states no amount payable, balance in favour, credit, capture line or payment (RMF 2.8.3.3 fr. II). Nothing was written.',
+  'filed_return.already_without_effect': 'Return {acknowledgement} already left the {period} obligation without effect: there is no return in force to leave without it. Nothing was written.',
+  'filed_return.period_without_effect': 'The {period} obligation was left without effect by {acknowledgement}. The return that files it again is recorded with `filing correct --replaces {acknowledgement}` (RMF 2.8.3.3 fr. III). Nothing was written.',
   'filed_return.replaced_unknown': 'No return with operation number {acknowledgement} is recorded for this entity and tax: an amended return replaces one already recorded. Nothing was written.',
   'filed_return.replaced_other_period': 'Return {acknowledgement} covers {replacedPeriod}: an amended return for {period} replaces a return of the same period. Nothing was written.',
   'filed_return.amended_before_replaced': 'The amended return is filed on {filedOn}, before return {acknowledgement}, which it replaces, was filed on {replacedFiledOn}: an amendment comes after (CFF art. 32). Nothing was written.',

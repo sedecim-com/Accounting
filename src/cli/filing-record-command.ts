@@ -12,6 +12,7 @@ import {
   recordFiledReturn,
   type CreditLeftOut,
   type FiledReturnFiling,
+  type LeftWithoutEffect,
 } from '../services/fiscal/filed-returns.js';
 import { MX_STATE_KEYS } from '../services/payroll/common/employee-service.js';
 import { todayFor } from '../services/policy/today.js';
@@ -74,8 +75,16 @@ import {
 // figure and every `--credit` is stated again; the service writes a new row
 // linked to the old one, keeps both, and its readers take the month from the
 // new one. `filing record` has no `--replaces`: a second return for a month is
-// refused there. A return that leaves the obligation without effect (RMF
-// 2.8.3.3 fr. II) is not recorded yet: migration 337 has no row for it.
+// refused there.
+//
+// `--without-effect` IS THE OTHER COMPLEMENTARY (MNE-001-748, RMF 2.8.3.3 fr.
+// II): the one that leaves an obligation without effect because its period or
+// its tax was wrong. It is a flag of `filing correct`, not a leaf: the
+// catalogue has one verb for a complementary return, and this one also names
+// the return it replaces. The SAT's program puts every field at zero, so it
+// takes no figure, and the leaf refuses each. What the person still has to do
+// is said on stderr: the payment made with it, and a refund already asked.
+// Filing the obligation again (fr. III) is `filing correct` naming this one.
 //
 // A CREDIT THE AMENDMENT LEAVES OUT OR LOWERS IS A WARNING (MNE-001-749).
 // The service compares the amendment's credits with those of the return it
@@ -108,7 +117,7 @@ interface Opts {
   // quoted key mirrors that contract; it is not a name this code chose.
   'acuse'?: string;
   payable?: string; inFavor?: string; withheldVat?: string; paid?: string; paidOn?: string; credit?: string[];
-  replaces?: string; sameSubmission?: boolean;
+  replaces?: string; withoutEffect?: boolean; sameSubmission?: boolean;
   dryRun?: boolean;
 }
 
@@ -169,12 +178,20 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
     throw usageError({ key: 'filing.record.capture_line_blank' });
   }
   const sameSubmission = opts.sameSubmission ? { sameSubmission: true } : {};
-  if (INFORMATIVE_OBLIGATIONS.includes(OBLIGATION_OF[form])) {
+  const informative = INFORMATIVE_OBLIGATIONS.includes(OBLIGATION_OF[form]);
+  if (informative || opts.withoutEffect) {
     const stated = ([['--payable', opts.payable], ['--in-favor', opts.inFavor], ['--withheld-vat', opts.withheldVat],
       ['--capture-line', opts.captureLine], ['--paid', opts.paid], ['--paid-on', opts.paidOn], ['--credit', opts.credit],
     ] as const).find(([, value]) => value !== undefined);
-    if (stated) throw usageError({ key: 'filing.record.informative_amount', params: { flag: stated[0], form } });
-    return { obligation: OBLIGATION_OF[form], period, filedOn, acknowledgementNumber, ...sameSubmission };
+    if (stated) {
+      throw usageError(informative
+        ? { key: 'filing.record.informative_amount', params: { flag: stated[0], form } }
+        : { key: 'filing.correct.without_effect_amount', params: { flag: stated[0] } });
+    }
+    return {
+      obligation: OBLIGATION_OF[form], period, ...(stateCode === undefined ? {} : { stateCode }), filedOn, acknowledgementNumber,
+      ...sameSubmission, ...(opts.withoutEffect ? { withoutEffect: true } : {}),
+    };
   }
   if (opts.payable !== undefined && opts.inFavor !== undefined) throw usageError({ key: 'filing.record.result_both' });
   if (opts.payable === undefined && opts.inFavor === undefined) throw usageError({ key: 'filing.record.result_required' });
@@ -225,6 +242,15 @@ export function creditsLeftOutNotes(list: readonly CreditLeftOut[], replacedAckn
   }));
 }
 
+/** MNE-001-748 · what a person still has to look at when an obligation is left without effect, in the reader's language. */
+export function leftWithoutEffectNotes(left: LeftWithoutEffect | undefined, replaced: string): string[] {
+  if (!left) return [];
+  return [
+    ...(Number(left.amountPaid) > 0 ? [t('filing.correct.without_effect_paid', { paid: left.amountPaid, replaced })] : []),
+    ...(Number(left.refundRequested) > 0 ? [t('filing.correct.without_effect_refund', { refund: left.refundRequested, replaced })] : []),
+  ];
+}
+
 /** Carries a rehearsed row out of the transaction it rolls back. Never reaches the user. */
 class Rehearsal extends Error {
   constructor(readonly saved: unknown) {
@@ -268,7 +294,10 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
   optionByKey(leaf, '--form <form>', 'help.filing.record.option.form', { params: { forms: FORMS.join(' | ') } });
   optionByKey(leaf, '--period <period>', 'help.filing.record.option.period');
   optionByKey(leaf, '--state <key>', 'help.filing.record.option.state');
-  if (name === 'correct') optionByKey(leaf, '--replaces <acuse>', 'help.filing.correct.option.replaces');
+  if (name === 'correct') {
+    optionByKey(leaf, '--replaces <acuse>', 'help.filing.correct.option.replaces');
+    optionByKey(leaf, '--without-effect', 'help.filing.correct.option.without_effect');
+  }
   optionByKey(leaf, '--filed-on <date>', 'help.filing.record.option.filed_on');
   optionByKey(leaf, '--acuse <number>', 'help.filing.record.option.acuse');
   optionByKey(leaf, '--same-submission', 'help.filing.record.option.same_submission');
@@ -322,13 +351,17 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
         }],
         { ...opts, idField: 'id' }
       );
-      for (const note of creditsLeftOutNotes(saved.creditsLeftOut, saved.replacesAcknowledgement ?? '')) {
+      const withoutEffect = saved.returnType === 'no_effect';
+      const notes = withoutEffect
+        ? leftWithoutEffectNotes(saved.leftWithoutEffect, saved.replacesAcknowledgement ?? '')
+        : creditsLeftOutNotes(saved.creditsLeftOut, saved.replacesAcknowledgement ?? '');
+      for (const note of notes) {
         process.stderr.write(deps.palette.yellow(`  ${note}\n`));
       }
       if (legible(opts)) {
         const note = dryRun
           ? t('filing.record.dry_run')
-          : t(recorded, {
+          : t(withoutEffect ? 'filing.correct.recorded_without_effect' : recorded, {
               acuse: saved.acknowledgementNumber, period: [saved.period, saved.stateCode].filter(Boolean).join(' '), replaced: saved.replacesAcknowledgement ?? '',
             });
         process.stderr.write(deps.palette.dim(`  ${note}\n`));

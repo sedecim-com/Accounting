@@ -1,6 +1,6 @@
 # REGISTRY — los diccionarios vinculantes del árbol de comandos de mnemosine
 
-> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: cf7390f8c006d52c5019aa892bfb051eea4a147d
+> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: 1f7cbd981f9c882ce8364445b16f51c9b482492e
 
 **Estado: vinculante.** Este archivo prevalece sobre los once archivos de sección. Donde una sección discrepe de
 este archivo, la sección está mal y debe reescribirse. Donde este archivo calle, gobierna `research/cli-ux.md`
@@ -262,7 +262,7 @@ las invariantes del dominio son `asset check` / `inventory check`.
 
 `cfdi`·`cfdi` `pending \| validating \| ready \| processing \| completed \| rejected \| error` (005:87) ·
 `sat`·`sat` · `pac`·`pac` · `diot`·`diot` ·
-`filing`·`declaracion` `draft \| ready \| filed \| accepted \| rejected \| amended` (008:490) — **fiscal-mx posee el sustantivo; fiscal-us y nómina aportan sólo valores de `--form`** ·
+`filing`·`declaracion` `draft \| ready \| filed \| accepted \| rejected \| amended` (008:490) `\| no_effect` (la última declaración de un periodo, que dejó sin efecto la obligación: RMF 2.8.3.3 fr. II, MNE-001-748) — **fiscal-mx posee el sustantivo; fiscal-us y nómina aportan sólo valores de `--form`** ·
 `obligation`·`obligacion` `pending \| due \| filed \| waived` — **mismo fallo: fiscal-mx posee, los otros dos aportan valores de `--jurisdiction`/`--form`** ·
 `party`·`contraparte` · `rep`·`rep` · `annual`·`anual` ·
 `e-accounting`·`contabilidad-electronica` (**antes `eaccounting`·`contae`: no es una palabra, y el alias era opaco**) ·

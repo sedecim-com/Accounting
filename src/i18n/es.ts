@@ -8875,6 +8875,7 @@ QUÉ QUEDA REGISTRADO
   'ledger.period.reopen.filed.obligation.state_payroll_tax': 'impuesto estatal sobre nóminas (ISN)',
   'ledger.period.reopen.filed.return_type.original': 'normal',
   'ledger.period.reopen.filed.return_type.amended': 'complementaria',
+  'ledger.period.reopen.filed.return_type.no_effect': 'complementaria que la deja sin efecto',
   'ledger.period.reopen.filed.kind.catalogo': 'catálogo de cuentas',
   'ledger.period.reopen.filed.kind.balanza': 'balanza de comprobación',
   'ledger.period.reopen.filed.kind.poliza': 'pólizas del periodo',
@@ -11211,16 +11212,28 @@ QUÉ QUEDA REGISTRADO
   'help.filing.correct.description':
     'Registra una declaración complementaria ya presentada en el portal del SAT, ligada a la declaración que sustituye; las dos se conservan',
   'help.filing.correct.option.replaces': 'acuse de la declaración vigente que ésta sustituye: la última presentada de ese periodo',
+  'help.filing.correct.option.without_effect':
+    'esta complementaria deja sin efecto la obligación, porque su periodo o su impuesto estaba equivocado (RMF 2.8.3.3 fr. II): no lleva ninguna cifra; sólo isr-annual, iva, isr, withholdings e ieps',
   'help.filing.correct.footer':
     'Esto registra una complementaria que una persona ya presentó (CFF art. 32). No envía nada al SAT.\n' +
     'La declaración que sustituye se queda en el registro. Desde ahora el mes se lee de la complementaria, y los papeles de trabajo posteriores toman de ella su saldo a favor.\n' +
     'Una complementaria vuelve a decir todas las cifras: repite cada --credit de la declaración que sustituye, o ésta no acredita nada. Un acreditamiento que falta o baja se registra como se dio, con un aviso que lo nombra. --paid es lo que se pagó con la línea de captura de esta declaración.\n' +
     'Se niega cuando deja menos saldo a favor del que meses posteriores ya acreditaron: corrige primero esas declaraciones.\n' +
+    'Con --without-effect el periodo se queda sin declaración vigente: su saldo a favor ya no existe, los saldos que acreditó quedan libres otra vez, y lo que se pagó con ella es un pago de lo indebido, que se pide en devolución o se compensa (CFF arts. 22 y 23). Para presentar de nuevo esa obligación, corre este comando nombrando la declaración que la dejó sin efecto.\n' +
     '\nEjemplos:\n' +
     '  Ver el renglón que dejaría la complementaria de julio, con 4,200.00 a favor donde se declararon 5,000.00, sin escribir nada:\n' +
     '    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run\n' +
     '  Corregir agosto: 8,500.00 de IVA menos los mismos 3,000.00 acreditados de julio, 5,500.00 a cargo, y los 500.00 de diferencia pagados ese día:\n' +
-    '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json',
+    '    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json\n' +
+    '  El IVA presentado por julio era el de agosto: dejar julio sin efecto, con un ensayo antes:\n' +
+    '    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --without-effect --filed-on 2026-09-10 --acuse OP-0703 --dry-run',
+  'filing.correct.without_effect_amount': 'Una declaración que deja sin efecto la obligación va en ceros en todos sus campos: {flag} no va con --without-effect. No se escribió nada.',
+  'filing.correct.without_effect_paid':
+    'Aviso: con {replaced} y las anteriores a ella se pagaron {paid}. Sin efecto la obligación, eso es un pago de lo indebido: no paga por sí solo otra declaración; pídelo en devolución o compénsalo (CFF arts. 22 y 23).',
+  'filing.correct.without_effect_refund':
+    'Aviso: ya se había pedido la devolución del saldo de {replaced}, {refund}, y ese saldo ya no existe. El registro conserva la solicitud y no puede retirarla: desístete de ella ante el SAT.',
+  'filing.correct.recorded_without_effect':
+    'Registrada: {acuse} deja sin efecto a {replaced}, así que {period} se queda sin declaración vigente. Las dos se conservan. Para presentarla de nuevo, nombra {acuse} en --replaces. No se envió nada al SAT.',
   'filing.correct.replaces_required': 'Falta --replaces: da el acuse de la declaración vigente que esta complementaria sustituye. La primera declaración de un periodo se registra con `mnemosine filing record`. No se escribió nada.',
   // ==== MNE-001-915 · filing post, the month's IVA determination as a draft; see en.ts ====
   'help.filing.post.description':
@@ -11286,7 +11299,7 @@ QUÉ QUEDA REGISTRADO
   'help.filing.list.description': 'Lista las declaraciones registradas de un año, con su acuse y sus complementarias',
   'help.filing.list.option.year': 'año de los periodos que cubren las declaraciones, por ejemplo 2027',
   'help.filing.list.option.form': 'sólo esta declaración: {forms}',
-  'help.filing.list.option.status': 'sólo las declaraciones en este estado: {states} (filed es la vigente, amended la que otra posterior sustituyó)',
+  'help.filing.list.option.status': 'sólo las declaraciones en este estado: {states} (filed es la vigente, amended la que otra posterior sustituyó, no_effect la última de un periodo que dejó sin efecto)',
   'help.filing.list.option.all_entities': 'todos los clientes que tienes asignados, en vez de una entidad',
   'help.filing.list.footer':
     'Ejemplos:\n  mnemosine filing list --year 2027\n  mnemosine filing list --year 2027 --form iva --all-entities --status filed\n\nLista lo que una persona registró con `filing record` y `filing correct`: no se consulta al SAT. Cada renglón dice su periodo: un mes, un bimestre (2027-B1), un trimestre (2027-Q1) o el ejercicio (FY2027). Un periodo sin registro no es un renglón; `obligation list` dice lo que falta o va tarde de las mensuales al SAT.',
@@ -11295,6 +11308,7 @@ QUÉ QUEDA REGISTRADO
   'filing.list.status_invalid': '--status "{value}" no existe: usa {known}.',
   'filing.list.status.filed': 'vigente',
   'filing.list.status.amended': 'sustituida',
+  'filing.list.status.no_effect': 'sin efecto',
   'filing.list.coverage': 'Un periodo sin registro no sale en la lista: `mnemosine obligation list` dice lo que falta o va tarde de las mensuales al SAT.',
   'help.portfolio.description': 'Lista los clientes que tienes asignados: el periodo en curso de cada uno, sus periodos vencidos aún abiertos, y los borradores y dudas que esperan a una persona',
   'help.portfolio.option.attention': 'muestra sólo los clientes que necesitan trabajo',
@@ -11379,7 +11393,7 @@ QUÉ QUEDA REGISTRADO
   'obligation.books.ieps_no_paper': 'El sistema no tiene papel de trabajo del IEPS.',
   'obligation.why.withholdings_paid_bills': 'Toca: en el mes se pagaron facturas con impuesto retenido (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
   'obligation.books.withheld_in_another_month': 'Las cuentas de retenciones del mes no son lo que declara el entero: lo retenido a un proveedor se debe desde el mes en que se le paga (LIVA art. 1o.-A), y los libros lo abonan con la factura. Facturas del mes sin pagar por completo al cierre: {unpaid}; facturas anteriores pagadas en el mes: {earlier}. Compáralo a mano.',
-  'obligation.finding.not_filed': 'Falta: venció el {due_on} y no hay declaración registrada. Si ya se presentó, regístrala con `filing record`.',
+  'obligation.finding.not_filed': 'Falta: venció el {due_on} y no hay declaración vigente registrada. Si ya se presentó, regístrala con `filing record`.',
   'obligation.finding.not_filed_applies_unknown': 'No hay declaración registrada; si toca, venció el {due_on}.',
   'obligation.finding.filed_late': 'Presentada tarde: {acknowledgement} es del {filed_on}, y vencía el {due_on}.',
   'obligation.finding.extension_used': '{acknowledgement} se presentó el {filed_on}, a tiempo sólo por la prórroga del sexto dígito: sin ella, vencía el {base}. Confirma que la entidad tiene esa prórroga.',
@@ -11864,6 +11878,7 @@ QUÉ QUEDA REGISTRADO
   'filed_return.use_amount_not_positive': 'Una compensación es de más de cero. No se escribió nada.',
   'filed_return.use_source_unknown': 'No hay registrada una declaración con número de operación {acknowledgement} para esta entidad y este impuesto: regístrala primero con `filing record`. No se escribió nada.',
   'filed_return.use_source_replaced': 'La declaración {acknowledgement} ya no está vigente: {inForce} la sustituyó en {period}. El saldo es el de la declaración vigente: nombra {inForce}. No se escribió nada.',
+  'filed_return.use_source_without_effect': 'La obligación de {period} quedó sin efecto, así que el saldo de {acknowledgement} ya no existe: no hay nada que pedir en devolución ni compensar. No se escribió nada.',
   'filed_return.use_no_balance': 'La declaración {acknowledgement} no dejó saldo a favor: no hay nada que pedir en devolución ni compensar. No se escribió nada.',
   'filed_return.use_before_filed': 'El saldo de {acknowledgement} existe desde el {filedOn}, el día en que se presentó su declaración: no se usó el {usedOn}. No se escribió nada.',
   'filed_return.use_offset_not_later': 'El saldo de {sourcePeriod} no se compensa contra el impuesto de {offsetPeriod}: se usa en otro mes y, en el IEPS, en uno posterior (LIEPS art. 5). No se escribió nada.',
@@ -11901,9 +11916,15 @@ QUÉ QUEDA REGISTRADO
   'filed_return.credit_repeated': 'El saldo de la declaración {acknowledgement} se acredita dos veces en esta declaración: pon los dos importes en un solo acreditamiento. No se escribió nada.',
   'filed_return.credit_source_unknown': 'No hay registrada una declaración con número de operación {acknowledgement} para esta entidad y este impuesto: registra primero esa declaración y después la que acredita su saldo. No se escribió nada.',
   'filed_return.credit_source_not_earlier': 'La declaración {acknowledgement} es de {sourcePeriod}: una declaración de {period} acredita sólo saldos de meses anteriores (LIVA art. 6). No se escribió nada.',
+  'filed_return.credit_source_without_effect': 'La declaración {acknowledgement} ({sourcePeriod}) quedó sin efecto por {by}: su saldo a favor ya no existe y nada de él se acredita (RMF 2.8.3.3 fr. II). No se escribió nada.',
   'filed_return.credit_source_no_balance': 'La declaración {acknowledgement} no dejó saldo a favor: no hay nada de ella que acreditar. No se escribió nada.',
   'filed_return.credit_above_available': 'A la declaración {acknowledgement} ({sourcePeriod}) le quedan {available} de su saldo a favor por acreditar, después de lo que acreditaron las declaraciones vigentes de otros meses, lo compensado y cualquier solicitud de devolución: no se pueden acreditar {requested} de ella (LIVA art. 6). No se escribió nada.',
   'filed_return.amended_below_used': 'La complementaria deja {balance} a favor en {period}, pero ya se usaron {used} de ese saldo: {credited} acreditados por las declaraciones vigentes {returns} y {compensated} compensados. Corrige primero esas declaraciones y luego registra esta (LIVA art. 6, CFF art. 32). No se escribió nada.',
+  'filed_return.without_effect_not_for_obligation': 'Una declaración de {obligation} no se deja sin efecto: esa complementaria es de los pagos provisionales, definitivos y del ejercicio al SAT ({obligations}; RMF 2.8.3.3). No se escribió nada.',
+  'filed_return.without_effect_names_none': 'La declaración que deja sin efecto una obligación nombra a la vigente que sustituye. No se escribió nada.',
+  'filed_return.without_effect_states_no_amount': 'La declaración que deja sin efecto una obligación va en ceros: no lleva importe a cargo, saldo a favor, acreditamiento, línea de captura ni pago (RMF 2.8.3.3 fr. II). No se escribió nada.',
+  'filed_return.already_without_effect': 'La declaración {acknowledgement} ya dejó sin efecto la obligación de {period}: no hay declaración vigente que dejar sin él. No se escribió nada.',
+  'filed_return.period_without_effect': 'La obligación de {period} quedó sin efecto por {acknowledgement}. La declaración que la presenta de nuevo se registra con `filing correct --replaces {acknowledgement}` (RMF 2.8.3.3 fr. III). No se escribió nada.',
   'filed_return.replaced_unknown': 'No hay registrada una declaración con número de operación {acknowledgement} para esta entidad y este impuesto: una complementaria reemplaza una ya registrada. No se escribió nada.',
   'filed_return.replaced_other_period': 'La declaración {acknowledgement} es de {replacedPeriod}: una complementaria de {period} reemplaza una declaración del mismo periodo. No se escribió nada.',
   'filed_return.amended_before_replaced': 'La complementaria se presenta el {filedOn}, antes de que se presentara el {replacedFiledOn} la declaración {acknowledgement} que reemplaza: una complementaria va después (CFF art. 32). No se escribió nada.',

@@ -31,6 +31,8 @@ import { MX_STATE_KEYS } from '../payroll/common/employee-service.js';
 //   · filedReturnInForce reads the last link of a period's chain: an amended
 //     return («complementaria», CFF art. 32) replaces the one before it, and
 //     the return in force is the one nobody replaces.
+//   · A return may leave the obligation WITHOUT EFFECT (MNE-001-748, RMF
+//     2.8.3.3 fr. II): a `no_effect` link that declares nothing. See below.
 //   · listFiledReturns (MNE-001-1265) lists the returns of a year, those in
 //     force and those an amendment replaced, for one or several entities.
 //   · filedChainOf (#1321) reads, for the obligations of a month, what the
@@ -65,6 +67,21 @@ import { MX_STATE_KEYS } from '../payroll/common/employee-service.js';
 // BCN, art. 151-14), so its length is the filing's, and one that overlaps a
 // period already filed for that state is refused: the two would say the same
 // month twice.
+//
+// AN OBLIGATION LEFT WITHOUT EFFECT IS AS IF NOT FILED (MNE-001-748). Rule
+// 2.8.3.3 of the RMF 2026 names three complementary returns; its fr. II
+// leaves without effect an obligation filed for the wrong period or tax, and
+// CFF art. 32 makes a complementary return the one that replaces the one
+// before. So a `no_effect` row ends what its chain said so far, and no reader
+// takes anything from it or from the links before it: there is no return in
+// force (filedReturnInForce answers null), no balance in favour, the balances
+// it credited are free again, and what was paid with it is a payment of
+// something not owed (CFF arts. 22 and 23), not of that month's tax. It is
+// refused while returns in force credited its balance, as an amendment below
+// the use is, and a refund already asked of it is warned about: the record
+// cannot take that request back. The obligation is filed again as one «not
+// filed» (fr. III): a new link, which replaces the `no_effect` one and starts
+// what the chain says from there. IN_FORCE and COUNTS are the two conditions.
 //
 // THE RULES ARE SAID BY KEY, in en and es, before Postgres says them as a
 // constraint name: dates that are not days, a return filed before its month
@@ -161,6 +178,8 @@ export interface FiledReturnFiling {
   sameSubmission?: boolean;
   /** Set for an amended return: the acknowledgement of the return in force it replaces. */
   replacesAcknowledgement?: string;
+  /** With `replacesAcknowledgement`: the return leaves the obligation without effect (RMF 2.8.3.3 fr. II), so it states no figure. */
+  withoutEffect?: boolean;
   credits?: FiledReturnCreditInput[];
   /** A user of the scope's tenant; any other answers 404. */
   recordedBy?: string;
@@ -180,7 +199,8 @@ export interface FiledReturn {
   period: string;
   /** The state of a payroll tax; null on any other return. */
   stateCode: string | null;
-  returnType: 'original' | 'amended';
+  /** `no_effect`: it left the obligation without effect, so no return of the period is in force. */
+  returnType: 'original' | 'amended' | 'no_effect';
   replacesAcknowledgement: string | null;
   filedOn: string;
   acknowledgementNumber: string;
@@ -214,6 +234,8 @@ const ISSUER: Readonly<Partial<Record<FiledReturnObligation, 'imss' | 'state'>>>
 };
 /** The returns that inform and pay nothing (the CHECK of migration 408). */
 export const INFORMATIVE_OBLIGATIONS: readonly FiledReturnObligation[] = ['diot', 'e_accounting'];
+/** What the rule on complementary returns covers: provisional, definitive and annual payments (RMF 2.8.3.3). */
+const CAN_LOSE_EFFECT: readonly FiledReturnObligation[] = ['iva_monthly', 'isr_provisional', 'withholdings', 'ieps_monthly', 'isr_annual'];
 /** Each of these is a submission of its own, with its own number. */
 const SENT_APART: readonly FiledReturnObligation[] = [...INFORMATIVE_OBLIGATIONS, 'isr_annual'];
 const ISO_MONTH = /^(\d{4})-(0[1-9]|1[0-2])$/;
@@ -251,6 +273,16 @@ export const periodText = (alias: string): string => `CASE ${alias}.period_month
            WHEN 3 THEN to_char(${alias}.period, 'YYYY"-Q"Q')
            ELSE to_char(${alias}.period, '"FY"YYYY') END`;
 
+/** The condition of the return in force: nobody replaced it, and it did not leave the obligation without effect. */
+export const IN_FORCE = (alias: string): string => `${alias}.return_type <> 'no_effect'
+          AND NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = ${alias}.id)`;
+/** The number of the return that left the row `alias` without effect, itself included; null when it still counts. */
+const LEFT_WITHOUT_EFFECT_BY = (alias: string): string => `(SELECT z.acknowledgement_number FROM filed_tax_returns z
+           WHERE z.entity_id = ${alias}.entity_id AND z.obligation = ${alias}.obligation AND z.period = ${alias}.period
+             AND z.return_type = 'no_effect' AND z.seq >= ${alias}.seq ORDER BY z.seq LIMIT 1)`;
+/** The condition of a link that still counts: no later one, nor itself, left it without effect. */
+const COUNTS = (alias: string): string => `${LEFT_WITHOUT_EFFECT_BY(alias)} IS NULL`;
+
 /** The UNIQUE guards of the record (337) a filing can break, and the key that says each. */
 const UNIQUE_KEYS: Readonly<Record<string, TranslationKey>> = {
   filed_tax_return_acknowledgement_once: 'filed_return.acknowledgement_taken',
@@ -266,6 +298,8 @@ interface Referenced {
   filedOn: string;
   balanceInFavor: string;
   credits: FiledReturnCredit[];
+  /** The return that left it without effect, itself when it is that return; null when it counts. */
+  withoutEffectBy: string | null;
 }
 
 /** MNE-001-749 · a source month the replaced return credited more of than its amendment does. Two decimals. */
@@ -281,6 +315,16 @@ export interface CreditLeftOut {
 /** What recordFiledReturn wrote, and, for an amendment, the credits it left out or lowered. */
 export interface RecordedReturn extends FiledReturn {
   creditsLeftOut: CreditLeftOut[];
+  /** Only on a return that leaves the obligation without effect: what a person still has to look at. */
+  leftWithoutEffect?: LeftWithoutEffect;
+}
+
+/** MNE-001-748 · what stays outside the record's reach when an obligation is left without effect. Two decimals. */
+export interface LeftWithoutEffect {
+  /** What the returns left without effect record paid: a payment of something not owed. */
+  amountPaid: string;
+  /** What was already asked back of the balance that no longer exists. */
+  refundRequested: string;
 }
 
 /**
@@ -322,7 +366,7 @@ export async function recordFiledReturn(
 /**
  * The return in force of a month: the link of its chain that no amended
  * return replaces, with the credits it took. Null when the entity recorded
- * nothing for that period. An entity outside the scope's tenant answers 404,
+ * nothing for that period, or the last return left it without effect. An entity outside the scope's tenant answers 404,
  * never null.
  */
 export async function filedReturnInForce(
@@ -336,8 +380,7 @@ export async function filedReturnInForce(
     `SELECT t.* FROM legal_entities le
        LEFT JOIN LATERAL (
          ${RETURN_SELECT}
-          WHERE r.entity_id = le.id AND r.obligation = $3 AND r.period = $4::date
-            AND NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = r.id)
+          WHERE r.entity_id = le.id AND r.obligation = $3 AND r.period = $4::date AND ${IN_FORCE('r')}
           LIMIT 1
        ) t ON true
       WHERE le.id = $1 AND le.tenant_id = $2`,
@@ -352,7 +395,7 @@ export async function filedReturnInForce(
 export interface ListedReturn extends FiledReturn {
   entityId: string;
   entityName: string;
-  /** Null on the return in force. */
+  /** Null on the last link of a period: the return in force, or the one that left it without effect. */
   replacedByAcknowledgement: string | null;
 }
 
@@ -400,8 +443,10 @@ export interface FiledChain {
 /**
  * The chain of a month, original and amendments: an amendment is filed after
  * the due day by nature and pays only the difference, so neither lateness nor
- * the payment is read from the return in force alone. Null when the entity
- * recorded nothing for the month, or is not of the scope's tenant.
+ * the payment is read from the return in force alone. The links left without
+ * effect are not in it: the month was filed when it was filed again. Null when
+ * the entity recorded nothing for the month that counts, or is not of the
+ * scope's tenant.
  */
 export async function filedChainOf(
   scope: EntityScope,
@@ -413,7 +458,7 @@ export async function filedChainOf(
   const r = await run(client)<Pick<FiledReturn, 'filedOn' | 'acknowledgementNumber' | 'amountPayable' | 'amountPaid' | 'paidOn'>>(
     `${RETURN_SELECT}
        JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
-      WHERE r.entity_id = $1 AND r.obligation = $3 AND r.period = $4::date
+      WHERE r.entity_id = $1 AND r.obligation = $3 AND r.period = $4::date AND ${COUNTS('r')}
       ORDER BY r.seq`,
     [scope.entityId, scope.tenantId, obligation, `${period}-01`]
   );
@@ -485,10 +530,11 @@ export async function withholdingsRemittedIn(
     `SELECT r.acknowledgement_number AS "acknowledgementNumber", r.amount_payable::text AS "amountPayable",
             r.withheld_vat_payable::text AS "withheldVatPayable",
             (SELECT COALESCE(SUM(c.amount_paid), 0)::numeric(19,2)::text FROM filed_tax_returns c
-              WHERE c.entity_id = le.id AND c.obligation = 'withholdings' AND c.period = $3::date) AS "amountPaid"
+              WHERE c.entity_id = le.id AND c.obligation = 'withholdings' AND c.period = $3::date
+                AND ${COUNTS('c')}) AS "amountPaid"
        FROM legal_entities le
        LEFT JOIN filed_tax_returns r ON r.entity_id = le.id AND r.obligation = 'withholdings' AND r.period = $3::date
-             AND NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = r.id)
+             AND ${IN_FORCE('r')}
       WHERE le.id = $1 AND le.tenant_id = $2`,
     [scope.entityId, scope.tenantId, `${period}-01`]
   );
@@ -525,7 +571,7 @@ export async function provisionalPaymentsBefore(
     `WITH chain AS (
        SELECT r.* FROM filed_tax_returns r
         WHERE r.entity_id = $1 AND r.obligation = 'isr_provisional'
-          AND r.period >= date_trunc('year', $3::date)::date AND r.period < $3::date
+          AND r.period >= date_trunc('year', $3::date)::date AND r.period < $3::date AND ${COUNTS('r')}
      ), paid AS (
        SELECT c.period, SUM(c.amount_paid) AS amount FROM chain c GROUP BY c.period
      ), in_force AS (
@@ -533,7 +579,7 @@ export async function provisionalPaymentsBefore(
               to_char(c.period, 'YYYY-MM') AS period, to_char(c.filed_on, 'YYYY-MM-DD') AS "filedOn",
               c.amount_payable::text AS "amountPayable", COALESCE(p.amount, 0)::numeric(19,2)::text AS "amountPaid"
          FROM chain c JOIN paid p ON p.period = c.period
-        WHERE NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = c.id)
+        WHERE ${IN_FORCE('c')}
      )
      SELECT x."acknowledgementNumber", x.period, x."filedOn", x."amountPayable", x."amountPaid"
        FROM legal_entities le LEFT JOIN in_force x ON x.entity_id = le.id
@@ -566,8 +612,7 @@ async function readBalances(
   const r = await run(client)<Partial<BalanceInFavorSource>>(
     `WITH in_force AS (
        SELECT r.* FROM filed_tax_returns r
-        WHERE r.entity_id = $1 AND r.obligation = $3
-          AND NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = r.id)
+        WHERE r.entity_id = $1 AND r.obligation = $3 AND ${IN_FORCE('r')}
      ), credited AS (
        SELECT c.source_period, SUM(c.amount) AS amount FROM filed_tax_return_credits c
          JOIN in_force f ON f.id = c.return_id
@@ -575,7 +620,8 @@ async function readBalances(
      ), used AS (
        SELECT u.source_period, SUM(u.amount) FILTER (WHERE u.kind = 'compensation') AS compensated,
               SUM(u.amount) FILTER (WHERE u.kind = 'refund_request') AS refund
-         FROM tax_balance_uses u WHERE u.entity_id = $1 AND u.obligation = $3 GROUP BY u.source_period
+         FROM tax_balance_uses u JOIN filed_tax_returns o ON o.id = u.source_return_id
+        WHERE u.entity_id = $1 AND u.obligation = $3 AND ${COUNTS('o')} GROUP BY u.source_period
      ), sources AS (
        SELECT s.entity_id, s.acknowledgement_number AS "acknowledgementNumber",
               to_char(s.period, 'YYYY-MM') AS period, to_char(s.filed_on, 'YYYY-MM-DD') AS "filedOn",
@@ -685,7 +731,8 @@ async function writeBalanceUse(c: pg.PoolClient, scope: EntityScope, use: Balanc
   // From here on no other filing or use of this tax can change what is read.
   await c.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
     [`filed_tax_returns:${scope.entityId}:${use.obligation}`]);
-  const source = (await filedReturnInForce(scope, use.obligation, period, c))!;
+  const source = await filedReturnInForce(scope, use.obligation, period, c);
+  if (!source) throw invalid('sourceAcknowledgement', 'filed_return.use_source_without_effect', { acknowledgement, period });
   if (source.acknowledgementNumber !== acknowledgement) {
     throw invalid('sourceAcknowledgement', 'filed_return.use_source_replaced',
       { acknowledgement, inForce: source.acknowledgementNumber, period });
@@ -768,7 +815,8 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
               SELECT json_agg(json_build_object(
                        'id', r.id, 'acknowledgementNumber', r.acknowledgement_number,
                        'period', ${periodText('r')}, 'filedOn', to_char(r.filed_on, 'YYYY-MM-DD'),
-                       'balanceInFavor', r.balance_in_favor::text, 'credits', ${CREDITS_OF_R}))
+                       'balanceInFavor', r.balance_in_favor::text, 'withoutEffectBy', ${LEFT_WITHOUT_EFFECT_BY('r')},
+                       'credits', ${CREDITS_OF_R}))
                 FROM filed_tax_returns r
                 JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
                WHERE r.entity_id = $1 AND r.obligation = $4 AND r.acknowledgement_number = ANY($5::text[])
@@ -795,6 +843,9 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
       throw invalid('filedOn', 'filed_return.amended_before_replaced',
         { filedOn: f.filedOn, acknowledgement: replaces, replacedFiledOn: replaced.filedOn });
     }
+    if (f.withoutEffect && replaced.withoutEffectBy === replaces) {
+      throw invalid('replacesAcknowledgement', 'filed_return.already_without_effect', { acknowledgement: replaces, period: f.period });
+    }
   }
   const sources = credits.map((x, i) => {
     const field = `credits[${i}].sourceAcknowledgement`;
@@ -803,6 +854,10 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
     if (source.period >= f.period) {
       throw invalid(field, 'filed_return.credit_source_not_earlier',
         { acknowledgement: x.ack, sourcePeriod: source.period, period: f.period });
+    }
+    if (source.withoutEffectBy !== null) {
+      throw invalid(field, 'filed_return.credit_source_without_effect',
+        { acknowledgement: x.ack, sourcePeriod: source.period, by: source.withoutEffectBy });
     }
     if (Number(source.balanceInFavor) === 0) {
       throw invalid(field, 'filed_return.credit_source_no_balance', { acknowledgement: x.ack });
@@ -827,7 +882,13 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
     throw new ConflictError({ key: 'filed_return.acknowledgement_taken', params: { acknowledgement: own, period: f.period } });
   }
   await assertOneSubmission(c, scope, f, own);
-  if (!replaced) await assertNoOverlap(c, scope, f, span);
+  if (!replaced) {
+    await assertNotLeftWithoutEffect(c, scope, f, span);
+    await assertNoOverlap(c, scope, f, span);
+  }
+  // Read before the write: from then on none of these links counts.
+  const leftWithoutEffect = f.withoutEffect
+    ? { leftWithoutEffect: await readLeftWithoutEffect(c, scope, f, span, balances) } : {};
 
   let id: string;
   try {
@@ -841,10 +902,12 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
          FROM legal_entities le
         WHERE le.id = $1 AND le.tenant_id = $2
        RETURNING id`,
-      [scope.entityId, scope.tenantId, f.obligation, `${span.start}-01`, replaced ? 'amended' : 'original',
+      [scope.entityId, scope.tenantId, f.obligation, `${span.start}-01`,
+       f.withoutEffect ? 'no_effect' : replaced ? 'amended' : 'original',
        replaced?.id ?? null, f.filedOn, own, f.captureLine?.trim() ?? null,
        f.amountPayable ?? '0', f.balanceInFavor ?? '0', f.amountPaid ?? null, f.paidOn ?? null,
-       f.recordedBy ?? null, f.withheldVatPayable ?? null, span.months, state]
+       f.recordedBy ?? null, f.withheldVatPayable ?? (f.withoutEffect && f.obligation === 'withholdings' ? '0' : null),
+       span.months, state]
     );
     if (ins.rows.length !== 1) throw new NotFoundError('Entity', scope.entityId);
     id = ins.rows[0].id;
@@ -871,7 +934,40 @@ async function writeFiling(c: pg.PoolClient, scope: EntityScope, f: FiledReturnF
   }
   const back = await c.query<FiledReturn>(`${RETURN_SELECT} WHERE r.id = $1`, [id]);
   const saved = back.rows[0];
-  return { ...saved, creditsLeftOut: replaced ? creditsLeftOut(replaced.credits, saved.credits) : [] };
+  return { ...saved, creditsLeftOut: replaced ? creditsLeftOut(replaced.credits, saved.credits) : [], ...leftWithoutEffect };
+}
+
+/**
+ * A first return for a period whose obligation was left without effect is the
+ * one that files it again (RMF 2.8.3.3 fr. III): it continues the chain, so it
+ * is told which return to name instead of being called a second original.
+ */
+async function assertNotLeftWithoutEffect(c: pg.PoolClient, scope: EntityScope, f: FiledReturnFiling, span: PeriodSpan): Promise<void> {
+  const last = await c.query<{ acknowledgement: string }>(
+    `SELECT r.acknowledgement_number AS acknowledgement
+       FROM filed_tax_returns r
+       JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
+      WHERE r.entity_id = $1 AND r.obligation = $3 AND r.period = $4::date AND r.return_type = 'no_effect'
+        AND NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = r.id)`,
+    [scope.entityId, scope.tenantId, f.obligation, `${span.start}-01`]
+  );
+  if (last.rows.length > 0) {
+    throw new ConflictError({ key: 'filed_return.period_without_effect', params: { period: f.period, acknowledgement: last.rows[0].acknowledgement } });
+  }
+}
+
+/** What the links about to lose their effect record paid, and what was asked back of their balance. */
+async function readLeftWithoutEffect(
+  c: pg.PoolClient, scope: EntityScope, f: FiledReturnFiling, span: PeriodSpan, balances: readonly BalanceInFavorSource[]
+): Promise<LeftWithoutEffect> {
+  const paid = await c.query<{ amount: string }>(
+    `SELECT COALESCE(SUM(r.amount_paid), 0)::numeric(19,2)::text AS amount
+       FROM filed_tax_returns r
+       JOIN legal_entities le ON le.id = r.entity_id AND le.tenant_id = $2
+      WHERE r.entity_id = $1 AND r.obligation = $3 AND r.period = $4::date AND ${COUNTS('r')}`,
+    [scope.entityId, scope.tenantId, f.obligation, `${span.start}-01`]
+  );
+  return { amountPaid: paid.rows[0].amount, refundRequested: balances.find((x) => x.period === f.period)?.refundRequested ?? '0.00' };
 }
 
 /**
@@ -984,8 +1080,7 @@ async function assertAmendmentCoversUse(
   const by = await c.query<{ returns: string | null }>(
     `SELECT string_agg(r.acknowledgement_number, ', ' ORDER BY r.period, r.acknowledgement_number) AS returns
        FROM filed_tax_returns r
-      WHERE r.entity_id = $1 AND r.obligation = $2
-        AND NOT EXISTS (SELECT 1 FROM filed_tax_returns n WHERE n.replaces_return_id = r.id)
+      WHERE r.entity_id = $1 AND r.obligation = $2 AND ${IN_FORCE('r')}
         AND EXISTS (SELECT 1 FROM filed_tax_return_credits k WHERE k.return_id = r.id AND k.source_period = $3::date)`,
     [scope.entityId, f.obligation, `${f.period}-01`]
   );
@@ -1071,6 +1166,19 @@ function assertAmount(field: string, value: string | undefined): void {
   if (value !== undefined && !AMOUNT.test(value)) throw invalid(field, 'filed_return.amount_invalid', { value });
 }
 
+/** A return that leaves the obligation without effect names the one it replaces and declares nothing (RMF 2.8.3.3 fr. II). */
+function assertWithoutEffect(f: FiledReturnFiling): void {
+  if (!CAN_LOSE_EFFECT.includes(f.obligation)) {
+    throw invalid('withoutEffect', 'filed_return.without_effect_not_for_obligation',
+      { obligation: f.obligation, obligations: CAN_LOSE_EFFECT.join(', ') });
+  }
+  if (f.replacesAcknowledgement === undefined) throw invalid('replacesAcknowledgement', 'filed_return.without_effect_names_none', {});
+  if ([f.amountPayable, f.balanceInFavor, f.withheldVatPayable].some((x) => Number(x ?? 0) !== 0)
+      || f.amountPaid !== undefined || f.paidOn !== undefined || f.captureLine !== undefined || (f.credits ?? []).length > 0) {
+    throw invalid('amountPayable', 'filed_return.without_effect_states_no_amount', {});
+  }
+}
+
 /** What only a remittance of withholdings states, and what it cannot leave (LIVA art. 1o.-A; the CHECK of migration 408). */
 function assertWithheldVat(f: FiledReturnFiling): void {
   assertAmount('withheldVatPayable', f.withheldVatPayable);
@@ -1081,6 +1189,7 @@ function assertWithheldVat(f: FiledReturnFiling): void {
     return;
   }
   if (Number(f.balanceInFavor ?? 0) > 0) throw invalid('balanceInFavor', 'filed_return.withholdings_in_favor', {});
+  if (f.withheldVatPayable === undefined && f.withoutEffect) return;
   if (f.withheldVatPayable === undefined) throw invalid('withheldVatPayable', 'filed_return.withheld_vat_required', {});
   if (new Decimal(f.withheldVatPayable).greaterThan(f.amountPayable ?? '0')) {
     throw invalid('withheldVatPayable', 'filed_return.withheld_vat_above_payable',
@@ -1096,6 +1205,7 @@ function assertFiling(f: FiledReturnFiling): void {
   if (!OBLIGATIONS.includes(f.obligation)) {
     throw invalid('obligation', 'filed_return.obligation_invalid', { value: f.obligation, obligations: OBLIGATIONS.join(', ') });
   }
+  if (f.withoutEffect) assertWithoutEffect(f);
   if (f.obligation !== 'iva_monthly' && (f.credits ?? []).length > 0) {
     throw invalid('credits', 'filed_return.credits_not_for_obligation', { obligation: f.obligation });
   }
