@@ -1433,7 +1433,8 @@ export async function calculatePaycheck(
     const m = withholdMaintenance(emp.maintenance_orders, {
       employee: emp.employee_number,
       runType: scope.run.run_type,
-      gross: grossEarnings,
+      // A discounted leave (006) is wage the worker did not earn, so no percentage reaches it (MNE-001-1273).
+      gross: new Decimal(grossEarnings).minus(leaveDiscount(leaves)),
       taxesWithheld: employeeTaxes,
       available: new Decimal(grossEarnings).minus(preTaxDeductions).minus(employeeTaxes)
         .minus(otrasRetencionesDelTrabajador).minus(postTaxDeductions).plus(subsidioEntregado),

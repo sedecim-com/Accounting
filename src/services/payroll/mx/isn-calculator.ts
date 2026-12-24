@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
+import { LEAVE_DEDUCTION_KEY } from './disability-leave.js';
 
 // ============================================================
 // ISN · EL IMPUESTO SOBRE NÓMINAS QUE NO EXISTÍA
@@ -455,27 +456,39 @@ export async function basesIsnDeCorrida(ctx: ContextoBasesIsn): Promise<BasesIsn
   // Sólo México: el ISN es un impuesto mexicano y una corrida puede llevar
   // trabajadores de los dos países.
   //
-  // LA BASE ES `gross_earnings`, las remuneraciones pagadas por el trabajo
-  // subordinado, que es lo que las leyes estatales gravan. Varios estados
-  // excluyen conceptos concretos (fondo de ahorro, previsión social) y ese
-  // detalle no está capturado en ninguna parte: cuando lo esté, se acota aquí.
+  // THE BASE IS WHAT WAS PAID: `gross_earnings` less the disability leave the
+  // paycheck discounts (006, MNE-001-1273). The five state laws read tax the
+  // payment made: «erogaciones realizadas» (CDMX, art. 158; Jalisco, art. 41),
+  // «erogaciones efectuadas» (Querétaro, art. 72), «monto total de los pagos»
+  // (Nuevo León, art. 156; Baja California, art. 151-14). Quoted, with their
+  // sources, in src/ai/docs/payroll.md. A leave the employer pays (014) stays in.
+  //
+  // Several states leave out given items (profit sharing, social welfare,
+  // indemnities for occupational risks). That is not recorded yet: when it is,
+  // it is cut here (MNE-001-1240).
+  const discountedLeave = `LEFT JOIN LATERAL (
+             SELECT SUM(d.amount) AS discounted FROM paycheck_deductions d
+              WHERE d.paycheck_id = p.id AND d.cfdi_clave_sat = $4 AND NOT d.is_employer_contribution
+           ) l ON true`;
   const sql =
     criterio === 'domicilio_fiscal'
       ? `SELECT UPPER(TRIM(COALESCE(le.state_province, ''))) AS estado,
-                COALESCE(SUM(p.gross_earnings), 0)::text AS base,
+                COALESCE(SUM(GREATEST(p.gross_earnings - COALESCE(l.discounted, 0), 0)), 0)::text AS base,
                 COUNT(*)::int AS trabajadores
            FROM paychecks p
            JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
            JOIN legal_entities le ON le.id = e.entity_id AND le.tenant_id = e.tenant_id
+           ${discountedLeave}
           WHERE p.tenant_id = $1 AND p.pay_run_id = $2
             AND e.entity_id = $3 AND e.country_code = 'MX'
           GROUP BY 1
           ORDER BY 1`
       : `SELECT UPPER(TRIM(COALESCE(e.work_state, ''))) AS estado,
-                COALESCE(SUM(p.gross_earnings), 0)::text AS base,
+                COALESCE(SUM(GREATEST(p.gross_earnings - COALESCE(l.discounted, 0), 0)), 0)::text AS base,
                 COUNT(*)::int AS trabajadores
            FROM paychecks p
            JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+           ${discountedLeave}
           WHERE p.tenant_id = $1 AND p.pay_run_id = $2
             AND e.entity_id = $3 AND e.country_code = 'MX'
           GROUP BY 1
@@ -485,6 +498,7 @@ export async function basesIsnDeCorrida(ctx: ContextoBasesIsn): Promise<BasesIsn
     ctx.tenantId,
     ctx.payRunId,
     ctx.entityId,
+    LEAVE_DEDUCTION_KEY,
   ]);
 
   return {

@@ -17,6 +17,12 @@ Esto se aplica igual a Claude Code, Codex, Grok Build, o cualquier ejecutor bara
    - si tu cambio toca lo que el repo expone o consume (la API, un archivo para el SAT, una integración externa), actualiza `catalog-info.yaml` en el mismo PR y marca el punto con `CONTRACT:`;
    - un desarrollo **nuevo**, que no es una issue con DoR, empieza por el ciclo de [`docs/prd/README.md`](docs/prd/README.md), no por el código;
    - un solo escritor por compañía de Contalink, identificada por RFC: este repo no escribe en la de Grupo Promessa, que es de `accounting-manager`, y su llave de Contalink se ata a una entidad (#357, [ADR-0004](docs/adr/0004-coexistence-with-accounting-manager.md)).
+6. **Investiga siempre antes de proponer o preguntar** (regla del dueño, 23 dic 2026). Cuando una duda es contable, fiscal, laboral o legal:
+   - lee la norma en su texto oficial vigente, no en un resumen ni de memoria, y anota artículo, última reforma, liga y fecha en que la leíste;
+   - si la norma contesta, aplícala y cítala: no hay nada que preguntar;
+   - si no contesta, dilo así («leí esto y no lo aclara»), y propón con lo que sí encontraste; la opción que quede abierta es del administrador de la entidad ([ADR-0006](docs/adr/0006-configurable-options-best-practice-default.md));
+   - una pregunta al dueño lleva ya la investigación hecha. «¿Investigo primero?» no es una opción que se le ofrezca;
+   - si el sitio oficial no abre desde donde trabajas, pide el acceso y dilo; no lo sustituyas con una fuente secundaria sin avisar.
 
 ## Comandos
 

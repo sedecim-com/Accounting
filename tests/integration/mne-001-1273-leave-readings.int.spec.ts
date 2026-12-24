@@ -11,6 +11,9 @@ import { approvePayRun, calculatePayRun, createPayRun, type PayRunInput } from '
 import { generateSuaFile } from '../../src/services/payroll/mx/sua-generator.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
+import { basesIsnDeCorrida } from '../../src/services/payroll/mx/isn-calculator.js';
+import { MAINTENANCE_ORDER_TYPE } from '../../src/services/payroll/mx/maintenance-orders.js';
+import { recordGarnishment } from '../../src/services/payroll/common/garnishment-service.js';
 import { validateAgainstPayrollComplementXsd } from '../../src/services/sat/cfdi40/official-xsd.js';
 import type { ValidationError } from '../../src/utils/errors.js';
 
@@ -164,6 +167,41 @@ describe('MNE-001-1273 · the five readings of a disability leave', () => {
 
   it('a leave the employer pays (014) keeps its days in the receipt: 15', async () => {
     expect(paidDays(await stamped(await calculated(await newPeriod(), await newEmployee(), [salary(5500), leave({ amount: 2750 })])))).toBe('15');
+  });
+
+  // The state taxes the payments made (3 % here): 8 250.00 × 3 % = 247.50, and (8 250.00 − 2 750.00) × 3 % = 165.00.
+  it('the state payroll tax reads what was paid: 5 500.00 and 165.00 with five days discounted, 8 250.00 and 247.50 when the leave is paid', async () => {
+    const accrued = async (r: { runId: string }) => {
+      const { bases } = await basesIsnDeCorrida({ tenantId: f.tenantId, entityId: f.entityId, payRunId: r.runId });
+      await approvePayRun(r.runId, f.userId, scope());
+      const { rows } = await query<{ tax: string }>(
+        `SELECT amount::numeric(14,2)::text AS tax FROM employer_tax_liabilities
+          WHERE pay_run_id = $1 AND tenant_id = $2 AND tax_type = 'isn'`,
+        [r.runId, f.tenantId]
+      );
+      return { base: Number(bases[0].base).toFixed(2), tax: rows[0]?.tax };
+    };
+    const less = await calculated(await newPeriod(), await newEmployee(), [salary(8250)], [discount()]);
+    expect(await accrued(less)).toEqual({ base: '5500.00', tax: '165.00' });
+    const paid = await calculated(await newPeriod(), await newEmployee(), [salary(5500), leave({ amount: 2750 })]);
+    expect(await accrued(paid)).toEqual({ base: '8250.00', tax: '247.50' });
+  });
+
+  // 30 % of 5 500.00 earned = 1 650.00, and not of 8 250.00 (2 475.00).
+  it('a maintenance order by percentage reads the wages earned, without the discounted ones', async () => {
+    const employeeId = await newEmployee();
+    await recordGarnishment({
+      employee_id: `R-${hired}`, type: MAINTENANCE_ORDER_TYPE, percent_gross: '30', case_number: '30/2026',
+      issuing_authority: 'Juzgado Primero de lo Familiar', payee_name: 'Acreedora alimentaria', start_date: '2026-01-01',
+    } as never, scope());
+    const { paycheck } = await calculated(await newPeriod(), employeeId, [salary(8250)], [discount()]);
+    const { rows } = await query<{ base: string; amount: string }>(
+      `SELECT o ->> 'base' AS base, o ->> 'amount' AS amount
+         FROM paychecks p, jsonb_array_elements(p.calculation_details -> 'maintenance_orders') o
+        WHERE p.id = $1 AND p.tenant_id = $2`,
+      [paycheck.id, f.tenantId]
+    );
+    expect(rows).toEqual([{ base: '5500.00', amount: '1650.00' }]);
   });
 
   it('ACCEPTANCE: a whole fortnight discounted: 1 day when something is still paid, and no receipt when nothing is', async () => {
