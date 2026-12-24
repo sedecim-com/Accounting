@@ -413,8 +413,8 @@ const CASES: Case[] = [
     es: 'Valor ilegible "charged" para cash-flow-interest: usa received o paid, o déjalo vacío para limpiarlo.' },
   { key: 'ledger.account.balance.open_period_note', argv: ['account', 'balance', 'show', '1111'], where: 'err',
     setup: () => { vi.mocked(getAccountBalanceByPeriod).mockResolvedValue([{ period_name: '2026-07', period_status: 'open' }] as never); },
-    en: 'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.\n',
-    es: 'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.\n' },
+    en: 'Note: beginning_balance is everything posted before the period. While a period is open, an entry posted in it changes the periods after it.\n',
+    es: 'Nota: beginning_balance es todo lo posteado antes del periodo. Mientras un periodo siga abierto, una póliza posteada en él cambia los que siguen.\n' },
 
   // ---- account role ----
   { key: 'ledger.account.role.set.would_point', argv: ['account', 'role', 'set', 'banco', '1111', '--qualifier', 'MXN', '--dry-run'], where: 'out',

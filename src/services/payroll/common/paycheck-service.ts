@@ -33,7 +33,9 @@ import {
   type RegistroSubsidioLeido,
 } from '../mx/subsidio-entregado.js';
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
+import { FRACTION_ONE_DETAIL, fractionOneDetail } from '../mx/minimum-wage-benefits.js';
 import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
+import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
@@ -138,6 +140,8 @@ export interface EarningLine extends DisabilityLeaveData {
   hours?: number;
   /** The days on which an overtime line's hours were worked, which the payroll CFDI's overtime node declares (MNE-001-931). */
   days?: number;
+  /** 'YYYY-MM-DD', the first day of the week in which an overtime line's hours were worked: the LFT limit is the week's (MNE-001-1318). */
+  overtime_week?: string;
   rate?: number;
   amount: number;
   is_taxable_fit?: boolean;
@@ -360,6 +364,8 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     country_code: 'MX' | 'US';
     sbc: string | null;
     annual_salary: string | null;
+    hire_date: string;
+    termination_date: string | null;
     tipo_regimen_sat: string | null;
     tipo_contrato_sat: string | null;
     riesgo_puesto: string | null;
@@ -373,7 +379,7 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     /** The live Mexican maintenance orders (MNE-001-307); empty for anyone else's employee. */
     maintenance_orders: MaintenanceOrder[];
   }>(
-    `SELECT id, employee_number, country_code, sbc, annual_salary, tipo_regimen_sat, tipo_contrato_sat, riesgo_puesto,
+    `SELECT id, employee_number, country_code, sbc, annual_salary, hire_date, termination_date, tipo_regimen_sat, tipo_contrato_sat, riesgo_puesto,
             infonavit_credit_type, infonavit_credit_value,
             w4_data, is_exempt_fit, work_state, residence_state, work_city,
             ${LIVE_MAINTENANCE_ORDERS_COLUMN}
@@ -426,6 +432,8 @@ function isrContextOf(
         periodDays: daysInPeriod,
         periodStart: toCalendarDate(period.period_start),
         annualSalary: emp.annual_salary,
+        hireDate: toCalendarDate(emp.hire_date),
+        terminationDate: emp.termination_date && toCalendarDate(emp.termination_date),
         leaveDiscount: leaveDiscount(leaves),
       }
     : null;
@@ -445,7 +453,9 @@ function isrContextOf(
 export async function checkOvertimeLines(input: PaycheckInput): Promise<void> {
   const overtime = input.earnings.filter((e) => e.earning_type === 'overtime');
   if (overtime.length === 0) return;
-  await isrPartsOf(overtime, isrContextOf(input, await paycheckScope(input)));
+  const scope = await paycheckScope(input);
+  checkOvertimeWeeks(overtime, toCalendarDate(scope.period.period_end));
+  await isrPartsOf(overtime, isrContextOf(input, scope));
 }
 
 /**
@@ -635,6 +645,7 @@ export async function calculatePaycheck(
   const scope = await paycheckScope(input);
   const { emp, period, daysInPeriod } = scope;
   checkEarningDays(input.earnings, daysInPeriod);
+  checkOvertimeWeeks(input.earnings, toCalendarDate(period.period_end));
   // The leaves its lines state: the receipt's node and the days the IMSS quotas leave out (MNE-001-1258).
   const leaves = disabilityLeavesOf(emp.employee_number, input.earnings, input.deductions ?? [], {
     start: toCalendarDate(period.period_start),
@@ -682,6 +693,7 @@ export async function calculatePaycheck(
   // the ISR base is the sum of the taxable ones.
   const mx = isrContextOf(input, scope, leaves);
   const isrParts = await isrPartsOf(input.earnings, mx);
+  const exemptByFractionOne = fractionOneDetail(input.earnings, isrParts);
   if (emp.country_code === 'MX') {
     checkOtherIncomeIsTaxed(emp.employee_number, input.earnings.map((e, i) => ({ ...e, exempt: isrParts[i].exempt })));
   }
@@ -1588,6 +1600,7 @@ export async function calculatePaycheck(
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),
+    ...(exemptByFractionOne ? { [FRACTION_ONE_DETAIL]: exemptByFractionOne } : {}),
     ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(subsidySettlementRecord ? { [EMPLOYMENT_SUBSIDY_SETTLEMENT_DETAIL]: subsidySettlementRecord } : {}),
@@ -1660,8 +1673,8 @@ export async function calculatePaycheck(
           is_taxable_fit, is_taxable_state, is_taxable_fica, is_taxable_futa,
           is_taxable_isr, is_taxable_imss, is_supplemental, cfdi_clave_sat, description,
           isr_exempt_amount, isr_taxable_amount, days,
-          disability_type, disability_from, disability_imss_certified, disability_indemnity_due_by)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21)`,
+          disability_type, disability_from, disability_imss_certified, disability_indemnity_due_by, overtime_week)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22)`,
         [
           paycheckId, e.earning_type, e.hours || null, e.rate || null, e.amount,
           e.is_taxable_fit !== false, e.is_taxable_state !== false, e.is_taxable_fica !== false, e.is_taxable_futa !== false,
@@ -1669,7 +1682,7 @@ export async function calculatePaycheck(
           e.cfdi_clave_sat || null, e.description || null,
           isrParts[i].exempt.toString(), isrParts[i].taxable.toString(), e.days ?? null,
           e.disability_type ?? null, e.disability_from ?? null, e.disability_imss_certified ?? null,
-          e.disability_indemnity_due_by ?? null,
+          e.disability_indemnity_due_by ?? null, e.overtime_week ?? null,
         ]
       );
     }

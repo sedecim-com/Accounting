@@ -89,6 +89,7 @@ describe('mnemosine ptu allocate', () => {
   it('shows its description and its options in Spanish, and is a reading the agent can call', () => {
     expectSpanishHelp('ptu allocate', 'help.ptu.allocate.description');
     expectSpanishHelp('ptu allocate', 'help.ptu.allocate.option.confidence');
+    expectSpanishHelp('ptu allocate', 'help.ptu.allocate.option.position_average');
     expect(riskOf(node('ptu allocate'))).toMatchObject({ risk: 'lectura', agentAllowed: true });
   });
 
@@ -99,9 +100,18 @@ describe('mnemosine ptu allocate', () => {
     expect(parsePtuAllocate({ year: '2026' }).roles.size).toBe(0);
   });
 
+  it('reads the average PTU of the position per worker, to the cent, and zero (MNE-001-1352)', () => {
+    const { positionAverages } = parsePtuAllocate({ year: '2026', positionAverage: 'E014=055000, E015=0,K=1=12.5,' });
+    expect([...positionAverages]).toEqual([['E014', '55000.00'], ['E015', '0.00'], ['K=1', '12.50']]);
+    expect(parsePtuAllocate({ year: '2026' }).positionAverages.size).toBe(0);
+  });
+
   it.each([
     [{ year: '26' }, '--year "26" is not valid'],
     [{ year: '2026', excluded: 'E001', confidence: 'E001' }, 'Worker E001 is named twice'],
+    ...['E014', '=5', 'E014=', 'E014=-1', 'E014=1.234', 'E014=1,E014=2'].map((positionAverage): [Record<string, string>, string] => [
+      { year: '2026', positionAverage }, `--position-average "${positionAverage.split(',').pop()}" is not valid`,
+    ]),
   ])('refuses %o in words', (opts, message) => {
     expect(() => parsePtuAllocate(opts)).toThrow(message);
   });
@@ -115,6 +125,7 @@ describe('mnemosine ptu run and ptu void, help by key', () => {
       expectSpanishHelp(`ptu ${leaf}`, `help.ptu.${leaf}.argument.pay_run`);
     }
     expectSpanishHelp('ptu run', 'help.ptu.run.option.unclaimed');
+    expectSpanishHelp('ptu run', 'help.ptu.allocate.option.position_average');
   });
 
   it('the run is a write, the void is irreversible and asks for a reason, and the agent calls neither', () => {

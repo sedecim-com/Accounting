@@ -53,7 +53,7 @@ async function post(date: string, debit: string, credit: string, amount: string)
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('Decision review 1507 ISR non-accumulable revenue');
+  f = await crearInquilino('Decision review 1507 ISR non-accumulable revenue', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await recordIncomeTaxInput(entityScope(f.tenantId, f.entityId), {
     kind: 'profit_coefficient', value: '0.1000', sourceFiscalYear: 2025, sourceFiledOn: '2026-03-20',

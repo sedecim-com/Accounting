@@ -1969,6 +1969,19 @@ export const ES: Record<keyof typeof EN, string> = {
     'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
     'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1318 · the labour limit of overtime, week by week; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
+    'Una línea de horas extra no trae horas válidas: el art. 93 fr. I de la LISR sólo exenta las horas extra dentro del límite laboral (LFT art. 66), y una línea sin sus horas no se puede comparar con él. Manda `hours` en cada línea `overtime` o, para trabajadores que ganan más del salario mínimo, responde overtime_isr_exemption=taxed_in_full. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_over_limit':
+    'La semana del {week} al {end} tiene {paid} horas extra pagadas al doble, contando las demás corridas, y el límite del art. 66 de la LFT es de {limit} horas por semana. Horas de esa semana que pasan del límite: {over}; se pagan triples y se gravan completas. Pásalas a una línea de tipo `overtime_triple`. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_needed':
+    'Las horas extra tienen {unknown} horas que no dicen su semana, contando las demás corridas del periodo, y una sola semana podría tener {worst}; el límite del art. 66 de la LFT es de {limit} horas por semana. Manda una línea `overtime` por cada semana con `overtime_week`, el primer día de esa semana, como AAAA-MM-DD. Si las horas sin semana son de otra corrida, calcúlala de nuevo con ella. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_overlap':
+    'Las semanas de horas extra que empiezan el {week} y el {other} comparten días, y cada semana tiene un solo límite (LFT art. 66). Manda en `overtime_week` el mismo primer día para las horas de una semana, y semanas que empiecen el mismo día de la semana. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_invalid':
+    'Una línea de horas extra dice `overtime_week` = {value}: es el primer día de la semana en que se trabajaron sus horas, como AAAA-MM-DD, no posterior al {end}, el fin del periodo de pago. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_wrong_line':
+    'La línea de tipo {type} dice `overtime_week`, que sólo va en una línea `overtime`, las horas pagadas al doble. No se escribió ningún recibo.',
   // ---- MNE-001-1258 · a disability leave stated on its line; see en.ts ----
   'error.VALIDATION_ERROR.payroll.disability_leave_refused':
     'Empleado {employee}: la incapacidad de la corrida no se puede registrar. Se niega: {refused}. No se escribió ningún recibo.',
@@ -2294,7 +2307,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.tax_schedule.export.option.base':
     'la base del INPC que se lee (como la imprime mnemosine inpc list), cuando un mes está cargado en más de una',
   'help.asset.tax_schedule.export.footer':
-    'La deducción es lo que tiene el calendario fiscal en los meses del año, contabilizado o no. El factor divide el INPC del último mes de la primera mitad del periodo de uso en el año entre el INPC del mes de adquisición, a cuatro decimales; uno menor que 1 se muestra y se aplica 1 (CFF art. 17-A). Un activo con un mes sin correr, con un solo mes de uso, o con un INPC que falta o está en otra base se nombra, queda fuera del total y hace que el comando salga con 4. Lo que a un activo vendido o retirado le faltaba por deducir no está aquí. No se contabiliza ni se escribe nada.\n' +
+    'La deducción es lo que tiene el calendario fiscal en los meses del año, contabilizado o no; un mes usado en parte no se deduce. Un activo dado de alta antes de esa regla conserva sus meses y se nombra con las dos cifras. El factor divide el INPC del último mes de la primera mitad del periodo de uso en el año entre el INPC del mes de adquisición, a cuatro decimales; uno menor que 1 se muestra y se aplica 1 (CFF art. 17-A). Uno adquirido en el único mes en que se usó no tiene qué actualizar: factor 1. Un activo con un mes sin correr, o con un INPC que falta o está en otra base se nombra, queda fuera del total y hace que el comando salga con 4. Lo que a un activo vendido o retirado le faltaba por deducir no está aquí. No se contabiliza ni se escribe nada.\n' +
     '\nEjemplos:\n' +
     '  El año, por activo:\n' +
     '    mnemosine asset tax-schedule export --year 2026\n' +
@@ -2304,14 +2317,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.tax_schedule.summary':
     'Deducción de inversiones de {year}, {count, plural, one {# activo} other {# activos}}: {deduction}, actualizada {updated}. No se contabilizó nada.',
   'assets.tax_schedule.not_updated': '{asset} no se actualiza y no está en el total: {reason}.',
+  'assets.tax_schedule.not_moved':
+    '{asset} se dio de alta antes de que el calendario fiscal contara sólo meses completos de uso (LISR art. 31): {year} tiene {deduction} en {months, plural, one {# mes} other {# meses}}, y con meses completos son {completeDeduction} en {completeMonths, plural, one {# mes} other {# meses}}. Su calendario no se movió.',
   'assets.tax_schedule.factor_below_one':
     '{asset}: el factor sale en {factor}, menor que 1, así que se aplica 1 (CFF art. 17-A).',
   'assets.tax_schedule.blocked.tax_book_locked':
     'tiene renglones vivos en el libro que el panel no contabiliza (se contabiliza {book}), así que su columna fiscal mezclaría los dos libros',
   'assets.tax_schedule.blocked.months_missing':
     'su calendario fiscal no tiene renglón de {months}, así que la deducción del año no está completa. Corre {count, plural, one {ese mes} other {esos meses}} (mnemosine depreciation post); lo deducido antes de que este sistema empezara a depreciarlo no está aquí',
-  'assets.tax_schedule.blocked.one_month_of_use':
-    'se usó un solo mes en el año ({month}), y con un mes el último mes de la primera mitad que nombra el art. 31 de la LISR cae fuera del periodo',
   'assets.tax_schedule.blocked.inpc': 'no se puede leer el factor del INPC de {from} a {to} ({detail})',
   'error.VALIDATION_ERROR.asset.tax_schedule_not_mexican':
     'La actualización por INPC de la deducción de inversiones es ley mexicana (LISR art. 31), y esta entidad no lleva libros mexicanos.',
@@ -2461,7 +2474,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia"',
   'policy.asset_disposal_month_depreciation.question': 'Un activo se da de baja a mitad de un mes: ¿se deprecia antes ese mes?',
   'policy.asset_disposal_month_depreciation.impact':
-    'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto, menos lo recibido en una venta, a pérdida o a utilidad. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación.',
+    'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto, menos lo recibido en una venta, a pérdida o a utilidad. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación. En libros mexicanos el calendario fiscal cuenta el mes de la baja sólo si el activo sale su último día (LISR art. 31, meses completos de uso).',
   'policy.asset_disposal_month_depreciation.rationale':
     'La NIF C-6 deprecia un activo desde que está disponible para su uso, como la lleva el manual de registro de este sistema, y convencion_primer_mes "mes_completo" carga ese primer mes entero. Dejar fuera el mes en que el activo sale es el espejo de esa convención: ningún mes se deprecia dos veces y nada se deprecia más allá del día en que se tuvo el activo, la opción conservadora de ADR-0006. En los dos casos el resultado de la baja es lo recibido menos el valor en libros (IAS 16, como la lleva el manual de IFRS de este sistema); depreciar antes el mes de la baja también se acepta.',
   'policy.asset_disposal_month_depreciation.why':
@@ -3344,17 +3357,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.first_month_convention.question':
     'Un activo comprado a mediados de mes: ¿se deprecia el mes completo o sólo los días que se tuvo?',
   'policy.first_month_convention.impact':
-    'Gobierna el primer y el último importe de cada activo. «mes_completo» carga el mes completo de la fecha de inicio de uso; «proporcional_dias» carga sólo los días que se tuvo y pasa el resto al último mes. A lo largo de la vida del activo el total es idéntico; lo que cambia es qué periodo lo carga y, por lo tanto, cada resultado mensual intermedio.',
+    'Gobierna el primer y el último importe de cada activo en los libros. «mes_completo» carga el mes completo de la fecha de inicio de uso; «proporcional_dias» carga sólo los días que se tuvo y pasa el resto al último mes. A lo largo de la vida del activo el total es idéntico; lo que cambia es qué periodo lo carga y, por lo tanto, cada resultado mensual intermedio. El calendario fiscal de los libros mexicanos no la lee: el art. 31 de la LISR deduce por meses completos de uso, así que un primer mes usado en parte no se deduce.',
   'policy.first_month_convention.rationale':
-    'Es lo que cuenta la ley del impuesto sobre la renta, es más fácil de auditar y evita un importe parcial que nadie puede reproducir un año después sin conocer el día exacto de la compra.',
+    'Rige sólo los libros. Es más fácil de auditar y evita un importe parcial que nadie puede reproducir un año después sin conocer el día exacto de la compra. La ley del impuesto sobre la renta no la decide: el art. 31 de la LISR deduce por «el número de meses completos del ejercicio en los que el bien haya sido utilizado», y el calendario fiscal cuenta ésos, contestes lo que contestes aquí.',
   'policy.first_month_convention.why':
     'Compras una máquina el día 20. Cargar el mes completo sobreestima un poco ese mes; cargar once días lo subestima y deja un remanente al final. Ninguna es incorrecta: tu despacho elige una y se queda con ella.',
   'policy.first_month_convention.what':
-    'Aplico la convención que elijas al primer y al último mes de cada activo, y la anoto en el renglón del calendario para que el importe se pueda reproducir.',
+    'Aplico la convención que elijas al primer y al último mes de cada activo en los libros, y la anoto en el renglón del calendario para que el importe se pueda reproducir.',
   'policy.first_month_convention.if_skipped':
-    'Cargo el mes completo, que coincide con cómo cuenta la ley fiscal y es la más fácil de defender de las dos.',
+    'Cargo el mes completo en los libros, que es la más fácil de reproducir de las dos.',
   'policy.first_month_convention.option.mes_completo':
-    'Mes completo desde el mes en que empezó a usarse (la LISR cuenta meses completos)',
+    'Mes completo desde el mes en que empezó a usarse',
   'policy.first_month_convention.option.proporcional_dias':
     'En proporción a los días que se tuvo en el primer y el último mes',
   // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
@@ -5420,13 +5433,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.overtime_isr_exemption.question':
     '¿Aplicas a las horas extra que pagas la exención de ISR del art. 93 fr. I de la LISR?',
   'policy.overtime_isr_exemption.impact':
-    'Mueve el ISR retenido en cada recibo con horas extra, y la parte exenta que declara el CFDI de nómina. "exempt_by_law" exenta el 50 % de las horas dobles dentro del límite semanal de la LFT, hasta 5 UMA diarias de la fecha de pago por cada semana del periodo; las horas triples van como una percepción aparte y gravan completas. El pago por un día de descanso trabajado sin disfrutar de otro en sustitución (percepción `rest_day_worked`) tiene el mismo 50 % y comparte las mismas 5 UMA por semana. "taxed_in_full" grava todas las horas extra y todo día de descanso trabajado.',
+    'Mueve el ISR retenido en cada recibo con horas extra, y la parte exenta que declara el CFDI de nómina. "exempt_by_law" exenta el 50 % de las horas dobles dentro del límite semanal de la LFT, hasta 5 UMA diarias de la fecha de pago por cada semana del periodo; las horas triples van como una percepción aparte y gravan completas. El pago por un día de descanso trabajado sin disfrutar de otro en sustitución (percepción `rest_day_worked`) tiene el mismo 50 % y comparte las mismas 5 UMA por semana. "taxed_in_full" grava todas las horas extra y todo día de descanso trabajado, salvo los de quien gana el salario mínimo de su zona: la ley los exenta completos con cualquiera de las dos respuestas.',
   'policy.overtime_isr_exemption.rationale':
     'El art. 93 fr. I de la LISR exenta el 50 % del tiempo extraordinario dentro del límite de la ley laboral (art. 66 de la LFT, fechado por la reforma del DOF 01-05-2026), hasta 5 veces el salario mínimo (la UMA desde el DOF 27-01-2016) por cada semana de servicios. Retener sobre la mitad exenta le retiene de más al trabajador cada periodo. Gravarlas completas es para un despacho que no puede acreditar que las horas se trabajaron, donde el SAT rechazaría la exención.',
   'policy.overtime_isr_exemption.why':
     'La ley exenta una parte de las horas extra, pero sólo de las que de verdad se trabajaron y se registraron. Un despacho con control de asistencia aplica la exención; uno sin él puede preferir retener sobre todas.',
   'policy.overtime_isr_exemption.what':
-    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas que, sumadas a los demás renglones y corridas del mismo periodo, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Un renglón `rest_day_worked` no necesita horas ni consume ese límite; su mitad exenta sale del mismo tope semanal que las horas extra. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas.',
+    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas de una semana que, sumadas a los demás renglones y corridas, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Un renglón dice su semana en `overtime_week`; sin ella, todas sus horas deben caber en una semana. Un renglón `rest_day_worked` no necesita horas ni consume ese límite; su mitad exenta sale del mismo tope semanal que las horas extra. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas, salvo para quien gana el salario mínimo: lo suyo es exento completo, y se piden sus horas para revisar el límite.',
   'policy.overtime_isr_exemption.if_skipped':
     'Aplico la exención de la ley.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
@@ -5437,13 +5450,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.overtime_exempt_weeks.question':
     '¿Cuántas semanas de servicios cuenta un periodo de pago para el tope de horas extra del art. 93 fr. I de la LISR (5 UMA por semana)?',
   'policy.overtime_exempt_weeks.impact':
-    'Mueve la parte exenta de las horas extra de cada periodo que no es un número entero de semanas, y el límite de horas de la LFT de ese periodo: una quincena recibe 5 × 15/7 UMA (1 256.89 desde febrero de 2026) con "calendar_days_over_seven", y 5 × 2 UMA (1 173.10) con "whole_weeks_of_period". Una nómina semanal recibe 5 UMA en ambos casos.',
+    'Mueve la parte exenta de las horas extra de cada periodo que no es un número entero de semanas, no el límite de horas de la LFT, que es de cada semana: una quincena recibe 5 × 15/7 UMA (1 256.89 desde febrero de 2026) con "calendar_days_over_seven", y 5 × 2 UMA (1 173.10) con "whole_weeks_of_period". Una nómina semanal recibe 5 UMA en ambos casos.',
   'policy.overtime_exempt_weeks.rationale':
     'La fracción I topa la exención "por cada semana de servicios" y ni la LISR, ni su reglamento, ni la RMF dicen cómo las cuenta un periodo que no es un número entero de semanas. Días / 7 escala el tope semanal a los días del periodo, como la tarifa del ISR de cada periodo se escala a sus días (Anexo 8 de la RMF: tarifas semanal, decenal, quincenal y mensual). Semanas completas es la lectura más estricta del texto y nunca exenta una fracción de semana: retiene más. Confirma este valor por omisión.',
   'policy.overtime_exempt_weeks.why':
     'La ley topa las horas extra por semana, pero la mayoría de las nóminas pagan por quincena o por mes, y hay dos formas honestas de contar las semanas que contienen.',
   'policy.overtime_exempt_weeks.what':
-    'Multiplico el tope de 5 UMA y las horas semanales de la LFT por las semanas que da esta respuesta: los días del periodo / 7, o las semanas completas que contiene.',
+    'Multiplico el tope de 5 UMA por las semanas que da esta respuesta: los días del periodo / 7, o las semanas completas que contiene.',
   'policy.overtime_exempt_weeks.if_skipped':
     'Cuento los días del periodo / 7.',
   'policy.overtime_exempt_weeks.option.calendar_days_over_seven':
@@ -5622,6 +5635,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sólo se libera a quien recibe el salario mínimo y nada más gravado: ante otra percepción gravada, la tarifa sobre toda la base',
   'policy.minimum_wage_isr_exemption.option.minimum_wage_part_never_taxed':
     'El salario mínimo nunca se grava: ante otra percepción gravada, la tarifa sólo sobre el excedente',
+  'policy.minimum_wage_benefit_excess.question':
+    'Cuando un trabajador que gana el salario mínimo de su zona recibe un aguinaldo, una prima vacacional o una prima dominical mayor que el mínimo de ley, ¿cuánto queda exento de ISR?',
+  'policy.minimum_wage_benefit_excess.impact':
+    'Decide el ISR retenido, el neto y la parte exenta del CFDI de nómina de un trabajador cuyo salario diario contractual no pasa del salario mínimo de su zona, sólo cuando una de esas prestaciones es mayor que el mínimo de ley. La lee minimum-wage-benefits.ts. El mínimo de ley siempre es exento completo, y entonces esta clave no se lee. Con "larger_of_the_two" lo exento es el mínimo de ley o el tope general, el que sea mayor (30 UMA de aguinaldo al año, 15 UMA de prima vacacional al año, 1 UMA por cada domingo). Con "general_cap_on_the_excess" es el mínimo de ley más el tope general. Los demás trabajadores tienen el tope general con cualquiera de las dos respuestas. Los recibos ya calculados no cambian.',
+  'policy.minimum_wage_benefit_excess.rationale':
+    'El art. 93 fr. I de la LISR exenta las prestaciones de los trabajadores del salario mínimo «cuando no excedan de los mínimos señalados por la legislación laboral», y la fr. II dice de lo que los excede que «se pagará el impuesto en los términos de este Título». "larger_of_the_two" toma la fr. II a la letra: lo que excede del mínimo paga el impuesto, y sólo cuenta la mayor de las dos exenciones. "general_cap_on_the_excess" lee que la fr. XIV también es un término de ese Título, así que su tope general se aplica al excedente. La RMF para 2026, los criterios del SAT y su guía de nómina no lo resuelven (leídos el 23-12-2026). De las dos lecturas, la opción por omisión es la que sólo puede retener de más, la conservadora del ADR-0006, decisión 1, y el cálculo anual puede devolver lo retenido de más.',
+  'policy.minimum_wage_benefit_excess.why':
+    'La ley exenta el mínimo de ley de estas prestaciones a quien gana el salario mínimo, y tiene una exención general para todos; no dice si las dos se suman. En 2026, 40 días de aguinaldo a 315.04 son 12,601.60: los 15 días de ley, 4,725.60, son exentos, y el ISR cae sobre 7,876.00 con la mayor de las dos o sobre 4,356.70 con ambas.',
+  'policy.minimum_wage_benefit_excess.what':
+    'Mido el mínimo de ley con el salario mínimo de la zona del trabajador: 15 días de aguinaldo, en proporción para quien no trabajó todo el año; el 25 % de los días de vacaciones de ley; y el 25 % del día por un domingo. Una prestación que no lo pasa es exenta completa. De lo que lo pasa exento lo que diga tu respuesta, y el ISR se calcula sobre el resto.',
+  'policy.minimum_wage_benefit_excess.if_skipped':
+    'Por encima del mínimo de ley exento sólo la mayor de las dos, y el ISR se calcula sobre el resto.',
+  'policy.minimum_wage_benefit_excess.option.larger_of_the_two':
+    'La mayor de las dos: el mínimo de ley o el tope general; el resto se grava',
+  'policy.minimum_wage_benefit_excess.option.general_cap_on_the_excess':
+    'Las dos: el mínimo de ley, y el tope general sobre lo que lo excede',
   'payslip.minimum_wage_isr.not_withheld':
     'No se retiene ISR: el trabajador sólo gana el salario mínimo del área (zona {zone}), artículo 96, primer párrafo, de la LISR. Base de ISR del periodo {taxable}; salario mínimo del periodo {minimum} ({days} días a {daily}).',
   'payslip.minimum_wage_isr.tariff_on_whole_base':
@@ -8726,8 +8755,10 @@ QUÉ QUEDA REGISTRADO
   'ledger.account.set.activity_unreadable': 'Valor ilegible "{value}" para {key}: usa operating, investing o financing, o déjalo vacío para limpiarla.',
   'ledger.account.set.iva_credit_unreadable': 'Valor ilegible "{value}" para {key}: usa taxed_only, exempt_only o mixed, o déjalo vacío para limpiarlo.',
   'ledger.account.set.income_statement_category_unreadable': 'Valor ilegible "{value}" para {key}: usa financing u operating, o déjalo vacío para limpiarla.',
+  'ledger.balance.carry_differs':
+    'El cierre arrastró {carried} a {period} y el mayor dice {difference} más: se muestra el mayor. Corre `mnemosine ledger check` para encontrar la diferencia.',
   'ledger.account.balance.open_period_note':
-    'Nota: beginning_balance solo se siembra en el cierre duro; en periodos abiertos lee la actividad, no el acumulado.',
+    'Nota: beginning_balance es todo lo posteado antes del periodo. Mientras un periodo siga abierto, una póliza posteada en él cambia los que siguen.',
   'ledger.account.role.set.would_point': 'El rol {role}{qualifier} apuntaría a {code} {name}',
   'ledger.account.role.set.left_history':
     '{code} conserva un saldo de {balance}{side, select, debit { deudor} credit { acreedor} other {}} y {documents} {documents, plural, one {documento abierto posteado} other {documentos abiertos posteados}} por ella (role_repoint_with_history = warn): las lecturas por rol ya no los encuentran ahí.',
@@ -8802,8 +8833,8 @@ QUÉ QUEDA REGISTRADO
   'ledger.ledger.stale_draft.found':
     '{count, plural, one {# borrador} other {# borradores}} con más de {days, plural, one {# día} other {# días}}. Se aplican con entry post, o se retiran.',
   'ledger.ledger.auxiliary.heading': '{code} {name} · {period} ({status}) · inicial {beginning}{unreliable}',
-  'ledger.ledger.auxiliary.no_carry': "sin arrastre: {period} está '{status}'",
-  'ledger.ledger.auxiliary.no_previous': 'sin periodo anterior: no hay acumulado que arrastrar',
+  'ledger.ledger.auxiliary.not_final': "todavía puede cambiar: {period} está '{status}' y admite pólizas",
+  'ledger.ledger.auxiliary.no_previous': 'no hay un periodo anterior',
   'ledger.ledger.auxiliary.totals': 'cargos {debits} · abonos {credits} · final {ending}',
   'ledger.ledger.auxiliary.drift': ' (calculado {computed}: hay deriva — corre ledger check)',
   'ledger.ledger.balance.dim_unavailable':
@@ -10839,7 +10870,7 @@ QUÉ QUEDA REGISTRADO
     'Calcula de bruto a neto a cada empleado del archivo de insumos y totaliza la corrida; ' +
     'una corrida sin aprobar se puede volver a calcular, y sus recibos se rehacen',
   'help.pay_run.calculate.argument.id': 'corrida de nómina por calcular',
-  'help.pay_run.calculate.option.file': 'JSON con los insumos de los empleados: un arreglo, o {shape}',
+  'help.pay_run.calculate.option.file': 'JSON con los insumos de los empleados: un arreglo, o {shape}; una línea de horas extra dice su semana en overtime_week, porque el límite laboral es de cada semana',
   'help.pay_run.approve.description':
     'Aprueba una corrida calculada: sella sus totales y registra el pasivo patronal; es irreversible',
   'help.pay_run.approve.argument.id': 'corrida calculada por aprobar',
@@ -11179,8 +11210,6 @@ QUÉ QUEDA REGISTRADO
   // MNE-001-1045 · why a sale's tax schedule could not be computed.
   'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
     'no se usó un mes completo en {year} antes de la venta, así que el art. 31 de la LISR no da periodo de uso con el cual actualizar',
-  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
-    'se usó un solo mes en {year} ({month}), y con un mes el último mes de la primera mitad que nombra el art. 31 de la LISR cae fuera del periodo',
   'filing.workpaper.isr.asset_sale_blocked.inpc':
     'no se puede leer el factor del INPC de {from} a {to} ({detail})',
   'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':
@@ -11193,6 +11222,8 @@ QUÉ QUEDA REGISTRADO
     'La cuenta de utilidad en venta de activo {accounts} se movió en el ejercicio por pólizas que no son una venta registrada con `asset dispose`: {entries}. El papel deja esa cuenta fuera de los ingresos nominales, porque lleva una ganancia contable y el art. 18 fr. IV de la LISR acumula la fiscal, y sin un activo nombrado no puede saber de qué venta se trata. Registra la venta con `asset dispose --proceeds`, o lleva el importe a la cuenta de ingresos que le corresponde.',
   // ==== end of decision review #1505 ====
   // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
+  'filing.workpaper.isr.finding_regime_undeclared':
+    'La empresa no declara su régimen fiscal, y de él depende cómo se calcula el pago provisional: con el coeficiente de utilidad en el régimen general (601, LISR art. 14), o sobre lo cobrado menos lo pagado en RESICO (626, LISR art. 211). Decláralo con `mnemosine entity edit <entidad> --tax-regime <código>`, como lo dice su constancia de situación fiscal, y genera el papel de nuevo.',
   'filing.workpaper.isr.finding_ptu_not_captured':
     'No se capturó la PTU pagada en {year}. Desde mayo, el pago provisional de {period} la disminuye por partes iguales en octavos, de manera acumulativa (LISR art. 14 fr. II a)), y el mayor no dice cuánto se pagó: tomada como cero, el pago saldría de más. Genera el papel de nuevo con --ptu-paid <importe>, o con --ptu-paid 0 si en {year} no se pagó PTU.',
   'filing.workpaper.isr.finding_coefficient_stale':
@@ -11620,19 +11651,23 @@ QUÉ QUEDA REGISTRADO
   'help.ptu.allocate.option.excluded': 'números de empleado, separados por comas, que no participan: directores, administradores y gerentes generales (LFT art. 127 fr. I) y trabajadores del hogar (fr. VI)',
   'help.ptu.allocate.option.eventual': 'números de empleado, separados por comas, de trabajadores eventuales: participan sólo con sesenta días en el año (LFT art. 127 fr. VII)',
   'help.ptu.allocate.option.confidence': 'números de empleado, separados por comas, de trabajadores de confianza: su salario cuenta hasta el del trabajador ordinario mejor pagado más 20 % (LFT art. 127 fr. II)',
+  'help.ptu.allocate.option.position_average': 'pares empleado=importe, separados por comas, para quien tiene menos de tres años de antigüedad: el promedio de PTU de los últimos tres años del puesto que ocupa cada uno, que su tope también cuenta (LFT art. 127 fr. VIII); 0 cuando nadie en ese puesto recibió PTU',
   'help.ptu.allocate.footer':
     'La mitad de la PTU va por los días en que a cada trabajador se le pagó salario en el año y la otra mitad por el salario devengado (LFT arts. 123 y 124: horas extra, gratificaciones y primas no son salario aquí).\n' +
-    'Cada parte tiene el tope de 90 días del salario diario del trabajador o el promedio de la PTU recibida en los últimos tres años, lo que más le favorezca (art. 127 fr. VIII); lo que quitan los topes se muestra como no repartido, no se vuelve a repartir.\n' +
+    'Cada parte tiene el tope de 90 días del salario diario del trabajador o el promedio de la PTU recibida en los últimos tres años, lo que más le favorezca (art. 127 fr. VIII); con menos de tres años de antigüedad cuenta también el promedio de su puesto: la hoja nombra a quien le falta, y se da con --position-average. Lo que quitan los topes se muestra como no repartido, no se vuelve a repartir.\n' +
     'La última fila es la hoja: la PTU, lo repartido y lo que queda. Da el total repartido a `ptu close --capped-amount`.\n' +
     '\nEjemplos:\n' +
     '  El reparto de 2026, sin el gerente general y con dos eventuales:\n' +
     '    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015',
   'ptu.allocate.worker_twice': 'El trabajador {worker} aparece dos veces en --excluded, --eventual o --confidence: nombra a cada trabajador una vez. No se leyó nada.',
+  'ptu.allocate.position_average_invalid': '--position-average "{value}" no es válido: escribe a cada trabajador una vez como número=importe, al centavo, por ejemplo E014=55000.00. No se leyó nada.',
   'ptu.allocate.summary': 'PTU {year}: {ptu} de la póliza {entry} ({status}); repartido {distributed}, lo que dejan los topes {undistributed}; la provisión de PTU tiene {provisioned}.',
   'ptu.allocate.confidence_reference': 'El salario de confianza cuenta hasta {max} diarios: el del trabajador ordinario mejor pagado, {worker}, más 20 % (LFT art. 127 fr. II).',
   'ptu.allocate.finding.provision_differs': 'La provisión de PTU tiene {provisioned} al cierre de {year} y la hoja reparte {distributed}. Si la hoja es correcta, da esa cifra a `ptu close --capped-amount` (LFT art. 127 fr. VIII).',
   'ptu.allocate.finding.history_incomplete': 'El mayor no tiene corridas pagadas desde {from}: el promedio de tres años de la LFT art. 127 fr. VIII sólo lee la PTU pagada con este sistema, así que el tope de un trabajador puede ser mayor que el que se muestra.',
+  'ptu.allocate.finding.position_average_missing': 'Con menos de tres años de antigüedad, el tope cuenta también el promedio de PTU de los últimos tres años del puesto (LFT art. 127 fr. VIII), y el programa no lo tiene para {workers}. Les puede tocar más de lo que se muestra: dalo con --position-average <número>=<importe>, o =0 cuando nadie en ese puesto recibió PTU.',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'La PTU de {year} no tiene póliza viva: corre primero `mnemosine ptu close --year {year}` y la hoja reparte la PTU que propone. No se leyó nada.',
+  'error.VALIDATION_ERROR.ptu.allocate.position_average_three_years': '--position-average nombra a {workers}, que en {year} ya tenía tres años de antigüedad: su tope usa la PTU que recibió esa persona (LFT art. 127 fr. VIII). Quítalo. No se leyó nada.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: ningún trabajador con ese número cobró salario en {year} en una corrida aprobada de esta entidad. No se leyó nada.',
   // ==== MNE-001-943 · the run that pays the PTU (issue #1419) ====
   'help.ptu.run.description': 'Calcula una corrida de tipo bonus que paga a cada trabajador su PTU del ejercicio, como la reparte `ptu allocate`',
@@ -11650,6 +11685,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'La corrida {run} es de tipo {type}: la PTU se paga en una corrida propia, de tipo bonus (`mnemosine pay-run create --type bonus`). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.paid_within_the_year': 'La corrida se paga el {date}: la PTU de {year} se paga después del 31 de diciembre de {year}, ya conocida la utilidad del ejercicio. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.other_roles': 'La corrida {run} ya paga la PTU de {year} desde una hoja con otros trabajadores en --excluded, --eventual o --confidence. Nombra a los mismos, o anula esa corrida (`mnemosine ptu void {run}`). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.position_average_missing': 'La PTU de {year} se recortaría sin una cifra que la ley cuenta: {workers}. Con menos de tres años de antigüedad, el tope cuenta también el promedio de PTU de los últimos tres años de su puesto (LFT art. 127 fr. VIII), y el programa no lo tiene. Dalo con --position-average <número>=<importe>, o =0 cuando nadie en ese puesto recibió PTU; o déjalos para una corrida posterior con --unclaimed. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.unclaimed_without_share': '--unclaimed nombra a {workers}: ningún trabajador con ese número tiene parte que pagar en la PTU de {year}. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.nobody_left': 'No queda ningún trabajador por pagar en la PTU de {year}: cada uno con parte está en otra corrida o en --unclaimed. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.typed_line': 'La PTU de {year} ya tiene su `ptu close`, así que sus importes salen de la hoja de reparto y no se teclean. Quita los renglones `ptu` y págala con `mnemosine ptu run <pay-run> --year {year}`, en una corrida bonus. No se escribió nada.',

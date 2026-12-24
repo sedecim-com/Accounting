@@ -314,24 +314,28 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'An asset bought mid-month: does it depreciate that whole month, or only the days it was owned?',
     impact:
-      'Governs the first and last amount of every asset. "mes_completo" charges the full month of ' +
+      'Governs the first and last amount of every asset in the books. "mes_completo" charges the full month of ' +
       'the in-service date; "proporcional_dias" charges only the days owned and pushes the ' +
       'remainder to the final month. Over the life of the asset the total is identical — what ' +
-      'changes is which period carries it, and therefore every monthly result in between.',
+      'changes is which period carries it, and therefore every monthly result in between. ' +
+      'The tax schedule on Mexican books does not read it: LISR art. 31 deducts by the complete months of use, ' +
+      'so a first month used in part is not deducted.',
     options: [
-      { value: 'mes_completo', label: 'Whole month from the month it entered service (LISR counts whole months)' },
+      { value: 'mes_completo', label: 'Whole month from the month it entered service' },
       { value: 'proporcional_dias', label: 'Pro rata by days owned in the first and last month' },
     ],
     defaultValue: 'mes_completo',
     defaultRationale:
-      'It is what the income tax law counts, it is simpler to audit, and it avoids a partial ' +
-      'amount that no one can reproduce a year later without knowing the exact purchase day.',
+      'It rules the books only. It is simpler to audit, and it avoids a partial amount that no one can ' +
+      'reproduce a year later without knowing the exact purchase day. The income tax law does not decide it: ' +
+      'LISR art. 31 deducts by «el número de meses completos del ejercicio en los que el bien haya sido utilizado», ' +
+      'and the tax schedule counts those whatever you answer here.',
     whyAsking:
       'You buy a machine on the 20th. Charging the whole month overstates that month slightly; charging eleven days understates it and leaves a stub at the end. Neither is wrong — your firm picks one and stays with it.',
     whatIDo:
-      'I apply the convention you pick to the first and last month of every asset, and I record it on the schedule row so the amount can be reproduced.',
+      'I apply the convention you pick to the first and last month of every asset in the books, and I record it on the schedule row so the amount can be reproduced.',
     ifSkipped:
-      'I charge the whole month, which matches how the tax law counts and is the easier of the two to defend.',
+      'I charge the whole month in the books, the easier of the two to reproduce.',
     priority: 26,
     // MNE-001-325 part 2c: a MACRS asset keeps its own half-year convention
     // (IRS Pub. 946; MNE-001-989), so for a United States entity this key
@@ -3658,6 +3662,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'With another taxed earning I withhold on the whole base.',
     priority: 42,
   },
+  // #1778 · MNE-001-1316. LISR art. 93 fr. I exempts the legal minimum of a
+  // minimum-wage worker's benefits; fr. II admits two readings of the excess.
+  // Read by `exemptionOfMinimumWage` (payroll/mx/minimum-wage-benefits.ts),
+  // through `calculatePaycheck`, only when a benefit is above that minimum.
+  {
+    key: 'minimum_wage_benefit_excess',
+    textKey: 'minimum_wage_benefit_excess',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'When a worker who earns the minimum wage of their zone gets an aguinaldo, a vacation premium or a Sunday premium above the legal minimum, how much of it is exempt from ISR?',
+    impact:
+      'It decides the ISR withheld, the net pay and the exempt part on the payroll CFDI of a worker whose contractual daily wage is at most the minimum wage of their zone, only when one of those benefits is above the legal minimum. Read by minimum-wage-benefits.ts. The legal minimum itself is always exempt whole, and then this key is not read. With "larger_of_the_two" the exempt part is the legal minimum or the general cap, whichever is larger (30 UMA of aguinaldo a year, 15 UMA of vacation premium a year, 1 UMA for each Sunday). With "general_cap_on_the_excess" it is the legal minimum plus the general cap. The other workers have the general cap under either answer. Paychecks already calculated are not changed.',
+    options: [
+      { value: 'larger_of_the_two', label: 'The larger of the two: the legal minimum or the general cap; the rest is taxed' },
+      { value: 'general_cap_on_the_excess', label: 'Both: the legal minimum, and the general cap on what exceeds it' },
+    ],
+    defaultValue: 'larger_of_the_two',
+    defaultRationale:
+      'LISR art. 93 fr. I exempts the benefits of minimum-wage workers «cuando no excedan de los mínimos señalados por la legislación laboral», and fr. II says of what exceeds them that «se pagará el impuesto en los términos de este Título». "larger_of_the_two" takes fr. II at its word: what exceeds the minimum pays tax, and only the larger of the two exemptions counts. "general_cap_on_the_excess" reads that fr. XIV is also a term of that Title, so its general cap applies to the excess. The RMF for 2026, the SAT criteria and its payroll guide do not settle it (read 2026-12-23). Of the two readings the default is the one that can only withhold more, the conservative option of ADR-0006, decision 1, and the annual computation can return what was withheld in excess.',
+    whyAsking:
+      'The law exempts the legal minimum of these benefits for who earns the minimum wage, and has a general exemption for everyone; it does not say whether the two add up. In 2026, 40 days of aguinaldo at 315.04 are 12,601.60: the 15 days of law, 4,725.60, are exempt, and the ISR falls on 7,876.00 with the larger of the two or on 4,356.70 with both.',
+    whatIDo:
+      'I measure the legal minimum on the minimum wage of the worker\'s zone: 15 days of aguinaldo, in proportion for who has not worked the whole year; 25 % of the vacation days of the law; and 25 % of the day for a Sunday. A benefit within it is exempt whole. Above it I exempt what your answer says and withhold on the rest.',
+    ifSkipped: 'Above the legal minimum I exempt only the larger of the two and withhold on the rest.',
+    priority: 42,
+  },
   // #661 · MNE-001-513. LSS art. 168 fr. II a) writes the bands of the employer
   // old-age quota to two decimals and gives no rounding rule. Read by
   // `readOldAgeBandEdge` (payroll/mx/old-age-band.ts); the default is the answer
@@ -3985,7 +4016,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       '"exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the ' +
       'payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. ' +
       'The pay for a rest day worked with no other day in its place (earning `rest_day_worked`) has the same 50 % ' +
-      'and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked.',
+      'and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked, except of a ' +
+      'worker who earns the minimum wage of their zone: the law exempts theirs whole, under either answer.',
     options: [
       { value: 'exempt_by_law', label: 'Exempt it as LISR art. 93 fr. I says: half, up to 5 UMA a week' },
       { value: 'taxed_in_full', label: 'Tax all overtime and rest days worked, with no exemption' },
@@ -4001,10 +4033,11 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'time records applies the exemption; one without them may prefer to withhold on all of it.',
     whatIDo:
       'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the ' +
-      'taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the ' +
-      'other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is ' +
-      'written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out ' +
-      'of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed.',
+      'taxable one. Every overtime line must carry its `hours`: a line without them, or hours of one week that, added to the ' +
+      'other lines and runs, pass the LFT weekly limit, stop the run before any paycheck is written. A line says its ' +
+      'week in `overtime_week`; without it, all its hours must fit in one week. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out ' +
+      'of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed, ' +
+      'except for a worker who earns the minimum wage: theirs is exempt whole, and its hours are asked to check the limit.',
     ifSkipped: 'I apply the exemption of the law.',
     priority: 42,
   },
@@ -4018,7 +4051,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'fiscal',
     question: 'How many weeks of service does a pay period count for the overtime cap of LISR art. 93 fr. I (5 UMA per week)?',
     impact:
-      'It moves the exempt overtime of every period that is not a whole number of weeks, and the LFT hours limit of that period: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
+      'It moves the exempt overtime of every period that is not a whole number of weeks, not the LFT hours limit, which is of each week: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
     options: [
       { value: 'calendar_days_over_seven', label: 'The period\'s calendar days / 7: a quincena is 15/7 weeks' },
       { value: 'whole_weeks_of_period', label: 'Only the whole weeks in the period: a quincena is 2 weeks, a month 4' },
@@ -4029,7 +4062,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'The law caps overtime per week, but most payrolls pay by quincena or month, and there are two honest ways to count the weeks in them.',
     whatIDo:
-      'I multiply the 5 UMA cap and the LFT weekly hours by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
+      'I multiply the 5 UMA cap by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
     ifSkipped: 'I count the period\'s days / 7.',
     priority: 42,
   },
@@ -4756,7 +4789,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. ' +
       'With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. ' +
-      'With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+      'With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower. ' +
+      'On Mexican books the tax schedule counts the month of the disposal only when the asset leaves on its last day (LISR art. 31, complete months of use).',
     options: [
       { value: 'through_previous_month', label: 'Through the month before the disposal, the mirror of a whole first month' },
       { value: 'through_disposal_month', label: 'Through the month of the disposal, posted first' },

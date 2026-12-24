@@ -7,7 +7,7 @@ import { findLegalParametersAt } from '../../jurisdiction/legal-parameters.js';
 //
 // The day it is due, up to how many workers it goes by the quarter, and whether
 // profit sharing and the indemnities of a work risk are out of the base. Dated
-// facts of `legal_parameters`, with their article quoted (migration 424), read
+// facts of `legal_parameters`, with their article quoted (migration 423), read
 // on the day of the payment.
 //
 // A STATE IS READ OR IT IS NOT. Only the states below had their official text

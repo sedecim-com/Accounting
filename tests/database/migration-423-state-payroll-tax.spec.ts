@@ -8,7 +8,7 @@ import { join } from 'node:path';
 // states whose official text was read, and for no other.
 // ============================================================
 
-const FILE = 'src/database/migrations/424_each_state_has_its_payroll_tax_day_and_exemptions.sql';
+const FILE = 'src/database/migrations/423_each_state_has_its_payroll_tax_day_and_exemptions.sql';
 const body = readFileSync(join(process.cwd(), FILE), 'utf8').split('\n').filter((l) => !l.startsWith('--')).join('\n');
 const rows = [...body.matchAll(/\('MX', '([a-z_.]+)', '(\d{4}-\d{2}-\d{2})', '(\d+)\.0000', '[a-z_]+',\s+'(https:\/\/[^']+)',\s+'([^']+)'\)/g)]
   .map(([, key, from, value, url, note]) => ({ key, from, value: Number(value), url, note }));

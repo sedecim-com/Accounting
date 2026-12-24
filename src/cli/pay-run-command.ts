@@ -111,6 +111,8 @@ const earningSchema = z
     amount: z.number().finite(),
     hours: z.number().finite().nonnegative().optional(),
     days: z.number().int().positive().optional(),
+    // The first day of the week of an overtime line's hours (MNE-001-1318); the date is checked in the service.
+    overtime_week: z.string().optional(),
     ...leaveSchema,
   })
   .passthrough();
@@ -252,7 +254,15 @@ Examples:
   # Gross to net for every employee in the file: [{"employee_id": "…",
   # "earnings": [{"earning_type": "salary", "amount": 7500}]}, …]
   mnemosine pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
-  # In that file, a disability leave the employer pays is one more line of
+  # In that file, overtime paid double is one line of "earnings" for each week,
+  # with its hours and the first day of that week. The labour limit is of each
+  # week (9 hours in 2026 and 2027); without "overtime_week" the hours pass only
+  # while they all fit in one week. The hours beyond it are paid triple, in a
+  # line of type "overtime_triple", which is taxed whole. The exempt part keeps
+  # its own cap, 5 UMA for each week of the period (key overtime_exempt_weeks).
+  # {"earning_type": "overtime", "amount": 1350, "hours": 9, "days": 3,
+  #  "overtime_week": "2026-07-06"}
+  # A disability leave the employer pays is one more line of
   # "earnings". A leave it discounts is a line of "deductions" with
   # "cfdi_clave_sat": "006", "is_pre_tax": false and the same leave data:
   # {"earning_type": "social_welfare", "cfdi_clave_sat": "014", "amount": 1650,

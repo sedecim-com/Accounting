@@ -58,7 +58,7 @@ const paper = (month: number) =>
   buildProvisionalIncomeTaxWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month, ptuPaidInYear: '0' });
 
 beforeAll(async () => {
-  f = await crearInquilino('Decision review 1505 ISR asset sale');
+  f = await crearInquilino('Decision review 1505 ISR asset sale', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   enterTenant(f.tenantId);
   ctx = {

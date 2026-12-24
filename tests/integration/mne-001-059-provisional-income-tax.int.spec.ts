@@ -68,7 +68,7 @@ async function post(
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-059 ISR provisional');
+  f = await crearInquilino('MNE-001-059 ISR provisional', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId });
   const sales = f.cuentas['4100'];
   const receivables = f.roles['cxc'];
@@ -119,7 +119,7 @@ describe('the provisional ISR of August equals the hand calculation', () => {
   it('reads the inputs from the ledger, the captured return and the law', () => {
     expect(august.blockedBy).toEqual([]);
     // MNE-001-912: the payments already made are a person's figure here, and the paper says so.
-    expect(august.findings.map((h) => h.codigo)).toEqual(['ISR-WP-REGIME-UNDECLARED', 'ISR-WP-ADVANCES', 'ISR-WP-PRIOR-PROVISIONAL-OVERRIDE']);
+    expect(august.findings.map((h) => h.codigo)).toEqual(['ISR-WP-ADVANCES', 'ISR-WP-PRIOR-PROVISIONAL-OVERRIDE']);
     expect(august.advancesCollected).toEqual([{ code: '2150', amount: '5000.0000' }]);
     // MNE-001-914: a journal entry is no receipt recorded with a treatment, so under the default `add` it is
     // not added: the warning names it with its amount, which may carry IVA.
@@ -187,7 +187,7 @@ describe('what the workpaper cannot vouch for, it does not settle', () => {
   });
 
   it('January does not apply the losses of the return before last: they still hold what last year amortized', async () => {
-    const g = await crearInquilino('MNE-001-059 pérdidas viejas');
+    const g = await crearInquilino('MNE-001-059 pérdidas viejas', { taxRegime: '601' });
     await seedPolicies({ tenantId: g.tenantId });
     const scope = entityScope(g.tenantId, g.entityId);
     for (const kind of ['profit_coefficient', 'pending_tax_losses'] as const) {
@@ -212,8 +212,34 @@ describe('what the workpaper cannot vouch for, it does not settle', () => {
       expect(resico.blockedBy).toEqual(['ISR-WP-REGIME']);
       expect(resico.settlement).toBeNull();
     } finally {
-      await query(`UPDATE legal_entities SET tax_regime = NULL WHERE id = $1`, [f.entityId]);
+      await query(`UPDATE legal_entities SET tax_regime = '601' WHERE id = $1`, [f.entityId]);
     }
+  });
+
+  it('MNE-001-1312 ACCEPTANCE: with no declared regime there is no payment, and the paper asks for the regime; with 601, 100,000.00 at 0.10 pays 3,000.00', async () => {
+    const g = await crearInquilino('MNE-001-1312 undeclared regime');
+    await seedPolicies({ tenantId: g.tenantId });
+    await createJournalEntry(g.entityId, utc('2026-01-10'), JournalEntryType.STANDARD, 'MNE-001-1312', [
+      { account_id: g.roles['cxc'], debit_amount: '100000.00', credit_amount: null, description: 'x' },
+      { account_id: g.cuentas['4100'], debit_amount: null, credit_amount: '100000.00', description: 'x' },
+    ], g.userId, { autoPost: true });
+    // January takes the return of the year before the last: the 2025 one is not due yet.
+    await recordIncomeTaxInput(entityScope(g.tenantId, g.entityId), {
+      kind: 'profit_coefficient', value: '0.10', sourceFiscalYear: 2024, sourceFiledOn: '2025-03-20', sourceDocument: 'Annual return 2024',
+    });
+    const january = () => buildProvisionalIncomeTaxWorkpaper({ tenantId: g.tenantId, entityId: g.entityId, year: 2026, month: 1 });
+
+    const undeclared = await january();
+    expect(undeclared.blockedBy).toEqual(['ISR-WP-REGIME-UNDECLARED']);
+    expect(undeclared.settlement).toBeNull();
+    expect(undeclared.findings.find((h) => h.codigo === 'ISR-WP-REGIME-UNDECLARED')?.mensaje).toEqual({
+      key: 'filing.workpaper.isr.finding_regime_undeclared',
+    });
+
+    await query(`UPDATE legal_entities SET tax_regime = '601' WHERE id = $1 AND tenant_id = $2`, [g.entityId, g.tenantId]);
+    const general = await january();
+    expect(general.blockedBy).toEqual([]);
+    expect(general.settlement?.lines.find((l) => l.key === 'tax_caused')?.cents).toBe('3000.00');
   });
 
   it('a foreign tenant answers 404', async () => {

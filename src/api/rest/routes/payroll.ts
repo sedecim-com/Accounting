@@ -362,7 +362,8 @@ router.post(
     const r = await query(`SELECT * FROM pay_runs WHERE id = $1`, [req.params.id]);
     // CONTRACT: `warnings` names each yearly parameter the pay date found without its new row (MNE-001-636),
     // and each disability leave whose quotas the reader has to look at, with its `reason` (MNE-001-1258). The body's
-    // lines take what the file of `pay-run calculate` takes, `disability_indemnity_due_by` included (MNE-001-1273).
+    // lines take what the file of `pay-run calculate` takes, `disability_indemnity_due_by` (MNE-001-1273)
+    // and `overtime_week` (MNE-001-1318) included.
     res.json({ data: { ...r.rows[0], warnings }, meta: meta(req) });
   })
 );
