@@ -40,7 +40,7 @@ let vendorId: string;
 async function invoice(): Promise<{ id: string; number: string }> {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, created_by: f.userId, invoice_date: '2026-07-10', due_date: '2026-08-10',
-    currency_code: 'MXN', terms: 'PPD',
+    currency_code: 'MXN', terms: 'PPD', cfdi_metodo_pago: 'PPD',
     lines: [{ description: 'Servicio', quantity: '1', unit_price: '1000.00', tax_rate: '16', revenue_account_id: f.cuentas['4100'] }],
   });
   const { invoice: issued } = await issueInvoice(draft.id, f.userId, { entityId: f.entityId });
