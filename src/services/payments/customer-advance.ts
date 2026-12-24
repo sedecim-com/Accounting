@@ -598,6 +598,9 @@ export function cancelsUncausedIva(a: {
   return a.sale === null || a.sale.assumed !== null || a.sale.treatment !== a.receipt;
 }
 
+/** How that note starts. `invoice line set` finds by it the receipts whose treatment nobody stated (MNE-001-1380). */
+export const EXCESS_FROM_SALE = ' · excess on account is an advance';
+
 /** MNE-001-462 · The note an entry carries when the excess took its treatment from the invoices it collects. */
 export function advanceSourceNote(split: Pick<AdvanceSplit, 'treatment' | 'from'>): string {
   if (!split.from) return '';
@@ -607,5 +610,5 @@ export function advanceSourceNote(split: Pick<AdvanceSplit, 'treatment' | 'from'
     : split.from.assumed === 'exempt'
       ? ' (several treatments, none with IVA: exempt assumed)'
       : '';
-  return ` · excess on account is an advance${rate}, from ${split.from.invoices}${why}`;
+  return `${EXCESS_FROM_SALE}${rate}, from ${split.from.invoices}${why}`;
 }

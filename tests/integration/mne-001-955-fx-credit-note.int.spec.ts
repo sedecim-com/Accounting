@@ -50,8 +50,8 @@ async function usdInvoice(terms: 'PUE' | 'PPD', opts: { draft?: boolean } = {}):
   );
   await query(
     `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-       revenue_account_id, tax_amount, line_amount, total_amount)
-     VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,160,1000,1160)`,
+       revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+     VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,160,1000,1160, 'tasa', 16)`,
     [uuidv4(), id, f.cuentas['4100']]
   );
   if (!opts.draft) await issueInvoice(id, f.userId, { entityId: f.entityId });
@@ -287,8 +287,8 @@ describe('MNE-001-955 part 2 · after a note and the last collection, the invoic
     );
     await query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-         revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,$5,$3,$6)`,
+         revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,$5,$3,$6, 'tasa', CASE WHEN $5::numeric > 0 THEN 16 ELSE 0 END)`,
       [uuidv4(), id, subtotal, f.cuentas['4100'], vat, total]
     );
     await issueInvoice(id, f.userId, { entityId: f.entityId });

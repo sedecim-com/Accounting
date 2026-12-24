@@ -362,8 +362,8 @@ describe('MNE-001-081 · a USD invoice posts, converted at the rate of the fuent
     );
     await query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-        revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,160,1000,1160)`,
+        revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,160,1000,1160, 'tasa', 16)`,
       [uuidv4(), invId, f.cuentas['4100']]
     );
     return { invId, custId };
@@ -453,8 +453,8 @@ describe('MNE-001-082 · collecting a USD invoice recognises the realised exchan
     );
     await query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-        revenue_account_id, tax_amount, line_amount, total_amount)
-       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,$4,1000,$5)`,
+        revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+       VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,$4,1000,$5, 'tasa', CASE WHEN $4::numeric > 0 THEN 16 ELSE 0 END)`,
       [uuidv4(), invId, f.cuentas['4100'], tax, total]
     );
     if ((opts.status ?? 'draft') === 'draft') {

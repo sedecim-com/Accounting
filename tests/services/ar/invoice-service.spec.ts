@@ -27,7 +27,7 @@ vi.mock('../../../src/services/policy/today.js', () => ({
 
 // The rule each line's VAT is captured under is tests/services/ar/sale-line-vat.spec.ts;
 // here, that the service asks it, of what, and stores what it answers.
-vi.mock('../../../src/services/ar/sale-line-vat.js', () => ({ vatOfSaleLines: vi.fn() }));
+vi.mock('../../../src/services/ar/sale-line-vat.js', () => ({ vatOfSaleLines: vi.fn(), requireDraftVat: vi.fn() }));
 
 vi.mock('../../../src/services/accounting/ar-ap-posting.js', () => ({ postInvoiceEntry: vi.fn() }));
 vi.mock('../../../src/services/accounting/posting.js', () => ({ voidJournalEntryInTx: vi.fn(), attestEntryAsync: vi.fn() }));
@@ -54,6 +54,7 @@ import {
   SEQUENCE_PREFIXES,
 } from '../../../src/services/ar/invoice-service.js';
 import { vatOfSaleLines } from '../../../src/services/ar/sale-line-vat.js';
+import { requireDraftVat } from '../../../src/services/ar/sale-line-vat.js';
 import { query } from '../../../src/database/connection.js';
 import { nextEntityNumber } from '../../../src/utils/sequence.js';
 import { postInvoiceEntry } from '../../../src/services/accounting/ar-ap-posting.js';
@@ -502,7 +503,7 @@ describe('createInvoice', () => {
 describe('issueInvoice — issuing is not sending', () => {
   const invoiceRow = {
     id: INVOICE, entity_id: ENTITY, invoice_number: 'INV-2026-00002',
-    status: 'draft', total_amount: '3480.0000', journal_entry_id: null,
+    status: 'draft', invoice_date: '2026-10-31', total_amount: '3480.0000', journal_entry_id: null,
   };
 
   function arrangeIssue(entry: { id: string; entry_number: string } | null) {
@@ -516,6 +517,14 @@ describe('issueInvoice — issuing is not sending', () => {
     });
     mockPost.mockResolvedValue(entry);
   }
+
+  it('asks the VAT of its lines before it writes, and writes nothing when they do not say it (MNE-001-1380)', async () => {
+    arrangeIssue({ id: 'je-1', entry_number: 'JE-1' });
+    vi.mocked(requireDraftVat).mockRejectedValueOnce(new ValidationError('line 1 does not say its VAT'));
+    await expect(issueInvoice(INVOICE, USER, { entityId: ENTITY })).rejects.toThrow(/line 1/);
+    expect(client.query.mock.calls.some((c) => String(c[0]).includes('UPDATE invoices'))).toBe(false);
+    expect(mockPost).not.toHaveBeenCalled();
+  });
 
   it('does not touch the delivery fields when it is only issuing', async () => {
     arrangeIssue({ id: 'je-1', entry_number: 'JE-2026-00006' });
