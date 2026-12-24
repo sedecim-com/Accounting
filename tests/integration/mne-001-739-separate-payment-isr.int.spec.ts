@@ -212,7 +212,9 @@ describe('the ISR of a payment made apart follows the panel key separate_payment
       // first, so the aguinaldo one, which read them before, no longer does.
       // MNE-001-1315 adds four per run to the paycheck that shares its month with
       // another one: the income cap of the subsidy, one read of legal_parameters.
-      expect({ ordinary, apart }).toEqual({ ordinary: 97, apart: 110 });
+      // MNE-001-276 adds four to the ordinary paycheck, the first of its pay date: the ISR tariff
+      // is read by that date and cached by it, so the aguinaldo one, the same day, reads nothing more.
+      expect({ ordinary, apart }).toEqual({ ordinary: 101, apart: 110 });
     });
   });
 
