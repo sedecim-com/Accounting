@@ -506,7 +506,7 @@ export const ES: Record<keyof typeof EN, string> = {
   // ---- end of MNE-001-863 ----
   // ---- MNE-001-1026 · ledger subcent list names a parent account whose rolled-up month does not square; see en.ts (issue #1066) ----
   'ledger.ledger.subcent.parents':
-    '{count, plural, one {# cuenta mayor no cuadra} other {# cuentas mayores no cuadran}} redondeada{count, plural, one {} other {s}} en los meses nombrados, declarada{count, plural, one {} other {s}} con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados.',
+    '{count, plural, one {# cuenta mayor no cuadra} other {# cuentas mayores no cuadran}} redondeada{count, plural, one {} other {s}} en los meses nombrados, declarada{count, plural, one {} other {s}} con sus subcuentas sumadas, aunque cada subcuenta cuadra: el archivo redondea aparte los cargos y los abonos. ledger subcent correct sólo asienta en subcuentas y no cuadra esos meses; aplicado, su propio mes puede sumarse a ellos cuando las fracciones bajo una mayor van de los dos lados, salvo que subcent_adjustment_side diga one_side.',
   // ---- end of MNE-001-1026 ----
   // ---- MNE-001-330 · the first month of the fiscal year; see en.ts ----
   'error.FISCAL_YEAR_START_FIXED_BY_LAW':
@@ -4249,6 +4249,23 @@ export const ES: Record<keyof typeof EN, string> = {
     'Rechazar el archivo hasta que cada una tenga un pago registrado con su rastro',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
+  'policy.subcent_adjustment_side.question':
+    'El borrador de `ledger subcent correct` puede dejar una cuenta mayor con un centavo de diferencia en la balanza: ¿sólo se nombra, o las fracciones debajo de ella van a un solo lado?',
+  'policy.subcent_adjustment_side.impact':
+    'Gobierna los renglones de `ledger subcent correct`; subcent-census.ts la lee sólo cuando el mes del propio borrador dejaría una cuenta mayor sin cuadrar. El SAT redondea aparte los cargos y los abonos de una mayor, así que unas subcuentas que cuadran una por una pueden dejar a su mayor con un centavo de diferencia. Con «nearest_cent» cada cuenta va a su centavo más cercano y `ledger subcent list` nombra la mayor y el mes. Con «one_side» las fracciones debajo de esa mayor van todas al cargo o todas al abono, el lado que la haga cuadrar, así que algunas de esas cuentas quedan un centavo más allá de su centavo más cercano; lo que los renglones no cancelan va donde diga fx_conversion_cent_difference. Un mes ya cerrado no se reescribe con ninguna de las dos.',
+  'policy.subcent_adjustment_side.rationale':
+    'La regla 2.8.1.5 fr. II de la RMF 2026 pide la balanza con saldos iniciales, movimientos del periodo y saldos finales de cada cuenta, y no dice en qué lado va un centavo de redondeo. El centavo más cercano es lo que menos mueve cada saldo y no cambia ninguna cuenta más allá de su propia fracción, y el censo nombra la mayor que no cuadra, así que nada se mueve sin que alguien lo pida: la opción conservadora del ADR-0006.',
+  'policy.subcent_adjustment_side.why':
+    'Las dos son práctica aceptada: unos despachos dejan cada saldo en su centavo más cercano y explican el centavo de la mayor, otros quieren que cada mayor del archivo cuadre con sus subcuentas.',
+  'policy.subcent_adjustment_side.what':
+    'Con «nearest_cent» dejo en borrador cada cuenta en su centavo más cercano y nombro la mayor que no cuadra. Con «one_side» pongo las fracciones debajo de esa mayor en el lado que la hace cuadrar. En los dos casos es un borrador que contabiliza una persona.',
+  'policy.subcent_adjustment_side.if_skipped':
+    'Dejo en borrador cada cuenta en su centavo más cercano y nombro la cuenta mayor y el mes que no cuadran.',
+  'policy.subcent_adjustment_side.option.nearest_cent':
+    'Cada cuenta a su centavo más cercano; se avisa la mayor que no cuadra',
+  'policy.subcent_adjustment_side.option.one_side':
+    'Las fracciones debajo de esa mayor en un solo lado, para que cuadre',
+
   'policy.anexo24_debit_card_method.question':
     'Un pago a proveedor o un cobro a cliente con tarjeta de débito entra al archivo de pólizas del Anexo 24: ¿qué código de c_MetPagos declara?',
   'policy.anexo24_debit_card_method.impact':
@@ -6758,6 +6775,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.received.refusal.spread_on_hold': 'La nota de crédito {note} nombra {count} gastos de esta entidad ({bills}) y no dice cuánto le toca a cada uno. Espera a que el despacho elija cómo se reparte una nota sobre varios gastos: mnemosine pending define {key} pro_rata_by_total (u oldest_first).',
   'credit_note.received.refusal.exceeds_balances': 'La nota de crédito {note} es por {total} y los gastos {bills} deben {due} entre todos. Una nota de crédito mayor que lo que deben sus gastos no se contabiliza.',
   'credit_note.received.refusal.share_exceeds_balance': 'La nota de crédito {note} le pone {share} al gasto {bill} con received_credit_note_spread = {spread}, y ese gasto debe {due}. Una parte mayor que el saldo de su gasto no se contabiliza; la nota espera a una persona.',
+  'credit_note.received.refusal.undone_share_exceeds_balance': 'La nota de crédito {note} le había puesto {share} al gasto {bill} antes de deshacerse, y ese gasto ahora debe {due}. Una parte mayor que el saldo de su gasto no se contabiliza; la nota espera a una persona.',
   'credit_note.received.refusal.share_vat_out_of_proportion': 'La nota de crédito {note} le pone {share} con {vat} de IVA al gasto {bill} con received_credit_note_spread = {spread}, y en la proporción de ese gasto la parte traería {expected}. Gastos con tasas de IVA distintas no dicen qué parte de la nota toma cada uno; espera a una persona.',
   'credit_note.received.refusal.capitalised_line': 'El gasto {bill} tiene un renglón en una cuenta con el rol {role}. La nota de crédito {note} bajaría un activo y no un gasto; espera a una persona.',
   'credit_note.received.closed_period': 'La nota de crédito {note} tiene fecha {date}, en un periodo que está cerrado. Espera a que se conteste la política del periodo cerrado: mnemosine pending define cfdi_periodo_cerrado periodo_actual',
@@ -8541,6 +8559,8 @@ QUÉ QUEDA REGISTRADO
   'ap.bill.inbox.run.detail.rejected': 'rechazado',
   'ap.bill.inbox.run.detail.scheduled': 'programado en el lote {batch}',
   'ap.bill.inbox.run.detail.voided_by_id': 'su gasto {bill} se anuló: se vuelve a procesar sólo por su id, con --reason',
+  'ap.bill.inbox.run.detail.undone_by_id': 'su nota de crédito se deshizo sobre {bills}: se vuelve a contabilizar sólo por su id, con --reason',
+  'ap.bill.inbox.run.note_again': '  Su nota de crédito se deshizo sobre {bills}: esto la vuelve a contabilizar ahí, con una póliza nueva fechada el día en que se deshizo.',
   'ap.bill.inbox.run.vanished': 'desapareció de la bandeja mientras se procesaba',
   'ap.bill.inbox.run.not_a_bill':
     'es un pre-registro de tipo "{type}", no una factura de proveedor ni su nota de crédito. `bill inbox run` sólo contabiliza gastos y las notas que los bajan; un complemento de pago emitido registraría COBROS DE CLIENTES, que no es lo que este comando dice hacer.',
@@ -8580,6 +8600,14 @@ QUÉ QUEDA REGISTRADO
   'inbox.reprocess.live_bill':
     'El CFDI {uuid} ya está registrado en {bills}, que está vivo: volver a procesarlo lo registraría dos veces. No se escribió nada.',
   // ---- end of MNE-001-1011 ----
+  // ---- MNE-001-1271 (#1690) ----
+  'inbox.note_again.reason_required': 'Volver a contabilizar una nota de crédito deshecha pide un motivo. No se escribió nada.',
+  'inbox.note_again.nothing_undone':
+    'El pre-registro {id} no es una nota de crédito ya procesada con una aplicación deshecha: no hay nada que volver a contabilizar. No se escribió nada.',
+  'inbox.note_again.balance_unexplained':
+    '{bill} debe {amount} menos de lo que explican sus pagos y sus notas de crédito vivas: la póliza de la nota se reversó a mano y dejó bajado el gasto, o el gasto se cerró con un pago corto. Volver a contabilizar la nota lo bajaría dos veces. No se escribió nada.',
+  'inbox.note_again.cancelled_at_sat': 'El SAT reporta cancelada la nota de crédito {uuid}: no se vuelve a contabilizar. No se escribió nada.',
+  // ---- end of MNE-001-1271 ----
   // ---- MNE-001-1249 · bill inbox restore: a CFDI rejected by mistake goes back to the inbox; see en.ts ----
   'inbox.restore.reason_required': 'Devolver a la bandeja un CFDI rechazado pide --reason "<por qué>". No se escribió nada.',
   'inbox.restore.not_rejected':
@@ -13256,7 +13284,7 @@ QUÉ QUEDA REGISTRADO
     'autoriza dar de alta como proveedor al emisor del CFDI cuando no está en el catálogo; sin esta bandera, ' +
     'esos CFDI se rechazan',
   'help.bill.inbox.run.option.reason':
-    'por qué se rechaza, o por qué se vuelve a procesar el CFDI de una factura anulada; obligatorio en los dos casos',
+    'por qué se rechaza, o por qué se vuelve a contabilizar el CFDI de una factura anulada o una nota de crédito deshecha; obligatorio en los tres casos',
   'help.bill.inbox.run.option.note': 'anotación que se guarda con la aprobación',
   'help.bill.inbox.run.option.dry_run': 'calcula y muestra el efecto completo; no escribe nada',
   'help.bill.inbox.run.option.json': 'salida en JSON',
@@ -13403,6 +13431,7 @@ QUÉ QUEDA REGISTRADO
     '{mode, select, dry_run {Se desharía la nota {note} sobre {bill}} other {Nota {note} deshecha sobre {bill}}} · saldo {before} → {after}{credit, select, none {} other { · saldo con el proveedor {credit} de {creditAmount} reversado}} · espejo {entry} con fecha {date}',
   'ap.vendor_credit.unapply.key_not_needed':
     'No hacía falta --idempotency-key: una nota ya deshecha no se deshace otra vez.',
+  'ap.vendor_credit.unapply.post_again': 'Si se deshizo por error: mnemosine bill inbox run {id} --reason "<por qué>" vuelve a contabilizar la nota.',
   'ap.vendor_credit.unapply.dry_run': 'Ensayo: no se escribió nada.',
   'help.vendor_credit.description': 'Notas de crédito recibidas (el CFDI tipo E de un proveedor) y su aplicación a los gastos',
   'help.vendor_credit.unapply.description':
@@ -13414,6 +13443,7 @@ QUÉ QUEDA REGISTRADO
   'help.vendor_credit.unapply.option.json': 'salida JSON',
   'help.vendor_credit.unapply.footer':
     'El espejo devuelve cada renglón de la póliza de la nota: el costo, el IVA que sacó de 1135 y el que sacó de 1130. El gasto vuelve a deber el total de la nota, nunca más que su propio total, y después se puede anular con `bill void`. No cancela nada ante el SAT.\n' +
+    'La bandeja no vuelve a contabilizar la nota por su cuenta. Si se deshizo por error, pídelo: `bill inbox run <id> --reason "<por qué>"`, con el id que imprime este comando.\n' +
     '\nEjemplos:\n' +
     '  Ver el espejo que se postearía, sin escribir nada:\n' +
     '    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Nota cancelada por el proveedor" --dry-run\n' +

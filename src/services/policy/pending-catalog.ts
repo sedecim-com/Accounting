@@ -1931,6 +1931,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 26,
   },
   {
+    // MNE-001-1165 (#1297), from the parents of MNE-001-1026: the owner's decision of 9 Dec 2026
+    // makes it a key that only warns by default. Reader: `asksForOneSide` (subcent-census.ts), once
+    // per draft and only when its month would break a parent; any other value fails closed.
+    key: 'subcent_adjustment_side',
+    textKey: 'subcent_adjustment_side',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'The draft of `ledger subcent correct` can leave a parent account a cent off in the trial balance: is it only named, or do the fractions below it go to one side?',
+    impact:
+      'Governs the lines of `ledger subcent correct`; subcent-census.ts reads it only when the draft\'s own month would leave a parent account unsquared. The SAT rounds the debits and the credits of a parent apart, so subaccounts that square one by one can leave their parent a cent off. With "nearest_cent" each account goes to its nearest cent and `ledger subcent list` names the parent and the month. With "one_side" the fractions below that parent are all debited or all credited, whichever squares it, so some of those accounts end one cent past their nearest cent; what the lines do not cancel goes where fx_conversion_cent_difference says. A month already closed is not rewritten under either.',
+    options: [
+      { value: 'nearest_cent', label: 'Each account to its nearest cent; the parent that does not square is named' },
+      { value: 'one_side', label: 'The fractions below that parent on one side, so that it squares' },
+    ],
+    defaultValue: 'nearest_cent',
+    defaultRationale:
+      'RMF 2026 rule 2.8.1.5 fr. II asks for the trial balance with opening balances, movements and ending balances of each account, and does not say on which side a rounding cent goes. The nearest cent moves each balance the least and changes no account beyond its own fraction, and the census names the parent that does not square, so nothing moves without somebody asking: the conservative option of ADR-0006.',
+    whyAsking:
+      'Both are accepted practice: some firms keep each balance at its nearest cent and explain the parent\'s cent, others want every parent of the file to square with its subaccounts.',
+    whatIDo:
+      'With "nearest_cent" I draft each account to its nearest cent and name the parent that does not square. With "one_side" I put the fractions below that parent on the side that squares it. Either way it is a draft a person posts.',
+    ifSkipped: 'I draft each account to its nearest cent and name the parent account and the month that do not square.',
+    priority: 26,
+  },
+  {
     // MNE-001-959 (#1394), from finding G20 of the review of 27 Nov 2026.
     // Section H of the Anexo 24 lists no debit card, so which code describes
     // one is the firm's call. Reader: `debitCardCodeOf`, once per file.

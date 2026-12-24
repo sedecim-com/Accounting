@@ -509,6 +509,23 @@ function paymentPairedOnAccountSql(line: string, entity: string): string {
 }
 
 /**
+ * An item that is the residual kept by a pairing of journal lines somebody has
+ * undone since (MNE-001-1174). `reconciling_items` does not store its group, so
+ * it is told by the line, the amount and the day: the line's pairing was undone
+ * after the item was raised, and it had kept exactly that amount. `item` is a
+ * SQL alias of `reconciling_items`; `types` the books-side types.
+ */
+function undoneResidualSql(item: string, types: string): string {
+  return `(${item}.tipo = ANY(${types}::text[]) AND EXISTS (
+            SELECT 1 FROM reconciliation_matches um
+              JOIN reconciliation_match_groups ug ON ug.id = um.group_id AND ug.entity_id = ${item}.entity_id
+             WHERE um.matched_entity_type = 'journal_entry_line'
+               AND um.matched_entity_id = ${item}.journal_entry_line_id
+               AND um.unapplied_at >= ${item}.created_at
+               AND ug.residual_mode = 'keep' AND ug.residual = ${item}.importe))`;
+}
+
+/**
  * Levanta como partidas conciliatorias todo lo que ninguno de los dos lados
  * explica todavía, TIPIFICADO por su signo.
  *
@@ -659,18 +676,19 @@ export async function clasificarPartidas(
         AND NOT EXISTS (SELECT 1 FROM reconciling_items ri
                          WHERE ri.journal_entry_line_id = jel.id
                            AND ri.reconciliation_session_id = $4
-                           AND ri.entity_id = $1)
+                           AND ri.entity_id = $1
+                           AND NOT ${undoneResidualSql('ri', '$6')})
       ORDER BY je.entry_date ASC, jel.id ASC
       LIMIT $5`,
-    [entityId, sesion.bank_account_id, sesion.end_date, sessionId, limite + 1]
+    [entityId, sesion.bank_account_id, sesion.end_date, sessionId, limite + 1, typesOfSide('libros')]
   );
 
-  // MNE-001-1156 · THE RESIDUAL KEPT BY A PAIRING THAT NAMES A PAYMENT. The
-  // group's Σbank − Σbooks − Σadjustments is the part of the statement line the
-  // books lack: a books-side item on the payment's bank line, one per group. It
+  // MNE-001-1156, MNE-001-1174 · THE RESIDUAL KEPT BY A PAIRING, whether it names
+  // a payment or journal lines. The group's Σbank − Σbooks − Σadjustments is the
+  // part of the statement line the books lack: a books-side item on the
+  // payment's bank line, or on one of the journal lines paired, one per group. It
   // is raised again while it is open, and never again once a posted adjustment
-  // resolved it. A residual kept on a pairing of journal lines is not raised:
-  // those lines are sealed, and an item on a sealed line resolves at once.
+  // resolved it.
   const keptResiduals = await client.query<FilaCandidataLibros>(
     `SELECT line_id, importe, fecha, descripcion FROM (
        SELECT DISTINCT ON (g.id)
@@ -681,7 +699,7 @@ export async function clasificarPartidas(
          FROM reconciliation_match_groups g
          JOIN bank_accounts ba         ON ba.id = g.bank_account_id AND ba.entity_id = g.entity_id
          JOIN reconciliation_matches rm ON rm.group_id = g.id AND rm.unapplied_at IS NULL
-                                       AND rm.matched_entity_type IN ('vendor_payment', 'customer_payment')
+                                       AND rm.matched_entity_type IN ('vendor_payment', 'customer_payment', 'journal_entry_line')
          JOIN bank_transactions bt     ON bt.id = rm.bank_transaction_id AND bt.bank_account_id = ba.id
          JOIN journal_entry_lines jel  ON jel.account_id = ba.gl_account_id
          JOIN journal_entries je       ON je.id = jel.journal_entry_id AND je.entity_id = g.entity_id
@@ -695,7 +713,11 @@ export async function clasificarPartidas(
                        UNION ALL
                        SELECT p.journal_entry_id FROM customer_payments p
                         WHERE rm.matched_entity_type = 'customer_payment' AND p.id = rm.matched_entity_id AND p.entity_id = $1
+                       UNION ALL
+                       SELECT l.journal_entry_id FROM journal_entry_lines l
+                        WHERE rm.matched_entity_type = 'journal_entry_line' AND l.id = rm.matched_entity_id
                        LIMIT 1)
+          AND (rm.matched_entity_type <> 'journal_entry_line' OR jel.id = rm.matched_entity_id)
           AND bt.transaction_date <= $3::date
           AND bt.transaction_date > ${baselineFloorSql('ba.id', '$1')}
         ORDER BY g.id, jel.id
@@ -704,7 +726,8 @@ export async function clasificarPartidas(
                         WHERE ri.journal_entry_line_id = kept.line_id
                           AND ri.entity_id = $1
                           AND ri.tipo = ANY($5::text[])
-                          AND (ri.reconciliation_session_id = $4 OR ri.resuelta_at IS NOT NULL))
+                          AND (ri.reconciliation_session_id = $4 OR ri.resuelta_at IS NOT NULL)
+                          AND NOT ${undoneResidualSql('ri', '$5')})
      ORDER BY fecha ASC, line_id ASC`,
     [entityId, sesion.bank_account_id, sesion.end_date, sessionId, typesOfSide('libros')]
   );
@@ -770,7 +793,15 @@ export async function clasificarPartidas(
             SELECT 1 FROM journal_entry_lines jel
              WHERE jel.id = ri.journal_entry_line_id
                AND jel.is_reconciled = true
+               -- MNE-001-1174 · the seal explains the line, not the residual
+               -- its own pairing kept: that one waits for an adjustment.
+               AND NOT (ri.tipo = ANY($5::text[]) AND EXISTS (
+                 SELECT 1 FROM reconciliation_match_groups g
+                  WHERE g.id = jel.reconciliation_id AND g.entity_id = $2
+                    AND g.residual_mode = 'keep' AND g.residual <> 0))
           )
+          -- Undone, the pairing leaves its residual with nothing to explain.
+          OR ${undoneResidualSql('ri', '$5')}
           -- MNE-001-1156 · the bank now shows a payment's line once a live
           -- pairing names the payment. Only a bank-side item says «the bank
           -- does not show it»: a books-side one, like the residual that same
@@ -783,7 +814,7 @@ export async function clasificarPartidas(
           ))
         )
       RETURNING 1`,
-    [sessionId, entityId, sesion.bank_account_id, typesOfSide('banco')]
+    [sessionId, entityId, sesion.bank_account_id, typesOfSide('banco'), typesOfSide('libros')]
   );
   const resueltas = resueltasQ.rowCount ?? 0;
 
