@@ -13689,7 +13689,7 @@ QUÉ QUEDA REGISTRADO
     'escribe el XML de la Balanza en esta ruta, o el ZIP que pide el SAT si termina en .zip (el almacén de artefactos guarda su propia copia)',
   'help.e_accounting.balance.generate.option.period':
     'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal',
-  'help.e_accounting.balance.generate.option.type': 
+  'help.e_accounting.balance.generate.option.type':
     'tipo de envío: N normal, C complementaria (pide --modified). Sin ella, N; o C cuando el mes ya tiene una balanza normal sellada',
   'help.e_accounting.balance.generate.option.closing':
     'la balanza de cierre, presentada como mes 13, no como otro diciembre',

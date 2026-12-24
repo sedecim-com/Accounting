@@ -1,5 +1,5 @@
 -- ============================================================
--- 422 · THE GROUPING CODE CATALOGUE HAS ITS LAST CODES (#1782 · MNE-001-1280)
+-- 426 · THE GROUPING CODE CATALOGUE HAS ITS LAST CODES (#1782 · MNE-001-1280)
 --
 -- The c_CodAgrup loaded for 2026 stopped at 811.01. The Anexo 24 of the RMF
 -- 2026 (DOF 13 Jan 2026, section A, item a) goes on to 899.02 and closes with
