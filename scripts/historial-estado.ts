@@ -145,6 +145,30 @@ export const SQUASH_WITHOUT_PR_NUMBER: ReadonlyMap<string, number> = new Map([
   ['d1b08fee202fbf2bf1e282ac75f1f996787364a1', 896],
 ]);
 
+/**
+ * COMMITS PUSHED STRAIGHT TO AN INTEGRATION BRANCH, by full SHA.
+ *
+ * `claude/next-1-1` gathers the PRs of 1.1 until 1.0 is tagged (ADR-0008), and
+ * it enters `develop` in one merge commit. These four were pushed to it without
+ * a PR. While the branch is the base of open PRs they sit on its first-parent
+ * line, under PRs already merged, and the census read them as four more direct
+ * commits to `main`. They never reached `main`, so they are not counted.
+ *
+ * It is a list and not a rule on purpose: any other commit without a number is
+ * still counted, which is how a squash that lost its `(#N)` gets noticed.
+ */
+export const PUSHED_TO_AN_INTEGRATION_BRANCH: ReadonlySet<string> = new Set([
+  'ac36c205dc0142b92b5740a44b3fa7c427f424fd',
+  '67b4b60237b5a381ed31e0e5b8a4341aa29b07c8',
+  '57b0786601949331ed43c72a12f6b1ddb36c493b',
+  'c1c69e8b3bed49854ed79da622820359f7c4c61a',
+]);
+
+/** How many commits went straight to `main`: no PR of their own, and not one of the list above. */
+export function directCommits(entries: readonly { sha: string; pr: number | null }[]): number {
+  return entries.filter((e) => e.pr === null && !PUSHED_TO_AN_INTEGRATION_BRANCH.has(e.sha)).length;
+}
+
 /** The PR a first-parent commit carried: its subject first, then the list above. */
 export function prOfCommit(sha: string, asunto: string): number | null {
   return prDe(asunto) ?? SQUASH_WITHOUT_PR_NUMBER.get(sha) ?? null;
@@ -388,7 +412,7 @@ export function medir(md: string): Censo {
   return {
     nombrados: nombrados.size,
     ultimoPr: nombrados.size > 0 ? Math.max(...nombrados) : null,
-    directos: vertebral.length - conPr.length,
+    directos: directCommits(vertebral),
     atrasados,
     recientes,
   };
