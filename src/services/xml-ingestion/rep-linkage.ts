@@ -127,7 +127,11 @@ const bare = (v: string | null | undefined): string => (v ?? '').replace(/[^0-9a
 
 interface OwnAccountRow {
   id: string;
+  account_name: string;
   account_type: string;
+  currency_code: string;
+  gl_account_id: string;
+  ledger_code: string | null;
   clabe_encrypted: string | null;
   account_number_encrypted: string | null;
   iban: string | null;
@@ -160,8 +164,9 @@ function identifiersOf(account: OwnAccountRow): string[] {
  *     fr. III lists the credit card as a means of payment of its own, and
  *     LIVA art. 1o.-B, fourth paragraph, dates a card payment on the day the
  *     card is accepted: what it moves is the card's liability, not the bank;
- *   · 02, 03, 04 issued, 28: with at most one active account where bank
- *     money sits, `null`, the `banco` role as before; with several, the one the receipt
+ *   · 02, 03, 04 issued, 28: with no active account where bank money sits,
+ *     `null`, so the bank role as before; with one, that one when naming it
+ *     moves nothing (`onlyAccount`); with several, the one the receipt
  *     names (CtaOrdenante when received, CtaBeneficiario when issued) by its
  *     whole CLABE, number or IBAN, or waits. Never the last four digits: a
  *     guess would move the wrong account.
@@ -173,8 +178,9 @@ function identifiersOf(account: OwnAccountRow): string[] {
 async function ownAccountOf(
   entityId: string,
   lado: 'ap' | 'ar',
-  pago: PagoREP
-): Promise<{ method: string; bankAccountId: string | null } | { review: string }> {
+  pago: PagoREP,
+  currency: string
+): Promise<{ method: string; bankAccountId: string | null; warning?: string } | { review: string }> {
   const form = pago.formaDePagoP ?? '';
   const method = FORMA_PAGO[form]?.[lado];
   if (!method) {
@@ -188,8 +194,10 @@ async function ownAccountOf(
   }
   const command = lado === 'ap' ? 'payment create --bank' : 'receipt record --bank';
   const active = await query<OwnAccountRow>(
-    `SELECT id, account_type, clabe_encrypted, account_number_encrypted, iban
-       FROM bank_accounts WHERE entity_id = $1 AND is_active`,
+    `SELECT b.id, b.account_name, b.account_type, TRIM(b.currency_code) AS currency_code, b.gl_account_id,
+            a.code AS ledger_code, b.clabe_encrypted, b.account_number_encrypted, b.iban
+       FROM bank_accounts b LEFT JOIN accounts a ON a.id = b.gl_account_id AND a.entity_id = b.entity_id
+      WHERE b.entity_id = $1 AND b.is_active`,
     [entityId]
   );
   if (form === CASH_FORM) {
@@ -213,8 +221,9 @@ async function ownAccountOf(
     };
   }
   const banks = active.rows.filter((a) => a.account_type !== 'petty-cash' && a.account_type !== 'credit-card');
-  if (banks.length <= 1) return { method, bankAccountId: null };
+  if (banks.length === 0) return { method, bankAccountId: null };
   const named = bare(lado === 'ap' ? pago.payerAccount : pago.payeeAccount);
+  if (banks.length === 1) return { method, ...(await onlyAccount(entityId, lado, banks[0], named, currency)) };
   const matches = named === '' ? [] : banks.filter((a) => identifiersOf(a).includes(named));
   if (matches.length === 1) return { method, bankAccountId: matches[0].id };
   return {
@@ -226,6 +235,52 @@ async function ownAccountOf(
       command,
     }),
   };
+}
+
+/**
+ * MNE-001-1246 (#1394) · The entity's one bank account, named on the payment
+ * so its Anexo 24 voucher can declare our bank, but only when naming it moves
+ * nothing. The payment posts to the ledger account of the bank role when it
+ * names no account and to the bank account's own when it does, so it is named
+ * when both are the same ledger account. Otherwise the payment is created as
+ * before, naming none, and a warning saved with the receipt says why:
+ *
+ *   · the REP states an account that is not this one: the voucher would
+ *     declare what the REP contradicts;
+ *   · the bank account posts to another ledger account: which of the two is
+ *     right is not in the REP;
+ *   · it is kept in another currency than the document (CFF art. 20: what the
+ *     bank converted is a datum the REP does not carry).
+ */
+async function onlyAccount(
+  entityId: string,
+  side: 'ap' | 'ar',
+  account: OwnAccountRow,
+  named: string,
+  currency: string
+): Promise<{ bankAccountId: string | null; warning?: string }> {
+  const unnamed = (why: 'stated' | 'ledger' | 'currency', role = '') => ({
+    bankAccountId: null,
+    warning: reason('rep.own_account_not_named', {
+      why,
+      account: account.account_name,
+      field: side === 'ap' ? 'CtaOrdenante' : 'CtaBeneficiario',
+      last4: named.slice(-4),
+      ledger: account.ledger_code ?? account.gl_account_id,
+      role,
+      kept: account.currency_code,
+      currency,
+    }),
+  });
+  if (named !== '' && !identifiersOf(account).includes(named)) return unnamed('stated');
+  const role = (await query<{ account_id: string; code: string }>(
+    `SELECT r.account_id, a.code FROM account_roles r JOIN accounts a ON a.id = r.account_id AND a.entity_id = r.entity_id
+      WHERE r.entity_id = $1 AND r.role = 'banco' AND r.qualifier IS NULL`,
+    [entityId]
+  )).rows[0];
+  if (role?.account_id !== account.gl_account_id) return unnamed('ledger', role?.code ?? 'banco');
+  if (account.currency_code !== currency) return unnamed('currency');
+  return { bankAccountId: account.id };
 }
 
 /** The payer's side of a receipt's trace, as `recordCustomerPayment` takes it. */
@@ -548,8 +603,9 @@ export async function ligarPagoREP(opts: {
   }
 
   // MNE-001-948: the form and the own account decide before anything is written.
-  const own = await ownAccountOf(opts.entityId, lado, opts.pago);
+  const own = await ownAccountOf(opts.entityId, lado, opts.pago, resueltos[0].currencyCode);
   if ('review' in own) return { accion: 'revision', motivo: own.review, avisos };
+  if (own.warning) avisos.push(own.warning);
 
   const aplicaciones: AplicacionPago[] = resueltos.map((r) => ({
     documentId: r.documentId,

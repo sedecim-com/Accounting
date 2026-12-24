@@ -243,13 +243,13 @@ describe('form 01 (efectivo) moves the cash box, when the entity has exactly one
   }, 90_000);
 });
 
-describe('a form that moves the bank (02, 03, 28), with one active bank account, creates the payment against the banco role, as before', () => {
+describe('a form that moves the bank (02, 03, 28), with one active bank account, creates the payment on it: the banco role moves as before, and since MNE-001-1246 the payment names the account', () => {
   it('form 03 by the inbox door: 5,800.00 out of 1111 and 800.00 of VAT released', async () => {
     const bill = await document('bill', '5000.00', '800.00');
     const { preReg } = await upload(bill, { form: '03' });
     const r = await svc.processToAccounting(preReg, f.userId);
     expect(await created(r.paymentId)).toEqual({
-      method: 'spei', account: null, lines: ['1111 - 5800.00', '1130 800.00 -', '1135 - 800.00', '2110 5800.00 -'],
+      method: 'spei', account: A, lines: ['1111 - 5800.00', '1130 800.00 -', '1135 - 800.00', '2110 5800.00 -'],
     });
   }, 90_000);
 
@@ -259,7 +259,7 @@ describe('a form that moves the bank (02, 03, 28), with one active bank account,
     const bill = await document('bill', '5000.00', '800.00');
     const r = await link(bill, form);
     expect(r.accion, r.motivo).toBe('creado');
-    expect(await created(r.paymentId)).toMatchObject({ method, account: null });
+    expect(await created(r.paymentId)).toMatchObject({ method, account: A });
   }, 90_000);
 
   it('a REP with a node of form 03 and one of form 17 creates the first and waits for the second, saying so', async () => {
@@ -281,14 +281,14 @@ describe('with several active bank accounts, the payment takes the own account t
   let B: string;
   let box: string;
 
-  it('a credit card is not a bank account for a REP: with one account and a card, the banco role stands', async () => {
+  it('a credit card is not a bank account for a REP: with one account and a card, the payment takes the account', async () => {
     box = (await query<{ id: string }>(`SELECT id FROM bank_accounts WHERE entity_id = $1 AND is_active AND account_type = 'petty-cash'`, [f.entityId])).rows[0].id;
     B = await ownAccount('Operativa B', '1113', 'checking', { clabe: CLABE_B });
     await onlyActive(A, box, await ownAccount('Tarjeta corporativa', '2190', 'credit-card', { number: '4000123412341234' }));
     const bill = await document('bill', '5000.00', '800.00');
     const r = await link(bill, '03');
     expect(r.accion, r.motivo).toBe('creado');
-    expect(await created(r.paymentId)).toEqual({ method: 'spei', account: null, lines: ON_A });
+    expect(await created(r.paymentId)).toEqual({ method: 'spei', account: A, lines: ON_A });
   }, 90_000);
 
   it('CtaOrdenante names B by its CLABE: 5,800.00 out of 1113; names A by its number, separators aside: out of 1111', async () => {
@@ -379,7 +379,7 @@ describe('#1512 · a received REP of form 04 (tarjeta de crédito) moves the ent
     const invoice = await document('invoice', '3000.00', '480.00');
     const r = await link(invoice, '04', 'emitido');
     expect(r.accion, r.motivo).toBe('creado');
-    expect(await created(r.paymentId, 'customer_payments')).toMatchObject({ method: 'credit_card', account: null });
+    expect(await created(r.paymentId, 'customer_payments')).toMatchObject({ method: 'credit_card', account: A });
   }, 90_000);
 
   it('two cards: the one CtaOrdenante names; none named, or one of nobody, waits naming `payment create --bank`', async () => {

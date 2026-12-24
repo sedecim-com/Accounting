@@ -1774,6 +1774,10 @@ export const EN = {
     'This payment node was paid by credit card (FormaDePagoP 04) and the entity has {count, plural, =0 {no active credit-card account} other {# active credit-card accounts and the node {named, select, yes {names in CtaOrdenante the card ••••{last4}, which does not identify one of them} other {names none in CtaOrdenante}}}}: the payment credits the card it was made with, not the bank, so it is created only when that card is known. No payment and no entry were created. {count, plural, =0 {Register the card with `mnemosine bank account create --type credit-card`} other {Record it by hand on its card, with the date of the payment, using `mnemosine {command} <card>`}} and run `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
+  // MNE-001-1246: a warning saved with the receipt whose payment names no account of ours, and why.
+  'rep.own_account_not_named':
+    'The payment names no bank account of ours and moved the ledger account of the bank role, as before: {why, select, stated {the REP states in {field} the account ••••{last4}, which is not "{account}", the entity\'\'s only active bank account} ledger {"{account}", the entity\'\'s only active bank account, posts to ledger account {ledger}, and the bank role to {role}} other {"{account}", the entity\'\'s only active bank account, is kept in {kept}, and the payment is in {currency}}}. Its Anexo 24 voucher will ask for our bank account.{why, select, ledger { Point both to the same ledger account (`mnemosine bank account set --gl-account`, or `mnemosine account role set banco`) and the next ones will name it.} other {}}',
+
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
   // `gap` is the reader's (legal-parameters.ts); the key, the date and the command are parameters, never translated.
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':

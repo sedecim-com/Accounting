@@ -430,6 +430,8 @@ Ese pago sólo se crea cuando **la forma de pago del complemento movió dinero**
 
 Si la entidad tiene más de una cuenta bancaria activa, sin contar cajas ni tarjetas de crédito, el pago de las formas de banco toma la cuenta propia que el REP nombra (`CtaOrdenante` si es recibido, `CtaBeneficiario` si es emitido, por su CLABE, número o IBAN completos). Si no nombra ninguna, o la que nombra no es una de las tuyas, espera: registra el pago a mano en su cuenta con `payment create --bank` (un cobro, con `receipt record --bank`), con la fecha del pago, y corre `rep reconcile`, que lo liga sin contabilizar nada más.
 
+Con una sola cuenta bancaria activa, el pago la nombra, y la póliza del Anexo 24 sale con nuestro banco sin completarla a mano. El asiento es el de siempre, contra la cuenta contable del rol `banco`. Si esa cuenta bancaria contabiliza en otra cuenta contable, está en otra moneda, o el REP emitido dice otra en `CtaBeneficiario`, el pago nace sin nombrarla y el REP guarda un aviso con el motivo.
+
 La compensación misma aún carece de documento propio en mnemosine: su REP espera.
 
 El resultado de esa ligadura es uno de cuatro: `ya_ligado`, `casado`, `creado` o `revision`. Los que caen en `revision` quedan aparcados, esperando una decisión humana, y se reintentan cuando cambia lo que les faltaba:
