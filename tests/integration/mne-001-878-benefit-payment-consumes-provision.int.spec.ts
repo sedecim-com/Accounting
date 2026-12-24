@@ -159,7 +159,7 @@ const preview = (c: Company, runId: string): Promise<PayRunEntry> =>
 /** The firm's answer; a second answer reopens the first, as `pending` does. */
 async function answer(c: Company, value: string): Promise<void> {
   const ctx = { tenantId: c.f.tenantId, entityId: c.f.entityId };
-  if ((await getPolicy(ctx, KEY)).defined) await reopenPolicy(ctx, KEY);
+  if ((await getPolicy(ctx, KEY)).defined) await reopenPolicy(ctx, KEY, 'it@example.test');
   await resolvePolicy(ctx, KEY, value, c.f.userId, 'MNE-001-878 spec');
 }
 

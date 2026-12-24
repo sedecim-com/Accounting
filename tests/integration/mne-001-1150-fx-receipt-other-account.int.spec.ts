@@ -107,7 +107,7 @@ async function refusedWithNothingWritten(invoiceId: string, attempt: () => Promi
 let answered = false;
 async function answer(value: string): Promise<void> {
   const scope = { tenantId: f.tenantId, entityId: f.entityId };
-  if (answered) await reopenPolicy(scope, KEY);
+  if (answered) await reopenPolicy(scope, KEY, 'it@example.test');
   await resolvePolicy(scope, KEY, value, reviewerEmail, 'MNE-001-1150');
   answered = true;
 }

@@ -135,7 +135,7 @@ const correctionDrafts = () =>
   ).then((r) => r.rows);
 
 async function answer(key: string, value: string): Promise<void> {
-  await reopenPolicy(scope(), key).catch(() => undefined);
+  await reopenPolicy(scope(), key, 'it@example.test').catch(() => undefined);
   await resolvePolicy(scope(), key, value, f.userId);
 }
 

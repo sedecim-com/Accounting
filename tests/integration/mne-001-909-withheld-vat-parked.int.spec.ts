@@ -26,7 +26,6 @@ import { conciliarCheque } from '../../src/services/banking/treasury-posting.js'
  * All data is synthetic.
  */
 
-const KEY = 'withheld_vat_credit_month';
 const ROLE = 'iva_retenido_por_acreditar';
 let f: Fixture;
 let bank: string;
@@ -268,13 +267,6 @@ describe('with a received IEPS on the same bill', () => {
 });
 
 describe('what the ledger does not park', () => {
-  it('N1 · payment_month: one pair, as before the role', async () => {
-    await tenant('MNE-001-909 payment_month ledger');
-    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, KEY, 'payment_month', 'it@example.test');
-    const p = await pay((await fees('2026-01-08')).id, '9533.33', '2026-01-20');
-    expect([await moved(p), await stored(p)]).toEqual([['1130 1600.00, 1135 -1600.00'], ['1600.0000 / 0.0000']]);
-  }, 240_000);
-
   it('N2 · an entity without the role pays as before and says so with NULL; mapped later, only the next payment parks its own share', async () => {
     await tenant('MNE-001-909 no role yet');
     const role = await query<{ account_id: string }>(

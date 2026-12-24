@@ -75,7 +75,7 @@ async function book(name: string): Promise<Book> {
     );
   }
   const draft = await createInvoice({
-    entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-05-10', due_date: '2026-05-10', currency_code: 'MXN', terms: 'PPD',
+    entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-05-10', due_date: '2026-05-10', currency_code: 'MXN', cfdi_metodo_pago: 'PPD',
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Synthetic fees', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
     created_by: f.userId,
   });

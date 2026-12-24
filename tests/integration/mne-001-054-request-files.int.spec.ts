@@ -237,7 +237,7 @@ async function setPolicy(key: string, value: string): Promise<void> {
     `SELECT status FROM policy_decisions WHERE tenant_id = $1 AND key = $2 AND entity_id IS NULL`,
     [f.tenantId, key]
   );
-  if (r.rows[0] !== undefined && r.rows[0].status !== 'pending') await reopenPolicy({ tenantId: f.tenantId }, key);
+  if (r.rows[0] !== undefined && r.rows[0].status !== 'pending') await reopenPolicy({ tenantId: f.tenantId }, key, 'it@example.test');
   await resolvePolicy({ tenantId: f.tenantId }, key, value, f.userId, 'MNE-001-054 integration test');
 }
 

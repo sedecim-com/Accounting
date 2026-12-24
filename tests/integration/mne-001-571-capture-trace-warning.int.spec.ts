@@ -63,6 +63,7 @@ async function receipt(date: string, extra: Partial<EntradaPago>): Promise<{ id:
   const revenue = (await query<{ id: string }>(`SELECT id FROM accounts WHERE entity_id = $1 AND code = '4100'`, [f.entityId])).rows[0].id;
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: revenue, description: 'Servicio', quantity: '1', unit_price: '100.00', tax_rate: '16.0000' }],
     created_by: f.userId,
   });

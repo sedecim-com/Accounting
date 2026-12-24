@@ -30,7 +30,9 @@ vi.mock('../../../src/services/policy/today.js', () => ({
 vi.mock('../../../src/services/ar/sale-line-vat.js', () => ({ vatOfSaleLines: vi.fn() }));
 
 vi.mock('../../../src/services/accounting/ar-ap-posting.js', () => ({ postInvoiceEntry: vi.fn() }));
-vi.mock('../../../src/services/accounting/posting.js', () => ({ voidJournalEntryInTx: vi.fn() }));
+vi.mock('../../../src/services/accounting/posting.js', () => ({ voidJournalEntryInTx: vi.fn(), attestEntryAsync: vi.fn() }));
+// Its reads and its entry are proved against Postgres (mne-001-501); here, that the void asks for it.
+vi.mock('../../../src/services/ar/invoice-stamp-vat.js', () => ({ reverseParkedVat: vi.fn(async () => null) }));
 vi.mock('../../../src/services/inventory/sale-returns.js', () => ({ reverseInvoiceCost: vi.fn(async () => null), attestReturns: vi.fn() }));
 vi.mock('../../../src/utils/sequence.js', async (importActual) => ({
   // formatDocumentNumber real (R3: firma de tres argumentos, el año en medio);
@@ -56,6 +58,8 @@ import { query } from '../../../src/database/connection.js';
 import { nextEntityNumber } from '../../../src/utils/sequence.js';
 import { postInvoiceEntry } from '../../../src/services/accounting/ar-ap-posting.js';
 import { voidJournalEntryInTx } from '../../../src/services/accounting/posting.js';
+import { attestEntryAsync } from '../../../src/services/accounting/posting.js';
+import { reverseParkedVat } from '../../../src/services/ar/invoice-stamp-vat.js';
 import { attestReturns, reverseInvoiceCost } from '../../../src/services/inventory/sale-returns.js';
 import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES } from '../../../src/services/ar/customer-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../src/utils/errors.js';
@@ -244,6 +248,7 @@ describe('createInvoice', () => {
     customer_id: CUSTOMER,
     invoice_date: '2026-08-01',
     due_date: '2026-08-31',
+    cfdi_metodo_pago: 'PUE',
     created_by: USER,
     lines: [{ unit_price: '1500', quantity: '2', tax_rate: '16', revenue_account_id: 'acct-1' }],
   };
@@ -399,10 +404,13 @@ describe('createInvoice', () => {
     arrange('MXN');
     await createInvoice({ ...base, currency_code: 'USD' });
     expect(written('INSERT INTO invoices ')[0][8]).toBe('USD');
-    expect(client.query.mock.calls.some((c) => String(c[0]).includes('FROM legal_entities'))).toBe(false);
+    expect(reads('legal_entities')).toHaveLength(0);
   });
 
-  const reads = (table: string) => client.query.mock.calls.filter((c) => String(c[0]).includes(`FROM ${table}`));
+  /** The reads of a currency; the books of the entity are read for its payment method (MNE-001-1334). */
+  const reads = (table: string) => client.query.mock.calls.filter(
+    (c) => String(c[0]).includes(`FROM ${table}`) && !String(c[0]).includes('accounting_standard')
+  );
 
   describe('MNE-001-1166: without a currency the invoice takes its customer\'s, and only then its entity\'s', () => {
     it('a dollar customer of a peso entity gets a draft in dollars, and the entity is not read for it', async () => {
@@ -679,6 +687,21 @@ describe('voidInvoice', () => {
     );
     expect(attestReturns).toHaveBeenCalledExactlyOnceWith(back);
     vi.mocked(reverseInvoiceCost).mockResolvedValue(null);
+  });
+
+  it('MNE-001-501 · the VAT its stamp moved goes back in the same transaction, audited, and attested only once committed', async () => {
+    const back = { tenantId: 'tenant-1', entityId: ENTITY, entryId: 'rev-vat' };
+    vi.mocked(reverseParkedVat).mockResolvedValueOnce(back).mockResolvedValueOnce(back);
+    client.query.mockResolvedValue({ rows: [voided] });
+    mockVoidJe.mockResolvedValue({ entry: {}, reversal: { id: 'rev-1', entry_date: '2026-10-31' } });
+    clear();
+    await voidInvoice(INVOICE, USER, { entityId: ENTITY, dryRun: true });
+    expect(attestEntryAsync).not.toHaveBeenCalled();
+    clear();
+    expect((await voidInvoice(INVOICE, USER, { entityId: ENTITY })).parkedVat).toBe(back);
+    expect(reverseParkedVat).toHaveBeenLastCalledWith(client, ENTITY, 'je-1', USER, 'Invoice INV-2026-00002 voided');
+    expect(client.query.mock.calls.some((c) => JSON.stringify(c[1] ?? []).includes('iva_reclass_reversal_entry_id'))).toBe(true);
+    expect(attestEntryAsync).toHaveBeenCalledExactlyOnceWith('tenant-1', ENTITY, 'rev-vat');
   });
 
   it('refuses an invoice migrated with the opening: reversing its entry would undo the whole opening', async () => {

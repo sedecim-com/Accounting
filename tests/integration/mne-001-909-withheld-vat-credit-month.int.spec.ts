@@ -5,7 +5,7 @@ import { query, closeDatabase, withTransaction } from '../../src/database/connec
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { seedBill } from './helpers/seeded-bill.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
-import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { recordVendorPayment, unapplyVendorPayment } from '../../src/services/payments/payment-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaperOptions } from '../../src/services/fiscal/iva-workpaper.js';
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
@@ -16,8 +16,8 @@ import { textIn, ValidationError } from '../../src/utils/errors.js';
 /**
  * MNE-001-909 (#1075), part 1 of 2 · THE IVA WITHHELD TO A VENDOR IS CREDITED
  * AFTER ITS REMITTANCE (LIVA art. 5o. fr. IV), under the panel key
- * `withheld_vat_credit_month`: `after_remittance` (the default) or
- * `payment_month` (the paper before the key).
+ * `withheld_vat_credit_month`. Its one answer is `after_remittance`; the
+ * retired one is MNE-001-1307's spec.
  *
  * The acceptance's case, by hand: fees of 10,000.00 + 1,600.00 from a natural
  * person, less 1,000.00 of ISR and 1,066.67 of IVA withheld: 9,533.33 owed,
@@ -44,10 +44,9 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-async function tenant(name: string, answer?: 'payment_month'): Promise<void> {
+async function tenant(name: string): Promise<void> {
   f = await crearInquilino(name);
   await seedPolicies({ tenantId: f.tenantId });
-  if (answer) await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, KEY, answer, 'it@example.test');
   bank = uuidv4();
   await query(
     `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
@@ -107,12 +106,6 @@ function gapNamed(tieOut: string[], gap: string, naming: string): void {
   const [, difference, explained] = /De la diferencia de (-?[\d.]+), estos documentos explican (-?[\d.]+)/.exec(tieOut[0]) ?? [];
   expect([difference, explained], tieOut[0]).toEqual([gap, gap]);
   expect(tieOut[0]).toContain(naming);
-}
-
-async function refusal(run: Promise<unknown>): Promise<string> {
-  const error = await run.then(() => null, (e: unknown) => e);
-  expect(error).toBeInstanceOf(ValidationError);
-  return (error as ValidationError).messageKey?.key ?? '';
 }
 
 /** How many statements a build runs, and how many of them read the key. */
@@ -261,16 +254,13 @@ describe('withheld_vat_credit_month = after_remittance (the default)', () => {
   }, 240_000);
 });
 
-describe('withheld_vat_credit_month = payment_month', () => {
-  beforeAll(async () => {
-    await tenant('MNE-001-909 payment_month', 'payment_month');
-    const fees = await bill('2026-01-08');
-    await pay(fees.id, '9533.33', '2026-01-20');
-  }, 240_000);
-
-  it('P1 · the paper is the one before the key: 1,600.00 in January, nothing in February, no new line, no finding, no capture', async () => {
+describe('a month that withheld no IVA', () => {
+  it('P1 · its paper has the lines it had before the key, and no finding of it', async () => {
+    await tenant('MNE-001-909 nothing withheld');
+    const plain = await seedBill(f, { vendorId, method: 'PPD', vatCode: '1135', date: '2026-01-08' });
+    await pay(plain.id, '1160.00', '2026-01-20');
     const [january, february] = [await paper(1), await paper(2)];
-    expect([january.paid16, february.paid16]).toEqual(['10000.0000 / 1600.0000', '0.0000 / 0.0000']);
+    expect([january.paid16, february.paid16]).toEqual(['1000.0000 / 160.0000', '0.0000 / 0.0000']);
     expect([january.withheld, february.withheld]).toEqual([NONE, NONE]);
     expect([january.tieOut, february.tieOut]).toEqual([[], []]);
     expect(january.wp.findings.filter((h) => h.politica === KEY)).toEqual([]);
@@ -283,15 +273,7 @@ describe('withheld_vat_credit_month = payment_month', () => {
       ...boxes('charged'), 'charged.no_objeto.base', ...boxes('creditable'), 'withheld_by_customers', 'prior_balance_in_favor',
       'withheld_paid_in_month', 'withheld_to_remit',
     ]);
-    expect(january.line('creditable.tasa16.iva')).toEqual({ key: 'creditable.tasa16.iva', cents: '1600.00', whole: '1600', sign: -1 });
-    expect(january.line('withheld_to_remit'), 'what the month\'s payments withheld').toMatchObject({ cents: '1066.67', sign: 0 });
-    expect(january.wp.settlement?.resultCents).toBe('-1600.00');
-    const fw = await generateFilingWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 1, forms: ['iva'] });
-    // MNE-001-631 · tool_form says what the SAT's IVA tool captures; it is not this key's.
-    expect(Object.keys(fw.sections[0].inputs)).toEqual(['prior_balance_in_favor', 'proration', 'tool_form']);
-    expect(await refusal(buildIvaWorkpaper({
-      tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 2, withheldVatRemittances: [{ period: '2026-01', acknowledgement: 'A' }],
-    }))).toBe('filing.workpaper.withheld_vat.remittance_not_asked');
+    expect(january.wp.settlement?.resultCents).toBe('-160.00');
   }, 240_000);
 });
 
@@ -308,7 +290,7 @@ describe('the ledger\'s side of the paper', () => {
     gapNamed(february.tieOut, '1066.6700', 'acuse ACUSE-ENE-0001');
   }, 240_000);
 
-  it('B2 · a person who moves 1137 to 1130 by hand in February is not counted twice; answering payment_month afterwards names what is parked', async () => {
+  it('B2 · a person who moves 1137 to 1130 by hand in February is not counted twice', async () => {
     await tenant('MNE-001-909 transfer by hand');
     const fees = await bill('2026-01-08');
     await pay(fees.id, '9533.33', '2026-01-20');
@@ -322,9 +304,5 @@ describe('the ledger\'s side of the paper', () => {
     );
     const february = await paper(2, [{ period: '2026-01', acknowledgement: 'ACUSE-ENE-0001' }]);
     expect([february.paid16, february.wp.ledger.iva_acreditable, february.tieOut]).toEqual(['0.0000 / 1066.6700', '1066.6700', []]);
-    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, KEY, 'payment_month', 'it@example.test');
-    const january = await paper(1);
-    expect(january.paid16).toBe('10000.0000 / 1600.0000');
-    gapNamed(january.tieOut, '1066.6700', 'parked in iva_retenido_por_acreditar');
   }, 240_000);
 });

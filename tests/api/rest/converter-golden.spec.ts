@@ -142,7 +142,8 @@ describe('the census of every published request body', () => {
     // one of these numbers even when the node that moved is hard to spot.
     expect(census()).toEqual({
       // 59: 57 plus the body of `POST /pre-registrations/:id/answer` (MNE-001-906), published at both mounts of its router.
-      descartadas: 59,
+      // 60 since MNE-001-1287: the body of `POST /bank-accounts/:account_id/auto-match`.
+      descartadas: 60,
       // 14 since MNE-001-634: the body of `POST /invoices/:id/payments` refuses an unknown key.
       conservadas: 14,
       // 2 since MNE-001-976: the body of `PUT /payroll/employees/:id/w4`.
@@ -153,11 +154,13 @@ describe('the census of every published request body', () => {
       // 15: 12 on develop plus 3 since MNE-001-309 — `pacId` (a refine against the PAC registry) is read by three bodies.
       // 17 since MNE-001-976: the W-4 (`parseW4`) is read by two bodies, POST /employees and PUT /employees/:id/w4.
       // 18 since MNE-001-286: `ending_balance_per_bank` of POST /bank-accounts/:account_id/reconciliations is a refined decimal.
-      refined: 18,
+      // 20 since MNE-001-1287: `start_date` and `end_date` of that automatic match.
+      refined: 20,
       maxItems: 9,
       // 60 since MNE-001-286: that body's optional `statement_id`.
       // 61 since MNE-001-1213: `landed_bill_line_id` of a line of POST /bills.
-      uuid: 61,
+      // 62 since MNE-001-1287: `write_off_account_id` of a manual bank match.
+      uuid: 62,
       email: 10,
       uri: 3,
       // 12 since decision review #1515: `calendar_year` of `POST /payroll/employees/:id/opening-ytd`.

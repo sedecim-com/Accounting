@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest';
 import {
   asignarGrupo,
   combineMatchGates,
+  compuertaDeAplicacion,
   cuadrarGrupo,
   exigirCuadre,
   exigirSinRepetidos,
@@ -342,6 +343,43 @@ describe('MOTIVOS_DESAPLICACION', () => {
     for (const motivo of MOTIVOS_DESAPLICACION) {
       expect(motivo).toMatch(/^[a-z][a-z-]*[a-z]$/);
     }
+  });
+});
+
+describe('compuertaDeAplicacion: confidence, amount and the veto of the rule are independent gates', () => {
+  const period = { id: 'p', status: 'open', period_name: 'Periodo 3/2026' };
+  const gate = (o: { amount?: string; candidate?: string; confidence?: number; minimum?: number; auto?: boolean; status?: string }) => {
+    const amount = o.amount ?? '1000.0000';
+    const signals = medirSenales(amount, d('2026-03-10'), null, o.candidate ?? amount, d('2026-03-10'), null);
+    return compuertaDeAplicacion(
+      signals, o.confidence ?? 1, o.auto ?? true, { ...period, status: o.status ?? 'open' },
+      { gates: { minConfidence: o.minimum ?? 0.85, maxAmount: 50000 } }
+    );
+  };
+
+  it('a hard match under both gates applies', () => {
+    expect(gate({})).toBeNull();
+  });
+
+  it('the threshold of the firm stops a 0.90 when it asks for 0.95', () => {
+    expect(gate({ confidence: 0.9 })).toBeNull();
+    expect(gate({ confidence: 0.9, minimum: 0.95 })).toBe('confianza-baja');
+  });
+
+  it('the ceiling stops by amount at confidence 1.0, to the fourth decimal and whatever the sign', () => {
+    expect(gate({ amount: '50000.0000' })).toBeNull();
+    expect(gate({ amount: '50000.0001' })).toBe('monto-sobre-piso');
+    expect(gate({ amount: '-60000.0000' })).toBe('monto-sobre-piso');
+  });
+
+  it('a finding the rule does not authorize waits for a person, at any confidence', () => {
+    expect(gate({ auto: false })).toBe('solo-similitud');
+  });
+
+  it('only an open period, the same direction and the exact amount', () => {
+    expect(['soft_close', 'hard_close', 'locked'].map((status) => gate({ status }))).toEqual(Array(3).fill('periodo-cerrado'));
+    expect(gate({ candidate: '-1000.0000' })).toBe('direccion-opuesta');
+    expect(gate({ candidate: '1000.0001' })).toBe('importe-no-exacto');
   });
 });
 

@@ -349,6 +349,14 @@
     },
     {
       "class": "column",
+      "where": "invoices.cfdi_metodo_pago",
+      "es": "cfdi_metodo_pago",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The `MetodoPago` attribute of CFDI 4.0, catalogue c_MetodoPago: PUE or PPD (migration 436, MNE-001-500). The same official field as `xml_documents.metodo_pago`, with the prefix the invoice's other CFDI columns carry; `payment_method` is already the name of how a receipt was paid."
+    },
+    {
+      "class": "column",
       "where": "legal_entities.curp",
       "es": "curp",
       "en": null,
@@ -3604,7 +3612,7 @@
       "es": "0.75",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Es un número, no vocabulario: es el umbral de confianza; `banking/matching.ts:587` lo lee con `Number((await getPolicy(politicaCtx, 'cotejo_umbral_confianza')).value)`. Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
+      "why": "Es un número, no vocabulario: es el umbral de confianza; `combineMatchGates` (banking/match-service.ts) lo lee con `Number(...)`. Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
     },
     {
       "class": "policy-value",
@@ -3612,7 +3620,7 @@
       "es": "0.85",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Es un número, no vocabulario: es el umbral de confianza, el que el motor llevaba escrito a mano antes de que fuera una política (comentario en pending-catalog.ts:1252-1253); `banking/matching.ts:587` lo lee con `Number(...)`. Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
+      "why": "Es un número, no vocabulario: es el umbral de confianza, el que el motor llevaba escrito a mano antes de que fuera una política (comentario en pending-catalog.ts:1252-1253); `combineMatchGates` (banking/match-service.ts) lo lee con `Number(...)`. Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
     },
     {
       "class": "policy-value",
@@ -3620,7 +3628,7 @@
       "es": "0.95",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Es un número, no vocabulario: es el umbral de confianza; `banking/matching.ts:587` lo lee con `Number(...)`. Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
+      "why": "Es un número, no vocabulario: es el umbral de confianza; `combineMatchGates` (banking/match-service.ts) lo lee con `Number(...)`. Traducirlo no significa nada y cambiar la cadena cambiaría el dato, no el idioma."
     },
     {
       "class": "policy-value",
@@ -6917,7 +6925,7 @@
       "es": "payment_month",
       "en": null,
       "keptBecause": "identical-in-both",
-      "why": "Born in English: credited with the rest of the bill's IVA, in the month of its payment."
+      "why": "Born in English: credited with the rest of the bill's IVA, in the month of its payment. Retired by MNE-001-1307 (LIVA art. 5o. fr. IV): a stored answer is read as after_remittance."
     },
     {
       "class": "policy-key",

@@ -298,8 +298,11 @@ npm run mnemosine -- invoice create \
   --customer "Comercializadora del Norte" \
   --date 2026-08-31 \
   --terms "Net 30" \
+  --payment-method PPD \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios agosto"
 ```
+
+En una entidad mexicana la factura dice cómo se paga, y de eso depende el mes en que se causa su IVA: `PUE` si el cliente la paga completa antes de que acabe el mes en que la emites, `PPD` si la paga después o en parcialidades. Sin ese dato no se crea.
 
 En una entidad mexicana cada renglón dice su IVA. Si la venta no lleva 16 %, escribe en lugar de `tax-rate=16` una de estas: `vat=0` (tasa 0 %), `vat=exento` (exenta) o `vat=no_objeto` (no objeto del impuesto). Sin ninguna, la factura no se crea y el mensaje dice qué agregar.
 

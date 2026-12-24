@@ -8,7 +8,7 @@ import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { recordFiledReturn, type FiledReturnFiling } from '../../src/services/fiscal/filed-returns.js';
 import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpaper.js';
 import { buildIvaWorkpaper, type IvaWorkpaperOptions } from '../../src/services/fiscal/iva-workpaper.js';
-import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
 import { construirDiot } from '../../src/services/sat/diot/diot-service.js';
 import { serializeSatBatch } from '../../src/services/sat/diot/sat-batch.js';
@@ -187,13 +187,5 @@ describe('what the DIOT does not move', () => {
     expect([january.rows, january.notices]).toEqual([['10000.0000 / 1600.0000 / 1066.6700'], []]);
     expect([february.rows, february.notices]).toEqual([['1000.0000 / 160.0000 / 0.0000'], []]);
     expect((await paper(2)).paid16, 'the return credits it by the law, as part 1 did').toBe('1000.0000 / 1226.6700');
-  }, 240_000);
-
-  it('D2 · payment_month declares it with the payment', async () => {
-    await tenant('MNE-001-909 DIOT payment_month');
-    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'withheld_vat_credit_month', 'payment_month', 'it@example.test');
-    await paidBill(await vendor(), '2026-01-08', '2026-01-20', FEES);
-    const january = await diot(1);
-    expect([january.rows, january.boxes, january.notices]).toEqual([['10000.0000 / 1600.0000 / 1066.6700'], [['10000', '1600', '1067']], []]);
   }, 240_000);
 });

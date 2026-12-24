@@ -173,6 +173,7 @@ async function issuedInvoice(month: number, unitPrice: string): Promise<{ invoic
     invoice_date: day,
     due_date: day,
     currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [
       {
         revenue_account_id: await cuentaPorCodigo(f.entityId, '4100'),

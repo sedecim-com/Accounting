@@ -62,7 +62,7 @@ async function customer(fx: Fixture, number: string, name: string, currency = 'M
 async function invoice(fx: Fixture, customerId: string, date: string, terms: 'PUE' | 'PPD' = 'PUE'): Promise<string> {
   const draft = await createInvoice({
     entity_id: fx.entityId, customer_id: customerId, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms,
+    currency_code: 'MXN', cfdi_metodo_pago: terms,
     lines: [{
       revenue_account_id: fx.roles.ingreso, description: 'Synthetic service',
       quantity: '1', unit_price: '1000.00', tax_rate: '16.0000',

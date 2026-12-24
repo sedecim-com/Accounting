@@ -15,7 +15,7 @@ const XSD_DIR = path.join(__dirname, '../../../src/services/sat/cfdi40/xsd');
 function input(over: Partial<IncomeCfdiInput> = {}): IncomeCfdiInput {
   return {
     issuedAt: new Date('2026-09-30T05:30:00Z'),
-    invoice: { invoiceNumber: 'INV-2026-0001', currencyCode: 'MXN', exchangeRate: '1', subtotal: '300.00', totalAmount: '316.00' },
+    invoice: { invoiceNumber: 'INV-2026-0001', currencyCode: 'MXN', exchangeRate: null, paymentMethod: 'PPD', paymentForm: '99', subtotal: '300.00', totalAmount: '316.00' },
     issuer: { rfc: 'EKU9003173C9', name: 'ESCUELA KEMPER URGATE', taxRegime: '601', postalCode: '06600' },
     receiver: { rfc: 'URE180429TM6', name: 'ACEROS & CIA "SUR"', taxRegime: '601', postalCode: '65000', cfdiUse: 'G03' },
     lines: [
@@ -95,6 +95,8 @@ describe('CFDI 4.0 ingreso builder (MNE-001-295)', () => {
     );
     expect(usd).toContain('TipoCambio="17.5"');
     expect(buildIncomeCfdiXml(input())).not.toContain('TipoCambio');
+    expect(() => buildIncomeCfdiXml(input({ invoice: { ...base.invoice, currencyCode: 'USD', exchangeRate: null } })))
+      .toThrow(/invoice\.exchange_rate/);
   });
 
   it('fails closed and names every missing datum', () => {

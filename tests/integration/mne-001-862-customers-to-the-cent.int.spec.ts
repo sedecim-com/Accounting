@@ -42,7 +42,7 @@ async function customer(number: string, name: string): Promise<string> {
 
 async function ppdInvoice(date: string): Promise<{ id: string; number: string }> {
   const draft = await createInvoice({
-    entity_id: f.entityId, customer_id: customerA, invoice_date: date, due_date: date, currency_code: 'MXN', terms: 'PPD',
+    entity_id: f.entityId, customer_id: customerA, invoice_date: date, due_date: date, currency_code: 'MXN', cfdi_metodo_pago: 'PPD',
     lines: [{ revenue_account_id: f.roles.ingreso, description: 'Synthetic service', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
     created_by: f.userId,
   });

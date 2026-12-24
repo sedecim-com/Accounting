@@ -111,6 +111,7 @@ async function issuedInvoice(): Promise<string> {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, created_by: f.userId,
     invoice_date: '2026-07-15', due_date: '2026-08-15', currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [{
       description: 'Servicios', quantity: '1', unit_price: '10000.00',
       tax_rate: '16', revenue_account_id: f.cuentas['4100'],

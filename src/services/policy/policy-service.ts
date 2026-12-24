@@ -1,5 +1,5 @@
 import type pg from 'pg';
-import { query } from '../../database/connection.js';
+import { query, withTransaction } from '../../database/connection.js';
 import { ValidationError } from '../../utils/errors.js';
 import { concordanciaSombra } from '../../ai/shadow-verdicts.js';
 import { FLOOR_SOMBRA_DIAS, FLOOR_SOMBRA_ACUERDO, FLOOR_SOMBRA_VEREDICTOS } from '../../ai/floor.js';
@@ -17,7 +17,8 @@ import { JURISDICTIONS, sqlFiscalJurisdiction, type JurisdictionCode } from '../
 import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import Decimal from 'decimal.js';
 import { specWording, type PanelTranslate } from './policy-text-key.js';
-import { assertAnswer, currentOption, optionsVary, unreadableValue, whyNotAnAnswer } from './answer-check.js';
+import type { PolicyEvent } from './policy-history.js';
+import { assertAnswer, currentOption, filedOption, optionsVary, unreadableValue, whyNotAnAnswer } from './answer-check.js';
 
 // ============================================================
 // POLICY SERVICE
@@ -247,9 +248,9 @@ export function defaultIn(
  * put a pending row in front of every tenant answer, and `getPolicy` would
  * serve the default where the firm had already decided.
  */
-async function ownRow(ctx: PolicyContext, key: string): Promise<void> {
+async function ownRow(client: pg.PoolClient, ctx: PolicyContext, key: string): Promise<void> {
   if (ctx.entityId) {
-    await query(
+    await client.query(
       `INSERT INTO policy_decisions (
          tenant_id, entity_id, key, category, question, impact, options,
          default_value, default_rationale, priority, source,
@@ -266,7 +267,7 @@ async function ownRow(ctx: PolicyContext, key: string): Promise<void> {
       [ctx.tenantId, key, ctx.entityId, ctx.jurisdiction ?? null]
     );
   } else if (ctx.jurisdiction) {
-    await query(
+    await client.query(
       `INSERT INTO policy_decisions (
          tenant_id, entity_id, jurisdiction, key, category, question, impact, options,
          default_value, default_rationale, priority, source,
@@ -404,6 +405,8 @@ export interface EffectivePolicy {
   jurisdiction: string | null;
   /** Which of the five links decided the value. */
   link: PolicyLink;
+  /** The option the row still says, when the panel retired it and `value` is the one it is read as. Absent otherwise. */
+  retiredAnswer?: string;
   /**
    * MNE-001-325: for a key denominated in the legal currency, the currency the
    * value is read in, the asked jurisdiction's (MXN without one). Absent on
@@ -542,9 +545,11 @@ async function uncheckedReading(ctx: PolicyContext, key: string, client?: pg.Poo
 
   if (row?.status === 'resolved' && row.resolved_value !== null) {
     // A retired option is read as the one that replaced it (decision review #1514).
-    row.resolved_value = currentOption(spec, row.resolved_value);
+    const stored = row.resolved_value;
+    row.resolved_value = currentOption(spec, stored);
     return { asked, effective: {
       key, value: row.resolved_value, defined: true,
+      ...(row.resolved_value === stored ? {} : { retiredAnswer: stored }),
       question: policyWording(row).question,
       // The reviewer's note is STATE — what someone wrote when resolving — so
       // it stays on the row.
@@ -761,6 +766,36 @@ async function writtenJurisdiction(ctx: PolicyContext, spec: PolicySpec): Promis
   return r.rows[0]?.asked_jurisdiction ?? null;
 }
 
+/**
+ * EACH CHANGE OF AN ANSWER LEAVES A ROW (MNE-001-1342, #1520), with the client
+ * of the transaction that made it: the answer and its history are written both
+ * or neither. The accounting a taxpayer keeps includes its working papers and
+ * records (CFF art. 28 fr. I inciso A), and the answer that decided an entry
+ * is part of what supports it. Insert-only; no engine reads it
+ * (`policy-history.ts` does, for `pending show --history`).
+ */
+async function recordChange(
+  client: pg.PoolClient,
+  ctx: PolicyContext,
+  key: string,
+  e: { event: PolicyEvent; value: string; by: string; reason?: string }
+): Promise<void> {
+  await client.query(
+    `INSERT INTO policy_decision_history (tenant_id, entity_id, jurisdiction, key, event, value, decided_by, reason)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [ctx.tenantId, ctx.entityId ?? null, ctx.entityId ? null : ctx.jurisdiction ?? null, key, e.event, e.value, e.by, e.reason ?? null]
+  );
+}
+
+/** What governs a scope whose row has no answer: the default of its jurisdiction, with the row's own copy of it. */
+async function defaultOfScope(client: pg.PoolClient, ctx: PolicyContext, key: string, seeded: string | null): Promise<string> {
+  const r = await client.query<{ asked_jurisdiction: string | null }>(
+    `SELECT ${askedJurisdictionSql('$1', '$2', '$3')} AS asked_jurisdiction`,
+    [ctx.tenantId, ctx.entityId ?? null, ctx.jurisdiction ?? null]
+  );
+  return defaultIn(key, seeded, r.rows[0]?.asked_jurisdiction) ?? '';
+}
+
 // THE WRITERS NAME ONE SCOPE, AND THE READERS READ IT (MNE-001-324).
 //
 // J0.2 left an asymmetry declared here: `getPolicy` read the jurisdiction as
@@ -789,8 +824,8 @@ export async function resolvePolicy(
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.policy.retired', params: { policy: key } }, 'key');
   }
   const spec = getPolicySpec(key);
-  // A retired option is filed as the one that replaced it (decision review #1514).
-  value = currentOption(spec, value);
+  // A retired option is filed as the one that replaced it (decision review #1514), or refused with its norm.
+  value = filedOption(spec, value);
 
   // UNA RESPUESTA EN BLANCO NO ES UNA RESPUESTA, y hasta hoy sí lo era.
   //
@@ -888,22 +923,25 @@ export async function resolvePolicy(
   //
   // IS NOT DISTINCT FROM: `entity_id = NULL` nunca casa en SQL, y el alcance
   // de inquilino es exactamente entity_id NULL.
-  await ownRow(ctx, key);
-  const r = await query(
-    `UPDATE policy_decisions
-     SET status = 'resolved', resolved_value = $1, resolved_by = $2,
-         resolved_at = NOW(), resolution_notes = $3, updated_at = NOW()
-     WHERE tenant_id = $4 AND key = $5 AND status = 'pending'
-       AND entity_id IS NOT DISTINCT FROM $6::uuid
-       AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $7)`,
-    [value, resolvedBy, notes ?? null, ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
-  );
-  if (r.rowCount === 0) {
-    throw new Error(
-      `There is no pending decision with key "${key}" in ${scopeName(ctx)}. ` +
-        'A decision is resolved in the SAME scope its evidence was measured.'
+  await withTransaction(async (client) => {
+    await ownRow(client, ctx, key);
+    const r = await client.query(
+      `UPDATE policy_decisions
+       SET status = 'resolved', resolved_value = $1, resolved_by = $2,
+           resolved_at = NOW(), resolution_notes = $3, updated_at = NOW()
+       WHERE tenant_id = $4 AND key = $5 AND status = 'pending'
+         AND entity_id IS NOT DISTINCT FROM $6::uuid
+         AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $7)`,
+      [value, resolvedBy, notes ?? null, ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
     );
-  }
+    if (r.rowCount === 0) {
+      throw new Error(
+        `There is no pending decision with key "${key}" in ${scopeName(ctx)}. ` +
+          'A decision is resolved in the SAME scope its evidence was measured.'
+      );
+    }
+    await recordChange(client, ctx, key, { event: 'answered', value, by: resolvedBy, reason: notes });
+  });
 
   // MNE-001-147 (#309): under withholding_accounts_existing = "repoint",
   // setting either withholding key repoints the entities it governs. Here and
@@ -923,19 +961,24 @@ export async function dismissPolicy(
   notes?: string
 ): Promise<void> {
   // Same scope rule as `resolvePolicy`: with an entity, only its own row.
-  await ownRow(ctx, key);
-  const r = await query(
-    `UPDATE policy_decisions
-     SET status = 'dismissed', resolved_by = $1, resolved_at = NOW(),
-         resolution_notes = $2, updated_at = NOW()
-     WHERE tenant_id = $3 AND key = $4 AND status = 'pending'
-       AND entity_id IS NOT DISTINCT FROM $5::uuid
-       AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $6)`,
-    [dismissedBy, notes ?? null, ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
-  );
-  if (r.rowCount === 0) {
-    throw new Error(`There is no pending decision with key "${key}" in ${scopeName(ctx)}`);
-  }
+  await withTransaction(async (client) => {
+    await ownRow(client, ctx, key);
+    const r = await client.query<{ default_value: string | null }>(
+      `UPDATE policy_decisions
+       SET status = 'dismissed', resolved_by = $1, resolved_at = NOW(),
+           resolution_notes = $2, updated_at = NOW()
+       WHERE tenant_id = $3 AND key = $4 AND status = 'pending'
+         AND entity_id IS NOT DISTINCT FROM $5::uuid
+         AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $6)
+       RETURNING default_value`,
+      [dismissedBy, notes ?? null, ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
+    );
+    if (r.rowCount === 0) {
+      throw new Error(`There is no pending decision with key "${key}" in ${scopeName(ctx)}`);
+    }
+    const value = await defaultOfScope(client, ctx, key, r.rows[0].default_value);
+    await recordChange(client, ctx, key, { event: 'dismissed', value, by: dismissedBy, reason: notes });
+  });
 }
 
 /**
@@ -944,27 +987,35 @@ export async function dismissPolicy(
  * With an entity, only that entity's row reopens — including an answer it
  * had only inherited from the tenant: the copy is reopened and the tenant
  * row keeps governing the others.
+ *
+ * The row forgets who had answered; the history (MNE-001-1342) keeps that and
+ * who took the answer back, with the default that governs from then on.
  */
-export async function reopenPolicy(ctx: PolicyContext, key: string): Promise<void> {
-  await ownRow(ctx, key);
+export async function reopenPolicy(ctx: PolicyContext, key: string, reopenedBy: string, notes?: string): Promise<void> {
   // Reopening drops the firm's answer back to the default, which is a change
   // too (MNE-001-112): the same transition rule as `resolvePolicy`.
   if (FX_REVALUATION_POLICY_KEYS.has(key)) {
     const { assertNoLiveRevaluation } = await import('../accounting/fx-revaluation.js');
     await assertNoLiveRevaluation(ctx, key);
   }
-  const r = await query(
-    `UPDATE policy_decisions
-     SET status = 'pending', resolved_value = NULL, resolved_by = NULL,
-         resolved_at = NULL, updated_at = NOW()
-     WHERE tenant_id = $1 AND key = $2 AND status != 'pending'
-       AND entity_id IS NOT DISTINCT FROM $3::uuid
-       AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $4)`,
-    [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
-  );
-  if (r.rowCount === 0) {
-    throw new Error(`Decision "${key}" is already pending or does not exist in ${scopeName(ctx)}`);
-  }
+  await withTransaction(async (client) => {
+    await ownRow(client, ctx, key);
+    const r = await client.query<{ default_value: string | null }>(
+      `UPDATE policy_decisions
+       SET status = 'pending', resolved_value = NULL, resolved_by = NULL,
+           resolved_at = NULL, updated_at = NOW()
+       WHERE tenant_id = $1 AND key = $2 AND status != 'pending'
+         AND entity_id IS NOT DISTINCT FROM $3::uuid
+         AND (entity_id IS NOT NULL OR jurisdiction IS NOT DISTINCT FROM $4)
+       RETURNING default_value`,
+      [ctx.tenantId, key, ctx.entityId ?? null, ctx.jurisdiction ?? null]
+    );
+    if (r.rowCount === 0) {
+      throw new Error(`Decision "${key}" is already pending or does not exist in ${scopeName(ctx)}`);
+    }
+    const value = await defaultOfScope(client, ctx, key, r.rows[0].default_value);
+    await recordChange(client, ctx, key, { event: 'reopened', value, by: reopenedBy, reason: notes });
+  });
 }
 
 function scopeName(ctx: PolicyContext): string {

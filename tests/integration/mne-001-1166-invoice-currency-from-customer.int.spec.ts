@@ -44,6 +44,9 @@ const body = (f: Fixture, customerId: string, extra: Record<string, unknown> = {
   ...extra,
 });
 
+/** On Mexican books the sale states its payment method (MNE-001-1334). */
+const mxBody = (f: Fixture, customerId: string, extra: Record<string, unknown> = {}) => body(f, customerId, { cfdi_metodo_pago: 'PUE', ...extra });
+
 const stored = async (invoiceId: string): Promise<string> =>
   (await query<{ currency_code: string }>('SELECT currency_code FROM invoices WHERE id = $1', [invoiceId])).rows[0].currency_code;
 
@@ -51,7 +54,7 @@ const emailOf = async (f: Fixture): Promise<string> =>
   (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
 
 /** Runs `invoice create` in-process, as the binary would; returns the draft it printed. */
-async function invoiceCreate(f: Fixture, customerNumber: string): Promise<{ currency_code: string; id: string }> {
+async function invoiceCreate(f: Fixture, customerNumber: string, method: string[] = []): Promise<{ currency_code: string; id: string }> {
   const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((c) => [c, (x: string) => x]));
   const out: string[] = [];
   const stdout = process.stdout.write.bind(process.stdout);
@@ -62,7 +65,7 @@ async function invoiceCreate(f: Fixture, customerNumber: string): Promise<{ curr
     registerInvoiceCommand(program, { palette: plain as never, shutdown: () => undefined, reportError: (e: unknown) => { throw e; } });
     await program.parseAsync([
       'node', 'mnemosine', 'invoice', 'create', '--customer', customerNumber,
-      '--date', '2026-08-15', '--due-date', '2026-08-15',
+      '--date', '2026-08-15', '--due-date', '2026-08-15', ...method,
       '--line', 'account=4100;price=100.5;tax-rate=16',
       '--user', await emailOf(f), '--json', '-e', f.entityId, '-t', f.tenantId,
     ]);
@@ -93,7 +96,7 @@ describe('MNE-001-1166 · an invoice with no currency takes its customer\'s, the
   describe('POST /v1/invoices', () => {
     it('a dollar customer of a peso entity gets a draft in dollars', async () => {
       const customer = await customerOf(mx, 'USD');
-      const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id));
+      const r = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, customer.id));
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       const { data } = r.body as unknown as Created;
       expect(data.currency_code).toBe('USD');
@@ -102,7 +105,7 @@ describe('MNE-001-1166 · an invoice with no currency takes its customer\'s, the
 
     it('a yen customer gets 117 JPY in whole yen, not 116.58 MXN', async () => {
       const customer = await customerOf(mx, 'JPY');
-      const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id));
+      const r = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, customer.id));
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       const { data } = r.body as unknown as Created;
       expect([data.currency_code, data.subtotal, data.tax_amount, data.total_amount]).toEqual(['JPY', '101.0000', '16.0000', '117.0000']);
@@ -117,7 +120,7 @@ describe('MNE-001-1166 · an invoice with no currency takes its customer\'s, the
 
     it('a customer stored with no currency leaves the entity\'s', async () => {
       const customer = await customerOf(mx, '');
-      const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id));
+      const r = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, customer.id));
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       const { data } = r.body as unknown as Created;
       expect([data.currency_code, data.total_amount]).toEqual(['MXN', '116.5800']);
@@ -125,21 +128,21 @@ describe('MNE-001-1166 · an invoice with no currency takes its customer\'s, the
 
     it('a blank currency_code counts as none: the customer\'s, where it used to answer 500', async () => {
       const customer = await customerOf(mx, 'USD');
-      const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id, { currency_code: '   ' }));
+      const r = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, customer.id, { currency_code: '   ' }));
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       expect((r.body as unknown as Created).data.currency_code).toBe('USD');
     });
 
     it('a stated currency is kept, over the customer\'s, and an invoice stored before keeps its own', async () => {
       const customer = await customerOf(mx, 'USD');
-      const before = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id, { currency_code: 'MXN' }));
+      const before = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, customer.id, { currency_code: 'MXN' }));
       expect(before.status, JSON.stringify(before.body)).toBe(201);
       const beforeId = (before.body as unknown as Created).data.id;
 
-      const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id, { currency_code: 'EUR' }));
+      const r = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, customer.id, { currency_code: 'EUR' }));
       expect(r.status, JSON.stringify(r.body)).toBe(201);
       expect((r.body as unknown as Created).data.currency_code).toBe('EUR');
-      await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id));
+      await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, customer.id));
       expect(await stored(beforeId)).toBe('MXN');
     });
   });
@@ -147,9 +150,9 @@ describe('MNE-001-1166 · an invoice with no currency takes its customer\'s, the
   describe('the two doors reach the same currency', () => {
     it('a dollar customer of a peso entity: dollars by REST and by invoice create', async () => {
       const customer = await customerOf(mx, 'USD');
-      const rest = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, customer.id));
+      const rest = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, customer.id));
       expect(rest.status, JSON.stringify(rest.body)).toBe(201);
-      const cli = await invoiceCreate(mx, customer.number);
+      const cli = await invoiceCreate(mx, customer.number, ['--payment-method', 'PUE']);
       expect([(rest.body as unknown as Created).data.currency_code, cli.currency_code]).toEqual(['USD', 'USD']);
     });
 
@@ -163,7 +166,7 @@ describe('MNE-001-1166 · an invoice with no currency takes its customer\'s, the
 
     it('invoice create for a customer stored blank no longer passes the spaces on as a currency', async () => {
       const customer = await customerOf(mx, '');
-      const cli = await invoiceCreate(mx, customer.number);
+      const cli = await invoiceCreate(mx, customer.number, ['--payment-method', 'PUE']);
       expect(cli.currency_code).toBe('MXN');
       expect(await stored(cli.id)).toBe('MXN');
     });

@@ -49,7 +49,7 @@ const stateOf = async (table: string, id: string) => (await rows<{ status: strin
 async function sale(): Promise<{ id: string; entryId: string }> {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-08-15', due_date: '2026-08-15', currency_code: 'MXN',
-    terms: 'PPD', created_by: f.userId,
+    cfdi_metodo_pago: 'PPD', created_by: f.userId,
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Synthetic sale', quantity: '1', unit_price: '10000.00', tax_rate: '16.0000' }],
   });
   const issued = await issueInvoice(draft.id, f.userId, { entityId: f.entityId });

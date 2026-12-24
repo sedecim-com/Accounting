@@ -410,8 +410,8 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
       declaredFrom: wp.borderRegion.declared?.from ?? null,
       rule: 'Border decrees, DOF 31-12-2018 and 30-12-2020: a credit of 50 % of the LIVA art. 1 rate',
     } } : {}),
-    // MNE-001-909 · Only under after_remittance: under payment_month the paper is the one before the key.
-    ...(wp.withheldVat.value === 'after_remittance' ? { withheld_vat: {
+    // MNE-001-909 · What the paper did with the IVA withheld to vendors.
+    withheld_vat: {
       policy: wp.withheldVat.key,
       value: wp.withheldVat.value,
       policyDefined: wp.withheldVat.defined,
@@ -423,7 +423,7 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
         ? { capturedBy: 'the record of filed returns (filing record --form withholdings)', remitted: wp.withheldVat.credited[0].remitted, checkedBySystem: true }
         : { capturedBy: 'a person (--withheld-vat-remitted)', checkedBySystem: false }),
       rule: 'LIVA art. 5o. fr. IV: credited in the monthly return after the one that remitted it',
-    } } : {}),
+    },
   };
   return {
     form: 'iva',

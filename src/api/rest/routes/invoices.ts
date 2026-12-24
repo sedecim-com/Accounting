@@ -23,8 +23,11 @@ import {
   issueInvoice,
   voidInvoice,
 } from '../../../services/ar/invoice-service.js';
+import { PAYMENT_METHODS, pueDueAfterMonth } from '../../../services/ar/invoice-payment-method.js';
 import { VAT_REGIMES } from '../../../services/fiscal/vat-regime.js';
-import { buildInvoiceCfdiXml } from '../../../services/sat/cfdi40/income-cfdi-service.js';
+import { parkStampedVat, rehearseParking, vatToPark } from '../../../services/ar/invoice-stamp-vat.js';
+import { holdInvoiceToStamp, methodToStamp, requireIssuedAndPosted } from '../../../services/ar/invoice-stamp.js';
+import { buildInvoiceCfdi } from '../../../services/sat/cfdi40/income-cfdi-service.js';
 import { estadoParaPersistir } from '../../../services/integrations/mexico/pac/simulacion.js';
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../../services/integrations/mexico/pac/stamp-once.js';
 import type { Invoice } from '../../../types/index.js';
@@ -70,6 +73,9 @@ const createInvoiceSchema = z.object({
   invoice_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   currency_code: boundedString({ length: 3 }).optional(),
+  // CONTRACT (MNE-001-1334): c_MetodoPago of the sale. An entity with Mexican books must state it (422
+  // without it); any other must not. The credit days do not say it, so nothing is deduced from them.
+  cfdi_metodo_pago: z.enum(PAYMENT_METHODS).nullable().optional(),
   // Un renglón = un INSERT dentro de la transacción que crea la factura.
   // El porqué del número, en topes.ts.
   lines: arregloAcotado(invoiceLineSchema, {
@@ -200,9 +206,23 @@ router.get('/:id', requirePermission('invoices:read'), requireEntityAccess, asyn
 // draft takes its customer's currency and, if the customer keeps none, the
 // entity's functional currency. The rule lives in createInvoice, the same one
 // `invoice create` reaches; the route passes the body as sent.
+// CONTRACT (MNE-001-1334): a PUE due after the last day of its month is created
+// and `meta.pue_due_after_month` says so, with the rule that asks to collect it
+// by then.
 router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "invoices + invoice_lines (draft); with no currency_code, in the customer's currency, or the entity's if the customer keeps none" }), requirePermission('invoices:create'), requireEntityAccess, validateBody(createInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
   const invoice = await createInvoice({ ...req.body, created_by: req.user!.user_id });
-  res.status(201).json({ data: invoice, meta: meta(req) });
+  const late = pueDueAfterMonth(invoice);
+  if (late) res.vary('Accept-Language');
+  res.status(201).json({
+    data: invoice,
+    meta: {
+      ...meta(req),
+      ...(late ? { pue_due_after_month: {
+        due_date: late.dueDate, last_day: late.lastDay, rule: late.rule,
+        message: t('ar.invoice.pue_due_after_month', { ...late }, responseLanguage(res)),
+      } } : {}),
+    },
+  });
 }));
 
 // POST /v1/invoices/:id/send
@@ -308,7 +328,7 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
 // reversal's description, in the original entry's notes and in the audit
 // record, so it is the only account of WHY revenue was annulled. Same rule as
 // POST /v1/journal-entries/:id/void.
-router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements)' }), requirePermission('invoices:void'), requireEntityAccess, validateBody(voidInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements, y la de su iva_reclass)' }), requirePermission('invoices:void'), requireEntityAccess, validateBody(voidInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
   const { reason } = req.body as { reason: string };
   const { invoice, attest } = await voidInvoice(req.params.id, req.user!.user_id, {
     entityId: req.entityId!,
@@ -343,7 +363,7 @@ function stampNotRecorded(invoiceId: string, cfdi: { uuid: string; provider: str
 }
 
 // POST /v1/invoices/:id/cfdi/stamp (Mexico)
-router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 'invoices.cfdi_uuid/cfdi_status; TIMBRA ante un PAC' }), requirePermission('invoices:create'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 'invoices.cfdi_uuid/cfdi_status/cfdi_metodo_pago; TIMBRA ante un PAC; journal_entries (an invoice with no method: its VAT, 2120 to 2125)' }), requirePermission('invoices:create'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { pacRouter } = await import('../../../services/integrations/mexico/pac/pac-router.js');
   const invoiceId = req.params.id;
   const entityId = req.entityId!;
@@ -370,21 +390,7 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
     // Cero filas significa a la vez «no existe» y «no es tuya», y las dos salen
     // por el mismo 404 con el mismo cuerpo: distinguirlas reabriría por prosa el
     // oráculo que el SQL acaba de cerrar.
-    //
-    // FOR NO KEY UPDATE, not FOR UPDATE: while the PAC answers, an insert that
-    // only references the invoice (an application of a collection) is not held.
-    const { rows } = await tx.query<{
-      id: string;
-      cfdi_uuid: string | null;
-      cfdi_status: string | null;
-      stamped_at: Date | null;
-    }>(
-      `SELECT i.id, i.cfdi_uuid, i.cfdi_status, i.stamped_at
-         FROM invoices i
-        WHERE i.id = $1 AND i.entity_id = $2
-          FOR NO KEY UPDATE OF i`,
-      [invoiceId, entityId]
-    ).catch((error: unknown) => {
+    const factura = await holdInvoiceToStamp(tx, entityId, invoiceId).catch((error: unknown) => {
       // 55P03 lock_not_available: `lock_timeout` ran out while another stamp, or
       // another writer of the invoice, held the row. This attempt sent nothing.
       if ((error as { code?: string }).code === '55P03') {
@@ -392,7 +398,6 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
       }
       throw error;
     });
-    const factura = rows[0];
     if (!factura) throw new NotFoundError('Invoice', invoiceId);
 
     // THE INVOICE'S OWN CFDI, READ UNDER THE LOCK ABOVE, before anything is
@@ -409,13 +414,21 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
         },
       });
     }
+    // CONTRACT: MNE-001-1335 · a draft, a void invoice and one with no entry of its own answer 409.
+    requireIssuedAndPosted(factura);
+
+    // An invoice posted as PUE whose CFDI will say PPD owes its VAT when it is
+    // collected (MNE-001-501): what the stamp has to move is settled, and
+    // rehearsed, while a refusal still leaves no CFDI behind.
+    const vat = await vatToPark(tx, { tenantId: req.user!.tenant_id, entityId }, factura, methodToStamp(factura));
+    if (vat) await rehearseParking(tx, vat, req.user!.user_id);
 
     // The whole CFDI 4.0 ingreso (Emisor, Receptor, Conceptos, Impuestos), valid
     // against the SAT's XSD. It carries no Sello yet: sealing is MNE-001-296, and
     // until then a PAC that requires a sealed document rejects it. Read on the
     // held client: a second connection per stamp would let a burst of stamps
     // starve the pool, each holding one and waiting for another.
-    const xml = await buildInvoiceCfdiXml(factura.id, entityId, undefined, tx);
+    const { xml, paymentMethod } = await buildInvoiceCfdi(factura.id, entityId, undefined, tx);
 
     // Stamp via multi-PAC router with automatic failover.
     //
@@ -449,14 +462,18 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
         `UPDATE invoices SET
           cfdi_uuid = $1, cfdi_status = $2,
           pac_provider = $3, stamped_at = NOW(),
+          cfdi_metodo_pago = COALESCE($8, cfdi_metodo_pago),
           memo = CASE WHEN $4::text IS NULL THEN memo
                       ELSE COALESCE(memo, '') || E'\n' || $4::text END
          WHERE id = $5 AND entity_id = $6
            AND (cfdi_status IS NULL OR cfdi_status = ANY($7::text[]))`,
-        [result.uuid, cfdi_status, result.provider_used, nota, invoiceId, entityId, FREE_TO_STAMP]
+        [result.uuid, cfdi_status, result.provider_used, nota, invoiceId, entityId, FREE_TO_STAMP,
+          // A simulated folio is no CFDI: it states no method and moves no VAT.
+          cfdi_status === 'stamped' ? paymentMethod : null]
       );
       if (written.rowCount !== 1) throw stampNotRecorded(invoiceId, issued.cfdi, undefined);
-      return { result, cfdi_status, nota };
+      const parked = vat && cfdi_status === 'stamped' ? await parkStampedVat(tx, vat, req.user!.user_id) : null;
+      return { result, cfdi_status, nota, parked };
     } finally {
       if (!lost) tx.off('error', connectionLost);
     }
@@ -465,7 +482,8 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
     if (!issued.cfdi || (error instanceof AppError && error.code === 'INVOICE_CFDI_NOT_RECORDED')) throw error;
     throw stampNotRecorded(invoiceId, issued.cfdi, error);
   });
-  const { result, cfdi_status, nota } = stamped;
+  const { result, cfdi_status, nota, parked } = stamped;
+  if (parked) attestEntryAsync(req.user!.tenant_id, entityId, parked.id);
 
   res.json({
     data: {

@@ -65,7 +65,7 @@ async function invoice(o: { ieps?: boolean; date?: string } = {}): Promise<{ id:
   const date = o.date ?? '2026-05-10';
   const draft = await createInvoice({
     entity_id: mx.entityId, customer_id: customerId, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms: 'PPD',
+    currency_code: 'MXN', cfdi_metodo_pago: 'PPD',
     lines: [
       { revenue_account_id: mx.cuentas['4100'] ?? mx.roles.ingreso, description: 'Synthetic goods', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' },
       ...(o.ieps === false ? [] : [{ revenue_account_id: mx.cuentas['2181'], description: 'IEPS 8 % transferred', quantity: '1', unit_price: '80.00', tax_rate: '16.0000' }]),

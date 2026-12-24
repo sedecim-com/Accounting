@@ -124,7 +124,7 @@ const billOf = async (id: string) => (await query<Record<string, string>>(
 let answered = false;
 async function answer(value: 'hold' | 'document_rate' | 'published_rate'): Promise<void> {
   const scope = { tenantId: f.tenantId, entityId: f.entityId };
-  if (answered) await reopenPolicy(scope, 'received_cfdi_exchange_rate');
+  if (answered) await reopenPolicy(scope, 'received_cfdi_exchange_rate', 'it@example.test');
   await resolvePolicy(scope, 'received_cfdi_exchange_rate', value, reviewer.email, 'MNE-001-894');
   answered = true;
 }

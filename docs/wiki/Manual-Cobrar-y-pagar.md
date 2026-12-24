@@ -108,11 +108,20 @@ mnemosine customer show "Comercializadora del Norte"
 ```bash
 mnemosine invoice create \
   --customer "Comercializadora del Norte" \
-  --date 2026-08-31 --terms "Net 30" \
+  --date 2026-08-31 --terms "Net 30" --payment-method PPD \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios de agosto"
 ```
 
-En una entidad mexicana cada renglón dice su IVA, porque un cero no distingue una venta al 0 % de una exenta ni de una no objeto, y la ley las trata distinto:
+En una entidad mexicana la factura dice su método de pago, porque de él depende el mes en que se causa su IVA:
+
+| Si el cliente… | Escribe |
+|---|---|
+| la paga completa a más tardar el último día del mes en que la emites | `--payment-method PUE` |
+| la paga después, o en parcialidades | `--payment-method PPD` |
+
+Sin él, la factura no se crea. Los días de crédito no lo dicen por ti: una venta a 20 días puede ser cualquiera de las dos. Si escribes PUE y la factura vence después de que acaba su mes, se crea con un aviso que cita la regla 2.7.1.39 de la RMF 2026: una PUE que no se cobra a tiempo se cancela y se emite otra como PPD. Mientras sea borrador, lo cambias con `invoice edit <factura> --payment-method PPD`.
+
+También cada renglón dice su IVA, porque un cero no distingue una venta al 0 % de una exenta ni de una no objeto, y la ley las trata distinto:
 
 | Si la venta… | Escribe en el renglón |
 |---|---|
@@ -161,20 +170,14 @@ Esto sí toca el mayor: cargo a cuentas por cobrar, abono a ingresos por rengló
 - **PUE** (pago en una sola exhibición): el IVA se causa al emitir → rol `iva_trasladado`, la 2120 del catálogo sembrado.
 - **PPD** (pago en parcialidades o diferido): al emitir **no** se causa → rol `iva_trasladado_no_cobrado`, la 2125, y se mueve a la 2120 cuando entra el dinero.
 
-¿De dónde sale el PUE/PPD de una factura capturada a mano? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), función `decideMetodoPago`):
+¿De dónde sale el PUE/PPD de una factura? De la primera de estas fuentes que exista ([`iva-cash-basis.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/accounting/iva-cash-basis.ts), función `decideMetodoPago`):
 
-1. Un `MetodoPago` en el propio documento — la columna todavía no existe.
+1. **El método que la propia factura dice**, el de `--payment-method`. Lo tienen todas las que captures desde ahora, e `invoice show` lo enseña.
 2. El `MetodoPago` del CFDI timbrado detrás, cuando lo hay.
-3. **El literal `PUE` o `PPD` escrito dentro de `--terms` o `--memo`.**
+3. El literal `PUE` o `PPD` escrito dentro de `--terms` o `--memo`.
 4. Si nada dijo: el valor conservador, que del lado emitido es **PUE**.
 
-No hay bandera `--metodo-pago`. En una captura manual, la fuente 3 es la única que tienes:
-
-```bash
-mnemosine invoice create --customer "..." --terms "Net 30 PPD" --line "..."
-```
-
-El token tiene que ir suelto: `PPD-2026-04` no cuenta como PPD, y `Entrega en Cholula, Pue.` no cuenta como PUE. Si el texto nombra los dos, no cuenta ninguno y gana el valor conservador. Cuando el valor se supuso, el asiento lo dice en su propia descripción: `· MetodoPago missing: PUE assumed`. Búscalo en `entry show` cuando algo no cuadre.
+Las tres últimas sólo cuentan en una factura capturada antes de que el sistema pidiera el método. Ahí el token tiene que ir suelto: `PPD-2026-04` no cuenta como PPD, y `Entrega en Cholula, Pue.` no cuenta como PUE. Si el texto nombra los dos, no cuenta ninguno y gana el valor conservador. Cuando el valor se supuso, el asiento lo dice en su propia descripción: `· MetodoPago missing: PUE assumed`. Búscalo en `entry show` cuando algo no cuadre.
 
 ### 5. ❌ Timbrar el CFDI
 

@@ -203,6 +203,7 @@ describe('the payment and its entry keep the same day — west of Greenwich', ()
       invoice_date: '2026-01-01',
       due_date: '2026-01-01',
       currency_code: 'MXN',
+      cfdi_metodo_pago: 'PUE',
       lines: [{ revenue_account_id: fx.cuentas['4100'], description: 'Service', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
       created_by: fx.userId,
     });

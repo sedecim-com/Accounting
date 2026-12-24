@@ -149,7 +149,7 @@ describe('MNE-001-957 · fx-revalued: USD 10,000.00 in the bank and no revaluati
   });
 
   it('reopened to its default (block), close --hard refuses to seal October unrevalued', async () => {
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'fx_revaluation_missing_at_close');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'fx_revaluation_missing_at_close', 'it@example.test');
     const refused = await refusal(hardClosePeriod(f.periodos[OCTOBER], f.entityId, f.userId));
     expect(refused.code).toBe('CANNOT_CLOSE_PERIOD');
     expect(refused.message).toMatch(/Foreign-currency balances revalued at the closing rate/);
@@ -206,7 +206,7 @@ describe('MNE-001-957 · benefits-accrued: a worker with October still to accrue
     const b = await box(f, 'benefits-accrued');
     expect(b?.is_complete).toBe(true);
     expect(b?.details).toMatch(/expense_on_payment/);
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'benefit_payment_against_provision');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'benefit_payment_against_provision', 'it@example.test');
   });
 
   it('once payroll accrue posts October the box is green and close soft-closes it', async () => {

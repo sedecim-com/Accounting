@@ -514,7 +514,7 @@ const TRANSFERS = [
 //   12-04 received exempt 6100 Dr 450.00 / 2110 Cr 450.00, and paid that day
 //                        (magazines it resells, LIVA art. 9 fr. III: no IVA at all)
 //   12-05 invoice        1120 Dr 11,600.00 / 4100 Cr 10,000.00, 2120 Cr 1,600.00
-//                        (16 % of 10,000; no MetodoPago on a typed invoice → PUE)
+//                        (16 % of 10,000; typed with --payment-method PUE)
 //   12-08 bill           6100 Dr 5,000.00, 1135 Dr 800.00 / 2110 Cr 5,800.00
 //                        (no MetodoPago on a typed bill → PPD, IVA parked in 1135)
 //   12-09 lodging        6100 Dr 1,000.00, 6150 Dr 30.00, 1135 Dr 160.00 / 2110 Cr
@@ -1480,7 +1480,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
     it('issues an invoice, collects half, captures and pays a bill, and issues a credit note', () => {
       ok(['customer', 'create', '--name', 'Cliente Sintetico SA de CV', '--tax-id', CUSTOMER_RFC, '--terms', 'Net 30']);
-      ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-05',
+      ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-05', '--payment-method', 'PUE',
         '--line', 'account=4100;qty=1;price=10000.00;tax-rate=16;description=Mercancia']);
       ok(['invoice', 'issue', 'INV-2025-00002', '--yes']);
       expect(ok(['receipt', 'record', 'INV-2025-00002', '--amount', '5800.00', '--method', 'spei', '--date', '2025-12-15', '--yes']).out)
@@ -1546,9 +1546,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     }, STEP_TIMEOUT_MS);
 
     it('applies the customer advance to the invoice of its sale on 12-22, cancelling the IVA it caused instead of causing it twice — MNE-001-422', () => {
-      // The sale the advance was for: 5,000.00 + 800.00, typed, so PUE (its IVA is caused when issued).
+      // The sale the advance was for: 5,000.00 + 800.00, stated PUE (its IVA is caused when issued).
       const [sale] = rowsOf<{ invoice_number: string }>(
-        ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-22',
+        ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-22', '--payment-method', 'PUE',
           '--line', 'account=4100;qty=1;price=5000.00;tax-rate=16;description=Mercancia anticipada', '--json'])
       );
       // December's third invoice: the issued PPD of 12-02 drew 00001 and section 3's typed one 00002.

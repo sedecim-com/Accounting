@@ -53,7 +53,7 @@ const day = (month: number, d: number): string => `2026-${String(month).padStart
 
 async function sale(terms: 'PUE' | 'PPD', price: string, date: string, tax: { rate?: string; code?: string } = { rate: '16' }): Promise<string> {
   const draft = await createInvoice({
-    entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN', terms,
+    entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN', cfdi_metodo_pago: terms,
     lines: [{
       revenue_account_id: f.cuentas['4100'], description: 'Synthetic sale', quantity: '1', unit_price: price,
       tax_rate: tax.rate ?? '0', tax_code: tax.code ?? null,

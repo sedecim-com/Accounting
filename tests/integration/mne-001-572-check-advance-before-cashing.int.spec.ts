@@ -77,7 +77,7 @@ async function invoice(b: Book, price: string, opts: { terms?: string | null; ra
   const date = opts.date ?? day(5, 31);
   const draft = await createInvoice({
     entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms: opts.terms ?? null,
+    currency_code: 'MXN', cfdi_metodo_pago: opts.terms ?? 'PUE',
     lines: [{ revenue_account_id: b.f.cuentas['4100'], description: 'Synthetic sale', quantity: '1', unit_price: price, tax_rate: opts.rate ?? '16.0000' }],
     created_by: b.f.userId,
   });

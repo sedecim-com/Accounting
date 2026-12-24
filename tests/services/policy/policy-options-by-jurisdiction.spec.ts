@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
-vi.mock('../../../src/database/connection.js', () => ({
-  query: vi.fn(),
-}));
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  // One client, whose statements land in the same list, in the order they ran.
+  return { query, withTransaction: <T>(work: (client: unknown) => T): T => work({ query }) };
+});
 
 import { getPolicy, resolvePolicy } from '../../../src/services/policy/policy-service.js';
 import { getPolicySpec, specIn } from '../../../src/services/policy/pending-catalog.js';

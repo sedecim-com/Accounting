@@ -170,7 +170,7 @@ const written = async (): Promise<string> =>
 
 async function answer(value: string): Promise<void> {
   const ctx = { tenantId: f.tenantId, entityId: f.entityId };
-  await reopenPolicy(ctx, KEY).catch(() => undefined);
+  await reopenPolicy(ctx, KEY, 'it@example.test').catch(() => undefined);
   await resolvePolicy(ctx, KEY, value, f.userId, 'MNE-001-599 test');
 }
 
