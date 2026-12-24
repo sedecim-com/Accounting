@@ -49,6 +49,8 @@ const LEAVES = [
   'bill inbox list', 'bill inbox edit', 'bill inbox run',
   // MNE-001-906 (#1075): the answer to a decision one held CFDI waits on.
   'bill inbox answer',
+  // MNE-001-1249 (#1442): the way back from a rejection.
+  'bill inbox restore',
   // ING-2 (#319, MNE-001-032): the firm's processing rules.
   'bill rule create', 'bill rule list',
   'ap reconcile',
@@ -136,6 +138,7 @@ describe('the bilingual surface', () => {
     'bill inbox list': 'listar',
     'bill inbox edit': 'editar',
     'bill inbox answer': 'responder',
+    'bill inbox restore': 'restaurar',
     'bill inbox run': 'ejecutar',
     'bill rule': 'regla',
     'bill rule create': 'crear',
@@ -184,9 +187,19 @@ describe('safety declarations', () => {
       // `bill inbox run` contabiliza y puede dar de alta al emisor del CFDI:
       // es la fila que el catálogo marca IA ✗ por el hueco de control.
       'bill inbox run',
+      // Who undoes a rejection is a person, never the agent.
+      'bill inbox restore',
     ]) {
       expect(risks.get(path)?.agentAllowed, path).toBe(false);
     }
+  });
+
+  it('returns a rejected CFDI as a write that says where it runs, takes one id and no selection', () => {
+    const back = find('bill inbox restore');
+    expect(riskOf(back)).toMatchObject({ risk: 'escritura', remote: 'server' });
+    const longs = back.options.map((o) => o.long);
+    expect(longs).toContain('--reason');
+    for (const batch of ['--bulk', '--query', '--action']) expect(longs).not.toContain(batch);
   });
 
   it('declares approval irreversible: it posts to the ledger', () => {

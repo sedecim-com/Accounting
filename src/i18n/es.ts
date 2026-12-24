@@ -8547,7 +8547,8 @@ QUÉ QUEDA REGISTRADO
     'Su gasto {bill} se anuló ({reason}), y el SAT reporta el CFDI cancelado: no se vuelve a ofrecer.',
   'inbox.process.completed':
     'El pre-registro {id} ya está procesado: contabilizar otra vez su CFDI lo registraría dos veces. No se escribió nada.',
-  'inbox.process.not_open': 'El pre-registro {id} está en {status}: sólo se contabiliza uno que esté abierto. No se escribió nada.',
+  'inbox.process.not_open':
+    'El pre-registro {id} está en {status}: sólo se contabiliza uno que esté abierto. No se escribió nada.{status, select, rejected { Si se rechazó por error, una persona lo devuelve con `mnemosine bill inbox restore {id} --reason "<por qué>"`.} other {}}',
   'inbox.process.needs_approval':
     'El pre-registro {id} pide aprobación y la suya está en {state}: apruébalo primero, con `mnemosine bill inbox run {id} --action approve`. No se escribió nada.',
   'inbox.process.in_progress':
@@ -8566,6 +8567,25 @@ QUÉ QUEDA REGISTRADO
   'inbox.reprocess.live_bill':
     'El CFDI {uuid} ya está registrado en {bills}, que está vivo: volver a procesarlo lo registraría dos veces. No se escribió nada.',
   // ---- end of MNE-001-1011 ----
+  // ---- MNE-001-1249 · bill inbox restore: a CFDI rejected by mistake goes back to the inbox; see en.ts ----
+  'inbox.restore.reason_required': 'Devolver a la bandeja un CFDI rechazado pide --reason "<por qué>". No se escribió nada.',
+  'inbox.restore.not_rejected':
+    'El pre-registro {id} está en {status}, no rechazado: no hay nada que devolver a la bandeja. No se escribió nada.',
+  'inbox.restore.cancelled_at_sat': 'El SAT reporta cancelado el CFDI {uuid}: sigue rechazado. No se escribió nada.',
+  'inbox.restore.booked':
+    'El pre-registro {id} ya está en los libros{bills, select, none {} other {, en {bills}}}: devolverlo a la bandeja lo ofrecería para registrarlo dos veces. No se escribió nada.',
+  'help.bill.inbox.restore.description': 'Devuelve a la bandeja, por decidir, un CFDI rechazado por error, con su motivo',
+  'help.bill.inbox.restore.argument.id': 'un pre-registro rechazado, por su id',
+  'help.bill.inbox.restore.option.reason': 'por qué regresa; obligatorio, y queda en la bitácora con quién lo devolvió',
+  'help.bill.inbox.restore.footer':
+    'Los rechazados, con su id: `bill inbox list --status rejected`.\n\n' +
+    'Ejemplos:\n' +
+    '  Devuelve uno que se rechazó por error. Espera por decidir, y su aprobación se pide otra vez:\n' +
+    '    mnemosine bill inbox restore 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --reason "Se rechazó el CFDI equivocado"',
+  'ap.bill.inbox.restore.done': '{ref} está de vuelta en la bandeja, por decidir ({status}).',
+  'ap.bill.inbox.restore.next':
+    '{door, select, approve {Pide otra vez su aprobación: `mnemosine bill inbox run {id} --action approve`.} voided {Su gasto {bill} está anulado: vuelve a procesarlo con `mnemosine bill inbox run {id} --reason "<por qué>"`.} issued {Lo emitió esta entidad: contabilízalo en CxC con `mnemosine cfdi post {uuid}`.} receipt {Es un complemento de pago: `mnemosine rep reconcile` lo liga.} other {Contabilízalo con `mnemosine bill inbox run {id}`.}}',
+  // ---- end of MNE-001-1249 ----
   // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
   'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'No es combustible para vehículos: aplica el límite general de efectivo',
   // ---- end of #1511 ----
