@@ -4684,6 +4684,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'I take it out in the month of the undo.',
     priority: 61,
   },
+  // MNE-001-1325 (#1776). A CFDI issued after the month of the payment. Read by
+  // `readLateInvoiceVat` (accounting/vat-support.ts), only for a bill whose
+  // document is dated in a later month.
+  {
+    key: 'late_invoice_vat_credit',
+    textKey: 'late_invoice_vat_credit',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question: 'A vendor\'s CFDI was issued in a month after the bill was paid: is its VAT credited in the month of the payment?',
+    impact:
+      'Governs the VAT of a paid bill whose CFDI, customs document or foreign receipt is dated in a later month than its payment. Read by vat-support.ts when a payment, an application or the cashing of a cheque would release that VAT, and again by `bill support add`. With "not_credited" the VAT stays in 1135 and no month credits it; the DIOT, the VAT paper and `doctor` name the bill. With "payment_month" it is credited in the month of the payment, and when that month was already declared the return needs a complementary one (CFF art. 32). A document dated in the month of the payment, or before, is always credited in that month, however late it arrives, and a bill with no document credits nothing under either answer. Changing the answer moves nothing by itself: `bill support add <bill>` applies it to a bill that waits. VAT already credited stays.',
+    options: [
+      { value: 'not_credited', label: 'No month credits it: it stays in 1135, named' },
+      { value: 'payment_month', label: 'Credit it in the month of the payment' },
+    ],
+    defaultValue: 'not_credited',
+    defaultRationale:
+      'LIVA art. 5o. fr. II asks for a CFDI that states the VAT (an import has its customs document, and a resident abroad with no permanent establishment in Mexico its own receipt: RMF 2026 rules 2.7.1.14 and 12.1.4) and fr. III credits it in the month it was paid, but neither says what happens when the document is issued later, and the sources contradict each other. The Federal Court of Administrative Justice (TFJA) held in IX-J-SS-72 (Revista 21, September 2023), about the tax code of 2016 to 2018, that the CFDI must have been issued in the period of the operation. PRODECON\'s criterion 59/2017 accepts the VAT paid in the month even when the CFDI was issued later; portal.prodecon.gob.mx did not answer, so only its heading was read, through IDC, a secondary source. The default follows the court, the option that never credits VAT the authority may reject (ADR-0006).',
+    whyAsking:
+      'Crediting that VAT in the month of the payment can be rejected in a review or a refund; not crediting it costs you the VAT of that purchase. If your adviser defends the credit, choose it here.',
+    whatIDo:
+      'With "not_credited" I leave that VAT in 1135 and name the bill until you decide what to do with it. With "payment_month" I credit it in the month the bill was paid, and I say when that month was already declared.',
+    ifSkipped: 'I do not credit it, and I name the bill.',
+    priority: 61,
+  },
   {
     // Decision review #1507 · An asset sale with its CFDI undone by `asset
     // restore`. The ledger is the same under every answer; the answer decides

@@ -4423,6 +4423,8 @@ Commands:
                                     approved one that is owed whole also gets
                                     the mirror of its entry. Refused with a
                                     payment or a credit note applied
+  support|soporte                   The CFDI, customs document or foreign
+                                    receipt that supports the VAT of a bill
   inbox|bandeja                     CFDI inbox: pre-registrations waiting to
                                     become vendor bills
   rule|regla                        Firm processing rules: what codes an
@@ -4686,6 +4688,71 @@ Examples:
     mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor" --dry-run
   Void it: the mirror, the bill at void with nothing due, and the audit row:
     mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor"
+```
+
+### `mnemosine bill support` (alias: soporte)
+
+```
+Usage: mnemosine bill support|soporte [options] [command]
+
+The CFDI, customs document or foreign receipt that supports the VAT of a bill
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  add|agregar [options] <bill>  Give a bill captured by hand the CFDI, customs
+                                document or foreign receipt its VAT waits for,
+                                and credit that VAT in the month it was paid
+  help [command]                display help for command
+```
+
+#### `mnemosine bill support add` (alias: agregar)
+
+```
+Usage: mnemosine bill support add|agregar [options] <bill>
+
+Give a bill captured by hand the CFDI, customs document or foreign receipt its
+VAT waits for, and credit that VAT in the month it was paid
+
+Arguments:
+  bill                        bill number, vendor invoice number or id
+
+Options:
+  --cfdi <uuid>               UUID of a CFDI this entity already holds
+  --customs-number <number>   number of the customs document (pedimento), 15
+                              digits
+  --customs-date <date>       date of the customs document (YYYY-MM-DD)
+  --customs-vat <amount>      VAT paid at customs for this bill
+  --foreign-receipt <number>  number of the receipt of a vendor resident abroad
+                              (DIOT third-party type 05)
+  --receipt-date <date>       date of the foreign receipt (YYYY-MM-DD)
+  --receipt-vat <amount>      VAT the foreign receipt states, in the currency of
+                              the books
+  --reopen                    post in a closed month and put it back to its
+                              state
+  --json                      JSON output
+  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
+                              one)
+  -t, --tenant <id>           tenant (firm) whose data to scope to
+  -u, --user <email>          acting user, for attribution and permissions
+  -y, --yes                   skip the confirmation prompt
+  --dry-run                   compute and show the full effect; write nothing
+                              and call nothing external
+  --idempotency-key <key>     not needed: this command already deduplicates on
+                              the state it writes; accepted and ignored
+  -h, --help                  display help for command
+
+With no CFDI, customs document or foreign receipt the payment of a bill leaves its VAT in 1135 (LIVA art. 5o. fr. II).
+The CFDI must be from the bill's vendor, for its total and its VAT. A document issued after the month of the payment follows the panel key late_invoice_vat_credit.
+A foreign receipt is for a vendor resident abroad with no permanent establishment in Mexico. You confirm that it has the requisites of RMF 2026 rule 2.7.1.14, or 12.1.4 for a digital service; --yes confirms them too.
+The VAT of a customs document or a foreign receipt is compared in the currency of the books, at the rate of the bill, because that is what 1135 holds.
+With no document it reads the bill again, for after that key changes.
+
+Examples:
+  mnemosine bill support add BILL-2026-00012 --cfdi 6F9619FF-8B86-4D01-B42D-00CF4FC964FF --entity "ACME"
+  mnemosine bill support add BILL-2026-00013 --customs-number "26 47 3987 6001234" --customs-date 2026-07-08 --customs-vat 160.00 --entity "ACME"
+  mnemosine bill support add BILL-2026-00014 --foreign-receipt INV-0042 --receipt-date 2026-07-10 --receipt-vat 160.00 --entity "ACME"
 ```
 
 ### `mnemosine bill inbox` (alias: bandeja)

@@ -1433,6 +1433,8 @@ export const EN = {
     'The entry of the payment already credited it on the date of the cheque ({issued}), so the cashing is recorded and does not credit that VAT again. If the cashing falls in another month, the return of the month it was signed in may need an amended one.',
   'bank.check.reconcile.note.nothing_parked':
     'No VAT was left parked in 1135 for this payment, so there is nothing to reclassify. It almost always means that the payment is still on account, applied to no bill, or that the bills it paid had no VAT.',
+  'bank.check.reconcile.note.without_document':
+    '{iva} of VAT stays in 1135: {bills} has no CFDI, customs document or foreign receipt of this month (LIVA art. 5o. fr. II). Give it with `bill support add` and the cashing\'s month credits it.',
   'bank.check.reconcile.note.not_cash_basis':
     'The entity does not keep its VAT on a cash basis (it is not Mexican), so the cashing of the cheque is recorded but reclassifies no tax.',
   'error.VALIDATION_ERROR.bank_treasury.payment_without_account':
@@ -6224,6 +6226,19 @@ export const EN = {
   'policy.vendor_undo_iva_month.if_skipped': 'I take it out in the month of the undo.',
   'policy.vendor_undo_iva_month.option.undo_month': 'Take it out in the month of the undo, as the ledger does',
   'policy.vendor_undo_iva_month.option.payment_month': 'Count it in no month, and amend the month of the payment',
+  'policy.late_invoice_vat_credit.question':
+    'A vendor\'s CFDI was issued in a month after the bill was paid: is its VAT credited in the month of the payment?',
+  'policy.late_invoice_vat_credit.impact':
+    'Governs the VAT of a paid bill whose CFDI, customs document or foreign receipt is dated in a later month than its payment. Read by vat-support.ts when a payment, an application or the cashing of a cheque would release that VAT, and again by `bill support add`. With "not_credited" the VAT stays in 1135 and no month credits it; the DIOT, the VAT paper and `doctor` name the bill. With "payment_month" it is credited in the month of the payment, and when that month was already declared the return needs a complementary one (CFF art. 32). A document dated in the month of the payment, or before, is always credited in that month, however late it arrives, and a bill with no document credits nothing under either answer. Changing the answer moves nothing by itself: `bill support add <bill>` applies it to a bill that waits. VAT already credited stays.',
+  'policy.late_invoice_vat_credit.rationale':
+    'LIVA art. 5o. fr. II asks for a CFDI that states the VAT (an import has its customs document, and a resident abroad with no permanent establishment in Mexico its own receipt: RMF 2026 rules 2.7.1.14 and 12.1.4) and fr. III credits it in the month it was paid, but neither says what happens when the document is issued later, and the sources contradict each other. The Federal Court of Administrative Justice (TFJA) held in IX-J-SS-72 (Revista 21, September 2023), about the tax code of 2016 to 2018, that the CFDI must have been issued in the period of the operation. PRODECON\'s criterion 59/2017 accepts the VAT paid in the month even when the CFDI was issued later; portal.prodecon.gob.mx did not answer, so only its heading was read, through IDC, a secondary source. The default follows the court, the option that never credits VAT the authority may reject (ADR-0006).',
+  'policy.late_invoice_vat_credit.why':
+    'Crediting that VAT in the month of the payment can be rejected in a review or a refund; not crediting it costs you the VAT of that purchase. If your adviser defends the credit, choose it here.',
+  'policy.late_invoice_vat_credit.what':
+    'With "not_credited" I leave that VAT in 1135 and name the bill until you decide what to do with it. With "payment_month" I credit it in the month the bill was paid, and I say when that month was already declared.',
+  'policy.late_invoice_vat_credit.if_skipped': 'I do not credit it, and I name the bill.',
+  'policy.late_invoice_vat_credit.option.not_credited': 'No month credits it: it stays in 1135, named',
+  'policy.late_invoice_vat_credit.option.payment_month': 'Credit it in the month of the payment',
   'policy.asset_sale_restore_iva.question':
     'An asset sold with its CFDI is restored with `asset restore` and its CFDI stays valid: in which month does the IVA workpaper take out the VAT of the sale?',
   'policy.asset_sale_restore_iva.impact':
@@ -9570,6 +9585,11 @@ WHAT IS RECORDED
     'The credit note received {uuid} is left out of the DIOT with its bill, which was paid on behalf of a third party (role cxc_terceros; diot_third_party_vat = exclude).',
   // ==== end of MNE-001-791 ====
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX (issue #1075) ====
+  /** `DIOT-VAT-WITHOUT-DOCUMENT` (MNE-001-1325): a notice of the DIOT and of the VAT paper; `iva` is the month's share, four decimals. */
+  'diot.finding.vat_without_document':
+    'Bill {billNumber}: {iva} of VAT paid this month is not credited, because the bill has no CFDI, customs document or foreign receipt (LIVA art. 5o. fr. II). It stays in 1135, and the SAT file declares it as VAT not creditable for not meeting the requisites. When the document arrives, `bill support add {billNumber}` credits it in the month it was paid.',
+  'diot.finding.vat_document_late':
+    'Bill {billNumber}: {iva} of VAT paid this month is not credited. Its document is dated {date}, and the panel key {policy} decides whether a document of a later month supports it (LIVA art. 5o. fr. II). It stays in 1135, and the SAT file declares it as VAT not creditable for not meeting the requisites. Once that key answers payment_month, `bill support add {billNumber}` credits it in the month it was paid.',
   /** `DIOT-IVA-NOT-CREDITABLE` on a split meal: `iva` is the month's share the entry did not park, `credited` what the month credits; four decimals. */
   'diot.finding.vat_partly_not_creditable':
     'Bill {billNumber}: {iva} of IVA paid this month is not creditable. Its entry split the meal by LISR art. 28 fr. XX and parked only the IVA of the deductible share (LIVA art. 5o. fr. I), so the month credits {credited} for it, as the ledger did; the rest went to the non-deductible expense. The SAT file declares the {iva} as IVA not creditable for not meeting the requisites: field 37 of the 2025 layout, §3.4 (field 45 for a foreign supplier).',
@@ -14270,6 +14290,79 @@ WHAT IS RECORDED
   'help.bill.inbox.run.option.note': 'annotation stored with the approval',
   'help.bill.inbox.run.option.dry_run': 'compute and show the full effect; write nothing',
   'help.bill.inbox.run.option.json': 'JSON output',
+  // ---- MNE-001-1325 · bill support add: its refusals and its leaf (issue #1776) ----
+  'bill.support.cfdi_shape': '{uuid} is not a CFDI UUID. Nothing was written.',
+  'bill.support.one_document':
+    'A bill has one document: name its CFDI, its customs document or its foreign receipt, only one. Nothing was written.',
+  'bill.support.cfdi_unknown':
+    'This entity holds no income CFDI {uuid}. Load its XML first with `mnemosine ingest <folder>`. Nothing was written.',
+  'bill.support.cfdi_cancelled':
+    'The CFDI {uuid} is cancelled at the SAT and cannot support the VAT of {bill}. Nothing was written.',
+  'bill.support.cfdi_taken': 'The CFDI {uuid} already belongs to {bills}. Nothing was written.',
+  'bill.support.issuer_differs':
+    'The CFDI {uuid} was issued by {issuer}, and the vendor of {bill} has the RFC {vendor}. Nothing was written.',
+  'bill.support.vat_differs':
+    '{document} states {stated} {currency} of VAT and {bill} was captured with {captured} {currency}. The document that supports a bill states its VAT to the cent. Nothing was written.',
+  'bill.support.total_differs':
+    'The CFDI {uuid} is for {stated} and {bill} was captured for {captured}. Nothing was written.',
+  'bill.support.has_document':
+    '{bill} already has its document, {document}, so {asked} was not taken. Nothing was written.',
+  'bill.support.customs_number':
+    '{number} is not a customs document number: it has 15 digits (2 of the year, 2 of the customs office, 4 of the broker and 7 of the document). Nothing was written.',
+  'bill.support.receipt_number': 'The number of a foreign receipt has from 1 to {max} characters. Nothing was written.',
+  'bill.support.document_date': '{date} is not a date (YYYY-MM-DD). Nothing was written.',
+  'bill.support.vendor_not_foreign':
+    'The vendor of {bill}, {vendor}, has {type, select, none {no DIOT third-party type} other {the DIOT third-party type {type}}}. Only a resident abroad with no permanent establishment in Mexico, type 05, supports the VAT of its bills with its own receipt (RMF 2026 rule 2.7.1.14). If the type is wrong, set it with `mnemosine vendor edit {number} --diot-party-type 05 --foreign-tax-id <id> --country <key>`. Nothing was written.',
+  'bill.support.not_live': '{bill} is {status}: it takes no document. Nothing was written.',
+  'bill.support.foreign_held':
+    '{bill} is in {currency} and its payment {payment} already left its VAT in 1135; crediting it later is not built for a bill in another currency. Reverse the payment with `payment reverse`, link the document, and record the payment again. Nothing was written.',
+  'bill.support.period_closed':
+    'The VAT of {bill} is credited on the day it was paid ({days}), and that month is not open. {reopen, select, yes {--reopen opens a closed month and puts it back, never a locked one or one that does not exist.} other {Run it again with --reopen to post in a closed month and put it back; a locked month is never opened.}} Nothing was written.',
+  'bill.support.race':
+    '{bill} or its document changed meanwhile, or the inbox is posting that CFDI. Nothing was written; run it again.',
+  'ap.bill.support.confirm':
+    'Give {bill} of {entity} the document {document}? {credited, plural, =0 {No VAT is credited.} other {It credits {amount} of VAT on {days}.}} The entries are not deleted: only undoing the payment takes them back.',
+  'ap.bill.support.confirm_receipt':
+    'You confirm that the foreign receipt {document} has the requisites of the RMF 2026; mnemosine does not read it.\n' +
+    '  Rule 2.7.1.14: the issuer\'s name, address and tax ID, if it has one; place and date of issue; your RFC and name; the goods, or the description of the service; unit value and total. For goods, or their temporary use, in Mexico: also the taxes by rate, or the CFDI of the withholding attached.\n' +
+    '  Rule 12.1.4, a digital service: a PDF with the issuer\'s name, city, country and tax ID; the price without VAT and the VAT apart; the service; the date and the period; your RFC.',
+  'ap.bill.support.no_terminal':
+    'This posts entries and there is no terminal to confirm at. Re-run with --yes when you mean it, or with --dry-run to see them.',
+  'ap.bill.support.result':
+    '{mode, select, dry_run {Would support} other {Supported}} {bill} · document: {document} · VAT credited: {amount} · still waiting in 1135: {held}',
+  'ap.bill.support.line':
+    '{payment} · {date} · {amount}{entry, select, none {} other { · entry {entry}}}',
+  'ap.bill.support.complementary':
+    '{months}: already declared, or its Anexo 24 is out. The VAT credited in it calls for a complementary return (CFF art. 32).',
+  'ap.bill.support.no_document': 'none',
+  'ap.bill.support.customs_together': '--customs-number, --customs-date and --customs-vat go together',
+  'ap.bill.support.receipt_together': '--foreign-receipt, --receipt-date and --receipt-vat go together',
+  'ap.bill.support.key_not_needed':
+    '--idempotency-key was not needed: what is already credited is not credited again.',
+  'help.bill.support.description': 'The CFDI, customs document or foreign receipt that supports the VAT of a bill',
+  'help.bill.support.add.description':
+    'Give a bill captured by hand the CFDI, customs document or foreign receipt its VAT waits for, and credit that VAT in the month it was paid',
+  'help.bill.support.add.argument.bill': 'bill number, vendor invoice number or id',
+  'help.bill.support.add.option.cfdi': 'UUID of a CFDI this entity already holds',
+  'help.bill.support.add.option.customs_number': 'number of the customs document (pedimento), 15 digits',
+  'help.bill.support.add.option.customs_date': 'date of the customs document (YYYY-MM-DD)',
+  'help.bill.support.add.option.customs_vat': 'VAT paid at customs for this bill',
+  'help.bill.support.add.option.foreign_receipt': 'number of the receipt of a vendor resident abroad (DIOT third-party type 05)',
+  'help.bill.support.add.option.receipt_date': 'date of the foreign receipt (YYYY-MM-DD)',
+  'help.bill.support.add.option.receipt_vat': 'VAT the foreign receipt states, in the currency of the books',
+  'help.bill.support.add.option.reopen': 'post in a closed month and put it back to its state',
+  'help.bill.support.add.option.json': 'JSON output',
+  'help.bill.support.add.footer':
+    'With no CFDI, customs document or foreign receipt the payment of a bill leaves its VAT in 1135 (LIVA art. 5o. fr. II).\n' +
+    'The CFDI must be from the bill\'s vendor, for its total and its VAT. A document issued after the month of the payment follows the panel key late_invoice_vat_credit.\n' +
+    'A foreign receipt is for a vendor resident abroad with no permanent establishment in Mexico. You confirm that it has the requisites of RMF 2026 rule 2.7.1.14, or 12.1.4 for a digital service; --yes confirms them too.\n' +
+    'The VAT of a customs document or a foreign receipt is compared in the currency of the books, at the rate of the bill, because that is what 1135 holds.\n' +
+    'With no document it reads the bill again, for after that key changes.\n' +
+    '\n' +
+    'Examples:\n' +
+    '  mnemosine bill support add BILL-2026-00012 --cfdi 6F9619FF-8B86-4D01-B42D-00CF4FC964FF --entity "ACME"\n' +
+    '  mnemosine bill support add BILL-2026-00013 --customs-number "26 47 3987 6001234" --customs-date 2026-07-08 --customs-vat 160.00 --entity "ACME"\n' +
+    '  mnemosine bill support add BILL-2026-00014 --foreign-receipt INV-0042 --receipt-date 2026-07-10 --receipt-vat 160.00 --entity "ACME"',
   // ---- MNE-001-947 · bill void: its refusals, its panel key and its leaf (issue #1079) ----
   /** The refusals of `voidBill`. `applications` and `corrections` count what still stands on the bill. */
   'bill.void.settled':
@@ -15852,6 +15945,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.check.account_roles_seeded': 'Account roles',
   'doctor.check.withholding_roles_follow_layout': 'Withholding accounts',
   'doctor.check.creditable_ieps_can_post': 'Received IEPS roles',
+  'doctor.check.bill_vat_has_its_document': 'Bill VAT with its document',
   'doctor.check.risk_premium_of_next_pay_period': 'Work-risk premium',
   'doctor.check.cli_surface_baseline': 'CLI consistency',
   'doctor.check.database_transport_security': 'Connection transport',
@@ -15935,6 +16029,14 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.received_ieps_roles.fix':
     '{seed}; if the chart uses 1166 for something else, point the role at an asset account with a debit balance: {set}',
   // MNE-001-1042: the entities whose next pay run would be refused. `list` joins the two `entity` texts with « · ».
+  'doctor.vat_without_document.ok':
+    'no paid bill waits for a CFDI, customs document or foreign receipt, and none was credited without one',
+  'doctor.vat_without_document.held':
+    '{count, plural, one {# paid bill keeps} other {# paid bills keep}} VAT in 1135 for lack of a CFDI, customs document or foreign receipt of that month: {list}',
+  'doctor.vat_without_document.credited':
+    '{count, plural, one {# bill had} other {# bills had}} VAT credited with no CFDI, customs document or foreign receipt, which stays where it is: {list}',
+  'doctor.vat_without_document.fix':
+    'link the document with `{command}`; VAT credited without one and never supported calls for a complementary return (LIVA art. 5o. fr. II)',
   'doctor.risk_premium.no_workers': 'no Mexican entity has workers',
   'doctor.risk_premium.ok': '{count, plural, one {# Mexican entity has} other {# Mexican entities have}} the premium of the next pay period',
   'doctor.risk_premium.missing':

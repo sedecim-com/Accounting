@@ -43,7 +43,7 @@ const LEAVES = [
   'vendor list', 'vendor show', 'vendor create', 'vendor edit', 'vendor terms set', 'vendor tax set',
   // MNE-001-991 part 2 (#124): the W-9 and the doors of the 1099-NEC.
   'vendor w9 record', 'vendor 1099 generate', 'vendor 1099 list', 'vendor 1099 mark-filed',
-  'bill list', 'bill show', 'bill create', 'bill line set', 'bill approve', 'bill void',
+  'bill list', 'bill show', 'bill create', 'bill line set', 'bill approve', 'bill void', 'bill support add',
   // F04: la bandeja de CFDI —por donde entra el mes— y el cuadre del subdiario
   // contra la cuenta de control, que es con lo que se cierra CxP.
   'bill inbox list', 'bill inbox edit', 'bill inbox run',
@@ -130,6 +130,8 @@ describe('the bilingual surface', () => {
     'bill line set': 'fijar',
     'bill approve': 'aprobar',
     'bill void': 'anular',
+    'bill support': 'soporte',
+    'bill support add': 'agregar',
     'bill inbox': 'bandeja',
     'bill inbox list': 'listar',
     'bill inbox edit': 'editar',
@@ -178,7 +180,7 @@ describe('safety declarations', () => {
     for (const path of [
       'vendor create', 'vendor edit', 'vendor terms set', 'vendor tax set',
       'vendor w9 record', 'vendor 1099 generate', 'vendor 1099 mark-filed',
-      'bill create', 'bill line set', 'bill approve', 'bill void',
+      'bill create', 'bill line set', 'bill approve', 'bill void', 'bill support add',
       // `bill inbox run` contabiliza y puede dar de alta al emisor del CFDI:
       // es la fila que el catálogo marca IA ✗ por el hueco de control.
       'bill inbox run',
@@ -198,6 +200,18 @@ describe('safety declarations', () => {
     const key = riskOf(find('bill void'))?.llave;
     expect(key !== undefined && 'innecesaria' in key).toBe(true);
     expect(DEUDA_DE_LLAVES).not.toContain('bill void');
+  });
+
+  it('declares the support of a bill irreversible, with the three flags and a key it does not need', () => {
+    expect(risks.get('bill support add')?.risk).toBe('irreversible');
+    const options = find('bill support add').options;
+    expect(options.map((o) => o.long)).toEqual(expect.arrayContaining([
+      '--dry-run', '--yes', '--idempotency-key', '--cfdi', '--customs-number', '--customs-date', '--customs-vat',
+      '--foreign-receipt', '--receipt-date', '--receipt-vat', '--reopen', '--json',
+    ]));
+    const key = riskOf(find('bill support add'))?.llave;
+    expect(key !== undefined && 'innecesaria' in key).toBe(true);
+    expect(DEUDA_DE_LLAVES).not.toContain('bill support add');
   });
 
   it('says the truth about the key it accepts, and R11 does NOT accuse it', () => {

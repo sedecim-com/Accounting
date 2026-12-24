@@ -1656,3 +1656,31 @@ describe('child_cancer_licence_quotas — the text names its reader, says no cri
     expect(manual).toContain('una licencia por cuidados médicos de los hijos');
   });
 });
+
+// MNE-001-1325 (#1776). A CFDI issued in a month after the payment. The two
+// sources contradict each other and one was read only in its heading, so the
+// text names both, says which was read how, and defaults to the prudent one.
+describe('late_invoice_vat_credit — the text names its readers, both sources, and the one that did not open', () => {
+  const s = spec('late_invoice_vat_credit');
+
+  it('names vat-support.ts as its reader, and offers only the two answers of the sources', () => {
+    expect(s.impact).toMatch(/Read by vat-support\.ts/);
+    const files = sourcesNamed('vat-support.ts');
+    expect(files).toHaveLength(1);
+    expect(fs.readFileSync(files[0], 'utf8')).toMatch(/LATE_INVOICE_VAT_KEY = 'late_invoice_vat_credit'/);
+    expect(s.options.map((o) => o.value)).toEqual(['not_credited', 'payment_month']);
+    expect(s.defaultValue).toBe('not_credited');
+    expect(s.jurisdictions).toEqual({ US: { applies: false } });
+  });
+
+  it('cites the same sources in both languages and says PRODECON was read only through a secondary source', () => {
+    const es = t('policy.late_invoice_vat_credit.rationale', {}, 'es');
+    expect(s.defaultRationale).toBe(t('policy.late_invoice_vat_credit.rationale', {}, 'en'));
+    expect(s.impact).toBe(t('policy.late_invoice_vat_credit.impact', {}, 'en'));
+    for (const text of [s.defaultRationale, es]) {
+      for (const cited of [/LIVA art\. 5o\. fr\. II/, /2\.7\.1\.14/, /12\.1\.4/, /IX-J-SS-72/, /59\/2017/, /portal\.prodecon\.gob\.mx/, /IDC/, /ADR-0006/]) expect(text).toMatch(cited);
+    }
+    expect(s.defaultRationale).toMatch(/only its heading was read, through IDC, a secondary source/);
+    expect(es).toMatch(/sólo se leyó su rubro, a través de IDC, una fuente secundaria/);
+  });
+});

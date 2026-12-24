@@ -61,10 +61,10 @@ async function approvedBill(
   );
   await query(
     `INSERT INTO bills (
-       id, entity_id, bill_number, vendor_id, vendor_invoice_number,
+       cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number,
        subtotal, tax_amount, total_amount, amount_due, amount_paid,
        currency_code, exchange_rate, bill_date, due_date, status, created_by, terms
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,0,$9,$10,$11,$11,'draft',$12,'PPD')`,
+     ) VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,$5,$6,$7,$8,$8,0,$9,$10,$11,$11,'draft',$12,'PPD')`,
     [billId, f.entityId, `BILL-${tag}`, vendorId, `CFDI-${tag}`, subtotal, iva, total,
      fx?.currency ?? 'MXN', fx?.rate ?? '1.0', fx ? fechaEnPeriodo() : PAID_ON, f.userId]
   );
