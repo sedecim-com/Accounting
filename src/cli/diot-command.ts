@@ -238,6 +238,8 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-PAYMENT-UNDONE',
     // MNE-001-906: IVA the month paid that the ledger did not credit (a non-deductible expense).
     'DIOT-IVA-NOT-CREDITABLE',
+    // MNE-001-1325: VAT the month paid on a bill that has no CFDI, customs document or foreign receipt.
+    'DIOT-VAT-WITHOUT-DOCUMENT',
     // MNE-001-1003: a bill paid on behalf of a third party, left out by diot_third_party_vat.
     'DIOT-THIRD-PARTY-LEFT-OUT',
     // MNE-001-791: a received credit note above the month's acts, or undone.

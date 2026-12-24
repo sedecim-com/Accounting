@@ -314,24 +314,28 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'An asset bought mid-month: does it depreciate that whole month, or only the days it was owned?',
     impact:
-      'Governs the first and last amount of every asset. "mes_completo" charges the full month of ' +
+      'Governs the first and last amount of every asset in the books. "mes_completo" charges the full month of ' +
       'the in-service date; "proporcional_dias" charges only the days owned and pushes the ' +
       'remainder to the final month. Over the life of the asset the total is identical — what ' +
-      'changes is which period carries it, and therefore every monthly result in between.',
+      'changes is which period carries it, and therefore every monthly result in between. ' +
+      'The tax schedule on Mexican books does not read it: LISR art. 31 deducts by the complete months of use, ' +
+      'so a first month used in part is not deducted.',
     options: [
-      { value: 'mes_completo', label: 'Whole month from the month it entered service (LISR counts whole months)' },
+      { value: 'mes_completo', label: 'Whole month from the month it entered service' },
       { value: 'proporcional_dias', label: 'Pro rata by days owned in the first and last month' },
     ],
     defaultValue: 'mes_completo',
     defaultRationale:
-      'It is what the income tax law counts, it is simpler to audit, and it avoids a partial ' +
-      'amount that no one can reproduce a year later without knowing the exact purchase day.',
+      'It rules the books only. It is simpler to audit, and it avoids a partial amount that no one can ' +
+      'reproduce a year later without knowing the exact purchase day. The income tax law does not decide it: ' +
+      'LISR art. 31 deducts by «el número de meses completos del ejercicio en los que el bien haya sido utilizado», ' +
+      'and the tax schedule counts those whatever you answer here.',
     whyAsking:
       'You buy a machine on the 20th. Charging the whole month overstates that month slightly; charging eleven days understates it and leaves a stub at the end. Neither is wrong — your firm picks one and stays with it.',
     whatIDo:
-      'I apply the convention you pick to the first and last month of every asset, and I record it on the schedule row so the amount can be reproduced.',
+      'I apply the convention you pick to the first and last month of every asset in the books, and I record it on the schedule row so the amount can be reproduced.',
     ifSkipped:
-      'I charge the whole month, which matches how the tax law counts and is the easier of the two to defend.',
+      'I charge the whole month in the books, the easier of the two to reproduce.',
     priority: 26,
     // MNE-001-325 part 2c: a MACRS asset keeps its own half-year convention
     // (IRS Pub. 946; MNE-001-989), so for a United States entity this key
@@ -1839,21 +1843,22 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'Generating the Anexo 24 catalogue with accounts that have no grouping code: refuse, or emit them?',
     impact:
-      'The CtaCatalogo node requires CodigoAgrupador on every account. An account without one either ' +
-      'gets left out of the file — so the balance references an account the catalogue does not ' +
-      'declare — or goes in empty and the XSD rejects it.',
+      'The CtaCatalogo node requires CodigoAgrupador on every account. RMF rule 2.8.1.5 fr. I ' +
+      'wants the account number to be the same in the catalogue and in the balance of the period. So ' +
+      'an account with a balance or movement in the month, or with a filed account under it, always ' +
+      'stops the file until it has its code. This choice is about the ones at zero: stop for them ' +
+      'too, or leave them out of the catalogue and of the balance.',
     options: [
       { value: 'bloquear', label: 'Refuse to generate until every account carries its grouping code' },
-      { value: 'omitir_y_avisar', label: 'Leave them out of the file and list them' },
+      { value: 'omitir_y_avisar', label: 'Leave out, and list, the ones with no balance and no movement in the month; refuse for the others (RMF rule 2.8.1.5 fr. I)' },
     ],
     defaultValue: 'bloquear',
     defaultRationale:
-      'Emitting an incomplete catalogue is worse than emitting none: the balance filed afterwards ' +
-      'references accounts the catalogue never declared, and that inconsistency is exactly what the ' +
-      'authority validates across filings. Stopping costs a mapping session; filing a catalogue that ' +
-      'contradicts the balance costs a rejection with the deadline already spent.',
+      'An account at zero this month can move the next one, and then its missing code stops the file ' +
+      'with the deadline running. Stopping now costs a mapping session, done once for every month ' +
+      'that follows.',
     whyAsking:
-      'Every account in the file needs its SAT grouping code, and I can either stop and tell you which ones are missing or hand you a catalogue that does not match the balance you will file next.',
+      'Every account in the file needs its SAT grouping code. For the ones at zero I can either stop and tell you which they are, or leave them out of the month and list them.',
     whatIDo: 'I refuse to generate and name the accounts that are missing their grouping code.',
     ifSkipped: 'I refuse and name them.',
     priority: 25,
@@ -3583,8 +3588,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'monthly cap, so both the amount and the cap are measured on the income of the period, not of each payslip. ' +
       'Recomputing on the combined income applies that cap to the whole period, and a later paycheck credits only what the ' +
       'earlier ones did not. When the combined income is over the cap, the subsidy an earlier paycheck already caused was not ' +
-      'due: the later paycheck credits nothing more, but that subsidy is not recovered, so the result then differs from paying ' +
-      'the aguinaldo with the salary, which would give no subsidy at all.',
+      'due: the later paycheck credits nothing more, and with either answer the last paycheck of the month settles the ' +
+      'subsidy on the income of the calendar month: over the cap it takes back what was given, and within it, it gives what was ' +
+      'missing, as the decree and the SAT payroll guide say.',
     whyAsking:
       'The decree measures the subsidy and its income cap per pay period, not per payslip, and paying the aguinaldo in its own ' +
       'run is common. Without a rule the second paycheck of the period received the subsidy again and handed the part over its ' +
@@ -3622,7 +3628,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'The decree prorates the amount of the subsidy by 30.4 days but does not say how to measure the income against the cap before the month ends. For a wage close to the cap the two readings disagree: 5,700.00 a fortnight is under the cap counting two fortnights a month and over it counting 30.4 days.',
     whatIDo:
-      'For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
+      'This is the estimate before the month ends: the last paycheck of the month goes by the real income of the calendar month and settles the subsidy. For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
     ifSkipped: 'I take the wage over the days of the period times 30.4, the larger income: fewer paychecks carry the subsidy.',
     priority: 42,
   },
@@ -3681,6 +3687,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'For a worker whose contractual daily wage (annual salary / 365) is at most the minimum wage of their zone on the payment date, I compare the ISR base of their paychecks of the pay period with the minimum wage of the period: the daily minimum times the calendar days of the period, never fewer than the days of the tariff (7, 15, or 30.4 for a month). Within it I withhold no ISR and the paycheck says so. Over it, with "only_minimum_wage_paid" I apply the tariff to the whole base, and with "minimum_wage_part_never_taxed" to the excess. The paycheck records the measure and the treatment in its calculation details.',
     ifSkipped: 'With another taxed earning I withhold on the whole base.',
+    priority: 42,
+  },
+  // #1778 · MNE-001-1316. LISR art. 93 fr. I exempts the legal minimum of a
+  // minimum-wage worker's benefits; fr. II admits two readings of the excess.
+  // Read by `exemptionOfMinimumWage` (payroll/mx/minimum-wage-benefits.ts),
+  // through `calculatePaycheck`, only when a benefit is above that minimum.
+  {
+    key: 'minimum_wage_benefit_excess',
+    textKey: 'minimum_wage_benefit_excess',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'When a worker who earns the minimum wage of their zone gets an aguinaldo, a vacation premium or a Sunday premium above the legal minimum, how much of it is exempt from ISR?',
+    impact:
+      'It decides the ISR withheld, the net pay and the exempt part on the payroll CFDI of a worker whose contractual daily wage is at most the minimum wage of their zone, only when one of those benefits is above the legal minimum. Read by minimum-wage-benefits.ts. The legal minimum itself is always exempt whole, and then this key is not read. With "larger_of_the_two" the exempt part is the legal minimum or the general cap, whichever is larger (30 UMA of aguinaldo a year, 15 UMA of vacation premium a year, 1 UMA for each Sunday). With "general_cap_on_the_excess" it is the legal minimum plus the general cap. The other workers have the general cap under either answer. Paychecks already calculated are not changed.',
+    options: [
+      { value: 'larger_of_the_two', label: 'The larger of the two: the legal minimum or the general cap; the rest is taxed' },
+      { value: 'general_cap_on_the_excess', label: 'Both: the legal minimum, and the general cap on what exceeds it' },
+    ],
+    defaultValue: 'larger_of_the_two',
+    defaultRationale:
+      'LISR art. 93 fr. I exempts the benefits of minimum-wage workers «cuando no excedan de los mínimos señalados por la legislación laboral», and fr. II says of what exceeds them that «se pagará el impuesto en los términos de este Título». "larger_of_the_two" takes fr. II at its word: what exceeds the minimum pays tax, and only the larger of the two exemptions counts. "general_cap_on_the_excess" reads that fr. XIV is also a term of that Title, so its general cap applies to the excess. The RMF for 2026, the SAT criteria and its payroll guide do not settle it (read 2026-12-23). Of the two readings the default is the one that can only withhold more, the conservative option of ADR-0006, decision 1, and the annual computation can return what was withheld in excess.',
+    whyAsking:
+      'The law exempts the legal minimum of these benefits for who earns the minimum wage, and has a general exemption for everyone; it does not say whether the two add up. In 2026, 40 days of aguinaldo at 315.04 are 12,601.60: the 15 days of law, 4,725.60, are exempt, and the ISR falls on 7,876.00 with the larger of the two or on 4,356.70 with both.',
+    whatIDo:
+      'I measure the legal minimum on the minimum wage of the worker\'s zone: 15 days of aguinaldo, in proportion for who has not worked the whole year; 25 % of the vacation days of the law; and 25 % of the day for a Sunday. A benefit within it is exempt whole. Above it I exempt what your answer says and withhold on the rest.',
+    ifSkipped: 'Above the legal minimum I exempt only the larger of the two and withhold on the rest.',
     priority: 42,
   },
   // #661 · MNE-001-513. LSS art. 168 fr. II a) writes the bands of the employer
@@ -3770,6 +3803,33 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'I round each side\'s total, as before, and no figure changes.',
     priority: 42,
   },
+  // MNE-001-1273 (#1769): LSS art. 31 fr. IV against art. 140 Bis. Decided by
+  // the owner on 23 Dec 2026. Read by `readChildCancerLicenceQuotas`
+  // (payroll/mx/disability-leave.ts), only for a certified type 04 licence.
+  {
+    key: 'child_cancer_licence_quotas',
+    textKey: 'child_cancer_licence_quotas',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'On the days of a licence to care for a child with cancer (type 04) that the IMSS certified, are the IMSS quotas charged?',
+    impact:
+      'It decides the IMSS quotas of the days of a type 04 licence the Institute issued, and with them the worker\'s net pay, the payroll entry, the employer liability and the quota reconciliation sheet. Read by disability-leave.ts, only when a paycheck has such a licence. With "as_a_disability_leave" those days pay only retirement and INFONAVIT, like the leaves of types 01, 02 and 03. With "charge_every_day" they pay every branch. For 1 to 15 December 2026, an SBC of 330.00 and five days, the worker pays 78.38 and the employer 703.61 with the first, and 117.56 and 1,005.91 with the second. Paychecks already calculated are not changed.',
+    options: [
+      { value: 'as_a_disability_leave', label: 'Its days pay only retirement and INFONAVIT, like a disability leave' },
+      { value: 'charge_every_day', label: 'Its days pay every branch of the IMSS quotas' },
+    ],
+    defaultValue: 'as_a_disability_leave',
+    defaultRationale:
+      'LSS art. 31 fr. IV excuses the quotas, except retirement, on the days of a disability leave the Institute issued. LSS art. 140 Bis gives the parent a licence, and the Institute issues it too, but neither article says whether the first reaches the second, and no official criterion was found. The SAT\'s payroll catalogue lists the licence among the types of leave, with the key 04, so the default treats it like the others, by the reading of this system and not by the norm (ADR-0006).',
+    whyAsking:
+      'Charging quotas the law excuses costs the worker and the employer; not charging quotas that are due leaves a debt with surcharges. The law does not say which one this licence is. If the IMSS or your adviser has told you that its days are charged, choose that.',
+    whatIDo:
+      'For each paycheck with a type 04 licence the IMSS certified, I take its days out of the branches other than retirement, or charge them, by this answer, and the run says which of the two it applied. A licence the IMSS did not certify is charged every day under both answers.',
+    ifSkipped:
+      'I treat the licence like the other leaves: its days pay only retirement and INFONAVIT, and the run says so.',
+    priority: 42,
+  },
   // #308 · MNE-001-058. Decided by the owner in MNE-001-004. Read by
   // `readFilingRounding` (fiscal/iva-workpaper.ts). The adjustment itself is
   // not an option: CFF art. 20 fixes it (1–50 cents down, 51–99 up).
@@ -3779,13 +3839,13 @@ export const POLICY_CATALOG: PolicySpec[] = [
     jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
-      'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
+      'In the monthly tax workpaper, which figures do you adjust to whole pesos: each line, or only the amount payable?',
     impact:
       'It can move the IVA payable by a peso or two: adjusting every line and adding whole pesos is not the same as adding cents and adjusting the result.',
     options: [
       {
         value: 'cada_renglon',
-        label: 'Every line: each captured figure is adjusted to pesos and the arithmetic continues in whole pesos',
+        label: 'Each line: it is adjusted to pesos before it is added, and the arithmetic continues in whole pesos',
       },
       {
         value: 'solo_el_pago',
@@ -3794,14 +3854,18 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ],
     defaultValue: 'cada_renglon',
     defaultRationale:
-      'CFF art. 20 adjusts the amounts of a return to whole pesos (cents 1 to 50 go down, 51 to 99 go up), after ' +
-      'rounding the ledger\'s four decimals to the cent. Adjusting each line before it is added keeps every captured ' +
-      'figure a whole peso, as the law asks of each amount. Unverified assumption: that the current Declaraciones y ' +
-      'Pagos IVA form captures each line in pesos; if it captures only bases and computes the tax itself, neither ' +
-      'option models it.',
+      'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid to ' +
+      'whole pesos (cents 1 to 50 go down, 51 to 99 go up). The default adjusts each line, after rounding the ' +
+      'ledger\'s four decimals to the cent, so each line is already in whole pesos: it rests on following the ' +
+      'portal, not on that article, which read literally is closer to adjusting only the payment. The SAT\'s FAQ of ' +
+      'March 2024 shows that from January 2024 its «IVA personas morales» tool captures the value of the acts ' +
+      '(questions 7 and 9) and determines the tax itself, at least for the border-region acts (question 11): ' +
+      'neither option reproduces its figure, and the IVA workpaper\'s check line per rate shows the difference. ' +
+      'Unverified: whether its fields take whole pesos, and how it rounds the tax it determines.',
     whyAsking:
-      'CFF art. 20 says the amounts of a return are adjusted to whole pesos, but not at which step of the calculation. ' +
-      'Firms do it both ways, and the IVA payable they declare can differ by a peso or two.',
+      'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid; ' +
+      'it does not say whether the lines of a return are adjusted too. Firms do it both ways, and the IVA ' +
+      'payable they declare can differ by a peso or two.',
     whatIDo:
       'The workpaper always shows two columns, the cents traceable to the ledger and the pesos to capture, and derives the IVA payable or in favor the way you choose here.',
     ifSkipped:
@@ -3983,7 +4047,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       '"exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the ' +
       'payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. ' +
       'The pay for a rest day worked with no other day in its place (earning `rest_day_worked`) has the same 50 % ' +
-      'and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked.',
+      'and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked, except of a ' +
+      'worker who earns the minimum wage of their zone: the law exempts theirs whole, under either answer.',
     options: [
       { value: 'exempt_by_law', label: 'Exempt it as LISR art. 93 fr. I says: half, up to 5 UMA a week' },
       { value: 'taxed_in_full', label: 'Tax all overtime and rest days worked, with no exemption' },
@@ -3999,10 +4064,11 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'time records applies the exemption; one without them may prefer to withhold on all of it.',
     whatIDo:
       'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the ' +
-      'taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the ' +
-      'other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is ' +
-      'written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out ' +
-      'of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed.',
+      'taxable one. Every overtime line must carry its `hours`: a line without them, or hours of one week that, added to the ' +
+      'other lines and runs, pass the LFT weekly limit, stop the run before any paycheck is written. A line says its ' +
+      'week in `overtime_week`; without it, all its hours must fit in one week. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out ' +
+      'of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed, ' +
+      'except for a worker who earns the minimum wage: theirs is exempt whole, and its hours are asked to check the limit.',
     ifSkipped: 'I apply the exemption of the law.',
     priority: 42,
   },
@@ -4016,7 +4082,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'fiscal',
     question: 'How many weeks of service does a pay period count for the overtime cap of LISR art. 93 fr. I (5 UMA per week)?',
     impact:
-      'It moves the exempt overtime of every period that is not a whole number of weeks, and the LFT hours limit of that period: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
+      'It moves the exempt overtime of every period that is not a whole number of weeks, not the LFT hours limit, which is of each week: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
     options: [
       { value: 'calendar_days_over_seven', label: 'The period\'s calendar days / 7: a quincena is 15/7 weeks' },
       { value: 'whole_weeks_of_period', label: 'Only the whole weeks in the period: a quincena is 2 weeks, a month 4' },
@@ -4027,7 +4093,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'The law caps overtime per week, but most payrolls pay by quincena or month, and there are two honest ways to count the weeks in them.',
     whatIDo:
-      'I multiply the 5 UMA cap and the LFT weekly hours by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
+      'I multiply the 5 UMA cap by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
     ifSkipped: 'I count the period\'s days / 7.',
     priority: 42,
   },
@@ -4113,31 +4179,6 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped:
       'I use the employee\'s work state. If your establishments are all in one state, this changes nothing.',
     priority: 43,
-  },
-  {
-    key: 'isn_momento_de_causacion',
-    textKey: 'isn_recognition_basis',
-    jurisdictions: MEXICO_ONLY,
-    category: 'contable',
-    question:
-      'Do you accrue the ISN when the payroll is earned, or when it is paid?',
-    impact:
-      'It moves the expense between months whenever a pay period straddles a month end.',
-    options: [
-      { value: 'devengo', label: 'When earned, with the payroll it belongs to' },
-      { value: 'pago', label: 'When paid, with the cash that leaves' },
-    ],
-    defaultValue: 'devengo',
-    defaultRationale:
-      'The payroll expense it rides on is accrued, and splitting the tax from its base puts the two ' +
-      'in different months for no reason. Firms on a cash criterion for state taxes can say so here.',
-    whyAsking:
-      'A pay period that starts in one month and ends in the next has to land somewhere, and the two answers give different monthly results.',
-    whatIDo:
-      'I date the ISN liability by the criterion you choose here, and the due date by the state calendar either way.',
-    ifSkipped:
-      'It accrues with the payroll that caused it.',
-    priority: 44,
   },
   {
     // MNE-001-941 (#1330) · When the net pay of a run is owed. Reader:
@@ -4674,6 +4715,31 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ifSkipped: 'I take it out in the month of the undo.',
     priority: 61,
   },
+  // MNE-001-1325 (#1776). A CFDI issued after the month of the payment. Read by
+  // `readLateInvoiceVat` (accounting/vat-support.ts), only for a bill whose
+  // document is dated in a later month.
+  {
+    key: 'late_invoice_vat_credit',
+    textKey: 'late_invoice_vat_credit',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question: 'A vendor\'s CFDI was issued in a month after the bill was paid: is its VAT credited in the month of the payment?',
+    impact:
+      'Governs the VAT of a paid bill whose CFDI, customs document or foreign receipt is dated in a later month than its payment. Read by vat-support.ts when a payment, an application or the cashing of a cheque would release that VAT, and again by `bill support add`. With "not_credited" the VAT stays in 1135 and no month credits it; the DIOT, the VAT paper and `doctor` name the bill. With "payment_month" it is credited in the month of the payment, and when that month was already declared the return needs a complementary one (CFF art. 32). A document dated in the month of the payment, or before, is always credited in that month, however late it arrives, and a bill with no document credits nothing under either answer. Changing the answer moves nothing by itself: `bill support add <bill>` applies it to a bill that waits. VAT already credited stays.',
+    options: [
+      { value: 'not_credited', label: 'No month credits it: it stays in 1135, named' },
+      { value: 'payment_month', label: 'Credit it in the month of the payment' },
+    ],
+    defaultValue: 'not_credited',
+    defaultRationale:
+      'LIVA art. 5o. fr. II asks for a CFDI that states the VAT (an import has its customs document, and a resident abroad with no permanent establishment in Mexico its own receipt: RMF 2026 rules 2.7.1.14 and 12.1.4) and fr. III credits it in the month it was paid, but neither says what happens when the document is issued later, and the sources contradict each other. The Federal Court of Administrative Justice (TFJA) held in IX-J-SS-72 (Revista 21, September 2023), about the tax code of 2016 to 2018, that the CFDI must have been issued in the period of the operation. PRODECON\'s criterion 59/2017 accepts the VAT paid in the month even when the CFDI was issued later; portal.prodecon.gob.mx did not answer, so only its heading was read, through IDC, a secondary source. The default follows the court, the option that never credits VAT the authority may reject (ADR-0006).',
+    whyAsking:
+      'Crediting that VAT in the month of the payment can be rejected in a review or a refund; not crediting it costs you the VAT of that purchase. If your adviser defends the credit, choose it here.',
+    whatIDo:
+      'With "not_credited" I leave that VAT in 1135 and name the bill until you decide what to do with it. With "payment_month" I credit it in the month the bill was paid, and I say when that month was already declared.',
+    ifSkipped: 'I do not credit it, and I name the bill.',
+    priority: 61,
+  },
   {
     // Decision review #1507 · An asset sale with its CFDI undone by `asset
     // restore`. The ledger is the same under every answer; the answer decides
@@ -4779,7 +4845,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. ' +
       'With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. ' +
-      'With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+      'With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower. ' +
+      'On Mexican books the tax schedule counts the month of the disposal only when the asset leaves on its last day (LISR art. 31, complete months of use).',
     options: [
       { value: 'through_previous_month', label: 'Through the month before the disposal, the mirror of a whole first month' },
       { value: 'through_disposal_month', label: 'Through the month of the disposal, posted first' },
@@ -4997,6 +5064,23 @@ export const POLICY_CATALOG: PolicySpec[] = [
 
 ];
 
+
+/**
+ * Keys the panel asked and the law answers (ADR-0006, amendment of 23 December
+ * 2026). Their rows stay as history: nothing reads, lists or takes them.
+ * The state laws cause the payroll tax at the payment (MNE-001-1351).
+ */
+const RETIRED_POLICY_KEYS: ReadonlySet<string> = new Set(['isn_momento_de_causacion']);
+
+export function isRetiredPolicy(key: string): boolean {
+  return RETIRED_POLICY_KEYS.has(key);
+}
+
+/** Whether a stored row is a question of `jurisdiction`: an orphan row still is, a retired key is not. */
+export function isPolicyShown(key: string, jurisdiction: JurisdictionCode | null | undefined): boolean {
+  const spec = getPolicySpec(key);
+  return spec ? policyAppliesIn(spec, jurisdiction) : !isRetiredPolicy(key);
+}
 
 export function getPolicySpec(key: string): PolicySpec | undefined {
   return POLICY_CATALOG.find((p) => p.key === key);

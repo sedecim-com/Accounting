@@ -92,7 +92,7 @@ const isrOf = (r: CliResult): IsrSection => (JSON.parse(r.out) as { sections: Is
 
 beforeAll(async () => {
   other = await crearInquilino('MNE-001-457 · the other tenant');
-  f = await crearInquilino('MNE-001-457 · annual figure record');
+  f = await crearInquilino('MNE-001-457 · annual figure record', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId });
   const mail = async (id: string): Promise<string> =>
     (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [id])).rows[0].email;

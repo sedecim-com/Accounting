@@ -590,14 +590,15 @@ export async function writeOpeningInvoices(
     );
   }
   if (lines.length > 0) {
-    // One line per invoice: the IVA workpaper splits a collection by the rate of the lines.
+    // One line per invoice: the IVA workpaper splits a collection by the rate of the lines. Its factor is the
+    // one the opening states; its rate is the document's own, issued before, so today's law does not judge it.
     await client.query(
       `INSERT INTO invoice_lines (invoice_id, line_number, description, quantity, unit_price, revenue_account_id,
-                                  tax_code, tax_rate, tax_amount, line_amount, total_amount)
-       SELECT i.id, 1, t.description, 1, t.subtotal, t.account_id, t.tax_code, t.tax_rate, t.tax, t.subtotal, t.total
+                                  tax_code, tax_rate, tax_amount, line_amount, total_amount, tipo_factor)
+       SELECT i.id, 1, t.description, 1, t.subtotal, t.account_id, t.tax_code, t.tax_rate, t.tax, t.subtotal, t.total, t.factor
          FROM unnest($2::uuid[], $3::text[], $4::uuid[], $5::text[], $6::numeric[], $7::numeric[], $8::numeric[],
-                     $9::numeric[])
-              AS t(invoice_id, description, account_id, tax_code, tax_rate, subtotal, tax, total)
+                     $9::numeric[], $10::text[])
+              AS t(invoice_id, description, account_id, tax_code, tax_rate, subtotal, tax, total, factor)
          JOIN invoices i ON i.id = t.invoice_id AND i.entity_id = $1`,
       [
         entityId,
@@ -609,6 +610,7 @@ export async function writeOpeningInvoices(
         lines.map((l) => l.iva.subtotal),
         lines.map((l) => l.iva.tax),
         lines.map((l) => l.draft.amount),
+        lines.map((l) => l.iva.factorType),
       ]
     );
   }

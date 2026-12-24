@@ -10,7 +10,7 @@ import {
   policyWording,
   type SeededWording,
 } from '../../services/policy/policy-service.js';
-import { getPolicySpec, policyAppliesIn } from '../../services/policy/pending-catalog.js';
+import { isPolicyShown } from '../../services/policy/pending-catalog.js';
 import type { JurisdictionCode } from '../../services/jurisdiction/jurisdiction.js';
 import type { AgentContext } from '../context.js';
 import type { ToolDeps } from './observer.js';
@@ -238,10 +238,7 @@ export async function leerPanel(
   // still answered, with the value its reader gets there.
   const shown = filtro
     ? r.rows
-    : r.rows.filter((row) => {
-        const spec = getPolicySpec(row.key);
-        return !spec || policyAppliesIn(spec, row.asked_jurisdiction as JurisdictionCode | null);
-      });
+    : r.rows.filter((row) => isPolicyShown(row.key, row.asked_jurisdiction as JurisdictionCode | null));
   const policies: PoliticaDelPanel[] = shown.map((fila) => {
     // Misma condición que getPolicy: sólo 'resolved' CON valor cuenta como
     // contestada. Una 'dismissed' vuelve al defecto, y por tanto no es
@@ -409,6 +406,12 @@ function largestThatFits(max: number, budget: number, sizeOf: (n: number) => num
   return low;
 }
 
+/** A result and the keys it carries with their value; a key it only names is not one of them. */
+interface SerializedPanel {
+  text: string;
+  keys: string[];
+}
+
 /**
  * The compact list. A key says more than the tail of a long answer, so when the
  * whole list does not fit, the long values are cut shorter, all alike, before
@@ -416,7 +419,7 @@ function largestThatFits(max: number, budget: number, sizeOf: (n: number) => num
  * remaining keys bare; the notice sits right after the instructions, where a
  * cut by the result cap cannot reach it.
  */
-function serializeCompact(panel: PanelDelDespacho, budget = TOPE_DEL_PANEL): string {
+function serializeCompact(panel: PanelDelDespacho, budget = TOPE_DEL_PANEL): SerializedPanel {
   const total = panel.policies.length;
   const build = (n: number, chars: number): string => {
     const rows = panel.policies.map((p) => compactRow(p, chars));
@@ -441,7 +444,8 @@ function serializeCompact(panel: PanelDelDespacho, budget = TOPE_DEL_PANEL): str
   };
   // Never below 1: a value that is there does not read as an empty one.
   const chars = Math.max(1, largestThatFits(COMPACT_VALUE_CHARS, budget, (c) => build(total, c).length));
-  return build(largestThatFits(total, budget, (n) => build(n, chars).length), chars);
+  const n = largestThatFits(total, budget, (k) => build(k, chars).length);
+  return { text: build(n, chars), keys: panel.policies.slice(0, n).map((p) => p.key) };
 }
 
 /**
@@ -453,7 +457,7 @@ function serializeDetail(
   panel: PanelDelDespacho,
   requested: string[],
   budget = TOPE_DEL_PANEL
-): string {
+): SerializedPanel {
   const byKey = new Map(panel.policies.map((p) => [p.key, p]));
   const asked = [...new Set(requested)];
   const found = asked.filter((k) => byKey.has(k));
@@ -466,7 +470,8 @@ function serializeDetail(
       ...(n < found.length ? { not_included: found.slice(n) } : {}),
       ...(unknown.length > 0 ? { unknown_keys: unknown } : {}),
     } satisfies PolicyDetail);
-  return build(largestThatFits(found.length, budget, (n) => build(n).length));
+  const n = largestThatFits(found.length, budget, (k) => build(k).length);
+  return { text: build(n), keys: found.slice(0, n) };
 }
 
 export function buildPolicyTools(ctx: AgentContext, deps: ToolDeps) {
@@ -499,9 +504,14 @@ export function buildPolicyTools(ctx: AgentContext, deps: ToolDeps) {
     }),
     run: async (input) => {
       deps.observe?.('get_accounting_policies', input);
+      const reads = deps.readsRef?.current;
       const keys = input.keys?.length ? input.keys : undefined;
       const panel = await leerPanel(ctx, keys);
-      if (keys) return serializeDetail(panel, keys);
+      if (keys) {
+        const detail = serializeDetail(panel, keys);
+        reads?.addPolicies(detail.keys, 'in_full');
+        return detail.text;
+      }
       if (panel.policies.length === 0) {
         return (
           'The policy panel has no rows for this entity. That is NOT "no criteria apply": it ' +
@@ -513,7 +523,9 @@ export function buildPolicyTools(ctx: AgentContext, deps: ToolDeps) {
             account_roles: panel.account_roles, unmapped_roles: panel.unmapped_roles })
         );
       }
-      return serializeCompact(panel);
+      const list = serializeCompact(panel);
+      reads?.addPolicies(list.keys, 'listed');
+      return list.text;
     },
   });
 

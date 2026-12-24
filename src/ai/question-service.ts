@@ -55,7 +55,7 @@ export async function createQuestion(ctx: AgentContext, input: CreateQuestionInp
 /**
  * Answer a question. Guarded update (pending → answered): a question already
  * resolved elsewhere errors instead of being silently overwritten.
- * Used both by the inline chat flow (immediate answer) and `mnemosine questions`.
+ * Used both by the inline chat flow (immediate answer) and `mnemosine question answer`.
  */
 export async function answerQuestion(
   ctx: AgentContext,

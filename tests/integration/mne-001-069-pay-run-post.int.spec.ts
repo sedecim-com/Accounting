@@ -12,6 +12,7 @@ import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
 import { resolveEntity } from '../../src/ai/context.js';
+import { explainEntry } from '../../src/ai/explain-service.js';
 import { registerPayRunCommand } from '../../src/cli/pay-run-command.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
@@ -237,6 +238,11 @@ describe('pay-run post: a draft for review by default', () => {
       [posted.entryId, 'payroll', `pay-run:${runId}`],
     ]);
     expect(await linkOf(runId)).toBe(posted.entryId);
+    // MNE-001-1262: its source is the run, so `entry explain` reaches the draft by ai_drafts.journal_entry_id.
+    expect(await explainEntry(ctx, posted.entryNumber)).toMatchObject({
+      origin: 'draft', source_type: 'pay_run', source_id: runId,
+      draft: { id: draft.id, proposed_by: 'engine', model: 'mnemosine/payroll', corrected: false, review: { by: 'person', who: email } },
+    });
     const refused = await cli(['post', runId, '--post', '--yes', '--json']);
     expect(refused.exitCode).toBe(5);
     expect(String(refused.errs[0])).toContain('pay-run reverse');

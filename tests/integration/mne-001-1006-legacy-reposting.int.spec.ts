@@ -133,9 +133,9 @@ describe('payment unapply · a vendor payment of 500.005 applied before the cent
   beforeAll(async () => {
     billId = uuidv4();
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount, total_amount,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount, total_amount,
                           amount_due, amount_paid, currency_code, exchange_rate, bill_date, due_date, status, created_by, terms)
-       VALUES ($1,$2,'BILL-1006',$3,'CFDI-1006',1000.00,160.00,1160.00,1160.00,0,'MXN',1.0,'2026-08-15','2026-08-15','draft',$4,'PPD')`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,'BILL-1006',$3,'CFDI-1006',1000.00,160.00,1160.00,1160.00,0,'MXN',1.0,'2026-08-15','2026-08-15','draft',$4,'PPD')`,
       [billId, f.entityId, vendorId, f.userId]
     );
     await query(

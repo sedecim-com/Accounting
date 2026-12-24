@@ -15,7 +15,9 @@ import {
   voidCreditNote,
   resolveCreditNote,
 } from '../services/ar/credit-note-service.js';
+import { refundCreditNote, type CreditNoteRefundResult } from '../services/ar/credit-note-refund.js';
 import { unapplyCreditNote } from '../services/ar/credit-note-unapply.js';
+import { resolverCuentaBancaria } from '../services/banking/bank-statement-service.js';
 import { CREDIT_NOTE_TYPES, CREDIT_NOTE_STATUSES } from '../database/enums.js';
 import type { Palette } from './palette.js';
 import {
@@ -39,6 +41,7 @@ import {
 } from './kernel/index.js';
 import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import { t } from '../i18n/index.js';
+import { cargaDelOperador, conLlave, hashDeCarga, mirarLlave } from '../services/idempotency/idempotency-store.js';
 import { returnNotices } from './inventory-command.js';
 
 // ============================================================
@@ -54,6 +57,9 @@ import { returnNotices } from './inventory-command.js';
 // factura. Y la liga fiscal manda: una nota ligada sólo se aplica a su
 // factura, y una suelta no se aplica a una PPD — el servicio lo explica
 // cuando se intenta.
+//
+// MNE-001-1308: `refund record` records the money given back on a note of a sale
+// already collected; the IVA paper deducts the note in that month.
 //
 // MNE-001-1208: `create --return <line>=<qty>` states the units a return brings
 // back to inventory; `issue` returns them at the cost they left at.
@@ -144,6 +150,8 @@ Examples:
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
   # Two invoices at once, run for real and rolled back, to check the arithmetic.
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
+  # Settled with the customer on 5 August and captured later: the invoice owes less from that day.
+  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00" --date 2026-08-05
 `,
 } as const;
 
@@ -312,13 +320,16 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
         if (value === null || value === undefined || value === '') continue;
         out.write(`  ${p.dim(label.padEnd(width))}${String(value)}\n`);
       }
+      for (const r of nota.refunds ?? []) {
+        out.write(`  ${t('ar.credit_note.show.refund', { amount: r.amount, date: r.date, entry: r.entry_number, live: r.reversed_on === null ? 'yes' : 'no', reversed: r.reversed_on ?? '' })}\n`);
+      }
       out.write(`\n${p.bold(t('ar.receipt.show.applications'))} ${p.dim(`(${nota.aplicaciones.length})`)}\n`);
       if (nota.aplicaciones.length) {
         render(
           nota.aplicaciones.map((a) => ({
             invoice: a.invoice_number,
             applied: a.amount_applied,
-            date: day(a.created_at),
+            date: a.applied_on,
             state: t('ar.credit_note.show.application_state', { live: a.unapplied_on === null ? 'yes' : 'no', date: a.unapplied_on ?? '' }),
           })),
           { format: 'table', numeric: ['applied'] }
@@ -454,6 +465,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
   withContext(apply);
   optionByKey(apply, '--invoice <spec...>', 'help.credit_note.apply.option.invoice');
   optionByKey(apply, '--amount <amount>', 'help.credit_note.apply.option.amount');
+  optionByKey(apply, '--date <date>', 'help.credit_note.apply.option.date');
   optionByKey(apply, '--dry-run', 'help.credit_note.apply.option.dry_run');
   optionByKey(apply, '--json', 'help.credit_note.apply.option.json');
   declareRisk(apply, {
@@ -463,7 +475,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
   });
   apply.addHelpText('after', EJEMPLOS.apply);
   apply.action(
-    (ref: string, opts: CommonOpts & { invoice?: string[]; amount?: string }) =>
+    (ref: string, opts: CommonOpts & { invoice?: string[]; amount?: string; date?: string }) =>
       run(async () => {
         const ctx = await writeEntityOf(opts);
         const p = deps.palette;
@@ -490,11 +502,11 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
         }
 
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-        const previo = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId, { dryRun: true });
+        const previo = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId, { dryRun: true, date: opts.date });
 
         if (opts.dryRun) {
           process.stdout.write(
-            `${p.bold(t('ap.payment.apply.would', { payment: nota.credit_note_number }))}: ` +
+            `${p.bold(t('ap.payment.apply.would', { payment: nota.credit_note_number }))}: ${previo.date} · ` +
               previo.documentos.map((d) => `${d.numero} ${d.saldoAnterior} → ${d.saldoNuevo}`).join(', ') +
               p.dim(` · ${t('ar.credit_note.apply.available', { before: previo.disponibleAnterior, after: previo.disponibleNuevo })}\n`)
           );
@@ -505,11 +517,12 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
         await confirmOrAbort(
           opts,
           t('ar.credit_note.apply.confirm', {
-            number: nota.credit_note_number, documents: previo.documentos.map((d) => `${d.numero} (${d.saldoAnterior} → ${d.saldoNuevo})`).join(', '), entity: ctx.entityName,
+            number: nota.credit_note_number, documents: previo.documentos.map((d) => `${d.numero} (${d.saldoAnterior} → ${d.saldoNuevo})`).join(', '), entity: ctx.entityName, date: previo.date,
           })
         );
 
-        const result = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId);
+        // The day the person saw and confirmed, even if midnight passes in between.
+        const result = await applyCreditNote(ctx.entityId, nota.id, aplicaciones, reviewer.userId, { date: opts.date, rehearsedOn: previo.date });
 
         if (opts.json) {
           render(
@@ -520,6 +533,7 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
               amount_due_after: d.saldoNuevo,
               invoice_status: d.estado,
               available_after: result.disponibleNuevo,
+              applied_on: result.date,
               note_status: result.notaStatus,
             })),
             { json: true }
@@ -586,6 +600,73 @@ export function registerCreditNoteCommand(program: Command, deps: CreditNoteComm
       }
       if (dryRun) process.stderr.write(p.dim(`${t('ap.payment.dry_run')}\n`));
       if (opts.idempotencyKey) process.stderr.write(p.dim(`  ${t('ar.credit_note.unapply.key_not_needed')}\n`));
+    })
+  );
+
+  // ---- credit-note refund record (MNE-001-1308) ---------------------------
+  // `refund` qualifies `credit-note`, as `cause` qualifies `receipt`; `record` attests money that already left.
+  const refundGroup = describeCommand(creditNote.command('refund').alias('reembolso'), 'help.credit_note.refund.description');
+  const refund = describeCommand(refundGroup.command('record').alias('registrar'), 'help.credit_note.refund.record.description');
+  argumentByKey(refund, '<ref>', 'help.credit_note.refund.record.argument.ref');
+  withContext(refund);
+  optionByKey(refund, '--amount <amount>', 'help.credit_note.refund.record.option.amount');
+  optionByKey(refund, '--date <date>', 'help.credit_note.refund.record.option.date');
+  optionByKey(refund, '--bank <account>', 'help.credit_note.refund.record.option.bank');
+  optionByKey(refund, '--dry-run', 'help.credit_note.apply.option.dry_run');
+  optionByKey(refund, '--json', 'help.credit_note.apply.option.json');
+  declareRisk(refund, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { scope: 'credit-note refund record' },
+    remote: 'server',
+    writes: 'journal_entries (DR receivable / CR bank, source credit_note_refund), audit_log',
+  });
+  refund.addHelpText('after', () => `\n${t('help.credit_note.refund.record.footer')}\n`);
+  refund.action((ref: string, opts: CommonOpts & { amount?: string; date?: string; bank?: string }) =>
+    run(async () => {
+      const { dryRun } = gateMutation(refund, opts as unknown as Record<string, unknown>);
+      const ctx = await writeEntityOf(opts);
+      const note = await resolveCreditNote(ctx.entityId, ref);
+      const bankAccountId = opts.bank ? (await resolverCuentaBancaria(ctx.entityId, opts.bank)).id : null;
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (rehearse: boolean, date?: string) =>
+        refundCreditNote(ctx.entityId, note.id, { amount: opts.amount, date, bankAccountId }, reviewer.userId, { dryRun: rehearse });
+      const said = (r: Awaited<ReturnType<typeof act>>) => ({
+        note: r.creditNoteNumber, amount: r.amount, currency: note.currency_code, date: r.date, before: r.availableBefore, after: r.availableAfter,
+      });
+
+      // The key is looked at first, and hashes what was typed: a retry finds the note with nothing left.
+      const key = {
+        scope: 'credit-note refund record', clave: opts.idempotencyKey,
+        payloadHash: hashDeCarga(note.id, cargaDelOperador(opts as unknown as Record<string, unknown>)),
+      };
+      const hit = dryRun ? undefined : await mirarLlave<{ refund: CreditNoteRefundResult }>({ tenantId: ctx.tenantId }, key);
+      let result = hit?.refund;
+      let repeated = hit !== undefined;
+      if (!result) {
+        // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight.
+        const preview = await act(true, opts.date);
+        result = preview;
+        if (!dryRun) {
+          await confirmOrAbort(opts, t('ar.credit_note.refund.confirm', said(preview)));
+          const done = await conLlave({ tenantId: ctx.tenantId, entityId: ctx.entityId }, key, async () => ({ refund: await act(false, preview.date) }));
+          result = done.resultado.refund;
+          repeated = done.repetido;
+        }
+      }
+      if (repeated) process.stderr.write(deps.palette.yellow(`${t('ar.credit_note.refund.idempotency_hit', { key: opts.idempotencyKey ?? '', entry: result.entryNumber })}\n`));
+
+      const p = deps.palette;
+      if (opts.json) {
+        render([{
+          credit_note_number: result.creditNoteNumber, refunded: result.amount, date: result.date,
+          journal_entry: dryRun ? null : result.entryNumber, available_before: result.availableBefore, available_after: result.availableAfter, dry_run: dryRun,
+        }], { json: true });
+      } else {
+        const line = t('ar.credit_note.refund.result', { mode: dryRun ? 'dry_run' : 'done', entry: result.entryNumber, ...said(result) });
+        process.stdout.write(`${dryRun ? '' : `${p.green('✔')} `}${line}\n`);
+      }
+      if (dryRun) process.stderr.write(p.dim(`${t('ap.payment.dry_run')}\n`));
     })
   );
 

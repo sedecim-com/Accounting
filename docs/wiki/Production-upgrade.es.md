@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: 2aa7bb5cb519b503c98224a61c592193cdfb5374
+> Gemela en español de [[Production-upgrade]] · source_sha: 658705263052155465b305eaeabfe84dff7377ae
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. También sirve para una instalación hecha desde el repositorio antes de que hubiera tags. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -140,7 +140,7 @@ crontab ~/crontab-before-upgrade
 crontab -l
 ```
 
-Conserva el respaldo del paso 3. Es de `$OLD_TAG`: sus tablas son las que esa versión conoce. Los respaldos que hiciste antes de tener llave se siguen restaurando, con un aviso, y no la necesitan: guárdalos en un lugar seguro, y bórralos cuando ya no los necesites.
+Conserva el respaldo del paso 3. Es de `$OLD_TAG`: sus tablas son las que esa versión conoce. Los respaldos que hiciste antes de tener llave se siguen restaurando, con un aviso, si agregas `--allow-unsealed`, y no la necesitan: guárdalos en un lugar seguro, y bórralos cuando ya no los necesites.
 
 ## Si una migración falla a medias
 

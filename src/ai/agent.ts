@@ -1,6 +1,7 @@
 import Anthropic from '@anthropic-ai/sdk';
 import type { AgentContext } from './context.js';
 import { buildTools, type ToolObserver, type AskUserFn, type DraftCreatedInfo } from './tools/index.js';
+import { TurnReads } from './tools/observer.js';
 import type { LlmSession, TurnRecord, TurnToolUse, TurnUsage } from './providers/types.js';
 import {
   anthropicView,
@@ -80,6 +81,8 @@ export class MnemosineAgent implements LlmSession {
   // Shared with draft tools so ai_drafts.user_request records the actual
   // user turn that motivated each draft (audit trail).
   private readonly userRequestRef: { current?: string } = {};
+  /** What the tools returned in the turn in course; each draft keeps it (MNE-001-1263). */
+  private readonly readsRef = { current: new TurnReads() };
   private readonly grounding: GroundingGuard;
   /** Asked once: the prompt, the grounding check and the compaction speak one language. */
   private readonly language: AgentLanguage;
@@ -128,6 +131,7 @@ export class MnemosineAgent implements LlmSession {
         model,
         observe: callbacks.onToolUse,
         userRequestRef: this.userRequestRef,
+        readsRef: this.readsRef,
         askUser: callbacks.askUser,
         onDraftCreated: callbacks.onDraftCreated,
         draftOrigin: callbacks.draftOrigin,
@@ -256,6 +260,8 @@ export class MnemosineAgent implements LlmSession {
     userRequestOverride?: string
   ): Promise<string> {
     this.userRequestRef.current = userRequestOverride ?? userInput;
+    // The corrective run starts from nothing read too: it only follows a run with no tool call.
+    this.readsRef.current = new TurnReads();
 
     // Everything the runner appends from here on belongs to THIS turn —
     // the slice is what onTurnComplete summarizes.

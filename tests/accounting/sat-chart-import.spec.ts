@@ -251,6 +251,22 @@ describe('planSatChartImport · el tipo de cuenta', () => {
     expect(h?.mensaje).toContain('"999" no está en el c_CodAgrup');
   });
 
+  it('MNE-001-1280: 000 is on the list and says no type: it inherits, or stays out saying why', () => {
+    const p = plan([
+      { numCta: '100', codAgrup: '101', natur: 'D' },
+      { numCta: '100-01', codAgrup: '000', subCtaDe: '100', nivel: 2, natur: 'D' },
+      { numCta: 'Z', codAgrup: '000', natur: 'D' },
+    ]);
+    expect(p.aCrear.map((c) => c.accountType)).toEqual(['asset', 'asset']);
+    const said = p.findings.filter((f) => f.regla === 'IMP-SIN-TIPO' || f.regla === 'IMP-TIPO-HEREDADO');
+    expect(said).toHaveLength(2);
+    for (const f of said) {
+      expect(f.mensaje).toContain('sector financiero');
+      expect(f.mensaje).not.toContain('no está en el c_CodAgrup');
+      expect(f.mensaje).not.toContain('NO se podrá declarar');
+    }
+  });
+
   it('las cuentas de orden NO heredan del padre: heredar las metería en el balance', () => {
     const p = plan([
       { numCta: '100', codAgrup: '101', natur: 'D' },

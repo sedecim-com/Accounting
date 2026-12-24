@@ -314,25 +314,17 @@ describe('MNE-001-1258 · which days leave the quotas, and what the run says of 
   it('a leave the IMSS certified, of type 01, 02 or 03, takes its days out (LSS art. 31 fr. IV)', () => {
     for (const disability_type of ['01', '02', '03']) {
       const leaves = leavesOf([paid({ disability_type })]);
-      expect(quotaFreeDates(leaves)).toEqual(['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']);
-      expect(leaveNotices('E-1258', leaves)).toEqual([]);
+      expect(quotaFreeDates(leaves, null)).toEqual(['2026-12-04', '2026-12-05', '2026-12-06', '2026-12-07', '2026-12-08']);
+      expect(leaveNotices('E-1258', leaves, null)).toEqual([]);
     }
   });
 
-  it('one the IMSS did not certify, and a licence for a child (type 04), keep every day and are named with their days', () => {
+  it('one the IMSS did not certify keeps every day and is named with its days', () => {
     const own = leavesOf([paid({ disability_imss_certified: false })]);
-    expect(quotaFreeDates(own)).toEqual([]);
-    expect(leaveNotices('E-1258', own)).toEqual([expect.objectContaining({ reason: 'not_certified', from: '2026-12-04', to: '2026-12-08', days: 5 })]);
-    const licence = leavesOf([paid({ disability_type: '04' })]);
-    expect(quotaFreeDates(licence)).toEqual([]);
-    const [notice] = leaveNotices('E-1258', licence);
-    expect(notice).toMatchObject({ reason: 'child_care_licence' });
-    expect(payRunWarningText(notice)).toMatch(/E-1258.*2026-12-04.*2026-12-08/s);
-  });
-
-  it('a discount says that the ISR base does not take it off', () => {
-    const leaves = leavesOf([], [taken()]);
-    expect(leaveNotices('E-1258', leaves)).toEqual([expect.objectContaining({ reason: 'discount_in_the_isr_base', amount: '1650.00' })]);
+    expect(quotaFreeDates(own, null)).toEqual([]);
+    const notices = leaveNotices('E-1258', own, null);
+    expect(notices).toEqual([expect.objectContaining({ reason: 'not_certified', from: '2026-12-04', to: '2026-12-08', days: 5 })]);
+    expect(payRunWarningText(notices[0])).toMatch(/E-1258.*2026-12-04.*2026-12-08/s);
   });
 });
 
@@ -358,7 +350,7 @@ describe('MNE-001-1258 · LSS art. 31 fr. IV: only retirement is due on a certif
   });
 
   it('ACCEPTANCE: 5 certified days of 15 charge 78.38 and 703.61, as worked by hand', async () => {
-    const input = quotaInput('2026-12-01', '2026-12-15', quotaFreeDates(leavesOf([paid()])));
+    const input = quotaInput('2026-12-01', '2026-12-15', quotaFreeDates(leavesOf([paid()]), null));
     const ee = await new MexicoImssEmployeeCalculator().calculate(input);
     const er = await new MexicoImssEmployerCalculator().calculate(input);
     expect(ee.tax_amount).toBe(78.38);
@@ -378,7 +370,7 @@ describe('MNE-001-1258 · LSS art. 31 fr. IV: only retirement is due on a certif
   });
 
   it('a fortnight whole on leave charges the worker nothing and the employer the retirement: 99.00', async () => {
-    const whole = quotaFreeDates(leavesOf([paid({ disability_from: '2026-12-01', days: 15 })]));
+    const whole = quotaFreeDates(leavesOf([paid({ disability_from: '2026-12-01', days: 15 })]), null);
     expect((await new MexicoImssEmployeeCalculator().calculate(quotaInput('2026-12-01', '2026-12-15', whole))).tax_amount).toBe(0);
     expect((await new MexicoImssEmployerCalculator().calculate(quotaInput('2026-12-01', '2026-12-15', whole))).tax_amount).toBe(99);
   });

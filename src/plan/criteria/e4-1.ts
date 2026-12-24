@@ -2962,8 +2962,8 @@ export const E4_1: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/services/payroll/common/paycheck-service.ts',
-        de: 'const taxableIsr = sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions;',
-        a: 'const taxableIsr = sum(input.earnings.filter((e) => e.is_taxable_isr !== false).map((e) => e.amount)) - preTaxDeductions;',
+        de: 'const taxableIsr = isrBaseLessLeave(sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions, leaves);',
+        a: 'const taxableIsr = isrBaseLessLeave(sum(input.earnings.filter((e) => e.is_taxable_isr !== false).map((e) => e.amount)) - preTaxDeductions, leaves);',
         porque:
           'THE DEFECT OF #297: the ISR base goes back to the whole amount of every earning, so an aguinaldo of 10 000.00 is taxed on 10 000.00 instead of 6 480.70 and December is over-withheld',
       },
@@ -2994,7 +2994,7 @@ export const E4_1: Criterio[] = [
       // nothing, so the aguinaldo was taxed whole. Three layers make the fix,
       // and each one can be undone on its own without the others noticing.
       const paycheck = codigoDe('src/services/payroll/common/paycheck-service.ts');
-      if (!/const taxableIsr = sum\(isrParts\.map\(\(p\) => p\.taxable\.toNumber\(\)\)\) - preTaxDeductions;/.test(paycheck)) {
+      if (!/const taxableIsr = isrBaseLessLeave\(sum\(isrParts\.map\(\(p\) => p\.taxable\.toNumber\(\)\)\) - preTaxDeductions, leaves\);/.test(paycheck)) {
         return falla('the ISR base is no longer the sum of the taxable parts: the aguinaldo is taxed on its whole amount again (#297)');
       }
       if (!/isrParts\[i\]\.exempt\.toString\(\), isrParts\[i\]\.taxable\.toString\(\)/.test(paycheck)) {
@@ -3146,7 +3146,7 @@ export const E4_1: Criterio[] = [
     paquete: 'E4.1',
     id: 'overtime-exempt-by-fraction-one-as-the-panel-says',
     enunciado:
-      'Overtime is exempt by half, up to 5 UMA of the payment date per week of the period and within the dated LFT limit (LISR art. 93 fr. I), and in full for a worker who earns the minimum wage of their zone, unless the panel key overtime_isr_exemption says to tax it whole; the rest day worked shares that exemption and its room',
+      'Overtime is exempt by half, up to 5 UMA of the payment date per week of the period and within the dated LFT limit of each week (LISR art. 93 fr. I), and in full for a worker who earns the minimum wage of their zone, unless the panel key overtime_isr_exemption says to tax it whole; the rest day worked shares that exemption and its room',
     mutantes: [
       {
         archivo: 'src/services/payroll/mx/isr-exemption.ts',
@@ -3174,16 +3174,23 @@ export const E4_1: Criterio[] = [
         porque: 'the default stops being the law: a firm that never answers the panel over-withholds every paycheck with overtime',
       },
       {
-        archivo: 'src/services/payroll/mx/isr-exemption.ts',
-        de: 'if (law.hoursLeft.isNegative()) {',
+        archivo: 'src/services/payroll/mx/overtime-week.ts',
+        de: 'if (paid.greaterThan(limit)) {',
         a: 'if (false) {',
         porque: 'a line paying hours beyond the LFT limit is exempted by half, triple pay included, and ISR is under-withheld',
       },
       {
-        archivo: 'src/services/payroll/mx/isr-exemption.ts',
-        de: 'law.hoursLeft = law.hoursLeft.minus(hours);',
-        a: 'law.hoursLeft = law.maxHours.minus(hours);',
+        archivo: 'src/services/payroll/mx/overtime-week.ts',
+        de: 'stated.set(week, (stated.get(week) ?? new Decimal(0)).plus(hours));',
+        a: 'stated.set(week, hours);',
         porque: 'the hours stop adding up across the lines of a paycheck: two lines of 9 h in one week are both half-exempted',
+      },
+      {
+        archivo: 'src/services/payroll/mx/overtime-week.ts',
+        de: 'if (unknown.greaterThan(0) && worst.greaterThan(limit)) {',
+        a: 'if (false) {',
+        porque:
+          'THE DEFECT OF MNE-001-1318: a fortnight with 14 hours that do not say their week passes, and five of them, paid triple, are exempted by half',
       },
       {
         archivo: 'src/services/payroll/mx/isr-exemption.ts',
@@ -3192,7 +3199,7 @@ export const E4_1: Criterio[] = [
         porque: 'an off-cycle run of the same period gets a fresh cap for the same weeks of service, and ISR is under-withheld',
       },
       {
-        archivo: 'src/services/payroll/mx/isr-exemption.ts',
+        archivo: 'src/services/payroll/mx/overtime-week.ts',
         de: "if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0) {",
         a: 'if (false) {',
         porque: 'an overtime line with no hours is half-exempted with no check against the LFT limit: the check fails open',
@@ -3231,18 +3238,25 @@ export const E4_1: Criterio[] = [
       if (!/room: new Decimal\(cap\.value\)\.times\(String\(uma\)\)\.times\(weeks\)\.toDecimalPlaces\(2\)/.test(src)) {
         return falla('the overtime cap is not 5 UMA per week of the period');
       }
-      if (!/if \(law\.hoursLeft\.isNegative\(\)\) \{/.test(src) ||
+      const weekly = 'src/services/payroll/mx/overtime-week.ts';
+      if (!existe(weekly)) return falla('the LFT limit is no longer measured week by week (MNE-001-1318)');
+      const week = codigoDe(weekly);
+      if (!/if \(paid\.greaterThan\(limit\)\) \{/.test(week) ||
+          !/checkWeeklyHours\(lines, new Decimal\(hours\.value\), used\.hours\);/.test(src) ||
           !/legalParameterAt\('MX', OVERTIME_WEEKLY_HOURS_KEY, mx\.payDate\)/.test(src)) {
         return falla('overtime beyond the dated LFT weekly limit is no longer refused');
       }
-      if (!/law\.hoursLeft = law\.hoursLeft\.minus\(hours\);/.test(src)) {
-        return falla('the overtime hours of a paycheck no longer add up against the LFT limit');
+      if (!/stated\.set\(week, \(stated\.get\(week\) \?\? new Decimal\(0\)\)\.plus\(hours\)\);/.test(week)) {
+        return falla('the overtime hours of a week no longer add up against the LFT limit');
       }
-      if (!/if \(typeof hours !== 'number' \|\| !Number\.isFinite\(hours\) \|\| hours < 0\) \{/.test(src)) {
+      if (!/if \(unknown\.greaterThan\(0\) && worst\.greaterThan\(limit\)\) \{/.test(week)) {
+        return falla('hours that do not say their week pass the limit of one week unasked (MNE-001-1318)');
+      }
+      if (!/if \(typeof hours !== 'number' \|\| !Number\.isFinite\(hours\) \|\| hours < 0\) \{/.test(week)) {
         return falla('an overtime line without its hours is exempted with nothing checked');
       }
-      if (!/toDecimalPlaces\(2\)\.minus\(used\.exempt\),/.test(src) || !/hoursLeft: maxHours\.minus\(used\.hours\),/.test(src)) {
-        return falla('other runs of the same pay period no longer use up the overtime cap and hours');
+      if (!/toDecimalPlaces\(2\)\.minus\(used\.exempt\),/.test(src) || !/for \(const other of others\) add\(other\.week, other\.hours\);/.test(week)) {
+        return falla('other runs no longer use up the overtime cap of the period and the hours of the week');
       }
       if (!/law\.share = new Decimal\(1\);\s*law\.room = new Decimal\(Infinity\);/.test(src) ||
           !/annualSalary: emp\.annual_salary,/.test(codigoDe('src/services/payroll/common/paycheck-service.ts'))) {

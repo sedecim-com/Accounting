@@ -49,7 +49,7 @@ mnemosine chat
 
 | Orden | Qué hace |
 |---|---|
-| `/help`, `/ayuda` | Ejemplos de qué preguntar (hoy salen en inglés) |
+| `/help`, `/ayuda` | Ejemplos de qué preguntar |
 | `/pending [-v]` | El panel de decisiones sin salir del chat |
 | `/compact` | Resume los turnos viejos para liberar contexto |
 | `/provider <nombre>` | Cambia de modelo a media sesión (arranca conversación nueva) |
@@ -98,12 +98,34 @@ El día a día del agente pasa por dos comandos.
 ### Ver la cola
 
 ```bash
-mnemosine drafts
-mnemosine drafts -s pending_review
-mnemosine drafts -s rejected
+mnemosine draft list                      # lo que espera revisión
+mnemosine draft list -s rejected
+mnemosine draft list --all --json         # todos, para un script
+mnemosine draft show <id>                 # uno completo
 ```
 
-Cada renglón trae fecha, descripción, número de renglones, confianza, estatus e identificador. **No trae el importe**, y no hay filtros ni `--json`: es una lista, no una herramienta de triaje. Si la cola trae 200 borradores y quieres atacar primero los grandes, hoy no se puede desde aquí. Es la brecha más señalada de esta familia en [[Auditorias]].
+Cada renglón de `draft list` trae identificador, estatus, fecha, descripción, número de renglones, **total**, confianza y el UUID del CFDI. No ordena ni filtra por importe: para atacar primero los grandes, pide `--json` y ordénalos fuera. `drafts` sigue funcionando como antes, sin importe y sin salida de máquina.
+
+`draft show <id>` enseña un borrador completo: la misma ficha que `review`, más el modelo que lo propuso y el **hash de lo que se aprobaría**. Con `--json` salen los renglones, el razonamiento, el modelo, el UUID del CFDI y el hash. El identificador de un borrador de otra entidad responde «no encontrado», igual que uno que no existe.
+
+El razonamiento y los textos del CFDI los escribió un modelo o un tercero. Las dos hojas los imprimen sin secuencias de control: un salto de línea sale como un espacio y cualquier otro carácter de control como `�`.
+
+Meses después, la pregunta es otra: por qué está esta póliza en los libros. Se contesta con lo que quedó guardado, sin volver a preguntar al modelo:
+
+```bash
+mnemosine entry explain JE-2026-00042     # desde la póliza
+mnemosine draft explain <id>              # desde el borrador
+```
+
+Si la póliza nació de un borrador, sale el UUID del CFDI, el borrador, el modelo, su razonamiento, quién lo revisó y cuándo, si lo corrigió y el hash aprobado. Si se capturó a mano, lo dice. En los dos casos nombra a quien la creó y a quien la contabilizó según la bitácora. Lo que escribieron el modelo o un tercero sale entre los marcadores `<<<UNTRUSTED_CFDI_DATA>>>` y `<<<END_UNTRUSTED_CFDI_DATA>>>`: es su texto, no un hecho verificado.
+
+También sale qué había leído el agente cuando lo propuso: los precedentes, por su identificador, y las claves del panel de políticas. Lo anota el programa con lo que sus herramientas le devolvieron en ese turno, no el modelo, y ya no se puede cambiar. Hay tres respuestas que no son lo mismo:
+
+- **«nada»**: en ese turno ninguna herramienta le devolvió un precedente ni una clave;
+- **«no se guardó»**: el borrador es anterior a este registro;
+- **«no aplica»**: lo calculó un motor del sistema, no un modelo.
+
+Lo que el agente trae de turnos anteriores de la conversación, y el resumen de precedentes con el que empieza cada sesión, no entran en la lista.
 
 ### Trabajar la cola
 
@@ -113,24 +135,46 @@ mnemosine review
 
 Recorre uno por uno los borradores pendientes. De cada uno ves: identificador, fecha, **confianza de la IA**, descripción, referencia (serie, folio y UUID del CFDI cuando viene de una ingesta), el **razonamiento** del modelo, y la póliza completa renglón por renglón con cargos, abonos y su suma al pie.
 
-Al final de cada borrador, cuatro teclas:
+Al final de cada borrador, estas teclas:
 
 ```text
-[a]pprove and post  [r]eject  [s]kip  [q]uit >
+[a]probar y contabilizar  [e]ditar y aprobar  [r]echazar  ENTER siguiente  [q] salir
 ```
 
 Cuatro cosas que hay que saber antes de tocarlas:
 
-- **`a` aprueba Y postea.** No hay un paso intermedio: la póliza se crea y entra al mayor en el mismo acto. Deshacerla después es `entry reverse`, que deja el espejo y su rastro; no hay borrado.
-- **`s` es *skip*, no «sí».** Y cualquier otra tecla —incluido Enter en blanco, incluido escribir `si`— hace exactamente lo mismo que `s`: pasa al siguiente **sin decir nada**. Si tecleaste algo esperando aprobar y no viste el mensaje `✔ Journal entry … created and posted.`, no aprobaste.
-- **`r` pide el motivo.** Escríbelo bien: queda guardado y es lo que vas a leer dentro de tres meses cuando alguien pregunte por qué ese CFDI no está en el mayor.
+- **`a` aprueba Y postea.** No hay un paso intermedio: la póliza se crea y entra al mayor en el mismo acto. Deshacerla después es `entry reverse` —o `bill void`, si el borrador venía de un CFDI recibido—, que deja el espejo y su rastro; no hay borrado.
+- **`s` no aprueba.** Aquí `s`, `sí` y `y` no valen: el sistema te lo explica y vuelve a preguntar. Enter pasa al siguiente sin tocar el borrador. Si no viste el mensaje «Asiento … creado y contabilizado.», no aprobaste.
+- **`r` pide el motivo.** Escríbelo bien: queda guardado y es lo que vas a leer dentro de tres meses cuando alguien pregunte por qué ese CFDI no está en el mayor. Después te ofrece sembrarlo como precedente.
 - **Apruebas lo que viste, no una fila.** El sistema calcula la huella del contenido que se te mostró y la vuelve a comprobar al aprobar. Si el borrador cambió entremedias, la aprobación se aborta en vez de postear algo distinto de lo que juzgaste.
+
+### Aprobar o rechazar por id
+
+Lo mismo que hace el menú, para quien ya leyó el borrador o lo hace desde un script:
+
+```bash
+mnemosine draft show <id>                                    # léelo; al pie va su hash
+mnemosine draft approve <id> --hash <hash> --yes             # lo contabiliza
+mnemosine draft reject <id> --reason "Va en julio"           # lo rechaza, con su motivo
+mnemosine draft approve --query "vendor=RENTAS SA confidence>=0.9" --dry-run   # sólo lista
+```
+
+- **El hash es tu sí a lo que leíste.** `draft approve` lo exige: uno por id, en el mismo orden. Si el borrador cambió después de que lo viste, sale con código 6 y no contabiliza nada; vuelve a leerlo con `draft show`.
+- **Aprobar contabiliza**, con las mismas comprobaciones y a nombre de la misma persona que en `review`: tu sesión, o el correo de `--user`. Aprobar dos veces deja una sola póliza.
+- **Con varios ids** se comprueban todos antes de contabilizar el primero. Si uno falla al contabilizarse, los anteriores quedan contabilizados, el comando los imprime y dice en cuál se detuvo.
+- **`--query` sólo lista** los pendientes que coinciden, con su total y su hash: `vendor=` (nombre o RFC del emisor), `confidence` y `amount`, con `=`, `>=` o `<=`. No lleva ids, ni `--hash`, ni `--yes`.
+- **Dos clases de borrador se quedan en `review`** y aquí se niegan con código 11: los que propone un motor del sistema (cierre, nómina, bajas de activo, conciliación) y el que daría de alta a un proveedor, porque ese sí se contesta en el menú.
+- **El agente no puede** correr ninguno de los dos.
+
+Por la API es lo mismo: `GET /v1/ai/drafts` da el `hash` de cada borrador, y `POST /v1/ai/drafts/:id/approve` lo acepta en el cuerpo. Con él, un borrador que cambió responde 409 y no contabiliza nada, y uno mal escrito responde 422. En esta versión es opcional: sin él no se compara nada.
+
+### Lo que revisa la aprobación
 
 Si el catálogo de cuentas cambió desde que se creó el borrador y ya no valida, `review` te lo dice con la lista de errores y lo deja pendiente en vez de tirarlo.
 
 **Un borrador que viene de un CFDI recibido crea la factura del proveedor al aprobarlo** (#318). La ingesta liga el borrador al pre-registro de ese CFDI —lo hace el sistema, no el modelo— y `review` te muestra el UUID, el emisor, el método de pago y el total de la factura que va a nacer. Al aprobar, en una sola transacción, nacen la factura (`bills`, con su `cfdi_uuid` y su saldo), la póliza —con la factura como origen, igual que la de `bill inbox run`— y el pre-registro queda en `completed`, así que la bandeja ya no lo vuelve a contabilizar. La huella que apruebas incluye también el CFDI. La aprobación revisa el CFDI y tu póliza, una cosa tras otra. Si alguna falla, se revierte entera, el borrador sigue pendiente y el mensaje nombra la primera que falló; corregida ésa, puede aparecer la siguiente. Éstos son los motivos, en el orden en que se revisan:
 
-- **el CFDI ya no está abierto**: ya se convirtió en factura (por la bandeja o por otro borrador del mismo CFDI), se rechazó en la bandeja, o no es una factura recibida. También pasa si cambia mientras apruebas. No hay nada que aprobar: recházalo con `r` en `mnemosine review`;
+- **el CFDI ya no está abierto**: ya se convirtió en factura (por la bandeja o por otro borrador del mismo CFDI), se rechazó en la bandeja, o no es una factura recibida. También pasa si cambia mientras apruebas. No hay nada que aprobar: recházalo con `r` en `mnemosine review`. Si lo que estuvo mal fue rechazar el CFDI en la bandeja, devuélvelo primero con `mnemosine bill inbox restore <id> --reason "..."` (abajo, el detalle);
 - **sustituye a un gasto vivo**: el CFDI trae relación `04` con otro cuyo gasto sigue en los libros, directamente o a través de otros CFDI de la cadena. Anula ese gasto con `mnemosine bill void <gasto> --reason "..."` y vuelve a aprobar (abajo, el detalle);
 - **otro lo sustituyó**: ya llegó del mismo proveedor una factura con relación `04` que lo nombra. Recházalo en la bandeja con `mnemosine bill inbox run <id> --action reject --reason "..."` (abajo, el detalle);
 - **aplica un anticipo**: el CFDI trae relación `07`. Aplicar un anticipo a proveedor todavía no tiene puerta, así que espera;
@@ -154,6 +198,8 @@ Además, como cualquier borrador, pasa por la huella y el catálogo de cuentas q
 
 **Si anulas un gasto que entró por la bandeja** (MNE-001-1011), su CFDI deja de verse `completed`: vuelve a la bandeja en `draft` y `needs_review`, con un motivo que nombra el gasto anulado, y queda una fila de auditoría con el motivo de la anulación. Ninguna puerta lo contabiliza otra vez por su cuenta: ni el mismo XML subido de nuevo, ni `--retry`, ni un lote, ni las rutas REST. Si se anuló por error, una persona lo vuelve a procesar por su id y con su motivo, `mnemosine bill inbox run <id> --reason "..."`: nace un gasto nuevo con su póliza, una sola vez, y otra fila de auditoría nombra el gasto anulado, el nuevo y el motivo. `bill inbox run --bulk` lo salta. Si el SAT reporta el CFDI cancelado, no se vuelve a ofrecer: al anular queda `rejected`, y volver a procesarlo se niega.
 
+**Si rechazaste un CFDI por error** (MNE-001-1249), una persona lo devuelve a la bandeja con `mnemosine bill inbox restore <id> --reason "..."`; los rechazados se ven con `mnemosine bill inbox list --status rejected`. Queda otra vez por decidir, en `draft` y `needs_review`: nada se contabiliza, y ningún lote programado ni regla automática lo toma. Si pedía aprobación, la pide de nuevo, aunque ya se la hubieran dado antes de rechazarlo. Sus notas conservan el rechazo, y la bitácora guarda quién lo devolvió, por qué y cómo estaba. Se niega si el SAT lo reporta cancelado, si ya está en los libros o si no está rechazado, así que hacerlo dos veces no hace nada. El agente no puede usarla.
+
 ### Lo que conviene mirar antes de aprobar
 
 La pantalla de revisión no trae el CFDI al lado —eso está pendiente—, así que para un borrador que no te cuadre, la referencia trae el UUID y con él, en otra terminal:
@@ -173,7 +219,7 @@ mnemosine entry check --entry <numero>
 
 ### Sobre las compuertas de confirmación
 
-Cuando salgas de `review` y trabajes con `entry post`, `invoice issue`, `payment create` o `bill approve`, vas a ver un `[y/N]`. **Ahí sólo se acepta `y` o `yes`.** Escribir `s`, `si` o `sí` **cancela** la operación, y el mensaje que recibes es un escueto `Aborted.` que no explica que la respuesta no se entendió. Es un defecto conocido y está en [[Auditorias]]; mientras se arregla, la costumbre segura es `y` para sí y `n` para no, siempre, en todo el producto.
+Cuando salgas de `review` y trabajes con `entry post`, `invoice issue`, `payment create` o `bill approve`, vas a ver un `[s/N]`. **Ahí valen `s`, `si`, `sí`, `y` y `yes`.** Con `n` o Enter se cancela. Si escribes otra cosa, el comando dice que no te entendió y vuelve a preguntar una vez.
 
 ---
 
@@ -181,7 +227,7 @@ Cuando salgas de `review` y trabajes con `entry post`, `invoice issue`, `payment
 
 Aquí está la parte que más cambia la relación con el agente, y la que menos se descubre sola.
 
-**Rechazar un borrador no le enseña nada.** El motivo que escribes se guarda junto al borrador y ahí se queda. El modelo *puede* ir a leerlo si en una conversación decide consultar los rechazados, pero eso es una lectura opcional, no un ciclo de aprendizaje. Si rechazas catorce facturas del mismo proveedor por la misma razón, el mes que viene te va a proponer lo mismo catorce veces.
+**Rechazar un borrador, por sí solo, no le enseña nada.** El motivo que escribes se guarda junto al borrador y ahí se queda, salvo que aceptes sembrarlo como precedente cuando `review` te lo ofrece. El modelo *puede* ir a leerlo si en una conversación decide consultar los rechazados, pero eso es una lectura opcional, no un ciclo de aprendizaje. Si rechazas catorce facturas del mismo proveedor por la misma razón, el mes que viene te va a proponer lo mismo catorce veces.
 
 Lo que sí entra al conocimiento permanente del agente son los **precedentes**. Se siembran a mano:
 
@@ -223,7 +269,7 @@ mnemosine question answer <id> 2     # cuando la pregunta trae opciones numerada
 
 ## El panel de decisiones: `pending`
 
-Hay bifurcaciones que el sistema no puede resolver por su cuenta porque no son técnicas sino de criterio del despacho: desde qué monto se capitaliza un activo, qué se hace con un CFDI de un periodo ya cerrado, cuánta diferencia entre un REP y el pago registrado sigue siendo redondeo. Son **17** y viven en un solo lugar:
+Hay bifurcaciones que el sistema no puede resolver por su cuenta porque no son técnicas sino de criterio del despacho: desde qué monto se capitaliza un activo, qué se hace con un CFDI de un periodo ya cerrado, cuánta diferencia entre un REP y el pago registrado sigue siendo redondeo. Todas viven en un solo lugar:
 
 ```bash
 mnemosine pending          # trabajo por resolver + decisiones por definir
@@ -231,7 +277,7 @@ mnemosine pending -v       # con impacto, opciones y por qué esa omisión
 mnemosine pending -a       # incluidas las ya resueltas y las descartadas
 ```
 
-La propiedad importante: **el sistema nunca se bloquea por falta de definición.** Mientras nadie conteste, se opera con la omisión declarada y la pregunta queda visible con la leyenda `operating with: <valor>`. No hay pantallas que se atoren esperando una política.
+La propiedad importante: **el sistema nunca se bloquea por falta de definición.** Mientras nadie conteste, se opera con la omisión declarada y la pregunta queda visible con la leyenda «operando con: <valor>». No hay pantallas que se atoren esperando una política.
 
 Definir, descartar y reabrir:
 
@@ -244,7 +290,7 @@ mnemosine pending reopen rep_tolerancia_importe       # la política cambió
 
 La nota (`-n`) no es decorativa: es lo que explica, meses después, por qué el umbral es el que es.
 
-**Un truco que vale la pena conocer.** El panel de `pending -v` te da impacto, opciones y la razón de la omisión. Pero hay una capa explicativa más larga —por qué se pregunta, qué hace el sistema con cada respuesta, qué pasa si la dejas abierta— y una **vista previa contra tus propios datos** («con un umbral de 20,000 te habría interrumpido 8 veces el año pasado; con 50,000, dos»). Esa capa hoy sólo la muestra el asistente:
+**Un truco que vale la pena conocer.** El panel de `pending -v` te da impacto, opciones, por qué se pregunta, qué hace el sistema con cada respuesta, qué pasa si la dejas abierta y, donde la hay, una **vista previa contra tus propios datos** («con un umbral de 20,000 te habría interrumpido 8 veces el año pasado; con 50,000, dos»). El asistente recorre lo mismo pregunta por pregunta:
 
 ```bash
 mnemosine init --section policies
@@ -341,11 +387,11 @@ Lo que **no** hay hoy: el resumen que imprime `ingest` al terminar no incluye el
 Esta lista existe para que no la descubras en un cierre.
 
 - **No conduce el cierre de mes.** Sabe qué periodo toca y qué le falta —incluidas las colas de la IA: borradores esperando revisión, que bloquean el cierre por cualquier puerta, preguntas sin contestar, operaciones encoladas— y te lo puede decir. Pero `mnemosine close` está declarado irreversible y por construcción no puede ser una herramienta suya. El cierre lo teclea una persona. Ver [[Manual-El-cierre-de-mes]].
-- **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach`, no por el motivo del rechazo.
+- **No aprende de tus rechazos.** Ya está dicho arriba: el ciclo de aprendizaje pasa por `question answer` y `memory teach` (o por el precedente que `review` te ofrece sembrar), no por el motivo del rechazo.
 - **`--continue` no le devuelve la memoria**, sólo te devuelve la transcripción a ti.
-- **`review` no filtra ni aprueba en lote.** Es una cola primero-en-entrar, completa y sin cota. Con 200 borradores son 200 decisiones a mano.
+- **Nadie aprueba en lote lo que no leyó.** `review` es una cola primero-en-entrar, completa y sin filtro. `draft approve` acepta varios ids, pero pide el hash de cada uno: con 200 borradores siguen siendo 200 lecturas.
 - **La pantalla de revisión no trae el comprobante al lado.** Hay que copiar el UUID y consultarlo aparte.
-- **`drafts` no muestra importes ni tiene salida de máquina.** No se puede triar por materialidad desde la terminal.
+- **`draft list` no filtra ni ordena por importe.** Enseña el total y lo da en JSON; el orden por materialidad lo pones tú fuera.
 - **No timbra, no cancela ante el SAT, no presenta declaraciones y no mueve dinero.** Nada de eso es una herramienta suya, ni puede serlo.
 
 Cada uno de estos huecos está registrado con su evidencia en [[Auditorias]] y priorizado en [[Hoja-de-ruta]].
@@ -376,7 +422,7 @@ mnemosine usage --since 7d
 **Cada mes, antes de cerrar**
 
 ```bash
-mnemosine drafts -s pending_review    # que la cola quede en cero
+mnemosine draft list                  # que la cola quede en cero
 mnemosine ledger stale-draft list --days 7
 mnemosine ai stats                    # la evidencia, si estás midiendo en sombra
 ```

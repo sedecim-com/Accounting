@@ -92,7 +92,7 @@ const SERIES =
 
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-001-306-'));
-  f = await crearInquilino('MNE-001-306 INPC door');
+  f = await crearInquilino('MNE-001-306 INPC door', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   await createJournalEntry(

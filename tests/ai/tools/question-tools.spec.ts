@@ -91,7 +91,7 @@ describe('ask_user (interactive)', () => {
     const parsed = JSON.parse((await tool.run(INPUT)) as string);
     expect(parsed.answered).toBe(false);
     expect(parsed.question_id).toBe('q-1');
-    expect(parsed.note).toMatch(/mnemosine questions/);
+    expect(parsed.note).toMatch(/mnemosine question answer/);
     expect(mockRecord).not.toHaveBeenCalled();
   });
 });

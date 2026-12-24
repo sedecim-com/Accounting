@@ -48,6 +48,13 @@ describe('settleAssetSale — pending, updated and result, at the cent', () => {
       .toBe('333.83');
   });
 
+  it('MNE-001-1353: a partially deductible investment is not updated: 87,500.00 pending, sold for 200,000.00, gains 112,500.00', () => {
+    const car = { originalInvestment: '175000.00', deducted: '87500.00', proceeds: '200000.00' };
+    expect(settleAssetSale({ ...car, factor: null })).toEqual({ pending: '87500.00', updated: '87500.00', result: '112500.00' });
+    // The same figures on a fully deductible asset keep the factor.
+    expect(settleAssetSale({ ...car, factor: '1.0500' }).result).toBe('108125.00');
+  });
+
   it('a fully deducted asset gains its whole price', () => {
     expect(settleAssetSale({ originalInvestment: '60000', deducted: '60000', factor: '1.2000', proceeds: '5000.00' }))
       .toEqual({ pending: '0.00', updated: '0.00', result: '5000.00' });

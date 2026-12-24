@@ -146,16 +146,19 @@ export interface ArtefactoResumido {
  */
 export async function ultimoArtefacto(
   entityId: string,
-  tipo: TipoArtefacto
+  tipo: TipoArtefacto,
+  /** The last one of this month or an earlier one; without it, of any month. */
+  upTo?: { year: number; month: number }
 ): Promise<ArtefactoResumido | null> {
   const r = await query<ArtefactoResumido>(
     `SELECT id, tipo, version, anio, mes, tipo_envio, hash_sha256, bytes, sellado,
             generado_en::text AS generado_en
        FROM sat_anexo24_artefactos
       WHERE entity_id = $1 AND tipo = $2
+        AND ($3::int IS NULL OR (anio, mes) <= ($3::int, $4::int))
       ORDER BY anio DESC, mes DESC, generado_en DESC
       LIMIT 1`,
-    [entityId, tipo]
+    [entityId, tipo, upTo?.year ?? null, upTo?.month ?? null]
   );
   return r.rows[0] ?? null;
 }
@@ -179,9 +182,12 @@ export interface GeneratedTrialBalance {
 
 /** The trial balances generated for a month, oldest first (#1321): what was sent is one of them, or none is in the system. */
 export async function trialBalancesOfMonth(
-  scope: EntityScope, year: number, month: number, client: pg.PoolClient
+  scope: EntityScope, year: number, month: number, client?: pg.PoolClient
 ): Promise<GeneratedTrialBalance[]> {
-  const r = await client.query<GeneratedTrialBalance>(
+  const run = client
+    ? (sql: string, params: unknown[]) => client.query<GeneratedTrialBalance>(sql, params)
+    : (sql: string, params: unknown[]) => query<GeneratedTrialBalance>(sql, params);
+  const r = await run(
     `SELECT tipo_envio AS submission, sellado AS sealed, generado_en AS "generatedAt", hash_sha256 AS sha256
        FROM sat_anexo24_artefactos
       WHERE entity_id = $1 AND tenant_id = $2 AND tipo = 'balanza' AND anio = $3 AND mes = $4
