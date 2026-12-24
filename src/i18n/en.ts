@@ -5419,7 +5419,7 @@ export const EN = {
   'policy.received_cfdi_exchange_rate.question':
     'A vendor\'s CFDI arrives in a currency other than the one the books are kept in: at which exchange rate is it recorded?',
   'policy.received_cfdi_exchange_rate.impact':
-    'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
+    'Governs every received CFDI in another currency that becomes a vendor bill: `bill inbox run`, the REST routes that process the inbox, a firm rule in auto mode and the approval of a draft, and the approval of a draft bill of such a CFDI that has no rate yet; pre-registration-service.ts reads it once for each such CFDI. With "hold" none is posted: the CFDI waits in the inbox naming its currency and its rate. With "document_rate" the entry and the bill take the CFDI\'s own TipoCambio; a CFDI that states none, or 1, waits. With "published_rate" they take the rate the source of fuente_tipo_cambio published for the CFDI\'s date; with no rate for that day the CFDI waits and names `mnemosine fx rate set`. Each line of the entry keeps its amount in the CFDI\'s currency and the rate, and the payment realises the difference with the rate of its own day.',
   'policy.received_cfdi_exchange_rate.rationale':
     'NIF B-15, as the accounting manual of this system carries it, recognises a foreign-currency transaction at the exchange rate of its date. Which figure stands for that rate, the one the vendor wrote on the CFDI or the published one, is a choice of accepted practice, and the CFDI\'s rate is the vendor\'s figure. Holding posts nothing at a rate the firm did not choose: the conservative option of ADR-0006.',
   'policy.received_cfdi_exchange_rate.why':
@@ -9595,6 +9595,10 @@ WHAT IS RECORDED
   'ap.bill.create.legacy_tax_key':
     'tax= is the AMOUNT of the IVA of the line, not the rate; use tax-amount= so that it is explicit. tax= stops being accepted in version {version}.',
   'ap.bill.create.done': '· {subtotal} + {tax} tax = {total} {currency} · due {due}',
+  /** MNE-001-1323 · the rate a bill in another currency takes. `origin`: written by a person, published by `source` for `date`, or of its CFDI, where `source` is the answer of the panel. */
+  'ap.bill.exchange_rate.notice':
+    '{currency} at {rate}: {origin, select, written {written by hand} published {published by {source} for {date}} other {from its CFDI, received_cfdi_exchange_rate = {source}}}.',
+  'ap.bill.edit.nothing': 'Nothing to change: pass --exchange-rate, with a figure or alone for the published rate.',
   'ap.bill.create.draft_note': 'Status draft: nothing is in the ledger until `bill approve`.',
   /** #1511 · `bill create`: lines with no tax and no vat= */
   'ap.bill.create.vat_regime_unstated':
@@ -9621,7 +9625,7 @@ WHAT IS RECORDED
   'ap.bill.approve.entry_title': 'Entry {entry} · {date}',
   /** The ledger refusals of `bill approve`; `message` is the engine's. */
   'ap.bill.approve.period_closed':
-    '{bill} cannot be posted: {message}. Its bill date falls in a period that is closed or locked. Reopen the period, or post it in an open one once `bill edit` exists to move the date.',
+    '{bill} cannot be posted: {message}. Its bill date falls in a period that is closed or locked. Reopen the period, or take the bill back with `bill void` and capture it again with a date in an open one: `bill edit` does not move the date.',
   'ap.bill.approve.missing_role': '{bill} cannot be posted: {message}',
   /** `bill inbox`: shared by list, edit and run. */
   'ap.bill.inbox.id_invalid': '"{id}" is not a pre-registration id (uuid). Take it from `bill inbox list`.',
@@ -14772,10 +14776,22 @@ WHAT IS RECORDED
   'help.bill.create.option.line':
     'one line, repeatable: "account=5100;qty=1;price=1000;tax-amount=160". See the key list below',
   'help.bill.create.option.currency': "3-letter ISO code; defaults to the vendor's currency",
+  'help.bill.create.option.exchange_rate':
+    "the books' currency per unit of the bill's; only for a bill in another currency. Defaults to the rate published for the bill date by the source of fuente_tipo_cambio",
   'help.bill.create.option.terms': 'payment terms recorded on the bill; defaults to the vendor terms',
   'help.bill.create.option.description': 'what this bill is for',
   'help.bill.create.option.from_file': 'read the bill as JSON instead: {shape}',
   'help.bill.create.option.json': 'JSON output',
+  'help.bill.edit.description': 'Change the exchange rate of a bill in another currency that has not been approved yet',
+  'help.bill.edit.argument.bill': 'bill number, vendor invoice number or id',
+  'help.bill.edit.option.exchange_rate':
+    "the books' currency per unit of the bill's; with no figure, the rate published for the bill date",
+  'help.bill.edit.footer':
+    'Examples:\n' +
+    '  The rate the dollars of this draft were bought at:\n' +
+    '    mnemosine bill edit BILL-2026-00007 --exchange-rate 18.60\n' +
+    '  Back to the rate published for the date of the bill:\n' +
+    '    mnemosine bill edit BILL-2026-00007 --exchange-rate',
   'help.bill.line.description': 'Line coding',
   'help.bill.line.set.description': 'Re-code one line of a bill that has not been approved yet, or state its VAT destination on any live bill',
   'help.bill.line.set.argument.bill': 'bill number, vendor invoice number or id',
@@ -15015,6 +15031,17 @@ WHAT IS RECORDED
     'The pair "{pair}" converts a currency to itself; the rate would be 1 by definition.',
   'error.VALIDATION_ERROR.fx_rate.source_unknown': 'Unknown source "{source}". The valid sources are: {known}.',
   'error.VALIDATION_ERROR.fx_rate.type_unknown': 'Unknown rate type "{type}". The valid types are: {known}.',
+  // ---- MNE-001-1323 (#1528) · the exchange rate of a vendor bill, ap/bill-exchange-rate.ts ----
+  'error.VALIDATION_ERROR.bill_rate.books_currency':
+    "The bill is in {currency}, the currency of the books: it takes no exchange rate. Nothing was written.",
+  'error.VALIDATION_ERROR.bill_rate.one':
+    'An exchange rate of 1 from {currency} to {functional} is not a rate: it would record the amount in {currency} as if it were {functional}. Nothing was written.',
+  'error.VALIDATION_ERROR.bill_rate.from_cfdi':
+    'This bill comes from a CFDI: its exchange rate is the one the firm chose in {policy}, not one written by hand. Leave the figure out, or change the answer with: mnemosine pending define {policy}. Nothing was written.',
+  'error.VALIDATION_ERROR.bill_rate.not_a_draft':
+    '{bill} is "{status}": its exchange rate only changes while it is a draft. Take it back with `bill void` and capture it again. Nothing was written.',
+  'error.CONFLICT.bill_rate': '{bill} changed while its exchange rate was being stored; nothing was written.',
+  // ---- end of MNE-001-1323 ----
   'error.VALIDATION_ERROR.fx_rate.not_a_number': 'The exchange rate "{rate}" is not a number.',
   'error.VALIDATION_ERROR.fx_rate.not_positive': 'The exchange rate "{rate}" must be a positive number.',
   'error.VALIDATION_ERROR.fx_rate.too_fine':

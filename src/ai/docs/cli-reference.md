@@ -4750,6 +4750,9 @@ Commands:
                                     entry and its source CFDI
   create|crear [options] [vendor]   Capture a vendor bill with its lines and
                                     their account coding
+  edit|editar [options] <bill>      Change the exchange rate of a bill in
+                                    another currency that has not been approved
+                                    yet
   line|linea                        Line coding
   approve|aprobar [options] <bill>  Approve a bill and recognize the liability
                                     in the ledger (DR expense + IVA / CR
@@ -4864,6 +4867,10 @@ Options:
                                   See the key list below
   --currency <code>               3-letter ISO code; defaults to the vendor's
                                   currency
+  --exchange-rate <rate>          the books' currency per unit of the bill's;
+                                  only for a bill in another currency. Defaults
+                                  to the rate published for the bill date by the
+                                  source of fuente_tipo_cambio
   --terms <text>                  payment terms recorded on the bill; defaults
                                   to the vendor terms
   --description <text>            what this bill is for
@@ -4896,6 +4903,36 @@ Examples:
   mnemosine bill create "Papeleria del Centro" --vendor-invoice-number A-4471 --bill-date 2026-07-08 --line "account=6100;qty=1;price=12500.00;tax-amount=2000.00;description=Papeleria de oficina"
   # Two lines, one of them capital equipment; the due date comes from the vendor terms.
   mnemosine bill create --vendor "Papeleria del Centro" --description "Compras de julio" --line "account=6100;price=8600.00;tax-amount=1376.00" --line "account=1220;qty=2;price=15900.00;tax-amount=5088.00"
+  # In dollars, at the rate they were bought at; without --exchange-rate, the one published for 8 July.
+  mnemosine bill create "Nube Sintetica" --bill-date 2026-07-08 --currency USD --exchange-rate 18.60 --line "account=6100;price=1000.00;vat=no_objeto"
+```
+
+### `mnemosine bill edit` (alias: editar)
+
+```
+Usage: mnemosine bill edit|editar [options] <bill>
+
+Change the exchange rate of a bill in another currency that has not been
+approved yet
+
+Arguments:
+  bill                     bill number, vendor invoice number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --exchange-rate [rate]   the books' currency per unit of the bill's; with no
+                           figure, the rate published for the bill date
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  The rate the dollars of this draft were bought at:
+    mnemosine bill edit BILL-2026-00007 --exchange-rate 18.60
+  Back to the rate published for the date of the bill:
+    mnemosine bill edit BILL-2026-00007 --exchange-rate
 ```
 
 ### `mnemosine bill line` (alias: linea)

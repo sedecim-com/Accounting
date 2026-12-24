@@ -3766,6 +3766,16 @@
                     "minLength": 3,
                     "maxLength": 3
                   },
+                  "exchange_rate": {
+                    "anyOf": [
+                      {
+                        "type": "string"
+                      },
+                      {
+                        "type": "number"
+                      }
+                    ]
+                  },
                   "lines": {
                     "type": "array",
                     "items": {

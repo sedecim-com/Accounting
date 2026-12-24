@@ -2369,6 +2369,7 @@
         {"name":"description","flags":"--description <text>","type":"string","required":false},
         {"name":"dueDate","flags":"--due-date <date>","type":"string","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"exchangeRate","flags":"--exchange-rate <rate>","type":"string","required":false},
         {"name":"fromFile","flags":"--from-file <path>","type":"string","required":false},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"line","flags":"--line <spec...>","type":"string[]","required":false},
@@ -2380,6 +2381,26 @@
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":["json"],"file":false}
+    },
+    {
+      "path": "bill edit",
+      "aliases": ["editar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"bill","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"exchangeRate","flags":"--exchange-rate [rate]","type":"boolean|string","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
     },
     {
       "path": "bill inbox answer",

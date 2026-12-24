@@ -44,14 +44,11 @@ const rows = async <T extends Row = Row>(sql: string, params: unknown[]) => (awa
 async function bill(date = '2026-08-15', usdRate?: string, draftOnly = false): Promise<{ id: string; number: string; entryId: string }> {
   const draft = await createBill({
     entity_id: f.entityId, vendor_id: vendorId, created_by: f.userId, bill_date: date, due_date: date,
-    currency_code: usdRate ? 'USD' : 'MXN', vendor_invoice_number: `F-${uuidv4().slice(0, 8)}`,
+    currency_code: usdRate ? 'USD' : 'MXN', exchange_rate: usdRate, vendor_invoice_number: `F-${uuidv4().slice(0, 8)}`,
     lines: [{ account_id: f.cuentas['6100'], unit_price: '10000.00', tax_amount: '1600.00' }],
   });
   // MNE-001-1325: its CFDI, or its VAT would wait in 1135.
   await query(`UPDATE bills SET cfdi_uuid = upper(gen_random_uuid()::text) WHERE id = $1`, [draft.id]);
-  if (usdRate) {
-    await query(`UPDATE bills SET exchange_rate = $3 WHERE id = $1 AND entity_id = $2 AND status = 'draft'`, [draft.id, f.entityId, usdRate]);
-  }
   if (draftOnly) return { id: draft.id, number: draft.bill_number, entryId: '' };
   const { entry } = await approveBill(draft.id, f.userId, { entityId: f.entityId });
   return { id: draft.id, number: draft.bill_number, entryId: entry!.id };
