@@ -965,7 +965,7 @@ export const EN = {
   'error.VALIDATION_ERROR.bank_match.transaction_other_account':
     'Transaction {id} belongs to another bank account: a match group cannot span two accounts.',
   'error.RESOURCE_ALREADY_EXISTS.bank_match.period_closed':
-    "Transaction {id} falls in a period that is '{status, select, missing {nonexistent} other {{status}}}': transactions of a locked period are not matched.",
+    "Transaction {id} falls in a period that is '{status, select, missing {nonexistent} other {{status}}}': in a locked period no transaction is matched and no match is undone.",
   'error.RESOURCE_ALREADY_EXISTS.bank_match.transaction_already_matched':
     'Transaction {id} already has the live match {match}: unapply it before putting it in a new group, or the same money would be matched twice.',
   'error.VALIDATION_ERROR.bank_match.item_entry_not_posted':
@@ -977,6 +977,9 @@ export const EN = {
     'Book item {id} is already matched: unapply that match before including it in a new group.',
   'error.VALIDATION_ERROR.bank_match.opposite_directions':
     'The group adds up {bank} of bank against {books} of books: the two sides point in opposite directions, so the group would match money coming in against money going out.',
+  // MNE-001-1287: the API asserts the amount the match covers.
+  'error.VALIDATION_ERROR.bank_match.asserted_amount_differs':
+    'The match covers {covered} and the request asserts {asserted}. The amount is the one the bank transaction and the document share: send that figure, or name another document.',
   'error.VALIDATION_ERROR.bank_match.orphan_transaction':
     'Transaction {id} receives no book item: the adjustments and the residual absorb it whole, so it would be marked as matched with nothing to explain it. Take it out of the group or give it an item.',
   'error.VALIDATION_ERROR.bank_match.orphan_item':

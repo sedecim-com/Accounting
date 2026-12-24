@@ -874,7 +874,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.bank_match.transaction_other_account':
     'El movimiento {id} pertenece a otra cuenta bancaria: un grupo de cotejo no puede cruzar dos cuentas.',
   'error.RESOURCE_ALREADY_EXISTS.bank_match.period_closed':
-    "El movimiento {id} cae en un periodo '{status, select, missing {inexistente} other {{status}}}': no se cotejan movimientos de un periodo cerrado con llave.",
+    "El movimiento {id} cae en un periodo '{status, select, missing {inexistente} other {{status}}}': en un periodo cerrado con llave no se coteja ningún movimiento ni se deshace un cotejo.",
   'error.RESOURCE_ALREADY_EXISTS.bank_match.transaction_already_matched':
     'El movimiento {id} ya tiene el cotejo vivo {match}: desaplícalo antes de meterlo en un grupo nuevo, o el mismo dinero quedaría cotejado dos veces.',
   'error.VALIDATION_ERROR.bank_match.item_entry_not_posted':
@@ -885,6 +885,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La partida {id} ya está cotejada: desaplica ese cotejo antes de incluirla en un grupo nuevo.',
   'error.VALIDATION_ERROR.bank_match.opposite_directions':
     'El grupo suma {bank} de banco contra {books} de libros: los dos lados apuntan en direcciones opuestas, así que el grupo cotejaría una entrada de dinero contra una salida.',
+  'error.VALIDATION_ERROR.bank_match.asserted_amount_differs':
+    'El cotejo cubre {covered} y la petición dice {asserted}. El importe es el que comparten el movimiento de banco y el documento: manda esa cifra, o nombra otro documento.',
   'error.VALIDATION_ERROR.bank_match.orphan_transaction':
     'El movimiento {id} no recibe ninguna partida de libros: los ajustes y el residual lo absorben entero, así que quedaría marcado como cotejado sin nada que lo explique. Sácalo del grupo o dale una partida.',
   'error.VALIDATION_ERROR.bank_match.orphan_item':

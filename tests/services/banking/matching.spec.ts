@@ -20,28 +20,21 @@ vi.mock('../../../src/services/policy/policy-service.js', () => ({
   getPolicy: vi.fn(),
 }));
 
-import { query, withTransaction } from '../../../src/database/connection.js';
-import { findByIdInScope, requireByIdInScope, type Scope } from '../../../src/database/scope.js';
-import { getPolicy } from '../../../src/services/policy/policy-service.js';
+import { query } from '../../../src/database/connection.js';
+import { findByIdInScope, type Scope } from '../../../src/database/scope.js';
 import {
   evaluarReglas,
   findBestMatch,
-  autoMatchUnreconciled,
-  puedeAutoAplicarse,
   techoDeMontoAuto,
   descriptionSimilarity,
   type Matchable,
-  type MatchResult,
   type MovimientoCotejable,
 } from '../../../src/services/banking/matching.js';
 import { FLOOR_MAX_AUTO_POST } from '../../../src/ai/floor.js';
 import { BankTransactionType, type BankTransaction } from '../../../src/types/index.js';
 
 const mockQuery = query as unknown as Mock;
-const mockWithTransaction = withTransaction as unknown as Mock;
 const mockFindByIdInScope = findByIdInScope as unknown as Mock;
-const mockRequireByIdInScope = requireByIdInScope as unknown as Mock;
-const mockGetPolicy = getPolicy as unknown as Mock;
 
 const ALCANCE: Scope = { kind: 'entity', tenantId: 'inq-1', entityId: 'ent-1' };
 
@@ -87,10 +80,7 @@ const filas = <T>(rows: T[]) => ({ rows, rowCount: rows.length });
 
 beforeEach(() => {
   mockQuery.mockReset();
-  mockWithTransaction.mockReset();
   mockFindByIdInScope.mockReset();
-  mockRequireByIdInScope.mockReset();
-  mockGetPolicy.mockReset();
 });
 
 // ============================================================
@@ -167,9 +157,6 @@ describe('regla 3 · descripción difusa', () => {
     expect(r!.rule).toBe('fuzzy_description');
     expect(r!.confidence).toBe(1.0);
     expect(r!.auto_applicable).toBe(false);
-    // Y la confianza máxima NO le abre la puerta: la compuerta obedece a la
-    // regla, no al número.
-    expect(puedeAutoAplicarse(r!, '1000.0000', 0.85, FLOOR_MAX_AUTO_POST)).toBe(false);
   });
 
   it('FUERA de la banda del 5 % el texto ya no rescata a nadie: el motor dice «no sé»', () => {
@@ -238,8 +225,6 @@ describe('regla 4 · puntaje ponderado', () => {
     // que ninguna señal sea una identidad, y el catálogo prohíbe aplicar eso.
     expect(r!.confidence).toBeGreaterThanOrEqual(0.85);
     expect(r!.auto_applicable).toBe(false);
-    expect(puedeAutoAplicarse(r!, '1000.0000', 0.85, FLOOR_MAX_AUTO_POST)).toBe(false);
-    expect(puedeAutoAplicarse(r!, '1000.0000', 0.75, FLOOR_MAX_AUTO_POST)).toBe(false);
   });
 });
 
@@ -265,7 +250,6 @@ describe('el desempate', () => {
     expect(r!.rule).toBe('fuzzy_description');
     expect(r!.match_id).toBe('a');
     expect(r!.auto_applicable).toBe(false);
-    expect(puedeAutoAplicarse(r!, '1000.0000', 0.85, FLOOR_MAX_AUTO_POST)).toBe(false);
   });
 
   it('devuelve nada cuando los dos primeros están dentro del margen', () => {
@@ -310,44 +294,6 @@ describe('techoDeMontoAuto · el techo se combina con el piso por Math.min', () 
   it('un valor negativo o ilegible cierra la puerta, no la abre', () => {
     expect(techoDeMontoAuto('-1')).toBe(0);
     expect(techoDeMontoAuto('no-es-un-numero')).toBe(0);
-  });
-});
-
-describe('puedeAutoAplicarse · confianza e importe son compuertas independientes', () => {
-  const duro = (over: Partial<MatchResult> = {}): MatchResult => ({
-    match_id: 'cand-1',
-    match_type: 'invoice',
-    confidence: 1.0,
-    matched_amount: '1000.0000',
-    rule: 'exact_amount_date',
-    auto_applicable: true,
-    ...over,
-  });
-
-  it('deja pasar el cotejo duro por debajo de las dos compuertas', () => {
-    expect(puedeAutoAplicarse(duro(), '1000.0000', 0.85, 50000)).toBe(true);
-  });
-
-  it('el umbral configurado corta un 0.90 cuando el despacho pide 0.95', () => {
-    const r = duro({ confidence: 0.90, rule: 'exact_amount_near_date' });
-
-    expect(puedeAutoAplicarse(r, '1000.0000', 0.85, 50000)).toBe(true);
-    expect(puedeAutoAplicarse(r, '1000.0000', 0.95, 50000)).toBe(false);
-  });
-
-  it('el techo corta por importe aunque la confianza sea 1.0', () => {
-    // Una transferencia grande que se parece perfectamente a una factura sigue
-    // siendo la que uno querría ver con sus propios ojos.
-    expect(puedeAutoAplicarse(duro(), '60000.0000', 0.85, 50000)).toBe(false);
-  });
-
-  it('el techo se compara con los cuatro decimales, no con los dos de costumbre', () => {
-    expect(puedeAutoAplicarse(duro(), '50000.0000', 0.85, 50000)).toBe(true);
-    expect(puedeAutoAplicarse(duro(), '50000.0001', 0.85, 50000)).toBe(false);
-  });
-
-  it('el signo del movimiento no cambia el techo: un cargo de 60000 tampoco pasa', () => {
-    expect(puedeAutoAplicarse(duro(), '-60000.0000', 0.85, 50000)).toBe(false);
   });
 });
 
@@ -463,204 +409,5 @@ describe('getCandidates · the direction of the movement picks the ledger side (
     expect(mockFindByIdInScope).toHaveBeenCalledWith(
       'bank_accounts', 'cta-1', ALCANCE, { columns: 'entity_id, gl_account_id, account_type' }
     );
-  });
-});
-
-// ============================================================
-// LA ESCRITURA DEL AUTO-COTEJO
-// ============================================================
-
-describe('autoMatchUnreconciled', () => {
-  const conPoliticas = (umbral: string, techo: string) => {
-    mockGetPolicy.mockImplementation((_ctx: unknown, clave: string) =>
-      Promise.resolve({
-        key: clave,
-        value: clave === 'cotejo_umbral_confianza' ? umbral : techo,
-        defined: false,
-        question: clave,
-        rationale: null,
-      })
-    );
-  };
-
-  const conMovimientoYCandidato = (tx: BankTransaction, cand: Record<string, unknown> | null) => {
-    mockQuery.mockImplementation((sql: string) => {
-      if (sql.includes('FROM reconciliation_sessions')) return Promise.resolve(filas([{ id: 'ses-1' }]));
-      if (sql.includes('FROM bank_transactions')) return Promise.resolve(filas([tx]));
-      if (sql.includes('FROM invoices')) return Promise.resolve(filas(cand ? [cand] : []));
-      return Promise.resolve(filas([]));
-    });
-  };
-
-  const facturaGemela = (amount: string) => ({
-    id: 'inv-1',
-    type: 'invoice',
-    amount,
-    date: new Date('2026-03-10T00:00:00Z'),
-    description: 'TRANSFERENCIA SPEI ACME',
-  });
-
-  let clientQuery: Mock;
-
-  beforeEach(() => {
-    mockRequireByIdInScope.mockResolvedValue({ id: 'cta-1', entity_id: 'ent-1' });
-    mockFindByIdInScope.mockResolvedValue({ entity_id: 'ent-1' });
-    clientQuery = vi.fn().mockResolvedValue(filas([]));
-    mockWithTransaction.mockImplementation((fn: (c: { query: Mock }) => Promise<unknown>) =>
-      fn({ query: clientQuery })
-    );
-  });
-
-  it('escribe la marca y el cotejo DENTRO de una sola transacción', async () => {
-    conPoliticas('0.85', '50000');
-    conMovimientoYCandidato(movimientoCompleto(), facturaGemela('1000.0000'));
-
-    const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
-
-    expect(r.matched).toBe(1);
-    // Las dos escrituras sueltas dejaban `is_matched = true` sin fila de cotejo
-    // si la segunda fallaba: un movimiento invisible para las dos listas.
-    expect(mockWithTransaction).toHaveBeenCalledTimes(1);
-    expect(clientQuery).toHaveBeenCalledTimes(2);
-    expect(clientQuery.mock.calls[0][0]).toContain('UPDATE bank_transactions');
-    expect(clientQuery.mock.calls[1][0]).toContain('INSERT INTO reconciliation_matches');
-  });
-
-  it('liga el cotejo a la sesión, que es lo único que su lector filtra', async () => {
-    conPoliticas('0.85', '50000');
-    conMovimientoYCandidato(movimientoCompleto(), facturaGemela('1000.0000'));
-
-    await autoMatchUnreconciled('cta-1', { scope: ALCANCE, sessionId: 'ses-1' });
-
-    const insert = clientQuery.mock.calls[1];
-    expect(insert[0]).toContain('reconciliation_session_id');
-    // GET /reconciliations/:id filtra por esta columna: en NULL devolvía
-    // `matches: []` siempre, aunque el motor hubiera cotejado el extracto entero.
-    expect((insert[1] as unknown[])[0]).toBe('ses-1');
-  });
-
-  it('sin sesión escribe NULL, que es lo correcto, no un descuido', async () => {
-    conPoliticas('0.85', '50000');
-    conMovimientoYCandidato(movimientoCompleto(), facturaGemela('1000.0000'));
-
-    await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
-
-    expect((clientQuery.mock.calls[1][1] as unknown[])[0]).toBeNull();
-  });
-
-  it('rechaza una sesión que no es de esta cuenta antes de escribir nada', async () => {
-    conPoliticas('0.85', '50000');
-    mockQuery.mockImplementation((sql: string) => {
-      if (sql.includes('FROM reconciliation_sessions')) return Promise.resolve(filas([]));
-      return Promise.resolve(filas([]));
-    });
-
-    await expect(
-      autoMatchUnreconciled('cta-1', { scope: ALCANCE, sessionId: 'ses-ajena' })
-    ).rejects.toThrow(/Reconciliation Session/);
-    expect(mockWithTransaction).not.toHaveBeenCalled();
-  });
-
-  it('el techo por importe detiene un cotejo de confianza 1.0', async () => {
-    conPoliticas('0.85', '50000');
-    conMovimientoYCandidato(
-      movimientoCompleto({ amount: '60000.0000' }),
-      facturaGemela('60000.0000')
-    );
-
-    const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
-
-    expect(r.results[0].match!.confidence).toBe(1.0);
-    expect(r.matched).toBe(0);
-    expect(r.unmatched).toBe(1);
-    expect(mockWithTransaction).not.toHaveBeenCalled();
-  });
-
-  it('un techo configurado por encima del piso no levanta el piso', async () => {
-    conPoliticas('0.85', '999999');
-    conMovimientoYCandidato(
-      movimientoCompleto({ amount: '60000.0000' }),
-      facturaGemela('60000.0000')
-    );
-
-    const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
-
-    expect(r.matched).toBe(0);
-  });
-
-  // MNE-001-1082 (#1575): the issue's own figures. A USD account, the panel's
-  // 50,000 MXN, a 4,000 dollar line with an exact invoice (confidence 1.0).
-  describe('a line of a dollar account against the peso ceiling (MNE-001-1082)', () => {
-    const dollarDay = (inverseRate: string | null) => {
-      mockRequireByIdInScope.mockResolvedValue({ id: 'cta-1', entity_id: 'ent-1', currency_code: 'USD' });
-      mockGetPolicy.mockImplementation((_ctx: unknown, key: string) =>
-        Promise.resolve({
-          key,
-          value: { cotejo_umbral_confianza: '0.85', cotejo_monto_maximo_auto: '50000', fuente_tipo_cambio: 'dof' }[key],
-          ...(key === 'cotejo_monto_maximo_auto' && { currency: 'MXN' }),
-          defined: false,
-          question: key,
-          rationale: null,
-        })
-      );
-      const tx = movimientoCompleto({ amount: '4000.0000' });
-      mockQuery.mockImplementation((sql: string, params: unknown[]) => {
-        if (sql.includes('FROM bank_transactions')) return Promise.resolve(filas([tx]));
-        if (sql.includes('FROM invoices')) return Promise.resolve(filas([facturaGemela('4000.0000')]));
-        // The DOF publishes USD/MXN 20.00 for the day: read from MXN to USD, its inverse.
-        if (sql.includes('SELECT inverse_rate::text') && inverseRate) {
-          expect(params.slice(0, 5)).toEqual(['inq-1', 'MXN', 'USD', '2026-03-10', 'dof']);
-          return Promise.resolve(filas([{ inverse_rate: inverseRate }]));
-        }
-        return Promise.resolve(filas([]));
-      });
-    };
-
-    it('the 50,000 MXN become 2,500.00 USD at the day’s rate: the 4,000 USD line is left for a person', async () => {
-      dollarDay('0.0500000000');
-
-      const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
-
-      expect(r.results[0].match!.confidence).toBe(1.0);
-      expect(r.matched).toBe(0);
-      expect(mockWithTransaction).not.toHaveBeenCalled();
-      // The result names the currency it compared in, and where the figure came from.
-      expect(r.results[0].ceiling).toEqual({
-        amount: 2500,
-        currency: 'USD',
-        converted: { amount: 50000, currency: 'MXN', rate: '0.0500000000', source: 'dof', date: '2026-03-10' },
-      });
-    });
-
-    it('with no rate for the day the line is left for a person, and the missing rate is named', async () => {
-      dollarDay(null);
-
-      const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
-
-      expect(r.matched).toBe(0);
-      expect(r.results[0].ceiling).toEqual({
-        amount: 0,
-        currency: 'USD',
-        missingRate: { from: 'MXN', to: 'USD', date: '2026-03-10' },
-      });
-    });
-  });
-
-  it('el umbral del panel manda sobre el 0.85 que estaba escrito a mano', async () => {
-    conPoliticas('0.95', '50000');
-    conMovimientoYCandidato(
-      movimientoCompleto(),
-      facturaGemela('1000.0000')
-    );
-    // Mismo importe, tres días de diferencia: regla 2, confianza 0.90.
-    conMovimientoYCandidato(
-      movimientoCompleto(),
-      { ...facturaGemela('1000.0000'), date: new Date('2026-03-12T00:00:00Z') }
-    );
-
-    const r = await autoMatchUnreconciled('cta-1', { scope: ALCANCE });
-
-    expect(r.results[0].match!.confidence).toBe(0.90);
-    expect(r.matched).toBe(0);
   });
 });

@@ -117,11 +117,11 @@ const CASES: readonly Case[] = [
     `El movimiento ${TX} pertenece a otra cuenta bancaria: un grupo de cotejo no puede cruzar dos cuentas.`,
     `Transaction ${TX} belongs to another bank account: a match group cannot span two accounts.`],
   ['error.RESOURCE_ALREADY_EXISTS.bank_match.period_closed', { id: TX, status: 'locked' },
-    `El movimiento ${TX} cae en un periodo 'locked': no se cotejan movimientos de un periodo cerrado con llave.`,
-    `Transaction ${TX} falls in a period that is 'locked': transactions of a locked period are not matched.`],
+    `El movimiento ${TX} cae en un periodo 'locked': en un periodo cerrado con llave no se coteja ningún movimiento ni se deshace un cotejo.`,
+    `Transaction ${TX} falls in a period that is 'locked': in a locked period no transaction is matched and no match is undone.`],
   ['error.RESOURCE_ALREADY_EXISTS.bank_match.period_closed', { id: TX, status: 'missing' },
-    `El movimiento ${TX} cae en un periodo 'inexistente': no se cotejan movimientos de un periodo cerrado con llave.`,
-    `Transaction ${TX} falls in a period that is 'nonexistent': transactions of a locked period are not matched.`],
+    `El movimiento ${TX} cae en un periodo 'inexistente': en un periodo cerrado con llave no se coteja ningún movimiento ni se deshace un cotejo.`,
+    `Transaction ${TX} falls in a period that is 'nonexistent': in a locked period no transaction is matched and no match is undone.`],
   ['error.RESOURCE_ALREADY_EXISTS.bank_match.transaction_already_matched', { id: TX, match: MATCH },
     `El movimiento ${TX} ya tiene el cotejo vivo ${MATCH}: desaplícalo antes de meterlo en un grupo nuevo, o ` +
       'el mismo dinero quedaría cotejado dos veces.',
@@ -138,6 +138,11 @@ const CASES: readonly Case[] = [
       'opuestas, así que el grupo cotejaría una entrada de dinero contra una salida.',
     'The group adds up -500.0000 of bank against 500.0000 of books: the two sides point in opposite ' +
       'directions, so the group would match money coming in against money going out.'],
+  ['error.VALIDATION_ERROR.bank_match.asserted_amount_differs', { asserted: '500.50', covered: '1160.0000' },
+    'El cotejo cubre 1160.0000 y la petición dice 500.50. El importe es el que comparten el movimiento de banco y ' +
+      'el documento: manda esa cifra, o nombra otro documento.',
+    'The match covers 1160.0000 and the request asserts 500.50. The amount is the one the bank transaction and ' +
+      'the document share: send that figure, or name another document.'],
   ['error.VALIDATION_ERROR.bank_match.orphan_transaction', { id: TX },
     `El movimiento ${TX} no recibe ninguna partida de libros: los ajustes y el residual lo absorben entero, ` +
       'así que quedaría marcado como cotejado sin nada que lo explique. Sácalo del grupo o dale una partida.',
@@ -183,7 +188,7 @@ const CASES: readonly Case[] = [
       'is not lifted from here.'],
 ];
 
-const KEYS_OF_THIS_BLOCK = 27;
+const KEYS_OF_THIS_BLOCK = 28;
 
 /** The error a call throws or rejects with, for one assertion on all of it. */
 async function caught(act: () => unknown): Promise<AppError> {

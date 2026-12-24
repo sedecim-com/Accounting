@@ -1738,9 +1738,9 @@ export const E1_2: Criterio[] = [
     enunciado: 'Ningún cotejo se aplica solo cuando su única señal es el parecido del texto',
     mutantes: [
       {
-        archivo: 'src/services/banking/matching.ts',
-        de: '  if (!result.auto_applicable) return false;',
-        a: '  if (false) return false;',
+        archivo: 'src/services/banking/match-service.ts',
+        de: "  if (!autoApplicable) return 'solo-similitud';",
+        a: "  if (false) return 'solo-similitud';",
         porque: 'la compuerta deja de mirar el veto de la regla: un desempate decidido por la descripción vuelve a aplicarse en firme y a sellar la partida de libros',
       },
       {
@@ -1770,7 +1770,8 @@ export const E1_2: Criterio[] = [
         return falla('la regla de similitud dejó de vetarse: puede volver a decidir sola un desempate que las reglas duras rechazaron');
       }
       // 2. Y la compuerta lo OBEDECE. Es la mitad que faltaba.
-      if (!/if \(!result\.auto_applicable\) return false;/.test(motor)) {
+      //    MNE-001-1287: one gate, read by the terminal and by the REST auto-match.
+      if (!/if \(!autoApplicable\) return 'solo-similitud';/.test(svc)) {
         return falla('la compuerta de aplicación dejó de leer el veto de la regla: el motor lo pone y nadie lo mira, que es el defecto original');
       }
       // 3. Y la omisión tiene MOTIVO CONTABLE, no un silencio: una causa que no
