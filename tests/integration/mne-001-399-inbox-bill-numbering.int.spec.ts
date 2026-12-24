@@ -35,6 +35,16 @@ const RESEED = fs.readFileSync(
   path.resolve(__dirname, '../../src/database/migrations/176_bill_and_vendor_counters_cover_the_numbers_already_issued.sql'),
   'utf-8'
 );
+/**
+ * Migration 176 for one tenant. It walks every tenant, and here that is every
+ * tenant the specs before this one left behind: the replay took 19 to 30
+ * seconds in CI and grew with each new spec. Its statements are untouched.
+ */
+function reseedOf(tenantId: string): string {
+  const walk = 'SELECT id FROM tenants LOOP';
+  expect(RESEED.split(walk)).toHaveLength(2);
+  return RESEED.replace(walk, `SELECT id FROM tenants WHERE id = '${tenantId}' LOOP`);
+}
 const service = new PreRegistrationService();
 const YEAR = new Date().getFullYear();
 
@@ -229,7 +239,7 @@ describe('MNE-001-399 · inbox bill numbering', () => {
     const client = await getClient();
     try {
       await client.query('BEGIN');
-      await client.query(RESEED);
+      await client.query(reseedOf(f.tenantId));
       await client.query('COMMIT');
     } finally {
       client.release();
