@@ -259,7 +259,7 @@ export async function findLegalParametersAt(
   const r = await executor(client)<LegalParameter>(
     `SELECT DISTINCT ON (key) ${SELECT_COLUMNS}
        FROM legal_parameters
-      WHERE jurisdiction = $1 AND key = ANY($2::text[]) AND effective_from <= $3::date
+      WHERE effective_from <= $3::date AND jurisdiction = $1 AND key = ANY($2::text[])
       ORDER BY key, effective_from DESC`,
     [jurisdiction, [...keys], onDate]
   );
