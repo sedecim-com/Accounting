@@ -4367,8 +4367,8 @@ Options:
   -e, --entity <idOrName>                         legal entity to operate on (defaults to the active one)
   -t, --tenant <id>                               tenant (firm) whose data to scope to
   -u, --user <email>                              acting user, for attribution and permissions
-  --tax-id <id>                                   RFC (Mexico), EIN (USA) or VAT number
-  --tax-id-type <type>                            rfc | ein | vat (defaults from the entity's country)
+  --tax-id <id>                                   RFC (Mexico), EIN (USA) or VAT number; an SSN or ITIN is read without it, from a pipe or a hidden prompt
+  --tax-id-type <type>                            rfc | ein | vat | ssn | itin (defaults from the entity's country; nine digits in a row need it stated)
   --contact <name>                                contact person
   --email <address>                               contact email
   --phone <number>                                contact phone
@@ -4418,7 +4418,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
 
-The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
+The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. Nine digits in a row need their tax_id_type: ein, ssn or itin. An SSN or ITIN is stored encrypted, and a file that carries one is not kept. Any other file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
 
 Examples:
   Always first: the row and the column of every datum that cannot be loaded, and nothing written:
@@ -4549,7 +4549,8 @@ Options:
                            its shape is validated before anything is written
                            (required)
   --tax-id-type <type>     rfc | ein | vat (defaults to the type the vendor has,
-                           then to the entity's country)
+                           then to the entity's country; nine digits in a row
+                           need it stated)
   --reason <text>          justification recorded in the audit trail (required)
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
@@ -5519,7 +5520,8 @@ Options:
   --last-name <text>       family name, for an individual
   --tax-id <id>            RFC (MX), EIN (US) or VAT number
   --tax-id-type <type>     one of: rfc, ein, vat; inferred from the entity's
-                           country
+                           country, except for nine digits in a row, which need
+                           it stated
   --email <address>        billing contact email
   --phone <number>         contact phone
   --terms <text>           payment terms, e.g. "Net 30"
@@ -5557,7 +5559,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
 
-The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
+The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. Nine digits in a row need their tax_id_type, ein; a customer is not loaded with an SSN or ITIN. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
 
 Examples:
   Always first: the row and the column of every datum that cannot be loaded, and nothing written:

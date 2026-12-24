@@ -8565,6 +8565,14 @@ QUÉ QUEDA REGISTRADO
     'Esta entidad está constituida en "{country}", que no tiene un tipo de identificador fiscal por omisión. Di cuál con --tax-id-type {types}.',
   'ap.vendor.create.tax_id_type_unknown': '--tax-id-type "{value}" no existe. Usa uno de: {types}.',
   'ap.vendor.create.tax_id_type_alone': 'Llegó --tax-id-type sin --tax-id.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class.
+  'ap.vendor.create.individual_in_argv':
+    'Un SSN o ITIN no se da en --tax-id. Quita --tax-id: con --tax-id-type ssn o itin el número se lee de una tubería o de una pregunta que no muestra lo tecleado. No se escribió nada.',
+  'ap.vendor.create.tin_terminal':
+    'El número se lee de una tubería o de una pregunta que no muestra lo tecleado, y esta terminal no tiene pregunta. Pásalo por tubería: printf \'%s\' "$TIN" | mnemosine vendor create … --tax-id-type ssn',
+  'ap.vendor.create.individual_accepted': '{type} {tin} aceptado: se guarda cifrado, como con el W-9, y se muestra por sus últimos cuatro dígitos.',
+  'ap.vendor.tax.set.individual':
+    'Un {class} se registra con `mnemosine vendor w9 record {vendor} --tin-type {type} …`, que lee el número sin mostrarlo. No se escribió nada.',
   'ap.vendor.create.terms_not_understood':
     'Las condiciones de pago "{terms}" no se entendieron, así que nunca podría calcularse un vencimiento con ellas. Usa "Net 30", "2/10 Net 30" o "Due on receipt".',
   'ap.vendor.create.tax_id_accepted': 'Identificador fiscal {taxId} aceptado bajo: {rule}.',
@@ -13421,7 +13429,7 @@ QUÉ QUEDA REGISTRADO
   'help.customer.create.option.first_name': 'nombre de pila, para una persona física',
   'help.customer.create.option.last_name': 'apellidos, para una persona física',
   'help.customer.create.option.tax_id': 'RFC (MX), EIN (EE. UU.) o número de IVA (VAT)',
-  'help.customer.create.option.tax_id_type': 'uno de: {types}; se infiere del país de la entidad',
+  'help.customer.create.option.tax_id_type': 'uno de: {types}; se infiere del país de la entidad, salvo con nueve dígitos seguidos, que piden decirlo',
   'help.customer.create.option.email': 'correo del contacto de facturación',
   'help.customer.create.option.phone': 'teléfono de contacto',
   'help.customer.create.option.terms': 'condiciones de pago, p. ej. "Net 30"',
@@ -14023,8 +14031,8 @@ QUÉ QUEDA REGISTRADO
     'Da de alta un proveedor con su identificador fiscal, sus condiciones de pago, su moneda y su cuenta de ' +
     'gasto por omisión',
   'help.vendor.create.argument.name': 'razón social',
-  'help.vendor.create.option.tax_id': 'RFC (México), EIN (EE. UU.) o número de IVA (VAT)',
-  'help.vendor.create.option.tax_id_type': '{types} (por omisión, según el país de la entidad)',
+  'help.vendor.create.option.tax_id': 'RFC (México), EIN (EE. UU.) o número de IVA (VAT); un SSN o ITIN se lee sin ella, de una tubería o de una pregunta oculta',
+  'help.vendor.create.option.tax_id_type': '{types} (por omisión, según el país de la entidad; nueve dígitos seguidos piden decirlo)',
   'help.vendor.create.option.contact': 'persona de contacto',
   'help.vendor.create.option.email': 'correo de contacto',
   'help.vendor.create.option.phone': 'teléfono de contacto',
@@ -14098,7 +14106,7 @@ QUÉ QUEDA REGISTRADO
     'Corrige el identificador fiscal de un proveedor, con el motivo y un registro de auditoría que guarda el valor anterior y el nuevo; no se reescribe ningún documento contabilizado',
   'help.vendor.tax.set.argument.vendor': 'número, nombre o id del proveedor',
   'help.vendor.tax.set.option.tax_id': 'el RFC (México), EIN (EE. UU.) o número de IVA (VAT) correcto; su forma se valida antes de escribir nada (obligatorio)',
-  'help.vendor.tax.set.option.tax_id_type': '{types} (por omisión, el tipo que ya tiene el proveedor y, si no tiene, según el país de la entidad)',
+  'help.vendor.tax.set.option.tax_id_type': '{types} (por omisión, el tipo que ya tiene el proveedor y, si no tiene, según el país de la entidad; nueve dígitos seguidos piden decirlo)',
   'help.vendor.tax.set.option.json': 'salida en JSON',
   'help.vendor.tax.set.footer':
     'Cambia un renglón del catálogo de proveedores y escribe su registro de auditoría: el identificador anterior, el nuevo, quién y por qué.\n' +
@@ -16442,6 +16450,11 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'record_import.not_yes_no': '«{value}» no es sí ni no.',
   'record_import.currency_invalid': '«{value}» no es una clave de moneda de tres letras, como MXN.',
   'record_import.tax_id_type_alone': 'dice el tipo de un identificador fiscal que el renglón no trae.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class: said by the services, so by every door.
+  'error.VALIDATION_ERROR.tax_id.class_needed':
+    'Nueve dígitos seguidos son un EIN o un SSN, y cada uno tiene su formato. Di la clase en tax_id_type (--tax-id-type): ein, ssn o itin. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_id.customer_individual':
+    'Un cliente no se da de alta con un {type}: dalo de alta sin el identificador, o con su EIN. No se escribió nada.',
   'record_import.tax_id_type_needed':
     'el país de la entidad no tiene un tipo de identificador fiscal propio, así que cada identificador necesita esta columna con uno de: {types}.',
   'record_import.tax_id_type_unknown': '«{value}» no es uno de: {types}.',
@@ -16464,7 +16477,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.customer.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.customer.import.footer':
-    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
+    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre. Nueve dígitos seguidos piden su tipo_de_identificador, ein; un cliente no se carga con un SSN o ITIN. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine customer import --file ./clientes.csv --dry-run\n' +
@@ -16476,7 +16489,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.vendor.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.vendor.import.footer':
-    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
+    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre. Nueve dígitos seguidos piden su tipo_de_identificador: ein, ssn o itin. Un SSN o ITIN se guarda cifrado, y un archivo que lo trae no se conserva. Cualquier otro archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine vendor import --file ./proveedores.csv --dry-run\n' +

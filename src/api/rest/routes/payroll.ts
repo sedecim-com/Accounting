@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { boundedString, emailString, integerNumber, uuidString } from '../../../utils/zod-compat.js';
 import { keyedIssueParams, schemaMessage } from '../../../utils/zod-client-errors.js';
 import { parseW4 } from '../../../services/payroll/usa/federal/w4.js';
-import { INDIVIDUAL_TIN_RE } from '../../../services/ap/vendor-w9.js';
+import { INDIVIDUAL_TIN_RE } from '../../../services/ap/individual-tin.js';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
