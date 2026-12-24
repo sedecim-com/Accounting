@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import pg from 'pg';
 
 /**
- * The migration of MNE-001-1266 · the record of filed returns gains the annual
+ * Migration 421 (MNE-001-1266) · the record of filed returns gains the annual
  * ISR, the IMSS, the INFONAVIT and the payroll tax of a state, over a database
  * that already keeps the monthly returns of two firms.
  *
