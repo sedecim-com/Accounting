@@ -1577,6 +1577,20 @@ export const ES: Record<keyof typeof EN, string> = {
     'Este nodo de pago se pagó con tarjeta de crédito (FormaDePagoP 04) y la entidad {count, plural, =0 {no tiene ninguna cuenta de tarjeta de crédito (credit-card) activa} other {tiene # cuentas de tarjeta de crédito (credit-card) activas y el nodo {named, select, yes {nombra en CtaOrdenante la tarjeta ••••{last4}, que no identifica a una sola de ellas} other {no nombra ninguna en CtaOrdenante}}}}: el pago abona la tarjeta con la que se hizo, no el banco, así que sólo se crea cuando esa tarjeta se sabe. No se creó pago ni póliza. {count, plural, =0 {Da de alta la tarjeta con `mnemosine bank account create --type credit-card`} other {Regístralo a mano en su tarjeta, con la fecha del pago, con `mnemosine {command} <tarjeta>`}} y corre `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
+  // ---- MNE-001-1329: see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.rep_payment_date':
+    'Este nodo de pago {stated, select, yes {dice la FechaPago «{date}», que no es una fecha} other {no dice FechaPago}}, así que no se sabe qué día se pagó. No se usa la fecha del CFDI: puede emitirse hasta el quinto día del mes siguiente (RMF regla 2.7.1.32), y el IVA sigue al mes del pago (LIVA arts. 1-B y 5 fr. III). No se creó ni se ligó ningún pago ni póliza. FechaPago es obligatoria en el complemento: su emisor lo sustituye por uno que diga la fecha, y ése se procesa.',
+  'error.CFDI_REQUIERE_DECISION.rep_account_not_ours':
+    'Este nodo de pago dice en CtaOrdenante la cuenta ••••{last4}, que no es «{account}», la única cuenta bancaria activa de la entidad. La LISR art. 27 fr. III pide pagar «desde cuentas abiertas a nombre del contribuyente». No se creó ningún pago ni póliza. Si es el número de «{account}», captúralo con `mnemosine bank account edit`; si es otra cuenta o una tarjeta de la entidad, registra el pago a mano en ella, con la fecha del pago, usando `mnemosine payment create --bank <cuenta>`. Después corre `mnemosine rep reconcile`. Si la cuenta no es de la entidad, una persona decide cómo se registra el pago.',
+  'error.CFDI_REQUIERE_DECISION.rep_live_bills':
+    'Las facturas {bills} están todas vivas y llevan el UUID {uuid} que este complemento paga: una factura del proveedor registrada más de una vez. No se registró ni se ligó nada. Anula las capturadas por error con `mnemosine bill void` y corre `mnemosine rep reconcile`.',
+  'error.CFDI_REQUIERE_DECISION.rep_annulled_bill':
+    'Este nodo de pago {live, select, yes {paga además {bills}, anulada en los libros o con su CFDI cancelado en el SAT, así que todo el pago espera (política rep_voided_document; con post_live_documents sólo se pagan sus facturas vivas)} other {no paga ninguna factura viva: el UUID que nombra está en {bills}, anulada en los libros o con su CFDI cancelado en el SAT}}. No se registró ni se ligó nada, y su IVA no se liberó: la LIVA art. 5 fr. II pide el CFDI en el que conste. Si el proveedor sustituyó la factura, pide el CFDI nuevo y el complemento que lo nombre. Si la factura se anuló por error, procesa otra vez su CFDI con `mnemosine bill inbox run <id> --reason "<motivo>"` y corre `mnemosine rep reconcile`.',
+  'rep.bill_with_cancelled_cfdi': '{status}, CFDI cancelado en el SAT',
+  'rep.annulled_bill_left_out':
+    'El complemento paga además {bills}, anulada en los libros o con su CFDI cancelado en el SAT. No se le aplicó nada y su parte del movimiento de banco no está registrada: sólo se pagaron las facturas vivas (política rep_voided_document = post_live_documents).',
+  // ---- end of MNE-001-1329 ----
+
   // MNE-001-1246: see en.ts.
   'rep.own_account_not_named':
     'El pago no nombra ninguna cuenta bancaria nuestra y movió la cuenta contable del rol banco, como antes: {why, select, stated {el REP dice en {field} la cuenta ••••{last4}, que no es «{account}», la única cuenta bancaria activa de la entidad} ledger {«{account}», la única cuenta bancaria activa de la entidad, contabiliza en la {ledger}, y el rol banco en la {role}} other {«{account}», la única cuenta bancaria activa de la entidad, está en {kept}, y el pago en {currency}}}. Su póliza del Anexo 24 pedirá nuestra cuenta bancaria.{why, select, ledger { Apunta las dos a la misma cuenta contable (`mnemosine bank account set --gl-account`, o `mnemosine account role set banco`) y los siguientes la nombrarán.} other {}}',
@@ -3708,13 +3722,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.rep_voided_document.question':
     'Un pago de un complemento (REP) cubre una factura viva y otra que los libros anularon: ¿qué pasa?',
   'policy.rep_voided_document.impact':
-    'Aplica a un complemento que la entidad emitió. Con «review» todo el pago espera a una persona, así que el IVA de la factura viva sigue como no cobrado hasta entonces. Con «post_live_documents» el pago se registra sólo por las facturas vivas y su IVA se libera; la parte de la factura anulada queda sin registrar, con un aviso guardado en el complemento.',
+    'Aplica a un complemento que la entidad emitió o recibió; una factura recibida cuenta también como anulada cuando el SAT reporta su CFDI cancelado. Con «review» todo el pago espera a una persona, así que el IVA de la factura viva sigue como no cobrado o no pagado hasta entonces. Con «post_live_documents» el pago se registra sólo por las facturas vivas y su IVA se libera; la parte de la factura anulada queda sin registrar, con un aviso guardado en el complemento.',
   'policy.rep_voided_document.rationale':
-    'Un complemento se emite sólo cuando el dinero efectivamente se recibe (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, pregunta 11), así que uno que nombra una factura que los libros anularon los contradice, y sólo una persona puede decir cuál está mal; el ADR-0006 elige la opción que no registra sin revisión, como hace `rep_documento_desconocido` al esperar. Un despacho que contabiliza directo de los CFDI puede registrar los documentos vivos, cuyo IVA se causa cuando se cobra (LIVA arts. 1o.-B, 11 y 17).',
+    'Un complemento se emite sólo cuando el dinero efectivamente se recibe (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, pregunta 11), así que uno que nombra una factura que los libros anularon los contradice, y sólo una persona puede decir cuál está mal; el ADR-0006 elige la opción que no registra sin revisión, como hace `rep_documento_desconocido` al esperar. Un despacho que contabiliza directo de los CFDI puede registrar los documentos vivos, cuyo IVA se causa cuando se cobra (LIVA arts. 1o.-B, 11 y 17) y se acredita cuando se paga (LIVA art. 5o. fr. III); el IVA de la anulada no tiene CFDI en el que conste (LIVA art. 5o. fr. II).',
   'policy.rep_voided_document.why':
-    'Cuando un movimiento de banco paga varias facturas y una de ellas está anulada o cancelada en los libros, o el complemento o los libros están mal. Unos despachos quieren aclararlo antes de registrar nada; otros quieren cobrar de una vez las facturas que sí siguen en pie.',
+    'Cuando un movimiento de banco paga varias facturas y una de ellas está anulada o cancelada en los libros, o el complemento o los libros están mal. Unos despachos quieren aclararlo antes de registrar nada; otros quieren cobrar o pagar de una vez las facturas que sí siguen en pie.',
   'policy.rep_voided_document.what':
-    'Por omisión mando todo el pago a revisión y nombro la factura anulada. Con «post_live_documents» cobro las facturas vivas, no aplico nada a la anulada y guardo un aviso que la nombra.',
+    'Por omisión mando todo el pago a revisión y nombro la factura anulada. Con «post_live_documents» cobro o pago las facturas vivas, no aplico nada a la anulada y guardo un aviso que la nombra.',
   'policy.rep_voided_document.if_skipped':
     'Todo el pago va a revisión, nombrando la factura anulada.',
   'policy.rep_voided_document.option.review':
@@ -11250,6 +11264,13 @@ QUÉ QUEDA REGISTRADO
   'ap.check.duplicate_bill.none': 'ninguno',
   'ap.check.duplicate_bill_line':
     '{bill} ({id}) · {vendor} · {match, select, uuid {UUID {key}} vendor_invoice {folio {key}} other {con fecha {key}}} · {total} {currency} · como {others}',
+  /** MNE-001-1329: see en.ts. */
+  'ap.check.rep_linked_in_doubt.found':
+    'pagos ligados a un complemento de pago (REP) recibido que hoy esperaría a una persona: el REP no dice FechaPago, o dice una cuenta que no es de la entidad, ' +
+    'o la factura está anulada, tiene su CFDI cancelado o comparte su UUID con otra; si se reversa el pago lo decide el contador, y no se deshizo nada',
+  'ap.check.rep_linked_in_doubt.none': 'ninguno',
+  'ap.check.rep_linked_line':
+    '{payment} · {vendor} · {date} · {amount} {currency} · REP {rep} · {why, select, no_date {no dice una FechaPago legible} account {dice la cuenta ••••{what}, que no es de la entidad} annulled_bill {paga {what}, anulada o con su CFDI cancelado} other {{what} están vivas con el mismo UUID}}',
   'ap.check.summary':
     '{blocking, plural, one {# bloqueante} other {# bloqueantes}} · {warnings, plural, one {# aviso} other {# avisos}}',
   'help.cashflow.description':

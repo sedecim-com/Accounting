@@ -429,16 +429,16 @@ describe('the review reason of a REP is one language', () => {
       value: ({ rep_tolerancia_importe: '0.01', rep_ventana_dias: '3', rep_pago_no_registrado: 'crear_pago' } as Record<string, string>)[key] ?? '',
     }));
     mockQuery.mockImplementation(async (sql: string) =>
-      /JOIN bills b/.test(sql)
-        ? { rows: [{ id: 'bill-1', vendor_id: 'vendor-1', currency_code: 'MXN', tax_amount: '16.00', total_amount: '116.00' }] }
+      /FROM bills b/.test(sql)
+        ? { rows: [{ id: 'bill-1', bill_number: 'BILL-1', status: 'approved', cfdi_cancelled: false, vendor_id: 'vendor-1', currency_code: 'MXN', tax_amount: '16.00', total_amount: '116.00' }] }
         : { rows: [] }
     );
     mockRecordVendorPayment.mockRejectedValue(new ValidationError({ key: 'error.VALIDATION_ERROR.payment.no_application' }));
 
     const r = await ligarPagoREP({
       tenantId: 'ten-1', entityId: 'ent-1', userId: 'usr-1', cfdiUuid: 'a1b2c3d4-0000-4000-8000-000000000002',
-      direction: 'recibido', indice: 0, fechaCfdi: new Date('2026-08-10'), monedaFuncional: 'MXN',
-      pago: { formaDePagoP: '03', monto: 116, docsRelacionados: [{ uuid: 'a1b2c3d4-0000-4000-8000-000000000003', impPagado: 116 }] } as never,
+      direction: 'recibido', indice: 0, monedaFuncional: 'MXN',
+      pago: { fechaPago: '2026-08-10T12:00:00', formaDePagoP: '03', monto: 116, docsRelacionados: [{ uuid: 'a1b2c3d4-0000-4000-8000-000000000003', impPagado: 116 }] } as never,
     });
 
     expect(r.accion).toBe('revision');
@@ -479,6 +479,30 @@ describe('the review reason of a REP is one language', () => {
         'one of them: creating the payment would move the default bank account, whichever the money left or entered. No payment and no ' +
         'entry were created. Record it by hand on its account, with the date of the payment, using `mnemosine payment create --bank <account>`, ' +
         'and run `mnemosine rep reconcile`, which links it.'],
+    // MNE-001-1329 (#1529): the date and the account a received REP has to state.
+    ['a FechaPago that is no date', { fechaPago: '2026-02-30T12:00:00' }, [],
+      'error.CFDI_REQUIERE_DECISION.rep_payment_date', { stated: 'yes', date: '2026-02-30T12:00:00' },
+      'Este nodo de pago dice la FechaPago «2026-02-30T12:00:00», que no es una fecha, así que no se sabe qué día se pagó. No se usa la ' +
+        'fecha del CFDI: puede emitirse hasta el quinto día del mes siguiente (RMF regla 2.7.1.32), y el IVA sigue al mes del pago (LIVA ' +
+        'arts. 1-B y 5 fr. III). No se creó ni se ligó ningún pago ni póliza. FechaPago es obligatoria en el complemento: su emisor lo ' +
+        'sustituye por uno que diga la fecha, y ése se procesa.',
+      'This payment node states the FechaPago «2026-02-30T12:00:00», which is not a date, so the day of the payment is not known. The ' +
+        'date of the CFDI is not used: it may be issued up to the fifth day of the next month (RMF rule 2.7.1.32), and the VAT follows the ' +
+        'month of the payment (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created or linked. FechaPago is mandatory in ' +
+        'the receipt: its issuer replaces it with one that states the date, and that one is processed.'],
+    ['one bank account and an account that is not it', { formaDePagoP: '03', payerAccount: '0121-8000-1111-2222-34' },
+      [{ id: 'a', account_name: 'Operativa', account_type: 'checking', iban: 'MX00 1234' }],
+      'error.CFDI_REQUIERE_DECISION.rep_account_not_ours', { account: 'Operativa', last4: '2234' },
+      'Este nodo de pago dice en CtaOrdenante la cuenta ••••2234, que no es «Operativa», la única cuenta bancaria activa de la entidad. La ' +
+        `LISR art. 27 fr. III pide pagar «desde cuentas abiertas a nombre del contribuyente». No se creó ningún pago ni póliza. Si es el ` +
+        'número de «Operativa», captúralo con `mnemosine bank account edit`; si es otra cuenta o una tarjeta de la entidad, registra el ' +
+        'pago a mano en ella, con la fecha del pago, usando `mnemosine payment create --bank <cuenta>`. Después corre `mnemosine rep ' +
+        'reconcile`. Si la cuenta no es de la entidad, una persona decide cómo se registra el pago.',
+      'This payment node names in CtaOrdenante the account ••••2234, which is not "Operativa", the entity\'s only active bank account. LISR ' +
+        'art. 27 fr. III asks for payments made from accounts opened in the name of the taxpayer. No payment and no entry were created. If ' +
+        'it is the number of "Operativa", record it with `mnemosine bank account edit`; if it is another account or a card of the entity, ' +
+        'record the payment by hand on it, with the date of the payment, using `mnemosine payment create --bank <account>`. Then run ' +
+        '`mnemosine rep reconcile`. If the account is not of the entity, a person decides how the payment is recorded.'],
     // Decision review #1512: a received form 04 moves the entity's credit card.
     ['a card payment and no credit-card account', { formaDePagoP: '04' }, [{ id: 'a', account_type: 'checking' }],
       'error.CFDI_REQUIERE_DECISION.rep_credit_card', { count: 0, named: 'no', last4: '', command: 'payment create --bank' },
@@ -505,14 +529,14 @@ describe('the review reason of a REP is one language', () => {
       value: ({ rep_tolerancia_importe: '0.01', rep_ventana_dias: '3', rep_pago_no_registrado: 'crear_pago' } as Record<string, string>)[key] ?? '',
     }));
     mockQuery.mockImplementation(async (sql: string) =>
-      /JOIN bills b/.test(sql)
-        ? { rows: [{ id: 'bill-1', vendor_id: 'vendor-1', currency_code: 'MXN', tax_amount: '16.00', total_amount: '116.00' }] }
+      /FROM bills b/.test(sql)
+        ? { rows: [{ id: 'bill-1', bill_number: 'BILL-1', status: 'approved', cfdi_cancelled: false, vendor_id: 'vendor-1', currency_code: 'MXN', tax_amount: '16.00', total_amount: '116.00' }] }
         : { rows: /FROM bank_accounts/.test(sql) ? accounts : [] }
     );
     const r = await ligarPagoREP({
       tenantId: 'ten-1', entityId: 'ent-1', userId: 'usr-1', cfdiUuid: 'a1b2c3d4-0000-4000-8000-000000000004',
-      direction: 'recibido', indice: 0, fechaCfdi: new Date('2026-08-10'), monedaFuncional: 'MXN',
-      pago: { ...node, monto: 116, docsRelacionados: [{ uuid: 'a1b2c3d4-0000-4000-8000-000000000003', impPagado: 116 }] } as never,
+      direction: 'recibido', indice: 0, monedaFuncional: 'MXN',
+      pago: { fechaPago: '2026-08-10T12:00:00', ...node, monto: 116, docsRelacionados: [{ uuid: 'a1b2c3d4-0000-4000-8000-000000000003', impPagado: 116 }] } as never,
     });
     expect(r).toMatchObject({ accion: 'revision', motivo: spanish });
     expect(mockRecordVendorPayment).not.toHaveBeenCalled();

@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { markBillCfdiCancelled } from '../../src/services/ap/bill-cfdi-cancellation.js';
-import { runApChecks, type ApOpenBill, type ApPaidBill } from '../../src/services/ap/ap-checks.js';
+import { runApChecks, type ApCheckBill, type ApOpenBill, type ApPaidBill } from '../../src/services/ap/ap-checks.js';
 
 // ============================================================
 // MNE-001-432 (#643), against a real database: `ap check` names each open
@@ -22,6 +22,9 @@ let a: Fixture;
 let b: Fixture;
 let empty: Fixture;
 const uuid = (n: number): string => `AAAAAAAA-4320-4000-8000-00000000000${n}`;
+
+/** The bill a probe names; the payments of `rep-linked-in-doubt` name none. */
+const billNumber = (x: ApCheckBill): string => ('bill_number' in x ? x.bill_number : '');
 
 async function vendor(fx: Fixture, name: string): Promise<string> {
   const id = uuidv4();
@@ -78,7 +81,7 @@ afterAll(async () => {
 describe('ap check · cancelled-cfdi-open', () => {
   it('names each open bill of the entity with the mark and an amount due, with number, vendor, UUID and balance', async () => {
     const r = await runApChecks(a.entityId);
-    expect(r.results.map((x) => x.name)).toEqual(['cancelled-cfdi-open', 'cancelled-cfdi-paid', 'duplicate-bill']);
+    expect(r.results.map((x) => x.name)).toEqual(['cancelled-cfdi-open', 'cancelled-cfdi-paid', 'duplicate-bill', 'rep-linked-in-doubt']);
     const [open] = r.results;
     const probe = { ...open, bills: open.bills as ApOpenBill[] };
     expect(probe).toMatchObject({ level: 'warning', count: 2 });
@@ -95,12 +98,12 @@ describe('ap check · cancelled-cfdi-open', () => {
   it('names the sister entity its own bill only', async () => {
     const [probe] = (await runApChecks(b.entityId, { checks: ['cancelled-cfdi-open'] })).results;
     expect(probe.count).toBe(1);
-    expect(probe.bills.map((x) => x.bill_number)).toEqual(['B1-432']);
+    expect(probe.bills.map(billNumber)).toEqual(['B1-432']);
   });
 
   it('is clean for an entity with no marked bill', async () => {
     const r = await runApChecks(empty.entityId);
-    expect(r.results).toHaveLength(3);
+    expect(r.results).toHaveLength(4);
     for (const probe of r.results) expect(probe).toMatchObject({ level: 'clean', count: 0, bills: [] });
     expect(r).toMatchObject({ blocking: 0, warnings: 0 });
   });
@@ -128,7 +131,7 @@ describe('ap check · cancelled-cfdi-paid (MNE-001-610)', () => {
   it('names the sister entity its own paid bill only, though it carries the same UUID as P3', async () => {
     const [probe] = (await runApChecks(b.entityId, { checks: ['cancelled-cfdi-paid'] })).results;
     expect(probe).toMatchObject({ level: 'warning', count: 1 });
-    expect(probe.bills.map((x) => x.bill_number)).toEqual(['B2-432']);
+    expect(probe.bills.map(billNumber)).toEqual(['B2-432']);
   });
 
   it('runs alone when asked, and the open probe still leaves the paid bills out', async () => {
@@ -136,6 +139,6 @@ describe('ap check · cancelled-cfdi-paid (MNE-001-610)', () => {
     expect(r.results.map((x) => x.name)).toEqual(['cancelled-cfdi-paid']);
     expect(r).toMatchObject({ blocking: 0, warnings: 1 });
     const [open] = (await runApChecks(a.entityId, { checks: ['cancelled-cfdi-open'] })).results;
-    expect(open.bills.map((x) => x.bill_number)).toEqual(['P1-432', 'P2-432']);
+    expect(open.bills.map(billNumber)).toEqual(['P1-432', 'P2-432']);
   });
 });

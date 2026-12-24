@@ -203,7 +203,7 @@ describe('R2 · the receipt an issued REP created (rep_pago_no_registrado = crea
         fechaPago: '2026-10-20T12:00:00', formaDePagoP: '03', monedaP: 'MXN', monto: 9280,
         docsRelacionados: [{ uuid: invoiceUuid, impSaldoAnt: 9280, impPagado: 9280, impSaldoInsoluto: 0, monedaDR: 'MXN' }],
       },
-      fechaCfdi: new Date('2026-10-20T12:00:00Z'), monedaFuncional: 'MXN',
+      monedaFuncional: 'MXN',
     });
     await ours(true);
     expect(rep.accion, rep.motivo).toBe('creado');

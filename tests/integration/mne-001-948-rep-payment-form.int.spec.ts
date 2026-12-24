@@ -101,7 +101,7 @@ const link = (
 ): Promise<ResultadoREP> =>
   ligarPagoREP({
     tenantId: f.tenantId, entityId: f.entityId, userId: f.userId, cfdiUuid: uuidv4(), direction, indice: 0,
-    fechaCfdi: fechaEnPeriodo(), monedaFuncional: 'MXN',
+    monedaFuncional: 'MXN',
     pago: {
       fechaPago: fechaEnPeriodo().toISOString(), formaDePagoP: form, monedaP: 'MXN', monto: Number(d.total),
       docsRelacionados: [{ uuid: d.cfdiUuid, impSaldoAnt: Number(d.total), impPagado: Number(d.total), impSaldoInsoluto: 0, monedaDR: 'MXN' }],
