@@ -76,6 +76,8 @@ export interface IsrEarning {
   /** Hours paid; for overtime, required and checked against the LFT weekly limit. */
   hours?: number;
   is_taxable_isr?: boolean;
+  /** A leave line that states it is an indemnity of fr. III; checked by `disabilityLeavesOf` (MNE-001-1273). */
+  disability_indemnity_due_by?: string;
 }
 
 /** Who is paid and when: the calendar year and the prior use of the cap hang from it. */
@@ -98,6 +100,8 @@ export interface IsrExemptionContext {
    * and the worker gets the 50 % of everyone else.
    */
   annualSalary?: string | null;
+  /** The wages this paycheck's leaves discount (006): not part of the year's income (MNE-001-1273). */
+  leaveDiscount?: Decimal.Value;
 }
 
 /** LISR art. 93 fr. I: the exempt share of overtime pay (0.5). */
@@ -153,6 +157,10 @@ export async function isrPartsOf(
       ? EXEMPT_CAP_BY_EARNING_TYPE[e.earning_type]
       : null;
     if (e.is_taxable_isr === false) {
+      parts.push({ exempt: new Decimal(e.amount), taxable: new Decimal(0) });
+    } else if (mx && e.disability_indemnity_due_by) {
+      // LISR art. 93 fr. III: an indemnity for a work risk or an illness is
+      // exempt whole, and the paragraph after the limit keeps it out of it.
       parts.push({ exempt: new Decimal(e.amount), taxable: new Decimal(0) });
     } else if (mx && capKey) {
       const room = rooms.get(e.earning_type) ?? (await exemptRoom(mx, e.earning_type, capKey));

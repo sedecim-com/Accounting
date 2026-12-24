@@ -1954,6 +1954,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.leave.amount':
     'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} lleva la clave {key} y necesita un ' +
     'importe mayor que cero (dice {value})',
+  'payroll.leave.indemnity':
+    'la {kind, select, deduction {deducción} other {percepción}} de tipo {type} dice `disability_indemnity_due_by` = ' +
+    '{value}, que sólo va en una percepción con `cfdi_clave_sat` «014» cuyo `disability_type` es «01» (riesgo de trabajo) ' +
+    'o «02» (enfermedad), y es uno de «law», «collective_contract» o «law_contract» (LISR art. 93 fr. III); quítalo de cualquier otra línea',
   'payroll.leave.outside_period':
     'la incapacidad de la {kind, select, deduction {deducción} other {percepción}} de tipo {type} va del {from} al {to}, ' +
     'y el periodo de pago del {start} al {end}: se mandan sólo sus días dentro del periodo',
@@ -1970,6 +1974,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'nodo Incapacidades, y su línea no declara la incapacidad; la corrida se calcula de nuevo con `days`, ' +
     '`disability_type`, `disability_from` y `disability_imss_certified` en esa línea',
   // ---- end of MNE-001-1258 ----
+  // ---- MNE-001-1273 · a receipt whose leave takes all it paid is not stamped; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.cfdi_nothing_paid':
+    'El recibo {id} del empleado {employee} no se puede timbrar: paga {received} y su incapacidad descuenta {discounted}, ' +
+    'así que no hubo pago al trabajador. Cuando no hay pago no se emite el CFDI de nómina (SAT, guía de llenado del ' +
+    'recibo de nómina, pregunta 3). No se mandó nada al PAC.',
+  // ---- end of MNE-001-1273 ----
   // ---- MNE-001-1052 · the run refuses a worker with the registration and no SBC; see en.ts ----
   'error.VALIDATION_ERROR.payroll.imss_base_missing':
     'La corrida {run} no se calculó: las cuotas del IMSS de un trabajador con registro patronal (un contrato 01 a 08, ' +
@@ -5266,6 +5276,24 @@ export const ES: Record<keyof typeof EN, string> = {
     'Los ramos se suman sin redondear y el total de cada lado va al centavo, mitad hacia arriba',
   'policy.imss_quota_rounding.option.per_branch_to_the_cent':
     'Cada ramo va al centavo primero, mitad hacia arriba, y el total es su suma',
+
+  // MNE-001-1273 (#1769); see en.ts.
+  'policy.child_cancer_licence_quotas.question':
+    'En los días de una licencia para cuidar a un hijo con cáncer (tipo 04) que certificó el IMSS, ¿se cobran las cuotas del IMSS?',
+  'policy.child_cancer_licence_quotas.impact':
+    'Decide las cuotas del IMSS de los días de una licencia de tipo 04 que expidió el Instituto y, con ellas, el neto del trabajador, la póliza de nómina, el pasivo patronal y la hoja para cotejar las cuotas. La lee disability-leave.ts, sólo cuando un recibo trae esa licencia. Con «as_a_disability_leave» esos días sólo pagan retiro e INFONAVIT, como las incapacidades de tipo 01, 02 y 03. Con «charge_every_day» pagan todos los ramos. Del 1 al 15 de diciembre de 2026, con un SBC de 330.00 y cinco días, el trabajador paga 78.38 y el patrón 703.61 con la primera, y 117.56 y 1,005.91 con la segunda. Los recibos ya calculados no cambian.',
+  'policy.child_cancer_licence_quotas.rationale':
+    'El art. 31 fr. IV de la LSS exime de las cuotas, salvo la de retiro, los días de una incapacidad que expidió el Instituto. El art. 140 Bis de la LSS le da al padre o a la madre una licencia, que también expide el Instituto, pero ninguno de los dos artículos dice si el primero alcanza a la segunda, y no se encontró un criterio oficial. El catálogo de nómina del SAT pone la licencia entre los tipos de incapacidad, con la clave 04, así que por omisión se trata como las demás, por lectura de este sistema y no por la norma (ADR-0006).',
+  'policy.child_cancer_licence_quotas.why':
+    'Cobrar cuotas que la ley exime les cuesta al trabajador y al patrón; no cobrar las que sí se deben deja un adeudo con recargos. La ley no dice en cuál de los dos casos está esta licencia. Si el IMSS o tu asesor te dijo que sus días se cobran, elige esa opción.',
+  'policy.child_cancer_licence_quotas.what':
+    'En cada recibo con una licencia de tipo 04 que certificó el IMSS, saco sus días de los ramos distintos de retiro, o los cobro, según esta respuesta, y la corrida dice cuál de las dos aplicó. Una licencia que el IMSS no certificó se cobra todos los días con las dos respuestas.',
+  'policy.child_cancer_licence_quotas.if_skipped':
+    'Trato la licencia como las demás incapacidades: sus días sólo pagan retiro e INFONAVIT, y la corrida lo dice.',
+  'policy.child_cancer_licence_quotas.option.as_a_disability_leave':
+    'Sus días sólo pagan retiro e INFONAVIT, como una incapacidad',
+  'policy.child_cancer_licence_quotas.option.charge_every_day':
+    'Sus días pagan todos los ramos de las cuotas del IMSS',
 
   'policy.filing_rounding_to_pesos.question':
     'En el papel de trabajo fiscal del mes, ¿qué cifras ajustas a pesos: cada renglón que capturas o sólo el importe a pagar?',
@@ -14744,12 +14772,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Si sí la expidió, manda `disability_imss_certified` como true y vuelve a calcular la corrida.',
   'payrun.calculate.leave_child_care_licence':
     'Empleado {employee}: la licencia por cuidados médicos de hijos con cáncer (tipo 04), {days, plural, one {# día} other {# días}} ' +
-    'del {from} al {to}, conserva esos días en las cuotas del IMSS: la ley no dice si el art. 31 fr. IV de la LSS, que ' +
-    'exime los días de una incapacidad, alcanza a la licencia del art. 140 Bis. Pregúntale al IMSS antes de pagarlas.',
-  'payrun.calculate.leave_discount_in_isr_base':
-    'Empleado {employee}: los {amount} descontados por la incapacidad del {from} al {to} salieron del neto y no de la ' +
-    'base del ISR, que son los sueldos enviados: el art. 96 de la LISR no nombra este descuento entre lo que baja la ' +
-    'base. Si el trabajador no ganó esos sueldos, consúltalo con tu contador antes de aprobar la corrida.',
+    'del {from} al {to}: {quotas, select, charge_every_day {las cuotas del IMSS se cobran por esos días} other {esos días ' +
+    'sólo pagan la cuota de retiro y el INFONAVIT, como una incapacidad}}, según lo que respondió esta entidad en ' +
+    '`child_cancer_licence_quotas` o su valor por omisión. La ley no dice si el art. 31 fr. IV de la LSS, que exime los ' +
+    'días de una incapacidad, alcanza a la licencia del art. 140 Bis: confírmalo con el IMSS.',
   'payrun.calculate.leave_already_charged':
     'Empleado {employee}: otra corrida del periodo ya había cobrado las cuotas del IMSS de {days, plural, one {# día} other {# días}} ' +
     'de incapacidad ({from} al {to}). Cobró {charged_employee} al trabajador y {charged_employer} al patrón, y el periodo ' +

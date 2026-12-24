@@ -333,15 +333,18 @@ async function stampHoldingThePaycheck(
     employee: r.emp_number,
   });
 
-  // Days worked in period (inclusive)
-  // #243 · Días de calendario, inclusive: este número viaja en el XML que se
-  // le timbra al SAT.
-  const days = daysBetween(periodStart, periodEnd) + 1;
-
   // THE KEY OF EACH PERCEPTION COMES FROM ITS TYPE (MNE-001-931): see `payrollPerceptionsNode`.
   // Before anything is sent, and together with the deductions whose key asks for a node not written yet.
   const perceptionsNode = payrollPerceptionsNode(paycheckId, earnings.rows, deductions.rows);
   const leavesNode = payrollLeavesNode(earnings.rows, deductions.rows);
+  // #243 · Calendar days of the period, inclusive, less those of a leave it discounts (MNE-001-1273).
+  const days = payrollPaidDays({
+    paycheckId,
+    employee: r.emp_number,
+    periodDays: daysBetween(periodStart, periodEnd) + 1,
+    received: new Decimal(r.gross_earnings).plus(r.subsidio_entregado_efectivo ?? 0),
+    deductions: deductions.rows,
+  });
 
   const payrollType = payrollTypeForRunType(r.run_type);
   const paymentPeriodicity = paymentPeriodicityFor(payrollType, r.pay_frequency);
@@ -775,6 +778,49 @@ export function payrollLeavesNode(earnings: readonly StoredPerception[], deducti
     ...deductions.filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY).map((d) => leave(d, centsOf([d.amount]))),
   ];
   return nodes.length === 0 ? '' : xmlElement('nomina12:Incapacidades', [], nodes.join(''), '      ');
+}
+
+/**
+ * CONTRACT: NumDiasPagados, the days the receipt pays (#1769, MNE-001-1273).
+ *
+ * The SAT's filling guide (last change 16 Jan 2026, read 2026-12-23, quoted in
+ * src/ai/docs/payroll.md) asks for the days paid to the worker, above zero, so
+ * the days of a leave the receipt discounts (006) come out of the calendar
+ * days of the period. Those of a leave the employer pays (014) stay: they are
+ * paid. Where the days a payment covers cannot be detailed the guide has 1
+ * registered: a whole period on leave whose receipt still pays something.
+ *
+ * When the discount takes all the receipt pays, nothing was paid, and the
+ * guide's question 3 says no payroll CFDI is issued: the stamp is refused by
+ * key. A net of zero for another reason (a loan, a garnishment) is still a
+ * payment and is stamped.
+ *
+ * The standard ties the attribute to one other: the subsidy caused has one
+ * ceiling for 31 days or fewer and another, by day, above them. The days out
+ * never raise the number, so a period of up to 31 days keeps its ceiling.
+ */
+export function payrollPaidDays(p: {
+  paycheckId: string;
+  employee: string;
+  periodDays: number;
+  /** The perceptions plus the subsidy handed over in cash. */
+  received: Decimal;
+  deductions: readonly StoredDeduction[];
+}): number {
+  const discounted = p.deductions.filter((d) => leaveKeyOf(d) === LEAVE_DEDUCTION_KEY);
+  if (discounted.length === 0) return p.periodDays;
+  const amount = centsOf(discounted.map((d) => d.amount));
+  if (p.received.lessThanOrEqualTo(amount)) {
+    throw new ValidationError(
+      {
+        key: 'error.VALIDATION_ERROR.payroll.cfdi_nothing_paid',
+        params: { id: p.paycheckId, employee: p.employee, received: p.received.toFixed(2), discounted: amount.toFixed(2) },
+      },
+      undefined,
+      { employee: p.employee, received: p.received.toFixed(2), discounted: amount.toFixed(2) }
+    );
+  }
+  return Math.max(1, p.periodDays - discounted.reduce((days, d) => days + Number(d.days ?? 0), 0));
 }
 
 /**
