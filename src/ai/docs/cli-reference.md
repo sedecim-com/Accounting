@@ -6294,6 +6294,8 @@ Commands:
                                       invoice: the invoice owes it again and the
                                       note has it available. Posts no entry,
                                       because applying it posted none
+  refund|reembolso                    The refunds of a note: the money given
+                                      back to the customer
   void|anular [options] <ref>         Void a note with nothing applied: reverse
                                       its entry and its VAT, take back out the
                                       units it returned, and leave it void.
@@ -6462,6 +6464,10 @@ Options:
                            (repeatable), or a bare ref with --amount
   --amount <amount>        amount for a single --invoice without an inline
                            amount
+  --date <date>            day of the application (YYYY-MM-DD, default today in
+                           the entity's time zone), from which the invoice owes
+                           less; never before the note or the invoice, and only
+                           in an open period
   --dry-run                run the real path and roll back
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
@@ -6472,6 +6478,8 @@ Examples:
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
   # Two invoices at once, run for real and rolled back, to check the arithmetic.
   mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
+  # Settled with the customer on 5 August and captured later: the invoice owes less from that day.
+  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00" --date 2026-08-05
 ```
 
 ### `mnemosine credit-note unapply` (alias: desaplicar)
@@ -6510,6 +6518,58 @@ Examples:
     mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --dry-run
   Undo it on the last day of July, still open:
     mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --date 2026-07-31
+```
+
+### `mnemosine credit-note refund` (alias: reembolso)
+
+```
+Usage: mnemosine credit-note refund|reembolso [options] [command]
+
+The refunds of a note: the money given back to the customer
+
+Options:
+  -h, --help                        display help for command
+
+Commands:
+  record|registrar [options] <ref>  Record the money of a note given back to the
+                                    customer: posts receivable against bank, and
+                                    the IVA paper deducts the note in that month
+  help [command]                    display help for command
+```
+
+#### `mnemosine credit-note refund record` (alias: registrar)
+
+```
+Usage: mnemosine credit-note refund record|registrar [options] <ref>
+
+Record the money of a note given back to the customer: posts receivable against
+bank, and the IVA paper deducts the note in that month
+
+Arguments:
+  ref                      credit note number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --amount <amount>        amount given back; without it, all the note has left
+  --date <date>            day the money left (YYYY-MM-DD, default today); never
+                           before the note
+  --bank <account>         bank account it left from, by name or id; without it
+                           the entity's `banco` role is used
+  --dry-run                run the real path and roll back
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  --idempotency-key <key>  client dedupe key, stored on success: a retry with
+                           the same key and payload returns the recorded result
+  -h, --help               display help for command
+
+It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names.
+
+Examples:
+  mnemosine credit-note refund record CN-2026-00007 --dry-run
+  mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"
 ```
 
 ### `mnemosine credit-note void` (alias: anular)

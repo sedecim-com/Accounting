@@ -44,7 +44,7 @@ const NOTE = {
   type: 'descuento', total_amount: '58.00', amount_applied: '0', currency_code: 'MXN', status: 'issued', journal_entry_id: null,
 };
 const client = (invoice: object, note: object = {}) => ({
-  query: answering(['FROM credit_notes WHERE id', [{ ...NOTE, ...note }]], ['FROM invoices', [{ ...INVOICE, ...invoice }]]),
+  query: answering(['AS free_since', [{ refunded: '0', free_since: null }]], ['FROM credit_notes WHERE id', [{ ...NOTE, ...note }]], ['FROM invoices', [{ ...INVOICE, ...invoice }]]),
 }) as never;
 
 const refused = (act: () => unknown): Promise<Said> => refusal(act, 'VALIDATION_ERROR', 422);

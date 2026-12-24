@@ -80,8 +80,8 @@ export interface InvoiceFilters {
   /** Matches invoice_number or the customer's company name. */
   search?: string;
   /**
-   * Only open invoices at least this many days past due at `asOf`.
-   * 0 means "due today or earlier". Implies an open status and a balance.
+   * Only invoices at least this many days past due at `asOf` that owed something that day (today without it).
+   * 0 means "due today or earlier".
    */
   overdueDays?: number;
   /**
@@ -161,9 +161,16 @@ export async function listInvoices(
     const daysParam = i++;
     where.push(`i.due_date <= ($${dateParam}::date - $${daysParam}::int)`);
     params.push(asOfValue, filters.overdueDays);
-    where.push('i.amount_due > 0');
-    where.push(`i.status = ANY($${i++}::text[])`);
-    params.push([...OPEN_INVOICE_STATUSES]);
+    if (filters.asOf) {
+      // MNE-001-1304: open THAT day. `receivableOnSql` above says which documents were receivable; one collected
+      // since is `paid` and owes 0 now, and was overdue all the same.
+      where.push(`${amountDueAsOfSql(`$${dateParam}`, `$${i++}`)} > 0`);
+      params.push(await zoneForEntity(entityId));
+    } else {
+      where.push('i.amount_due > 0');
+      where.push(`i.status = ANY($${i++}::text[])`);
+      params.push([...OPEN_INVOICE_STATUSES]);
+    }
   }
 
   // The ledger join only appears when the filters are keyed to the posting

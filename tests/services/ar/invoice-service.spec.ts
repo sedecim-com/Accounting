@@ -156,7 +156,7 @@ describe('listInvoices', () => {
     expect(sql(1)).toMatch(/pa\.unapplied_at IS NULL OR pa\.unapplied_at = p\.reversed_at OR pa\.unapplied_at::date >/);
     expect(sql(1)).toMatch(/p\.status <> 'reversed' OR \(p\.reversed_at AT TIME ZONE \$\d+::text\)::date >/);
     expect(sql(1)).toMatch(/FROM credit_note_applications cna/);
-    expect(sql(1)).toMatch(/\(cna\.created_at AT TIME ZONE \$\d+::text\)::date <=/);
+    expect(sql(1)).toMatch(/COALESCE\(cna\.applied_on, \(cna\.created_at AT TIME ZONE \$\d+::text\)::date\) <=/);
     expect(params(1)).toContain('America/Hermosillo');
     expect(params(0)).not.toContain('America/Hermosillo');
     // Never-receivable documents are left out, as customer show does.

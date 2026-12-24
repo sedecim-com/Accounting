@@ -31,6 +31,7 @@ import { iepsReleaseLines, iepsReparkLines, receivedIepsRelease, vendorPaymentIe
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { giveBackWithheldVat, parkedOf, parkWithheldVat, type CreditedVat, type ParkedVat } from './withheld-vat-parking.js';
+import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
 import { billsWithoutVatSupport, vatHeldWithoutDocument } from './vat-support.js';
 import { atMinorUnit } from '../fx/conversion.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
@@ -2532,6 +2533,35 @@ export async function followNoteReversal(
     ));
   }
   return out;
+}
+
+/**
+ * MNE-001-1308 · The money of a credit note given back to its customer: a debit
+ * to the receivable the note's entry had credited, against the bank. No VAT line: the note's own
+ * entry took it out of 2120, and the IVA paper deducts it in this entry's month
+ * (RLIVA art. 24).
+ */
+export async function postCreditNoteRefundEntry(
+  client: pg.PoolClient,
+  refund: { id: string; entity_id: string; credit_note_number: string; currency: string; amount: string; date: string; bank_account_id: string | null },
+  userId: string
+): Promise<JournalEntry> {
+  const roles = await roleAccounts(client, refund.entity_id, ['cxc']);
+  const bank = await bankAccountOf(client, refund.entity_id, refund.bank_account_id);
+  assertBankCurrency(bank, refund.currency, refund.credit_note_number);
+  const description = `Refund of credit note ${refund.credit_note_number}`;
+  return createJournalEntry(
+    refund.entity_id,
+    refund.date,
+    JournalEntryType.AUTO_PAYMENT,
+    description,
+    [
+      { account_id: requireRole(roles, 'cxc'), debit_amount: refund.amount, credit_amount: null, description },
+      { account_id: bank.glAccountId, debit_amount: null, credit_amount: refund.amount, description },
+    ],
+    userId,
+    { autoPost: true, client, sourceType: CREDIT_NOTE_REFUND_SOURCE, sourceId: refund.id, reference: refund.credit_note_number }
+  );
 }
 
 /**
