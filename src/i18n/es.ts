@@ -256,6 +256,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.grouping_code.not_in_catalog':
     'El código agrupador "{code}" no está en el catálogo c_CodAgrup vigente al {date}. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
   'accounting.grouping_code.invalid': 'Código agrupador inválido: {code}',
+  'accounting.grouping_code.heading':
+    'El código agrupador {code} «{name}» se acepta, y es un rubro: la regla 2.8.1.5 fr. I de la RMF 2026 pide el valor de la subcuenta de primer nivel más apropiada para la cuenta. Tiene {subaccounts}{more, plural, =0 {} one {, y una más: {last}} other {, y # más, hasta {last}}}.',
   // journal-entry-service.ts: `entry preview` and `entry edit`
   'accounting.entry_preview.period_closed': 'el periodo está {status}: aplicar fallará',
   'accounting.entry_preview.soft_close_refuses':
@@ -10577,14 +10579,15 @@ QUÉ QUEDA REGISTRADO
     'dependa de eso.',
   'migration.chart.no_type':
     '"{account}" no se crea: el XML no dice si es activo, pasivo, capital, ingreso o gasto, y aquí no hay de dónde ' +
-    'deducirlo. {state, select, absent {No trae CodAgrup} other {Su agrupador "{group}" no está en el c_CodAgrup del árbol}} ' +
+    'deducirlo. {state, select, absent {No trae CodAgrup} no_rule {Su agrupador "{group}" es el del sector financiero y no lo dice} other {Su agrupador "{group}" no está en el c_CodAgrup del árbol}} ' +
     'y no cuelga de ninguna cuenta cuyo tipo se conozca. Mapéale un agrupador o dale un padre y vuelve a importar.',
   'migration.chart.no_type_detail':
-    '{state, select, absent {sin CodAgrup} other {CodAgrup="{group}" fuera del c_CodAgrup}} y sin padre del que heredar',
+    '{state, select, absent {sin CodAgrup} no_rule {CodAgrup="{group}", que no dice de qué tipo es,} other {CodAgrup="{group}" fuera del c_CodAgrup}} y sin padre del que heredar',
   'migration.chart.type_inherited':
     '"{account}" nace como {type} porque lo hereda de su padre "{parent}": {state, select, absent {la fila no trae CodAgrup} ' +
-    'other {su agrupador "{group}" no está en el c_CodAgrup del árbol}}. La cuenta entra, pero NO se podrá declarar al SAT ' +
-    'hasta que se le mapee un agrupador.',
+    'no_rule {su agrupador "{group}" es el del sector financiero y no dice de qué tipo es} ' +
+    'other {su agrupador "{group}" no está en el c_CodAgrup del árbol}}. La cuenta entra{state, select, no_rule {.} other {, ' +
+    'pero NO se podrá declarar al SAT hasta que se le mapee un agrupador.}}',
   'migration.chart.level_differs':
     '"{account}" declara Nivel {declared} y la jerarquía del archivo la deja en el {actual}{place, select, root { (no cuelga ' +
     'de nadie)} other { (bajo "{parent}")}}. Manda la jerarquía: account_level lo calcula el disparador de la base desde el ' +

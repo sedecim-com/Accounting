@@ -317,6 +317,8 @@ export const EN = {
   'accounting.grouping_code.not_in_catalog':
     'The grouping code "{code}" is not in the c_CodAgrup catalog in force on {date}. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
   'accounting.grouping_code.invalid': 'Invalid grouping code: {code}',
+  'accounting.grouping_code.heading':
+    'The grouping code {code} "{name}" is accepted, and it is a heading: RMF 2026 rule 2.8.1.5 fr. I asks for the value of the first-level subaccount closest to the account. It has {subaccounts}{more, plural, =0 {} one {, and one more: {last}} other {, and # more, up to {last}}}.',
   // journal-entry-service.ts: `entry preview` and `entry edit`
   'accounting.entry_preview.period_closed': 'the period is {status}: posting will fail',
   'accounting.entry_preview.soft_close_refuses':
@@ -11820,16 +11822,18 @@ WHAT IS RECORDED
     'that it does not depend on that.',
   'migration.chart.no_type':
     '"{account}" is not created: the XML does not say whether it is an asset, a liability, equity, revenue or an expense, and ' +
-    'here there is nothing to deduce it from. {state, select, absent {It has no CodAgrup} other {Its grouping code "{group}" ' +
+    'here there is nothing to deduce it from. {state, select, absent {It has no CodAgrup} no_rule {Its grouping code "{group}" ' +
+    'is the one of the financial sector and does not say it} other {Its grouping code "{group}" ' +
     'is not in the c_CodAgrup of the tree}} and it hangs from no account whose type is known. Map a grouping code to it or ' +
     'give it a parent, and import again.',
   /** The same reason, short, for the list of what was left out. */
   'migration.chart.no_type_detail':
-    '{state, select, absent {no CodAgrup} other {CodAgrup="{group}" outside the c_CodAgrup}} and no parent to inherit from',
+    '{state, select, absent {no CodAgrup} no_rule {CodAgrup="{group}", which says nothing about the type,} other {CodAgrup="{group}" outside the c_CodAgrup}} and no parent to inherit from',
   'migration.chart.type_inherited':
     '"{account}" is born as {type} because it inherits it from its parent "{parent}": {state, select, absent {the row has no ' +
-    'CodAgrup} other {its grouping code "{group}" is not in the c_CodAgrup of the tree}}. The account is created, but it can ' +
-    'NOT be filed with the SAT until a grouping code is mapped to it.',
+    'CodAgrup} no_rule {its grouping code "{group}" is the one of the financial sector and says nothing about the type} other ' +
+    '{its grouping code "{group}" is not in the c_CodAgrup of the tree}}. The account is created{state, select, no_rule {.} ' +
+    'other {, but it can NOT be filed with the SAT until a grouping code is mapped to it.}}',
   'migration.chart.level_differs':
     '"{account}" declares Nivel {declared} and the hierarchy of the file puts it at {actual}{place, select, root { (it hangs ' +
     'from nothing)} other { (under "{parent}")}}. The hierarchy rules: account_level is computed by the trigger of the ' +

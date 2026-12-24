@@ -42,7 +42,7 @@ import type { AccountType } from './account-service.js';
 //     «Otros productos», que son INGRESO. Meter los productos financieros en
 //     gastos invertiría el signo de un renglón del estado de resultados.
 //   · 8xx no aparecía en el encargo y existe: son las CUENTAS DE ORDEN (800
-//     a 811 — UFIN, CUFIN, CUCA, ajuste anual por inflación). No son activo
+//     a 899 — UFIN, CUFIN, CUCA, ajuste anual por inflación). No son activo
 //     ni pasivo ni capital ni resultado: son de memoria, viven fuera del
 //     balance y van siempre en pareja con su contracuenta. Este esquema NO
 //     tiene un `account_type` para ellas, y las cinco casillas que hay son
@@ -99,10 +99,10 @@ export type AgrupadorVerdict =
   /** El archivo no trae CodAgrup en esa fila. */
   | 'ausente'
   /**
-   * El rubro está en el catálogo y este módulo no tiene regla para él. Hoy no
-   * ocurre —la prueba lo verifica rubro por rubro— y existe porque el día que
-   * se cargue el Anexo 24 de otro ejercicio con un rango nuevo, el sistema
-   * tiene que decir «no sé» en vez de caer en el último `else` de alguien.
+   * The heading is on the list and this module has no rule for it. Only 000
+   * today, the one code the financial sector gives to every account of its
+   * chart: the spec checks the others heading by heading. A range a later
+   * Anexo 24 adds falls here too, and says it does not know.
    */
   | 'sin_regla';
 

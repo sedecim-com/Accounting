@@ -239,7 +239,7 @@ describe('CtaCatalogo 1.3', () => {
     it('BLOQUEA cuando contradice la naturaleza que el catálogo del SAT espera del agrupador', () => {
       // Pasa el XSD y lo rechaza la validación de fondo: el peor sitio donde
       // enterarse. Hoy no puede saltar contra el catálogo sembrado porque
-      // F07a dejó `naturaleza` en NULL en las 1060 filas —la tabla que el SAT
+      // F07a dejó `naturaleza` en NULL en todas las filas —la tabla que el SAT
       // publica no la trae—, así que se inyecta aquí para fijar la conducta.
       const r = construirCatalogoCuentas(
         entrada([cuenta({ code: '100', normal_balance: 'debit', naturaleza_agrupador: 'A' })])

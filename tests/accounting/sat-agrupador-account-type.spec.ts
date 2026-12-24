@@ -79,7 +79,7 @@ describe('readAgrupador · lo que el rubro dice', () => {
 });
 
 describe('el trinquete: ningún rubro oficial se queda sin regla', () => {
-  it('los 141 rubros del c_CodAgrup del árbol tienen todos veredicto', () => {
+  it('los rubros del c_CodAgrup del árbol tienen todos veredicto, salvo el 000', () => {
     const rubros = rubrosOficiales();
     expect(rubros.length).toBe(C_CODAGRUP.filter((a) => a.nivel === 1).length);
 
@@ -87,7 +87,9 @@ describe('el trinquete: ningún rubro oficial se queda sin regla', () => {
     // Si esto se pone en rojo, alguien cargó un Anexo 24 con un rango nuevo y
     // este módulo tiene que aprenderlo A PROPÓSITO. Es el punto: el sistema
     // dice «no sé» en vez de caer en el último `else` de nadie.
-    expect(sinRegla).toEqual([]);
+    // 000 is the one code of the financial sector for every account of its
+    // chart (Anexo 24, section A): it cannot say what an account is.
+    expect(sinRegla).toEqual(['000']);
   });
 
   it('y toda subcuenta oficial resuelve por su rubro', () => {

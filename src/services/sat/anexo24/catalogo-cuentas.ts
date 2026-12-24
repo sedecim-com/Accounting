@@ -321,7 +321,7 @@ export function construirCatalogoCuentas(entrada: EntradaCatalogo): CatalogoCons
     //
     // HONESTIDAD SOBRE ESTA COMPROBACIÓN: hoy no puede saltar contra el
     // catálogo sembrado, y no por un defecto de aquí. F07a dejó
-    // `sat_codigos_agrupadores.naturaleza` en NULL en las 1060 filas, porque
+    // `sat_codigos_agrupadores.naturaleza` en NULL en todas sus filas, porque
     // la tabla que el SAT publica trae tres columnas —nivel, código, nombre—
     // y ninguna dice si el agrupador es deudor o acreedor; deducirla del
     // rango del rubro es falso (108 «Estimación de cuentas incobrables» vive

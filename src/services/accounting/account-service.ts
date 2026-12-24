@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import type pg from 'pg';
 import { breachOfEdge, breachMessage, coherenceCriterion } from './parent-child-coherence.js';
 import { query, withTransaction } from '../../database/connection.js';
-import { NotFoundError, ValidationError, ConflictError, ForbiddenError, textIn } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, ConflictError, ForbiddenError, textIn, type KeyedText } from '../../utils/errors.js';
 import { hasPermission } from '../../auth/roles.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { logger } from '../../utils/logger.js';
@@ -990,14 +990,11 @@ export async function setAccountMapping(
     // SIEMPRE y además al llamador si lo pidió. Lo que no se hace es
     // guardarlo en una variable de módulo: este servicio atiende peticiones
     // concurrentes y dos mapeos a la vez se robarían el aviso el uno al otro.
-    if (veredicto.aviso) {
-      logger.warn(textIn(veredicto.aviso, 'en'), {
-        cuenta: id,
-        codigo: value,
-        veredicto: veredicto.veredicto,
-      });
-      opts.onAviso?.(veredicto);
+    const said = [veredicto.aviso, veredicto.headingNotice].filter((text) => text !== undefined);
+    for (const text of said) {
+      logger.warn(textIn(text, 'en'), { cuenta: id, codigo: value, veredicto: veredicto.veredicto });
     }
+    if (said.length > 0) opts.onAviso?.(veredicto);
   }
 
   const result = await query<Account>(
@@ -1037,6 +1034,8 @@ export interface ResultadoImportacionMapeo {
   code: string;
   resultado: 'aplicado' | 'sin_cuenta' | 'valor_vacio' | 'fuera_de_catalogo';
   detalle?: string;
+  /** The row was applied and its code is a heading with subaccounts (MNE-001-1280). */
+  headingNotice?: KeyedText;
 }
 
 /**
@@ -1088,6 +1087,7 @@ export async function importAccountMappings(
     }
     const valor = par.value.trim();
 
+    let headingNotice: KeyedText | undefined;
     // En dry-run también se valida: el sentido de un dry-run es enterarse
     // antes, y un dry-run que aprueba lo que la corrida real va a rechazar es
     // el peor de los dos mundos.
@@ -1101,12 +1101,13 @@ export async function importAccountMappings(
         continue;
       }
       if (v.aviso) logger.warn(textIn(v.aviso, 'en'), { cuenta: par.code, codigo: valor });
+      headingNotice = v.headingNotice;
     }
 
     if (!opts.dryRun) {
       await setAccountMapping(cuenta.id, scheme, valor, userId, { validacion: ctxVal });
     }
-    resultados.push({ code: par.code, resultado: 'aplicado' });
+    resultados.push({ code: par.code, resultado: 'aplicado', ...(headingNotice && { headingNotice }) });
   }
   return resultados;
 }
