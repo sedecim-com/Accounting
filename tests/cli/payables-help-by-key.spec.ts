@@ -204,6 +204,8 @@ describe('payment, prepaid and tax-deposit, help by key (#314, MNE-001-239)', ()
     ['payment create', 'help.payment.create.option.memo'],
     // MNE-001-955: what the bank moved, for a payment through an account in another currency.
     ['payment create', 'help.payment.create.option.bank_amount'],
+    ['payment', 'help.payment.show.description'],
+    ['payment show', 'help.payment.show.argument.payment'],
     ['payment apply', 'help.payment.apply.argument.payment'],
     ['payment apply', 'help.payment.apply.option.short_pay_reason'],
     ['payment unapply', 'help.payment.unapply.description'],

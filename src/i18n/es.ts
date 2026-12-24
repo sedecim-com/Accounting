@@ -8448,6 +8448,21 @@ QUÉ QUEDA REGISTRADO
   'ap.payment.reverse.idempotency_hit': '↩ Idempotency hit: la llave "{key}" ya reversó esto; nada se escribió otra vez.',
   'ap.payment.reverse.result': '{mode, select, dry_run {Reversaría {payment}} other {{payment} reversado}}',
   'ap.payment.reverse.detail': 'el {date} · {entries}',
+  // MNE-001-744: `payment show`.
+  'ap.payment.show.date': 'Fecha',
+  'ap.payment.show.amount': 'Importe',
+  'ap.payment.show.method': 'Forma de pago',
+  'ap.payment.show.reference': 'Referencia',
+  'ap.payment.show.check_number': 'Número de cheque',
+  'ap.payment.show.bank_account': 'Cuenta bancaria',
+  'ap.payment.show.entry': 'Póliza',
+  'ap.payment.show.reversed': 'Reversado',
+  'ap.payment.show.applications': 'Aplicaciones',
+  'ap.payment.show.withholdings': 'Retenido en las facturas que paga',
+  'ap.payment.show.withholdings_whole':
+    'La póliza de cada factura abona sus retenciones completas, sea cual sea la parte de la factura que cubre este pago.',
+  'ap.payment.show.withholdings_not_located':
+    'El CFDI de {bills} trae retención, y su póliza no abona ninguna de las cuentas que hoy tienen los roles de retención: consúltala con `bill show --journal`.',
   // MNE-001-614: bill (the last ap leaf).
   'ap.bill.date_invalid': '{flag} debe ser una fecha AAAA-MM-DD; llegó "{value}".',
   'ap.bill.line_number_invalid': '--line debe ser un número de línea; llegó "{line}".',
@@ -13852,6 +13867,15 @@ QUÉ QUEDA REGISTRADO
   'help.payment.apply.option.date':
     'día de la aplicación (AAAA-MM-DD), que fecha su asiento, la aplicación y el último pago del gasto; por omisión, hoy en la zona horaria de la entidad',
   'help.payment.apply.option.json': 'salida en JSON',
+  'help.payment.show.description':
+    'Muestra un pago a proveedor: sus aplicaciones con el día de cada una, retenciones, referencia bancaria y póliza',
+  'help.payment.show.argument.payment': 'número del pago (VPMT-2026-00019) o id',
+  'help.payment.show.footer':
+    'Ejemplos:\n' +
+    '  Un pago, con el día de cada aplicación y lo que retuvieron sus facturas:\n' +
+    '    mnemosine payment show VPMT-2026-00019\n' +
+    '  En JSON, para un script que lee esos días:\n' +
+    '    mnemosine payment show VPMT-2026-00019 --json',
   'help.payment.unapply.description':
     'Desaplica un pago de una factura como un evento NUEVO y fechado: la factura vuelve a deberse y el ' +
     'dinero vuelve a quedar a cuenta',
