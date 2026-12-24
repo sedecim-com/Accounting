@@ -371,7 +371,7 @@ const CREDITED_BEFORE_CASHING = `EXISTS (
 // `APPLICATION_CREDIT_DATE`, which is never earlier. The DIOT changes
 // compatibly: only an application with a stored day later than this one moves,
 // to the month of that day.
-const CREDIT_DATE = `CASE WHEN vp.payment_method <> 'check' OR ${CREDITED_BEFORE_CASHING}
+export const CREDIT_DATE = `CASE WHEN vp.payment_method <> 'check' OR ${CREDITED_BEFORE_CASHING}
                  THEN vp.payment_date ELSE vp.check_cleared_date END`;
 
 /**
@@ -675,6 +675,35 @@ async function appliedThrough(
   );
   for (const r of rows) byBill.set(r.bill_id, r.applied);
   return byBill;
+}
+
+/** MNE-001-910 · What one bill's CFDI withholds of IVA, and how much of it the vendor payments counted by a day had withheld. */
+export interface WithheldVatStanding {
+  /** In the functional currency, at the bill's rate. */
+  whole: string;
+  withheld: string;
+}
+
+/**
+ * MNE-001-910 · The standing of each bill at the end of `through`, by the
+ * readings the facts use: the CFDI's withholding, the applications that count
+ * by then and the cumulative that spreads one over the other. For the bills
+ * the month booked and did not pay, which have no fact.
+ */
+export async function withheldVatStanding(
+  client: pg.PoolClient,
+  entityId: string,
+  bills: ReadonlyArray<{ id: string; total_amount: string; exchange_rate: string }>,
+  through: string,
+  undoMonth: VendorUndoIvaMonth
+): Promise<Map<string, WithheldVatStanding>> {
+  const ids = bills.map((b) => b.id);
+  const stated = await retencionesDe(client, entityId, ids);
+  const applied = await appliedThrough(client, entityId, ids, through, undoMonth === 'payment_month');
+  return new Map(bills.map((b) => {
+    const upTo = (amount: string): string => acumuladoDelDocumento(stated.get(b.id) ?? '0', amount, b.total_amount, b.exchange_rate);
+    return [b.id, { whole: upTo(b.total_amount), withheld: upTo(applied.get(b.id) ?? '0') }];
+  }));
 }
 
 /**

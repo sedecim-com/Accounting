@@ -11212,6 +11212,33 @@ QUÉ QUEDA REGISTRADO
     'La declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {vat} de IVA, y los libros no tienen IVA retenido a proveedores que cuente en {period}: no se acredita nada. Revisa a cuál de los dos le falta un documento.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
+  // MNE-001-910 (#1778) · the IVA withheld to vendors is owed for the month that pays
+  'filing.workpaper.withheld_to_remit.finding_vs_ledger':
+    "Los pagos de {period} retuvieron {paid} de IVA a proveedores y las pólizas del mes registraron {booked} en iva_retenido_por_pagar. Lo que se entera se retiene al pagar el precio y sobre lo efectivamente pagado (LIVA art. 1o.-A), así que este papel y la DIOT toman los pagos; la póliza lo sigue registrando con la factura. La diferencia es {difference}: {causes}.",
+  'filing.workpaper.withheld_to_remit.finding_vs_ledger_shared':
+    "Los pagos de {period} retuvieron {paid} de IVA a proveedores y las facturas que el mes contabilizó llevan {booked}, según el CFDI de cada una: la cuenta de iva_retenido_por_pagar también guarda ISR, así que su movimiento no dice cuánto es IVA. Lo que se entera se retiene al pagar el precio y sobre lo efectivamente pagado (LIVA art. 1o.-A), así que este papel y la DIOT toman los pagos; la póliza lo sigue registrando con la factura. La diferencia es {difference}: {causes}.",
+  'filing.workpaper.withheld_to_remit.cause_not_paid':
+    "la factura {bill}, contabilizada el {posted}, tiene {left} de su IVA retenido sin pagar al cierre del mes: se debe por el mes que la pague ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_booked_elsewhere':
+    "la factura {bill} se pagó este mes y su póliza es del {posted} ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_paid_elsewhere':
+    "la factura {bill}, contabilizada el {posted}, se pagó en un mes anterior, que debe esa parte ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_undone':
+    "a la factura {bill} se le deshicieron pagos este mes ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_reversed':
+    "la póliza de la factura {bill} se reversó este mes ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_amount':
+    "la póliza de la factura {bill} registró {booked} y su CFDI retiene {stated} ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_entry':
+    "la póliza {entry} del {date} no es de ninguna factura: revísala, porque el papel no la cuenta ({difference})",
+  'filing.workpaper.withheld_to_remit.finding_undone':
+    "El mes deshizo pagos que habían retenido IVA ({bills}). withheld_paid_in_month va neto de ellos, {paid}, igual que la DIOT; withheld_to_remit es {remit}, sin restar sus {amount}, porque nada disminuye el entero de una retención (LIVA art. 1o.-A). Si ese IVA se enteró por el mes que pagó, se corrige con una complementaria de ese mes (CFF art. 32).",
+  'filing.workpaper.withheld_to_remit.finding_advance':
+    "{period} liquidó facturas con dinero que salió en un mes anterior y cuenta su IVA retenido el día en que ese dinero se aplicó, como la DIOT cuenta el pago: {bills}. La LIVA art. 1o.-A retiene al pagar el precio: si ese dinero ya era el precio de estas facturas, su IVA retenido se debía por el mes en que se pagó. Revísalo antes de declarar.",
+  'filing.workpaper.withheld_to_remit.advance_bill':
+    "factura {bill}, pagada el {paidOn} y aplicada el {appliedOn}",
+  'filing.workpaper.withheld_to_remit.finding_filed_differs':
+    "La declaración de retenciones registrada de {period}, acuse {acknowledgement}, declara {declared} de IVA retenido, y los pagos del mes retuvieron {remit} (LIVA art. 1o.-A). Las pólizas del mes registraron {booked}, la cifra que este papel daba antes de seguir los pagos. La declaración se queda como se registró: si se presentó con otra cifra que la que pide la ley, corrígela con una complementaria de {period} (CFF art. 32) y registra esa con filing correct.",
   'filing.workpaper.asset_sale.finding_restore_kept':
     '{asset}: `asset restore` del {restore_date} (póliza {restore_entry}) deshizo su venta del {sale_date} con el CFDI {cfdi}, cuyo IVA de {vat} se causó en {caused_in}. Con {key} = keep_caused este papel no saca nada mientras el CFDI siga vigente: el IVA sólo sale cuando el CFDI se cancela, o con una nota de crédito que lo restituya (LIVA art. 7o.), en el mes de esa nota. El mayor lo sacó de la 2120 con la restauración, y el cotejo lo nombra.',
   'filing.workpaper.asset_sale.finding_already_caused':
@@ -11437,7 +11464,7 @@ QUÉ QUEDA REGISTRADO
   'obligation.books.isr_only_general': 'El papel de trabajo del ISR sólo calcula el régimen general (601), y la entidad está en el {regime}.',
   'obligation.books.ieps_no_paper': 'El sistema no tiene papel de trabajo del IEPS.',
   'obligation.why.withholdings_paid_bills': 'Toca: en el mes se pagaron facturas con impuesto retenido (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
-  'obligation.books.withheld_in_another_month': 'Las cuentas de retenciones del mes no son lo que declara el entero: lo retenido a un proveedor se debe desde el mes en que se le paga (LIVA art. 1o.-A), y los libros lo abonan con la factura. Facturas del mes sin pagar por completo al cierre: {unpaid}; facturas anteriores pagadas en el mes: {earlier}. Compáralo a mano.',
+  'obligation.books.withheld_in_another_month': 'Las cuentas de ISR retenido no son lo que declara el entero del mes: lo retenido a un proveedor se debe desde el mes en que se le paga (LISR art. 106; LIVA art. 1o.-A), y los libros lo abonan con la factura. Facturas del mes con ISR sin pagar por completo al cierre: {unpaid}; anteriores pagadas en el mes: {earlier}. Compara el ISR a mano; el IVA retenido se toma de los pagos y se compara aparte.',
   'obligation.finding.not_filed': 'Falta: venció el {due_on} y no hay declaración registrada. Si ya se presentó, regístrala con `filing record`.',
   'obligation.finding.not_filed_applies_unknown': 'No hay declaración registrada; si toca, venció el {due_on}.',
   'obligation.finding.filed_late': 'Presentada tarde: {acknowledgement} es del {filed_on}, y vencía el {due_on}.',
@@ -11446,7 +11473,7 @@ QUÉ QUEDA REGISTRADO
   'obligation.finding.paid_short': 'Pago incompleto: {acknowledgement} quedó con {payable} a cargo y hay {paid} registrados; faltan {missing}.',
   'obligation.finding.paid_late': 'Pago tardío: {acknowledgement} se pagó el {paid_on}, y vencía el {due_on}.',
   'obligation.finding.amount_differs': 'El importe no coincide: {acknowledgement} declaró {declared} y los libros dan {books}; la diferencia es {difference} (un saldo a favor va en negativo).',
-  'obligation.finding.withheld_vat_differs': 'El IVA retenido no coincide: {acknowledgement} declaró {declared} y los libros dan {books}; la diferencia es {difference}.',
+  'obligation.finding.withheld_vat_differs': 'El IVA retenido no coincide: {acknowledgement} declaró {declared} y los pagos del mes retuvieron {books}; la diferencia es {difference}. Se debe por el mes en que se paga al proveedor, no por el mes en que se contabiliza la factura (LIVA art. 1o.-A). La declaración no se mueve: si se presentó mal, corrígela con una complementaria (CFF art. 32) y regístrala con `filing correct`.',
   'obligation.finding.amount_not_compared': 'El importe de {acknowledgement} no se comparó con los libros. {reason}',
   'obligation.finding.diot_check_blocks': '{acknowledgement} se presentó, y la DIOT de los libros no pasa su verificación ({codes}): revisa `diot check --period {period}`.',
   'obligation.finding.no_file_generated': 'Aquí no se generó la balanza de {period}, así que no se puede comparar lo que envió {acknowledgement}.',

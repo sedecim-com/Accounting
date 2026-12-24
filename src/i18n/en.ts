@@ -12464,6 +12464,33 @@ WHAT IS RECORDED
     'The withholdings return recorded for {period}, acuse {acknowledgement}, remitted {vat} of IVA, and the books hold no IVA withheld to vendors that counts in {period}: nothing is credited. Review which of the two is missing a document.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
+  // MNE-001-910 (#1778) · the IVA withheld to vendors is owed for the month that pays
+  'filing.workpaper.withheld_to_remit.finding_vs_ledger':
+    "The payments of {period} withheld {paid} of IVA from vendors, and the entries of the month booked {booked} in iva_retenido_por_pagar. What is remitted is withheld when the price is paid and on what is paid (LIVA art. 1o.-A), so this paper and the DIOT take the payments; the entry keeps booking it with the bill. The difference is {difference}: {causes}.",
+  'filing.workpaper.withheld_to_remit.finding_vs_ledger_shared':
+    "The payments of {period} withheld {paid} of IVA from vendors, and the bills the month booked carry {booked}, by the CFDI of each: the account of iva_retenido_por_pagar also holds ISR, so its movement does not say how much is IVA. What is remitted is withheld when the price is paid and on what is paid (LIVA art. 1o.-A), so this paper and the DIOT take the payments; the entry keeps booking it with the bill. The difference is {difference}: {causes}.",
+  'filing.workpaper.withheld_to_remit.cause_not_paid':
+    "bill {bill}, posted on {posted}, has {left} of its IVA withheld not paid by the end of the month: it is owed for the month that pays it ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_booked_elsewhere':
+    "bill {bill} was paid this month and its entry is of {posted} ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_paid_elsewhere':
+    "bill {bill}, posted on {posted}, was paid in an earlier month, which owes that part ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_undone':
+    "bill {bill} had payments undone this month ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_reversed':
+    "the entry of bill {bill} was reversed this month ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_amount':
+    "the entry of bill {bill} booked {booked} and its CFDI withholds {stated} ({difference})",
+  'filing.workpaper.withheld_to_remit.cause_entry':
+    "entry {entry} of {date} is of no bill: review it, because the paper does not count it ({difference})",
+  'filing.workpaper.withheld_to_remit.finding_undone':
+    "The month undid payments that had withheld IVA ({bills}). withheld_paid_in_month is net of them, {paid}, as the DIOT is; withheld_to_remit is {remit}, without taking off their {amount}, because nothing lowers what is remitted of a withholding (LIVA art. 1o.-A). If that IVA was remitted for the month that paid, it is corrected with a complementary return of that month (CFF art. 32).",
+  'filing.workpaper.withheld_to_remit.finding_advance':
+    "{period} settled bills with cash paid in an earlier month, and counts their IVA withheld on the day the cash was applied, as the DIOT counts the payment: {bills}. LIVA art. 1o.-A withholds when the price is paid: if that cash already was the price of these bills, their IVA withheld was owed for the month it was paid. Review it before filing.",
+  'filing.workpaper.withheld_to_remit.advance_bill':
+    "bill {bill}, paid on {paidOn} and applied on {appliedOn}",
+  'filing.workpaper.withheld_to_remit.finding_filed_differs':
+    "The withholdings return recorded for {period}, acuse {acknowledgement}, declares {declared} of IVA withheld, and the payments of the month withheld {remit} (LIVA art. 1o.-A). The entries of the month booked {booked}, the figure this paper gave before it followed the payments. The return stays as it was recorded: if it was filed with another figure than the law asks for, correct it with a complementary return of {period} (CFF art. 32) and record that one with filing correct.",
   'filing.workpaper.asset_sale.finding_restore_kept':
     '{asset}: `asset restore` on {restore_date} (entry {restore_entry}) undid its sale of {sale_date} with CFDI {cfdi}, whose {vat} of VAT was caused in {caused_in}. Under {key} = keep_caused this paper takes nothing out while the CFDI stays valid: the VAT leaves only when the CFDI is cancelled, or with a credit note that restitutes it (LIVA art. 7o.), in the month of that note. The ledger took it out of 2120 with the restore, and the tie-out names it.',
   'filing.workpaper.asset_sale.finding_already_caused':
@@ -12689,7 +12716,7 @@ WHAT IS RECORDED
   'obligation.books.isr_only_general': 'The ISR workpaper only computes the general regime (601), and the entity is in {regime}.',
   'obligation.books.ieps_no_paper': 'The system has no IEPS workpaper.',
   'obligation.why.withholdings_paid_bills': 'Applies: the month paid bills with tax withheld (CFF art. 6o. fr. I; LIVA art. 1o.-A).',
-  'obligation.books.withheld_in_another_month': 'The month\'s withholding accounts are not what the return declares: what is withheld to a vendor is owed from the month it is paid (LIVA art. 1o.-A), and the books credit it with the bill. Bills of the month not paid in full by its end: {unpaid}; earlier bills paid in the month: {earlier}. Compare it by hand.',
+  'obligation.books.withheld_in_another_month': 'The accounts of ISR withheld are not what the month\'s return declares: what is withheld to a vendor is owed from the month it is paid (LISR art. 106; LIVA art. 1o.-A), and the books credit it with the bill. Bills of the month with ISR not paid in full by its end: {unpaid}; earlier ones paid in the month: {earlier}. Compare the ISR by hand; the IVA withheld is taken from the payments and is compared on its own.',
   'obligation.finding.not_filed': 'Missing: it was due on {due_on} and no return is recorded. If it was filed, record it with `filing record`.',
   'obligation.finding.not_filed_applies_unknown': 'No return is recorded, and if it applies it was due on {due_on}.',
   'obligation.finding.filed_late': 'Filed late: {acknowledgement} is of {filed_on}, and it was due on {due_on}.',
@@ -12698,7 +12725,7 @@ WHAT IS RECORDED
   'obligation.finding.paid_short': 'Paid less: {acknowledgement} left {payable} to pay and {paid} is recorded; {missing} is missing.',
   'obligation.finding.paid_late': 'Paid late: {acknowledgement} was paid on {paid_on}, and it was due on {due_on}.',
   'obligation.finding.amount_differs': 'The amount does not match: {acknowledgement} declared {declared} and the books give {books}; the difference is {difference} (a balance in favour is negative).',
-  'obligation.finding.withheld_vat_differs': 'The IVA withheld does not match: {acknowledgement} declared {declared} and the books give {books}; the difference is {difference}.',
+  'obligation.finding.withheld_vat_differs': 'The IVA withheld does not match: {acknowledgement} declared {declared} and the payments of the month withheld {books}; the difference is {difference}. It is owed for the month the vendor is paid, not the month the bill is posted (LIVA art. 1o.-A). The return is not moved: if it was filed wrong, correct it with a complementary one (CFF art. 32) and record it with `filing correct`.',
   'obligation.finding.amount_not_compared': 'The amount of {acknowledgement} was not compared with the books. {reason}',
   'obligation.finding.diot_check_blocks': '{acknowledgement} was filed, and the DIOT of the books does not pass its check ({codes}): see `diot check --period {period}`.',
   'obligation.finding.no_file_generated': 'No trial balance of {period} was generated here, so what {acknowledgement} sent cannot be compared.',
