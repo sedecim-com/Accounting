@@ -9560,7 +9560,8 @@ WHAT IS RECORDED
     'Its bill {bill} was voided ({reason}), and the SAT reports the CFDI cancelled: it is not offered again.',
   'inbox.process.completed':
     'Pre-registration {id} is already processed: posting its CFDI again would book it twice. Nothing was written.',
-  'inbox.process.not_open': 'Pre-registration {id} is {status}: only one that is open is posted. Nothing was written.',
+  'inbox.process.not_open':
+    'Pre-registration {id} is {status}: only one that is open is posted. Nothing was written.{status, select, rejected { If it was rejected by mistake, a person returns it with `mnemosine bill inbox restore {id} --reason "<why>"`.} other {}}',
   'inbox.process.needs_approval':
     'Pre-registration {id} asks for approval and its approval is {state}: approve it first, with `mnemosine bill inbox run {id} --action approve`. Nothing was written.',
   'inbox.process.in_progress':
@@ -9579,6 +9580,25 @@ WHAT IS RECORDED
   'inbox.reprocess.live_bill':
     'CFDI {uuid} is already booked on {bills}, which is live: processing it again would book it twice. Nothing was written.',
   // ---- end of MNE-001-1011 ----
+  // ---- MNE-001-1249 · bill inbox restore: a CFDI rejected by mistake goes back to the inbox (issue #1442) ----
+  'inbox.restore.reason_required': 'Returning a rejected CFDI to the inbox needs --reason "<why>". Nothing was written.',
+  'inbox.restore.not_rejected':
+    'Pre-registration {id} is {status}, not rejected: there is nothing to return to the inbox. Nothing was written.',
+  'inbox.restore.cancelled_at_sat': 'The SAT reports CFDI {uuid} cancelled: it stays rejected. Nothing was written.',
+  'inbox.restore.booked':
+    'Pre-registration {id} is already in the books{bills, select, none {} other {, on {bills}}}: returning it to the inbox would offer it to be booked twice. Nothing was written.',
+  'help.bill.inbox.restore.description': 'Return a CFDI rejected by mistake to the inbox, undecided, with a reason',
+  'help.bill.inbox.restore.argument.id': 'one rejected pre-registration, by id',
+  'help.bill.inbox.restore.option.reason': 'why it goes back; required, and kept in the audit log with who returned it',
+  'help.bill.inbox.restore.footer':
+    'The rejected ones, with their ids: `bill inbox list --status rejected`.\n\n' +
+    'Examples:\n' +
+    '  Return one that was rejected by mistake. It waits undecided, and its approval is asked for again:\n' +
+    '    mnemosine bill inbox restore 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --reason "Rejected the wrong CFDI"',
+  'ap.bill.inbox.restore.done': '{ref} is back in the inbox, undecided ({status}).',
+  'ap.bill.inbox.restore.next':
+    '{door, select, approve {It asks for its approval again: `mnemosine bill inbox run {id} --action approve`.} voided {Its bill {bill} is void: process it again with `mnemosine bill inbox run {id} --reason "<why>"`.} issued {This entity issued it: post it to receivables with `mnemosine cfdi post {uuid}`.} receipt {It is a payment receipt: `mnemosine rep reconcile` links it.} other {Post it with `mnemosine bill inbox run {id}`.}}',
+  // ---- end of MNE-001-1249 ----
   // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
   'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'Not fuel for vehicles: the general cash limit applies',
   // ---- end of #1511 ----

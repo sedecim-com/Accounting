@@ -15,6 +15,7 @@ import {
   codePreRegistration,
   PRE_REGISTRATION_NOT_CODABLE,
   rejectPreRegistration,
+  restorePreRegistration,
 } from '../services/xml-ingestion/pre-registration-coding.js';
 import { answerHeldDecision } from '../services/xml-ingestion/decision-answers.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
@@ -42,7 +43,7 @@ import { eligibleSuggestions, uncodedLines, type CodableLine } from '../services
 import { attestEntryAsync } from '../services/accounting/posting.js';
 import { resolvePeriodRange } from '../services/reporting/report-service.js';
 import { resolveReviewer } from '../ai/draft-service.js';
-import { AppError, ErrorCodes } from '../utils/errors.js';
+import { AppError, ConflictError, ErrorCodes } from '../utils/errors.js';
 import type { Palette } from './palette.js';
 import { IVA_CREDIT_DESTINATIONS, type IvaCreditDestination } from '../types/index.js';
 import {
@@ -1308,6 +1309,50 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
         })}\n`
       );
       process.stderr.write(deps.palette.dim(`  ${t('ap.bill.inbox.edit.post_with', { id: idArg.trim() })}\n`));
+    })
+  );
+
+  // ---- bill inbox restore ------------------------------------------
+  // MNE-001-1249 (#1442): the way back from `run --action reject`. A verb on the
+  // document and not an --action, which takes a batch: a mistake is undone for
+  // the CFDI it was made on. It posts nothing; a person decides again, never the agent.
+  const inboxRestore = describeCommand(inbox.command('restore').alias('restaurar'), 'help.bill.inbox.restore.description');
+  argumentByKey(inboxRestore, '<id>', 'help.bill.inbox.restore.argument.id');
+  withContext(inboxRestore);
+  optionByKey(inboxRestore, '--reason <text>', 'help.bill.inbox.restore.option.reason');
+  declareRisk(inboxRestore, {
+    risk: 'escritura',
+    agent: false,
+    remote: 'server',
+    writes: 'pre_registrations (status, validation, approval, notes), audit_log',
+  });
+  inboxRestore.addHelpText('after', () => `\n${t('help.bill.inbox.restore.footer')}\n`);
+  inboxRestore.action((idArg: string, opts: CommonOpts & { reason?: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const id = idArg.trim();
+      if (!UUID_RE.test(id)) throw usageError({ key: 'ap.bill.inbox.id_invalid', params: { id: idArg } });
+      const reason = opts.reason?.trim();
+      if (!reason) throw usageError({ key: 'inbox.restore.reason_required' });
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      let back;
+      try {
+        back = await restorePreRegistration({
+          tenantId: ctx.tenantId, entityId: ctx.entityId, preRegistrationId: id, userId: reviewer.userId, reason,
+        });
+      } catch (err) {
+        if (err instanceof ConflictError) throw blockedByState(err.messageKey ?? err.message);
+        throw err;
+      }
+      process.stdout.write(`${deps.palette.green('✔')} ${t('ap.bill.inbox.restore.done', { ref: id.slice(0, 8), status: String(back.row.status) })}\n`);
+      const door = back.row.requires_approval === true ? 'approve'
+        : back.row.document_type === 'payment' ? 'receipt'
+          : back.issued ? 'issued'
+            : back.voidedBill ? 'voided' : 'run';
+      process.stderr.write(deps.palette.dim(
+        `  ${t('ap.bill.inbox.restore.next', { door, id, uuid: back.uuid ?? '', bill: back.voidedBill ?? '' })}\n`
+      ));
     })
   );
 

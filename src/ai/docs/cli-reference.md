@@ -4769,6 +4769,7 @@ Commands:
   list|listar [options]                               The CFDI queue: what arrived, whose it is, and what is holding it up
   edit|editar [options] <id>                          Code a pre-registration by hand: the account (and cost center) of a line, or its default account
   answer|responder [options] <id> <decision> <value>  Answer, for one held CFDI, a decision its run waits on; `bill inbox run` then posts it
+  restore|restaurar [options] <id>                    Return a CFDI rejected by mistake to the inbox, undecided, with a reason
   run|ejecutar [options] [id]                         Turn pre-registrations into vendor bills, or approve, reject and schedule them in bulk
   help [command]                                      display help for command
 ```
@@ -4864,6 +4865,33 @@ Examples:
     mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto
   A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:
     mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto
+```
+
+#### `mnemosine bill inbox restore` (alias: restaurar)
+
+```
+Usage: mnemosine bill inbox restore|restaurar [options] <id>
+
+Return a CFDI rejected by mistake to the inbox, undecided, with a reason
+
+Arguments:
+  id                       one rejected pre-registration, by id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --reason <text>          why it goes back; required, and kept in the audit log
+                           with who returned it
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+The rejected ones, with their ids: `bill inbox list --status rejected`.
+
+Examples:
+  Return one that was rejected by mistake. It waits undecided, and its approval is asked for again:
+    mnemosine bill inbox restore 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --reason "Rejected the wrong CFDI"
 ```
 
 #### `mnemosine bill inbox run` (alias: ejecutar)
