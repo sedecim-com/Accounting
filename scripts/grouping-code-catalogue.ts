@@ -47,7 +47,7 @@ if (require.main === module) {
     throw new Error(`Nothing was written: ${rows.length} rows against ${official.size} of the XSD; apart: ${apart.join(', ')}`);
   }
   const body = rows
-    .map((r) => `  { codigo: '${r.code}', nombre: '${r.name.replace(/'/g, "\\'")}', nivel: ${r.code.includes('.') ? 2 : 1} },\n`)
+    .map((r) => `  { codigo: '${r.code}', nombre: '${r.name.replace(/[\\']/g, '\\$&')}', nivel: ${r.code.includes('.') ? 2 : 1} },\n`)
     .join('');
   fs.writeFileSync(OUT, fs.readFileSync(OUT, 'utf-8').replace(LIST, (_all, open: string, close: string) => open + body + close));
   process.stdout.write(`${rows.length} rows written to ${path.relative(process.cwd(), OUT)}\n`);
