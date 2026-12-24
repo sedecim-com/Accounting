@@ -557,6 +557,13 @@ debiendo aparte, y el papel lo avisa con `ISR-WP-PRIOR-PROVISIONAL-UNPAID`.
 sobrescribe la cifra, y el papel dice lo que daban las declaraciones. La
 declaración anual y la PTU pagada no se registran ahí.
 
+**Sin régimen fiscal declarado no hay pago (MNE-001-1312).** El papel es el del
+régimen general (601, LISR art. 14: ingresos nominales por el coeficiente de
+utilidad); en RESICO (626) el pago sale de lo cobrado menos lo pagado (art. 211)
+y este papel no lo calcula. Una entidad que no declara su régimen bloquea el
+papel con `ISR-WP-REGIME-UNDECLARED`: se declara con `mnemosine entity edit
+<entidad> --tax-regime <código>`. Nunca supongas el 601 por ella.
+
 **El pago provisional desde 2027: el control de deducciones (#1486).** El papel
 del ISR provisional (`filing workpaper generate --form isr`) aplica desde el
 pago de enero de 2027 dos reglas de la reforma a la LISR del DOF 13-11-2026,

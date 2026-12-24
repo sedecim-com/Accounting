@@ -76,7 +76,7 @@ const box = async (month: number) =>
   )!;
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-299 ingreso diferido');
+  f = await crearInquilino('MNE-001-299 ingreso diferido', { taxRegime: '601' });
   sister = await crearEntidadHermana(f, 'MNE-001-299 hermana');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await seedPolicies({ tenantId: sister.tenantId, entityId: sister.entityId });

@@ -133,9 +133,9 @@ async function linesOf(entryId: string): Promise<{ account: string; debit: strin
 const onAccountOf = async (fx: Fixture, ref: string) => (await getCustomerPayment(fx.entityId, ref)).unapplied_amount;
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-498 transfer');
+  f = await crearInquilino('MNE-001-498 transfer', { taxRegime: '601' });
   sister = await crearEntidadHermana(f, 'MNE-001-498 sister');
-  iso = await crearInquilino('MNE-001-498 isolated month');
+  iso = await crearInquilino('MNE-001-498 isolated month', { taxRegime: '601' });
   us = await crearInquilino('MNE-001-498 US', { pais: 'US' });
   await query(`UPDATE legal_entities SET name = 'Entidad de Prueba SA', tax_id = 'EPR010101AB1' WHERE id = $1`, [iso.entityId]);
   customerA = await customer(f, 'C-498-A', 'Cliente Cedente SA');

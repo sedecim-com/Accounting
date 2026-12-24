@@ -31,6 +31,8 @@ export interface OpcionesInquilino {
   pais?: string;
   moneda?: string;
   norma?: 'mx_nif' | 'us_gaap' | 'ifrs';
+  /** c_RegimenFiscal the entity declares; none by default. */
+  taxRegime?: string;
 }
 
 export async function crearInquilino(
@@ -69,10 +71,10 @@ export async function crearInquilino(
   );
   await query(
     `INSERT INTO legal_entities (id, tenant_id, organization_id, name, entity_type, tax_id, tax_id_type,
-      incorporation_country, functional_currency, accounting_standard, fiscal_year_start_month, is_active)
-     VALUES ($1, $2, $3, $4, 'corporation', $5, $6, $7, $8, $9, 1, true)`,
+      incorporation_country, functional_currency, accounting_standard, fiscal_year_start_month, is_active, tax_regime)
+     VALUES ($1, $2, $3, $4, 'corporation', $5, $6, $7, $8, $9, 1, true, $10)`,
     [entityId, tenantId, orgId, nombre, pais === 'US' ? '12-3456789' : 'XAXX010101000',
-     pais === 'US' ? 'ein' : 'rfc', pais, moneda, norma]
+     pais === 'US' ? 'ein' : 'rfc', pais, moneda, norma, opciones.taxRegime ?? null]
   );
 
   enterTenant(tenantId);
@@ -262,9 +264,10 @@ export async function crearEntidadHermana(
   );
   await query(
     `INSERT INTO legal_entities (id, tenant_id, organization_id, name, entity_type, tax_id, tax_id_type,
-      incorporation_country, functional_currency, accounting_standard, fiscal_year_start_month, is_active)
-     VALUES ($1, $2, $3, $4, 'corporation', $5, 'rfc', 'MX', 'MXN', 'mx_nif', 1, true)`,
-    [entityId, padre.tenantId, orgId, nombre, 'XAXX010101000']
+      incorporation_country, functional_currency, accounting_standard, fiscal_year_start_month, is_active, tax_regime)
+     VALUES ($1, $2, $3, $4, 'corporation', $5, 'rfc', 'MX', 'MXN', 'mx_nif', 1, true,
+      (SELECT tax_regime FROM legal_entities WHERE id = $6))`,
+    [entityId, padre.tenantId, orgId, nombre, 'XAXX010101000', padre.entityId]
   );
 
   enterTenant(padre.tenantId);

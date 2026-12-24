@@ -70,7 +70,7 @@ const paper = (month: number) =>
   buildProvisionalIncomeTaxWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month, ptuPaidInYear: '0' });
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1045 asset sale tax schedule');
+  f = await crearInquilino('MNE-001-1045 asset sale tax schedule', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   enterTenant(f.tenantId);
   ctx = {

@@ -7820,6 +7820,30 @@
     },
     {
       "class": "policy-key",
+      "where": "minimum_wage_benefit_excess",
+      "es": "minimum_wage_benefit_excess",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1316): how much of a benefit above the legal minimum is exempt from ISR for a worker who earns the minimum wage."
+    },
+    {
+      "class": "policy-value",
+      "where": "minimum_wage_benefit_excess/larger_of_the_two",
+      "es": "larger_of_the_two",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the legal minimum or the general cap, whichever is larger, is exempt."
+    },
+    {
+      "class": "policy-value",
+      "where": "minimum_wage_benefit_excess/general_cap_on_the_excess",
+      "es": "general_cap_on_the_excess",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the legal minimum is exempt, and the general cap applies to the excess."
+    },
+    {
+      "class": "policy-key",
       "where": "benefit_payment_against_provision",
       "es": "benefit_payment_against_provision",
       "en": null,
