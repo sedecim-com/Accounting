@@ -722,7 +722,7 @@ describe("the service's bank-code checks keep it away from the builder's guard (
   const account = (code: string | null) => ({
     id: 'ba-1', account_name: 'Operativa', gl_account_id: 'gl-1', sat_bank_code: code,
     bank_name: 'BBVA México', clabe_encrypted: encrypt('012180001234567895'), clabe_last4: '7895',
-    account_number_encrypted: null, account_number_last4: null, bank_is_foreign: false,
+    account_number_encrypted: null, account_number_last4: null, bank_is_foreign: false, currency_code: 'MXN',
   });
   const codes =['012', ' 012 ', '', '   ', null] as const;
   const combos = ['check', 'spei'].flatMap((method) =>

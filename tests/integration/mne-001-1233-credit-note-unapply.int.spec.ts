@@ -258,7 +258,7 @@ describe('a closed month', () => {
     expect((await refusal(undo(note.id, invoice.id, { date: '2026-03-28' }))).key).toBe('error.PERIOD_CLOSED.soft_close');
     await untouched();
     // Under the default an engine's event enters a soft-closed month, as the entry of `receipt unapply` does.
-    await reopenPolicy(scope, 'soft_close_posting');
+    await reopenPolicy(scope, 'soft_close_posting', 'it@example.test');
     expect(await undo(note.id, invoice.id, { date: '2026-03-28' })).toMatchObject({ date: '2026-03-28', dueAfter: '1160.00' });
   }, 60_000);
 });

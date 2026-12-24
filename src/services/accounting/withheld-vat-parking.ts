@@ -15,9 +15,9 @@ import { reclassRoles } from './iva-cash-basis.js';
 // LIVA art. 5o. fr. IV: the VAT withheld under art. 1o.-A may be credited in
 // the monthly return after the one that remitted it. The month's payment made
 // it creditable all the same: it moved the whole VAT of the bill from 1135 to
-// 1130. Under `withheld_vat_credit_month = after_remittance` (the default) the
-// same entry now takes the withheld share on to an account of its own (1137,
-// PARKED_WITHHELD_VAT_ROLE), where it stays until a month's determination credits it.
+// 1130. The same entry now takes the withheld share on to an account of its
+// own (1137, PARKED_WITHHELD_VAT_ROLE), where it stays until a month's
+// determination credits it.
 //
 // A PAIR OF ITS OWN, NOT A SMALLER RELEASE. The release (1135 to 1130) keeps
 // its lines, its amount and the column that stores it, because its readers
@@ -32,23 +32,34 @@ import { reclassRoles } from './iva-cash-basis.js';
 // rate of the day it is paid, which is what reached 1130.
 //
 // WHAT IS NEVER TOUCHED: a payment posted before this module. Its row says
-// NULL, its VAT is in 1130 and stays there; the paper names it.
+// NULL, its VAT is in 1130 and stays there; the paper names it. Nor one posted
+// under `payment_month`, the option the panel retired because no text of the
+// law allows it (MNE-001-1307): its row says 0.
 // ============================================================
 
 /** The panel key. Its values are persisted: never rename them. */
 export const WITHHELD_VAT_CREDIT_MONTH_KEY = 'withheld_vat_credit_month';
 
-export type WithheldVatCreditMonth = 'after_remittance' | 'payment_month';
+/** The one option: LIVA art. 5o. fr. IV names the month. `payment_month` is retired and read as it (MNE-001-1307). */
+export type WithheldVatCreditMonth = 'after_remittance';
+
+/** What a paper prints of the key, and whether the row still says the retired option, which its notice names. */
+export interface WithheldVatCreditMonthAnswer {
+  key: string;
+  value: WithheldVatCreditMonth;
+  defined: boolean;
+  retired: boolean;
+}
 
 export const PARKED_WITHHELD_VAT_ROLE = 'iva_retenido_por_acreditar' satisfies AccountRole;
 
-/** The reader of `withheld_vat_credit_month`: any value but `payment_month` reads as the default. */
+/** The reader of `withheld_vat_credit_month`. A value the panel does not know stops it, in `getPolicy`. */
 export async function readWithheldVatCreditMonth(
   ctx: PolicyContext,
   client: pg.PoolClient
-): Promise<{ key: string; value: WithheldVatCreditMonth; defined: boolean }> {
+): Promise<WithheldVatCreditMonthAnswer> {
   const p = await getPolicy(ctx, WITHHELD_VAT_CREDIT_MONTH_KEY, client);
-  return { key: p.key, value: p.value === 'payment_month' ? 'payment_month' : 'after_remittance', defined: p.defined };
+  return { key: p.key, value: 'after_remittance', defined: p.defined, retired: p.retiredAnswer !== undefined };
 }
 
 /** What an event moved into the creditable account for one bill, in the functional currency. */
@@ -91,6 +102,10 @@ async function accountsOf(client: pg.PoolClient, entityId: string): Promise<{ pa
  * creditable account, and the figure each application stores. One statement
  * for every bill of the event, and none more when no CFDI withheld VAT.
  *
+ * NOTE: an application that released VAT and stored 0 was posted under the
+ * retired `payment_month` (MNE-001-1307): its share stays where it was, and
+ * the next payment of that bill parks its own share, not both.
+ *
  * NOTE: an entity whose chart has no account for the role is not refused. Its
  * payment posts as before this module and stores NULL, so a payment never
  * waits for a backfill, and the paper of the month says where the VAT is.
@@ -104,21 +119,19 @@ export async function parkWithheldVat(
   const out: ParkedVat = { lines: [], byBill: new Map() };
   if (credited.length === 0) return out;
   const { rows } = await client.query<{
-    id: string; tenant_id: string; tax: string; withheld: string; released: string; parked: string;
+    id: string; tax: string; withheld: string; released: string; parked: string;
   }>(
-    `SELECT b.id, le.tenant_id, b.tax_amount::text AS tax, x.total_iva_retenido::text AS withheld,
+    `SELECT b.id, b.tax_amount::text AS tax, x.total_iva_retenido::text AS withheld,
             COALESCE(SUM(pa.iva_reclass_amount), 0)::text AS released, COALESCE(SUM(pa.withheld_vat_parked), 0)::text AS parked
        FROM bills b
-       JOIN legal_entities le ON le.id = b.entity_id
        JOIN xml_documents x ON lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0
-       LEFT JOIN payment_applications pa ON pa.bill_id = b.id AND pa.unapplied_at IS NULL AND pa.withheld_vat_parked IS NOT NULL
+       LEFT JOIN payment_applications pa ON pa.bill_id = b.id AND pa.unapplied_at IS NULL
+                                       AND (pa.withheld_vat_parked > 0 OR (pa.withheld_vat_parked = 0 AND pa.iva_reclass_amount = 0))
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
-      GROUP BY b.id, le.tenant_id, x.total_iva_retenido`,
+      GROUP BY b.id, x.total_iva_retenido`,
     [entityId, credited.map((c) => c.billId)]
   );
   if (rows.length === 0) return out;
-  const answer = await readWithheldVatCreditMonth({ tenantId: rows[0].tenant_id, entityId }, client);
-  if (answer.value === 'payment_month') return out;
   const { parked: parkedId, creditable } = await accountsOf(client, entityId);
   for (const c of credited) {
     const bill = rows.find((r) => r.id === c.billId);

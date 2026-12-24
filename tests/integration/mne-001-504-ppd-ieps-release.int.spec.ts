@@ -248,7 +248,6 @@ describe('each collection moves its share of the parked IEPS on the entry that m
         fechaPago: `${DAY}T12:00:00`, formaDePagoP: '03', monedaP: 'MXN', monto: 626.4,
         docsRelacionados: [{ uuid: cfdiUuid, impSaldoAnt: 1252.8, impPagado: 626.4, impSaldoInsoluto: 626.4, monedaDR: 'MXN' }],
       },
-      fechaCfdi: new Date(`${DAY}T12:00:00Z`),
       monedaFuncional: 'MXN',
     });
     expect(r.accion, r.motivo).toBe('creado');

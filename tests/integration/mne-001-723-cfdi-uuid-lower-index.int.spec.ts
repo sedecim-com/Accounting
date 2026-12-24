@@ -302,7 +302,7 @@ describe('the comparison in any letter case is an index probe at every door', ()
       await ligarPagoREP({
         tenantId: f.tenantId, entityId: f.entityId, userId: f.userId, cfdiUuid: LOWER, direction, indice: 0,
         pago: { fechaPago: '2026-03-10T12:00:00', formaDePagoP: '03', monedaP: 'MXN', monto: 1, docsRelacionados: [] },
-        fechaCfdi: new Date('2026-03-10T12:00:00'), monedaFuncional: 'MXN',
+        monedaFuncional: 'MXN',
       }).catch(() => undefined);
       const asked = sent.statements.find((s) => s.sql.includes(`FROM ${table}`) && s.sql.includes('cfdi_pago_indice'));
       if (!asked) throw new Error(`nothing asked ${table}`);

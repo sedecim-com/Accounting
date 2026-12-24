@@ -1581,6 +1581,29 @@ export const ES: Record<keyof typeof EN, string> = {
     'Este nodo de pago se pagó con tarjeta de crédito (FormaDePagoP 04) y la entidad {count, plural, =0 {no tiene ninguna cuenta de tarjeta de crédito (credit-card) activa} other {tiene # cuentas de tarjeta de crédito (credit-card) activas y el nodo {named, select, yes {nombra en CtaOrdenante la tarjeta ••••{last4}, que no identifica a una sola de ellas} other {no nombra ninguna en CtaOrdenante}}}}: el pago abona la tarjeta con la que se hizo, no el banco, así que sólo se crea cuando esa tarjeta se sabe. No se creó pago ni póliza. {count, plural, =0 {Da de alta la tarjeta con `mnemosine bank account create --type credit-card`} other {Regístralo a mano en su tarjeta, con la fecha del pago, con `mnemosine {command} <tarjeta>`}} y corre `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
+  // ---- MNE-001-1329: see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.rep_payment_date':
+    'Este nodo de pago {stated, select, yes {dice la FechaPago «{date}», que no es una fecha} other {no dice FechaPago}}, así que no se sabe qué día se pagó. No se usa la fecha del CFDI: puede emitirse hasta el quinto día del mes siguiente (RMF regla 2.7.1.32), y el IVA sigue al mes del pago (LIVA arts. 1-B y 5 fr. III). No se creó ni se ligó ningún pago ni póliza. FechaPago es obligatoria en el complemento: su emisor lo sustituye por uno que diga la fecha, y ése se procesa.',
+  'error.CFDI_REQUIERE_DECISION.rep_account_not_ours':
+    'Este nodo de pago dice en CtaOrdenante la cuenta ••••{last4}, que no es «{account}», la única cuenta bancaria activa de la entidad. La LISR art. 27 fr. III pide pagar «desde cuentas abiertas a nombre del contribuyente». No se creó ningún pago ni póliza. Si es el número de «{account}», captúralo con `mnemosine bank account edit`; si es otra cuenta o una tarjeta de la entidad, registra el pago a mano en ella, con la fecha del pago, usando `mnemosine payment create --bank <cuenta>`. Después corre `mnemosine rep reconcile`. Si la cuenta no es de la entidad, una persona decide cómo se registra el pago.',
+  'error.CFDI_REQUIERE_DECISION.rep_live_bills':
+    'Las facturas {bills} están todas vivas y llevan el UUID {uuid} que este complemento paga: una factura del proveedor registrada más de una vez. No se registró ni se ligó nada. Anula las capturadas por error con `mnemosine bill void` y corre `mnemosine rep reconcile`.',
+  'error.CFDI_REQUIERE_DECISION.rep_annulled_bill':
+    'Este nodo de pago {live, select, yes {paga además {bills}, anulada en los libros o con su CFDI cancelado en el SAT, así que todo el pago espera (política rep_voided_document; con post_live_documents sólo se pagan sus facturas vivas)} other {no paga ninguna factura viva: el UUID que nombra está en {bills}, anulada en los libros o con su CFDI cancelado en el SAT}}. No se registró ni se ligó nada, y su IVA no se liberó: la LIVA art. 5 fr. II pide el CFDI en el que conste. Si el proveedor sustituyó la factura, pide el CFDI nuevo y el complemento que lo nombre. Si la factura se anuló por error, procesa otra vez su CFDI con `mnemosine bill inbox run <id> --reason "<motivo>"` y corre `mnemosine rep reconcile`.',
+  'rep.bill_with_cancelled_cfdi': '{status}, CFDI cancelado en el SAT',
+  'rep.annulled_bill_left_out':
+    'El complemento paga además {bills}, anulada en los libros o con su CFDI cancelado en el SAT. No se le aplicó nada y su parte del movimiento de banco no está registrada: sólo se pagaron las facturas vivas (política rep_voided_document = post_live_documents).',
+  // ---- end of MNE-001-1329 ----
+
+  // MNE-001-1330: see en.ts.
+  'error.CFDI_REQUIERE_DECISION.rep_money_on_account':
+    'Este nodo de pago documenta {amount} {currency} pagados el {date}, y {count, plural, one {{side, select, ar {un cobro} other {un pago a proveedor}} ya registrado conserva} other {# {side, select, ar {cobros} other {pagos a proveedor}} ya registrados conservan}} al menos ese importe a cuenta: {payments}. Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con {side, select, ar {`mnemosine receipt apply <cobro> --invoice <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment apply <pago> --bill <factura> --amount <importe> --date <fecha>`}}. Si es otro dinero, regístralo a mano con {side, select, ar {`mnemosine receipt record <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment create <factura> --amount <importe> --date <fecha>`}}. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep reconcile`, que liga el que quede aplicado.',
+  'rep.payment_on_account': '{number} ({date}, {left} {currency} a cuenta)',
+
+  // MNE-001-1246: see en.ts.
+  'rep.own_account_not_named':
+    'El pago no nombra ninguna cuenta bancaria nuestra y movió la cuenta contable del rol banco, como antes: {why, select, stated {el REP dice en {field} la cuenta ••••{last4}, que no es «{account}», la única cuenta bancaria activa de la entidad} no_account {el REP dice en {field} el número ••••{last4}, de una tarjeta o de un celular, que no dice de qué cuenta salió el dinero} ledger {«{account}», la única cuenta bancaria activa de la entidad, contabiliza en la {ledger}, y el rol banco en la {role}} other {«{account}», la única cuenta bancaria activa de la entidad, está en {kept}, y el pago en {currency}}}. Su póliza del Anexo 24 pedirá nuestra cuenta bancaria.{why, select, ledger { Apunta las dos a la misma cuenta contable (`mnemosine bank account set --gl-account`, o `mnemosine account role set banco`) y los siguientes la nombrarán.} other {}}',
+
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
     'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
@@ -3716,13 +3739,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.rep_voided_document.question':
     'Un pago de un complemento (REP) cubre una factura viva y otra que los libros anularon: ¿qué pasa?',
   'policy.rep_voided_document.impact':
-    'Aplica a un complemento que la entidad emitió. Con «review» todo el pago espera a una persona, así que el IVA de la factura viva sigue como no cobrado hasta entonces. Con «post_live_documents» el pago se registra sólo por las facturas vivas y su IVA se libera; la parte de la factura anulada queda sin registrar, con un aviso guardado en el complemento.',
+    'Aplica a un complemento que la entidad emitió o recibió; una factura recibida cuenta también como anulada cuando el SAT reporta su CFDI cancelado. Con «review» todo el pago espera a una persona, así que el IVA de la factura viva sigue como no cobrado o no pagado hasta entonces. Con «post_live_documents» el pago se registra sólo por las facturas vivas y su IVA se libera; la parte de la factura anulada queda sin registrar, con un aviso guardado en el complemento.',
   'policy.rep_voided_document.rationale':
-    'Un complemento se emite sólo cuando el dinero efectivamente se recibe (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, pregunta 11), así que uno que nombra una factura que los libros anularon los contradice, y sólo una persona puede decir cuál está mal; el ADR-0006 elige la opción que no registra sin revisión, como hace `rep_documento_desconocido` al esperar. Un despacho que contabiliza directo de los CFDI puede registrar los documentos vivos, cuyo IVA se causa cuando se cobra (LIVA arts. 1o.-B, 11 y 17).',
+    'Un complemento se emite sólo cuando el dinero efectivamente se recibe (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, pregunta 11), así que uno que nombra una factura que los libros anularon los contradice, y sólo una persona puede decir cuál está mal; el ADR-0006 elige la opción que no registra sin revisión, como hace `rep_documento_desconocido` al esperar. Un despacho que contabiliza directo de los CFDI puede registrar los documentos vivos, cuyo IVA se causa cuando se cobra (LIVA arts. 1o.-B, 11 y 17) y se acredita cuando se paga (LIVA art. 5o. fr. III); el IVA de la anulada no tiene CFDI en el que conste (LIVA art. 5o. fr. II).',
   'policy.rep_voided_document.why':
-    'Cuando un movimiento de banco paga varias facturas y una de ellas está anulada o cancelada en los libros, o el complemento o los libros están mal. Unos despachos quieren aclararlo antes de registrar nada; otros quieren cobrar de una vez las facturas que sí siguen en pie.',
+    'Cuando un movimiento de banco paga varias facturas y una de ellas está anulada o cancelada en los libros, o el complemento o los libros están mal. Unos despachos quieren aclararlo antes de registrar nada; otros quieren cobrar o pagar de una vez las facturas que sí siguen en pie.',
   'policy.rep_voided_document.what':
-    'Por omisión mando todo el pago a revisión y nombro la factura anulada. Con «post_live_documents» cobro las facturas vivas, no aplico nada a la anulada y guardo un aviso que la nombra.',
+    'Por omisión mando todo el pago a revisión y nombro la factura anulada. Con «post_live_documents» cobro o pago las facturas vivas, no aplico nada a la anulada y guardo un aviso que la nombra.',
   'policy.rep_voided_document.if_skipped':
     'Todo el pago va a revisión, nombrando la factura anulada.',
   'policy.rep_voided_document.option.review':
@@ -4264,7 +4287,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_voucher_money_without_trace.question':
     'Una póliza mueve dinero del banco sin un pago registrado detrás (una comisión, intereses, una nómina, un traspaso entre cuentas propias): ¿qué hacen las pólizas del Anexo 24?',
   'policy.anexo24_voucher_money_without_trace.impact':
-    'Decide si `e-accounting voucher generate` entrega un mes con esos asientos. «block» rechaza el archivo (código 4) y nombra cada póliza hasta que se capture un pago con su rastro. «warn» lo entrega sin nodo de pago y nombra cada póliza. Ninguna toca el mayor. Declarar un nodo OtrMetodoPago no se ofrece: el XSD exige su Benef y su RFC, y sin un pago registrado el mayor no tiene ninguno de los dos, así que se inventarían.',
+    'Decide si `e-accounting voucher generate` entrega un mes con esos asientos. «block» rechaza el archivo (código 4) y nombra cada póliza hasta que tenga su rastro: el de un pago, o el suyo con `entry trace record`. «warn» lo entrega sin nodo de pago y nombra cada póliza. Ninguna toca el mayor. Declarar un nodo OtrMetodoPago por su cuenta no se ofrece: el XSD exige su Benef y su RFC y el mayor no tiene ninguno de los dos, así que se inventarían; `entry trace record` los toma de la persona.',
   'policy.anexo24_voucher_money_without_trace.rationale':
     'En PolizasPeriodo 1.3 (Anexo 24 de la RMF) los nodos Cheque, Transferencia y OtrMetodoPago son opcionales y cada uno «se convierte en requerido» cuando hay una salida o entrada de recursos por ese método; Transferencia también es requerido en toda transacción entre cuentas propias del contribuyente (la documentación del XSD de cada nodo). Sin un pago registrado el sistema no sabe cuál de esos casos es el asiento, y un archivo al que le falta un nodo requerido es contabilidad incompleta (CFF 28-IV). Por eso, por omisión, se rechaza y se nombra la póliza. Un despacho cuyos asientos sin rastro son cargos del banco que ningún instrumento movió puede contestar «warn».',
   'policy.anexo24_voucher_money_without_trace.why':
@@ -4274,7 +4297,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_voucher_money_without_trace.if_skipped':
     'Rechazo el archivo y nombro cada póliza.',
   'policy.anexo24_voucher_money_without_trace.option.block':
-    'Rechazar el archivo hasta que cada una tenga un pago registrado con su rastro',
+    'Rechazar el archivo hasta que cada una tenga su rastro de pago',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
   'policy.subcent_adjustment_side.question':
@@ -5927,17 +5950,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.withheld_vat_credit_month.question':
     'La factura de un proveedor trae IVA que la entidad retiene y entera (LIVA art. 1o.-A): ¿en qué mes acredita el papel de trabajo del IVA ese IVA retenido?',
   'policy.withheld_vat_credit_month.impact':
-    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; su lector está en withheld-vat-parking.ts, y el papel le pregunta una vez por cada mes que arma. Con "after_remittance" el mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, hasta lo que la declaración de retenciones registrada del mes dice que se enteró (`filing record --form withholdings`); si no hay ninguna registrada, una persona puede declarar el entero en ese papel (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró), y sin ninguna de las dos no se acredita en ningún mes, y ese papel lo nombra. Con "payment_month" todo el IVA de la factura se acredita en el mes de su pago, como antes de esta clave. También la lee el mayor en cada pago: con "after_remittance" la póliza aparca el IVA retenido en una cuenta propia (rol iva_retenido_por_acreditar, 1137) y con "payment_month" deja todo el IVA en el acreditable (1130). Un pago ya contabilizado conserva su póliza, y el amarre nombra lo que dejó en la otra cuenta. La DIOT la sigue: el mes del pago declara el IVA retenido aparte y no como acreditable, y el mes siguiente lo declara como acreditable cuando su entero está registrado; un pago que el mayor acreditó entero se queda entero en su mes.',
+    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; su lector está en withheld-vat-parking.ts, y el papel le pregunta una vez por cada mes que arma. El mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, hasta lo que la declaración de retenciones registrada del mes dice que se enteró (`filing record --form withholdings`); si no hay ninguna registrada, una persona puede declarar el entero en ese papel (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró), y sin ninguna de las dos no se acredita en ningún mes, y ese papel lo nombra. El mayor hace lo mismo en cada pago: la póliza aparca el IVA retenido en una cuenta propia (rol iva_retenido_por_acreditar, 1137). Esta clave tenía una segunda opción, "payment_month", que acreditaba todo el IVA con el pago. La ley no la permite, así que ya no se ofrece: una respuesta que la diga se lee como "after_remittance", y el papel, la DIOT y `doctor` nombran los meses que acreditó antes de tiempo. Lo que se contabilizó entonces conserva su póliza, y el amarre nombra lo que dejó en la otra cuenta. La DIOT la sigue: el mes del pago declara el IVA retenido aparte y no como acreditable, y el mes siguiente lo declara como acreditable cuando su entero está registrado; un pago que el mayor acreditó entero se queda entero en su mes.',
   'policy.withheld_vat_credit_month.rationale':
-    'LIVA art. 5o. fr. IV, como la trae el manual de cuentas por pagar de este sistema del texto oficial: el IVA retenido y enterado puede acreditarse en la declaración mensual siguiente a aquella en la que se enteró la retención. Esperar al entero nunca acredita antes de lo que la ley permite, la opción conservadora del ADR-0006. Acreditarlo con el pago es lo que este sistema hacía antes de la clave, y queda para el despacho que así lo decida.',
+    'LIVA art. 5o. fr. IV, como la trae el manual de cuentas por pagar de este sistema del texto oficial: el IVA retenido y enterado puede acreditarse en la declaración mensual siguiente a aquella en la que se enteró la retención. Es la única respuesta que la ley permite, y por eso la única que se ofrece (ADR-0006).',
   'policy.withheld_vat_credit_month.why':
-    'La ley acredita el IVA retenido sólo después de enterarlo. Ese entero lo leo de la declaración de retenciones que una persona registró, o de lo que una persona declara con su acuse. Antes de esta clave lo acreditaba con el pago.',
+    'La ley acredita el IVA retenido sólo después de enterarlo. Ese entero lo leo de la declaración de retenciones que una persona registró, o de lo que una persona declara con su acuse.',
   'policy.withheld_vat_credit_month.what':
-    'Con "after_remittance" dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, hasta lo que cubre su entero registrado. Con "payment_month" acredito todo el IVA de la factura en el mes de su pago.',
+    'Dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, hasta lo que cubre su entero registrado.',
   'policy.withheld_vat_credit_month.if_skipped':
     'Lo acredito sólo en el papel del mes siguiente, una vez registrado su entero o declarado ahí.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Acreditarlo en la declaración siguiente a la que lo enteró',
-  'policy.withheld_vat_credit_month.option.payment_month': 'Acreditarlo con el resto del IVA de la factura, en el mes de su pago',
   'policy.tax_settlement_entry_date.question':
     'La póliza de determinación del IVA del mes salda el IVA trasladado contra el acreditable y deja el IVA por pagar o el saldo a favor: ¿con qué fecha se registra?',
   'policy.tax_settlement_entry_date.impact':
@@ -6184,6 +6206,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Esta clave no aplica a las entidades de {code}: ahí no se siembra, no se lista ni se pregunta, y un lector que aún la consulte recibe el valor de arriba.',
   'pending.explain.unreadable': 'Ninguna operación lee este valor: se detiene. {why}',
   // ---- end of MNE-001-325 ----
+  'pending.show.value': 'Valor en uso: {value}.',
+  'pending.show.never_answered': 'Nadie la ha contestado: se usa el valor por omisión.',
+  'pending.show.row.answered': 'Desde el {date}: {value} · {by}',
+  'pending.show.row.dismissed': 'Desde el {date}: descartada por no aplicar, con el valor por omisión{known, select, no {} other { ({value})}} · {by}',
+  'pending.show.row.reopened': 'Desde el {date}: vuelve a la omisión ({value}) · {by}',
+  'pending.show.by_unknown': 'no consta quién',
+  'pending.show.carried_over': 'Era la respuesta vigente cuando empezó esta historia; las anteriores no se conservaron.',
   'policy_preview.threshold.intro':
     'De {count, plural, one {tu # factura recibida} other {tus # facturas recibidas}}:',
   'policy_preview.threshold.line':
@@ -6998,29 +7027,50 @@ export const ES: Record<keyof typeof EN, string> = {
   'payment.trace.archived_files':
     '{count, plural, one {# archivo de pólizas} other {# archivos de pólizas}} de {period} se archivaron antes de este complemento: se quedan como están, y uno generado ahora será distinto de ellos.',
   // MNE-001-595 (#612): the trace of a typed bank entry, recorded once with its evidence.
-  'entry.trace.method': '--method es transfer o check: cómo salió el dinero de la cuenta bancaria. No se escribió nada.',
+  'entry.trace.method': '--method es transfer, check u other: cómo se movió el dinero. No se escribió nada.',
   'entry.trace.transfer_fields':
-    'Una transferencia dice a dónde fue el dinero: --to-account y --to-bank (o --to-foreign-bank si el banco es extranjero), y sin --check-number. No se escribió nada.',
+    'Una transferencia dice un lado: --to-account y --to-bank (o --to-foreign-bank) si el dinero salió, --payer-bank (o --payer-foreign-bank) si entró, o --to-own-account entre dos cuentas nuestras; y sin --check-number. No se escribió nada.',
   'entry.trace.check_fields':
-    'Un cheque se registra sólo con su --check-number: el banco emisor y la cuenta de origen son los de la cuenta bancaria que nombra --bank. No se escribió nada.',
+    'Un cheque nuestro se registra sólo con su --check-number: su banco y su cuenta son los de --bank. Uno recibido agrega --payer-account y --payer-bank (o --payer-foreign-bank), la cuenta contra la que se giró. No se escribió nada.',
   'entry.trace.beneficiary_required':
-    'El nodo de pago del archivo de pólizas exige su beneficiario: da --beneficiary "<nombre>" como lo nombra la evidencia. No se escribió nada.',
+    'El nodo de pago del archivo de pólizas exige a la otra parte: da --beneficiary "<nombre>" como la nombra la evidencia. No se escribió nada.',
   'entry.trace.rfc_invalid':
-    '«{rfc}» no es un RFC (12 caracteres para una persona moral, 13 para una física), y el nodo de pago exige el del beneficiario. No se escribió nada.',
+    '«{rfc}» no es un RFC (12 caracteres para una persona moral, 13 para una física), y el nodo de pago exige uno. No se escribió nada.',
   'entry.trace.reason_required':
     'Registrar el rastro de una póliza exige --reason "<por qué>", nombrando la evidencia de donde sale: se escribe en la bitácora.',
   'entry.trace.not_posted':
     'La póliza {number} está en «{status}»: sólo una póliza contabilizada es comprobante del archivo de pólizas. No se escribió nada.',
   'entry.trace.mirror': 'La póliza {number} es el espejo de una reversa: no lleva rastro propio. No se escribió nada.',
   'entry.trace.has_source':
-    'La póliza {number} viene de {source}: su rastro es de ese registro (un pago con `payment trace record`, un cobro con `receipt trace record`). Este comando sólo toma una póliza tecleada sin origen. No se escribió nada.',
+    'La póliza {number} viene de {source}: su rastro es de ese registro (un pago con `payment trace record`, un cobro con `receipt trace record`). Este comando sólo toma una póliza que movió el banco sin un pago registrado. No se escribió nada.',
   'entry.trace.no_bank': 'La póliza {number} no mueve ninguna cuenta bancaria, así que su comprobante no declara nodo de pago. No se escribió nada.',
   'entry.trace.two_banks':
-    'La póliza {number} mueve dos cuentas bancarias ({accounts}): un traspaso entre cuentas propias tiene dos lados y no es este comando. No se escribió nada.',
+    'La póliza {number} mueve varias cuentas bancarias ({accounts}) y ningún nodo de pago dice solo ese movimiento. No se escribió nada.',
   'entry.trace.bank_not_in_entry':
     'La póliza {number} movió {moved}; «{account}» postea a {candidate}. Registrarla haría que el comprobante declarara un banco que el mayor no movió. No se escribió nada.',
   'entry.trace.money_in':
-    'La póliza {number} metió dinero a {moved}: este comando registra el rastro del dinero que salió, una transferencia enviada o un cheque girado. No se escribió nada.',
+    'La póliza {number} metió dinero a {moved}: da el lado de quien pagó, --payer-bank (o --payer-foreign-bank) y --payer-account, en vez de un destino. No se escribió nada.',
+  'entry.trace.money_out':
+    'La póliza {number} sacó dinero de {moved}: di a dónde fue, no --payer-bank ni --payer-account. No se escribió nada.',
+  'entry.trace.between_own':
+    'La póliza {number} movió dinero entre dos cuentas nuestras ({moved}): es una transferencia, con --bank la cuenta de la que salió y --to-own-account la que lo recibió. No se escribió nada.',
+  'entry.trace.one_account':
+    'La póliza {number} sólo movió {moved}, así que no hay otra cuenta nuestra que nombrar con --to-own-account. No se escribió nada.',
+  'entry.trace.no_net':
+    'La póliza {number} regresa a su cuenta bancaria lo que saca de ella, así que no movió dinero. No se escribió nada.',
+  'entry.trace.other_fields':
+    '--method other lleva --sat-method "<clave de c_MetPagos>" y ninguna cuenta, banco ni número de cheque; la clave no va con otro método. No se escribió nada.',
+  'entry.trace.sat_method':
+    '«{code}» no es una clave de c_MetPagos para otro medio de pago: el cheque (02) y la transferencia (03) tienen su propio --method. No se escribió nada.',
+  'entry.trace.currency_fields':
+    'Un movimiento en otra moneda lleva --currency, --exchange-rate y --foreign-amount juntos, y uno en pesos no lleva ninguno. No se escribió nada.',
+  'entry.trace.currency_off_list': '«{currency}» no está en el catálogo c_Moneda del SAT. No se escribió nada.',
+  'entry.trace.not_a_number':
+    '{flag} «{value}» no es un importe mayor que cero con hasta {decimals} decimales. No se escribió nada.',
+  'entry.trace.currency_differs':
+    'El renglón de banco de la póliza {number} ya guarda {amount} {currency} a {rate}, y el rastro declara eso: quita --currency, --exchange-rate y --foreign-amount. No se escribió nada.',
+  'entry.trace.currency_not_the_entry':
+    '{amount} {currency} a {rate} son {stated} pesos y la póliza {number} movió {pesos}. No se escribió nada.',
   'entry.trace.already_recorded':
     'La póliza {number} ya tiene un rastro con otros valores: un rastro registrado se queda como se registró, y corregirlo no es este comando. No se escribió nada.',
   'entry.trace.race': '{number} recibió un rastro mientras se registraba éste; no se escribió nada.',
@@ -11319,6 +11369,13 @@ QUÉ QUEDA REGISTRADO
   'ap.check.duplicate_bill.none': 'ninguno',
   'ap.check.duplicate_bill_line':
     '{bill} ({id}) · {vendor} · {match, select, uuid {UUID {key}} vendor_invoice {folio {key}} other {con fecha {key}}} · {total} {currency} · como {others}',
+  /** MNE-001-1329: see en.ts. */
+  'ap.check.rep_linked_in_doubt.found':
+    'pagos ligados a un complemento de pago (REP) recibido que hoy esperaría a una persona: el REP no dice FechaPago, o dice una cuenta que no es de la entidad, ' +
+    'o la factura está anulada, tiene su CFDI cancelado o comparte su UUID con otra; si se reversa el pago lo decide el contador, y no se deshizo nada',
+  'ap.check.rep_linked_in_doubt.none': 'ninguno',
+  'ap.check.rep_linked_line':
+    '{payment} · {vendor} · {date} · {amount} {currency} · REP {rep} · {why, select, no_date {no dice una FechaPago legible} account {dice la cuenta ••••{what}, que no es de la entidad} annulled_bill {paga {what}, anulada o con su CFDI cancelado} other {{what} están vivas con el mismo UUID}}',
   'ap.check.summary':
     '{blocking, plural, one {# bloqueante} other {# bloqueantes}} · {warnings, plural, one {# aviso} other {# avisos}}',
   'help.cashflow.description':
@@ -11422,8 +11479,6 @@ QUÉ QUEDA REGISTRADO
     'El IVA retenido en {period} se acredita en el papel de {belongs} y en ningún otro: se entera con la declaración de {period} (LIVA art. 1o.-A) y se acredita en la declaración mensual que le sigue (art. 5o. fr. IV). El papel de {month} sólo recibe --withheld-vat-remitted {before}:<acuse>.',
   'filing.workpaper.withheld_vat.remittance_recorded':
     '--withheld-vat-remitted {period}:{stated} nombra otra declaración que la registrada: las retenciones de {period} se enteraron con el acuse {recorded} (filing record). El papel lee ésa: quita la opción, o registra la complementaria con filing correct.',
-  'filing.workpaper.withheld_vat.remittance_not_asked':
-    'Con withheld_vat_credit_month = payment_month el papel acredita el IVA retenido en el mes de su pago y no recibe enteros: quita --withheld-vat-remitted, o contesta after_remittance en el panel.',
   'filing.workpaper.withheld_vat.finding_awaiting':
     'Los pagos de este mes traen {amount} de IVA retenido a proveedores ({bills}). El papel lo deja fuera del IVA acreditable: se entera con la declaración de este mes (LIVA art. 1o.-A) y se acredita en la siguiente (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Se acredita en el papel de {next}, y en ningún otro: registra su entero cuando lo presentes (filing record --form withholdings --period {period}), o decláralo ahí con --withheld-vat-remitted {period}:<acuse>.',
   'filing.workpaper.withheld_vat.finding_not_credited':
@@ -11438,6 +11493,10 @@ QUÉ QUEDA REGISTRADO
     'La declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {vat} de IVA, y los libros no tienen IVA retenido a proveedores que cuente en {period}: no se acredita nada. Revisa a cuál de los dos le falta un documento.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
+  'filing.workpaper.withheld_vat.finding_credited_early':
+    'El panel dice todavía withheld_vat_credit_month = payment_month, que ya no es una opción: LIVA art. 5o. fr. IV acredita el IVA retenido y enterado en la declaración mensual siguiente a la que lo enteró. Se lee como after_remittance. {count, plural, =0 {El mayor no acreditó nada de ese IVA con su pago} other {Con esa respuesta el mayor lo acreditó con su pago en: {months}. Lo contabilizado y lo presentado no se tocan: si esos meses piden una complementaria lo decide una persona (CFF art. 32)}}. Mientras la respuesta siga ahí, el papel no acredita por segunda vez lo que la declaración original de un mes pudo llevar; cuando quede resuelto, contesta la clave otra vez (pending reopen y después pending define) y este aviso termina.',
+  'filing.workpaper.withheld_vat.finding_already_credited':
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) no se acredita en el papel de {month}: el mayor lo acreditó con su pago, y la declaración de IVA presentada de {period}, acuse {carried}, sigue siendo la original. Si esa declaración lo llevó, acreditarlo aquí lo contaría dos veces: una persona decide si pide una complementaria (CFF art. 32), y cuando se registre (filing correct) este papel lo acredita. Si esa declaración lo dejó fuera, contesta withheld_vat_credit_month otra vez (pending reopen y después pending define) y genera este papel de nuevo.',
   // MNE-001-910 (#1778) · the IVA withheld to vendors is owed for the month that pays
   'filing.workpaper.withheld_to_remit.finding_vs_ledger':
     "Los pagos de {period} retuvieron {paid} de IVA a proveedores y las pólizas del mes registraron {booked} en iva_retenido_por_pagar. Lo que se entera se retiene al pagar el precio y sobre lo efectivamente pagado (LIVA art. 1o.-A), así que este papel y la DIOT toman los pagos; la póliza lo sigue registrando con la factura. La diferencia es {difference}: {causes}.",
@@ -13763,6 +13822,8 @@ QUÉ QUEDA REGISTRADO
     'Una política no se contesta en blanco: "{policy}" quedaría marcada como decidida por el despacho con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.',
   'error.VALIDATION_ERROR.policy.retired':
     '{policy} ya no es una decisión del despacho: la contesta la ley. No se guardó nada.',
+  'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
+    '"{value}" ya no es una opción de "{policy}": el IVA retenido y enterado se acredita en la declaración mensual siguiente a la que lo enteró (LIVA art. 5o. fr. IV), nunca con el pago. La única respuesta es "after_remittance", que también es la omisión. No se guardó nada.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
     "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
   // src/services/reporting, the cash flow statement and its tie-out
@@ -14487,6 +14548,20 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   // ---- MNE-001-325: pending --jurisdiction and pending explain ----
   'help.pending.option.jurisdiction':
     'Lista las respuestas del despacho para esta jurisdicción fiscal (MX o US), sólo las claves que ahí aplican; --entity debe ser una de sus entidades',
+  'help.pending.show.description': 'Muestra una decisión: el valor en uso, quién la contestó, cuándo y por qué, o todas las respuestas que ha tenido',
+  'help.pending.show.argument.key': 'Clave de la decisión (ver: mnemosine pending --all)',
+  'help.pending.show.option.entity': 'Entidad legal',
+  'help.pending.show.option.jurisdiction':
+    'Muestra la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  'help.pending.show.option.history': 'Cada respuesta, descarte y vuelta a la omisión, de la más antigua a la más nueva, con el día desde el que rige',
+  'help.pending.show.footer':
+    'Ejemplos:\n' +
+    '  Qué rige hoy, y quién lo decidió:\n' +
+    '    mnemosine pending show rep_faltante_recibido --entity "Industrias Beta"\n' +
+    '  Todas las respuestas que ha tenido:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --entity "Industrias Beta"\n' +
+    '  Lo mismo, para un guion:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --json',
   'help.pending.explain.description':
     'Explica de dónde sale el valor de una decisión: los cinco eslabones, qué guarda cada uno y cuál contesta',
   'help.pending.explain.argument.key': 'Clave de la decisión (ver: mnemosine pending --all)',
@@ -14624,25 +14699,45 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.entry.void.option.date':
     'fecha del espejo de una póliza CONTABILIZADA (AAAA-MM-DD); por omisión, hoy en la zona horaria de la entidad',
   // MNE-001-595 (#612): the trace of a typed bank entry.
-  'help.entry.trace.description': 'El rastro de pago de un asiento de banco tecleado: la transferencia o el cheque que movió su dinero',
+  'help.entry.trace.description': 'El rastro de pago de una póliza sin pago detrás: cómo se movió su dinero',
   'help.entry.trace.record.description':
-    'Registra el rastro de una póliza contabilizada tecleada sin pago detrás, con su evidencia: una vez, auditado, sin postear nada',
+    'Registra el rastro de una póliza contabilizada que movió el banco sin un pago registrado, con su evidencia: una vez, auditado, sin postear nada',
   'help.entry.trace.record.argument.entry': 'número o id de la póliza',
-  'help.entry.trace.record.option.bank': 'cuenta bancaria (nombre o id) de la que salió el dinero; debe postear a la cuenta de mayor que movió la póliza',
-  'help.entry.trace.record.option.method': 'cómo salió el dinero: transfer o check',
+  'help.entry.trace.record.option.bank':
+    'nuestra cuenta bancaria (nombre o id): de la que salió el dinero o, si entró, a la que entró; debe postear a la cuenta de mayor que movió la póliza',
+  'help.entry.trace.record.option.method': 'cómo se movió el dinero: transfer, check u other',
   'help.entry.trace.record.option.to_account': 'cuenta que recibió la transferencia (CtaDest del comprobante del SAT)',
   'help.entry.trace.record.option.to_bank': 'clave del banco destino en el catálogo c_Banco del SAT (3 dígitos)',
   'help.entry.trace.record.option.to_foreign_bank': 'nombre del banco destino cuando es extranjero',
+  'help.entry.trace.record.option.to_own_account':
+    'nuestra otra cuenta bancaria (nombre o id), en un traspaso entre dos cuentas propias',
+  'help.entry.trace.record.option.payer_bank':
+    'banco del que vino el dinero, clave del catálogo c_Banco del SAT (3 dígitos); sólo cuando entró dinero',
+  'help.entry.trace.record.option.payer_foreign_bank': 'nombre del banco del que vino el dinero cuando es extranjero',
+  'help.entry.trace.record.option.payer_account': 'cuenta de la que vino el dinero; un cheque recibido la exige',
+  'help.entry.trace.record.option.sat_method':
+    'clave de c_MetPagos del SAT de otro medio de pago; sólo con --method other',
+  'help.entry.trace.record.option.currency':
+    'moneda que se movió, cuando el renglón de banco de la póliza sólo guarda pesos',
+  'help.entry.trace.record.option.exchange_rate': 'pesos por unidad de --currency',
+  'help.entry.trace.record.option.foreign_amount': 'importe que se movió, en --currency',
   'help.entry.trace.record.option.check_number': 'número de cheque; sólo con --method check',
-  'help.entry.trace.record.option.beneficiary': 'quién recibió el dinero (Benef del comprobante del SAT)',
-  'help.entry.trace.record.option.beneficiary_rfc': 'RFC de quien recibió el dinero (RFC del comprobante del SAT)',
+  'help.entry.trace.record.option.beneficiary':
+    'la otra parte: quién recibió el dinero o quién lo pagó (Benef del comprobante del SAT); entre cuentas propias, esta entidad si no nombras a otra',
+  'help.entry.trace.record.option.beneficiary_rfc':
+    'RFC de la otra parte (RFC del comprobante del SAT); entre cuentas propias, el de esta entidad si no nombras a otra',
   'help.entry.trace.record.option.json': 'salida JSON',
   'help.entry.trace.record.footer':
     'Ejemplos:\n' +
     '  Una compra pagada por SPEI y tecleada como póliza: dale la transferencia de su CEP.\n' +
     '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP del SPEI"\n' +
     '  Un cheque: su número; nuestra cuenta bancaria da el banco emisor y la cuenta de origen.\n' +
-    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
+    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run\n' +
+    '  Dinero que entró: quién lo pagó, de qué banco y de qué cuenta.\n' +
+    '    mnemosine entry trace record JE-2025-00014 --bank "Operativa BBVA" --method transfer --payer-bank 014 --payer-account 014180000000003331 --beneficiary "Cliente Sintetico SA de CV" --beneficiary-rfc CSI010101AB2 --reason "CEP recibido"\n' +
+    '  Un traspaso entre dos cuentas nuestras, y un cargo del banco.\n' +
+    '    mnemosine entry trace record JE-2025-00015 --bank "Operativa BBVA" --method transfer --to-own-account "Nomina Santander" --reason "estado de cuenta del día"\n' +
+    '    mnemosine entry trace record JE-2025-00016 --bank "Operativa BBVA" --method other --sat-method 99 --beneficiary "Banco Sintetico SA" --beneficiary-rfc BSI010101AB3 --reason "comisión del estado de cuenta"',
   // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
   'help.entry.support.description':
     'Los comprobantes de una póliza: liga un CFDI que la entidad tiene, lista las ligas y las pólizas manuales sin ninguno',
@@ -15143,6 +15238,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
   'doctor.check.policy_answers_readable': 'Respuestas del panel',
+  'doctor.check.withheld_vat_credit_month': 'Mes del IVA retenido',
   'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
   'doctor.check.bill_vat_has_its_document': 'IVA de gastos con su comprobante',
   'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
@@ -15211,6 +15307,13 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{count, plural, one {# respuesta} other {# respuestas}} que el sistema no sabe leer; la operación que necesite una se detiene hasta que se conteste otra vez: {list}',
   'doctor.policy_answers.fix':
     '{reopen}, y después {define}; entre una y otra, y si no contestas, la entidad opera con la omisión',
+  'doctor.withheld_vat_month.ok': 'ninguna entidad acredita el IVA retenido a proveedores antes de enterarlo',
+  'doctor.withheld_vat_month.retired':
+    '{count, plural, one {# entidad contesta} other {# entidades contestan}} todavía withheld_vat_credit_month = payment_month, que LIVA art. 5o. fr. IV no permite; se lee como after_remittance: {list}',
+  'doctor.withheld_vat_month.entity':
+    '{entity}: {count, plural, =0 {ningún mes acreditado antes de tiempo} one {acreditado antes de tiempo en {months}} other {acreditado antes de tiempo en {months}}}',
+  'doctor.withheld_vat_month.fix':
+    'decide si esos meses piden una complementaria (CFF art. 32); presentada ésa y la declaración del mes que les sigue, `{reopen}` y `{define}`',
   'doctor.received_ieps_roles.ok': 'toda entidad con el IEPS acreditable ({key}) tiene las cuentas que necesita',
   'doctor.received_ieps_roles.missing':
     '{count, plural, one {a # entidad} other {a # entidades}} con {key} = acreditable {count, plural, one {le} other {les}} faltan roles de IEPS: {list}. Sus compras con IEPS esperan sin contabilizarse',
@@ -15677,9 +15780,20 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{count, plural, one {lo declara} other {los declara}}: sin el folio fiscal la autoridad no puede cruzar la ' +
     'operación (RMF 2026 regla 2.8.1.5 fr. III). Revisa que el CFDI esté registrado en esta entidad y vuelve a ' +
     'generar.',
+  'anexo24.voucher.settled_without_uuid':
+    'Esta póliza liquida {count, plural, one {un documento} other {documentos}} sin folio fiscal en esta entidad: ' +
+    '{documents}. El archivo no {count, plural, one {lo puede} other {los puede}} declarar y no inventa ningún folio. Si ' +
+    '{count, plural, one {tiene} other {tienen}} CFDI, registra su folio en el documento y vuelve a generar; el ' +
+    'documento de un residente en el extranjero no tiene.',
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
-  'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.entry_trace_remedy': 'Dale su rastro con su evidencia (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.trace_command.out':
+    'entry trace record {number} --bank <cuenta> --method <transfer|check|other> --beneficiary <nombre> --beneficiary-rfc <rfc> --reason <motivo>',
+  'anexo24.voucher.trace_command.in':
+    'entry trace record {number} --bank <cuenta> --method <transfer|check|other> --payer-bank <clave> --payer-account <cuenta> --beneficiary <quien pagó> --beneficiary-rfc <rfc> --reason <motivo>',
+  'anexo24.voucher.trace_command.own':
+    'entry trace record {number} --bank <cuenta de la que salió> --method transfer --to-own-account <cuenta que lo recibió> --reason <motivo>',
   'anexo24.voucher.cheque_number_too_long':
     'el número de cheque «{cheque}» pasa de los {max} caracteres que admite el nodo Cheque',
   'anexo24.voucher.cheque_number_stays': 'un número de cheque ya registrado no se reemplaza',

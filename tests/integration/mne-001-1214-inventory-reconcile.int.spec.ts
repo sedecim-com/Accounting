@@ -204,7 +204,7 @@ describe('H · a hand entry of 30.00 on 1140', () => {
     expect(readiness.warnings.join('\n')).toContain('delta 30.00');
     expect(readiness.blockingIssues.join('\n')).not.toContain('delta 30.00');
     expect((await softClosePeriod(w.f.periodos[1], w.f.entityId, w.f.userId)).status).toBe('soft_close');
-    await reopenPolicy(w.scope, KEY);
+    await reopenPolicy(w.scope, KEY, 'it@example.test');
     await expect(hardClosePeriod(w.f.periodos[1], w.f.entityId, w.f.userId)).rejects.toMatchObject({ code: 'CANNOT_CLOSE_PERIOD' });
     await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = $1 AND entity_id = $2`, [w.f.periodos[1], w.f.entityId]);
   });

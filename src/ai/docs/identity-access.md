@@ -63,8 +63,8 @@ entity is resolved, its tenant becomes the context automatically.
   delivered, the only copy once they expire) and the record of filed returns
   — `filed_tax_returns`, `filed_tax_return_credits` and `tax_balance_uses`,
   where an amended return is a new row linked to the one it replaces —,
-  `journal_entry_payment_traces` (the trace `entry trace record` gives a typed
-  bank entry, kept as recorded; MNE-001-595),
+  `journal_entry_payment_traces` (the trace `entry trace record` gives an entry
+  that moved the bank with no payment behind it, kept as recorded; MNE-001-595),
   `migration_source_files` (the files of `chart import`, `opening-balance
   import`, `customer import`, `vendor import` and `asset import`, exactly as
   read), and
@@ -77,7 +77,10 @@ entity is resolved, its tenant becomes the context automatically.
   and extra vacation days, dated; a change is a new row; #1502), and
   `year_close_attestations` (the going concern, subsequent events and
   inflationary environment attestations a person signs before the year is
-  sealed; signing again adds a row; MNE-001-869) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
+  sealed; signing again adds a row; MNE-001-869), and
+  `policy_decision_history` (each answer, dismissal and reopening of the
+  policy panel, with who, when and why; answering again adds a row;
+  MNE-001-1342) —, where UPDATE, DELETE and TRUNCATE are revoked and a trigger
   refuses them anyway, reaching the schema owner too. A correction there is a
   new row, never a rewrite. The two layers live in different places: the
   trigger is created by the table's migration and nothing re-creates it if

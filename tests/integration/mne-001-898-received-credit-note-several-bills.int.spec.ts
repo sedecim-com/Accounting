@@ -152,7 +152,7 @@ describe('a note of 232.00 over two unpaid bills of 1,160.00', () => {
 
 describe('oldest_first, and a bill of the list that cannot take its share', () => {
   it('a note of 1,276.00: the oldest bill takes its whole 1,160.00 and is settled, the newer one the 116.00 left', async () => {
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'received_credit_note_spread');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'received_credit_note_spread', 'it@example.test');
     await policy('received_credit_note_spread', 'oldest_first');
     const newer = await bill('2026-08-25');
     const older = await bill('2026-08-18');

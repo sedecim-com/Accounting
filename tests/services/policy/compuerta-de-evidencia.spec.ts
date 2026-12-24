@@ -1,8 +1,10 @@
 import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 
-vi.mock('../../../src/database/connection.js', () => ({
-  query: vi.fn(),
-}));
+vi.mock('../../../src/database/connection.js', () => {
+  const query = vi.fn();
+  // One client, whose statements land in the same list, in the order they ran.
+  return { query, withTransaction: <T>(work: (client: unknown) => T): T => work({ query }) };
+});
 vi.mock('../../../src/ai/shadow-verdicts.js', () => ({
   concordanciaSombra: (...a: unknown[]) => concordanciaMock(...a),
 }));
@@ -48,9 +50,9 @@ describe("A4 · encender ingest_auto_post='on' exige la evidencia de sombra", ()
       dias_con_veredictos: FLOOR_SOMBRA_DIAS,
     });
     await resolvePolicy(CTX, 'ingest_auto_post', 'on', 'victor@test');
-    // Two writes: the entity's own row (copied from the tenant's the first
-    // time, T6 · #93), then the UPDATE on it.
-    expect(mockQuery).toHaveBeenCalledTimes(2);
+    // Three writes: the entity's own row (copied from the tenant's the first
+    // time, T6 · #93), the UPDATE on it, and its row of the history (MNE-001-1342).
+    expect(mockQuery).toHaveBeenCalledTimes(3);
     expect(concordanciaMock).toHaveBeenCalledWith({ tenantId: 't1', entityId: 'e1' });
   });
 

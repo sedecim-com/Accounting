@@ -54,9 +54,16 @@ vi.mock('../../src/services/ap/ap-checks.js', async (importOriginal) => ({
           bill_id: '00000000-0953-4000-8000-000000000002', bill_number: 'BILL-2026-00002', vendor: 'Papelera Sintética',
           match: 'vendor_invoice', key: 'F881', total: '11600.00', currency: 'MXN', others: 'BILL-2026-00001',
         }],
+      }, {
+        name: 'rep-linked-in-doubt', level: 'warning', count: 1,
+        detailKey: 'ap.check.rep_linked_in_doubt.found',
+        bills: [{
+          payment_number: 'PAY-2026-00007', vendor: 'Papelera Sintética', paid_on: '2026-08-03', amount: '1160.00', currency: 'MXN',
+          rep_uuid: '00000000-1329-4000-8000-000000000001', why: 'account', what: '6677',
+        }],
       }],
       blocking: 0,
-      warnings: 3,
+      warnings: 4,
     });
   },
 }));
@@ -94,6 +101,7 @@ describe('ap check', () => {
       expect.objectContaining({ check: 'cancelled-cfdi-open' }),
       expect.objectContaining({ check: 'cancelled-cfdi-paid' }),
       expect.objectContaining({ check: 'duplicate-bill' }),
+      expect.objectContaining({ check: 'rep-linked-in-doubt' }),
     ]));
     expect(r.code).toBe(ExitCode.OK);
   });
@@ -140,6 +148,15 @@ describe('ap check', () => {
     expect(paid?.bills[0]).toMatchObject({ amount_paid: '1160.00', currency: 'MXN' });
     expect(paid?.bills[0]).not.toHaveProperty('amount_due');
     expect(rows.find((x) => x.check === 'cancelled-cfdi-open')?.bills[0]).toMatchObject({ amount_due: '1160.00' });
+  });
+
+  it('MNE-001-1329: prints the linked payment, its REP and why it would wait, with the last four digits of the account', async () => {
+    const r = await run();
+    expect(r.out).toContain(`· ${t('ap.check.rep_linked_line', {
+      payment: 'PAY-2026-00007', vendor: 'Papelera Sintética', date: '2026-08-03', amount: '1160.00', currency: 'MXN',
+      rep: '00000000-1329-4000-8000-000000000001', why: 'account', what: '6677',
+    })}\n`);
+    expect(r.out).toContain('••••6677');
   });
 
   it('MNE-001-953: prints each repeated bill with its id, what repeats and the bill it repeats, in the reader\'s language', async () => {

@@ -1120,6 +1120,7 @@ Commands:
   define|definir [options] <key> [value]  Defines a pending decision (the value takes effect immediately)
   dismiss|descartar [options] <key>       Marks a definition as not applicable (leaves the agenda)
   reopen|reabrir [options] <key>          Reopens an already resolved definition (the policy changed)
+  show|ver [options] <key>                Shows a decision: the value in use, who answered it, when and why, or every answer it has had
   explain|explicar [options] <key>        Explains where the value of a decision comes from: the five links, what each holds, and which one answers
 ```
 
@@ -1191,6 +1192,37 @@ Options:
 Examples:
   The policy changed: ask the key again for one entity:
     mnemosine pending reopen zona_horaria --entity "Acme SA"
+```
+
+### `mnemosine pending show` (alias: ver)
+
+```
+Usage: mnemosine pending show|ver [options] <key>
+
+Shows a decision: the value in use, who answered it, when and why, or every
+answer it has had
+
+Arguments:
+  key                                      Decision key (see: mnemosine pending --all)
+
+Options:
+  -e, --entity <idOrName>                  Legal entity
+  --jurisdiction <code>                    Show the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities
+  --history                                Every answer, dismissal and return to the default, oldest first, with the day each one governs from
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  What governs today, and who decided it:
+    mnemosine pending show rep_faltante_recibido --entity "Industrias Beta"
+  Every answer it has had:
+    mnemosine pending show rep_faltante_recibido --history --entity "Industrias Beta"
+  The same, for a script:
+    mnemosine pending show rep_faltante_recibido --history --json
 ```
 
 ### `mnemosine pending explain` (alias: explicar)
@@ -3067,7 +3099,7 @@ Commands:
   post|contabilizar [options] <number>      Post ONE entry to the ledger: validates the seven rules, then moves balances
   reverse|reversar [options] <number>       Create the linked posted mirror of an entry (NIF B-1: correct by reversal)
   void|anular [options] <number>            Annul an entry: a draft is marked void, a posted one gets its linked mirror
-  trace|rastro                              The payment trace of a typed bank entry: the transfer or cheque that moved its money
+  trace|rastro                              The payment trace of an entry with no payment behind it: how its money moved
   support|soporte                           The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none
   help [command]                            display help for command
 ```
@@ -3532,16 +3564,16 @@ Examples:
 ```
 Usage: mnemosine entry trace|rastro [options] [command]
 
-The payment trace of a typed bank entry: the transfer or cheque that moved its
-money
+The payment trace of an entry with no payment behind it: how its money moved
 
 Options:
   -h, --help                          display help for command
 
 Commands:
-  record|registrar [options] <entry>  Record the trace of a posted entry typed
-                                      with no payment behind it, from its
-                                      evidence: once, audited, posting nothing
+  record|registrar [options] <entry>  Record the trace of a posted entry that
+                                      moved the bank with no payment registered,
+                                      from its evidence: once, audited, posting
+                                      nothing
   help [command]                      display help for command
 ```
 
@@ -3550,43 +3582,68 @@ Commands:
 ```
 Usage: mnemosine entry trace record|registrar [options] <entry>
 
-Record the trace of a posted entry typed with no payment behind it, from its
-evidence: once, audited, posting nothing
+Record the trace of a posted entry that moved the bank with no payment
+registered, from its evidence: once, audited, posting nothing
 
 Arguments:
-  entry                     entry number or id
+  entry                        entry number or id
 
 Options:
-  -e, --entity <idOrName>   legal entity to operate on (defaults to the active
-                            one)
-  -t, --tenant <id>         tenant (firm) whose data to scope to
-  -u, --user <email>        acting user, for attribution and permissions
-  --bank <account>          bank account (name or id) the money went out of; it
-                            must post to the ledger account the entry moved
-  --method <method>         how the money went out: transfer or check
-  --to-account <number>     account that received the transfer (CtaDest of the
-                            SAT voucher)
-  --to-bank <code>          destination bank key from the SAT c_Banco catalogue
-                            (3 digits)
-  --to-foreign-bank <name>  destination bank name when it is a foreign one
-  --check-number <number>   cheque number; only with --method check
-  --beneficiary <name>      who received the money (Benef of the SAT voucher)
-  --beneficiary-rfc <rfc>   RFC of whoever received the money (RFC of the SAT
-                            voucher)
-  --reason <text>           justification recorded in the audit trail (required)
-  --json                    JSON output
-  -y, --yes                 skip the confirmation prompt
-  --dry-run                 compute and show the full effect; write nothing and
-                            call nothing external
-  --idempotency-key <key>   not needed: this command already deduplicates on the
-                            state it writes; accepted and ignored
-  -h, --help                display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --bank <account>             our bank account (name or id): the one the money
+                               left or, if it came in, entered; it must post to
+                               the ledger account the entry moved
+  --method <method>            how the money moved: transfer, check or other
+  --to-account <number>        account that received the transfer (CtaDest of
+                               the SAT voucher)
+  --to-bank <code>             destination bank key from the SAT c_Banco
+                               catalogue (3 digits)
+  --to-foreign-bank <name>     destination bank name when it is a foreign one
+  --to-own-account <ref>       our other bank account (name or id), in a
+                               transfer between two of ours
+  --payer-bank <code>          bank the money came from, a key of the SAT
+                               c_Banco catalogue (3 digits); only when money
+                               came in
+  --payer-foreign-bank <name>  name of the bank the money came from when it is a
+                               foreign one
+  --payer-account <number>     account the money came from; a cheque received
+                               requires it
+  --check-number <number>      cheque number; only with --method check
+  --sat-method <code>          SAT c_MetPagos code of another means of payment;
+                               only with --method other
+  --currency <code>            currency that moved, when the entry's bank line
+                               keeps only pesos
+  --exchange-rate <rate>       pesos per unit of --currency
+  --foreign-amount <amount>    amount that moved, in --currency
+  --beneficiary <name>         the other party: who received the money or who
+                               paid it (Benef of the SAT voucher); between own
+                               accounts, this entity unless you name another
+  --beneficiary-rfc <rfc>      RFC of the other party (RFC of the SAT voucher);
+                               between own accounts, this entity's unless you
+                               name another
+  --reason <text>              justification recorded in the audit trail
+                               (required)
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  --dry-run                    compute and show the full effect; write nothing
+                               and call nothing external
+  --idempotency-key <key>      not needed: this command already deduplicates on
+                               the state it writes; accepted and ignored
+  -h, --help                   display help for command
 
 Examples:
   A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.
     mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
   A check: its number; our bank account gives the issuing bank and the origin account.
     mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
+  Money that came in: who paid it, from which bank and account.
+    mnemosine entry trace record JE-2025-00014 --bank "Operativa BBVA" --method transfer --payer-bank 014 --payer-account 014180000000003331 --beneficiary "Cliente Sintetico SA de CV" --beneficiary-rfc CSI010101AB2 --reason "CEP received"
+  A transfer between two of our accounts, and a charge of the bank.
+    mnemosine entry trace record JE-2025-00015 --bank "Operativa BBVA" --method transfer --to-own-account "Nomina Santander" --reason "statement of the day"
+    mnemosine entry trace record JE-2025-00016 --bank "Operativa BBVA" --method other --sat-method 99 --beneficiary "Banco Sintetico SA" --beneficiary-rfc BSI010101AB3 --reason "fee of the statement"
 ```
 
 ### `mnemosine entry support` (alias: soporte)

@@ -279,7 +279,7 @@ describe('every writer acts on the one scope it names', () => {
     const key = 'fuente_tipo_cambio';
     await resolvePolicy({ tenantId: mx.tenantId }, key, 'dof', 'test');
     // No US row yet: reopening for the US copies the universal answer, then reopens the copy.
-    await reopenPolicy({ tenantId: mx.tenantId, jurisdiction: 'US' }, key);
+    await reopenPolicy({ tenantId: mx.tenantId, jurisdiction: 'US' }, key, 'it@example.test');
     expect(await tenantRow(key, 'US')).toEqual({ status: 'pending', resolved_value: null });
     expect(await tenantRow(key, null)).toEqual({ status: 'resolved', resolved_value: 'dof' });
     await resolvePolicy({ tenantId: mx.tenantId, jurisdiction: 'US' }, key, 'manual', 'test');
@@ -292,7 +292,7 @@ describe('every writer acts on the one scope it names', () => {
     // resolved. Reopen the US row: the US entity now reads a PENDING row,
     // while the universal one stays resolved. An answer of the entity must
     // copy what it reads, the pending US row, and then resolve it.
-    await reopenPolicy({ tenantId: mx.tenantId, jurisdiction: 'US' }, KEY);
+    await reopenPolicy({ tenantId: mx.tenantId, jurisdiction: 'US' }, KEY, 'it@example.test');
     await resolvePolicy({ tenantId: mx.tenantId, entityId: us.entityId }, KEY, 'dos_pasos_hasta_asamblea', 'test');
     expect(await getPolicy({ tenantId: mx.tenantId, entityId: us.entityId }, KEY)).toMatchObject({
       value: 'dos_pasos_hasta_asamblea', link: 'entity',

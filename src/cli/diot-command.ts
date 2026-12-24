@@ -297,6 +297,7 @@ export const CODIGOS_POR_CHECK = Object.freeze({
     'DIOT-WITHHELD-VAT-WAITS',
     'DIOT-WITHHELD-VAT-CREDITED',
     'DIOT-WITHHELD-VAT-NOT-DECLARED',
+    'DIOT-WITHHELD-VAT-CREDITED-EARLY',
   ]),
   'politica-en-catalogo': Object.freeze(['DIOT-POLITICA-FUERA-DE-CATALOGO']),
 } as const);

@@ -124,7 +124,7 @@ describe('A4 · sombra, concordancia y la compuerta de la evidencia', () => {
 
   it('la concordancia cruza veredictos contra decisiones HUMANAS, y el piso gobierna el encendido', async () => {
     // Sin evidencia: encender 'on' se rechaza con el piso en el mensaje.
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'ingest_auto_post');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'ingest_auto_post', 'it@example.test');
     await expect(
       resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'ingest_auto_post', 'on', 'victor@test')
     ).rejects.toThrow(/shadow evidence/);

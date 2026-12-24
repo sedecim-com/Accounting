@@ -40,7 +40,9 @@ describe('el sello de las garantías', () => {
   // unattended use of the e.firma is neither rewritten nor deleted.
   // The fifteenth comes with MNE-001-1263: what the agent had read when it
   // proposed a draft is never rewritten.
-  it('las quince garantías del esquema están marcadas y en ALWAYS', async () => {
+  // The sixteenth and seventeenth come with MNE-001-1342: an answer of the
+  // panel is neither rewritten nor deleted from its history, nor truncated.
+  it('las diecisiete garantías del esquema están marcadas y en ALWAYS', async () => {
     const r = await query<{ relname: string; tgname: string; tgenabled: string }>(
       `SELECT c.relname, t.tgname, t.tgenabled
          FROM pg_trigger t
@@ -51,9 +53,9 @@ describe('el sello de las garantías', () => {
     // El mayor (4), la bitácora (2), las credenciales fiscales (2), el hash
     // del extracto (1), las vigencias del ISN (1) y el subledger de
     // inventario (2), y la aprobación del uso desatendido (2), y lo que leyó el agente antes de
-    // proponer un borrador (1). Si alguien añade una garantía y la sella, este número
+    // proponer un borrador (1), y la historia del panel (2). Si alguien añade una garantía y la sella, este número
     // sube y esta prueba se actualiza a conciencia: es un censo, no un tope.
-    expect(r.rows).toHaveLength(15);
+    expect(r.rows).toHaveLength(17);
     expect(r.rows.every((t) => t.tgenabled === 'A')).toBe(true);
   });
 

@@ -1780,6 +1780,29 @@ export const EN = {
     'This payment node was paid by credit card (FormaDePagoP 04) and the entity has {count, plural, =0 {no active credit-card account} other {# active credit-card accounts and the node {named, select, yes {names in CtaOrdenante the card ••••{last4}, which does not identify one of them} other {names none in CtaOrdenante}}}}: the payment credits the card it was made with, not the bank, so it is created only when that card is known. No payment and no entry were created. {count, plural, =0 {Register the card with `mnemosine bank account create --type credit-card`} other {Record it by hand on its card, with the date of the payment, using `mnemosine {command} <card>`}} and run `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
+  // ---- MNE-001-1329 · why a received payment receipt waits: its date, the account, the bill (issue #1529) ----
+  'error.CFDI_REQUIERE_DECISION.rep_payment_date':
+    'This payment node {stated, select, yes {states the FechaPago «{date}», which is not a date} other {states no FechaPago}}, so the day of the payment is not known. The date of the CFDI is not used: it may be issued up to the fifth day of the next month (RMF rule 2.7.1.32), and the VAT follows the month of the payment (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created or linked. FechaPago is mandatory in the receipt: its issuer replaces it with one that states the date, and that one is processed.',
+  'error.CFDI_REQUIERE_DECISION.rep_account_not_ours':
+    'This payment node names in CtaOrdenante the account ••••{last4}, which is not "{account}", the entity\'s only active bank account. LISR art. 27 fr. III asks for payments made from accounts opened in the name of the taxpayer. No payment and no entry were created. If it is the number of "{account}", record it with `mnemosine bank account edit`; if it is another account or a card of the entity, record the payment by hand on it, with the date of the payment, using `mnemosine payment create --bank <account>`. Then run `mnemosine rep reconcile`. If the account is not of the entity, a person decides how the payment is recorded.',
+  'error.CFDI_REQUIERE_DECISION.rep_live_bills':
+    'The bills {bills} are all live and carry the UUID {uuid} this receipt pays: one vendor invoice booked more than once. Nothing was recorded or linked. Void the ones captured by mistake with `mnemosine bill void` and run `mnemosine rep reconcile`.',
+  'error.CFDI_REQUIERE_DECISION.rep_annulled_bill':
+    'This payment node {live, select, yes {also pays {bills}, void in the books or with its CFDI cancelled at the SAT, so the whole payment waits (policy rep_voided_document; with post_live_documents only its live bills are paid)} other {pays no live bill: the UUID it names is on {bills}, void in the books or with its CFDI cancelled at the SAT}}. Nothing was recorded or linked, and its VAT was not released: LIVA art. 5 fr. II asks for the CFDI that states it. If the vendor replaced the invoice, ask for the new CFDI and the receipt that names it. If the bill was voided by mistake, process its CFDI again with `mnemosine bill inbox run <id> --reason "<why>"` and run `mnemosine rep reconcile`.',
+  'rep.bill_with_cancelled_cfdi': '{status}, CFDI cancelled at the SAT',
+  'rep.annulled_bill_left_out':
+    'The receipt also pays {bills}, void in the books or with its CFDI cancelled at the SAT. Nothing was applied to it and its share of the bank movement is not recorded: only the live bills were paid (policy rep_voided_document = post_live_documents).',
+  // ---- end of MNE-001-1329 ----
+
+  // MNE-001-1330 (issue #1529): the money of the receipt (REP) is already on file, on account. `side` is `ar` or `ap`.
+  'error.CFDI_REQUIERE_DECISION.rep_money_on_account':
+    'This payment node documents {amount} {currency} paid on {date}, and {count, plural, one {a {side, select, ar {customer receipt} other {vendor payment}} already on file keeps} other {# {side, select, ar {customer receipts} other {vendor payments}} already on file keep}} at least that much on account: {payments}. One payment has one receipt (CFF art. 29-A fr. VII b), and recording it again would move the bank twice, so nothing was recorded or linked. If it is the same money, apply it with {side, select, ar {`mnemosine receipt apply <receipt> --invoice <invoice> --amount <amount> --date <date>`} other {`mnemosine payment apply <payment> --bill <bill> --amount <amount> --date <date>`}}. If it is other money, record it by hand with {side, select, ar {`mnemosine receipt record <invoice> --amount <amount> --date <date>`} other {`mnemosine payment create <bill> --amount <amount> --date <date>`}}. The date is the one of the payment, whose month the VAT follows. Then run `mnemosine rep reconcile`, which links the one applied.',
+  'rep.payment_on_account': '{number} ({date}, {left} {currency} on account)',
+
+  // MNE-001-1246: a warning saved with the receipt whose payment names no account of ours, and why.
+  'rep.own_account_not_named':
+    'The payment names no bank account of ours and moved the ledger account of the bank role, as before: {why, select, stated {the REP states in {field} the account ••••{last4}, which is not "{account}", the entity\'s only active bank account} no_account {the REP states in {field} the number ••••{last4}, of a card or a mobile phone, which does not tell the account the money left} ledger {"{account}", the entity\'s only active bank account, posts to ledger account {ledger}, and the bank role to {role}} other {"{account}", the entity\'s only active bank account, is kept in {kept}, and the payment is in {currency}}}. Its Anexo 24 voucher will ask for our bank account.{why, select, ledger { Point both to the same ledger account (`mnemosine bank account set --gl-account`, or `mnemosine account role set banco`) and the next ones will name it.} other {}}',
+
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
   // `gap` is the reader's (legal-parameters.ts); the key, the date and the command are parameters, never translated.
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
@@ -4150,13 +4173,13 @@ export const EN = {
   'policy.rep_voided_document.question':
     'A payment in a receipt (REP) covers a live invoice and one the books annulled: what happens?',
   'policy.rep_voided_document.impact':
-    'Applies to a receipt the entity issued. With "review" the whole payment waits for a person, so the VAT of the live invoice stays as not yet collected until then. With "post_live_documents" the payment is recorded for the live invoices only and their VAT is released; the share of the annulled invoice stays unbooked, with a warning saved on the receipt.',
+    'Applies to a receipt the entity issued or received; a received invoice also counts as annulled when the SAT reports its CFDI cancelled. With "review" the whole payment waits for a person, so the VAT of the live invoice stays as not yet collected or paid until then. With "post_live_documents" the payment is recorded for the live invoices only and their VAT is released; the share of the annulled invoice stays unbooked, with a warning saved on the receipt.',
   'policy.rep_voided_document.rationale':
-    'A receipt is issued only when the money is actually received (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, question 11), so one that names an invoice the books voided contradicts them, and only a person can say which is wrong; ADR-0006 picks the option that does not post without review, as `rep_documento_desconocido` does by waiting. A firm that books straight from CFDIs may post the live documents, whose VAT is caused when collected (LIVA arts. 1o.-B, 11 and 17).',
+    'A receipt is issued only when the money is actually received (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, question 11), so one that names an invoice the books voided contradicts them, and only a person can say which is wrong; ADR-0006 picks the option that does not post without review, as `rep_documento_desconocido` does by waiting. A firm that books straight from CFDIs may post the live documents, whose VAT is caused when collected (LIVA arts. 1o.-B, 11 and 17) and credited when paid (LIVA art. 5o. fr. III); the VAT of the annulled one has no CFDI that states it (LIVA art. 5o. fr. II).',
   'policy.rep_voided_document.why':
-    'When one bank movement pays several invoices and one of them is void or cancelled in the books, either the receipt or the books are wrong. Some firms want to settle that before anything is recorded; others want the invoices that do stand collected at once.',
+    'When one bank movement pays several invoices and one of them is void or cancelled in the books, either the receipt or the books are wrong. Some firms want to settle that before anything is recorded; others want the invoices that do stand collected or paid at once.',
   'policy.rep_voided_document.what':
-    'By default I send the whole payment to review and name the annulled invoice. With "post_live_documents" I collect the live invoices, apply nothing to the annulled one and save a warning that names it.',
+    'By default I send the whole payment to review and name the annulled invoice. With "post_live_documents" I collect or pay the live invoices, apply nothing to the annulled one and save a warning that names it.',
   'policy.rep_voided_document.if_skipped':
     'The whole payment goes to review, naming the annulled invoice.',
   'policy.rep_voided_document.option.review':
@@ -4698,7 +4721,7 @@ export const EN = {
   'policy.anexo24_voucher_money_without_trace.question':
     'A voucher moves bank money with no registered payment behind it (a bank fee, interest, a pay run, a transfer between own accounts): what do the Anexo 24 vouchers do?',
   'policy.anexo24_voucher_money_without_trace.impact':
-    'Decides whether `e-accounting voucher generate` delivers a month with such entries. "block" refuses the file (exit 4) and names each voucher until a payment with its trace is captured. "warn" delivers it without the payment node and names each voucher. Neither changes the ledger. Declaring an OtrMetodoPago node instead is not offered: the XSD requires its Benef and RFC, and with no payment record the ledger has neither, so they would be invented.',
+    'Decides whether `e-accounting voucher generate` delivers a month with such entries. "block" refuses the file (exit 4) and names each voucher until it has its trace: a payment\'s, or its own from `entry trace record`. "warn" delivers it without the payment node and names each voucher. Neither changes the ledger. Declaring an OtrMetodoPago node on its own is not offered: the XSD requires its Benef and RFC and the ledger has neither, so they would be invented; `entry trace record` takes them from the person.',
   'policy.anexo24_voucher_money_without_trace.rationale':
     'In PolizasPeriodo 1.3 (Anexo 24 RMF) the Cheque, Transferencia and OtrMetodoPago nodes are optional, and each "becomes required" when resources go out or come in by that method; Transferencia is also required for every transaction between the taxpayer\'s own accounts (the XSD documentation of each node). With no payment record the system cannot tell which of those cases an entry is, and a file that lacks a required node is incomplete books (CFF 28-IV). So the default refuses and names the voucher. A firm whose untraced entries are bank charges no instrument moved can answer "warn".',
   'policy.anexo24_voucher_money_without_trace.why':
@@ -4708,7 +4731,7 @@ export const EN = {
   'policy.anexo24_voucher_money_without_trace.if_skipped':
     'I refuse the file and name each voucher.',
   'policy.anexo24_voucher_money_without_trace.option.block':
-    'Refuse the file until each one has a registered payment with its trace',
+    'Refuse the file until each one has its payment trace',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Deliver the file without the payment node and list the vouchers',
   'policy.subcent_adjustment_side.question':
@@ -6361,17 +6384,16 @@ export const EN = {
   'policy.withheld_vat_credit_month.question':
     'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
   'policy.withheld_vat_credit_month.impact':
-    'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; its reader is in withheld-vat-parking.ts, and the paper asks it once for each month it builds. With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, up to what the withholdings return recorded for the month says was remitted (`filing record --form withholdings`); with nothing recorded, a person may state the remittance on that paper (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it), and without either it is credited in no month, and that paper names it. With "payment_month" the whole IVA of the bill is credited in the month of its payment, as before this key. The ledger reads it too, on each payment: with "after_remittance" the entry parks the withheld IVA in an account of its own (role iva_retenido_por_acreditar, 1137) and with "payment_month" it leaves the whole IVA in the creditable one (1130). A payment already posted keeps its entry, and the tie-out names what it left in the other account. The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable, and the following month declares it as creditable when its remittance is recorded; a payment the ledger credited whole stays whole in its month.',
+    'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; its reader is in withheld-vat-parking.ts, and the paper asks it once for each month it builds. The month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, up to what the withholdings return recorded for the month says was remitted (`filing record --form withholdings`); with nothing recorded, a person may state the remittance on that paper (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it), and without either it is credited in no month, and that paper names it. The ledger does the same on each payment: the entry parks the withheld IVA in an account of its own (role iva_retenido_por_acreditar, 1137). This key had a second option, "payment_month", which credited the whole IVA with the payment. The law does not allow it, so it is no longer offered: an answer that says it is read as "after_remittance", and the paper, the DIOT and `doctor` name the months it credited early. What was posted then keeps its entry, and the tie-out names what it left in the other account. The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable, and the following month declares it as creditable when its remittance is recorded; a payment the ledger credited whole stays whole in its month.',
   'policy.withheld_vat_credit_month.rationale':
-    'LIVA art. 5o. fr. IV, as the payables manual of this system carries it from the official text: the IVA withheld and remitted may be credited in the monthly return following the one in which the withholding was remitted. Waiting for the remittance never credits before the law allows, the conservative option of ADR-0006. Crediting it with the payment is what this system did before the key, and stays for the firm that decides it.',
+    'LIVA art. 5o. fr. IV, as the payables manual of this system carries it from the official text: the IVA withheld and remitted may be credited in the monthly return following the one in which the withholding was remitted. It is the only answer the law allows, and so the only one offered (ADR-0006).',
   'policy.withheld_vat_credit_month.why':
-    'The law credits withheld IVA only after it is remitted. I read that remittance from the withholdings return a person recorded, or from what a person states with its acuse. Before this key I credited it with the payment.',
+    'The law credits withheld IVA only after it is remitted. I read that remittance from the withholdings return a person recorded, or from what a person states with its acuse.',
   'policy.withheld_vat_credit_month.what':
-    'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, up to what its recorded remittance covers. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
+    'I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, up to what its recorded remittance covers.',
   'policy.withheld_vat_credit_month.if_skipped':
     'I credit it only in the paper of the following month, once its remittance is recorded or stated there.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Credit it in the return after the one that remitted it',
-  'policy.withheld_vat_credit_month.option.payment_month': 'Credit it with the rest of the bill\'s IVA, in the month of its payment',
   'policy.tax_settlement_entry_date.question':
     'The month\'s IVA determination entry settles the IVA charged against the IVA creditable into the IVA payable or the balance in favour: on what day is it dated?',
   'policy.tax_settlement_entry_date.impact':
@@ -6619,6 +6641,14 @@ export const EN = {
     'This key does not apply to the entities of {code}: it is not seeded, listed or asked there, and a reader that still asks gets the value above.',
   'pending.explain.unreadable': 'No operation reads this value: it stops. {why}',
   // ---- end of MNE-001-325 ----
+  // MNE-001-1342: `pending show [--history]`. `known` is `no` for a dismissal older than the history, whose default of the time nobody kept.
+  'pending.show.value': 'Value in use: {value}.',
+  'pending.show.never_answered': 'Nobody has answered it: the default is in use.',
+  'pending.show.row.answered': 'From {date}: {value} · {by}',
+  'pending.show.row.dismissed': 'From {date}: dismissed as not applicable, on the default{known, select, no {} other { ({value})}} · {by}',
+  'pending.show.row.reopened': 'From {date}: back to the default ({value}) · {by}',
+  'pending.show.by_unknown': 'who is not recorded',
+  'pending.show.carried_over': 'It was the answer in force when this history began; the ones before it were not kept.',
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
   'policy_preview.threshold.line':
@@ -7529,29 +7559,50 @@ export const EN = {
   'payment.trace.archived_files':
     '{count, plural, one {# journal file} other {# journal files}} of {period} were archived before this completion: they are kept as they are, and one generated now will differ from them.',
   // MNE-001-595 (#612): the trace of a typed bank entry, recorded once from its evidence.
-  'entry.trace.method': '--method is transfer or check: how the money left the bank account. Nothing was written.',
+  'entry.trace.method': '--method is transfer, check or other: how the money moved. Nothing was written.',
   'entry.trace.transfer_fields':
-    'A transfer names where the money went: --to-account and --to-bank (or --to-foreign-bank for a foreign bank), and no --check-number. Nothing was written.',
+    'A transfer tells one side: --to-account and --to-bank (or --to-foreign-bank) when the money went out, --payer-bank (or --payer-foreign-bank) when it came in, or --to-own-account between two of ours; and no --check-number. Nothing was written.',
   'entry.trace.check_fields':
-    'A cheque is recorded by its --check-number alone: the issuing bank and the origin account are those of the bank account named by --bank. Nothing was written.',
+    'A cheque of ours is recorded by its --check-number alone: its bank and account are those of --bank. One received adds --payer-account and --payer-bank (or --payer-foreign-bank), the account it was drawn on. Nothing was written.',
   'entry.trace.beneficiary_required':
-    'The payment node of the journal file requires its beneficiary: give --beneficiary "<name>" as the evidence names them. Nothing was written.',
+    'The payment node of the journal file requires the other party: give --beneficiary "<name>" as the evidence names them. Nothing was written.',
   'entry.trace.rfc_invalid':
-    '"{rfc}" is not an RFC (12 characters for a company, 13 for a person), and the payment node requires the beneficiary\'s. Nothing was written.',
+    '"{rfc}" is not an RFC (12 characters for a company, 13 for a person), and the payment node requires one. Nothing was written.',
   'entry.trace.reason_required':
     'Recording the trace of an entry requires --reason "<why>", naming the evidence it comes from: it is written to the audit trail.',
   'entry.trace.not_posted':
     'The entry {number} is "{status}": only a posted entry is a voucher of the journal file. Nothing was written.',
   'entry.trace.mirror': 'The entry {number} is the mirror of a reversal: it takes no trace of its own. Nothing was written.',
   'entry.trace.has_source':
-    'The entry {number} comes from {source}: its trace belongs to that record (a payment with `payment trace record`, a receipt with `receipt trace record`). This command takes only an entry typed with no source. Nothing was written.',
+    'The entry {number} comes from {source}: its trace belongs to that record (a payment with `payment trace record`, a receipt with `receipt trace record`). This command takes only an entry that moved the bank with no payment registered. Nothing was written.',
   'entry.trace.no_bank': 'The entry {number} moves no bank account, so its voucher declares no payment node. Nothing was written.',
   'entry.trace.two_banks':
-    'The entry {number} moves two bank accounts ({accounts}): a transfer between own accounts has two sides and is not this command. Nothing was written.',
+    'The entry {number} moves several bank accounts ({accounts}) and no single payment node tells that movement. Nothing was written.',
   'entry.trace.bank_not_in_entry':
     'The entry {number} moved {moved}; "{account}" posts to {candidate}. Recording it would make the voucher declare a bank the ledger did not move. Nothing was written.',
   'entry.trace.money_in':
-    'The entry {number} brought money into {moved}: this command records the trace of money that went out, a transfer sent or a cheque issued. Nothing was written.',
+    'The entry {number} brought money into {moved}: give the payer\'s side, --payer-bank (or --payer-foreign-bank) and --payer-account, instead of a destination. Nothing was written.',
+  'entry.trace.money_out':
+    'The entry {number} took money out of {moved}: give where it went, not --payer-bank or --payer-account. Nothing was written.',
+  'entry.trace.between_own':
+    'The entry {number} moved money between two of our accounts ({moved}): it is a transfer, with --bank the account the money left and --to-own-account the one that received it. Nothing was written.',
+  'entry.trace.one_account':
+    'The entry {number} moved only {moved}, so there is no other account of ours to name with --to-own-account. Nothing was written.',
+  'entry.trace.no_net':
+    'The entry {number} puts back into its bank account what it takes out, so it moved no money. Nothing was written.',
+  'entry.trace.other_fields':
+    '--method other takes --sat-method "<c_MetPagos code>" and no account, bank or cheque number; the code goes with no other method. Nothing was written.',
+  'entry.trace.sat_method':
+    '"{code}" is not a code of c_MetPagos for another means of payment: a cheque (02) and a transfer (03) have a --method of their own. Nothing was written.',
+  'entry.trace.currency_fields':
+    'A movement in another currency takes --currency, --exchange-rate and --foreign-amount together, and pesos take none. Nothing was written.',
+  'entry.trace.currency_off_list': '"{currency}" is not on the SAT\'s c_Moneda list. Nothing was written.',
+  'entry.trace.not_a_number':
+    '{flag} "{value}" is not an amount greater than zero with up to {decimals} decimals. Nothing was written.',
+  'entry.trace.currency_differs':
+    'The bank line of entry {number} already keeps {amount} {currency} at {rate}, and the trace declares those: leave out --currency, --exchange-rate and --foreign-amount. Nothing was written.',
+  'entry.trace.currency_not_the_entry':
+    '{amount} {currency} at {rate} is {stated} pesos and the entry {number} moved {pesos}. Nothing was written.',
   'entry.trace.already_recorded':
     'The entry {number} already has a trace with other values: a recorded trace is kept as recorded, and correcting it is not this command. Nothing was written.',
   'entry.trace.race': '{number} got a trace while this one was being recorded; nothing was written.',
@@ -12584,6 +12635,13 @@ WHAT IS RECORDED
   'ap.check.duplicate_bill.none': 'none',
   'ap.check.duplicate_bill_line':
     '{bill} ({id}) · {vendor} · {match, select, uuid {UUID {key}} vendor_invoice {invoice {key}} other {dated {key}}} · {total} {currency} · as {others}',
+  /** MNE-001-1329: the fourth probe of `ap check`, payments linked to a received REP that would wait today. `why` says for what. */
+  'ap.check.rep_linked_in_doubt.found':
+    'payments linked to a received payment receipt (REP) that would wait for a person today: the REP states no FechaPago, or an account that is not of the entity, ' +
+    'or the bill is void, has its CFDI cancelled, or shares its UUID with another; whether to reverse the payment is the accountant\'s call, and nothing was undone',
+  'ap.check.rep_linked_in_doubt.none': 'none',
+  'ap.check.rep_linked_line':
+    '{payment} · {vendor} · {date} · {amount} {currency} · REP {rep} · {why, select, no_date {it states no FechaPago that can be read} account {it states the account ••••{what}, not one of the entity} annulled_bill {it pays {what}, void or with its CFDI cancelled} other {{what} are live on the same UUID}}',
   'ap.check.summary':
     '{blocking, plural, one {# blocking} other {# blocking}} · {warnings, plural, one {# warning} other {# warnings}}',
   'help.cashflow.description': 'Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash',
@@ -12683,8 +12741,6 @@ WHAT IS RECORDED
     'The IVA withheld in {period} is credited on the paper of {belongs} and on no other: it is remitted with the return of {period} (LIVA art. 1o.-A) and credited in the monthly return that follows it (art. 5o. fr. IV). The paper of {month} takes --withheld-vat-remitted {before}:<acuse> only.',
   'filing.workpaper.withheld_vat.remittance_recorded':
     '--withheld-vat-remitted {period}:{stated} names another return than the one recorded: the withholdings of {period} were remitted with acuse {recorded} (filing record). The paper reads that one: drop the flag, or record the complementary return with filing correct.',
-  'filing.workpaper.withheld_vat.remittance_not_asked':
-    'Under withheld_vat_credit_month = payment_month the paper credits withheld IVA in the month of its payment and takes no remittance: drop --withheld-vat-remitted, or answer after_remittance in the panel.',
   'filing.workpaper.withheld_vat.finding_awaiting':
     'This month\'s payments carry {amount} of IVA withheld to vendors ({bills}). The paper leaves it out of the creditable IVA: it is remitted with this month\'s return (LIVA art. 1o.-A) and credited in the one that follows (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). It is credited on the paper of {next}, and on no other: record its remittance once filed (filing record --form withholdings --period {period}), or state it there with --withheld-vat-remitted {period}:<acuse>.',
   'filing.workpaper.withheld_vat.finding_not_credited':
@@ -12699,6 +12755,11 @@ WHAT IS RECORDED
     'The withholdings return recorded for {period}, acuse {acknowledgement}, remitted {vat} of IVA, and the books hold no IVA withheld to vendors that counts in {period}: nothing is credited. Review which of the two is missing a document.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
+  // MNE-001-1307 (#1534). `months` is `2026-07 (1066.67)`, joined by commas; `count` is how many.
+  'filing.workpaper.withheld_vat.finding_credited_early':
+    'The panel still says withheld_vat_credit_month = payment_month, which is no longer an option: LIVA art. 5o. fr. IV credits the IVA withheld and remitted in the monthly return after the one that remitted it. It is read as after_remittance. {count, plural, =0 {The ledger credited none of it with its payment} other {With that answer the ledger credited it with its payment in: {months}. What was posted and filed is not touched: whether those months need an amended return is for a person to decide (CFF art. 32)}}. While the answer stays, the paper does not credit a second time what the original return of a month may have carried; once that is settled, answer the key again (pending reopen, then pending define) and this notice ends.',
+  'filing.workpaper.withheld_vat.finding_already_credited':
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is not credited in the paper of {month}: the ledger credited it with its payment, and the IVA return filed for {period}, acuse {carried}, is still the original. If that return carried it, crediting it here would count it twice: a person decides whether it needs an amended return (CFF art. 32), and once that one is recorded (filing correct) this paper credits it. If that return left it out, answer withheld_vat_credit_month again (pending reopen, then pending define) and generate this paper again.',
   // MNE-001-910 (#1778) · the IVA withheld to vendors is owed for the month that pays
   'filing.workpaper.withheld_to_remit.finding_vs_ledger':
     "The payments of {period} withheld {paid} of IVA from vendors, and the entries of the month booked {booked} in iva_retenido_por_pagar. What is remitted is withheld when the price is paid and on what is paid (LIVA art. 1o.-A), so this paper and the DIOT take the payments; the entry keeps booking it with the bill. The difference is {difference}: {causes}.",
@@ -15012,6 +15073,9 @@ WHAT IS RECORDED
     'A policy is not answered with a blank: "{policy}" would be marked as decided by the firm with an empty value, and the engine would read it as zero. Give a value, or leave it pending.',
   'error.VALIDATION_ERROR.policy.retired':
     '{policy} is no longer a decision of the firm: the law answers it. Nothing was stored.',
+  // MNE-001-1307. The refusal of a retired option cites the article that took it away.
+  'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
+    '"{value}" is no longer an option of "{policy}": the IVA withheld and remitted is credited in the monthly return after the one that remitted it (LIVA art. 5o. fr. IV), never with the payment. The one answer is "after_remittance", which is also the default. Nothing was stored.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
     "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
   // src/services/reporting, the cash flow statement and its tie-out
@@ -15741,6 +15805,21 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // ---- MNE-001-325: pending --jurisdiction and pending explain ----
   'help.pending.option.jurisdiction':
     'List the tenant answers of this fiscal jurisdiction (MX or US), only the keys that apply there; --entity must be one of its entities',
+  // MNE-001-1342
+  'help.pending.show.description': 'Shows a decision: the value in use, who answered it, when and why, or every answer it has had',
+  'help.pending.show.argument.key': 'Decision key (see: mnemosine pending --all)',
+  'help.pending.show.option.entity': 'Legal entity',
+  'help.pending.show.option.jurisdiction':
+    'Show the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  'help.pending.show.option.history': 'Every answer, dismissal and return to the default, oldest first, with the day each one governs from',
+  'help.pending.show.footer':
+    'Examples:\n' +
+    '  What governs today, and who decided it:\n' +
+    '    mnemosine pending show rep_faltante_recibido --entity "Industrias Beta"\n' +
+    '  Every answer it has had:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --entity "Industrias Beta"\n' +
+    '  The same, for a script:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --json',
   'help.pending.explain.description':
     'Explains where the value of a decision comes from: the five links, what each holds, and which one answers',
   'help.pending.explain.argument.key': 'Decision key (see: mnemosine pending --all)',
@@ -15871,25 +15950,44 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.entry.void.option.date':
     "date of the mirror of a POSTED entry (YYYY-MM-DD); defaults to today in the entity's time zone",
   // MNE-001-595 (#612): the trace of a typed bank entry.
-  'help.entry.trace.description': 'The payment trace of a typed bank entry: the transfer or cheque that moved its money',
+  'help.entry.trace.description': 'The payment trace of an entry with no payment behind it: how its money moved',
   'help.entry.trace.record.description':
-    'Record the trace of a posted entry typed with no payment behind it, from its evidence: once, audited, posting nothing',
+    'Record the trace of a posted entry that moved the bank with no payment registered, from its evidence: once, audited, posting nothing',
   'help.entry.trace.record.argument.entry': 'entry number or id',
-  'help.entry.trace.record.option.bank': 'bank account (name or id) the money went out of; it must post to the ledger account the entry moved',
-  'help.entry.trace.record.option.method': 'how the money went out: transfer or check',
+  'help.entry.trace.record.option.bank':
+    'our bank account (name or id): the one the money left or, if it came in, entered; it must post to the ledger account the entry moved',
+  'help.entry.trace.record.option.method': 'how the money moved: transfer, check or other',
   'help.entry.trace.record.option.to_account': 'account that received the transfer (CtaDest of the SAT voucher)',
   'help.entry.trace.record.option.to_bank': 'destination bank key from the SAT c_Banco catalogue (3 digits)',
   'help.entry.trace.record.option.to_foreign_bank': 'destination bank name when it is a foreign one',
+  'help.entry.trace.record.option.to_own_account':
+    'our other bank account (name or id), in a transfer between two of ours',
+  'help.entry.trace.record.option.payer_bank':
+    'bank the money came from, a key of the SAT c_Banco catalogue (3 digits); only when money came in',
+  'help.entry.trace.record.option.payer_foreign_bank': 'name of the bank the money came from when it is a foreign one',
+  'help.entry.trace.record.option.payer_account': 'account the money came from; a cheque received requires it',
+  'help.entry.trace.record.option.sat_method':
+    'SAT c_MetPagos code of another means of payment; only with --method other',
+  'help.entry.trace.record.option.currency': 'currency that moved, when the entry\'s bank line keeps only pesos',
+  'help.entry.trace.record.option.exchange_rate': 'pesos per unit of --currency',
+  'help.entry.trace.record.option.foreign_amount': 'amount that moved, in --currency',
   'help.entry.trace.record.option.check_number': 'cheque number; only with --method check',
-  'help.entry.trace.record.option.beneficiary': 'who received the money (Benef of the SAT voucher)',
-  'help.entry.trace.record.option.beneficiary_rfc': 'RFC of whoever received the money (RFC of the SAT voucher)',
+  'help.entry.trace.record.option.beneficiary':
+    'the other party: who received the money or who paid it (Benef of the SAT voucher); between own accounts, this entity unless you name another',
+  'help.entry.trace.record.option.beneficiary_rfc':
+    'RFC of the other party (RFC of the SAT voucher); between own accounts, this entity\'s unless you name another',
   'help.entry.trace.record.option.json': 'JSON output',
   'help.entry.trace.record.footer':
     'Examples:\n' +
     '  A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.\n' +
     '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"\n' +
     '  A check: its number; our bank account gives the issuing bank and the origin account.\n' +
-    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
+    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run\n' +
+    '  Money that came in: who paid it, from which bank and account.\n' +
+    '    mnemosine entry trace record JE-2025-00014 --bank "Operativa BBVA" --method transfer --payer-bank 014 --payer-account 014180000000003331 --beneficiary "Cliente Sintetico SA de CV" --beneficiary-rfc CSI010101AB2 --reason "CEP received"\n' +
+    '  A transfer between two of our accounts, and a charge of the bank.\n' +
+    '    mnemosine entry trace record JE-2025-00015 --bank "Operativa BBVA" --method transfer --to-own-account "Nomina Santander" --reason "statement of the day"\n' +
+    '    mnemosine entry trace record JE-2025-00016 --bank "Operativa BBVA" --method other --sat-method 99 --beneficiary "Banco Sintetico SA" --beneficiary-rfc BSI010101AB3 --reason "fee of the statement"',
   // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
   'help.entry.support.description':
     'The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none',
@@ -16422,6 +16520,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.check.account_roles_seeded': 'Account roles',
   'doctor.check.withholding_roles_follow_layout': 'Withholding accounts',
   'doctor.check.policy_answers_readable': 'Policy answers',
+  'doctor.check.withheld_vat_credit_month': 'Month of the withheld VAT',
   'doctor.check.creditable_ieps_can_post': 'Received IEPS roles',
   'doctor.check.bill_vat_has_its_document': 'Bill VAT with its document',
   'doctor.check.risk_premium_of_next_pay_period': 'Work-risk premium',
@@ -16505,6 +16604,14 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '{count, plural, one {# answer} other {# answers}} the system cannot read; the operation that needs one stops until it is answered again: {list}',
   'doctor.policy_answers.fix':
     '{reopen}, and then {define}; between the two, and if you do not answer, the entity runs on the default',
+  // MNE-001-1307. `list` joins the `entity` texts with « · »; `months` is `2026-07 (1066.67)`, joined by commas.
+  'doctor.withheld_vat_month.ok': 'no entity credits the IVA withheld to vendors before its remittance',
+  'doctor.withheld_vat_month.retired':
+    '{count, plural, one {# entity still answers} other {# entities still answer}} withheld_vat_credit_month = payment_month, which LIVA art. 5o. fr. IV does not allow; it is read as after_remittance: {list}',
+  'doctor.withheld_vat_month.entity':
+    '{entity}: {count, plural, =0 {no month credited early} one {credited early in {months}} other {credited early in {months}}}',
+  'doctor.withheld_vat_month.fix':
+    'decide whether those months need an amended return (CFF art. 32); once that and the return of the month after them are filed, `{reopen}` and `{define}`',
   /** `key` is the panel key that makes a received IEPS creditable (MNE-001-496). */
   'doctor.received_ieps_roles.ok': 'every entity whose IEPS is creditable ({key}) has the accounts it needs',
   /** `list` is up to three `entity → missing roles`, joined by «; »; the roles are codes. */
@@ -17008,10 +17115,22 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'not declare {count, plural, one {it} other {them}}: without the fiscal folio the authority cannot cross-check ' +
     'the operation (RMF 2026 rule 2.8.1.5, section III). Check that the CFDI is registered in this entity and ' +
     'generate again.',
+  // MNE-001-1284 (#1532) · a document a payment settles that holds no UUID.
+  'anexo24.voucher.settled_without_uuid':
+    'This voucher settles {count, plural, one {a document} other {documents}} with no fiscal folio in this entity: ' +
+    '{documents}. The file cannot declare {count, plural, one {it} other {them}} and makes no folio up. If ' +
+    '{count, plural, one {it has} other {they have}} a CFDI, record its folio on the document and generate again; ' +
+    'a document of a resident abroad has none.',
   // The origin of a CFDI left out for its counterparty RFC, named inside that finding's reason (MNE-001-896).
   'anexo24.voucher.origin.received_credit_note': 'the received credit note',
   'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
-  'anexo24.voucher.entry_trace_remedy': 'If it went out by transfer or check, give it its trace (`{command}`) and generate again.',
+  'anexo24.voucher.entry_trace_remedy': 'Give it its trace from its evidence (`{command}`) and generate again.',
+  'anexo24.voucher.trace_command.out':
+    'entry trace record {number} --bank <account> --method <transfer|check|other> --beneficiary <name> --beneficiary-rfc <rfc> --reason <reason>',
+  'anexo24.voucher.trace_command.in':
+    'entry trace record {number} --bank <account> --method <transfer|check|other> --payer-bank <code> --payer-account <account> --beneficiary <payer> --beneficiary-rfc <rfc> --reason <reason>',
+  'anexo24.voucher.trace_command.own':
+    'entry trace record {number} --bank <account it left> --method transfer --to-own-account <account it entered> --reason <reason>',
   'anexo24.voucher.cheque_number_too_long':
     'cheque number «{cheque}» is longer than the {max} characters the Cheque node admits',
   'anexo24.voucher.cheque_number_stays': 'a cheque number already recorded is not replaced',

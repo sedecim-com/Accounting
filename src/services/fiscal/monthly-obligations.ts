@@ -22,7 +22,7 @@ import { filingDueDate, rmfOf, type FilingDueDate } from './filing-due-dates.js'
 import { generateFilingWorkpaper, inReadOnlySnapshot, type FilingForm, type FormSection } from './filing-workpaper.js';
 import { roundToWhole } from './iva-workpaper.js';
 import { withheldInRange } from './provisional-income-tax.js';
-import { readWithheldVatCreditMonth, type WithheldVatRemittance } from './withheld-vat-credit.js';
+import type { WithheldVatRemittance } from './withheld-vat-credit.js';
 import { withheldVatToRemitOfMonth } from './withheld-vat-to-remit.js';
 
 // ============================================================
@@ -199,8 +199,6 @@ const figureOf = (s: FormSection): NonNullable<BooksView['figure']> =>
  * there and paid in full; otherwise the paper leaves it out and names it.
  */
 async function recordedRemittance(r: Reading): Promise<WithheldVatRemittance[] | undefined> {
-  const answer = await readWithheldVatCreditMonth(r.scope, r.client);
-  if (answer.value !== 'after_remittance') return undefined;
   const period = monthBefore(r.period);
   const filed = await filedReturnInForce(r.scope, 'withholdings', period, r.client);
   if (!filed || !new Decimal(filed.withheldVatPayable ?? 0).greaterThan(0)) return undefined;

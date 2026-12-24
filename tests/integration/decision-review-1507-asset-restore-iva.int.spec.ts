@@ -105,7 +105,7 @@ const tieOut = (p: IvaWorkpaper): string | undefined =>
 /** The administrator answers the key; a second answer reopens it first, as `pending reopen` does. */
 async function answer(value: string, reopen = false): Promise<void> {
   const scope = { tenantId: f.tenantId, entityId: f.entityId };
-  if (reopen) await reopenPolicy(scope, KEY);
+  if (reopen) await reopenPolicy(scope, KEY, 'it@example.test');
   await resolvePolicy(scope, KEY, value, 'it@example.test');
 }
 

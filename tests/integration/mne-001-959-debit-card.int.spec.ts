@@ -118,7 +118,7 @@ describe('a vendor payment by debit card', () => {
   /** Answers the key for the entity, reopening an earlier answer first. */
   async function answer(code: string): Promise<void> {
     const ctx = { tenantId: f.tenantId, entityId: f.entityId };
-    if ((await getPolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY)).link === 'entity') await reopenPolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY);
+    if ((await getPolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY)).link === 'entity') await reopenPolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY, 'it@example.test');
     await resolvePolicy(ctx, DEBIT_CARD_MET_PAGOS_KEY, code, f.userId);
   }
 
@@ -129,7 +129,7 @@ describe('a vendor payment by debit card', () => {
   }, 90_000);
 
   it('an answer off the offered codes (04, tarjetas de crédito) never reaches the file: the build stops and names it', async () => {
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, DEBIT_CARD_MET_PAGOS_KEY);
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, DEBIT_CARD_MET_PAGOS_KEY, 'it@example.test');
     await storeUncheckedAnswer(f, DEBIT_CARD_MET_PAGOS_KEY, '04');
     await expect(paymentNodeOf(debit.entry)).rejects.toMatchObject({ code: 'POLICY_VALUE_UNKNOWN' });
   }, 90_000);

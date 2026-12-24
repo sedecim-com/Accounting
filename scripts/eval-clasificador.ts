@@ -607,7 +607,7 @@ async function main(): Promise<void> {
         // inquilino y no por entidad; aquí da igual porque el inquilino es
         // efímero y sólo existen las filas de esta entidad, pero conviene saber
         // que el día que el arnés siembre a nivel de inquilino habrá que mirarlo.)
-        if (await yaContestada(paso.clave)) await reopenPolicy(panelCtx, paso.clave);
+        if (await yaContestada(paso.clave)) await reopenPolicy(panelCtx, paso.clave, 'eval-clasificador');
         if (paso.op === 'contestar') {
           await resolvePolicy(
             panelCtx,
@@ -627,7 +627,7 @@ async function main(): Promise<void> {
     const desmontarPanel = async (plan: PasoDePanel[]): Promise<void> => {
       for (const paso of plan) {
         if (paso.op !== 'contestar') continue;
-        if (await yaContestada(paso.clave)) await reopenPolicy(panelCtx, paso.clave);
+        if (await yaContestada(paso.clave)) await reopenPolicy(panelCtx, paso.clave, 'eval-clasificador');
       }
     };
 

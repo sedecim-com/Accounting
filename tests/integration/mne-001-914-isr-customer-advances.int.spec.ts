@@ -60,7 +60,7 @@ async function underWarnOnly<T>(run: () => Promise<T>): Promise<T> {
   try {
     return await run();
   } finally {
-    await reopenPolicy(ctx, KEY);
+    await reopenPolicy(ctx, KEY, 'it@example.test');
   }
 }
 
