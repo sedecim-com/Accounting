@@ -276,14 +276,15 @@ describe('withheld_vat_credit_month = payment_month', () => {
     expect(january.wp.findings.filter((h) => h.politica === KEY)).toEqual([]);
     // The figures and the lines of the paper before the key, by name and in their order.
     expect(Object.keys(january.wp.figures)).toEqual([
-      'charged', 'chargedNotSubject', 'creditable', 'withheldByCustomers', 'withheldToRemit', 'priorBalanceInFavor', 'proration',
+      'charged', 'chargedNotSubject', 'creditable', 'withheldByCustomers', 'withheldPaidInMonth', 'withheldToRemit', 'priorBalanceInFavor', 'proration',
     ]);
     const boxes = (side: string): string[] => ['tasa16', 'tasa8', 'tasa0', 'exento'].flatMap((r) => [`${side}.${r}.base`, `${side}.${r}.iva`]);
     expect(january.wp.settlement?.lines.map((l) => l.key)).toEqual([
-      ...boxes('charged'), 'charged.no_objeto.base', ...boxes('creditable'), 'withheld_by_customers', 'prior_balance_in_favor', 'withheld_to_remit',
+      ...boxes('charged'), 'charged.no_objeto.base', ...boxes('creditable'), 'withheld_by_customers', 'prior_balance_in_favor',
+      'withheld_paid_in_month', 'withheld_to_remit',
     ]);
     expect(january.line('creditable.tasa16.iva')).toEqual({ key: 'creditable.tasa16.iva', cents: '1600.00', whole: '1600', sign: -1 });
-    expect(january.line('withheld_to_remit'), 'what the month\'s entries credited to 2142').toMatchObject({ cents: '1066.67', sign: 0 });
+    expect(january.line('withheld_to_remit'), 'what the month\'s payments withheld').toMatchObject({ cents: '1066.67', sign: 0 });
     expect(january.wp.settlement?.resultCents).toBe('-1600.00');
     const fw = await generateFilingWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 1, forms: ['iva'] });
     expect(Object.keys(fw.sections[0].inputs)).toEqual(['prior_balance_in_favor', 'proration']);

@@ -2631,6 +2631,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     //   creditable.exento.base     450.00 / 450      creditable.exento.iva      0.00 / 0
     //   creditable.withheld_awaiting_remittance  1,066.67 / 1,067, shown only
     //   withheld_by_customers 0.00 / 0 · prior_balance_in_favor 0.00 / 0
+    //   withheld_paid_in_month   1,066.67 / 1,067, what the month's payments withheld (LIVA art. 1o.-A; MNE-001-910)
     //   withheld_to_remit        1,066.67 / 1,067
     //   result  3,520.00 − 3,141.33 = 378.67 in cents, 3,520 − 3,141 = 379 in pesos, payable
     // Traced by the day of each cash event: charged 1,600 on 12-05, 800 on
@@ -2655,7 +2656,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         ['creditable.exento.base', '450.00', '450'], zero('creditable.exento.iva'),
         ['creditable.withheld_awaiting_remittance', '1066.67', '1067'],
         zero('withheld_by_customers'), zero('prior_balance_in_favor'),
-        ['withheld_to_remit', '1066.67', '1067'],
+        ['withheld_paid_in_month', '1066.67', '1067'], ['withheld_to_remit', '1066.67', '1067'],
       ]);
       expect([iva.resultCents, iva.resultWhole]).toEqual(['378.67', '379']);
 
@@ -2705,7 +2706,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         zero('creditable.tasa16.base'), ['creditable.tasa16.iva', '1066.67', '1067'],
         ...boxes('creditable', ['tasa8', 'tasa0', 'exento']),
         ['creditable.withheld_remitted', '1066.67', '1067'],
-        zero('withheld_by_customers'), zero('prior_balance_in_favor'), zero('withheld_to_remit'),
+        zero('withheld_by_customers'), zero('prior_balance_in_favor'), zero('withheld_paid_in_month'), zero('withheld_to_remit'),
       ]);
       expect([iva.resultCents, iva.resultWhole]).toEqual(['-1066.67', '-1067']);
       expect(iva.inputs.withheld_vat).toMatchObject({ credited: '2025-12:ACUSE-DIC-0001=1066.6700', checkedBySystem: false });
