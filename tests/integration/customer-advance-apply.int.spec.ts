@@ -79,7 +79,7 @@ const row = async (argv: string[]) => (await receipt(argv)).row;
 
 /** An advance with no invoice, recorded from the terminal at 16 %. */
 const advance = async (amount: string, date: string) =>
-  row(['record', '--customer', CUSTOMER, '--amount', amount, '--tax-rate', '16', '--date', date]);
+  row(['record', '--customer', CUSTOMER, '--amount', amount, '--method', 'spei', '--tax-rate', '16', '--date', date]);
 
 /** An issued sale of `price` at `rate`; `terms` 'PPD' parks its IVA, null reads as PUE. */
 async function invoice(price: string, date: string, opts: { rate?: string; terms?: string | null } = {}) {
@@ -270,7 +270,7 @@ describe('the edges of an application', () => {
 describe('an advance applied to a PPD invoice nets its IVA against the share the invoice releases (MNE-001-461)', () => {
   /** Collects the rest of a PPD invoice from the terminal, dated `date`. */
   const collect = (inv: { number: string }, amount: string, date: string) =>
-    row(['record', inv.number, '--amount', amount, '--date', date]);
+    row(['record', inv.number, '--amount', amount, '--method', 'spei', '--date', date]);
 
   it('1,160.00 at 16 % applied in full to 5,800.00: 2150 Dr 1,000.00, 2125 Dr 160.00 / 1120 Cr 1,160.00, no 2120 line; collecting the other 4,640.00 moves 640.00 to 2120', async () => {
     const before = await liabilities();

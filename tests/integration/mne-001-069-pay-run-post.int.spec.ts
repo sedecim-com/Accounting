@@ -46,7 +46,7 @@ const plain = {
 
 interface CliResult { exitCode?: number; out: string; err: string; errs: unknown[] }
 
-async function cli(argv: string[], entityId = f.entityId, confirm = true): Promise<CliResult> {
+async function cli(argv: string[], entityId = f.entityId, confirm = true, typed?: string): Promise<CliResult> {
   let exitCode: number | undefined;
   const out: string[] = [];
   const err: string[] = [];
@@ -62,6 +62,7 @@ async function cli(argv: string[], entityId = f.entityId, confirm = true): Promi
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { errs.push(e); },
       confirm: async () => confirm,
+      ...(typed !== undefined && { askMethod: async () => typed }),
     });
     await p.parseAsync(['node', 'mnemosine', 'pay-run', ...argv, '-e', entityId, '-t', f.tenantId, '-u', email]);
   } finally {
@@ -87,15 +88,16 @@ async function employee(scheduleId: string, number: string, sbc: string): Promis
   return id;
 }
 
-/** The first fortnight of the next month, from July 2026 on. */
+/** The first fortnight of each month from July to December 2026, then the second one of each. */
 async function newPeriod(): Promise<string> {
-  const month = String(7 + fortnights).padStart(2, '0');
+  const month = String(7 + (fortnights % 6)).padStart(2, '0');
+  const [from, to] = fortnights < 6 ? ['01', '15'] : ['16', '30'];
   fortnights += 1;
   const id = uuidv4();
   await query(
     `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
      VALUES ($1, $2, $3, $4, $5, $5, 2026, 'draft')`,
-    [id, f.tenantId, scheduleId, `2026-${month}-01`, `2026-${month}-15`]
+    [id, f.tenantId, scheduleId, `2026-${month}-${from}`, `2026-${month}-${to}`]
   );
   return id;
 }
@@ -175,7 +177,7 @@ describe('pay-run post: a draft for review by default', () => {
 
   it('a run that is only calculated is blocked, and nothing is written', async () => {
     runId = await calculatedRun(false);
-    const r = await cli(['post', runId, '--json']);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--json']);
     expect(r.exitCode, String(r.errs[0])).toBe(5);
     expect(await draftsOf(runId)).toEqual([]);
     expect(await entriesOf(runId)).toEqual([]);
@@ -183,7 +185,7 @@ describe('pay-run post: a draft for review by default', () => {
 
   it('--dry-run shows a balanced entry and writes nothing', async () => {
     await cli(['approve', runId, '--yes', '--json']);
-    const r = await cli(['post', runId, '--dry-run', '--json']);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--dry-run', '--json']);
     expect(r.exitCode, String(r.errs[0])).toBe(0);
     const row = rowOf(r);
     expect(row.mode).toBe('dry_run');
@@ -193,13 +195,13 @@ describe('pay-run post: a draft for review by default', () => {
   });
 
   it('from the sibling company the run does not exist', async () => {
-    const r = await cli(['post', runId, '--json'], sibling.entityId);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--json'], sibling.entityId);
     expect(r.exitCode, String(r.errs[0])).toBe(3);
     expect(await draftsOf(runId)).toEqual([]);
   });
 
   it('without --post the entry is a pending draft, and the ledger is untouched', async () => {
-    const r = await cli(['post', runId, '--json']);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--json']);
     expect(r.exitCode, String(r.errs[0])).toBe(0);
     const row = rowOf(r);
     expect(row.mode).toBe('draft');
@@ -215,8 +217,8 @@ describe('pay-run post: a draft for review by default', () => {
   });
 
   it('while the draft waits, neither another draft nor --post can book the run again', async () => {
-    expect((await cli(['post', runId, '--json'])).exitCode).toBe(5);
-    expect((await cli(['post', runId, '--post', '--yes', '--json'])).exitCode).toBe(5);
+    expect((await cli(['post', runId, '--method', 'direct_deposit', '--json'])).exitCode).toBe(5);
+    expect((await cli(['post', runId, '--method', 'direct_deposit', '--post', '--yes', '--json'])).exitCode).toBe(5);
     expect(await draftsOf(runId)).toHaveLength(1);
     expect(await entriesOf(runId)).toEqual([]);
   });
@@ -243,9 +245,38 @@ describe('pay-run post: a draft for review by default', () => {
       origin: 'draft', source_type: 'pay_run', source_id: runId,
       draft: { id: draft.id, proposed_by: 'engine', model: 'mnemosine/payroll', corrected: false, review: { by: 'person', who: email } },
     });
-    const refused = await cli(['post', runId, '--post', '--yes', '--json']);
+    const refused = await cli(['post', runId, '--method', 'direct_deposit', '--post', '--yes', '--json']);
     expect(refused.exitCode).toBe(5);
     expect(String(refused.errs[0])).toContain('pay-run reverse');
+  });
+});
+
+// MNE-001-1333 (#1529): how the net pay moves is stated, never assumed.
+describe('pay-run post --method', () => {
+  const methodsOf = async (runId: string) =>
+    (await query<{ m: string | null }>('SELECT DISTINCT payment_method AS m FROM paychecks WHERE pay_run_id = $1', [runId])).rows.map((r) => r.m);
+
+  it('missing or unknown, it is refused listing the methods, and the paychecks state none', async () => {
+    const runId = await calculatedRun();
+    expect(await methodsOf(runId)).toEqual([null]);
+    for (const more of [[], ['--post', '--yes'], ['--dry-run'], ['--method', 'spei']]) {
+      const r = await cli(['post', runId, ...more, '--json'], f.entityId, true, 'check');
+      expect(r.exitCode, more.join(' ')).toBe(2);
+      expect(String(r.errs[0])).toContain('direct_deposit, check, cash');
+    }
+    expect(await methodsOf(runId)).toEqual([null]);
+    expect(await draftsOf(runId)).toEqual([]);
+    expect(await entriesOf(runId)).toEqual([]);
+  });
+
+  it('stated, or answered at a terminal, it stays on every paycheck of the run, as a draft and posted', async () => {
+    const [drafted, posted] = [await calculatedRun(), await calculatedRun()];
+    expect((await cli(['post', drafted], f.entityId, true, 'cash')).exitCode).toBe(0);
+    expect(await methodsOf(drafted)).toEqual(['cash']);
+    const r = await cli(['post', posted, '--method', 'check', '--post', '--yes', '--json']);
+    expect(r.exitCode, String(r.errs[0])).toBe(0);
+    expect(rowOf(r).payment_method).toBe('check');
+    expect(await methodsOf(posted)).toEqual(['check']);
   });
 });
 
@@ -254,13 +285,13 @@ describe('pay-run post --post: the escape', () => {
 
   it('a no at the prompt posts nothing', async () => {
     runId = await calculatedRun();
-    const r = await cli(['post', runId, '--post', '--json'], f.entityId, false);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--post', '--json'], f.entityId, false);
     expect(r.exitCode).toBe(10);
     expect(await entriesOf(runId)).toEqual([]);
   });
 
   it('posts one balanced entry, links it to the run, and leaves no draft', async () => {
-    const r = await cli(['post', runId, '--post', '--yes', '--idempotency-key', `p-${runId}`, '--json']);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--post', '--yes', '--idempotency-key', `p-${runId}`, '--json']);
     expect(r.exitCode, String(r.errs[0])).toBe(0);
     const row = rowOf(r);
     expect(row.mode).toBe('posted');
@@ -276,15 +307,15 @@ describe('pay-run post --post: the escape', () => {
   });
 
   it('a retry with the same key returns the recorded result, and there is still one entry', async () => {
-    const r = await cli(['post', runId, '--post', '--yes', '--idempotency-key', `p-${runId}`, '--json']);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--post', '--yes', '--idempotency-key', `p-${runId}`, '--json']);
     expect(r.exitCode, String(r.errs[0])).toBe(0);
     expect(rowOf(r).repeated).toBe(true);
     expect(await entriesOf(runId)).toHaveLength(1);
   });
 
   it('without the key a second post is blocked by state, not written twice', async () => {
-    expect((await cli(['post', runId, '--post', '--yes', '--json'])).exitCode).toBe(5);
-    expect((await cli(['post', runId, '--json'])).exitCode).toBe(5);
+    expect((await cli(['post', runId, '--method', 'direct_deposit', '--post', '--yes', '--json'])).exitCode).toBe(5);
+    expect((await cli(['post', runId, '--method', 'direct_deposit', '--json'])).exitCode).toBe(5);
     expect(await entriesOf(runId)).toHaveLength(1);
     expect(await draftsOf(runId)).toEqual([]);
   });
@@ -302,7 +333,7 @@ describe('pay-run post: what does not count as the run entry', () => {
         JSON.stringify({ entry_date: '2026-07-15', description: 'x', reference: `pay-run:${runId}`, lines: [] }),
       ]
     );
-    const r = await cli(['post', runId, '--post', '--yes', '--json']);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--post', '--yes', '--json']);
     expect(r.exitCode, String(r.errs[0])).toBe(0);
     expect(await entriesOf(runId)).toHaveLength(1);
   });
@@ -322,7 +353,7 @@ describe('pay-run post: what does not count as the run entry', () => {
   it('an entry off by one cent is refused by the dry run too, not printed as balanced', async () => {
     const runId = await calculatedRun();
     await query('UPDATE pay_runs SET total_net_pay = total_net_pay + 0.01 WHERE id = $1', [runId]);
-    const r = await cli(['post', runId, '--dry-run', '--json']);
+    const r = await cli(['post', runId, '--method', 'direct_deposit', '--dry-run', '--json']);
     expect(r.exitCode).not.toBe(0);
     expect(String(r.errs[0])).toContain('unbalanced');
     expect(await draftsOf(runId)).toEqual([]);

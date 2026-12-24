@@ -40,6 +40,7 @@ import {
   keptOnAccount, keptRestitutions, releaseDayOf, reparkSameMonth, splitAdvance, storedAdvanceTreatment, takeFromAdvance, type AdvanceSplit, type AdvanceTake,
 } from './customer-advance.js';
 import { treatmentOfSales } from '../fiscal/sale-sources.js';
+import { assertPaymentMethod, CUSTOMER_PAYMENT_METHODS, VENDOR_PAYMENT_METHODS } from './payment-method.js';
 import { resolveOwnAccount, type OwnAccount } from './own-bank-account.js';
 import { NotFoundError, ValidationError, AccountingError, ErrorCodes, type ErrorMessageKey } from '../../utils/errors.js';
 import type { JournalEntry } from '../../types/index.js';
@@ -603,6 +604,7 @@ export async function recordVendorPayment(
   opts: OpcionesPago = {}
 ): Promise<ResultadoPago> {
   assertEstado(entrada.status);
+  assertPaymentMethod(entrada.paymentMethod, VENDOR_PAYMENT_METHODS);
   // F04: el lado proveedor admite pago a cuenta (anticipo, 1150) y descuento
   // por pronto pago (contra-costo, 5200) — las dos cosas que el catálogo
   // promete en `payment create --vendor` y `payment apply --discount`.
@@ -907,6 +909,7 @@ export async function recordCustomerPayment(
   opts: OpcionesPago = {}
 ): Promise<ResultadoPago> {
   assertEstado(entrada.status);
+  assertPaymentMethod(entrada.paymentMethod, CUSTOMER_PAYMENT_METHODS);
   assertAplicaciones(entrada, 'cliente');
   assertRastroDePago(entrada, 'cliente');
   assertPayerTrace(entrada, 'cliente');

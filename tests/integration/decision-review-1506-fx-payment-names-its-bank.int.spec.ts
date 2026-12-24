@@ -229,7 +229,7 @@ describe('a USD 1,000 receipt at 18.00 with no bank account, where the banco rol
   it('`receipt record` with no --bank is refused, naming --bank and 1020; nothing is written', async () => {
     const inv = await usdInvoice();
     const before = await written();
-    const r = await cli(['receipt', 'record', inv.number, '--amount', '1000.00', '--date', DAY]);
+    const r = await cli(['receipt', 'record', inv.number, '--amount', '1000.00', '--method', 'spei', '--date', DAY]);
     expect(r.exitCode, r.err).not.toBe(0);
     expect(r.exitCode).toBeDefined();
     expect(r.err).toContain('--bank');
@@ -299,7 +299,7 @@ describe('what still posts', () => {
   it.each([['naming', ['--bank', 'Cuenta en dólares']], ['having only', []]])('%s a bank account kept in dollars: DR 1030 18,000.00 USD 1,000.00 @ 18', async (_, bank) => {
     const inv = await usdInvoice();
     await register(true);
-    const r = await cli(['receipt', 'record', inv.number, '--amount', '1000.00', '--date', DAY, ...bank]).finally(() => register(false));
+    const r = await cli(['receipt', 'record', inv.number, '--amount', '1000.00', '--method', 'spei', '--date', DAY, ...bank]).finally(() => register(false));
     expect(r.exitCode ?? 0, r.err).toBe(0);
     const entry = (await query<{ id: string }>(
       `SELECT cp.journal_entry_id AS id FROM customer_payments cp JOIN payment_allocations pa ON pa.payment_id = cp.id

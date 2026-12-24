@@ -173,7 +173,7 @@ afterAll(async () => {
 describe('payment create --bank', () => {
   it('resolves the bank account by its name', async () => {
     const docNumber = await approvedBill();
-    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--bank', 'BBVA Operativa']);
+    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'BBVA Operativa']);
     expect(r.exitCode, r.err).toBe(0);
     expect(r.err).not.toContain('invalid input syntax');
     expect(await billPayments(docNumber)).toEqual([{ bank_account_id: bankId }]);
@@ -181,14 +181,14 @@ describe('payment create --bank', () => {
 
   it("an exact name wins over another account's name that contains it", async () => {
     const docNumber = await approvedBill();
-    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--bank', 'BBVA']);
+    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'BBVA']);
     expect(r.exitCode, r.err).toBe(0);
     expect(await billPayments(docNumber)).toEqual([{ bank_account_id: exactBankId }]);
   });
 
   it('a fragment that resolves names the account it chose', async () => {
     const docNumber = await approvedBill();
-    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--bank', 'Operativa']);
+    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'Operativa']);
     expect(r.exitCode, r.err).toBe(0);
     expect(r.err).toContain('Bank account: BBVA Operativa');
     expect(await billPayments(docNumber)).toEqual([{ bank_account_id: bankId }]);
@@ -196,7 +196,7 @@ describe('payment create --bank', () => {
 
   it('LIKE wildcards in the name are literal, not patterns', async () => {
     const docNumber = await approvedBill();
-    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--bank', 'BBVA_Operativa']);
+    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'BBVA_Operativa']);
     expect(r.exitCode).not.toBe(0);
     expect(r.err).toContain('BBVA_Operativa');
     expect(await billPayments(docNumber)).toEqual([]);
@@ -204,7 +204,7 @@ describe('payment create --bank', () => {
 
   it('an inactive account takes no new payment', async () => {
     const docNumber = await approvedBill();
-    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--bank', 'Santander']);
+    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'Santander']);
     expect(r.exitCode).not.toBe(0);
     expect(r.err).toContain('inactive');
     expect(await billPayments(docNumber)).toEqual([]);
@@ -212,7 +212,7 @@ describe('payment create --bank', () => {
 
   it('an unknown name is a not-found, not a Postgres error, and writes nothing', async () => {
     const docNumber = await approvedBill();
-    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--bank', 'Banco Inexistente']);
+    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'Banco Inexistente']);
     expect(r.exitCode).not.toBe(0);
     expect(r.err).not.toContain('invalid input syntax');
     expect(r.err).toContain('Banco Inexistente');
@@ -221,7 +221,7 @@ describe('payment create --bank', () => {
 
   it("another entity's account id does not resolve, and writes nothing", async () => {
     const docNumber = await approvedBill();
-    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--bank', foreignBankId]);
+    const r = await run(['payment', 'create', docNumber, '--amount', '1000', '--method', 'spei', '--bank', foreignBankId]);
     expect(r.exitCode).not.toBe(0);
     expect(await billPayments(docNumber)).toEqual([]);
   });
@@ -230,7 +230,7 @@ describe('payment create --bank', () => {
 describe('receipt record --bank', () => {
   it('resolves the bank account by its name', async () => {
     const docNumber = await issuedInvoice();
-    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--bank', 'BBVA Operativa']);
+    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'BBVA Operativa']);
     expect(r.exitCode, r.err).toBe(0);
     expect(r.err).toContain('Bank account: BBVA Operativa');
     expect(await invoicePayments(docNumber)).toEqual([{ bank_account_id: bankId }]);
@@ -238,7 +238,7 @@ describe('receipt record --bank', () => {
 
   it('an unknown name is a not-found, not a Postgres error, and writes nothing', async () => {
     const docNumber = await issuedInvoice();
-    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--bank', 'Banco Inexistente']);
+    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'Banco Inexistente']);
     expect(r.exitCode).not.toBe(0);
     expect(r.err).not.toContain('invalid input syntax');
     expect(r.err).toContain('Banco Inexistente');
@@ -247,21 +247,21 @@ describe('receipt record --bank', () => {
 
   it("another entity's account id does not resolve, and writes nothing", async () => {
     const docNumber = await issuedInvoice();
-    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--bank', foreignBankId]);
+    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--method', 'spei', '--bank', foreignBankId]);
     expect(r.exitCode).not.toBe(0);
     expect(await invoicePayments(docNumber)).toEqual([]);
   });
 
   it("an exact name wins over another account's name that contains it", async () => {
     const docNumber = await issuedInvoice();
-    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--bank', 'BBVA']);
+    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'BBVA']);
     expect(r.exitCode, r.err).toBe(0);
     expect(await invoicePayments(docNumber)).toEqual([{ bank_account_id: exactBankId }]);
   });
 
   it('an inactive account takes no new receipt', async () => {
     const docNumber = await issuedInvoice();
-    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--bank', 'Santander']);
+    const r = await run(['receipt', 'record', docNumber, '--amount', '1000', '--method', 'spei', '--bank', 'Santander']);
     expect(r.exitCode).not.toBe(0);
     expect(await invoicePayments(docNumber)).toEqual([]);
   });

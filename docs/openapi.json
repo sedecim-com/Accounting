@@ -4109,7 +4109,16 @@
                   },
                   "payment_method": {
                     "type": "string",
-                    "minLength": 1
+                    "enum": [
+                      "cash",
+                      "check",
+                      "ach",
+                      "wire",
+                      "spei",
+                      "credit_card",
+                      "debit_card",
+                      "other"
+                    ]
                   },
                   "payment_date": {
                     "type": "string",
@@ -5224,7 +5233,19 @@
                     "pattern": "^\\d{4}-\\d{2}-\\d{2}"
                   },
                   "payment_method": {
-                    "type": "string"
+                    "type": "string",
+                    "enum": [
+                      "cash",
+                      "check",
+                      "ach",
+                      "wire",
+                      "spei",
+                      "credit_card",
+                      "debit_card",
+                      "other",
+                      "stripe",
+                      "paypal"
+                    ]
                   },
                   "bank_account_id": {
                     "type": "string",
@@ -7627,7 +7648,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "journal_entries POSTEADOS + account_balances",
+        "x-escribe": "journal_entries POSTEADOS + account_balances + paychecks.payment_method",
         "x-alcance-idempotencia": "POST /v1/payroll/pay-runs/:id/post-to-gl",
         "x-permisos-requeridos": [
           "payroll:approve"
@@ -7653,6 +7674,30 @@
             "$ref": "#/components/parameters/EntidadActiva"
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "payment_method": {
+                    "type": "string",
+                    "enum": [
+                      "direct_deposit",
+                      "check",
+                      "cash"
+                    ]
+                  }
+                },
+                "required": [
+                  "payment_method"
+                ],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
         "responses": {
           "401": {
             "$ref": "#/components/responses/NoAutenticado"
@@ -7662,6 +7707,9 @@
           },
           "409": {
             "$ref": "#/components/responses/LlaveReusada"
+          },
+          "422": {
+            "$ref": "#/components/responses/CuerpoInvalido"
           },
           "500": {
             "$ref": "#/components/responses/ErrorInterno"

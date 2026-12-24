@@ -221,7 +221,7 @@ describe('receipt record without --date (MNE-001-290)', () => {
     const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       await program.parseAsync([
-        'node', 'mnemosine', 'receipt', 'record', 'INV-1', '--entity', 'ent-1', '--amount', '100.00', '--dry-run',
+        'node', 'mnemosine', 'receipt', 'record', 'INV-1', '--entity', 'ent-1', '--amount', '100.00', '--method', 'spei', '--dry-run',
       ]);
     } finally {
       outSpy.mockRestore();
@@ -251,7 +251,7 @@ async function record(args: string[]) {
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   try {
-    await program.parseAsync(['node', 'mnemosine', 'receipt', 'record', '--entity', 'ent-1', ...args]);
+    await program.parseAsync(['node', 'mnemosine', 'receipt', 'record', '--entity', 'ent-1', '--method', 'spei', ...args]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();

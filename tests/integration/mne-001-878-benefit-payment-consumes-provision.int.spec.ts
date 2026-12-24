@@ -203,7 +203,7 @@ describe('the case of the acceptance: twelve closes, then the December run pays 
   it('the run debits 2202 for the 15,000.00 paid and 6110 only for the salary: 2202 ends at 0.00', async () => {
     const runId = await approvedRun(full, await full.period('2026-12-16', '2026-12-31'), 'regular',
       [salary(15000), yearEndBonus(15000)]);
-    const { entry } = await postPayRunEntry(runId, full.f.userId, full.f.tenantId, full.f.entityId);
+    const { entry } = await postPayRunEntry(runId, full.f.userId, full.f.tenantId, full.f.entityId, 'direct_deposit');
 
     // Gross 30,000.00: the aguinaldo against its provision, the salary to expense.
     expect(charged(full, entry)).toEqual({ provision_aguinaldo: '15000.0000', sueldos_gasto: '15000.0000' });
@@ -251,7 +251,7 @@ describe('eleven closes, then runs paid on 15 December', () => {
   });
 
   it('a draft holds what it will consume: the next run consumes only what is left, and expenses the rest', async () => {
-    const drafted = await draftPayRunEntry(firstPremium, eleven.f.tenantId, eleven.f.entityId);
+    const drafted = await draftPayRunEntry(firstPremium, eleven.f.tenantId, eleven.f.entityId, 'direct_deposit');
     draftId = drafted.draftId;
     expect(charged(eleven, drafted.entry)).toEqual({ provision_prima_vacacional: '3000.0000' });
     // Nothing is posted yet: the ledger still shows 3,660.27.
@@ -263,7 +263,7 @@ describe('eleven closes, then runs paid on 15 December', () => {
   });
 
   it('the excess over the provision goes to expense, and what is not paid stays in the provision', async () => {
-    const { entry } = await postPayRunEntry(main, eleven.f.userId, eleven.f.tenantId, eleven.f.entityId);
+    const { entry } = await postPayRunEntry(main, eleven.f.userId, eleven.f.tenantId, eleven.f.entityId, 'direct_deposit');
     // Gross 32,500.00. Aguinaldo 15,000.00 against 13,726.03: 1,273.97 over.
     // Vacation days 2,000.00 + 500.00 against 14,641.10. Expense: 15,000 + 1,273.97.
     expect(charged(eleven, entry)).toEqual({

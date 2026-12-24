@@ -353,7 +353,7 @@ describe('I8.8 · payment create speaks by key', () => {
     ];
     for (const [status, en, es] of cases) {
       vi.mocked(resolveBill).mockResolvedValueOnce({ ...BILL, status } as never);
-      const s = await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160']);
+      const s = await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei']);
       expect(s.error?.message).toBe(`Bill BILL-2026-00007 is "${status}". ${en}`);
       expect(s.error?.localized('es')).toBe(`La factura BILL-2026-00007 está en "${status}". ${es}`);
     }
@@ -362,14 +362,14 @@ describe('I8.8 · payment create speaks by key', () => {
   it('the dry run: would_record and dry_run, and the bank account echoed', async () => {
     vi.mocked(resolveBill).mockResolvedValue(BILL as never);
     vi.mocked(recordVendorPayment).mockResolvedValue(RECORDED as never);
-    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--bank', 'BBVA', '--dry-run']);
+    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei', '--bank', 'BBVA', '--dry-run']);
     expect(err).toContain('Bank account: Operativa BBVA\n');
     expect(out).toContain('Would record 1160.00 → 0.00 on BILL-2026-00007 · entry JE-2026-00101\n');
     expect(err).toContain('Dry run: nothing was written.\n');
     setLanguage('es');
     out = '';
     err = '';
-    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--bank', 'BBVA', '--dry-run']);
+    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei', '--bank', 'BBVA', '--dry-run']);
     expect(err).toContain('Cuenta bancaria: Operativa BBVA\n');
     expect(out).toContain('Registraría 1160.00 → 0.00 en BILL-2026-00007 · asiento JE-2026-00101\n');
     expect(err).toContain('Ensayo: no se escribió nada.\n');
@@ -380,16 +380,16 @@ describe('I8.8 · payment create speaks by key', () => {
     vi.mocked(recordVendorPayment).mockResolvedValue(RECORDED as never);
     const asked: string[] = [];
     const no = async (q: string) => { asked.push(q); return false; };
-    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160'], no);
+    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei'], no);
     // The question names the account the rehearsal resolved, named or not (MNE-001-1332).
     vi.mocked(recordVendorPayment).mockResolvedValue({ ...RECORDED, bankAccount: { id: 'b1', name: 'Operativa BBVA' } } as never);
-    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--bank', 'BBVA'], no);
+    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei', '--bank', 'BBVA'], no);
     expect(asked).toEqual([
       'Record 1160 MXN paid on BILL-2026-00007 (1160.00 → 0.00) in Entidad Sintetica SA? This posts to the ledger.',
       'Record 1160 MXN paid on BILL-2026-00007 (1160.00 → 0.00) from Operativa BBVA in Entidad Sintetica SA? This posts to the ledger.',
     ]);
     setLanguage('es');
-    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--bank', 'BBVA'], no);
+    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei', '--bank', 'BBVA'], no);
     expect(asked[2]).toBe(
       '¿Registrar el pago de 1160 MXN a BILL-2026-00007 (1160.00 → 0.00) desde Operativa BBVA en Entidad Sintetica SA? Esto contabiliza en el mayor.'
     );
@@ -398,7 +398,7 @@ describe('I8.8 · payment create speaks by key', () => {
     const tty = process.stdin.isTTY;
     try {
       Object.defineProperty(process.stdin, 'isTTY', { value: false, configurable: true });
-      const s = await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160']);
+      const s = await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei']);
       expect(s.error?.localized('en')).toBe(
         'Record 1160 MXN paid on BILL-2026-00007 (1160.00 → 0.00) in Entidad Sintetica SA? This posts to the ledger. — there is no terminal to ask on. Re-run with --yes once you are sure, or with --dry-run to see the effect first.'
       );
@@ -411,7 +411,7 @@ describe('I8.8 · payment create speaks by key', () => {
   it('the two idempotency hits and the done line, by key', async () => {
     vi.mocked(resolveBill).mockResolvedValue(BILL as never);
     vi.mocked(mirarLlave).mockResolvedValueOnce({ pago: RECORDED } as never);
-    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--idempotency-key', 'k1', '-y']);
+    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei', '--idempotency-key', 'k1', '-y']);
     expect(err).toContain(
       '↩ Idempotency hit: the key "k1" already completed this act (VPMT-2026-00019). Nothing was written again; this is the recorded result.\n'
     );
@@ -419,14 +419,14 @@ describe('I8.8 · payment create speaks by key', () => {
     err = '';
     vi.mocked(recordVendorPayment).mockResolvedValue(RECORDED as never);
     vi.mocked(conLlave).mockResolvedValueOnce({ repetido: true, resultado: { pago: RECORDED } } as never);
-    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--idempotency-key', 'k1', '-y']);
+    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei', '--idempotency-key', 'k1', '-y']);
     expect(err).toContain(
       '↩ Idempotency hit: the key "k1" already spent this payment (VPMT-2026-00019). Nothing was written again; this is the recorded result.\n'
     );
     setLanguage('es');
     err = '';
     vi.mocked(mirarLlave).mockResolvedValueOnce({ pago: RECORDED } as never);
-    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--idempotency-key', 'k1', '-y']);
+    await run(['payment', 'create', 'BILL-2026-00007', '--amount', '1160', '--method', 'spei', '--idempotency-key', 'k1', '-y']);
     expect(err).toContain('↩ Idempotency hit: la llave "k1" ya consumó este acto (VPMT-2026-00019). Nada se escribió otra vez');
   });
 

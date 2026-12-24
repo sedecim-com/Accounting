@@ -14,6 +14,7 @@ import { answerUnrequestedIn, responseLanguage } from '../middleware/locale.js';
 import { logger } from '../../../utils/logger.js';
 import { safeErrorLog } from '../../../utils/safe-error-log.js';
 import { attestEntryAsync } from '../../../services/accounting/index.js';
+import { CUSTOMER_PAYMENT_METHODS } from '../../../services/payments/payment-method.js';
 import { recordCustomerPayment } from '../../../services/payments/payment-service.js';
 import {
   listInvoices,
@@ -100,7 +101,9 @@ const sendInvoiceSchema = z.object({
 
 const recordPaymentSchema = z.object({
   payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  payment_method: z.string(),
+  // CONTRACT (MNE-001-1333): how the money moved, always stated and one of the
+  // methods; a cheque's VAT waits until it is cashed (LIVA art. 1o.-B).
+  payment_method: z.enum(CUSTOMER_PAYMENT_METHODS),
   bank_account_id: uuidString().optional(),
   payment_amount: numericLike,
   reference_number: z.string().optional(),

@@ -113,7 +113,7 @@ async function runOfThe15th(c: Company, bonus: number | Earning[]): Promise<stri
 
 /** The run of 15 December, posted: its entry and the id of that entry. */
 async function payOnThe15th(c: Company, bonus: number | Earning[]): Promise<{ entry: PayRunEntry; entryId: string }> {
-  const posted = await postPayRunEntry(await runOfThe15th(c, bonus), c.f.userId, c.f.tenantId, c.f.entityId);
+  const posted = await postPayRunEntry(await runOfThe15th(c, bonus), c.f.userId, c.f.tenantId, c.f.entityId, 'direct_deposit');
   return { entry: posted.entry, entryId: posted.journalEntryId };
 }
 
@@ -126,7 +126,7 @@ async function payThroughReview(
   bonus: number,
   correct: (lines: DraftPayload['lines']) => DraftPayload['lines']
 ): Promise<void> {
-  const { draftId } = await draftPayRunEntry(await runOfThe15th(c, bonus), c.f.tenantId, c.f.entityId);
+  const { draftId } = await draftPayRunEntry(await runOfThe15th(c, bonus), c.f.tenantId, c.f.entityId, 'direct_deposit');
   const ctx = await resolveEntity(c.f.entityId);
   const draft = await getDraft(ctx, draftId);
   if (!draft) throw new Error('test precondition: the draft exists');
@@ -441,7 +441,7 @@ describe('the excess is measured from facts, not from the text of a line', () =>
 
   it('a run whose entry is still a draft in review is not counted: December accrues whole and names the run', async () => {
     const runId = await runOfThe15th(waiting, 15000);
-    await draftPayRunEntry(runId, waiting.f.tenantId, waiting.f.entityId);
+    await draftPayRunEntry(runId, waiting.f.tenantId, waiting.f.entityId, 'direct_deposit');
     const plan = await planMonthlyProvisions(waiting.f.entityId, waiting.f.periodos[12]);
     expect(plan.aguinaldo).toBe(DECEMBER_ALONE);
     expect(plan.paidOverProvision).toEqual([]);

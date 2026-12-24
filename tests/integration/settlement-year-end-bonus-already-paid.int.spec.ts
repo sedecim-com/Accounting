@@ -119,7 +119,7 @@ describe('Decision review #1502 — the settlement subtracts the aguinaldo the p
     expect(approved.aguinaldo_amount).toBe(PROPORTIONAL);
     expect(approved.aguinaldo_paid.taken_from).toBe('none');
 
-    await postPayRunEntry(runId, posted.f.userId, posted.f.tenantId, posted.f.entityId);
+    await postPayRunEntry(runId, posted.f.userId, posted.f.tenantId, posted.f.entityId, 'direct_deposit');
     const r = await settle(posted);
     expect(r.aguinaldo_proportional_amount).toBe(PROPORTIONAL);
     expect(r.aguinaldo_amount).toBe('0.0000');
@@ -136,7 +136,7 @@ describe('Decision review #1502 — the settlement subtracts the aguinaldo the p
 
   it('a reversed entry is not a payment: the aguinaldo is owed again', async () => {
     const runId = await decemberBonusRun(reversed);
-    const { journalEntryId } = await postPayRunEntry(runId, reversed.f.userId, reversed.f.tenantId, reversed.f.entityId);
+    const { journalEntryId } = await postPayRunEntry(runId, reversed.f.userId, reversed.f.tenantId, reversed.f.entityId, 'direct_deposit');
     expect((await settle(reversed)).aguinaldo_amount).toBe('0.0000');
 
     await reverseJournalEntry(journalEntryId, reversed.f.userId, { reason: '#1502 spec' });

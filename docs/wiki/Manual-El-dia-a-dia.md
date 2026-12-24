@@ -373,7 +373,7 @@ npm run mnemosine -- payment create F-0001 \
   --memo "transferencia BBVA ref 88213"
 ```
 
-Los métodos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`.
+`--method` es obligatorio: `cash`, `check`, `ach`, `wire`, `spei`, `credit_card`, `debit_card` u `other`. Dilo siempre como fue: el IVA de un cheque espera hasta que el banco lo cobra. Si lo omites, una terminal te lo pregunta; con `--json` o sin terminal, el comando se niega.
 
 **Sobre `--bank`:** pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; los dos salen en `bank account list` (ver [[Manual-Bancos-y-conciliacion]]). Si la omites y sólo hay una cuenta bancaria activa, el sistema usa esa y te dice cuál; con dos chequeras se niega y las nombra, para que el pago caiga en la correcta. En efectivo busca la única caja. Una entidad sin cuentas bancarias usa la cuenta contable del rol `banco` y te avisa.
 

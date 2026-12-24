@@ -276,7 +276,7 @@ describe('bank_amount: the bank took 18,400.00 for a bill of USD 1,000.00 at 18.
   it('REST gives the entry `payment create --bank-amount` gives: 1111 CR 18,400.00, 2110 DR 18,000.00 in dollars, 6320 DR 400.00', async () => {
     const viaCli = await approvedBill('1000.00', '0.00');
     const r1 = await cli([
-      'payment', 'create', viaCli.number, '--amount', '1000.00', '--date', DAY,
+      'payment', 'create', viaCli.number, '--amount', '1000.00', '--method', 'spei', '--date', DAY,
       '--bank', 'Operativa BBVA', '--bank-amount', '18400.00',
     ]);
     expect(r1.err).not.toMatch(/error/i);

@@ -60,7 +60,7 @@ async function receipt(argv: string[]): Promise<{ exitCode?: number; out: string
 }
 
 const advance = (...extra: string[]): string[] =>
-  ['record', '--customer', CUSTOMER, '--amount', '1160.00', '--tax-rate', '16', '--date', '2026-08-15', ...extra];
+  ['record', '--customer', CUSTOMER, '--amount', '1160.00', '--method', 'spei', '--tax-rate', '16', '--date', '2026-08-15', ...extra];
 
 const rowOf = (out: string): Record<string, unknown> => (JSON.parse(out) as { rows: Record<string, unknown>[] }).rows[0];
 

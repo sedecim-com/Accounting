@@ -192,7 +192,7 @@ mnemosine receipt record F-2026-0088 \
   --reference "SPEI 4471129"
 ```
 
-Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. Los métodos válidos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`; el valor por omisión es `spei`.
+Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. `--method` es obligatorio y dice cómo se movió el dinero: `cash`, `check`, `ach`, `wire`, `spei`, `credit_card`, `debit_card`, `stripe`, `paypal` u `other`. No tiene valor por omisión, porque un cheque mueve su IVA hasta que el banco lo cobra (LIVA art. 1o.-B). Si lo omites en una terminal te lo pregunta sin marcar ninguna respuesta; con `--json` o sin terminal se niega y los lista.
 
 El cobro hace dos cosas a la vez, en la misma póliza:
 
@@ -385,7 +385,7 @@ mnemosine payment create A-1234 \
   --amount 1160 --date 2026-09-09 --method spei
 ```
 
-Registra que el dinero **ya salió**. Igual que del lado del cobro, hace dos cosas en la misma póliza: mueve el efectivo y **traspasa el IVA** de la 1135 a la 1130 en proporción a lo pagado.
+Registra que el dinero **ya salió**. `--method` es obligatorio, con la misma regla que en el cobro (`stripe` y `paypal` sólo existen al cobrar). Igual que del lado del cobro, hace dos cosas en la misma póliza: mueve el efectivo y **traspasa el IVA** de la 1135 a la 1130 en proporción a lo pagado.
 
 Una factura sólo se paga si su pasivo está en el mayor. Si intentas pagar un borrador, el mensaje lo dice completo: *«A-1234 está en "draft" y sólo se puede pagar un gasto approved, posted, partially_paid: su pasivo tiene que estar en el mayor primero.»*
 

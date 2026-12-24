@@ -8,7 +8,9 @@ import {
   previewPayRunEntry,
   type PayRunEntry,
 } from '../services/payroll/common/gl-posting-service.js';
+import { PAYROLL_PAYMENT_METHODS } from '../services/payments/payment-method.js';
 import { t } from '../i18n/index.js';
+import { statedMethod, type AskText } from './payment-method-option.js';
 import type { Palette } from './palette.js';
 import {
   abortedByUser,
@@ -45,6 +47,7 @@ export interface PayRunPostHelpers {
   run: (fn: () => Promise<ExitCodeValue | void>) => Promise<void>;
   scopeForWrite: (opts: PostOpts) => Promise<EntityScope>;
   ask: (question: string) => Promise<boolean>;
+  askMethod?: AskText;
   blockedOnConflict: <T>(fn: () => Promise<T>) => Promise<T>;
 }
 
@@ -58,6 +61,7 @@ export interface PostOpts {
   quiet?: boolean;
   output?: string;
   post?: boolean;
+  method?: string;
   dryRun?: boolean;
   yes?: boolean;
   idempotencyKey?: string;
@@ -85,11 +89,11 @@ export function entryRows(entry: Pick<PayRunEntry, 'lines'>): Row[] {
 const EXAMPLES = `
 Examples:
   # ALWAYS this one first: the entry the run would book, and whether it balances.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit --dry-run
   # The entry as a draft; a person approves it in \`mnemosine review\`.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit
   # The escape: post it directly, with a key so a retry does not post twice.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --post --yes --idempotency-key poliza-2026-07-1
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method check --post --yes --idempotency-key poliza-2026-07-1
 `;
 
 export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers): void {
@@ -100,6 +104,7 @@ export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers)
   );
   withContext(post);
   withOutput(post);
+  optionByKey(post, '--method <method>', 'help.pay_run.post.option.method');
   optionByKey(post, '--post', 'help.pay_run.post.option.post');
   declareRisk(post, {
     // The worst road decides the class: with --post the entry is POSTED.
@@ -108,19 +113,20 @@ export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers)
     llave: { scope: 'pay-run post' },
     writes:
       'ai_drafts (one pending_review draft of the run entry); with --post instead journal_entries + ' +
-      'journal_entry_lines POSTED by the engine and pay_runs.journal_entry_id',
+      'journal_entry_lines POSTED by the engine and pay_runs.journal_entry_id; paychecks.payment_method',
   });
   post.addHelpText('after', EXAMPLES);
   post.action((id: string, opts: PostOpts, cmd: Command) =>
     h.run(async () => {
       const { dryRun } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
+      const method = await statedMethod(opts, PAYROLL_PAYMENT_METHODS, h.askMethod);
       const scope = await h.scopeForWrite(opts);
       const reviewer = await resolveReviewer(scope.tenantId, opts.user);
       const road = opts.post === true ? 'post' : 'draft';
       const key = {
         scope: 'pay-run post',
         clave: opts.idempotencyKey,
-        payloadHash: hashDeCarga(scope.entityId, id, road),
+        payloadHash: hashDeCarga(scope.entityId, id, road, method),
       };
 
       // The key is looked at BEFORE the rehearsal: a retry finds the run
@@ -147,7 +153,7 @@ export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers)
             async () => {
               if (road === 'post') {
                 const r = await h.blockedOnConflict(() =>
-                  postPayRunEntry(id, reviewer.userId, scope.tenantId, scope.entityId)
+                  postPayRunEntry(id, reviewer.userId, scope.tenantId, scope.entityId, method)
                 );
                 return {
                   mode: 'posted',
@@ -157,7 +163,7 @@ export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers)
                   entry: r.entry,
                 };
               }
-              const r = await h.blockedOnConflict(() => draftPayRunEntry(id, scope.tenantId, scope.entityId));
+              const r = await h.blockedOnConflict(() => draftPayRunEntry(id, scope.tenantId, scope.entityId, method));
               return { mode: 'draft', draft_id: r.draftId, journal_entry_id: null, entry_number: null, entry: r.entry };
             }
           );
@@ -179,6 +185,7 @@ export function registerPayRunPostCommand(payRun: Command, h: PayRunPostHelpers)
               draft_id: outcome.draft_id,
               journal_entry_id: outcome.journal_entry_id,
               entry_number: outcome.entry_number,
+              payment_method: method,
               entry_date: e.entryDate,
               total_debits: e.totalDebits,
               total_credits: e.totalCredits,

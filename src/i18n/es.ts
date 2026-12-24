@@ -581,12 +581,21 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.payment.bank_account_inactive':
     'La cuenta bancaria "{account}" está inactiva: no registra movimientos nuevos. Elige una cuenta activa de `bank account list`.',
   // MNE-001-1332 · which account of ours the money moved, in src/services/payments/own-bank-account.ts.
+  'error.VALIDATION_ERROR.payment.method_unstated':
+    '{stated, select, yes {«{value}» no es un método de pago.} other {Falta el método de pago.}} Cómo se movió el dinero se dice, no se supone: un cheque mueve su IVA hasta que se cobra (LIVA art. 1o.-B). Nómbralo en `payment_method`: {methods}. No se registró nada.',
   'error.VALIDATION_ERROR.payment.own_account_unstated':
     '{kind, select, cash {Es efectivo y la entidad {count, plural, =0 {no tiene ninguna caja activa} other {tiene # cajas activas}}} card {Se pagó con nuestra tarjeta de crédito y la entidad {count, plural, =0 {no tiene ninguna cuenta de tarjeta activa} other {tiene # cuentas de tarjeta activas}}} other {La entidad tiene {count} cuentas bancarias activas}}, y nada dice qué cuenta movió el dinero: {accounts}. No se supone ninguna (Código de Comercio art. 33 A: cada operación tiene que poder identificarse). No se registró nada. Nómbrala con --bank (bank_account_id por REST){count, plural, =0 {, o dala de alta con `mnemosine bank account create --type {kind, select, cash {petty-cash} other {credit-card}}`} other {}}.',
   'error.VALIDATION_ERROR.payment.only_account_other_currency':
     'La única cuenta bancaria activa, «{account}», se lleva en {kept} y el dinero que se movió está en {currency}, así que no se da por hecha. No se registró nada. Nombra la cuenta con --bank (bank_account_id por REST), o da de alta la que se lleva en {currency} con `mnemosine bank account create`.',
   'error.VALIDATION_ERROR.payment.own_account_without_ledger':
     'La cuenta bancaria «{account}» no está ligada a una cuenta contable de esta entidad, así que su póliza no tiene a dónde ir. No se registró nada. Lígala con `mnemosine bank account set "{account}" --gl-account <código>`.',
+  // MNE-001-1333 · how the money moved, in src/cli/payment-method-option.ts.
+  'payment.method.missing':
+    'falta la opción obligatoria \'--method <method>\': cómo se movió el dinero no se supone, porque un cheque mueve su IVA hasta que se cobra (LIVA art. 1o.-B). Es uno de: {methods}. No se registró nada.',
+  'payment.method.unknown':
+    '--method «{value}» no es un método de pago. Es uno de: {methods}. No se registró nada.',
+  'payment.method.question':
+    '¿Cómo se movió el dinero? No se supone ninguna respuesta.\n{methods}\nNombre o número:',
   'payment.bank_role_used':
     'La entidad no tiene ninguna cuenta bancaria dada de alta, así que la póliza movió la cuenta contable del rol `banco` y el pago no nombra ninguna cuenta nuestra. Dala de alta con `mnemosine bank account create` y el siguiente la nombrará.',
   'error.VALIDATION_ERROR.payment.advance_other_currency':
@@ -1606,7 +1615,7 @@ export const ES: Record<keyof typeof EN, string> = {
 
   // MNE-001-1330: see en.ts.
   'error.CFDI_REQUIERE_DECISION.rep_money_on_account':
-    'Este nodo de pago documenta {amount} {currency} pagados el {date}, y {count, plural, one {{side, select, ar {un cobro} other {un pago a proveedor}} ya registrado conserva} other {# {side, select, ar {cobros} other {pagos a proveedor}} ya registrados conservan}} al menos ese importe a cuenta: {payments}. Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con {side, select, ar {`mnemosine receipt apply <cobro> --invoice <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment apply <pago> --bill <factura> --amount <importe> --date <fecha>`}}. Si es otro dinero, regístralo a mano con {side, select, ar {`mnemosine receipt record <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment create <factura> --amount <importe> --date <fecha>`}}. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep reconcile`, que liga el que quede aplicado.',
+    'Este nodo de pago documenta {amount} {currency} pagados el {date}, y {count, plural, one {{side, select, ar {un cobro} other {un pago a proveedor}} ya registrado conserva} other {# {side, select, ar {cobros} other {pagos a proveedor}} ya registrados conservan}} al menos ese importe a cuenta: {payments}. Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con {side, select, ar {`mnemosine receipt apply <cobro> --invoice <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment apply <pago> --bill <factura> --amount <importe> --date <fecha>`}}. Si es otro dinero, regístralo a mano con {side, select, ar {`mnemosine receipt record <factura> --amount <importe> --date <fecha> --method <método>`} other {`mnemosine payment create <factura> --amount <importe> --date <fecha> --method <método>`}}. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep reconcile`, que liga el que quede aplicado.',
   'rep.payment_on_account': '{number} ({date}, {left} {currency} a cuenta)',
 
   // MNE-001-1246: see en.ts.
@@ -11129,6 +11138,8 @@ QUÉ QUEDA REGISTRADO
     'Arma la póliza de nómina de una corrida aprobada y la deja en borrador para `mnemosine review`; ' +
     'con --post la contabiliza de inmediato',
   'help.pay_run.post.argument.id': 'corrida aprobada cuya póliza se arma',
+  'help.pay_run.post.option.method':
+    'cómo sale el neto: direct_deposit, check o cash; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.pay_run.post.option.post':
     'contabiliza la póliza en el mayor de inmediato, en lugar de dejarla en borrador para revisión',
   'help.pay_schedule.description':
@@ -13320,7 +13331,8 @@ QUÉ QUEDA REGISTRADO
     'Cobros a clientes: registrar el dinero, aplicar el saldo a cuenta, desaplicar y reversar cheques devueltos',
   'help.receipt.record.option.amount': 'importe, en la moneda del documento',
   'help.receipt.record.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
-  'help.receipt.record.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, other',
+  'help.receipt.record.option.method':
+    'cash, check, ach, wire, spei, credit_card, debit_card, stripe, paypal u other; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.receipt.record.option.bank':
     'nombre o id de la cuenta bancaria; sin ella, la única de la entidad (en efectivo, su única caja); con varias, se niega',
   'help.receipt.record.option.bank_amount':
@@ -14057,7 +14069,8 @@ QUÉ QUEDA REGISTRADO
   'help.payment.create.argument.bill': 'número propio, folio del proveedor o id',
   'help.payment.create.option.amount': 'importe, en la moneda del documento',
   'help.payment.create.option.date': 'fecha valor (AAAA-MM-DD); por omisión, hoy',
-  'help.payment.create.option.method': 'forma de pago, una de: cash, check, ach, wire, spei, credit_card, debit_card, other',
+  'help.payment.create.option.method':
+    'cash, check, ach, wire, spei, credit_card, debit_card u other; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.payment.create.option.bank':
     'nombre o id de la cuenta bancaria; sin ella, la única de la entidad (en efectivo, su única caja); con varias, se niega',
   'help.payment.create.option.json': 'salida en JSON',

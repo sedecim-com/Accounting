@@ -6,6 +6,7 @@ import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import { NotFoundError, NotImplementedError, textIn } from '../../../utils/errors.js';
+import { VENDOR_PAYMENT_METHODS } from '../../../services/payments/payment-method.js';
 import { recordVendorPayment } from '../../../services/payments/payment-service.js';
 import { attestEntryAsync } from '../../../services/accounting/index.js';
 import {
@@ -83,7 +84,9 @@ const vendorPaymentSchema = z.object({
   entity_id: uuidString(),
   vendor_id: uuidString(),
   payment_amount: numericLike,
-  payment_method: boundedString({ min: 1 }),
+  // CONTRACT (MNE-001-1333): how the money moved is stated, as one of these methods,
+  // because the VAT of a check waits until it is cashed.
+  payment_method: z.enum(VENDOR_PAYMENT_METHODS),
   payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   bank_account_id: uuidString().optional(),
   // CONTRACT (MNE-001-1151): what the bank moved, in the books' currency, for a

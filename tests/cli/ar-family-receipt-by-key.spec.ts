@@ -66,13 +66,13 @@ async function es(argv: string[], confirm = false): Promise<string> {
 describe('under es-MX, receipt prints Spanish', () => {
   it('record: the refusal, the question with its parts, the dry run and the no-terminal refusal', async () => {
     mock(resolveInvoice).mockResolvedValueOnce({ ...INV, status: 'draft' });
-    expect(await es(['receipt', 'record', 'X', '--amount', '1'])).toContain('INV-2026-00007 está en "draft". Emítela primero: una factura tiene que estar en el mayor');
+    expect(await es(['receipt', 'record', 'X', '--amount', '1', '--method', 'spei'])).toContain('INV-2026-00007 está en "draft". Emítela primero: una factura tiene que estar en el mayor');
     mock(resolveInvoice).mockResolvedValue(INV);
     // The question names the account the rehearsal resolved (MNE-001-1332).
     mock(pay.recordCustomerPayment).mockResolvedValue(PAYMENT).mockResolvedValueOnce({ ...PAYMENT, bankAccount: { id: 'b1', name: 'Banco Sintetico' } });
-    expect(await es(['receipt', 'record', 'X', '--amount', '1360', '--on-account', '--bank', 'B'], true)).toContain('Cuenta bancaria: Banco Sintetico ¿Registrar 1360 MXN cobrados en INV-2026-00007 (1160.00 → 0.00), con 200.00 a cuenta, en Banco Sintetico, en Entidad Sintetica SA? Esto contabiliza en el mayor.');
-    expect(await es(['receipt', 'record', 'X', '--amount', '1360', '--on-account', '--dry-run'])).toContain('Registraría 1160.00 → 0.00 en INV-2026-00007 · 200.00 a cuenta · asiento JE-12 Ensayo: no se escribió nada.');
-    expect(await es(['receipt', 'record', 'X', '--amount', '1160'])).toContain('— no hay terminal donde preguntar.');
+    expect(await es(['receipt', 'record', 'X', '--amount', '1360', '--method', 'spei', '--on-account', '--bank', 'B'], true)).toContain('Cuenta bancaria: Banco Sintetico ¿Registrar 1360 MXN cobrados en INV-2026-00007 (1160.00 → 0.00), con 200.00 a cuenta, en Banco Sintetico, en Entidad Sintetica SA? Esto contabiliza en el mayor.');
+    expect(await es(['receipt', 'record', 'X', '--amount', '1360', '--method', 'spei', '--on-account', '--dry-run'])).toContain('Registraría 1160.00 → 0.00 en INV-2026-00007 · 200.00 a cuenta · asiento JE-12 Ensayo: no se escribió nada.');
+    expect(await es(['receipt', 'record', 'X', '--amount', '1160', '--method', 'spei'])).toContain('— no hay terminal donde preguntar.');
   });
   it('show and list', async () => {
     mock(pay.getCustomerPayment).mockResolvedValueOnce({ payment_number: 'PMT-2026-00042', status: 'reversed', payment_date: '2026-07-02', payment_amount: '1160.00',
