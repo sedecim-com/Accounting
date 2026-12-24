@@ -14346,7 +14346,7 @@ Options:
   --firm-wide                              every row of the firm, the ones that name no entity included; needs every entity granted
   --since <date>                           inclusive lower bound on the entry timestamp (YYYY-MM-DD)
   --until <date>                           inclusive upper bound on the entry timestamp (YYYY-MM-DD)
-  --actor <who>                            human | agent | agent:<session> (see the note on --actor agent)
+  --actor <who>                            human (a person did it) | agent (a policy or the auto-post threshold did, with nobody there) | system
   --action <name>                          one of: create, update, delete, post, void, approve, close, reopen
   --object [family]                        object family: ledger, period, bank, ar, ap, asset, fiscal; with no value, lists them
   --entity-type <name>                     exact audit_log.entity_type value, when the family is not enough

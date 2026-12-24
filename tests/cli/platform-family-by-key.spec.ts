@@ -45,7 +45,7 @@ vi.mock('node:readline/promises', () => ({
 }));
 
 import { exportReport, registerBackupCommand } from '../../src/cli/backup-command.js';
-import { actorLabel, registerAuditCommand } from '../../src/cli/audit-command.js';
+import { actorLabel, actorTypeLabel, registerAuditCommand } from '../../src/cli/audit-command.js';
 import { registerAiCommand } from '../../src/cli/ai-command.js';
 import { registerJobsCommand } from '../../src/cli/jobs-command.js';
 import { registerWebhookSweepCommand } from '../../src/cli/webhook-sweep-command.js';
@@ -709,12 +709,11 @@ describe('I8.6 · audit list speaks by key', () => {
     expect(e.localized('es')).toContain('Acción desconocida «erase». El vocabulario lo fija el CHECK de audit_log');
   });
 
-  it('the agent cannot be filtered yet, and a made-up actor is a usage error', async () => {
-    const blocked = await auditError(['list', '--actor', 'agent']);
-    expect(blocked.message).toContain('The trail does not tell the agent apart yet: `audit_log` has no actor column');
-    expect(blocked.message).toContain('Filtering by "agent" would return zero rows');
+  it('one session of the agent cannot be filtered, and a made-up actor is a usage error', async () => {
+    const blocked = await auditError(['list', '--actor', 'agent:s-1']);
+    expect(blocked.message).toContain('The trail does not keep the session of the agent, so "agent:s-1" cannot be answered');
     expect((await auditError(['list', '--actor', 'robot'])).message).toBe(
-      '--actor only accepts "human", "agent" or "agent:<session>"; got "robot".'
+      '--actor only accepts "human", "agent" or "system"; got "robot".'
     );
   });
 
@@ -771,6 +770,19 @@ describe('I8.6 · audit list speaks by key', () => {
     expect(json.out).not.toContain('dado de baja');
   });
 
+  // MNE-001-1339: a row of before the column is shown as not known, and stays null for a script.
+  it('the kind of actor is said in the table, in both languages, and stays as stored in --json', async () => {
+    const twice = () => answers({ n: '1', unplaced: '0' }, [{ ...AUDIT_ROW, actor_type: null, actor_label: null }]);
+    twice();
+    expect((await audit(['list'])).out).toContain('not known');
+    twice();
+    expect((await audit(['list', '--json'])).out).toMatch(/"actor_type": ?null/);
+    setLanguage('es');
+    twice();
+    expect((await audit(['list'])).out).toContain('no se sabía');
+    expect(actorTypeLabel('policy')).toBe('política');
+  });
+
   it('the label passes an email through', () => {
     expect(actorLabel('ana@demo.test')).toBe('ana@demo.test');
   });
@@ -786,6 +798,7 @@ describe('I8.6 · audit show speaks by key', () => {
       'post journal_entries je-1\n' +
         '  when 2026-11-20T10:00:00.000Z\n' +
         "  who  (unknown user: the log is append-only and outlives the user's record)\n" +
+        '  by   not known\n' +
         '  why  (no reason recorded)\n' +
         '  no values: the row records the act, not the before and the after\n'
     );

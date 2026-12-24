@@ -69,6 +69,8 @@ export const MESSAGING_PROTOCOLS = ['layerzero', 'wormhole', 'axelar', 'ccip'] a
 export const AUDIT_ACTIONS = [
   'create', 'update', 'delete', 'post', 'void', 'approve', 'close', 'reopen',
 ] as const;
+/** MNE-001-1339 (#1517, migration 438): what kind of actor did it. NULL on a row of before: not known. */
+export const AUDIT_ACTOR_TYPES = ['person', 'policy', 'threshold', 'system'] as const;
 export const FISCAL_PERIOD_STATUSES = ['future', 'open', 'soft_close', 'hard_close', 'locked'] as const;
 export const CFDI_STATUSES = ['pending', 'stamped', 'cancelled', 'failed'] as const;
 
@@ -224,6 +226,7 @@ export const VOCABULARIOS: readonly Vocabulario[] = [
   v('blockchain_config', 'verification_layer', VERIFICATION_LAYERS),
   v('blockchain_config', 'messaging_protocol', MESSAGING_PROTOCOLS),
   v('audit_log', 'action', AUDIT_ACTIONS),
+  v('audit_log', 'actor_type', AUDIT_ACTOR_TYPES),
   v('fiscal_periods', 'status', FISCAL_PERIOD_STATUSES),
   v('invoices', 'cfdi_status', CFDI_STATUSES),
   v('vendor_payments', 'status', VENDOR_PAYMENT_STATUSES),

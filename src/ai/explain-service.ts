@@ -1,3 +1,4 @@
+import type { ActorType } from '../services/audit/audit-log.js';
 import { query } from '../database/connection.js';
 import { resolveJournalEntry } from '../services/accounting/journal-entry-service.js';
 import type { JournalEntry } from '../types/index.js';
@@ -33,7 +34,7 @@ export interface AuditedAct {
  * How a draft was decided. The reviewer stored for one posted by threshold is
  * a person who never saw it, so it is told apart by its note, as `ai stats` does.
  */
-export type ReviewedBy = 'person' | 'policy' | 'threshold' | 'system';
+export type ReviewedBy = ActorType;
 
 export interface DraftReview {
   by: ReviewedBy;

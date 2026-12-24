@@ -8703,10 +8703,15 @@ export const EN = {
   'platform.audit.list.action_unknown':
     'Unknown action "{action}". The vocabulary is fixed by the CHECK of audit_log (migration 001): {actions}.',
   /** `audit list --actor agent`: the trail has no actor column yet. */
-  'platform.audit.list.actor_agent_unsupported':
-    'The trail does not tell the agent apart yet: `audit_log` has no actor column and each row is attributed to a human `user_id`. Filtering by "{actor}" would return zero rows, which would read as if the agent did nothing. The `actor` column (and `agent_session_id`) is missing, and the agent\'s bridge has to write it; until then, `--actor human` or no flag is all there is.',
+  'platform.audit.list.actor_session_unsupported':
+    'The trail does not keep the session of the agent, so "{actor}" cannot be answered: zero rows would read as if that session did nothing. `--actor agent` lists what a policy or the threshold posted.',
+  /** `audit list` with --actor: the rows whose kind of actor was never recorded. */
+  'platform.audit.list.actor_not_known':
+    '{count, plural, one {# row matches} other {# rows match}} the other filters and {count, plural, one {is} other {are}} not in this list: what kind of actor did it is not known, because it was not recorded then. Run it without --actor to see {count, plural, one {it} other {them}}.',
+  /** The kind of actor of a row of the trail. */
+  'platform.audit.actor_type': '{type, select, person {person} policy {policy} threshold {threshold} system {system} other {not known}}',
   /** `audit list --actor` with any other value. */
-  'platform.audit.list.actor_invalid': '--actor only accepts "human", "agent" or "agent:<session>"; got "{actor}".',
+  'platform.audit.list.actor_invalid': '--actor only accepts "human", "agent" or "system"; got "{actor}".',
   /** `audit list --object` with an unknown family. */
   'platform.audit.list.object_unknown':
     'Unknown object family "{object}". Known: {families}. For an exact value of the column use --entity-type.',
@@ -8725,6 +8730,8 @@ export const EN = {
   'platform.audit.show.when': 'when',
   /** A label of `audit show`. */
   'platform.audit.show.who': 'who',
+  /** A label of `audit show`: the kind of actor that did it. */
+  'platform.audit.show.by': 'by',
   /** A label of `audit show`. */
   'platform.audit.show.why': 'why',
   /** `audit show` of a row whose user no longer exists. */
@@ -16273,7 +16280,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.audit.list.option.user': 'only entries written by this user (email); this command attributes nothing',
   'help.audit.list.option.since': 'inclusive lower bound on the entry timestamp (YYYY-MM-DD)',
   'help.audit.list.option.until': 'inclusive upper bound on the entry timestamp (YYYY-MM-DD)',
-  'help.audit.list.option.actor': 'human | agent | agent:<session> (see the note on --actor agent)',
+  'help.audit.list.option.actor': 'human (a person did it) | agent (a policy or the auto-post threshold did, with nobody there) | system',
   'help.audit.list.option.action': 'one of: {actions}',
   'help.audit.list.option.object': 'object family: {families}; with no value, lists them',
   'help.audit.list.option.entity_type': 'exact audit_log.entity_type value, when the family is not enough',

@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../services/accounting/posting.js';
+import { actingAs } from '../services/audit/audit-log.js';
 import { resolveLineOrigins, type OriginLine } from '../services/accounting/journal-entry-service.js';
 import { JournalEntryType } from '../types/index.js';
 import { matchApproval, onlyAPersonApproves, type MatchApprovalOpts } from './approval-policy.js';
@@ -1163,13 +1164,15 @@ export async function autoApproveDraftByPolicy(
 
   // Hash binding to the exact content the policy matched.
   const matchedHash = canonicalDraftHash(draft.payload, draft.origin);
-  const result = await approveDraftInternal(
-    ctx,
-    draftId,
-    reviewer,
-    `auto-approved by policy ${policy.id} (${policy.mode})`,
-    matchedHash,
-    `policy:${policy.id}`
+  const result = await actingAs({ type: 'policy', label: policy.id }, () =>
+    approveDraftInternal(
+      ctx,
+      draftId,
+      reviewer,
+      `auto-approved by policy ${policy.id} (${policy.mode})`,
+      matchedHash,
+      `policy:${policy.id}`
+    )
   );
   return { ...result, policyId: policy.id };
 }

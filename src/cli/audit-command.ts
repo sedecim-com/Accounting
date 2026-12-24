@@ -2,6 +2,7 @@ import type { Command } from 'commander';
 import { bootstrapTenant, noSuchEntity } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { query } from '../database/connection.js';
+import type { ActorType } from '../services/audit/audit-log.js';
 import { personGrants, portfolioCallerOf } from '../services/portfolio/portfolio-service.js';
 import { ForbiddenError } from '../utils/errors.js';
 import type { Palette } from './palette.js';
@@ -45,13 +46,15 @@ import { t, type TranslationKey } from '../i18n/index.js';
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
 //
-// 1. UN FILTRO QUE NO SE PUEDE CONTESTAR SE NIEGA, NO DEVUELVE VACÍO.
-//    `--actor agent` es la bandera que el catálogo documenta y que haría
-//    implementable `agent activity list`. No hay columna de actor: cada fila
-//    de `audit_log` se atribuye a un `user_id` humano y punto. Devolver cero
-//    filas contestaría «el agente no hizo nada», que es falso y es la clase
-//    de respuesta que un auditor se lleva a un informe. Sale BLOCKED (5) —
-//    «el estado del sistema no permite contestar»— y dice qué falta.
+// 1. WHAT THE TRAIL DOES NOT KNOW IS SAID, AND NEVER READ AS «NOTHING»
+//    (#1517 · MNE-001-1339). Since migration 438 a row says what kind of actor
+//    did it: `--actor agent` is what a policy or the threshold posted with
+//    nobody there, `human` what a person did, `system` the tasks of the
+//    system. A row of before says none, is shown as not known and is left out
+//    of the three, so with `--actor` a note counts the ones that the other
+//    filters would have shown. `agent:<session>` is still refused with BLOCKED
+//    (5): the trail does not keep the session, and zero rows would read as if
+//    that session did nothing.
 //
 // 2. UN VALOR FUERA DEL VOCABULARIO ES ERROR DE USO, NO CERO FILAS.
 //    `--action pots` (por `post`) devolvería vacío en silencio y quien lo
@@ -163,6 +166,13 @@ const FAMILIAS: Readonly<Record<string, readonly string[]>> = Object.freeze({
   fiscal: ['fiscal_credentials'],
 });
 
+/** `--actor`, in the vocabulary of `audit_log.actor_type`. */
+const ACTORS: Readonly<Record<string, readonly ActorType[]>> = Object.freeze({
+  human: ['person'],
+  agent: ['policy', 'threshold'],
+  system: ['system'],
+});
+
 const FECHA_RE = /^\d{4}-\d{2}-\d{2}$/;
 
 /**
@@ -200,6 +210,11 @@ const userRemoved = (): string => t('platform.audit.list.user_removed', {}, 'en'
 /** The table's label of a stored actor: the removed-user key in the user's language; an email passes through. */
 export function actorLabel(value: string): string {
   return value === userRemoved() ? t('platform.audit.list.user_removed') : value;
+}
+
+/** The table's label of a kind of actor; a row of before migration 438 has none. */
+export function actorTypeLabel(value: string): string {
+  return t('platform.audit.actor_type', { type: value || 'none' });
 }
 
 /** Los nombres de campo que cambiaron, sin sus valores. Ver decisión 4. */
@@ -363,13 +378,11 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         });
       }
 
-      // Ver la decisión 1 de la cabecera. `human` y la ausencia son lo mismo
-      // HOY, y se acepta para que un guion escrito ahora siga significando lo
-      // mismo el día que la columna exista.
-      if (opts.actor && opts.actor !== 'human') {
-        if (opts.actor === 'agent' || opts.actor.startsWith('agent:')) {
-          throw blockedByState({ key: 'platform.audit.list.actor_agent_unsupported', params: { actor: opts.actor } });
-        }
+      // Decision 1 of the header.
+      if (opts.actor?.startsWith('agent:')) {
+        throw blockedByState({ key: 'platform.audit.list.actor_session_unsupported', params: { actor: opts.actor } });
+      }
+      if (opts.actor && !Object.hasOwn(ACTORS, opts.actor)) {
         throw usageError({ key: 'platform.audit.list.actor_invalid', params: { actor: opts.actor } });
       }
 
@@ -429,13 +442,17 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         params.push(await usuarioDe(tenantId, opts.user));
       }
 
-      // The scope goes last, so that one read counts the rows of the entity and,
-      // under the same filters, the ones that name none.
+      // The scope and the kind of actor go last, so that one read counts the
+      // rows and, under the same filters, the ones that name no entity and the
+      // ones whose kind of actor is not known.
       const scope = opts.firmWide ? 'TRUE' : `a.legal_entity_id = $${i++}`;
       if (!opts.firmWide) params.push(entityId);
-      const total = await query<{ n: string; unplaced: string }>(
-        `SELECT count(*) FILTER (WHERE ${scope})::text AS n,
-                count(*) FILTER (WHERE a.legal_entity_id IS NULL)::text AS unplaced
+      const byActor = opts.actor ? `a.actor_type = ANY($${i++}::text[])` : 'TRUE';
+      if (opts.actor) params.push(ACTORS[opts.actor]);
+      const total = await query<{ n: string; unplaced: string; actor_not_known: string }>(
+        `SELECT count(*) FILTER (WHERE ${scope} AND ${byActor})::text AS n,
+                count(*) FILTER (WHERE a.legal_entity_id IS NULL AND ${byActor})::text AS unplaced,
+                count(*) FILTER (WHERE ${scope} AND a.actor_type IS NULL)::text AS actor_not_known
            FROM audit_log a WHERE ${cond.join(' AND ')}`,
         params
       );
@@ -445,6 +462,8 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         id: string;
         timestamp: Date;
         actor: string | null;
+        actor_type: ActorType | null;
+        actor_label: string | null;
         action: string;
         entity_type: string;
         entity_id: string;
@@ -453,12 +472,12 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         reason: string | null;
         legal_entity: string | null;
       }>(
-        `SELECT a.id, a.timestamp, u.email AS actor, a.action, a.entity_type, a.entity_id,
+        `SELECT a.id, a.timestamp, u.email AS actor, a.actor_type, a.actor_label, a.action, a.entity_type, a.entity_id,
                 a.old_values, a.new_values, a.reason, e.name AS legal_entity
            FROM audit_log a
            LEFT JOIN users u ON u.id = a.user_id
            LEFT JOIN legal_entities e ON e.id = a.legal_entity_id AND e.tenant_id = a.tenant_id
-          WHERE ${cond.join(' AND ')} AND ${scope}
+          WHERE ${cond.join(' AND ')} AND ${scope} AND ${byActor}
           ORDER BY a.timestamp DESC, a.id DESC
           LIMIT $${i++} OFFSET $${i}`,
         [...params, limite, opts.offset ?? 0]
@@ -474,6 +493,8 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         // Se dice «desconocido» explícitamente en vez de dejar el hueco: una
         // celda vacía en una bitácora se lee como un dato que no se guardó.
         actor: r.actor ?? userRemoved(),
+        actor_type: r.actor_type,
+        actor_label: r.actor_label,
         action: r.action,
         object: r.entity_type,
         object_id: r.entity_id,
@@ -486,11 +507,15 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         ...opts,
         idField: 'id',
         total: parseInt(total.rows[0].n, 10),
-        labelled: { actor: actorLabel },
+        labelled: { actor: actorLabel, actor_type: actorTypeLabel },
       });
 
       if (result.rows.length === 0) {
         process.stderr.write(deps.palette.dim(`${t('platform.audit.list.no_rows')}\n`));
+      }
+      const actorNotKnown = Number(total.rows[0].actor_not_known);
+      if (opts.actor && !opts.quiet && actorNotKnown > 0) {
+        process.stderr.write(deps.palette.dim(`${t('platform.audit.list.actor_not_known', { count: actorNotKnown })}\n`));
       }
       const unplaced = Number(total.rows[0].unplaced);
       if (!opts.firmWide && !opts.quiet && unplaced > 0) {
@@ -519,6 +544,8 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         id: string;
         timestamp: Date;
         actor: string | null;
+        actor_type: ActorType | null;
+        actor_label: string | null;
         action: string;
         entity_type: string;
         entity_id: string;
@@ -528,7 +555,7 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         request_id: string | null;
         ip_address: string | null;
       }>(
-        `SELECT a.id, a.timestamp, u.email AS actor, a.action, a.entity_type, a.entity_id,
+        `SELECT a.id, a.timestamp, u.email AS actor, a.actor_type, a.actor_label, a.action, a.entity_type, a.entity_id,
                 a.old_values, a.new_values, a.reason, a.request_id, a.ip_address::text
            FROM audit_log a
            LEFT JOIN users u ON u.id = a.user_id
@@ -558,6 +585,8 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
             id: a.id,
             timestamp: a.timestamp instanceof Date ? a.timestamp.toISOString() : String(a.timestamp),
             actor: a.actor,
+            actor_type: a.actor_type,
+            actor_label: a.actor_label,
             action: a.action,
             object: a.entity_type,
             object_id: a.entity_id,
@@ -571,15 +600,16 @@ export function registerAuditCommand(program: Command, deps: AuditCommandDeps): 
         return;
       }
 
-      // The three labels share one column, as wide as the longest of them in
+      // The four labels share one column, as wide as the longest of them in
       // the active language plus one space.
-      const labels = [t('platform.audit.show.when'), t('platform.audit.show.who'), t('platform.audit.show.why')];
+      const labels = [t('platform.audit.show.when'), t('platform.audit.show.who'), t('platform.audit.show.by'), t('platform.audit.show.why')];
       const width = Math.max(...labels.map((l) => l.length)) + 1;
-      const [when, who, why] = labels.map((l) => deps.palette.dim(l.padEnd(width)));
+      const [when, who, by, why] = labels.map((l) => deps.palette.dim(l.padEnd(width)));
       process.stdout.write(
         `${deps.palette.bold(a.action)} ${a.entity_type} ${a.entity_id}\n` +
           `  ${when}${a.timestamp instanceof Date ? a.timestamp.toISOString() : String(a.timestamp)}\n` +
           `  ${who}${a.actor ?? t('platform.audit.show.user_unknown')}\n` +
+          `  ${by}${[actorTypeLabel(a.actor_type ?? ''), a.actor_label].filter(Boolean).join(' ')}\n` +
           `  ${why}${a.reason ?? deps.palette.yellow(t('platform.audit.show.no_reason'))}\n`
       );
       if (filas.length === 0) {

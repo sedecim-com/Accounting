@@ -7998,9 +7998,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.audit.list.limit_invalid': '--limit debe ser un entero positivo; llegó «{value}».',
   'platform.audit.list.action_unknown':
     'Acción desconocida «{action}». El vocabulario lo fija el CHECK de audit_log (migración 001): {actions}.',
-  'platform.audit.list.actor_agent_unsupported':
-    'El rastro no distingue todavía al agente: `audit_log` no tiene columna de actor y cada fila se atribuye a un `user_id` humano. Filtrar por «{actor}» devolvería cero filas, que se leería como que el agente no hizo nada. Falta la columna `actor` (y `agent_session_id`) y que el puente del agente la escriba; hasta entonces, `--actor human` o sin bandera es todo lo que hay.',
-  'platform.audit.list.actor_invalid': '--actor sólo admite «human», «agent» o «agent:<session>»; llegó «{actor}».',
+  'platform.audit.list.actor_session_unsupported':
+    'El rastro no guarda la sesión del agente, así que «{actor}» no se puede contestar: cero filas se leería como que esa sesión no hizo nada. `--actor agent` lista lo que contabilizó una política o el umbral.',
+  'platform.audit.list.actor_not_known':
+    '{count, plural, one {# fila cumple} other {# filas cumplen}} los demás filtros y no {count, plural, one {está} other {están}} en esta lista: no se sabe qué clase de actor lo hizo, porque entonces no se guardaba. Córrelo sin --actor para {count, plural, one {verla} other {verlas}}.',
+  'platform.audit.actor_type': '{type, select, person {persona} policy {política} threshold {umbral} system {sistema} other {no se sabía}}',
+  'platform.audit.list.actor_invalid': '--actor sólo admite «human», «agent» o «system»; llegó «{actor}».',
   'platform.audit.list.object_unknown':
     'Familia de objeto desconocida «{object}». Conocidas: {families}. Para un valor exacto de la columna usa --entity-type.',
   'platform.audit.list.object_type_disjoint':
@@ -8012,6 +8015,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count, plural, one {# fila del despacho no lleva} other {# filas del despacho no llevan}} entidad y no {count, plural, one {está} other {están}} en esta lista: {readable, select, yes {--firm-wide muestra todas las filas del despacho.} other {sólo las lee quien tiene asignadas todas las entidades del despacho.}}',
   'platform.audit.show.when': 'cuándo',
   'platform.audit.show.who': 'quién',
+  'platform.audit.show.by': 'fue',
   'platform.audit.show.why': 'por qué',
   'platform.audit.show.user_unknown': '(usuario desconocido: la bitácora es de sólo agregar y sobrevive al alta)',
   'platform.audit.show.no_reason': '(sin razón registrada)',
@@ -15013,7 +15017,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.audit.list.option.user': 'sólo los registros que escribió este usuario (correo); este comando no atribuye nada',
   'help.audit.list.option.since': 'límite inferior inclusivo de la fecha y hora del registro (AAAA-MM-DD)',
   'help.audit.list.option.until': 'límite superior inclusivo de la fecha y hora del registro (AAAA-MM-DD)',
-  'help.audit.list.option.actor': 'human | agent | agent:<sesión> (ver la nota sobre --actor agent)',
+  'help.audit.list.option.actor': 'human (lo hizo una persona) | agent (lo hizo una política o el umbral de auto-posteo, sin nadie presente) | system',
   'help.audit.list.option.action': 'una de: {actions}',
   'help.audit.list.option.object': 'familia de objetos: {families}; sin valor, las lista',
   'help.audit.list.option.entity_type': 'valor exacto de audit_log.entity_type, cuando la familia no basta',

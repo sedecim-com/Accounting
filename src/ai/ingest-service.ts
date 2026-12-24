@@ -13,6 +13,7 @@ import {
 import { rowNotHeld } from '../services/xml-ingestion/posting-claim.js';
 import { CFDIParser } from '../services/xml-ingestion/cfdi-parser.js';
 import { query } from '../database/connection.js';
+import { actingAs } from '../services/audit/audit-log.js';
 import { ValidationError } from '../utils/errors.js';
 import { INVISIBLE_UNICODE, hasControlCodes, terminalLines } from '../utils/printable-text.js';
 import { t } from '../i18n/index.js';
@@ -580,11 +581,17 @@ export async function ingestCfdiFiles(opts: {
       // read it is refused and stays for review. Reaching here implies the
       // read returned a row: the evaluator fails a null read as integrity.
       const readHash = canonicalDraftHash(storedDraft!.payload, storedDraft!.origin);
-      const posted = await approve(
+      const actor = {
+        type: 'threshold' as const,
+        label:
+          `cap ${floorMaxAutoAmount(thresholds.maxAmount)} ${thresholds.maxAmountCurrency ?? ctx.currency}, ` +
+          `minimum confidence ${thresholds.minConfidence}, confidence of the draft ${draft.confidence}`,
+      };
+      const posted = await actingAs(actor, () => approve(
         ctx, draft.draftId, reviewer,
         `auto-post by threshold (confidence ${draft.confidence.toFixed(2)}, amount ${total}${fuente})`,
         readHash
-      );
+      ));
       return { file: name, status: 'auto_post', draftId: draft.draftId, entryNumber: posted.entryNumber };
     } catch (err) {
       // The draft survives: it falls to human review with the reason.
