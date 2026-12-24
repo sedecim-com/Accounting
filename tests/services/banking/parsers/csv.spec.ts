@@ -256,6 +256,41 @@ describe('leerCsv · perfil generico', () => {
   });
 });
 
+// MNE-001-1242 (#1362)
+describe('leerCsv · a statement with a charge and a credit column', () => {
+  const signed = PERFILES_CSV.find((p) => p.nombre === 'generico')!;
+  const split: PerfilCsv = {
+    ...signed,
+    nombre: 'two-columns',
+    columnas: { fecha: 'fecha', descripcion: 'descripcion', cargo: 'cargo', abono: 'abono', saldo: 'saldo' },
+    importe: { ...signed.importe, modo: 'cargo-abono' },
+  };
+  const amountNotices = (warnings: KeyedText[]): string[] =>
+    warnings.map((w) => textIn(w, 'en')).filter((w) => /ambiguous|rounded/.test(w));
+
+  it('lists the notices a signed column lists for the same amounts, with the same figures', () => {
+    const one = leerCsv(
+      ['fecha,descripcion,importe,saldo', '2026-01-20,PAGO,-1.234,900.00', '2026-01-21,COBRO,100.12345,1000.12'].join('\n'),
+      { perfil: signed }
+    );
+    const two = leerCsv(
+      ['fecha,descripcion,cargo,abono,saldo', '2026-01-20,PAGO,1.234,,900.00', '2026-01-21,COBRO,,100.12345,1000.12'].join('\n'),
+      { perfil: split }
+    );
+    expect(two.lineas.map((l) => l.importe)).toEqual(['-1234.00', '100.1235']);
+    expect(two.lineas.map((l) => l.importe)).toEqual(one.lineas.map((l) => l.importe));
+    expect(amountNotices(one.avisos)).toHaveLength(2);
+    expect(amountNotices(two.avisos)).toEqual(amountNotices(one.avisos));
+  });
+
+  it('a bank profile that fixes its decimal separator still says what it rounded', () => {
+    const read = leerCsv('FECHA,DESCRIPCIÓN,REFERENCIA,CARGO,ABONO,SALDO\n05/01/2026,COMISIÓN,R1,348.12345,,100.00');
+    expect(read.perfil).toBe('bbva-mx');
+    expect(read.lineas[0].importe).toBe('-348.1235');
+    expect(amountNotices(read.avisos)).toHaveLength(1);
+  });
+});
+
 describe('leerCsv · el archivo que no se puede leer', () => {
   it('se niega con el archivo vacío', () => {
     expect(() => leerCsv('')).toThrow(ValidationError);

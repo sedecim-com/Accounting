@@ -543,6 +543,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         ...(alta.tax_base ? { tax_base: alta.tax_base } : {}),
         libro,
         depreciation_start_date: alta.depreciation_start_date,
+        ...(alta.tax_start_date ? { tax_start_date: alta.tax_start_date } : {}),
         base_depreciacion: alta.politicas.base_depreciacion,
         convencion_primer_mes: alta.politicas.convencion_primer_mes,
         contabilizacion,
@@ -1068,7 +1069,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         {
           ...opts,
           idField: 'asset_number',
-          numeric: ['deductible_investment', 'months', 'deduction', 'oldest_index', 'latest_index', 'factor', 'factor_applied', 'updated_deduction'],
+          numeric: ['deductible_investment', 'months', 'deduction', 'complete_months', 'complete_months_deduction', 'oldest_index', 'latest_index', 'factor', 'factor_applied', 'updated_deduction'],
         }
       );
       const err = process.stderr;
@@ -1077,6 +1078,12 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         deduction: schedule.totals.deduction, updated: schedule.totals.updated_deduction,
       })}\n`));
       for (const r of schedule.rows) {
+        if (r.complete_months !== null) {
+          err.write(deps.palette.yellow(`  ⚠ ${t('assets.tax_schedule.not_moved', {
+            asset: r.asset_number, year: schedule.year, months: r.months, deduction: r.deduction,
+            completeMonths: r.complete_months, completeDeduction: r.complete_months_deduction ?? '',
+          })}\n`));
+        }
         if (r.reason) {
           err.write(deps.palette.yellow(`  ⚠ ${t('assets.tax_schedule.not_updated', {
             asset: r.asset_number, reason: t(r.reason.key, r.reason.params),

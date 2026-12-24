@@ -6,6 +6,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 
 import {
   findLegalParameterAt,
+  findLegalParametersAt,
   legalParameterAt,
   LegalParameterUnavailableError,
 } from '../../../src/services/jurisdiction/legal-parameters.js';
@@ -289,6 +290,20 @@ describe('findLegalParameterAt — el lector que NO juzga', () => {
   it('no acota por inquilino, y la tabla no tiene la columna: es la excepción declarada', async () => {
     await findLegalParameterAt('MX', 'uma.daily', '2026-03-01');
     expect(sqlOf()).not.toMatch(/tenant_id|entity_id/);
+  });
+});
+
+describe('findLegalParametersAt: several keys in one query (MNE-001-1350)', () => {
+  it('gives the row of each key that has one, in the transaction of the caller, and refuses a bad date', async () => {
+    const row = { key: 'isn.due_day.jal', value: '12.0000' };
+    const client = { query: vi.fn().mockResolvedValue({ rows: [row], rowCount: 1 }) };
+    const keys = ['isn.due_day.jal', 'isn.due_day.xxx'];
+    expect(await findLegalParametersAt('MX', keys, '2026-06-30', client as never)).toEqual(new Map([[row.key, row]]));
+    const [sql, params] = client.query.mock.calls[0] as [string, unknown[]];
+    expect(sql).toMatch(/DISTINCT ON \(key\)[^;]*effective_from <= \$3::date[^;]*ORDER BY key, effective_from DESC/);
+    expect(params).toEqual(['MX', keys, '2026-06-30']);
+    await expect(findLegalParametersAt('MX', keys, 'June 2026')).rejects.toBeInstanceOf(ValidationError);
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 });
 

@@ -12,9 +12,11 @@ import { estadoParaPersistir } from '../../integrations/mexico/pac/simulacion.js
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
 import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
+import { OTHER_INCOME_KEY } from './other-income-key.js';
 import { DISABILITY_TYPE_KEYS, LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
 import { closingContributionBase } from './contribution-base.js';
+import { EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL } from './employment-subsidy-month.js';
 import { cfdiTimestampAt, placeOfIssueZone } from '../../sat/cfdi40/place-of-issue-clock.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
 import {
@@ -167,6 +169,7 @@ async function stampHoldingThePaycheck(
     isr_withheld: string;
     subsidio_empleo: string;
     subsidio_entregado_efectivo: string;
+    subsidy_cash_taken_back: string;
     imss_employee: string;
     infonavit_withheld: string;
     // The driver hands a DATE column over as a `Date`, not as text.
@@ -206,6 +209,7 @@ async function stampHoldingThePaycheck(
             p.cfdi_uuid, p.cfdi_status, p.cfdi_stamped_at,
             p.gross_earnings, p.net_pay,
             p.isr_withheld, p.subsidio_empleo, p.subsidio_entregado_efectivo,
+            COALESCE(p.calculation_details #>> '{${EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL},in_cash}', '0') AS subsidy_cash_taken_back,
             p.imss_employee, p.infonavit_withheld,
             pp.period_start, pp.period_end, pp.pay_date, pp.tax_year,
             e.first_name AS emp_first, e.middle_name AS emp_middle, e.last_name AS emp_last,
@@ -314,17 +318,22 @@ async function stampHoldingThePaycheck(
   );
 
   const totalPercepciones = parseFloat(r.gross_earnings);
+  const recovery = subsidyRecoveryNodes({
+    subsidy: r.subsidio_empleo, cashTakenBack: r.subsidy_cash_taken_back ?? '0', regime: parties.regime, employee: r.emp_number,
+  });
   const deductionsNode = payrollDeductionsNode({
     socialSecurity: r.imss_employee,
     housingCredit: r.infonavit_withheld,
-    isrRetained: Decimal.max(0, new Decimal(r.isr_withheld).minus(r.subsidio_empleo)).toFixed(2),
+    // A subsidy below zero is what this paycheck takes back: its ISR has a node of its own.
+    isrRetained: Decimal.max(0, new Decimal(r.isr_withheld).minus(Decimal.max(0, r.subsidio_empleo))).toFixed(2),
+    subsidyRecovery: recovery?.deductions,
     stored: deductions.rows,
   });
   const totalDeducciones = deductionsNode.total;
   // A receipt with no deduction states none of the three (MNE-001-924): see `payrollDeductionsNode`.
   const discount = deductionsNode.xml === '' ? null : totalDeducciones.toFixed(2);
 
-  const subsidyOtherPayment = employmentSubsidyOtherPayment({
+  const subsidyOtherPayment = recovery?.otherPayments ?? employmentSubsidyOtherPayment({
     isr: r.isr_withheld,
     subsidyCaused: r.subsidio_empleo,
     cashHandedOver: r.subsidio_entregado_efectivo ?? '0',
@@ -478,9 +487,9 @@ function paycheckChildInScope(table: 'paycheck_earnings' | 'paycheck_deductions'
  *
  * CONTRACT: a receipt of regime 02 (wages) always carries the node (#92,
  * MNE-001-279). The standard, as read on 2026-11-27, asks every regime 02
- * receipt for an OtroPago keyed 002 unless one keyed 007 or 008 is there, and
- * the generator writes neither of those: NOM105 of the SAT's matrix of
- * 29 Dec 2021. So with the ISR at or above the subsidy the node states an
+ * receipt for an OtroPago keyed 002 unless one keyed 007 or 008 is there
+ * (NOM105 of the SAT's matrix of 29 Dec 2021), and those are only on the
+ * receipt that takes back the subsidy of the month (`subsidyRecoveryNodes`). So with the ISR at or above the subsidy the node states an
  * amount of 0.00 and the subsidy caused, which is the part of the ISR the
  * receipt no longer shows as retained; with no subsidy caused it states 0.00
  * in both.
@@ -533,6 +542,65 @@ export function employmentSubsidyOtherPayment(p: {
       </nomina12:OtrosPagos>
 `;
   return { xml, total };
+}
+
+/** One node of the deductions: its SAT key, the employer's control key, and what it says. */
+export interface DeductionNode {
+  type: string;
+  key: string;
+  concept: string;
+  amount: Decimal.Value;
+}
+
+/**
+ * CONTRACT: the receipt that takes back the subsidy the month's earlier
+ * paychecks gave and was not due (#1776, MNE-001-1315), or null for any other.
+ *
+ * Appendix 7 of the SAT's payroll guide (last change 16 Jan 2026, read
+ * 2026-12-23, quoted in src/ai/docs/payroll.md): deduction 107 with the whole;
+ * deduction 002 with the ISR not withheld, and the same amount as OtroPago
+ * 007; deduction 071 with the subsidy handed over in cash, and the same amount
+ * as OtroPago 008. 002 and 007 cancel out, and so do 071 and 008, so the net
+ * falls by the 107 alone and the ISR is in the total of taxes withheld. A part
+ * of zero writes no node (NOM96). The guide's description of 008 is longer than
+ * the 100 characters nomina12.xsd takes, so its parenthesis is left out. With
+ * 007 or 008 there is no OtroPago 002 (NOM105), and a regime other than 02
+ * states neither (NOM106).
+ */
+export function subsidyRecoveryNodes(p: {
+  /** `paychecks.subsidio_empleo`: below zero on this receipt alone. */
+  subsidy: string;
+  cashTakenBack: string;
+  regime: string;
+  employee: string;
+}): { deductions: DeductionNode[]; otherPayments: { xml: string; total: string } } | null {
+  const total = new Decimal(p.subsidy).negated();
+  if (!total.greaterThan(0)) return null;
+  if (p.regime !== WAGES_REGIME) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime', params: { employee: p.employee, regime: p.regime, amount: total.toFixed(2) } },
+      'tipo_regimen_sat'
+    );
+  }
+  const cash = new Decimal(p.cashTakenBack);
+  const isr = total.minus(cash);
+  const handedOver = 'Ajuste en Subsidio para el empleo (efectivamente entregado al trabajador)';
+  const notDue = 'Subsidio efectivamente entregado que no correspondía';
+  const payments = [
+    { type: '007', concept: 'ISR ajustado por subsidio', amount: isr },
+    { type: '008', concept: notDue, amount: cash },
+  ].filter((o) => o.amount.greaterThan(0));
+  const xml = payments.map((o) => xmlElement('nomina12:OtroPago', [
+    ['TipoOtroPago', o.type], ['Clave', o.type], ['Concepto', o.concept], ['Importe', o.amount.toFixed(2)],
+  ], '', '        '));
+  return {
+    deductions: [
+      { type: '002', key: 'ISR', concept: 'ISR', amount: isr },
+      { type: '107', key: '107', concept: 'Ajuste al Subsidio Causado', amount: total },
+      { type: '071', key: '071', concept: handedOver, amount: cash },
+    ],
+    otherPayments: { xml: xmlElement('nomina12:OtrosPagos', [], xml.join(''), '      '), total: total.toFixed(2) },
+  };
 }
 
 /**
@@ -653,6 +721,10 @@ export function perceptionTotals(
  *
  * The exempt part is the one the ISR was computed with (#297, MNE-001-063):
  * `storedIsrParts` reads back what the row stored.
+ *
+ * A line of 0.00 paid nothing and is not written: the guide asks for an amount
+ * above zero, and the SAT's revision E (in force 1 Jan 2026) rejects a
+ * perception whose two amounts are zero (MNE-001-1366).
  */
 export function payrollPerceptionsNode(
   paycheckId: string,
@@ -660,7 +732,12 @@ export function payrollPerceptionsNode(
   deductions: readonly StoredDeduction[]
 ): string {
   const refused: KeyedText[] = [];
-  const lines = rows.map((row) => {
+  const paid = rows.filter((row) => {
+    const { taxable, exempt } = storedIsrParts(row);
+    return taxable.toFixed(2) !== '0.00' || exempt.toFixed(2) !== '0.00';
+  });
+  if (rows.length > 0 && paid.length === 0) refused.push({ key: 'payroll.cfdi.perception.nothing_paid' });
+  const lines = paid.map((row) => {
     const parts = storedIsrParts(row);
     const type = row.earning_type;
     const stored = (row.cfdi_clave_sat ?? '').trim();
@@ -674,6 +751,8 @@ export function payrollPerceptionsNode(
       refused.push({ key: 'payroll.cfdi.perception.key_not_in_catalogue', params: { type, stored: key } });
     } else if (Object.hasOwn(PERCEPTION_NODE_NOT_WRITTEN, key)) {
       refused.push({ key: 'payroll.cfdi.line.node_not_written', params: { type, key, node: PERCEPTION_NODE_NOT_WRITTEN[key] } });
+    } else if (key === OTHER_INCOME_KEY && parts.exempt.toFixed(2) !== '0.00') {
+      refused.push({ key: 'payroll.cfdi.perception.other_income_exempt', params: { type, exempt: parts.exempt.toFixed(2) } });
     } else if (key === LEAVE_PERCEPTION_KEY && !statesItsLeave(row)) {
       refused.push({ key: 'payroll.cfdi.line.leave_not_recorded', params: { kind: 'perception', type, key } });
     }
@@ -883,6 +962,8 @@ export function payrollDeductionsNode(p: {
   housingCredit: string;
   /** The ISR retained: the ISR of the paycheck less the subsidy credited, never below zero. */
   isrRetained: string;
+  /** What the last receipt of a month over the cap takes back (`subsidyRecoveryNodes`). */
+  subsidyRecovery?: readonly DeductionNode[];
   stored: readonly StoredDeduction[];
 }): { xml: string; total: Decimal } {
   // The leaves discounted are ONE deduction 006: its amount is the sum of theirs (NOM95).
@@ -890,9 +971,10 @@ export function payrollDeductionsNode(p: {
   const stored = p.stored
     .filter((d) => !leaves.includes(d) || d === leaves[0])
     .map((d) => (d === leaves[0] ? { ...d, amount: centsOf(leaves.map((l) => l.amount)).toFixed(2) } : d));
-  const lines = [
+  const lines = ([
     { type: '001', key: 'IMSS', concept: 'Seguridad social', amount: p.socialSecurity },
     { type: '002', key: 'ISR', concept: 'ISR', amount: p.isrRetained },
+    ...(p.subsidyRecovery ?? []),
     { type: '010', key: 'INFONAVIT', concept: 'Pago por crédito de vivienda', amount: p.housingCredit },
     ...stored.map((d) => ({
       type: d.cfdi_clave_sat || '004',
@@ -900,7 +982,7 @@ export function payrollDeductionsNode(p: {
       concept: d.description || d.deduction_type,
       amount: d.amount,
     })),
-  ]
+  ] as DeductionNode[])
     .map((line) => ({ ...line, amount: new Decimal(line.amount).toDecimalPlaces(2) }))
     .filter((line) => line.amount.greaterThan(0));
   const sumOf = (isTax: boolean): Decimal =>

@@ -65,9 +65,9 @@ async function typedBill(date: string): Promise<{ id: string; number: string }> 
   const id = uuidv4();
   const number = `BILL-${id.slice(0, 8)}`;
   await query(
-    `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount, total_amount,
+    `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount, total_amount,
        amount_due, amount_paid, currency_code, bill_date, due_date, status, created_by, terms)
-     VALUES ($1,$2,$3,$4,$5,5000,800,5800,5800,0,'MXN',$6,$6,'draft',$7,'PUE')`,
+     VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,$5,5000,800,5800,5800,0,'MXN',$6,$6,'draft',$7,'PUE')`,
     [id, f.entityId, number, vendor, `INV-${id.slice(0, 8)}`, date, f.userId]
   );
   await query(

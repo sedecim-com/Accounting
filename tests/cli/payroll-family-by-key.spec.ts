@@ -38,7 +38,8 @@ const said = (fn: () => unknown): string => { try { fn(); return ''; } catch (e)
 const CITA = 'Ley de Hacienda del Estado de Jalisco art. 41';
 const VIG = { estado: 'JAL', vigencia_desde: '2025-01-01', vigencia_hasta: null, tasa: '0.030000', regimen: 'tasa_plana', exencion_mensual: null, fundamento: CITA };
 const LIABILITY = { id: 'l1', entidad: 'Entidad Sintetica SA', pay_run_id: 'r1', tax_type: 'isn', jurisdiction: 'JAL', period_start: '2020-07-01', period_end: '2020-07-31',
-  amount: '1234.50', due_date: '2020-08-17', deposit_frequency: 'monthly', status: 'pending', deposited_at: null, deposit_reference: null };
+  amount: '1234.50', due_date: '2020-08-17', deposit_frequency: 'monthly', status: 'pending', deposited_at: null, deposit_reference: null,
+  payDate: '2020-07-31', periodStart: '2020-06-01', importe: '1234.50', fechaLimite: '2020-07-17' };
 let db: { coverage?: unknown[]; rates?: unknown[]; insert?: unknown; run?: unknown[]; total?: string; rows?: unknown[] } = {};
 mock(query).mockImplementation(async (sql: unknown) => {
   const s = String(sql), rows = (r: unknown[] = []) => ({ rows: r, rowCount: r.length });
@@ -133,8 +134,8 @@ describe('under es-MX, the isn and tax-deposit leaves speak Spanish', () => {
     mock(calcularIsn).mockResolvedValue({ porEstado: [{ estado: 'JAL', base: '10000.0000', tasa: '0.030000', importe: '300.0000', trabajadores: 2, vigenciaDesde: '2025-01-01', fundamento: CITA }],
       hallazgos: [{ codigo: 'isn_x', severidad: 'aviso', estado: null, mensaje: 'y' }], total: '300.0000' });
     const calc = await es(['isn', 'calculate', '--run', 'r1']);
-    for (const s of ['ISN — corrida de nómina r1 2026-07-01 -> 2026-07-15 (approved) · fecha de causación 2026-07-15',
-      'Contéstalos con `mnemosine pending define isn_estado_que_causa` / `mnemosine pending define isn_momento_de_causacion`.',
+    for (const s of ['ISN — corrida de nómina r1 2026-07-01 -> 2026-07-15 (approved) · pagada el 2026-07-16, el día que causa el impuesto',
+      'Contéstalo con `mnemosine pending define isn_estado_que_causa`.',
       'ISN calculado: 300.00 MXN en 1 estado 0 bloqueantes, 1 aviso. Un hallazgo bloqueante', 'Aquí no se acumuló nada.']) expect(calc).toContain(s);
   });
   it('tax-deposit list', async () => {
@@ -144,7 +145,7 @@ describe('under es-MX, the isn and tax-deposit leaves speak Spanish', () => {
     db = { total: '1', rows: [LIABILITY] };
     const rows = await es(['tax-deposit', 'list', '--all-entities']);
     for (const s of ['1 de 1 renglón · 1,234.50 MXN a la vista · estado pending,late · todas las entidades', '1 renglón ya pasó su fecha límite y sigue abierto.',
-      'NO se recorren al día hábil: el artículo 12 del CFF']) expect(rows).toContain(s);
+      'JAL 2020-06 1234.50, vence 2020-07-17; hoy sería 2020-07, vence sin fecha', 'Ninguna se recorre al día hábil: el artículo 12 del CFF']) expect(rows).toContain(s);
   });
 });
 

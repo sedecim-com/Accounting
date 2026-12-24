@@ -7,11 +7,14 @@ import { entityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
 import {
   INFORMATIVE_OBLIGATIONS,
+  periodExamples,
+  periodSpan,
   recordFiledReturn,
   type CreditLeftOut,
   type FiledReturnFiling,
-  type RecordedReturn,
+  type LeftWithoutEffect,
 } from '../services/fiscal/filed-returns.js';
+import { MX_STATE_KEYS } from '../services/payroll/common/employee-service.js';
 import { todayFor } from '../services/policy/today.js';
 import { isRealCalendarDate } from '../utils/calendar-date.js';
 import type { Palette } from './palette.js';
@@ -44,7 +47,10 @@ import {
 // `--withheld-vat`, the part of `--payable` that is IVA, and with neither
 // `--credit` nor `--in-favor` (LIVA art. 1o.-A). `--form ieps` records the
 // monthly IEPS, and `--form diot` and `--form e-accounting` two returns that
-// only inform: neither takes an amount. Returns declared in one submission
+// only inform: neither takes an amount. Five more cover periods of their own
+// (MNE-001-1266): `isr-annual` a year, `imss` a month, `rcv`
+// and `infonavit` two months, and `isn`, the payroll tax of a state, one, two
+// or three, with `--state`. Returns declared in one submission
 // share its operation number, and every one after the first says so with
 // `--same-submission`: without it a number another return holds is refused,
 // because it is usually the wrong one. It writes
@@ -69,8 +75,16 @@ import {
 // figure and every `--credit` is stated again; the service writes a new row
 // linked to the old one, keeps both, and its readers take the month from the
 // new one. `filing record` has no `--replaces`: a second return for a month is
-// refused there. A return that leaves the obligation without effect (RMF
-// 2.8.3.3 fr. II) is not recorded yet: migration 337 has no row for it.
+// refused there.
+//
+// `--without-effect` IS THE OTHER COMPLEMENTARY (MNE-001-748, RMF 2.8.3.3 fr.
+// II): the one that leaves an obligation without effect because its period or
+// its tax was wrong. It is a flag of `filing correct`, not a leaf: the
+// catalogue has one verb for a complementary return, and this one also names
+// the return it replaces. The SAT's program puts every field at zero, so it
+// takes no figure, and the leaf refuses each. What the person still has to do
+// is said on stderr: the payment made with it, and a refund already asked.
+// Filing the obligation again (fr. III) is `filing correct` naming this one.
 //
 // A CREDIT THE AMENDMENT LEAVES OUT OR LOWERS IS A WARNING (MNE-001-749).
 // The service compares the amendment's credits with those of the return it
@@ -97,36 +111,36 @@ export interface FilingRecordDeps {
 interface Opts {
   entity?: string; tenant?: string; user?: string;
   format?: string; json?: boolean; fields?: string | boolean; quiet?: boolean; output?: string;
-  form?: string; period?: string; filedOn?: string; captureLine?: string;
+  form?: string; period?: string; state?: string; filedOn?: string; captureLine?: string;
   // NOTE: `--acuse` is the catalogue's spelling of the flag (the SAT's word on
   // the acknowledgement), and Commander derives this attribute from it. The
   // quoted key mirrors that contract; it is not a name this code chose.
   'acuse'?: string;
   payable?: string; inFavor?: string; withheldVat?: string; paid?: string; paidOn?: string; credit?: string[];
-  replaces?: string; sameSubmission?: boolean;
+  replaces?: string; withoutEffect?: boolean; sameSubmission?: boolean;
   dryRun?: boolean;
 }
 
 /** The forms this leaf records, as typed, and the obligation of the record each one is. */
-const OBLIGATION_OF = {
+export const OBLIGATION_OF = {
   iva: 'iva_monthly', isr: 'isr_provisional', withholdings: 'withholdings', ieps: 'ieps_monthly',
-  diot: 'diot', 'e-accounting': 'e_accounting',
+  diot: 'diot', 'e-accounting': 'e_accounting', 'isr-annual': 'isr_annual',
+  imss: 'imss_fees', rcv: 'imss_retirement_fees', infonavit: 'infonavit', isn: 'state_payroll_tax',
 } as const;
-const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
-const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
+export const FORMS = Object.keys(OBLIGATION_OF) as Array<keyof typeof OBLIGATION_OF>;
 /** DECIMAL(19,2) of migration 337: up to seventeen digits before the point and two after. */
 const AMOUNT = /^\d{1,17}(\.\d{1,2})?$/;
 
 /** The filing as the service takes it, without who records it. */
 export type FilingCapture = Omit<FiledReturnFiling, 'recordedBy'>;
 
-function amount(flag: string, value: string | undefined): string | undefined {
+export function amount(flag: string, value: string | undefined): string | undefined {
   if (value === undefined) return undefined;
   if (!AMOUNT.test(value)) throw usageError({ key: 'filing.record.amount_invalid', params: { flag, value } });
   return value;
 }
 
-function day(flag: string, value: string | undefined): string {
+export function day(flag: string, value: string | undefined): string {
   if (!isRealCalendarDate(value ?? '')) {
     throw usageError({ key: 'filing.record.date_invalid', params: { flag, value: value ?? '' } });
   }
@@ -148,8 +162,15 @@ function credit(value: string): { sourceAcknowledgement: string; amount: string 
 export function parseFilingRecord(opts: Opts): FilingCapture {
   const form = FORMS.find((f) => f === opts.form?.trim().toLowerCase());
   if (!form) throw usageError({ key: 'filing.record.form_invalid', params: { value: opts.form ?? '', forms: FORMS.join(', ') } });
-  const period = opts.period?.trim() ?? '';
-  if (!PERIOD.test(period)) throw usageError({ key: 'filing.record.period_invalid', params: { value: period } });
+  const period = opts.period?.trim().toUpperCase() ?? '';
+  if (!periodSpan(OBLIGATION_OF[form], period)) {
+    throw usageError({ key: 'filing.record.period_invalid', params: { value: period, form, examples: periodExamples(OBLIGATION_OF[form]) } });
+  }
+  const stateCode = opts.state?.trim().toUpperCase();
+  if (form !== 'isn' && stateCode !== undefined) throw usageError({ key: 'filing.record.state_only_isn', params: { form } });
+  if (form === 'isn' && !MX_STATE_KEYS.includes(stateCode ?? '')) {
+    throw usageError({ key: 'filing.record.state_invalid', params: { value: stateCode ?? '', states: MX_STATE_KEYS.join(', ') } });
+  }
   const filedOn = day('--filed-on', opts.filedOn);
   const acknowledgementNumber = opts['acuse']?.trim() ?? '';
   if (acknowledgementNumber === '') throw usageError({ key: 'filing.record.acuse_required' });
@@ -157,12 +178,20 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
     throw usageError({ key: 'filing.record.capture_line_blank' });
   }
   const sameSubmission = opts.sameSubmission ? { sameSubmission: true } : {};
-  if (INFORMATIVE_OBLIGATIONS.includes(OBLIGATION_OF[form])) {
+  const informative = INFORMATIVE_OBLIGATIONS.includes(OBLIGATION_OF[form]);
+  if (informative || opts.withoutEffect) {
     const stated = ([['--payable', opts.payable], ['--in-favor', opts.inFavor], ['--withheld-vat', opts.withheldVat],
       ['--capture-line', opts.captureLine], ['--paid', opts.paid], ['--paid-on', opts.paidOn], ['--credit', opts.credit],
     ] as const).find(([, value]) => value !== undefined);
-    if (stated) throw usageError({ key: 'filing.record.informative_amount', params: { flag: stated[0], form } });
-    return { obligation: OBLIGATION_OF[form], period, filedOn, acknowledgementNumber, ...sameSubmission };
+    if (stated) {
+      throw usageError(informative
+        ? { key: 'filing.record.informative_amount', params: { flag: stated[0], form } }
+        : { key: 'filing.correct.without_effect_amount', params: { flag: stated[0] } });
+    }
+    return {
+      obligation: OBLIGATION_OF[form], period, ...(stateCode === undefined ? {} : { stateCode }), filedOn, acknowledgementNumber,
+      ...sameSubmission, ...(opts.withoutEffect ? { withoutEffect: true } : {}),
+    };
   }
   if (opts.payable !== undefined && opts.inFavor !== undefined) throw usageError({ key: 'filing.record.result_both' });
   if (opts.payable === undefined && opts.inFavor === undefined) throw usageError({ key: 'filing.record.result_required' });
@@ -181,7 +210,7 @@ export function parseFilingRecord(opts: Opts): FilingCapture {
   const paidOn = opts.paidOn === undefined ? undefined : day('--paid-on', opts.paidOn);
   const credits = (opts.credit ?? []).map(credit);
   return {
-    obligation: OBLIGATION_OF[form], period, filedOn, acknowledgementNumber,
+    obligation: OBLIGATION_OF[form], period, ...(stateCode === undefined ? {} : { stateCode }), filedOn, acknowledgementNumber,
     ...(opts.captureLine === undefined ? {} : { captureLine: opts.captureLine.trim() }),
     ...(amountPayable === undefined ? {} : { amountPayable }),
     ...(balanceInFavor === undefined ? {} : { balanceInFavor }),
@@ -213,22 +242,31 @@ export function creditsLeftOutNotes(list: readonly CreditLeftOut[], replacedAckn
   }));
 }
 
+/** MNE-001-748 · what a person still has to look at when an obligation is left without effect, in the reader's language. */
+export function leftWithoutEffectNotes(left: LeftWithoutEffect | undefined, replaced: string): string[] {
+  if (!left) return [];
+  return [
+    ...(Number(left.amountPaid) > 0 ? [t('filing.correct.without_effect_paid', { paid: left.amountPaid, replaced })] : []),
+    ...(Number(left.refundRequested) > 0 ? [t('filing.correct.without_effect_refund', { refund: left.refundRequested, replaced })] : []),
+  ];
+}
+
 /** Carries a rehearsed row out of the transaction it rolls back. Never reaches the user. */
 class Rehearsal extends Error {
-  constructor(readonly saved: RecordedReturn) {
+  constructor(readonly saved: unknown) {
     super();
   }
 }
 
 /** Runs the write in a transaction that is always rolled back, and returns the row it left. */
-async function rehearse(write: (c: pg.PoolClient) => Promise<RecordedReturn>): Promise<RecordedReturn> {
+export async function rehearse<T>(write: (c: pg.PoolClient) => Promise<T>): Promise<T> {
   return withTransaction(async (c) => { throw new Rehearsal(await write(c)); }).catch((e: unknown) => {
-    if (e instanceof Rehearsal) return e.saved;
+    if (e instanceof Rehearsal) return e.saved as T;
     throw e;
   });
 }
 
-/** What tells the two leaves apart: the first return of a month, or the amended one that replaces it. */
+/** What tells the two leaves apart: the first return of a period, or the amended one that replaces it. */
 const LEAVES = {
   record: {
     alias: 'registrar', parse: parseFilingRecord, description: 'help.filing.record.description',
@@ -254,8 +292,12 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
   withContext(leaf);
   withOutput(leaf);
   optionByKey(leaf, '--form <form>', 'help.filing.record.option.form', { params: { forms: FORMS.join(' | ') } });
-  optionByKey(leaf, '--period <YYYY-MM>', 'help.filing.record.option.period');
-  if (name === 'correct') optionByKey(leaf, '--replaces <acuse>', 'help.filing.correct.option.replaces');
+  optionByKey(leaf, '--period <period>', 'help.filing.record.option.period');
+  optionByKey(leaf, '--state <key>', 'help.filing.record.option.state');
+  if (name === 'correct') {
+    optionByKey(leaf, '--replaces <acuse>', 'help.filing.correct.option.replaces');
+    optionByKey(leaf, '--without-effect', 'help.filing.correct.option.without_effect');
+  }
   optionByKey(leaf, '--filed-on <date>', 'help.filing.record.option.filed_on');
   optionByKey(leaf, '--acuse <number>', 'help.filing.record.option.acuse');
   optionByKey(leaf, '--same-submission', 'help.filing.record.option.same_submission');
@@ -299,7 +341,7 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
       render(
         [{
           id: dryRun ? '' : saved.id, form: FORMS.find((x) => OBLIGATION_OF[x] === saved.obligation),
-          period: saved.period, return_type: saved.returnType,
+          period: saved.period, state: saved.stateCode, return_type: saved.returnType,
           ...(name === 'correct' ? { replaces: saved.replacesAcknowledgement } : {}),
           filed_on: saved.filedOn, acuse: saved.acknowledgementNumber, capture_line: saved.captureLine,
           payable: saved.amountPayable, in_favor: saved.balanceInFavor, withheld_vat: saved.withheldVatPayable, paid: saved.amountPaid, paid_on: saved.paidOn,
@@ -309,14 +351,18 @@ function registerLeaf(family: Command, deps: FilingRecordDeps, name: keyof typeo
         }],
         { ...opts, idField: 'id' }
       );
-      for (const note of creditsLeftOutNotes(saved.creditsLeftOut, saved.replacesAcknowledgement ?? '')) {
+      const withoutEffect = saved.returnType === 'no_effect';
+      const notes = withoutEffect
+        ? leftWithoutEffectNotes(saved.leftWithoutEffect, saved.replacesAcknowledgement ?? '')
+        : creditsLeftOutNotes(saved.creditsLeftOut, saved.replacesAcknowledgement ?? '');
+      for (const note of notes) {
         process.stderr.write(deps.palette.yellow(`  ${note}\n`));
       }
       if (legible(opts)) {
         const note = dryRun
           ? t('filing.record.dry_run')
-          : t(recorded, {
-              acuse: saved.acknowledgementNumber, period: saved.period, replaced: saved.replacesAcknowledgement ?? '',
+          : t(withoutEffect ? 'filing.correct.recorded_without_effect' : recorded, {
+              acuse: saved.acknowledgementNumber, period: [saved.period, saved.stateCode].filter(Boolean).join(' '), replaced: saved.replacesAcknowledgement ?? '',
             });
         process.stderr.write(deps.palette.dim(`  ${note}\n`));
       }

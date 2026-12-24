@@ -135,12 +135,12 @@ npm run mnemosine -- memory
 Mira cuántos son y de qué estado:
 
 ```bash
-npm run mnemosine -- drafts -s pending_review
+npm run mnemosine -- draft list
 ```
 
-**Qué vas a ver.** Una línea por borrador: fecha, descripción, número de renglones, confianza de la IA, estado e identificador.
+**Qué vas a ver.** Un renglón por borrador: identificador, estado, fecha, descripción, número de renglones, total, confianza de la IA y el UUID del CFDI. Con `draft show <id>` ves uno completo, con su razonamiento.
 
-**Lo que no vas a ver, y hay que saberlo:** `drafts` no muestra el importe, no tiene `--limit`, no tiene filtros por monto ni por confianza, y no tiene salida en JSON. Si tienes 180 borradores no hay forma de ordenarlos por materialidad para revisar primero los grandes. Es la limitación más incómoda del flujo, y no hay rodeo desde la terminal.
+**Lo que no hace, y hay que saberlo:** `draft list` no ordena ni filtra por monto ni por confianza. Si tienes 180 borradores y quieres revisar primero los grandes, pide `--limit 500 --json` y ordénalos fuera.
 
 Una preparación que sí ayuda mucho: **antes de entrar a la cola, abre una segunda terminal** con el espejo de CFDI. Dentro de la revisión no vas a poder consultar nada.
 
@@ -250,7 +250,7 @@ Los tres comandos de captura usan **una sola forma**: `clave=valor` separados po
 |---|---|---|
 | `entry create` | `account=1120;cargo=11600.00;description=Cobro` (atajo: `1120:debit:11600.00:Cobro`) | (no aplica) |
 | `bill create` | `account=5100;qty=1;price=1000;tax-amount=160` | **el MONTO del IVA** |
-| `invoice create` | `account=4100;qty=1;price=10000;tax-rate=16` | **la TASA en por ciento** |
+| `invoice create` | `account=4100;qty=1;price=10000;tax-rate=16` | **la TASA en por ciento**; sin tasa, `vat=0`, `vat=exento` o `vat=no_objeto` |
 
 La coma de `bill` y el `tax=` a secas siguen valiendo hasta la versión 2.0.0, con aviso. Si confundes tasa y monto, la factura de proveedor de 1,000 más IVA se registra con **16 pesos** de IVA acreditable en vez de 160, y el faltante no aparece hasta la declaración.
 
@@ -300,6 +300,8 @@ npm run mnemosine -- invoice create \
   --terms "Net 30" \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios agosto"
 ```
+
+En una entidad mexicana cada renglón dice su IVA. Si la venta no lleva 16 %, escribe en lugar de `tax-rate=16` una de estas: `vat=0` (tasa 0 %), `vat=exento` (exenta) o `vat=no_objeto` (no objeto del impuesto). Sin ninguna, la factura no se crea y el mensaje dice qué agregar.
 
 ```bash
 npm run mnemosine -- invoice show F-2026-0088
@@ -548,6 +550,7 @@ La regla del sistema, que es la regla del oficio: **una póliza contabilizada no
 | Póliza **contabilizada** mal, capturada a mano | `entry reverse <folio> --reason "..."` y captura la correcta |
 | Factura de cliente local, sin timbrar ni cobrar | `invoice void <folio> --reason "..."` |
 | Factura de cliente **ya timbrada** | Cancelar en el PAC, `cfdi status sync --live` y después `invoice void` con el acuse en el motivo |
+| Factura de cliente emitida, con un renglón **sin IVA que no dice** si va al 0 %, si es exento o no objeto | `invoice line set <folio> --line <n> --vat 0\|exento\|no_objeto --reason "..."` (no toca la póliza) |
 | Factura de proveedor **ya aprobada**, que se debe entera | `bill void <factura> --reason "..."` (contabiliza el espejo) y captura otra factura |
 | Renglón mal codificado en una factura **no aprobada** | `bill line set <factura> --line <n> --account <cuenta>` |
 

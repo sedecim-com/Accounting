@@ -3,6 +3,7 @@ import { query } from '../../database/connection.js';
 import { ValidationError, type KeyedText } from '../../utils/errors.js';
 import { getPolicy } from '../policy/policy-service.js';
 import type { PolicyContext } from '../policy/policy-service.js';
+import { SAT_HEADING_GROUPING_CODES } from '../sat/anexo24/minimum-levels.js';
 import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-catalogo.js';
 
 // ============================================================
@@ -132,6 +133,39 @@ export interface ResultadoValidacionAgrupador {
   accion: 'aceptar' | 'aceptar_con_aviso' | 'rechazar';
   /** The warning by key, when there is one: the surface renders it in its reader's language (#1373). */
   aviso?: KeyedText;
+  /** The code is accepted and is a heading that has subaccounts: which ones (MNE-001-1280). */
+  headingNotice?: KeyedText;
+}
+
+/** How many subaccounts the notice names: 601 has 84, and a list of 84 is not read. */
+const NAMED_SUBACCOUNTS = 12;
+
+/**
+ * MNE-001-1280 · RMF 2026 rule 2.8.1.5 fr. I (DOF 28 Dec 2025) asks each
+ * account to carry the value of a first-level subaccount of the grouping
+ * codes. A code of the level above is on the list, and the XSD takes it, so
+ * it is accepted and this says which subaccounts it has.
+ *
+ * NOTE: read from the list of the tree and not from the table, so that it is
+ * said too where no catalogue is loaded. The statement concepts give none:
+ * the same fraction says that current assets (100.01) and the like are not
+ * first-level subaccounts, so 100 has nothing to propose.
+ */
+export function headingNotice(code: string): KeyedText | undefined {
+  if (SAT_HEADING_GROUPING_CODES.has(code)) return undefined;
+  const subaccounts = C_CODAGRUP.filter((row) => rubroDe(row.codigo) === code);
+  if (subaccounts.length === 0) return undefined;
+  const named = subaccounts.slice(0, NAMED_SUBACCOUNTS);
+  return {
+    key: 'accounting.grouping_code.heading',
+    params: {
+      code,
+      name: C_CODAGRUP.find((row) => row.codigo === code)?.nombre ?? '',
+      subaccounts: named.map((row) => `${row.codigo} ${row.nombre}`).join('; '),
+      more: subaccounts.length - named.length,
+      last: subaccounts[subaccounts.length - 1].codigo,
+    },
+  };
 }
 
 /**
@@ -182,8 +216,10 @@ export async function validarCodigoAgrupador(
   ctxVal: ContextoValidacionAgrupador,
   codigo: string
 ): Promise<ResultadoValidacionAgrupador> {
+  const notice = headingNotice(codigo);
   if (!ctxVal.hayCatalogo) {
     return {
+      ...(notice && { headingNotice: notice }),
       codigo,
       veredicto: 'sin_catalogo',
       nombre: null,
@@ -194,7 +230,7 @@ export async function validarCodigoAgrupador(
 
   const fila = await buscarAgrupador(codigo, ctxVal.fecha);
   if (fila) {
-    return { codigo, veredicto: 'valido', nombre: fila.nombre, accion: 'aceptar' };
+    return { codigo, veredicto: 'valido', nombre: fila.nombre, accion: 'aceptar', ...(notice && { headingNotice: notice }) };
   }
 
   const aviso: KeyedText = {

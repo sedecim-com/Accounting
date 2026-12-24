@@ -44,6 +44,30 @@ describe('distributePtu, the hand case of three workers', () => {
   });
 });
 
+// MNE-001-1352 (#1778) · fr. VIII, the two limits of who has less than three
+// years of service, by the STPS guide of 25 March 2022: a share of 60,000.00,
+// three months of salary 500 × 90 = 45,000.00, the position's average 55,000.00.
+describe('distributePtu, less than three years of service', () => {
+  const only = (extra: Partial<PtuWorkerFacts>) => distributePtu('60000.00', [worker('N', 365, '182500.00', extra)]).workers[0];
+  const stated = (amount: string) => ({ amount, source: 'stated' as const });
+
+  it('ACCEPTANCE: the average of the position is a limit too, and the larger one is paid', () => {
+    expect(only({ underThreeYears: true, positionAverage: stated('55000.00') })).toMatchObject({
+      share: '60000.00', position_average: '55000.00', position_average_source: 'stated', cap: '55000.00', paid: '55000.00', over_cap: '5000.00',
+    });
+  });
+
+  it('a position average below the other limits lowers nothing: neither the three months nor what the worker received', () => {
+    expect(only({ underThreeYears: true, positionAverage: stated('20000.00') }).paid).toBe('45000.00');
+    expect(only({ underThreeYears: true, positionAverage: stated('46000.00'), priorPtu: ['50000.00'] }).paid).toBe('50000.00');
+  });
+
+  it('without the average the sheet says it is missing, and with three years of service it does not count', () => {
+    expect(only({ underThreeYears: true })).toMatchObject({ position_average: null, under_three_years: true, paid: '45000.00' });
+    expect(only({ positionAverage: stated('55000.00') })).toMatchObject({ position_average: null, under_three_years: false, paid: '45000.00' });
+  });
+});
+
 describe('distributePtu, who takes part (LFT art. 127)', () => {
   it('a director (fr. I) and an eventual worker under sixty days (fr. VII) take no share and count in no total', () => {
     const sheet = distributePtu('1000.00', [

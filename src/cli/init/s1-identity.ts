@@ -136,8 +136,9 @@ export class IdentidadSection implements SetupSection {
 
   /** Pins the tenant in .env and in the process: RLS scopes from startup. */
   private async persistTenant(tenantId: string, ctx: SectionContext): Promise<void> {
-    const envPath = await resolveEnvTarget(ctx, this.deps.cwd ?? process.cwd(), this.deps.home);
-    upsertEnvVar(envPath, 'MNEMOSINE_TENANT', tenantId, ctx.print);
+    const options = { home: this.deps.home };
+    const envPath = await resolveEnvTarget(ctx, this.deps.cwd ?? process.cwd(), options);
+    upsertEnvVar(envPath, 'MNEMOSINE_TENANT', tenantId, ctx.print, options);
     process.env.MNEMOSINE_TENANT = tenantId;
     enterTenant(tenantId);
     ctx.print(`  ✔ ${t('init.identity.tenant_pinned', { path: envPath })}`);

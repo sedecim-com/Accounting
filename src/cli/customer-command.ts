@@ -338,7 +338,7 @@ export function registerCustomerCommand(program: Command, deps: CustomerCommandD
           `${p.dim(String(card.customer_number))}${card.is_active ? '' : p.yellow(`  ${t('ar.customer.show.archived')}`)}\n`
       );
       // The labels pad to the longest one (16 at least, the English width).
-      const labels = ['tax_id', 'email', 'phone', 'terms', 'currency', 'credit_status', 'credit_limit', 'amount_due', 'past_due', 'book_value', 'oldest_due', 'as_of'] as const;
+      const labels = ['tax_id', 'email', 'phone', 'terms', 'currency', 'credit_status', 'credit_limit', 'amount_due', 'unapplied_notes', 'past_due', 'book_value', 'oldest_due', 'as_of'] as const;
       const width = Math.max(16, ...labels.map((l) => t(`ar.customer.show.${l}`).length + 1));
       const fact = (label: string, value: unknown) => {
         if (value === null || value === undefined || value === '') return;
@@ -357,6 +357,8 @@ export function registerCustomerCommand(program: Command, deps: CustomerCommandD
       // functional currency only when a foreign currency is in it.
       const balances = card.balances_by_currency as CurrencyBalance[];
       fact(t('ar.customer.show.amount_due'), amountsByCurrency(balances) || card.open_balance);
+      // MNE-001-1304: already subtracted above, and in no document below.
+      fact(t('ar.customer.show.unapplied_notes'), amountsByCurrency(balances.filter((b) => new Decimal(b.unapplied_credit_notes).gt(0)), 'unapplied_credit_notes'));
       fact(t('ar.customer.show.past_due'), amountsByCurrency(balances.filter((b) => new Decimal(b.overdue_balance).gt(0)), 'overdue_balance'));
       if (balances.some((b) => b.currency_code !== card.book_currency)) {
         fact(t('ar.customer.show.book_value'), `${String(card.open_balance)} ${String(card.book_currency)}`);

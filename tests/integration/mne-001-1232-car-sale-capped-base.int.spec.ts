@@ -26,12 +26,14 @@ import { buildProvisionalIncomeTaxWorkpaper } from '../../src/services/fiscal/pr
 //
 // BY HAND. A car of 400,000.00 at 25 %, in service on 2026-01-01, deducts on
 // 175,000.00 (art. 36 fr. II): 43,750.00 in its twelve months of 2026. INPC
-// 130.0000 in January and in June, the last month of the first half: factor
-// 1.0000. Sold on 2026-12-20 for 300,000.00, with the panel depreciating the
-// month of the sale:
-//   pending 175,000.00 − 43,750.00 = 131,250.00; gain 168,750.00
-// A truck of the same class, cost, dates and price has no cap:
-//   pending 400,000.00 − 100,000.00 = 300,000.00; result 0.00
+// 130.0000 in January and 136.5000 in June, the last month of the first half:
+// factor 1.0500. Sold on 2026-12-31, its month used whole, for 300,000.00, with
+// the panel depreciating the month of the sale:
+//   pending 175,000.00 − 43,750.00 = 131,250.00, NOT updated (MNE-001-1353:
+//   that paragraph has no factor); gain 168,750.00, and not 162,187.50
+// A truck of the same class, cost, dates and price has no cap, and is updated:
+//   pending 400,000.00 − 100,000.00 = 300,000.00 × 1.0500 = 315,000.00;
+//   result −15,000.00
 // Sales of the year 500,000.00: nominal income 500,000.00 + 168,750.00.
 // ============================================================
 
@@ -41,14 +43,14 @@ let f: Fixture;
 const numbers: Record<string, string> = {};
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1232 car sale');
+  f = await crearInquilino('MNE-001-1232 car sale', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'asset_disposal_month_depreciation', 'through_disposal_month', f.userId);
   enterTenant(f.tenantId);
   await query('DELETE FROM inpc_serie WHERE (anio, mes) IN ((2026, 1), (2026, 6))');
   await query(
     `INSERT INTO inpc_serie (anio, mes, valor, base, fuente)
-     VALUES (2026, 1, 130, 'MNE-001-1232 synthetic', 'manual'), (2026, 6, 130, 'MNE-001-1232 synthetic', 'manual')`
+     VALUES (2026, 1, 130, 'MNE-001-1232 synthetic', 'manual'), (2026, 6, 136.5, 'MNE-001-1232 synthetic', 'manual')`
   );
   await recordIncomeTaxInput(entityScope(f.tenantId, f.entityId), {
     kind: 'profit_coefficient', value: '0.1000', sourceFiscalYear: 2025, sourceFiledOn: '2026-03-20',
@@ -83,8 +85,9 @@ beforeAll(async () => {
   };
   const email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   for (const key of ['car', 'truck']) {
-    const sale = await disposeAsset(f.entityId, numbers[key], '2026-12-20', 'Sold to a synthetic buyer', f.userId, {
+    const sale = await disposeAsset(f.entityId, numbers[key], '2026-12-31', 'Sold to a synthetic buyer', f.userId, {
       proceeds: '300000.00', proceedsAccount: '1111', vatTreatment: 'cfdi_to_follow',
+      now: new Date('2026-12-31T18:00:00Z'),
     });
     await approveDraft(ctx, sale.draft_id, { userId: f.userId, email });
   }
@@ -103,11 +106,11 @@ describe('the tax schedule of a sale reads the investment the law lets deduct', 
     const schedule = (key: string) => paper.assetSaleSchedules.find((s) => s.assetNumber === numbers[key]);
     expect(schedule('car')).toMatchObject({
       originalInvestment: '175000.00', deducted: '43750.00', deductedMonths: 12, pending: '131250.00',
-      updateMonth: '2026-06', factor: '1.0000', updated: '131250.00', proceeds: '300000.00', result: '168750.00', blocked: null,
+      updateMonth: null, factor: null, updated: '131250.00', proceeds: '300000.00', result: '168750.00', blocked: null,
     });
     // No cap, no change: the truck is measured on its cost.
     expect(schedule('truck')).toMatchObject({
-      originalInvestment: '400000.00', deducted: '100000.00', pending: '300000.00', updated: '300000.00', result: '0.00', blocked: null,
+      originalInvestment: '400000.00', deducted: '100000.00', pending: '300000.00', updateMonth: '2026-06', factor: '1.0500', updated: '315000.00', result: '-15000.00', blocked: null,
     });
     expect(paper.assetSaleFiscalGain).toBe('168750.0000');
     expect(paper.figures.nominalIncome).toBe('668750.0000');

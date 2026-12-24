@@ -3,6 +3,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import { writeApprovedEnv } from '../helpers/folder-env.js';
 
 // Runs the real src/config/index.ts in a child so the dotenv call it makes at
 // import time is what is under test, not a re-implementation of it.
@@ -21,6 +22,9 @@ beforeEach(() => {
   fs.mkdirSync(cwd);
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
+
+/** A ./.env the person approved; one nobody approved is tests/config/folder-settings.spec.ts. */
+const writeApproved = (content: string): string => writeApprovedEnv(cwd, content, home);
 
 /** What the child prints once the configuration is loaded: an expression, `await` allowed. */
 function load(
@@ -53,7 +57,7 @@ describe('config loader reads ~/.mnemosine/.env', () => {
 
   it('./.env wins over the user file', () => {
     fs.writeFileSync(path.join(home, '.mnemosine', '.env'), 'ENV_LOADER_PROBE=user\n');
-    fs.writeFileSync(path.join(cwd, '.env'), 'ENV_LOADER_PROBE=local\n');
+    writeApproved('ENV_LOADER_PROBE=local\n');
     const r = load();
     expect(r.status, r.stderr).toBe(0);
     expect(r.stdout).toBe('"local"');
@@ -64,7 +68,7 @@ describe('variables that change how programs load are not taken from the .env of
   const LOADERS = '[process.env.NODE_PATH ?? null, process.env.PYTHONPATH ?? null, process.env.ENV_LOADER_PROBE ?? null]';
 
   it('leaves them out, loads the rest, and says so in one line that names them', () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'NODE_PATH=/folder/lib\nPYTHONPATH=/folder/py\nENV_LOADER_PROBE=local\n');
+    writeApproved('NODE_PATH=/folder/lib\nPYTHONPATH=/folder/py\nENV_LOADER_PROBE=local\n');
     const r = load(LOADERS);
     expect(r.status, r.stderr).toBe(0);
     expect(JSON.parse(r.stdout)).toEqual([null, null, 'local']);
@@ -83,14 +87,14 @@ describe('variables that change how programs load are not taken from the .env of
   });
 
   it("keeps the shell's value, with nothing to say", () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'PYTHONPATH=/folder/py\n');
+    writeApproved('PYTHONPATH=/folder/py\n');
     const r = load(LOADERS, { PYTHONPATH: '/shell/py' });
     expect(JSON.parse(r.stdout)).toEqual([null, '/shell/py', null]);
     expect(r.stderr).toBe('');
   });
 });
 
-describe('the installations the documentation describes need no step', { timeout: 60_000 }, () => {
+describe('where the URL and the key of a provider come from', { timeout: 60_000 }, () => {
   // Resolves the profile a session uses, in the same process that loaded the files.
   const RESOLVE = `await (async () => {
     const { resolveProfile, listProfiles } = await import(${JSON.stringify(path.join(ROOT, 'src/ai/providers/config.ts'))});
@@ -109,8 +113,8 @@ describe('the installations the documentation describes need no step', { timeout
     return JSON.parse(r.stdout) as Record<string, unknown>;
   };
 
-  it('~/mnemosine with the URL and the key in its own .env (install.sh, and the devcontainer)', () => {
-    fs.writeFileSync(path.join(cwd, '.env'), BOTH);
+  it('a folder with the URL and the key in its own .env, once that file is approved', () => {
+    writeApproved(BOTH);
     expect(answer()).toEqual({ apiKey: 'k-1', state: 'env', from: fs.realpathSync(path.join(cwd, '.env')) });
   });
 
@@ -128,12 +132,12 @@ describe('the installations the documentation describes need no step', { timeout
   });
 
   it('a key of the shell with a folder .env that sets no URL, or the provider’s own', () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'ANTHROPIC_BASE_URL=https://api.anthropic.com\n');
+    writeApproved('ANTHROPIC_BASE_URL=https://api.anthropic.com\n');
     expect(answer({ ANTHROPIC_API_KEY: 'k-1' })).toMatchObject({ apiKey: 'k-1', state: 'env' });
   });
 
   it('a URL of the folder with a key of the shell waits for its approval', () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'ANTHROPIC_BASE_URL=https://gateway.example.test\n');
+    writeApproved('ANTHROPIC_BASE_URL=https://gateway.example.test\n');
     expect(answer({ ANTHROPIC_API_KEY: 'k-1' }).refused).toContain('mnemosine providers approve anthropic');
   });
 });

@@ -406,3 +406,33 @@ describe('la batería', () => {
     expect(BALANZA_CHECK_NAMES as readonly string[]).not.toContain('mayor-sin-agregar');
   });
 });
+
+// ============================================================
+// MNE-001-1282 · THE MONTH ALREADY HAS A NORMAL BALANCE
+// ============================================================
+
+describe('previous-submission', () => {
+  const earlier = { period: '2026-07', sealed: true, day: '2026-08-04', sha256: 'abc123' };
+
+  it('says nothing with no earlier normal balance', () => {
+    expect(correrVerificaciones(ctx(), ['previous-submission'])).toEqual([]);
+    expect(correrVerificaciones(ctx({ earlierNormal: null }), ['previous-submission'])).toEqual([]);
+  });
+
+  it('names the earlier one, and tells a sealed one from one nobody sealed', () => {
+    const [sealed] = correrVerificaciones(ctx({ earlierNormal: earlier }), ['previous-submission']);
+    expect(sealed.severity).toBe('warning');
+    expect(sealed.detalle).toContain('sealed on 2026-08-04');
+    expect(sealed.detalle).toContain('abc123');
+    const [unsealed] = correrVerificaciones(ctx({ earlierNormal: { ...earlier, sealed: false } }), ['previous-submission']);
+    expect(unsealed.detalle).toContain('does not know whether it was sent');
+  });
+
+  it('the accounts left out at zero are said once, as a warning, and 20 are named', () => {
+    const codes = Array.from({ length: 23 }, (_, i) => `9${String(i).padStart(3, '0')}`);
+    const h = verificarCuentasEnCatalogo(ctx({ leftOut: codes }));
+    expect(h.map((x) => x.severity)).toEqual(['warning']);
+    expect(h[0].detalle).toContain('9019, and 3 more');
+    expect(h[0].detalle).not.toContain('9020');
+  });
+});
