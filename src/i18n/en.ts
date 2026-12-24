@@ -9789,8 +9789,10 @@ WHAT IS RECORDED
   'ledger.account.set.iva_credit_unreadable': 'Unreadable value "{value}" for {key}: use taxed_only, exempt_only or mixed, or leave it empty to clear it.',
   'ledger.account.set.income_statement_category_unreadable': 'Unreadable value "{value}" for {key}: use financing or operating, or leave it empty to clear it.',
   /** `account balance show`, when a period is open. */
+  'ledger.balance.carry_differs':
+    'The close carried {carried} into {period} and the ledger says {difference} more: the ledger is what is shown. Run `mnemosine ledger check` to find the difference.',
   'ledger.account.balance.open_period_note':
-    'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
+    'Note: beginning_balance is everything posted before the period. While a period is open, an entry posted in it changes the periods after it.',
   /** `account role set` / `seed` / `sync`. */
   'ledger.account.role.set.would_point': 'The role {role}{qualifier} would point to {code} {name}',
   'ledger.account.role.set.left_history':
@@ -9878,8 +9880,8 @@ WHAT IS RECORDED
     '{count, plural, one {# draft} other {# drafts}} older than {days, plural, one {# day} other {# days}}. Post them with entry post, or withdraw them.',
   /** `ledger auxiliary show`: the heading, why its beginning balance is not reliable, and the totals. */
   'ledger.ledger.auxiliary.heading': '{code} {name} · {period} ({status}) · beginning {beginning}{unreliable}',
-  'ledger.ledger.auxiliary.no_carry': "no carry-forward: {period} is '{status}'",
-  'ledger.ledger.auxiliary.no_previous': 'no previous period: there is no cumulative balance to carry',
+  'ledger.ledger.auxiliary.not_final': "not final: {period} is '{status}', and an entry posted there changes it",
+  'ledger.ledger.auxiliary.no_previous': 'no period before this one',
   'ledger.ledger.auxiliary.totals': 'debits {debits} · credits {credits} · ending {ending}',
   'ledger.ledger.auxiliary.drift': ' (computed {computed}: there is drift — run ledger check)',
   /** `ledger balance show --dim`. */
