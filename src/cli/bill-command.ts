@@ -25,6 +25,7 @@ import {
   resolveBill,
   resolveBillLine,
   createBill,
+  setBillExchangeRate,
   setBillLine,
   setBillLineIvaCredit,
   approveBill,
@@ -33,6 +34,7 @@ import {
   APPROVABLE_STATUSES,
   type BillLineInput,
 } from '../services/ap/bill-service.js';
+import type { BillRate } from '../services/ap/bill-exchange-rate.js';
 import type { VatRegime } from '../services/fiscal/vat-regime.js';
 import { supportBill, type BillSupported, type VatDocument } from '../services/ap/bill-support.js';
 import { resolveVendor, dueDateFrom } from '../services/ap/vendor-service.js';
@@ -399,6 +401,8 @@ Examples:
   mnemosine bill create "Papeleria del Centro" --vendor-invoice-number A-4471 --bill-date 2026-07-08 --line "account=6100;qty=1;price=12500.00;tax-amount=2000.00;description=Papeleria de oficina"
   # Two lines, one of them capital equipment; the due date comes from the vendor terms.
   mnemosine bill create --vendor "Papeleria del Centro" --description "Compras de julio" --line "account=6100;price=8600.00;tax-amount=1376.00" --line "account=1220;qty=2;price=15900.00;tax-amount=5088.00"
+  # In dollars, at the rate they were bought at; without --exchange-rate, the one published for 8 July.
+  mnemosine bill create "Nube Sintetica" --bill-date 2026-07-08 --currency USD --exchange-rate 18.60 --line "account=6100;price=1000.00;vat=no_objeto"
 `,
   lineSet: `
 Examples:
@@ -644,6 +648,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
   optionByKey(create, '--line <spec...>', 'help.bill.create.option.line');
   create.addHelpText('after', billLineKeysHelp);
   optionByKey(create, '--currency <code>', 'help.bill.create.option.currency');
+  optionByKey(create, '--exchange-rate <rate>', 'help.bill.create.option.exchange_rate');
   optionByKey(create, '--terms <text>', 'help.bill.create.option.terms');
   optionByKey(create, '--description <text>', 'help.bill.create.option.description');
   // The shape is a parameter: a literal brace is a placeholder to t(), and these keys the code reads stay as typed.
@@ -658,7 +663,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
       positional: string | undefined,
       opts: CommonOpts & {
         vendor?: string; vendorInvoiceNumber?: string; billDate?: string; dueDate?: string;
-        line?: string[]; currency?: string; terms?: string; description?: string; fromFile?: string;
+        line?: string[]; currency?: string; exchangeRate?: string; terms?: string; description?: string; fromFile?: string;
       }
     ) =>
       run(async () => {
@@ -746,6 +751,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
         }
         const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
 
+        const currency = opts.currency ?? (fromFile.currency_code as string | undefined) ?? vendorRow.currency_code;
         const created = await createBill({
           entity_id: ctx.entityId,
           vendor_id: vendorRow.id,
@@ -755,10 +761,14 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           lines,
           vendor_invoice_number:
             opts.vendorInvoiceNumber ?? (fromFile.vendor_invoice_number as string | undefined) ?? null,
-          currency_code: opts.currency ?? (fromFile.currency_code as string | undefined) ?? vendorRow.currency_code,
+          currency_code: currency,
+          exchange_rate: opts.exchangeRate ?? (fromFile.exchange_rate as string | number | undefined) ?? null,
           terms,
           description: opts.description ?? (fromFile.description as string | undefined) ?? null,
-        }, { onDuplicateVendorInvoice: (d) => process.stderr.write(deps.palette.yellow(`  ${duplicateInvoiceNotice(d)}\n`)) });
+        }, {
+          onDuplicateVendorInvoice: (d) => process.stderr.write(deps.palette.yellow(`  ${duplicateInvoiceNotice(d)}\n`)),
+          onExchangeRate: (r) => process.stderr.write(deps.palette.dim(`  ${rateNotice(currency, r)}\n`)),
+        });
 
         if (opts.json) {
           render([created as unknown as Record<string, unknown>], { json: true });
@@ -778,6 +788,27 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
         );
         process.stderr.write(deps.palette.dim(`  ${t('ap.bill.create.draft_note')}\n`));
       })
+  );
+
+  // ---- bill edit (MNE-001-1323) ------------------------------------
+  const edit = describeCommand(bill.command('edit').alias('editar'), 'help.bill.edit.description');
+  argumentByKey(edit, '<bill>', 'help.bill.edit.argument.bill');
+  withContext(edit);
+  optionByKey(edit, '--exchange-rate [rate]', 'help.bill.edit.option.exchange_rate');
+  declareRisk(edit, { risk: 'escritura', agent: false, remote: 'server', writes: 'bills.exchange_rate, audit_log' });
+  edit.addHelpText('after', () => `\n${t('help.bill.edit.footer')}\n`);
+  edit.action((ref: string, opts: CommonOpts & { exchangeRate?: string | true }) =>
+    run(async () => {
+      if (opts.exchangeRate === undefined) throw usageError({ key: 'ap.bill.edit.nothing' });
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const target = await resolveBill(ctx.entityId, ref);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const { bill: edited, rate } = await setBillExchangeRate(
+        { entityId: ctx.entityId, userId: reviewer.userId }, target.id, opts.exchangeRate === true ? null : opts.exchangeRate
+      );
+      process.stdout.write(`${deps.palette.green('✔')} ${deps.palette.bold(edited.bill_number)} ${rateNotice(edited.currency_code, rate)}\n`);
+    })
   );
 
   // ---- bill line set -----------------------------------------------
@@ -891,6 +922,7 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           throw asLedgerRefusal(err, target.bill_number);
         });
         printEntry(preview, deps.palette, target.bill_number);
+        if (preview.exchangeRate) process.stderr.write(deps.palette.dim(`${rateNotice(target.currency_code, preview.exchangeRate)}\n`));
         // The signal comes BEFORE the question: once posted, the entry cannot be
         // reclassified from here (`bill void` takes the whole bill back, never one line).
         for (const w of preview.deductibilityFindings) process.stderr.write(deps.palette.yellow(`${cashFindingMessage(w, getLanguage())}\n`));
@@ -1635,6 +1667,12 @@ function asLedgerRefusal(err: unknown, billNumber: string): unknown {
     return blockedByState({ key: 'ap.bill.approve.missing_role', params: { bill: billNumber, message } });
   }
   return err;
+}
+
+/** MNE-001-1323: the rate a bill in another currency takes, and where it comes from. */
+function rateNotice(currency: string, r: BillRate): string {
+  const origin = r.origin === 'written' ? 'written' : r.date ? 'published' : 'cfdi';
+  return t('ap.bill.exchange_rate.notice', { currency, rate: r.rate, origin, source: r.origin, date: r.date ?? '' });
 }
 
 /** MNE-001-953: what `bill create` and `bill approve` say when `duplicate_vendor_bill = warn` lets a repeated invoice number in. */

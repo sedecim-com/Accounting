@@ -3614,7 +3614,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.withholding_mismatch.question':
     "¿Qué pasa cuando un CFDI recibido declara una retención (ISR o IVA) distinta de la que la ley le exige a tu empresa como retenedora?",
   'policy.withholding_mismatch.impact':
-    "Gobierna los CFDI recibidos sobre los que una persona moral retiene por ley (honorarios o arrendamiento de una persona física, fletes, una persona física del RESICO) y cuya retención declarada difiere de la de ley más allá del redondeo; los honorarios del régimen 612 que no declaran ISR retenido siguen fees_without_withholding. «request_substitute_cfdi» deja el CFDI en espera en la bandeja, no escribe nada en el mayor y dice que se le pida al proveedor un CFDI sustituto. «withhold_by_law» propone la póliza con la retención de ley y la deja en revisión. «record_as_issued» contabiliza el CFDI con la retención que declara, y la lista de verificación del cierre lo muestra en honorarios sin retención.",
+    "Gobierna los CFDI recibidos sobre los que una persona moral retiene por ley (honorarios, comisión o arrendamiento de inmuebles o de bienes muebles de una persona física, fletes, desperdicios comprados para la industria o el comercio, una persona física del RESICO) y cuya retención declarada difiere de la de ley más allá del redondeo; los honorarios del régimen 612 que no declaran ISR retenido siguen fees_without_withholding. «request_substitute_cfdi» deja el CFDI en espera en la bandeja, no escribe nada en el mayor y dice que se le pida al proveedor un CFDI sustituto. «withhold_by_law» propone la póliza con la retención de ley y la deja en revisión. «record_as_issued» contabiliza el CFDI con la retención que declara, y la lista de verificación del cierre lo muestra en honorarios sin retención.",
   'policy.withholding_mismatch.rationale':
     "Quien paga es responsable solidario del impuesto que debió retener (CFF 26-I) y el gasto sólo es deducible si la retención se hizo y se enteró (LISR 27-V). El CFDI es de un tercero: el remedio limpio es un sustituto del proveedor, y no se registra nada sobre una cifra que va a cambiar.",
   'policy.withholding_mismatch.why':
@@ -5023,7 +5023,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.received_cfdi_exchange_rate.question':
     'Llega el CFDI de un proveedor en una moneda distinta de aquella en que se llevan los libros: ¿a qué tipo de cambio se registra?',
   'policy.received_cfdi_exchange_rate.impact':
-    'Gobierna todo CFDI recibido en otra moneda que se vuelve un gasto: `bill inbox run`, las rutas REST que procesan la bandeja, una regla del despacho en modo automático y la aprobación de un borrador; pre-registration-service.ts la lee una vez por cada CFDI así. Con «hold» ninguno se contabiliza: el CFDI espera en la bandeja nombrando su moneda y su tipo de cambio. Con «document_rate» la póliza y el gasto toman el TipoCambio del propio CFDI; un CFDI que no declara ninguno, o declara 1, espera. Con «published_rate» toman el tipo que la fuente de fuente_tipo_cambio publicó para la fecha del CFDI; sin tipo para ese día el CFDI espera y nombra `mnemosine fx rate set`. Cada renglón de la póliza conserva su importe en la moneda del CFDI y el tipo de cambio, y el pago realiza la diferencia con el tipo de su propio día.',
+    'Gobierna todo CFDI recibido en otra moneda que se vuelve un gasto: `bill inbox run`, las rutas REST que procesan la bandeja, una regla del despacho en modo automático y la aprobación de un borrador, y la aprobación de una factura en borrador de un CFDI así que aún no tiene tipo; pre-registration-service.ts la lee una vez por cada CFDI así. Con «hold» ninguno se contabiliza: el CFDI espera en la bandeja nombrando su moneda y su tipo de cambio. Con «document_rate» la póliza y el gasto toman el TipoCambio del propio CFDI; un CFDI que no declara ninguno, o declara 1, espera. Con «published_rate» toman el tipo que la fuente de fuente_tipo_cambio publicó para la fecha del CFDI; sin tipo para ese día el CFDI espera y nombra `mnemosine fx rate set`. Cada renglón de la póliza conserva su importe en la moneda del CFDI y el tipo de cambio, y el pago realiza la diferencia con el tipo de su propio día.',
   'policy.received_cfdi_exchange_rate.rationale':
     'La NIF B-15, como la lleva el manual contable de este sistema, reconoce una operación en moneda extranjera al tipo de cambio de su fecha. Qué cifra representa ese tipo, la que el proveedor escribió en el CFDI o la publicada, es una elección de práctica aceptada, y el tipo del CFDI es la cifra del proveedor. Esperar no contabiliza nada a un tipo de cambio que el despacho no eligió: la opción conservadora del ADR-0006.',
   'policy.received_cfdi_exchange_rate.why':
@@ -8658,6 +8658,9 @@ QUÉ QUEDA REGISTRADO
   'ap.bill.create.legacy_tax_key':
     'tax= es el MONTO del IVA de la línea, no la tasa; usa tax-amount= para que quede explícito. tax= deja de aceptarse en la versión {version}.',
   'ap.bill.create.done': '· {subtotal} + {tax} IVA = {total} {currency} · vence {due}',
+  'ap.bill.exchange_rate.notice':
+    '{currency} a {rate}: {origin, select, written {escrito a mano} published {publicado por {source} para el {date}} other {el de su CFDI, received_cfdi_exchange_rate = {source}}}.',
+  'ap.bill.edit.nothing': 'Nada que cambiar: pasa --exchange-rate, con una cifra o solo para tomar el tipo publicado.',
   'ap.bill.create.draft_note': 'Estado draft: nada está en el mayor hasta `bill approve`.',
   'ap.bill.create.vat_regime_unstated':
     'Los renglones {lines} no traen IVA ni declaran régimen: la DIOT preguntará si son al 0 %, exentos o no objeto. Pon vat=0, vat=exento o vat=no_objeto en el renglón para decirlo.',
@@ -8678,7 +8681,7 @@ QUÉ QUEDA REGISTRADO
   'ap.bill.approve.no_entry': '{bill} no produce asiento (ya estaba contabilizada, o su total es cero).',
   'ap.bill.approve.entry_title': 'Asiento {entry} · {date}',
   'ap.bill.approve.period_closed':
-    '{bill} no se puede contabilizar: {message}. Su fecha cae en un periodo cerrado o bloqueado. Reabre el periodo, o contabilízala en uno abierto cuando exista `bill edit` para mover la fecha.',
+    '{bill} no se puede contabilizar: {message}. Su fecha cae en un periodo cerrado o bloqueado. Reabre el periodo, o anúlala con `bill void` y captúrala otra vez con una fecha de uno abierto: `bill edit` no mueve la fecha.',
   'ap.bill.approve.missing_role': '{bill} no se puede contabilizar: {message}',
   'ap.bill.inbox.id_invalid': '"{id}" no es el id de un pre-registro (uuid). Sácalo de `bill inbox list`.',
   'ap.bill.inbox.value_unknown': '{flag} "{value}" no existe. Los valores posibles son: {values}.',
@@ -8817,6 +8820,10 @@ QUÉ QUEDA REGISTRADO
   // ---- #1511 · LP gas and natural gas for vehicles paid in cash are asked (LISR art. 27 fr. III), cfdi-decisions.ts ----
   'inbox.decision.combustible_efectivo.not_vehicle_fuel': 'No es combustible para vehículos: aplica el límite general de efectivo',
   // ---- end of #1511 ----
+  // ---- MNE-001-1313 (#1524) · what waste is bought for decides its VAT withholding, cfdi-decisions.ts ----
+  'inbox.decision.scrap_use.industry_or_trade': 'Es insumo de su industria o se compró para venderlo: se retiene todo el IVA',
+  'inbox.decision.scrap_use.other_use': 'Es para otro uso, o no es desperdicio: no se le retiene IVA',
+  // ---- end of MNE-001-1313 ----
   // ==== MNE-001-906 · bill inbox answer: a person answers a held CFDI, per document; see en.ts ====
   'help.bill.inbox.answer.description':
     'Contesta, para un CFDI detenido, una decisión que su corrida espera; `bill inbox run` lo contabiliza después',
@@ -8828,7 +8835,11 @@ QUÉ QUEDA REGISTRADO
     '  Detenido por «Requires a decision: efectivo_no_deducible»: la forma de pago en efectivo de este CFDI está mal. `bill inbox run` lo contabiliza después:\n' +
     '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto\n' +
     '  Una compra arriba del umbral de capitalización que es gasto del periodo. `cfdi explain` muestra las opciones y la respuesta:\n' +
-    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto',
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto\n' +
+    '  Chatarra comprada para venderla o como insumo de la industria: se retiene todo su IVA (LIVA art. 1o.-A fr. II b). `other_use` no retiene nada:\n' +
+    '    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 scrap_use industry_or_trade\n\n' +
+    'La bandeja comprueba el IVA retenido de honorarios, arrendamientos, comisiones, autotransporte de carga y desperdicios. Los bienes\n' +
+    'comprados a un residente en el extranjero (LIVA art. 1o.-A fr. III) no traen CFDI, así que nada comprueba aquí esa retención.',
   'ap.bill.inbox.answer.done': '{ref} {decision} = {answer}: contestada sólo para este CFDI.',
   'error.CFDI_ANSWER_NOT_OPEN':
     'El pre-registro {id} está "{status}" o ya tiene su factura: una decisión se contesta mientras el CFDI espera en la bandeja (draft, ready o error, sin factura y sin póliza). No se escribió nada.',
@@ -13584,11 +13595,23 @@ QUÉ QUEDA REGISTRADO
   'help.bill.create.option.line':
     'una línea, se puede repetir: "account=5100;qty=1;price=1000;tax-amount=160". La lista de claves está abajo',
   'help.bill.create.option.currency': 'código ISO de 3 letras; por omisión, la moneda del proveedor',
+  'help.bill.create.option.exchange_rate':
+    'moneda de los libros por unidad de la moneda de la factura; sólo para una factura en otra moneda. Por omisión, el tipo que publicó para su fecha la fuente de fuente_tipo_cambio',
   'help.bill.create.option.terms':
     'condiciones de pago que se registran en la factura; por omisión, las del proveedor',
   'help.bill.create.option.description': 'a qué corresponde esta factura',
   'help.bill.create.option.from_file': 'lee la factura de un archivo JSON en lugar de teclearla: {shape}',
   'help.bill.create.option.json': 'salida en JSON',
+  'help.bill.edit.description': 'Cambia el tipo de cambio de una factura en otra moneda que todavía no se aprueba',
+  'help.bill.edit.argument.bill': 'número propio, folio del proveedor o id',
+  'help.bill.edit.option.exchange_rate':
+    'moneda de los libros por unidad de la moneda de la factura; sin cifra, el tipo publicado para su fecha',
+  'help.bill.edit.footer':
+    'Ejemplos:\n' +
+    '  El tipo al que se compraron los dólares de este borrador:\n' +
+    '    mnemosine bill edit BILL-2026-00007 --exchange-rate 18.60\n' +
+    '  De vuelta al tipo publicado para la fecha de la factura:\n' +
+    '    mnemosine bill edit BILL-2026-00007 --exchange-rate',
   'help.bill.line.description': 'Codificación de las líneas',
   'help.bill.line.set.description': 'Recodifica una línea de una factura que todavía no está aprobada, o fija el destino de su IVA en cualquier factura viva',
   'help.bill.line.set.argument.bill': 'número propio, folio del proveedor o id',
@@ -13830,6 +13853,17 @@ QUÉ QUEDA REGISTRADO
     'El par "{pair}" convierte una moneda a sí misma; el tipo sería 1 por definición.',
   'error.VALIDATION_ERROR.fx_rate.source_unknown': 'Fuente "{source}" desconocida. Las fuentes válidas son: {known}.',
   'error.VALIDATION_ERROR.fx_rate.type_unknown': 'Tipo de tasa "{type}" desconocido. Los tipos válidos son: {known}.',
+  // ---- MNE-001-1323 (#1528) · the exchange rate of a vendor bill, ap/bill-exchange-rate.ts ----
+  'error.VALIDATION_ERROR.bill_rate.books_currency':
+    'La factura está en {currency}, la moneda de los libros: no lleva tipo de cambio. No se escribió nada.',
+  'error.VALIDATION_ERROR.bill_rate.one':
+    'Un tipo de cambio de 1 de {currency} a {functional} no es un tipo: registraría el importe en {currency} como si fuera {functional}. No se escribió nada.',
+  'error.VALIDATION_ERROR.bill_rate.from_cfdi':
+    'Esta factura viene de un CFDI: su tipo de cambio es el que el despacho eligió en {policy}, no uno escrito a mano. Quita la cifra, o cambia la respuesta con: mnemosine pending define {policy}. No se escribió nada.',
+  'error.VALIDATION_ERROR.bill_rate.not_a_draft':
+    '{bill} está en "{status}": su tipo de cambio sólo cambia mientras es borrador. Anúlala con `bill void` y captúrala otra vez. No se escribió nada.',
+  'error.CONFLICT.bill_rate': '{bill} cambió mientras se guardaba su tipo de cambio; no se escribió nada.',
+  // ---- end of MNE-001-1323 ----
   'error.VALIDATION_ERROR.fx_rate.not_a_number': 'El tipo de cambio "{rate}" no es un número.',
   'error.VALIDATION_ERROR.fx_rate.not_positive': 'El tipo de cambio "{rate}" debe ser un número positivo.',
   'error.VALIDATION_ERROR.fx_rate.too_fine':

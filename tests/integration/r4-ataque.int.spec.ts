@@ -324,9 +324,10 @@ describe('el bill en USD posteado conserva su origen', () => {
        VALUES ($1,$2,1,$3,'x',1,100,100,16,116)`,
       [uuidv4(), billId, f.cuentas['6100']]
     );
-    await expect(approveBill(billId, f.userId, { entityId: f.entityId })).rejects.toThrow(
-      /capture default|lose its origin/
-    );
+    // MNE-001-1323: approval looks for the published rate of that day, and none is loaded.
+    await expect(approveBill(billId, f.userId, { entityId: f.entityId })).rejects.toMatchObject({
+      code: 'FX_RATE_MISSING', messageKey: { key: 'error.FX_RATE_MISSING.policy_source', params: { from: 'USD', date: '2026-08-15' } },
+    });
   });
 });
 

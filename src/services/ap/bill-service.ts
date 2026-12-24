@@ -13,6 +13,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 import { billCfdiPaidInCash, cashLimitFinding, type CashDeductibilityFinding } from './cash-deductibility.js';
+import { billExchangeRate, lacksRate, originText, type BillRate } from './bill-exchange-rate.js';
 import { parsePaymentTerms } from './vendor-service.js';
 import { guardVendorInvoice, type DuplicateVendorInvoice } from './vendor-invoice-guard.js';
 import { IVA_CREDIT_DESTINATIONS, type Bill, type BillLine, type IvaCreditDestination, type JournalEntry, type JournalEntryLine } from '../../types/index.js';
@@ -306,6 +307,8 @@ export interface CreateBillInput {
   lines: BillLineInput[];
   vendor_invoice_number?: string | null;
   currency_code?: string | null;
+  /** MNE-001-1323: the books' currency per unit of the bill's, written by a person; absent, the published one of its date. */
+  exchange_rate?: string | number | null;
   terms?: string | null;
   description?: string | null;
   attachments?: unknown[];
@@ -437,6 +440,8 @@ export function computeBill(lines: BillLineInput[]): ComputedBill {
 export interface CreateBillOptions {
   /** Under `duplicate_vendor_bill = warn`, the live bills of the vendor that already carry its invoice number (MNE-001-953). */
   onDuplicateVendorInvoice?: (duplicate: DuplicateVendorInvoice) => void;
+  /** MNE-001-1323: the rate a bill in another currency was stored with, and where it comes from. */
+  onExchangeRate?: (rate: BillRate) => void;
 }
 
 export async function createBill(input: CreateBillInput, opts: CreateBillOptions = {}): Promise<Bill> {
@@ -457,6 +462,12 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
     const duplicate = await guardVendorInvoice(client, {
       entityId: input.entity_id, vendorId: input.vendor_id, invoiceNumber: input.vendor_invoice_number,
     });
+    // MNE-001-1180: no currency (absent or blank) is the entity's functional one, never USD.
+    const currency = input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id));
+    // MNE-001-1323: a bill in another currency is born with its rate, or is refused here and not at approval.
+    const rate = await billExchangeRate(
+      client, { entity_id: input.entity_id, currency_code: currency, bill_date: input.bill_date }, input.exchange_rate
+    );
     const billNumber = await nextEntityNumber(client, input.entity_id, 'bill', 'BILL', input.bill_date);
     const billId = uuidv4();
 
@@ -465,15 +476,14 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
         id, entity_id, bill_number, vendor_id, vendor_invoice_number,
         subtotal, tax_amount, total_amount, amount_due,
         currency_code, bill_date, due_date, status, description, terms,
-        attachments, created_by
-      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'draft',$13,$14,$15,$16)`,
+        attachments, created_by, exchange_rate
+      ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'draft',$13,$14,$15,$16,$17)`,
       [
         billId, input.entity_id, billNumber, input.vendor_id, input.vendor_invoice_number || null,
         computed.subtotal, computed.tax_amount, computed.total_amount, computed.total_amount,
-        // MNE-001-1180: no currency (absent or blank) is the entity's functional one, never USD.
-        input.currency_code?.trim() || (await functionalCurrencyOf(client, input.entity_id)), input.bill_date, input.due_date,
+        currency, input.bill_date, input.due_date,
         input.description || null, input.terms || null,
-        JSON.stringify(input.attachments || []), input.created_by,
+        JSON.stringify(input.attachments || []), input.created_by, rate?.rate ?? '1',
       ]
     );
 
@@ -492,8 +502,74 @@ export async function createBill(input: CreateBillInput, opts: CreateBillOptions
     }
 
     const result = await client.query<Bill>('SELECT * FROM bills WHERE id = $1', [billId]);
+    if (rate) {
+      await registrarAuditoria(client, {
+        tenantId: await tenantDe(client, input.entity_id),
+        legalEntityId: input.entity_id,
+        userId: input.created_by,
+        action: 'create',
+        entityType: 'bills',
+        entityId: billId,
+        newValues: { bill_number: billNumber, currency_code: currency, exchange_rate: rate.rate, exchange_rate_origin: originText(rate) },
+      });
+    }
     if (duplicate) opts.onDuplicateVendorInvoice?.(duplicate);
+    if (rate) opts.onExchangeRate?.(rate);
     return result.rows[0];
+  });
+}
+
+// ---------------------------------------------------------------
+// THE EXCHANGE RATE OF A BILL WITH NO ENTRY (MNE-001-1323, #1528)
+// ---------------------------------------------------------------
+
+/** Stores the rate of a bill that still has no entry, with its origin in the audit trail; the caller holds its row. */
+async function storeRate(client: PoolClient, bill: Bill, rate: BillRate, userId: string): Promise<Bill> {
+  const stored = await client.query<Bill>(
+    `UPDATE bills SET exchange_rate = $1
+      WHERE id = $2 AND entity_id = $3 AND status = $4 AND journal_entry_id IS NULL RETURNING *`,
+    [rate.rate, bill.id, bill.entity_id, bill.status]
+  );
+  if (stored.rowCount !== 1) throw new ConflictError({ key: 'error.CONFLICT.bill_rate', params: { bill: bill.bill_number } });
+  await registrarAuditoria(client, {
+    tenantId: await tenantDe(client, bill.entity_id),
+    legalEntityId: bill.entity_id,
+    userId,
+    action: 'update',
+    entityType: 'bills',
+    entityId: bill.id,
+    oldValues: { exchange_rate: bill.exchange_rate },
+    newValues: { exchange_rate: rate.rate, exchange_rate_origin: originText(rate) },
+  });
+  return stored.rows[0];
+}
+
+/**
+ * `bill edit --exchange-rate`: the rate of a bill nobody has approved yet, the
+ * one written or, with none, the one its date or its CFDI gives. Once approved
+ * the liability is in the ledger at its rate, and changing it is `bill void`.
+ */
+export async function setBillExchangeRate(
+  scope: { entityId: string; userId: string },
+  billId: string,
+  written: string | number | null
+): Promise<{ bill: Bill; rate: BillRate }> {
+  return withTransaction(async (client) => {
+    const found = await client.query<Bill>('SELECT * FROM bills WHERE id = $1 AND entity_id = $2 FOR UPDATE', [billId, scope.entityId]);
+    const bill = found.rows[0];
+    if (!bill) throw new NotFoundError('Bill', billId);
+    if (!(EDITABLE_STATUSES as readonly string[]).includes(bill.status)) {
+      throw new ValidationError(
+        { key: 'error.VALIDATION_ERROR.bill_rate.not_a_draft', params: { bill: bill.bill_number, status: bill.status } }, 'status'
+      );
+    }
+    const rate = await billExchangeRate(client, bill, written);
+    if (!rate) {
+      throw new ValidationError(
+        { key: 'error.VALIDATION_ERROR.bill_rate.books_currency', params: { currency: bill.currency_code } }, 'exchange_rate'
+      );
+    }
+    return { bill: await storeRate(client, bill, rate, scope.userId), rate };
   });
 }
 
@@ -513,7 +589,8 @@ export interface BillLinePatch {
 /**
  * Re-codes one line of a bill that has not been approved yet. Amounts are
  * deliberately absent: changing what a line costs changes the header and the
- * vendor's own document, which is `bill edit` — a command with no backend.
+ * vendor's own document, which nothing here does (`bill edit` only changes the
+ * exchange rate).
  * Coding, which is ours to decide, is the part that moves here.
  */
 export async function setBillLine(
@@ -648,6 +725,8 @@ export interface ApproveBillResult {
   duplicateInvoice: DuplicateVendorInvoice | null;
   /** MNE-001-1206 · the receipts of the lines that name an item, and what they re-costed; null when none does. */
   inventory: BillInventory | null;
+  /** MNE-001-1323 · the rate approval gave a draft in another currency that had none; null when it had its own. */
+  exchangeRate: BillRate | null;
   /** True when everything above was computed and then rolled back. */
   dryRun: boolean;
 }
@@ -719,7 +798,12 @@ export async function approveBill(
         [userId, id, opts.entityId]
       );
       if (result.rows.length === 0) throw new NotFoundError('Bill', id);
-      const approved = result.rows[0];
+      let approved = result.rows[0];
+      // MNE-001-1323: a draft captured with the column's 1.0 takes its rate here, before its entry reads it.
+      const exchangeRate = lacksRate(approved.exchange_rate) && !approved.journal_entry_id && new Decimal(approved.total_amount).greaterThan(0)
+        ? await billExchangeRate(client, approved)
+        : null;
+      if (exchangeRate) approved = await storeRate(client, approved, exchangeRate, userId);
       // MNE-001-953: the key is read again at approval, so a draft that entered under `warn` meets today's answer.
       const duplicateInvoice = await guardVendorInvoice(client, {
         entityId: opts.entityId, vendorId: approved.vendor_id, invoiceNumber: approved.vendor_invoice_number, billId: approved.id,
@@ -793,6 +877,7 @@ export async function approveBill(
         deductibilityFindings,
         duplicateInvoice,
         inventory,
+        exchangeRate,
       };
       // Everything above really happened; throwing is what undoes it. A
       // preview that ran the engine cannot disagree with the engine.

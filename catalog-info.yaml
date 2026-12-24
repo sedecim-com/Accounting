@@ -168,6 +168,13 @@ provides:
     # otherwise it answers 422 VALIDATION_ERROR naming the line, at create and at
     # POST /v1/bills/:id/approve. An entity with no item keeps today's answer: the field
     # is stored and not read. Approval and void then write the item's movements.
+    # CONTRACT (MNE-001-1323, #1528): POST /v1/bills accepts an optional `exchange_rate`, the
+    # books' currency per unit of the bill's. A bill in another currency is stored with it or,
+    # absent, with the rate published for its bill_date by the source of `fuente_tipo_cambio`, and
+    # `meta.exchange_rate` {rate, origin, date} says which. With neither it answers 422
+    # FX_RATE_MISSING, where it used to store 1 and be refused at approval; a rate on a bill in
+    # the books' currency is a 422 VALIDATION_ERROR. POST /v1/bills/:id/approve gives its rate to a
+    # draft stored with 1, and says so in the same meta field. No field is removed or renamed.
     # CONTRACT (MNE-001-1213, compatible): a line of POST /v1/bills may carry
     # `landed_bill_line_id`, the id of a line of another bill of the entity: its cost is added at
     # approval to the goods that line received. It answers 422 VALIDATION_ERROR naming the line,

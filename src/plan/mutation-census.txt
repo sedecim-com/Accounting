@@ -361,6 +361,8 @@ mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/service
 mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/cfdi-classifier.ts	a discrepancy only shows up as an entry that does not balance: nobody is asked about the CFDI
 mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/pre-registration-service.ts	the firm answers withholding_mismatch and every discrepancy stays held: the answer never reaches the question
 mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/withholding-law.ts	zero-rated freight legs enter the base: more VAT is withheld than the carrier charged on them
+mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/withholding-law.ts	the VAT of an individual's commission or lease of movable goods is not withheld, and nobody is asked (#1524)
+mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/services/xml-ingestion/withholding-law.ts	waste bought for the industry or the trade is paid with its VAT whole (#1524)
 mirror	memory	E1.2 freight-and-resico-withholdings-come-from-the-law	src/database/migrations/175_withholdings_on_freight_and_resico_come_from_the_law.sql	RESICO is withheld 1 % instead of the 1.25 % of LISR 113-J
 mirror	memory	E1.3 policy-panel-owns-auto-post	src/ai/ingest-thresholds.ts	la capa local vuelve a encender sobre un panel que no lo autorizó: la puerta que A7 cerró
 mirror	memory	E1.3 policy-panel-owns-auto-post	src/ai/ingest-thresholds.ts	la bandera vuelve a aflojar el tope por encima del panel
@@ -1230,11 +1232,13 @@ anchor	src/plan/criteria/e1-2.ts	de: 'acc.mixed = acc.mixed.plus(share.times(new
 anchor	src/plan/criteria/e1-2.ts	de: "...rateLines('creditable', f.creditable, f.proration ? 0 : -1),",
 anchor	src/plan/criteria/e1-2.ts	de: "method === 'monthly' ? range : { desde: `${year - 1}-01-01`, hasta: `${year - 1}-12-31` }",
 anchor	src/plan/criteria/e1-2.ts	de: "defaultValue: 'monthly',",
-anchor	src/plan/criteria/e1-2.ts	de: "if (allConceptsIn(f, [LAND_FREIGHT_PREFIX])) return isBorderRateFreight(f) ? null : 'freight';",
+anchor	src/plan/criteria/e1-2.ts	de: "if (operation === 'land_freight' && freightService) {",
 anchor	src/plan/criteria/e1-2.ts	de: "if (f.issuerRegime === RESICO_REGIME) return 'resico';",
 anchor	src/plan/criteria/e1-2.ts	de: 'mismatchQuestion = withholdingMismatchQuestion(facts, settled.mismatch);',
 anchor	src/plan/criteria/e1-2.ts	de: 'if (withholdingMismatch.defined) answers.withholding_mismatch = withholdingMismatch.value;',
-anchor	src/plan/criteria/e1-2.ts	de: 'const taxed = Decimal.max(0, base.minus(f.ivaTasaCero).minus(f.importeExento));',
+anchor	src/plan/criteria/e1-2.ts	de: 'if (c.vat.isZero()) continue;',
+anchor	src/plan/criteria/e1-2.ts	de: "if (operation === 'movable_lease' || operation === 'commission') return true;",
+anchor	src/plan/criteria/e1-2.ts	de: 'scrapVat = scrapVat.plus(c.vat);',
 anchor	src/plan/criteria/e1-2.ts	de: "'income_tax.withholding.resico_rate', '2022-01-01', '0.0125', 'rate',",
 anchor	src/plan/criteria/e1-3.ts	de: 'if (autorizado) {',
 anchor	src/plan/criteria/e1-3.ts	de: 'const tope = maxPolitica ?? UMBRALES_INGESTA_OMISION.maxAmount;',
