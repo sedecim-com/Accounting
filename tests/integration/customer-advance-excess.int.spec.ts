@@ -149,7 +149,7 @@ async function receipts(): Promise<number> {
 }
 
 const record = (inv: string, amount: string, ...rest: string[]) =>
-  ['record', inv, '--amount', amount, '--date', '2026-08-10', ...rest];
+  ['record', inv, '--amount', amount, '--method', 'spei', '--date', '2026-08-10', ...rest];
 
 beforeAll(async () => {
   mx = await crearInquilino('MNE-001-462 excess on account MX');

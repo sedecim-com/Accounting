@@ -48,7 +48,7 @@ async function issuedInvoice(unitPrice: string, date: string): Promise<{ invoice
   return { invoiceId: issued.invoice.id, total: new Decimal(unitPrice).times('1.16').toFixed(2) };
 }
 
-/** A receipt of the whole invoice with no `--bank` and nothing of the payer's but what `extra` gives. */
+/** A receipt of the whole invoice that names no account of ours (as before MNE-001-1332) and nothing of the payer's but what `extra` gives. */
 async function received(
   unitPrice: string,
   date: string,
@@ -57,7 +57,7 @@ async function received(
   const inv = await issuedInvoice(unitPrice, date);
   const r = await recordCustomerPayment(
     {
-      entityId: f.entityId, paymentAmount: inv.total, paymentDate: date, paymentMethod: 'spei', ...extra,
+      entityId: f.entityId, paymentAmount: inv.total, paymentDate: date, paymentMethod: 'spei', bankLeftUnnamed: true, ...extra,
       applications: [{ documentId: inv.invoiceId, amountApplied: inv.total }],
     },
     f.userId

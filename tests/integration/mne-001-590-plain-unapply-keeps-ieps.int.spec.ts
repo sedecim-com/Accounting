@@ -119,7 +119,7 @@ const since = async (before: Record<Codes, string>) => {
   return Object.fromEntries((Object.keys(now) as Codes[]).map((k) => [k, new Decimal(now[k]).minus(before[k]).toFixed(4)]));
 };
 
-const record = (inv: string, amount: string, date = '2026-05-15') => leaf(['record', inv, '--amount', amount, '--date', date]);
+const record = (inv: string, amount: string, date = '2026-05-15') => leaf(['record', inv, '--amount', amount, '--method', 'spei', '--date', date]);
 const unapply = (pmt: string, inv: string, date = '2026-05-20') =>
   leaf(['unapply', pmt, '--invoice', inv, '--reason', 'applied to the wrong sale', '--date', date]);
 const apply = (pmt: string, target: string, date = '2026-05-25') => leaf(['apply', pmt, '--invoice', target, '--date', date]);

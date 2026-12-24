@@ -145,7 +145,7 @@ async function markers(b: Book, paymentId: string): Promise<(string | null)[]> {
   return r.rows.map((x) => x.kept);
 }
 
-const record = (b: Book, inv: string, amount: string) => leaf(b, ['record', inv, '--amount', amount, '--date', '2026-05-15']);
+const record = (b: Book, inv: string, amount: string) => leaf(b, ['record', inv, '--amount', amount, '--method', 'spei', '--date', '2026-05-15']);
 const unapplyArgs = (pmt: string, inv: string, date: string) =>
   ['unapply', pmt, '--invoice', inv, '--reason', 'applied to the wrong sale', '--date', date];
 

@@ -113,7 +113,7 @@ async function collect(
   return recordCustomerPayment(
     {
       entityId: b.f.entityId, counterpartyId: b.customerId, paymentAmount: amount, paymentDate: day(5, 30),
-      paymentMethod: method, bankAccountId, checkNumber: method === 'check' ? checkNumber : null,
+      paymentMethod: method, bankAccountId, bankLeftUnnamed: bankAccountId === null, checkNumber: method === 'check' ? checkNumber : null,
       applications: [{ documentId: invoiceId, amountApplied: amount }],
     },
     b.f.userId

@@ -26,6 +26,7 @@ import { parseForClient } from '../utils/zod-client-errors.js';
 import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import type { Palette } from './palette.js';
+import type { AskText } from './payment-method-option.js';
 import { registerPayRunPostCommand } from './pay-run-post-command.js';
 import {
   ExitCode,
@@ -79,6 +80,8 @@ export interface PayRunCommandDeps {
   home?: string;
   /** Test seam: answers the confirmation of `pay-run approve`. */
   confirm?: (question: string) => Promise<boolean>;
+  /** Test seam of the question for `--method` of `pay-run post`. */
+  askMethod?: AskText;
 }
 
 interface CommonOpts {
@@ -525,5 +528,5 @@ export function registerPayRunCommand(program: Command, deps: PayRunCommandDeps)
   );
 
   // ---- pay-run post (MNE-001-069, its own file) -----------------------
-  registerPayRunPostCommand(payRun, { palette: p, run, scopeForWrite, ask, blockedOnConflict });
+  registerPayRunPostCommand(payRun, { palette: p, run, scopeForWrite, ask, askMethod: deps.askMethod, blockedOnConflict });
 }

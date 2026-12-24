@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { createJournalEntry } from './posting.js';
-import { AccountingError } from '../../utils/errors.js';
+import { AccountingError, NotFoundError } from '../../utils/errors.js';
 import { JournalEntryType } from '../../types/index.js';
 import type { JournalEntry, Invoice, InvoiceLine, Bill, BillLine } from '../../types/index.js';
 import {
@@ -29,6 +29,7 @@ import {
 import { iepsCausedBy, iepsCausedByReceipt, iepsMoveLines, type IepsMove } from './ieps-cash-basis.js';
 import { iepsReleaseLines, iepsReparkLines, receivedIepsRelease, vendorPaymentIeps, type IepsRelease } from './received-ieps-release.js';
 import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
+import { unlinkedAccount } from '../payments/own-bank-account.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { giveBackWithheldVat, parkedOf, parkWithheldVat, type CreditedVat, type ParkedVat } from './withheld-vat-parking.js';
 import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
@@ -791,9 +792,12 @@ export function splitNoteVatOnKept(
 }
 
 /**
- * The bank's GL account (the linked bank account's gl_account_id, else the
- * banco role) and, when the payment names a bank account, the currency that
- * account is kept in (null when none is named: the banco role records none).
+ * The bank's GL account: the linked bank account's gl_account_id when the
+ * payment names one, else the banco role; and, when it names one, the currency
+ * that account is kept in (null when none is named: the banco role records
+ * none). A named account with no ledger account is refused, never sent to the
+ * role in silence (MNE-001-1332); which one a new payment names is decided
+ * before it is written (`resolveOwnAccount`).
  * MNE-001-569 · `payment trace record --bank` reads the same rule to decide
  * which ledger account a bank account linked afterwards would have moved.
  */
@@ -802,17 +806,17 @@ export async function bankAccountOf(
   entityId: string,
   bankAccountId: string | null
 ): Promise<{ glAccountId: string; currency: string | null }> {
-  let currency: string | null = null;
   if (bankAccountId) {
-    const result = await client.query<{ gl_account_id: string | null; currency_code: string | null }>(
-      'SELECT gl_account_id, currency_code FROM bank_accounts WHERE id = $1 AND entity_id = $2',
+    const { rows: [account] } = await client.query<{ account_name: string; gl_account_id: string | null; currency_code: string | null }>(
+      'SELECT account_name, gl_account_id, currency_code FROM bank_accounts WHERE id = $1 AND entity_id = $2',
       [bankAccountId, entityId]
     );
-    currency = result.rows[0]?.currency_code?.trim() || null;
-    if (result.rows[0]?.gl_account_id) return { glAccountId: result.rows[0].gl_account_id, currency };
+    if (!account) throw new NotFoundError('Bank Account', bankAccountId);
+    if (!account.gl_account_id) throw unlinkedAccount(account.account_name);
+    return { glAccountId: account.gl_account_id, currency: account.currency_code?.trim() || null };
   }
   const roles = await roleAccounts(client, entityId, ['banco']);
-  return { glAccountId: requireRole(roles, 'banco'), currency };
+  return { glAccountId: requireRole(roles, 'banco'), currency: null };
 }
 
 /**

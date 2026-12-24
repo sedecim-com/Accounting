@@ -118,7 +118,7 @@ async function bookedAsBeforeTheRule(
   c: Company, month: string, premium: number, paid: Paid = 'prima_vacacional'
 ): Promise<{ runId: string; entryId: string }> {
   const runId = await runOfThe15th(c, month, premium, paid);
-  const { draftId } = await draftPayRunEntry(runId, c.f.tenantId, c.f.entityId);
+  const { draftId } = await draftPayRunEntry(runId, c.f.tenantId, c.f.entityId, 'direct_deposit');
   const ctx = await resolveEntity(c.f.entityId);
   const draft = await getDraft(ctx, draftId);
   if (!draft) throw new Error('test precondition: the draft exists');
@@ -228,7 +228,7 @@ describe('two runs booked whole to wages while 2204 held the premium', () => {
 
   it('a later run that consumed 2,000.00 leaves 323.29 to correct, on the oldest entry', async () => {
     const run = await runOfThe15th(past, '09', 2000);
-    await postPayRunEntry(run, past.f.userId, past.f.tenantId, past.f.entityId);
+    await postPayRunEntry(run, past.f.userId, past.f.tenantId, past.f.entityId, 'direct_deposit');
     // 2,323.29 − 2,000.00 = 323.29 held today. The September run debited
     // what it paid, so the census does not name it.
     expect(await named(past)).toEqual([
@@ -250,7 +250,7 @@ describe('two runs booked whole to wages while 2204 held the premium', () => {
 describe('an entity whose entries all follow the rule', () => {
   it('a run that paid over its provision is not named: 2,500.00 against 1,983.56 left nothing held', async () => {
     const run = await runOfThe15th(clean, '07', 2500);
-    const { entry } = await postPayRunEntry(run, clean.f.userId, clean.f.tenantId, clean.f.entityId);
+    const { entry } = await postPayRunEntry(run, clean.f.userId, clean.f.tenantId, clean.f.entityId, 'direct_deposit');
     // 1,983.56 to 2204 and 516.44 over it: 2204 holds nothing.
     expect(entry.lines.filter((l) => l.account_id === clean.f.roles.provision_prima_vacacional).map((l) => l.debit_amount))
       .toEqual(['1983.56']);
@@ -434,7 +434,7 @@ describe('the notice of a vacation provision no pay run has consumed', () => {
     const runId = await createPayRun(input, runScope);
     await calculatePayRun(runId, input, runScope);
     await approvePayRun(runId, idle.f.userId, runScope);
-    await postPayRunEntry(runId, idle.f.userId, idle.f.tenantId, idle.f.entityId);
+    await postPayRunEntry(runId, idle.f.userId, idle.f.tenantId, idle.f.entityId, 'direct_deposit');
 
     // Vacations: 9,293.15 accrued by July, 5,000.00 consumed since. Premium:
     // 2,323.29 accrued by July, 2,500.00 consumed since: nothing older is left.

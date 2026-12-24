@@ -1310,7 +1310,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // on its date, and the payment moves its 160.00 to 1130. The numbers are derived:
       // `bill inbox run --json` carries them only inside its Spanish prose.
       for (const [bill, date] of [['BILL-2025-00002', '2025-12-12'], ['BILL-2025-00003', '2025-12-19']]) {
-        expect(ok(['payment', 'create', bill, '--amount', '1160.00', '--date', date, '--yes']).out)
+        expect(ok(['payment', 'create', bill, '--amount', '1160.00', '--method', 'spei', '--date', date, '--yes']).out)
           .toContain('1160.00 → 0.00 (paid)');
       }
       expect(rowsOf<{ bill_number: string; bill_date: string; status: string }>(ok(['bill', 'list', '--json']))
@@ -1358,7 +1358,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(exempt.lines).toEqual([expect.objectContaining({ tipo_factor: 'exento', tax_rate: null, account_code: '6100' })]);
       expect(exempt.entry).toEqual(['6100 Dr 450.00', '2110 Cr 450.00']);
       for (const c of received) {
-        expect(ok(['payment', 'create', bills[c.invoiceNumber], '--amount', c.amount, '--date', c.date, '--yes']).out)
+        expect(ok(['payment', 'create', bills[c.invoiceNumber], '--amount', c.amount, '--method', 'spei', '--date', c.date, '--yes']).out)
           .toContain(`${c.amount} → 0.00 (paid)`);
       }
       // 6100: 10,000 + 1,200 + 450; the bank: −2,320 − 1,200 − 450; no IVA moved.
@@ -1389,7 +1389,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const bill = postToExpense(lodging, 'H4001', '1190.00');
       expect(billPosting(bill).entry)
         .toEqual(['6100 Dr 1000.00', `${LODGING_TAX_ACCOUNT} Dr 30.00`, '1135 Dr 160.00', '2110 Cr 1190.00']);
-      expect(ok(['payment', 'create', bill, '--amount', '1190.00', '--date', '2025-12-09', '--yes']).out)
+      expect(ok(['payment', 'create', bill, '--amount', '1190.00', '--method', 'spei', '--date', '2025-12-09', '--yes']).out)
         .toContain('1190.00 → 0.00 (paid)');
       // 6100: 11,650 + 1,000; 1130: 1,600 + 160; the bank: −3,970 − 1,190.
       expect(decemberMoves(['6100', LODGING_TAX_ACCOUNT, '1130', '2110', '1111'])).toEqual(
@@ -1410,7 +1410,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         .toEqual(['6100 Dr 10000.00', '1135 Dr 1600.00', '2141 Cr 1000.00', '2142 Cr 1066.67', '2110 Cr 9533.33']);
       // Paying the net settles the vendor and touches neither withholding:
       // 2141 and 2142 stay owed to the SAT until the company remits them.
-      expect(ok(['payment', 'create', bill, '--amount', '9533.33', '--date', '2025-12-16', '--yes']).out)
+      expect(ok(['payment', 'create', bill, '--amount', '9533.33', '--method', 'spei', '--date', '2025-12-16', '--yes']).out)
         .toContain('9533.33 → 0.00 (paid)');
       // 6100: 12,650 + 10,000; 1130: 1,760 + 1,600 − 1,066.67, which waits in 1137; the bank: −5,160 − 9,533.33.
       expect(decemberMoves(['6100', '1130', '2141', '2142', '2110', '1111'])).toEqual(
@@ -1483,7 +1483,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       ok(['invoice', 'create', '--customer', 'Cliente Sintetico', '--date', '2025-12-05', '--payment-method', 'PUE',
         '--line', 'account=4100;qty=1;price=10000.00;tax-rate=16;description=Mercancia']);
       ok(['invoice', 'issue', 'INV-2025-00002', '--yes']);
-      expect(ok(['receipt', 'record', 'INV-2025-00002', '--amount', '5800.00', '--date', '2025-12-15', '--yes']).out)
+      expect(ok(['receipt', 'record', 'INV-2025-00002', '--amount', '5800.00', '--method', 'spei', '--date', '2025-12-15', '--yes']).out)
         .toContain('11600.00 → 5800.00 (partially_paid)');
 
       ok(['vendor', 'create', 'Proveedor Sintetico SA de CV', '--tax-id', VENDOR_RFC, '--terms', 'Net 30']);
@@ -1495,7 +1495,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       ok(['bill', 'approve', bill.bill_number, '--yes']);
       // Captured by hand, it has no CFDI: its customs document is what lets the payment credit its 800.00 (MNE-001-1325).
       ok(['bill', 'support', 'add', bill.bill_number, '--customs-number', '25 47 3987 5000001', '--customs-date', '2025-12-08', '--customs-vat', '800.00', '--yes']);
-      expect(ok(['payment', 'create', bill.bill_number, '--amount', '5800.00', '--date', '2025-12-20', '--yes']).out)
+      expect(ok(['payment', 'create', bill.bill_number, '--amount', '5800.00', '--method', 'spei', '--date', '2025-12-20', '--yes']).out)
         .toContain('5800.00 → 0.00 (paid)');
 
       ok(['credit-note', 'create', '--type', 'devolucion', '--invoice', 'INV-2025-00002',
@@ -1531,7 +1531,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     it('records a customer advance with no invoice from the terminal: its IVA is caused the day it is collected — MNE-001-421', () => {
       // 1,160.00 at 16 %: the base is 1,160 / 1.16 = 1,000.00 and the IVA the other 160.00.
       const [advance] = rowsOf<Record<string, string>>(
-        ok(['receipt', 'record', '--customer', 'Cliente Sintetico', '--amount', '1160.00', '--tax-rate', '16',
+        ok(['receipt', 'record', '--customer', 'Cliente Sintetico', '--amount', '1160.00', '--method', 'spei', '--tax-rate', '16',
           '--date', '2025-12-10', '--yes', '--json'])
       );
       expect(advance).toMatchObject({ document: null, advance_base: '1000.00', advance_tax_rate: '16', advance_iva: '160.00' });
@@ -2044,7 +2044,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(new Decimal(owed('imss_employer')).gt(0)).toBe(true);
 
       const [posted] = rowsOf<{ mode: string; entry_date: string; total_debits: string; total_credits: string }>(
-        ok(['pay-run', 'post', payRunId, '--post', '--yes', '--json'])
+        ok(['pay-run', 'post', payRunId, '--method', 'direct_deposit', '--post', '--yes', '--json'])
       );
       expect(posted).toMatchObject({ mode: 'posted', entry_date: '2026-01-15' });
       expect(money(posted.total_credits)).toBe(money(posted.total_debits));

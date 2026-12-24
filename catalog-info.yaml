@@ -288,6 +288,20 @@ provides:
     # account over 50 or a name over 150 characters. Not compatible for one case: the body
     # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
     # is now refused with 422 naming it (`additionalProperties: false`).
+    # CONTRACT (MNE-001-1333, breaking by refusal): `payment_method` of POST
+    # /v1/bills/payments and POST /v1/invoices/:id/payments is one of the published
+    # values: a word that is none answered 500 and now answers 422 naming the field. POST
+    # /v1/payroll/pay-runs/:id/post-to-gl, which took no body, requires `payment_method`
+    # (direct_deposit, check or cash), keeps it on the paychecks of the run, and answers
+    # 422 VALIDATION_ERROR without it.
+    # CONTRACT (MNE-001-1332, breaking by refusal): POST /v1/bills/payments and POST
+    # /v1/invoices/:id/payments without `bank_account_id` take the entity's only active
+    # bank account (in cash, its only cash box; a payment by credit card, its only card
+    # account) and store it. Where they posted to the ledger account of the bank role in
+    # silence they answer 422 VALIDATION_ERROR on `bank_account_id`, naming the accounts:
+    # with several, with none for cash or a card, or when the only one is kept in another
+    # currency than the functional one that moved. The 201 body adds `bank_account_id`
+    # and `warnings`, which says when no account is registered and the role was used.
     # CONTRACT (MNE-001-1187, breaking by refusal): POST /v1/invoices/:id/payments no
     # longer publishes `amount`, `reference` and `notes`, which it accepted with a 201 and
     # dropped. A body that carries one answers 422 VALIDATION_ERROR naming the field that is
@@ -357,6 +371,19 @@ provides:
     # 1500.50); the message names transactions[i], its bank_transaction_id, the amount and
     # the currency. It used to enter, and the treasury skipped it as finer-than-minor-unit.
     # Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1287, #1518): POST /v1/bank-accounts/transactions/{id}/match is the
+    # service of `bank match create`. New refusals: 422 for a remainder nobody declared
+    # (`residual` keep or write-off, the latter with `write_off_account_id`), for a
+    # `matched_amount` that is not what the movement and the document's open balance share,
+    # for opposite directions and for a line of an unposted entry; 409 for a movement of a
+    # closed, locked or missing period and for a document already matched; 404 for a book
+    # line of another ledger account. The 200 adds match_id, group_id, residual and
+    # residual_mode. POST /v1/bank-accounts/{account_id}/auto-match is `bank match run`: it
+    # leaves the lines of a period that is not open, reads up to 500 lines a
+    # call (`truncated`), takes optional `start_date`/`end_date` (422 when not a day), and
+    # each result adds group_id and reason; `unmatched` counts the lines of the call. Both
+    # write the group, the seal of the book line and the audit row they used to leave out.
+    # Rollback: revert the commit; nothing is migrated and stored matches do not change.
   - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
     # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to
     # model id (MNE-001-441, #644); a name that is no built-in and no profile of the same

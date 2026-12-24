@@ -257,7 +257,7 @@ export async function generateNachaFile(
   // was up to the planner — including paychecks that were skipped for having
   // no bank data, and ones already travelling in another batch.
   await query(
-    `UPDATE paychecks SET direct_deposit_batch_id = $1
+    `UPDATE paychecks SET direct_deposit_batch_id = $1, payment_method = 'direct_deposit'
      WHERE pay_run_id = $2 AND id = ANY($3::uuid[])`,
     [batchId, payRunId, includedPaycheckIds]
   );

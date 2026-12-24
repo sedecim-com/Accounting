@@ -2074,9 +2074,11 @@ Options:
   --amount <amount>         amount, in the document currency
   --date <date>             value date (YYYY-MM-DD); defaults to today
   --method <method>         cash, check, ach, wire, spei, credit_card,
-                            debit_card or other (default: "spei")
-  --bank <account>          bank account name or id; without it the entity's
-                            `banco` role is used
+                            debit_card or other; required, never assumed: a
+                            terminal asks for it
+  --bank <account>          bank account name or id; without it, the entity's
+                            only one (in cash, its only cash box); with several,
+                            it is refused
   --json                    JSON output
   --check-number <number>   cheque number; only valid with --method check
   --to-account <number>     account that received the money (CtaDest of the SAT
@@ -2106,9 +2108,11 @@ Examples:
   # Record a transfer that already left the bank, against one approved bill.
   mnemosine payment create BILL-2026-00007 --amount 16820.00 --date 2026-07-31 --method spei
   # Pay early and take the discount the terms allow: 820.00 of liability that no cash extinguishes.
-  mnemosine payment create BILL-2026-00007 --amount 16000.00 --discount 820.00 --memo "Pronto pago 2/10 Net 30"
+  mnemosine payment create BILL-2026-00007 --amount 16000.00 --method spei --discount 820.00 --memo "Pronto pago 2/10 Net 30"
+  # A cheque: the IVA of the bill waits until the bank cashes it.
+  mnemosine payment create BILL-2026-00007 --amount 16820.00 --method check --check-number 0001234
   # See the effect on the bill and on the ledger, writing nothing.
-  mnemosine payment create BILL-2026-00007 --amount 16820.00 --dry-run
+  mnemosine payment create BILL-2026-00007 --amount 16820.00 --method spei --dry-run
 ```
 
 ### `mnemosine payment apply` (alias: aplicar)
@@ -6223,10 +6227,12 @@ Options:
                                foreign, instead of --payer-bank
   --amount <amount>            amount, in the document currency
   --date <date>                value date (YYYY-MM-DD); defaults to today
-  --method <method>            cash, check, ach, wire, spei, credit_card or
-                               other (default: "spei")
-  --bank <account>             bank account name or id; without it the entity's
-                               `banco` role is used
+  --method <method>            cash, check, ach, wire, spei, credit_card,
+                               debit_card, stripe, paypal or other; required,
+                               never assumed: a terminal asks for it
+  --bank <account>             bank account name or id; without it, the entity's
+                               only one (in cash, its only cash box); with
+                               several, it is refused
   --bank-amount <amount>       what the bank credited, in the currency of the
                                bank account, when that is not the receipt's: the
                                gap against the invoice's rate is realized FX
@@ -6250,11 +6256,11 @@ Examples:
   # Cash received against one invoice; this releases the PPD IVA it was holding.
   mnemosine receipt record INV-2026-00042 --amount 98600.00 --date 2026-07-31 --method spei --reference "SPEI 0123456789"
   # Take more than the invoice owes; the excess stays on account as an advance and causes its IVA today, at the invoice's rate.
-  mnemosine receipt record INV-2026-00042 --amount 120000.00 --on-account
+  mnemosine receipt record INV-2026-00042 --amount 120000.00 --method spei --on-account
   # See the entry it would post, writing nothing.
-  mnemosine receipt record INV-2026-00042 --amount 98600.00 --dry-run
+  mnemosine receipt record INV-2026-00042 --amount 98600.00 --method spei --dry-run
   # An advance with no invoice yet: 1,000.00 stays in customer advances and its 160.00 of IVA is caused today.
-  mnemosine receipt record --customer "Grupo Alameda" --amount 1160.00 --tax-rate 16
+  mnemosine receipt record --customer "Grupo Alameda" --amount 1160.00 --method spei --tax-rate 16
 ```
 
 ### `mnemosine receipt show` (alias: ver)
@@ -6969,8 +6975,8 @@ Options:
   --amount <amount>        amount given back; without it, all the note has left
   --date <date>            day the money left (YYYY-MM-DD, default today); never
                            before the note
-  --bank <account>         bank account it left from, by name or id; without it
-                           the entity's `banco` role is used
+  --bank <account>         bank account it left from, by name or id; without it,
+                           the entity's only one; with several, it is refused
   --dry-run                run the real path and roll back
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
@@ -11313,6 +11319,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --method <method>                        how the net pay moves: direct_deposit, check or cash; required, never assumed: a terminal asks for it
   --post                                   post the entry to the ledger now instead of leaving a draft for review
   -y, --yes                                skip the confirmation prompt
   --dry-run                                compute and show the full effect; write nothing and call nothing external
@@ -11321,11 +11328,11 @@ Options:
 
 Examples:
   # ALWAYS this one first: the entry the run would book, and whether it balances.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit --dry-run
   # The entry as a draft; a person approves it in `mnemosine review`.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit
   # The escape: post it directly, with a key so a retry does not post twice.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --post --yes --idempotency-key poliza-2026-07-1
+  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method check --post --yes --idempotency-key poliza-2026-07-1
 ```
 
 ## `mnemosine pay-schedule` (alias: calendario-nomina)

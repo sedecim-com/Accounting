@@ -7,13 +7,14 @@ import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import {
   AppError, ConflictError, NotFoundError, RequestValidationError, ValidationError, NotImplementedError,
-  type ErrorMessageKey,
+  textIn, type ErrorMessageKey,
 } from '../../../utils/errors.js';
 import { t } from '../../../i18n/index.js';
 import { answerUnrequestedIn, responseLanguage } from '../middleware/locale.js';
 import { logger } from '../../../utils/logger.js';
 import { safeErrorLog } from '../../../utils/safe-error-log.js';
 import { attestEntryAsync } from '../../../services/accounting/index.js';
+import { CUSTOMER_PAYMENT_METHODS } from '../../../services/payments/payment-method.js';
 import { recordCustomerPayment } from '../../../services/payments/payment-service.js';
 import {
   listInvoices,
@@ -106,7 +107,9 @@ const sendInvoiceSchema = z.object({
 
 const recordPaymentSchema = z.object({
   payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
-  payment_method: z.string(),
+  // CONTRACT (MNE-001-1333): how the money moved, always stated and one of the
+  // methods; a cheque's VAT waits until it is cashed (LIVA art. 1o.-B).
+  payment_method: z.enum(CUSTOMER_PAYMENT_METHODS),
   bank_account_id: uuidString().optional(),
   payment_amount: numericLike,
   reference_number: z.string().optional(),
@@ -301,6 +304,10 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
       payment_number: result.paymentNumber,
       journal_entry_id: result.journalEntry?.id ?? null,
       applied: result.documentos,
+      // CONTRACT (MNE-001-1332): our account the money moved, null when the
+      // entity has none registered, which a warning says in the reader's language.
+      bank_account_id: result.bankAccount?.id ?? null,
+      warnings: (result.warnings ?? []).map((w) => textIn(w, responseLanguage(res))),
     },
     meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
   });

@@ -117,7 +117,7 @@ async function approvedRun(): Promise<string> {
 }
 
 async function dryRun(runId: string): Promise<Record<string, unknown>> {
-  const r = await cli(['pay-run', 'post', runId, '--dry-run', '--json']);
+  const r = await cli(['pay-run', 'post', runId, '--method', 'direct_deposit', '--dry-run', '--json']);
   expect(r.exitCode, String(r.errs[0])).toBe(0);
   return rowsOf(r)[0];
 }
@@ -230,7 +230,7 @@ describe('by default (payroll_wages_recognition = accrue_at_period_end)', () => 
   });
 
   it('--post books both entries: the run entry linked, the payment its own, and wages payable back at zero', async () => {
-    const r = await cli(['pay-run', 'post', runId, '--post', '--yes', '--json']);
+    const r = await cli(['pay-run', 'post', runId, '--method', 'direct_deposit', '--post', '--yes', '--json']);
     expect(r.exitCode, String(r.errs[0])).toBe(0);
     const entries = await entriesOf(runId);
     expect(entries.map((e) => [e.source_type, e.entry_date, e.reference])).toEqual([
@@ -246,7 +246,7 @@ describe('by default (payroll_wages_recognition = accrue_at_period_end)', () => 
 
   it('the review road leaves two drafts, and approving both books what --post books', async () => {
     const otherRun = await approvedRun();
-    const r = await cli(['pay-run', 'post', otherRun, '--json']);
+    const r = await cli(['pay-run', 'post', otherRun, '--method', 'direct_deposit', '--json']);
     expect(r.exitCode, String(r.errs[0])).toBe(0);
     const { rows: drafts } = await query<{ id: string; reference: string }>(
       `SELECT id, payload->>'reference' AS reference FROM ai_drafts
@@ -256,7 +256,7 @@ describe('by default (payroll_wages_recognition = accrue_at_period_end)', () => 
     );
     expect(drafts.map((d) => d.reference)).toEqual([`pay-run-payment:${otherRun}`, `pay-run:${otherRun}`]);
     // While either waits, the run cannot be booked again.
-    expect((await cli(['pay-run', 'post', otherRun, '--post', '--yes', '--json'])).exitCode).toBe(5);
+    expect((await cli(['pay-run', 'post', otherRun, '--method', 'direct_deposit', '--post', '--yes', '--json'])).exitCode).toBe(5);
     const ctx = await resolveEntity(f.entityId);
     const reviewer = await resolveReviewer(f.tenantId, email);
     for (const d of [...drafts].reverse()) await approveDraft(ctx, d.id, reviewer, 'MNE-001-941 test');
