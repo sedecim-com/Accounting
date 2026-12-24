@@ -43,7 +43,7 @@ let wp: FilingWorkpaper;
 let invoiceEntryId: string;
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-060 papel de trabajo');
+  f = await crearInquilino('MNE-001-060 papel de trabajo', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId });
   const customerId = uuidv4();
   await query(

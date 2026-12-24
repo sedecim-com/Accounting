@@ -366,7 +366,7 @@ describe('what does not change', () => {
   it('N3 · VAT credited before this rule stays, and `doctor` names the bill next to the ones that wait', async () => {
     const c = await open('N3');
     const [old, waiting] = [await handBill(c), await handBill(c)];
-    // As a payment before migration 422 left it: credited, with nothing held.
+    // As a payment before migration 424 left it: credited, with nothing held.
     await query(`UPDATE bills SET opening_iva_pending = true WHERE id = $1`, [old.id]);
     await pay(c, old.id);
     await query(`UPDATE bills SET opening_iva_pending = NULL WHERE id = $1`, [old.id]);

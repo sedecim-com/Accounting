@@ -1,5 +1,5 @@
 -- ============================================================
--- 422 · THE VAT OF A BILL WAITS FOR ITS DOCUMENT (#1776, MNE-001-1325)
+-- 424 · THE VAT OF A BILL WAITS FOR ITS DOCUMENT (#1776, MNE-001-1325)
 --
 -- LIVA art. 5o. fr. II credits the VAT a CFDI states apart, or the VAT paid
 -- at customs with its customs document (pedimento). RMF 2026 rule 2.7.1.14
@@ -52,4 +52,4 @@ ALTER TABLE payment_applications
     ADD CONSTRAINT payment_application_vat_unsupported_check CHECK (vat_unsupported_amount >= 0);
 
 COMMENT ON COLUMN payment_applications.vat_unsupported_amount IS
-    'MNE-001-1325: the VAT this application did not credit because the bill had no CFDI, customs document or foreign receipt for that month (LIVA art. 5o. fr. II), functional currency; it is still in iva_pendiente_acreditar. NULL: written before migration 422.';
+    'MNE-001-1325: the VAT this application did not credit because the bill had no CFDI, customs document or foreign receipt for that month (LIVA art. 5o. fr. II), functional currency; it is still in iva_pendiente_acreditar. NULL: written before migration 424.';

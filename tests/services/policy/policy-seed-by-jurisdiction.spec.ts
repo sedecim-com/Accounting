@@ -7,7 +7,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 }));
 
 import * as policyService from '../../../src/services/policy/policy-service.js';
-import { seedPolicies, listPolicies } from '../../../src/services/policy/policy-service.js';
+import { listPolicies, resolvePolicy, seedPolicies } from '../../../src/services/policy/policy-service.js';
 import { POLICY_CATALOG, getPolicySpec, policyAppliesIn } from '../../../src/services/policy/pending-catalog.js';
 import { query } from '../../../src/database/connection.js';
 
@@ -138,6 +138,17 @@ describe('listPolicies: a key that does not apply where it is read is not listed
       expect(rows.map((r) => r.key)).toEqual(expected);
     }
     expect(mockQuery).toHaveBeenCalledTimes(3);
+  });
+
+  it('a key the law answers is history: neither its question nor its old answer is listed, and no answer is taken (MNE-001-1351)', async () => {
+    const answered = { ...row('isn_momento_de_causacion', 'MX'), status: 'resolved', resolved_value: 'devengo' };
+    mockQuery.mockResolvedValueOnce({ rows: [answered, row('an_orphan_nobody_retired', 'MX')], rowCount: 2 });
+    expect((await listPolicies({ tenantId: 't1', entityId: 'e1' })).map((r) => r.key)).toEqual(['an_orphan_nobody_retired']);
+    mockQuery.mockClear();
+    await expect(resolvePolicy({ tenantId: 't1' }, 'isn_momento_de_causacion', 'devengo', 'u')).rejects.toMatchObject({
+      messageKey: { key: 'error.VALIDATION_ERROR.policy.retired' },
+    });
+    expect(mockQuery).not.toHaveBeenCalled();
   });
 });
 

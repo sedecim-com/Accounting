@@ -862,15 +862,27 @@ export const EN = {
     'The database "{database}" already exists. The restore creates a NEW database on purpose: overwriting a live one would destroy what it is meant to save. Choose another name.',
   'error.VALIDATION_ERROR.backup.nothing_restored':
     'pg_restore restored nothing: "{database}" was left without a single table, so it was dropped. {said, select, yes {What pg_restore said: {reason}. } other {}}If the file is the export of one tenant (.ndjson), `backup restore` does not read it: it is an export, not a backup, and its own manifest says so with `restaurable: false`.',
+  'error.VALIDATION_ERROR.backup.restore_cut_short':
+    'pg_restore did not finish ({reason}), so "{database}" held only a part of the backup and was dropped. The backup file was not touched: try again, and if it ends the same way use another backup.',
+  'error.VALIDATION_ERROR.backup.restore_not_whole':
+    'The restore into "{database}" is not whole: {reason}. The database was kept only so that what came out can be copied: do not point the program at it. To try again, delete it or give another name.',
+  /** What a restore that is not whole left out; also the detail of `backup verify --restore`. */
+  'platform.backup.restore.incomplete':
+    '{counted, select, yes {the restored database has {missing}} other {part of the backup did not go in}}{said, select, yes {. pg_restore said: {errors}} other {}}',
+  'platform.backup.restore.missing.tables': '{restored} of {expected} tables',
+  'platform.backup.restore.missing.policies': '{restored} of {expected} isolation policies',
+  'platform.backup.restore.missing.keys': '{restored} of {expected} keys (primary, unique and foreign)',
+  'platform.backup.restore.missing.checks': '{restored} of {expected} CHECK constraints',
+  'platform.backup.restore.missing.triggers': '{restored} of {expected} triggers',
   'platform.backup.role.unreadable': 'the current role could not be read',
   'platform.backup.role.superuser': 'superuser',
   'platform.backup.role.limited':
     'the role "{role}" is subject to the isolation policies (FORCE ROW LEVEL SECURITY), so pg_dump would fail halfway through the dump, and a partial backup is worse than none, because it looks like one.\nPoint BACKUP_DATABASE_URL to a role with BYPASSRLS (or a superuser): a backup has to see every row by definition. It is not inherited from the migrator, on purpose.',
   'platform.backup.ended.signal': 'it ended by the signal {signal} without a chance to explain itself',
+  'platform.backup.ended.signal_said': 'it ended by the signal {signal}; before that it said: {said}',
   'platform.backup.ended.silent':
     'it ended with {code, select, unknown {an unknown code} other {code {code}}} and said nothing on stderr',
   'platform.backup.verify.reviewed': 'restored and reviewed: {entities} entity(ies), {findings} finding(s)',
-  'platform.backup.verify.could_not_restore': 'it could not be restored',
   'platform.backup.verify.entry_unbalanced': 'debits {debits} ≠ credits {credits} in a POSTED entry',
   'platform.backup.verify.balance_apart':
     'materialized balance {stored} ≠ sum of posted lines {posted} (period {period})',
@@ -1847,8 +1859,6 @@ export const EN = {
   // the employer liability and the ISN: an answer of the panel the engine does not know
   'error.VALIDATION_ERROR.payroll.policy.provision_cuotas_patronales':
     'The policy provision_cuotas_patronales is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides whether the employer contributions are booked with each run or once a month, and applying the default as if it were your criterion leaves the month\'s liability split between two ways of counting it. Correct it with `mnemosine pending define provision_cuotas_patronales <{choices}>`.',
-  'error.VALIDATION_ERROR.payroll.policy.isn_momento_de_causacion':
-    'The policy isn_momento_de_causacion is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which MONTH the ISN of a payroll that crosses the month end belongs to, and with it its due date: a liability booked a month earlier than decided cannot be told from a correct one until the authority\'s demand arrives. Correct it with `mnemosine pending define isn_momento_de_causacion <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.isn_estado_que_causa':
     'The policy isn_estado_que_causa is set to "{value}" and this engine only understands {known}. None is chosen for you: that answer decides which state the ISN is declared to, and applying the default as if it were your criterion is how a firm ends up owing a state for years. Correct it with `mnemosine pending define isn_estado_que_causa <{choices}>`.',
   'error.VALIDATION_ERROR.payroll.policy.us_federal_deposit_schedule':
@@ -1907,6 +1917,16 @@ export const EN = {
     'The ISN rate of {state} in force since {since} is captured as regime «{regime}»{exempt, select, none {} other { (it exempts {exempt} a month)}}, and this engine can only compute a flat rate. The base of {base} of the period {start} to {end} is NOT computed: applying the rate as if it were flat would give an amount of the right size and the wrong value.',
   'payroll.finding.isn_tasa_cambia_dentro_del_periodo':
     '{state} changed its rate within the period {start} to {end}: the rate in force on {causation} ({rate}, since {since}) was applied to the whole base, without splitting it by days.',
+  'payroll.finding.isn_state_text_not_read':
+    '{state}: the text of its law in force on {date} was not read, so its state payroll tax carries NO due date and nothing is taken out of its base (profit sharing and work-risk indemnities stay in). A date from memory would look certain. Read so far on that date: {read, select, none {no state} other {{read}}}. Check the law of the state before you file.',
+  'payroll.finding.isn_quarterly_by_headcount':
+    '{state}: the due date is the monthly one, day {day} of the month after the payment. Its law takes the tax by the quarter, on day {day} of April, July, October and January, from an employer with up to {workers} workers on the monthly average of the year before, or in its first year. The text does not say how that average is counted, so it is not decided here: check which one is yours.',
+  'payroll.finding.isn_paid_items_left_in_base':
+    '{state}: its base still has {ptu} of profit sharing and {indemnity} of work-risk indemnities. {text, select, unread {The text of its law was not read, and several states leave them out: the tax may be over.} other {The text of its law was read and does not leave them out: an indemnity comes out only when what makes it due is what the article names.}} Check it before you file.',
+  'payroll.finding.isn_stored_liability_kept':
+    '{count} state payroll tax row(s) already stored and not paid were NOT moved: {rows}. They were written before each state had its own day, month and base. Check them before you file, because the state goes by its law.',
+  'payroll.finding.isn_stored_liability_kept.row':
+    '{jurisdiction} {storedMonth} {storedAmount}, due {storedDue, select, none {no date} other {{storedDue}}}; today it would be {month}{amount, select, same {} other { {amount}}}, due {due, select, none {no date} other {{due}}}',
   'payroll.finding.recibos_de_otra_entidad_en_la_corrida':
     '{count} Mexican payslip(s) of this run belong to workers of ANOTHER legal entity and are not part of the liability of {entityId}, which is the entity of the run\'s schedule. Their IMSS, INFONAVIT and ISN are not accrued anywhere.',
   'payroll.finding.imss_patronal_en_cero':
@@ -1919,7 +1939,7 @@ export const EN = {
   'payroll.finding.share_in_already_settled_month':
     'The run crosses the month end: {days} contribution day(s), from {start} to {end}, fall in the month starting {monthStart}, which already has {settled, select, rows {{closedRows} employer IMSS/INFONAVIT row(s) already deposited} sua {its quota reconciliation sheet already generated} other {{closedRows} employer IMSS/INFONAVIT row(s) already deposited and its quota reconciliation sheet already generated}}. That share of the contributions arrives after the month was closed: the sheet already generated counts it short and, if the month\'s row was already deposited, it is not rewritten. File the complementary return for that month.',
   'payroll.finding.pasivo_reubicado_de_mes':
-    '{count} liability row(s) of this run changed month in this close and the previous entry was removed: the answer of `isn_momento_de_causacion` moves the ISN to the month of accrual or to the month of payment, and leaving both would have doubled the tax. Check the due dates of the month that was emptied and of the one that was filled.',
+    '{count} liability row(s) of this run changed month in this close and the previous entry was removed: each month now carries only its share, and leaving both would have doubled the tax. Check the due dates of the month that was emptied and of the one that was filled.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
     '{count} liability row(s) are no longer in \'pending\' —deposited, waived or marked late— and were NOT rewritten: {rows}. Changing their amount would erase the evidence of what was paid.',
   'payroll.finding.us_state_deposit_date_not_computed':
@@ -2139,6 +2159,11 @@ export const EN = {
     'their record with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02` and stamp again. If they are not, the ' +
     'subsidy was not theirs and less ISR was withheld than was due: this run is already approved, no command calculates it again or voids ' +
     'it, and its receipt cannot be stamped here. The next run causes no subsidy for them. Nothing was sent to the PAC and nothing was written.',
+  'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime':
+    'The paycheck of employee {employee} was not stamped: it takes back {amount} of employment subsidy that the month did not grant, and ' +
+    'their TipoRegimen {regime} cannot state it (NOM106: only the regime 02 states TipoOtroPago 007 or 008). The run was calculated with ' +
+    'the regime 02: set it back with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02`, stamp, and then change it. ' +
+    'Nothing was sent to the PAC and nothing was written.',
   'payroll.employee.edit.number_taken': 'The employee number "{number}" already belongs to another employee of this firm. Nothing was written.',
   'help.employee.edit.option.sat_contract':
     'SAT contract type (c_TipoContrato), 01 to 10 or 99; from the next run it also decides the IMSS quotas and the employment subsidy (01 to 08 have them)',
@@ -2180,6 +2205,17 @@ export const EN = {
   'payroll.cfdi.perception.overtime_hours_type':
     'the line of type {type} carries the key 019, and its type does not say whether its hours are double or ' +
     'triple (TipoHoras); send it as `overtime` or `overtime_triple`',
+  'payroll.cfdi.perception.other_income_exempt':
+    'the line of type {type} carries the key 038, whose exempt amount the SAT takes only as 0.00, and {exempt} of ' +
+    'it is exempt; its concept needs a key of its own (a rest day worked is 054, or 055 when it is a mandatory one)',
+  'payroll.cfdi.perception.nothing_paid':
+    'no line pays anything: every earning is 0.00, and the SAT takes no perception without an amount',
+  // The same rule, when the run is calculated.
+  'error.VALIDATION_ERROR.payroll.other_income_exempt':
+    'The line of type {type} of employee {employee} carries the key 038 in `cfdi_clave_sat`, and {exempt} of it is ' +
+    'exempt from ISR. The SAT takes 038 only with an exempt amount of 0.00, so the receipt would be rejected. ' +
+    'Calculate the run again with the key of its concept: a rest day worked is 054, or 055 when it is a ' +
+    'mandatory one. Nothing was written.',
   'payroll.cfdi.line.node_not_written':
     'the perception of type {type} carries the key {key}, which needs the node {node}, and this receipt does not ' +
     'write it yet',
@@ -2188,6 +2224,19 @@ export const EN = {
     'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
     'to {max}, the calendar days of the pay period. No paycheck was written.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1318 · the labour limit of overtime, week by week ----
+  'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
+    'An overtime line has no valid hours: LISR art. 93 fr. I exempts only the overtime within the labour limit (LFT art. 66), and a line without its hours cannot be checked against it. Send `hours` on every `overtime` line, or, for workers above the minimum wage, answer overtime_isr_exemption=taxed_in_full. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_over_limit':
+    'The week from {week} to {end} has {paid} hours of overtime paid double, counting the other runs, and the limit of LFT art. 66 is {limit} hours a week. Hours of that week over the limit: {over}; they are paid triple and taxed whole. Move them to a line of type `overtime_triple`. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_needed':
+    'The overtime has {unknown} hours that do not say their week, counting the other runs of the period, and one week could have {worst}; the limit of LFT art. 66 is {limit} hours a week. Send one `overtime` line for each week with `overtime_week`, the first day of that week, as YYYY-MM-DD. If the hours without a week are of another run, calculate that run again with it. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_overlap':
+    'The overtime weeks that start on {week} and {other} share days, and each week has one limit (LFT art. 66). Send in `overtime_week` the same first day for the hours of one week, and weeks that start on the same weekday. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_invalid':
+    'An overtime line says `overtime_week` = {value}: it is the first day of the week in which its hours were worked, as YYYY-MM-DD, not after {end}, the end of the pay period. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_wrong_line':
+    'The line of type {type} says `overtime_week`, which goes only on an `overtime` line, the hours paid double. No paycheck was written.',
   // ---- MNE-001-1258 · a disability leave stated on its line (issue #1340) ----
   // `kind` is `perception` or `deduction`, `key` 014 or 006, `sent` whether the datum came at all; field names,
   // keys and catalogue names are literals. `refused` is a list of the payroll.leave.* items below.
@@ -2571,7 +2620,7 @@ export const EN = {
   'help.asset.tax_schedule.export.option.base':
     'the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one',
   'help.asset.tax_schedule.export.footer':
-    'The deduction is what the tax calendar holds for the months of the year, posted or not. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.\n' +
+    'The deduction is what the tax calendar holds for the months of the year, posted or not; a month used in part is not deducted. An asset registered before that rule keeps its months and is named with both figures. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). One acquired in the only month it was used has nothing to update: factor 1. An asset with a month not run, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.\n' +
     '\nExamples:\n' +
     '  The year, per asset:\n' +
     '    mnemosine asset tax-schedule export --year 2026\n' +
@@ -2583,14 +2632,15 @@ export const EN = {
     'Deduction of investments of {year}, {count, plural, one {# asset} other {# assets}}: {deduction}, updated {updated}. Nothing was posted.',
   /** `reason` is one of assets.tax_schedule.blocked.*. */
   'assets.tax_schedule.not_updated': '{asset} is not updated and is not in the total: {reason}.',
+  /** An asset registered before MNE-001-1354: its own figure, and the one of the rule. */
+  'assets.tax_schedule.not_moved':
+    '{asset} was registered before the tax schedule counted only complete months of use (LISR art. 31): {year} holds {deduction} over {months, plural, one {# month} other {# months}}, and complete months give {completeDeduction} over {completeMonths, plural, one {# month} other {# months}}. Its schedule was not moved.',
   'assets.tax_schedule.factor_below_one':
     '{asset}: the factor comes out at {factor}, below 1, so 1 is applied (CFF art. 17-A).',
   'assets.tax_schedule.blocked.tax_book_locked':
     'it has live rows on the book the panel does not post ({book} is posted), so its tax column would mix the two books',
   'assets.tax_schedule.blocked.months_missing':
     'its tax calendar has no row for {months}, so the deduction of the year is not complete. Run {count, plural, one {that month} other {those months}} (mnemosine depreciation post); what was deducted before this system started to depreciate it is not here',
-  'assets.tax_schedule.blocked.one_month_of_use':
-    'it was used a single month in the year ({month}), and with one month the last month of the first half that LISR art. 31 names falls outside the period',
   'assets.tax_schedule.blocked.inpc': 'the INPC factor from {from} to {to} cannot be read ({detail})',
   'error.VALIDATION_ERROR.asset.tax_schedule_not_mexican':
     'The INPC update of the deduction of investments is Mexican law (LISR art. 31), and this entity does not keep Mexican books.',
@@ -2750,7 +2800,7 @@ export const EN = {
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Sold to a dealer"',
   'policy.asset_disposal_month_depreciation.question': 'An asset is disposed of during a month: is that month depreciated first?',
   'policy.asset_disposal_month_depreciation.impact':
-    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+    'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower. On Mexican books the tax schedule counts the month of the disposal only when the asset leaves on its last day (LISR art. 31, complete months of use).',
   'policy.asset_disposal_month_depreciation.rationale':
     'NIF C-6 depreciates an asset from the moment it is available for use, as the registry manual of this system carries it, and convencion_primer_mes "mes_completo" charges that first month whole. Leaving out the month the asset leaves is the mirror of that convention: no month is depreciated twice and nothing is depreciated past the day the asset was held, the conservative option of ADR-0006. Either way the result of the disposal is what was received less the book value (IAS 16, as the IFRS manual of this system carries it); depreciating the month of the disposal first is also accepted.',
   'policy.asset_disposal_month_depreciation.why':
@@ -3740,17 +3790,17 @@ export const EN = {
   'policy.first_month_convention.question':
     'An asset bought mid-month: does it depreciate that whole month, or only the days it was owned?',
   'policy.first_month_convention.impact':
-    'Governs the first and last amount of every asset. "mes_completo" charges the full month of the in-service date; "proporcional_dias" charges only the days owned and pushes the remainder to the final month. Over the life of the asset the total is identical — what changes is which period carries it, and therefore every monthly result in between.',
+    'Governs the first and last amount of every asset in the books. "mes_completo" charges the full month of the in-service date; "proporcional_dias" charges only the days owned and pushes the remainder to the final month. Over the life of the asset the total is identical — what changes is which period carries it, and therefore every monthly result in between. The tax schedule on Mexican books does not read it: LISR art. 31 deducts by the complete months of use, so a first month used in part is not deducted.',
   'policy.first_month_convention.rationale':
-    'It is what the income tax law counts, it is simpler to audit, and it avoids a partial amount that no one can reproduce a year later without knowing the exact purchase day.',
+    'It rules the books only. It is simpler to audit, and it avoids a partial amount that no one can reproduce a year later without knowing the exact purchase day. The income tax law does not decide it: LISR art. 31 deducts by «el número de meses completos del ejercicio en los que el bien haya sido utilizado», and the tax schedule counts those whatever you answer here.',
   'policy.first_month_convention.why':
     'You buy a machine on the 20th. Charging the whole month overstates that month slightly; charging eleven days understates it and leaves a stub at the end. Neither is wrong — your firm picks one and stays with it.',
   'policy.first_month_convention.what':
-    'I apply the convention you pick to the first and last month of every asset, and I record it on the schedule row so the amount can be reproduced.',
+    'I apply the convention you pick to the first and last month of every asset in the books, and I record it on the schedule row so the amount can be reproduced.',
   'policy.first_month_convention.if_skipped':
-    'I charge the whole month, which matches how the tax law counts and is the easier of the two to defend.',
+    'I charge the whole month in the books, the easier of the two to reproduce.',
   'policy.first_month_convention.option.mes_completo':
-    'Whole month from the month it entered service (LISR counts whole months)',
+    'Whole month from the month it entered service',
   'policy.first_month_convention.option.proporcional_dias':
     'Pro rata by days owned in the first and last month',
   // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
@@ -5606,7 +5656,7 @@ export const EN = {
   'policy.employment_subsidy_separate_run.impact':
     'It decides the subsidy, the ISR withheld, the cash handed to the worker and the payroll CFDI of each paycheck of the period. Either way the period never receives the subsidy twice; with the recomputation it follows the income of the whole period, and with "none" it stays on the regular paycheck.',
   'policy.employment_subsidy_separate_run.rationale':
-    'The decree that governs the subsidy (DOF 31-12-2025) grants one amount per period to whoever earns no more than a monthly cap, so both the amount and the cap are measured on the income of the period, not of each payslip. Recomputing on the combined income applies that cap to the whole period, and a later paycheck credits only what the earlier ones did not. When the combined income is over the cap, the subsidy an earlier paycheck already caused was not due: the later paycheck credits nothing more, but that subsidy is not recovered, so the result then differs from paying the aguinaldo with the salary, which would give no subsidy at all.',
+    'The decree that governs the subsidy (DOF 31-12-2025) grants one amount per period to whoever earns no more than a monthly cap, so both the amount and the cap are measured on the income of the period, not of each payslip. Recomputing on the combined income applies that cap to the whole period, and a later paycheck credits only what the earlier ones did not. When the combined income is over the cap, the subsidy an earlier paycheck already caused was not due: the later paycheck credits nothing more, and with either answer the last paycheck of the month settles the subsidy on the income of the calendar month: over the cap it takes back what was given, and within it, it gives what was missing, as the decree and the SAT payroll guide say.',
   'policy.employment_subsidy_separate_run.why':
     'The decree measures the subsidy and its income cap per pay period, not per payslip, and paying the aguinaldo in its own run is common. Without a rule the second paycheck of the period received the subsidy again and handed the part over its ISR to the worker as cash.',
   'policy.employment_subsidy_separate_run.what':
@@ -5627,7 +5677,7 @@ export const EN = {
   'policy.employment_subsidy_eligibility_base.why':
     'The decree prorates the amount of the subsidy by 30.4 days but does not say how to measure the income against the cap before the month ends. For a wage close to the cap the two readings disagree: 5,700.00 a fortnight is under the cap counting two fortnights a month and over it counting 30.4 days.',
   'policy.employment_subsidy_eligibility_base.what':
-    'For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
+    'This is the estimate before the month ends: the last paycheck of the month goes by the real income of the calendar month and settles the subsidy. For a weekly or fortnightly paycheck I compute its monthly income both ways. When both are under the cap or both over it, I do not ask. When they disagree, I use your answer and name it in the note of the subsidy row. A monthly paycheck is its own monthly income either way.',
   'policy.employment_subsidy_eligibility_base.if_skipped':
     'I take the wage over the days of the period times 30.4, the larger income: fewer paychecks carry the subsidy.',
   'policy.employment_subsidy_eligibility_base.option.period_wage_over_days_times_30_4':
@@ -5816,13 +5866,13 @@ export const EN = {
   'policy.overtime_isr_exemption.question':
     'Do you apply the ISR exemption of LISR art. 93 fr. I to the overtime you pay?',
   'policy.overtime_isr_exemption.impact':
-    'It moves the ISR withheld on every paycheck with overtime, and the exempt part the payroll CFDI declares. "exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. The pay for a rest day worked with no other day in its place (earning `rest_day_worked`) has the same 50 % and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked.',
+    'It moves the ISR withheld on every paycheck with overtime, and the exempt part the payroll CFDI declares. "exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. The pay for a rest day worked with no other day in its place (earning `rest_day_worked`) has the same 50 % and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked, except of a worker who earns the minimum wage of their zone: the law exempts theirs whole, under either answer.',
   'policy.overtime_isr_exemption.rationale':
     'LISR art. 93 fr. I exempts 50 % of overtime pay within the labour-law limit (LFT art. 66, dated by the reform of DOF 01-05-2026), up to 5 times the minimum wage (the UMA since DOF 27-01-2016) per week of service. Withholding on the exempt half over-withholds the worker every period. Taxing it whole is for a firm that cannot evidence the overtime was worked, where the SAT would reject the exemption.',
   'policy.overtime_isr_exemption.why':
     'The law exempts part of the overtime, but only overtime that was really worked and recorded. A firm with time records applies the exemption; one without them may prefer to withhold on all of it.',
   'policy.overtime_isr_exemption.what':
-    'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed.',
+    'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the taxable one. Every overtime line must carry its `hours`: a line without them, or hours of one week that, added to the other lines and runs, pass the LFT weekly limit, stop the run before any paycheck is written. A line says its week in `overtime_week`; without it, all its hours must fit in one week. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed, except for a worker who earns the minimum wage: theirs is exempt whole, and its hours are asked to check the limit.',
   'policy.overtime_isr_exemption.if_skipped':
     'I apply the exemption of the law.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
@@ -5833,13 +5883,13 @@ export const EN = {
   'policy.overtime_exempt_weeks.question':
     'How many weeks of service does a pay period count for the overtime cap of LISR art. 93 fr. I (5 UMA per week)?',
   'policy.overtime_exempt_weeks.impact':
-    'It moves the exempt overtime of every period that is not a whole number of weeks, and the LFT hours limit of that period: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
+    'It moves the exempt overtime of every period that is not a whole number of weeks, not the LFT hours limit, which is of each week: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
   'policy.overtime_exempt_weeks.rationale':
     'Fraction I caps the exemption "por cada semana de servicios" and neither the LISR, its regulation nor the RMF says how a period that is not a whole number of weeks counts them. Days / 7 scales the weekly cap to the days of the period, the way the ISR tariff of each period is scaled to its days (Anexo 8 RMF: weekly, ten-day, fifteen-day and monthly tariffs). Whole weeks is the stricter reading of the words, and never exempts a part of a week: it withholds more. Please confirm this default.',
   'policy.overtime_exempt_weeks.why':
     'The law caps overtime per week, but most payrolls pay by quincena or month, and there are two honest ways to count the weeks in them.',
   'policy.overtime_exempt_weeks.what':
-    'I multiply the 5 UMA cap and the LFT weekly hours by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
+    'I multiply the 5 UMA cap by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
   'policy.overtime_exempt_weeks.if_skipped':
     'I count the period\'s days / 7.',
   'policy.overtime_exempt_weeks.option.calendar_days_over_seven':
@@ -5897,23 +5947,6 @@ export const EN = {
     'Where the work is performed (the employee\'s work state)',
   'policy.isn_taxing_state.option.domicilio_fiscal':
     'The state of the firm\'s tax domicile, for every worker',
-
-  'policy.isn_recognition_basis.question':
-    'Do you accrue the ISN when the payroll is earned, or when it is paid?',
-  'policy.isn_recognition_basis.impact':
-    'It moves the expense between months whenever a pay period straddles a month end.',
-  'policy.isn_recognition_basis.rationale':
-    'The payroll expense it rides on is accrued, and splitting the tax from its base puts the two in different months for no reason. Firms on a cash criterion for state taxes can say so here.',
-  'policy.isn_recognition_basis.why':
-    'A pay period that starts in one month and ends in the next has to land somewhere, and the two answers give different monthly results.',
-  'policy.isn_recognition_basis.what':
-    'I date the ISN liability by the criterion you choose here, and the due date by the state calendar either way.',
-  'policy.isn_recognition_basis.if_skipped':
-    'It accrues with the payroll that caused it.',
-  'policy.isn_recognition_basis.option.devengo':
-    'When earned, with the payroll it belongs to',
-  'policy.isn_recognition_basis.option.pago':
-    'When paid, with the cash that leaves',
 
   'policy.employer_contribution_accrual.question':
     'Do you accrue the employer IMSS and INFONAVIT contributions with every pay run, or once a month when they are paid?',
@@ -6035,6 +6068,22 @@ export const EN = {
     'Only who is paid the minimum wage and nothing else taxed is spared: with another taxed earning, the tariff on the whole base',
   'policy.minimum_wage_isr_exemption.option.minimum_wage_part_never_taxed':
     'The minimum wage is never taxed: with another taxed earning, the tariff on the excess alone',
+  'policy.minimum_wage_benefit_excess.question':
+    'When a worker who earns the minimum wage of their zone gets an aguinaldo, a vacation premium or a Sunday premium above the legal minimum, how much of it is exempt from ISR?',
+  'policy.minimum_wage_benefit_excess.impact':
+    'It decides the ISR withheld, the net pay and the exempt part on the payroll CFDI of a worker whose contractual daily wage is at most the minimum wage of their zone, only when one of those benefits is above the legal minimum. Read by minimum-wage-benefits.ts. The legal minimum itself is always exempt whole, and then this key is not read. With "larger_of_the_two" the exempt part is the legal minimum or the general cap, whichever is larger (30 UMA of aguinaldo a year, 15 UMA of vacation premium a year, 1 UMA for each Sunday). With "general_cap_on_the_excess" it is the legal minimum plus the general cap. The other workers have the general cap under either answer. Paychecks already calculated are not changed.',
+  'policy.minimum_wage_benefit_excess.rationale':
+    'LISR art. 93 fr. I exempts the benefits of minimum-wage workers «cuando no excedan de los mínimos señalados por la legislación laboral», and fr. II says of what exceeds them that «se pagará el impuesto en los términos de este Título». "larger_of_the_two" takes fr. II at its word: what exceeds the minimum pays tax, and only the larger of the two exemptions counts. "general_cap_on_the_excess" reads that fr. XIV is also a term of that Title, so its general cap applies to the excess. The RMF for 2026, the SAT criteria and its payroll guide do not settle it (read 2026-12-23). Of the two readings the default is the one that can only withhold more, the conservative option of ADR-0006, decision 1, and the annual computation can return what was withheld in excess.',
+  'policy.minimum_wage_benefit_excess.why':
+    'The law exempts the legal minimum of these benefits for who earns the minimum wage, and has a general exemption for everyone; it does not say whether the two add up. In 2026, 40 days of aguinaldo at 315.04 are 12,601.60: the 15 days of law, 4,725.60, are exempt, and the ISR falls on 7,876.00 with the larger of the two or on 4,356.70 with both.',
+  'policy.minimum_wage_benefit_excess.what':
+    'I measure the legal minimum on the minimum wage of the worker\'s zone: 15 days of aguinaldo, in proportion for who has not worked the whole year; 25 % of the vacation days of the law; and 25 % of the day for a Sunday. A benefit within it is exempt whole. Above it I exempt what your answer says and withhold on the rest.',
+  'policy.minimum_wage_benefit_excess.if_skipped':
+    'Above the legal minimum I exempt only the larger of the two and withhold on the rest.',
+  'policy.minimum_wage_benefit_excess.option.larger_of_the_two':
+    'The larger of the two: the legal minimum or the general cap; the rest is taxed',
+  'policy.minimum_wage_benefit_excess.option.general_cap_on_the_excess':
+    'Both: the legal minimum, and the general cap on what exceeds it',
   'payslip.minimum_wage_isr.not_withheld':
     'No ISR is withheld: the worker earns only the minimum wage of the area (zone {zone}), LISR art. 96, first paragraph. ISR base of the period {taxable}; minimum wage of the period {minimum} ({days} days at {daily}).',
   'payslip.minimum_wage_isr.tariff_on_whole_base':
@@ -8347,6 +8396,8 @@ export const EN = {
   'platform.backup.list.never_verified': 'never',
   /** When the restore was last rehearsed, and its findings. Stored English in the row; the table renders it. */
   'platform.backup.list.verified_on': '{date} ({findings, plural, one {# finding} other {# findings}})',
+  /** The last rehearsal did not restore it whole. Stored English in the row; the table renders it. */
+  'platform.backup.list.verify_failed': 'did NOT restore ({date})',
   /** An export has no restore to rehearse. Stored English in the row; the table renders it. */
   'platform.backup.list.export_not_verified': 'n/a (export, not restorable)',
   /** `backup verify` of a file that is not there. */
@@ -8363,6 +8414,18 @@ export const EN = {
   'platform.backup.verify.restored': 'restored into a throwaway database',
   /** The rehearsed restore failed. */
   'platform.backup.verify.not_restored': 'did NOT restore',
+  /** Before restoring a file with no seal that the person allowed. */
+  'platform.backup.restore.unsealed': '{file} has no seal, so nothing shows that it is as it was made.',
+  'platform.backup.verify.allow_unsealed_alone':
+    '--allow-unsealed only goes with --restore: without it nothing is restored.',
+  /** An older manifest does not count what the backup holds, and the file does not list everything. */
+  'platform.backup.restore.not_compared':
+    'Neither the manifest nor the file says how many of these the backup holds, so they were not compared: {kinds}.',
+  'platform.backup.contents.tables': 'tables',
+  'platform.backup.contents.policies': 'isolation policies',
+  'platform.backup.contents.keys': 'primary, unique and foreign keys',
+  'platform.backup.contents.checks': 'CHECK constraints',
+  'platform.backup.contents.triggers': 'triggers',
   /** What the rehearsed restore checked. */
   'platform.backup.verify.counts':
     '{entities, plural, one {# entity checked} other {# entities checked}} · {findings, plural, one {# finding} other {# findings}}',
@@ -8598,6 +8661,9 @@ export const EN = {
   'backup.sealed.unknown_format': '{file} was sealed by a newer version of the program. Open it with that version.',
   'backup.sealed.expected':
     'The manifest of {file} says it is sealed, and it is not: it is not the file that was made with that manifest, so it was not used.',
+  /** `backup restore` and `backup verify --restore` of a file with no seal, without --allow-unsealed. */
+  'backup.sealed.missing':
+    '{file} has no seal: it was made before backups were encrypted, or not by this program, and nothing shows that it is as it was made. Nothing was restored. If you know where it comes from, run it again with --allow-unsealed.',
   'backup.sealed.exists': '{file} already exists, and a file is never written over another.',
   'backup.sealed.not_a_backup':
     '{file} is an export of one firm, not a backup: it cannot be restored. To read it: `mnemosine backup decrypt {file} --output <path>`.',
@@ -9764,8 +9830,10 @@ WHAT IS RECORDED
   'ledger.account.set.iva_credit_unreadable': 'Unreadable value "{value}" for {key}: use taxed_only, exempt_only or mixed, or leave it empty to clear it.',
   'ledger.account.set.income_statement_category_unreadable': 'Unreadable value "{value}" for {key}: use financing or operating, or leave it empty to clear it.',
   /** `account balance show`, when a period is open. */
+  'ledger.balance.carry_differs':
+    'The close carried {carried} into {period} and the ledger says {difference} more: the ledger is what is shown. Run `mnemosine ledger check` to find the difference.',
   'ledger.account.balance.open_period_note':
-    'Note: beginning_balance is only seeded at the hard close; in open periods it reads the activity, not the cumulative balance.',
+    'Note: beginning_balance is everything posted before the period. While a period is open, an entry posted in it changes the periods after it.',
   /** `account role set` / `seed` / `sync`. */
   'ledger.account.role.set.would_point': 'The role {role}{qualifier} would point to {code} {name}',
   'ledger.account.role.set.left_history':
@@ -9853,8 +9921,8 @@ WHAT IS RECORDED
     '{count, plural, one {# draft} other {# drafts}} older than {days, plural, one {# day} other {# days}}. Post them with entry post, or withdraw them.',
   /** `ledger auxiliary show`: the heading, why its beginning balance is not reliable, and the totals. */
   'ledger.ledger.auxiliary.heading': '{code} {name} · {period} ({status}) · beginning {beginning}{unreliable}',
-  'ledger.ledger.auxiliary.no_carry': "no carry-forward: {period} is '{status}'",
-  'ledger.ledger.auxiliary.no_previous': 'no previous period: there is no cumulative balance to carry',
+  'ledger.ledger.auxiliary.not_final': "not final: {period} is '{status}', and an entry posted there changes it",
+  'ledger.ledger.auxiliary.no_previous': 'no period before this one',
   'ledger.ledger.auxiliary.totals': 'debits {debits} · credits {credits} · ending {ending}',
   'ledger.ledger.auxiliary.drift': ' (computed {computed}: there is drift — run ledger check)',
   /** `ledger balance show --dim`. */
@@ -10796,9 +10864,11 @@ WHAT IS RECORDED
   'payroll.isn_calculate.run_required': '--run <payRunId> is required: the ISN is computed from the paychecks of one pay run, because that is where the remunerations and the states are.',
   'payroll.isn_calculate.run_not_found': 'No pay run {id} in this entity. A run of another entity is not visible here on purpose: the ISN of a run belongs to the entity whose calendar produced it.',
   'payroll.isn_calculate.heading': 'ISN — pay run {id}',
-  'payroll.isn_calculate.window': '{start} -> {end} ({status}) · accrual date {date}',
+  'payroll.isn_calculate.window':
+    '{start} -> {end} ({status}) · paid {date}, the day that causes the tax',
   /** The two commands carry the two ISN panel keys, untranslated. */
-  'payroll.isn_calculate.defaults_unanswered': 'At least one criterion is a declared DEFAULT and not a decision of the firm. Answer them with `{stateCommand}` / `{momentCommand}`.',
+  'payroll.isn_calculate.defaults_unanswered':
+    'The state each worker is taxed in follows a declared DEFAULT and not a decision of the firm. Answer it with `{stateCommand}`.',
   'payroll.isn_calculate.total': 'ISN computed: {amount} MXN across {count} state(s)',
   'payroll.isn_calculate.findings': '{blocking} blocking, {warnings} warning(s). A blocking finding means a base was NOT computed: that is a hole in the number above, not a zero.',
   'payroll.isn_calculate.not_accrued': 'Nothing was accrued here. The liability is written when the run closes.',
@@ -10808,8 +10878,10 @@ WHAT IS RECORDED
   /** `scope` is `all` with --all-entities. */
   'payroll.tax_deposit.summary': '{shown} of {total} row(s) · {amount} MXN shown · status {statuses}{scope, select, all { · all entities} other {}}',
   'payroll.tax_deposit.overdue': '{count} row(s) are past their due date and still open. Overdue employer tax accrues surcharges and updating by law; the date is the date.',
-  'payroll.tax_deposit.due_date_rule': 'Due dates here follow the general rule (the 17th of the following month) and are NOT adjusted to a business day: article 12 of the CFF needs a holiday calendar this system does not have, and several states publish their own ISN calendar. Check the state calendar before you rely on an ISN date.',
-  'payroll.tax_deposit.not_computed': '{count} row(s) have no deposit date: {jurisdictions}. A US state sets its own deposit schedule and this system does not compute it yet; they are listed under --until whatever the date, so that none is left out.',
+  'payroll.tax_deposit.due_date_rule':
+    'The IMSS and INFONAVIT dates are the 17th of the law and a state payroll tax carries the day of its own state. None is adjusted to a business day: article 12 of the CFF needs a holiday calendar this system does not have.',
+  'payroll.tax_deposit.not_computed':
+    '{count} row(s) have no due date: {jurisdictions}. The deposit schedule of a US state is not computed yet, and a Mexican state whose law was not read gets no date; they are listed under --until whatever the date, so that none is left out.',
   'payroll.employee.create.file_missing': 'Missing --file: identifiers are read from a file, never from flags.',
   'payroll.employee.create.file_not_json': '--file is not valid JSON.',
   'payroll.employee.create.file_not_object': '--file must hold ONE employee as a JSON object; bulk loading is `{command}`.',
@@ -10845,7 +10917,7 @@ WHAT IS RECORDED
     'The paycheck of {employee} is refused: it pays {income} and {count, plural, =0 {it takes no deduction} other {its deductions take {withheld}}}, so its net would be {net}. {count, plural, =0 {} other {Deductions, the largest first: {deductions}. }}A paycheck cannot pay less than zero, and no deduction is trimmed on its own. Lower or leave out the deduction that does not fit, or correct the perceptions, and calculate the run again. Nothing was written.',
   /** One deduction: `type` is a stored code, and `amount` is money. */
   'error.VALIDATION_ERROR.payroll.negative_net.item':
-    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} other {{type}}} {amount}",
+    "{type, select, isr {ISR} imss_employee {IMSS quota of the worker} infonavit_credit {INFONAVIT credit} employment_subsidy_recovered {employment subsidy of the month taken back} other {{type}}} {amount}",
   'payrun.type_unknown': 'expected one of {types}',
   // ==== end of I8b · payroll ====
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
@@ -12074,7 +12146,7 @@ WHAT IS RECORDED
     'Calculate gross to net for each employee in the inputs file and total the run; ' +
     'a run that is not approved can be calculated again, which rebuilds its paychecks',
   'help.pay_run.calculate.argument.id': 'pay run to calculate',
-  'help.pay_run.calculate.option.file': 'JSON with the employee inputs: an array, or {shape}',
+  'help.pay_run.calculate.option.file': 'JSON with the employee inputs: an array, or {shape}; an overtime line says its week in overtime_week, since the labour limit is of each week',
   'help.pay_run.approve.description':
     'Approve a calculated run, sealing its totals and writing the employer liability; irreversible',
   'help.pay_run.approve.argument.id': 'calculated pay run to approve',
@@ -12410,8 +12482,6 @@ WHAT IS RECORDED
   // MNE-001-1045 · why a sale's tax schedule could not be computed.
   'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
     'it was not used a whole month in {year} before the sale, so LISR art. 31 gives no period of use to update by',
-  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
-    'it was used a single month in {year} ({month}), and with one month the last month of the first half that LISR art. 31 names falls outside the period',
   'filing.workpaper.isr.asset_sale_blocked.inpc':
     'the INPC factor from {from} to {to} cannot be read ({detail})',
   'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':
@@ -12424,6 +12494,8 @@ WHAT IS RECORDED
     'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
   // ==== end of decision review #1505 ====
   // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
+  'filing.workpaper.isr.finding_regime_undeclared':
+    'The company does not declare its tax regime, and the regime decides how the provisional payment is worked out: with the profit coefficient under the general regime (601, LISR art. 14), or on what was collected less what was paid under RESICO (626, LISR art. 211). Declare it with `mnemosine entity edit <entity> --tax-regime <code>`, as its tax status certificate states it, and generate the paper again.',
   'filing.workpaper.isr.finding_ptu_not_captured':
     'The PTU paid in {year} was not captured. From May, the provisional payment of {period} subtracts it in equal eighths, cumulatively (LISR art. 14 fr. II a)), and the ledger does not say what was paid: taken as zero, the payment would be overstated. Generate the paper again with --ptu-paid <amount>, or with --ptu-paid 0 if no PTU was paid in {year}.',
   'filing.workpaper.isr.finding_coefficient_stale':
@@ -12852,19 +12924,23 @@ WHAT IS RECORDED
   'help.ptu.allocate.option.excluded': 'employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)',
   'help.ptu.allocate.option.eventual': 'employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)',
   'help.ptu.allocate.option.confidence': 'employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker\'s plus 20 % (LFT art. 127 fr. II)',
+  'help.ptu.allocate.option.position_average': 'employee=amount pairs, comma-separated, for workers with less than three years of service: the average PTU of the last three years of the position each one holds, which their cap also counts (LFT art. 127 fr. VIII); 0 when nobody in that position was paid PTU',
   'help.ptu.allocate.footer':
     'Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).\n' +
-    'Each share is capped at 90 days of the worker\'s daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); what the caps take off is shown as undistributed, not shared out again.\n' +
+    'Each share is capped at 90 days of the worker\'s daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); with less than three years of service, the average of their position counts too: the sheet names who lacks it, and --position-average gives it. What the caps take off is shown as undistributed, not shared out again.\n' +
     'The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.\n' +
     '\nExamples:\n' +
     '  The split of 2026, with the general manager out and two eventual workers:\n' +
     '    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015',
   'ptu.allocate.worker_twice': 'Worker {worker} is named twice in --excluded, --eventual or --confidence: name each worker once. Nothing was read.',
+  'ptu.allocate.position_average_invalid': '--position-average "{value}" is not valid: write each worker once as number=amount, to the cent, for example E014=55000.00. Nothing was read.',
   'ptu.allocate.summary': 'PTU {year}: {ptu} from entry {entry} ({status}); distributed {distributed}, left by the caps {undistributed}; the PTU provision holds {provisioned}.',
   'ptu.allocate.confidence_reference': 'Confidence wages are counted up to {max} a day: the best-paid ordinary worker, {worker}, plus 20 % (LFT art. 127 fr. II).',
   'ptu.allocate.finding.provision_differs': 'The PTU provision holds {provisioned} at the end of {year} and the sheet distributes {distributed}. If the sheet is right, give that figure to `ptu close --capped-amount` (LFT art. 127 fr. VIII).',
   'ptu.allocate.finding.history_incomplete': 'The ledger holds no paid run from {from}: the three-year average of LFT art. 127 fr. VIII reads only the PTU paid through this system, so a worker\'s cap may be higher than shown.',
+  'ptu.allocate.finding.position_average_missing': 'With less than three years of service, the cap also counts the average PTU of the last three years of the position (LFT art. 127 fr. VIII), and the program does not have it for {workers}. They may be due more than shown: give it with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU.',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'The PTU of {year} has no live entry: run `mnemosine ptu close --year {year}` first, and the sheet splits the PTU it proposes. Nothing was read.',
+  'error.VALIDATION_ERROR.ptu.allocate.position_average_three_years': '--position-average names {workers}, who already had three years of service in {year}: their cap uses the PTU they received themselves (LFT art. 127 fr. VIII). Take them out. Nothing was read.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: no worker with that number was paid salary in {year} by an approved run of this entity. Nothing was read.',
   // ==== MNE-001-943 · the run that pays the PTU (issue #1419) ====
   'help.ptu.run.description': 'Calculate a bonus pay run that pays each worker their PTU of the year, as `ptu allocate` splits it',
@@ -12882,6 +12958,7 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'Pay run {run} is of type {type}: the PTU is paid in a run of its own, of type bonus (`mnemosine pay-run create --type bonus`). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.paid_within_the_year': 'The run is paid on {date}: the PTU of {year} is paid after 31 December {year}, once the year\'s profit is known. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.other_roles': 'Run {run} already pays the PTU of {year} from a sheet with other workers in --excluded, --eventual or --confidence. Name the same ones, or void that run (`mnemosine ptu void {run}`). Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.run.position_average_missing': 'The PTU of {year} would be cut without a figure the law counts: {workers}. With less than three years of service, the cap also counts the average PTU of the last three years of their position (LFT art. 127 fr. VIII), and the program does not have it. Give it with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU; or leave them for a later run with --unclaimed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.unclaimed_without_share': '--unclaimed names {workers}: no worker with that number has a share to pay in the PTU of {year}. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.nobody_left': 'No worker is left to pay in the PTU of {year}: each one with a share is in another run or in --unclaimed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.typed_line': 'The PTU of {year} has its `ptu close`, so its amounts come from the distribution sheet and are not typed. Take the `ptu` lines out and pay it with `mnemosine ptu run <pay-run> --year {year}`, in a bonus run. Nothing was written.',
@@ -14469,6 +14546,8 @@ WHAT IS RECORDED
     '"{policy}" is {value} and the law sets a minimum of {floor} on {date}. {note} That minimum is not up to the firm and the panel cannot offer to lower it: paying above it is a benefit, paying below it is a labor claim with the calculation of this system as evidence.',
   'error.VALIDATION_ERROR.policy.blank':
     'A policy is not answered with a blank: "{policy}" would be marked as decided by the firm with an empty value, and the engine would read it as zero. Give a value, or leave it pending.',
+  'error.VALIDATION_ERROR.policy.retired':
+    '{policy} is no longer a decision of the firm: the law answers it. Nothing was stored.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
     "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
   // src/services/reporting, the cash flow statement and its tie-out
@@ -15637,10 +15716,14 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.backup.verify.option.restore':
     'RESTORE it into a throwaway database and run the ledger checks (the only real proof)',
   'help.backup.verify.option.strict': 'exit 4 on warnings too',
+  'help.backup.verify.option.allow_unsealed':
+    'with --restore: restore a file that has no seal, made before backups were encrypted; only one you know the origin of',
   'help.backup.restore.description': 'Restore a backup into a NEW database; never over an existing one',
   'help.backup.restore.argument.file': 'backup file to restore',
   'help.backup.restore.option.target': 'name of the NEW database to create and restore into',
   'help.backup.restore.option.json': 'JSON output',
+  'help.backup.restore.option.allow_unsealed':
+    'restore a file that has no seal, made before backups were encrypted; only one you know the origin of',
   'help.status.description': 'Health snapshot: config, live provider probes, database and RLS (redacted, shareable)',
   'help.status.option.all': 'Probe every configured profile, not only the active failover chain',
   'help.status.option.tenant': 'Tenant (for the RLS-active check)',
@@ -16642,6 +16725,36 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // ==== MNE-001-975: what a folder's ./.env may set (src/config/env-file.ts, src/ai/providers/folder-url.ts) ====
   'config.env_file.not_taken':
     '{file}: {variables} not taken. A variable that changes how programs load goes in your shell or ~/.mnemosine/.env, not in the .env of a folder.',
+  'config.env_file.unapproved':
+    '{file}: its settings are not taken, because you have not approved that file with its present content. To see what it sets and approve it, run `{command}` in that folder.',
+  'config.env_file.not_written': '{file} is not approved, so nothing was written to it. Approve it with `{command}` and repeat.',
+  'help.config.description': 'The settings of the folder you work in',
+  'help.config.approve.description':
+    'Approve, for you alone, the .env of this folder, so that its settings are taken (as direnv allow)',
+  'help.config.approve.footer':
+    'It shows the path of the file and the names of the variables it sets, never a value, and asks.\n' +
+    'The approval is for that file with that content: when it changes, it asks again. The .env of the\n' +
+    'folder where mnemosine is installed, and your own ~/.mnemosine/.env, need no approval.\n' +
+    'Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosine/project-approvals.json.\n' +
+    'Examples:\n' +
+    '  See what the .env of this folder sets, and approve it:\n' +
+    '    mnemosine config approve\n' +
+    '  The same for a scheduled job, with the account that runs it and once you have read the file:\n' +
+    '    mnemosine config approve --yes',
+  'config.approve.absent': 'There is no {file}: there is nothing to approve.',
+  'config.approve.unreadable': '{file} cannot be read as a file, so it cannot be approved.',
+  'config.approve.already_own': '{file} is your own: there is nothing to approve.',
+  'config.approve.already_installation': '{file} is the one of the folder mnemosine is installed in: there is nothing to approve.',
+  'config.approve.already_approved': '{file} is already approved with this content.',
+  'config.approve.names': 'It sets: {names}',
+  'config.approve.no_names': 'It sets no variable.',
+  'config.approve.never_taken':
+    'Not taken even when approved: {names}. A variable that changes how programs load goes in your shell or ~/.mnemosine/.env.',
+  'config.approve.scope':
+    'Its settings can choose the database, the vault, the model provider and the addresses the program calls when you work in this folder. Approve it only if you know who wrote it.',
+  'config.approve.confirm': 'Take the settings of this file from now on?',
+  'config.approve.no_terminal': 'There is no terminal to confirm on. Read the file, then repeat with --yes. Nothing was approved.',
+  'config.approve.done': 'Approved for you: {file}, with this content. When it changes, it asks again.',
   'provider.folder_url.refused':
     'Provider {name}: {variable} in {file} leads to {host}, and {credential} does not come from that file, so nothing was sent. If you trust {host} with it, run: {command}. Another host asks again.',
   'provider.folder_url.credential.anthropic': 'your Anthropic sign-in',

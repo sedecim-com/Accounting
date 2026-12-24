@@ -126,6 +126,7 @@ Commands:
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
   vault|boveda                           The vault of secrets on this machine: the e.firma and the API keys, encrypted
+  config|configuracion                   The settings of the folder you work in
   report|reporte                         Financial statements, trial balance, general ledger and ageing
   ledger|mayor                           The general ledger itself: integrity checks, stale drafts, auxiliaries and balances
   cfdi                                   The CFDI mirror: list, inspect, SAT status, the classifier trail, and posting an issued CFDI
@@ -8677,7 +8678,7 @@ Options:
   --base <base>                            the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one
   -h, --help                               display help for command
 
-The deduction is what the tax calendar holds for the months of the year, posted or not. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
+The deduction is what the tax calendar holds for the months of the year, posted or not; a month used in part is not deducted. An asset registered before that rule keeps its months and is named with both figures. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). One acquired in the only month it was used has nothing to update: factor 1. An asset with a month not run, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
 
 Examples:
   The year, per asset:
@@ -10671,7 +10672,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --file <path>                            JSON with the employee inputs: an array, or {"employee_inputs": [...]}
+  --file <path>                            JSON with the employee inputs: an array, or {"employee_inputs": [...]}; an overtime line says its week in overtime_week, since the labour limit is of each week
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
@@ -10679,7 +10680,15 @@ Examples:
   # Gross to net for every employee in the file: [{"employee_id": "…",
   # "earnings": [{"earning_type": "salary", "amount": 7500}]}, …]
   mnemosine pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
-  # In that file, a disability leave the employer pays is one more line of
+  # In that file, overtime paid double is one line of "earnings" for each week,
+  # with its hours and the first day of that week. The labour limit is of each
+  # week (9 hours in 2026 and 2027); without "overtime_week" the hours pass only
+  # while they all fit in one week. The hours beyond it are paid triple, in a
+  # line of type "overtime_triple", which is taxed whole. The exempt part keeps
+  # its own cap, 5 UMA for each week of the period (key overtime_exempt_weeks).
+  # {"earning_type": "overtime", "amount": 1350, "hours": 9, "days": 3,
+  #  "overtime_week": "2026-07-06"}
+  # A disability leave the employer pays is one more line of
   # "earnings". A leave it discounts is a line of "deductions" with
   # "cfdi_clave_sat": "006", "is_pre_tax": false and the same leave data:
   # {"earning_type": "social_welfare", "cfdi_clave_sat": "014", "amount": 1650,
@@ -12050,10 +12059,11 @@ Options:
   --excluded <numbers>                     employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)
   --eventual <numbers>                     employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)
   --confidence <numbers>                   employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker's plus 20 % (LFT art. 127 fr. II)
+  --position-average <number=amount,...>   employee=amount pairs, comma-separated, for workers with less than three years of service: the average PTU of the last three years of the position each one holds, which their cap also counts (LFT art. 127 fr. VIII); 0 when nobody in that position was paid PTU
   -h, --help                               display help for command
 
 Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).
-Each share is capped at 90 days of the worker's daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); what the caps take off is shown as undistributed, not shared out again.
+Each share is capped at 90 days of the worker's daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); with less than three years of service, the average of their position counts too: the sheet names who lacks it, and --position-average gives it. What the caps take off is shown as undistributed, not shared out again.
 The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.
 
 Examples:
@@ -12085,6 +12095,7 @@ Options:
   --excluded <numbers>                     employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)
   --eventual <numbers>                     employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)
   --confidence <numbers>                   employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker's plus 20 % (LFT art. 127 fr. II)
+  --position-average <number=amount,...>   employee=amount pairs, comma-separated, for workers with less than three years of service: the average PTU of the last three years of the position each one holds, which their cap also counts (LFT art. 127 fr. VIII); 0 when nobody in that position was paid PTU
   --unclaimed <numbers>                    employee numbers, comma-separated, who have not collected: their share stays in the PTU provision and a later run pays it
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
@@ -13756,6 +13767,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --restore                                RESTORE it into a throwaway database and run the ledger checks (the only real proof)
   --strict                                 exit 4 on warnings too
+  --allow-unsealed                         with --restore: restore a file that has no seal, made before backups were encrypted; only one you know the origin of
   -h, --help                               display help for command
 ```
 
@@ -13776,6 +13788,8 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --target <database>      name of the NEW database to create and restore into
   --json                   JSON output
+  --allow-unsealed         restore a file that has no seal, made before backups
+                           were encrypted; only one you know the origin of
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external
@@ -13862,6 +13876,45 @@ Examples:
 
 VAULT_KEY_FILE names the current key until the rotation ends; then point it to the new one.
 If it is interrupted, run the same command again: it goes on where it stopped.
+```
+
+## `mnemosine config` (alias: configuracion)
+
+```
+Usage: mnemosine config|configuracion [options] [command]
+
+The settings of the folder you work in
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  approve|aprobar [options]  Approve, for you alone, the .env of this folder, so
+                             that its settings are taken (as direnv allow)
+  help [command]             display help for command
+```
+
+### `mnemosine config approve` (alias: aprobar)
+
+```
+Usage: mnemosine config approve|aprobar [options]
+
+Approve, for you alone, the .env of this folder, so that its settings are taken
+(as direnv allow)
+
+Options:
+  -y, --yes   skip the confirmation prompt
+  -h, --help  display help for command
+
+It shows the path of the file and the names of the variables it sets, never a value, and asks.
+The approval is for that file with that content: when it changes, it asks again. The .env of the
+folder where mnemosine is installed, and your own ~/.mnemosine/.env, need no approval.
+Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosine/project-approvals.json.
+Examples:
+  See what the .env of this folder sets, and approve it:
+    mnemosine config approve
+  The same for a scheduled job, with the account that runs it and once you have read the file:
+    mnemosine config approve --yes
 ```
 
 ## `mnemosine report` (alias: reporte)

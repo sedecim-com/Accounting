@@ -12,7 +12,9 @@ import { z } from 'zod';
 // send their key, is approved once by that person with
 // `mnemosine providers approve <profile>`, as `direnv allow` approves an
 // .envrc, and recorded here, under THEIR home directory: never in the
-// project, never in the database.
+// project, never in the database. The folder's ./.env is approved the same way
+// with `mnemosine config approve` (src/config/env-file.ts), which is why this
+// store lives in src/config and imports nothing of it.
 //
 // SECURITY: the store holds a key DERIVED from what was approved, never the
 // command itself, so nothing here can print or leak a helper's text. The key
@@ -24,14 +26,15 @@ import { z } from 'zod';
 // throws by its path: the gate fails closed.
 // ============================================================
 
-export type ApprovalKind = 'helper' | 'pair';
+const APPROVAL_KINDS = ['helper', 'pair', 'env-file'] as const;
+export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
 
 const fileSchema = z
   .object({
     salt: z.string().regex(/^[0-9a-f]{32}$/).optional(),
     approvals: z.record(
       z.string(),
-      z.object({ kind: z.enum(['helper', 'pair']), file: z.string(), approved_at: z.string() }).strict()
+      z.object({ kind: z.enum(APPROVAL_KINDS), file: z.string(), approved_at: z.string() }).strict()
     ),
   })
   .strict();
@@ -109,6 +112,13 @@ export function recordApprovals(
     content.approvals = {};
   }
   for (const e of entries) {
+    // One approval per ./.env: a new content takes the place of the one before.
+    if (e.kind === 'env-file') {
+      const file = canonical(e.file);
+      for (const [key, a] of Object.entries(content.approvals)) {
+        if (a.kind === e.kind && a.file === file) delete content.approvals[key];
+      }
+    }
     content.approvals[deriveKey(e.material, content.salt)] = {
       kind: e.kind, file: canonical(e.file), approved_at: now.toISOString(),
     };

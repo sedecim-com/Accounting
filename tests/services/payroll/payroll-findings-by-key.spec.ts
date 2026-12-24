@@ -16,9 +16,15 @@ import type { ErrorMessageKey } from '../../../src/utils/errors.js';
 import { calcularIsn, type HallazgoNomina } from '../../../src/services/payroll/mx/isn-calculator.js';
 import { calcularFiniquito, type EntradaFiniquito } from '../../../src/services/payroll/mx/finiquito-math.js';
 import { findingText } from '../../../src/i18n/payroll-finding-text.js';
+import type { IsnStateRules } from '../../../src/services/payroll/mx/isn-state-rules.js';
 
 const mockQuery = query as unknown as Mock;
-const MARCH = { periodoInicio: '2026-03-01', periodoFin: '2026-03-15', fechaCausacion: '2026-03-15' };
+/** Jalisco as it was read, and a state that takes the tax by the quarter from who has few workers. */
+function isnRules(): IsnStateRules {
+  const read = { quarterlyUpToWorkers: null, ptuExcluded: true, indemnityByLawExcluded: true, indemnityByContractExcluded: true };
+  return new Map([['JAL', { ...read, dueDay: 12 }], ['BCN', { ...read, dueDay: 25, quarterlyUpToWorkers: 25 }]]);
+}
+const MARCH = { periodoInicio: '2026-03-01', periodoFin: '2026-03-15', fechaCausacion: '2026-03-15', rules: isnRules() };
 const BASE = [{ estado: 'JAL', base: '100000.0000', trabajadores: 7 }];
 
 function rate(over: Record<string, unknown> = {}): Record<string, unknown> {
@@ -97,6 +103,19 @@ describe('the ISN findings are keys, rendered in the reader language', () => {
     );
     expect(findingText(h, 'en')).toMatch(/^JAL changed its rate within the period 2026-03-01 to 2026-03-15/);
   });
+
+  it('MNE-001-1350 · a state whose text was not read, and one that takes the tax by the quarter', async () => {
+    const unread = await isnFinding([rate({ estado: 'AGU' })], [{ estado: 'AGU', base: '1000.0000', trabajadores: 1 }]);
+    expect(findingText(unread, 'es')).toBe(
+      'AGU: no se leyó el texto de su ley vigente al 2026-03-15, así que su impuesto sobre nómina NO lleva fecha ' +
+        'límite y nada sale de su base (la PTU y las indemnizaciones por riesgo de trabajo se quedan). Una fecha de ' +
+        'memoria parecería cierta. Leídos hasta ahora a esa fecha: BCN, JAL. Revisa la ley del estado antes de declarar.'
+    );
+    expect(findingText(unread, 'en')).toMatch(/^AGU: the text of its law in force on 2026-03-15 was not read/);
+    const quarterly = await isnFinding([rate({ estado: 'BCN' })], [{ estado: 'BCN', base: '1000.0000', trabajadores: 1 }]);
+    expect(findingText(quarterly, 'es')).toMatch(/^BCN: la fecha límite es la mensual, el día 25 .* con hasta 25 trabajadores /);
+    expect(findingText(quarterly, 'en')).toMatch(/^BCN: the due date is the monthly one, day 25 .* up to 25 workers /);
+  });
 });
 
 type Case = readonly [TranslationKey, MessageParams, string];
@@ -123,9 +142,8 @@ const LIABILITY: readonly Case[] = [
       'Presenta la complementaria de ese mes.'],
   ['payroll.finding.pasivo_reubicado_de_mes', { count: 1 },
     '1 renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se ' +
-      'retiró: la respuesta de `isn_momento_de_causacion` mueve el ISN al mes del devengo o al del pago, y ' +
-      'dejar los dos habría duplicado el impuesto. Revisa las fechas límite del mes que se vació y del que ' +
-      'se llenó.'],
+      'retiró: cada mes lleva ahora sólo su parte, y dejar los dos habría duplicado el impuesto. Revisa las ' +
+      'fechas límite del mes que se vació y del que se llenó.'],
   ['payroll.finding.pasivo_ya_depositado_no_se_toca', { count: 2, rows: 'imss_employer/MX, isn/MX-JAL' },
     "2 renglón(es) de pasivo ya no están en 'pending' —depositados, dispensados o marcados como " +
       'tardíos— y NO se reescribieron: imss_employer/MX, isn/MX-JAL. Cambiarles el importe borraría la ' +

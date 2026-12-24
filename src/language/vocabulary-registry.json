@@ -2792,13 +2792,6 @@
     },
     {
       "class": "policy-key",
-      "where": "isn_momento_de_causacion",
-      "es": "isn_momento_de_causacion",
-      "en": "isn_recognition_basis",
-      "why": "«Momento de causación» es cuándo se reconoce el pasivo, y en inglés contable la pareja canónica de ese eje es `accrual` / `cash` basis, que es exactamente lo que valen sus dos opciones y como el propio archivo lo llama («Firms on a cash criterion for state taxes», pending-catalog.ts:1422). `isn_accrual_timing` habría prejuzgado una de las dos."
-    },
-    {
-      "class": "policy-key",
       "where": "linea_banco_sin_partida_al_cierre",
       "es": "linea_banco_sin_partida_al_cierre",
       "en": "unexplained_bank_line_at_close",
@@ -3994,20 +3987,6 @@
       "es": "domicilio_fiscal",
       "en": "tax_domicile",
       "why": "«Tax domicile» es el término inglés establecido y ya aparece tres veces en la prosa de esta misma clave (pending-catalog.ts:1381, :1391, :1397). Se traduce porque aquí es un CONCEPTO nuestro y no un campo del SAT: el atributo `DomicilioFiscalReceptor` del CFDI es otra cosa y no se toca en este tramo."
-    },
-    {
-      "class": "policy-value",
-      "where": "isn_momento_de_causacion/devengo",
-      "es": "devengo",
-      "en": "accrual",
-      "why": "`accrual` es el término contable inglés para el devengo y el que el árbol ya usa 20 veces en `src --include='*.ts'`. Pareja canónica de `cash`, que es lo que hace que la clave `isn_recognition_basis` se lea sola."
-    },
-    {
-      "class": "policy-value",
-      "where": "isn_momento_de_causacion/pago",
-      "es": "pago",
-      "en": "cash",
-      "why": "`cash` y no `payment`: en inglés el eje es «accrual basis vs cash basis», y el propio `defaultRationale` de esta clave ya lo llama así («Firms on a cash criterion for state taxes can say so here», pending-catalog.ts:1422). `payment` habría dejado la pareja `accrual`/`payment`, que no es la que un contador estadounidense reconoce."
     },
     {
       "class": "policy-value",
@@ -5280,13 +5259,6 @@
       "es": "INPC_PERIODO_INVERTIDO",
       "en": "INPC_PERIODS_OUT_OF_ORDER",
       "why": "Evito `REVERSED` a propósito: en este sistema «reversed» ya está tomado por la reversa de pólizas (ALREADY_REVERSED, columna `reversed_by_entry_id`), y un código fiscal que dijera REVERSED se leería como una anulación contable. `PERIODS_OUT_OF_ORDER` dice el defecto real —el mes «más antiguo» es posterior al «más reciente», y el factor de la LISR saldría del revés—. Contrato publicado: salto de versión y `details.legacy_code` una versión (D5)."
-    },
-    {
-      "class": "error-code",
-      "where": "src/services/fiscal/inpc/factor.ts:231",
-      "es": "INPC_MEDIO_PERIODO_DE_UN_MES",
-      "en": "INPC_HALF_PERIOD_SINGLE_MONTH",
-      "why": "Nombra la regla que se topa: el «último mes de la primera mitad» del art. 31 de la LISR con un periodo de uso de un solo mes, donde el mes que la ley manda tomar cae fuera. `HALF_PERIOD` es la traducción del concepto legal citado en el propio docblock; `SINGLE_MONTH` es la condición que lo dispara. Contrato publicado: salto de versión y `details.legacy_code` una versión (D5)."
     },
     {
       "class": "error-code",
@@ -7824,6 +7796,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the minimum wage of the period is never taxed, and the tariff applies to the excess alone."
+    },
+    {
+      "class": "policy-key",
+      "where": "minimum_wage_benefit_excess",
+      "es": "minimum_wage_benefit_excess",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1316): how much of a benefit above the legal minimum is exempt from ISR for a worker who earns the minimum wage."
+    },
+    {
+      "class": "policy-value",
+      "where": "minimum_wage_benefit_excess/larger_of_the_two",
+      "es": "larger_of_the_two",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the legal minimum or the general cap, whichever is larger, is exempt."
+    },
+    {
+      "class": "policy-value",
+      "where": "minimum_wage_benefit_excess/general_cap_on_the_excess",
+      "es": "general_cap_on_the_excess",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the legal minimum is exempt, and the general cap applies to the excess."
     },
     {
       "class": "policy-key",
