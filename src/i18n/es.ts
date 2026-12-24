@@ -1691,6 +1691,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '{state}: no se leyó el texto de su ley vigente al {date}, así que su impuesto sobre nómina NO lleva fecha límite y nada sale de su base (la PTU y las indemnizaciones por riesgo de trabajo se quedan). Una fecha de memoria parecería cierta. Leídos hasta ahora a esa fecha: {read, select, none {ningún estado} other {{read}}}. Revisa la ley del estado antes de declarar.',
   'payroll.finding.isn_quarterly_by_headcount':
     '{state}: la fecha límite es la mensual, el día {day} del mes siguiente al pago. Su ley cobra el impuesto por trimestre, el día {day} de abril, julio, octubre y enero, al patrón con hasta {workers} trabajadores en el promedio mensual del año anterior, o en su primer año. El texto no dice cómo se cuenta ese promedio, así que aquí no se decide: revisa cuál es la tuya.',
+  'payroll.finding.isn_paid_items_left_in_base':
+    '{state}: su base todavía lleva {ptu} de PTU y {indemnity} de indemnizaciones por riesgo de trabajo. {text, select, unread {No se leyó el texto de su ley, y varios estados las dejan fuera: el impuesto puede ir de más.} other {Se leyó el texto de su ley y no las deja fuera: una indemnización sale sólo cuando la hace exigible lo que el artículo nombra.}} Revísalo antes de declarar.',
   'payroll.finding.isn_stored_liability_kept':
     '{count} renglón(es) de impuesto sobre nómina ya guardados y sin pagar NO se movieron: {rows}. Se escribieron antes de que cada estado tuviera su día, su mes y su base. Revísalos antes de declarar, porque el estado se rige por su ley.',
   'payroll.finding.isn_stored_liability_kept.row':

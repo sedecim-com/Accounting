@@ -289,6 +289,37 @@ describe('MNE-001-1350 · the due date is the day of each state, or none', () =>
   });
 });
 
+describe('MNE-001-1240 · what the law of a state leaves out travels as a dated fact, never as a constant', () => {
+  it('the states of each exclusion are the ones whose rows say so on the day of the payment', async () => {
+    mockPolicy.mockResolvedValue({ key: 'isn_estado_que_causa', value: 'centro_de_trabajo', defined: true, question: '', rationale: null });
+    mockQuery.mockResolvedValue({ rows: [] });
+    const day = { value: '17.0000' }, yes = { value: '1.0000' };
+    mockFacts.mockResolvedValue(new Map([
+      ['isn.due_day.cmx', day], ['isn.ptu_excluded.cmx', yes], ['isn.risk_indemnity_by_law_excluded.cmx', yes],
+      ['isn.due_day.que', day], ['isn.risk_indemnity_by_contract_excluded.que', yes],
+    ]));
+    await basesIsnDeCorrida({ tenantId: 't1', entityId: 'e1', payRunId: 'pr1', payDate: '2026-03-16' });
+    expect((mockQuery.mock.calls[0] as [string, unknown[]])[1].slice(7)).toEqual([['CMX'], ['CMX'], ['QUE']]);
+  });
+
+  it('what is still in the base is said, with the reason', async () => {
+    mockQuery.mockImplementation((_sql: string, [state]: string[]) => Promise.resolve({ rows: [vigencia({ estado: state })] }));
+    const { hallazgos: said } = await calcularIsn({
+      bases: [
+        { estado: 'AGU', base: '100450', trabajadores: 1, ptuInBase: '100000', indemnityInBase: '450' },
+        { estado: 'NLE', base: '450', trabajadores: 1, ptuInBase: '0', indemnityInBase: '450' },
+        { estado: 'JAL', base: '450', trabajadores: 1, ptuInBase: '0', indemnityInBase: '0' },
+      ],
+      ...MARZO,
+    });
+    const left = said.filter((h) => h.codigo === 'isn_paid_items_left_in_base').map((h) => findingText(h, 'es'));
+    expect(left).toEqual([
+      'AGU: su base todavía lleva 100000.00 de PTU y 450.00 de indemnizaciones por riesgo de trabajo. No se leyó el texto de su ley, y varios estados las dejan fuera: el impuesto puede ir de más. Revísalo antes de declarar.',
+      'NLE: su base todavía lleva 0.00 de PTU y 450.00 de indemnizaciones por riesgo de trabajo. Se leyó el texto de su ley y no las deja fuera: una indemnización sale sólo cuando la hace exigible lo que el artículo nombra. Revísalo antes de declarar.',
+    ]);
+  });
+});
+
 describe('quién decide el estado que causa: la política, no el motor', () => {
   it('con la omisión agrupa por el centro de trabajo del trabajador', async () => {
     mockPolicy.mockResolvedValue({
@@ -312,7 +343,8 @@ describe('quién decide el estado que causa: la política, no el motor', () => {
     expect(sql).toContain('p.tenant_id = $1');
     expect(sql).toContain('e.entity_id = $3');
     // The fourth is the key of a discounted leave, which is not a payment (MNE-001-1273).
-    expect(params).toEqual(['t1', 'pr1', 'e1', '006']);
+    // Then what a state may leave out, and the states that do: none here, no text was read (MNE-001-1240).
+    expect(params).toEqual(['t1', 'pr1', 'e1', '006', 'ptu', '014', '01', [], [], []]);
   });
 
   it('con domicilio_fiscal agrupa por el estado de la entidad', async () => {

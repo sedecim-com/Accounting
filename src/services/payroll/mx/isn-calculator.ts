@@ -4,8 +4,9 @@ import { query } from '../../../database/connection.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import type { MessageParams } from '../../../i18n/index.js';
 import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js';
-import { LEAVE_DEDUCTION_KEY } from './disability-leave.js';
-import { isnDueDate, isnStateRulesAt, type IsnStateRules } from './isn-state-rules.js';
+import { LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
+import { PTU_EARNING } from './isr-exemption.js';
+import { isnDueDate, isnStateRulesAt, type IsnStateRule, type IsnStateRules } from './isn-state-rules.js';
 
 // ============================================================
 // ISN · EL IMPUESTO SOBRE NÓMINAS QUE NO EXISTÍA
@@ -108,6 +109,10 @@ export interface BaseIsn {
   base: string;
   /** Cuántos recibos componen la base: el hallazgo dice a cuántos afecta. */
   trabajadores: number;
+  /** Profit sharing still inside `base`: the law of the state was not read, or taxes it (MNE-001-1240). */
+  ptuInBase?: string;
+  /** Work-risk indemnities still inside `base`, for the same reasons. */
+  indemnityInBase?: string;
 }
 
 export interface EntradaIsn {
@@ -341,7 +346,10 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
     // ONLY A STATE WHOSE TEXT WAS READ GETS A DATE (MNE-001-1350). The rest are
     // named: the 17th written for all of them was the day of the IMSS.
     const rule = rules.get(estado);
-    const notice = (code: 'isn_state_text_not_read' | 'isn_quarterly_by_headcount', params: MessageParams): void => {
+    const notice = (
+      code: 'isn_state_text_not_read' | 'isn_quarterly_by_headcount' | 'isn_paid_items_left_in_base',
+      params: MessageParams
+    ): void => {
       hallazgos.push({
         codigo: code, severidad: 'aviso', estado, periodo,
         mensaje: { key: `payroll.finding.${code}`, params: { state: estado, ...params } },
@@ -351,6 +359,13 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
       notice('isn_state_text_not_read', { date: fechaCausacion, read: [...rules.keys()].sort().join(', ') || 'none' });
     } else if (rule.quarterlyUpToWorkers !== null) {
       notice('isn_quarterly_by_headcount', { workers: rule.quarterlyUpToWorkers, day: rule.dueDay });
+    }
+    const [ptu, indemnity] = [b.ptuInBase, b.indemnityInBase].map((amount) => new Decimal(amount ?? 0));
+    if (!ptu.plus(indemnity).isZero()) {
+      notice('isn_paid_items_left_in_base', {
+        ptu: ptu.toFixed(2), indemnity: indemnity.toFixed(2),
+        text: rule ? 'read' : 'unread',
+      });
     }
 
     const base = new Decimal(b.base).toDecimalPlaces(ESCALA);
@@ -371,6 +386,9 @@ export async function calcularIsn(entrada: EntradaIsn): Promise<ResultadoIsn> {
 
   return { porEstado, hallazgos, total: total.toFixed(ESCALA) };
 }
+
+/** c_TipoIncapacidad of a work risk, on a 014 line. */
+const WORK_RISK = '01';
 
 export type CriterioEstadoIsn = 'centro_de_trabajo' | 'domicilio_fiscal';
 
@@ -480,54 +498,73 @@ export async function basesIsnDeCorrida(ctx: ContextoBasesIsn): Promise<BasesIsn
   // payment made: «erogaciones realizadas» (CDMX, art. 158; Jalisco, art. 41),
   // «erogaciones efectuadas» (Querétaro, art. 72), «monto total de los pagos»
   // (Nuevo León, art. 156; Baja California, art. 151-14). Quoted, with their
-  // sources, in src/ai/docs/payroll.md. A leave the employer pays (014) stays in.
+  // sources, in src/ai/docs/payroll.md. A leave the employer pays (014) stays in,
+  // but for the indemnity below.
   //
-  // Several states leave out given items (profit sharing, social welfare,
-  // indemnities for occupational risks). That is not recorded yet: when it is,
-  // it is cut here (MNE-001-1240).
-  const discountedLeave = `LEFT JOIN LATERAL (
-             SELECT SUM(d.amount) AS discounted FROM paycheck_deductions d
-              WHERE d.paycheck_id = p.id AND d.cfdi_clave_sat = $4 AND NOT d.is_employer_contribution
-           ) l ON true`;
-  const sql =
-    criterio === 'domicilio_fiscal'
-      ? `SELECT UPPER(TRIM(COALESCE(le.state_province, ''))) AS estado,
-                COALESCE(SUM(GREATEST(p.gross_earnings - COALESCE(l.discounted, 0), 0)), 0)::text AS base,
-                COUNT(*)::int AS trabajadores
-           FROM paychecks p
-           JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
-           JOIN legal_entities le ON le.id = e.entity_id AND le.tenant_id = e.tenant_id
-           ${discountedLeave}
-          WHERE p.tenant_id = $1 AND p.pay_run_id = $2
-            AND e.entity_id = $3 AND e.country_code = 'MX'
-          GROUP BY 1
-          ORDER BY 1`
-      : `SELECT UPPER(TRIM(COALESCE(e.work_state, ''))) AS estado,
-                COALESCE(SUM(GREATEST(p.gross_earnings - COALESCE(l.discounted, 0), 0)), 0)::text AS base,
-                COUNT(*)::int AS trabajadores
-           FROM paychecks p
-           JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
-           ${discountedLeave}
-          WHERE p.tenant_id = $1 AND p.pay_run_id = $2
-            AND e.entity_id = $3 AND e.country_code = 'MX'
-          GROUP BY 1
-          ORDER BY 1`;
+  // WHAT THE LAW OF THE STATE LEAVES OUT IS CUT HERE AND NOWHERE ELSE
+  // (MNE-001-1240): profit sharing, and the 014 line of a work risk (type 01)
+  // declared as an indemnity, by what makes it due. Each by the dated fact of its
+  // state on the day of the payment, and per paycheck, never below zero. What
+  // stays in although some state leaves it out travels beside the base, so
+  // `calcularIsn` can say it. The other items the five laws exempt (social
+  // welfare, indemnities of a termination…) are not cut: nobody has read them
+  // against the lines a paycheck stores.
+  const statesWhere = (cut: (rule: IsnStateRule) => boolean): string[] =>
+    [...rules].filter(([, rule]) => cut(rule)).map(([state]) => state);
+  const stateColumn = criterio === 'domicilio_fiscal' ? 'le.state_province' : 'e.work_state';
+  const sql = `
+    SELECT state AS estado,
+           SUM(GREATEST(gross - discounted - ptu_out - by_law_out - by_contract_out, 0))::text AS base,
+           COUNT(*)::int AS trabajadores,
+           SUM(ptu - ptu_out)::text AS "ptuInBase",
+           SUM(by_law + by_contract - by_law_out - by_contract_out)::text AS "indemnityInBase"
+      FROM (
+        SELECT paid.*,
+               CASE WHEN state = ANY($8::text[]) THEN ptu ELSE 0 END AS ptu_out,
+               CASE WHEN state = ANY($9::text[]) THEN by_law ELSE 0 END AS by_law_out,
+               CASE WHEN state = ANY($10::text[]) THEN by_contract ELSE 0 END AS by_contract_out
+          FROM (
+            SELECT UPPER(TRIM(COALESCE(${stateColumn}, ''))) AS state, p.gross_earnings AS gross,
+                   COALESCE(l.discounted, 0) AS discounted, COALESCE(x.ptu, 0) AS ptu,
+                   COALESCE(x.by_law, 0) AS by_law, COALESCE(x.by_contract, 0) AS by_contract
+              FROM paychecks p
+              JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+              JOIN legal_entities le ON le.id = e.entity_id AND le.tenant_id = e.tenant_id
+              LEFT JOIN LATERAL (
+                SELECT SUM(d.amount) AS discounted FROM paycheck_deductions d
+                 WHERE d.paycheck_id = p.id AND d.cfdi_clave_sat = $4 AND NOT d.is_employer_contribution
+              ) l ON true
+              LEFT JOIN LATERAL (
+                SELECT SUM(pe.amount) FILTER (WHERE pe.earning_type = $5) AS ptu,
+                       SUM(pe.amount) FILTER (WHERE risk AND pe.disability_indemnity_due_by = 'law') AS by_law,
+                       SUM(pe.amount) FILTER (WHERE risk AND pe.disability_indemnity_due_by <> 'law') AS by_contract
+                  FROM (SELECT *, cfdi_clave_sat = $6 AND disability_type = $7 AS risk
+                          FROM paycheck_earnings WHERE paycheck_id = p.id) pe
+              ) x ON true
+             WHERE p.tenant_id = $1 AND p.pay_run_id = $2
+               AND e.entity_id = $3 AND e.country_code = 'MX'
+          ) paid
+      ) cut
+     GROUP BY state
+     ORDER BY state`;
 
-  const r = await ejecutar<{ estado: string; base: string; trabajadores: number }>(sql, [
+  const r = await ejecutar<{ estado: string } & Omit<BaseIsn, 'estado'>>(sql, [
     ctx.tenantId,
     ctx.payRunId,
     ctx.entityId,
     LEAVE_DEDUCTION_KEY,
+    PTU_EARNING,
+    LEAVE_PERCEPTION_KEY,
+    WORK_RISK,
+    statesWhere((rule) => rule.ptuExcluded),
+    statesWhere((rule) => rule.indemnityByLawExcluded),
+    statesWhere((rule) => rule.indemnityByContractExcluded),
   ]);
 
   return {
     criterio,
     criterioDefinido: politica.defined,
     rules,
-    bases: r.rows.map((f) => ({
-      estado: f.estado === '' ? null : f.estado,
-      base: f.base,
-      trabajadores: f.trabajadores,
-    })),
+    bases: r.rows.map((f) => ({ ...f, estado: f.estado === '' ? null : f.estado })),
   };
 }

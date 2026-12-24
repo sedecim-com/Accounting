@@ -4,7 +4,7 @@ import { Command } from 'commander';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
-import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import {
   acumularPasivoPatronal,
   resplitStraddlingLiabilities,
@@ -258,6 +258,60 @@ describe('the state payroll tax by the text of each state', () => {
       const r = await accrue(runId);
       expect(await taxRows(runId)).toHaveLength(1);
       expect(r.hallazgos.map((h) => h.codigo)).toContain('pasivo_ya_depositado_no_se_toca');
+    });
+  });
+
+  describe('MNE-001-1240 · profit sharing and work-risk indemnities', () => {
+    it('100,000.00 of PTU is out of the base in the five states read, and whole in one not read', async () => {
+      const states = ['CMX', 'NLE', 'JAL', 'QUE', 'BCN', 'AGU'];
+      const runId = await run(states.map((state) => ({ state, lines: [PTU] })));
+      const r = await accrue(runId);
+      expect((await taxRows(runId)).map((x) => [x.jurisdiction, x.amount])).toEqual([['MX-AGU', '3000.00']]);
+      const kept = spoken(r, 'isn_paid_items_left_in_base');
+      expect(kept).toHaveLength(1);
+      expect(kept[0]).toMatch(/^AGU\b.*100,?000\.00/);
+    });
+
+    it('beside wages, only the PTU leaves the base', async () => {
+      const runId = await run([{ state: 'JAL', lines: [{ amount: 10000 }, PTU] }]);
+      await accrue(runId);
+      expect((await taxRows(runId)).map((x) => x.amount)).toEqual(['300.00']);
+    });
+
+    it('the exclusion is a dated fact: a PTU paid before the text read is still taxed', async () => {
+      const runId = await run([{ state: 'JAL', lines: [PTU] }], ['2023-05-16', '2023-05-31', '2023-05-31']);
+      await accrue(runId);
+      expect((await taxRows(runId)).map((x) => x.amount)).toEqual(['3000.00']);
+    });
+
+    it.each([
+      // Due by law: the four states whose article names it.
+      ['law', { CMX: '300.00', NLE: '300.00', JAL: '300.00', QUE: '300.00', BCN: '450.00', AGU: '450.00' }],
+      // Due by contract: Mexico City's 157 fr. IV speaks only of the law.
+      ['collective_contract', { CMX: '450.00', NLE: '300.00', JAL: '300.00', QUE: '300.00', BCN: '450.00', AGU: '450.00' }],
+    ] as const)('a work-risk indemnity due by %s', async (dueBy, expected) => {
+      const states = Object.keys(expected);
+      const runId = await run(states.map((state) => ({ state, lines: [{ amount: 10000 }, indemnity(dueBy)] })));
+      const r = await accrue(runId);
+      expect(Object.fromEntries((await taxRows(runId)).map((x) => [x.jurisdiction.slice(3), x.amount]))).toEqual(expected);
+      const kept = r.hallazgos.filter((h) => h.codigo === 'isn_paid_items_left_in_base').map((h) => h.estado).sort();
+      expect(kept).toEqual(states.filter((s) => expected[s as keyof typeof expected] === '450.00').sort());
+    });
+
+    it('a subsidy that is no indemnity, or an indemnity of an illness, stays in the base without a notice', async () => {
+      const runId = await run([{ state: 'JAL', lines: [{ amount: 10000 }, indemnity(undefined), indemnity('law', '02')] }]);
+      const r = await accrue(runId);
+      expect((await taxRows(runId)).map((x) => x.amount)).toEqual(['600.00']);
+      expect(r.hallazgos.map((h) => h.codigo)).not.toContain('isn_paid_items_left_in_base');
+    });
+
+    // Last: it answers the panel of this tenant.
+    it('a firm taxed where its entity is reads the law of that state, not of the worker\'s', async () => {
+      await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'isn_estado_que_causa', 'domicilio_fiscal', f.userId);
+      await query(`UPDATE legal_entities SET state_province = 'JAL' WHERE id = $1 AND tenant_id = $2`, [f.entityId, f.tenantId]);
+      const runId = await run([{ state: 'AGU', lines: [{ amount: 10000 }, PTU] }]);
+      await accrue(runId);
+      expect((await taxRows(runId)).map((x) => [x.jurisdiction, x.amount, x.due_date])).toEqual([['MX-JAL', '300.00', '2026-07-12']]);
     });
   });
 });

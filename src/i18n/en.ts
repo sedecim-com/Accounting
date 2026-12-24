@@ -1919,6 +1919,8 @@ export const EN = {
     '{state}: the text of its law in force on {date} was not read, so its state payroll tax carries NO due date and nothing is taken out of its base (profit sharing and work-risk indemnities stay in). A date from memory would look certain. Read so far on that date: {read, select, none {no state} other {{read}}}. Check the law of the state before you file.',
   'payroll.finding.isn_quarterly_by_headcount':
     '{state}: the due date is the monthly one, day {day} of the month after the payment. Its law takes the tax by the quarter, on day {day} of April, July, October and January, from an employer with up to {workers} workers on the monthly average of the year before, or in its first year. The text does not say how that average is counted, so it is not decided here: check which one is yours.',
+  'payroll.finding.isn_paid_items_left_in_base':
+    '{state}: its base still has {ptu} of profit sharing and {indemnity} of work-risk indemnities. {text, select, unread {The text of its law was not read, and several states leave them out: the tax may be over.} other {The text of its law was read and does not leave them out: an indemnity comes out only when what makes it due is what the article names.}} Check it before you file.',
   'payroll.finding.isn_stored_liability_kept':
     '{count} state payroll tax row(s) already stored and not paid were NOT moved: {rows}. They were written before each state had its own day, month and base. Check them before you file, because the state goes by its law.',
   'payroll.finding.isn_stored_liability_kept.row':
