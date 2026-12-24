@@ -317,6 +317,8 @@ export const EN = {
   'accounting.grouping_code.not_in_catalog':
     'The grouping code "{code}" is not in the c_CodAgrup catalog in force on {date}. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
   'accounting.grouping_code.invalid': 'Invalid grouping code: {code}',
+  'accounting.grouping_code.heading':
+    'The grouping code {code} "{name}" is accepted, and it is a heading: RMF 2026 rule 2.8.1.5 fr. I asks for the value of the first-level subaccount closest to the account. It has {subaccounts}{more, plural, =0 {} one {, and one more: {last}} other {, and # more, up to {last}}}.',
   // journal-entry-service.ts: `entry preview` and `entry edit`
   'accounting.entry_preview.period_closed': 'the period is {status}: posting will fail',
   'accounting.entry_preview.soft_close_refuses':
@@ -4625,11 +4627,11 @@ export const EN = {
   'policy.anexo24_account_without_grouping_code.question':
     'Generating the Anexo 24 catalogue with accounts that have no grouping code: refuse, or emit them?',
   'policy.anexo24_account_without_grouping_code.impact':
-    'The CtaCatalogo node requires CodigoAgrupador on every account. An account without one either gets left out of the file — so the balance references an account the catalogue does not declare — or goes in empty and the XSD rejects it.',
+    'The CtaCatalogo node requires CodigoAgrupador on every account. RMF rule 2.8.1.5 fr. I wants the account number to be the same in the catalogue and in the balance of the period. So an account with a balance or movement in the month, or with a filed account under it, always stops the file until it has its code. This choice is about the ones at zero: stop for them too, or leave them out of the catalogue and of the balance.',
   'policy.anexo24_account_without_grouping_code.rationale':
-    'Emitting an incomplete catalogue is worse than emitting none: the balance filed afterwards references accounts the catalogue never declared, and that inconsistency is exactly what the authority validates across filings. Stopping costs a mapping session; filing a catalogue that contradicts the balance costs a rejection with the deadline already spent.',
+    'An account at zero this month can move the next one, and then its missing code stops the file with the deadline running. Stopping now costs a mapping session, done once for every month that follows.',
   'policy.anexo24_account_without_grouping_code.why':
-    'Every account in the file needs its SAT grouping code, and I can either stop and tell you which ones are missing or hand you a catalogue that does not match the balance you will file next.',
+    'Every account in the file needs its SAT grouping code. For the ones at zero I can either stop and tell you which they are, or leave them out of the month and list them.',
   'policy.anexo24_account_without_grouping_code.what':
     'I refuse to generate and name the accounts that are missing their grouping code.',
   'policy.anexo24_account_without_grouping_code.if_skipped':
@@ -4637,7 +4639,7 @@ export const EN = {
   'policy.anexo24_account_without_grouping_code.option.bloquear':
     'Refuse to generate until every account carries its grouping code',
   'policy.anexo24_account_without_grouping_code.option.omitir_y_avisar':
-    'Leave them out of the file and list them',
+    'Leave out, and list, the ones with no balance and no movement in the month; refuse for the others (RMF rule 2.8.1.5 fr. I)',
   'policy.anexo24_voucher_money_without_trace.question':
     'A voucher moves bank money with no registered payment behind it (a bank fee, interest, a pay run, a transfer between own accounts): what do the Anexo 24 vouchers do?',
   'policy.anexo24_voucher_money_without_trace.impact':
@@ -11893,16 +11895,18 @@ WHAT IS RECORDED
     'that it does not depend on that.',
   'migration.chart.no_type':
     '"{account}" is not created: the XML does not say whether it is an asset, a liability, equity, revenue or an expense, and ' +
-    'here there is nothing to deduce it from. {state, select, absent {It has no CodAgrup} other {Its grouping code "{group}" ' +
+    'here there is nothing to deduce it from. {state, select, absent {It has no CodAgrup} no_rule {Its grouping code "{group}" ' +
+    'is the one of the financial sector and does not say it} other {Its grouping code "{group}" ' +
     'is not in the c_CodAgrup of the tree}} and it hangs from no account whose type is known. Map a grouping code to it or ' +
     'give it a parent, and import again.',
   /** The same reason, short, for the list of what was left out. */
   'migration.chart.no_type_detail':
-    '{state, select, absent {no CodAgrup} other {CodAgrup="{group}" outside the c_CodAgrup}} and no parent to inherit from',
+    '{state, select, absent {no CodAgrup} no_rule {CodAgrup="{group}", which says nothing about the type,} other {CodAgrup="{group}" outside the c_CodAgrup}} and no parent to inherit from',
   'migration.chart.type_inherited':
     '"{account}" is born as {type} because it inherits it from its parent "{parent}": {state, select, absent {the row has no ' +
-    'CodAgrup} other {its grouping code "{group}" is not in the c_CodAgrup of the tree}}. The account is created, but it can ' +
-    'NOT be filed with the SAT until a grouping code is mapped to it.',
+    'CodAgrup} no_rule {its grouping code "{group}" is the one of the financial sector and says nothing about the type} other ' +
+    '{its grouping code "{group}" is not in the c_CodAgrup of the tree}}. The account is created{state, select, no_rule {.} ' +
+    'other {, but it can NOT be filed with the SAT until a grouping code is mapped to it.}}',
   'migration.chart.level_differs':
     '"{account}" declares Nivel {declared} and the hierarchy of the file puts it at {actual}{place, select, root { (it hangs ' +
     'from nothing)} other { (under "{parent}")}}. The hierarchy rules: account_level is computed by the trigger of the ' +
@@ -15085,7 +15089,8 @@ WHAT IS RECORDED
   'help.e_accounting.balance.generate.option.output':
     'write the Balanza XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)',
   'help.e_accounting.balance.generate.option.period': 'period to declare: 2026-02, its name, or the fiscal period id',
-  'help.e_accounting.balance.generate.option.type': 'envelope type: N normal, C amended (needs --modified)',
+  'help.e_accounting.balance.generate.option.type': 
+    'envelope type: N normal, C amended (needs --modified). Without it, N; or C when the month already has a sealed normal balance',
   'help.e_accounting.balance.generate.option.closing': 'the year-end balance, filed as month 13 — not December again',
   'help.e_accounting.balance.generate.option.modified':
     'date the balance being amended was modified (FechaModBal); required with --type C',
@@ -16440,17 +16445,15 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.e_accounting.voucher.description': 'The period vouchers the SAT asks for on request: PolizasPeriodo 1.3',
   'help.e_accounting.voucher.generate.description':
     'Build and archive the period vouchers XML with the evidence node of each line (CompNal, Cheque, Transferencia, OtrMetodoPago) and its hash',
-  'help.e_accounting.voucher.option.closing':
-    'the vouchers of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)',
   'help.e_accounting.voucher.option.validate_uuids': 'also check the shape of every CFDI UUID the vouchers declare',
   'help.e_accounting.subledger.description': 'The auxiliaries the SAT asks for on request: voucher folios or accounts',
   'help.e_accounting.subledger.generate.description':
     'Build and archive the voucher-folio auxiliary (AuxiliarFolios 1.3) or the account and sub-account auxiliary (AuxiliarCtas 1.3) with its hash',
-  'help.e_accounting.subledger.option.closing':
-    'the auxiliary of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)',
   'help.e_accounting.subledger.option.kind': 'which auxiliary: folios (voucher folios) or accounts (account and sub-account); no default',
   'help.e_accounting.request.option.period':
-    'period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)',
+    'period to declare: 2026-02, its name, or the fiscal period id; December carries the year-end vouchers too',
+  'help.e_accounting.request.option.closing':
+    'not for these files: their schemas have no month 13, and the year-end vouchers go in December (--period 2026-12)',
   'help.e_accounting.request.option.request_type':
     'the request the file answers (TipoSolicitud): AF audit, FC compulsory check, DE refund, CO offset; no default',
   'help.e_accounting.request.option.order_number': 'audit order number (NumOrden), required with AF and FC: ABC1234567/26',
@@ -16462,7 +16465,9 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'e_accounting.request.type_missing':
     'Say which request the file answers with --request-type ({types}). Vouchers and auxiliaries are delivered on request, never on your own, and the file states which request it answers: there is no default.',
   'e_accounting.period.missing':
-    'Say which month: --period YYYY-MM (or its name or id), or --closing for month 13 of the fiscal year.',
+    'Say which month: --period YYYY-MM (or its name or id).',
+  'e_accounting.request.closing_in_december':
+    "The vouchers file and the two auxiliaries have no month 13: the SAT's schemas list 01 to 12. The vouchers of the year-end period go in December's file: use --period with that month (2026-12). Only the balance has a month 13 (`e-accounting balance generate --closing`).",
   'e_accounting.subledger.kind_missing':
     'Say which auxiliary with --kind: folios (voucher folios) or accounts (account and sub-account). There is no default: delivering the wrong one does not answer the request.',
   'e_accounting.subledger.kind_unknown': '--kind "{value}" does not exist: use folios or accounts.',
@@ -16564,6 +16569,9 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'anexo24.voucher.origin.received_credit_note': 'the received credit note',
   'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
   'anexo24.voucher.entry_trace_remedy': 'If it went out by transfer or check, give it its trace (`{command}`) and generate again.',
+  'anexo24.voucher.cheque_number_too_long':
+    'cheque number «{cheque}» is longer than the {max} characters the Cheque node admits',
+  'anexo24.voucher.cheque_number_stays': 'a cheque number already recorded is not replaced',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'the support linked to the entry',
   'entry_support.key_unneeded': 'an entry and a CFDI are linked once: a retry finds the link and writes nothing',
@@ -16589,6 +16597,16 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'This entity holds no CFDI {uuid}. Ingest its XML first with `mnemosine ingest <file> --no-auto-post`, then link it; nothing was linked.',
   // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
+  'anexo24.catalog.ungrouped_left_out':
+    '{count, plural, one {One account stays} other {# accounts stay}} OUT of the file for having no grouping code, with no balance and no movement in the month (policy anexo24_cuenta_sin_agrupador = omitir_y_avisar): {accounts}{more, plural, =0 {} other {, and # more}}. The balance of the month does not name {count, plural, one {it} other {them}} either.',
+  'anexo24.catalog.ungrouped_needed':
+    'The account {account} "{name}" has no SAT grouping code and cannot be left out: it has a balance or movement in the month, or an account that is filed hangs from it. RMF 2026 rule 2.8.1.5 fr. I wants the same account number in the catalogue and in the trial balance. Assign it: `account map set {account} --scheme sat-agrupador --value <c_CodAgrup>`.',
+  'anexo24.balance.previous_normal':
+    'The month {period} already has a normal balance, {sealed, select, yes {sealed on {day}} other {generated on {day} and never sealed here, so the system does not know whether it was sent}} (SHA-256 {sha256}). Anexo 24, section B: after a normal balance is sent, what follows is the complementary. If that one was sent, generate this one with `--type C --modified <YYYY-MM-DD>`.',
+  'anexo24.balance.follows_sealed':
+    'The month {period} already has a normal balance sealed on {day} (SHA-256 {sha256}), so this one is the complementary (Anexo 24, section B) and needs the date it was modified: add `--modified <YYYY-MM-DD>`. If that one was never sent, generate this one with `--type N`.',
+  'anexo24.balance.accounts_left_out':
+    '{count, plural, one {One account} other {# accounts}} with no balance and no movement in the month {count, plural, one {is} other {are}} not in the catalogue of the month, and {count, plural, one {stays} other {stay}} out of the balance: {accounts}{more, plural, =0 {} other {, and # more}}.',
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +
     'date as YYMMDD (a month digit 0-1, a day digit 0-3) and a homoclave of 3. The Anexo 24 trial balance is ' +

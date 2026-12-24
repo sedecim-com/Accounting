@@ -3811,7 +3811,7 @@
         {"name":"period","flags":"--period <expr>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
-        {"name":"type","flags":"--type <N|C>","type":"string","required":false,"choices":["N","C"],"default":"N"},
+        {"name":"type","flags":"--type <N|C>","type":"string","required":false,"choices":["N","C"]},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],

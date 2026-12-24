@@ -24,6 +24,7 @@ import {
   type AccountType,
   type NormalBalance,
   type GovernanceFlags,
+  type ResultadoImportacionMapeo,
 } from '../services/accounting/account-service.js';
 import {
   prepararValidacionAgrupador,
@@ -709,7 +710,9 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
       // sembrado») no puede quedarse en el log del servicio: quien teclea el
       // comando es el único que puede sembrarlo.
       const avisar = (r: ResultadoValidacionAgrupador): void => {
-        if (r.aviso) process.stderr.write(deps.palette.yellow(`${t(r.aviso.key, r.aviso.params)}\n`));
+        for (const text of [r.aviso, r.headingNotice]) {
+          if (text) process.stderr.write(deps.palette.yellow(`${t(text.key, text.params)}\n`));
+        }
       };
 
       if (opts.dryRun) {
@@ -814,7 +817,7 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
             correr
           );
 
-      const resultados = resultado.resultados as { code: string; resultado: string }[];
+      const resultados = resultado.resultados as Pick<ResultadoImportacionMapeo, 'code' | 'resultado' | 'headingNotice'>[];
       const aplicados = resultados.filter((r) => r.resultado === 'aplicado').length;
       const sinCuenta = resultados.filter((r) => r.resultado === 'sin_cuenta');
       const vacios = resultados.filter((r) => r.resultado === 'valor_vacio');
@@ -831,6 +834,9 @@ export function registerAccountCommand(program: Command, deps: AccountCommandDep
           '\n'
       );
       for (const r of sinCuenta) process.stderr.write(deps.palette.yellow(`${t('ledger.account.map.import.no_account', { code: r.code })}\n`));
+      for (const { code, headingNotice: notice } of resultados) {
+        if (notice) process.stderr.write(deps.palette.yellow(`${code}: ${t(notice.key, notice.params)}\n`));
+      }
       for (const r of vacios) process.stderr.write(deps.palette.dim(`${t('ledger.account.map.import.empty_value', { code: r.code })}\n`));
     })
   );

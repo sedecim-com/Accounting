@@ -48,7 +48,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { billsDecidedByIngestion, cashLimitFinding, type CashDeductibilityFinding } from '../ap/cash-deductibility.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
-import { FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
+import { CHECK_NUMBER_MAX, FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 
 // ============================================================
@@ -269,6 +269,11 @@ export function assertRastroDePago(
       params: { cheque, side: lado, method: entrada.paymentMethod },
     });
   }
+  // A longer number would make the whole vouchers file fail the XSD, so the
+  // payment or the receipt that brings it is refused (MNE-001-1283).
+  if (cheque.length > CHECK_NUMBER_MAX) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.cheque_too_long', params: { cheque } });
+  }
 }
 
 /** The payment methods whose node declares an origin bank: Cheque and Transferencia. */
@@ -283,20 +288,12 @@ const METHODS_WITH_AN_ORIGIN_BANK = ['check', 'spei', 'wire', 'ach'];
  * MNE-001-570 · `receipt trace record` runs it on the merged trace.
  */
 export function assertPayerTrace(
-  input: Pick<EntradaPago, 'paymentMethod' | 'checkNumber' | 'payerAccount' | 'payerBankCode' | 'payerForeignBank'>,
+  input: Pick<EntradaPago, 'paymentMethod' | 'payerAccount' | 'payerBankCode' | 'payerForeignBank'>,
   side: 'cliente' | 'proveedor'
 ): void {
   const bank = (input.payerBankCode ?? '').trim();
   const foreign = (input.payerForeignBank ?? '').trim();
   const account = (input.payerAccount ?? '').trim();
-  // Cheque/@Num allows 20 characters: a longer one would make the whole
-  // vouchers file fail the XSD, so the receipt that brings it is refused.
-  if (side === 'cliente' && (input.checkNumber ?? '').trim().length > 20) {
-    throw new ValidationError({
-      key: 'error.VALIDATION_ERROR.payment.cheque_too_long',
-      params: { cheque: (input.checkNumber ?? '').trim() },
-    });
-  }
   if (bank === '' && foreign === '' && account === '') return;
   if (side === 'proveedor') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_bank_on_vendor_payment' });

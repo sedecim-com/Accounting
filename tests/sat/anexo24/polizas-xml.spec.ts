@@ -87,8 +87,11 @@ describe('el nodo raíz', () => {
     expect(xml).not.toContain('Certificado=');
   });
 
-  it('admite el mes 13, donde caen los ajustes de cierre', () => {
-    expect(() => construirPolizasXml(datos({ mes: '13' }))).not.toThrow();
+  it('takes the months the schema lists, 01 to 12, and no month 13', () => {
+    expect(() => construirPolizasXml(datos({ mes: '12' }))).not.toThrow();
+    for (const month of ['00', '13', '1']) {
+      expect(() => construirPolizasXml(datos({ mes: month })), month).toThrow(ValidationError);
+    }
   });
 
   it('rechaza un RFC que no lo es: las pólizas las entrega un contribuyente mexicano', () => {

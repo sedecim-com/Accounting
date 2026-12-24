@@ -256,6 +256,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.grouping_code.not_in_catalog':
     'El código agrupador "{code}" no está en el catálogo c_CodAgrup vigente al {date}. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
   'accounting.grouping_code.invalid': 'Código agrupador inválido: {code}',
+  'accounting.grouping_code.heading':
+    'El código agrupador {code} «{name}» se acepta, y es un rubro: la regla 2.8.1.5 fr. I de la RMF 2026 pide el valor de la subcuenta de primer nivel más apropiada para la cuenta. Tiene {subaccounts}{more, plural, =0 {} one {, y una más: {last}} other {, y # más, hasta {last}}}.',
   // journal-entry-service.ts: `entry preview` and `entry edit`
   'accounting.entry_preview.period_closed': 'el periodo está {status}: aplicar fallará',
   'accounting.entry_preview.soft_close_refuses':
@@ -4194,11 +4196,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_account_without_grouping_code.question':
     'Generar el catálogo del Anexo 24 con cuentas sin código agrupador: ¿negarse o emitirlas?',
   'policy.anexo24_account_without_grouping_code.impact':
-    'El nodo CtaCatalogo exige CodigoAgrupador en cada cuenta. Una cuenta sin él o se queda fuera del archivo —y la balanza hace referencia a una cuenta que el catálogo no declara— o entra vacía y el XSD la rechaza.',
+    'El nodo CtaCatalogo exige CodigoAgrupador en cada cuenta. La regla 2.8.1.5 fr. I de la RMF pide que el número de cuenta corresponda en el catálogo y en la balanza del periodo. Por eso una cuenta con saldo o movimiento en el mes, o de la que cuelga una cuenta presentada, siempre detiene el archivo hasta que tenga su código. Lo que se elige aquí son las que están en cero: detenerse también por ellas, o dejarlas fuera del catálogo y de la balanza.',
   'policy.anexo24_account_without_grouping_code.rationale':
-    'Emitir un catálogo incompleto es peor que no emitir ninguno: la balanza que se presenta después hace referencia a cuentas que el catálogo nunca declaró, y esa incongruencia es justo lo que la autoridad valida entre declaraciones. Detenerse cuesta una sesión de mapeo; presentar un catálogo que contradice la balanza cuesta un rechazo con el plazo ya vencido.',
+    'Una cuenta que este mes está en cero puede moverse el siguiente, y entonces el código que le falta detiene el archivo con el plazo corriendo. Detenerse ahora cuesta una sesión de mapeo, hecha una vez para todos los meses que siguen.',
   'policy.anexo24_account_without_grouping_code.why':
-    'Cada cuenta del archivo necesita su código agrupador del SAT, y puedo detenerme y decirte cuáles faltan o entregarte un catálogo que no coincide con la balanza que vas a presentar después.',
+    'Cada cuenta del archivo necesita su código agrupador del SAT. Por las que están en cero puedo detenerme y decirte cuáles son, o dejarlas fuera del mes y listarlas.',
   'policy.anexo24_account_without_grouping_code.what':
     'Me niego a generar y nombro las cuentas a las que les falta su código agrupador.',
   'policy.anexo24_account_without_grouping_code.if_skipped':
@@ -4206,7 +4208,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_account_without_grouping_code.option.bloquear':
     'Negarse a generar hasta que cada cuenta lleve su código agrupador',
   'policy.anexo24_account_without_grouping_code.option.omitir_y_avisar':
-    'Dejarlas fuera del archivo y listarlas',
+    'Dejar fuera, y listar, las que no tienen saldo ni movimiento en el mes; negarse por las demás (regla 2.8.1.5 fr. I de la RMF)',
   'policy.anexo24_voucher_money_without_trace.question':
     'Una póliza mueve dinero del banco sin un pago registrado detrás (una comisión, intereses, una nómina, un traspaso entre cuentas propias): ¿qué hacen las pólizas del Anexo 24?',
   'policy.anexo24_voucher_money_without_trace.impact':
@@ -10649,14 +10651,15 @@ QUÉ QUEDA REGISTRADO
     'dependa de eso.',
   'migration.chart.no_type':
     '"{account}" no se crea: el XML no dice si es activo, pasivo, capital, ingreso o gasto, y aquí no hay de dónde ' +
-    'deducirlo. {state, select, absent {No trae CodAgrup} other {Su agrupador "{group}" no está en el c_CodAgrup del árbol}} ' +
+    'deducirlo. {state, select, absent {No trae CodAgrup} no_rule {Su agrupador "{group}" es el del sector financiero y no lo dice} other {Su agrupador "{group}" no está en el c_CodAgrup del árbol}} ' +
     'y no cuelga de ninguna cuenta cuyo tipo se conozca. Mapéale un agrupador o dale un padre y vuelve a importar.',
   'migration.chart.no_type_detail':
-    '{state, select, absent {sin CodAgrup} other {CodAgrup="{group}" fuera del c_CodAgrup}} y sin padre del que heredar',
+    '{state, select, absent {sin CodAgrup} no_rule {CodAgrup="{group}", que no dice de qué tipo es,} other {CodAgrup="{group}" fuera del c_CodAgrup}} y sin padre del que heredar',
   'migration.chart.type_inherited':
     '"{account}" nace como {type} porque lo hereda de su padre "{parent}": {state, select, absent {la fila no trae CodAgrup} ' +
-    'other {su agrupador "{group}" no está en el c_CodAgrup del árbol}}. La cuenta entra, pero NO se podrá declarar al SAT ' +
-    'hasta que se le mapee un agrupador.',
+    'no_rule {su agrupador "{group}" es el del sector financiero y no dice de qué tipo es} ' +
+    'other {su agrupador "{group}" no está en el c_CodAgrup del árbol}}. La cuenta entra{state, select, no_rule {.} other {, ' +
+    'pero NO se podrá declarar al SAT hasta que se le mapee un agrupador.}}',
   'migration.chart.level_differs':
     '"{account}" declara Nivel {declared} y la jerarquía del archivo la deja en el {actual}{place, select, root { (no cuelga ' +
     'de nadie)} other { (bajo "{parent}")}}. Manda la jerarquía: account_level lo calcula el disparador de la base desde el ' +
@@ -13849,7 +13852,8 @@ QUÉ QUEDA REGISTRADO
     'escribe el XML de la Balanza en esta ruta, o el ZIP que pide el SAT si termina en .zip (el almacén de artefactos guarda su propia copia)',
   'help.e_accounting.balance.generate.option.period':
     'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal',
-  'help.e_accounting.balance.generate.option.type': 'tipo de envío: N normal, C complementaria (pide --modified)',
+  'help.e_accounting.balance.generate.option.type':
+    'tipo de envío: N normal, C complementaria (pide --modified). Sin ella, N; o C cuando el mes ya tiene una balanza normal sellada',
   'help.e_accounting.balance.generate.option.closing':
     'la balanza de cierre, presentada como mes 13, no como otro diciembre',
   'help.e_accounting.balance.generate.option.modified':
@@ -15122,17 +15126,15 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.e_accounting.voucher.description': 'Las pólizas del periodo que el SAT pide a requerimiento: PolizasPeriodo 1.3',
   'help.e_accounting.voucher.generate.description':
     'Genera y archiva el XML de pólizas del periodo con el nodo de evidencia de cada renglón (CompNal, Cheque, Transferencia, OtrMetodoPago) y su hash',
-  'help.e_accounting.voucher.option.closing':
-    'las pólizas del mes 13, donde caen los ajustes de cierre del ejercicio; con él, --period nombra el ejercicio (2026)',
   'help.e_accounting.voucher.option.validate_uuids': 'comprueba además la forma de cada UUID de CFDI que declaran las pólizas',
   'help.e_accounting.subledger.description': 'Los auxiliares que el SAT pide a requerimiento: de folios o de cuentas',
   'help.e_accounting.subledger.generate.description':
     'Genera y archiva el auxiliar de folios (AuxiliarFolios 1.3) o el de cuenta y subcuenta (AuxiliarCtas 1.3) con su hash',
-  'help.e_accounting.subledger.option.closing':
-    'el auxiliar del mes 13, donde caen los ajustes de cierre del ejercicio; con él, --period nombra el ejercicio (2026)',
   'help.e_accounting.subledger.option.kind': 'qué auxiliar: folios (de folios) o accounts (de cuenta y subcuenta); sin valor por omisión',
   'help.e_accounting.request.option.period':
-    'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal; con --closing, el ejercicio (2026)',
+    'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal; diciembre lleva también las pólizas del cierre',
+  'help.e_accounting.request.option.closing':
+    'no es para estos archivos: sus esquemas no tienen mes 13, y las pólizas del cierre van en diciembre (--period 2026-12)',
   'help.e_accounting.request.option.request_type':
     'el requerimiento al que responde el archivo (TipoSolicitud): AF acto de fiscalización, FC fiscalización compulsa, DE devolución, CO compensación; sin valor por omisión',
   'help.e_accounting.request.option.order_number': 'número de orden (NumOrden), obligatorio con AF y FC: ABC1234567/26',
@@ -15144,7 +15146,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'e_accounting.request.type_missing':
     'Indica a qué requerimiento responde el archivo con --request-type ({types}). Las pólizas y los auxiliares se entregan a requerimiento, nunca de oficio, y el archivo dice a cuál responde: no hay valor por omisión.',
   'e_accounting.period.missing':
-    'Indica el mes: --period YYYY-MM (o su nombre o id), o --closing para el mes 13 del ejercicio.',
+    'Indica el mes: --period YYYY-MM (o su nombre o id).',
+  'e_accounting.request.closing_in_december':
+    'El archivo de pólizas y los dos auxiliares no tienen mes 13: los esquemas del SAT enumeran del 01 al 12. Las pólizas del periodo de cierre van en el archivo de diciembre: usa --period con ese mes (2026-12). Sólo la balanza tiene mes 13 (`e-accounting balance generate --closing`).',
   'e_accounting.subledger.kind_missing':
     'Indica qué auxiliar con --kind: folios (de folios) o accounts (de cuenta y subcuenta). No hay valor por omisión: entregar el equivocado es no contestar el requerimiento.',
   'e_accounting.subledger.kind_unknown': '--kind «{value}» no existe: usa folios o accounts.',
@@ -15243,6 +15247,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
   'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.cheque_number_too_long':
+    'el número de cheque «{cheque}» pasa de los {max} caracteres que admite el nodo Cheque',
+  'anexo24.voucher.cheque_number_stays': 'un número de cheque ya registrado no se reemplaza',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'el soporte ligado a la póliza',
   'entry_support.key_unneeded': 'una póliza y un CFDI se ligan una vez: un reintento encuentra la liga y no escribe nada',
@@ -15268,6 +15275,16 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Esta entidad no tiene el CFDI {uuid}. Primero ingresa su XML con `mnemosine ingest <archivo> --no-auto-post` y luego lígalo; no se ligó nada.',
   // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
+  'anexo24.catalog.ungrouped_left_out':
+    '{count, plural, one {Una cuenta queda} other {# cuentas quedan}} FUERA del archivo por no tener código agrupador, sin saldo ni movimiento en el mes (política anexo24_cuenta_sin_agrupador = omitir_y_avisar): {accounts}{more, plural, =0 {} other {, y # más}}. La balanza del mes tampoco {count, plural, one {la} other {las}} nombra.',
+  'anexo24.catalog.ungrouped_needed':
+    'La cuenta {account} «{name}» no tiene código agrupador del SAT y no se puede dejar fuera: lleva saldo o movimiento en el mes, o de ella cuelga una cuenta que sí se presenta. La regla 2.8.1.5 fr. I de la RMF 2026 pide que el número de cuenta corresponda en el catálogo y en la balanza. Asígnaselo: `account map set {account} --scheme sat-agrupador --value <c_CodAgrup>`.',
+  'anexo24.balance.previous_normal':
+    'El mes {period} ya tiene una balanza normal, {sealed, select, yes {sellada el {day}} other {generada el {day} y nunca sellada aquí, así que el sistema no sabe si se envió}} (SHA-256 {sha256}). Anexo 24, apartado B: enviada la normal, la que sigue es la complementaria. Si aquélla se envió, genera ésta con `--type C --modified <AAAA-MM-DD>`.',
+  'anexo24.balance.follows_sealed':
+    'El mes {period} ya tiene una balanza normal sellada el {day} (SHA-256 {sha256}), así que ésta es la complementaria (Anexo 24, apartado B) y necesita la fecha en que se modificó: agrega `--modified <AAAA-MM-DD>`. Si aquélla nunca se envió, genera ésta con `--type N`.',
+  'anexo24.balance.accounts_left_out':
+    '{count, plural, one {Una cuenta} other {# cuentas}} sin saldo ni movimiento en el mes no {count, plural, one {está} other {están}} en el catálogo del mes, y {count, plural, one {queda} other {quedan}} fuera de la balanza: {accounts}{more, plural, =0 {} other {, y # más}}.',
   'anexo24.balance.rfc':
     'El RFC de la entidad «{rfc}» no es uno que el XSD del SAT (BalanzaComprobacion_1_3.xsd) acepte: 3 o 4 ' +
     'letras, la fecha como AAMMDD (el primer dígito del mes 0-1, el del día 0-3) y una homoclave de 3. La ' +

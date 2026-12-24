@@ -31,7 +31,8 @@ import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 //   · balance generate, one entity and one month: 23 reads × 4 = 92 dry, 96
 //     archiving; the catalog fallback re-read the taxpayer and one policy (2)
 //     and the trial balance read its closing criterion four times (3 extra):
-//     18 × 4 = 72 dry, 76 archiving; `balance check` 92 → 72.
+//     18 × 4 = 72 dry, 76 archiving; `balance check` 92 → 72. MNE-001-1282
+//     adds one read, the balances already archived for the month: 76, 80 and 76.
 // ============================================================
 
 const text = (c: unknown[]): string => (typeof c[0] === 'string' ? c[0] : String((c[0] as { text?: string }).text));
@@ -236,11 +237,11 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
   it.each([
     [1, 2],
     [2, 12],
-  ])('month %i, %i accounts moved: generate costs 72 statements in a dry run, check 72, and archiving 76', async (month, moved) => {
+  ])('month %i, %i accounts moved: generate costs 76 statements in a dry run, check 76, and archiving 80', async (month, moved) => {
     enterTenant(f.tenantId);
     // The entries of beforeAll write their attestations in the background, four
     // statements each under the tenant. Wait for them before counting: a short
-    // drain timed out on a loaded CI runner and one landed inside the dry run (76).
+    // drain timed out on a loaded CI runner and one landed inside the dry run (76, when it cost 72).
     await drainAttestations(60_000);
     const period = f.periodos[month];
     const dry = await counted(() => generarBalanza(f.entityId, { periodo: period, dryRun: true }));
@@ -248,7 +249,7 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     const kept = await counted(() => generarBalanza(f.entityId, { periodo: period, generadoPor: f.userId }));
     expect(dry.value.meta.cuentas).toBeGreaterThanOrEqual(moved);
     expect(dry.value.hallazgos.filter((h) => h.severity === 'blocking')).toEqual([]);
-    expect({ dry: dry.sql.length, check: check.sql.length, kept: kept.sql.length }).toEqual({ dry: 72, check: 72, kept: 76 });
+    expect({ dry: dry.sql.length, check: check.sql.length, kept: kept.sql.length }).toEqual({ dry: 76, check: 76, kept: 80 });
     // Each value is read once: the taxpayer, the levels policy, and the closing criterion.
     const reads = (needle: string) => dry.sql.filter((s) => s.includes(needle)).length;
     expect(reads('SELECT tenant_id, tax_id AS rfc')).toBe(1);
@@ -279,6 +280,8 @@ describe('MNE-001-777 · balance generate and check read each value once', () =>
     // The levels value the catalog fallback names is the one prepararBalanza read.
     expect(b.hallazgos.map((h) => [h.check, h.severity, h.detalle.includes("(niveles 'jerarquia_completa')")])).toEqual([
       ['cuentas-en-catalogo', 'warning', true],
+      // MNE-001-1282: the test above archived this month's, and nobody sealed it.
+      ['previous-submission', 'warning', false],
     ]);
     expect(b.meta).toMatchObject({ cuentas: 93, criterio_niveles: 'jerarquia_completa', criterio_sellado: 'nunca_sellar_en_el_sistema' });
   });
