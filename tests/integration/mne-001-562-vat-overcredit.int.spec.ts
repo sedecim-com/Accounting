@@ -386,7 +386,7 @@ const KEY = 'vat_overcredit_correction_period';
 /** The firm answers the key, or changes its answer: a resolved decision is reopened first. */
 async function answer(value: string): Promise<void> {
   const ctx = { tenantId: a.f.tenantId, entityId: a.f.entityId };
-  await reopenPolicy(ctx, KEY).catch(() => undefined);
+  await reopenPolicy(ctx, KEY, 'it@example.test').catch(() => undefined);
   await resolvePolicy(ctx, KEY, value, a.f.userId, 'MNE-001-562 test');
 }
 

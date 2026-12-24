@@ -24,6 +24,16 @@ export function currentOption(spec: PolicySpec | undefined, value: string): stri
 }
 
 /**
+ * The value a new answer is filed as: the current option of a retired one, or
+ * the refusal that option carries, which cites the norm that took it away.
+ */
+export function filedOption(spec: PolicySpec | undefined, value: string): string {
+  const refusal = spec?.retiredOptions?.find((r) => r.retired === value)?.refusal;
+  if (refusal) throw new ValidationError({ key: refusal, params: { policy: spec.key, value } }, 'value');
+  return currentOption(spec, value);
+}
+
+/**
  * THE BOUNDS OF A NUMBER, ON THE WRITE AND ON THE READ (T6 · #93).
  *
  * Both, for three measured reasons: the write sees only new answers, and a row

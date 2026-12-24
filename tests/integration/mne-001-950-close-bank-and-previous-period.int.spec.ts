@@ -120,7 +120,7 @@ describe('MNE-001-950 · bank-reconciled: January with a bank account no session
     await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'bank_reconciliation_missing_at_close', 'warn', f.userId);
     expect(await box(f, 1, 'bank-reconciled')).toMatchObject({ is_complete: false, severity: 'warning' });
     expect((await softClosePeriod(f.periodos[1], f.entityId, f.userId)).status).toBe('soft_close');
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'bank_reconciliation_missing_at_close');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'bank_reconciliation_missing_at_close', 'it@example.test');
     const refused = await refusal(hardClosePeriod(f.periodos[1], f.entityId, f.userId));
     expect(refused.code).toBe('CANNOT_CLOSE_PERIOD');
     expect(refused.message).toMatch(/BBVA 0123/);

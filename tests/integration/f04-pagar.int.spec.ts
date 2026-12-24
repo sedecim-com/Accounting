@@ -727,7 +727,7 @@ describe('la cuenta del pago corto la decide el PANEL, no el código', () => {
     // Cambiar de criterio no es re-resolver: hay que REABRIR primero. El
     // UPDATE de resolvePolicy exige status 'pending' a propósito, para que
     // una decisión ya tomada no se sobrescriba sin dejar rastro del cambio.
-    await reopenPolicy({ tenantId: f.tenantId }, 'pago_corto_residual');
+    await reopenPolicy({ tenantId: f.tenantId }, 'pago_corto_residual', 'it@example.test');
     await resolvePolicy(
       { tenantId: f.tenantId },
       'pago_corto_residual',

@@ -42,7 +42,7 @@ const scope = () => ({ tenantId: f.tenantId, entityId: f.entityId });
 /** The firm's answer to the key; `null` leaves it unanswered, as it is seeded. */
 let answered = false;
 const answer = async (value: string | null) => {
-  if (answered) await reopenPolicy(scope(), KEY);
+  if (answered) await reopenPolicy(scope(), KEY, 'it@example.test');
   if (value !== null) await resolvePolicy(scope(), KEY, value, 'mne-001-1212@test');
   answered = value !== null;
 };

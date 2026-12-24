@@ -563,7 +563,7 @@ async function fijarCriterio(key: string, valor: string): Promise<void> {
       WHERE tenant_id = $1 AND key = $2 AND entity_id IS NULL`,
     [f.tenantId, key]
   );
-  if (r.rows[0]?.status !== 'pending') await reopenPolicy({ tenantId: f.tenantId }, key);
+  if (r.rows[0]?.status !== 'pending') await reopenPolicy({ tenantId: f.tenantId }, key, 'it@example.test');
   await resolvePolicy({ tenantId: f.tenantId }, key, valor, f.userId, 'prueba de integración F07b');
 }
 

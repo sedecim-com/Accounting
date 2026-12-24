@@ -7,6 +7,7 @@
 // ============================================================
 
 import type { KeyedText } from '../../utils/errors.js';
+import type { TranslationKey } from '../../i18n/index.js';
 import type { JurisdictionCode } from '../jurisdiction/jurisdiction.js';
 
 export interface PolicyOption {
@@ -94,9 +95,12 @@ export interface PolicySpec {
    * Options the panel no longer offers, each with the option a stored answer
    * of it is read as (decision review #1514). The row keeps what the firm
    * wrote; `getPolicy` returns the current option, so no reader meets a
-   * retired value, and `resolvePolicy` files the current one.
+   * retired value, and `resolvePolicy` files the current one. With `refusal`,
+   * a new answer of it is refused with that text instead: the norm took the
+   * option away, so the person who asks for it is told which article did
+   * (MNE-001-1307).
    */
-  retiredOptions?: readonly { retired: string; readAs: string }[];
+  retiredOptions?: readonly { retired: string; readAs: string; refusal?: TranslationKey }[];
   /** Value in use while undefined. */
   defaultValue: string;
   defaultRationale: string;
@@ -4921,7 +4925,10 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // its payment, the part the entity withholds and remits included. LIVA
     // art. 5o. fr. IV credits that part in the monthly return after the one
     // that remitted it: one paper, the one of the month after. Reader: `readWithheldVatCreditMonth`
-    // (accounting/withheld-vat-parking.ts), once for each month the paper builds and once for each payment event.
+    // (accounting/withheld-vat-parking.ts), once for each month the paper or the DIOT builds.
+    // MNE-001-1307 (#1534): the law leaves no second month, so `payment_month` is retired. The RLIVA (art. 22-B)
+    // and the RMF 2026 (rule 4.1.4) repeat the wait for returns of two and three months, and LIVA art. 1o.-A
+    // fr. IV, whose importers could credit it at once, was repealed (DOF 11-12-2013).
     key: 'withheld_vat_credit_month',
     textKey: 'withheld_vat_credit_month',
     jurisdictions: MEXICO_ONLY,
@@ -4930,23 +4937,24 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
     impact:
       'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; its reader is in withheld-vat-parking.ts, and the paper asks it once for each month it builds. ' +
-      'With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, up to what the withholdings return recorded for the month says was remitted (`filing record --form withholdings`); with nothing recorded, a person may state the remittance on that paper (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it), and without either it is credited in no month, and that paper names it. ' +
-      'With "payment_month" the whole IVA of the bill is credited in the month of its payment, as before this key. ' +
-      'The ledger reads it too, on each payment: with "after_remittance" the entry parks the withheld IVA in an account of its own (role iva_retenido_por_acreditar, 1137) and with "payment_month" it leaves the whole IVA in the creditable one (1130). A payment already posted keeps its entry, and the tie-out names what it left in the other account. ' +
+      'The month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, up to what the withholdings return recorded for the month says was remitted (`filing record --form withholdings`); with nothing recorded, a person may state the remittance on that paper (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it), and without either it is credited in no month, and that paper names it. ' +
+      'The ledger does the same on each payment: the entry parks the withheld IVA in an account of its own (role iva_retenido_por_acreditar, 1137). ' +
+      'This key had a second option, "payment_month", which credited the whole IVA with the payment. The law does not allow it, so it is no longer offered: an answer that says it is read as "after_remittance", and the paper, the DIOT and `doctor` name the months it credited early. What was posted then keeps its entry, and the tie-out names what it left in the other account. ' +
       'The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable, and the following month declares it as creditable when its remittance is recorded; a payment the ledger credited whole stays whole in its month.',
     options: [
       { value: 'after_remittance', label: 'Credit it in the return after the one that remitted it' },
-      { value: 'payment_month', label: 'Credit it with the rest of the bill\'s IVA, in the month of its payment' },
+    ],
+    retiredOptions: [
+      { retired: 'payment_month', readAs: 'after_remittance', refusal: 'error.VALIDATION_ERROR.policy.withheld_vat_payment_month' },
     ],
     defaultValue: 'after_remittance',
     defaultRationale:
       'LIVA art. 5o. fr. IV, as the payables manual of this system carries it from the official text: the IVA withheld and remitted may be credited in the monthly return following the one in which the withholding was remitted. ' +
-      'Waiting for the remittance never credits before the law allows, the conservative option of ADR-0006. ' +
-      'Crediting it with the payment is what this system did before the key, and stays for the firm that decides it.',
+      'It is the only answer the law allows, and so the only one offered (ADR-0006).',
     whyAsking:
-      'The law credits withheld IVA only after it is remitted. I read that remittance from the withholdings return a person recorded, or from what a person states with its acuse. Before this key I credited it with the payment.',
+      'The law credits withheld IVA only after it is remitted. I read that remittance from the withholdings return a person recorded, or from what a person states with its acuse.',
     whatIDo:
-      'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, up to what its recorded remittance covers. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
+      'I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, up to what its recorded remittance covers.',
     ifSkipped: 'I credit it only in the paper of the following month, once its remittance is recorded or stated there.',
     priority: 63,
   },

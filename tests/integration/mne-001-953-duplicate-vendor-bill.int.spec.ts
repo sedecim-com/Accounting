@@ -41,7 +41,7 @@ const refusedBy = (key: string): Row => ({ messageKey: expect.objectContaining({
 /** The firm's answer to the key, as `pending define` writes it: a resolved answer is reopened first. */
 let answered = false;
 const answer = async (value: 'refuse' | 'warn') => {
-  if (answered) await reopenPolicy(ctx, 'duplicate_vendor_bill');
+  if (answered) await reopenPolicy(ctx, 'duplicate_vendor_bill', 'it@example.test');
   await resolvePolicy(ctx, 'duplicate_vendor_bill', value, email);
   answered = true;
 };

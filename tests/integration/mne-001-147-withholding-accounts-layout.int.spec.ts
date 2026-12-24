@@ -214,7 +214,7 @@ describe('withholding_accounts_layout: fees and lease withholdings land on the a
   ])('%s', async (layout, expected) => {
     // Set for the tenant before the entity exists: it is born with the layout.
     const tenant = { tenantId: base.tenantId };
-    await reopenPolicy(tenant, 'withholding_accounts_layout').catch(() => undefined);
+    await reopenPolicy(tenant, 'withholding_accounts_layout', 'it@example.test').catch(() => undefined);
     await resolvePolicy(tenant, 'withholding_accounts_layout', layout, base.userId);
     const e = await entity(`Layout ${layout}`);
     byLayout.set(layout, e);
