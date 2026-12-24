@@ -189,8 +189,8 @@ import { LATE_INVOICE_VAT_KEY, VAT_DOCUMENT_DATE } from '../../accounting/vat-su
 // it and the month of the payment credits it.
 //
 // MNE-001-1370 · THE WITHHOLDING FOLLOWS THE MONEY, THE ACTS FOLLOW THE
-// APPLICATION. LIVA art. 1o.-A withholds "en el momento en el que pague el
-// precio o la contraprestación y sobre el monto de lo efectivamente pagado",
+// APPLICATION. LIVA art. 1o.-A withholds at the moment the price or the
+// consideration is paid, on the amount effectively paid,
 // and art. 1o.-B counts an advance as consideration collected. So cash on account
 // applied to a bill in a later month withheld on the day it left
 // (`withheldLateral`), while the acts and their creditable IVA stay in the
@@ -244,7 +244,7 @@ export interface HechoPagado {
   /** El IVA acreditable que el mes reconoció, en moneda funcional. */
   ivaPagado: string;
   /**
-   * El IVA retenido a este tercero en el tramo, en moneda funcional: of the acts, whenever their money left. What the
+   * The IVA withheld to this vendor in the stretch, in the functional currency: of the acts, whenever their money left. What the
    * month itself withheld is `withheldByMoney` (MNE-001-1370).
    */
   ivaRetenido: string;
