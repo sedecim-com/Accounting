@@ -16,12 +16,14 @@ import {
   type DraftLine,
   type DraftRow,
 } from '../ai/draft-service.js';
+import { explainDraft } from '../ai/explain-service.js';
 import { formatMoney } from '../i18n/format.js';
 import { t } from '../i18n/index.js';
 import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { vendorToRegister } from '../services/xml-ingestion/pre-registration-service.js';
 import { printable } from '../utils/printable-text.js';
 import { parseDraftQuery } from './draft-query.js';
+import { printDraftExplanation } from './explain-view.js';
 import type { Palette } from './palette.js';
 import {
   ExitCode,
@@ -50,8 +52,8 @@ import {
 // mnemosine draft (#1456)
 //
 // The drafts the agent and the engines leave for a person, by id: `list` is
-// the queue and `show` one of them whole, with the hash of what an approval
-// would post. `drafts` stays as it was, and `review` stays the menu.
+// the queue, `show` one of them whole, with the hash of what an approval
+// would post, and `explain` why it is there: who proposed it and who decided. `drafts` stays as it was, and `review` stays the menu.
 //
 // `approve` posts, through approveDraft and nothing else: a person names each
 // draft and the hash of what they saw. Every draft is checked before the
@@ -290,6 +292,17 @@ export function registerDraftCommand(program: Command, deps: DraftCommandDeps): 
         ? t('draft.show.in_the_menu')
         : t('draft.show.approve_with', { id: draft.id, hash: canonicalDraftHash(draft.payload, draft.origin) }));
     }
+  }));
+
+  // ---- draft explain -------------------------------------------------
+  const explain = describeCommand(family.command('explain').alias('explicar'), 'help.draft.explain.description');
+  argumentByKey(explain, '<id>', 'help.draft.argument.id');
+  withOutput(withContext(explain));
+  declareRisk(explain, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  explain.addHelpText('after', () => `\n${t('help.draft.explain.footer')}\n`);
+  explain.action((id: string, opts: CommonOpts) => run(async () => {
+    const ctx = await entityOf(opts);
+    printDraftExplanation(await explainDraft(ctx, await draftOf(ctx, id)), opts, deps.palette);
   }));
 
   // ---- draft approve -------------------------------------------------

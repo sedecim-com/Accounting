@@ -3021,6 +3021,7 @@ Options:
 Commands:
   list|listar [options] [search]            Search journal entries by text, account, date, amount, state, type or source
   show|ver [options] <number>               Show one entry with its lines, totals, period and linked reversal
+  explain|explicar [options] <number>       Explain why an entry is in the books: the draft or source it came from, who created and posted it, and who approved it
   create|crear [options]                    Create a journal entry — ALWAYS a draft; posting is a separate human step
   check|verificar [options]                 Run the seven NIF validation rules over an entry or a document; writes nothing
   line|renglon                              Ledger lines: from an account balance down to the entries behind it
@@ -3105,6 +3106,35 @@ Examples:
   mnemosine entry show JE-2026-00042
   # Header only, as JSON, for a script.
   mnemosine entry show JE-2026-00042 --no-lines --json
+```
+
+### `mnemosine entry explain` (alias: explicar)
+
+```
+Usage: mnemosine entry explain|explicar [options] <number>
+
+Explain why an entry is in the books: the draft or source it came from, who
+created and posted it, and who approved it
+
+Arguments:
+  number                                   entry number (JE-2026-00042) or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  Why this entry exists, and who answers for it:
+    mnemosine entry explain JE-2026-00042
+  The same, for a script:
+    mnemosine entry explain JE-2026-00042 --json
 ```
 
 ### `mnemosine entry create` (alias: crear)
@@ -3625,6 +3655,10 @@ Commands:
                                      and model behind it, the CFDI it comes
                                      from, and the hash of what an approval
                                      would post
+  explain|explicar [options] <id>    Explain a draft: the CFDI it comes from,
+                                     the model and its reasoning, who decided it
+                                     and when, whether it was corrected, and the
+                                     approved hash
   approve|aprobar [options] [id...]  Approve drafts by id and POST them to the
                                      ledger, each bound to the hash of what you
                                      saw; with --query, only list what it would
@@ -3689,6 +3723,33 @@ Options:
 Example:
   One draft whole, for a script:
     mnemosine draft show 11111111-1111-4111-8111-111111111111 --json
+```
+
+### `mnemosine draft explain` (alias: explicar)
+
+```
+Usage: mnemosine draft explain|explicar [options] <id>
+
+Explain a draft: the CFDI it comes from, the model and its reasoning, who
+decided it and when, whether it was corrected, and the approved hash
+
+Arguments:
+  id                                       id of the draft, as `draft list` gives it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Example:
+  Who proposed a draft, and who decided it:
+    mnemosine draft explain 11111111-1111-4111-8111-111111111111
 ```
 
 ### `mnemosine draft approve` (alias: aprobar)

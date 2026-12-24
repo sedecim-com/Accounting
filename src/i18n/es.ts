@@ -15342,6 +15342,55 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'draft.approve.stopped': 'Se detuvo en el borrador {id}: se contabilizaron {posted} de {count}. Los demás siguen pendientes.',
   'draft.reject.dry_run': 'Ensayo: se {count, plural, one {rechazaría # borrador} other {rechazarían # borradores}}; no se escribió nada.',
   'draft.reject.done': '{count, plural, one {# borrador rechazado} other {# borradores rechazados}} por {email}.',
+  // MNE-001-1262 (#1366) · `entry explain` and `draft explain` (src/cli/explain-view.ts).
+  'help.entry.explain.description':
+    'Explica por qué una póliza está en los libros: el borrador u origen del que viene, quién la creó y la contabilizó, y quién la aprobó',
+  'help.entry.explain.argument.number': 'número de póliza (JE-2026-00042) o id',
+  'help.entry.explain.footer':
+    'Ejemplos:\n' +
+    '  Por qué existe esta póliza, y quién responde por ella:\n' +
+    '    mnemosine entry explain JE-2026-00042\n' +
+    '  Lo mismo, para un script:\n' +
+    '    mnemosine entry explain JE-2026-00042 --json',
+  'help.draft.explain.description':
+    'Explica un borrador: el CFDI del que viene, el modelo y su razonamiento, quién lo decidió y cuándo, si se corrigió y el hash aprobado',
+  'help.draft.explain.footer':
+    'Ejemplo:\n' +
+    '  Quién propuso un borrador y quién lo decidió:\n' +
+    '    mnemosine draft explain 11111111-1111-4111-8111-111111111111',
+  'explain.origin':
+    '{origin, select, draft {Se aprobó a partir de un borrador; abajo está lo que ese borrador propuso.} hand {La capturó una persona a mano: no viene de un borrador ni de un motor del sistema.} import {Llegó en un archivo de pólizas que importó una persona (lote {id}).} reversal {Es la reversa de {number}: explica esa póliza para saber por qué existen las dos.} other {La contabilizó el sistema a partir de {type} {id}.}}',
+  'explain.log': 'En la bitácora',
+  'explain.created': 'la creó:',
+  'explain.posted': 'la contabilizó:',
+  'explain.by_at': '{who}, el {at}',
+  'explain.user_gone': 'un usuario que ya no existe ({id})',
+  'explain.not_in_log': 'la bitácora no lo registra',
+  'explain.draft': '{by, select, agent {Lo que propuso el agente} other {Lo que propuso un motor del sistema}}',
+  'explain.draft.id': 'borrador:',
+  'explain.draft.cfdi': 'CFDI del que viene:',
+  'explain.draft.issuer': 'emisor:',
+  'explain.draft.description': 'descripción:',
+  'explain.draft.model': 'modelo:',
+  'explain.draft.engine': 'motor:',
+  'explain.draft.confidence': '{model} (confianza {confidence})',
+  'explain.draft.reasoning': 'lo que escribió el modelo, que no es un hecho verificado:',
+  'explain.draft.engine_reasoning': 'lo que escribió el motor:',
+  'explain.draft.consulted': 'lo que consultó:',
+  'explain.draft.not_kept': 'no se guardó',
+  'explain.review': 'La decisión',
+  'explain.review.nobody': 'nadie lo ha revisado todavía',
+  'explain.review.outcome': 'resultado:',
+  'explain.review.how':
+    '{status, select, approved {aprobado} other {rechazado}} {by, select, person {por una persona} policy {por una política de aprobación, sin que una persona lo leyera} threshold {por el umbral de contabilización automática, sin que una persona lo leyera} other {por un proceso del sistema}}',
+  'explain.review.who': 'lo revisó:',
+  'explain.review.on_behalf': 'quedó a nombre de:',
+  'explain.review.corrected': 'se corrigió antes de aprobar:',
+  'explain.review.was_corrected':
+    '{corrected, select, true {sí, y las notas dicen qué cambió} false {no, se contabilizó como se propuso} other {no se sabe: lo guardado no lo dice}}',
+  'explain.review.notes': 'notas de la revisión:',
+  'explain.review.hash': 'hash aprobado:',
+  'explain.review.no_hash': 'no se guardó',
   // src/ai/draft-service.ts: what stops the approval of a draft, by any door.
   'error.RESOURCE_NOT_FOUND.draft': 'El borrador {id} no existe en esta entidad',
   'error.RESOURCE_NOT_FOUND.draft.none_pending': 'No hay borrador pendiente con id {id} en esta entidad',

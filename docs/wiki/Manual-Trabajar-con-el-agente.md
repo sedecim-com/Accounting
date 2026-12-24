@@ -110,6 +110,15 @@ Cada renglón de `draft list` trae identificador, estatus, fecha, descripción, 
 
 El razonamiento y los textos del CFDI los escribió un modelo o un tercero. Las dos hojas los imprimen sin secuencias de control: un salto de línea sale como un espacio y cualquier otro carácter de control como `�`.
 
+Meses después, la pregunta es otra: por qué está esta póliza en los libros. Se contesta con lo que quedó guardado, sin volver a preguntar al modelo:
+
+```bash
+mnemosine entry explain JE-2026-00042     # desde la póliza
+mnemosine draft explain <id>              # desde el borrador
+```
+
+Si la póliza nació de un borrador, sale el UUID del CFDI, el borrador, el modelo, su razonamiento, quién lo revisó y cuándo, si lo corrigió y el hash aprobado. Si se capturó a mano, lo dice. En los dos casos nombra a quien la creó y a quien la contabilizó según la bitácora. Lo que escribieron el modelo o un tercero sale entre los marcadores `<<<UNTRUSTED_CFDI_DATA>>>` y `<<<END_UNTRUSTED_CFDI_DATA>>>`: es su texto, no un hecho verificado. Qué precedentes y qué claves del panel consultó el agente todavía no se guarda, y la salida lo dice.
+
 ### Trabajar la cola
 
 ```bash

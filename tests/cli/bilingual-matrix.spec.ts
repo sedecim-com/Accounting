@@ -274,7 +274,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
     archive: 'archivar', restore: 'restaurar', set: 'fijar',
     balance: 'saldo', role: 'rol', map: 'mapeo',
   },
-  entry: { list: 'listar', show: 'ver', create: 'crear', check: 'verificar', post: 'contabilizar', reverse: 'reversar', void: 'anular' },
+  entry: { list: 'listar', show: 'ver', explain: 'explicar', create: 'crear', check: 'verificar', post: 'contabilizar', reverse: 'reversar', void: 'anular' },
   // F06b: la reapertura auditada del periodo cerrado gana su hoja.
   period: { list: 'listar', show: 'ver', open: 'abrir', reopen: 'reabrir' },
   year: { list: 'listar', show: 'ver', create: 'crear' },
@@ -360,7 +360,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-874: the ties between the statements.
   'tie-out': { check: 'verificar' },
   obligation: { list: 'listar' },
-  draft: { list: 'listar', show: 'ver', approve: 'aprobar', reject: 'rechazar' },
+  draft: { list: 'listar', show: 'ver', explain: 'explicar', approve: 'aprobar', reject: 'rechazar' },
   subscription: { delivery: 'entrega' },
   // F05b: los tres sustantivos del cotejo. `match` es OBJETO aquí (el cotejo),
   // no acto: el verbo `cotejar` sigue reservado para `bank transaction match`.

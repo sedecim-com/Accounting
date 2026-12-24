@@ -2,6 +2,7 @@ import { Command } from 'commander';
 import { createDraft, type DraftPayload } from '../../../src/ai/draft-service.js';
 import type { AgentContext } from '../../../src/ai/context.js';
 import { registerDraftCommand } from '../../../src/cli/draft-command.js';
+import { registerEntryCommand } from '../../../src/cli/entry-command.js';
 import { exitCodeFor } from '../../../src/cli/kernel/index.js';
 import { resetOutputTargets } from '../../../src/cli/kernel/output.js';
 import { resetDeclarations } from '../../../src/cli/kernel/risk.js';
@@ -9,14 +10,21 @@ import type { Fixture } from './tenant-fixture.js';
 
 // ============================================================
 // #1456 · shared by the specs of the drafts read, approved and rejected by
-// id: the `draft` family run in process as the binary runs it, and a balanced
+// id: the `draft` and `entry` families run in process as the binary runs them, and a balanced
 // draft of 1,000.00 plus 160.00 (1,160.00 whole) that a model proposed.
 // ============================================================
 
 export interface CliResult { code: number; out: string; err: string; error?: unknown }
 
 /** Runs `mnemosine draft <argv>` for the entity of the fixture. */
-export async function draftCli(f: Fixture, argv: string[]): Promise<CliResult> {
+export const draftCli = (f: Fixture, argv: string[]): Promise<CliResult> => familyCli('draft', registerDraftCommand, f, argv);
+
+/** Runs `mnemosine entry <argv>` for the entity of the fixture. */
+export const entryCli = (f: Fixture, argv: string[]): Promise<CliResult> => familyCli('entry', registerEntryCommand, f, argv);
+
+async function familyCli(
+  family: string, register: typeof registerDraftCommand, f: Fixture, argv: string[]
+): Promise<CliResult> {
   const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((c) => [c, (x: string) => x]));
   const out: string[] = [];
   const err: string[] = [];
@@ -29,12 +37,12 @@ export async function draftCli(f: Fixture, argv: string[]): Promise<CliResult> {
     resetDeclarations();
     resetOutputTargets();
     const program = new Command('mnemosine').exitOverride();
-    registerDraftCommand(program, {
+    register(program, {
       palette: plain as never,
       shutdown: (c: number) => { result.code = c; },
       reportError: (e: unknown) => { result.error = e; err.push(`${(e as Error).message}\n`); },
     });
-    await program.parseAsync(['node', 'mnemosine', 'draft', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosine', family, ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } catch (e) {
     result.error = e;
     result.code = exitCodeFor(e);
