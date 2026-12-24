@@ -168,6 +168,20 @@ describe('1529.3 · one bank account, and the account the REP says it was paid f
     }
   }, 60_000);
 
+  // c_FormaPago, «Patrón para cuenta ordenante»: 28 admits 16 digits alone; 03 admits 10, 16 or 18.
+  it.each([['28', '4152313412345678'], ['03', '4152313412345678'], ['03', '5512345678']])(
+    'form %s with %s states a card or a mobile phone, no account: the payment is created, names no account and says why', async (form, number) => {
+      const r = await process(await bill(), { form, payerAccount: number });
+      expect(r.payments).toEqual([{ paid_on: '2026-07-31', amount: '1160.00', bank: null }]);
+      expect(r.warnings).toContain(`••••${number.slice(-4)}`);
+      expect(r.warnings).not.toContain(number);
+    }, 60_000);
+
+  it('a check whose number has 16 digits is compared like any account: it waits', async () => {
+    const b = await bill();
+    await waits(() => process(b, { form: '02', payerAccount: '4152313412345678' }));
+  }, 60_000);
+
   it('recorded by hand on its account, `rep reconcile` links it and posts nothing more', async () => {
     const b = await bill();
     const waiting = await process(b, { payerAccount: NOBODYS });
@@ -260,6 +274,7 @@ describe('what was linked before is named by `ap check` and not touched', () => 
     };
     const undated = await linked(await bill(), { paidOn: null });
     const stranger = await linked(await bill(), { payerAccount: NOBODYS });
+    await linked(await bill(), { form: '28', payerAccount: '4152313412345678', paidOn: null }); // named for its date alone
     const good = await bill();
     const fine = await process(good);
     expect(fine.payments).toHaveLength(1);
@@ -270,7 +285,7 @@ describe('what was linked before is named by `ap check` and not touched', () => 
 
     const before = await books();
     const found = await census();
-    expect(found).toMatchObject({ level: 'warning', count: 4 });
+    expect(found).toMatchObject({ level: 'warning', count: 5 });
     const text = JSON.stringify(found.bills);
     expect(found.bills).toEqual(expect.arrayContaining([
       expect.objectContaining({ payment_number: undated, why: 'no_date' }),
@@ -279,6 +294,7 @@ describe('what was linked before is named by `ap check` and not touched', () => 
       expect.objectContaining({ why: 'two_bills', what: [twin.number, repeated.number].sort().join(', ') }),
     ]));
     expect(text).not.toContain(NOBODYS);
+    expect(found.bills.filter((b) => 'why' in b && b.why === 'account')).toHaveLength(1);
     expect(await books()).toEqual(before);
   }, 120_000);
 });

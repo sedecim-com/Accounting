@@ -144,6 +144,16 @@ export interface OwnAccountIdentifiers {
   iban: string | null;
 }
 
+/**
+ * Whether a payer's number tells an account of a bank. In c_FormaPago the
+ * pattern of the payer's account is 16 digits alone for a debit card (28), and
+ * 10, 16 or 18 for a transfer (03): the number of a card or of a mobile phone
+ * belongs to an account it does not state, so no register of accounts can say
+ * whose it is.
+ */
+export const statesAnAccount = (form: string, number: string): boolean =>
+  !((['03', '28'].includes(form) && /^\d{16}$/.test(number)) || (form === '03' && /^\d{10}$/.test(number)));
+
 interface OwnAccountRow extends OwnAccountIdentifiers {
   id: string;
   account_name: string;
@@ -240,7 +250,7 @@ async function ownAccountOf(
   const banks = active.rows.filter((a) => a.account_type !== 'petty-cash' && a.account_type !== 'credit-card');
   if (banks.length === 0) return { method, bankAccountId: null };
   const named = bare(lado === 'ap' ? pago.payerAccount : pago.payeeAccount);
-  if (lado === 'ap' && banks.length === 1 && named !== '' && !identifiersOf(banks[0]).includes(named)) {
+  if (lado === 'ap' && banks.length === 1 && named !== '' && statesAnAccount(form, named) && !identifiersOf(banks[0]).includes(named)) {
     // MNE-001-1329 (#1529): LISR art. 27 fr. III, «desde cuentas abiertas a nombre del contribuyente».
     return {
       review: reason('error.CFDI_REQUIERE_DECISION.rep_account_not_ours', {
@@ -248,7 +258,7 @@ async function ownAccountOf(
       }),
     };
   }
-  if (banks.length === 1) return { method, ...(await onlyAccount(entityId, banks[0], named, currency)) };
+  if (banks.length === 1) return { method, ...(await onlyAccount(entityId, lado, banks[0], named, currency)) };
   const matches = named === '' ? [] : banks.filter((a) => identifiersOf(a).includes(named));
   if (matches.length === 1) return { method, bankAccountId: matches[0].id };
   return {
@@ -273,6 +283,8 @@ async function ownAccountOf(
  *   · an issued REP states an account that is not this one: the voucher
  *     would declare what the REP contradicts (a received one waits before
  *     this is asked);
+ *   · a received REP states the number of a card or of a mobile phone, which
+ *     tells no account (`statesAnAccount`);
  *   · the bank account posts to another ledger account: which of the two is
  *     right is not in the REP;
  *   · it is kept in another currency than the document (CFF art. 20: what the
@@ -280,16 +292,17 @@ async function ownAccountOf(
  */
 async function onlyAccount(
   entityId: string,
+  side: 'ap' | 'ar',
   account: OwnAccountRow,
   named: string,
   currency: string
 ): Promise<{ bankAccountId: string | null; warning?: string }> {
-  const unnamed = (why: 'stated' | 'ledger' | 'currency', role = '') => ({
+  const unnamed = (why: 'stated' | 'no_account' | 'ledger' | 'currency', role = '') => ({
     bankAccountId: null,
     warning: reason('rep.own_account_not_named', {
       why,
       account: account.account_name,
-      field: 'CtaBeneficiario',
+      field: side === 'ap' ? 'CtaOrdenante' : 'CtaBeneficiario',
       last4: named.slice(-4),
       ledger: account.ledger_code ?? account.gl_account_id,
       role,
@@ -297,7 +310,7 @@ async function onlyAccount(
       currency,
     }),
   });
-  if (named !== '' && !identifiersOf(account).includes(named)) return unnamed('stated');
+  if (named !== '' && !identifiersOf(account).includes(named)) return unnamed(side === 'ap' ? 'no_account' : 'stated');
   const role = (await query<{ account_id: string; code: string }>(
     `SELECT r.account_id, a.code FROM account_roles r JOIN accounts a ON a.id = r.account_id AND a.entity_id = r.entity_id
       WHERE r.entity_id = $1 AND r.role = 'banco' AND r.qualifier IS NULL`,

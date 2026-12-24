@@ -1,7 +1,7 @@
 import { query } from '../../database/connection.js';
 import { CFDIParser } from './cfdi-parser.js';
 import { extractPagosCompletos, type PagoREP } from './cfdi-facts.js';
-import { bare, identifiersOf, paymentDateOf, type OwnAccountIdentifiers } from './rep-linkage.js';
+import { bare, identifiersOf, paymentDateOf, statesAnAccount, type OwnAccountIdentifiers } from './rep-linkage.js';
 import { CANCELLED_AT_SAT, LIVE_BILLS } from './voided-bill-cfdi.js';
 
 // ============================================================
@@ -41,7 +41,7 @@ interface LinkedRow extends Omit<LinkedRepInDoubt, 'why' | 'what'> {
   repeated: string | null;
 }
 
-/** The forms whose CtaOrdenante is an account of a bank: check, transfer and debit card. */
+/** The forms that move an account of a bank: check, transfer and debit card. */
 const BANK_FORMS = ['02', '03', '28'];
 /** The REPs are read a page at a time: each row carries its XML. */
 const PAGE = 200;
@@ -102,7 +102,8 @@ export async function linkedRepsInDoubt(entityId: string): Promise<LinkedRepInDo
       const node = nodeOf(row);
       if (node && paymentDateOf(node) === null) name('no_date');
       const stated = bare(node?.payerAccount);
-      if (row.created_by_rep && stated !== '' && BANK_FORMS.includes(node?.formaDePagoP ?? '') && !ours.includes(stated)) {
+      const form = node?.formaDePagoP ?? '';
+      if (row.created_by_rep && stated !== '' && BANK_FORMS.includes(form) && statesAnAccount(form, stated) && !ours.includes(stated)) {
         name('account', stated.slice(-4));
       }
       if (row.annulled) name('annulled_bill', row.annulled);
