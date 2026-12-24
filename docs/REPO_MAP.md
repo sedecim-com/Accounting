@@ -151,6 +151,7 @@ Fuera de `src/`: `tests/` (unitarias por módulo, `tests/integration/` contra Po
 - `tests/cli/diot-command.spec.ts`
 - `tests/cli/e-accounting-command.spec.ts`
 - `tests/cli/init/sections.spec.ts`
+- `tests/cli/ledger-family-fx-ledger-entry-period-by-key.spec.ts`
 - `tests/cli/payroll-isn-command.spec.ts`
 - `tests/cli/report-command.spec.ts`
 - `tests/integration/a6-conductor-y-expediente.int.spec.ts`

@@ -260,7 +260,7 @@ domain invariants are `asset check` / `inventory check`.
 
 `cfdi`·`cfdi` `pending \| validating \| ready \| processing \| completed \| rejected \| error` (005:87) ·
 `sat`·`sat` · `pac`·`pac` · `diot`·`diot` ·
-`filing`·`declaracion` `draft \| ready \| filed \| accepted \| rejected \| amended` (008:490) — **fiscal-mx owns the noun; fiscal-us and payroll contribute `--form` values only** ·
+`filing`·`declaracion` `draft \| ready \| filed \| accepted \| rejected \| amended` (008:490) `\| no_effect` (the last return of a period, which left the obligation without effect: RMF 2.8.3.3 fr. II, MNE-001-748) — **fiscal-mx owns the noun; fiscal-us and payroll contribute `--form` values only** ·
 `obligation`·`obligacion` `pending \| due \| filed \| waived` — **same ruling: fiscal-mx owns, the other two contribute `--jurisdiction`/`--form` values** ·
 `party`·`contraparte` · `rep`·`rep` · `annual`·`anual` ·
 `e-accounting`·`contabilidad-electronica` (**was `eaccounting`·`contae` — not a word, and the alias was opaque**) ·

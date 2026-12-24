@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import type { EntityScope } from '../../database/scope.js';
 import { NotFoundError } from '../../utils/errors.js';
+import { periodText } from '../fiscal/filed-returns.js';
 
 // ============================================================
 // WHAT OF A PERIOD ALREADY LEFT THE SYSTEM (MNE-001-951, #1068)
@@ -10,8 +11,10 @@ import { NotFoundError } from '../../utils/errors.js';
 // that a month went out, each with its own key, and this reads all three for
 // one fiscal period so the reopen can name them before it writes:
 //
-//   · filed_tax_returns (337): the returns a person recorded as filed. Monthly,
-//     keyed by the first day of the month; period 13 has none.
+//   · filed_tax_returns (337): the returns a person recorded as filed.
+//     Each covers a month, two, a quarter or a year, and a fiscal period names
+//     every one that covers a day of it. Period 13 has the annual return only:
+//     its day is December's, whose monthly returns are period 12's.
 //   · sat_anexo24_artefactos (062): the Anexo 24 files as generated, keyed by
 //     the year and month the file declares. Period 13 is month 13 of the year
 //     it ends in, as the generator of the closing trial balance already rules;
@@ -26,8 +29,10 @@ import { NotFoundError } from '../../utils/errors.js';
 
 export interface FiledReturnOfPeriod {
   obligation: string;
-  /** YYYY-MM. */
+  /** As the record writes it: 2026-08, 2026-B4, 2026-Q3 or FY2026. */
   period: string;
+  /** The state of a payroll tax; null on any other return. */
+  state: string | null;
   return_type: string;
   filed_on: string;
   acknowledgement: string;
@@ -57,9 +62,14 @@ export interface PeriodFiledRecord {
   closing_packs: ClosingPackOfPeriod[];
 }
 
-/** True when the period has something recorded as filed or generated for the SAT. */
+/**
+ * True when the period has something recorded as filed or generated for the
+ * SAT. An obligation whose last return left it without effect is not filed
+ * (MNE-001-748): each chain comes in the order it was filed, so its last row says it.
+ */
 export function complementaryMayBeDue(record: PeriodFiledRecord): boolean {
-  return record.filed_returns.length > 0 || record.anexo24_files.length > 0;
+  const last = new Map(record.filed_returns.map((r) => [`${r.obligation} ${r.period} ${r.state ?? ''}`, r.return_type]));
+  return [...last.values()].some((type) => type !== 'no_effect') || record.anexo24_files.length > 0;
 }
 
 export async function periodFiledRecord(
@@ -81,14 +91,15 @@ export async function periodFiledRecord(
      SELECT
        (SELECT coalesce(json_agg(json_build_object(
                  'obligation', r.obligation,
-                 'period', to_char(r.period, 'YYYY-MM'),
+                 'period', ${periodText('r')},
+                 'state', r.state_code,
                  'return_type', r.return_type,
                  'filed_on', to_char(r.filed_on, 'YYYY-MM-DD'),
                  'acknowledgement', r.acknowledgement_number)
-               ORDER BY r.period, r.obligation COLLATE "C", r.seq), '[]'::json)
+               ORDER BY r.period, r.obligation COLLATE "C", r.state_code, r.seq), '[]'::json)
           FROM filed_tax_returns r
-         WHERE r.entity_id = p.entity_id AND NOT p.year_end
-           AND r.period BETWEEN date_trunc('month', p.start_date)::date AND p.end_date) AS filed_returns,
+         WHERE r.entity_id = p.entity_id AND (NOT p.year_end OR r.period_months = 12)
+           AND r.period <= p.end_date AND r.period + make_interval(months => r.period_months) > p.start_date) AS filed_returns,
        (SELECT coalesce(json_agg(json_build_object(
                  'kind', a.tipo,
                  'year', a.anio,

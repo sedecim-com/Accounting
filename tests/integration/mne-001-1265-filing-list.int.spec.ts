@@ -99,12 +99,12 @@ afterAll(async () => { await closeDatabase(); });
 
 const januaryIva = [
   {
-    entity_id: '', entity: 'Filings A', form: 'iva', period: '2027-01', return_type: 'original', status: 'amended',
+    entity_id: '', entity: 'Filings A', form: 'iva', period: '2027-01', state: null, return_type: 'original', status: 'amended',
     filed_on: '2027-02-17', acuse: 'OP-SYN-2701', payable: '12000.00', in_favor: '0.00', paid: null, paid_on: null,
     replaces: null, replaced_by: 'OP-SYN-2702',
   },
   {
-    entity_id: '', entity: 'Filings A', form: 'iva', period: '2027-01', return_type: 'amended', status: 'filed',
+    entity_id: '', entity: 'Filings A', form: 'iva', period: '2027-01', state: null, return_type: 'amended', status: 'filed',
     filed_on: '2027-03-03', acuse: 'OP-SYN-2702', payable: '13500.00', in_favor: '0.00', paid: '1500.00', paid_on: '2027-03-03',
     replaces: 'OP-SYN-2701', replaced_by: null,
   },
@@ -169,6 +169,6 @@ describe('mnemosine filing list', () => {
     expect(r.exitCode).toBe(2);
     expect(r.error?.key).toBe(key);
     expect(vi.mocked(connection.query).mock.calls).toEqual([]);
-    if (key === 'filing.list.form_invalid') expect(r.err).toMatch(/iva, isr, withholdings, ieps, diot, e-accounting/);
+    if (key === 'filing.list.form_invalid') expect(r.err).toMatch(/iva, isr, withholdings, ieps, diot, e-accounting, isr-annual, imss, rcv, infonavit, isn/);
   });
 });
