@@ -350,10 +350,10 @@ mnemosine ai stats --format csv -o evidencia/2026-08-calibracion.csv
 
 ### Cuando ya está encendido
 
-Los umbrales se resuelven en este orden: **bandera de la corrida > archivo del operador > política del despacho > omisión del código**.
+Encender el auto-posteo y subir su tope son del **panel**. El archivo del operador y la bandera de la corrida sólo pueden pedir **más cuidado**: apagarlo, bajar el tope (también cuando el panel no se ha contestado y rige la omisión de 10,000 pesos) o subir la confianza mínima por encima de 0.95. Si piden menos cuidado, no cuentan, y `ingest` avisa qué pidieron y qué rige.
 
 ```bash
-mnemosine ingest ./cfdis/*.xml --auto-post --min-confidence 0.95 --max-amount 8000
+mnemosine ingest ./cfdis/*.xml --auto-post --min-confidence 0.97 --max-amount 8000
 mnemosine ingest ./cfdis/*.xml --no-auto-post     # apaga el auto-posteo para esta corrida
 ```
 

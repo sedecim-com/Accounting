@@ -1,6 +1,8 @@
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 import { render } from './kernel/index.js';
 import type { Palette } from './palette.js';
+import type { ResultadoPago } from '../services/payments/payment-service.js';
 import type { TraceCompletion, TraceField } from '../services/payments/payment-trace-service.js';
 import { untracedPaymentFinding } from '../services/sat/anexo24/untraced-payment-finding.js';
 
@@ -11,7 +13,8 @@ import { untracedPaymentFinding } from '../services/sat/anexo24/untraced-payment
 //
 // And what any command that writes a payment's trace says once it wrote
 // (MNE-001-571): the finding `voucher generate` will make of its voucher,
-// asked of the generator itself, never a list kept here by hand.
+// asked of the generator itself, never a list kept here by hand. And which
+// account of ours it moved, when nobody named one (MNE-001-1332).
 // ============================================================
 
 /** The fields as the confirmation and the result list them: an account by its last four digits. */
@@ -79,4 +82,14 @@ export async function warnUntracedPayment(
       `${t('payment.capture.untraced_voucher', { number: finding.paymentNumber, entry: finding.voucher })}\n${finding.detail}\n`
     )
   );
+}
+
+/**
+ * MNE-001-1332 · The account taken because the entity has only one, or the
+ * warning that it has none and the entry moves the bank role's. Said before
+ * the question, on stderr, so --json on stdout stays a machine contract.
+ */
+export function sayOwnAccount(result: Pick<ResultadoPago, 'bankAccount' | 'warnings'>, p: Palette): void {
+  if (result.bankAccount) process.stderr.write(p.dim(`${t('ap.payment.bank_account', { name: result.bankAccount.name })}\n`));
+  for (const w of result.warnings ?? []) process.stderr.write(p.yellow(`${textIn(w, getLanguage())}\n`));
 }

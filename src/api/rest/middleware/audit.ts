@@ -1,6 +1,7 @@
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../../database/connection.js';
+import { registrarAuditoria, type AccionAuditada } from '../../../services/audit/audit-log.js';
 import { safeErrorLog } from '../../../utils/safe-error-log.js';
 
 // ============================================================
@@ -125,23 +126,17 @@ export function auditLogMiddleware(req: Request, res: Response, next: NextFuncti
       const entityId = extractEntityId(path, body as Record<string, unknown>);
 
       if (entityType && req.user) {
-        query(
-          `INSERT INTO audit_log (id, user_id, tenant_id, action, entity_type, entity_id,
-           new_values, ip_address, user_agent, request_id)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
-          [
-            uuidv4(),
-            req.user.user_id,
-            req.user.tenant_id,
-            methodToAction(req.method),
-            entityType,
-            entityId || uuidv4(),
-            JSON.stringify(redactarSensibles(req.body, { payroll: isPayroll(req) })),
-            req.ip,
-            req.get('user-agent'),
-            requestId,
-          ]
-        ).catch((err) => console.error('Audit log error:', { request_id: requestId, ...safeErrorLog(err) }));
+        // CONTRACT: the row of a request names no legal entity yet.
+        registrarAuditoria({ query } as unknown as Parameters<typeof registrarAuditoria>[0], {
+          tenantId: req.user.tenant_id,
+          legalEntityId: null,
+          userId: req.user.user_id,
+          action: methodToAction(req.method),
+          entityType,
+          entityId: entityId || uuidv4(),
+          newValues: redactarSensibles(req.body, { payroll: isPayroll(req) }) as Record<string, unknown>,
+          request: { ip: req.ip, userAgent: req.get('user-agent'), id: requestId },
+        }).catch((err) => console.error('Audit log error:', { request_id: requestId, ...safeErrorLog(err) }));
       }
     }
   };
@@ -192,7 +187,7 @@ function extractEntityId(path: string, body?: Record<string, unknown>): string |
   return null;
 }
 
-function methodToAction(method: string): string {
+function methodToAction(method: string): AccionAuditada {
   switch (method) {
     case 'POST': return 'create';
     case 'PUT':

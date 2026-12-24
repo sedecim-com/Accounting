@@ -6,6 +6,8 @@ import { MX_STATE_KEYS } from '../../../src/services/payroll/common/employee-ser
  * regime, fiscal postal code and IMSS registration and the employee's postal
  * code. MNE-001-928 adds the state where the employee works (ClaveEntFed), a
  * key of the SAT's c_Estado: the fixtures that wrote none, or 'JA', get 'JAL'.
+ * MNE-001-1322 adds the contract type and the regime, which the receipt no
+ * longer supposes: the fixtures that wrote none get 01 and 02.
  * A spec that stamps for another reason declares them here, synthetic, for the
  * entity and for every employee of it that has none yet.
  */
@@ -24,5 +26,10 @@ export async function declarePayrollCfdiParties(tenantId: string, entityId: stri
       WHERE entity_id = $1 AND tenant_id = $2 AND country_code = 'MX'
         AND (work_state IS NULL OR NOT work_state = ANY($3::text[]))`,
     [entityId, tenantId, MX_STATE_KEYS]
+  );
+  await query(
+    `UPDATE employees SET tipo_contrato_sat = COALESCE(tipo_contrato_sat, '01'), tipo_regimen_sat = COALESCE(tipo_regimen_sat, '02')
+      WHERE entity_id = $1 AND tenant_id = $2 AND country_code = 'MX'`,
+    [entityId, tenantId]
   );
 }

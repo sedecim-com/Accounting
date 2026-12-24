@@ -334,8 +334,8 @@ export const E0_3: Criterio[] = [
     mutantes: [
       {
         archivo: 'src/api/rest/middleware/audit.ts',
-        de: 'JSON.stringify(redactarSensibles(req.body, { payroll: isPayroll(req) }))',
-        a: 'JSON.stringify(req.body)',
+        de: 'newValues: redactarSensibles(req.body, { payroll: isPayroll(req) })',
+        a: 'newValues: req.body',
         porque: 'the raw body is written again: every credential a request carries becomes a row that 033 forbids anyone to delete',
       },
       {
@@ -357,7 +357,9 @@ export const E0_3: Criterio[] = [
       if (/JSON\.stringify\(req\.body\)/.test(m)) {
         return falla('el middleware volvió al stringify crudo: los secretos vuelven a la bitácora inmutable');
       }
-      if (!/redactarSensibles/.test(m)) {
+      // The row goes through registrarAuditoria (MNE-001-1339), so what is
+      // demanded is that every newValues of it is what the redaction returned.
+      if (!/newValues:/.test(m) || /newValues:(?!\s*redactarSensibles\()/.test(m)) {
         return falla('no hay redacción en el middleware de auditoría');
       }
       const minimos = ['ssn', 'clabe', 'bank_account', 'password', 'key', 'cer'];

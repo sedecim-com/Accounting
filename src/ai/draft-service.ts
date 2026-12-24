@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction } from '../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../services/accounting/posting.js';
+import { actingAs } from '../services/audit/audit-log.js';
 import { resolveLineOrigins, type OriginLine } from '../services/accounting/journal-entry-service.js';
 import { JournalEntryType } from '../types/index.js';
 import { matchApproval, onlyAPersonApproves, type MatchApprovalOpts } from './approval-policy.js';
@@ -620,15 +621,19 @@ export interface Reviewer {
  * por política atribuye al humano que la concedió y para eso está
  * `resolvePolicyGrantor`, que no autentica porque el otorgante no es
  * quien está delante de la terminal.
+ *
+ * `flag` is the option the person typed `email` in, for the messages:
+ * `audit list --user` already means whose rows, so there it is `--as`.
  */
-export async function resolveReviewer(tenantId: string, email?: string): Promise<Reviewer> {
+export async function resolveReviewer(tenantId: string, email?: string, flag = '--user'): Promise<Reviewer> {
   const sesion = await sujetoAutenticado();
   const elegido = decidirSujeto(sesion, email, {
     exigeAutenticacion: autenticacionExigida(),
+    flag,
   });
 
   if (!elegido.autenticado && email) {
-    avisarIdentidadDeclarada(email);
+    avisarIdentidadDeclarada(email, flag);
   }
 
   // Con sesión se busca primero por el `sub` del proveedor, que no
@@ -654,7 +659,7 @@ export async function resolveReviewer(tenantId: string, email?: string): Promise
     return usuarioActivoPorCorreo(tenantId, elegido.email, elegido.autenticado);
   }
 
-  return unicoUsuarioActivo(tenantId);
+  return unicoUsuarioActivo(tenantId, flag);
 }
 
 /**
@@ -694,7 +699,7 @@ async function usuarioActivoPorCorreo(
   return { userId: result.rows[0].id, email: result.rows[0].email };
 }
 
-async function unicoUsuarioActivo(tenantId: string): Promise<Reviewer> {
+async function unicoUsuarioActivo(tenantId: string, flag: string): Promise<Reviewer> {
   const result = await query<{ id: string; email: string }>(
     `SELECT id, email FROM users
      WHERE tenant_id = $1 AND is_active = true
@@ -706,7 +711,9 @@ async function unicoUsuarioActivo(tenantId: string): Promise<Reviewer> {
   }
   if (result.rows.length > 1) {
     throw new Error(
-      'There are multiple active users in this tenant; specify the reviewer with --user <email> to attribute the journal entry correctly'
+      flag === '--user'
+        ? 'There are multiple active users in this tenant; specify the reviewer with --user <email> to attribute the journal entry correctly'
+        : `There are multiple active users in this tenant; say which one you are with ${flag} <email>`
     );
   }
   return { userId: result.rows[0].id, email: result.rows[0].email };
@@ -1024,9 +1031,9 @@ async function approveDraftInternal(
       `UPDATE ai_drafts
        SET status = 'approved', journal_entry_id = $1,
            reviewed_by = $2, reviewed_at = NOW(), review_notes = $3,
-           approved_content_hash = $4
-       WHERE id = $5 AND entity_id = $6 AND status = 'pending_review'`,
-      [entry.id, reviewedByAs, notesToStore, contentHash, draftId, ctx.entityId]
+           approved_content_hash = $4, approved_with_correction = $5
+       WHERE id = $6 AND entity_id = $7 AND status = 'pending_review'`,
+      [entry.id, reviewedByAs, notesToStore, contentHash, correction !== undefined, draftId, ctx.entityId]
     );
     if (updated.rowCount !== 1) {
       throw new ConflictError({ key: 'error.RESOURCE_ALREADY_EXISTS.draft.changed_status', params: { id: draftId } });
@@ -1157,13 +1164,15 @@ export async function autoApproveDraftByPolicy(
 
   // Hash binding to the exact content the policy matched.
   const matchedHash = canonicalDraftHash(draft.payload, draft.origin);
-  const result = await approveDraftInternal(
-    ctx,
-    draftId,
-    reviewer,
-    `auto-approved by policy ${policy.id} (${policy.mode})`,
-    matchedHash,
-    `policy:${policy.id}`
+  const result = await actingAs({ type: 'policy', label: policy.id }, () =>
+    approveDraftInternal(
+      ctx,
+      draftId,
+      reviewer,
+      `auto-approved by policy ${policy.id} (${policy.mode})`,
+      matchedHash,
+      `policy:${policy.id}`
+    )
   );
   return { ...result, policyId: policy.id };
 }

@@ -511,13 +511,13 @@ describe('the review reason of a REP is one language', () => {
         'cuenta: VPMT-2026-00019 (2026-08-09, 116.00 MXN a cuenta). Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo ' +
         'otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con `mnemosine payment ' +
         'apply <pago> --bill <factura> --amount <importe> --date <fecha>`. Si es otro dinero, regístralo a mano con `mnemosine payment create ' +
-        '<factura> --amount <importe> --date <fecha>`. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep ' +
+        '<factura> --amount <importe> --date <fecha> --method <método>`. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep ' +
         'reconcile`, que liga el que quede aplicado.',
       'This payment node documents 116.00 MXN paid on 2026-08-10, and a vendor payment already on file keeps at least that much on account: ' +
         'VPMT-2026-00019 (2026-08-09, 116.00 MXN on account). One payment has one receipt (CFF art. 29-A fr. VII b), and recording it again ' +
         'would move the bank twice, so nothing was recorded or linked. If it is the same money, apply it with `mnemosine payment apply ' +
         '<payment> --bill <bill> --amount <amount> --date <date>`. If it is other money, record it by hand with `mnemosine payment create ' +
-        '<bill> --amount <amount> --date <date>`. The date is the one of the payment, whose month the VAT follows. Then run `mnemosine rep ' +
+        '<bill> --amount <amount> --date <date> --method <method>`. The date is the one of the payment, whose month the VAT follows. Then run `mnemosine rep ' +
         'reconcile`, which links the one applied.'],
     // Decision review #1512: a received form 04 moves the entity's credit card.
     ['a card payment and no credit-card account', { formaDePagoP: '04' }, [{ id: 'a', account_type: 'checking' }],

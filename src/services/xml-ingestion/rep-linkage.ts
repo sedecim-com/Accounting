@@ -10,6 +10,7 @@ import {
   recordCustomerPayment,
   type AplicacionPago,
 } from '../payments/payment-service.js';
+import { accountsOfKind } from '../payments/own-bank-account.js';
 import { cashOnAccountSql } from '../payments/cash-on-account.js';
 import type { PagoREP } from './cfdi-facts.js';
 import { clabeValida } from '../banking/bank-account-service.js';
@@ -228,13 +229,13 @@ async function ownAccountOf(
     [entityId]
   );
   if (form === CASH_FORM) {
-    const boxes = active.rows.filter((a) => a.account_type === 'petty-cash');
+    const boxes = accountsOfKind(active.rows, 'cash');
     return boxes.length === 1
       ? { method, bankAccountId: boxes[0].id }
       : { review: reason('error.CFDI_REQUIERE_DECISION.rep_cash_box', { count: boxes.length, command }) };
   }
   if (form === CARD_FORM && lado === 'ap') {
-    const cards = active.rows.filter((a) => a.account_type === 'credit-card');
+    const cards = accountsOfKind(active.rows, 'card');
     const named = bare(pago.payerAccount);
     const card = cards.length === 1 ? cards : cards.filter((a) => named !== '' && identifiersOf(a).includes(named));
     if (card.length === 1) return { method, bankAccountId: card[0].id };
@@ -247,7 +248,7 @@ async function ownAccountOf(
       }),
     };
   }
-  const banks = active.rows.filter((a) => a.account_type !== 'petty-cash' && a.account_type !== 'credit-card');
+  const banks = accountsOfKind(active.rows, 'bank');
   if (banks.length === 0) return { method, bankAccountId: null };
   const named = bare(lado === 'ap' ? pago.payerAccount : pago.payeeAccount);
   if (lado === 'ap' && banks.length === 1 && named !== '' && statesAnAccount(form, named) && !identifiersOf(banks[0]).includes(named)) {
@@ -709,6 +710,8 @@ export async function ligarPagoREP(opts: {
     paymentDate: fecha,
     paymentMethod: own.method,
     bankAccountId: own.bankAccountId,
+    // MNE-001-1332: which account is already decided here; naming none is on purpose, and `own.warning` says why.
+    bankLeftUnnamed: own.bankAccountId === null,
     referenceNumber: opts.pago.numOperacion ?? null,
     memo: `REP ${opts.cfdiUuid}`,
     applications: aplicaciones,

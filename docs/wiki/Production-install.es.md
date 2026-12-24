@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 6f630969494ef7c08bfa6c54508b2ddd5b2c4ba3
+> Gemela en español de [[Production-install]] · source_sha: 8837a0cd17fceea215bc59441b3faf78a10830b3
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -147,7 +147,7 @@ node dist/cli/mnemosine.js init --yes --tenant "$TENANT" --entity "$ENTITY" --rf
 
 `init` crea la empresa con su catálogo de cuentas y su ejercicio fiscal, y escribe `MNEMOSINE_TENANT` en `.env`. Termina con las mismas comprobaciones del paso 7.
 
-Después, el primer usuario. El comando pide la contraseña sin mostrarla. `owner` lo puede todo, así que dáselo a una sola persona.
+Después, el primer usuario. El comando pide la contraseña sin mostrarla. `owner` lo puede todo, así que dáselo a una sola persona. Este primer acceso lo firma el sistema en la bitácora, porque todavía no hay nadie; desde el segundo, cada cambio de los usuarios lo firma quien lo hace, y con varios usuarios y sin sesión abierta eso pide `--user <correo>`.
 
 ```bash
 node dist/cli/mnemosine.js user create --email "$EMAIL" --role owner --yes

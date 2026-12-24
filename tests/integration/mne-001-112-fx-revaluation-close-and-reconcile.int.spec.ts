@@ -87,8 +87,8 @@ beforeAll(async () => {
   );
   await query(
     `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-       revenue_account_id, tax_amount, line_amount, total_amount)
-     VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,0,1000,1000)`,
+       revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+     VALUES ($1,$2,1,'Servicio exportado',1,1000,$3,0,1000,1000, 'tasa', 0)`,
     [uuidv4(), invId, f.cuentas['4100']]
   );
   await issueInvoice(invId, f.userId, { entityId: f.entityId });
@@ -258,8 +258,8 @@ async function usdInvoice(x: Fixture, day: string, amount: string): Promise<stri
   );
   await query(
     `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,
-       revenue_account_id, tax_amount, line_amount, total_amount)
-     VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,0,$3,$3)`,
+       revenue_account_id, tax_amount, line_amount, total_amount, tipo_factor, tax_rate)
+     VALUES ($1,$2,1,'Servicio exportado',1,$3,$4,0,$3,$3, 'tasa', 0)`,
     [uuidv4(), invId, amount, x.cuentas['4100']]
   );
   await issueInvoice(invId, x.userId, { entityId: x.entityId });

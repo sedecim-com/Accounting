@@ -31,6 +31,7 @@ import {
   approvePayRun,
   markPayRunPaid,
 } from '../../../services/payroll/common/pay-run-service.js';
+import { PAYROLL_PAYMENT_METHODS } from '../../../services/payments/payment-method.js';
 import { postPayRunToGL } from '../../../services/payroll/common/gl-posting-service.js';
 import { generateAndStampCfdiNomina } from '../../../services/payroll/mx/cfdi-nomina-generator.js';
 import { generateSuaFile } from '../../../services/payroll/mx/sua-generator.js';
@@ -159,6 +160,12 @@ const compensationChangeSchema = z.object({
   hourly_rate: z.union([z.string(), z.number()]).optional(),
   reason: z.string().optional(),
 });
+
+// CONTRACT (MNE-001-1333): how the net pay moves is stated, never assumed; it
+// stays on the paychecks of the run.
+const postPayRunSchema = z.object({
+  payment_method: z.enum(PAYROLL_PAYMENT_METHODS),
+}).strict();
 
 const createPayRunSchema = z.object({
   pay_period_id: uuidString(),
@@ -361,7 +368,8 @@ router.post(
     );
     const r = await query(`SELECT * FROM pay_runs WHERE id = $1`, [req.params.id]);
     // CONTRACT: `warnings` names each yearly parameter the pay date found without its new row (MNE-001-636),
-    // and each disability leave whose quotas the reader has to look at, with its `reason` (MNE-001-1258). The body's
+    // and each disability leave whose quotas the reader has to look at, with its `reason` (MNE-001-1258),
+    // and each worker whose deductions have no SAT key, which the payroll CFDI refuses (MNE-001-1322). The body's
     // lines take what the file of `pay-run calculate` takes, `disability_indemnity_due_by` (MNE-001-1273)
     // and `overtime_week` (MNE-001-1318) included.
     res.json({ data: { ...r.rows[0], warnings }, meta: meta(req) });
@@ -381,15 +389,17 @@ router.post(
 
 router.post(
   '/pay-runs/:id/post-to-gl',
-  declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'journal_entries POSTEADOS + account_balances' }),
+  declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'journal_entries POSTEADOS + account_balances + paychecks.payment_method' }),
   requirePermission('payroll:approve'),
   requireEntityAccess,
+  validateBody(postPayRunSchema),
   asyncHandler(async (req: Request, res: Response) => {
     const journalEntryId = await postPayRunToGL(
       req.params.id,
       req.user!.user_id,
       req.user!.tenant_id,
-      req.entityId!
+      req.entityId!,
+      (req.body as z.infer<typeof postPayRunSchema>).payment_method
     );
     res.json({ data: { journal_entry_id: journalEntryId }, meta: meta(req) });
   })

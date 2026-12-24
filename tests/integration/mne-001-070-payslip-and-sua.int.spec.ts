@@ -146,7 +146,7 @@ describe('a fortnight from the terminal', () => {
     runId = String((await ok(['pay-run', 'create', '--period', periodId]))[0].id);
     await ok(['pay-run', 'calculate', runId, '--file', inputs]);
     await ok(['pay-run', 'approve', runId, '--yes']);
-    const [posted] = await ok(['pay-run', 'post', runId, '--post', '--yes']);
+    const [posted] = await ok(['pay-run', 'post', runId, '--method', 'direct_deposit', '--post', '--yes']);
     expect(posted.mode).toBe('posted');
     const { rows } = await query<{ status: string; d: string; c: string }>(
       'SELECT status, total_debits::text AS d, total_credits::text AS c FROM journal_entries WHERE id = $1',

@@ -380,6 +380,9 @@ const SAMPLE_FIXUPS: Readonly<Record<string, SampleFixup>> = {
   // refinement that JSON Schema cannot sample): every sample carries one.
   'POST /v1/bank-accounts/transactions/:id/match': (body) =>
     isNode(body) ? { ...body, matched_amount: '1.00' } : body,
+  // The days of an automatic match are real calendar days, a refinement (MNE-001-1287).
+  'POST /v1/bank-accounts/:account_id/auto-match': (body) =>
+    isNode(body) && 'start_date' in body ? { ...body, start_date: '2026-08-01', end_date: '2026-08-31' } : body,
   // Opening a reconciliation asserts the statement's closing balance, a decimal (MNE-001-286).
   'POST /v1/bank-accounts/:account_id/reconciliations': (body) =>
     isNode(body) ? { ...body, ending_balance_per_bank: '1.00' } : body,

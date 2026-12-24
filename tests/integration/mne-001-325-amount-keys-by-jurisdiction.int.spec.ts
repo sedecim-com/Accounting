@@ -11,8 +11,7 @@ import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-reg
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { resolverUmbralesConPanel } from '../../src/ai/ingest-thresholds.js';
 import { criteriosDeAnticipo, registrarPagoAnticipado } from '../../src/services/accruals/prepaid-service.js';
-import { previsualizarCotejo } from '../../src/services/banking/match-service.js';
-import { autoMatchUnreconciled } from '../../src/services/banking/matching.js';
+import { correrCotejo, previsualizarCotejo } from '../../src/services/banking/match-service.js';
 import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
 import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
@@ -304,9 +303,10 @@ describe('the pairing ceiling', () => {
     expect((await previsualizarCotejo(scope, { txId: usdLine.tx }))[0]).toMatchObject({ aplicable: true, motivo: null });
     const mxnLine = await nearDatePair(us, 'MXN', '740.0000');
     expect((await previsualizarCotejo(scope, { txId: mxnLine.tx }))[0]).toMatchObject({ aplicable: false, motivo: 'no-exchange-rate' });
-    // The REST route reads the same ceiling the same way.
-    expect((await autoMatchUnreconciled(mxnLine.account, { scope })).matched).toBe(0);
+    // The run, which is the REST route too, reads the same ceiling the same way.
+    const run = async (account: string) => (await correrCotejo(scope, { cuentaId: account }, { userId: us.userId })).aplicados.length;
+    expect(await run(mxnLine.account)).toBe(0);
     // The dollar account holds this 730 and the 720 the previous case left: both under 1,000 USD.
-    expect((await autoMatchUnreconciled(usdLine.account, { scope })).matched).toBe(2);
+    expect(await run(usdLine.account)).toBe(2);
   });
 });

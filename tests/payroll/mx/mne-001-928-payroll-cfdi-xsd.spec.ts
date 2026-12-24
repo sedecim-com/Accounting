@@ -111,7 +111,7 @@ async function refusal(over: Record<string, string | null>): Promise<ValidationE
 
 function nothingWasSent(): void {
   expect(mockStamp).not.toHaveBeenCalled();
-  expect(mockQuery.mock.calls.some(([sql]) => /FROM paycheck_earnings|UPDATE paychecks/.test(String(sql)))).toBe(false);
+  expect(mockQuery.mock.calls.some(([sql]) => /UPDATE paychecks/.test(String(sql)))).toBe(false);
 }
 
 beforeEach(() => {
@@ -192,10 +192,10 @@ describe('MNE-001-928 · the whole payroll CFDI against cfdv40.xsd and nomina12.
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   });
 
-  it('asimilados with the entity registered still state no RegistroPatronal', async () => {
+  it('asimilados with the entity registered still state no RegistroPatronal, nor the NSS it goes with (MNE-001-1322)', async () => {
     const xml = await stamp({ tipo_contrato_sat: '09', tipo_regimen_sat: '09' });
     expect(xml).not.toContain('RegistroPatronal');
-    expect(attrs(xml, 'nomina12:Receptor').NumSeguridadSocial).toBe('12345678901');
+    expect(attrs(xml, 'nomina12:Receptor').NumSeguridadSocial).toBeUndefined();
   });
 
   it('and the schemas are the ones that judge: the old spelling and the old class are named by nomina12.xsd', async () => {

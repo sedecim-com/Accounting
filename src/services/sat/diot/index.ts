@@ -12,7 +12,7 @@
 //     frente sería la cuarta definición de «IVA pagado» en este proyecto.
 // ============================================================
 
-export { construirDiot, esEntregable, unstatedRegimeTreatment, type OpcionesDiot } from './diot-service.js';
+export { construirDiot, esEntregable, thirdPartyVatTreatment, unstatedRegimeTreatment, THIRD_PARTY_VAT_POLICY, type OpcionesDiot } from './diot-service.js';
 
 export {
   bloquean,
@@ -66,8 +66,8 @@ export {
 export { linesToSplit, vatLinesOfCfdi, type CfdiTaxSummary } from './cfdi-split.js';
 
 export {
-  hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, withheldVatStanding, APPLICATION_CREDIT_DATE, APPLIED_ON, CREDIT_DATE,
-  UNDONE_ON, type HechoPagado, type RangoDelMes, type VendorUndoIvaMonth,
+  hechosDelMes, rangoDelMes, readVendorUndoIvaMonth, withheldByApplicationMonth, withheldVatStanding, APPLICATION_CREDIT_DATE, APPLIED_ON, CREDIT_DATE,
+  UNDONE_ON, type HechoPagado, type RangoDelMes, type VendorUndoIvaMonth, type WithheldByMoney,
 } from './hechos.js';
 
 export {

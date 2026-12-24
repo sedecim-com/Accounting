@@ -1,5 +1,6 @@
 import { v4 as uuidv4 } from 'uuid';
 import type pg from 'pg';
+import { AsyncLocalStorage } from 'node:async_hooks';
 import { currentTenant } from '../../database/connection.js';
 
 // ============================================================
@@ -28,6 +29,30 @@ export type AccionAuditada =
   | 'create' | 'update' | 'delete' | 'post'
   | 'void' | 'approve' | 'close' | 'reopen';
 
+/**
+ * What kind of actor did it (#1517 · MNE-001-1339), the vocabulary of the CHECK
+ * of audit_log.actor_type (migration 438). It is the one `draft explain` uses.
+ */
+export type ActorType = 'person' | 'policy' | 'threshold' | 'system';
+
+/** A decision taken with nobody there: `label` says which policy or which threshold. */
+export interface UnattendedActor {
+  type: Extract<ActorType, 'policy' | 'threshold'>;
+  label: string;
+}
+
+const acting = new AsyncLocalStorage<UnattendedActor>();
+
+/**
+ * Runs `fn` with every audit row of it attributed to `actor`. An approval
+ * writes rows in several services (the entry, its posting, the bill born with
+ * it), and all of them are the act of the policy or the threshold that decided:
+ * the door that knows it says it once, here, and no service in between has to.
+ */
+export function actingAs<T>(actor: UnattendedActor, fn: () => Promise<T>): Promise<T> {
+  return acting.run(actor, fn);
+}
+
 export interface EntradaAuditoria {
   tenantId: string;
   /**
@@ -47,6 +72,8 @@ export interface EntradaAuditoria {
   oldValues?: Record<string, unknown> | null;
   newValues?: Record<string, unknown> | null;
   reason?: string | null;
+  /** The HTTP request behind the fact, when there is one. */
+  request?: { ip?: string | null; userAgent?: string | null; id: string };
 }
 
 /**
@@ -70,15 +97,25 @@ export async function tenantDe(client: pg.PoolClient, entityId: string): Promise
   return tenantId;
 }
 
+/**
+ * Writes the row. The kind of actor is set here and nowhere else: what
+ * `actingAs` declared or, when nobody declared anything, what the author's own
+ * login says, `system` for the system account and `person` for somebody's. An
+ * author that is no login of the firm leaves it NULL, not known.
+ */
 export async function registrarAuditoria(
-  client: pg.PoolClient,
+  client: Pick<pg.PoolClient, 'query'>,
   entrada: EntradaAuditoria
 ): Promise<void> {
+  const actor = acting.getStore();
   await client.query(
     `INSERT INTO audit_log (
        id, user_id, tenant_id, legal_entity_id, action, entity_type, entity_id,
-       old_values, new_values, reason
-     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)`,
+       old_values, new_values, reason, ip_address, user_agent, request_id, actor_label, actor_type
+     ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14,
+       CASE WHEN $15::text IS NOT NULL THEN $15::text ELSE
+         (SELECT CASE WHEN u.roles @> '["system"]'::jsonb THEN 'system' ELSE 'person' END
+            FROM users u WHERE u.id = $2 AND u.tenant_id = $3) END)`,
     [
       uuidv4(),
       entrada.userId,
@@ -90,6 +127,11 @@ export async function registrarAuditoria(
       entrada.oldValues ? JSON.stringify(entrada.oldValues) : null,
       entrada.newValues ? JSON.stringify(entrada.newValues) : null,
       entrada.reason ?? null,
+      entrada.request?.ip ?? null,
+      entrada.request?.userAgent ?? null,
+      entrada.request?.id ?? null,
+      actor?.label ?? null,
+      actor?.type ?? null,
     ]
   );
 }

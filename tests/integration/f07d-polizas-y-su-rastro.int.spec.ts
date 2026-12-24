@@ -672,8 +672,8 @@ describe('a payment node without its c_Banco code is left out and its entry is n
         paymentAmount: g.total,
         paymentDate: fechaEnPeriodo(TRACE_MONTH),
         paymentMethod: method,
-        // `--bank` is optional in `payment create`: 'none' is what it leaves.
-        ...(bank === 'none' ? {} : { bankAccountId: bank === 'with code' ? bancoId : noCodeBankId }),
+        // 'none' is a payment that names no account of ours: one recorded before MNE-001-1332, or a REP's.
+        ...(bank === 'none' ? { bankLeftUnnamed: true } : { bankAccountId: bank === 'with code' ? bancoId : noCodeBankId }),
         ...captured,
         applications: [{ documentId: g.billId, amountApplied: g.total }],
       },
@@ -968,7 +968,7 @@ describe('a receipt declares the payer bank and account, and our account as the 
     const issued = await issuedInvoice(RECEIPT_MONTH, unitPrice);
     const r = await recordCustomerPayment(
       {
-        entityId: f.entityId,
+        entityId: f.entityId, bankLeftUnnamed: true,
         paymentAmount: issued.total,
         paymentDate: fechaEnPeriodo(RECEIPT_MONTH, 20),
         ...payer,
@@ -1192,7 +1192,7 @@ describe('a foreign bank is declared as 999 with its name (#532)', () => {
     const issued = await issuedInvoice(FOREIGN_MONTH, unitPrice);
     const r = await recordCustomerPayment(
       {
-        entityId: f.entityId,
+        entityId: f.entityId, bankLeftUnnamed: true,
         paymentAmount: issued.total,
         paymentDate: fechaEnPeriodo(FOREIGN_MONTH, 20),
         ...over,

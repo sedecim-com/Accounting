@@ -31,6 +31,7 @@ import {
   setUserLocale,
   unsetUserLocale,
   configFilePaths,
+  type IngestThresholds,
 } from '../ai/providers/config.js';
 import { acceptTrialTermsFor } from '../ai/providers/trial-endpoint.js';
 import {
@@ -796,6 +797,25 @@ export function autoPostIgnoredWarning(p: { yellow: (s: string) => string; dim: 
 }
 
 /**
+ * MNE-001-1338: a cap or a confidence that a file or a flag asked for and that
+ * does not govern, because it is looser than what was in force. Null when
+ * everything counted.
+ */
+export function thresholdsNotCountedWarning(
+  p: { yellow: (s: string) => string; dim: (s: string) => string },
+  thresholds: Pick<IngestThresholds, 'notCounted'>
+): string | null {
+  if (!thresholds.notCounted?.length) return null;
+  const lines = thresholds.notCounted.map(({ setting, source, asked, governs }) => {
+    const flag = setting === 'maxAmount' ? '--max-amount' : '--min-confidence';
+    return t(setting === 'maxAmount' ? 'root.ingest.cap_not_counted' : 'root.ingest.confidence_not_counted', {
+      source: source === 'bandera' ? flag : 'mnemosine.config.json', asked, governs,
+    });
+  });
+  return lines.map((line) => p.yellow(line)).join('\n') + p.dim(`\n  ${t('root.ingest.tightening_is_local')}`);
+}
+
+/**
  * The rescue's intro: a one-line welcome, the detected gaps, and the other
  * language offered in that language (MNE-001-470), so a person who cannot read
  * this one finds the way out before the first question. Exported so it is
@@ -988,7 +1008,7 @@ Examples:
   # Turn auto-posting OFF for this run, even if the firm's panel allows it.
   mnemosine ingest ./cfdi/julio/*.xml --no-auto-post --user contador@despacho.mx
   # Confirm the auto-posting the panel already authorized, with your own ceiling.
-  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.95 --max-amount 20000
+  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.97 --max-amount 8000
   # Reprocess the CFDI whose processing failed (model down, no key) instead of «duplicate».
   mnemosine ingest ./cfdi/julio/*.xml --retry
   # Load the SAT census of the month from the portal's metadata file.
@@ -2317,6 +2337,8 @@ ingest.action(async (files: string[], opts: {
       if (thresholds.encendidoIgnorado) {
         console.error(autoPostIgnoredWarning(c));
       }
+      const loosened = thresholdsNotCountedWarning(c, thresholds);
+      if (loosened) console.error(loosened);
       const { dryRun } = gateMutation(ingest, opts);
       let censusInvalid = 0;
       let censusReviewer: Awaited<ReturnType<typeof resolveReviewer>> | undefined;

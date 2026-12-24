@@ -219,7 +219,7 @@ describe('MNE-001-1258 · a disability leave from the run to the receipt and the
     expect(await charged(runId)).toMatchObject({ worker: '78.38', employer: '703.61' });
     expect(notices).toEqual([]);
     await approvePayRun(runId, f.userId, scope());
-    const entry = await postPayRunToGL(runId, f.userId, f.tenantId, f.entityId);
+    const entry = await postPayRunToGL(runId, f.userId, f.tenantId, f.entityId, 'direct_deposit');
     const { rows } = await query<{ code: string; debit: string; credit: string }>(
       `SELECT a.code AS code, COALESCE(SUM(l.debit_amount), 0)::numeric(14,2)::text AS debit,
               COALESCE(SUM(l.credit_amount), 0)::numeric(14,2)::text AS credit

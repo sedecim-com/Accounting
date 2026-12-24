@@ -147,7 +147,7 @@ node dist/cli/mnemosine.js init --yes --tenant "$TENANT" --entity "$ENTITY" --rf
 
 `init` creates the company with its chart of accounts and its fiscal year, and writes `MNEMOSINE_TENANT` to `.env`. It ends with the same checks as step 7.
 
-Then the first user. The command asks for the password without showing it. `owner` can do everything, so give it to one person only.
+Then the first user. The command asks for the password without showing it. `owner` can do everything, so give it to one person only. The system signs this first login in the audit trail, because nobody exists yet; from the second on, each change of the firm's users is signed by who makes it, and with several users and no session open that takes `--user <email>`.
 
 ```bash
 node dist/cli/mnemosine.js user create --email "$EMAIL" --role owner --yes

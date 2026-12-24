@@ -174,9 +174,9 @@ describe('MNE-001-931 · TipoPercepcion comes from the type', () => {
     const err = await refusal([SALARY, line('rest_day_worked', '1000.00')]);
     expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.cfdi_perceptions_refused');
     expect(err.details).toEqual({ refused: ['payroll.cfdi.perception.no_key'] });
-    expect(err.message).toMatch(/^Paycheck pc-1 was not stamped/);
+    expect(err.message).toMatch(/^Paycheck pc-1 of employee E-931 was not stamped/);
     expect(err.message).toMatch(/the line of type rest_day_worked has no key of c_TipoPercepcion/);
-    expect(err.localized('es')).toMatch(/^El recibo pc-1 no se timbró/);
+    expect(err.localized('es')).toMatch(/^El recibo pc-1 del empleado E-931 no se timbró/);
     expect(err.localized('es')).toMatch(/la línea de tipo rest_day_worked no tiene clave de c_TipoPercepcion/);
   });
 

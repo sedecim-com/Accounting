@@ -714,6 +714,42 @@ function periodoAdmite(periodo: PeriodoDelMovimiento | null, estricto: boolean):
   return periodo.status !== 'hard_close' && periodo.status !== 'locked';
 }
 
+/** Refuses a bank line whose period admits no changes, for a person's act: matching it, or undoing its match. */
+async function requireAdmittingPeriod(
+  client: pg.PoolClient,
+  entityId: string,
+  line: { id: string; transaction_date: Date }
+): Promise<void> {
+  const period = await periodoDe(client, entityId, new Date(line.transaction_date));
+  if (periodoAdmite(period, false)) return;
+  throw new ConflictError({
+    key: 'error.RESOURCE_ALREADY_EXISTS.bank_match.period_closed',
+    params: { id: line.id, status: period?.status ?? 'missing' },
+  });
+}
+
+/**
+ * The gate of every door that undoes a match (`bank match unapply`, and
+ * `bank reconciliation reopen` over the matches its `post` wrote): the match is
+ * part of how the month was closed (Código de Comercio art. 33, B and E), so a
+ * month that admits no changes keeps it. Reopening the period is the way in.
+ */
+export async function requireLinesInAdmittingPeriods(
+  client: pg.PoolClient,
+  entityId: string,
+  txIds: readonly string[]
+): Promise<void> {
+  const lines = await client.query<{ id: string; transaction_date: Date }>(
+    `SELECT bt.id, bt.transaction_date
+       FROM bank_transactions bt
+       JOIN bank_accounts ba ON ba.id = bt.bank_account_id
+      WHERE bt.id = ANY($1::uuid[]) AND ba.entity_id = $2
+      ORDER BY bt.transaction_date, bt.id`,
+    [[...txIds], entityId]
+  );
+  for (const line of lines.rows) await requireAdmittingPeriod(client, entityId, line);
+}
+
 // ============================================================
 // EL SELLO DE LA PARTIDA DE LIBROS
 //
@@ -860,7 +896,8 @@ async function sesionEscribible(
  * They used to be a hard-coded 0.85 and the bare floor, while the panel's
  * `cotejo_umbral_confianza` and `cotejo_monto_maximo_auto` were read only by
  * the REST `auto-match` route: a firm that answered "strict" in `pending`
- * still had the terminal pairing 0.90 candidates on its own.
+ * still had the terminal pairing 0.90 candidates on its own. That route has
+ * no gates of its own any more: it is `correrCotejo` (MNE-001-1287).
  */
 export interface MatchGates {
   minConfidence: number;
@@ -881,12 +918,11 @@ function panelNumber(raw: string): number {
  *
  * The same asymmetry as the ingest thresholds (`src/ai/ingest-thresholds.ts`,
  * A7): a flag may TIGHTEN a gate for one run, never loosen what the firm
- * answered. The amount ceiling goes through `techoDeMontoAuto`, the reader the
- * REST route already uses, and then `Math.min` with the flag: the floor of
+ * answered. The amount ceiling goes through `techoDeMontoAuto`
+ * and then `Math.min` with the flag: the floor of
  * `src/ai/floor.ts` stays under both (invariant 2).
  *
- * An unreadable panel value fails CLOSED, as it does in the REST route: an
- * infinite threshold or a zero ceiling leaves every line for a person.
+ * An unreadable panel value fails CLOSED: an infinite threshold or a zero ceiling leaves every line for a person.
  */
 export function combineMatchGates(
   /**
@@ -924,7 +960,7 @@ function panelCeilingAmount(raw: string): number {
 /**
  * The gates for one entity, read once per call and not once per line; the
  * ceiling in each account's currency, once per day (MNE-001-1082).
- * The policy context is the ENTITY's, as in the REST route: an entity answer
+ * The policy context is the ENTITY's: an entity answer
  * wins over the tenant's.
  */
 function matchGatesReader(
@@ -973,6 +1009,8 @@ export interface PropuestaDelMotor {
   regla: string;
   /** El importe que el motor cotejaría, tal como lo devuelve. */
   importeCotejado: string;
+  /** What the rule itself said (`MatchResult.auto_applicable`): false, a person confirms it. */
+  autoApplicable: boolean;
 }
 
 export interface MovimientoPrevisto {
@@ -1143,6 +1181,7 @@ async function preverMovimiento(
       confianza: cruda.confidence,
       regla: cruda.rule,
       importeCotejado: cruda.matched_amount,
+      autoApplicable: cruda.auto_applicable,
     },
     senales,
     periodo: periodo ? { nombre: periodo.period_name, estado: periodo.status } : null,
@@ -1164,10 +1203,10 @@ async function preverMovimiento(
  * no puedan discrepar. Devuelve el PRIMER motivo por el que no se aplica, o
  * null si pasa todas.
  */
-function compuertaDeAplicacion(
+export function compuertaDeAplicacion(
   senales: SenalesDeCotejo,
   confianza: number,
-  autoAplicable: boolean,
+  autoApplicable: boolean,
   periodo: PeriodoDelMovimiento | null,
   opts: { gates: MatchGates; soloReglas?: boolean }
 ): MotivoOmision | null {
@@ -1200,7 +1239,7 @@ function compuertaDeAplicacion(
   // decidido por el parecido del texto, que es lo que la fila 1225 prohíbe
   // literalmente. Ningún umbral configurado levanta este veto: se propone, se
   // muestra y se espera a que un humano lo firme.
-  if (!autoAplicable) return 'solo-similitud';
+  if (!autoApplicable) return 'solo-similitud';
 
   if (opts.soloReglas && !senales.dentroDeVentana) return 'fuera-de-ventana';
 
@@ -1266,6 +1305,8 @@ export type ResultadoCorrida = ResultadoAplicacion & {
    * Sin este dato, «se cotejaron 500» se leería como «ya no queda nada».
    */
   truncado: boolean;
+  /** Every line the run looked at, with what the engine proposed for it. */
+  previstos: MovimientoPrevisto[];
 };
 
 /**
@@ -1301,6 +1342,7 @@ export async function correrCotejo(
   return {
     ...resultado,
     evaluados: previstos.length,
+    previstos,
     truncado: previstos.length >= Math.min(opts.top ?? LIMITE_PROPUESTAS, LIMITE_PROPUESTAS),
     omitidos: [...omitidos, ...resultado.omitidos],
   };
@@ -1568,6 +1610,8 @@ export interface EntradaGrupo {
   residual?: ModoResidual;
   cuentaWriteOff?: string | null;
   sesionId?: string;
+  /** What the caller says the group matches, an unsigned amount: another figure is refused. */
+  assertedAmount?: string;
 }
 
 export interface ResultadoGrupo {
@@ -1630,13 +1674,7 @@ export async function crearGrupoDeCotejo(
       if (mov.bank_account_id !== entrada.cuentaId) {
         throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_match.transaction_other_account', params: { id: txId } });
       }
-      const periodo = await periodoDe(client, entityId, new Date(mov.transaction_date));
-      if (!periodoAdmite(periodo, false)) {
-        throw new ConflictError({
-          key: 'error.RESOURCE_ALREADY_EXISTS.bank_match.period_closed',
-          params: { id: txId, status: periodo?.status ?? 'missing' },
-        });
-      }
+      await requireAdmittingPeriod(client, entityId, mov);
       // Un movimiento con cotejo vivo entrando a un grupo nuevo afirmaría dos
       // veces el mismo dinero, cada vez contra un documento distinto.
       const cotejado = await movimientoOcupado(client, entityId, mov.id);
@@ -1720,6 +1758,16 @@ export async function crearGrupoDeCotejo(
       throw new ValidationError({ key: 'error.VALIDATION_ERROR.bank_match.orphan_item', params: { id: partidaHuerfana.id } });
     }
 
+    // After the residual gate on purpose: a group that does not balance is
+    // refused as such, whatever amount the caller asserted.
+    const covered = sumar(asignaciones.map((a) => a.importe));
+    if (entrada.assertedAmount !== undefined && !covered.equals(entrada.assertedAmount)) {
+      throw new ValidationError({
+        key: 'error.VALIDATION_ERROR.bank_match.asserted_amount_differs',
+        params: { asserted: entrada.assertedAmount, covered: covered.toFixed(4) },
+      });
+    }
+
     const groupId = await insertarGrupo(client, {
       entityId,
       cuentaId: entrada.cuentaId,
@@ -1798,6 +1846,40 @@ export async function crearGrupoDeCotejo(
   });
 }
 
+export interface SingleMatchInput {
+  txId: string;
+  document: { tipo: TipoCotejable; id: string };
+  assertedAmount: string;
+  residual?: ModoResidual;
+  writeOffAccountId?: string;
+}
+
+/**
+ * One bank line against one document, for a caller that names the line and not
+ * its account (`POST /v1/bank-accounts/transactions/:id/match`). The account is
+ * read from the line inside the scope; the rest is `crearGrupoDeCotejo`, so
+ * the terminal and the API cannot answer differently (MNE-001-1287).
+ */
+export async function matchOneTransaction(
+  scope: Scope,
+  input: SingleMatchInput,
+  ctx: ContextoCotejo
+): Promise<ResultadoGrupo> {
+  const [line] = await movimientosParaProponer(scope, { txId: input.txId });
+  return crearGrupoDeCotejo(
+    scope,
+    {
+      cuentaId: line.cuentaId,
+      banco: [input.txId],
+      libros: [input.document],
+      residual: input.residual,
+      cuentaWriteOff: input.writeOffAccountId,
+      assertedAmount: input.assertedAmount,
+    },
+    ctx
+  );
+}
+
 // ============================================================
 // DESAPLICAR · fila 1228
 // ============================================================
@@ -1822,6 +1904,9 @@ export interface ResultadoDesaplicacion {
  * SE REHÚSA SI LA SESIÓN ESTÁ `approved` O `posted`: deshacer un cotejo de una
  * sesión firmada es reescribir una aseveración ya hecha, y eso no se corrige
  * borrando sino con una sesión nueva.
+ *
+ * It is also refused when a line it reaches falls in a period that admits no
+ * changes, the question `create` asks (MNE-001-1287).
  *
  * ARRASTRA AL GRUPO ENTERO. Si el cotejo pertenece a un grupo, la clausura
  * alcanza a todos sus cotejos vivos: la igualdad Σbanco = Σlibros + Σajustes
@@ -1898,6 +1983,8 @@ export async function desaplicarCotejo(
         [groupId, entityId]
       )
       : { rows: [{ id: cotejo.id, bank_transaction_id: cotejo.bank_transaction_id }] };
+
+    await requireLinesInAdmittingPeriods(client, entityId, alcanzados.rows.map((r) => r.bank_transaction_id));
 
     const ids = alcanzados.rows.map((f) => f.id);
     await client.query(

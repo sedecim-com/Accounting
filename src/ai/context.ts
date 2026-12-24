@@ -286,6 +286,19 @@ export async function listEntities(): Promise<EntityRow[]> {
 }
 
 /**
+ * The refusal of an entity nobody can see. A reader who is not granted an
+ * entity gets this same one (MNE-001-1340): two texts would say which exist.
+ */
+export function noSuchEntity(idOrName: string): Error {
+  const ref = idOrName.trim();
+  return new Error(
+    UUID_RE.test(ref)
+      ? `No active entity exists with id ${ref}.${alcanceHint()}`
+      : `No active entity matches "${ref}".${alcanceHint()}`
+  );
+}
+
+/**
  * Resolve an entity by UUID, exact tax id, or name fragment.
  * With no argument: succeeds only when exactly one active entity exists.
  */
@@ -298,7 +311,7 @@ export async function resolveEntity(idOrName?: string): Promise<AgentContext> {
         [trimmed]
       );
       if (byId.rows.length === 1) return toContext(byId.rows[0]);
-      throw new Error(`No active entity exists with id ${trimmed}.${alcanceHint()}`);
+      throw noSuchEntity(trimmed);
     }
 
     const byName = await query<EntityRow>(
@@ -309,7 +322,7 @@ export async function resolveEntity(idOrName?: string): Promise<AgentContext> {
     );
     if (byName.rows.length === 1) return toContext(byName.rows[0]);
     if (byName.rows.length === 0) {
-      throw new Error(`No active entity matches "${trimmed}".${alcanceHint()}`);
+      throw noSuchEntity(trimmed);
     }
     throw new Error(
       `"${trimmed}" is ambiguous. Matches:\n` +

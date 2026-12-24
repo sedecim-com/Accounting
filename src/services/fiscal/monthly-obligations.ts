@@ -301,7 +301,9 @@ async function withholdingsByTheBooks(r: Reading): Promise<BooksView> {
   };
   // MNE-001-910: the IVA is what the month's payments withheld. The ISR is still the accounts', and an account that
   // holds both (the `single` layout) is read whole: with every bill of the month paid in it, the two agree.
-  const { toRemit } = await withheldVatToRemitOfMonth(r.client, r.scope, r.year, r.month);
+  const { toRemit, documents } = await withheldVatToRemitOfMonth(r.client, r.scope, r.year, r.month);
+  // MNE-001-1370: an advance withholds before its bill is booked, so its ISR is in the accounts of a later month.
+  const later = documents.filter((d) => d.bookedLater).length;
   const withheldVat = { whole: roundToWhole(toRemit), cents: new Decimal(toRemit) };
   const apart = vat.every((id) => !isr.includes(id));
   const fromAccounts = await total(apart ? isr : [...new Set([...isr, ...vat])]);
@@ -310,8 +312,8 @@ async function withholdingsByTheBooks(r: Reading): Promise<BooksView> {
     parts: fromAccounts.cents.isZero() ? 1 : fromAccounts.parts + 1,
   };
   const other = await withheldInAnotherMonth(r, isr);
-  if (other.unpaid + other.earlier > 0) {
-    const notCompared = says('obligation.books.withheld_in_another_month', { unpaid: other.unpaid, earlier: other.earlier });
+  if (other.unpaid + other.earlier + later > 0) {
+    const notCompared = says('obligation.books.withheld_in_another_month', { unpaid: other.unpaid, earlier: other.earlier, later });
     return other.earlier > 0 || withheldVat.cents.greaterThan(0)
       ? { applies: 'yes', why: says('obligation.why.withholdings_paid_bills'), notCompared, withheldVat }
       : { applies: 'unknown', why: notCompared, notCompared, withheldVat };

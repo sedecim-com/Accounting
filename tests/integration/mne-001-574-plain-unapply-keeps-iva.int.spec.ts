@@ -164,7 +164,7 @@ async function owes(invoiceId: string): Promise<string> {
 }
 
 const record = (inv: string, amount: string, date = '2026-05-15') =>
-  leaf(['record', inv, '--amount', amount, '--date', date]);
+  leaf(['record', inv, '--amount', amount, '--method', 'spei', '--date', date]);
 const unapply = (pmt: string, inv: string, date = '2026-05-20') =>
   leaf(['unapply', pmt, '--invoice', inv, '--reason', 'applied to the wrong sale', '--date', date]);
 const apply = (pmt: string, target: string, date = '2026-05-25', extra: string[] = []) =>

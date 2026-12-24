@@ -585,19 +585,17 @@ export async function openPeriod(
       [periodId, entityId]
     );
 
-    await client.query(
-      `INSERT INTO audit_log (id, user_id, tenant_id, legal_entity_id, action, entity_type, entity_id, old_values, new_values, reason)
-       VALUES (uuid_generate_v4(), $1, $2, $3, 'update', 'fiscal_period', $4, $5, $6, $7)`,
-      [
-        userId,
-        tenantId,
-        entityId,
-        periodId,
-        JSON.stringify({ status: 'future' }),
-        JSON.stringify({ status: 'open' }),
-        reason ?? null,
-      ]
-    );
+    await registrarAuditoria(client, {
+      tenantId,
+      legalEntityId: entityId,
+      userId,
+      action: 'update',
+      entityType: 'fiscal_period',
+      entityId: periodId,
+      oldValues: { status: 'future' },
+      newValues: { status: 'open' },
+      reason,
+    });
 
     return updated.rows[0];
   });

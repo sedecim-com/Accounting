@@ -19,13 +19,13 @@ import {
 } from '../services/payroll/common/pay-run-service.js';
 import { hallazgosQueBloquean } from '../services/payroll/common/employer-liability-service.js';
 import type { StaleAnnualParameter } from '../services/payroll/mx/annual-parameters.js';
-import type { DisabilityLeaveNotice } from '../services/payroll/mx/disability-leave.js';
 import type { ResultadoAcumulacion } from '../services/payroll/common/employer-liability-service.js';
 import { ConflictError } from '../utils/errors.js';
 import { parseForClient } from '../utils/zod-client-errors.js';
 import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import type { Palette } from './palette.js';
+import type { AskText } from './payment-method-option.js';
 import { registerPayRunPostCommand } from './pay-run-post-command.js';
 import {
   ExitCode,
@@ -79,6 +79,8 @@ export interface PayRunCommandDeps {
   home?: string;
   /** Test seam: answers the confirmation of `pay-run approve`. */
   confirm?: (question: string) => Promise<boolean>;
+  /** Test seam of the question for `--method` of `pay-run post`. */
+  askMethod?: AskText;
 }
 
 interface CommonOpts {
@@ -95,7 +97,9 @@ interface CommonOpts {
 // `hours` is checked here like `amount`: an overtime line's hours are held
 // against the LFT limit (LISR art. 93 fr. I), and a `null` there used to reach
 // the Decimal arithmetic as a crash instead of a usage error. `days`, the days
-// those hours were worked, goes to the payroll CFDI's HorasExtra (MNE-001-931).
+// those hours were worked, goes to the payroll CFDI's HorasExtra (MNE-001-931);
+// on any other line it is the days it pays, a fraction included (MNE-001-1322).
+// Which of the two must be whole is checked in the service.
 // A line keyed 014 (a leave the employer pays) or 006 (one it discounts) states
 // the leave; what it needs is refused by key in the service (MNE-001-1258).
 const leaveSchema = {
@@ -110,7 +114,7 @@ const earningSchema = z
     earning_type: z.string().min(1),
     amount: z.number().finite(),
     hours: z.number().finite().nonnegative().optional(),
-    days: z.number().int().positive().optional(),
+    days: z.number().finite().positive().optional(),
     // The first day of the week of an overtime line's hours (MNE-001-1318); the date is checked in the service.
     overtime_week: z.string().optional(),
     ...leaveSchema,
@@ -199,17 +203,18 @@ export function staleParameterText(s: StaleAnnualParameter): string {
   });
 }
 
-const LEAVE_NOTICE_TEXT: Readonly<Record<DisabilityLeaveNotice['reason'], TranslationKey>> = {
+const NOTICE_TEXT: Readonly<Record<Extract<PayRunWarning, { reason: string }>['reason'], TranslationKey>> = {
   not_certified: 'payrun.calculate.leave_not_certified',
   child_care_licence: 'payrun.calculate.leave_child_care_licence',
   already_charged: 'payrun.calculate.leave_already_charged',
+  deduction_without_sat_key: 'payrun.calculate.deduction_without_sat_key',
 };
 
 /** Any warning of `calculatePayRun`, in the language of the terminal. */
 export function payRunWarningText(w: PayRunWarning): string {
   if (!('reason' in w)) return staleParameterText(w);
   const { reason, ...params } = w;
-  return t(LEAVE_NOTICE_TEXT[reason], params);
+  return t(NOTICE_TEXT[reason], params);
 }
 
 export function payRunRow(r: PayRunSummary): Row {
@@ -273,6 +278,13 @@ Examples:
   # add what makes it due and it is exempt whole: "law", "collective_contract"
   # or "law_contract".
   #  "disability_indemnity_due_by": "collective_contract"
+  # In a run of type bonus, final or off_cycle, a line may state the days it
+  # pays, up to three decimals: the CFDI declares them, or 1 when no line does.
+  # {"earning_type": "aguinaldo", "amount": 7500, "days": 15}
+  # A deduction carries the SAT key of its concept in "cfdi_clave_sat" (004 is
+  # for what the catalogue does not name). Without it the CFDI is not stamped.
+  # {"deduction_type": "salary_advance", "is_pre_tax": false, "amount": 500,
+  #  "cfdi_clave_sat": "012"}
 `,
   approve: `
 Examples:
@@ -525,5 +537,5 @@ export function registerPayRunCommand(program: Command, deps: PayRunCommandDeps)
   );
 
   // ---- pay-run post (MNE-001-069, its own file) -----------------------
-  registerPayRunPostCommand(payRun, { palette: p, run, scopeForWrite, ask, blockedOnConflict });
+  registerPayRunPostCommand(payRun, { palette: p, run, scopeForWrite, ask, askMethod: deps.askMethod, blockedOnConflict });
 }

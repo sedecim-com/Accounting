@@ -145,6 +145,7 @@ export function registerAiCommand(program: Command, deps: AiCommandDeps): void {
             days: est.sombra.dias_con_veredictos,
             decided: est.sombra.decididos,
             agreement: est.sombra.tasa_acuerdo ?? '—',
+            corrected: est.sombra.corregidos,
             minDays: FLOOR_SOMBRA_DIAS,
             minDecided: FLOOR_SOMBRA_VEREDICTOS,
             minAgreement: FLOOR_SOMBRA_ACUERDO.toFixed(2),

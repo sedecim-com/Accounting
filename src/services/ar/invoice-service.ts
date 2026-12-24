@@ -19,7 +19,7 @@ import { attestInvoiceCost, costIssuedInvoice, type InvoiceCost } from '../inven
 import { recordLineLots } from '../inventory/lots.js';
 import { attestReturns, reverseInvoiceCost, type CostReversal } from '../inventory/sale-returns.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
-import { vatOfSaleLines } from './sale-line-vat.js';
+import { requireDraftVat, vatOfSaleLines } from './sale-line-vat.js';
 import { statedPaymentMethod } from './invoice-payment-method.js';
 import { reverseParkedVat } from './invoice-stamp-vat.js';
 
@@ -577,6 +577,14 @@ async function issueInvoiceInTx(
 
   const alreadyPosted = Boolean(invoice.journal_entry_id);
 
+  const lines = await client.query<InvoiceLine>(
+    'SELECT * FROM invoice_lines WHERE invoice_id = $1 ORDER BY line_number',
+    [invoiceId]
+  );
+  if (!alreadyPosted) {
+    await requireDraftVat(client, opts.entityId, { number: invoice.invoice_number, date: toCalendarDate(invoice.invoice_date) }, lines.rows);
+  }
+
   if (opts.markSent) {
     await client.query(
       `UPDATE invoices SET status = 'sent', sent_at = NOW(), sent_to = $1 WHERE id = $2 AND entity_id = $3`,
@@ -587,10 +595,6 @@ async function issueInvoiceInTx(
     await client.query(`UPDATE invoices SET status = 'sent' WHERE id = $1 AND entity_id = $2`, [invoiceId, opts.entityId]);
   }
 
-  const lines = await client.query<InvoiceLine>(
-    'SELECT * FROM invoice_lines WHERE invoice_id = $1 ORDER BY line_number',
-    [invoiceId]
-  );
   const entry = await postInvoiceEntry(client, invoice, lines.rows, userId);
   // MNE-001-1207: the lines that name an item post their cost of sales, in this transaction.
   const inventory = entry && lines.rows.some((l) => l.item_id)

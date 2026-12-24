@@ -40,7 +40,9 @@ import {
   keptOnAccount, keptRestitutions, releaseDayOf, reparkSameMonth, splitAdvance, storedAdvanceTreatment, takeFromAdvance, type AdvanceSplit, type AdvanceTake,
 } from './customer-advance.js';
 import { treatmentOfSales } from '../fiscal/sale-sources.js';
-import { NotFoundError, ValidationError, AccountingError, ErrorCodes } from '../../utils/errors.js';
+import { assertPaymentMethod, CUSTOMER_PAYMENT_METHODS, VENDOR_PAYMENT_METHODS } from './payment-method.js';
+import { resolveOwnAccount, type OwnAccount } from './own-bank-account.js';
+import { NotFoundError, ValidationError, AccountingError, ErrorCodes, type ErrorMessageKey } from '../../utils/errors.js';
 import type { JournalEntry } from '../../types/index.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
@@ -101,7 +103,16 @@ export interface EntradaPago {
   paymentAmount: string;
   paymentDate: Date | string;
   paymentMethod: string;
+  /**
+   * Our account the money moved. Unstated, `resolveOwnAccount` takes the only
+   * one there is, or refuses naming them (MNE-001-1332).
+   */
   bankAccountId?: string | null;
+  /**
+   * Unstated on purpose: the payment keeps the ledger account of the bank role
+   * and the caller saves why. Only a REP sets it (`onlyAccount`, MNE-001-1246).
+   */
+  bankLeftUnnamed?: boolean;
   referenceNumber?: string | null;
   memo?: string | null;
   applications: AplicacionPago[];
@@ -354,6 +365,10 @@ export interface ResultadoPago {
   /** Para disparar la atestación DESPUÉS del commit. */
   attestation: { entityId: string; entryId: string } | null;
   documentos: DocumentoAplicado[];
+  /** MNE-001-1332 · our account the payment moved and keeps; null when its entry moved the bank role's. */
+  bankAccount?: { id: string; name: string } | null;
+  /** MNE-001-1332 · what the payment was recorded with and its reader should know. */
+  warnings?: ErrorMessageKey[];
   /**
    * R4 · sólo pagos en moneda extranjera (hoy, sólo lado proveedor): la
    * diferencia cambiaria REALIZADA que el pago asentó, y con qué tasa.
@@ -572,28 +587,14 @@ function assertConvertedRate(document: string, currency: string, rate: string, s
   }
 }
 
-/**
- * The bank account a NEW payment names has to be this entity's and active
- * (#327). The check lives here, not in one caller, so REST and the terminal
- * fail closed alike: before it, another entity's id reached the INSERT and the
- * posting silently fell back to the default bank role, and a closed account took
- * new money movement. Zero rows means both "does not exist" and "not yours".
- */
-async function assertPayableBankAccount(
-  client: pg.PoolClient,
-  entityId: string,
-  bankAccountId: string | null | undefined
-): Promise<void> {
-  if (!bankAccountId) return;
-  const r = await client.query<{ account_name: string; is_active: boolean }>(
-    'SELECT account_name, is_active FROM bank_accounts WHERE id = $1 AND entity_id = $2',
-    [bankAccountId, entityId]
-  );
-  if (r.rows.length === 0) throw new NotFoundError('Bank Account', bankAccountId);
-  if (!r.rows[0].is_active) {
-    throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.bank_account_inactive', params: { account: r.rows[0].account_name } });
-  }
-}
+/** MNE-001-1332 · Our account the payment moves, resolved once and before the first write. */
+const ownAccountOf = async (
+  client: pg.PoolClient, payment: EntradaPago, direction: 'in' | 'out', currency: string
+): Promise<OwnAccount> => resolveOwnAccount(client, {
+  entityId: payment.entityId, direction, method: payment.paymentMethod,
+  currency: currency.trim(), functional: await functionalCurrencyOf(client, payment.entityId),
+  named: payment.bankAccountId, leftUnnamed: payment.bankLeftUnnamed,
+});
 
 // ── Proveedores ──
 
@@ -603,6 +604,7 @@ export async function recordVendorPayment(
   opts: OpcionesPago = {}
 ): Promise<ResultadoPago> {
   assertEstado(entrada.status);
+  assertPaymentMethod(entrada.paymentMethod, VENDOR_PAYMENT_METHODS);
   // F04: el lado proveedor admite pago a cuenta (anticipo, 1150) y descuento
   // por pronto pago (contra-costo, 5200) — las dos cosas que el catálogo
   // promete en `payment create --vendor` y `payment apply --discount`.
@@ -611,7 +613,6 @@ export async function recordVendorPayment(
   assertPayerTrace(entrada, 'proveedor');
 
   const correr = async (client: pg.PoolClient): Promise<ResultadoPago> => {
-    await assertPayableBankAccount(client, entrada.entityId, entrada.bankAccountId);
     const documentos: DocumentoAplicado[] = [];
     // R4 · lo que el desglose cambiario necesita de cada gasto: su tasa
     // histórica viaja junto a lo aplicado, porque cada pasivo se extingue
@@ -728,6 +729,7 @@ export async function recordVendorPayment(
       entrada.paymentAmount,
       ...entrada.applications.flatMap((a) => [a.amountApplied, a.discountAmount]),
     ]);
+    const own = await ownAccountOf(client, entrada, 'out', vendorAdvanceCurrency ?? currencyOf(documentos));
     const paymentNumber = await nextEntityNumber(client, entrada.entityId, 'vendor_payment', 'VPMT', entrada.paymentDate);
     const paymentId = uuidv4();
 
@@ -753,7 +755,7 @@ export async function recordVendorPayment(
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)`,
       [paymentId, entrada.entityId, paymentNumber, vendorId, entrada.paymentAmount,
        vendorAdvanceCurrency ?? currencyOf(documentos), entrada.paymentMethod, entrada.referenceNumber ?? null,
-       entrada.bankAccountId ?? null, entrada.paymentDate,
+       own.account?.id ?? null, entrada.paymentDate,
        ESTADO, entrada.memo ?? null, userId,
        entrada.cfdiUuid ?? null, entrada.cfdiPagoIndice ?? null,
        fx?.tasaPago ?? '1.0',
@@ -802,7 +804,7 @@ export async function recordVendorPayment(
         payment_number: paymentNumber,
         payment_amount: entrada.paymentAmount,
         payment_date: entrada.paymentDate,
-        bank_account_id: entrada.bankAccountId ?? null,
+        bank_account_id: own.account?.id ?? null,
         journal_entry_id: null,
         bank_amount: entrada.bankAmount ?? null,
         // MNE-001-508: a check credits its VAT when the bank cashes it; in
@@ -880,6 +882,7 @@ export async function recordVendorPayment(
         paymentId, paymentNumber, journalEntry: entry,
         attestation: entry ? { entityId: entrada.entityId, entryId: entry.id } : null,
         documentos,
+        bankAccount: own.account, warnings: own.warning ? [own.warning] : [],
         diferenciaCambiaria: diferencia,
         deductibilityFindings,
       });
@@ -889,6 +892,7 @@ export async function recordVendorPayment(
       paymentId, paymentNumber, journalEntry: entry,
       attestation: entry ? { entityId: entrada.entityId, entryId: entry.id } : null,
       documentos,
+      bankAccount: own.account, warnings: own.warning ? [own.warning] : [],
       diferenciaCambiaria: diferencia,
       deductibilityFindings,
     };
@@ -905,12 +909,12 @@ export async function recordCustomerPayment(
   opts: OpcionesPago = {}
 ): Promise<ResultadoPago> {
   assertEstado(entrada.status);
+  assertPaymentMethod(entrada.paymentMethod, CUSTOMER_PAYMENT_METHODS);
   assertAplicaciones(entrada, 'cliente');
   assertRastroDePago(entrada, 'cliente');
   assertPayerTrace(entrada, 'cliente');
 
   const correr = async (client: pg.PoolClient): Promise<ResultadoPago> => {
-    await assertPayableBankAccount(client, entrada.entityId, entrada.bankAccountId);
     const documentos: DocumentoAplicado[] = [];
     // What the exchange breakdown needs from each invoice: the rate its
     // receivable was born with travels next to what is applied.
@@ -1048,6 +1052,7 @@ export async function recordCustomerPayment(
     }
     const advanceInvoices = advance ? await openAdvanceInvoices(client, entrada.entityId, customerId) : [];
 
+    const own = await ownAccountOf(client, entrada, 'in', advanceCurrency ?? currencyOf(documentos));
     const paymentNumber = await nextEntityNumber(client, entrada.entityId, 'customer_payment', 'PMT', entrada.paymentDate);
     const paymentId = uuidv4();
 
@@ -1068,7 +1073,7 @@ export async function recordCustomerPayment(
        ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24,$25,$26)`,
       [paymentId, entrada.entityId, paymentNumber, customerId, entrada.paymentAmount,
        advanceCurrency ?? currencyOf(documentos), entrada.paymentMethod, entrada.referenceNumber ?? null,
-       entrada.bankAccountId ?? null, entrada.paymentDate, ESTADO, userId,
+       own.account?.id ?? null, entrada.paymentDate, ESTADO, userId,
        entrada.cfdiUuid ?? null, entrada.cfdiPagoIndice ?? null,
        oNulo(entrada.checkNumber), oNulo(entrada.cuentaDestino),
        oNulo(entrada.bancoDestinoSat), oNulo(entrada.bancoDestinoExtranjero),
@@ -1113,7 +1118,7 @@ export async function recordCustomerPayment(
         payment_number: paymentNumber,
         payment_amount: entrada.paymentAmount,
         payment_date: entrada.paymentDate,
-        bank_account_id: entrada.bankAccountId ?? null,
+        bank_account_id: own.account?.id ?? null,
         journal_entry_id: null,
         bank_amount: entrada.bankAmount ?? null,
         advance_base_amount: advance?.base ?? null,
@@ -1163,6 +1168,7 @@ export async function recordCustomerPayment(
       paymentId, paymentNumber, journalEntry: entry,
       attestation: entry ? { entityId: entrada.entityId, entryId: entry.id } : null,
       documentos,
+      bankAccount: own.account, warnings: own.warning ? [own.warning] : [],
       diferenciaCambiaria: fxDifference,
       advance,
       ...(advanceInvoices.length > 0 ? { advanceInvoices } : {}),
@@ -1183,7 +1189,9 @@ export async function recordCustomerPayment(
  * that of the invoices it collects. A stated treatment that finds nothing to
  * carry it or an entity off Mexican books is refused, as for an advance
  * with no invoice; one taken from the invoices is not, and the cash on
- * account then posts as before, so no invocation that worked is refused.
+ * account then posts as before. The one refusal is a sale whose lines never
+ * said their regime (MNE-001-1380): 0 %, exempt and not subject weigh apart
+ * in LIVA art. 5o. fr. V, and the treatment stored would be a guess.
  *
  * MNE-001-558 · An advance by cheque keeps its split; the receipt's entry
  * holds it whole in 2150 and the recorded cashing causes its IVA.
@@ -1214,6 +1222,14 @@ async function advanceSplitOf(
   if (stated !== undefined) return splitAdvance(excess.toFixed(2), stated);
   // Read under the lock the loop above already holds on each invoice.
   const sale = await treatmentOfSales(client, input.entityId, input.applications.map((a) => a.documentId));
+  // A line with no tax that never said its regime decides nothing beside one that carries IVA; alone, it is asked for.
+  if (sale.unstated.length > 0 && sale.treatment !== '16' && sale.treatment !== '8') {
+    const number = new Map(documents.map((d) => [d.id, d.numero]));
+    throw new ValidationError({ key: 'receipt.advance.sale_regime_unstated', params: {
+      excess: excess.toFixed(2),
+      invoices: sale.unstated.map((u) => `${number.get(u.invoiceId) ?? u.invoiceId} (${u.lines.join(', ')})`).join('; '),
+    } });
+  }
   const from = { invoices: documents.map((d) => d.numero).join(', '), assumed: sale.assumed };
   return { ...splitAdvance(excess.toFixed(2), sale.treatment), from };
 }

@@ -48,9 +48,14 @@ describe('audit_log legal entity census', () => {
     expect(missing).toEqual([]);
   });
 
-  it('every raw INSERT INTO audit_log names legal_entity_id, except the HTTP middleware row', () => {
+  // MNE-001-1339: the kind of actor is set in one place, so there is one writer.
+  it('only registrarAuditoria writes audit_log', () => {
+    const writers = files.filter((f) => /INSERT INTO audit_log\b/.test(readFileSync(f, 'utf8')));
+    expect(writers).toEqual([join('src', 'services', 'audit', 'audit-log.ts')]);
+  });
+
+  it('every raw INSERT INTO audit_log names legal_entity_id', () => {
     const missing = files.filter((f) => {
-      if (f.endsWith(join('middleware', 'audit.ts'))) return false; // request-level: no entity yet
       const src = readFileSync(f, 'utf8');
       return [...src.matchAll(/INSERT INTO audit_log\s*\(([^)]*)\)/g)].some(
         (m) => !m[1].includes('legal_entity_id')

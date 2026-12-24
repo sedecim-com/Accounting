@@ -108,7 +108,7 @@ async function paidBefore341(
   const r = await recordVendorPayment(
     {
       entityId: f.entityId, counterpartyId: vendorId, paymentAmount: amount, paymentDate: date, paymentMethod: 'spei',
-      ...(fx ? { currencyCode: fx.currency, exchangeRate: fx.rate, bankAccountId: await bankAccountIn(f, fx.currency) } : {}),
+      ...(fx ? { currencyCode: fx.currency, exchangeRate: fx.rate, bankAccountId: await bankAccountIn(f, fx.currency) } : { bankLeftUnnamed: true }),
       applications: [{ documentId: billId, amountApplied: amount, discountAmount: discount }],
     },
     f.userId
@@ -197,7 +197,7 @@ describe('the census writes nothing and names the discount VAT left in 1135', ()
     await paidBefore341(billId, vendorId, '980.00', '20.00');
     await recordVendorPayment(
       { entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '160.00', paymentDate: '2026-04-20',
-        paymentMethod: 'spei', applications: [{ documentId: billId, amountApplied: '160.00' }] },
+        paymentMethod: 'spei', bankLeftUnnamed: true, applications: [{ documentId: billId, amountApplied: '160.00' }] },
       f.userId
     );
     // In cents (MNE-001-862 part 2d): 160 − 135.17 − 22.07.
@@ -208,7 +208,7 @@ describe('the census writes nothing and names the discount VAT left in 1135', ()
     const { billId, vendorId } = await approvedBill('1000.00', '160.00');
     const r = await recordVendorPayment(
       { entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '1102.00', paymentDate: '2026-03-20',
-        paymentMethod: 'spei', applications: [], onAccount: true },
+        paymentMethod: 'spei', bankLeftUnnamed: true, applications: [], onAccount: true },
       f.userId
     );
     await applyVendorPayment(f.entityId, r.paymentId, [{ documentId: billId, amountApplied: '1102.00', discountAmount: '58.00' }], f.userId);
@@ -220,7 +220,7 @@ describe('the census writes nothing and names the discount VAT left in 1135', ()
     const { billId, vendorId } = await approvedBill('1000.00', '160.00');
     await recordVendorPayment(
       { entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '1102.00', paymentDate: '2026-03-20',
-        paymentMethod: 'spei', applications: [{ documentId: billId, amountApplied: '1102.00', discountAmount: '58.00' }] },
+        paymentMethod: 'spei', bankLeftUnnamed: true, applications: [{ documentId: billId, amountApplied: '1102.00', discountAmount: '58.00' }] },
       f.userId
     );
     expect(await findingOf(billId)).toBeUndefined();
@@ -233,7 +233,7 @@ describe('the census writes nothing and names the discount VAT left in 1135', ()
     const short = await approvedBill('1000.00', '160.00');
     const advance = await recordVendorPayment(
       { entityId: f.entityId, counterpartyId: short.vendorId, paymentAmount: '1000.00', paymentDate: '2026-03-20',
-        paymentMethod: 'spei', applications: [], onAccount: true },
+        paymentMethod: 'spei', bankLeftUnnamed: true, applications: [], onAccount: true },
       f.userId
     );
     await applyVendorPayment(

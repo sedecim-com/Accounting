@@ -106,6 +106,7 @@ answer you · `outbox` external writes · `close` month end · `pending` to-do b
 `account role sync` withholding roles to the panel's layout (doctor names it) ·
 `bill support add` the CFDI, customs document or foreign receipt a paid bill's VAT waits for (doctor names the bill) ·
 `entity risk-premium add` the IMSS work-risk premium a Mexican pay run needs (doctor and the close name who lacks it) ·
+`employee edit --sat-contract --sat-regime` the contract type and the regime a Mexican payroll CFDI needs (doctor names who lacks them) ·
 `year create` another fiscal year · `sat cred add|status|audit|revoke` e.firma ·
 `vault key create|rotate` the key file of the local vault, by the operator on the
 server (rotate with the API and jobs stopped; doctor fails when there is no usable

@@ -325,8 +325,9 @@ describe('approveDraft', () => {
     const [updateSql, updateParams] = mockClientQuery.mock.calls[1];
     expect(updateSql).toMatch(/status = 'pending_review'/);
     expect(updateSql).toMatch(/approved_content_hash/);
+    // Approved as proposed: the row says it carried no correction (MNE-001-1338).
     expect(updateParams).toEqual([
-      'je-1', 'admin@demo.com', 'ok', canonicalDraftHash(GOOD_PAYLOAD), 'draft-1', CTX.entityId,
+      'je-1', 'admin@demo.com', 'ok', canonicalDraftHash(GOOD_PAYLOAD), false, 'draft-1', CTX.entityId,
     ]);
 
     // Attestation fired after the transaction resolved

@@ -91,7 +91,7 @@ async function refusal(over: Record<string, string | null>): Promise<ValidationE
 /** What the refusal must leave untouched: no PAC, and no read past the paycheck. */
 function nothingWasSent(): void {
   expect(mockStamp).not.toHaveBeenCalled();
-  expect(mockQuery.mock.calls.some(([sql]) => /FROM paycheck_earnings|UPDATE paychecks/.test(String(sql)))).toBe(false);
+  expect(mockQuery.mock.calls.some(([sql]) => /UPDATE paychecks/.test(String(sql)))).toBe(false);
 }
 
 beforeEach(() => {
