@@ -5,7 +5,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
-import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { setEntityMinimumWageZone } from '../../src/services/payroll/mx/minimum-wage-zone.js';
 
@@ -169,5 +169,48 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
     // MNE-001-945 adds four more to each, for the same reason: the panel key
     // imss_quota_rounding, one policy read per run.
     expect({ rich, poor }).toEqual({ rich: 103, poor: 116 });
+  });
+
+  // MNE-001-1316 (#1778) · the legal-minimum aguinaldo of the same worker, and
+  // the option that taxes the overtime of the others. 15 × 315.04 = 4,725.60;
+  // 30 UMA of 117.31 = 3,519.30. A worker of the whole year.
+  describe('the legal-minimum benefits (MNE-001-1316)', () => {
+    const answer = (key: string, value: string) => resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, key, value, f.userId);
+
+    async function one(employeeId: string, run: string, earning: { earning_type: string; amount: number; hours?: number }): Promise<{ exempt: string; recorded: unknown }> {
+      const r = await calculatePaycheck({ tenant_id: f.tenantId, pay_run_id: run, employee_id: employeeId, earnings: [earning] });
+      await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1`, [run]);
+      const { rows } = await query<{ exempt: string; recorded: unknown }>(
+        `SELECT pe.isr_exempt_amount::text AS exempt, p.calculation_details -> 'minimum_wage_benefits_exempt' AS recorded
+           FROM paychecks p JOIN paycheck_earnings pe ON pe.paycheck_id = p.id WHERE p.id = $1 AND p.tenant_id = $2`,
+        [r.paycheck_id, f.tenantId]);
+      return rows[0];
+    }
+
+    it('ACCEPTANCE: the 15-day aguinaldo is exempt whole; after a raise the year keeps the whole general cap', async () => {
+      const worker = await employee('MX-1316-01', '315.04');
+      const yearEndBonus = (amount: number) => ({ earning_type: 'aguinaldo', amount });
+      expect(await one(worker, await runIn(1), yearEndBonus(4725.6))).toEqual({ exempt: '4725.60', recorded: { aguinaldo: '4725.60' } });
+      // At the minimum wage the year's minimum is used up; above it, fr. I used no room of fr. XIV.
+      expect(await one(worker, await runIn(1, 2), yearEndBonus(1000))).toEqual({ exempt: '0.00', recorded: null });
+      await query('UPDATE employees SET annual_salary = $2 WHERE id = $1', [worker, annualOf('500.00')]);
+      expect(await one(worker, await runIn(11), yearEndBonus(3000))).toEqual({ exempt: '3000.00', recorded: null });
+      expect(await one(worker, await runIn(11, 2), yearEndBonus(3000))).toEqual({ exempt: '519.30', recorded: null });
+      expect((await one(await employee('MX-1316-02', '315.05'), await runIn(12), yearEndBonus(4725.6))).exempt).toBe('3519.30');
+    });
+
+    it('above the legal minimum, minimum_wage_benefit_excess decides between 4,725.60 and 8,244.90', async () => {
+      const forty = { earning_type: 'aguinaldo', amount: 12601.6 };
+      expect((await one(await employee('MX-1316-03', '315.04'), await runIn(12, 2), forty)).exempt).toBe('4725.60');
+      await answer('minimum_wage_benefit_excess', 'general_cap_on_the_excess');
+      expect(await one(await employee('MX-1316-04', '315.04'), await runIn(10, 2), forty)).toEqual({ exempt: '8244.90', recorded: { aguinaldo: '4725.60' } });
+    });
+
+    it('ACCEPTANCE: with taxed_in_full, four double hours of a minimum-wage worker are exempt and those of the others taxed', async () => {
+      await answer('overtime_isr_exemption', 'taxed_in_full');
+      const four = { earning_type: 'overtime', amount: 315.04, hours: 4 };
+      expect((await one(await employee('MX-1316-05', '315.04'), await runIn(3, 2), four)).exempt).toBe('315.04');
+      expect((await one(await employee('MX-1316-06', '315.05'), await runIn(4, 2), four)).exempt).toBe('0.00');
+    });
   });
 });

@@ -298,11 +298,12 @@ describe('isrPartsOf: overtime of a worker who earns the minimum wage of their z
     expect(parts.map((q) => q.exempt.toFixed(2))).toEqual(['708.84', '0.00']);
   });
 
-  it('overtime_isr_exemption=taxed_in_full still taxes the minimum-wage worker\'s overtime whole', async () => {
+  it('overtime_isr_exemption=taxed_in_full does not reach the minimum-wage worker (MNE-001-1316)', async () => {
     law({ policy: 'taxed_in_full' });
     const [p] = await isrPartsOf([{ earning_type: 'overtime', amount: 708.84, hours: 9 }], paidDaily('315.04'));
-    expect(p.taxable.toFixed(2)).toBe('708.84');
-    expect(mockQuery).not.toHaveBeenCalled();
+    expect(p.exempt.toFixed(2)).toBe('708.84');
+    const [other] = await isrPartsOf([{ earning_type: 'overtime', amount: 708.84, hours: 9 }], paidDaily('315.05'));
+    expect(other.taxable.toFixed(2)).toBe('708.84');
   });
 });
 

@@ -5831,13 +5831,13 @@ export const EN = {
   'policy.overtime_isr_exemption.question':
     'Do you apply the ISR exemption of LISR art. 93 fr. I to the overtime you pay?',
   'policy.overtime_isr_exemption.impact':
-    'It moves the ISR withheld on every paycheck with overtime, and the exempt part the payroll CFDI declares. "exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. The pay for a rest day worked with no other day in its place (earning `rest_day_worked`) has the same 50 % and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked.',
+    'It moves the ISR withheld on every paycheck with overtime, and the exempt part the payroll CFDI declares. "exempt_by_law" exempts 50 % of the double-paid hours within the LFT weekly limit, up to 5 daily UMA of the payment date per week of the period; triple-paid hours go as an earning of their own and are taxed whole. The pay for a rest day worked with no other day in its place (earning `rest_day_worked`) has the same 50 % and shares the same 5 UMA a week. "taxed_in_full" taxes all overtime and every rest day worked, except of a worker who earns the minimum wage of their zone: the law exempts theirs whole, under either answer.',
   'policy.overtime_isr_exemption.rationale':
     'LISR art. 93 fr. I exempts 50 % of overtime pay within the labour-law limit (LFT art. 66, dated by the reform of DOF 01-05-2026), up to 5 times the minimum wage (the UMA since DOF 27-01-2016) per week of service. Withholding on the exempt half over-withholds the worker every period. Taxing it whole is for a firm that cannot evidence the overtime was worked, where the SAT would reject the exemption.',
   'policy.overtime_isr_exemption.why':
     'The law exempts part of the overtime, but only overtime that was really worked and recorded. A firm with time records applies the exemption; one without them may prefer to withhold on all of it.',
   'policy.overtime_isr_exemption.what':
-    'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed.',
+    'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed, except for a worker who earns the minimum wage: theirs is exempt whole, and its hours are asked to check the limit.',
   'policy.overtime_isr_exemption.if_skipped':
     'I apply the exemption of the law.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
@@ -6050,6 +6050,22 @@ export const EN = {
     'Only who is paid the minimum wage and nothing else taxed is spared: with another taxed earning, the tariff on the whole base',
   'policy.minimum_wage_isr_exemption.option.minimum_wage_part_never_taxed':
     'The minimum wage is never taxed: with another taxed earning, the tariff on the excess alone',
+  'policy.minimum_wage_benefit_excess.question':
+    'When a worker who earns the minimum wage of their zone gets an aguinaldo, a vacation premium or a Sunday premium above the legal minimum, how much of it is exempt from ISR?',
+  'policy.minimum_wage_benefit_excess.impact':
+    'It decides the ISR withheld, the net pay and the exempt part on the payroll CFDI of a worker whose contractual daily wage is at most the minimum wage of their zone, only when one of those benefits is above the legal minimum. Read by minimum-wage-benefits.ts. The legal minimum itself is always exempt whole, and then this key is not read. With "larger_of_the_two" the exempt part is the legal minimum or the general cap, whichever is larger (30 UMA of aguinaldo a year, 15 UMA of vacation premium a year, 1 UMA for each Sunday). With "general_cap_on_the_excess" it is the legal minimum plus the general cap. The other workers have the general cap under either answer. Paychecks already calculated are not changed.',
+  'policy.minimum_wage_benefit_excess.rationale':
+    'LISR art. 93 fr. I exempts the benefits of minimum-wage workers «cuando no excedan de los mínimos señalados por la legislación laboral», and fr. II says of what exceeds them that «se pagará el impuesto en los términos de este Título». "larger_of_the_two" takes fr. II at its word: what exceeds the minimum pays tax, and only the larger of the two exemptions counts. "general_cap_on_the_excess" reads that fr. XIV is also a term of that Title, so its general cap applies to the excess. The RMF for 2026, the SAT criteria and its payroll guide do not settle it (read 2026-12-23). Of the two readings the default is the one that can only withhold more, the conservative option of ADR-0006, decision 1, and the annual computation can return what was withheld in excess.',
+  'policy.minimum_wage_benefit_excess.why':
+    'The law exempts the legal minimum of these benefits for who earns the minimum wage, and has a general exemption for everyone; it does not say whether the two add up. In 2026, 40 days of aguinaldo at 315.04 are 12,601.60: the 15 days of law, 4,725.60, are exempt, and the ISR falls on 7,876.00 with the larger of the two or on 4,356.70 with both.',
+  'policy.minimum_wage_benefit_excess.what':
+    'I measure the legal minimum on the minimum wage of the worker\'s zone: 15 days of aguinaldo, in proportion for who has not worked the whole year; 25 % of the vacation days of the law; and 25 % of the day for a Sunday. A benefit within it is exempt whole. Above it I exempt what your answer says and withhold on the rest.',
+  'policy.minimum_wage_benefit_excess.if_skipped':
+    'Above the legal minimum I exempt only the larger of the two and withhold on the rest.',
+  'policy.minimum_wage_benefit_excess.option.larger_of_the_two':
+    'The larger of the two: the legal minimum or the general cap; the rest is taxed',
+  'policy.minimum_wage_benefit_excess.option.general_cap_on_the_excess':
+    'Both: the legal minimum, and the general cap on what exceeds it',
   'payslip.minimum_wage_isr.not_withheld':
     'No ISR is withheld: the worker earns only the minimum wage of the area (zone {zone}), LISR art. 96, first paragraph. ISR base of the period {taxable}; minimum wage of the period {minimum} ({days} days at {daily}).',
   'payslip.minimum_wage_isr.tariff_on_whole_base':
@@ -12866,19 +12882,23 @@ WHAT IS RECORDED
   'help.ptu.allocate.option.excluded': 'employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)',
   'help.ptu.allocate.option.eventual': 'employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)',
   'help.ptu.allocate.option.confidence': 'employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker\'s plus 20 % (LFT art. 127 fr. II)',
+  'help.ptu.allocate.option.position_average': 'employee=amount pairs, comma-separated, for workers with less than three years of service: the average PTU of the last three years of the position each one holds, which their cap also counts (LFT art. 127 fr. VIII); 0 when nobody in that position was paid PTU',
   'help.ptu.allocate.footer':
     'Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).\n' +
-    'Each share is capped at 90 days of the worker\'s daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); what the caps take off is shown as undistributed, not shared out again.\n' +
+    'Each share is capped at 90 days of the worker\'s daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); with less than three years of service, the average of their position counts too: the sheet names who lacks it, and --position-average gives it. What the caps take off is shown as undistributed, not shared out again.\n' +
     'The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.\n' +
     '\nExamples:\n' +
     '  The split of 2026, with the general manager out and two eventual workers:\n' +
     '    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015',
   'ptu.allocate.worker_twice': 'Worker {worker} is named twice in --excluded, --eventual or --confidence: name each worker once. Nothing was read.',
+  'ptu.allocate.position_average_invalid': '--position-average "{value}" is not valid: write each worker once as number=amount, to the cent, for example E014=55000.00. Nothing was read.',
   'ptu.allocate.summary': 'PTU {year}: {ptu} from entry {entry} ({status}); distributed {distributed}, left by the caps {undistributed}; the PTU provision holds {provisioned}.',
   'ptu.allocate.confidence_reference': 'Confidence wages are counted up to {max} a day: the best-paid ordinary worker, {worker}, plus 20 % (LFT art. 127 fr. II).',
   'ptu.allocate.finding.provision_differs': 'The PTU provision holds {provisioned} at the end of {year} and the sheet distributes {distributed}. If the sheet is right, give that figure to `ptu close --capped-amount` (LFT art. 127 fr. VIII).',
   'ptu.allocate.finding.history_incomplete': 'The ledger holds no paid run from {from}: the three-year average of LFT art. 127 fr. VIII reads only the PTU paid through this system, so a worker\'s cap may be higher than shown.',
+  'ptu.allocate.finding.position_average_missing': 'With less than three years of service, the cap also counts the average PTU of the last three years of the position (LFT art. 127 fr. VIII), and the program does not have it for {workers}. They may be due more than shown: give it with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU.',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'The PTU of {year} has no live entry: run `mnemosine ptu close --year {year}` first, and the sheet splits the PTU it proposes. Nothing was read.',
+  'error.VALIDATION_ERROR.ptu.allocate.position_average_three_years': '--position-average names {workers}, who already had three years of service in {year}: their cap uses the PTU they received themselves (LFT art. 127 fr. VIII). Take them out. Nothing was read.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: no worker with that number was paid salary in {year} by an approved run of this entity. Nothing was read.',
   // ==== MNE-001-943 · the run that pays the PTU (issue #1419) ====
   'help.ptu.run.description': 'Calculate a bonus pay run that pays each worker their PTU of the year, as `ptu allocate` splits it',
@@ -12896,6 +12916,7 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'Pay run {run} is of type {type}: the PTU is paid in a run of its own, of type bonus (`mnemosine pay-run create --type bonus`). Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.paid_within_the_year': 'The run is paid on {date}: the PTU of {year} is paid after 31 December {year}, once the year\'s profit is known. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.other_roles': 'Run {run} already pays the PTU of {year} from a sheet with other workers in --excluded, --eventual or --confidence. Name the same ones, or void that run (`mnemosine ptu void {run}`). Nothing was written.',
+  'error.VALIDATION_ERROR.ptu.run.position_average_missing': 'The PTU of {year} would be cut without a figure the law counts: {workers}. With less than three years of service, the cap also counts the average PTU of the last three years of their position (LFT art. 127 fr. VIII), and the program does not have it. Give it with --position-average <number>=<amount>, or =0 when nobody in that position was paid PTU; or leave them for a later run with --unclaimed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.unclaimed_without_share': '--unclaimed names {workers}: no worker with that number has a share to pay in the PTU of {year}. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.nobody_left': 'No worker is left to pay in the PTU of {year}: each one with a share is in another run or in --unclaimed. Nothing was written.',
   'error.VALIDATION_ERROR.ptu.run.typed_line': 'The PTU of {year} has its `ptu close`, so its amounts come from the distribution sheet and are not typed. Take the `ptu` lines out and pay it with `mnemosine ptu run <pay-run> --year {year}`, in a bonus run. Nothing was written.',

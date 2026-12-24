@@ -5402,13 +5402,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.overtime_isr_exemption.question':
     '¿Aplicas a las horas extra que pagas la exención de ISR del art. 93 fr. I de la LISR?',
   'policy.overtime_isr_exemption.impact':
-    'Mueve el ISR retenido en cada recibo con horas extra, y la parte exenta que declara el CFDI de nómina. "exempt_by_law" exenta el 50 % de las horas dobles dentro del límite semanal de la LFT, hasta 5 UMA diarias de la fecha de pago por cada semana del periodo; las horas triples van como una percepción aparte y gravan completas. El pago por un día de descanso trabajado sin disfrutar de otro en sustitución (percepción `rest_day_worked`) tiene el mismo 50 % y comparte las mismas 5 UMA por semana. "taxed_in_full" grava todas las horas extra y todo día de descanso trabajado.',
+    'Mueve el ISR retenido en cada recibo con horas extra, y la parte exenta que declara el CFDI de nómina. "exempt_by_law" exenta el 50 % de las horas dobles dentro del límite semanal de la LFT, hasta 5 UMA diarias de la fecha de pago por cada semana del periodo; las horas triples van como una percepción aparte y gravan completas. El pago por un día de descanso trabajado sin disfrutar de otro en sustitución (percepción `rest_day_worked`) tiene el mismo 50 % y comparte las mismas 5 UMA por semana. "taxed_in_full" grava todas las horas extra y todo día de descanso trabajado, salvo los de quien gana el salario mínimo de su zona: la ley los exenta completos con cualquiera de las dos respuestas.',
   'policy.overtime_isr_exemption.rationale':
     'El art. 93 fr. I de la LISR exenta el 50 % del tiempo extraordinario dentro del límite de la ley laboral (art. 66 de la LFT, fechado por la reforma del DOF 01-05-2026), hasta 5 veces el salario mínimo (la UMA desde el DOF 27-01-2016) por cada semana de servicios. Retener sobre la mitad exenta le retiene de más al trabajador cada periodo. Gravarlas completas es para un despacho que no puede acreditar que las horas se trabajaron, donde el SAT rechazaría la exención.',
   'policy.overtime_isr_exemption.why':
     'La ley exenta una parte de las horas extra, pero sólo de las que de verdad se trabajaron y se registraron. Un despacho con control de asistencia aplica la exención; uno sin él puede preferir retener sobre todas.',
   'policy.overtime_isr_exemption.what':
-    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas que, sumadas a los demás renglones y corridas del mismo periodo, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Un renglón `rest_day_worked` no necesita horas ni consume ese límite; su mitad exenta sale del mismo tope semanal que las horas extra. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas.',
+    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas que, sumadas a los demás renglones y corridas del mismo periodo, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Un renglón `rest_day_worked` no necesita horas ni consume ese límite; su mitad exenta sale del mismo tope semanal que las horas extra. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas, salvo para quien gana el salario mínimo: lo suyo es exento completo, y se piden sus horas para revisar el límite.',
   'policy.overtime_isr_exemption.if_skipped':
     'Aplico la exención de la ley.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
@@ -5621,6 +5621,22 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sólo se libera a quien recibe el salario mínimo y nada más gravado: ante otra percepción gravada, la tarifa sobre toda la base',
   'policy.minimum_wage_isr_exemption.option.minimum_wage_part_never_taxed':
     'El salario mínimo nunca se grava: ante otra percepción gravada, la tarifa sólo sobre el excedente',
+  'policy.minimum_wage_benefit_excess.question':
+    'Cuando un trabajador que gana el salario mínimo de su zona recibe un aguinaldo, una prima vacacional o una prima dominical mayor que el mínimo de ley, ¿cuánto queda exento de ISR?',
+  'policy.minimum_wage_benefit_excess.impact':
+    'Decide el ISR retenido, el neto y la parte exenta del CFDI de nómina de un trabajador cuyo salario diario contractual no pasa del salario mínimo de su zona, sólo cuando una de esas prestaciones es mayor que el mínimo de ley. La lee minimum-wage-benefits.ts. El mínimo de ley siempre es exento completo, y entonces esta clave no se lee. Con "larger_of_the_two" lo exento es el mínimo de ley o el tope general, el que sea mayor (30 UMA de aguinaldo al año, 15 UMA de prima vacacional al año, 1 UMA por cada domingo). Con "general_cap_on_the_excess" es el mínimo de ley más el tope general. Los demás trabajadores tienen el tope general con cualquiera de las dos respuestas. Los recibos ya calculados no cambian.',
+  'policy.minimum_wage_benefit_excess.rationale':
+    'El art. 93 fr. I de la LISR exenta las prestaciones de los trabajadores del salario mínimo «cuando no excedan de los mínimos señalados por la legislación laboral», y la fr. II dice de lo que los excede que «se pagará el impuesto en los términos de este Título». "larger_of_the_two" toma la fr. II a la letra: lo que excede del mínimo paga el impuesto, y sólo cuenta la mayor de las dos exenciones. "general_cap_on_the_excess" lee que la fr. XIV también es un término de ese Título, así que su tope general se aplica al excedente. La RMF para 2026, los criterios del SAT y su guía de nómina no lo resuelven (leídos el 23-12-2026). De las dos lecturas, la opción por omisión es la que sólo puede retener de más, la conservadora del ADR-0006, decisión 1, y el cálculo anual puede devolver lo retenido de más.',
+  'policy.minimum_wage_benefit_excess.why':
+    'La ley exenta el mínimo de ley de estas prestaciones a quien gana el salario mínimo, y tiene una exención general para todos; no dice si las dos se suman. En 2026, 40 días de aguinaldo a 315.04 son 12,601.60: los 15 días de ley, 4,725.60, son exentos, y el ISR cae sobre 7,876.00 con la mayor de las dos o sobre 4,356.70 con ambas.',
+  'policy.minimum_wage_benefit_excess.what':
+    'Mido el mínimo de ley con el salario mínimo de la zona del trabajador: 15 días de aguinaldo, en proporción para quien no trabajó todo el año; el 25 % de los días de vacaciones de ley; y el 25 % del día por un domingo. Una prestación que no lo pasa es exenta completa. De lo que lo pasa exento lo que diga tu respuesta, y el ISR se calcula sobre el resto.',
+  'policy.minimum_wage_benefit_excess.if_skipped':
+    'Por encima del mínimo de ley exento sólo la mayor de las dos, y el ISR se calcula sobre el resto.',
+  'policy.minimum_wage_benefit_excess.option.larger_of_the_two':
+    'La mayor de las dos: el mínimo de ley o el tope general; el resto se grava',
+  'policy.minimum_wage_benefit_excess.option.general_cap_on_the_excess':
+    'Las dos: el mínimo de ley, y el tope general sobre lo que lo excede',
   'payslip.minimum_wage_isr.not_withheld':
     'No se retiene ISR: el trabajador sólo gana el salario mínimo del área (zona {zone}), artículo 96, primer párrafo, de la LISR. Base de ISR del periodo {taxable}; salario mínimo del periodo {minimum} ({days} días a {daily}).',
   'payslip.minimum_wage_isr.tariff_on_whole_base':
@@ -11615,19 +11631,23 @@ QUÉ QUEDA REGISTRADO
   'help.ptu.allocate.option.excluded': 'números de empleado, separados por comas, que no participan: directores, administradores y gerentes generales (LFT art. 127 fr. I) y trabajadores del hogar (fr. VI)',
   'help.ptu.allocate.option.eventual': 'números de empleado, separados por comas, de trabajadores eventuales: participan sólo con sesenta días en el año (LFT art. 127 fr. VII)',
   'help.ptu.allocate.option.confidence': 'números de empleado, separados por comas, de trabajadores de confianza: su salario cuenta hasta el del trabajador ordinario mejor pagado más 20 % (LFT art. 127 fr. II)',
+  'help.ptu.allocate.option.position_average': 'pares empleado=importe, separados por comas, para quien tiene menos de tres años de antigüedad: el promedio de PTU de los últimos tres años del puesto que ocupa cada uno, que su tope también cuenta (LFT art. 127 fr. VIII); 0 cuando nadie en ese puesto recibió PTU',
   'help.ptu.allocate.footer':
     'La mitad de la PTU va por los días en que a cada trabajador se le pagó salario en el año y la otra mitad por el salario devengado (LFT arts. 123 y 124: horas extra, gratificaciones y primas no son salario aquí).\n' +
-    'Cada parte tiene el tope de 90 días del salario diario del trabajador o el promedio de la PTU recibida en los últimos tres años, lo que más le favorezca (art. 127 fr. VIII); lo que quitan los topes se muestra como no repartido, no se vuelve a repartir.\n' +
+    'Cada parte tiene el tope de 90 días del salario diario del trabajador o el promedio de la PTU recibida en los últimos tres años, lo que más le favorezca (art. 127 fr. VIII); con menos de tres años de antigüedad cuenta también el promedio de su puesto: la hoja nombra a quien le falta, y se da con --position-average. Lo que quitan los topes se muestra como no repartido, no se vuelve a repartir.\n' +
     'La última fila es la hoja: la PTU, lo repartido y lo que queda. Da el total repartido a `ptu close --capped-amount`.\n' +
     '\nEjemplos:\n' +
     '  El reparto de 2026, sin el gerente general y con dos eventuales:\n' +
     '    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015',
   'ptu.allocate.worker_twice': 'El trabajador {worker} aparece dos veces en --excluded, --eventual o --confidence: nombra a cada trabajador una vez. No se leyó nada.',
+  'ptu.allocate.position_average_invalid': '--position-average "{value}" no es válido: escribe a cada trabajador una vez como número=importe, al centavo, por ejemplo E014=55000.00. No se leyó nada.',
   'ptu.allocate.summary': 'PTU {year}: {ptu} de la póliza {entry} ({status}); repartido {distributed}, lo que dejan los topes {undistributed}; la provisión de PTU tiene {provisioned}.',
   'ptu.allocate.confidence_reference': 'El salario de confianza cuenta hasta {max} diarios: el del trabajador ordinario mejor pagado, {worker}, más 20 % (LFT art. 127 fr. II).',
   'ptu.allocate.finding.provision_differs': 'La provisión de PTU tiene {provisioned} al cierre de {year} y la hoja reparte {distributed}. Si la hoja es correcta, da esa cifra a `ptu close --capped-amount` (LFT art. 127 fr. VIII).',
   'ptu.allocate.finding.history_incomplete': 'El mayor no tiene corridas pagadas desde {from}: el promedio de tres años de la LFT art. 127 fr. VIII sólo lee la PTU pagada con este sistema, así que el tope de un trabajador puede ser mayor que el que se muestra.',
+  'ptu.allocate.finding.position_average_missing': 'Con menos de tres años de antigüedad, el tope cuenta también el promedio de PTU de los últimos tres años del puesto (LFT art. 127 fr. VIII), y el programa no lo tiene para {workers}. Les puede tocar más de lo que se muestra: dalo con --position-average <número>=<importe>, o =0 cuando nadie en ese puesto recibió PTU.',
   'error.VALIDATION_ERROR.ptu.allocate.no_close': 'La PTU de {year} no tiene póliza viva: corre primero `mnemosine ptu close --year {year}` y la hoja reparte la PTU que propone. No se leyó nada.',
+  'error.VALIDATION_ERROR.ptu.allocate.position_average_three_years': '--position-average nombra a {workers}, que en {year} ya tenía tres años de antigüedad: su tope usa la PTU que recibió esa persona (LFT art. 127 fr. VIII). Quítalo. No se leyó nada.',
   'error.VALIDATION_ERROR.ptu.allocate.unknown_worker': '{workers}: ningún trabajador con ese número cobró salario en {year} en una corrida aprobada de esta entidad. No se leyó nada.',
   // ==== MNE-001-943 · the run that pays the PTU (issue #1419) ====
   'help.ptu.run.description': 'Calcula una corrida de tipo bonus que paga a cada trabajador su PTU del ejercicio, como la reparte `ptu allocate`',
@@ -11645,6 +11665,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.ptu.run.not_a_bonus_run': 'La corrida {run} es de tipo {type}: la PTU se paga en una corrida propia, de tipo bonus (`mnemosine pay-run create --type bonus`). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.paid_within_the_year': 'La corrida se paga el {date}: la PTU de {year} se paga después del 31 de diciembre de {year}, ya conocida la utilidad del ejercicio. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.other_roles': 'La corrida {run} ya paga la PTU de {year} desde una hoja con otros trabajadores en --excluded, --eventual o --confidence. Nombra a los mismos, o anula esa corrida (`mnemosine ptu void {run}`). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.run.position_average_missing': 'La PTU de {year} se recortaría sin una cifra que la ley cuenta: {workers}. Con menos de tres años de antigüedad, el tope cuenta también el promedio de PTU de los últimos tres años de su puesto (LFT art. 127 fr. VIII), y el programa no lo tiene. Dalo con --position-average <número>=<importe>, o =0 cuando nadie en ese puesto recibió PTU; o déjalos para una corrida posterior con --unclaimed. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.unclaimed_without_share': '--unclaimed nombra a {workers}: ningún trabajador con ese número tiene parte que pagar en la PTU de {year}. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.nobody_left': 'No queda ningún trabajador por pagar en la PTU de {year}: cada uno con parte está en otra corrida o en --unclaimed. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.run.typed_line': 'La PTU de {year} ya tiene su `ptu close`, así que sus importes salen de la hoja de reparto y no se teclean. Quita los renglones `ptu` y págala con `mnemosine ptu run <pay-run> --year {year}`, en una corrida bonus. No se escribió nada.',

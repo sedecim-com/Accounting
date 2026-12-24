@@ -33,6 +33,7 @@ import {
   type RegistroSubsidioLeido,
 } from '../mx/subsidio-entregado.js';
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
+import { FRACTION_ONE_DETAIL, fractionOneDetail } from '../mx/minimum-wage-benefits.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
@@ -359,6 +360,8 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     country_code: 'MX' | 'US';
     sbc: string | null;
     annual_salary: string | null;
+    hire_date: string;
+    termination_date: string | null;
     tipo_regimen_sat: string | null;
     tipo_contrato_sat: string | null;
     riesgo_puesto: string | null;
@@ -372,7 +375,7 @@ async function paycheckScope(input: Pick<PaycheckInput, 'tenant_id' | 'pay_run_i
     /** The live Mexican maintenance orders (MNE-001-307); empty for anyone else's employee. */
     maintenance_orders: MaintenanceOrder[];
   }>(
-    `SELECT id, employee_number, country_code, sbc, annual_salary, tipo_regimen_sat, tipo_contrato_sat, riesgo_puesto,
+    `SELECT id, employee_number, country_code, sbc, annual_salary, hire_date, termination_date, tipo_regimen_sat, tipo_contrato_sat, riesgo_puesto,
             infonavit_credit_type, infonavit_credit_value,
             w4_data, is_exempt_fit, work_state, residence_state, work_city,
             ${LIVE_MAINTENANCE_ORDERS_COLUMN}
@@ -425,6 +428,8 @@ function isrContextOf(
         periodDays: daysInPeriod,
         periodStart: toCalendarDate(period.period_start),
         annualSalary: emp.annual_salary,
+        hireDate: toCalendarDate(emp.hire_date),
+        terminationDate: emp.termination_date && toCalendarDate(emp.termination_date),
         leaveDiscount: leaveDiscount(leaves),
       }
     : null;
@@ -681,6 +686,7 @@ export async function calculatePaycheck(
   // the ISR base is the sum of the taxable ones.
   const mx = isrContextOf(input, scope, leaves);
   const isrParts = await isrPartsOf(input.earnings, mx);
+  const exemptByFractionOne = fractionOneDetail(input.earnings, isrParts);
   // A discounted leave (006) is wage the worker did not earn, so it comes off that sum (MNE-001-1273).
   const taxableIsr = isrBaseLessLeave(sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions, leaves);
   // NOTE(#296): the IMSS base is the period's SBC (capped at 25 UMA), not the
@@ -1584,6 +1590,7 @@ export async function calculatePaycheck(
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),
+    ...(exemptByFractionOne ? { [FRACTION_ONE_DETAIL]: exemptByFractionOne } : {}),
     ...(supplementalWagesRecord ? { [US_SUPPLEMENTAL_WAGES_DETAIL]: supplementalWagesRecord } : {}),
     ...(employmentSubsidyMonthlyCeiling ? { [EMPLOYMENT_SUBSIDY_MONTHLY_CEILING_DETAIL]: employmentSubsidyMonthlyCeiling } : {}),
     ...(subsidySettlementRecord ? { [EMPLOYMENT_SUBSIDY_SETTLEMENT_DETAIL]: subsidySettlementRecord } : {}),
