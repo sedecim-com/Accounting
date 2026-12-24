@@ -297,6 +297,27 @@ describe('separate_payment_isr — the text says what the reader does, and cites
   });
 });
 
+// MNE-001-1316 (#1778). The benefit above the legal minimum of who earns the
+// minimum wage: the example is the hand figure of both answers.
+describe('minimum_wage_benefit_excess — the text says what the reader does', () => {
+  const s = spec('minimum_wage_benefit_excess');
+
+  it('names minimum-wage-benefits.ts as its reader, and that file reads the key only above the minimum', () => {
+    expect(s.impact).toMatch(/Read by minimum-wage-benefits\.ts/);
+    const src = fs.readFileSync(sourcesNamed('minimum-wage-benefits.ts')[0], 'utf8');
+    expect(src).toMatch(/if \(benefit\.lte\(minimum\)\) return [^;]+;\n\s+const \{ value \} = await getPolicy\(/);
+  });
+
+  it('the default can only withhold more, and the example gives the figure of each answer', async () => {
+    const { MINIMUM_WAGE_EXCESS_POLICIES } = await import('../../../src/services/payroll/mx/minimum-wage-benefits.js');
+    expect(s.defaultValue).toBe('larger_of_the_two');
+    expect(s.options.map((o) => o.value)).toEqual([...MINIMUM_WAGE_EXCESS_POLICIES]);
+    const [paid, minimum, general] = [new Decimal('315.04').times(40), new Decimal('315.04').times(15), new Decimal('117.31').times(30)];
+    expect([minimum, paid.minus(minimum), paid.minus(minimum).minus(general)].map((x) => x.toFixed(2))).toEqual(['4725.60', '7876.00', '4356.70']);
+    expect(s.whyAsking).toMatch(/4,725\.60, are exempt, and the ISR falls on 7,876\.00 .* or on 4,356\.70 with both/);
+  });
+});
+
 // MNE-001-923 (#1076). The ISR of a minimum-wage worker who also gets another
 // taxed earning. The text names its reader, quotes only the paragraph the
 // corpus carries, and its example is the hand figure of both answers.

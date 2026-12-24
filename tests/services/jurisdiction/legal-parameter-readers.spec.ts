@@ -36,6 +36,7 @@ const CALL_SITES: Record<string, readonly string[]> = {
   'src/services/payroll/mx/infonavit-calculator.ts': ['src/services/payroll/mx/infonavit-calculator.ts'],
   'src/services/payroll/mx/isr-calculator.ts': ['src/services/payroll/mx/isr-calculator.ts'],
   'src/services/payroll/mx/isr-exemption.ts': ['src/services/payroll/mx/isr-exemption.ts'],
+  'src/services/payroll/mx/minimum-wage-benefits.ts': ['src/services/policy/pending-catalog.ts'],
   'src/services/payroll/mx/separation-isr.ts': ['src/services/payroll/mx/separation-isr.ts'],
   'src/services/payroll/mx/social-welfare-exemption.ts': ['src/services/payroll/mx/social-welfare-exemption.ts'],
   'src/services/payroll/usa/federal/fica-calculator.ts': ['src/services/payroll/usa/federal/fica-calculator.ts'],
