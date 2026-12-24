@@ -4029,9 +4029,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'time records applies the exemption; one without them may prefer to withhold on all of it.',
     whatIDo:
       'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the ' +
-      'taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the ' +
-      'other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is ' +
-      'written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out ' +
+      'taxable one. Every overtime line must carry its `hours`: a line without them, or hours of one week that, added to the ' +
+      'other lines and runs, pass the LFT weekly limit, stop the run before any paycheck is written. A line says its ' +
+      'week in `overtime_week`; without it, all its hours must fit in one week. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out ' +
       'of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed, ' +
       'except for a worker who earns the minimum wage: theirs is exempt whole, and its hours are asked to check the limit.',
     ifSkipped: 'I apply the exemption of the law.',
@@ -4047,7 +4047,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'fiscal',
     question: 'How many weeks of service does a pay period count for the overtime cap of LISR art. 93 fr. I (5 UMA per week)?',
     impact:
-      'It moves the exempt overtime of every period that is not a whole number of weeks, and the LFT hours limit of that period: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
+      'It moves the exempt overtime of every period that is not a whole number of weeks, not the LFT hours limit, which is of each week: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
     options: [
       { value: 'calendar_days_over_seven', label: 'The period\'s calendar days / 7: a quincena is 15/7 weeks' },
       { value: 'whole_weeks_of_period', label: 'Only the whole weeks in the period: a quincena is 2 weeks, a month 4' },
@@ -4058,7 +4058,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whyAsking:
       'The law caps overtime per week, but most payrolls pay by quincena or month, and there are two honest ways to count the weeks in them.',
     whatIDo:
-      'I multiply the 5 UMA cap and the LFT weekly hours by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
+      'I multiply the 5 UMA cap by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
     ifSkipped: 'I count the period\'s days / 7.',
     priority: 42,
   },

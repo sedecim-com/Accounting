@@ -1961,6 +1961,19 @@ export const ES: Record<keyof typeof EN, string> = {
     'La línea de tipo {type} manda days = {value}: los días en que se trabajaron sus horas son un número entero de 1 ' +
     'a {max}, los días de calendario del periodo de pago. No se escribió ningún recibo.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1318 · the labour limit of overtime, week by week; see en.ts ----
+  'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
+    'Una línea de horas extra no trae horas válidas: el art. 93 fr. I de la LISR sólo exenta las horas extra dentro del límite laboral (LFT art. 66), y una línea sin sus horas no se puede comparar con él. Manda `hours` en cada línea `overtime` o, para trabajadores que ganan más del salario mínimo, responde overtime_isr_exemption=taxed_in_full. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_over_limit':
+    'La semana del {week} al {end} tiene {paid} horas extra pagadas al doble, contando las demás corridas, y el límite del art. 66 de la LFT es de {limit} horas por semana. Horas de esa semana que pasan del límite: {over}; se pagan triples y se gravan completas. Pásalas a una línea de tipo `overtime_triple`. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_needed':
+    'Las horas extra tienen {unknown} horas que no dicen su semana, contando las demás corridas del periodo, y una sola semana podría tener {worst}; el límite del art. 66 de la LFT es de {limit} horas por semana. Manda una línea `overtime` por cada semana con `overtime_week`, el primer día de esa semana, como AAAA-MM-DD. Si las horas sin semana son de otra corrida, calcúlala de nuevo con ella. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_overlap':
+    'Las semanas de horas extra que empiezan el {week} y el {other} comparten días, y cada semana tiene un solo límite (LFT art. 66). Manda en `overtime_week` el mismo primer día para las horas de una semana, y semanas que empiecen el mismo día de la semana. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_invalid':
+    'Una línea de horas extra dice `overtime_week` = {value}: es el primer día de la semana en que se trabajaron sus horas, como AAAA-MM-DD, no posterior al {end}, el fin del periodo de pago. No se escribió ningún recibo.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_wrong_line':
+    'La línea de tipo {type} dice `overtime_week`, que sólo va en una línea `overtime`, las horas pagadas al doble. No se escribió ningún recibo.',
   // ---- MNE-001-1258 · a disability leave stated on its line; see en.ts ----
   'error.VALIDATION_ERROR.payroll.disability_leave_refused':
     'Empleado {employee}: la incapacidad de la corrida no se puede registrar. Se niega: {refused}. No se escribió ningún recibo.',
@@ -5418,7 +5431,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.overtime_isr_exemption.why':
     'La ley exenta una parte de las horas extra, pero sólo de las que de verdad se trabajaron y se registraron. Un despacho con control de asistencia aplica la exención; uno sin él puede preferir retener sobre todas.',
   'policy.overtime_isr_exemption.what':
-    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas que, sumadas a los demás renglones y corridas del mismo periodo, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Un renglón `rest_day_worked` no necesita horas ni consume ese límite; su mitad exenta sale del mismo tope semanal que las horas extra. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas, salvo para quien gana el salario mínimo: lo suyo es exento completo, y se piden sus horas para revisar el límite.',
+    'Con "exempt_by_law" separo cada renglón de horas extra en su parte exenta y su parte gravada y calculo el ISR sobre la gravada. Cada renglón de horas extra debe traer sus `hours`: un renglón sin ellas, o unas horas de una semana que, sumadas a los demás renglones y corridas, pasan el límite semanal de la LFT, detienen la corrida antes de escribir ningún recibo. Un renglón dice su semana en `overtime_week`; sin ella, todas sus horas deben caber en una semana. Un renglón `rest_day_worked` no necesita horas ni consume ese límite; su mitad exenta sale del mismo tope semanal que las horas extra. Con "taxed_in_full" el renglón entero grava y no hacen falta las horas, salvo para quien gana el salario mínimo: lo suyo es exento completo, y se piden sus horas para revisar el límite.',
   'policy.overtime_isr_exemption.if_skipped':
     'Aplico la exención de la ley.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
@@ -5429,13 +5442,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.overtime_exempt_weeks.question':
     '¿Cuántas semanas de servicios cuenta un periodo de pago para el tope de horas extra del art. 93 fr. I de la LISR (5 UMA por semana)?',
   'policy.overtime_exempt_weeks.impact':
-    'Mueve la parte exenta de las horas extra de cada periodo que no es un número entero de semanas, y el límite de horas de la LFT de ese periodo: una quincena recibe 5 × 15/7 UMA (1 256.89 desde febrero de 2026) con "calendar_days_over_seven", y 5 × 2 UMA (1 173.10) con "whole_weeks_of_period". Una nómina semanal recibe 5 UMA en ambos casos.',
+    'Mueve la parte exenta de las horas extra de cada periodo que no es un número entero de semanas, no el límite de horas de la LFT, que es de cada semana: una quincena recibe 5 × 15/7 UMA (1 256.89 desde febrero de 2026) con "calendar_days_over_seven", y 5 × 2 UMA (1 173.10) con "whole_weeks_of_period". Una nómina semanal recibe 5 UMA en ambos casos.',
   'policy.overtime_exempt_weeks.rationale':
     'La fracción I topa la exención "por cada semana de servicios" y ni la LISR, ni su reglamento, ni la RMF dicen cómo las cuenta un periodo que no es un número entero de semanas. Días / 7 escala el tope semanal a los días del periodo, como la tarifa del ISR de cada periodo se escala a sus días (Anexo 8 de la RMF: tarifas semanal, decenal, quincenal y mensual). Semanas completas es la lectura más estricta del texto y nunca exenta una fracción de semana: retiene más. Confirma este valor por omisión.',
   'policy.overtime_exempt_weeks.why':
     'La ley topa las horas extra por semana, pero la mayoría de las nóminas pagan por quincena o por mes, y hay dos formas honestas de contar las semanas que contienen.',
   'policy.overtime_exempt_weeks.what':
-    'Multiplico el tope de 5 UMA y las horas semanales de la LFT por las semanas que da esta respuesta: los días del periodo / 7, o las semanas completas que contiene.',
+    'Multiplico el tope de 5 UMA por las semanas que da esta respuesta: los días del periodo / 7, o las semanas completas que contiene.',
   'policy.overtime_exempt_weeks.if_skipped':
     'Cuento los días del periodo / 7.',
   'policy.overtime_exempt_weeks.option.calendar_days_over_seven':
@@ -10860,7 +10873,7 @@ QUÉ QUEDA REGISTRADO
     'Calcula de bruto a neto a cada empleado del archivo de insumos y totaliza la corrida; ' +
     'una corrida sin aprobar se puede volver a calcular, y sus recibos se rehacen',
   'help.pay_run.calculate.argument.id': 'corrida de nómina por calcular',
-  'help.pay_run.calculate.option.file': 'JSON con los insumos de los empleados: un arreglo, o {shape}',
+  'help.pay_run.calculate.option.file': 'JSON con los insumos de los empleados: un arreglo, o {shape}; una línea de horas extra dice su semana en overtime_week, porque el límite laboral es de cada semana',
   'help.pay_run.approve.description':
     'Aprueba una corrida calculada: sella sus totales y registra el pasivo patronal; es irreversible',
   'help.pay_run.approve.argument.id': 'corrida calculada por aprobar',

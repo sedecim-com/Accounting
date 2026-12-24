@@ -3,6 +3,7 @@ import pg from 'pg';
 import Decimal from 'decimal.js';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../src/database/connection.js';
+import { addCalendarDays } from '../../src/utils/calendar-date.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -42,6 +43,8 @@ const annualOf = (daily: string): string => new Decimal(daily).times(365).toFixe
 describe('the overtime of a worker who earns the minimum wage of their zone is exempt in full', () => {
   let f: Fixture;
   let scheduleId: string;
+  /** The first day of the quincena of each run. */
+  const firstDay: Record<string, string> = {};
 
   async function employee(number: string, daily: string | null, zone: 'northern_border' | null = null): Promise<string> {
     const id = uuidv4();
@@ -73,24 +76,33 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
        VALUES ($1, $2, $3, 'regular', 'calculating', 2026, $4)`,
       [runId, f.tenantId, periodId, f.userId]
     );
+    firstDay[runId] = start;
     return runId;
   }
 
-  /** «ISR base / exempt overtime» of one paycheck with a salary and 19 overtime hours. */
+  /**
+   * «ISR base / exempt overtime» of one paycheck with a salary and 19 overtime
+   * hours: 9, 9 and 1 in the three weeks from the first day of the quincena,
+   * since the LFT limit is of each week (MNE-001-1318).
+   */
   async function paycheck(employeeId: string, salary: number, overtime: number, run: string): Promise<string> {
+    const nine = new Decimal(overtime).times(9).dividedBy(19).toDecimalPlaces(2);
     const r = await calculatePaycheck({
       tenant_id: f.tenantId,
       pay_run_id: run,
       employee_id: employeeId,
       earnings: [
         { earning_type: 'salary', amount: salary, cfdi_clave_sat: '001' },
-        { earning_type: 'overtime', amount: overtime, hours: 19, cfdi_clave_sat: '019' },
+        ...[nine, nine, new Decimal(overtime).minus(nine.times(2))].map((amount, i) => ({
+          earning_type: 'overtime', amount: amount.toNumber(), hours: [9, 9, 1][i], cfdi_clave_sat: '019',
+          overtime_week: addCalendarDays(firstDay[run], 7 * i),
+        })),
       ],
     });
     const { rows } = await query<{ base: string; exempt: string }>(
-      `SELECT p.taxable_wages_isr::text AS base, pe.isr_exempt_amount::text AS exempt
+      `SELECT p.taxable_wages_isr::text AS base, SUM(pe.isr_exempt_amount)::text AS exempt
          FROM paychecks p JOIN paycheck_earnings pe ON pe.paycheck_id = p.id
-        WHERE p.id = $1 AND p.tenant_id = $2 AND pe.earning_type = 'overtime'`,
+        WHERE p.id = $1 AND p.tenant_id = $2 AND pe.earning_type = 'overtime' GROUP BY p.id`,
       [r.paycheck_id, f.tenantId]
     );
     return `${rows[0].base} / ${rows[0].exempt}`;
@@ -168,7 +180,8 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
     // its paychecks, these paychecks are calculated one by one.
     // MNE-001-945 adds four more to each, for the same reason: the panel key
     // imss_quota_rounding, one policy read per run.
-    expect({ rich, poor }).toEqual({ rich: 103, poor: 116 });
+    // MNE-001-1318 adds two to each: this overtime is three lines, one per week, so two rows more.
+    expect({ rich, poor }).toEqual({ rich: 105, poor: 118 });
   });
 
   // MNE-001-1316 (#1778) · the legal-minimum aguinaldo of the same worker, and

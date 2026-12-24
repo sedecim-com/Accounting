@@ -77,6 +77,11 @@ function law({ policy = 'exempt_by_law', weeks = 'calendar_days_over_seven', use
 
 const WEEK = { tenantId: 't-1', employeeId: 'e-1', payRunId: 'r-1', payDate: '2026-07-15', entityId: 'n-1', periodDays: 7 };
 
+/** 3 000.00 of overtime in the three weeks that a quincena of July 2026 touches (MNE-001-1318). */
+const quincenaOf = (hours: number[]) => hours.map((h, i) => ({
+  earning_type: 'overtime', amount: 1000, hours: h, overtime_week: ['2026-06-29', '2026-07-06', '2026-07-13'][i],
+}));
+
 beforeEach(() => {
   mockQuery.mockReset();
   mockPolicy.mockReset();
@@ -100,19 +105,17 @@ describe('isrPartsOf: overtime (LISR art. 93 fr. I)', () => {
 
   it('a 15-day period has 15/7 weeks of service: 5 × 117.31 × 15/7 = 1 256.89', async () => {
     law();
-    const [p] = await isrPartsOf([{ earning_type: 'overtime', amount: 3000, hours: 19 }], { ...WEEK, periodDays: 15 });
-    expect(p.exempt.toFixed(2)).toBe('1256.89');
-    expect(p.taxable.toFixed(2)).toBe('1743.11');
+    const parts = await isrPartsOf(quincenaOf([9, 9, 1]), { ...WEEK, periodDays: 15 });
+    expect(Decimal.sum(...parts.map((p) => p.exempt)).toFixed(2)).toBe('1256.89');
+    expect(Decimal.sum(...parts.map((p) => p.taxable)).toFixed(2)).toBe('1743.11');
   });
 
-  it('overtime_exempt_weeks=whole_weeks_of_period counts a quincena as 2 weeks: 1 173.10 and 18 hours', async () => {
+  it('overtime_exempt_weeks=whole_weeks_of_period counts a quincena as 2 weeks: 1 173.10, and moves no limit of hours (MNE-001-1318)', async () => {
     law({ weeks: 'whole_weeks_of_period' });
     const quincena = { ...WEEK, periodDays: 15 };
-    const [p] = await isrPartsOf([{ earning_type: 'overtime', amount: 3000, hours: 18 }], quincena);
-    expect(p.exempt.toFixed(2)).toBe('1173.10');
-    await expect(
-      isrPartsOf([{ earning_type: 'overtime', amount: 3000, hours: 19 }], quincena)
-    ).rejects.toThrow(/limit for this period is 18/);
+    const parts = await isrPartsOf(quincenaOf([9, 9, 1]), quincena);
+    expect(Decimal.sum(...parts.map((p) => p.exempt)).toFixed(2)).toBe('1173.10');
+    await expect(isrPartsOf(quincenaOf([10, 5, 1]), quincena)).rejects.toThrow(/10 hours of overtime .* is 9 hours a week/);
     expect(mockPolicy).toHaveBeenCalledWith({ tenantId: 't-1', entityId: 'n-1' }, OVERTIME_WEEKS_POLICY_KEY);
   });
 
@@ -140,7 +143,7 @@ describe('isrPartsOf: overtime (LISR art. 93 fr. I)', () => {
         [{ earning_type: 'overtime', amount: 500, hours: 9 }, { earning_type: 'overtime', amount: 500, hours: 9 }],
         WEEK
       )
-    ).rejects.toThrow(/pay 18 hours and the labour limit for this period is 9/);
+    ).rejects.toThrow(/could have 18; the limit of LFT art\. 66 is 9 hours a week/);
   });
 
   it('what other runs of the same period used comes off the cap and the hours', async () => {
@@ -148,12 +151,13 @@ describe('isrPartsOf: overtime (LISR art. 93 fr. I)', () => {
     const [p] = await isrPartsOf([{ earning_type: 'overtime', amount: 1000, hours: 4 }], WEEK);
     expect(p.exempt.toFixed(2)).toBe('186.55');
     const [sql, params] = mockQuery.mock.calls.find(([s]) => /FROM paycheck_earnings/.test(String(s))) as [string, unknown[]];
-    expect(String(sql)).toMatch(/pr\.pay_period_id = \(SELECT pay_period_id FROM pay_runs WHERE id = \$3 AND tenant_id = \$1\)/);
+    expect(String(sql)).toMatch(/own\.id = \(SELECT pay_period_id FROM pay_runs WHERE id = \$3 AND tenant_id = \$1\)/);
+    expect(String(sql)).toMatch(/SUM\(pe\.isr_exempt_amount\) FILTER \(WHERE pr\.pay_period_id = own\.id\)/);
     expect(String(sql)).toMatch(/pr\.id <> \$3/);
-    expect(params).toEqual(['t-1', 'e-1', 'r-1']);
+    expect(params).toEqual(['t-1', 'e-1', 'r-1', []]);
     await expect(
       isrPartsOf([{ earning_type: 'overtime', amount: 1000, hours: 5 }], WEEK)
-    ).rejects.toThrow(/pay 10 hours/);
+    ).rejects.toThrow(/could have 10;/);
   });
 
   it('an overtime line without valid hours is refused: it cannot be checked against the LFT limit', async () => {
@@ -175,8 +179,8 @@ describe('isrPartsOf: overtime (LISR art. 93 fr. I)', () => {
   it('an overtime line beyond the LFT weekly limit fails closed instead of exempting triple pay', async () => {
     law();
     await expect(
-      isrPartsOf([{ earning_type: 'overtime', amount: 1000, hours: 10 }], WEEK)
-    ).rejects.toThrow(/labour limit for this period is 9/);
+      isrPartsOf([{ earning_type: 'overtime', amount: 1000, hours: 10, overtime_week: '2026-07-06' }], WEEK)
+    ).rejects.toThrow(/over the limit: 1; they are paid triple/);
     const [p] = await isrPartsOf([{ earning_type: 'overtime', amount: 900, hours: 9 }], WEEK);
     expect(p.exempt.toFixed(2)).toBe('450.00');
   });
@@ -289,8 +293,8 @@ describe('isrPartsOf: overtime of a worker who earns the minimum wage of their z
   it('the LFT limit still binds, and triple-paid hours stay taxed whole', async () => {
     law();
     await expect(
-      isrPartsOf([{ earning_type: 'overtime', amount: 800, hours: 10 }], paidDaily('315.04'))
-    ).rejects.toThrow(/labour limit for this period is 9/);
+      isrPartsOf([{ earning_type: 'overtime', amount: 800, hours: 10, overtime_week: '2026-07-06' }], paidDaily('315.04'))
+    ).rejects.toThrow(/over the limit: 1;/);
     const parts = await isrPartsOf(
       [{ earning_type: 'overtime', amount: 708.84, hours: 9 }, { earning_type: 'overtime_triple', amount: 354.42 }],
       paidDaily('315.04')

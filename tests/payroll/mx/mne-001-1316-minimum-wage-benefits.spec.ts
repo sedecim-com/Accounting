@@ -162,6 +162,6 @@ describe('the legal overtime when the firm answers taxed_in_full', () => {
   it('the LFT limit is checked for that worker, so the hours are asked', async () => {
     law({ overtime: 'taxed_in_full' });
     await expect(split('overtime', 315.04, paid('315.04'))).rejects.toThrow(/has no valid hours/);
-    await expect(split('overtime', 1800, paid('315.04', { periodDays: 7 }), 10)).rejects.toThrow(/labour limit for this period is 9/);
+    await expect(split('overtime', 1800, paid('315.04', { periodDays: 7 }), 10)).rejects.toThrow(/could have 10; the limit of LFT art\. 66 is 9 hours a week/);
   });
 });

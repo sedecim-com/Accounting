@@ -1,11 +1,12 @@
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
-import { AccountingError, ValidationError } from '../../../utils/errors.js';
+import { AccountingError } from '../../../utils/errors.js';
 import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { getPolicy } from '../../policy/policy-service.js';
 import { getTaxParameters, requiredParameter } from '../tax-engine/tax-tables.js';
 import { exemptionOfMinimumWage, FRACTION_ONE_DETAIL, legalMinimumBenefit } from './minimum-wage-benefits.js';
 import { earnsTheMinimumWage } from './minimum-wage-worker.js';
+import { checkWeeklyHours, type HoursByWeek } from './overtime-week.js';
 import { SOCIAL_WELFARE_EARNING, socialWelfareRoom } from './social-welfare-exemption.js';
 
 // ============================================================
@@ -79,8 +80,10 @@ export interface IsrParts {
 export interface IsrEarning {
   earning_type: string;
   amount: number;
-  /** Hours paid; for overtime, required and checked against the LFT weekly limit. */
+  /** Hours paid; for overtime, required and checked against the LFT limit of their week. */
   hours?: number;
+  /** 'YYYY-MM-DD', the first day of the week of an overtime line's hours (MNE-001-1318). */
+  overtime_week?: string;
   is_taxable_isr?: boolean;
   /** A leave line that states it is an indemnity of fr. III; checked by `disabilityLeavesOf` (MNE-001-1273). */
   disability_indemnity_due_by?: string;
@@ -189,12 +192,12 @@ export async function isrPartsOf(
       fractionOneLeft.set(e.earning_type, ofFractionOne.minus(p.fractionOne));
       parts.push(p);
     } else if (mx && e.earning_type === 'overtime') {
-      overtime ??= await overtimeLaw(mx);
+      overtime ??= await overtimeLaw(mx, earnings);
       const p = overtimeParts(e, overtime);
       overtime.room = overtime.room.minus(p.exempt);
       parts.push(p);
     } else if (mx && e.earning_type === REST_DAY_WORKED_EARNING) {
-      overtime ??= await overtimeLaw(mx);
+      overtime ??= await overtimeLaw(mx, earnings);
       const p = overtimeParts(e, overtime);
       overtime.room = overtime.room.minus(p.exempt);
       parts.push(p);
@@ -216,16 +219,11 @@ export async function isrPartsOf(
 
 /**
  * What fr. I needs for one paycheck. `room` is what is left of the period's
- * cap and `hoursLeft` what is left of the period's LFT hours, both net of
- * other runs of the same period and of the lines already read.
+ * cap, net of other runs of the same period and of the lines already read.
  */
 interface OvertimeLaw {
-  /** Whether fr. I applies, so an overtime line must state hours within the LFT limit. */
-  hoursChecked: boolean;
   share: Decimal;
   room: Decimal;
-  maxHours: Decimal;
-  hoursLeft: Decimal;
 }
 
 // ── LISR ART. 93 FR. I · OVERTIME (MNE-001-110) ──
@@ -245,21 +243,22 @@ interface OvertimeLaw {
 // one error here that under-withholds, so the limit fails closed three ways:
 //   · where fr. I applies every `overtime` line must say its `hours`: a line
 //     without them cannot be checked against the limit, and is refused;
-//   · the hours ADD UP across the lines of the paycheck;
-//   · and across the other runs of the same pay period (an off-cycle or a
-//     correction run pays the same weeks of service), as the cap does.
+//   · the hours of each WEEK add up across the lines of the paycheck;
+//   · and across the other runs that count. See overtime-week.ts
+//     (MNE-001-1318): the limit is the week's, not the pay period's.
 //
-// The weeks of service of a period are the panel's `overtime_exempt_weeks`
+// The weeks of service of a period, for the 5 UMA only, are the panel's `overtime_exempt_weeks`
 // (see `weeksOfService`): no SAT rule says how a quincena counts them.
 //
 // THE MINIMUM-WAGE WORKER (fr. I, first sentence · #196, MNE-001-633). The
 // 50 % and the 5 UMA cap quoted above belong to the sentence on the OTHER
 // workers (migration 164); the worker who earns the minimum wage has the overtime
 // exempt in full up to the labour law's limit (the sentence is quoted in
-// payroll.md), so the LFT limit and the triple-pay rule above bind it too. See `earnsTheMinimumWage` (minimum-wage-worker.ts),
-// which the ISR withholding of art. 96 reads too. The panel's
-// `taxed_in_full` does not reach this worker (MNE-001-1316): the option is
-// about the 50 % of the others, so the exemption and its hours apply.
+// payroll.md), so the LFT limit and the triple-pay rule above bind it too. See
+// `earnsTheMinimumWage` (minimum-wage-worker.ts), which the ISR withholding of
+// art. 96 reads too. The panel's `taxed_in_full` does not reach this worker
+// (MNE-001-1316): the option is about the 50 % of the others, so the exemption
+// and its hours apply.
 //
 // THE REST DAY WORKED (MNE-001-937). Work on a rest day with no other day
 // enjoyed in its place is in both sentences of fr. I, next to the overtime,
@@ -269,7 +268,7 @@ interface OvertimeLaw {
 // (OVERTIME_WEEKLY_HOURS_KEY) is a limit of double-paid overtime hours, and a
 // rest day takes none of it. Text in src/ai/docs/payroll.md, read 2026-12-12
 // (last reform DOF 13-11-2026).
-async function overtimeLaw(mx: IsrExemptionContext): Promise<OvertimeLaw> {
+async function overtimeLaw(mx: IsrExemptionContext, earnings: readonly IsrEarning[]): Promise<OvertimeLaw> {
   const answer = await getPolicy({ tenantId: mx.tenantId, entityId: mx.entityId }, OVERTIME_POLICY_KEY);
   const policy = OVERTIME_POLICIES.find((p) => p === answer.value);
   if (!policy) {
@@ -281,8 +280,7 @@ async function overtimeLaw(mx: IsrExemptionContext): Promise<OvertimeLaw> {
   }
   const year = Number(mx.payDate.slice(0, 4));
   if (policy === 'taxed_in_full' && !(mx.annualSalary && (await earnsTheMinimumWage(mx, await getTaxParameters('MX', year, mx.payDate))))) {
-    const none = new Decimal(Infinity);
-    return { hoursChecked: false, share: new Decimal(0), room: new Decimal(0), maxHours: none, hoursLeft: none };
+    return { share: new Decimal(0), room: new Decimal(0) };
   }
   const share = await legalParameterAt('MX', OVERTIME_EXEMPT_SHARE_KEY, mx.payDate);
   const cap = await legalParameterAt('MX', OVERTIME_EXEMPT_CAP_KEY, mx.payDate);
@@ -290,14 +288,13 @@ async function overtimeLaw(mx: IsrExemptionContext): Promise<OvertimeLaw> {
   const params = await getTaxParameters('MX', year, mx.payDate);
   const uma = requiredParameter(params, 'uma_daily', 'MX', year);
   const weeks = await weeksOfService(mx);
-  const used = await overtimeUsedByOtherRuns(mx);
-  const maxHours = new Decimal(hours.value).times(weeks);
+  // A line outside fr. I (`is_taxable_isr: false`) is not split, so its hours are not asked for.
+  const lines = earnings.filter((e) => e.earning_type === 'overtime' && e.is_taxable_isr !== false);
+  const used = await overtimeUsedByOtherRuns(mx, lines.flatMap((e) => e.overtime_week ?? []));
+  if (lines.length > 0) checkWeeklyHours(lines, new Decimal(hours.value), used.hours);
   const law: OvertimeLaw = {
-    hoursChecked: true,
     share: new Decimal(share.value),
     room: new Decimal(cap.value).times(String(uma)).times(weeks).toDecimalPlaces(2).minus(used.exempt),
-    maxHours,
-    hoursLeft: maxHours.minus(used.hours),
   };
   if (await earnsTheMinimumWage(mx, params)) {
     law.share = new Decimal(1);
@@ -324,61 +321,46 @@ async function weeksOfService(mx: IsrExemptionContext): Promise<Decimal> {
 }
 
 /**
- * What OTHER runs of the same pay period already used for this employee: the
- * exempt part of fr. I (overtime and rest day worked, one room) and the
- * overtime hours. The cap and the LFT limit are per week of
- * service, and an off-cycle, correction, bonus or final run of the same
- * period pays the same weeks. The run being calculated is left out, and only
- * runs that count are read, the statuses `exemptRoom` reads.
+ * What OTHER runs already used for this employee: the exempt part of fr. I
+ * (overtime and rest day worked, one room) in the same pay period, since an
+ * off-cycle, correction, bonus or final run of it pays the same weeks of
+ * service; and the overtime hours by week, of the same period and also of any
+ * other run when their week shares days with the period or with `weeks`, the
+ * ones the lines state: a week that straddles two periods has one limit. The
+ * run being calculated is left out, and only runs that count are read, the
+ * statuses `exemptRoom` reads.
  *
  * Scope: the tenant and the employee, as in `exemptRoom`; the period is the
  * run's own, reached through the run in the same tenant.
  */
-async function overtimeUsedByOtherRuns(mx: IsrExemptionContext): Promise<{ exempt: Decimal; hours: Decimal }> {
-  const r = await query<{ exempt: string; hours: string }>(
-    `SELECT COALESCE(SUM(pe.isr_exempt_amount), 0) AS exempt,
+async function overtimeUsedByOtherRuns(mx: IsrExemptionContext, weeks: string[]): Promise<{ exempt: Decimal; hours: HoursByWeek }> {
+  const r = await query<{ week: string | null; exempt: string; hours: string }>(
+    `SELECT pe.overtime_week::text AS week,
+            COALESCE(SUM(pe.isr_exempt_amount) FILTER (WHERE pr.pay_period_id = own.id), 0) AS exempt,
             COALESCE(SUM(pe.hours) FILTER (WHERE pe.earning_type = 'overtime'), 0) AS hours
        FROM paycheck_earnings pe
        JOIN paychecks p ON p.id = pe.paycheck_id
        JOIN pay_runs pr ON pr.id = p.pay_run_id
+       JOIN pay_periods own ON own.id = (SELECT pay_period_id FROM pay_runs WHERE id = $3 AND tenant_id = $1)
       WHERE p.tenant_id = $1
         AND p.employee_id = $2
         AND pe.earning_type IN ('overtime', 'rest_day_worked')
         AND pr.status IN ('calculated', 'approved', 'paid')
         AND pr.id <> $3
-        AND pr.pay_period_id = (SELECT pay_period_id FROM pay_runs WHERE id = $3 AND tenant_id = $1)`,
-    [mx.tenantId, mx.employeeId, mx.payRunId]
+        AND (pr.pay_period_id = own.id
+          OR (pe.overtime_week > own.period_start - 7 AND pe.overtime_week <= own.period_end)
+          OR EXISTS (SELECT 1 FROM unnest($4::date[]) AS s(week) WHERE abs(pe.overtime_week - s.week) < 7))
+      GROUP BY pe.overtime_week`,
+    [mx.tenantId, mx.employeeId, mx.payRunId, weeks]
   );
-  return { exempt: new Decimal(r.rows[0]?.exempt ?? 0), hours: new Decimal(r.rows[0]?.hours ?? 0) };
+  return {
+    exempt: r.rows.reduce((s, row) => s.plus(row.exempt), new Decimal(0)),
+    hours: r.rows.map((row) => ({ week: row.week, hours: new Decimal(row.hours) })),
+  };
 }
 
-/**
- * One fr. I line against the law: an overtime line's hours are taken from
- * what is left of the period's limit, and the exempt share of any fr. I line
- * is capped by what is left of the period's room.
- */
+/** One fr. I line against the law: its exempt share, capped by what is left of the period's room. */
 function overtimeParts(e: IsrEarning, law: OvertimeLaw): IsrParts {
-  if (law.hoursChecked && e.earning_type === 'overtime') {
-    const hours: unknown = e.hours;
-    if (typeof hours !== 'number' || !Number.isFinite(hours) || hours < 0) {
-      throw new ValidationError(
-        'An overtime line has no valid hours: LISR art. 93 fr. I exempts only overtime within the LFT limit ' +
-          '(art. 66), and a line without its hours cannot be checked against it. Send `hours` on every ' +
-          '`overtime` line, or, for workers above the minimum wage, answer overtime_isr_exemption=taxed_in_full.',
-        'hours'
-      );
-    }
-    law.hoursLeft = law.hoursLeft.minus(hours);
-    if (law.hoursLeft.isNegative()) {
-      throw new ValidationError(
-        `The overtime lines of this period pay ${law.maxHours.minus(law.hoursLeft).toDecimalPlaces(2).toString()} ` +
-          `hours and the labour limit for this period is ${law.maxHours.toDecimalPlaces(2).toString()} ` +
-          '(LFT art. 66), counting other runs of the same period: put the hours beyond it, paid triple, ' +
-          'in an earning of their own, which is taxed whole (LISR art. 93 fr. I).',
-        'hours'
-      );
-    }
-  }
   return splitAgainstCap(e.amount, Decimal.min(law.room, new Decimal(e.amount).times(law.share).toDecimalPlaces(2)));
 }
 

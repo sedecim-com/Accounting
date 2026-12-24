@@ -2214,6 +2214,19 @@ export const EN = {
     'The line of type {type} sends days = {value}: the days on which its hours were worked are a whole number from 1 ' +
     'to {max}, the calendar days of the pay period. No paycheck was written.',
   // ---- end of MNE-001-931 ----
+  // ---- MNE-001-1318 · the labour limit of overtime, week by week ----
+  'error.VALIDATION_ERROR.payroll.overtime_hours_missing':
+    'An overtime line has no valid hours: LISR art. 93 fr. I exempts only the overtime within the labour limit (LFT art. 66), and a line without its hours cannot be checked against it. Send `hours` on every `overtime` line, or, for workers above the minimum wage, answer overtime_isr_exemption=taxed_in_full. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_over_limit':
+    'The week from {week} to {end} has {paid} hours of overtime paid double, counting the other runs, and the limit of LFT art. 66 is {limit} hours a week. Hours of that week over the limit: {over}; they are paid triple and taxed whole. Move them to a line of type `overtime_triple`. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_needed':
+    'The overtime has {unknown} hours that do not say their week, counting the other runs of the period, and one week could have {worst}; the limit of LFT art. 66 is {limit} hours a week. Send one `overtime` line for each week with `overtime_week`, the first day of that week, as YYYY-MM-DD. If the hours without a week are of another run, calculate that run again with it. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_overlap':
+    'The overtime weeks that start on {week} and {other} share days, and each week has one limit (LFT art. 66). Send in `overtime_week` the same first day for the hours of one week, and weeks that start on the same weekday. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_invalid':
+    'An overtime line says `overtime_week` = {value}: it is the first day of the week in which its hours were worked, as YYYY-MM-DD, not after {end}, the end of the pay period. No paycheck was written.',
+  'error.VALIDATION_ERROR.payroll.overtime_week_wrong_line':
+    'The line of type {type} says `overtime_week`, which goes only on an `overtime` line, the hours paid double. No paycheck was written.',
   // ---- MNE-001-1258 · a disability leave stated on its line (issue #1340) ----
   // `kind` is `perception` or `deduction`, `key` 014 or 006, `sent` whether the datum came at all; field names,
   // keys and catalogue names are literals. `refused` is a list of the payroll.leave.* items below.
@@ -5848,7 +5861,7 @@ export const EN = {
   'policy.overtime_isr_exemption.why':
     'The law exempts part of the overtime, but only overtime that was really worked and recorded. A firm with time records applies the exemption; one without them may prefer to withhold on all of it.',
   'policy.overtime_isr_exemption.what':
-    'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the taxable one. Every overtime line must carry its `hours`: a line without them, or hours that, added to the other lines and runs of the same period, pass the LFT weekly limit, stop the run before any paycheck is written. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed, except for a worker who earns the minimum wage: theirs is exempt whole, and its hours are asked to check the limit.',
+    'With "exempt_by_law" I split each overtime line into its exempt and taxable part and compute the ISR on the taxable one. Every overtime line must carry its `hours`: a line without them, or hours of one week that, added to the other lines and runs, pass the LFT weekly limit, stop the run before any paycheck is written. A line says its week in `overtime_week`; without it, all its hours must fit in one week. A `rest_day_worked` line needs no hours and uses none of that limit; its exempt half comes out of the same weekly room as the overtime. With "taxed_in_full" the whole line is taxed and no hours are needed, except for a worker who earns the minimum wage: theirs is exempt whole, and its hours are asked to check the limit.',
   'policy.overtime_isr_exemption.if_skipped':
     'I apply the exemption of the law.',
   'policy.overtime_isr_exemption.option.exempt_by_law':
@@ -5859,13 +5872,13 @@ export const EN = {
   'policy.overtime_exempt_weeks.question':
     'How many weeks of service does a pay period count for the overtime cap of LISR art. 93 fr. I (5 UMA per week)?',
   'policy.overtime_exempt_weeks.impact':
-    'It moves the exempt overtime of every period that is not a whole number of weeks, and the LFT hours limit of that period: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
+    'It moves the exempt overtime of every period that is not a whole number of weeks, not the LFT hours limit, which is of each week: a quincena gets 5 × 15/7 UMA (1 256.89 from February 2026) with "calendar_days_over_seven", and 5 × 2 UMA (1 173.10) with "whole_weeks_of_period". A weekly payroll gets 5 UMA either way.',
   'policy.overtime_exempt_weeks.rationale':
     'Fraction I caps the exemption "por cada semana de servicios" and neither the LISR, its regulation nor the RMF says how a period that is not a whole number of weeks counts them. Days / 7 scales the weekly cap to the days of the period, the way the ISR tariff of each period is scaled to its days (Anexo 8 RMF: weekly, ten-day, fifteen-day and monthly tariffs). Whole weeks is the stricter reading of the words, and never exempts a part of a week: it withholds more. Please confirm this default.',
   'policy.overtime_exempt_weeks.why':
     'The law caps overtime per week, but most payrolls pay by quincena or month, and there are two honest ways to count the weeks in them.',
   'policy.overtime_exempt_weeks.what':
-    'I multiply the 5 UMA cap and the LFT weekly hours by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
+    'I multiply the 5 UMA cap by the weeks this answer gives: the period\'s days / 7, or the whole weeks in it.',
   'policy.overtime_exempt_weeks.if_skipped':
     'I count the period\'s days / 7.',
   'policy.overtime_exempt_weeks.option.calendar_days_over_seven':
@@ -12115,7 +12128,7 @@ WHAT IS RECORDED
     'Calculate gross to net for each employee in the inputs file and total the run; ' +
     'a run that is not approved can be calculated again, which rebuilds its paychecks',
   'help.pay_run.calculate.argument.id': 'pay run to calculate',
-  'help.pay_run.calculate.option.file': 'JSON with the employee inputs: an array, or {shape}',
+  'help.pay_run.calculate.option.file': 'JSON with the employee inputs: an array, or {shape}; an overtime line says its week in overtime_week, since the labour limit is of each week',
   'help.pay_run.approve.description':
     'Approve a calculated run, sealing its totals and writing the employer liability; irreversible',
   'help.pay_run.approve.argument.id': 'calculated pay run to approve',
