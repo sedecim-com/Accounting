@@ -1,5 +1,5 @@
 -- ============================================================
--- 421 · A DRAFT KEEPS WHAT THE AGENT READ (#1366 · MNE-001-1263)
+-- 428 · A DRAFT KEEPS WHAT THE AGENT READ (#1366 · MNE-001-1263)
 --
 -- ai_drafts holds what the model wrote about its reasons, and nothing said
 -- what it had read. This column does: which precedents and which keys of the

@@ -28,6 +28,7 @@ function figures(over: Partial<IvaWorkpaperFigures> = {}): IvaWorkpaperFigures {
     chargedNotSubject: '0.0000',
     creditable: desgloseCero(),
     withheldByCustomers: '0.0000',
+    withheldPaidInMonth: '0.0000',
     withheldToRemit: '0.0000',
     priorBalanceInFavor: '0.0000',
     proration: null,

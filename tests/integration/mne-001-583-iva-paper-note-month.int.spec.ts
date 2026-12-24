@@ -37,7 +37,9 @@ import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/
 //       caused; N 200 + 32 restitutes 32 from that kept cash (2120 Dr 32);
 //       reversed: a correction DR 2150 32 / CR 2120 32. October 0 / 0.
 //   P5  P1 reversed taken_back: the money arrived, its IVA was caused and N
-//       restituted it (rule 3). October −100 / −16, as before.
+//       restituted it (rule 3) the day it was taken back, 5 November
+//       (MNE-001-1308). October 0 / 0 names N; November has no act to take
+//       it from, so it leaves 100 / 16 for later months (MNE-001-1309).
 //   P6  S 100 + 16 collected and reversed not_collected, no note: nothing
 //       new, October 0 / 0 with no finding.
 //   P7  P1 with the reversal on 09-20, before N's date though after its
@@ -183,16 +185,19 @@ describe('a collection reversed as not collected after a note: the note\'s month
 });
 
 describe('controls: a taken-back receipt caused its IVA, and with no note nothing changes', () => {
-  it('P5 · taken back: N still restitutes the 16 R caused, October reads −100 / −16 and ties out', async () => {
+  it('P5 · taken back on 5 November: N restitutes the 16 R caused that month (RLIVA art. 24, MNE-001-1308), and October waits', async () => {
     const b = await book('P5');
     const s = await sale(b, '100.00');
     const r = await collect(b, s, '116.00');
-    await note(b, s, '100.00', '16.00');
+    const n = await note(b, s, '100.00', '16.00');
     await reverse(b, r.paymentId, 'taken_back');
     const october = await paper(b, 10);
-    expect(at16(october)).toEqual({ base: '-100.00', iva: '-16.00' });
+    expect(at16(october)).toEqual({ base: '0.00', iva: '0.00' });
     expect(reversedFinding(october, r.paymentNumber)).toBeUndefined();
-    expect(gap(october)).toBeUndefined();
+    expect(gap(october)?.mensaje).toContain(`explican 16.0000: la nota de crédito ${n}`);
+    const november = await paper(b, 11);
+    expect(at16(november)).toEqual({ base: '0.00', iva: '0.00' });
+    expect(november.noteRemainders).toEqual([{ month: '2026-11', box: 'tasa16', base: '100.0000', iva: '16.0000' }]);
   }, 120_000);
 
   it('P6 · no note: October has nothing to name', async () => {

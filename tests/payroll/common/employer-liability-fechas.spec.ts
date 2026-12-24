@@ -49,7 +49,7 @@ describe('el mes del periodo', () => {
   });
 });
 
-describe('día 17 del mes siguiente — IMSS mensual e ISN', () => {
+describe('día 17 del mes siguiente — IMSS mensual', () => {
   it('vence el mes siguiente al que cierra el periodo', () => {
     expect(fechaLimiteDia17('2026-03-31')).toBe('2026-04-17');
     expect(fechaLimiteDia17('2026-03-15')).toBe('2026-04-17');

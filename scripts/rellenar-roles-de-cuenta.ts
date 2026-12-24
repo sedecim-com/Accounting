@@ -1,5 +1,4 @@
 #!/usr/bin/env tsx
-import 'dotenv/config';
 import { enterTenant, closeDatabase } from '../src/database/connection.js';
 import {
   censarEntidadesSinRoles,

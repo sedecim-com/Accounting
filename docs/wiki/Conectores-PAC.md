@@ -85,7 +85,7 @@ La clave: **precargar no es simular.** Un adaptador real sin credenciales es seg
 > **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
 
 - **El SAT sigue sin listado de PAC legible por máquina**: el portal es una SPA vacía para un lector automático y el PDF de febrero de 2019 sigue siendo la única fuente oficial descargable. Los proveedores con portal de desarrolladores vivo (SW Sapien, Finkok, Facturación Moderna, Solución Factible, Prodigia…) están en la tabla del informe; las credenciales de prueba que algunos publican no se reproducen aquí.
-- **En el repo**: `edicom` sigue como terciario por omisión (`pac-router.ts:69-71,93-95`); faltan `PacProviderSpec`/`PacAdapterBase`, un adaptador de SW Sapien real contra *sandbox*, migrar `pac_preferences` al panel con lector, y la fila de catálogo. Es la issue [#115](https://github.com/sedecim-com/Accounting/issues/115).
+- **En el repo**: `edicom` sigue como terciario por omisión (`DEFAULT_PAC_ORDER`, en `pac-router.ts`); faltan `PacProviderSpec`/`PacAdapterBase`, un adaptador de SW Sapien real contra *sandbox*, migrar `pac_preferences` al panel con lector, y la fila de catálogo. Es la issue [#115](https://github.com/sedecim-com/Accounting/issues/115).
 
 ## Para seguir
 

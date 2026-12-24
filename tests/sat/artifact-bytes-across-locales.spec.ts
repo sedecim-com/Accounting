@@ -44,7 +44,7 @@ const PARTY = {
   vendorId: 'v1', nombre: 'Papelería del Centro', tipoTercero: '04', tipoOperacion: '85', rfc: 'ABC010101AA1',
   procedencia: { tipoTercero: 'declarado', tipoOperacion: 'declarado' },
 } as const;
-const CFDI_LINE = { quantity: '1.0000', taxCode: 'IVA16', taxRate: '16.00', productCode: '84111506', unitCode: 'E48' };
+const CFDI_LINE = { quantity: '1.0000', factor: 'tasa' as const, taxRate: '16.00', productCode: '84111506', unitCode: 'E48' };
 
 // NOTE: es-MX and en-US group digits and mark decimals the same way
 // ("11,600.00" in both), so a builder that formats an amount by locale is not
@@ -105,7 +105,7 @@ const BUILDERS: ReadonlyArray<readonly [string, () => string]> = [
     receiver: { rfc: 'URE180429TM6', name: 'ACEROS & CIA "SUR"', taxRegime: '601', postalCode: '65000', cfdiUse: 'G03' },
     lines: [
       { ...CFDI_LINE, lineNumber: 1, description: 'Consultoría', unitPrice: '1000.0000' },
-      { ...CFDI_LINE, lineNumber: 2, description: 'Libro', quantity: '2.0000', unitPrice: '100.0000', taxCode: 'exento', taxRate: null, productCode: '55101500', unitCode: 'H87' },
+      { ...CFDI_LINE, lineNumber: 2, description: 'Libro', quantity: '2.0000', unitPrice: '100.0000', factor: 'exento', taxRate: null, productCode: '55101500', unitCode: 'H87' },
     ],
   })],
 ];

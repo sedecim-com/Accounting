@@ -126,7 +126,7 @@ export async function createPayRun(input: PayRunInput, scope: Scope): Promise<st
  * It answers with its WARNINGS (MNE-001-636, #953): a Mexican run paid after
  * the day a yearly parameter takes its new value, with no row from that day,
  * names the value it used and since when (`annual-parameters.ts`). So does a
- * disability leave whose days or discount the reader has to look at
+ * disability leave whose days the reader has to look at
  * (MNE-001-1258, `disability-leave.ts`). A warning changes no amount and stops
  * nothing.
  *

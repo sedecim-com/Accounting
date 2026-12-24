@@ -55,6 +55,8 @@ const NAMES: Record<string, [string, string]> = {
   'creditable-ieps-can-post': ['Received IEPS roles', 'Roles del IEPS recibido'],
   // MNE-001-1042: born after the change, so its English was never printed before.
   'risk-premium-of-next-pay-period': ['Work-risk premium', 'Prima de riesgo de trabajo'],
+  // MNE-001-1325: born after it too.
+  'bill-vat-has-its-document': ['Bill VAT with its document', 'IVA de gastos con su comprobante'],
   'cli-surface-baseline': ['CLI consistency', 'Coherencia del CLI'],
   'database-transport-security': ['Connection transport', 'Transporte de la conexión'],
   'rls-enforced-on-connection': ['Tenant isolation', 'Aislamiento por inquilino'],

@@ -6,7 +6,7 @@ import { toCalendarDate } from '../../../utils/calendar-date.js';
 import { queryAccumulatedBalances } from '../../reporting/report-service.js';
 import type { ProvisionCharge } from '../common/benefit-payment.js';
 import { PTU_EARNING } from './isr-exemption.js';
-import { liveClose, readPtuDistribution, type PtuDistributionSheet, type PtuRole } from './ptu-distribution.js';
+import { cutWorkers, liveClose, readPtuDistribution, type PtuDistributionSheet, type PtuRole } from './ptu-distribution.js';
 
 // ============================================================
 // THE PTU RUN: WHAT TIES IT TO ITS SHEET — MNE-001-943 (#1419), part 2
@@ -29,6 +29,11 @@ import { liveClose, readPtuDistribution, type PtuDistributionSheet, type PtuRole
 //     worker out, and a later run of the same year pays whoever is left. LFT
 //     art. 122, last paragraph, adds what nobody claims to the next year's
 //     distributable PTU; that step is still by hand, as the sheet says.
+//   · LESS THAN THREE YEARS OF SERVICE (MNE-001-1352): a worker cut by a cap
+//     that lacks the average of their position is not paid short in silence;
+//     the run is refused, naming them, until the average is stated. What was
+//     stated is kept in PTU_DETAIL and read again with the sheet. Two runs of a
+//     year may state different ones: an average moves only that worker's cap.
 //   · THE ENTRY debits the PTU provision for the whole PTU, never expense:
 //     `ptu close` already expensed it. A provision that does not hold it is
 //     refused instead of charging the difference to wages.
@@ -52,6 +57,8 @@ export interface PtuDetail {
   close_entry: string;
   /** Every worker the caller named, with the role: the sheet is read again with them. */
   roles: NamedRoles;
+  /** The position averages the caller stated (MNE-001-1352); absent when none was. */
+  position_averages?: Record<string, string>;
   share: string;
   cap: string;
   paid: string;
@@ -62,6 +69,8 @@ export interface PtuRunRequest {
   scope: EntityScope;
   year: number;
   roles: ReadonlyMap<string, Exclude<PtuRole, 'ordinary'>>;
+  /** Employee number to the three-year average PTU of their position. */
+  positionAverages?: ReadonlyMap<string, string>;
   /** Employee numbers whose share is left in the provision by this run. */
   unclaimed: readonly string[];
 }
@@ -151,7 +160,7 @@ export async function ptuRunInputs(client: pg.PoolClient, payRunId: string, requ
   if (differs) {
     throw new ConflictError({ key: 'error.VALIDATION_ERROR.ptu.run.other_roles', params: { year, run: differs.pay_run_id } });
   }
-  const sheet = await readPtuDistribution(scope, { year, roles: request.roles }, client);
+  const sheet = await readPtuDistribution(scope, { year, roles: request.roles, positionAverages: request.positionAverages }, client);
   const withShare = sheet.workers.filter((w) => new Decimal(w.paid).greaterThan(0));
   const unknown = request.unclaimed.filter((n) => !withShare.some((w) => w.employee_number === n));
   if (unknown.length > 0) {
@@ -162,13 +171,17 @@ export async function ptuRunInputs(client: pg.PoolClient, payRunId: string, requ
   if (payees.length === 0) {
     throw new ConflictError({ key: 'error.VALIDATION_ERROR.ptu.run.nobody_left', params: { year } });
   }
+  const short = sheet.position_average_missing.filter((m) => payees.some((w) => w.employee_id === m.employee_id));
+  if (short.length > 0) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.ptu.run.position_average_missing', params: { year, workers: cutWorkers(short) } });
+  }
   return {
     inputs: payees.map((w) => ({
       employee_id: w.employee_id,
       earnings: [{ earning_type: PTU_EARNING, amount: Number(w.paid), description: `PTU ${year}` }],
     })),
     details: new Map(payees.map((w) => [w.employee_id, {
-      year, close_entry: sheet.close_entry.number, roles, share: w.share, cap: w.cap, paid: w.paid,
+      year, close_entry: sheet.close_entry.number, roles, ...(request.positionAverages?.size ? { position_averages: Object.fromEntries(request.positionAverages) } : {}), share: w.share, cap: w.cap, paid: w.paid,
     }])),
   };
 }
@@ -241,6 +254,7 @@ export interface PtuRunFacts {
   scope: EntityScope;
   year: number;
   roles: NamedRoles;
+  positionAverages: Record<string, string>;
   workers: Array<{ employee_id: string; employee_number: string; paid: string }>;
 }
 
@@ -260,6 +274,7 @@ export async function ptuRunFacts(client: pg.PoolClient, tenantId: string, payRu
     scope: { kind: 'entity', tenantId, entityId: rows[0].entity_id },
     year: rows[0].detail.year,
     roles: rows[0].detail.roles,
+    positionAverages: rows[0].detail.position_averages ?? {},
     workers: rows.map(({ employee_id, employee_number, paid }) => ({ employee_id, employee_number, paid })),
   };
 }
@@ -278,7 +293,9 @@ export async function requirePtuRunTies(
   if (!facts) return null;
   const { scope, year } = facts;
   await lockPtuYear(client, scope.entityId, year);
-  const sheet = await readPtuDistribution(scope, { year, roles: new Map(Object.entries(facts.roles)) }, client);
+  const sheet = await readPtuDistribution(scope, {
+    year, roles: new Map(Object.entries(facts.roles)), positionAverages: new Map(Object.entries(facts.positionAverages)),
+  }, client);
   const others = await otherPtuOfYear(client, scope, year, payRunId);
   const bySheet = new Map(sheet.workers.map((w) => [w.employee_id, w.paid]));
   const twice = facts.workers.filter((w) => others.some((o) => o.employee_id === w.employee_id));

@@ -10,7 +10,7 @@ import {
   policyWording,
   type SeededWording,
 } from '../../services/policy/policy-service.js';
-import { getPolicySpec, policyAppliesIn } from '../../services/policy/pending-catalog.js';
+import { isPolicyShown } from '../../services/policy/pending-catalog.js';
 import type { JurisdictionCode } from '../../services/jurisdiction/jurisdiction.js';
 import type { AgentContext } from '../context.js';
 import type { ToolDeps } from './observer.js';
@@ -238,10 +238,7 @@ export async function leerPanel(
   // still answered, with the value its reader gets there.
   const shown = filtro
     ? r.rows
-    : r.rows.filter((row) => {
-        const spec = getPolicySpec(row.key);
-        return !spec || policyAppliesIn(spec, row.asked_jurisdiction as JurisdictionCode | null);
-      });
+    : r.rows.filter((row) => isPolicyShown(row.key, row.asked_jurisdiction as JurisdictionCode | null));
   const policies: PoliticaDelPanel[] = shown.map((fila) => {
     // Misma condición que getPolicy: sólo 'resolved' CON valor cuenta como
     // contestada. Una 'dismissed' vuelve al defecto, y por tanto no es

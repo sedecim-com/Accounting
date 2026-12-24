@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
+import { CHECK_NUMBER_MAX } from '../sat/anexo24/official-enumerations.js';
 import { assertBankCurrency, bankAccountOf } from '../accounting/ar-ap-posting.js';
 import { rfcDeclarable } from '../sat/anexo24/polizas-service.js';
 import { assertRastroDePago } from './payment-service.js';
@@ -81,7 +82,7 @@ export interface EntryTraceResult {
 
 /** Each field, its column, its flag and the XSD's limit on it. */
 const FIELDS = [
-  { key: 'checkNumber', column: 'check_number', flag: '--check-number', max: 20 },
+  { key: 'checkNumber', column: 'check_number', flag: '--check-number', max: CHECK_NUMBER_MAX },
   { key: 'toAccount', column: 'cuenta_destino', flag: '--to-account', max: 50 },
   { key: 'toBank', column: 'banco_destino_sat', flag: '--to-bank', max: 3 },
   { key: 'toForeignBank', column: 'banco_destino_extranjero', flag: '--to-foreign-bank', max: 150 },

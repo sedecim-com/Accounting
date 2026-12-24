@@ -29,9 +29,11 @@ import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/
 //   F  S6 1,000 + 160 11-03, collected 1,160 11-10, its stored release set to
 //      NULL (a row written before MNE-001-459); N6 100 + 16 11-24 → 2120 16
 //
-//   November's paper: base 1,000 − 100 + 1,500 − 250 + 500 + 300 + 400 − 100
-//   + 1,000 − 100 = 4,150; IVA 160 − 16 + 240 − 40 + 80 + 48 + 64 − 16 + 160
-//   − 16 = 664 = 4,150 × 16 %. 2120 moves 752 released − 88 by notes = 664;
+//   November's paper: base 1,000 + 1,500 + 500 + 300 + 400 + 1,000 = 4,700;
+//   IVA 160 + 240 + 80 + 48 + 64 + 160 = 752 = 4,700 × 16 %. What each note
+//   took from 2120 the customer had paid and nobody has given back: it waits
+//   (RLIVA art. 24, MNE-001-1308), 16 + 40 + 16 + 16 = 88, and the tie-out
+//   names each one. 2120 moves 752 released − 88 by notes = 664;
 //   2125 ends at 1,040 parked − 752 released − 216 by notes = 72 (S4's 80 − 8).
 // ============================================================
 
@@ -170,23 +172,27 @@ describe('an issued credit note takes its IVA from where its invoice\'s IVA sits
     expect(description.rows[0].d).toMatch(/estimated/);
   });
 
-  it('2125 never goes negative: it ends at S4\'s 72.00, and 2120 at the 664.00 the month caused', async () => {
+  it('2125 never goes negative: it ends at S4\'s 72.00, and 2120 at the 752.00 the month caused less the 88.00 to give back', async () => {
     expect(await balance('2125')).toBe('-72.00'); // a credit: S4's IVA still to be collected
     expect(await balance('2120')).toBe('-664.00');
   });
 
-  it('the paper takes each note\'s 2120 share out of November, and its tie-out is silent', () => {
+  it('each note\'s 2120 share waits to be given back: November names it and its tie-out explains it', () => {
     expect({
       base: Number(november.figures.charged.tasa16.base).toFixed(2),
       iva: Number(november.figures.charged.tasa16.iva).toFixed(2),
-    }).toEqual({ base: '4150.00', iva: '664.00' });
-    expect(november.findings.map((h) => h.codigo)).not.toContain('IVA-WP-CHARGED-VS-LEDGER');
-    expect(lineOf('N1')?.breakdown.tasa16).toEqual({ base: '-100.0000', iva: '-16.0000' });
-    expect(lineOf('N2')?.breakdown.tasa16).toEqual({ base: '-250.0000', iva: '-40.0000' });
+    }).toEqual({ base: '4700.00', iva: '752.00' });
+    const pending = JSON.stringify(november.findings.find((h) => h.codigo === 'IVA-WP-CREDIT-NOTE-PENDING-RESTITUTION'));
+    const gap = november.findings.find((h) => h.codigo === 'IVA-WP-CHARGED-VS-LEDGER')?.mensaje;
+    expect(pending).toContain('"total":"88.00"');
+    expect(gap).toContain('De la diferencia de 88.0000, estos documentos explican 88.0000');
+    for (const [key, iva] of [['N1', '16.00'], ['N2', '40.00'], ['N5b', '16.00'], ['N6', '16.00']]) {
+      expect(pending, key).toMatch(new RegExp(`${notes[key].number} \\(2026-11-\\d\\d, ${iva}\\)`));
+      expect(gap, key).toMatch(new RegExp(`${notes[key].number} mueve 2120 .*?\\(${iva}00\\)`));
+      expect(lineOf(key), key).toBeUndefined();
+    }
     expect(lineOf('N3')).toBeUndefined();
     expect(lineOf('N4')).toBeUndefined();
-    expect(lineOf('N5b')?.breakdown.tasa16).toEqual({ base: '-100.0000', iva: '-16.0000' });
-    expect(lineOf('N6')?.breakdown.tasa16).toEqual({ base: '-100.0000', iva: '-16.0000' });
   });
 
   it('the warning of MNE-001-566 is silent on every note this rule split: none debited 2125 beyond what was parked', () => {

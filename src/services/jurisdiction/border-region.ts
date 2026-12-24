@@ -89,6 +89,28 @@ export async function assertBorderRateInForce(
   throw decreeNotInForce(doc.date, 'any', northern);
 }
 
+/** The border rate of a sale, or why the entity has none that day; `from` is its declaration's first day, or ''. */
+export type SaleBorderRate =
+  | { rate: string }
+  | { rate: null; why: 'undeclared' | 'none' | 'starts_later' | 'not_in_force'; from: string };
+
+/**
+ * MNE-001-1305 (#1531) · The rate the decrees give a sale of the entity on
+ * `date`, by the rule `assertBorderRateInForce` applies to an issued CFDI:
+ * the region declared from a day not after it, and that region's row in force.
+ */
+export async function saleBorderRate(
+  declared: BorderRegionDeclaration | null, date: string, read: BorderRateReader = fromTable
+): Promise<SaleBorderRate> {
+  if (!declared) return { rate: null, why: 'undeclared', from: '' };
+  if (declared.region === 'none') return { rate: null, why: 'none', from: declared.from };
+  if (declared.from > date) return { rate: null, why: 'starts_later', from: declared.from };
+  const row = await read(BORDER_RATE_KEYS[declared.region], date);
+  return row !== null && row.value !== null && inForce(row)
+    ? { rate: row.value }
+    : { rate: null, why: 'not_in_force', from: declared.from };
+}
+
 /** Parses a declaration as `entity edit` receives it; refuses by key before anything is read. */
 export function parseBorderRegionDeclaration(input: { region: string; from?: string; evidence?: string }): {
   region: BorderRegionDeclared; from: string; evidence: string | null;

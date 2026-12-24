@@ -60,7 +60,7 @@ describe('getPendingBoard', () => {
 
     const byKind = Object.fromEntries(board.items.map((i) => [i.kind, i]));
     expect(byKind.draft.command).toBe('mnemosine review');
-    expect(byKind.question.command).toBe('mnemosine questions');
+    expect(byKind.question.command).toBe('mnemosine question answer');
     expect(byKind.external_op.command).toBe('mnemosine outbox');
     expect(byKind.period_close.command).toBe('mnemosine close');
     // 1 draft + 2 questions + 1 op + 1 period

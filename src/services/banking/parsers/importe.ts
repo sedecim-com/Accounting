@@ -167,6 +167,10 @@ export function analizarImporte(bruto: string, opciones: OpcionesImporte = {}): 
  * convertiría un retiro en un depósito. Un cero en la columna cuenta como
  * ausencia porque casi todos los exportadores rellenan con «0.00» la columna
  * que no aplica.
+ *
+ * The notices of both columns travel with the amount, as a signed column's do
+ * (MNE-001-1242). Only a cell that is all zeros keeps quiet: it fills the
+ * column that does not apply, and how it was written changes no figure.
  */
 export function combinarCargoAbono(
   cargo: string,
@@ -203,18 +207,25 @@ export function combinarCargoAbono(
     };
   }
 
+  const noticesOf = (text: string, side: ResultadoValor | null): KeyedText[] =>
+    side?.ok && /[1-9]/.test(text.normalize('NFKC')) ? (side.avisos ?? []) : [];
+  const notices = [...noticesOf(cargo, c), ...noticesOf(abono, a)];
+  const withNotices = notices.length > 0 ? { avisos: notices } : {};
+
   if (cargoVal !== null && hayCargo) {
     return {
       ok: true,
       valor: aplicar(cargoVal.abs().neg(), opciones).toFixed(
         Math.max(2, decimalesDe(textoCargo ?? ''))
       ),
+      ...withNotices,
     };
   }
   if (abonoVal !== null && hayAbono) {
     return {
       ok: true,
       valor: aplicar(abonoVal.abs(), opciones).toFixed(Math.max(2, decimalesDe(textoAbono ?? ''))),
+      ...withNotices,
     };
   }
 
@@ -228,7 +239,7 @@ export function combinarCargoAbono(
   return {
     ok: true,
     valor: aplicar(new Decimal(0), opciones).toFixed(2),
-    avisos: [{ key: 'bank.reader.amount.zero_both_sides' }],
+    avisos: [...notices, { key: 'bank.reader.amount.zero_both_sides' }],
   };
 }
 

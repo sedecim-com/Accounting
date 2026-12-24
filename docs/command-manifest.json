@@ -1187,6 +1187,7 @@
         {"name":"file","type":"string","required":true}
       ],
       "options": [
+        {"name":"allowUnsealed","flags":"--allow-unsealed","type":"boolean","required":false},
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
@@ -1202,7 +1203,7 @@
       "path": "backup verify",
       "aliases": ["comprobar"],
       "risk": "lectura",
-      "agent": true,
+      "agent": false,
       "draft_only": false,
       "idempotency_key": {"behaviour":"not-offered"},
       "locality": null,
@@ -1210,6 +1211,7 @@
         {"name":"file","type":"string","required":true}
       ],
       "options": [
+        {"name":"allowUnsealed","flags":"--allow-unsealed","type":"boolean","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
@@ -2378,6 +2380,26 @@
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
+      "path": "bill inbox restore",
+      "aliases": ["restaurar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"id","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
+    },
+    {
       "path": "bill inbox run",
       "aliases": ["ejecutar"],
       "risk": "escritura",
@@ -2544,6 +2566,36 @@
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false}
       ],
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
+    },
+    {
+      "path": "bill support add",
+      "aliases": ["agregar"],
+      "risk": "irreversible",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"unneeded"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"bill","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"cfdi","flags":"--cfdi <uuid>","type":"string","required":false},
+        {"name":"customsDate","flags":"--customs-date <date>","type":"string","required":false},
+        {"name":"customsNumber","flags":"--customs-number <number>","type":"string","required":false},
+        {"name":"customsVat","flags":"--customs-vat <amount>","type":"string","required":false},
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"foreignReceipt","flags":"--foreign-receipt <number>","type":"string","required":false},
+        {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"receiptDate","flags":"--receipt-date <date>","type":"string","required":false},
+        {"name":"receiptVat","flags":"--receipt-vat <amount>","type":"string","required":false},
+        {"name":"reopen","flags":"--reopen","type":"boolean","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["json"],"file":false}
     },
     {
       "path": "bill void",
@@ -3078,6 +3130,20 @@
       "output": {"formats":[],"file":false}
     },
     {
+      "path": "config approve",
+      "aliases": ["aprobar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"local-only","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [],
+      "options": [
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
+    },
+    {
       "path": "credit-note apply",
       "aliases": ["aplicar"],
       "risk": "escritura",
@@ -3090,6 +3156,7 @@
       ],
       "options": [
         {"name":"amount","flags":"--amount <amount>","type":"string","required":false},
+        {"name":"date","flags":"--date <date>","type":"string","required":false},
         {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
         {"name":"invoice","flags":"--invoice <spec...>","type":"string[]","required":false},
@@ -3181,6 +3248,31 @@
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false}
       ],
       "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
+    },
+    {
+      "path": "credit-note refund record",
+      "aliases": ["registrar"],
+      "risk": "irreversible",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"honoured","scope":"credit-note refund record"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"ref","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"amount","flags":"--amount <amount>","type":"string","required":false},
+        {"name":"bank","flags":"--bank <account>","type":"string","required":false},
+        {"name":"date","flags":"--date <date>","type":"string","required":false},
+        {"name":"dryRun","flags":"--dry-run","type":"boolean","required":false},
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"idempotencyKey","flags":"--idempotency-key <key>","type":"string","required":false},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":["json"],"file":false}
     },
     {
       "path": "credit-note show",
@@ -3890,7 +3982,7 @@
         {"name":"period","flags":"--period <expr>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
-        {"name":"type","flags":"--type <N|C>","type":"string","required":false,"choices":["N","C"],"default":"N"},
+        {"name":"type","flags":"--type <N|C>","type":"string","required":false,"choices":["N","C"]},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
@@ -5781,6 +5873,28 @@
       "output": {"formats":["json"],"file":false}
     },
     {
+      "path": "invoice line set",
+      "aliases": ["fijar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"ref","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"line","flags":"--line <n>","type":"string","required":true},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":true},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"vat","flags":"--vat <regime>","type":"string","required":true},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
+    },
+    {
       "path": "invoice list",
       "aliases": ["listar"],
       "risk": "lectura",
@@ -7431,6 +7545,7 @@
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"positionAverage","flags":"--position-average <number=amount,...>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
@@ -7488,6 +7603,7 @@
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"positionAverage","flags":"--position-average <number=amount,...>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
         {"name":"unclaimed","flags":"--unclaimed <numbers>","type":"string","required":false},

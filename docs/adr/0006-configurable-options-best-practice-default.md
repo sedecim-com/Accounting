@@ -55,3 +55,17 @@ The owner, on reading the questions the decision review of 15 Dec 2026 had addre
 2. **What the product decides.** The product ships the options and the default. The default is still the most conservative option, under rule 1, and its rationale still cites the norm. A PR no longer asks the product owner how an entity keeps its books. Its "Open points" name the key, its options, the default and the citation, and the administrator can change the answer in the panel or in the chapter's wizard.
 3. **What still goes to the product owner.** Only scope, release planning and changes to guarded files.
 4. **Defaults the owner already set stay.** Where the review found that the norm points to another option, the wizard shows that recommendation next to the default, so that the administrator decides with the norm in view.
+
+## Amendment — 23 Dec 2026: research every source, then the wizard asks
+
+The owner, on a VAT question that had been addressed to the firm's accountant:
+
+> «Para resolver esto primero investiga a fondo en todas las fuentes posibles en busca de la norma. Si aún así no encuentras la respuesta entonces se convierte en una opción configurable para el administrador que debe de estar en un wizard configurable. Haz esto con todas las decisiones que no tengan una norma perfectamente definida»
+
+("To solve this, first research in depth, in every possible source, looking for the norm. If you still do not find the answer, it becomes a configurable option for the administrator, which must be in a configuration wizard. Do this with every decision that has no perfectly defined norm.")
+
+1. **Every source, in this order.** The law; its regulation; the RMF, its annexes and the DOF decrees; the SAT's criteria and form guides; the case law of the SCJN, the collegiate courts and the TFJA; PRODECON's criteria; and the NIF, INIF or IFRS where the question is one of accounting. One article read alone does not make a question open.
+2. **A source that answers ends the question.** It is applied and cited, with no key.
+3. **When none answers, or two contradict each other, it is a panel key.** Each reading that has a source is an option, and its text names that source and what it risks. A reading with no source is not offered. The default is still the most conservative option.
+4. **The key is asked by a wizard.** `mnemosine init` asks every pending key of the panel, and the chapter wizards of #1485 calibrate them later. A decision left only in a code comment, a manual or a release note does not meet this rule.
+5. **What was searched is recorded** in the key's rationale: the sources read, with their date, and the official sites that did not open.

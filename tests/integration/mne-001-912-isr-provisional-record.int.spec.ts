@@ -99,7 +99,7 @@ const utc = (date: string): Date => {
 };
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-912 · ISR provisional record');
+  f = await crearInquilino('MNE-001-912 · ISR provisional record', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   for (const [date, amount] of [['2026-01-15', '400000.00'], ['2026-02-15', '600000.00']] as const) {

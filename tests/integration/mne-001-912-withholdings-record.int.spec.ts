@@ -56,7 +56,7 @@ const kept = async () => (await query<{ n: string }>(
   `SELECT count(*)::text AS n FROM filed_tax_returns WHERE entity_id = $1 AND obligation = 'withholdings'`, [f.entityId])).rows[0].n;
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-912 · withholdings record');
+  f = await crearInquilino('MNE-001-912 · withholdings record', { taxRegime: '601' });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
 }, 240_000);
 

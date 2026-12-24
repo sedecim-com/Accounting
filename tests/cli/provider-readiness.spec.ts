@@ -28,6 +28,7 @@ import {
 } from '../../src/cli/provider-readiness.js';
 import { MissingProviderCredentialError } from '../../src/ai/providers/config.js';
 import { registerJobsCommand } from '../../src/cli/jobs-command.js';
+import { writeApprovedEnv } from '../helpers/folder-env.js';
 
 // MNE-001-443: `mnemosine providers` and the `jobs run-due` tick print the
 // same readiness answer as doctor and status. Invented values only; a helper
@@ -93,7 +94,7 @@ describe('providerLines — mnemosine providers', () => {
   });
 
   it('says when the folder\'s ./.env holds the key', () => {
-    fs.writeFileSync(path.join(cwd, '.env'), 'XAI_API_KEY=fake-folder-xai\n');
+    writeApprovedEnv(cwd, 'XAI_API_KEY=fake-folder-xai\n', home);
     const out = providerLines(plain, { cwd, home, env: { XAI_API_KEY: 'fake-folder-xai' } }).join('\n');
     expect(out).toContain(`XAI_API_KEY set; ${path.join(cwd, '.env')} defines it, so that key serves everyone who runs mnemosine in that folder`);
     expect(out).not.toContain('fake-folder-xai');
