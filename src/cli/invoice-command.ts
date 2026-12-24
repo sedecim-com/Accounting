@@ -905,7 +905,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   optionByKey(lineSet, '--line <n>', 'help.invoice.line.set.option.line', { mandatory: true });
   optionByKey(lineSet, '--vat <regime>', 'help.invoice.line.set.option.vat', { mandatory: true });
   optionByKey(lineSet, '--reason <text>', 'help.invoice.line.set.option.reason', { mandatory: true });
-  declareRisk(lineSet, { risk: 'escritura', agent: false, writes: 'invoice_lines' });
+  declareRisk(lineSet, { risk: 'escritura', agent: false, writes: 'invoice_lines', remote: 'server' });
   lineSet.addHelpText('after', () => `\n${t('help.invoice.line.set.footer')}\n`);
   lineSet.action((ref: string, opts: CommonOpts & { line: string; vat: string; reason: string }) =>
     run(async () => {

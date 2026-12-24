@@ -841,6 +841,8 @@ describe('lo que va dentro de --line también se puede teclear', () => {
     let miradas = 0;
     for (const hoja of CON_EJEMPLOS) {
       if (hoja.ruta.split(' ')[0] !== 'invoice') continue;
+      // There `--line` is the number of an issued line, as in `bill line set` (MNE-001-1306).
+      if (hoja.ruta === 'invoice line set') continue;
       for (const ejemplo of hoja.ejemplos) {
         for (const valor of valoresDeLinea(invocacion(tokenizar(ejemplo)))) {
           miradas += 1;
