@@ -165,6 +165,27 @@ describe('EFIRMA-4 · the Anexo 24 seal', () => {
     expect(after.hallazgos.some((h) => h.check === 'sin-sello')).toBe(false);
   });
 
+  // MNE-001-1378 (#1428): it looked for the normal one only.
+  it('with no envelope type it takes the balance generated last, amended or normal, and says which', async () => {
+    const seal = () =>
+      sealArchivedDocument({
+        tenantId: f.tenantId, entityId: f.entityId, document: 'balanza', year: 2026, month: 3, actor: ACTOR, userId: f.userId,
+      });
+    const nothing = await seal().catch((e: unknown) => e);
+    expect((nothing as AppError).messageKey?.key).toBe('anexo24.seal.not_archived');
+
+    const period = { periodo: f.periodos[3], generadoPor: f.userId };
+    const amended = await generarBalanza(f.entityId, { ...period, tipo: 'C', fechaModBal: '2026-04-15' });
+    expect(await seal()).toMatchObject({ envelopeType: 'C', sealedFrom: amended.artefacto?.id });
+    // Sealing it again finds the same one: the sealed copy is not a balance to seal.
+    expect(await seal()).toMatchObject({ envelopeType: 'C', sealedFrom: amended.artefacto?.id });
+
+    const normal = await generarBalanza(f.entityId, { ...period, tipo: 'N' });
+    expect(await seal()).toMatchObject({ envelopeType: 'N', sealedFrom: normal.artefacto?.id });
+    // The type still decides when it is given.
+    expect(await sealPeriod('balanza', 3, 'C')).toMatchObject({ envelopeType: 'C', sealedFrom: amended.artefacto?.id });
+  });
+
   it('seals the archived catalog, and it validates against the XSD', async () => {
     const built = construirCatalogoCuentas({
       rfc: RFC,

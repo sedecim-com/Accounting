@@ -11700,7 +11700,7 @@ Options:
   -t, --tenant <id>                        tenant (firm) whose data to scope to
   -u, --user <email>                       acting user, for attribution and permissions
   --period <expr>                          month of the archived file: YYYY-MM (the fiscal year with --closing)
-  --type <N|C>                             envelope type of the archived balance: N normal, C amended
+  --type <N|C>                             envelope type of the archived balance: N normal, C amended (without it, the one generated last)
   --closing                                the year-end balance, archived as month 13
   --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
   --json                                   shorthand for --format json
@@ -11713,6 +11713,8 @@ Options:
 Examples:
   # Seal the archived July balance. Nothing is filed: upload it in the SAT portal.
   mnemosine e-accounting balance seal --period 2026-07
+  # The amended one, when a normal balance was generated after it.
+  mnemosine e-accounting balance seal --period 2026-07 --type C
   # The year-end balance (month 13) of fiscal year 2026.
   mnemosine e-accounting balance seal --period 2026 --closing
 ```

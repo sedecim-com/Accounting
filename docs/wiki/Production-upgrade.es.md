@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: acb644c6d314ec3f67823177350b8a27a9b7cf12
+> Gemela en español de [[Production-upgrade]] · source_sha: 8f6dc72d735fcaad093fb23975e3ba58a13ca84f
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. También sirve para una instalación hecha desde el repositorio antes de que hubiera tags. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -110,7 +110,7 @@ printf '\nBACKUP_KEY_FILE=%s\n' "$HOME/mnemosine-keys/backup.key" >> .env
 npm run migrate
 ```
 
-Aplica sólo las migraciones que tu base todavía no tiene, y termina con `All migrations complete.` y `Applying isolation policies...`. Antes toma un candado, así que dos corridas a la vez nunca se mezclan: la segunda dice que está esperando, y sigue cuando termina la primera.
+Aplica sólo las migraciones que tu base todavía no tiene, y termina con `All migrations complete.`, `Applying isolation policies...` y los códigos agrupadores del SAT que agregó. Desde entonces no se puede dar a una cuenta un código que no esté entre ellos, salvo que el panel diga que sólo se avise; uno dado antes sigue en su cuenta hasta que lo cambies. Antes toma un candado, así que dos corridas a la vez nunca se mezclan: la segunda dice que está esperando, y sigue cuando termina la primera.
 
 **Si termina de cualquier otra forma, no arranques el programa**: puede decir `Migration failed:` o `Hardening failed:`, o sólo detenerse con un error, como cuando pierde su conexión. Ve a [Si una migración falla a medias](#si-una-migración-falla-a-medias).
 

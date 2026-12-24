@@ -317,7 +317,7 @@ export const EN = {
     'The account {code} is archived: a role that points to a retired account breaks automatic posting.',
   // the SAT grouping codes
   'accounting.grouping_code.catalog_not_seeded':
-    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. Seed the c_CodAgrup of the Anexo 24 of that year so that this check is of use.',
+    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. `npm run migrate` loads the list of the Anexo 24 that this version carries, in force from {since}, and `doctor` says whether it is loaded.',
   'accounting.grouping_code.not_in_catalog':
     'The grouping code "{code}" is not in the c_CodAgrup catalog in force on {date}. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
   'accounting.grouping_code.invalid': 'Invalid grouping code: {code}',
@@ -16576,6 +16576,10 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
+  'doctor.grouping_codes.ok': 
+    '{count, plural, other {the # codes of the Anexo 24 are loaded: a code outside them is refused or warned about}}',
+  'doctor.grouping_codes.missing':
+    '{loaded, plural, =0 {the list of the Anexo 24 is empty: any code is saved without being checked} other {# of the {listed, plural, other {#}} codes of the Anexo 24 are loaded: a valid one can be refused}}',
   // ==== doctor and init name each check by a key of its id (MNE-001-813, issue #153, part 1) ====
   //
   // `doctor.check.<id>` is the label of the check whose id is <id>, hyphens
@@ -16618,6 +16622,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   /** The program's own name; the Spanish label says what it is. */
   'doctor.check.anexo24_xsd_validator_on_path': 'xmllint',
   'doctor.check.legal_parameters_in_force_today': 'Legal parameters',
+  'doctor.check.sat_grouping_codes_loaded': 'SAT grouping codes',
   'doctor.check.payroll_account_mapping': 'Payroll GL mapping',
   'doctor.check.sat_code_mappings': 'SAT product-code mapping',
   'doctor.check.employer_tax_liabilities': 'Employer tax liabilities (USA)',
@@ -17164,6 +17169,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'anexo24.seal.done':
     'Sealed with the e.firma (certificate {certificate}): Sello, noCertificado and Certificado are set, ' +
     'and the file validates against the SAT XSD.',
+  'anexo24.seal.envelope_type':
+    'The balance sealed is the {type, select, C {amended one (C)} other {normal one (N)}}{chosen, select, given {} other {: the one generated last for this period, since no --type was given}}.',
   'anexo24.seal.nothing_filed':
     'NOTHING WAS FILED WITH THE SAT. The SAT has no web service to receive this file: upload it ' +
     'yourself in the SAT portal (Contabilidad electrónica) and keep the acknowledgement of receipt.',
@@ -17290,7 +17297,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'e_accounting.subledger.blocked':
     'No deliverable file was produced: {blocking, plural, one {# blocking finding} other {# blocking findings}} above. Fix what they name and generate again.',
   // --- end of MNE-001-667 ---
-  'help.e_accounting.seal.option.type': 'envelope type of the archived balance: N normal, C amended',
+  'help.e_accounting.seal.option.type': 'envelope type of the archived balance: N normal, C amended (without it, the one generated last)',
   'help.e_accounting.seal.option.closing': 'the year-end balance, archived as month 13',
   'help.e_accounting.seal.option.output': 'also write the sealed XML to this path, or the ZIP the SAT asks for if it ends in .zip',
 

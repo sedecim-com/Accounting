@@ -172,7 +172,8 @@ Qué hace [`src/database/migrate.ts`](https://github.com/sedecim-com/Accounting/
 3. Comprueba que ningún número de tres dígitos esté repetido. Hay cuatro duplicados históricos tolerados —`012`, `014`, `015`, `018`— que ya están aplicados en bases desplegadas y renumerarlos rompería instalaciones. Cualquier duplicado **nuevo** aborta la corrida y el mensaje te dice cuál es el siguiente número libre.
 4. Aplica cada `.sql` pendiente. El `.sql` y su renglón en `public.migrations` van dentro de **una sola transacción**: antes eran dos, y un fallo entre ambas dejaba la migración aplicada y sin registrar, de modo que la siguiente corrida la re-ejecutaba —lo que revienta en cualquier migración no idempotente y, peor, vuelve a correr los rellenos de datos.
 5. En el `finally` —siempre, incluso si una migración falló a mitad— reaplica [`src/database/rls-policies.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/rls-policies.sql). Este paso estaba dentro del `try` y un fallo se lo saltaba: las migraciones que sí se habían aplicado quedaban con sus tablas creadas y sin política. Ésa es la fuga silenciosa que el bloque existe para impedir.
-6. Sale con código 1 si algo falló, aunque el endurecimiento haya corrido.
+6. Si nada falló, carga los códigos agrupadores del Anexo 24 que falten en `sat_codigos_agrupadores`. No cambia ni borra los que ya están; `doctor` dice si están todos.
+7. Sale con código 1 si algo falló, aunque el endurecimiento haya corrido.
 
 Esta página no dice cuántas migraciones ni cuántas tablas hay: la cifra caduca con la siguiente migración. Se pregunta al árbol y a la base:
 

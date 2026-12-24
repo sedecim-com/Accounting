@@ -115,7 +115,8 @@ export interface SealRequest {
   year: number;
   /** 1–12, or 13 for the year-end balance. */
   month: number;
-  envelopeType: 'N' | 'C';
+  /** Without it, the balance generated last, normal or amended (MNE-001-1378). */
+  envelopeType?: 'N' | 'C';
   /** Who asks; it is what the access log records. */
   actor: string;
   userId: string;
@@ -125,6 +126,8 @@ export interface SealRequest {
 export interface SealedDocument {
   xml: string;
   sealedFrom: string;
+  /** The envelope type of the document that was found. */
+  envelopeType: 'N' | 'C';
   /** SHA-256 of the unsealed source: the hash `generate` printed for it. */
   sourceHash: string;
   certificateNumber: string;
@@ -179,12 +182,14 @@ export async function sealArchivedDocument(req: SealRequest): Promise<SealedDocu
   const policy = (await getPolicy({ tenantId: req.tenantId, entityId: req.entityId }, SEAL_POLICY)).value;
   if (policy !== SEAL_POLICY_OPT_IN) throw new SealRefusedByPolicy(policy);
 
-  const found = await query<{ id: string; xml: string; rfc: string; version: string; hash_sha256: string }>(
-    `SELECT id, xml, rfc, version, hash_sha256 FROM sat_anexo24_artefactos
+  const found = await query<{
+    id: string; xml: string; rfc: string; version: string; hash_sha256: string; tipo_envio: 'N' | 'C';
+  }>(
+    `SELECT id, xml, rfc, version, hash_sha256, tipo_envio FROM sat_anexo24_artefactos
       WHERE entity_id = $1 AND tenant_id = $2 AND tipo = $3 AND anio = $4 AND mes = $5
-        AND tipo_envio = $6 AND sellado = false
+        AND tipo_envio = COALESCE($6, tipo_envio) AND sellado = false
       ORDER BY last_generated_at DESC, generado_en DESC LIMIT 1`,
-    [req.entityId, req.tenantId, req.document, req.year, req.month, req.envelopeType]
+    [req.entityId, req.tenantId, req.document, req.year, req.month, req.envelopeType ?? null]
   );
   const source = found.rows[0];
   if (!source) {
@@ -221,16 +226,18 @@ export async function sealArchivedDocument(req: SealRequest): Promise<SealedDocu
     rfc: source.rfc,
     anio: req.year,
     mes: req.month,
-    tipoEnvio: req.envelopeType,
+    tipoEnvio: source.tipo_envio,
     xml,
     politicaSellado: policy,
     hallazgos: [],
     generadoPor: req.userId,
     sealedFrom: source.id,
   });
-  const kind = req.document === 'catalogo' ? 'chart' : req.envelopeType === 'C' ? 'trialBalanceAmended' : 'trialBalanceNormal';
+  const kind = req.document === 'catalogo' ? 'chart' : source.tipo_envio === 'C' ? 'trialBalanceAmended' : 'trialBalanceNormal';
   const fileName = deliveryXmlName({ rfc: source.rfc, year: req.year, month: req.month }, kind);
-  return { xml, sealedFrom: source.id, sourceHash: source.hash_sha256, certificateNumber, artifact, fileName };
+  return {
+    xml, sealedFrom: source.id, envelopeType: source.tipo_envio, sourceHash: source.hash_sha256, certificateNumber, artifact, fileName,
+  };
 }
 
 /** Whether the unsealed document with these bytes has a sealed copy archived. */

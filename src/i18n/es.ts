@@ -254,7 +254,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'La cuenta {code} está archivada: un rol que apunta a una cuenta retirada rompe el posteo automático.',
   // the SAT grouping codes
   'accounting.grouping_code.catalog_not_seeded':
-    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. Siembra el c_CodAgrup del Anexo 24 de ese ejercicio para que esta comprobación sirva.',
+    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. `npm run migrate` carga la lista del Anexo 24 que trae esta versión, vigente desde {since}, y `doctor` dice si está cargada.',
   'accounting.grouping_code.not_in_catalog':
     'El código agrupador "{code}" no está en el catálogo c_CodAgrup vigente al {date}. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
   'accounting.grouping_code.invalid': 'Código agrupador inválido: {code}',
@@ -15287,6 +15287,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <archivo.json> --source <URL oficial>  (cada fila con su fecha de entrada; lo cargado se ve con mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
+  'doctor.grouping_codes.ok': 
+    '{count, plural, other {los # códigos del Anexo 24 están cargados: uno que no esté entre ellos se rechaza o se avisa}}',
+  'doctor.grouping_codes.missing':
+    '{loaded, plural, =0 {la lista del Anexo 24 está vacía: cualquier código se guarda sin comprobarse} other {# de los {listed, plural, other {#}} códigos del Anexo 24 están cargados: uno válido puede rechazarse}}',
   // ==== doctor and init by key, part 1 (MNE-001-813, issue #153); see en.ts ====
   'doctor.check.database_connection': 'Base de datos',
   'doctor.check.database_text_collation': 'Orden del texto',
@@ -15320,6 +15324,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.check.precedent_contradicts_policy': 'Memoria contra el panel de políticas',
   'doctor.check.anexo24_xsd_validator_on_path': 'Validador xmllint',
   'doctor.check.legal_parameters_in_force_today': 'Parámetros legales',
+  'doctor.check.sat_grouping_codes_loaded': 'Códigos agrupadores del SAT',
   'doctor.check.payroll_account_mapping': 'Mapeo contable de la nómina',
   'doctor.check.sat_code_mappings': 'Mapeo de claves de producto del SAT',
   'doctor.check.employer_tax_liabilities': 'Impuestos patronales (EE. UU.)',
@@ -15814,6 +15819,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'anexo24.seal.done':
     'Sellado con la e.firma (certificado {certificate}): Sello, noCertificado y Certificado puestos, ' +
     'y el archivo valida contra el XSD del SAT.',
+  'anexo24.seal.envelope_type':
+    'La balanza sellada es la {type, select, C {complementaria (C)} other {normal (N)}}{chosen, select, given {} other {: la última generada de este periodo, porque no se dio --type}}.',
   'anexo24.seal.nothing_filed':
     'NO SE PRESENTÓ NADA ANTE EL SAT. El SAT no tiene servicio web para recibir este archivo: ' +
     'cárgalo tú en el portal del SAT (Contabilidad electrónica) y guarda el acuse de recepción.',
@@ -15940,7 +15947,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'e_accounting.subledger.blocked':
     'No se generó ningún archivo entregable: {blocking, plural, one {# hallazgo bloqueante} other {# hallazgos bloqueantes}} arriba. Corrige lo que señalan y vuelve a generar.',
   // --- end of MNE-001-667 ---
-  'help.e_accounting.seal.option.type': 'tipo de envío de la balanza archivada: N normal, C complementaria',
+  'help.e_accounting.seal.option.type': 'tipo de envío de la balanza archivada: N normal, C complementaria (sin él, la última generada)',
   'help.e_accounting.seal.option.closing': 'la balanza de cierre, archivada como mes 13',
   'help.e_accounting.seal.option.output': 'escribe además el XML sellado en esta ruta, o el ZIP que pide el SAT si termina en .zip',
 

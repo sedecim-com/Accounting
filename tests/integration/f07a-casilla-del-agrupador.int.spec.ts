@@ -147,8 +147,7 @@ describe('mapeadas, la casilla se pone verde DE VERDAD', () => {
     );
     expect(movidas.rows.length).toBeGreaterThan(0);
     // Por el camino real: `setAccountMapping` con el esquema 'sat-agrupador'.
-    // El catálogo c_CodAgrup no está sembrado en esta base, así que el
-    // validador AVISA y guarda — que es exactamente lo que promete.
+    // '102.01' está en la lista del SAT que `npm run migrate` carga (MNE-001-1378).
     for (const { id } of movidas.rows) {
       await setAccountMapping(id, 'sat-agrupador', '102.01', f.userId);
     }
