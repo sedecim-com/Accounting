@@ -12,6 +12,7 @@ import { estadoParaPersistir } from '../../integrations/mexico/pac/simulacion.js
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
 import { PAY_RUN_TYPES } from '../../../database/enums.js';
 import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
+import { OTHER_INCOME_KEY } from './other-income-key.js';
 import { DISABILITY_TYPE_KEYS, LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
 import { closingContributionBase } from './contribution-base.js';
@@ -720,6 +721,10 @@ export function perceptionTotals(
  *
  * The exempt part is the one the ISR was computed with (#297, MNE-001-063):
  * `storedIsrParts` reads back what the row stored.
+ *
+ * A line of 0.00 paid nothing and is not written: the guide asks for an amount
+ * above zero, and the SAT's revision E (in force 1 Jan 2026) rejects a
+ * perception whose two amounts are zero (MNE-001-1366).
  */
 export function payrollPerceptionsNode(
   paycheckId: string,
@@ -727,7 +732,12 @@ export function payrollPerceptionsNode(
   deductions: readonly StoredDeduction[]
 ): string {
   const refused: KeyedText[] = [];
-  const lines = rows.map((row) => {
+  const paid = rows.filter((row) => {
+    const { taxable, exempt } = storedIsrParts(row);
+    return taxable.toFixed(2) !== '0.00' || exempt.toFixed(2) !== '0.00';
+  });
+  if (rows.length > 0 && paid.length === 0) refused.push({ key: 'payroll.cfdi.perception.nothing_paid' });
+  const lines = paid.map((row) => {
     const parts = storedIsrParts(row);
     const type = row.earning_type;
     const stored = (row.cfdi_clave_sat ?? '').trim();
@@ -741,6 +751,8 @@ export function payrollPerceptionsNode(
       refused.push({ key: 'payroll.cfdi.perception.key_not_in_catalogue', params: { type, stored: key } });
     } else if (Object.hasOwn(PERCEPTION_NODE_NOT_WRITTEN, key)) {
       refused.push({ key: 'payroll.cfdi.line.node_not_written', params: { type, key, node: PERCEPTION_NODE_NOT_WRITTEN[key] } });
+    } else if (key === OTHER_INCOME_KEY && parts.exempt.toFixed(2) !== '0.00') {
+      refused.push({ key: 'payroll.cfdi.perception.other_income_exempt', params: { type, exempt: parts.exempt.toFixed(2) } });
     } else if (key === LEAVE_PERCEPTION_KEY && !statesItsLeave(row)) {
       refused.push({ key: 'payroll.cfdi.line.leave_not_recorded', params: { kind: 'perception', type, key } });
     }

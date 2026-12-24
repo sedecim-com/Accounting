@@ -1944,6 +1944,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.cfdi.perception.overtime_hours_type':
     'la línea de tipo {type} lleva la clave 019, y su tipo no dice si sus horas son dobles o triples ' +
     '(TipoHoras); se manda como `overtime` u `overtime_triple`',
+  'payroll.cfdi.perception.other_income_exempt':
+    'la línea de tipo {type} lleva la clave 038, cuyo importe exento el SAT sólo acepta en 0.00, y {exempt} de ' +
+    'ella es exento; su concepto necesita su propia clave (un descanso trabajado es 054, o 055 si es obligatorio)',
+  'payroll.cfdi.perception.nothing_paid':
+    'ninguna línea paga nada: todas las percepciones son de 0.00, y el SAT no acepta una percepción sin importe',
+  'error.VALIDATION_ERROR.payroll.other_income_exempt':
+    'La línea de tipo {type} del empleado {employee} lleva la clave 038 en `cfdi_clave_sat`, y {exempt} de ella ' +
+    'es exento de ISR. El SAT sólo acepta la 038 con importe exento de 0.00, así que rechazaría el recibo. ' +
+    'Calcula la corrida de nuevo con la clave de su concepto: un descanso trabajado es 054, o 055 si es ' +
+    'obligatorio. No se escribió nada.',
   'payroll.cfdi.line.node_not_written':
     'la percepción de tipo {type} lleva la clave {key}, que necesita el nodo {node}, y este recibo todavía no lo ' +
     'escribe',

@@ -88,8 +88,8 @@ describe('the rest day worked shares the overtime exemption of fr. I, and the CF
       earnings: [
         { earning_type: 'salary', amount: 6000, cfdi_clave_sat: '001' },
         { earning_type: 'overtime', amount: 2000, hours: 8, days: 3, cfdi_clave_sat: '019' },
-        // The catalogue has no key of its own for a rest day worked: the line states the employer's (MNE-001-931).
-        { earning_type: 'rest_day_worked', amount: 1000, cfdi_clave_sat: '038' },
+        // 054 is a rest day worked; 038 is refused with an exempt part (MNE-001-1366).
+        { earning_type: 'rest_day_worked', amount: 1000, cfdi_clave_sat: '054' },
       ],
     });
     const { rows } = await query<{ base: string }>(
