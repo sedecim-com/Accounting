@@ -203,7 +203,6 @@ const ligar = (g: Gasto, pago: PagoREP, repUuid = uuidv4(), indice = 0) =>
     direction: 'recibido',
     indice,
     pago,
-    fechaCfdi: fechaEnPeriodo(),
     monedaFuncional: 'MXN',
   });
 
@@ -622,7 +621,6 @@ describe('el lado EMITIDO: cobros de clientes', () => {
           impPagado: Number(fac.total), impSaldoInsoluto: 0, monedaDR: 'MXN',
         }],
       },
-      fechaCfdi: fechaEnPeriodo(),
       monedaFuncional: 'MXN',
     });
     const r = await linkIssued(rep);
@@ -693,7 +691,6 @@ describe('an issued REP in USD, under each value of rep_moneda_extranjera', () =
           uuid: cfdiUuid, impSaldoAnt: 1000, impPagado: 1000, impSaldoInsoluto: 0, monedaDR: 'USD',
         }],
       },
-      fechaCfdi: new Date(`${COLLECTION_DAY}T12:00:00Z`),
       monedaFuncional: 'MXN',
     });
 

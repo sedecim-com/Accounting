@@ -2,6 +2,7 @@ import { query } from '../../database/connection.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { AccountingError } from '../../utils/errors.js';
 import { PAYABLE_OPEN_STATUSES } from '../reporting/report-service.js';
+import { linkedRepsInDoubt, type LinkedRepInDoubt } from '../xml-ingestion/rep-link-census.js';
 import { invoiceNumberKeySql } from './vendor-invoice-guard.js';
 
 // ============================================================
@@ -40,6 +41,10 @@ import { invoiceNumberKeySql } from './vendor-invoice-guard.js';
 // and currency, each under the strongest of the three, with its id and the
 // bills it repeats. It is what the guard cannot refuse: what entered before
 // it, under `warn`, or through a door the guard does not compare.
+//
+// Its fourth probe, `rep-linked-in-doubt` (MNE-001-1329, #1529), names the
+// payments linked to a received REP before the linkage asked for its date, an
+// account of the entity and a live bill (rep-link-census.ts).
 // ============================================================
 
 export type ApCheckLevel = 'clean' | 'warning' | 'blocking';
@@ -85,7 +90,7 @@ export interface ApDuplicateBill {
 }
 
 /** Each probe carries its own amount, never one field that means two things. */
-export type ApCheckBill = ApOpenBill | ApPaidBill | ApDuplicateBill;
+export type ApCheckBill = ApOpenBill | ApPaidBill | ApDuplicateBill | LinkedRepInDoubt;
 
 export interface ApCheckResult {
   name: string;
@@ -208,6 +213,18 @@ const PROBES: Probe[] = [
       return {
         bills: r.rows,
         detailKey: r.rows.length ? 'ap.check.duplicate_bill.found' : 'ap.check.duplicate_bill.none',
+      };
+    },
+  },
+  {
+    // MNE-001-1329 (#1529): what is linked stays linked, and this names it.
+    name: 'rep-linked-in-doubt',
+    severity: 'warning',
+    run: async (entityId) => {
+      const bills = await linkedRepsInDoubt(entityId);
+      return {
+        bills,
+        detailKey: bills.length ? 'ap.check.rep_linked_in_doubt.found' : 'ap.check.rep_linked_in_doubt.none',
       };
     },
   },

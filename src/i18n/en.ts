@@ -1780,6 +1780,29 @@ export const EN = {
     'This payment node was paid by credit card (FormaDePagoP 04) and the entity has {count, plural, =0 {no active credit-card account} other {# active credit-card accounts and the node {named, select, yes {names in CtaOrdenante the card ••••{last4}, which does not identify one of them} other {names none in CtaOrdenante}}}}: the payment credits the card it was made with, not the bank, so it is created only when that card is known. No payment and no entry were created. {count, plural, =0 {Register the card with `mnemosine bank account create --type credit-card`} other {Record it by hand on its card, with the date of the payment, using `mnemosine {command} <card>`}} and run `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
+  // ---- MNE-001-1329 · why a received payment receipt waits: its date, the account, the bill (issue #1529) ----
+  'error.CFDI_REQUIERE_DECISION.rep_payment_date':
+    'This payment node {stated, select, yes {states the FechaPago «{date}», which is not a date} other {states no FechaPago}}, so the day of the payment is not known. The date of the CFDI is not used: it may be issued up to the fifth day of the next month (RMF rule 2.7.1.32), and the VAT follows the month of the payment (LIVA arts. 1-B and 5 fr. III). No payment and no entry were created or linked. FechaPago is mandatory in the receipt: its issuer replaces it with one that states the date, and that one is processed.',
+  'error.CFDI_REQUIERE_DECISION.rep_account_not_ours':
+    'This payment node names in CtaOrdenante the account ••••{last4}, which is not "{account}", the entity\'s only active bank account. LISR art. 27 fr. III asks for payments made from accounts opened in the name of the taxpayer. No payment and no entry were created. If it is the number of "{account}", record it with `mnemosine bank account edit`; if it is another account or a card of the entity, record the payment by hand on it, with the date of the payment, using `mnemosine payment create --bank <account>`. Then run `mnemosine rep reconcile`. If the account is not of the entity, a person decides how the payment is recorded.',
+  'error.CFDI_REQUIERE_DECISION.rep_live_bills':
+    'The bills {bills} are all live and carry the UUID {uuid} this receipt pays: one vendor invoice booked more than once. Nothing was recorded or linked. Void the ones captured by mistake with `mnemosine bill void` and run `mnemosine rep reconcile`.',
+  'error.CFDI_REQUIERE_DECISION.rep_annulled_bill':
+    'This payment node {live, select, yes {also pays {bills}, void in the books or with its CFDI cancelled at the SAT, so the whole payment waits (policy rep_voided_document; with post_live_documents only its live bills are paid)} other {pays no live bill: the UUID it names is on {bills}, void in the books or with its CFDI cancelled at the SAT}}. Nothing was recorded or linked, and its VAT was not released: LIVA art. 5 fr. II asks for the CFDI that states it. If the vendor replaced the invoice, ask for the new CFDI and the receipt that names it. If the bill was voided by mistake, process its CFDI again with `mnemosine bill inbox run <id> --reason "<why>"` and run `mnemosine rep reconcile`.',
+  'rep.bill_with_cancelled_cfdi': '{status}, CFDI cancelled at the SAT',
+  'rep.annulled_bill_left_out':
+    'The receipt also pays {bills}, void in the books or with its CFDI cancelled at the SAT. Nothing was applied to it and its share of the bank movement is not recorded: only the live bills were paid (policy rep_voided_document = post_live_documents).',
+  // ---- end of MNE-001-1329 ----
+
+  // MNE-001-1330 (issue #1529): the money of the receipt (REP) is already on file, on account. `side` is `ar` or `ap`.
+  'error.CFDI_REQUIERE_DECISION.rep_money_on_account':
+    'This payment node documents {amount} {currency} paid on {date}, and {count, plural, one {a {side, select, ar {customer receipt} other {vendor payment}} already on file keeps} other {# {side, select, ar {customer receipts} other {vendor payments}} already on file keep}} at least that much on account: {payments}. One payment has one receipt (CFF art. 29-A fr. VII b), and recording it again would move the bank twice, so nothing was recorded or linked. If it is the same money, apply it with {side, select, ar {`mnemosine receipt apply <receipt> --invoice <invoice> --amount <amount> --date <date>`} other {`mnemosine payment apply <payment> --bill <bill> --amount <amount> --date <date>`}}. If it is other money, record it by hand with {side, select, ar {`mnemosine receipt record <invoice> --amount <amount> --date <date>`} other {`mnemosine payment create <bill> --amount <amount> --date <date>`}}. The date is the one of the payment, whose month the VAT follows. Then run `mnemosine rep reconcile`, which links the one applied.',
+  'rep.payment_on_account': '{number} ({date}, {left} {currency} on account)',
+
+  // MNE-001-1246: a warning saved with the receipt whose payment names no account of ours, and why.
+  'rep.own_account_not_named':
+    'The payment names no bank account of ours and moved the ledger account of the bank role, as before: {why, select, stated {the REP states in {field} the account ••••{last4}, which is not "{account}", the entity\'s only active bank account} no_account {the REP states in {field} the number ••••{last4}, of a card or a mobile phone, which does not tell the account the money left} ledger {"{account}", the entity\'s only active bank account, posts to ledger account {ledger}, and the bank role to {role}} other {"{account}", the entity\'s only active bank account, is kept in {kept}, and the payment is in {currency}}}. Its Anexo 24 voucher will ask for our bank account.{why, select, ledger { Point both to the same ledger account (`mnemosine bank account set --gl-account`, or `mnemosine account role set banco`) and the next ones will name it.} other {}}',
+
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
   // `gap` is the reader's (legal-parameters.ts); the key, the date and the command are parameters, never translated.
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
@@ -4143,13 +4166,13 @@ export const EN = {
   'policy.rep_voided_document.question':
     'A payment in a receipt (REP) covers a live invoice and one the books annulled: what happens?',
   'policy.rep_voided_document.impact':
-    'Applies to a receipt the entity issued. With "review" the whole payment waits for a person, so the VAT of the live invoice stays as not yet collected until then. With "post_live_documents" the payment is recorded for the live invoices only and their VAT is released; the share of the annulled invoice stays unbooked, with a warning saved on the receipt.',
+    'Applies to a receipt the entity issued or received; a received invoice also counts as annulled when the SAT reports its CFDI cancelled. With "review" the whole payment waits for a person, so the VAT of the live invoice stays as not yet collected or paid until then. With "post_live_documents" the payment is recorded for the live invoices only and their VAT is released; the share of the annulled invoice stays unbooked, with a warning saved on the receipt.',
   'policy.rep_voided_document.rationale':
-    'A receipt is issued only when the money is actually received (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, question 11), so one that names an invoice the books voided contradicts them, and only a person can say which is wrong; ADR-0006 picks the option that does not post without review, as `rep_documento_desconocido` does by waiting. A firm that books straight from CFDIs may post the live documents, whose VAT is caused when collected (LIVA arts. 1o.-B, 11 and 17).',
+    'A receipt is issued only when the money is actually received (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, question 11), so one that names an invoice the books voided contradicts them, and only a person can say which is wrong; ADR-0006 picks the option that does not post without review, as `rep_documento_desconocido` does by waiting. A firm that books straight from CFDIs may post the live documents, whose VAT is caused when collected (LIVA arts. 1o.-B, 11 and 17) and credited when paid (LIVA art. 5o. fr. III); the VAT of the annulled one has no CFDI that states it (LIVA art. 5o. fr. II).',
   'policy.rep_voided_document.why':
-    'When one bank movement pays several invoices and one of them is void or cancelled in the books, either the receipt or the books are wrong. Some firms want to settle that before anything is recorded; others want the invoices that do stand collected at once.',
+    'When one bank movement pays several invoices and one of them is void or cancelled in the books, either the receipt or the books are wrong. Some firms want to settle that before anything is recorded; others want the invoices that do stand collected or paid at once.',
   'policy.rep_voided_document.what':
-    'By default I send the whole payment to review and name the annulled invoice. With "post_live_documents" I collect the live invoices, apply nothing to the annulled one and save a warning that names it.',
+    'By default I send the whole payment to review and name the annulled invoice. With "post_live_documents" I collect or pay the live invoices, apply nothing to the annulled one and save a warning that names it.',
   'policy.rep_voided_document.if_skipped':
     'The whole payment goes to review, naming the annulled invoice.',
   'policy.rep_voided_document.option.review':
@@ -12554,6 +12577,13 @@ WHAT IS RECORDED
   'ap.check.duplicate_bill.none': 'none',
   'ap.check.duplicate_bill_line':
     '{bill} ({id}) · {vendor} · {match, select, uuid {UUID {key}} vendor_invoice {invoice {key}} other {dated {key}}} · {total} {currency} · as {others}',
+  /** MNE-001-1329: the fourth probe of `ap check`, payments linked to a received REP that would wait today. `why` says for what. */
+  'ap.check.rep_linked_in_doubt.found':
+    'payments linked to a received payment receipt (REP) that would wait for a person today: the REP states no FechaPago, or an account that is not of the entity, ' +
+    'or the bill is void, has its CFDI cancelled, or shares its UUID with another; whether to reverse the payment is the accountant\'s call, and nothing was undone',
+  'ap.check.rep_linked_in_doubt.none': 'none',
+  'ap.check.rep_linked_line':
+    '{payment} · {vendor} · {date} · {amount} {currency} · REP {rep} · {why, select, no_date {it states no FechaPago that can be read} account {it states the account ••••{what}, not one of the entity} annulled_bill {it pays {what}, void or with its CFDI cancelled} other {{what} are live on the same UUID}}',
   'ap.check.summary':
     '{blocking, plural, one {# blocking} other {# blocking}} · {warnings, plural, one {# warning} other {# warnings}}',
   'help.cashflow.description': 'Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash',
