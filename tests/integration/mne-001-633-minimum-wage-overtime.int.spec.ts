@@ -181,7 +181,9 @@ describe('the overtime of a worker who earns the minimum wage of their zone is e
     // MNE-001-945 adds four more to each, for the same reason: the panel key
     // imss_quota_rounding, one policy read per run.
     // MNE-001-1318 adds two to each: this overtime is three lines, one per week, so two rows more.
-    expect({ rich, poor }).toEqual({ rich: 105, poor: 118 });
+    // MNE-001-276 adds four to each: the ISR tariff is read by pay date and cached by it, so the
+    // first paycheck of a new date reads the table once; the ones after it on that date do not.
+    expect({ rich, poor }).toEqual({ rich: 109, poor: 122 });
   });
 
   // MNE-001-1316 (#1778) · the legal-minimum aguinaldo of the same worker, and
