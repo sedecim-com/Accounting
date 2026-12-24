@@ -980,8 +980,8 @@ describe('the card prints the texts of the document without terminal codes', () 
 
     expect(printed).toContain('Proveedor [1A [2K Uno');
     expect(printed).toContain('Servicio  K Total 1.00');
-    // The reasoning is the one text of several lines: its own breaks stay.
-    expect(printed).toContain('one\ntwo Servicio  K\nTotal 1.00');
+    // The reasoning is the one text of several lines: its own breaks stay, indented under it (MNE-001-1259).
+    expect(printed).toContain('one\n    two Servicio  K\n    Total 1.00');
     expect(printed).not.toMatch(CODES);
   });
 });

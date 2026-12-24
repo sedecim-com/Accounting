@@ -21,7 +21,7 @@ import { formatMoney } from '../i18n/format.js';
 import { t } from '../i18n/index.js';
 import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { vendorToRegister } from '../services/xml-ingestion/pre-registration-service.js';
-import { printable } from '../utils/printable-text.js';
+import { printable, terminalLines } from '../utils/printable-text.js';
 import { parseDraftQuery } from './draft-query.js';
 import { printDraftExplanation } from './explain-view.js';
 import type { Palette } from './palette.js';
@@ -145,7 +145,8 @@ function originLine(draft: DraftRow): string | null {
 /**
  * The card of one draft: what the menu of `review` and `draft show` print, so
  * both show the same thing. The payload is JSONB a model wrote: a malformed
- * one prints what it has.
+ * one prints what it has. The reasoning is the one text of several lines: its
+ * own breaks stay, indented so that none reads as a line of the card.
  */
 export function draftCard(stored: DraftRow, c: Palette): string {
   const draft = printable(stored);
@@ -162,7 +163,7 @@ export function draftCard(stored: DraftRow, c: Palette): string {
     `${field('description')} ${p.description}`,
     ...(p.reference ? [`${field('reference')} ${p.reference}`] : []),
     ...(born ? [c.bold(born)] : []),
-    `${field('reasoning')} ${c.dim(draft.ai_reasoning ?? '')}`,
+    `${field('reasoning')} ${c.dim(terminalLines(stored.ai_reasoning ?? '').split(/\r?\n/).join('\n    '))}`,
     '',
     c.dim(row(account, description, debit, credit)),
     ...linesOf(draft).flatMap((l) => [
