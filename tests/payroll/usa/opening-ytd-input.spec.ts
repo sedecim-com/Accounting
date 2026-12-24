@@ -29,6 +29,11 @@ describe('parseOpeningYtdInput', () => {
     expect(parseOpeningYtdInput({ ...base, base: 'suta', state: 'tx' })).toMatchObject({ base: 'suta', state: 'TX' });
   });
 
+  it('a Mexican figure of the annual ISR is accepted, without a state (MNE-001-934)', () => {
+    expect(parseOpeningYtdInput({ ...base, base: 'isr_withheld' })).toMatchObject({ base: 'isr_withheld', state: null });
+    expect(refusal({ ...base, base: 'isr_withheld', state: 'TX' })).toBe('error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta');
+  });
+
   it.each([
     [{ ...base, year: '26' }, 'year_invalid'],
     [{ ...base, year: 1999 }, 'year_invalid'],

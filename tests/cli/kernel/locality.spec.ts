@@ -300,6 +300,8 @@ describe('the locality baseline', () => {
       'payment show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
       'period lock': local({ remote: 'server' }),
+      // MNE-001-934 · it reads the database only.
+      'isr annual-adjustment calculate': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-943 · it reads the database only.
       'ptu allocate': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-943 · they write the database only; --yes answers the confirmation of the second.

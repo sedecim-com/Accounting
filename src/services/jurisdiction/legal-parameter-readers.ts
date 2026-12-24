@@ -92,6 +92,8 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.social_welfare.income_limit_annual_uma',
     'income_tax.exempt_cap.social_welfare_annual_uma',
   ]),
+  // LISR art. 97, last paragraph, b): above it the employer computes no annual tax (migration 432, MNE-001-934).
+  ...MX('src/services/payroll/mx/annual-isr.ts', ['income_tax.annual_calculation.income_limit']),
   ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
   // The employment subsidy of the 2026 decree and its excess over the ISR.
   ...MX('src/services/payroll/mx/isr-calculator.ts', [

@@ -211,6 +211,8 @@ const TOP_LEVEL: Record<string, string> = {
   annual: 'anual',
   // MNE-001-298: PTU is the abbreviation in both languages (registry R2), as isn.
   ptu: '',
+  // isr is the name of the Mexican income tax in both languages.
+  isr: '',
   // MNE-001-982: the W-2, the same abbreviation in both languages (registry R2).
   w2: '',
   // MNE-001-328: the figures of the law with their validity and source.
@@ -349,6 +351,9 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-298: `ptu close`, the PTU of the year proposed at close; MNE-001-849: `ptu accrue`, its monthly twelfth;
   // MNE-001-943: `ptu run`, which pays it, and `ptu void`.
   ptu: { close: 'cerrar', accrue: 'devengar', run: 'ejecutar', void: 'anular' },
+  // MNE-001-934: `isr annual-adjustment calculate`, the annual ISR of each worker.
+  isr: { 'annual-adjustment': 'ajuste-anual' },
+  'isr annual-adjustment': { calculate: 'calcular' },
   // MNE-001-328: `legal-parameter list|import`.
   'legal-parameter': { list: 'listar', import: 'importar' },
   // MNE-001-306: `inpc import|list|check`.
@@ -475,7 +480,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'draft', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'inventory count', 'inventory nrv', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual inventory', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'vault', 'vault key', 'config', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'draft', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'inventory count', 'inventory nrv', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual inventory', 'annual figure', 'annual income-tax', 'ptu', 'isr', 'isr annual-adjustment', 'filing', 'w2', 'vault', 'vault key', 'config', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

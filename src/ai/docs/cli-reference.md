@@ -113,6 +113,7 @@ Commands:
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
+  isr                                    Income tax of wages (ISR): the annual tax of each worker
   legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
   inpc                                   The INPC series (consumer price index) that updates losses, investments and balances by inflation, with its base and source
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
@@ -12792,6 +12793,74 @@ Examples:
     mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000
 ```
 
+## `mnemosine isr`
+
+```
+Usage: mnemosine isr [options] [command]
+
+Income tax of wages (ISR): the annual tax of each worker
+
+Options:
+  -h, --help                      display help for command
+
+Commands:
+  annual-adjustment|ajuste-anual  The annual ISR the employer computes for each
+                                  worker (LISR art. 97)
+  help [command]                  display help for command
+```
+
+### `mnemosine isr annual-adjustment` (alias: ajuste-anual)
+
+```
+Usage: mnemosine isr annual-adjustment|ajuste-anual [options] [command]
+
+The annual ISR the employer computes for each worker (LISR art. 97)
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  calculate|calcular [options]  Compute each worker's annual ISR against what
+                                was withheld in the year, and who is left out
+                                and why; writes nothing
+  help [command]                display help for command
+```
+
+#### `mnemosine isr annual-adjustment calculate` (alias: calcular)
+
+```
+Usage: mnemosine isr annual-adjustment calculate|calcular [options]
+
+Compute each worker's annual ISR against what was withheld in the year, and who
+is left out and why; writes nothing
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            calendar year of the income (YYYY): what was paid from 1 January to 31 December
+  --employee <number>                      show only this employee number
+  --own-return <numbers>                   employee numbers, comma-separated, who told the employer in writing that they file their own annual return (LISR art. 97 c)
+  -h, --help                               display help for command
+
+The figures are those of the approved and paid pay runs paid in the year, plus the opening figures of the worker (`employee opening-ytd add`). The tax is the annual tariff of LISR art. 152 on the taxable income, less the employment subsidy caused and never below zero; `difference` is that tax less the ISR withheld: positive, the worker owes it; negative, it is in their favor.
+
+Excluded, with every reason in `reasons`: who started after 1 January or left before 1 December, who earned over 400,000 (the policy `annual_isr_income_limit_basis` says of which income), who files their own return, who is not a wage earner, who was paid for a separation (its tax has its own rule, LISR art. 95), and who has no whole year here.
+
+It withholds, refunds and files nothing. The difference a worker owes is due in February of the next year; one in their favor is credited against the withholding of December and the next ones.
+
+Examples:
+  The sheet of 2026, with two workers who file their own return:
+    mnemosine isr annual-adjustment calculate --year 2026 --own-return E004,E019
+  One worker, as JSON:
+    mnemosine isr annual-adjustment calculate --year 2026 --employee E001 --json
+```
+
 ## `mnemosine legal-parameter` (alias: parametro-legal)
 
 ```
@@ -13389,9 +13458,9 @@ Commands:
                                     CURP, NSS; declare a Mexican employee's
                                     minimum-wage zone; or record a US employee's
                                     new Form W-4
-  opening-ytd|acumulado-inicial     Wages a US worker was paid in a year before
-                                    payroll ran here, which count toward the
-                                    yearly caps
+  opening-ytd|acumulado-inicial     What a worker was paid in a year before
+                                    payroll ran here: it counts toward the US
+                                    yearly caps and the Mexican annual ISR
   benefit-terms|prestaciones        A worker's own aguinaldo days, vacation
                                     premium and extra vacation days, dated, over
                                     the entity's answers
@@ -13554,17 +13623,17 @@ Examples:
 ```
 Usage: mnemosine employee opening-ytd|acumulado-inicial [options] [command]
 
-Wages a US worker was paid in a year before payroll ran here, which count toward
-the yearly caps
+What a worker was paid in a year before payroll ran here: it counts toward the
+US yearly caps and the Mexican annual ISR
 
 Options:
   -h, --help                        display help for command
 
 Commands:
-  add|agregar [options] <employee>  Record the wages of a year paid before the
+  add|agregar [options] <employee>  Record what was paid in a year before the
                                     system for one base, with its source; a
                                     correction is another add
-  list|listar [options] <employee>  List the wages paid before the system
+  list|listar [options] <employee>  List the figures paid before the system
                                     recorded for a worker, every correction
                                     included; read only
   help [command]                    display help for command
@@ -13575,7 +13644,7 @@ Commands:
 ```
 Usage: mnemosine employee opening-ytd add|agregar [options] <employee>
 
-Record the wages of a year paid before the system for one base, with its source;
+Record what was paid in a year before the system for one base, with its source;
 a correction is another add
 
 Arguments:
@@ -13591,15 +13660,15 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --year <yyyy>                            calendar year the wages were paid in, as YYYY
-  --base <base>                            the cap they count toward: social_security | medicare | futa | suta
+  --base <base>                            what the figure is: social_security | medicare | futa | suta | isr_total_income | isr_taxable_income | isr_withheld | employment_subsidy; the first four are of US workers, the last four of Mexican ones
   --state <code>                           two-letter state whose unemployment base they count toward; only with --base suta
-  --wages <amount>                         wages of the year paid before the system that were subject to the base, uncapped, such as 7000.00
+  --wages <amount>                         amount of the year before the system for the base, uncapped, such as 7000.00
   --source <text>                          the document the figure comes from: the previous provider's year-to-date register, the Forms 941 filed
   --reason <text>                          why it is recorded, kept in the audit trail
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state's SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. Nothing is posted.
+For a US worker, every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state's SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. For a Mexican worker, `isr annual-adjustment calculate` adds four figures to the paychecks of the year: isr_total_income (all the wages, the exempt part included), isr_taxable_income, isr_withheld and employment_subsidy (the subsidy caused). Record the four, zeros included. Nothing is posted.
 
 Examples:
   FUTA wages of 2026 paid through the previous provider:
@@ -13613,7 +13682,7 @@ Examples:
 ```
 Usage: mnemosine employee opening-ytd list|listar [options] <employee>
 
-List the wages paid before the system recorded for a worker, every correction
+List the figures paid before the system recorded for a worker, every correction
 included; read only
 
 Arguments:

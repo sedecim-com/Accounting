@@ -27,7 +27,7 @@ import { EMPLOYMENT_SUBSIDY_LAW } from './isr-calculator.js';
 //     legal-parameters-seed.ts.
 //
 // Left out on purpose: the employment subsidy rate and cap (by decree, on no
-// fixed day), the ISR tariff (looked up by its year label, and it already
+// fixed day), the ISR tariff (looked up by date within its year, and it already
 // fails closed), the old-age table (loaded through 2030), and the art. 93 caps
 // and LFT minimums (statutory, not yearly).
 // ============================================================

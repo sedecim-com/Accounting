@@ -24,7 +24,7 @@ import { getPolicy } from '../../../src/services/policy/policy-service.js';
 import { t, type MessageParams, type TranslationKey } from '../../../src/i18n/index.js';
 import { AppError, SuaMismatchError, ValidationError } from '../../../src/utils/errors.js';
 import { logger } from '../../../src/utils/logger.js';
-import { getTaxParameters, requiredParameter, requiredRates } from '../../../src/services/payroll/tax-engine/tax-tables.js';
+import { getBrackets, getTaxParameters, requiredParameter, requiredRates } from '../../../src/services/payroll/tax-engine/tax-tables.js';
 import { tarifaDelPeriodo } from '../../../src/services/payroll/mx/isr-calculator.js';
 import { subsidyDaysInPeriod } from '../../../src/services/payroll/mx/employment-subsidy.js';
 import { previewPayRunEntry } from '../../../src/services/payroll/common/gl-posting-service.js';
@@ -42,6 +42,7 @@ type Case = readonly [TranslationKey, MessageParams, string, string];
 const MAPPING = { bucket: 'isr_payable', amount: '100.00', value: 'cuenta_por_cobrar_fisco' };
 const BIWEEKLY = { frequency: 'biweekly' };
 const MISMATCH = { jurisdiction: 'MX', taxYear: 2025, day: '2026-03-15' };
+const OVERLAP = { jurisdiction: 'MX', taxType: 'isr', table: 'quincenal', day: '2091-07-15', starts: '2091-01-01, 2091-07-01' };
 const NO_ROW = { jurisdiction: 'MX', day: '1999-06-01', taxYear: 1999 };
 const UMA = { parameter: 'uma_daily', jurisdiction: 'MX', taxYear: 2027 };
 const BLOCK = { block: 'imss_employee', taxYear: 2027 };
@@ -76,6 +77,14 @@ const CASES: readonly Case[] = [
       'monthly, and no 14-day one. The MONTHLY tariff used to be applied to the base of the period, which ' +
       'under-withholds by between 85 % and 100 %. Set the payroll up as fortnightly or monthly, or seed the tariff ' +
       'that applies, with its source.'],
+  // New with MNE-001-276, so its Spanish has no earlier print to match.
+  ['error.TAX_TABLES_OVERLAP', OVERLAP,
+    'Hay dos tablas isr de MX (quincenal) vigentes el 2091-07-15: empiezan el 2091-01-01, 2091-07-01. No se calcula ' +
+      'nada, porque cuál de las dos es la ley no lo elige el programa. Cierra la anterior el día antes de que empiece ' +
+      'la siguiente, en una migración con su fuente.',
+    'Two isr tables of MX (quincenal) are in force on 2091-07-15: they start on 2091-01-01, 2091-07-01. Nothing is ' +
+      'calculated, because which one is the law is not the program\'s to choose. End the earlier one the day before the ' +
+      'later one starts, in a migration with its source.'],
   ['error.TAX_PARAMETERS_YEAR_MISMATCH', MISMATCH,
     'Se pidieron los parámetros de MX para el ejercicio 2025 con una fecha de otro año (2026-03-15): el ejercicio y ' +
       'la fecha del acto tienen que ser el mismo, o el recálculo de un recibo viejo tomaría los parámetros de hoy.',
@@ -186,6 +195,10 @@ describe('the gaps are a 500 with their own code, logged where they are thrown',
     ['ISR_TARIFF_PERIOD_UNSUPPORTED', 'error.ISR_TARIFF_PERIOD_UNSUPPORTED', () => tarifaDelPeriodo('biweekly' as PayFrequency)],
     ['EMPLOYMENT_SUBSIDY_PERIOD_UNSUPPORTED', 'error.EMPLOYMENT_SUBSIDY_PERIOD_UNSUPPORTED',
       () => subsidyDaysInPeriod('biweekly' as PayFrequency)],
+    ['TAX_TABLES_OVERLAP', 'error.TAX_TABLES_OVERLAP', () => {
+      mockQuery.mockResolvedValue({ rows: ['2091-07-01', '2091-01-01'].map((effective_from) => ({ effective_from })) });
+      return getBrackets('MX', 'isr', '2091-07-15', null, 'quincenal');
+    }],
   ] as const)('%s (%s)', async (code, key, act) => {
     mockQuery.mockResolvedValue({ rows: [] });
     const err = await thrown(act);

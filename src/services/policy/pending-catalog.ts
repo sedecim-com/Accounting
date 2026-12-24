@@ -1524,6 +1524,30 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // MNE-001-934 · #1402: read by `readAnnualIsr` (payroll/mx/annual-isr.ts).
+    key: 'annual_isr_income_limit_basis',
+    textKey: 'annual_isr_income_limit_basis',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'In the annual ISR of the workers, which income is compared with the 400,000 limit of LISR art. 97: everything they were paid as wages, or only its taxable part?',
+    impact:
+      'LISR art. 97, last paragraph, b), has the employer compute no annual tax for workers with «ingresos anuales por los conceptos a que se refiere este Capítulo que excedan de $400,000.00». Read by the annual ISR sheet (`isr annual-adjustment calculate`). A worker with 410,000 of income, 20,000 of it exempt, is left out with the total and calculated with the taxable part.',
+    options: [
+      { value: 'total_income', label: 'The total income of wages, its exempt part included (arts. 97 b and 98 fr. III e)' },
+      { value: 'taxable_income', label: 'Only its taxable part (the «ingresos acumulables» of art. 150)' },
+    ],
+    defaultValue: 'total_income',
+    defaultRationale:
+      'Arts. 97 b) and 98 fr. III e) say «ingresos anuales por los conceptos a que se refiere este Capítulo», with no word that leaves out the exempt ones, so the total is the literal reading. It is also the conservative one: a worker near the limit files their own return instead of the employer settling a tax it was not to compute. Art. 150, second paragraph, which excuses from filing who earned «ingresos acumulables» up to 400,000, is the reading for the taxable part. The conservative default, under ADR-0006.',
+    whyAsking:
+      'The law puts the limit in «ingresos» in arts. 97 and 98 and in «ingresos acumulables» in art. 150. Near 400,000 the two give different workers. Your firm decides.',
+    whatIDo:
+      'I add the wages of the year, the exempt part included and the discounted leave excluded; above 400,000 the worker is listed as excluded, with the reason.',
+    ifSkipped: 'I compare the total income.',
+    priority: 40,
+  },
+  {
     key: 'flujo_efectivo_metodo',
     textKey: 'cash_flow_method',
     category: 'contable',
