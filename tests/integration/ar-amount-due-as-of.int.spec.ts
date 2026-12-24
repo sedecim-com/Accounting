@@ -43,6 +43,7 @@ async function draftInvoice(amount: string): Promise<Invoice> {
     invoice_date: DOC_DATE,
     due_date: DOC_DATE,
     currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [
       { revenue_account_id: f.cuentas['4100'], description: 'Service', quantity: '1', unit_price: amount, tax_rate: '0' },
     ],

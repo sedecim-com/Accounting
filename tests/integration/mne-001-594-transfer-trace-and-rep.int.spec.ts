@@ -88,7 +88,7 @@ beforeAll(async () => {
 
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerA, invoice_date: '2026-05-20', due_date: '2026-05-20',
-    currency_code: 'MXN', terms: 'PUE',
+    currency_code: 'MXN', cfdi_metodo_pago: 'PUE',
     lines: [{
       revenue_account_id: f.roles.ingreso, description: 'Synthetic service',
       quantity: '1', unit_price: '1000.00', tax_rate: '16.0000',

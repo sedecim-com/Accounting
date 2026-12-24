@@ -42,7 +42,7 @@ const lineOf = (f: Fixture, vat: Partial<InvoiceLineInput>): InvoiceLineInput =>
 });
 const create = (f: Fixture, vats: Array<Partial<InvoiceLineInput>>, date = '2026-07-15') => createInvoice({
   entity_id: f.entityId, customer_id: customers.get(f.entityId) as string, invoice_date: date, due_date: '2027-02-15',
-  currency_code: 'MXN', created_by: f.userId, lines: vats.map((v) => lineOf(f, v)),
+  currency_code: 'MXN', cfdi_metodo_pago: f === mx ? 'PUE' : null, created_by: f.userId, lines: vats.map((v) => lineOf(f, v)),
 });
 const linesOf = async (invoiceId: string) =>
   (await query<{ said: string }>(
@@ -123,6 +123,7 @@ describe('capturing a Mexican sale', () => {
 describe('POST /v1/invoices', () => {
   const body = (f: Fixture, line: Record<string, unknown>, currency = 'MXN') => ({
     entity_id: f.entityId, customer_id: customers.get(f.entityId), invoice_date: '2026-07-15', due_date: '2026-08-15', currency_code: currency,
+    ...(f === mx ? { cfdi_metodo_pago: 'PUE' } : {}),
     lines: [{ unit_price: '1000.00', revenue_account_id: f.cuentas['4100'], ...line }],
   });
   const idOf = (r: { body: unknown }): string => (r.body as { data: { id: string } }).data.id;

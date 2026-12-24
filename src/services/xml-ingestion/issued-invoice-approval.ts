@@ -4,7 +4,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { getPolicy } from '../policy/policy-service.js';
 import { nextEntityNumber } from '../../utils/sequence.js';
 import { AccountingError, ValidationError } from '../../utils/errors.js';
-import { decideMetodoPago } from '../accounting/iva-cash-basis.js';
+import { decideMetodoPago, parseMetodoPago } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { identityRfc } from '../ar/opening-invoices.js';
@@ -421,8 +421,8 @@ export async function registerIssuedInvoice(
     `INSERT INTO invoices (
        id, entity_id, invoice_number, customer_id, subtotal, tax_amount, total_amount,
        amount_due, amount_paid, currency_code, exchange_rate, invoice_date, due_date,
-       status, cfdi_uuid, cfdi_status, description, created_by
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'stamped',$16,$17)`,
+       status, cfdi_uuid, cfdi_status, description, created_by, cfdi_metodo_pago
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,'stamped',$16,$17,$18)`,
     [
       invoiceId, entityId, invoiceNumber, choice.customer.id,
       money(preReg.x_subtotal).toFixed(2), vat.toFixed(2), total.toFixed(2),
@@ -430,6 +430,8 @@ export async function registerIssuedInvoice(
       preReg.currency_code ?? 'MXN', preReg.exchange_rate ?? 1,
       preReg.document_date, preReg.due_date ?? preReg.document_date,
       paid ? 'paid' : 'sent', uuid, opts.description, userId,
+      // Its CFDI says it. One that says neither word leaves it null, and is read as before (MNE-001-1334).
+      parseMetodoPago(preReg.x_metodo_pago),
     ]
   );
   // One line for each credit of revenue, and no concept of the CFDI is the same line: its factor stays null and the

@@ -8,6 +8,7 @@ import { resolveAccount } from '../services/accounting/account-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
 import { setSaleLineVat } from '../services/ar/sale-line-vat.js';
+import { pueDueAfterMonth } from '../services/ar/invoice-payment-method.js';
 import { resolveCustomer, customerLabel } from '../services/ar/customer-service.js';
 import {
   listInvoices,
@@ -22,7 +23,7 @@ import {
   checkInvoiceSeries,
   type InvoiceLineInput,
 } from '../services/ar/invoice-service.js';
-import { InvoiceStatus, AccountType } from '../types/index.js';
+import { InvoiceStatus, AccountType, type Invoice } from '../types/index.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -263,6 +264,12 @@ export function dueDateFromTerms(terms: string | null | undefined, invoiceDate: 
   return addCalendarDays(invoiceDate, Number(match[1]));
 }
 
+/** Said on stderr, so `--json` stays a document: the invoice is written as it was asked. */
+function warnPueDueAfterMonth(palette: Palette, invoice: Invoice): void {
+  const late = pueDueAfterMonth(invoice);
+  if (late) process.stderr.write(palette.yellow(`${t('ar.invoice.pue_due_after_month', { ...late })}\n`));
+}
+
 // ============================================================
 // EJEMPLOS · invocaciones copiables, con datos mexicanos
 //
@@ -294,12 +301,13 @@ Examples:
 Examples:
   # One service line at 16% IVA. Inside --line the pairs are separated by
   # SEMICOLONS, and tax-rate= is a RATE in percent — 16 means 16%, not 16 pesos.
-  mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
+  # Collected later or in parts: PPD, and its VAT is owed as it is collected.
+  mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --payment-method PPD --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
   # Goods and services on one document, against the customer's purchase order.
-  mnemosine invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
+  mnemosine invoice create --customer "Grupo Alameda" --payment-method PPD --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
   # On Mexican books every line says its VAT. With no rate to give, vat= says why:
   # vat=0 (taxed at 0%), vat=exento (exempt) or vat=no_objeto (not subject to VAT).
-  mnemosine invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
+  mnemosine invoice create --customer "Grupo Alameda" --payment-method PUE --due-date 2026-07-31 --date 2026-07-01 --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
 `,
   issue: `
 Examples:
@@ -319,6 +327,8 @@ Examples:
 Examples:
   # Move the due date of a DRAFT and correct its memo.
   mnemosine invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
+  # The customer will pay in September after all: its VAT is then owed when it does.
+  mnemosine invoice edit INV-2026-00043 --payment-method PPD
   # Replace ALL the lines of the draft: what you pass IS the invoice.
   mnemosine invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
 `,
@@ -520,6 +530,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
       const facts: Array<[string, unknown]> = [
         [t('ar.invoice.show.invoice_date'), full.invoice_date],
         [t('ar.invoice.show.due_date'), full.due_date],
+        [t('ar.invoice.show.payment_method'), full.cfdi_metodo_pago],
         ['Subtotal', full.subtotal],
         [t('ar.invoice.show.tax'), full.tax_amount],
         ['Total', `${full.total_amount} ${full.currency_code}`],
@@ -582,6 +593,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   optionByKey(create, '--from-file <path>', 'help.invoice.create.option.from_file');
   optionByKey(create, '--date <date>', 'help.invoice.create.option.date');
   optionByKey(create, '--due-date <date>', 'help.invoice.create.option.due_date');
+  optionByKey(create, '--payment-method <method>', 'help.invoice.create.option.payment_method');
   optionByKey(create, '--currency <code>', 'help.invoice.create.option.currency');
   optionByKey(create, '--terms <text>', 'help.invoice.create.option.terms');
   optionByKey(create, '--memo <text>', 'help.invoice.create.option.memo');
@@ -594,7 +606,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
     (
       opts: CommonOpts & {
         customer: string; line?: string[]; fromFile?: string;
-        date?: string; dueDate?: string; currency?: string;
+        date?: string; dueDate?: string; paymentMethod?: string; currency?: string;
         terms?: string; memo?: string; poNumber?: string;
       }
     ) =>
@@ -643,12 +655,14 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
           due_date: dueDate,
           // Typed, or none: createInvoice takes the customer's, then the entity's (MNE-001-1166).
           currency_code: opts.currency ? opts.currency.toUpperCase() : null,
+          cfdi_metodo_pago: opts.paymentMethod ?? null,
           lines,
           terms: opts.terms ?? customer.payment_terms,
           memo: opts.memo ?? null,
           po_number: opts.poNumber ?? null,
           created_by: reviewer.userId,
         });
+        warnPueDueAfterMonth(deps.palette, created);
 
         if (opts.json) {
           render([created as unknown as Record<string, unknown>], { json: true });
@@ -840,6 +854,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
   optionByKey(edit, '--from-file <path>', 'help.invoice.edit.option.from_file');
   optionByKey(edit, '--date <date>', 'help.invoice.edit.option.date');
   optionByKey(edit, '--due-date <date>', 'help.invoice.edit.option.due_date');
+  optionByKey(edit, '--payment-method <method>', 'help.invoice.edit.option.payment_method');
   optionByKey(edit, '--memo <text>', 'help.invoice.edit.option.memo');
   optionByKey(edit, '--po-number <text>', 'help.invoice.edit.option.po_number');
   optionByKey(edit, '--json', 'help.invoice.edit.option.json');
@@ -850,7 +865,7 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
       ref: string,
       opts: CommonOpts & {
         line?: string[]; fromFile?: string; date?: string; dueDate?: string;
-        memo?: string; poNumber?: string;
+        paymentMethod?: string; memo?: string; poNumber?: string;
       }
     ) =>
       run(async () => {
@@ -876,12 +891,14 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
             entityId: ctx.entityId,
             invoice_date: opts.date,
             due_date: opts.dueDate,
+            cfdi_metodo_pago: opts.paymentMethod,
             memo: opts.memo,
             po_number: opts.poNumber,
             lines,
           },
           reviewer.userId
         );
+        warnPueDueAfterMonth(deps.palette, updated);
 
         if (opts.json) {
           render([updated as unknown as Record<string, unknown>], { json: true });

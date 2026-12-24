@@ -106,7 +106,7 @@ async function leaf(b: Book, argv: string[], dry = false): Promise<{ row: Record
 /** An issued PPD invoice of `price` plus 16 %; with `ieps`, a line of 80.00 on 2181 as #699's fixture. */
 async function invoice(b: Book, o: { price?: string; ieps?: boolean } = {}): Promise<{ id: string; number: string }> {
   const draft = await createInvoice({
-    entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: ISSUED, due_date: ISSUED, currency_code: 'MXN', terms: 'PPD',
+    entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: ISSUED, due_date: ISSUED, currency_code: 'MXN', cfdi_metodo_pago: 'PPD',
     lines: [
       { revenue_account_id: b.f.cuentas['4100'], description: 'Synthetic fees', quantity: '1', unit_price: o.price ?? '1000.00', tax_rate: '16.0000' },
       ...(o.ieps ? [{ revenue_account_id: b.f.cuentas['2181'], description: 'IEPS 8 % transferred', quantity: '1', unit_price: '80.00', tax_rate: '16.0000' }] : []),

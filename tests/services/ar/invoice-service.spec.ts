@@ -244,6 +244,7 @@ describe('createInvoice', () => {
     customer_id: CUSTOMER,
     invoice_date: '2026-08-01',
     due_date: '2026-08-31',
+    cfdi_metodo_pago: 'PUE',
     created_by: USER,
     lines: [{ unit_price: '1500', quantity: '2', tax_rate: '16', revenue_account_id: 'acct-1' }],
   };
@@ -399,10 +400,13 @@ describe('createInvoice', () => {
     arrange('MXN');
     await createInvoice({ ...base, currency_code: 'USD' });
     expect(written('INSERT INTO invoices ')[0][8]).toBe('USD');
-    expect(client.query.mock.calls.some((c) => String(c[0]).includes('FROM legal_entities'))).toBe(false);
+    expect(reads('legal_entities')).toHaveLength(0);
   });
 
-  const reads = (table: string) => client.query.mock.calls.filter((c) => String(c[0]).includes(`FROM ${table}`));
+  /** The reads of a currency; the books of the entity are read for its payment method (MNE-001-1334). */
+  const reads = (table: string) => client.query.mock.calls.filter(
+    (c) => String(c[0]).includes(`FROM ${table}`) && !String(c[0]).includes('accounting_standard')
+  );
 
   describe('MNE-001-1166: without a currency the invoice takes its customer\'s, and only then its entity\'s', () => {
     it('a dollar customer of a peso entity gets a draft in dollars, and the entity is not read for it', async () => {

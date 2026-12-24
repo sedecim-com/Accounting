@@ -68,7 +68,7 @@ async function bankLine(inAccount: string, date: string, amount: string): Promis
 async function invoice(terms: 'PPD' | 'PUE' = 'PPD'): Promise<string> {
   const draft = await createInvoice({
     entity_id: mx.entityId, customer_id: customerId, invoice_date: '2026-05-10', due_date: '2026-05-10',
-    currency_code: 'MXN', terms, created_by: mx.userId,
+    currency_code: 'MXN', cfdi_metodo_pago: terms, created_by: mx.userId,
     lines: [{ revenue_account_id: mx.cuentas['4100'], description: 'Sale', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
   });
   return (await issueInvoice(draft.id, mx.userId, { entityId: mx.entityId })).invoice.id;
@@ -721,7 +721,7 @@ describe('a cheque applied after the credit that cashed it', () => {
   async function sale(b: Book): Promise<string> {
     const draft = await createInvoice({
       entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: day(5, 10), due_date: day(5, 10),
-      currency_code: 'MXN', terms: 'PPD', created_by: b.f.userId,
+      currency_code: 'MXN', cfdi_metodo_pago: 'PPD', created_by: b.f.userId,
       lines: [{ revenue_account_id: b.f.cuentas['4100'], description: 'Sale', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
     });
     return (await issueInvoice(draft.id, b.f.userId, { entityId: b.f.entityId })).invoice.id;

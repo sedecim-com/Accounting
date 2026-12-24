@@ -190,6 +190,20 @@ describe('resolveInvoiceMetodoPago: the opening says whether a migrated invoice 
     expect(sql).not.toContain('terms');
   });
 
+  it('the method the invoice states goes ahead of its CFDI and its terms, and behind the opening', async () => {
+    const stating = (document: string, opening: 'PUE' | null = null) => ({
+      query: vi.fn(async () => ({ rows: [{ document, metodo_pago: 'PUE', opening }] })),
+    });
+    const ppd = stating('PPD');
+    // MNE-001-501: PUE in the terms, PPD on the document: the document wins.
+    expect(await resolveInvoiceMetodoPago(ppd as never, { ...INVOICE, terms: 'PUE' })).toEqual({ metodo: 'PPD', origin: 'document', assumed: false });
+    expect(ppd.query).toHaveBeenCalledTimes(1);
+    expect(await resolveInvoiceMetodoPago(stating('PPD', 'PUE') as never, INVOICE)).toMatchObject({ metodo: 'PUE', origin: 'opening' });
+    const c = reader(null);
+    await resolveInvoiceMetodoPago(c as never, INVOICE);
+    expect(sqlOf(c)).toContain('(SELECT i.cfdi_metodo_pago FROM invoices i WHERE i.id = $3 AND i.entity_id = $2) AS document');
+  });
+
   it('an invoice the opening says nothing of is decided as before: CFDI, then terms, then the conservative PUE', async () => {
     expect(await resolveInvoiceMetodoPago(reader(null, 'PPD') as never, INVOICE)).toEqual({ metodo: 'PPD', origin: 'cfdi', assumed: false });
     // With no UUID the mirror is not asked, and the statement is still one.

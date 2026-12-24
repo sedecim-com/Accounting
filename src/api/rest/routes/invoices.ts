@@ -22,6 +22,7 @@ import {
   issueInvoice,
   voidInvoice,
 } from '../../../services/ar/invoice-service.js';
+import { PAYMENT_METHODS, pueDueAfterMonth } from '../../../services/ar/invoice-payment-method.js';
 import { VAT_REGIMES } from '../../../services/fiscal/vat-regime.js';
 import { buildInvoiceCfdiXml } from '../../../services/sat/cfdi40/income-cfdi-service.js';
 import { estadoParaPersistir } from '../../../services/integrations/mexico/pac/simulacion.js';
@@ -69,6 +70,9 @@ const createInvoiceSchema = z.object({
   invoice_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   due_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   currency_code: boundedString({ length: 3 }).optional(),
+  // CONTRACT (MNE-001-1334): c_MetodoPago of the sale. An entity with Mexican books must state it (422
+  // without it); any other must not. The credit days do not say it, so nothing is deduced from them.
+  cfdi_metodo_pago: z.enum(PAYMENT_METHODS).nullable().optional(),
   // Un renglón = un INSERT dentro de la transacción que crea la factura.
   // El porqué del número, en topes.ts.
   lines: arregloAcotado(invoiceLineSchema, {
@@ -197,9 +201,23 @@ router.get('/:id', requirePermission('invoices:read'), requireEntityAccess, asyn
 // draft takes its customer's currency and, if the customer keeps none, the
 // entity's functional currency. The rule lives in createInvoice, the same one
 // `invoice create` reaches; the route passes the body as sent.
+// CONTRACT (MNE-001-1334): a PUE due after the last day of its month is created
+// and `meta.pue_due_after_month` says so, with the rule that asks to collect it
+// by then.
 router.post('/', declararRiesgoRuta({ riesgo: 'escritura', escribe: "invoices + invoice_lines (draft); with no currency_code, in the customer's currency, or the entity's if the customer keeps none" }), requirePermission('invoices:create'), requireEntityAccess, validateBody(createInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
   const invoice = await createInvoice({ ...req.body, created_by: req.user!.user_id });
-  res.status(201).json({ data: invoice, meta: meta(req) });
+  const late = pueDueAfterMonth(invoice);
+  if (late) res.vary('Accept-Language');
+  res.status(201).json({
+    data: invoice,
+    meta: {
+      ...meta(req),
+      ...(late ? { pue_due_after_month: {
+        due_date: late.dueDate, last_day: late.lastDay, rule: late.rule,
+        message: t('ar.invoice.pue_due_after_month', { ...late }, responseLanguage(res)),
+      } } : {}),
+    },
+  });
 }));
 
 // POST /v1/invoices/:id/send

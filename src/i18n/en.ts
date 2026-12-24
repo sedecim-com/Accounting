@@ -3725,6 +3725,13 @@ export const EN = {
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'this route does not read notes and a receipt keeps none, leave it out',
   /** #1511 · the VAT regime a bill line states. */
+  /** MNE-001-1334 · the payment method (c_MetodoPago) an invoice states when it is captured. */
+  'error.VALIDATION_ERROR.invoice.payment_method_missing':
+    'The invoice does not say its payment method, and that decides the month its VAT is owed. Use `--payment-method PUE` if the customer pays it whole by the last day of the month it is issued in, or `--payment-method PPD` if they pay later or in parts: its VAT is then owed as it is collected. The credit days alone do not say which (LIVA art. 1o.-B; RMF 2026, 2.7.1.32 and 2.7.1.39). In the API it is the field `cfdi_metodo_pago`. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.payment_method_unknown':
+    'Unknown payment method "{value}": an invoice takes one of {allowed}. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.payment_method_not_mexican':
+    'The invoice states a Mexican payment method (PUE or PPD), and this entity does not keep Mexican books. Leave it out. Nothing was written.',
   'error.VALIDATION_ERROR.invoice.vat_missing':
     'Line {line} does not say its VAT, and a zero does not tell a sale at 0 % from an exempt one or one not subject to the tax. Add one of these to the line: {allowed}, vat=exento (exempt: LIVA arts. 9, 15 and 20) or vat=no_objeto (not subject: LIVA art. 4-A). In the API it is the field `vat_regime`. Nothing was written.',
   'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
@@ -10809,6 +10816,7 @@ WHAT IS RECORDED
   /** The facts of `invoice show`. Subtotal, Total and CFDI read the same in Spanish and stay in the code. */
   'ar.invoice.show.invoice_date': 'Invoice date',
   'ar.invoice.show.due_date': 'Due date',
+  'ar.invoice.show.payment_method': 'Payment method',
   'ar.invoice.show.tax': 'Tax',
   'ar.invoice.show.paid': 'Paid',
   'ar.invoice.show.due': 'Due',
@@ -10819,6 +10827,8 @@ WHAT IS RECORDED
   'ar.invoice.show.not_stamped': 'not stamped — this is a local document',
   'ar.invoice.show.lines': 'Lines',
   'ar.invoice.show.cash_applied': 'Cash applied',
+  'ar.invoice.pue_due_after_month':
+    '{invoiceNumber} is PUE and is due on {dueDate}, after {lastDay}. A PUE has to be collected whole by the last day of the month it is issued in; if it is not, its CFDI is cancelled and issued again as PPD ({rule}). If the customer will pay later, change it before issuing it: `mnemosine invoice edit {invoiceNumber} --payment-method PPD`.',
   'ar.invoice.create.customer_archived': '{number} is archived. Restore it with `{command}` before billing it.',
   'ar.invoice.create.lines_missing': 'An invoice needs at least one line: pass --line "account=<code>;qty=<n>;price=<amount>;tax-rate=<%>" (repeatable; vat=0, vat=exento or vat=no_objeto in place of tax-rate= when the sale carries no VAT) or --from-file <path>.',
   'ar.invoice.create.terms_unreadable': 'Cannot derive a due date from this customer\'s terms ("{terms}"). Pass --due-date <YYYY-MM-DD>.',
@@ -14403,6 +14413,8 @@ WHAT IS RECORDED
   'help.invoice.create.option.from_file': 'JSON array of lines instead of repeated --line',
   'help.invoice.create.option.date': 'invoice date (YYYY-MM-DD); defaults to today',
   'help.invoice.create.option.due_date': "due date; defaults to the customer's payment terms",
+  'help.invoice.create.option.payment_method':
+    'PUE (the customer pays it whole by the end of its month) or PPD (later or in parts). It decides the month the VAT is owed; required on Mexican books',
   'help.invoice.create.option.currency': "billing currency; defaults to the customer's, or the entity's if the customer keeps none",
   'help.invoice.create.option.terms': 'payment terms printed on the document',
   'help.invoice.create.option.memo': 'memo',
@@ -14427,13 +14439,14 @@ WHAT IS RECORDED
     '  A sale with no VAT, typed before the lines said their regime, was the rent of a house:\n' +
     '    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "House rent"',
   'help.invoice.edit.description':
-    'Edit a DRAFT invoice: dates, memo or its lines (issued ones are voided or credited, never edited)',
+    'Edit a DRAFT invoice: dates, payment method, memo or its lines (issued ones are voided or credited, never edited)',
   'help.invoice.edit.argument.ref': 'invoice number or id',
   'help.invoice.edit.option.line':
     'REPLACE all lines: "account=4100;qty=2;price=1500;tax-rate=16;…" (repeatable). Key list in invoice create --help',
   'help.invoice.edit.option.from_file': 'JSON array of lines instead of repeated --line',
   'help.invoice.edit.option.date': 'new invoice date (YYYY-MM-DD)',
   'help.invoice.edit.option.due_date': 'new due date',
+  'help.invoice.edit.option.payment_method': 'new payment method, PUE or PPD',
   'help.invoice.edit.option.memo': 'new memo',
   'help.invoice.edit.option.po_number': 'new purchase order reference',
   'help.invoice.edit.option.json': 'JSON output',

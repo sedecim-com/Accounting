@@ -63,6 +63,7 @@ describe('an invoice with a line of 0.004 pesos', () => {
   const invoice = (price: string) =>
     createInvoice({
       entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-03-02', due_date: '2026-03-02', currency_code: 'MXN',
+      cfdi_metodo_pago: 'PUE',
       lines: [
         { revenue_account_id: f.roles.ingreso, quantity: '1', unit_price: '100.00', tax_rate: '16' },
         { revenue_account_id: f.roles.ingreso, quantity: '1', unit_price: price, tax_rate: '16' },

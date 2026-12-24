@@ -77,7 +77,7 @@ async function sale(date: string, price: string, rate: string | null): Promise<v
     invoice_date: date,
     due_date: date,
     currency_code: 'MXN',
-    terms: 'PUE',
+    cfdi_metodo_pago: 'PUE',
     lines: [{
       revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: price,
       tax_rate: rate, tax_code: rate === null ? 'exento' : null,

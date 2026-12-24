@@ -60,6 +60,8 @@ describe('listPaymentsAwaitingRep', () => {
           row('cp-2', { stamped: false, cfdi_metodo: 'PPD' }),
           row('cp-3', { cfdi_metodo: 'PPD' }),
           row('cp-4'),                           // stamped, no method anywhere: the ledger assumed PUE
+          row('cp-5', { document_metodo: 'PPD', terms: 'PUE' }), // the invoice states it (MNE-001-1334)
+          row('cp-6', { document_metodo: 'PUE', cfdi_metodo: 'PPD' }),
         ],
       });
     const result = await listPaymentsAwaitingRep(runQuery as unknown as RunQuery, 'ent-1', { periodId: 'per-8' });
@@ -67,6 +69,7 @@ describe('listPaymentsAwaitingRep', () => {
       ['vp-1', 'received', 'PPD'],
       ['vp-3', 'received', 'desconocido'],
       ['cp-3', 'issued', 'PPD'],
+      ['cp-5', 'issued', 'PPD'],
     ]);
     expect(result.unknownIssuedMethod.map((p) => p.payment_id)).toEqual(['cp-4']);
   });

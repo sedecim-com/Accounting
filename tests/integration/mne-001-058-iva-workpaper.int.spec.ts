@@ -61,7 +61,7 @@ async function sale(terms: 'PUE' | 'PPD', lines: Array<[string, string]>, date =
     invoice_date: date,
     due_date: date,
     currency_code: 'MXN',
-    terms,
+    cfdi_metodo_pago: terms,
     lines: lines.map(([price, rate]) => ({
       revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: price, tax_rate: rate,
     })),

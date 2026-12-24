@@ -86,6 +86,7 @@ async function buy(date: string, line: { itemId?: string; landed?: string }, qua
 async function sell(date: string, itemId: string, quantity: string, lot?: string) {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: '2026-06-30', currency_code: 'MXN', created_by: f.userId,
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: f.cuentas['4100'], item_id: itemId, lot, quantity, unit_price: '20.00', tax_rate: '16' }],
   });
   await issueInvoice(draft.id, f.userId, { entityId: f.entityId });

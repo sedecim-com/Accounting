@@ -3316,6 +3316,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'esta ruta no lee {field}, mándalo como {read}',
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'esta ruta no lee notes y un cobro no guarda notas, quítalo del cuerpo',
+  'error.VALIDATION_ERROR.invoice.payment_method_missing':
+    'La factura no dice su método de pago, y de eso depende el mes en que se causa su IVA. Usa `--payment-method PUE` si el cliente la paga completa a más tardar el último día del mes en que se emite, o `--payment-method PPD` si la paga después o en parcialidades: su IVA se causa entonces conforme se cobra. Los días de crédito por sí solos no dicen cuál (LIVA art. 1o.-B; RMF 2026, 2.7.1.32 y 2.7.1.39). En la API es el campo `cfdi_metodo_pago`. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.payment_method_unknown':
+    'No existe el método de pago "{value}": una factura lleva uno de {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.payment_method_not_mexican':
+    'La factura dice un método de pago mexicano (PUE o PPD) y esta entidad no lleva libros mexicanos. Quítalo. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_missing':
     'El renglón {line} no dice su IVA, y un cero no distingue una venta al 0 % de una exenta ni de una no objeto del impuesto. Agrega al renglón una de estas respuestas: {allowed}, vat=exento (exento: LIVA arts. 9o., 15 y 20) o vat=no_objeto (no objeto: LIVA art. 4o.-A). En la API es el campo `vat_regime`. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
@@ -9676,6 +9682,7 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.disappeared': 'La factura {ref} desapareció mientras se leía.',
   'ar.invoice.show.invoice_date': 'Fecha de factura',
   'ar.invoice.show.due_date': 'Vencimiento',
+  'ar.invoice.show.payment_method': 'Método de pago',
   'ar.invoice.show.tax': 'Impuestos',
   'ar.invoice.show.paid': 'Cobrado',
   'ar.invoice.show.due': 'Por cobrar',
@@ -9686,6 +9693,8 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.not_stamped': 'sin timbrar — es un documento local',
   'ar.invoice.show.lines': 'Líneas',
   'ar.invoice.show.cash_applied': 'Cobros aplicados',
+  'ar.invoice.pue_due_after_month':
+    '{invoiceNumber} es PUE y vence el {dueDate}, después del {lastDay}. Una PUE se tiene que cobrar completa a más tardar el último día del mes en que se emite; si no se cobra, su CFDI se cancela y se emite otro como PPD ({rule}). Si el cliente va a pagar después, cámbiala antes de emitirla: `mnemosine invoice edit {invoiceNumber} --payment-method PPD`.',
   'ar.invoice.create.customer_archived': '{number} está archivado. Restáuralo con `{command}` antes de facturarle.',
   'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible; vat=0, vat=exento o vat=no_objeto en lugar de tax-rate= si la venta no lleva IVA) o --from-file <ruta>.',
   'ar.invoice.create.terms_unreadable': 'No se puede calcular un vencimiento con las condiciones de este cliente ("{terms}"). Pasa --due-date <AAAA-MM-DD>.',
@@ -13149,6 +13158,8 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.create.option.date': 'fecha de la factura (AAAA-MM-DD); por omisión, hoy',
   'help.invoice.create.option.due_date':
     'fecha de vencimiento; por omisión, la que resulta de las condiciones de pago del cliente',
+  'help.invoice.create.option.payment_method':
+    'PUE (el cliente la paga completa antes de que acabe su mes) o PPD (después o en parcialidades). De eso depende el mes en que se causa el IVA; obligatorio en libros mexicanos',
   'help.invoice.create.option.currency': 'moneda de facturación; por omisión, la del cliente o, si no tiene, la de la entidad',
   'help.invoice.create.option.terms': 'condiciones de pago que se imprimen en el documento',
   'help.invoice.create.option.memo': 'observaciones',
@@ -13174,7 +13185,7 @@ QUÉ QUEDA REGISTRADO
     '  Una venta sin IVA, tecleada antes de que los renglones dijeran su régimen, era la renta de una casa:\n' +
     '    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"',
   'help.invoice.edit.description':
-    'Edita una factura en BORRADOR: fechas, observaciones o sus líneas (las emitidas se anulan o se corrigen ' +
+    'Edita una factura en BORRADOR: fechas, método de pago, observaciones o sus líneas (las emitidas se anulan o se corrigen ' +
     'con una nota de crédito, nunca se editan)',
   'help.invoice.edit.argument.ref': 'folio de la factura o id',
   'help.invoice.edit.option.line':
@@ -13183,6 +13194,7 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.edit.option.from_file': 'arreglo JSON de líneas en vez de repetir --line',
   'help.invoice.edit.option.date': 'nueva fecha de la factura (AAAA-MM-DD)',
   'help.invoice.edit.option.due_date': 'nueva fecha de vencimiento',
+  'help.invoice.edit.option.payment_method': 'nuevo método de pago, PUE o PPD',
   'help.invoice.edit.option.memo': 'nuevas observaciones',
   'help.invoice.edit.option.po_number': 'nueva referencia de la orden de compra',
   'help.invoice.edit.option.json': 'salida en JSON',

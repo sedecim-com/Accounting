@@ -240,6 +240,14 @@ provides:
     # stamped as not subject. A numeric 0 is now stored as a rate of 0. `tax_code: exento`
     # keeps working. An entity with no Mexican books answers as before. The lines returned
     # carry `tipo_factor` (tasa, exento, no_objeto, or null: it did not say).
+    # CONTRACT (MNE-001-1334): POST /v1/invoices, for an entity with Mexican books, needs
+    # `cfdi_metodo_pago`, PUE or PPD, and answers 422 VALIDATION_ERROR (keys
+    # `error.VALIDATION_ERROR.invoice.payment_method_*`) without it; such a body used to be
+    # accepted, and its VAT was posted as PUE. Nothing is deduced from the due date. For an
+    # entity with no Mexican books the field is absent or null, and 422 if it is stated. A PUE
+    # due after the last day of its month is created, and `meta.pue_due_after_month` is
+    # {due_date, last_day, rule, message}. Every invoice returned carries `cfdi_metodo_pago`
+    # (null: it did not say, as every invoice stored before).
     # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
     # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
     # customer or the vendor in the entity's functional currency; it used to be USD

@@ -85,7 +85,7 @@ async function partyIds(): Promise<{ customerId: string; vendorId: string }> {
 
 async function sale(customerId: string, date: string, price: string, rate: string | null): Promise<void> {
   const draft = await createInvoice({
-    entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN', terms: 'PUE',
+    entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN', cfdi_metodo_pago: 'PUE',
     lines: [{
       revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: price,
       tax_rate: rate, tax_code: rate === null ? 'exento' : null,

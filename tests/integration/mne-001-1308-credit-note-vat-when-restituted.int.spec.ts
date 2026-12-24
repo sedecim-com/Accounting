@@ -53,7 +53,7 @@ async function entity(name: string): Promise<Fixture> {
 
 async function sale(f: Fixture, date: string, terms: 'PUE' | 'PPD' = 'PUE'): Promise<string> {
   const draft = await createInvoice({
-    entity_id: f.entityId, customer_id: customers.get(f.entityId)!, invoice_date: date, due_date: date, currency_code: 'MXN', terms, created_by: f.userId,
+    entity_id: f.entityId, customer_id: customers.get(f.entityId)!, invoice_date: date, due_date: date, currency_code: 'MXN', cfdi_metodo_pago: terms, created_by: f.userId,
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: '1000', tax_rate: '16' }],
   });
   return (await issueInvoice(draft.id, f.userId, { entityId: f.entityId })).invoice.id;

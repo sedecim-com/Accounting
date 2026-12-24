@@ -16,8 +16,8 @@ import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 // A REP is expected for a payment when its money MOVED (status completed)
 // and at least one LIVE application settles a document the ledger treats
 // as PPD. The method is decided by `decideMetodoPago`, the same pure
-// function the posting path uses, over the same signals (the CFDI mirror,
-// then the PUE/PPD token in terms or memo). Including its conservative
+// function the posting path uses, over the same signals (the method the
+// invoice states, the CFDI mirror, then the PUE/PPD token in terms or memo). Including its conservative
 // default: a received bill with no method is PPD for the ledger, so it
 // awaits a REP here too; an issued invoice with no method is PUE for the
 // ledger (its IVA was recognized at issuance), so it does NOT await one
@@ -97,6 +97,8 @@ interface SettledDocumentRow {
   amount: string;
   currency_code: string;
   age_days: number;
+  /** What the invoice states (MNE-001-1334); a bill has nowhere to say it. */
+  document_metodo?: string | null;
   cfdi_metodo: string | null;
   terms: string | null;
   memo: string | null;
@@ -134,7 +136,7 @@ const ISSUED_SQL = (period: string) => `
   SELECT cp.id AS payment_id, cp.payment_number, cp.payment_date::text AS payment_date,
          c.company_name AS counterparty, cp.payment_amount::text AS amount, cp.currency_code,
          FLOOR(EXTRACT(EPOCH FROM (NOW() - cp.payment_date)) / 86400)::int AS age_days,
-         x.metodo_pago AS cfdi_metodo, i.terms, i.memo,
+         i.cfdi_metodo_pago AS document_metodo, x.metodo_pago AS cfdi_metodo, i.terms, i.memo,
          (i.cfdi_status = 'stamped') AS stamped
     FROM customer_payments cp
     JOIN customers c ON c.id = cp.customer_id
@@ -166,7 +168,9 @@ async function readSide(
   const byPayment = new Map<string, { row: SettledDocumentRow; verdict: RepVerdict; stated: boolean }>();
   const rank: Record<RepVerdict, number> = { none: 0, unknown_method: 1, awaits: 2 };
   for (const row of rows) {
-    const decision = decideMetodoPago(side, { cfdiMetodoPago: row.cfdi_metodo, terms: row.terms, memo: row.memo });
+    const decision = decideMetodoPago(side, {
+      documentMetodoPago: row.document_metodo, cfdiMetodoPago: row.cfdi_metodo, terms: row.terms, memo: row.memo,
+    });
     const verdict = repVerdict(side, decision, row.stamped);
     const stated = verdict === 'awaits' && !decision.assumed;
     const seen = byPayment.get(row.payment_id);

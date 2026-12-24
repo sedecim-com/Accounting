@@ -4865,6 +4865,16 @@
                     "minLength": 3,
                     "maxLength": 3
                   },
+                  "cfdi_metodo_pago": {
+                    "type": [
+                      "string",
+                      "null"
+                    ],
+                    "enum": [
+                      "PUE",
+                      "PPD"
+                    ]
+                  },
                   "lines": {
                     "type": "array",
                     "items": {

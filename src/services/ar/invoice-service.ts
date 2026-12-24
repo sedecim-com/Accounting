@@ -20,6 +20,7 @@ import { recordLineLots } from '../inventory/lots.js';
 import { attestReturns, reverseInvoiceCost, type CostReversal } from '../inventory/sale-returns.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { vatOfSaleLines } from './sale-line-vat.js';
+import { statedPaymentMethod } from './invoice-payment-method.js';
 
 // ============================================================
 // CUSTOMER INVOICES — domain service
@@ -348,6 +349,8 @@ export interface CreateInvoiceInput {
   invoice_date: string;
   due_date: string;
   currency_code?: string | null;
+  /** PUE or PPD. An entity with Mexican books must state it (MNE-001-1334); any other must not. */
+  cfdi_metodo_pago?: string | null;
   lines: InvoiceLineInput[];
   terms?: string | null;
   memo?: string | null;
@@ -380,7 +383,8 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
     const currency = input.currency_code?.trim()
       || (await customerCurrencyOf(client, input.entity_id, input.customer_id))
       || (await functionalCurrencyOf(client, input.entity_id));
-    // Before the number is drawn: a line that does not say its VAT writes nothing.
+    // Before the number is drawn: an invoice that does not say its method, or a line its VAT, writes nothing.
+    const method = await statedPaymentMethod(client, input.entity_id, input.cfdi_metodo_pago);
     const vat = await vatOfSaleLines(client, input.entity_id, toCalendarDate(input.invoice_date), input.lines);
     const invoiceNumber = await nextEntityNumber(client, input.entity_id, 'invoice', 'INV', input.invoice_date);
 
@@ -426,13 +430,13 @@ export async function createInvoice(input: CreateInvoiceInput): Promise<Invoice>
         id, entity_id, invoice_number, customer_id,
         subtotal, tax_amount, total_amount, amount_due,
         currency_code, invoice_date, due_date,
-        status, terms, memo, po_number, created_by
-      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'draft', $12, $13, $14, $15)`,
+        status, terms, memo, po_number, created_by, cfdi_metodo_pago
+      ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'draft', $12, $13, $14, $15, $16)`,
       [
         invoiceId, input.entity_id, invoiceNumber, input.customer_id,
         subtotal.toFixed(4), taxAmount.toFixed(4), totalAmount.toFixed(4), totalAmount.toFixed(4),
         currency, input.invoice_date, input.due_date,
-        input.terms || null, input.memo || null, input.po_number || null, input.created_by,
+        input.terms || null, input.memo || null, input.po_number || null, input.created_by, method,
       ]
     );
 
@@ -861,6 +865,8 @@ export interface EditDraftInvoiceInput {
   entityId: string;
   invoice_date?: string;
   due_date?: string;
+  /** PUE or PPD, as in `CreateInvoiceInput`. Absent: the draft keeps what it says. */
+  cfdi_metodo_pago?: string | null;
   memo?: string | null;
   po_number?: string | null;
   /** Reemplaza TODAS las líneas y recalcula los totales. */
@@ -891,6 +897,9 @@ export async function updateDraftInvoice(
     if (input.due_date !== undefined) cambios.due_date = input.due_date;
     if (input.memo !== undefined) cambios.memo = input.memo;
     if (input.po_number !== undefined) cambios.po_number = input.po_number;
+    if (input.cfdi_metodo_pago !== undefined) {
+      cambios.cfdi_metodo_pago = await statedPaymentMethod(client, input.entityId, input.cfdi_metodo_pago);
+    }
 
     if (input.lines) {
       if (input.lines.length === 0) throw new ValidationError('At least 1 line required');
@@ -962,7 +971,7 @@ export async function updateDraftInvoice(
     }
 
     if (Object.keys(cambios).length === 0) {
-      throw new ValidationError('Nothing to edit: pass dates, memo or lines.');
+      throw new ValidationError('Nothing to edit: pass dates, the payment method, memo or lines.');
     }
 
     const columnas = Object.keys(cambios);
@@ -983,6 +992,7 @@ export async function updateDraftInvoice(
       oldValues: {
         subtotal: factura.subtotal, tax_amount: factura.tax_amount,
         total_amount: factura.total_amount, due_date: factura.due_date,
+        ...(input.cfdi_metodo_pago !== undefined ? { cfdi_metodo_pago: factura.cfdi_metodo_pago } : {}),
       },
       newValues: cambios,
     });
