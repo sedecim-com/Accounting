@@ -17,6 +17,8 @@ import {
   type RenglonTipoDeCambio,
 } from '../services/fx/rate-service.js';
 import { getPolicy } from '../services/policy/policy-service.js';
+import type { AppError } from '../utils/errors.js';
+import { isUnknownPolicyValue } from '../services/policy/policy-hint.js';
 import { t, type TranslationKey } from '../i18n/index.js';
 import { translateDomainError } from './entry-command.js';
 import type { Palette } from './palette.js';
@@ -262,14 +264,22 @@ export function registerFxCommand(program: Command, deps: FxCommandDeps): void {
         // por inquilino/entidad; si no hay entidad activa, la lista sale igual y
         // la marca simplemente no se pinta — se avisa por stderr, nunca se calla.
         let fuentePolitica: FuenteDeTipo | undefined;
+        // An answer the system cannot read stops a conversion, not this list: it
+        // is said here, and no row is marked (MNE-001-1276).
+        let unreadable: string | undefined;
         const politica =
           reader.tenantId && reader.entityId
             ? await getPolicy(
                 { tenantId: reader.tenantId, entityId: reader.entityId },
                 'fuente_tipo_cambio'
-              ).catch(() => undefined)
+              ).catch((err: unknown) => {
+                if (isUnknownPolicyValue(err)) unreadable = (err as AppError).localized();
+                return undefined;
+              })
             : undefined;
-        if (politica) {
+        if (unreadable !== undefined) {
+          process.stderr.write(deps.palette.dim(`${unreadable}\n`));
+        } else if (politica) {
           fuentePolitica = FUENTE_DE_LA_POLITICA[politica.value];
           process.stderr.write(
             deps.palette.dim(

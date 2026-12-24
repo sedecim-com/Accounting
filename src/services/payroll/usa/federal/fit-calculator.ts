@@ -178,7 +178,7 @@ export class UsFederalFitCalculator implements ITaxCalculator {
     // closes on 31 December and is paid on 5 January withholds by the new ones.
     const year = paymentYear(input);
     const figures = input.fit_w4 ?? (await fitWorksheetFigures(payDay));
-    const brackets = await this.schedule(year, filingStatus, checked);
+    const brackets = await this.schedule(payDay, filingStatus, checked);
 
     // Step 1. 1a × 1b = 1c.
     const periods = periodsPerYear(pay_frequency);
@@ -220,15 +220,16 @@ export class UsFederalFitCalculator implements ITaxCalculator {
   }
 
   /** The STANDARD schedule, or the Step 2 checkbox one when the box is checked; an empty table is named, never a 0.00. */
-  private async schedule(year: number, filingStatus: FilingStatus, checked: boolean): Promise<TaxBracket[]> {
+  private async schedule(payDay: string, filingStatus: FilingStatus, checked: boolean): Promise<TaxBracket[]> {
+    const year = Number(payDay.slice(0, 4));
     if (checked) {
       return requireBrackets(
-        await getBrackets(this.jurisdiction, FIT_STEP2_CHECKBOX_TABLE, year, filingStatus, 'annual'),
+        await getBrackets(this.jurisdiction, FIT_STEP2_CHECKBOX_TABLE, payDay, filingStatus, 'annual'),
         this.jurisdiction, FIT_STEP2_CHECKBOX_TABLE, year, filingStatus
       );
     }
     const brackets = requireBrackets(
-      await getBrackets(this.jurisdiction, 'fit', year, filingStatus, 'annual'),
+      await getBrackets(this.jurisdiction, 'fit', payDay, filingStatus, 'annual'),
       this.jurisdiction, 'fit', year, filingStatus
     );
     return brackets;

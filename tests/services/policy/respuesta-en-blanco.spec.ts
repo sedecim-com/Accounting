@@ -59,7 +59,7 @@ describe('la lectura: un blanco heredado no se confunde con cero', () => {
   });
 
   it.each(['', '   ', '\n  '])(
-    'una fila resuelta con %j cae al default declarado, no a cero',
+    'una fila resuelta con %j se detiene: ni cero ni el default declarado (MNE-001-1276)',
     async (blanco) => {
       // La fila existe y dice `resolved`: es exactamente lo que entraba por la
       // ruta por argumento antes de la guarda de arriba.
@@ -67,9 +67,9 @@ describe('la lectura: un blanco heredado no se confunde con cero', () => {
         rowCount: 1,
         rows: [{ status: 'resolved', resolved_value: blanco, default_value: String(DEFECTO) }],
       });
-      const n = await getPolicyNumber(CTX, 'umbral_capitalizacion_mxn');
-      expect(n).not.toBe(0);
-      expect(n).toBe(DEFECTO);
+      await expect(getPolicyNumber(CTX, 'umbral_capitalizacion_mxn')).rejects.toMatchObject({
+        code: 'POLICY_VALUE_UNKNOWN',
+      });
     }
   );
 

@@ -95,6 +95,6 @@ describe('Decision review #1509 — daily_salary_divisor, written and read', () 
     ]);
     const refused = await settle().catch((e: unknown) => e);
     expect(refused).toBeInstanceOf(AccountingError);
-    expect((refused as AccountingError).messageKey?.key).toBe('error.POLICY_VALUE_UNKNOWN.payroll_reader');
+    expect((refused as AccountingError).messageKey?.key).toBe('error.POLICY_VALUE_UNKNOWN.stored');
   });
 });

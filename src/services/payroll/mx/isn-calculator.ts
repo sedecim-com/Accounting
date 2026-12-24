@@ -402,9 +402,9 @@ const CRITERIOS_ESTADO_CONOCIDOS: Record<string, CriterioEstadoIsn> = {
  * y se niega si no lo sabe.
  *
  * Era un ternario —`=== 'domicilio_fiscal' ? … : 'centro_de_trabajo'`— y ahí
- * vivía un defecto silencioso. `pending define` acepta respuesta libre a
- * propósito («A free-form value is accepted», policy-service.ts): el despacho
- * puede contestar `domicilio` y la fila queda 'resolved' con ese valor. El
+ * vivía un defecto silencioso. `pending define` aceptaba cualquier respuesta
+ * hasta la MNE-001-1276: el despacho podía contestar `domicilio` y la fila
+ * quedaba 'resolved' con ese valor. `getPolicy` se detiene hoy en esa fila. El
  * ternario lo colapsaba al centro de trabajo y el llamador seguía recibiendo
  * `criterioDefinido: true`, o sea que el sistema aplicaba SU omisión y la
  * firmaba como criterio del despacho. Con gente en varios estados, ésa es la

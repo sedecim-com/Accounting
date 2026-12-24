@@ -267,8 +267,8 @@ describe('MNE-001-863 · the cent the fractions do not cancel, and a closed mont
       [g.tenantId]
     );
     const before = await query<{ n: string }>('SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1', [g.entityId]);
-    expect(await refusal(draftSubcentAdjustment(scope(), g.userId))).toBe(
-      'fx_conversion_cent_difference is "smallest_line" and this reader only understands exchange_difference_line, largest_line. Fix it with mnemosine pending.'
+    expect(await refusal(draftSubcentAdjustment(scope(), g.userId))).toContain(
+      '"smallest_line" is not one of the options of "fx_conversion_cent_difference": exchange_difference_line | largest_line.'
     );
     const after = await query<{ n: string }>('SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1', [g.entityId]);
     expect(after.rows[0].n).toBe(before.rows[0].n);

@@ -200,6 +200,9 @@ describe('the locality baseline', () => {
     });
     expect(Object.fromEntries(declared.map((c) => [c.path, c.locality]))).toEqual({
       ask: local(),
+      // MNE-001-850 · they read and write the database only.
+      'annual income-tax record': local({ remote: 'server', file_outputs: ['output'] }),
+      'annual income-tax show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-885 part 2: a new leaf declares its locality. It reads the database only.
       'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-917: a new leaf declares its locality. It reads the database only.
@@ -300,6 +303,8 @@ describe('the locality baseline', () => {
       'payment show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
       'period lock': local({ remote: 'server' }),
+      // MNE-001-934 · it reads the database only.
+      'isr annual-adjustment calculate': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-943 · it reads the database only.
       'ptu allocate': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-943 · they write the database only; --yes answers the confirmation of the second.

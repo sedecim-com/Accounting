@@ -113,6 +113,7 @@ Commands:
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
+  isr                                    Income tax of wages (ISR): the annual tax of each worker
   legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
   inpc                                   The INPC series (consumer price index) that updates losses, investments and balances by inflation, with its base and source
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
@@ -1180,6 +1181,7 @@ Reopens an already resolved definition (the policy changed)
 
 Options:
   -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who reopens it
   --jurisdiction <code>    Reopen the tenant answer of this fiscal jurisdiction
                            (MX or US); --entity must be one of its entities
   -y, --yes                skip the confirmation prompt
@@ -3065,7 +3067,7 @@ Commands:
   post|contabilizar [options] <number>      Post ONE entry to the ledger: validates the seven rules, then moves balances
   reverse|reversar [options] <number>       Create the linked posted mirror of an entry (NIF B-1: correct by reversal)
   void|anular [options] <number>            Annul an entry: a draft is marked void, a posted one gets its linked mirror
-  trace|rastro                              The payment trace of a typed bank entry: the transfer or cheque that moved its money
+  trace|rastro                              The payment trace of an entry with no payment behind it: how its money moved
   support|soporte                           The vouchers of an entry: link a CFDI this entity holds, list the links and the hand entries with none
   help [command]                            display help for command
 ```
@@ -3530,16 +3532,16 @@ Examples:
 ```
 Usage: mnemosine entry trace|rastro [options] [command]
 
-The payment trace of a typed bank entry: the transfer or cheque that moved its
-money
+The payment trace of an entry with no payment behind it: how its money moved
 
 Options:
   -h, --help                          display help for command
 
 Commands:
-  record|registrar [options] <entry>  Record the trace of a posted entry typed
-                                      with no payment behind it, from its
-                                      evidence: once, audited, posting nothing
+  record|registrar [options] <entry>  Record the trace of a posted entry that
+                                      moved the bank with no payment registered,
+                                      from its evidence: once, audited, posting
+                                      nothing
   help [command]                      display help for command
 ```
 
@@ -3548,43 +3550,68 @@ Commands:
 ```
 Usage: mnemosine entry trace record|registrar [options] <entry>
 
-Record the trace of a posted entry typed with no payment behind it, from its
-evidence: once, audited, posting nothing
+Record the trace of a posted entry that moved the bank with no payment
+registered, from its evidence: once, audited, posting nothing
 
 Arguments:
-  entry                     entry number or id
+  entry                        entry number or id
 
 Options:
-  -e, --entity <idOrName>   legal entity to operate on (defaults to the active
-                            one)
-  -t, --tenant <id>         tenant (firm) whose data to scope to
-  -u, --user <email>        acting user, for attribution and permissions
-  --bank <account>          bank account (name or id) the money went out of; it
-                            must post to the ledger account the entry moved
-  --method <method>         how the money went out: transfer or check
-  --to-account <number>     account that received the transfer (CtaDest of the
-                            SAT voucher)
-  --to-bank <code>          destination bank key from the SAT c_Banco catalogue
-                            (3 digits)
-  --to-foreign-bank <name>  destination bank name when it is a foreign one
-  --check-number <number>   cheque number; only with --method check
-  --beneficiary <name>      who received the money (Benef of the SAT voucher)
-  --beneficiary-rfc <rfc>   RFC of whoever received the money (RFC of the SAT
-                            voucher)
-  --reason <text>           justification recorded in the audit trail (required)
-  --json                    JSON output
-  -y, --yes                 skip the confirmation prompt
-  --dry-run                 compute and show the full effect; write nothing and
-                            call nothing external
-  --idempotency-key <key>   not needed: this command already deduplicates on the
-                            state it writes; accepted and ignored
-  -h, --help                display help for command
+  -e, --entity <idOrName>      legal entity to operate on (defaults to the
+                               active one)
+  -t, --tenant <id>            tenant (firm) whose data to scope to
+  -u, --user <email>           acting user, for attribution and permissions
+  --bank <account>             our bank account (name or id): the one the money
+                               left or, if it came in, entered; it must post to
+                               the ledger account the entry moved
+  --method <method>            how the money moved: transfer, check or other
+  --to-account <number>        account that received the transfer (CtaDest of
+                               the SAT voucher)
+  --to-bank <code>             destination bank key from the SAT c_Banco
+                               catalogue (3 digits)
+  --to-foreign-bank <name>     destination bank name when it is a foreign one
+  --to-own-account <ref>       our other bank account (name or id), in a
+                               transfer between two of ours
+  --payer-bank <code>          bank the money came from, a key of the SAT
+                               c_Banco catalogue (3 digits); only when money
+                               came in
+  --payer-foreign-bank <name>  name of the bank the money came from when it is a
+                               foreign one
+  --payer-account <number>     account the money came from; a cheque received
+                               requires it
+  --check-number <number>      cheque number; only with --method check
+  --sat-method <code>          SAT c_MetPagos code of another means of payment;
+                               only with --method other
+  --currency <code>            currency that moved, when the entry's bank line
+                               keeps only pesos
+  --exchange-rate <rate>       pesos per unit of --currency
+  --foreign-amount <amount>    amount that moved, in --currency
+  --beneficiary <name>         the other party: who received the money or who
+                               paid it (Benef of the SAT voucher); between own
+                               accounts, this entity unless you name another
+  --beneficiary-rfc <rfc>      RFC of the other party (RFC of the SAT voucher);
+                               between own accounts, this entity's unless you
+                               name another
+  --reason <text>              justification recorded in the audit trail
+                               (required)
+  --json                       JSON output
+  -y, --yes                    skip the confirmation prompt
+  --dry-run                    compute and show the full effect; write nothing
+                               and call nothing external
+  --idempotency-key <key>      not needed: this command already deduplicates on
+                               the state it writes; accepted and ignored
+  -h, --help                   display help for command
 
 Examples:
   A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.
     mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
   A check: its number; our bank account gives the issuing bank and the origin account.
     mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
+  Money that came in: who paid it, from which bank and account.
+    mnemosine entry trace record JE-2025-00014 --bank "Operativa BBVA" --method transfer --payer-bank 014 --payer-account 014180000000003331 --beneficiary "Cliente Sintetico SA de CV" --beneficiary-rfc CSI010101AB2 --reason "CEP received"
+  A transfer between two of our accounts, and a charge of the bank.
+    mnemosine entry trace record JE-2025-00015 --bank "Operativa BBVA" --method transfer --to-own-account "Nomina Santander" --reason "statement of the day"
+    mnemosine entry trace record JE-2025-00016 --bank "Operativa BBVA" --method other --sat-method 99 --beneficiary "Banco Sintetico SA" --beneficiary-rfc BSI010101AB3 --reason "fee of the statement"
 ```
 
 ### `mnemosine entry support` (alias: soporte)
@@ -4348,7 +4375,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
 
-The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does.
+The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
 
 Examples:
   Always first: the row and the column of every datum that cannot be loaded, and nothing written:
@@ -5445,7 +5472,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   -h, --help                               display help for command
 
-The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does.
+The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
 
 Examples:
   Always first: the row and the column of every datum that cannot be loaded, and nothing written:
@@ -8765,7 +8792,7 @@ Options:
 
 The first row names the columns. Every asset needs name, category (the name of its class), acquired (YYYY-MM-DD) and cost. The rest are optional: accumulated (the depreciation the opening balance already carries), salvage, life_months or life_years (the class gives it otherwise), in_service, number, serial, description, location, method, tax_method, macrs_class, automobile, and asset_account, accum_account and expense_account (codes of the chart; the class gives them otherwise). Their Spanish names work too (nombre, clase, fecha_de_adquisicion, costo, depreciacion_acumulada, valor_de_desecho, vida_util_meses, inicio_de_uso, numero, serie).
 
-The purchases are already in the opening balance, so no entry is written, and the months it carries are not depreciated again. The cost and the accumulated depreciation of the whole register are compared with each account of that balance: with a difference, nothing is loaded. The number tells one asset from another; without it, the name, the date, the cost and the serial do.
+The purchases are already in the opening balance, so no entry is written, and the months it carries are not depreciated again. The cost and the accumulated depreciation of the whole register are compared with each account of that balance: with a difference, nothing is loaded. The number tells one asset from another; without it, the name, the date, the cost and the serial do. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
 
 Examples:
   Always first: each datum that cannot be loaded, each account that does not agree, and nothing written:
@@ -12491,12 +12518,19 @@ Usage: mnemosine annual income-tax|isr [options] [command]
 The income tax of the year (LISR art. 9, NIF D-4)
 
 Options:
-  -h, --help              display help for command
+  -h, --help                  display help for command
 
 Commands:
-  close|cerrar [options]  Propose the current income tax of the year as a draft
-                          for review, from the fiscal result with its source
-  help [command]          display help for command
+  close|cerrar [options]      Propose the current income tax of the year as a
+                              draft for review, from the fiscal result with its
+                              source
+  record|registrar [options]  Record one item that reconciles the accounting
+                              result with the taxable income of the year, with
+                              its source
+  show|ver [options]          Show the annual ISR workpaper: from the accounting
+                              result to the resultado fiscal, the tax and the
+                              PTU base
+  help [command]              display help for command
 ```
 
 #### `mnemosine annual income-tax close` (alias: cerrar)
@@ -12531,6 +12565,72 @@ The deferred tax of the temporary differences (NIF D-4) is not proposed yet.
 Examples:
   See the income tax of 2026 without writing anything:
     mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run
+```
+
+#### `mnemosine annual income-tax record` (alias: registrar)
+
+```
+Usage: mnemosine annual income-tax record|registrar [options]
+
+Record one item that reconciles the accounting result with the taxable income of
+the year, with its source
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose workpaper the item belongs to (YYYY)
+  --kind <kind>                            the item: inflation_adjustment_accumulable | advances_collected | advances_accumulated_before | non_accumulable_income | non_deductible_expenses | non_deductible_exempt_pay | book_depreciation | tax_depreciation | inflation_adjustment_deductible | book_cost_of_sales | tax_cost_of_sales | credit_loss_allowance | bad_debt_deduction | ptu_paid
+  --amount <amount>                        the amount, zero or more: the kind already says whether it adds or takes off
+  --source <text>                          where the item was read: the schedule, listing or report it comes from
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Each kind moves one figure in one direction: income ones add to or take off the accumulable income, deduction ones add to or take off the authorized deductions, and ptu_paid is the PTU paid in the year (LISR art. 9 fr. I).
+Nothing is overwritten: the last capture of a kind is the one in force, and the earlier ones stay. Capture 0 to say an item is zero.
+The pending tax losses are not an item: they are the ones `mnemosine annual figure record --kind pending_tax_losses` keeps for the previous year's return.
+
+Examples:
+  The non-deductible expenses of 2026, without writing anything:
+    mnemosine annual income-tax record --year 2026 --kind non_deductible_expenses --amount 60000 --source "non-deductibles listing 2026" --dry-run
+  The tax deduction of investments that replaces the book depreciation:
+    mnemosine annual income-tax record --year 2026 --kind book_depreciation --amount 120000 --source "asset book diff 2026-12-31"
+    mnemosine annual income-tax record --year 2026 --kind tax_depreciation --amount 150000 --source "investment deduction schedule 2026"
+```
+
+#### `mnemosine annual income-tax show` (alias: ver)
+
+```
+Usage: mnemosine annual income-tax show|ver [options]
+
+Show the annual ISR workpaper: from the accounting result to the resultado
+fiscal, the tax and the PTU base
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year of the workpaper (YYYY)
+  -h, --help                               display help for command
+
+The accounting result is the year's revenue less its expenses as the ledger holds them, closing entries left out. The captured items take it to the accumulable income and the authorized deductions; less the PTU paid it is the utilidad fiscal, and less the pending losses updated to June the resultado fiscal, at the rate in force on 31 December (LISR art. 9).
+The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so.
+It writes nothing.
+
+Examples:
+  The workpaper of 2026:
+    mnemosine annual income-tax show --year 2026
 ```
 
 ### `mnemosine annual inventory` (alias: inventario)
@@ -12789,6 +12889,74 @@ Examples:
     mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run
   Draft it:
     mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000
+```
+
+## `mnemosine isr`
+
+```
+Usage: mnemosine isr [options] [command]
+
+Income tax of wages (ISR): the annual tax of each worker
+
+Options:
+  -h, --help                      display help for command
+
+Commands:
+  annual-adjustment|ajuste-anual  The annual ISR the employer computes for each
+                                  worker (LISR art. 97)
+  help [command]                  display help for command
+```
+
+### `mnemosine isr annual-adjustment` (alias: ajuste-anual)
+
+```
+Usage: mnemosine isr annual-adjustment|ajuste-anual [options] [command]
+
+The annual ISR the employer computes for each worker (LISR art. 97)
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  calculate|calcular [options]  Compute each worker's annual ISR against what
+                                was withheld in the year, and who is left out
+                                and why; writes nothing
+  help [command]                display help for command
+```
+
+#### `mnemosine isr annual-adjustment calculate` (alias: calcular)
+
+```
+Usage: mnemosine isr annual-adjustment calculate|calcular [options]
+
+Compute each worker's annual ISR against what was withheld in the year, and who
+is left out and why; writes nothing
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            calendar year of the income (YYYY): what was paid from 1 January to 31 December
+  --employee <number>                      show only this employee number
+  --own-return <numbers>                   employee numbers, comma-separated, who told the employer in writing that they file their own annual return (LISR art. 97 c)
+  -h, --help                               display help for command
+
+The figures are those of the approved and paid pay runs paid in the year, plus the opening figures of the worker (`employee opening-ytd add`). The tax is the annual tariff of LISR art. 152 on the taxable income, less the employment subsidy caused and never below zero; `difference` is that tax less the ISR withheld: positive, the worker owes it; negative, it is in their favor.
+
+Excluded, with every reason in `reasons`: who started after 1 January or left before 1 December, who earned over 400,000 (the policy `annual_isr_income_limit_basis` says of which income), who files their own return, who is not a wage earner, who was paid for a separation (its tax has its own rule, LISR art. 95), and who has no whole year here.
+
+It withholds, refunds and files nothing. The difference a worker owes is due in February of the next year; one in their favor is credited against the withholding of December and the next ones.
+
+Examples:
+  The sheet of 2026, with two workers who file their own return:
+    mnemosine isr annual-adjustment calculate --year 2026 --own-return E004,E019
+  One worker, as JSON:
+    mnemosine isr annual-adjustment calculate --year 2026 --employee E001 --json
 ```
 
 ## `mnemosine legal-parameter` (alias: parametro-legal)
@@ -13388,9 +13556,9 @@ Commands:
                                     CURP, NSS; declare a Mexican employee's
                                     minimum-wage zone; or record a US employee's
                                     new Form W-4
-  opening-ytd|acumulado-inicial     Wages a US worker was paid in a year before
-                                    payroll ran here, which count toward the
-                                    yearly caps
+  opening-ytd|acumulado-inicial     What a worker was paid in a year before
+                                    payroll ran here: it counts toward the US
+                                    yearly caps and the Mexican annual ISR
   benefit-terms|prestaciones        A worker's own aguinaldo days, vacation
                                     premium and extra vacation days, dated, over
                                     the entity's answers
@@ -13553,17 +13721,17 @@ Examples:
 ```
 Usage: mnemosine employee opening-ytd|acumulado-inicial [options] [command]
 
-Wages a US worker was paid in a year before payroll ran here, which count toward
-the yearly caps
+What a worker was paid in a year before payroll ran here: it counts toward the
+US yearly caps and the Mexican annual ISR
 
 Options:
   -h, --help                        display help for command
 
 Commands:
-  add|agregar [options] <employee>  Record the wages of a year paid before the
+  add|agregar [options] <employee>  Record what was paid in a year before the
                                     system for one base, with its source; a
                                     correction is another add
-  list|listar [options] <employee>  List the wages paid before the system
+  list|listar [options] <employee>  List the figures paid before the system
                                     recorded for a worker, every correction
                                     included; read only
   help [command]                    display help for command
@@ -13574,7 +13742,7 @@ Commands:
 ```
 Usage: mnemosine employee opening-ytd add|agregar [options] <employee>
 
-Record the wages of a year paid before the system for one base, with its source;
+Record what was paid in a year before the system for one base, with its source;
 a correction is another add
 
 Arguments:
@@ -13590,15 +13758,15 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --year <yyyy>                            calendar year the wages were paid in, as YYYY
-  --base <base>                            the cap they count toward: social_security | medicare | futa | suta
+  --base <base>                            what the figure is: social_security | medicare | futa | suta | isr_total_income | isr_taxable_income | isr_withheld | employment_subsidy; the first four are of US workers, the last four of Mexican ones
   --state <code>                           two-letter state whose unemployment base they count toward; only with --base suta
-  --wages <amount>                         wages of the year paid before the system that were subject to the base, uncapped, such as 7000.00
+  --wages <amount>                         amount of the year before the system for the base, uncapped, such as 7000.00
   --source <text>                          the document the figure comes from: the previous provider's year-to-date register, the Forms 941 filed
   --reason <text>                          why it is recorded, kept in the audit trail
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state's SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. Nothing is posted.
+For a US worker, every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state's SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. For a Mexican worker, `isr annual-adjustment calculate` adds four figures to the paychecks of the year: isr_total_income (all the wages, the exempt part included), isr_taxable_income, isr_withheld and employment_subsidy (the subsidy caused). Record the four, zeros included. Nothing is posted.
 
 Examples:
   FUTA wages of 2026 paid through the previous provider:
@@ -13612,7 +13780,7 @@ Examples:
 ```
 Usage: mnemosine employee opening-ytd list|listar [options] <employee>
 
-List the wages paid before the system recorded for a worker, every correction
+List the figures paid before the system recorded for a worker, every correction
 included; read only
 
 Arguments:

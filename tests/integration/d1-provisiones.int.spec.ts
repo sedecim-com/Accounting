@@ -2,7 +2,7 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, crearEntidadHermana, storeUncheckedAnswer, type Fixture } from './helpers/tenant-fixture.js';
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { reverseJournalEntry } from '../../src/services/accounting/posting.js';
@@ -613,22 +613,16 @@ describe('la corrida se detiene antes de escribir un pasivo que no puede defende
 
   it('un valor fuera del vocabulario del panel detiene la corrida entera', async () => {
     enterTenant(A.tenantId);
-    // El panel acepta valor libre (los catálogos no lo cubren todo) y lo anota.
-    // El motor NO puede: entre `nominal` e `integrado` hay un 20 % de diferencia
+    // An answer stored before the panel checked them (MNE-001-1276).
+    // El motor NO puede leerla: entre `nominal` e `integrado` hay un 20 % de diferencia
     // en el importe de cada mes, y elegir uno en silencio es lo que hace que un
     // pasivo equivocado se descubra un año después.
-    await resolvePolicy(
-      { tenantId: VOCAB.tenantId, entityId: VOCAB.entityId },
-      'provision_base_salarial',
-      'integrado_pero_a_medias',
-      VOCAB.userId,
-      'la prueba escribe un valor que el catálogo no ofrece'
-    );
+    await storeUncheckedAnswer(VOCAB, 'provision_base_salarial', 'integrado_pero_a_medias');
     await altaEmpleado(VOCAB, { ...BETO, numero: 'VO-BETO' });
 
     await expect(
       runMonthlyProvisions(VOCAB.entityId, VOCAB.periodos[3], VOCAB.userId)
-    ).rejects.toThrow(/provision_base_salarial is set to "integrado_pero_a_medias"/);
+    ).rejects.toThrow(/"integrado_pero_a_medias" is not one of the options of "provision_base_salarial"/);
   });
 
   it('un «terminated» sin fecha de baja se nombra y se salta, sin frenar a los demás', async () => {

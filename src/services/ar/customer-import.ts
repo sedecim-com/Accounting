@@ -13,6 +13,7 @@ import { createCustomer, customerLabel, type CreateCustomerInput } from './custo
 export const customerImport: RecordImport<CreateCustomerInput> = {
   kind: 'customer',
   auditedAs: 'customers',
+  keptAs: 'customers',
   columns: [
     { name: 'name', aliases: ['nombre', 'razon_social', 'company_name', 'cliente'], field: 'company_name', maxLength: 255 },
     { name: 'first_name', aliases: ['nombre_de_pila', 'nombres'], field: 'first_name', maxLength: 100 },

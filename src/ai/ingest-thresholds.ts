@@ -70,9 +70,8 @@ export async function resolverUmbralesConPanel(
   // aunque una bandera --no-auto-post apague el interruptor real.
   const sombra = polAuto.defined && polAuto.value === 'shadow';
 
-  // El vocabulario del panel está cerrado al declarar y abierto al escribir:
-  // sólo el literal 'on' enciende ('shadow' NO postea: opina). Un valor
-  // desconocido no puede acabar posteando sin revisión.
+  // Sólo el literal 'on' enciende ('shadow' NO postea: opina). Un valor
+  // desconocido no llega aquí: `getPolicy` se detiene en él (MNE-001-1276).
   const autorizado = polAuto.defined
     ? polAuto.value === 'on'
     : UMBRALES_INGESTA_OMISION.autoPost;

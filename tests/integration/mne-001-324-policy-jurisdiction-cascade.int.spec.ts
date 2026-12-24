@@ -63,7 +63,11 @@ async function moved(entityId: string): Promise<string[]> {
   const out: string[] = [];
   for (const spec of POLICY_CATALOG) {
     const before = await resolvedBefore(entityId, spec.key);
-    const after = (await getPolicy({ tenantId: mx.tenantId, entityId }, spec.key)).value;
+    const after = await getPolicy({ tenantId: mx.tenantId, entityId }, spec.key).then(
+      (p) => p.value,
+      // MNE-001-1276: an answer the entity's jurisdiction does not have stops the read.
+      (e: { code?: string }) => { if (e.code !== 'POLICY_VALUE_UNKNOWN') throw e; return 'stops'; }
+    );
     if (before !== after) out.push(`${spec.key}: ${before} -> ${after}`);
   }
   return out;
@@ -163,6 +167,9 @@ describe('no resolved value moves for an existing entity, over every registered 
     expect(forMx).toMatchObject({ status: 'unanswered', value: 'dos_pasos_hasta_asamblea' });
   });
 
+  /** The one universal default the United States does not offer (MNE-001-1276): its reader stops, on neither option. */
+  const US_STOPS = ['fuente_tipo_cambio: dof -> stops'];
+
   it('with every key answered by the firm: nothing moves for either, the tenant link beats the country default', async () => {
     // The firm answers each key with the universal default: for the US entity
     // that is the answer that DIFFERS from its jurisdiction default.
@@ -173,7 +180,7 @@ describe('no resolved value moves for an existing entity, over every registered 
       [mx.tenantId]
     );
     expect(await moved(mx.entityId)).toEqual([]);
-    expect(await moved(us.entityId)).toEqual([]);
+    expect(await moved(us.entityId)).toEqual(US_STOPS);
     const u = await getPolicy({ tenantId: mx.tenantId, entityId: us.entityId }, KEY);
     expect(u).toMatchObject({ value: 'dos_pasos_hasta_asamblea', defined: true, link: 'tenant', jurisdiction: null });
   });
@@ -189,7 +196,7 @@ describe('no resolved value moves for an existing entity, over every registered 
       [mx.tenantId, mx.entityId, KEY]
     );
     expect(await moved(mx.entityId)).toEqual([]);
-    expect(await moved(us.entityId)).toEqual([]);
+    expect(await moved(us.entityId)).toEqual(US_STOPS);
     const m = await getPolicy({ tenantId: mx.tenantId, entityId: mx.entityId }, KEY);
     expect(m).toMatchObject({ value: 'directo_a_acumulados', defined: true, link: 'entity' });
   });
@@ -207,17 +214,17 @@ describe('the middle link: an answer of the tenant for one jurisdiction', () => 
            (tenant_id, entity_id, key, category, question, impact, options, default_value,
             status, resolved_value, resolved_by, resolved_at, jurisdiction, source)
          VALUES ($1, NULL, $2, 'contable', 'q', 'i', '[]'::jsonb, $3,
-                 'resolved', 'ANSWER_FOR_US', 'test', NOW(), 'US', 'test')`,
+                 'resolved', 'fed', 'test', NOW(), 'US', 'test')`,
         [mx.tenantId, key, universal]
       );
       const u = await getPolicy({ tenantId: mx.tenantId, entityId: us.entityId }, key);
-      expect(u).toMatchObject({ value: 'ANSWER_FOR_US', defined: true, link: 'tenant_jurisdiction', jurisdiction: 'US' });
+      expect(u).toMatchObject({ value: 'fed', defined: true, link: 'tenant_jurisdiction', jurisdiction: 'US' });
       const m = await getPolicy({ tenantId: mx.tenantId, entityId: mx.entityId }, key);
       expect(m).toMatchObject({ value: universal, link: 'tenant', jurisdiction: null });
       // The listing of each entity follows the same row.
       const listed = async (entityId: string): Promise<string | null | undefined> =>
         (await listPolicies({ tenantId: mx.tenantId, entityId })).find((p) => p.key === key)?.resolved_value;
-      expect(await listed(us.entityId)).toBe('ANSWER_FOR_US');
+      expect(await listed(us.entityId)).toBe('fed');
       expect(await listed(mx.entityId)).toBe(universal);
     } finally {
       await query(`DELETE FROM policy_decisions WHERE tenant_id = $1 AND key = $2 AND jurisdiction = 'US'`, [

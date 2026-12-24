@@ -77,6 +77,7 @@ export async function assetImport(ctx: ImportContext): Promise<RecordImport<Dato
   return {
     kind: 'asset',
     auditedAs: 'fixed_assets',
+    keptAs: 'fixed_assets',
     texts: { repeated: 'asset_import.repeated', sameName: 'asset_import.same_name' },
     columns: [
       { name: 'name', aliases: ['nombre', 'activo', 'asset_name'], field: 'asset_name', maxLength: 255 },
