@@ -1,5 +1,5 @@
 -- ============================================================
--- 424 · A CREDIT NOTE'S APPLICATION HAS ITS DAY (MNE-001-1304, #1782)
+-- 427 · A CREDIT NOTE'S APPLICATION HAS ITS DAY (MNE-001-1304, #1782)
 --
 -- An application was dated by the instant its row was written, so one captured
 -- in September for a credit settled in August left the invoice owing it at the
