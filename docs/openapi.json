@@ -2786,6 +2786,10 @@
                   "notes": {
                     "type": "string",
                     "maxLength": 2000
+                  },
+                  "hash": {
+                    "type": "string",
+                    "pattern": "^[0-9a-f]{64}$"
                   }
                 },
                 "additionalProperties": true,
@@ -6644,7 +6648,11 @@
                       "social_security",
                       "medicare",
                       "futa",
-                      "suta"
+                      "suta",
+                      "isr_total_income",
+                      "isr_taxable_income",
+                      "isr_withheld",
+                      "employment_subsidy"
                     ]
                   },
                   "state": {

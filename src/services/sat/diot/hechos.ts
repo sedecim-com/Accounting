@@ -115,7 +115,10 @@ import { LATE_INVOICE_VAT_KEY, VAT_DOCUMENT_DATE } from '../../accounting/vat-su
 // the ledger debited the creditable account; cash applied before its cashing
 // still waits for the bank. A row with no stored day, written before the day
 // was kept, reads its payment's date as it always did, so no month already
-// shown moves.
+// shown moves. The two notices about checks read the same days (MNE-001-747,
+// `checksToFlag`): one that still waits for its cashing is named from the month
+// it was applied in, and one credited before its cashing in the month the facts
+// count that application in.
 //
 // THE DAY OF AN UNDO (MNE-001-682, #855)
 //
@@ -505,16 +508,26 @@ async function gastosPagadosEnElMes(
 interface CheckRow extends FilaGasto {
   label: string;
   signed_on: string;
+  /** The days of the applications the row sums, in order (`APPLIED_ON`). */
+  applied_on: string;
   cashed_on: string | null;
   applied: string;
 }
 
 /**
  * The cheques the month has to speak of, one row per cheque and bill: the one
- * that holds its IVA and has no cashing recorded (signed up to the month's
- * end), and the one credited on its payment day, in this month, that the bank
- * cashed in a later one. Live applications of completed payments only, scoped
- * at both ends of the bridge.
+ * that holds its IVA and has no cashing recorded, and the one credited in this
+ * month that the bank cashed in a later one. Live applications of completed
+ * payments only, scoped at both ends of the bridge.
+ *
+ * CONTRACT: MNE-001-747 · each application is read on the day the facts read
+ * it, so the notices of the DIOT and of the IVA workpaper (SAT deliverables)
+ * speak of the month the facts count, and only of what was applied by then
+ * (LIVA art. 1o.-B). One credited before its cashing is named in the month of
+ * its `APPLICATION_CREDIT_DATE`. That day is NULL for a check that waits for
+ * its cashing, which is named from the month of its `APPLIED_ON`: before it,
+ * the check had paid nothing of the bill. The figures declared do not move,
+ * and a row with no stored day reads its payment's date, as it always did.
  */
 async function checksToFlag(
   client: pg.PoolClient,
@@ -528,6 +541,7 @@ async function checksToFlag(
             COALESCE(vp.check_number, vp.payment_number) AS label,
             to_char(vp.payment_date, 'YYYY-MM-DD') AS signed_on,
             to_char(vp.check_cleared_date, 'YYYY-MM-DD') AS cashed_on,
+            array_to_string(array_agg(DISTINCT ${APPLIED_ON} ORDER BY ${APPLIED_ON}), ', ') AS applied_on,
             SUM(pa.amount_applied)::text AS applied
        FROM bills b
        JOIN payment_applications pa ON pa.bill_id = b.id
@@ -540,9 +554,9 @@ async function checksToFlag(
         AND vp.payment_method = 'check'
         AND pa.unapplied_at IS NULL
         AND b.status NOT IN ('void', 'cancelled')
-        AND ((NOT e.early AND vp.check_cleared_date IS NULL AND vp.payment_date <= $3::date)
+        AND ((NOT e.early AND vp.check_cleared_date IS NULL AND ${APPLIED_ON} <= $3::date)
           OR (e.early AND vp.check_cleared_date > $3::date
-              AND vp.payment_date >= $2::date AND vp.payment_date <= $3::date))
+              AND ${APPLICATION_CREDIT_DATE} BETWEEN $2::date AND $3::date))
       GROUP BY b.id, vp.id
       ORDER BY vp.payment_date, vp.payment_number, b.bill_number`,
     [entityId, range.desde, range.hasta]
@@ -1069,7 +1083,7 @@ export async function hechosDelMes(
 
   // ── The cheque: what the month does not credit yet, or credited early ──
   // Notices only. Waiting for the cashing never underpays, and a cheque
-  // credited on its payment day keeps that month: the past is not rewritten.
+  // credited before its cashing keeps that month: the past is not rewritten.
   // A bill declared by its own entry is not dated by its payments at all.
   for (const c of checks) {
     if ((await eventOf(c)) !== 'payment' || notCreditable.has(c.id)) continue;
@@ -1082,7 +1096,7 @@ export async function hechosDelMes(
             documentId: c.id,
             documentNumber: c.bill_number,
             mensaje:
-              `El cheque ${c.label} del ${c.signed_on} pagó ${q(new Decimal(c.applied))} del gasto ` +
+              `El cheque ${c.label} del ${c.signed_on} se aplicó el ${c.applied_on} por ${q(new Decimal(c.applied))} al gasto ` +
               `${c.bill_number} y no tiene cobro registrado: su IVA (${iva}) sigue en la 1135 y ningún mes ` +
               `lo acredita hasta que el banco lo cobre. Registra el cobro con \`bank check reconcile\`.`,
           }
@@ -1092,7 +1106,7 @@ export async function hechosDelMes(
             documentId: c.id,
             documentNumber: c.bill_number,
             mensaje:
-              `El cheque ${c.label} del ${c.signed_on} pagó el gasto ${c.bill_number} y su póliza acreditó ` +
+              `El cheque ${c.label} del ${c.signed_on} se aplicó el ${c.applied_on} al gasto ${c.bill_number} y su póliza acreditó ` +
               `el IVA ese día, pero el banco lo cobró el ${c.cashed_on}: el pago con cheque se da por hecho ` +
               `el día del cobro, así que ese IVA (${iva}) corresponde al mes ${c.cashed_on.slice(0, 7)}. Este ` +
               `mes lo conserva, como lo hizo el mayor; si su declaración ya se presentó con él, puede ` +

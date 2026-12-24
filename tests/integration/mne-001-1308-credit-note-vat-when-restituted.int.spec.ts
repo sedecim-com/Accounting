@@ -214,6 +214,15 @@ describe('a month already filed', () => {
     const september = await paper(f, 9);
     expect(box(september)).toEqual(['0.00', '0.00']);
     expect(said(september, FILED)).toContain(n.number);
+
+    // Left without effect (MNE-001-748), the month is not filed: the note waits for its refund like any other.
+    await recordFiledReturn(entityScope(f.tenantId, f.entityId), {
+      obligation: 'iva_monthly', period: '2026-07', filedOn: '2026-08-20', acknowledgementNumber: 'OP-SYN-1309',
+      replacesAcknowledgement: 'OP-SYN-1308', withoutEffect: true,
+    });
+    expect(box(await paper(f, 7))).toEqual(['0.00', '0.00']);
+    await sale(f, '2026-09-01');
+    expect(box(await paper(f, 9))).toEqual(['800.00', '128.00']);
   });
 });
 

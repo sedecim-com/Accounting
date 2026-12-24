@@ -100,6 +100,8 @@ function entriesCell(numbers: string[], cap: number | undefined): string {
  * One row per line: both columns, and the pólizas it rests on by number. The
  * `line` column is `<form>.<key>` and is unique across forms, so `--quiet`
  * prints an id that names one line (a bare key repeats across the two forms).
+ * `capture` says what a person types into the SAT's IVA tool for the line
+ * from 2024 (MNE-001-631): `value` or `proportion`, empty otherwise.
  */
 export function workpaperRows(wp: FilingWorkpaper, cap?: number): Row[] {
   return wp.sections.flatMap((s) => [
@@ -116,10 +118,11 @@ export function workpaperRows(wp: FilingWorkpaper, cap?: number): Row[] {
           ? (l.source.returns?.length ? `filed_returns(${l.source.returns.map((r) => r.acknowledgementNumber).join(' ')})` : 'filed_returns')
         : l.source.ref ? `${l.source.kind}:${l.source.ref}` : l.source.kind,
       entries: entriesCell(l.source.entries.map((e) => e.entryNumber), cap),
+      capture: l.capture ?? '',
     })),
     ...(s.resultCents === null
-      ? [{ line: `${s.form}.blocked`, cents: '', whole: '', source: s.blockedBy.join(' '), entries: '' }]
-      : [{ line: `${s.form}.result`, cents: s.resultCents, whole: s.resultWhole ?? '', source: 'derived', entries: '' }]),
+      ? [{ line: `${s.form}.blocked`, cents: '', whole: '', source: s.blockedBy.join(' '), entries: '', capture: '' }]
+      : [{ line: `${s.form}.result`, cents: s.resultCents, whole: s.resultWhole ?? '', source: 'derived', entries: '', capture: '' }]),
   ]);
 }
 

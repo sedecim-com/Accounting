@@ -1,7 +1,9 @@
 import { query, withTransaction } from '../../database/connection.js';
 import { requireIdsOfEntity } from '../../database/scope.js';
 import { AccountingError, ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import { registrarAuditoria } from '../audit/audit-log.js';
 import type { LineWithSuggestion } from './pre-registration-service.js';
+import { CANCELLED_AT_SAT, LIVE_BILLS } from './voided-bill-cfdi.js';
 
 // ============================================================
 // ING-2 · #319 (MNE-001-030) — CODING A CFDI BY HAND.
@@ -145,6 +147,98 @@ export async function rejectPreRegistration(
   const own = await query('SELECT 1 FROM pre_registrations WHERE id = $1 AND entity_id = $2', [preRegistrationId, entityId]);
   if (own.rows.length === 0) throw new NotFoundError('Pre-Registration', preRegistrationId);
   return null;
+}
+
+export interface RestoredPreRegistration {
+  /** The row as it stands now, back in `draft`. */
+  row: Record<string, unknown>;
+  /** The UUID of its CFDI; null for a row that came from no XML. */
+  uuid: string | null;
+  /** The entity issued it: it is a sale, or a note of one, and `cfdi post` is its door. */
+  issued: boolean;
+  /** The void bill it still names (MNE-001-1011), whose CFDI is processed again only with a reason. */
+  voidedBill: string | null;
+}
+
+/**
+ * MNE-001-1249 · The way back from `rejectPreRegistration`: a person returns a
+ * CFDI rejected by mistake to the inbox, once, with a reason. It waits as any
+ * CFDI a person has to look at, `draft` and `needs_review`, so no scheduled
+ * batch and no firm rule in auto mode picks it up.
+ *
+ * The rejection wrote the status, a note and, when it was pending, the
+ * approval; nothing else (what the period close, the substitution chain and the
+ * agent's wake-up see of a rejected row, they read from its status). Back in
+ * the inbox a row that asks for approval is `pending` whatever it had: an
+ * approval given before the rejection does not outlive it.
+ *
+ * Refused, with nothing written: a row that is not `rejected`, one that is in
+ * the books, and one whose CFDI the SAT reports cancelled. One that a CFDI of
+ * its chain (TipoRelacion 04) already booked does come back: posting it is what
+ * asks that, and names the other.
+ */
+export async function restorePreRegistration(r: {
+  tenantId: string; entityId: string; preRegistrationId: string; userId: string; reason: string;
+}): Promise<RestoredPreRegistration> {
+  const reason = r.reason.trim();
+  if (!reason) throw new ValidationError({ key: 'inbox.restore.reason_required' }, 'reason');
+  const own = [r.preRegistrationId, r.entityId];
+  return withTransaction(async (client) => {
+    const { rows: [was] } = await client.query<Record<string, unknown>>(
+      `SELECT status, validation_status, validation_errors, approval_status, approved_by, approved_at,
+              (bill_id IS NOT NULL OR journal_entry_id IS NOT NULL OR result_id IS NOT NULL) AS made_something
+         FROM pre_registrations WHERE id = $1 AND entity_id = $2 FOR UPDATE`,
+      own
+    );
+    if (!was) throw new NotFoundError('Pre-Registration', r.preRegistrationId);
+    const { made_something: madeSomething, ...before } = was;
+    if (was.status !== 'rejected') {
+      throw new ConflictError({ key: 'inbox.restore.not_rejected', params: { id: r.preRegistrationId, status: String(was.status) } });
+    }
+    // Its own statement, after the lock: a bill committed while the lock was waited for is seen here.
+    const { rows: [cfdi] } = await client.query<{
+      uuid: string | null; issued: boolean; cancelled: boolean; live: string | null; voided: string | null;
+    }>(
+      `SELECT x.cfdi_uuid AS uuid, COALESCE(upper(x.emisor_rfc) = upper(le.tax_id), false) AS issued,
+              ${CANCELLED_AT_SAT} AS cancelled, ${LIVE_BILLS} AS live,
+              CASE WHEN b.status = 'void' THEN b.bill_number END AS voided
+         FROM pre_registrations p
+         JOIN legal_entities le ON le.id = p.entity_id
+         LEFT JOIN xml_documents x ON x.id = p.xml_document_id AND x.entity_id = p.entity_id
+         LEFT JOIN bills b ON b.id = p.bill_id AND b.entity_id = p.entity_id
+        WHERE p.id = $1 AND p.entity_id = $2`,
+      own
+    );
+    if (cfdi.cancelled) throw new ConflictError({ key: 'inbox.restore.cancelled_at_sat', params: { uuid: String(cfdi.uuid) } });
+    if (cfdi.live !== null || (madeSomething && cfdi.voided === null)) {
+      throw new ConflictError({ key: 'inbox.restore.booked', params: { id: r.preRegistrationId, bills: cfdi.live ?? 'none' } });
+    }
+
+    const restored = await client.query<Record<string, unknown>>(
+      `UPDATE pre_registrations
+          SET status = 'draft', validation_status = 'needs_review', validation_errors = NULL,
+              notes = COALESCE(notes, '') || $3,
+              approval_status = CASE WHEN requires_approval THEN 'pending' ELSE approval_status END,
+              approved_by = CASE WHEN requires_approval THEN NULL ELSE approved_by END,
+              approved_at = CASE WHEN requires_approval THEN NULL ELSE approved_at END,
+              updated_at = NOW()
+        WHERE id = $1 AND entity_id = $2 AND status = 'rejected'
+        RETURNING *`,
+      [...own, `\nReturned to the inbox: ${reason}`]
+    );
+    if (restored.rowCount !== 1) {
+      throw new ConflictError({ key: 'inbox.restore.not_rejected', params: { id: r.preRegistrationId, status: 'changed' } });
+    }
+    const [row] = restored.rows;
+    await registrarAuditoria(client, {
+      tenantId: r.tenantId, legalEntityId: r.entityId, userId: r.userId,
+      action: 'update', entityType: 'pre_registrations', entityId: r.preRegistrationId,
+      oldValues: before,
+      newValues: { status: row.status, validation_status: row.validation_status, approval_status: row.approval_status },
+      reason,
+    });
+    return { row, uuid: cfdi.uuid, issued: cfdi.issued, voidedBill: cfdi.voided };
+  });
 }
 
 export async function codePreRegistration(

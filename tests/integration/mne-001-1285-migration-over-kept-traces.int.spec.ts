@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import pg from 'pg';
 
 /**
- * Migration 428 (MNE-001-1285) · the trace of an entry gains the columns of
+ * Migration 434 (MNE-001-1285) · the trace of an entry gains the columns of
  * money that comes in, of a transfer between own accounts, of another currency
  * and of another means of payment, over a database that already keeps the
  * traces of two firms.

@@ -7,7 +7,7 @@ import {
   type MonthlyObligation,
   type ObligationState,
 } from '../services/fiscal/monthly-obligations.js';
-import type { FiledReturnObligation } from '../services/fiscal/filed-returns.js';
+import type { MonthlyReturnObligation } from '../services/fiscal/filed-returns.js';
 import { todayFor } from '../services/policy/today.js';
 import { textIn } from '../utils/errors.js';
 import type { Palette } from './palette.js';
@@ -62,7 +62,7 @@ interface Opts {
 
 const PERIOD = /^\d{4}-(0[1-9]|1[0-2])$/;
 
-const NAMES: Readonly<Record<FiledReturnObligation, TranslationKey>> = {
+const NAMES: Readonly<Record<MonthlyReturnObligation, TranslationKey>> = {
   iva_monthly: 'obligation.name.iva_monthly',
   isr_provisional: 'obligation.name.isr_provisional',
   withholdings: 'obligation.name.withholdings',

@@ -67,7 +67,10 @@ vi.mock('../../src/services/assets/asset-register.js', () => ({
   listAssets: vi.fn(),
   showAsset: vi.fn(),
 }));
-vi.mock('../../src/services/assets/asset-reconcile.js', () => ({ reconcileAssetRegister: vi.fn() }));
+vi.mock('../../src/services/assets/asset-reconcile.js', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/services/assets/asset-reconcile.js')>()),
+  reconcileAssetRegister: vi.fn(),
+}));
 vi.mock('../../src/services/assets/asset-class-create.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/services/assets/asset-class-create.js')>()),
   createAssetClass: vi.fn(),

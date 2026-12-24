@@ -1,6 +1,6 @@
 import type { ITaxCalculator, TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import Decimal from 'decimal.js';
-import { getBrackets, applyBrackets, paymentYear, payrollDataGap, periodsPerYear } from '../tax-engine/tax-tables.js';
+import { getBrackets, applyBrackets, payDateOrYearEnd, payrollDataGap, periodsPerYear } from '../tax-engine/tax-tables.js';
 import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../../utils/calendar-date.js';
 import {
@@ -58,8 +58,8 @@ export class MexicoIsrCalculator implements ITaxCalculator {
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
     const { taxable_wages, pay_frequency } = input;
-    // The tariff of the year the wage is PAID, not of the period's label (#242).
-    const tax_year = paymentYear(input);
+    // The tariff in force the day the wage is PAID, not the one of the period's label (#242, MNE-001-276).
+    const payDay = payDateOrYearEnd(input);
 
     if (taxable_wages <= 0) {
       return {
@@ -72,10 +72,10 @@ export class MexicoIsrCalculator implements ITaxCalculator {
     }
 
     const freq = tarifaDelPeriodo(pay_frequency);
-    const brackets = await getBrackets('MX', 'isr', tax_year, null, freq);
+    const brackets = await getBrackets('MX', 'isr', payDay, null, freq);
 
     if (brackets.length === 0) {
-      throw new Error(`No ISR brackets found for year ${tax_year}, freq ${freq}`);
+      throw new Error(`No ISR brackets found on ${payDay}, freq ${freq}`);
     }
 
     const { tax, rate } = applyBrackets(brackets, taxable_wages);

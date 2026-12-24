@@ -81,6 +81,7 @@ Commands:
   chart|catalogo                         Chart of accounts: bring a firm catalog in
   opening-balance|saldo-inicial          Opening balances migrated from the Anexo 24 trial balance of the previous system
   entry|poliza                           Journal entries: draft, inspect, validate, post, reverse and void
+  draft|borrador                         The journal entry drafts waiting for a person, by id: read them, and see the hash of what an approval would post
   period|periodo                         Fiscal periods: what exists, what state it is in, opening a future one and locking a filed one
   year|ejercicio                         Fiscal years: the calendar an entity keeps its books in
   vendor|proveedor                       Vendor master: who we owe money to, on what terms, under which tax id
@@ -108,9 +109,11 @@ Commands:
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
   obligation|obligacion                  The entity's obligations with the tax authority: what is due, and what was filed
+  portfolio|cartera [options]            List the clients you were granted: the current period of each, its ended periods still open, and the drafts and questions that wait for a person
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
+  isr                                    Income tax of wages (ISR): the annual tax of each worker
   legal-parameter|parametro-legal        The figures of the law, each with the date it starts to rule and its official source
   inpc                                   The INPC series (consumer price index) that updates losses, investments and balances by inflation, with its base and source
   isn                                    Mexican state payroll tax: capture the state rates with their grounds, and see what a pay run owes
@@ -1178,6 +1181,7 @@ Reopens an already resolved definition (the policy changed)
 
 Options:
   -e, --entity <idOrName>  Legal entity
+  -u, --user <email>       Who reopens it
   --jurisdiction <code>    Reopen the tenant answer of this fiscal jurisdiction
                            (MX or US); --entity must be one of its entities
   -y, --yes                skip the confirmation prompt
@@ -2012,6 +2016,7 @@ Commands:
   apply|aplicar [options] <payment>       Apply an existing payment to specific bills: partial, with discount, or short-paid
   unapply|desaplicar [options] <payment>  Unapply a payment from a bill as a NEW dated event: the bill is owed again, the cash goes back on account
   reverse|reversar [options] <payment>    Reverse a payment that came back: mirrors every entry it posted, dated; its bills are owed again
+  show|ver [options] <payment>            Show a vendor payment: its applications with the day of each, withholdings, bank reference and ledger entry
   trace|rastro                            The payment trace of a registered payment: its cheque, and the account and bank the money went to
   help [command]                          display help for command
 ```
@@ -2185,6 +2190,35 @@ Examples:
   mnemosine payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31
 ```
 
+### `mnemosine payment show` (alias: ver)
+
+```
+Usage: mnemosine payment show|ver [options] <payment>
+
+Show a vendor payment: its applications with the day of each, withholdings, bank
+reference and ledger entry
+
+Arguments:
+  payment                                  payment number (VPMT-2026-00019) or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  One payment, with the day of each application and what its bills withheld:
+    mnemosine payment show VPMT-2026-00019
+  As JSON, for a script that reads those days:
+    mnemosine payment show VPMT-2026-00019 --json
+```
+
 ### `mnemosine payment trace` (alias: rastro)
 
 ```
@@ -2297,6 +2331,7 @@ Options:
   -h, --help               display help for command
 
 The mirror takes back every line of the note's entry: the cost, the VAT it took out of 1135 and the VAT it took out of 1130. The bill owes the note's total again, never above its own total, and can then be voided with `bill void`. It cancels nothing before the SAT.
+The inbox does not post the note again on its own. If it was undone by mistake, ask for it: `bill inbox run <id> --reason "<why>"`, with the id this command prints.
 
 Examples:
   See the mirror it would post, writing nothing:
@@ -3021,6 +3056,7 @@ Options:
 Commands:
   list|listar [options] [search]            Search journal entries by text, account, date, amount, state, type or source
   show|ver [options] <number>               Show one entry with its lines, totals, period and linked reversal
+  explain|explicar [options] <number>       Explain why an entry is in the books: the draft or source it came from, who created and posted it, and who approved it
   create|crear [options]                    Create a journal entry — ALWAYS a draft; posting is a separate human step
   check|verificar [options]                 Run the seven NIF validation rules over an entry or a document; writes nothing
   line|renglon                              Ledger lines: from an account balance down to the entries behind it
@@ -3105,6 +3141,35 @@ Examples:
   mnemosine entry show JE-2026-00042
   # Header only, as JSON, for a script.
   mnemosine entry show JE-2026-00042 --no-lines --json
+```
+
+### `mnemosine entry explain` (alias: explicar)
+
+```
+Usage: mnemosine entry explain|explicar [options] <number>
+
+Explain why an entry is in the books: the draft or source it came from, who
+created and posted it, and who approved it
+
+Arguments:
+  number                                   entry number (JE-2026-00042) or id
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  Why this entry exists, and who answers for it:
+    mnemosine entry explain JE-2026-00042
+  The same, for a script:
+    mnemosine entry explain JE-2026-00042 --json
 ```
 
 ### `mnemosine entry create` (alias: crear)
@@ -3631,6 +3696,186 @@ Examples:
     mnemosine entry support list --entry JE-2026-00042
 ```
 
+## `mnemosine draft` (alias: borrador)
+
+```
+Usage: mnemosine draft|borrador [options] [command]
+
+The journal entry drafts waiting for a person, by id: read them, and see the
+hash of what an approval would post
+
+Options:
+  -h, --help                         display help for command
+
+Commands:
+  list|listar [options]              List the review queue: each draft with its
+                                     status, confidence, number of lines and
+                                     total
+  show|ver [options] <id>            Show one draft: its lines, the reasoning
+                                     and model behind it, the CFDI it comes
+                                     from, and the hash of what an approval
+                                     would post
+  explain|explicar [options] <id>    Explain a draft: the CFDI it comes from,
+                                     the model and its reasoning, what it had
+                                     read, who decided it and when, whether it
+                                     was corrected, and the approved hash
+  approve|aprobar [options] [id...]  Approve drafts by id and POST them to the
+                                     ledger, each bound to the hash of what you
+                                     saw; with --query, only list what it would
+                                     approve
+  reject|rechazar [options] <id...>  Reject drafts by id with a reason, which is
+                                     kept; nothing reaches the ledger
+  help [command]                     display help for command
+```
+
+### `mnemosine draft list` (alias: listar)
+
+```
+Usage: mnemosine draft list|listar [options]
+
+List the review queue: each draft with its status, confidence, number of lines
+and total
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --offset <n>                             skip this many rows
+  -s, --status <state...>                  filter by lifecycle state (repeatable)
+  -a, --all                                no default limit; include archived and closed
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  What is waiting for review:
+    mnemosine draft list
+  Every draft, approved and rejected too, for a script:
+    mnemosine draft list --all --json
+```
+
+### `mnemosine draft show` (alias: ver)
+
+```
+Usage: mnemosine draft show|ver [options] <id>
+
+Show one draft: its lines, the reasoning and model behind it, the CFDI it comes
+from, and the hash of what an approval would post
+
+Arguments:
+  id                                       id of the draft, as `draft list` gives it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Example:
+  One draft whole, for a script:
+    mnemosine draft show 11111111-1111-4111-8111-111111111111 --json
+```
+
+### `mnemosine draft explain` (alias: explicar)
+
+```
+Usage: mnemosine draft explain|explicar [options] <id>
+
+Explain a draft: the CFDI it comes from, the model and its reasoning, what it
+had read, who decided it and when, whether it was corrected, and the approved
+hash
+
+Arguments:
+  id                                       id of the draft, as `draft list` gives it
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Example:
+  Who proposed a draft, and who decided it:
+    mnemosine draft explain 11111111-1111-4111-8111-111111111111
+```
+
+### `mnemosine draft approve` (alias: aprobar)
+
+```
+Usage: mnemosine draft approve|aprobar [options] [id...]
+
+Approve drafts by id and POST them to the ledger, each bound to the hash of what
+you saw; with --query, only list what it would approve
+
+Arguments:
+  id                                       id of a draft, as `draft list` gives it; several can follow
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --hash <hash>                            hash of the draft, as `draft show` gave it: one per id, in the same order (repeatable)
+  --query <expression>                     only list the pending drafts that match, with their hashes: vendor=<name or RFC>, confidence>=<n>, amount<=<n>
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  not needed: this command already deduplicates on the state it writes; accepted and ignored
+  -h, --help                               display help for command
+
+Examples:
+  Approve what `draft show` printed, with its hash; it posts nothing if the draft changed since:
+    mnemosine draft approve 11111111-1111-4111-8111-111111111111 --hash e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 --yes
+  List what could be approved, and approve nothing:
+    mnemosine draft approve --query "vendor=RENTAS SA confidence>=0.9" --dry-run
+```
+
+### `mnemosine draft reject` (alias: rechazar)
+
+```
+Usage: mnemosine draft reject|rechazar [options] <id...>
+
+Reject drafts by id with a reason, which is kept; nothing reaches the ledger
+
+Arguments:
+  id                                       id of a draft, as `draft list` gives it; several can follow
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --reason <text>                          justification recorded in the audit trail (required)
+  -h, --help                               display help for command
+
+Example:
+  Reject one draft:
+    mnemosine draft reject 11111111-1111-4111-8111-111111111111 --reason "It belongs to July"
+```
+
 ## `mnemosine period` (alias: periodo)
 
 ```
@@ -3988,6 +4233,8 @@ Commands:
                                   flags
   create|crear [options] <name>   Register a vendor with its tax id, terms,
                                   currency and default expense account
+  import|importar [options]       Create the vendors of a CSV file, all of them
+                                  or none; the ones already there do not change
   edit|editar [options] <vendor>  Change the non-banking details of a vendor and
                                   its DIOT identity (the tax id is `vendor tax
                                   set`), leaving an audit row
@@ -4104,6 +4351,37 @@ Examples:
   mnemosine vendor create "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --currency USD --1099
   # A foreign supplier of a Mexican entity, declared in the DIOT as type 05.
   mnemosine vendor create "Northwind Supplies LLC" --diot-party-type 05 --diot-operation-type 07 --foreign-tax-id 12-3456789 --country USA
+```
+
+### `mnemosine vendor import` (alias: importar)
+
+```
+Usage: mnemosine vendor import|importar [options]
+
+Create the vendors of a CSV file, all of them or none; the ones already there do
+not change
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --file <path>                            CSV file in UTF-8, comma or semicolon; its first row names the columns
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
+
+Examples:
+  Always first: the row and the column of every datum that cannot be loaded, and nothing written:
+    mnemosine vendor import --file ./vendors.csv --dry-run
+  All of them, or none:
+    mnemosine vendor import --file ./vendors.csv --yes
 ```
 
 ### `mnemosine vendor edit` (alias: editar)
@@ -4794,6 +5072,7 @@ Commands:
   list|listar [options]                               The CFDI queue: what arrived, whose it is, and what is holding it up
   edit|editar [options] <id>                          Code a pre-registration by hand: the account (and cost center) of a line, or its default account
   answer|responder [options] <id> <decision> <value>  Answer, for one held CFDI, a decision its run waits on; `bill inbox run` then posts it
+  restore|restaurar [options] <id>                    Return a CFDI rejected by mistake to the inbox, undecided, with a reason
   run|ejecutar [options] [id]                         Turn pre-registrations into vendor bills, or approve, reject and schedule them in bulk
   help [command]                                      display help for command
 ```
@@ -4891,6 +5170,33 @@ Examples:
     mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto
 ```
 
+#### `mnemosine bill inbox restore` (alias: restaurar)
+
+```
+Usage: mnemosine bill inbox restore|restaurar [options] <id>
+
+Return a CFDI rejected by mistake to the inbox, undecided, with a reason
+
+Arguments:
+  id                       one rejected pre-registration, by id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --reason <text>          why it goes back; required, and kept in the audit log
+                           with who returned it
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+The rejected ones, with their ids: `bill inbox list --status rejected`.
+
+Examples:
+  Return one that was rejected by mistake. It waits undecided, and its approval is asked for again:
+    mnemosine bill inbox restore 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --reason "Rejected the wrong CFDI"
+```
+
 #### `mnemosine bill inbox run` (alias: ejecutar)
 
 ```
@@ -4911,7 +5217,7 @@ Options:
   --query <expr>                               selection for --bulk, comma-separated key=value: status, mode, requires-approval, vendor, since, until, search
   --batch <ref>                                processing batch to schedule into; required by --action set-batch
   --allow-new-vendor                           authorize creating the CFDI issuer as a vendor when the catalog does not have it; without it, those are refused
-  --reason <text>                              why it is rejected, or why the CFDI of a voided bill is processed again; required by both
+  --reason <text>                              why it is rejected, or why the CFDI of a voided bill or an undone credit note is posted again; required by all three
   --note <text>                                annotation stored with the approval
   --dry-run                                    compute and show the full effect; write nothing
   -y, --yes                                    skip the confirmation prompt
@@ -4926,6 +5232,8 @@ Examples:
   mnemosine bill inbox run --bulk --query "status=ready,mode=batch" --action approve --dry-run
   # Reject one, with the reason that lands in the audit trail.
   mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --action reject --reason "CFDI de otro contribuyente"
+  # Post again a received credit note that `vendor-credit unapply` undid.
+  mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --reason "It was undone by mistake"
 ```
 
 ### `mnemosine bill rule` (alias: regla)
@@ -5028,6 +5336,9 @@ Commands:
                                      balance and open documents
   create|crear [options]             Register a customer with its tax id,
                                      payment terms and currency
+  import|importar [options]          Create the customers of a CSV file, all of
+                                     them or none; the ones already there do not
+                                     change
   edit|editar [options] <ref>        Change commercial and contact data; never
                                      the tax profile or credit
   archive|archivar [options] <ref>   Deactivate a customer; refused while they
@@ -5137,6 +5448,37 @@ Examples:
   mnemosine customer create --name "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --terms "Net 30" --currency MXN --email cobranza@grupoalameda.mx
   # An individual: given and family name, and a persona fisica RFC (4 letters).
   mnemosine customer create --first-name "Maria" --last-name "Robledo Cruz" --tax-id ROCM850214J78 --tax-id-type rfc
+```
+
+### `mnemosine customer import` (alias: importar)
+
+```
+Usage: mnemosine customer import|importar [options]
+
+Create the customers of a CSV file, all of them or none; the ones already there
+do not change
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --file <path>                            CSV file in UTF-8, comma or semicolon; its first row names the columns
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
+
+Examples:
+  Always first: the row and the column of every datum that cannot be loaded, and nothing written:
+    mnemosine customer import --file ./customers.csv --dry-run
+  All of them, or none:
+    mnemosine customer import --file ./customers.csv --yes
 ```
 
 ### `mnemosine customer edit` (alias: editar)
@@ -8345,6 +8687,7 @@ Options:
 
 Commands:
   create|crear [options] <name>          Register a fixed asset with its class, dates, cost and accounts — writes no journal entry
+  import|importar [options]              Register the fixed assets of a CSV file, all of them or none, if they agree with the opening balance; posts nothing
   edit|editar [options] <asset>          Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
@@ -8423,6 +8766,39 @@ Examples:
   # Bought before this system: its opening balance already carries 72,000.00 of
   # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
   mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
+```
+
+### `mnemosine asset import` (alias: importar)
+
+```
+Usage: mnemosine asset import|importar [options]
+
+Register the fixed assets of a CSV file, all of them or none, if they agree with
+the opening balance; posts nothing
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --file <path>                            CSV file in UTF-8, comma or semicolon; its first row names the columns
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The first row names the columns. Every asset needs name, category (the name of its class), acquired (YYYY-MM-DD) and cost. The rest are optional: accumulated (the depreciation the opening balance already carries), salvage, life_months or life_years (the class gives it otherwise), in_service, number, serial, description, location, method, tax_method, macrs_class, automobile, and asset_account, accum_account and expense_account (codes of the chart; the class gives them otherwise). Their Spanish names work too (nombre, clase, fecha_de_adquisicion, costo, depreciacion_acumulada, valor_de_desecho, vida_util_meses, inicio_de_uso, numero, serie).
+
+The purchases are already in the opening balance, so no entry is written, and the months it carries are not depreciated again. The cost and the accumulated depreciation of the whole register are compared with each account of that balance: with a difference, nothing is loaded. The number tells one asset from another; without it, the name, the date, the cost and the serial do. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.
+
+Examples:
+  Always first: each datum that cannot be loaded, each account that does not agree, and nothing written:
+    mnemosine asset import --file ./assets.csv --dry-run
+  All of them, or none:
+    mnemosine asset import --file ./assets.csv --yes
 ```
 
 ### `mnemosine asset edit` (alias: editar)
@@ -11546,18 +11922,23 @@ Options:
 Commands:
   workpaper|papel-trabajo      The auditable working paper of the month, line by
                                line
-  record|registrar [options]   Record a monthly return already filed in the SAT
-                               portal (IVA, provisional ISR, withholdings, IEPS,
-                               DIOT or electronic accounting): its acuse, what
-                               it left payable or in favour, its payment and,
-                               for the IVA, the balances it credited
-  correct|corregir [options]   Record an amended monthly return
-                               («complementaria») already filed in the SAT
-                               portal, linked to the return it replaces; both
-                               are kept
+  record|registrar [options]   Record a return already filed: the monthly ones
+                               to the SAT (IVA, provisional ISR, withholdings,
+                               IEPS, DIOT, electronic accounting), the annual
+                               ISR, the IMSS, the INFONAVIT or the payroll tax
+                               of a state. It keeps its acuse, what it left
+                               payable or in favour, its payment and, for the
+                               IVA, the balances it credited
+  correct|corregir [options]   Record an amended return («complementaria»)
+                               already filed in the SAT portal, linked to the
+                               return it replaces; both are kept
   post|contabilizar [options]  Propose the month's IVA determination entry as a
                                draft for review: the IVA charged settled against
                                the IVA creditable, into IVA payable or in favour
+  balance|saldo                The balances in favour that the recorded returns
+                               left
+  list|listar [options]        List the returns recorded for a year, with their
+                               acknowledgement and their amendments
   prepare|preparar [options]   Prepare a US employer return line by line from
                                the approved pay runs, kept as the one filing of
                                its quarter or year until it is filed
@@ -11630,8 +12011,9 @@ Examples:
 ```
 Usage: mnemosine filing record|registrar [options]
 
-Record a monthly return already filed in the SAT portal (IVA, provisional ISR,
-withholdings, IEPS, DIOT or electronic accounting): its acuse, what it left
+Record a return already filed: the monthly ones to the SAT (IVA, provisional
+ISR, withholdings, IEPS, DIOT, electronic accounting), the annual ISR, the IMSS,
+the INFONAVIT or the payroll tax of a state. It keeps its acuse, what it left
 payable or in favour, its payment and, for the IVA, the balances it credited
 
 Options:
@@ -11643,10 +12025,11 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
-  --period <YYYY-MM>                       month the return covers
-  --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
-  --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
+  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting | isr-annual | imss | rcv | infonavit | isn (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent, isr-annual the annual ISR, imss the monthly fees of the IMSS, rcv its retirement, severance and old-age fees, infonavit the housing contribution, isn the payroll tax of a state)
+  --period <period>                        what the return covers: a month 2026-08; two months 2026-B4 (rcv, infonavit, or isn where its state says so); a quarter 2026-Q3 (isn only); the year FY2026 (isr-annual)
+  --state <key>                            isn only, and required there: the state the payroll tax was paid to, by its key in the SAT catalogue (JAL, CMX, NLE)
+  --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its period ends
+  --acuse <number>                         operation number of the acknowledgement («acuse»), or the folio of the payment to the IMSS or to the state: how the record names this return
   --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
@@ -11671,6 +12054,9 @@ Examples:
     mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17
   March's withholdings, 2,067.00 remitted that day: 1,067.00 of IVA withheld to vendors and 1,000.00 of ISR:
     mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17
+  The INFONAVIT of July and August, and Jalisco's payroll tax of August, each with its own period:
+    mnemosine filing record --form infonavit --period 2026-B4 --filed-on 2026-09-17 --acuse SUA-0901 --payable 9800.00 --paid 9800.00 --paid-on 2026-09-17
+    mnemosine filing record --form isn --state JAL --period 2026-08 --filed-on 2026-09-11 --acuse JAL-0801 --payable 3000.00 --paid 3000.00 --paid-on 2026-09-11
 ```
 
 ### `mnemosine filing correct` (alias: corregir)
@@ -11678,8 +12064,8 @@ Examples:
 ```
 Usage: mnemosine filing correct|corregir [options]
 
-Record an amended monthly return («complementaria») already filed in the SAT
-portal, linked to the return it replaces; both are kept
+Record an amended return («complementaria») already filed in the SAT portal,
+linked to the return it replaces; both are kept
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -11690,11 +12076,13 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent)
-  --period <YYYY-MM>                       month the return covers
-  --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that month
-  --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its month ends
-  --acuse <number>                         operation number of the acknowledgement («acuse»): how the record names this return
+  --form <form>                            which return it is: iva | isr | withholdings | ieps | diot | e-accounting | isr-annual | imss | rcv | infonavit | isn (iva the monthly IVA, isr the provisional ISR, withholdings the ISR and IVA withheld and remitted, ieps the monthly IEPS, diot the information on suppliers, e-accounting the trial balance sent, isr-annual the annual ISR, imss the monthly fees of the IMSS, rcv its retirement, severance and old-age fees, infonavit the housing contribution, isn the payroll tax of a state)
+  --period <period>                        what the return covers: a month 2026-08; two months 2026-B4 (rcv, infonavit, or isn where its state says so); a quarter 2026-Q3 (isn only); the year FY2026 (isr-annual)
+  --state <key>                            isn only, and required there: the state the payroll tax was paid to, by its key in the SAT catalogue (JAL, CMX, NLE)
+  --replaces <acuse>                       acuse of the return in force this one replaces: the last one filed for that period
+  --without-effect                         this complementary return leaves the obligation without effect, because its period or its tax was wrong (RMF 2.8.3.3 fr. II): it states no figure; isr-annual, iva, isr, withholdings and ieps only
+  --filed-on <date>                        day the return was filed (YYYY-MM-DD), after its period ends
+  --acuse <number>                         operation number of the acknowledgement («acuse»), or the folio of the payment to the IMSS or to the state: how the record names this return
   --same-submission                        this return was declared in the same submission as another one already recorded, under the same operation number; without it, a number another return holds is refused
   --capture-line <line>                    payment reference the SAT gave with the filing (the capture line), when the return has something to pay
   --payable <amount>                       amount payable the return left, up to two decimals (use 0 for a return at zero)
@@ -11711,12 +12099,15 @@ This records an amended return a person already filed (CFF art. 32). It sends no
 The return it replaces stays in the record. From now on the month is read from the amended one, and later working papers take its balance in favour from it.
 An amended return states every figure again: repeat each --credit of the return it replaces, or this one credits nothing. A credit left out or lowered is recorded as given, with a warning naming it. --paid is what was paid with this return's own capture line.
 It is refused when it leaves less in favour than later months already credited: amend those returns first.
+With --without-effect the period is left with no return in force: its balance in favour is gone, the balances it credited are free again, and what was paid with it is a payment of something not owed, to ask back or offset (CFF arts. 22 and 23). To file that obligation again, run this command naming the return that left it without effect.
 
 Examples:
   See the row an amended July return would leave, with 4,200.00 in favour where 5,000.00 were declared, writing nothing:
     mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
   Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:
     mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
+  The IVA filed for July was August's: leave July without effect, after a rehearsal:
+    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --without-effect --filed-on 2026-09-10 --acuse OP-0703 --dry-run
 ```
 
 ### `mnemosine filing post` (alias: contabilizar)
@@ -11752,6 +12143,93 @@ Examples:
     mnemosine filing post --form iva --period 2026-03 --dry-run
   Propose it for review:
     mnemosine filing post --form iva --period 2026-03 --json
+```
+
+### `mnemosine filing balance` (alias: saldo)
+
+```
+Usage: mnemosine filing balance|saldo [options] [command]
+
+The balances in favour that the recorded returns left
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  record|registrar [options]  Record that a balance in favour was asked back or
+                              offset, so that nothing proposes it again
+  help [command]              display help for command
+```
+
+#### `mnemosine filing balance record` (alias: registrar)
+
+```
+Usage: mnemosine filing balance record|registrar [options]
+
+Record that a balance in favour was asked back or offset, so that nothing
+proposes it again
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --form <form>                            tax of the balance: iva | isr | ieps
+  --kind <kind>                            what was done with it: refund | compensation
+  --acuse <number>                         operation number of the return in force that left the balance
+  --used-on <date>                         day the refund was requested or the offset was filed (YYYY-MM-DD)
+  --reference <number>                     folio of the refund request, or operation number of the return that states the offset
+  --amount <amount>                        amount offset, without its update by inflation; a refund takes none, because it is of everything left
+  --offset-period <YYYY-MM>                month whose tax the offset paid; only with --kind compensation
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine filing balance record --form iva --kind refund --acuse OP-0701 --used-on 2026-09-20 --reference DEV-001
+  mnemosine filing balance record --form ieps --kind compensation --acuse OP-0502 --used-on 2026-07-17 --reference OP-0602 --amount 350.00 --offset-period 2026-06
+
+What each tax allows:
+  iva   only a refund, of the whole balance and only if no part of it was credited (LIVA art. 6). To credit it in a later month, use --credit in `filing record`.
+  isr   only an offset against the same tax (CFF art. 23); the refund is asked after the annual return (CFF art. 22).
+  ieps  an offset in a later month (LIEPS art. 5); a refund only for the exporters that article names.
+
+The record cannot be edited or deleted. Nothing is sent to the SAT and nothing is posted to the ledger.
+```
+
+### `mnemosine filing list` (alias: listar)
+
+```
+Usage: mnemosine filing list|listar [options]
+
+List the returns recorded for a year, with their acknowledgement and their
+amendments
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <YYYY>                            year of the periods the returns cover, for example 2027
+  --form <form>                            only this return: iva | isr | withholdings | ieps | diot | e-accounting | isr-annual | imss | rcv | infonavit | isn
+  -s, --status <status>                    only the returns in this state: filed | amended | no_effect (filed is the one in force, amended the one a later return replaced, no_effect the last one of a period it left without effect)
+  --all-entities                           every client you were granted, instead of one entity
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine filing list --year 2027
+  mnemosine filing list --year 2027 --form iva --all-entities --status filed
+
+It lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. Each row says its period: a month, two (2027-B1), a quarter (2027-Q1) or the year (FY2027). A period with no record is not a row; `obligation list` says what is missing or late among the monthly returns to the SAT.
 ```
 
 ### `mnemosine filing prepare` (alias: preparar)
@@ -11844,6 +12322,30 @@ Examples:
     mnemosine obligation list --period 2026-06 --ptu-paid 0
 
 It reads the returns a person recorded with `filing record`. It files nothing and asks the SAT nothing.
+```
+
+## `mnemosine portfolio` (alias: cartera)
+
+```
+Usage: mnemosine portfolio|cartera [options]
+
+List the clients you were granted: the current period of each, its ended periods
+still open, and the drafts and questions that wait for a person
+
+Options:
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --attention                              show only the clients that need work
+  --check                                  exit with 4 when a client needs work
+  -h, --help                               display help for command
+
+A client needs work when it has an ended period still open (mnemosine close), a draft (mnemosine review) or a question (mnemosine questions). An archived client is listed and does not need work until it is restored.
+It does not look at whether an e.firma is about to expire, a reconciliation waits for approval or a return is due: for the returns of one client, mnemosine obligation list.
 ```
 
 ## `mnemosine w2`
@@ -12016,12 +12518,19 @@ Usage: mnemosine annual income-tax|isr [options] [command]
 The income tax of the year (LISR art. 9, NIF D-4)
 
 Options:
-  -h, --help              display help for command
+  -h, --help                  display help for command
 
 Commands:
-  close|cerrar [options]  Propose the current income tax of the year as a draft
-                          for review, from the fiscal result with its source
-  help [command]          display help for command
+  close|cerrar [options]      Propose the current income tax of the year as a
+                              draft for review, from the fiscal result with its
+                              source
+  record|registrar [options]  Record one item that reconciles the accounting
+                              result with the taxable income of the year, with
+                              its source
+  show|ver [options]          Show the annual ISR workpaper: from the accounting
+                              result to the resultado fiscal, the tax and the
+                              PTU base
+  help [command]              display help for command
 ```
 
 #### `mnemosine annual income-tax close` (alias: cerrar)
@@ -12056,6 +12565,72 @@ The deferred tax of the temporary differences (NIF D-4) is not proposed yet.
 Examples:
   See the income tax of 2026 without writing anything:
     mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run
+```
+
+#### `mnemosine annual income-tax record` (alias: registrar)
+
+```
+Usage: mnemosine annual income-tax record|registrar [options]
+
+Record one item that reconciles the accounting result with the taxable income of
+the year, with its source
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year whose workpaper the item belongs to (YYYY)
+  --kind <kind>                            the item: inflation_adjustment_accumulable | advances_collected | advances_accumulated_before | non_accumulable_income | non_deductible_expenses | non_deductible_exempt_pay | book_depreciation | tax_depreciation | inflation_adjustment_deductible | book_cost_of_sales | tax_cost_of_sales | credit_loss_allowance | bad_debt_deduction | ptu_paid
+  --amount <amount>                        the amount, zero or more: the kind already says whether it adds or takes off
+  --source <text>                          where the item was read: the schedule, listing or report it comes from
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Each kind moves one figure in one direction: income ones add to or take off the accumulable income, deduction ones add to or take off the authorized deductions, and ptu_paid is the PTU paid in the year (LISR art. 9 fr. I).
+Nothing is overwritten: the last capture of a kind is the one in force, and the earlier ones stay. Capture 0 to say an item is zero.
+The pending tax losses are not an item: they are the ones `mnemosine annual figure record --kind pending_tax_losses` keeps for the previous year's return.
+
+Examples:
+  The non-deductible expenses of 2026, without writing anything:
+    mnemosine annual income-tax record --year 2026 --kind non_deductible_expenses --amount 60000 --source "non-deductibles listing 2026" --dry-run
+  The tax deduction of investments that replaces the book depreciation:
+    mnemosine annual income-tax record --year 2026 --kind book_depreciation --amount 120000 --source "asset book diff 2026-12-31"
+    mnemosine annual income-tax record --year 2026 --kind tax_depreciation --amount 150000 --source "investment deduction schedule 2026"
+```
+
+#### `mnemosine annual income-tax show` (alias: ver)
+
+```
+Usage: mnemosine annual income-tax show|ver [options]
+
+Show the annual ISR workpaper: from the accounting result to the resultado
+fiscal, the tax and the PTU base
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            fiscal year of the workpaper (YYYY)
+  -h, --help                               display help for command
+
+The accounting result is the year's revenue less its expenses as the ledger holds them, closing entries left out. The captured items take it to the accumulable income and the authorized deductions; less the PTU paid it is the utilidad fiscal, and less the pending losses updated to June the resultado fiscal, at the rate in force on 31 December (LISR art. 9).
+The PTU base takes off neither the PTU paid nor the losses, and takes off the non-deductible exempt pay (LISR art. 9, last two paragraphs). An item not captured counts as zero, and the paper says so.
+It writes nothing.
+
+Examples:
+  The workpaper of 2026:
+    mnemosine annual income-tax show --year 2026
 ```
 
 ### `mnemosine annual inventory` (alias: inventario)
@@ -12314,6 +12889,74 @@ Examples:
     mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run
   Draft it:
     mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000
+```
+
+## `mnemosine isr`
+
+```
+Usage: mnemosine isr [options] [command]
+
+Income tax of wages (ISR): the annual tax of each worker
+
+Options:
+  -h, --help                      display help for command
+
+Commands:
+  annual-adjustment|ajuste-anual  The annual ISR the employer computes for each
+                                  worker (LISR art. 97)
+  help [command]                  display help for command
+```
+
+### `mnemosine isr annual-adjustment` (alias: ajuste-anual)
+
+```
+Usage: mnemosine isr annual-adjustment|ajuste-anual [options] [command]
+
+The annual ISR the employer computes for each worker (LISR art. 97)
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  calculate|calcular [options]  Compute each worker's annual ISR against what
+                                was withheld in the year, and who is left out
+                                and why; writes nothing
+  help [command]                display help for command
+```
+
+#### `mnemosine isr annual-adjustment calculate` (alias: calcular)
+
+```
+Usage: mnemosine isr annual-adjustment calculate|calcular [options]
+
+Compute each worker's annual ISR against what was withheld in the year, and who
+is left out and why; writes nothing
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <yyyy>                            calendar year of the income (YYYY): what was paid from 1 January to 31 December
+  --employee <number>                      show only this employee number
+  --own-return <numbers>                   employee numbers, comma-separated, who told the employer in writing that they file their own annual return (LISR art. 97 c)
+  -h, --help                               display help for command
+
+The figures are those of the approved and paid pay runs paid in the year, plus the opening figures of the worker (`employee opening-ytd add`). The tax is the annual tariff of LISR art. 152 on the taxable income, less the employment subsidy caused and never below zero; `difference` is that tax less the ISR withheld: positive, the worker owes it; negative, it is in their favor.
+
+Excluded, with every reason in `reasons`: who started after 1 January or left before 1 December, who earned over 400,000 (the policy `annual_isr_income_limit_basis` says of which income), who files their own return, who is not a wage earner, who was paid for a separation (its tax has its own rule, LISR art. 95), and who has no whole year here.
+
+It withholds, refunds and files nothing. The difference a worker owes is due in February of the next year; one in their favor is credited against the withholding of December and the next ones.
+
+Examples:
+  The sheet of 2026, with two workers who file their own return:
+    mnemosine isr annual-adjustment calculate --year 2026 --own-return E004,E019
+  One worker, as JSON:
+    mnemosine isr annual-adjustment calculate --year 2026 --employee E001 --json
 ```
 
 ## `mnemosine legal-parameter` (alias: parametro-legal)
@@ -12913,9 +13556,9 @@ Commands:
                                     CURP, NSS; declare a Mexican employee's
                                     minimum-wage zone; or record a US employee's
                                     new Form W-4
-  opening-ytd|acumulado-inicial     Wages a US worker was paid in a year before
-                                    payroll ran here, which count toward the
-                                    yearly caps
+  opening-ytd|acumulado-inicial     What a worker was paid in a year before
+                                    payroll ran here: it counts toward the US
+                                    yearly caps and the Mexican annual ISR
   benefit-terms|prestaciones        A worker's own aguinaldo days, vacation
                                     premium and extra vacation days, dated, over
                                     the entity's answers
@@ -13078,17 +13721,17 @@ Examples:
 ```
 Usage: mnemosine employee opening-ytd|acumulado-inicial [options] [command]
 
-Wages a US worker was paid in a year before payroll ran here, which count toward
-the yearly caps
+What a worker was paid in a year before payroll ran here: it counts toward the
+US yearly caps and the Mexican annual ISR
 
 Options:
   -h, --help                        display help for command
 
 Commands:
-  add|agregar [options] <employee>  Record the wages of a year paid before the
+  add|agregar [options] <employee>  Record what was paid in a year before the
                                     system for one base, with its source; a
                                     correction is another add
-  list|listar [options] <employee>  List the wages paid before the system
+  list|listar [options] <employee>  List the figures paid before the system
                                     recorded for a worker, every correction
                                     included; read only
   help [command]                    display help for command
@@ -13099,7 +13742,7 @@ Commands:
 ```
 Usage: mnemosine employee opening-ytd add|agregar [options] <employee>
 
-Record the wages of a year paid before the system for one base, with its source;
+Record what was paid in a year before the system for one base, with its source;
 a correction is another add
 
 Arguments:
@@ -13115,15 +13758,15 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --year <yyyy>                            calendar year the wages were paid in, as YYYY
-  --base <base>                            the cap they count toward: social_security | medicare | futa | suta
+  --base <base>                            what the figure is: social_security | medicare | futa | suta | isr_total_income | isr_taxable_income | isr_withheld | employment_subsidy; the first four are of US workers, the last four of Mexican ones
   --state <code>                           two-letter state whose unemployment base they count toward; only with --base suta
-  --wages <amount>                         wages of the year paid before the system that were subject to the base, uncapped, such as 7000.00
+  --wages <amount>                         amount of the year before the system for the base, uncapped, such as 7000.00
   --source <text>                          the document the figure comes from: the previous provider's year-to-date register, the Forms 941 filed
   --reason <text>                          why it is recorded, kept in the audit trail
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state's SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. Nothing is posted.
+For a US worker, every pay run of that year adds the figure to what the system paid before it: Social Security stops at the wage base, Additional Medicare starts over 200,000.00, and FUTA and the state's SUTA stop at their bases. A correction is another add for the same year, base and state: the one recorded last is in force, and paychecks already calculated keep their figures until their run is recalculated. The W-2 and Form 940 of a year with a figure are refused until they carry these wages. For a Mexican worker, `isr annual-adjustment calculate` adds four figures to the paychecks of the year: isr_total_income (all the wages, the exempt part included), isr_taxable_income, isr_withheld and employment_subsidy (the subsidy caused). Record the four, zeros included. Nothing is posted.
 
 Examples:
   FUTA wages of 2026 paid through the previous provider:
@@ -13137,7 +13780,7 @@ Examples:
 ```
 Usage: mnemosine employee opening-ytd list|listar [options] <employee>
 
-List the wages paid before the system recorded for a worker, every correction
+List the figures paid before the system recorded for a worker, every correction
 included; read only
 
 Arguments:

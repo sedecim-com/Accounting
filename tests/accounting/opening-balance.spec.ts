@@ -80,7 +80,7 @@ import { readCtaCatalogo } from '../../src/services/sat/anexo24/catalog-reader.j
 import { query, withTransaction } from '../../src/database/connection.js';
 import { registrarAuditoria } from '../../src/services/audit/audit-log.js';
 import { createJournalEntry, attestEntryAsync } from '../../src/services/accounting/posting.js';
-import { ValidationError } from '../../src/utils/errors.js';
+import { AccountingError, ValidationError } from '../../src/utils/errors.js';
 import { prepareOpeningInvoices, writeOpeningInvoices } from '../../src/services/ar/opening-invoices.js';
 import { prepareOpeningBills, writeOpeningBills } from '../../src/services/ap/opening-bills.js';
 import { keepDraftOpeningDocuments } from '../../src/services/accounting/opening-draft-documents.js';
@@ -1407,11 +1407,10 @@ describe('apertura_modo_de_carga · posting stays the default, draft is the opt-
     expect(renderOpeningBalanceReport(p)).not.toContain('BORRADOR');
   });
 
-  it('a value outside the catalog posts, the side the owner chose as the default', async () => {
-    loadModeIs('algo-raro');
-    const r = await importOpeningBalance(CTX, OPTS);
-    expect(r.loadMode).toBe('post');
-    expect(mockCrear.mock.calls[0][6]).toMatchObject({ autoPost: true });
+  it('a stored value outside the catalog stops the load, and nothing is posted in its place (MNE-001-1276)', async () => {
+    mockPolicy.mockRejectedValue(new AccountingError('POLICY_VALUE_UNKNOWN', 'as getPolicy refuses it'));
+    await expect(importOpeningBalance(CTX, OPTS)).rejects.toMatchObject({ code: 'POLICY_VALUE_UNKNOWN' });
+    expect(mockCrear).not.toHaveBeenCalled();
   });
 
   it('an opening draft already standing blocks a second load and says how to finish it', async () => {

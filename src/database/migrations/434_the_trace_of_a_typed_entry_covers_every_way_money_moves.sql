@@ -1,5 +1,5 @@
 -- ============================================================
--- 428 · THE TRACE OF A TYPED ENTRY COVERS EVERY WAY MONEY MOVES (#1532 · MNE-001-1285)
+-- 434 · THE TRACE OF A TYPED ENTRY COVERS EVERY WAY MONEY MOVES (#1532 · MNE-001-1285)
 --
 -- journal_entry_payment_traces (370) keeps the payment node of a bank entry
 -- that comes from no payment. It admitted one shape: pesos that went out of

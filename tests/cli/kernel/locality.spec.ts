@@ -200,6 +200,9 @@ describe('the locality baseline', () => {
     });
     expect(Object.fromEntries(declared.map((c) => [c.path, c.locality]))).toEqual({
       ask: local(),
+      // MNE-001-850 · they read and write the database only.
+      'annual income-tax record': local({ remote: 'server', file_outputs: ['output'] }),
+      'annual income-tax show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-885 part 2: a new leaf declares its locality. It reads the database only.
       'asset book diff': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-917: a new leaf declares its locality. It reads the database only.
@@ -209,6 +212,8 @@ describe('the locality baseline', () => {
       'asset show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-886 part 2: asset reconcile reads the database only.
       'asset reconcile': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1269: asset import reads the CSV on this machine and writes the database only.
+      'asset import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
       // MNE-001-1061: a new leaf declares its locality. It only writes the database, and takes no file.
       'asset sale apply': local({ remote: 'server' }),
       // MNE-001-887: a new leaf declares its locality. It writes the database only.
@@ -217,6 +222,14 @@ describe('the locality baseline', () => {
       // MNE-001-869: a new leaf declares its locality. It only writes the database: one append-only row.
       'closing attestation record': local({ remote: 'server', file_outputs: ['output'] }),
       completion: local(),
+      // MNE-001-1259 (#1456): new leaves declare their locality. They read the database only.
+      'draft list': local({ remote: 'server', file_outputs: ['output'] }),
+      'draft show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1262: it reads the database only, as `entry explain` does.
+      'draft explain': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1260: they only write the database, and --yes answers the confirmation of approve.
+      'draft approve': local({ remote: 'server', file_outputs: ['output'] }),
+      'draft reject': local({ remote: 'server', file_outputs: ['output'] }),
       // Decision review #1515 · they read and write the database only.
       'employee opening-ytd add': local({ remote: 'server', file_outputs: ['output'] }),
       'employee opening-ytd list': local({ remote: 'server', file_outputs: ['output'] }),
@@ -225,9 +238,12 @@ describe('the locality baseline', () => {
       'employee benefit-terms list': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1325: it only writes the database, and --yes answers its confirmation.
       'bill support add': local({ remote: 'server' }),
+      // MNE-001-1249: it reads and writes the database only.
+      'bill inbox restore': local({ remote: 'server' }),
       // MNE-001-639 · it writes the database only.
       'entity restore': local({ remote: 'server' }),
       // MNE-001-875 · they read and write the database only.
+      'entry explain': local({ remote: 'server', file_outputs: ['output'] }),
       'entry support add': local({ remote: 'server' }),
       'entry support list': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-595: a new leaf declares its locality. It only writes the database, and --yes answers its confirmation.
@@ -276,12 +292,19 @@ describe('the locality baseline', () => {
       // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
       'inpc check': local({ remote: 'server', file_outputs: ['output'] }),
       'inpc import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
+      // MNE-001-1267 and MNE-001-1268 · they write the database only; they read the CSV the caller supplies, and --yes answers the confirmation.
+      'customer import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
+      'vendor import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
       'inpc list': local({ remote: 'server', file_outputs: ['output'] }),
       lang: local(),
       login: local({ interactive: true }),
       logout: local(),
+      // MNE-001-744 · it reads the database only.
+      'payment show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
       'period lock': local({ remote: 'server' }),
+      // MNE-001-934 · it reads the database only.
+      'isr annual-adjustment calculate': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-943 · it reads the database only.
       'ptu allocate': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-943 · they write the database only; --yes answers the confirmation of the second.
@@ -304,6 +327,12 @@ describe('the locality baseline', () => {
       'tie-out check': local({ remote: 'server', file_outputs: ['output'] }),
       // #1321 · it reads the database only.
       'obligation list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-630 · it writes one row to the database only.
+      'filing balance record': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1265 · it reads the database only.
+      'filing list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1264 · it reads the database only.
+      portfolio: local({ remote: 'server', file_outputs: ['output'] }),
     });
   });
 });

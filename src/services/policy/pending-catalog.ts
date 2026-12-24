@@ -39,7 +39,8 @@ export interface PolicyOption {
  */
 export interface PolicyDomain {
   tipo: 'numero';
-  unidad: 'MXN' | 'dias' | 'fraccion' | 'conteo';
+  /** `legal_currency`: an amount in the entity's legal currency (`denomination`). */
+  unidad: 'MXN' | 'dias' | 'fraccion' | 'conteo' | 'legal_currency';
   /** Cota inferior de FORMA, no de ley. Cadena: se compara con decimal.js. */
   min?: string;
   max?: string;
@@ -70,9 +71,23 @@ export interface PolicySpec {
   question: string;
   /** What changes in the system depending on the answer. */
   impact: string;
+  /**
+   * THE THREE CLASSES OF A KEY (MNE-001-1276, #1520), told apart by what it
+   * declares, and read in one place, `assertAnswer` (answer-check.ts):
+   *
+   *  · a CLOSED LIST, when it declares neither of the two fields below. An
+   *    answer is one of these options, those of the jurisdiction that decides;
+   *  · a NUMBER, when it declares its bounds (`PolicyDomain`). Any figure
+   *    inside them is an answer, and the options are the usual ones;
+   *  · `typedAs`: another value a person types, with a parser of its own.
+   *
+   * A new key is a closed list unless it says otherwise.
+   */
   options: PolicyOption[];
   /** Qué es el número y entre qué cotas de forma cae. Sólo claves numéricas. */
   dominio?: PolicyDomain;
+  /** `time_zone`: any IANA zone; `vacation_schedule`: an option with its days after a colon. */
+  typedAs?: 'time_zone' | 'vacation_schedule';
   /** Dónde vive el mínimo que la LEY fija, si lo hay. Ver `PolicyDomain`. */
   pisoLegal?: PolicyLegalFloor;
   /**
@@ -405,6 +420,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '20000', label: '20,000 MXN — common in Mexican SMEs' },
       { value: '50000', label: '50,000 MXN — only significant investments' },
     ],
+    dominio: { tipo: 'numero', unidad: 'legal_currency', min: '0' },
     defaultValue: '20000',
     defaultRationale: 'Most common threshold in Mexican practice. Not a legal rule: it is internal policy.',
     whyAsking:
@@ -972,6 +988,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '1.00', label: 'One peso' },
       { value: '0', label: 'Exact match or nothing' },
     ],
+    dominio: { tipo: 'numero', unidad: 'MXN', min: '0' },
     defaultValue: '0.01',
     defaultRationale:
       'The comparison runs per related document, not receipt-against-payment, and the VAT proration ' +
@@ -1060,6 +1077,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '3', label: 'Three calendar days' },
       { value: '15', label: 'Fifteen days, for monthly capture' },
     ],
+    dominio: { tipo: 'numero', unidad: 'dias', min: '0' },
     defaultValue: '3',
     defaultRationale:
       'The date is a matching heuristic, not a tax fact: what the SAT checks are the amounts and the ' +
@@ -1139,6 +1157,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '5000', label: '5,000 MXN' },
       { value: '20000', label: '20,000 MXN' },
     ],
+    dominio: { tipo: 'numero', unidad: 'legal_currency', min: '0' },
     defaultValue: '5000',
     defaultRationale:
       'Materiality (NIF A-4): a 900-peso annual subscription split into twelve entries of 75 costs more ' +
@@ -1391,6 +1410,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: 'lft_art_76_plus_days', label: 'The art. 76 table plus a fixed number of days every year, e.g. lft_art_76_plus_days:2' },
       { value: 'firm_table', label: 'The firm\'s own days per service year, e.g. firm_table:14,16,18,20,22' },
     ],
+    typedAs: 'vacation_schedule',
     defaultValue: 'lft_art_76',
     defaultRationale:
       'LFT art. 76 sets the vacation days as a floor: «en ningún caso podrá ser inferior a doce días laborables», rising two days a year to twenty and then two every five years. The floor is the only figure the system can assume without knowing the contract, as with the aguinaldo and the premium. A firm that grants more declares it. The decree of DOF 27-12-2022 that set this table applies it to the contracts in force «siempre que resulten más favorables a los derechos de las personas trabajadoras» (Transitorio Segundo): a contract that grants more keeps granting more, and none grants less, so a firm table below the law is refused.',
@@ -1501,6 +1521,30 @@ export const POLICY_CATALOG: PolicySpec[] = [
     whatIDo:
       'I compare the total paid for separation with the USMO: below it, the monthly tariff on the taxable part; otherwise the USMO rate on the taxable part.',
     ifSkipped: 'I compare the total paid.',
+    priority: 40,
+  },
+  {
+    // MNE-001-934 · #1402: read by `readAnnualIsr` (payroll/mx/annual-isr.ts).
+    key: 'annual_isr_income_limit_basis',
+    textKey: 'annual_isr_income_limit_basis',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'In the annual ISR of the workers, which income is compared with the 400,000 limit of LISR art. 97: everything they were paid as wages, or only its taxable part?',
+    impact:
+      'LISR art. 97, last paragraph, b), has the employer compute no annual tax for workers with «ingresos anuales por los conceptos a que se refiere este Capítulo que excedan de $400,000.00». Read by the annual ISR sheet (`isr annual-adjustment calculate`). A worker with 410,000 of income, 20,000 of it exempt, is left out with the total and calculated with the taxable part.',
+    options: [
+      { value: 'total_income', label: 'The total income of wages, its exempt part included (arts. 97 b and 98 fr. III e)' },
+      { value: 'taxable_income', label: 'Only its taxable part (the «ingresos acumulables» of art. 150)' },
+    ],
+    defaultValue: 'total_income',
+    defaultRationale:
+      'Arts. 97 b) and 98 fr. III e) say «ingresos anuales por los conceptos a que se refiere este Capítulo», with no word that leaves out the exempt ones, so the total is the literal reading. It is also the conservative one: a worker near the limit files their own return instead of the employer settling a tax it was not to compute. Art. 150, second paragraph, which excuses from filing who earned «ingresos acumulables» up to 400,000, is the reading for the taxable part. The conservative default, under ADR-0006.',
+    whyAsking:
+      'The law puts the limit in «ingresos» in arts. 97 and 98 and in «ingresos acumulables» in art. 150. Near 400,000 the two give different workers. Your firm decides.',
+    whatIDo:
+      'I add the wages of the year, the exempt part included and the discounted leave excluded; above 400,000 the worker is listed as excluded, with the reason.',
+    ifSkipped: 'I compare the total income.',
     priority: 40,
   },
   {
@@ -1929,6 +1973,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'Bank fees and interest move money that no cheque or transfer of yours moved. Whether your firm files those vouchers without a payment node or captures a payment first is your criterion.',
     whatIDo: 'I apply your answer to every voucher that moves bank money with no registered payment, and I always name each one.',
     ifSkipped: 'I refuse the file and name each voucher.',
+    priority: 26,
+  },
+  {
+    // MNE-001-1165 (#1297), from the parents of MNE-001-1026: the owner's decision of 9 Dec 2026
+    // makes it a key that only warns by default. Reader: `asksForOneSide` (subcent-census.ts), once
+    // per draft and only when its month would break a parent; any other value fails closed.
+    key: 'subcent_adjustment_side',
+    textKey: 'subcent_adjustment_side',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'The draft of `ledger subcent correct` can leave a parent account a cent off in the trial balance: is it only named, or do the fractions below it go to one side?',
+    impact:
+      'Governs the lines of `ledger subcent correct`; subcent-census.ts reads it only when the draft\'s own month would leave a parent account unsquared. The SAT rounds the debits and the credits of a parent apart, so subaccounts that square one by one can leave their parent a cent off. With "nearest_cent" each account goes to its nearest cent and `ledger subcent list` names the parent and the month. With "one_side" the fractions below that parent are all debited or all credited, whichever squares it, so some of those accounts end one cent past their nearest cent; what the lines do not cancel goes where fx_conversion_cent_difference says. A month already closed is not rewritten under either.',
+    options: [
+      { value: 'nearest_cent', label: 'Each account to its nearest cent; the parent that does not square is named' },
+      { value: 'one_side', label: 'The fractions below that parent on one side, so that it squares' },
+    ],
+    defaultValue: 'nearest_cent',
+    defaultRationale:
+      'RMF 2026 rule 2.8.1.5 fr. II asks for the trial balance with opening balances, movements and ending balances of each account, and does not say on which side a rounding cent goes. The nearest cent moves each balance the least and changes no account beyond its own fraction, and the census names the parent that does not square, so nothing moves without somebody asking: the conservative option of ADR-0006.',
+    whyAsking:
+      'Both are accepted practice: some firms keep each balance at its nearest cent and explain the parent\'s cent, others want every parent of the file to square with its subaccounts.',
+    whatIDo:
+      'With "nearest_cent" I draft each account to its nearest cent and name the parent that does not square. With "one_side" I put the fractions below that parent on the side that squares it. Either way it is a draft a person posts.',
+    ifSkipped: 'I draft each account to its nearest cent and name the parent account and the month that do not square.',
     priority: 26,
   },
   {
@@ -2490,6 +2560,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       // option blocked like the first one. A stored answer still blocks and is
       // named by its reader in period-close.ts.
     ],
+    // MNE-001-1023 withdrew it: it always blocked, so it reads as the option that does.
+    retiredOptions: [{ retired: 'tolerancia', readAs: 'bloquear_cierre' }],
     defaultValue: 'bloquear_cierre',
     defaultRationale:
       'The close is what makes the year final; a close that half-worked leaves the next year seeded ' +
@@ -2992,6 +3064,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '24', label: '24 — one per hour' },
       { value: '96', label: '96 — every 15 minutes' },
     ],
+    // The gate reads no limit below one (fiscal-credentials/service.ts): a 0 would leave only the credential's own.
+    dominio: { tipo: 'numero', unidad: 'conteo', min: '1' },
     defaultValue: '24',
     defaultRationale: 'One per hour: generous for any reasonable cadence, but it bounds abuse.',
     whyAsking:
@@ -3067,6 +3141,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '10000', label: '10,000 MXN' },
       { value: '50000', label: '50,000 MXN' },
     ],
+    dominio: { tipo: 'numero', unidad: 'legal_currency', min: '0' },
     defaultValue: '10000',
     defaultRationale: 'Bounds the exposure while a track record is built.',
     whyAsking:
@@ -3303,6 +3378,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '0.85', label: 'Balanced: only pairs when amount and date agree closely' },
       { value: '0.95', label: 'Strict: the engine barely decides anything alone' },
     ],
+    dominio: { tipo: 'numero', unidad: 'fraccion', min: '0', max: '1', porQueElTope: { key: 'pending.ceiling.cotejo_umbral_confianza' } },
     defaultValue: '0.85',
     defaultRationale:
       'What the engine already used before anyone was asked. Named here so it stops being an ' +
@@ -3333,6 +3409,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: '50000', label: '50,000 MXN — same ceiling the auto-posting floor uses' },
       { value: '0', label: 'No amount gate: confidence alone decides' },
     ],
+    dominio: { tipo: 'numero', unidad: 'legal_currency', min: '0' },
     defaultValue: '50000',
     defaultRationale:
       'Aligns with FLOOR_MAX_AUTO_POST so there is one number to reason about, not two. It is a ' +
@@ -3814,13 +3891,13 @@ export const POLICY_CATALOG: PolicySpec[] = [
     jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
-      'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
+      'In the monthly tax workpaper, which figures do you adjust to whole pesos: each line, or only the amount payable?',
     impact:
       'It can move the IVA payable by a peso or two: adjusting every line and adding whole pesos is not the same as adding cents and adjusting the result.',
     options: [
       {
         value: 'cada_renglon',
-        label: 'Every line: each captured figure is adjusted to pesos and the arithmetic continues in whole pesos',
+        label: 'Each line: it is adjusted to pesos before it is added, and the arithmetic continues in whole pesos',
       },
       {
         value: 'solo_el_pago',
@@ -3829,14 +3906,18 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ],
     defaultValue: 'cada_renglon',
     defaultRationale:
-      'CFF art. 20 adjusts the amounts of a return to whole pesos (cents 1 to 50 go down, 51 to 99 go up), after ' +
-      'rounding the ledger\'s four decimals to the cent. Adjusting each line before it is added keeps every captured ' +
-      'figure a whole peso, as the law asks of each amount. Unverified assumption: that the current Declaraciones y ' +
-      'Pagos IVA form captures each line in pesos; if it captures only bases and computes the tax itself, neither ' +
-      'option models it.',
+      'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid to ' +
+      'whole pesos (cents 1 to 50 go down, 51 to 99 go up). The default adjusts each line, after rounding the ' +
+      'ledger\'s four decimals to the cent, so each line is already in whole pesos: it rests on following the ' +
+      'portal, not on that article, which read literally is closer to adjusting only the payment. The SAT\'s FAQ of ' +
+      'March 2024 shows that from January 2024 its «IVA personas morales» tool captures the value of the acts ' +
+      '(questions 7 and 9) and determines the tax itself, at least for the border-region acts (question 11): ' +
+      'neither option reproduces its figure, and the IVA workpaper\'s check line per rate shows the difference. ' +
+      'Unverified: whether its fields take whole pesos, and how it rounds the tax it determines.',
     whyAsking:
-      'CFF art. 20 says the amounts of a return are adjusted to whole pesos, but not at which step of the calculation. ' +
-      'Firms do it both ways, and the IVA payable they declare can differ by a peso or two.',
+      'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid; ' +
+      'it does not say whether the lines of a return are adjusted too. Firms do it both ways, and the IVA ' +
+      'payable they declare can differ by a peso or two.',
     whatIDo:
       'The workpaper always shows two columns, the cents traceable to the ledger and the pesos to capture, and derives the IVA payable or in favor the way you choose here.',
     ifSkipped:
@@ -5020,6 +5101,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       { value: 'America/Cancun', label: 'Quintana Roo (UTC−5 all year)' },
       { value: 'America/Hermosillo', label: 'Sonora (UTC−7 all year)' },
     ],
+    typedAs: 'time_zone',
     defaultValue: 'America/Mexico_City',
     defaultRationale:
       'Most Mexican books keep central time, which has no daylight saving since 2022. Any IANA zone ' +

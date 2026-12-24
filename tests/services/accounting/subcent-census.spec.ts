@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildSubcentCensus,
   buildSubcentParents,
+  fractionsOnOneSide,
   planSubcentAdjustment,
   SUBCENT_ADJUSTMENT_PRODUCER,
   subcentAdjustmentReference,
@@ -163,6 +164,44 @@ describe('MNE-001-1026 · the parent accounts', () => {
     ];
     expect(buildSubcentCensus(adjusted, 2)).toEqual([]);
     expect(buildSubcentParents(adjusted, TREE).map(code)).toEqual([['6000', ['2026-01', '2026-02']], ['6100', ['2026-01', '2026-02']]]);
+  });
+
+  // MNE-001-1165 · one side: 6130 at −5.0040 is credited 0.0060 instead of debited 0.0040.
+  // February of 6100: 15.00 (15.0040) − 0.01 (0.0140) = 14.99 = 14.9900.
+  const oneSided = (rows: AccountMonth[], monthOf = '2026-02') =>
+    fractionsOnOneSide(rows, TREE, buildSubcentCensus(rows, 2), monthOf, 2).map((x) => [x.account_code, x.fraction]);
+
+  it('on one side, the credit moves one account a cent past its nearest and the debit two, so the credit is taken', () => {
+    expect(oneSided(BOTH_SIDES)).toEqual([['6110', '0.0040'], ['6120', '0.0040'], ['6130', '0.0060']]);
+  });
+
+  it('mirrored, two credits and one debit, the fractions go to the debit', () => {
+    const mirrored = BOTH_SIDES.map((m) => ({ ...m, debit: m.credit, credit: m.debit }));
+    expect(oneSided(mirrored)).toEqual([['6110', '-0.0040'], ['6120', '-0.0040'], ['6130', '-0.0060']]);
+  });
+
+  it('dated in the month that broke, the nearest cents already square it and nothing moves', () => {
+    // 6100 in January: 20.01 (20.0120) − 5.01 (5.0120) = 15.00.
+    expect(oneSided(BOTH_SIDES, '2026-01')).toEqual([['6110', '0.0040'], ['6120', '0.0040'], ['6130', '-0.0040']]);
+  });
+
+  it('two broken parents under one grandparent go to the same side, and the grandparent squares too', () => {
+    const tree = [...TREE, node('6200', '6000'), node('6210', '6200'), node('6220', '6200'), node('6230', '6200')];
+    const rows = [
+      ...BOTH_SIDES,
+      month('6210', 'debit', '2026-01', '0', '10.0040'),
+      month('6220', 'debit', '2026-01', '0', '10.0040'),
+      month('6230', 'debit', '2026-01', '5.0040', '0'),
+    ];
+    const placed = fractionsOnOneSide(rows, tree, buildSubcentCensus(rows, 2), '2026-02', 2);
+    const sums = (under: string) => placed.filter((x) => x.account_code.startsWith(under)).map((x) => Math.sign(Number(x.fraction)));
+    expect(new Set(sums('61')).size).toBe(1);
+    expect(new Set(sums('62')).size).toBe(1);
+    const after = [...rows, ...placed.map((x) => month(x.account_code, 'debit', '2026-02',
+      x.fraction.startsWith('-') ? x.fraction.slice(1) : '0', x.fraction.startsWith('-') ? '0' : x.fraction))]
+      .sort((a, b) => (a.account_code + a.month < b.account_code + b.month ? -1 : 1));
+    expect(buildSubcentCensus(after, 2)).toEqual([]);
+    expect(buildSubcentParents(after, tree).filter((p) => p.unsquared_months.includes('2026-02'))).toEqual([]);
   });
 
   it('a month a subaccount already fails is that subaccount\'s, not its parent\'s', () => {

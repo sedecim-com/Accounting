@@ -16,7 +16,7 @@ import { requireBrackets, getBrackets } from '../../src/services/payroll/tax-eng
 
 /**
  * MNE-001-353 (#127): a missing bracket table is an error, not a 0.00
- * withholding. The bracket cache is keyed by year, so each case uses its own.
+ * withholding. The bracket cache is keyed by date, so each case uses its own.
  */
 const input = (tax_year: number, filing_status: 'single' | 'married_separately') => ({
   taxable_wages: 3000, pay_frequency: 'monthly' as const, tax_year, filing_status,
@@ -84,8 +84,8 @@ describe('FIT undeclared status', () => {
 describe('getBrackets does not cache an empty table', () => {
   it('a table seeded after the gap is read by the next call', async () => {
     db.rows = [];
-    expect(await getBrackets('US-FEDERAL', 'fit', 2036, 'single', 'annual')).toEqual([]);
+    expect(await getBrackets('US-FEDERAL', 'fit', '2036-06-30', 'single', 'annual')).toEqual([]);
     db.rows = [{ bracket_order: 1, bracket_low: '0', bracket_high: null, rate: '0.10', base_tax: '0', data: {} }];
-    expect(await getBrackets('US-FEDERAL', 'fit', 2036, 'single', 'annual')).toHaveLength(1);
+    expect(await getBrackets('US-FEDERAL', 'fit', '2036-06-30', 'single', 'annual')).toHaveLength(1);
   });
 });

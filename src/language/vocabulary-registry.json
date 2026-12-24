@@ -2882,6 +2882,14 @@
     },
     {
       "class": "policy-key",
+      "where": "annual_isr_income_limit_basis",
+      "es": "annual_isr_income_limit_basis",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-934): which income of the worker is compared with the 400,000 limit of LISR art. 97 b) in the annual ISR. Read by `readLimitBasis` (payroll/mx/annual-isr.ts)."
+    },
+    {
+      "class": "policy-key",
       "where": "separation_isr_usmo_comparison",
       "es": "separation_isr_usmo_comparison",
       "en": null,
@@ -4271,6 +4279,22 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the income statement ends at the net and a second statement starts from it; compared as a literal by `readComprehensiveIncomePresentation`."
+    },
+    {
+      "class": "policy-value",
+      "where": "annual_isr_income_limit_basis/total_income",
+      "es": "total_income",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-934): the literal `readLimitBasis` compares; the whole income of wages, exempt part included, is compared with the limit (LISR arts. 97 b and 98 fr. III e). The conservative default."
+    },
+    {
+      "class": "policy-value",
+      "where": "annual_isr_income_limit_basis/taxable_income",
+      "es": "taxable_income",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-934): the literal `readLimitBasis` compares; only the taxable part, the «ingresos acumulables» of LISR art. 150, is compared with the limit."
     },
     {
       "class": "policy-value",
@@ -7174,6 +7198,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: deliver without the payment node and name each voucher."
+    },
+    {
+      "class": "policy-key",
+      "where": "subcent_adjustment_side",
+      "es": "subcent_adjustment_side",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1165): whether the sub-cent adjustment places the fractions below a parent account on one side so that it squares in the Anexo 24 trial balance."
+    },
+    {
+      "class": "policy-value",
+      "where": "subcent_adjustment_side/nearest_cent",
+      "es": "nearest_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each account goes to its nearest cent, and the parent that does not square is only named."
+    },
+    {
+      "class": "policy-value",
+      "where": "subcent_adjustment_side/one_side",
+      "es": "one_side",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the fractions below the parent all go to the side that squares it."
     },
     {
       "class": "policy-key",

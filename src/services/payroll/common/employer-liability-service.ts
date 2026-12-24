@@ -83,11 +83,11 @@ export type AccionPasivo = 'creado' | 'actualizado' | 'intacto' | 'conservado';
 // ------------------------------------------------------------
 // THE POLICY IS READ CLOSED, LIKE THE SUBSIDY'S
 //
-// `pending define` takes a free-form answer on purpose («A free-form value is
-// accepted», policy-service.ts), so the firm may answer `mensual` and the row
-// is 'resolved' with that value. A ternary folded it into the DEFAULT while the
-// result still said `provisionDefinida: true`: the system applied its default
-// and signed it as the firm's criterion.
+// `pending define` used to take any answer, so a firm could answer `mensual` and
+// the row was 'resolved' with that value. A ternary folded it into the DEFAULT
+// while the result still said `provisionDefinida: true`: the system applied its
+// default and signed it as the firm's criterion. `getPolicy` stops at such a row
+// since MNE-001-1276; this is the reader's own guard for the same thing.
 //
 // Se lanza en vez de avisar, y no contradice el «NO LANZA» de
 // `acumularPasivoPatronal`: eso vale para lo que falta de CAPTURAR —una tasa

@@ -101,6 +101,7 @@ the portal. `mnemosine ingest` on files the client already has still works.
 `mnemosine init` entity/fiscal-year/chart/users/AI setup · `onboard` import from
 external system · `opening-balance import` the Anexo 24 opening, with its open documents · `ingest` CFDI batch · `review` approve drafts · `question`
 answer you · `outbox` external writes · `close` month end · `pending` to-do board ·
+`pending reopen`, then `pending define`, an answer of the panel no operation can read (doctor names each) ·
 `account create` one more account · `account role seed` map unmapped roles (doctor names the ones a creditable IEPS lacks) ·
 `account role sync` withholding roles to the panel's layout (doctor names it) ·
 `bill support add` the CFDI, customs document or foreign receipt a paid bill's VAT waits for (doctor names the bill) ·

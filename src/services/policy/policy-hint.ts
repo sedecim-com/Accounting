@@ -16,3 +16,15 @@ import type { KeyedText } from '../../utils/errors.js';
 export function changePolicyHint(key: string): KeyedText {
   return { key: 'pending.change_hint', params: { policy: key } };
 }
+
+/** The code of the refusal `getPolicy` gives a stored value that is not an answer of its key (MNE-001-1276). */
+export const UNKNOWN_POLICY_VALUE = 'POLICY_VALUE_UNKNOWN';
+
+/**
+ * Whether `err` is that refusal. For the readers that fall back to their
+ * default when the panel cannot be read: an answer the firm gave is not a
+ * panel that cannot be read, and it goes through.
+ */
+export function isUnknownPolicyValue(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === UNKNOWN_POLICY_VALUE;
+}

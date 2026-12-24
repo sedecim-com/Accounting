@@ -54,7 +54,6 @@ import { zoneFor } from '../services/policy/today.js';
 // from reading as the other.
 import { LANGUAGES, setLanguage as pinPrintedLanguage, t } from '../i18n/index.js';
 import { languageInEffectLine, languageName, otherLanguageOffer, rungPhrase, shownPath } from './lang-line.js';
-import { formatMoney } from '../i18n/format.js';
 import { sessionLanguage } from '../ai/session-language.js';
 import { AppError } from '../utils/errors.js';
 import { printable, printableJson, terminalLines, terminalText } from '../utils/printable-text.js';
@@ -144,6 +143,7 @@ import { registerTenantCommand } from './tenant-command.js';
 import { registerUserCommand } from './user-command.js';
 import { noticeRlsBypassOnce } from './rls-bypass-notice.js';
 import { registerAccountCommand } from './account-command.js';
+import { draftCard, registerDraftCommand } from './draft-command.js';
 import { registerEntryCommand } from './entry-command.js';
 import { registerPeriodCommand, registerYearCommand } from './period-command.js';
 import { registerVendorCommand } from './vendor-command.js';
@@ -159,7 +159,6 @@ import { registerApCommand } from './ap-command.js';
 import { registerBankCommand } from './bank-command.js';
 import { registerAssetCommand } from './asset-command.js';
 import { registerInventoryCommand } from './inventory-command.js';
-import { assetOfDisposalDraft } from '../services/assets/asset-disposal-link.js';
 import { registerDepreciationCommand } from './depreciation-command.js';
 import { registerBatchCommand } from './batch-command.js';
 import { registerClosingCommand } from './closing-command.js';
@@ -175,15 +174,20 @@ import { registerDiotCommand } from './diot-command.js';
 import { registerFilingWorkpaperCommand } from './filing-workpaper-command.js';
 import { registerFilingRecordCommand } from './filing-record-command.js';
 import { registerFilingPostCommand } from './filing-post-command.js';
+import { registerFilingBalanceCommand } from './filing-balance-command.js';
+import { registerFilingListCommand } from './filing-list-command.js';
 import { registerFilingPrepareCommand } from './filing-prepare-command.js';
 import { registerObligationCommand } from './obligation-command.js';
+import { registerPortfolioCommand } from './portfolio-command.js';
 import { registerW2PrepareCommand } from './w2-prepare-command.js';
 import { registerW2ReconcileCommand } from './w2-reconcile-command.js';
 import { registerAnnualFigureCommand } from './annual-figure-command.js';
 import { registerLegalParameterCommand } from './legal-parameter-command.js';
 import { registerInpcCommand } from './inpc-command.js';
 import { registerPtuCommand } from './ptu-command.js';
+import { registerIsrCommand } from './isr-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
+import { registerAnnualIncomeTaxWorkpaperCommand } from './annual-income-tax-workpaper-command.js';
 import { registerAnnualInventoryCommand } from './annual-inventory-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
 import { registerGarnishmentCommand } from './garnishment-command.js';
@@ -1831,57 +1835,9 @@ sessionsCommand
     }
   });
 
-function renderDraft(stored: DraftRow, index: number, total: number): void {
-  // The texts of the card come from the document and from the model: printed as text, one line each.
-  const draft = printable(stored);
-  const p = draft.payload;
+function renderDraft(draft: DraftRow, index: number, total: number): void {
   console.log(c.bold(`\n─── ${t('root.review.card.heading', { index: index + 1, total })} ───`));
-  console.log(`${c.dim('id:')} ${draft.id}`);
-  console.log(`${c.dim(t('root.review.card.date'))} ${p.entry_date}   ${c.dim(t('root.review.card.confidence'))} ${draft.ai_confidence}`);
-  console.log(`${c.dim(t('root.review.card.description'))} ${p.description}`);
-  if (p.reference) console.log(`${c.dim(t('root.review.card.reference'))} ${p.reference}`);
-  const o = draft.origin;
-  // MNE-001-1028: the sale of an asset linked to its CFDI births no customer invoice.
-  if (o && assetOfDisposalDraft(draft)) {
-    console.log(c.bold(t('review.draft.asset_sale_cfdi', {
-      uuid: o.cfdi_uuid ?? '?', customer: o.receiver_name ?? '?', rfc: o.receiver_rfc ?? '?',
-      method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
-    })));
-  } else if (o?.document_type === 'invoice') {
-    console.log(c.bold(t('review.draft.invoice_to_be_born', {
-      uuid: o.cfdi_uuid ?? '?', customer: o.receiver_name ?? '?', rfc: o.receiver_rfc ?? '?',
-      method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
-    })));
-  } else if (o) {
-    console.log(c.bold(t('review.draft.bill_to_be_born', {
-      uuid: o.cfdi_uuid ?? '?', issuer: o.issuer_name ?? '?', rfc: o.issuer_rfc ?? '?',
-      method: o.payment_method ?? '?', total: o.total ? formatMoney(o.total) : '?',
-    })));
-  }
-  console.log(`${c.dim(t('root.review.card.reasoning'))} ${c.dim(terminalLines(stored.ai_reasoning ?? ''))}`);
-  console.log('');
-  const [account, description, debit, credit] = (['account', 'description', 'debit', 'credit'] as const).map((k) => t(`root.review.column.${k}`));
-  console.log(c.dim(`  ${account.padEnd(10)}  ${description.padEnd(40)}  ${debit.padStart(11)}  ${credit.padStart(11)}`));
-  let debits = 0;
-  let credits = 0;
-  // Defensive render: payload is JSONB — a malformed draft (missing code,
-  // string amounts) must not crash the whole review session.
-  const money = (v: unknown) => (typeof v === 'number' ? v.toFixed(2) : '');
-  for (const l of p.lines ?? []) {
-    if (typeof l.debit === 'number') debits += l.debit;
-    if (typeof l.credit === 'number') credits += l.credit;
-    const desc = (l.description ?? '').slice(0, 40);
-    console.log(
-      `  ${String(l.account_code ?? '??').padEnd(10)}  ${desc.padEnd(40)}  ${money(l.debit).padStart(11)}  ${money(l.credit).padStart(11)}`
-    );
-    // MNE-001-1025: the origin is part of what is approved (it is in the hash), so it is shown.
-    if (l.currency != null || l.foreign_amount != null || l.exchange_rate != null) {
-      console.log(c.dim(`  ${''.padEnd(10)}  ${t('root.review.card.origin', {
-        currency: String(l.currency ?? '?'), amount: String(l.foreign_amount ?? '?'), rate: String(l.exchange_rate ?? '?'),
-      })}`));
-    }
-  }
-  console.log(c.dim(`  ${''.padEnd(54)}  ${debits.toFixed(2).padStart(11)}  ${credits.toFixed(2).padStart(11)}`));
+  console.log(draftCard(draft, c));
 }
 
 const draftsCommand = describeCommand(program.command('drafts').alias('borradores'), 'help.drafts.description');
@@ -3630,6 +3586,7 @@ registerVendorCreditCommand(program, { palette: c, shutdown, reportError });
 registerAccountCommand(program, { palette: c, shutdown, reportError });
 registerAnexo24MigrationCommands(program, { palette: c, shutdown, reportError });
 registerEntryCommand(program, { palette: c, shutdown, reportError });
+registerDraftCommand(program, { palette: c, shutdown, reportError });
 registerPeriodCommand(program, { palette: c, shutdown, reportError });
 registerYearCommand(program, { palette: c, shutdown, reportError });
 registerVendorCommand(program, { palette: c, shutdown, reportError, readSecret: (p) => readSecretFromTty(p, stderr) });
@@ -3671,8 +3628,14 @@ registerFilingWorkpaperCommand(program, { palette: c, shutdown, reportError });
 registerFilingRecordCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-915 (#308): the month's IVA determination, proposed as a draft for review.
 registerFilingPostCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-630 (#1405): that a balance in favour was asked back or offset.
+registerFilingBalanceCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-1265 (#1331): the returns recorded for a year, with their amendments, of one client or of all.
+registerFilingListCommand(program, { palette: c, shutdown, reportError });
 // #1321: the monthly returns to the SAT of one month, and whether each was filed in time and for what the books say.
 registerObligationCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-1264 (#1348): one row per client the person was granted.
+registerPortfolioCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-980 (#1084): the US Form 941 of a quarter, line by line, kept as one filing until it is filed.
 registerFilingPrepareCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-982 (#1084): one worker's W-2 of a year, box by box, the SSN masked.
@@ -3685,9 +3648,15 @@ registerAnnualFigureCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-298 (#111): the PTU of the year, proposed at close as a draft from
 // the three figures of LISR art. 9 the accountant captures with their source.
 registerPtuCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-934 (#1402): the annual ISR of each worker (LISR art. 97), read from the
+// paychecks of the year, with who is left out and why.
+registerIsrCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-300 (#111): the year's current income tax, proposed at close as a
 // draft for review from the fiscal result the accountant captures.
 registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-850 (#1422): the annual ISR workpaper, from the accounting result to
+// the fiscal result, with the items the accountant captures with their source.
+registerAnnualIncomeTaxWorkpaperCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-884 (#1464): the inventory counted at year end, proposed as a draft
 // that takes the inventory account to it against cost of sales.
 registerAnnualInventoryCommand(program, { palette: c, shutdown, reportError });
