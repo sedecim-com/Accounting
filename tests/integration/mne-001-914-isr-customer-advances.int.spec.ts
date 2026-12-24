@@ -65,7 +65,7 @@ async function underWarnOnly<T>(run: () => Promise<T>): Promise<T> {
 }
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-914 ISR customer advances');
+  f = await crearInquilino('MNE-001-914 ISR customer advances', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await recordIncomeTaxInput(entityScope(f.tenantId, f.entityId), {
     kind: 'profit_coefficient', value: '0.1000', sourceFiscalYear: 2025, sourceFiledOn: '2026-03-20',

@@ -191,7 +191,7 @@ export function factorDeActualizacion(
 }
 
 export interface MitadDelPeriodo {
-  /** El mes hasta el que se actualiza: último mes de la primera mitad. */
+  /** The month the update runs to: the last one of the first half; with one month of use, the month before it. */
   mes: Periodo;
   /** Meses comprendidos en el periodo de uso, las dos puntas dentro. */
   meses: number;
@@ -212,33 +212,29 @@ export interface MitadDelPeriodo {
  * de trabajo tiene que poder enseñarlo.
  *
  * This function updates nothing: it only says WHICH month is the last one.
+ * One month of use is odd, so it ends on the month before it, which may be in
+ * the year before (MNE-001-1360).
  * `factorDeActualizacion` computes the factor, and the schedules of
  * MNE-001-917 (the year's deduction) and MNE-001-1045 (a sale) apply it.
  */
 export function ultimoMesDeLaPrimeraMitad(inicio: Periodo, fin: Periodo): MitadDelPeriodo {
   const meses = mesesDelPeriodo(inicio, fin);
-  if (meses === 1) {
-    // BIFURCACIÓN DE CRITERIO, NO HUECO DE CÓDIGO. Con un solo mes de uso la
-    // «primera mitad» termina dentro de ese mes y el «mes inmediato anterior»
-    // que la ley manda tomar cae FUERA del periodo. Hay dos lecturas usadas en
-    // la práctica —tomar el mes mismo (factor 1.0000) o no actualizar—, y
-    // elegir una por el despacho es elegirle criterio fiscal. Se bloquea, que
-    // es la lectura conservadora: la alternativa produce en silencio el 1.0
-    // que el catálogo prohíbe justamente porque no se distingue de un mes
-    // faltante. La política que zanja esto NO existe en el panel; queda
-    // reportada, no inventada.
-    throw new AccountingError(
-      'INPC_MEDIO_PERIODO_DE_UN_MES',
-      `El periodo de uso es un solo mes (${nombrarPeriodo(inicio)}), y con un mes la regla del ` +
-        'art. 31 manda tomar «el mes inmediato anterior al que corresponda la mitad», que cae ' +
-        'fuera del periodo. No elijo por ti entre actualizar con factor 1.0000 y no actualizar: ' +
-        'es criterio fiscal y no hay política que lo resuelva. Indica el mes tope a mano.',
-      { inicio: formatearPeriodo(inicio), fin: formatearPeriodo(fin) }
-    );
-  }
   return {
     mes: sumarMeses(inicio, Math.floor(meses / 2) - 1),
     meses,
     impar: meses % 2 === 1,
   };
+}
+
+/**
+ * The month the update of a deduction runs to (LISR art. 31), from the month
+ * of acquisition: the last one of the first half of the months of use, and
+ * never one before the acquisition (MNE-001-1360). An asset acquired in the
+ * only month it was used has no time to update by: art. 6o. updates what
+ * varied «por el transcurso del tiempo», so its factor is 1, which is also the
+ * least the CFF admits (art. 17-A). The month's deduction itself is still owed.
+ */
+export function updateMonthOf(acquired: Periodo, from: Periodo, through: Periodo): Periodo {
+  const half = ultimoMesDeLaPrimeraMitad(from, through).mes;
+  return compararPeriodos(half, acquired) < 0 ? acquired : half;
 }

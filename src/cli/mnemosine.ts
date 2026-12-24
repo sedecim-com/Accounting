@@ -196,6 +196,7 @@ import { registerAuditCommand } from './audit-command.js';
 import { registerWebhookSweepCommand } from './webhook-sweep-command.js';
 import { registerBackupCommand } from './backup-command.js';
 import { registerVaultCommand } from './vault-command.js';
+import { registerConfigCommand } from './config-command.js';
 import { registerReportCommand } from './report-command.js';
 import { recordUsage, estimateCostUsd, clampTokenCount } from '../ai/usage-ledger.js';
 import { registrarEventoEnSegundoPlano } from '../ai/agent-events.js';
@@ -1143,8 +1144,9 @@ const NO_DB_COMMANDS = new Set(['lang', 'idioma']);
 // missing DATABASE_URL or a dead tunnel must not stop it. A bare 'start' in
 // NO_DB_COMMANDS would silently exempt every other `<noun> start` too (the
 // catalog already has `daemon start`), so leaves with a common verb go here.
-// The two leaves of `vault key` (MNE-001-969) touch files of this machine only.
-const NO_DB_COMMAND_PATHS = new Set(['web start', 'vault key create', 'vault key rotate', 'backup decrypt']);
+// The two leaves of `vault key` (MNE-001-969) touch files of this machine only,
+// and `config approve` decides whether the settings that name the database are taken.
+const NO_DB_COMMAND_PATHS = new Set(['web start', 'vault key create', 'vault key rotate', 'backup decrypt', 'config approve']);
 
 /** The canonical path of a command below the root: `web start`, `bank account list`. */
 function commandPathOf(cmd: Command): string {
@@ -2355,7 +2357,7 @@ ingest.action(async (files: string[], opts: {
       }
       const reviewer = censusReviewer ?? await resolveReviewer(ctx.tenantId, opts.user);
 
-      // No interactive channel: the AI's questions land in `mnemosine questions`.
+      // No interactive channel: the AI's questions land in `mnemosine question answer`.
       const capture: DraftCapture = { drafts: [] };
       // `capture.drafts` se VACÍA en cada archivo (ingest-service lo reinicia
       // antes de cada turno), así que no sirve para saber cuántos borradores
@@ -3680,6 +3682,7 @@ registerWebhookSweepCommand(subscription, { palette: c, shutdown, reportError })
 registerBackupCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-969: the key file of the vault on the firm's own machine.
 registerVaultCommand(program, { palette: c, shutdown, reportError });
+registerConfigCommand(program, { palette: c, shutdown, reportError });
 registerReportCommand(program, { palette: c, shutdown, reportError });
 registerLedgerCommand(program, { palette: c, shutdown, reportError });
 registerCfdiCommand(program, { palette: c, shutdown, reportError });

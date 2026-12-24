@@ -45,7 +45,7 @@ que promete un paso inexistente es peor que no tener manual—.
 - **[[El-agente-y-sus-limites]]** — el maker-checker, las dos bandejas de propuesta, el suelo inamovible y qué hace un trabajo desatendido cuando no hay nadie mirando.
 - **[[Aislamiento-multi-inquilino]]** — *row-level security* de PostgreSQL, no un `WHERE` en TypeScript. Por qué la frontera de entidad devuelve 404 y nunca 403.
 - **[[Fiscal-mexicano]]** — CFDI 4.0, IVA sobre base de flujo (PUE contra PPD, y el REP que las reconcilia), e.firma y CSD, timbrado.
-- **[[Jurisdicciones]]** — México y Estados Unidos como paquetes sobre un motor común: lo que fija la ley va a una tabla con vigencia, lo que decide el despacho va al panel, y por qué el panel de hoy no sabe de países.
+- **[[Jurisdicciones]]** — México y Estados Unidos como paquetes sobre un motor común: lo que fija la ley va a una tabla con vigencia, y lo que decide el despacho va al panel.
 - **[[Motores-contables]]** — qué motor existe para cada jurisdicción, cuál está a medias y cuál no existe bajo ningún nombre; verificado por escépticos, con `archivo:línea`.
 - **[[Normas-contables]]** — NIF, US GAAP y NIIF: quién lleva qué, lo que se parametriza por libro y no por país, qué sabe el agente hoy y cómo se mantiene al día.
 - **[[Code-language]]** ([[español|Code-language.es]]) — todo al inglés de origen, la interfaz en el idioma del usuario con el español primero, y lo que no es origen y no se toca: tres capas, tres tratamientos, y el orden para llegar.
@@ -86,13 +86,13 @@ Dos medidores, cero copias a mano. Los números de esta wiki que no vengan de un
 npm run plan:status
 ```
 
-Evalúa criterios ejecutables ([`src/plan/criterios.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/plan/criterios.ts)) contra el árbol y decide el estado de cada paquete de trabajo; para los que no cierran, imprime la razón exacta del rojo. Hoy hay 70 criterios y 9 de 15 paquetes en verde. La CI corre `plan:status --exigir=...` sobre los ya cerrados: es un trinquete contra el retroceso, no un informe.
+Evalúa criterios ejecutables ([`src/plan/criterios.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/plan/criterios.ts)) contra el árbol y decide el estado de cada paquete de trabajo; para los que no cierran, imprime la razón exacta del rojo. La CI corre `plan:status --exigir=...` sobre los ya cerrados: es un trinquete contra el retroceso, no un informe.
 
 ```bash
 npm run catalogo:estado
 ```
 
-Recorre el árbol del binario y escribe el bloque de estado de [`docs/cli-command-catalog.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/cli-command-catalog.md); la CI verifica con `--check` que no esté desfasado. Hoy: 134 comandos en 45 familias de primer nivel, que cubren 119 de las 1624 filas del catálogo (7,3 %) y 108 de las 379 filas de fase 1 —las que hacen falta para llevar una contabilidad completa desde el CLI—.
+Recorre el árbol del binario y escribe el bloque de estado de [`docs/cli-command-catalog.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/cli-command-catalog.md); la CI verifica con `--check` que no esté desfasado.
 
 Ambos existen porque la versión anterior de cada cifra estaba escrita a mano y se desincronizó justo cuando el trabajo avanzaba, que es cuando más se le consulta.
 
@@ -104,9 +104,9 @@ Se dice aquí, en la portada, porque descubrirlo leyendo el código sería peor.
 
 - **La atestación en blockchain está simulada.** Todos los adaptadores de cadena declaran `simulado = true` ([`chain-adapters.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/blockchain/chain-adapters.ts), [`zkverify-client.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/blockchain/zkverify-client.ts)): no hay transacción en ninguna red. Por eso la verificación pública está apagada por omisión —se enciende con `PUBLIC_VERIFICATION_ENABLED=true`— y, aun encendida, cada endpoint se niega a servir una fila simulada. Un anclaje simulado no se presenta como prueba de nada.
 - **La descarga masiva del SAT nunca ha hablado con el SAT real.** Los comandos existen —`mnemosine sat download`, `sat package download` y, para cron, `sat download sync`, que trae sólo metadatos— y están probados contra un simulador. La primera descarga que haga tu despacho será la primera de todas: pide un periodo corto y compáralo con lo que muestra el portal. Los detalles, en [[Fiscal-mexicano]].
-- **La nómina de EE. UU. reporta ceros al IRS.** Los generadores de las formas 940 y 941 suman `employer_tax_liabilities`, y ningún camino del repositorio escribe esa tabla; lo mismo con `paycheck_taxes` y `garnishments`. Una tabla vacía no rompe nada visible: hace que la forma declare cero impuesto patronal, que es un dato falso en una declaración presentada. `doctor` lo marca como `fail` —no como advertencia— cuando la entidad tiene empleados activos en Estados Unidos.
-- **El timbrado con PAC es real en un solo proveedor.** De los cuatro adaptadores, tres se declaran simulados y un cerrojo les impide timbrar fuera de sandbox. Los detalles, en [[Fiscal-mexicano]].
+- **La nómina y los impuestos de EE. UU. no son parte de la 1.0.** La 1.1 corrige lo que ya existe; las declaraciones del año (941, 940, W-2, 1099) llegan en la 1.2. Algunos de sus comandos ya están ahí: no los uses todavía para una empresa real.
+- **No timbra ni cancela CFDI.** De los cuatro adaptadores de PAC, tres se declaran simulados y un cerrojo les impide timbrar fuera de sandbox; el cuarto nunca ha hablado con su proveedor. Está previsto para la 1.1. Los detalles, en [[Fiscal-mexicano]].
 - **GraphQL se retiró** ([#101](https://github.com/sedecim-com/Accounting/issues/101)). Era una segunda puerta al mismo motor —quince mutaciones declaradas, catorce implementadas— montada fuera del prefijo auditado `/v1`, así que lo que pasaba por ella no dejaba la fila de PETICIÓN en `audit_log`. Estaba apagada tras una bandera y no la consumía nadie: ningún cliente en el árbol, ningún `.graphql`, y `npm run graphql:codegen` sin binario. Una superficie que nadie ejerce no se blinda: se quita. Y el criterio que la vigilaba se ponía verde con sólo mudar su montaje de archivo, así que el que lo sustituye mide un hecho positivo — que el paquete no esté en las dependencias.
-- **De los 151 manejadores REST, 11 están retirados** y lanzan `NotImplementedError` en lugar de fingir que hicieron algo. Un 501 explícito es información; un 200 vacío es una mentira que alguien va a conciliar.
+- **Siete manejadores REST están retirados** y lanzan `NotImplementedError` en lugar de fingir que hicieron algo. Un 501 explícito es información; un 200 vacío es una mentira que alguien va a conciliar.
 
 Ninguno de estos huecos es un descuido pendiente de documentar: cada uno tiene su rojo en `plan:status` o su bandera de apagado en el código. La lista viva —con la razón de cada uno— está en [[Hoja-de-ruta]] y en [[Auditorias]].

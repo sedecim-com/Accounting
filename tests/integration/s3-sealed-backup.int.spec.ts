@@ -52,10 +52,10 @@ async function on<T extends pg.QueryResultRow>(database: string, sql: string, va
 }
 
 /** Restores into a new database, looks for the witness in it, and deletes it. */
-async function restoredWitness(file: string): Promise<{ sealed: boolean; witness: string[] }> {
+async function restoredWitness(file: string, options?: { allowUnsealed: boolean }): Promise<{ sealed: boolean; witness: string[] }> {
   const database = `mnem_653_${randomUUID().slice(0, 8)}`;
   try {
-    const r = await restaurarRespaldo(file, database);
+    const r = await restaurarRespaldo(file, database, options);
     const rows = await on<{ name: string }>(database, 'SELECT company_name AS name FROM customers WHERE company_name = $1', [WITNESS]);
     return { sealed: r.sealed, witness: rows.map((x) => x.name) };
   } finally {
@@ -117,11 +117,11 @@ describe('with its key', () => {
     expect(r.entidadesRevisadas).toBeGreaterThan(0);
   }, 180_000);
 
-  it('what pg_restore says of a row reaches the operator and not the manifest', async () => {
+  it('what pg_restore says of a row reaches the operator and not the manifest, which says it did not restore', async () => {
     const bin = path.join(root, 'noted');
     fs.mkdirSync(bin);
     const real = execFileSync('sh', ['-c', 'command -v pg_restore'], { encoding: 'utf8' }).trim();
-    fs.writeFileSync(path.join(bin, 'pg_restore'), `#!/bin/sh\n'${real}' "$@"\necho 'DETAIL: Key (tax_id)=(XAXX010101000)' >&2\nexit 1\n`, { mode: 0o755 });
+    fs.writeFileSync(path.join(bin, 'pg_restore'), `#!/bin/sh\n'${real}' "$@" 2>/dev/null\necho 'DETAIL: Key (tax_id)=(XAXX010101000)' >&2\nexit 1\n`, { mode: 0o755 });
     const saved = process.env.PATH;
     process.env.PATH = `${bin}:${saved}`;
     try {
@@ -129,7 +129,7 @@ describe('with its key', () => {
     } finally {
       process.env.PATH = saved;
     }
-    expect(JSON.parse(fs.readFileSync(backup.manifiestoEn, 'utf8'))).toMatchObject({ verificacion: { restauro: true } });
+    expect(JSON.parse(fs.readFileSync(backup.manifiestoEn, 'utf8'))).toMatchObject({ verificacion: { restauro: false } });
     expect(fs.readFileSync(backup.manifiestoEn, 'utf8')).not.toContain('XAXX010101000');
   }, 180_000);
 
@@ -223,11 +223,11 @@ describe('a dump made before backups were sealed', () => {
     execFileSync('pg_dump', ['--format=custom', '--no-owner', '--no-privileges', '--file', earlier, '--dbname', process.env.DATABASE_URL as string]);
   });
 
-  it('still verifies and restores, with no key at all, and the result says it is not sealed', async () => {
+  it('still verifies and restores when the person allows it, with no key at all, and the result says it is not sealed', async () => {
     delete process.env.BACKUP_KEY_FILE;
     try {
-      expect(await verificarRespaldo(earlier)).toMatchObject({ restauro: true, sealed: false });
-      expect(await restoredWitness(earlier)).toEqual({ sealed: false, witness: [WITNESS] });
+      expect(await verificarRespaldo(earlier, { allowUnsealed: true })).toMatchObject({ restauro: true, sealed: false });
+      expect(await restoredWitness(earlier, { allowUnsealed: true })).toEqual({ sealed: false, witness: [WITNESS] });
     } finally {
       process.env.BACKUP_KEY_FILE = mine.file;
     }
@@ -235,11 +235,30 @@ describe('a dump made before backups were sealed', () => {
     expect((await listarRespaldos(backups))[0].sealed).toBe(true);
   }, 240_000);
 
-  it('is refused in the place of a sealed one', async () => {
+  it('is refused without that word: the error names the file and the option, and pg_restore never starts', async () => {
+    const bin = path.join(root, 'watched');
+    const started = path.join(root, 'started');
+    fs.mkdirSync(bin);
+    fs.writeFileSync(path.join(bin, 'pg_restore'), `#!/bin/sh\necho x >> '${started}'\nexit 1\n`, { mode: 0o755 });
+    const saved = process.env.PATH;
+    const before = await databases();
+    process.env.PATH = `${bin}:${saved}`;
+    try {
+      for (const act of [() => verificarRespaldo(earlier), () => restaurarRespaldo(earlier, 'mnem_653_never')]) {
+        await expect(act()).rejects.toThrow(/earlier\.dump has no seal.*--allow-unsealed/);
+      }
+    } finally {
+      process.env.PATH = saved;
+    }
+    expect(fs.existsSync(started)).toBe(false);
+    expect(await databases()).toEqual(before);
+  });
+
+  it('is refused in the place of a sealed one, also with that word', async () => {
     const swapped = path.join(root, 'earlier', path.basename(backup.archivo));
     fs.copyFileSync(earlier, swapped);
     fs.copyFileSync(backup.manifiestoEn, path.join(root, 'earlier', path.basename(backup.manifiestoEn)));
-    await expect(restaurarRespaldo(swapped, 'mnem_653_never')).rejects.toThrow(/says it is sealed, and it is not/);
-    await expect(verificarRespaldo(swapped)).rejects.toThrow(/says it is sealed, and it is not/);
+    await expect(restaurarRespaldo(swapped, 'mnem_653_never', { allowUnsealed: true })).rejects.toThrow(/says it is sealed, and it is not/);
+    await expect(verificarRespaldo(swapped, { allowUnsealed: true })).rejects.toThrow(/says it is sealed, and it is not/);
   });
 });

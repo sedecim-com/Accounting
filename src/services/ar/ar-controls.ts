@@ -7,10 +7,9 @@ import {
   queryAccumulatedBalances,
   queryEntryMovementsOnAccount,
 } from '../reporting/report-service.js';
-import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from './customer-service.js';
+import { NEVER_RECEIVABLE_STATUSES, CREDIT_NOTE_REFUND_SOURCE, amountDueAsOfSql, bookNoteAmountSql, noteAvailableSql, noteStoodOnSql, unappliedNoteAsOfSql, voidedAfterSql } from './customer-service.js';
 import { zoneForEntity } from '../policy/today.js';
 import { cashOnAccountSql } from '../payments/cash-on-account.js';
-import { minorUnitDecimalsSql } from '../fx/conversion.js';
 import {
   FX_REVALUATION_SOURCE,
   bookAmountDueSql,
@@ -57,8 +56,13 @@ export const ENGINE_SOURCE_TYPES = [
   'receipt_reversal_iva',
 ] as const;
 
-/** Also not manual: the closing revaluation (and its mirror) has its own line (MNE-001-112). */
-const NOT_MANUAL_SOURCE_TYPES = [...ENGINE_SOURCE_TYPES, FX_REVALUATION_SOURCE] as const;
+/**
+ * Also not manual: the closing revaluation (and its mirror) has its own line
+ * (MNE-001-112), and the refund of a credit note lowers what the note has left
+ * (MNE-001-1308). The refund is not in the list above because `entry reverse`
+ * is its undo, not a document's command.
+ */
+const NOT_MANUAL_SOURCE_TYPES = [...ENGINE_SOURCE_TYPES, CREDIT_NOTE_REFUND_SOURCE, FX_REVALUATION_SOURCE] as const;
 
 export interface ArReconcileResult {
   control_account: { code: string; name: string } | null;
@@ -108,34 +112,21 @@ const datedOpenInvoicesSql = (): string => `
    ORDER BY 1`;
 
 /**
- * The credit notes unapplied at the end of `$2`: issued on or before it (the
- * note's entry carries its `credit_date`), less what had been applied by then.
- * An application undone by then no longer counts (`unapplied_on`, 414).
- * It keeps its start as an instant (`created_at`), cut to the day on the
- * entity's calendar (`$3`), the reading `amountDueAsOfSql` gives the invoice
- * it lowered: the note and its invoice move on the same day. A note voided
- * after `$2` still stood that day (MNE-001-1220), by the day of its entry's
- * mirror (`voidedAfterSql`), so a month already closed does not move.
+ * The credit notes unapplied at the end of `$2`, by the definitions the
+ * customer's dated balance reads (`noteStoodOnSql`, `unappliedNoteAsOfSql`):
+ * the note and the invoice it lowered move on the same day, and a note voided
+ * after `$2` still stood that day, so a month already closed does not move.
  */
 const datedUnappliedNotesSql = (): string => `
   SELECT cn.currency_code AS currency,
          (cn.currency_code = le.functional_currency) AS functional,
          SUM(n.unapplied)::text AS foreign,
-         SUM(CASE WHEN cn.currency_code = le.functional_currency OR i.id IS NULL
-                  THEN n.unapplied
-                  ELSE ROUND(n.unapplied * i.exchange_rate,
-                             ${minorUnitDecimalsSql('le.functional_currency')}) END)::text AS book
+         SUM(${bookNoteAmountSql('n.unapplied', 'le.functional_currency')})::text AS book
     FROM credit_notes cn
     JOIN legal_entities le ON le.id = cn.entity_id
     LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = cn.entity_id
-    CROSS JOIN LATERAL (
-      SELECT cn.total_amount - COALESCE((
-        SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
-         WHERE cna.credit_note_id = cn.id AND (cna.created_at AT TIME ZONE $3::text)::date <= $2::date
-           AND (cna.unapplied_on IS NULL OR cna.unapplied_on > $2::date)
-      ), 0) AS unapplied OFFSET 0) n
-   WHERE cn.entity_id = $1 AND cn.credit_date <= $2::date
-     AND (cn.status IN ('issued', 'applied') OR (cn.status = 'void' AND ${voidedAfterSql('$2', 'cn')}))
+    CROSS JOIN LATERAL (SELECT ${unappliedNoteAsOfSql('$2', '$3')} AS unapplied OFFSET 0) n
+   WHERE cn.entity_id = $1 AND ${noteStoodOnSql('$2')}
      AND n.unapplied > 0
    GROUP BY 1, 2
    ORDER BY 1`;
@@ -199,14 +190,12 @@ export async function arReconcile(entityId: string, opts: ArReconcileOptions = {
     : await query<PerCurrency & { currency: string }>(
     `SELECT cn.currency_code AS currency,
             (cn.currency_code = le.functional_currency) AS functional,
-            SUM(cn.total_amount - cn.amount_applied)::text AS foreign,
-            SUM(CASE WHEN cn.currency_code = le.functional_currency OR i.id IS NULL
-                     THEN cn.total_amount - cn.amount_applied
-                     ELSE ROUND((cn.total_amount - cn.amount_applied) * i.exchange_rate,
-                                ${minorUnitDecimalsSql('le.functional_currency')}) END)::text AS book
+            SUM(n.unapplied)::text AS foreign,
+            SUM(${bookNoteAmountSql('n.unapplied', 'le.functional_currency')})::text AS book
        FROM credit_notes cn
        JOIN legal_entities le ON le.id = cn.entity_id
        LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = cn.entity_id
+      CROSS JOIN LATERAL (SELECT ${noteAvailableSql()} AS unapplied OFFSET 0) n
       WHERE cn.entity_id = $1 AND cn.status = 'issued'
       GROUP BY 1, 2
       ORDER BY 1`,

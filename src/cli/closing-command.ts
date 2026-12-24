@@ -677,7 +677,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
         const note = (key: 'ai_drafts' | 'ai_questions' | 'ai_outbox', count: number, command: string) =>
           `  · ${t(`closing.check.${key}`, { count, command })}\n`;
         if (pendingDrafts > 0) err.write(deps.palette.red(note('ai_drafts', pendingDrafts, 'mnemosine review')));
-        if (pendingQuestions > 0) err.write(deps.palette.dim(note('ai_questions', pendingQuestions, 'mnemosine questions')));
+        if (pendingQuestions > 0) err.write(deps.palette.dim(note('ai_questions', pendingQuestions, 'mnemosine question answer')));
         if (pendingExternalOps > 0) err.write(deps.palette.dim(note('ai_outbox', pendingExternalOps, 'mnemosine outbox')));
       }
 

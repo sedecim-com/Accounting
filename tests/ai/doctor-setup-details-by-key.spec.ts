@@ -85,6 +85,7 @@ import {
 } from '../../src/ai/doctor-service.js';
 import { config } from '../../src/config/index.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+import { writeApprovedEnv } from '../helpers/folder-env.js';
 
 /** What a scenario is compared on: the check's id, detail and fix, in order. */
 type Said = Array<{ id: string; detail: string; fix?: string }>;
@@ -555,7 +556,7 @@ describe('MNE-001-1170 · the model provider', () => {
   /** The person's own file, whose profiles need no approval, or the folder's shared one. */
   const own = (content: unknown): void => write(path.join(sandbox, '.mnemosine', 'config.json'), content);
   const shared = (content: unknown): void => write(path.join(folder, 'mnemosine.config.json'), content);
-  const folderEnv = (content: string): void => write(path.join(folder, '.env'), content);
+  const folderEnv = (content: string): void => void writeApprovedEnv(folder, content);
   const check = (): CheckResult => checkModelProvider(folder);
 
   beforeEach(() => {

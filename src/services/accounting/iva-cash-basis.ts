@@ -7,6 +7,7 @@ import type { CfdiFacts } from '../xml-ingestion/cfdi-facts.js';
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 import { queryIssuedInvoiceVatTaken } from '../reporting/report-service.js';
+import { vatHeldWithoutDocument } from './vat-support.js';
 import {
   atMinorUnit,
   convertirImporte,
@@ -1079,7 +1080,10 @@ export async function receivedReleaseAtSettlement(
                WHERE je.entity_id = $1 AND je.source_type = $3 AND je.source_id = b.id AND je.status = 'posted')`,
     [entityId, billId, VENDOR_CREDIT_NOTE_SOURCE]
   );
-  return rows.length > 0 ? receivedVatStillParked(client, entityId, billId) : proRata;
+  if (rows.length === 0) return proRata;
+  // MNE-001-1325: less what its earlier payments left there for lack of a document, which they already count.
+  const parked = new Decimal(await receivedVatStillParked(client, entityId, billId));
+  return Decimal.max(parked.minus(await vatHeldWithoutDocument(client, entityId, billId)), 0).toFixed(SCALE);
 }
 
 /** The role of what a third party owes for a CFDI paid on its behalf (MNE-001-1003). */

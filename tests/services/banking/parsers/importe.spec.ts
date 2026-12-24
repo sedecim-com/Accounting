@@ -157,4 +157,30 @@ describe('combinarCargoAbono', () => {
     expect(r).toMatchObject({ ok: false });
     expect(!r.ok && textIn(r.motivo, 'en')).toMatch(/^charge: /);
   });
+
+  // MNE-001-1242 (#1362): the two-column mode dropped every notice of the side it read.
+  it.each([
+    ['1.234', '1234.00', 'bank.reader.amount.ambiguous_separator'],
+    ['1,234.56789', '1234.5679', 'bank.reader.amount.rounded'],
+  ])('%s keeps, in either column, the notice a signed column gives, and its figure', (text, figure, key) => {
+    const signed = analizarImporte(text);
+    expect(signed).toMatchObject({ ok: true, valor: figure, avisos: [{ key }] });
+    expect(combinarCargoAbono('', text)).toEqual(signed);
+    expect(combinarCargoAbono(text, '')).toEqual({ ...signed, valor: `-${figure}` });
+  });
+
+  it('the zeros that fill the other column say nothing', () => {
+    expect(combinarCargoAbono('750.00', '0.000')).toEqual({ ok: true, valor: '-750.00' });
+    expect(combinarCargoAbono('0.000', '750.00')).toEqual({ ok: true, valor: '750.00' });
+  });
+
+  it('a figure rounded to zero is said, in the other column and when both end at zero', () => {
+    const rounded = { key: 'bank.reader.amount.rounded', params: { value: '0.00001', decimals: 5, kept: 4 } };
+    expect(combinarCargoAbono('0.00001', '750.00')).toEqual({ ok: true, valor: '750.00', avisos: [rounded] });
+    expect(combinarCargoAbono('0.00001', '')).toEqual({
+      ok: true,
+      valor: '0.00',
+      avisos: [rounded, { key: 'bank.reader.amount.zero_both_sides' }],
+    });
+  });
 });

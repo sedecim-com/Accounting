@@ -1,6 +1,8 @@
 import Decimal from 'decimal.js';
+import type pg from 'pg';
 import { addCalendarDays, daysBetween, isRealCalendarDate } from '../../../utils/calendar-date.js';
-import { ValidationError, type KeyedText } from '../../../utils/errors.js';
+import { AccountingError, ValidationError, type KeyedText } from '../../../utils/errors.js';
+import { getPolicy } from '../../policy/policy-service.js';
 
 // ============================================================
 // MX: A DISABILITY LEAVE, AS THE LINES OF A PAY RUN STATE IT (#1340, MNE-001-1258)
@@ -21,7 +23,16 @@ import { ValidationError, type KeyedText } from '../../../utils/errors.js';
 //
 // NOTE: type 04 (the licence of LSS art. 140 Bis, for the care of a child
 // with cancer) is a licence the Institute issues, and neither article says
-// whether art. 31 fr. IV reaches it. Its days are charged and the run says so.
+// whether art. 31 fr. IV reaches it. The panel key
+// `child_cancer_licence_quotas` answers it for each entity (MNE-001-1273,
+// #1769): by default its certified days leave the quotas like those of the
+// other types, whose catalogue it shares, and the run says which was applied.
+//
+// WHAT IT CHANGES IN THE ISR (MNE-001-1273). A discounted leave (006) is wage
+// the worker did not earn: LFT art. 42 fr. II suspends the wage, and LISR art.
+// 96 withholds on the income obtained. So its amount lowers the income the ISR
+// is computed on, here and not in isr-base-deductions.ts, which holds the
+// worker's own deductions.
 //
 // A table of leaves, absences and permits is MNE-001-936; the IMSS's own
 // benefit to the worker is not the employer's and is not here.
@@ -46,7 +57,23 @@ export interface DisabilityLeaveData {
   disability_from?: string;
   /** Whether the IMSS issued the certificate: only then do its days leave the quotas. */
   disability_imss_certified?: boolean;
+  /**
+   * Only on a 014 line of type 01 or 02: the payment is an indemnity for the
+   * work risk or the illness, and what makes it due. LISR art. 93 fr. III
+   * exempts it whole and outside the yearly limit of social welfare
+   * (MNE-001-1273). Without it the line is a subsidy (fr. VIII).
+   */
+  disability_indemnity_due_by?: string;
 }
+
+/**
+ * What an indemnity may be due by, the three LISR art. 93 fr. III names: the
+ * laws, collective contracts and law-contracts (contratos ley). Persisted
+ * (migration 421): never rename them.
+ */
+export const INDEMNITY_DUE_BY = ['law', 'collective_contract', 'law_contract'] as const;
+/** The types that are a work risk or an illness, the two fr. III names. */
+const INDEMNITY_TYPES: readonly unknown[] = ['01', '02'];
 
 export interface DisabilityLeave {
   key: typeof LEAVE_PERCEPTION_KEY | typeof LEAVE_DEDUCTION_KEY;
@@ -63,7 +90,8 @@ type LeaveLine = DisabilityLeaveData & { amount: number; cfdi_clave_sat?: string
 
 /** Whether a line states a leave: `days` alone does not, since an overtime line has them too. */
 const statesALeave = (line: DisabilityLeaveData): boolean =>
-  [line.disability_type, line.disability_from, line.disability_imss_certified].some((v) => v !== undefined && v !== null);
+  [line.disability_type, line.disability_from, line.disability_imss_certified, line.disability_indemnity_due_by]
+    .some((v) => v !== undefined && v !== null);
 
 const isCalendarDate = (value: unknown): value is string => typeof value === 'string' && isRealCalendarDate(value);
 
@@ -96,6 +124,13 @@ export function disabilityLeavesOf(
     }
     if (!isCalendarDate(from)) refused.push({ key: 'payroll.leave.from', params: { ...at, ...said(from) } });
     if (typeof certified !== 'boolean') refused.push({ key: 'payroll.leave.certified', params: at });
+    const dueBy = line.disability_indemnity_due_by;
+    if (
+      dueBy !== undefined && dueBy !== null &&
+      !(kind === 'perception' && INDEMNITY_TYPES.includes(leaveType) && (INDEMNITY_DUE_BY as readonly unknown[]).includes(dueBy))
+    ) {
+      refused.push({ key: 'payroll.leave.indemnity', params: { ...at, value: String(dueBy) } });
+    }
     if (!(amount > 0)) refused.push({ key: 'payroll.leave.amount', params: { ...at, value: String(amount) } });
     if (refused.length > before) return;
     const first = from as string;
@@ -140,10 +175,60 @@ export function disabilityLeavesOf(
   return leaves;
 }
 
-const takesItsDaysOut = (l: DisabilityLeave): boolean => l.certified && l.type !== CHILD_CARE_LICENCE;
+const isCertifiedLicence = (l: DisabilityLeave): boolean => l.certified && l.type === CHILD_CARE_LICENCE;
 
-/** The days on which only the retirement branch is due (LSS art. 31 fr. IV). */
-export function quotaFreeDates(leaves: readonly DisabilityLeave[]): string[] {
+/** The policy on the certified days of a type 04 licence. Its values are persisted: never rename them. */
+export const CHILD_CANCER_LICENCE_QUOTAS_POLICY = 'child_cancer_licence_quotas';
+export const CHILD_CANCER_LICENCE_QUOTAS = ['as_a_disability_leave', 'charge_every_day'] as const;
+export type ChildCancerLicenceQuotas = (typeof CHILD_CANCER_LICENCE_QUOTAS)[number];
+
+/**
+ * The entity's answer on the quotas of a type 04 licence, or null when the
+ * paycheck has none the IMSS certified: then the key decides nothing and is
+ * not read. An answer this reader does not know is refused, never replaced.
+ */
+export async function readChildCancerLicenceQuotas(
+  ctx: { tenantId: string; entityId?: string },
+  leaves: readonly DisabilityLeave[],
+  client?: pg.PoolClient
+): Promise<ChildCancerLicenceQuotas | null> {
+  if (!leaves.some(isCertifiedLicence)) return null;
+  const policy = await getPolicy(ctx, CHILD_CANCER_LICENCE_QUOTAS_POLICY, client);
+  const value = CHILD_CANCER_LICENCE_QUOTAS.find((v) => v === policy.value);
+  if (!value) {
+    throw new AccountingError('CHILD_CANCER_LICENCE_QUOTAS_UNKNOWN', {
+      key: 'error.POLICY_VALUE_UNKNOWN.payroll_reader',
+      params: {
+        policy: CHILD_CANCER_LICENCE_QUOTAS_POLICY, value: policy.value, known: CHILD_CANCER_LICENCE_QUOTAS.join(', '),
+      },
+    });
+  }
+  return value;
+}
+
+/** What the discounted leaves (006) of one paycheck take from its wages, or zero. */
+export function leaveDiscount(leaves: readonly DisabilityLeave[]): Decimal {
+  return Decimal.sum(0, ...leaves.filter((l) => l.key === LEAVE_DEDUCTION_KEY).map((l) => l.amount));
+}
+
+/**
+ * The ISR base of a paycheck once its discounted leaves are out, never below
+ * zero. Whatever reads the income of the period reads what this returns (the
+ * tariff, the subsidy's limit, the minimum-wage rule, the other runs of the
+ * period and the year to date, through `paychecks.taxable_wages_isr`).
+ */
+export function isrBaseLessLeave(base: number, leaves: readonly DisabilityLeave[]): number {
+  const discount = leaveDiscount(leaves);
+  return discount.isZero() ? base : Decimal.max(0, new Decimal(base).minus(discount)).toNumber();
+}
+
+/**
+ * The days on which only the retirement branch is due (LSS art. 31 fr. IV).
+ * `licence` is what `readChildCancerLicenceQuotas` answered for these leaves.
+ */
+export function quotaFreeDates(leaves: readonly DisabilityLeave[], licence: ChildCancerLicenceQuotas | null): string[] {
+  const takesItsDaysOut = (l: DisabilityLeave): boolean =>
+    l.certified && (l.type !== CHILD_CARE_LICENCE || licence === 'as_a_disability_leave');
   return leaves.filter(takesItsDaysOut).flatMap((l) => Array.from({ length: l.days }, (_, i) => addCalendarDays(l.from, i)));
 }
 
@@ -159,28 +244,30 @@ export function countDatesWithin(dates: readonly string[] | undefined, from: str
 
 /** What a run says of a leave whose treatment the reader has to look at. A notice changes no amount. */
 export interface DisabilityLeaveNotice {
-  reason: 'not_certified' | 'child_care_licence' | 'discount_in_the_isr_base' | 'already_charged';
+  reason: 'not_certified' | 'child_care_licence' | 'already_charged';
   employee: string;
   /** The first and last day the notice speaks of, and how many. */
   from: string;
   to: string;
   days: number;
-  amount?: string;
+  /** Of `child_care_licence`: the answer of `child_cancer_licence_quotas` the run applied. */
+  quotas?: ChildCancerLicenceQuotas;
   charged_employee?: string;
   due_employee?: string;
   charged_employer?: string;
   due_employer?: string;
 }
 
-export function leaveNotices(employee: string, leaves: readonly DisabilityLeave[]): DisabilityLeaveNotice[] {
-  return leaves.flatMap((l) => {
+/** `licence` is what `readChildCancerLicenceQuotas` answered for these leaves. */
+export function leaveNotices(
+  employee: string,
+  leaves: readonly DisabilityLeave[],
+  licence: ChildCancerLicenceQuotas | null
+): DisabilityLeaveNotice[] {
+  return leaves.flatMap((l): DisabilityLeaveNotice[] => {
     const about = { employee, from: l.from, to: l.to, days: l.days };
-    const out: DisabilityLeaveNotice[] = [];
-    if (!l.certified) out.push({ reason: 'not_certified', ...about });
-    else if (l.type === CHILD_CARE_LICENCE) out.push({ reason: 'child_care_licence', ...about });
-    // LISR art. 96 does not name this discount among what lowers the base (#1509).
-    if (l.key === LEAVE_DEDUCTION_KEY) out.push({ reason: 'discount_in_the_isr_base', ...about, amount: l.amount });
-    return out;
+    if (!l.certified) return [{ reason: 'not_certified', ...about }];
+    return isCertifiedLicence(l) ? [{ reason: 'child_care_licence', ...about, quotas: licence ?? 'charge_every_day' }] : [];
   });
 }
 

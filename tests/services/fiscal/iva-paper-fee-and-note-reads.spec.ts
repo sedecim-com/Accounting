@@ -102,19 +102,21 @@ describe('bankFeesOfRange — the month\'s bank fees, read through report-servic
 describe('issuedCreditNotesOfRange — the month\'s issued notes, read through report-service', () => {
   const note = (o: Record<string, string | null>) => ({
     invoice_id: null, mirror_number: null, mirror_date: null, parked: '0', invoice_number: null,
-    invoice_total: null, invoice_tax: null, invoice_rate: null, terms: null, memo: null, cfdi_uuid: null, ...o,
+    invoice_total: null, invoice_tax: null, invoice_rate: null, terms: null, memo: null, cfdi_uuid: null, type: 'devolucion', owed: null,
+    own_before: '0', own_end: '0', other_before: '0', other_end: '0', refunded_before: '0', refunded_end: '0', ...o,
   });
 
   it('subtracts 1 000.00 and 160.00 at 16 %, and names the note voided in June, on the paper\'s client', async () => {
     // By hand, June 2026:
-    //   NC-0001, no invoice: 1 000.00 + 160.00; its entry debited 2120 by 160.00 → base −1 000.00, IVA −160.00 at 16 %
+    //   NC-0001, no invoice, refunded in June: 1 000.00 + 160.00; its entry debited 2120 by 160.00 → base −1 000.00, IVA −160.00 at 16 %
     //   NC-0002, voided: its entry of 5 June debited 2120 by 80.00             → counts nowhere, a cause of +80.00
     const client = clientAnswering([[/FROM credit_notes cn/, [
       note({ id: 'cn-1', credit_note_number: 'NC-0001', status: 'issued', subtotal: '1000.0000', tax_amount: '160.0000',
-        total_amount: '1160.0000', entry_id: 'je-1', entry_number: 'JE-0201', entry_date: '2026-06-15', iva: '160.0000' }),
+        total_amount: '1160.0000', entry_id: 'je-1', entry_number: 'JE-0201', entry_date: '2026-06-15', iva: '160.0000',
+        refunded_end: '1160.0000' }),
       note({ id: 'cn-2', credit_note_number: 'NC-0002', status: 'void', subtotal: '500.0000', tax_amount: '80.0000',
         total_amount: '580.0000', entry_id: 'je-2', entry_number: 'JE-0202', entry_date: '2026-06-05', iva: '80.0000' }),
-    ]]]);
+    ]], [/FROM filed_tax_returns/, []], [/FROM legal_entities/, []]]);
 
     const out = await issuedCreditNotesOfRange(client as never, ENTITY, JUNE as never);
 
@@ -123,8 +125,9 @@ describe('issuedCreditNotesOfRange — the month\'s issued notes, read through r
     expect(out.causes.map((c) => c.amount.toFixed(4))).toEqual(['80.0000']);
     expect(out.causes[0].text).toContain('NC-0002, anulada');
 
-    expect(notes.mock.calls).toEqual([[ENTITY, '2026-06-01', '2026-06-30', client]]);
-    expect(client.query).toHaveBeenCalledTimes(1);
+    expect(notes.mock.calls).toEqual([[ENTITY, '2026-06-01', '2026-06-30', 'America/Mexico_City', client]]);
+    // The entity's tenant (for the zone), the notes, and the months filed before the rule: one read each, however many notes.
+    expect(client.query).toHaveBeenCalledTimes(3);
     expect(pool).not.toHaveBeenCalled();
   });
 });

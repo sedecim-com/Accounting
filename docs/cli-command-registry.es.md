@@ -1,6 +1,6 @@
 # REGISTRY — los diccionarios vinculantes del árbol de comandos de mnemosine
 
-> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: 4e6cad36589a663cb33fe14fbe2f5d3b46712072
+> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: fd2c319ddf0943c13f56ee1a5a4a2cff4edb4875
 
 **Estado: vinculante.** Este archivo prevalece sobre los once archivos de sección. Donde una sección discrepe de
 este archivo, la sección está mal y debe reescribirse. Donde este archivo calle, gobierna `research/cli-ux.md`
@@ -391,7 +391,7 @@ fija una bandera corta a dos nombres largos, gana el uso de mayor frecuencia y a
 
 | Larga | Corta | Significado | Qué comandos |
 |---|---|---|---|
-| `--period <expr>` | **ninguna** | periodo contable: `2026-01`, `2026-Q1`, `2026-B1`, `FY2026`, `last-month`, `2026-01..2026-06` | todo comando con alcance de periodo. **Absorbe `--month`, `--quarter`, `--bimester`, `--week`** |
+| `--period <expr>` | **ninguna** | periodo contable: `2026-01`, `2026-Q1`, `2026-B1`, `FY2026`, `2026-01..2026-06` | todo comando con alcance de periodo. **Absorbe `--month`, `--quarter`, `--bimester`, `--week`** |
 | `--year <n>` | ninguna | año calendario de una declaración informativa o un ejercicio fiscal | sólo comandos fiscales y de cierre anual de nómina |
 | `--as-of <date>` | ninguna | fecha de saldo/valuación a un momento dado. **Absorbe `--date`** | saldo, antigüedad, valuación, `ytd` |
 | `--since <date>` / `--until <date>` | ninguna | límites inclusivos de un rango. **Absorbe `--from`/`--to`, `--start`/`--end`** | todo `list`, `history`, `export` |

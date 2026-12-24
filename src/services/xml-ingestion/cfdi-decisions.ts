@@ -332,7 +332,7 @@ export const DECISIONS: DecisionPoint[] = [
         : `The amount exceeds the effective capitalization threshold ` +
           `or the product key suggests a fixed-asset good.\n`) +
       `Note: capitalizing books the amount to the fixed-asset account. To depreciate it, ` +
-      `register the asset card afterwards (mnemosine asset create --contabilizacion ya_contabilizado) ` +
+      `register the asset card afterwards (mnemosine asset create --capitalized yes) ` +
       `and the monthly run will pick it up: the deduction does not appear without the card.`,
     options: [
       // HISTORIA DE ESTA ETIQUETA, porque cambió dos veces y las dos por

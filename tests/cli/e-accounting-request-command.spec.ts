@@ -253,10 +253,10 @@ describe('requestFromFlags: TipoSolicitud and its number, never a default', () =
     }
   });
 
-  it('asks for the month unless --closing names month 13', () => {
+  it('asks for the month, and refuses --closing: these files have no month 13', () => {
     expect(() => requirePeriod({})).toThrow();
     expect(() => requirePeriod({ period: '2026-07' })).not.toThrow();
-    expect(() => requirePeriod({ closing: true })).not.toThrow();
+    expect(() => requirePeriod({ closing: true, period: '2026' })).toThrow(/--period .*2026-12/);
   });
 
   it('--kind is folios or accounts, with no default', () => {
@@ -368,10 +368,14 @@ describe('voucher generate', () => {
     expect(fs.existsSync(target)).toBe(false);
   });
 
-  it('--closing hands cierre: true and the fiscal year to the engine', async () => {
-    const r = await run(['voucher', 'generate', '--closing', '--period', '2026', ...AUDIT, '--dry-run']);
-    expect(r.exitCode, String(r.errs[0])).toBe(ExitCode.OK);
-    expect(world.lastVouchers).toMatchObject({ opts: { cierre: true, periodo: '2026', dryRun: true } });
+  it('--closing is refused in both leaves before the database, and says they go in December (2)', async () => {
+    const calls = world.calls;
+    for (const leaf of [['voucher', 'generate'], ['subledger', 'generate', '--kind', 'accounts']]) {
+      const r = await run([...leaf, '--closing', '--period', '2026', ...AUDIT, '--dry-run']);
+      expect(r.exitCode, leaf[0]).toBe(ExitCode.USAGE);
+      expect(String(r.errs[0]), leaf[0]).toMatch(/December/);
+    }
+    expect(world.calls).toBe(calls);
   });
 
   it('a blocked file with -o does not report that path as its target', async () => {

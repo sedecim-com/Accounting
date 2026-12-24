@@ -47,7 +47,7 @@ limpia de que una tubería verde mienta.
 
 ## Un comando devuelve cero filas, o dice que no encuentra nada
 
-**Síntoma.** `No entities are visible…`, `No active entity matches "…"`, un
+**Síntoma.** «No hay entidades visibles…», «No hay entidades activas…», un
 listado vacío donde ayer había datos, o un `report` que sale sin renglones.
 
 **Causa.** Falta el contexto de inquilino. La aplicación conecta como
@@ -68,17 +68,17 @@ npm run mnemosine -- -T <uuid-del-inquilino> entity list
 
 O déjalo en `.env` como `MNEMOSINE_TENANT=<uuid>`; `mnemosine init` lo escribe
 ahí solo. Si no sabes cuál es tu UUID, `mnemosine doctor` lo dice indirectamente:
-la comprobación «Legal entities» cuenta activas, y si el rol ignora RLS las verá
+la comprobación «Entidades legales» cuenta activas, y si el rol ignora RLS las verá
 todas.
 
 El propio mensaje distingue los dos casos y merece leerse entero: cuando **no**
-hay contexto dice «especifica uno con `--tenant` o `MNEMOSINE_TENANT`»; cuando sí
+hay contexto dice «indica uno con `--tenant` o `MNEMOSINE_TENANT`»; cuando sí
 lo hay dice «no hay entidades activas en este inquilino». Son diagnósticos
 distintos.
 
-**Variante.** `No tenant with id <uuid>` (código 3). El inquilino que pediste
+**Variante.** «No hay ningún inquilino con id <uuid>» (código 3). El inquilino que pediste
 **no existe**, y eso ya no se parece a una base vacía: se rechaza en vez de
-devolver un informe de cero filas. Si en cambio dice `The tenant must be a UUID`
+devolver un informe de cero filas. Si en cambio dice «El inquilino debe ser un UUID»
 (código 2), es una errata en la bandera o en `MNEMOSINE_TENANT`.
 
 **Variante.** `La entidad X pertenece al inquilino A y el contexto activo es B`.
@@ -128,7 +128,7 @@ tocas RLS o migraciones, reproduce el job de aislamiento en local antes del PR
 
 **Síntoma.** `npm run migrate` falla con un error de permisos de Postgres al
 crear una tabla, un tipo o un índice. O corre «bien» y `mnemosine doctor` sigue
-diciendo `Migrations: N unapplied`.
+diciendo «Migraciones: N sin aplicar».
 
 **Causa.** Confusión entre las dos cadenas de conexión. Son dos roles distintos
 con dos atribuciones distintas, y no es un detalle de configuración: es el diseño
@@ -367,7 +367,7 @@ export ALLOW_RLS_BYPASS_ROLE=I_UNDERSTAND
 ```
 
 Ojo con los Postgres gestionados: hay proveedores cuyo rol por omisión trae
-`BYPASSRLS`. La comprobación «Connection transport» de `doctor` publica el aviso
+`BYPASSRLS`. La comprobación «Transporte de la conexión» de `doctor` publica el aviso
 del proveedor cuando lo hay.
 
 ---
@@ -450,7 +450,7 @@ npm run plan:status
 - La salida de `mnemosine doctor --json`.
 - El comando exacto que corriste y su **código de salida** (`echo $?`).
 - La versión de Node (`node -v`) y de Postgres (la imprime la comprobación
-  «Database» de `doctor`).
+  «Base de datos» de `doctor`).
 - El commit en el que estás (`git rev-parse --short HEAD`).
 - Si el comando acepta `--json`, su salida: lleva el detalle legible por máquina
   del error, que el renglón de `stderr` resume.

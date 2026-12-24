@@ -11,18 +11,22 @@ import {
 } from '../accounting/iva-cash-basis.js';
 import type { BorderRegion, BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
-import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
+import { netUnstated, unstatedSaleFinding, type UnstatedSale } from './unstated-sales.js';
+import { RESTITUTION_RULE_SINCE, issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
+import { difference, remaindersAfter, remaindersBefore, splitOf, type NoteRemainder } from './credit-note-ceiling.js';
 import { assetSalesOfRange, readAssetSaleRestoreIva, salesAwaitingCfdi, type AssetSaleRestoreIva } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
 import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } from './credit-destination.js';
-import { balancesInFavorBefore } from './filed-returns.js';
+import { balancesInFavorBefore, monthsFiledBefore } from './filed-returns.js';
 import { settlementMovementOnAccounts } from './iva-settlement-link.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
+import { capturesValues, toolCheckFindings, toolChecks, toolFormFindings, type IvaToolCheck } from './iva-tool-form.js';
 import {
   awaitingFinding, checkedRemittance, readWithheldVatCreditMonth, splitWithheld, withheldInLedger, withheldOfMonthBefore,
   type WithheldOfBill, type WithheldVatCredit, type WithheldVatRemittance,
 } from './withheld-vat-credit.js';
+import { withheldVatToRemit, type WithheldOnPayment } from './withheld-vat-to-remit.js';
 import { PARKED_WITHHELD_VAT_ROLE } from '../accounting/withheld-vat-parking.js';
 import { backAsAdvance, HELD_RESTITUTION_TAG, keptCashOf, KEPT_RESTITUTION_TAG, restitutedCash, storedAdvanceTreatment } from '../payments/customer-advance.js';
 import {
@@ -61,8 +65,9 @@ import {
 //                  before it takes its receipt's date), or a cheque's cashing
 //                  (MNE-001-507, below); a customer advance (MNE-001-423,
 //                  below); and, subtracted, each issued credit note in the
-//                  month its own entry moved 2120 (LIVA art. 7; MNE-001-565,
-//                  `issued-credit-notes.ts`): an `anticipo` one too, which
+//                  month its money is given back (LIVA art. 7, RLIVA art. 24;
+//                  MNE-001-565 and MNE-001-1308, `issued-credit-notes.ts`): an
+//                  `anticipo` one too, in the month of its entry, which
 //                  cancels an advance already caused; and the sale of a fixed
 //                  asset linked to its PUE CFDI, in the month its entry moved
 //                  2120 (MNE-001-1028, `asset-sales.ts`), which the proportion
@@ -112,8 +117,8 @@ import {
 //      unchanged (`undoesAfterNotes`).
 //   3. A reversal whose money arrived and was taken back (`taken_back`) takes
 //      no IVA out: it leaves only by an art. 7 restitution with its document,
-//      an issued credit note, which the paper counts in its own month
-//      (MNE-001-565). One with no cause stated, on any method
+//      an issued credit note, which the paper counts once the money is given
+//      back (MNE-001-1308), that day at the earliest. One with no cause stated, on any method
 //      but a cheque, is read the same way until `receipt cause record` states
 //      one (MNE-001-511): the conservative side, it never lowers a month.
 //      Either way the invoice it collected can be collected again, and that
@@ -173,6 +178,12 @@ import {
 // full and a PPD sale by the share collected in the month. The amount per
 // document is what its own entry debited to iva_retenido_a_favor; the month's
 // ledger debits are only a tie-out.
+//
+// THE IVA WITHHELD TO VENDORS follows the payments too (MNE-001-910, LIVA art.
+// 1o.-A): `withheld_paid_in_month` and `withheld_to_remit` are the withholding
+// of the same facts as the creditable side, never the month's credits to
+// iva_retenido_por_pagar, which the entry books with the bill.
+// `withheld-vat-to-remit.ts` reconciles the two bill by bill.
 //
 // A BLOCKING FINDING means a figure is missing: the workpaper then carries no
 // settlement at all, so a number is never presented as declarable.
@@ -277,7 +288,12 @@ export interface IvaWorkpaperFigures {
   creditable: Desglose;
   /** IVA withheld BY customers (role iva_retenido_a_favor): subtracts. */
   withheldByCustomers: string;
-  /** IVA the entity withheld and remits (role iva_retenido_por_pagar). Shown, not netted (#309). */
+  /**
+   * MNE-001-910 · IVA the entity withheld to vendors on what the month paid (LIVA art. 1o.-A), as the DIOT declares it:
+   * net of the payments the month undid. Shown, not netted (#309).
+   */
+  withheldPaidInMonth: string;
+  /** What the month's return remits of it: the same, without taking off a bill whose payments were undone. */
   withheldToRemit: string;
   /** Balance in favor from earlier periods applied this month: the record's, capped (MNE-001-386), or a person's. */
   priorBalanceInFavor: string;
@@ -449,6 +465,7 @@ export function settleIva(f: IvaWorkpaperFigures, rounding: FilingRounding): Iva
     ...(f.withheldRemitted ? [['creditable.withheld_remitted', f.withheldRemitted, 0] as [string, string, 0]] : []),
     ['withheld_by_customers', f.withheldByCustomers, -1],
     ['prior_balance_in_favor', f.priorBalanceInFavor, -1],
+    ['withheld_paid_in_month', f.withheldPaidInMonth, 0],
     ['withheld_to_remit', f.withheldToRemit, 0],
   ];
   const lines = raw.map(([key, amount, sign]) => ({
@@ -1761,7 +1778,7 @@ async function undoesAfterNotes(client: pg.PoolClient, entityId: string, month: 
  *   - taken_back: the money arrived, so its IVA was caused and stays; it
  *     leaves only by a restitution with the document of art. 7's second
  *     paragraph (RLIVA art. 24): an issued credit note, which the paper
- *     counts in the month its entry moves 2120 (MNE-001-565).
+ *     counts from the day the money is given back (MNE-001-1308).
  *   - not_stated: kept where it was collected until `receipt cause record`
  *     states a cause; both findings name the command.
  * A cause stated after the reversal is a later event (rule 4): each month it
@@ -2205,6 +2222,9 @@ interface ChargedOfMonth {
   /** MNE-001-518 · the charged IVA each receipt put into the month, and what its taxed cash on account moved. */
   ivaByReceipt: Map<string, Decimal>;
   cashOnAccount: Map<string, { back: Decimal; taken: Decimal; neverReleased: Decimal }>;
+  /** MNE-001-1309 · what the notes alone subtract, before the ceiling of RLIVA art. 24, and what they leave for later months. */
+  notes: Desglose;
+  noteRemainders: NoteRemainder[];
   /** MNE-001-565 · the cancelled credit notes whose entries moved 2120 in the month. */
   noteCauses: NoteGapCause[];
   /** Decision review #1507 · the asset sales the paper counts apart from 2120 under asset_sale_restore_iva. */
@@ -2215,9 +2235,81 @@ interface ChargedOfMonth {
   fixedAssetSales: { breakdown: Desglose; notSubject: string };
   /** Decision review #1516 · the interest, exchange gain and shares counted above (art. 5o.-C fr. IV and VI). */
   art5c: { taxed: Decimal; notTaxed: Decimal };
+  /** MNE-001-1306 · the sales counted at 0 % above whose lines never said their regime. */
+  unstated: UnstatedSale[];
 }
 
+/**
+ * The charged side of a range, a month or the prior year of art. 5-B, with its
+ * credit notes up to the value of its taxed acts and the remainder of the
+ * months before it (MNE-001-1309, `credit-note-ceiling.ts`). What a month left
+ * over less what it took of earlier ones goes on lines of its own, by the
+ * month it comes from, so the lines still add up to the figures.
+ */
 async function chargedOfMonth(
+  client: pg.PoolClient,
+  entityId: string,
+  range: RangoDelMes,
+  restoreIva: AssetSaleRestoreIva
+): Promise<ChargedOfMonth> {
+  const charged = await chargedBeforeCeiling(client, entityId, range, restoreIva);
+  const month = range.desde.slice(0, 7);
+  const oneMonth = month === range.hasta.slice(0, 7);
+  // A month filed under the rule before subtracted its notes whole, and it stays so (MNE-001-1308).
+  if (oneMonth && (await monthsFiledBefore(client, entityId, 'iva_monthly', RESTITUTION_RULE_SINCE)).has(month)) return charged;
+  const actsOfNotes = (c: ChargedOfMonth) => ({ acts: sumarDesgloses(c.breakdown, negated(c.notes)), notes: c.notes });
+  const before = (day: string): Promise<NoteRemainder[]> => remaindersBefore(client, entityId, day, {
+    monthOf: async (r) => actsOfNotes(await chargedBeforeCeiling(client, entityId, r, restoreIva)),
+    notesUntil: async (day) => (await issuedCreditNotesOfRange(client, entityId, { desde: '1900-01-01', hasta: day }, charged.uncaused)).breakdown,
+  });
+  const carried = await before(range.desde);
+  const left = oneMonth
+    ? remaindersAfter({ month, ...actsOfNotes(charged) }, carried)
+    : await before(`${Number(range.hasta.slice(0, 4)) + 1}-01-01`);
+  const moved = difference(left, carried);
+  if (moved.length === 0 && left.length === 0) return charged;
+
+  const byMonth = new Map<string, Desglose>();
+  for (const r of moved) byMonth.set(r.month, sumarDesgloses(byMonth.get(r.month) ?? desgloseCero(), splitOf(r)));
+  for (const [origin, split] of byMonth) {
+    charged.breakdown = sumarDesgloses(charged.breakdown, split);
+    // Spanish prose, as the paper's other line names and its tie-out, until MNE-001-837 keys them.
+    charged.contributions.push({
+      documentId: `credit-note-remainder:${origin}`,
+      documentNumber: textIn({ key: 'filing.workpaper.iva.line_note_remainder', params: { month: origin } }, 'es'),
+      documentKind: 'credit_note',
+      entryIds: [],
+      breakdown: split,
+      notSubject: q4(0),
+      withheld: { amount: q4(0), entryId: null },
+    });
+    const iva = new Decimal(ivaDelDesglose(split));
+    if (!iva.isZero()) {
+      charged.noteCauses.push({
+        amount: iva,
+        text: textIn({ key: 'filing.workpaper.iva.cause_note_remainder', params: { month: origin, way: iva.isNegative() ? 'taken' : 'left' } }, 'es'),
+      });
+    }
+  }
+  charged.noteRemainders = left;
+  charged.findings.push(remainderFinding(moved.filter((r) => new Decimal(r.base).isNegative()), left));
+  return charged;
+}
+
+/** MNE-001-1309 · Names what the month took of earlier ones and what it leaves, each as `month, rate: base + IVA`. */
+function remainderFinding(taken: readonly NoteRemainder[], left: readonly NoteRemainder[]): Hallazgo {
+  const rates: Record<string, string> = { tasa16: '16 %', tasa8: '8 %', tasa0: '0 %' };
+  const list = (rs: readonly NoteRemainder[]): string => rs.length === 0 ? 'none' : rs.map((r) =>
+    `${r.month}, ${rates[r.box] ?? r.box}: ${new Decimal(r.base).abs().toFixed(2)} + ${new Decimal(r.iva).abs().toFixed(2)}`).join('; ');
+  return {
+    codigo: 'IVA-WP-CREDIT-NOTE-REMAINDER',
+    severidad: 'aviso',
+    mensaje: { key: 'filing.workpaper.iva.finding_note_remainder', params: { taken: list(taken), left: list(left) } },
+  };
+}
+
+/** The charged side as the documents of the range leave it, its notes whole: `chargedOfMonth` puts the ceiling on them. */
+async function chargedBeforeCeiling(
   client: pg.PoolClient,
   entityId: string,
   range: RangoDelMes,
@@ -2302,7 +2394,7 @@ async function chargedOfMonth(
   let breakdown = desgloseCero();
   let notSubject = new Decimal(0);
   let withheld = new Decimal(0);
-  let manualZeroRate = new Decimal(0);
+  const unstated: UnstatedSale[] = [];
   const findings: Hallazgo[] = [];
   const contributions: DocumentContribution[] = [];
   for (const { row, share, vat, entryIds, sign } of picked) {
@@ -2322,7 +2414,12 @@ async function chargedOfMonth(
     findings.push(...r.hallazgos);
     const notSubjectHere = new Decimal(porcionDelDocumento(source.notSubject, share)).times(sign);
     notSubject = notSubject.plus(notSubjectHere);
-    if (!source.fromCfdi) manualZeroRate = manualZeroRate.plus(split.tasa0.base);
+    if (source.unstated) {
+      unstated.push({
+        invoiceNumber: row.invoice_number, lines: source.unstated.lines,
+        base: new Decimal(porcionDelDocumento(source.unstated.base, share)).times(sign),
+      });
+    }
     // The entry's amount is already in functional currency: only the ratio applies.
     const withheldHere = new Decimal(porcionDelDocumento(withheldOf.get(row.id) ?? '0', { ...share, tasaCambio: '1' })).times(sign);
     withheld = withheld.plus(withheldHere);
@@ -2386,13 +2483,13 @@ async function chargedOfMonth(
       withheld: { amount: q4(0), entryId: null },
     });
   }
-  // MNE-001-565 · each issued credit note, subtracted in the month its entry moved 2120.
+  // MNE-001-565 · each issued credit note, subtracted in the month its money is given back (MNE-001-1308).
   // MNE-001-583: less what it restituted that a receipt reversed as never collected did not cause.
   const uncaused = await uncausedRestitutions(client, entityId);
   const notes = await issuedCreditNotesOfRange(client, entityId, range, uncaused);
   breakdown = sumarDesgloses(breakdown, notes.breakdown);
   notSubject = notSubject.plus(notes.notSubject);
-  manualZeroRate = manualZeroRate.plus(notes.manualZeroRate);
+  unstated.push(...notes.unstated);
   findings.push(...notes.findings);
   contributions.push(...notes.contributions);
   // MNE-001-1028 · the sale of a fixed asset with its CFDI, in the month its entry moved 2120;
@@ -2406,17 +2503,6 @@ async function chargedOfMonth(
   const addIva = (id: string, iva: Decimal.Value) => ivaByReceipt.set(id, (ivaByReceipt.get(id) ?? new Decimal(0)).plus(iva));
   for (const a of advances) addIva(a.id, a.iva);
   for (const c of cashOnAccount) addIva(c.paymentId, ivaDelDesglose(c.breakdown));
-  if (manualZeroRate.greaterThan(0)) {
-    findings.push({
-      codigo: 'IVA-WP-ZERO-RATE-UNVERIFIED',
-      severidad: 'aviso',
-      mensaje:
-        `${q4(manualZeroRate)} de base cobrada al 0 % viene de facturas capturadas a mano, cuyos renglones ` +
-        `no dicen si son tasa 0 %, exentos o no objeto del impuesto (sólo tax_code = 'exento' marca un ` +
-        `exento). Confírmalo antes de declarar: una venta exenta o no objeto declarada al 0 % cambia la ` +
-        `proporción del art. 5 fr. V LIVA.`,
-    });
-  }
   const art5c = await art5cValuesOfSales(client, entityId, picked.map(({ row, share, sign }) => {
     const source = sources.get(row.id);
     return { invoiceId: row.id, share, sign, fromCfdi: source?.fromCfdi ?? false, notSubject: source?.notSubject ?? '0' };
@@ -2431,11 +2517,14 @@ async function chargedOfMonth(
     findings,
     ivaByReceipt,
     cashOnAccount: new Map(cashOnAccount.map((c) => [c.paymentId, { back: c.back, taken: c.taken, neverReleased: c.neverReleased }])),
+    notes: notes.breakdown,
+    noteRemainders: [],
     noteCauses: notes.causes,
     assetCauses: assets.causes,
     uncaused,
     fixedAssetSales: { breakdown: assets.breakdown, notSubject: q4(assets.notSubject) },
     art5c,
+    unstated: netUnstated(unstated),
   };
 }
 
@@ -2600,6 +2689,10 @@ export interface IvaWorkpaper {
    * the per-line trace of the filing workpaper (MNE-001-060) is a sum over these.
    */
   contributions: { charged: DocumentContribution[]; creditable: DocumentContribution[] };
+  /** MNE-001-1309 · What the credit notes leave for the following months, by the month they come from and the rate (RLIVA art. 24). Never stored. */
+  noteRemainders: NoteRemainder[];
+  /** MNE-001-910 · The bills behind `figures.withheldPaidInMonth`, with the entries of their payments and their own. */
+  withheldOnPayment: Array<WithheldOnPayment & { entryIds: string[] }>;
   /**
    * Null while a blocking finding stands: some figure is missing, and a
    * settlement computed without it would look declarable and not be.
@@ -2628,6 +2721,11 @@ export interface IvaWorkpaper {
   ledger: Record<IvaRole, string>;
   /** MNE-001-909 · The answer to `withheld_vat_credit_month` and what the paper did with the IVA withheld to vendors. */
   withheldVat: WithheldVatCredit;
+  /**
+   * MNE-001-631 · Whether the period is filed in the SAT's «IVA personas morales» tool, which captures the value
+   * of the acts (from 2024), and its check line per taxed rate: none while blocked or before 2024 (`iva-tool-form.ts`).
+   */
+  toolForm: { capturesValues: boolean; checks: IvaToolCheck[] };
   /** The part of the creditable IVA the ledger holds in PARKED_WITHHELD_VAT_ROLE, which the month's determination takes out of there (MNE-001-915). */
   parkedVatSettled: string;
   findings: Hallazgo[];
@@ -2706,8 +2804,29 @@ export interface ProportionOfMonth {
   defined: boolean;
   reference: RangoDelMes;
   acts: { taxed: Decimal; notTaxed: Decimal };
+  /** MNE-001-1306 · the acts among the taxed ones whose lines never said their regime. */
+  unstated: UnstatedSale[];
   /** Blocking findings that leave the proportion unknown (art. 5-B with no whole prior year in the ledger). */
   findings: Hallazgo[];
+}
+
+/**
+ * MNE-001-1306 · What the unstated sales of the reference do to `paid`, which
+ * the caller has already prorated: a stop when there is a proportion, a notice
+ * when there is none. Null when every sale said its regime.
+ */
+export function unstatedInProportion(
+  reading: ProportionOfMonth, year: number, paid: string, proration: Proration | null,
+  classified?: { taxedOnly: Decimal.Value; exemptOnly: Decimal.Value }
+): Hallazgo | null {
+  const base = reading.unstated.reduce((s, u) => s.plus(u.base), new Decimal(0));
+  const ifExempt = prorate(reading.method, reading.reference, {
+    taxed: reading.acts.taxed.minus(base), notTaxed: reading.acts.notTaxed.plus(base),
+  }, paid, classified);
+  const found = unstatedSaleFinding(reading.unstated, proration !== null, {
+    now: proration?.creditable ?? paid, ifExempt: ifExempt?.creditable ?? paid,
+  });
+  return found && (reading.method === 'annual' ? referenceFindings([found], year - 1)[0] : found);
 }
 
 /**
@@ -2769,7 +2888,7 @@ export async function proportionOfMonth(
       }
     }
   }
-  return { method, defined: policy.defined, reference, acts, findings };
+  return { method, defined: policy.defined, reference, acts, unstated: referenceSales.unstated, findings };
 }
 
 export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaWorkpaper> {
@@ -2914,6 +3033,10 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     // and a net movement would read as zero once it is posted.
     tieOut(findings, 'IVA-WP-WITHHELD-VS-LEDGER', 'IVA retenido que las ventas del mes registraron al emitirse', 'iva_retenido_a_favor (cargos)', charged.withheldPostedAtIssuance, ledger.iva_retenido_a_favor.debit);
 
+    // MNE-001-910: what the entity withheld follows the payments, never the month's credits to the account.
+    const toVendors = await withheldVatToRemit(client, entityScope(tenantId, entityId), range, facts, undoMonth.value);
+    findings.push(...toVendors.findings);
+
     const reading = await proportionOfMonth(client, ctx, year, month, charged);
     findings.push(...reading.findings);
     const { method, reference } = reading;
@@ -2930,6 +3053,11 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       classified.exemptOnly = classified.exemptOnly.plus(iva.times(share.exemptOnly));
     }
     const proration = prorate(method, reference, reading.acts, ivaDelDesglose(creditable), classified);
+    const unstated = unstatedInProportion(reading, year, ivaDelDesglose(creditable), proration, classified);
+    if (unstated) findings.push(unstated);
+    // With the prior year's proportion, the month's own unstated sales move no figure of this paper but their box.
+    const ownUnstated = method === 'annual' ? unstatedSaleFinding(charged.unstated, false) : null;
+    if (ownUnstated) findings.push(ownUnstated);
     if (proration?.destinations) {
       findings.push({
         codigo: 'IVA-WP-PRORATION-BY-DESTINATION',
@@ -2974,8 +3102,8 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       chargedNotSubject: charged.notSubject,
       creditable,
       withheldByCustomers: charged.withheld,
-      // Credits only, for the same reason: what was withheld in the month.
-      withheldToRemit: q4(ledger.iva_retenido_por_pagar.credit),
+      withheldPaidInMonth: toVendors.paidInMonth,
+      withheldToRemit: toVendors.toRemit,
       priorBalanceInFavor: q4(0),
       proration,
       ...(new Decimal(awaiting).isZero() ? {} : { withheldAwaitingRemittance: awaiting }),
@@ -2991,14 +3119,23 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     const proposal = proposePriorCredit(sources, rounding === 'cada_renglon' ? before.resultWhole : before.resultCents, rounding);
     findings.push(...(override === null ? proposal.findings : overrideFindings(override, reason ?? '', proposal, rounding)));
     const figures: IvaWorkpaperFigures = { ...noPrior, priorBalanceInFavor: override ?? q4(proposal.credited) };
+    // MNE-001-631 · The tool refuses a withholding above the IVA charged (Q13); before 2024 its form is unverified.
+    findings.push(...toolFormFindings(year, figures.withheldByCustomers, ivaDelDesglose(figures.charged)));
     const blockedBy = [...new Set(findings.filter((h) => h.severidad === 'bloqueante').map((h) => h.codigo))];
+    const settlement = blockedBy.length > 0 ? null : settleIva(figures, rounding);
+    const checks = settlement && capturesValues(year) ? toolChecks(settlement.lines) : [];
+    findings.push(...toolCheckFindings(checks));
     return {
       period: { year, month, ...range },
       rounding: { key: FILING_ROUNDING_POLICY, value: rounding, defined: roundingPolicy.defined },
       proration: { key: CREDITABLE_PRORATION_POLICY, value: method, defined: reading.defined },
       figures,
       contributions: { charged: charged.contributions, creditable: creditableContributions },
-      settlement: blockedBy.length > 0 ? null : settleIva(figures, rounding),
+      noteRemainders: charged.noteRemainders,
+      withheldOnPayment: toVendors.documents.map((d) => ({
+        ...d, entryIds: [...new Set([...(billEntries.get(d.documentId) ?? []), ...(d.entryId ? [d.entryId] : [])])],
+      })),
+      settlement,
       blockedBy,
       priorBalance: {
         origin: override === null ? 'filed_returns' : 'override',
@@ -3014,6 +3151,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       borderRegion: { ofMonth: regionOfMonth, declared: declaredRegion },
       ledger: Object.fromEntries(ROLES.map((r) => [r, q4(net(r))])) as Record<IvaRole, string>,
       withheldVat,
+      toolForm: { capturesValues: capturesValues(year), checks },
       parkedVatSettled: q4(withheldLedger.settled),
       findings,
     };

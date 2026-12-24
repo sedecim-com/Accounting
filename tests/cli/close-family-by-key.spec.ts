@@ -125,7 +125,7 @@ describe('under es-MX, the leaves of the close speak Spanish', () => {
     W.readiness = READY(false);
     expect(await es(['closing', 'preview'])).toContain('· open · vencido (no se seleccionó ninguna verificación) Bloqueos: · b1 Avisos: · w1 El periodo todavía no puede entrar a cierre: resuelve los bloqueos de arriba.');
     expect(await es(['closing', 'check', '--check', 'nope'])).toContain('Código de verificación desconocido: nope. Disponibles: previous-period-closed,');
-    expect(await es(['closing', 'check'])).toContain('· 2 borradores de IA fechados dentro del periodo bloquean este cierre (mnemosine review) · 1 pregunta de IA sin responder (mnemosine questions) · 1 escritura externa en cola (mnemosine outbox)');
+    expect(await es(['closing', 'check'])).toContain('· 2 borradores de IA fechados dentro del periodo bloquean este cierre (mnemosine review) · 1 pregunta de IA sin responder (mnemosine question answer) · 1 escritura externa en cola (mnemosine outbox)');
     expect(await es(['closing', 'run', '--stop-at', 'nope'])).toContain('Paso "nope" desconocido. Los pasos son: accrue-benefits,');
     W.open = { id: 'r0', status: 'stopped', halted_at_step: null, started_at: '2026-09-01' };
     expect(await es(['closing', 'run'])).toContain('Este periodo ya tiene una corrida de cierre abierta (stopped, started 2026-09-01). Continúala con --resume, o mírala antes con --dry-run.');

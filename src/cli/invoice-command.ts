@@ -7,6 +7,7 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
+import { setSaleLineVat } from '../services/ar/sale-line-vat.js';
 import { resolveCustomer, customerLabel } from '../services/ar/customer-service.js';
 import {
   listInvoices,
@@ -151,7 +152,7 @@ function isHumanTable(opts: CommonOpts): boolean {
  */
 const INVOICE_LINE_GRAMMAR: LineGrammar = {
   known: [
-    'account', 'qty', 'quantity', 'price', 'unit-price', 'tax-rate', 'tax', 'tax-code',
+    'account', 'qty', 'quantity', 'price', 'unit-price', 'vat', 'tax-rate', 'tax', 'tax-code',
     'description', 'cost-center', 'project', 'item', 'lot',
   ],
   sameField: [['qty', 'quantity'], ['price', 'unit-price']],
@@ -164,7 +165,8 @@ const invoiceLineKeysHelp = (): string => lineKeysHelp([
   ['quantity', 'same as qty'],
   ['price', 'unit price before tax (required)'],
   ['unit-price', 'same as price'],
-  ['tax-rate', 'IVA RATE in percent: 16 means 16% — NOT an amount'],
+  ['vat', 'VAT of the line: 16, 8 (border region), 0, exento or no_objeto; required on Mexican books unless tax-rate says the rate'],
+  ['tax-rate', 'IVA RATE in percent: 16 means 16% — NOT an amount; one in force on the invoice date'],
   ['tax', `deprecated (warns; retired in ${LEGACY_LINE_FORMS_RETIRE_IN}): same as tax-rate`],
   ['tax-code', 'tax code of the line'],
   ['description', "the line's text; defaults to the account name"],
@@ -239,6 +241,7 @@ async function invoiceLinesFrom(
       quantity: fields.qty ?? fields.quantity ?? '1',
       unit_price: fields.price ?? fields['unit-price'],
       tax_rate: tax.tax_rate,
+      vat_regime: fields.vat ?? null,
       tax_code: fields['tax-code'] ?? null,
       cost_center_id: fields['cost-center'] ?? null,
       project_id: fields.project ?? null,
@@ -294,6 +297,9 @@ Examples:
   mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
   # Goods and services on one document, against the customer's purchase order.
   mnemosine invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
+  # On Mexican books every line says its VAT. With no rate to give, vat= says why:
+  # vat=0 (taxed at 0%), vat=exento (exempt) or vat=no_objeto (not subject to VAT).
+  mnemosine invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
 `,
   issue: `
 Examples:
@@ -540,7 +546,8 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
             description: line.description,
             qty: line.quantity,
             unit_price: line.unit_price,
-            tax_rate: line.tax_rate ?? '',
+            // An exempt or not-subject line has no rate: it says its regime there.
+            tax_rate: line.tax_rate ?? line.tipo_factor ?? '',
             line_amount: line.line_amount,
             total: line.total_amount,
           })),
@@ -887,6 +894,33 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
             p.dim(`  ${t('ar.invoice.edit.still_draft')}\n`)
         );
       })
+  );
+
+  // ---- invoice line set --------------------------------------------
+  // MNE-001-1306: only the regime of an issued line with no tax. The amounts and the entry stay.
+  const line = describeCommand(invoice.command('line').alias('linea'), 'help.invoice.line.description');
+  const lineSet = describeCommand(line.command('set').alias('fijar'), 'help.invoice.line.set.description');
+  argumentByKey(lineSet, '<ref>', 'help.invoice.line.set.argument.ref');
+  withContext(lineSet);
+  optionByKey(lineSet, '--line <n>', 'help.invoice.line.set.option.line', { mandatory: true });
+  optionByKey(lineSet, '--vat <regime>', 'help.invoice.line.set.option.vat', { mandatory: true });
+  optionByKey(lineSet, '--reason <text>', 'help.invoice.line.set.option.reason', { mandatory: true });
+  declareRisk(lineSet, { risk: 'escritura', agent: false, writes: 'invoice_lines', remote: 'server' });
+  lineSet.addHelpText('after', () => `\n${t('help.invoice.line.set.footer')}\n`);
+  lineSet.action((ref: string, opts: CommonOpts & { line: string; vat: string; reason: string }) =>
+    run(async () => {
+      const ctx = await writeEntityOf(opts);
+      const lineNumber = Number(opts.line);
+      if (!Number.isInteger(lineNumber) || lineNumber < 1) {
+        throw usageError({ key: 'ap.bill.line_number_invalid', params: { line: String(opts.line) } });
+      }
+      const target = await resolveInvoice(ctx.entityId, ref);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const set = await setSaleLineVat({ entityId: ctx.entityId, userId: reviewer.userId }, target.id, lineNumber, opts.vat, opts.reason);
+      process.stdout.write(`${deps.palette.green('✔')} ${t('ar.invoice.line.vat_set', {
+        invoice: set.invoiceNumber, line: set.line, before: set.before ?? 'unstated', after: set.after,
+      })}\n`);
+    })
   );
 
   // ---- invoice delete ----------------------------------------------
