@@ -503,6 +503,22 @@ describe('the review reason of a REP is one language', () => {
         'it is the number of "Operativa", record it with `mnemosine bank account edit`; if it is another account or a card of the entity, ' +
         'record the payment by hand on it, with the date of the payment, using `mnemosine payment create --bank <account>`. Then run ' +
         '`mnemosine rep reconcile`. If the account is not of the entity, a person decides how the payment is recorded.'],
+    // MNE-001-1330 (#1529): its money is already on file, on account. The mock answers the search of unapplied payments with this row.
+    ['a payment that keeps the amount on account', { formaDePagoP: '03' }, [{ number: 'VPMT-2026-00019', date: '2026-08-09', left: '116.00' }],
+      'error.CFDI_REQUIERE_DECISION.rep_money_on_account',
+      { side: 'ap', count: 1, payments: 'VPMT-2026-00019 (2026-08-09, 116.00 MXN on account)', amount: '116.00', currency: 'MXN', date: '2026-08-10' },
+      'Este nodo de pago documenta 116.00 MXN pagados el 2026-08-10, y un pago a proveedor ya registrado conserva al menos ese importe a ' +
+        'cuenta: VPMT-2026-00019 (2026-08-09, 116.00 MXN a cuenta). Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo ' +
+        'otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con `mnemosine payment ' +
+        'apply <pago> --bill <factura> --amount <importe> --date <fecha>`. Si es otro dinero, regístralo a mano con `mnemosine payment create ' +
+        '<factura> --amount <importe> --date <fecha>`. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep ' +
+        'reconcile`, que liga el que quede aplicado.',
+      'This payment node documents 116.00 MXN paid on 2026-08-10, and a vendor payment already on file keeps at least that much on account: ' +
+        'VPMT-2026-00019 (2026-08-09, 116.00 MXN on account). One payment has one receipt (CFF art. 29-A fr. VII b), and recording it again ' +
+        'would move the bank twice, so nothing was recorded or linked. If it is the same money, apply it with `mnemosine payment apply ' +
+        '<payment> --bill <bill> --amount <amount> --date <date>`. If it is other money, record it by hand with `mnemosine payment create ' +
+        '<bill> --amount <amount> --date <date>`. The date is the one of the payment, whose month the VAT follows. Then run `mnemosine rep ' +
+        'reconcile`, which links the one applied.'],
     // Decision review #1512: a received form 04 moves the entity's credit card.
     ['a card payment and no credit-card account', { formaDePagoP: '04' }, [{ id: 'a', account_type: 'checking' }],
       'error.CFDI_REQUIERE_DECISION.rep_credit_card', { count: 0, named: 'no', last4: '', command: 'payment create --bank' },
@@ -531,7 +547,7 @@ describe('the review reason of a REP is one language', () => {
     mockQuery.mockImplementation(async (sql: string) =>
       /FROM bills b/.test(sql)
         ? { rows: [{ id: 'bill-1', bill_number: 'BILL-1', status: 'approved', cfdi_cancelled: false, vendor_id: 'vendor-1', currency_code: 'MXN', tax_amount: '16.00', total_amount: '116.00' }] }
-        : { rows: /FROM bank_accounts/.test(sql) ? accounts : [] }
+        : { rows: ('left' in (accounts[0] ?? {}) ? / AS left/ : /FROM bank_accounts/).test(sql) ? accounts : [] }
     );
     const r = await ligarPagoREP({
       tenantId: 'ten-1', entityId: 'ent-1', userId: 'usr-1', cfdiUuid: 'a1b2c3d4-0000-4000-8000-000000000004',

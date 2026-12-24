@@ -437,6 +437,7 @@ Un REP también espera, sin póliza y sin liberar IVA, cuando sus datos no se so
 - **No dice una `FechaPago` legible.** No se toma la fecha del CFDI, que puede emitirse hasta el quinto día del mes siguiente (RMF 2.7.1.32): el IVA va en el mes del pago. El emisor sustituye el complemento.
 - **Es recibido y su `CtaOrdenante` no es tu única cuenta bancaria activa.** La LISR art. 27 fr. III pide pagar «desde cuentas abiertas a nombre del contribuyente». El motivo enseña los últimos cuatro dígitos. Si es tu cuenta y le falta el número, captúralo con `bank account edit`; si es otra tuya, registra el pago a mano con `payment create --bank`; y corre `rep reconcile`. Si el REP no dice la cuenta, sigue.
 - **Es recibido y la factura que paga está anulada, tiene su CFDI cancelado en el SAT, o hay dos vivas con su UUID.** El motivo las nombra.
+- **Su dinero ya está registrado a cuenta.** Hay un cobro (o un pago) del mismo tercero, sin REP, dentro de `rep_ventana_dias`, que conserva a cuenta al menos ese importe. Crear otro movería el banco dos veces. El motivo nombra todos los que podrían ser. Si es el mismo dinero, aplícalo con `receipt apply` (o `payment apply`) y la fecha del pago; si es otro, regístralo a mano. Después corre `rep reconcile`, que liga el aplicado.
 
 Lo que se ligó antes de estas reglas no se deshace. Para verlo, sin escribir nada:
 

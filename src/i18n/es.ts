@@ -1591,6 +1591,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'El complemento paga además {bills}, anulada en los libros o con su CFDI cancelado en el SAT. No se le aplicó nada y su parte del movimiento de banco no está registrada: sólo se pagaron las facturas vivas (política rep_voided_document = post_live_documents).',
   // ---- end of MNE-001-1329 ----
 
+  // MNE-001-1330: see en.ts.
+  'error.CFDI_REQUIERE_DECISION.rep_money_on_account':
+    'Este nodo de pago documenta {amount} {currency} pagados el {date}, y {count, plural, one {{side, select, ar {un cobro} other {un pago a proveedor}} ya registrado conserva} other {# {side, select, ar {cobros} other {pagos a proveedor}} ya registrados conservan}} al menos ese importe a cuenta: {payments}. Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con {side, select, ar {`mnemosine receipt apply <cobro> --invoice <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment apply <pago> --bill <factura> --amount <importe> --date <fecha>`}}. Si es otro dinero, regístralo a mano con {side, select, ar {`mnemosine receipt record <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment create <factura> --amount <importe> --date <fecha>`}}. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep reconcile`, que liga el que quede aplicado.',
+  'rep.payment_on_account': '{number} ({date}, {left} {currency} a cuenta)',
+
   // MNE-001-1246: see en.ts.
   'rep.own_account_not_named':
     'El pago no nombra ninguna cuenta bancaria nuestra y movió la cuenta contable del rol banco, como antes: {why, select, stated {el REP dice en {field} la cuenta ••••{last4}, que no es «{account}», la única cuenta bancaria activa de la entidad} ledger {«{account}», la única cuenta bancaria activa de la entidad, contabiliza en la {ledger}, y el rol banco en la {role}} other {«{account}», la única cuenta bancaria activa de la entidad, está en {kept}, y el pago en {currency}}}. Su póliza del Anexo 24 pedirá nuestra cuenta bancaria.{why, select, ledger { Apunta las dos a la misma cuenta contable (`mnemosine bank account set --gl-account`, o `mnemosine account role set banco`) y los siguientes la nombrarán.} other {}}',

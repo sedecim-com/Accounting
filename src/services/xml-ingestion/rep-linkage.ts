@@ -3,12 +3,14 @@ import { query } from '../../database/connection.js';
 import { AppError, textIn, type ErrorMessageKey } from '../../utils/errors.js';
 import { decrypt } from '../../utils/encryption.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
 import { TERMINAL_INVOICE_STATUSES } from '../ar/invoice-service.js';
 import {
   recordVendorPayment,
   recordCustomerPayment,
   type AplicacionPago,
 } from '../payments/payment-service.js';
+import { cashOnAccountSql } from '../payments/cash-on-account.js';
 import type { PagoREP } from './cfdi-facts.js';
 import { clabeValida } from '../banking/bank-account-service.js';
 import { EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
@@ -623,6 +625,35 @@ export async function ligarPagoREP(opts: {
     };
   }
 
+  // ── Its money may already be on file, on account (MNE-001-1330, #1529) ──
+  //
+  // Asked only of a form that moves money: with any other the node waits below
+  // for that reason, and one that pays nothing matches no money. Naming comes
+  // before the policy, because under either answer a person has to know the
+  // payment exists. It is never linked from here: two payments of one amount
+  // in one week can be two.
+  if (FORMA_PAGO[opts.pago.formaDePagoP ?? ''] && importe.greaterThan(0)) {
+    const currency = resueltos[0].currencyCode;
+    const unapplied = await paymentsOnAccount({
+      side: lado, entityId: opts.entityId, counterpartyId: [...contrapartes][0], currency,
+      amount: importe, tolerance: tolerancia, date: fecha, window: ventana,
+    });
+    if (unapplied.length > 0) {
+      return {
+        accion: 'revision',
+        motivo: reason('error.CFDI_REQUIERE_DECISION.rep_money_on_account', {
+          side: lado,
+          count: unapplied.length,
+          payments: unapplied.map((p) => reason('rep.payment_on_account', { ...p, currency })).join(', '),
+          amount: importe.toFixed(2),
+          currency,
+          date: (opts.pago.fechaPago ?? '').trim().slice(0, 10),
+        }),
+        avisos,
+      };
+    }
+  }
+
   // ── No hay pago: decide la política ──
   const pol = await getPolicy(ctx, 'rep_pago_no_registrado');
   if (pol.value !== 'crear_pago') {
@@ -835,26 +866,30 @@ async function buscarPagoExistente(p: {
   documentIds: string[];
 }): Promise<{ id: string; numero: string } | null> {
   const col = p.lado === 'ap' ? 'vendor_id' : 'customer_id';
+  // MNE-001-1330: only a live application counts, and what it put on these
+  // documents may be less than the payment: a payment of 2,000.00 a person
+  // applied for 1,160.00 is the one a REP of 1,160.00 documents.
   // El candidato tiene que estar APLICADO a alguno de los documentos que el
   // REP relaciona. Tercero, importe y fecha no bastan: dos pagos iguales al
   // mismo proveedor en la misma semana —una renta quincenal, una iguala— se
   // cruzarían, y el gasto equivocado quedaría «con comprobante» mientras el
   // del REP se queda sin pago y con su IVA aparcado. La aplicación es lo que
   // dice de qué hecho económico es el dinero.
-  const apps = p.lado === 'ap'
-    ? `SELECT 1 FROM payment_applications pa WHERE pa.payment_id = t.id AND pa.bill_id = ANY($7::uuid[])`
-    : `SELECT 1 FROM payment_allocations pa WHERE pa.payment_id = t.id AND pa.invoice_id = ANY($7::uuid[])`;
+  const applied = p.lado === 'ap'
+    ? 'payment_applications pa WHERE pa.payment_id = t.id AND pa.unapplied_at IS NULL AND pa.bill_id = ANY($7::uuid[])'
+    : 'payment_allocations pa WHERE pa.payment_id = t.id AND pa.unapplied_at IS NULL AND pa.invoice_id = ANY($7::uuid[])';
   const r = await query<{ id: string; numero: string }>(
     `SELECT t.id, t.payment_number AS numero
        FROM ${p.tabla} t
+       CROSS JOIN LATERAL (SELECT SUM(pa.amount_applied) AS amount FROM ${applied}) applied
       WHERE t.entity_id = $1
         AND t.${col} = $2
         AND t.cfdi_uuid IS NULL
         AND t.status = 'completed'
-        AND ABS(t.payment_amount - $3::numeric) <= $4::numeric
         AND t.payment_date BETWEEN $5::date - $6::int AND $5::date + $6::int
-        AND EXISTS (${apps})
-      ORDER BY ABS(t.payment_date - $5::date), t.payment_number
+        AND applied.amount IS NOT NULL
+        AND (ABS(t.payment_amount - $3::numeric) <= $4::numeric OR ABS(applied.amount - $3::numeric) <= $4::numeric)
+      ORDER BY ABS(t.payment_amount - $3::numeric) <= $4::numeric DESC, ABS(t.payment_date - $5::date), t.payment_number COLLATE "C"
       LIMIT 1`,
     [
       p.entityId,
@@ -867,4 +902,44 @@ async function buscarPagoExistente(p: {
     ]
   );
   return r.rows[0] ?? null;
+}
+
+/**
+ * MNE-001-1330 (#1529) · The payments of the counterparty with no REP yet, in
+ * the window and the currency of the node, that keep on account at least what
+ * it states: any of them can be its money. CFF art. 29-A fr. VII b) asks for
+ * one receipt per payment, so a second payment would be a second deposit that
+ * never happened. A credit of the vendor (`VENDOR_CREDIT_METHOD`) moved no
+ * money and is not one; a credit transferred from another customer is, since
+ * the deposit it came from is already in the bank.
+ */
+async function paymentsOnAccount(p: {
+  side: 'ap' | 'ar';
+  entityId: string;
+  counterpartyId: string;
+  currency: string;
+  amount: Decimal;
+  tolerance: Decimal;
+  date: Date;
+  window: number;
+}): Promise<Array<{ number: string; date: string; left: string }>> {
+  const [table, party, left] = p.side === 'ap'
+    ? ['vendor_payments', 'vendor_id', `(t.payment_amount - COALESCE((SELECT SUM(pa.amount_applied) FROM payment_applications pa
+                                          WHERE pa.payment_id = t.id AND pa.unapplied_at IS NULL), 0))`]
+    : ['customer_payments', 'customer_id', cashOnAccountSql('t')];
+  const r = await query<{ number: string; date: string; left: string }>(
+    `SELECT t.payment_number AS number, t.payment_date::text AS date, ${left}::numeric(19,2)::text AS left
+       FROM ${table} t
+      WHERE t.entity_id = $1
+        AND t.${party} = $2
+        AND t.cfdi_uuid IS NULL
+        AND t.status = 'completed'
+        AND t.payment_method <> $8
+        AND TRIM(t.currency_code) = $7
+        AND t.payment_date BETWEEN $5::date - $6::int AND $5::date + $6::int
+        AND ${left} > 0 AND ${left} >= $3::numeric - $4::numeric
+      ORDER BY ABS(t.payment_date - $5::date), t.payment_number COLLATE "C"`,
+    [p.entityId, p.counterpartyId, p.amount.toFixed(2), p.tolerance.toFixed(2), p.date, p.window, p.currency.trim(), VENDOR_CREDIT_METHOD]
+  );
+  return r.rows;
 }
