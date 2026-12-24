@@ -57,7 +57,7 @@ async function entity(name: string): Promise<Fixture> {
 async function sale(f: Fixture, date: string, price: string, vat: Partial<InvoiceLineInput>, unstated = false) {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: parties.get(f.entityId)!.customer, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms: 'PUE', created_by: f.userId,
+    currency_code: 'MXN', cfdi_metodo_pago: 'PUE', created_by: f.userId,
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: price, ...vat }],
   });
   await issueInvoice(draft.id, f.userId, { entityId: f.entityId });
@@ -319,7 +319,7 @@ describe('stating the regime of an issued line', () => {
     const taxed = await sale(f, '2026-05-07', '5000', { vat_regime: '16' });
     const draft = await createInvoice({
       entity_id: f.entityId, customer_id: parties.get(f.entityId)!.customer, invoice_date: '2026-05-07', due_date: '2026-05-07', currency_code: 'MXN',
-      created_by: f.userId, lines: [{ revenue_account_id: f.cuentas['4100'], unit_price: '100', vat_regime: '0' }],
+      created_by: f.userId, cfdi_metodo_pago: 'PUE', lines: [{ revenue_account_id: f.cuentas['4100'], unit_price: '100', vat_regime: '0' }],
     });
     const K = 'error.VALIDATION_ERROR.invoice.';
     expect(await keyOf(declare(f, zero.id, 'exento', '   '))).toBe(`${K}line_vat_reason`);

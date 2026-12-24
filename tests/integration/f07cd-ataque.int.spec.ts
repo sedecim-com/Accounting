@@ -797,6 +797,7 @@ describe('el banco de destino de un COBRO', () => {
       invoice_date: fechaEnPeriodo(MES, 5).toISOString().slice(0, 10),
       due_date: fechaEnPeriodo(MES, 5).toISOString().slice(0, 10),
       currency_code: 'MXN',
+      cfdi_metodo_pago: 'PUE',
       lines: [
         {
           revenue_account_id: await cuentaPorCodigo(f.entityId, '4100'),

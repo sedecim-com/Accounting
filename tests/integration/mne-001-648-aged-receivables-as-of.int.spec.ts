@@ -58,6 +58,7 @@ async function issued(amount: string, currency = 'MXN', date = DOC): Promise<Inv
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date === DOC ? DUE : date,
     currency_code: currency,
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Service', quantity: '1', unit_price: amount, tax_rate: '0' }],
     created_by: f.userId,
   });

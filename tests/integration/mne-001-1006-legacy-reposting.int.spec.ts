@@ -84,7 +84,7 @@ describe('payment unapply · a receipt of 386.665 applied before the cent rule',
   beforeAll(async () => {
     const draft = await createInvoice({
       entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-03-02', due_date: '2026-03-02', currency_code: 'MXN',
-      terms: 'PPD', created_by: f.userId,
+      cfdi_metodo_pago: 'PPD', created_by: f.userId,
       lines: [{ revenue_account_id: f.roles.ingreso, description: 'Synthetic service', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
     });
     invoiceId = (await issueInvoice(draft.id, f.userId, { entityId: f.entityId })).invoice.id;

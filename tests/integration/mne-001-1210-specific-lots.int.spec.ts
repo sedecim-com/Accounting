@@ -72,7 +72,7 @@ async function twoCars(code: string) {
 const line = (itemId: string | null, lot?: string | number, quantity = '1') =>
   ({ revenue_account_id: f.cuentas['4100'], item_id: itemId, lot, quantity, unit_price: '300000.00', tax_rate: '16' });
 const draftOf = (lines: Array<ReturnType<typeof line>>, date = '2026-03-20') => createInvoice({
-  entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: '2026-05-20', currency_code: 'MXN', created_by: f.userId, lines,
+  entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: '2026-05-20', currency_code: 'MXN', created_by: f.userId, cfdi_metodo_pago: 'PUE', lines,
 });
 const issue = (id: string) => issueInvoice(id, f.userId, { entityId: f.entityId });
 async function sell(itemId: string, lot: string, date = '2026-03-20', quantity = '1') {
@@ -435,7 +435,7 @@ describe('the leaves, from the item to the sale', () => {
     const [shown] = rowsOf(await cli(['inventory', 'item', 'show', 'CAR-J', '--json'])) as Array<{ lots: Array<{ lot: string; description: string }> }>;
     const lot = shown.lots.find((l) => l.description.endsWith('3VW-0002'))!.lot;
 
-    const create = (spec: string) => cli(['invoice', 'create', '--customer', 'C-1210', '--date', '2026-03-20', '--due-date', '2026-05-20', '--line', spec, '--json']);
+    const create = (spec: string) => cli(['invoice', 'create', '--customer', 'C-1210', '--date', '2026-03-20', '--due-date', '2026-05-20', '--payment-method', 'PPD', '--line', spec, '--json']);
     const without = await create('account=4100;item=CAR-J;qty=1;price=300000.00;tax-rate=16');
     expect(without.exitCode).not.toBe(0);
     expect(without.errors.join()).toContain('lot=');

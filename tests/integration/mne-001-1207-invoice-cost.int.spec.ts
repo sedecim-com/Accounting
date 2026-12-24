@@ -56,6 +56,7 @@ async function sell(line: { itemId?: string | null; quantity: string; price: str
   const draft = await createInvoice({
     entity_id: fx.entityId, customer_id: customer, invoice_date: line.date ?? '2026-03-20', due_date: '2026-04-20',
     currency_code: 'MXN', created_by: fx.userId,
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: fx.cuentas['4100'], item_id: line.itemId ?? null, quantity: line.quantity, unit_price: line.price, tax_rate: '16' }],
   });
   return { draft, issued: await issueInvoice(draft.id, fx.userId, { entityId: fx.entityId }) };
@@ -197,6 +198,7 @@ describe('the issue path stays whole', () => {
     const before = (await query('SELECT id FROM journal_entries WHERE entity_id = $1', [f.entityId])).rowCount;
     const draft = await createInvoice({
       entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-03-20', due_date: '2026-04-20', currency_code: 'MXN', created_by: f.userId,
+      cfdi_metodo_pago: 'PUE',
       lines: [{ revenue_account_id: f.cuentas['4100'], item_id: uuidv4(), quantity: '1', unit_price: '10.00', tax_rate: '16' }],
     });
     const r = await refusal(issueInvoice(draft.id, f.userId, { entityId: f.entityId }));
@@ -211,6 +213,7 @@ describe('the issue path stays whole', () => {
     await purchases(id, ['2026-03-01', '4', '100.00']);
     const draft = await createInvoice({
       entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-03-20', due_date: '2026-04-20', currency_code: 'MXN', created_by: f.userId,
+      cfdi_metodo_pago: 'PUE',
       lines: [{ revenue_account_id: f.cuentas['4100'], item_id: id, quantity: '1', unit_price: '40.00', tax_rate: '16' }],
     });
     const preview = await issueInvoice(draft.id, f.userId, { entityId: f.entityId, dryRun: true });
@@ -273,7 +276,7 @@ describe('the leaves', () => {
     await purchases(id, ['2026-03-01', '10', '250.00']);
     const number = (await query<{ customer_number: string }>('SELECT customer_number FROM customers WHERE id = $1', [customerId])).rows[0].customer_number;
     const created = await cli('create', '--customer', number, '--line', 'account=4100;item=CLI-1;qty=2;price=60.00;tax-rate=16',
-      '--date', '2026-03-20', '--due-date', '2026-04-20', '--json');
+      '--date', '2026-03-20', '--due-date', '2026-03-31', '--payment-method', 'PUE', '--json');
     expect(created.errors).toEqual([]);
     const invoice = (JSON.parse(created.out) as { rows: Array<{ invoice_number: string; id: string }> }).rows[0];
     expect((await query<{ item_id: string }>('SELECT item_id FROM invoice_lines WHERE invoice_id = $1', [invoice.id])).rows[0].item_id).toBe(id);

@@ -3748,6 +3748,13 @@ export const EN = {
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'this route does not read notes and a receipt keeps none, leave it out',
   /** #1511 · the VAT regime a bill line states. */
+  /** MNE-001-1334 · the payment method (c_MetodoPago) an invoice states when it is captured. */
+  'error.VALIDATION_ERROR.invoice.payment_method_missing':
+    'The invoice does not say its payment method, and that decides the month its VAT is owed. Use `--payment-method PUE` if the customer pays it whole by the last day of the month it is issued in, or `--payment-method PPD` if they pay later or in parts: its VAT is then owed as it is collected. The credit days alone do not say which (LIVA art. 1o.-B; RMF 2026, 2.7.1.32 and 2.7.1.39). In the API it is the field `cfdi_metodo_pago`. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.payment_method_unknown':
+    'Unknown payment method "{value}": an invoice takes one of {allowed}. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.payment_method_not_mexican':
+    'The invoice states a Mexican payment method (PUE or PPD), and this entity does not keep Mexican books. Leave it out. Nothing was written.',
   'error.VALIDATION_ERROR.invoice.vat_missing':
     'Line {line} does not say its VAT, and a zero does not tell a sale at 0 % from an exempt one or one not subject to the tax. Add one of these to the line: {allowed}, vat=exento (exempt: LIVA arts. 9, 15 and 20) or vat=no_objeto (not subject: LIVA art. 4-A). In the API it is the field `vat_regime`. Nothing was written.',
   'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
@@ -8327,6 +8334,47 @@ export const EN = {
     'Invoice {id} was not stamped again: it already has a CFDI, folio {uuid} ({status}), stamped at ' +
     '{stamped_at}. A second stamp would be a second CFDI before the SAT for the same sale. Nothing was sent ' +
     'to the PAC and nothing was written.',
+  // Only an issued invoice with its entry is stamped (MNE-001-1335, #1531).
+  'ar.invoice.cfdi.stamp_draft':
+    'Invoice {number} was not stamped: it is a draft, and a CFDI is issued for a sale already made. Issue it first, ' +
+    'with `mnemosine invoice issue {number}` or POST /v1/invoices/{id}/send, and then stamp it. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.stamp_void':
+    'Invoice {number} was not stamped: it is {status}, and nothing was sold with it. If the sale stands, capture it ' +
+    'again with `mnemosine invoice create`, issue it and stamp that one. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.stamp_not_posted':
+    'Invoice {number} was not stamped: it is {status} and has no posted entry of its own, so its CFDI would state a ' +
+    'sale that the books do not have. Post it with `mnemosine invoice issue {number}` and then stamp it. Nothing was ' +
+    'sent to the PAC.',
+  'ar.invoice.cfdi.stamp_opening':
+    'Invoice {number} was not stamped: it came in with the opening balance, so the previous system issued it and its ' +
+    'CFDI. Another one would be a second CFDI for the same sale. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.no_rate':
+    'Invoice {number} is in {currency} and its entry says no exchange rate in pesos, which its CFDI must state ' +
+    '(TipoCambio, Anexo 20). It cannot be stamped here: the entity does not keep its books in pesos, or the entry was ' +
+    'posted without converting it. Nothing was sent to the PAC.',
+  // What a stamp asks of the payment method (MNE-001-501, #1391), before the PAC is called.
+  'ar.invoice.cfdi.vat_collected':
+    'Invoice {number} was not stamped: its CFDI would state PPD, its VAT of {amount} was posted as owed on issue (2120 ' +
+    'in the seeded chart), and it has a collection applied. The VAT of what is collected is already owed, so it cannot ' +
+    'be moved to not yet collected. Take the collection off with `mnemosine receipt unapply`, stamp the invoice, and ' +
+    'apply it again. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.vat_credited':
+    'Invoice {number} was not stamped: its CFDI would state PPD, its VAT of {amount} was posted as owed on issue (2120 ' +
+    'in the seeded chart), and a credit note already took part of it out. Void the note with `mnemosine credit-note ' +
+    'void`, stamp the invoice, and issue the note again. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.vat_other_month':
+    'Invoice {number} was not stamped: its CFDI would state PPD, but its VAT of {amount} was posted as owed in {month}, ' +
+    'and the stamp would be of {today}: a stamp does not change what another month charged. Void the invoice, whose ' +
+    'reversal is posted today, capture it again with `mnemosine invoice create --payment-method PPD`, issue it and stamp ' +
+    'that one. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.pue_not_collected':
+    'Invoice {number} was not stamped: it is PUE, and its CFDI must state the form of payment it is received with, not ' +
+    '99 (RMF 2026, 2.7.1.39). {due} {currency} are still not collected, so nothing recorded says it. Record the ' +
+    'collection first with `mnemosine receipt record {number}`; if it will be collected after the month it is issued ' +
+    'in, void it and capture it as PPD. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.pue_form_unknown':
+    'Invoice {number} was not stamped: it is PUE and was collected by `{method}`, which names no form of payment of the ' +
+    'SAT catalog (c_FormaPago), and its CFDI must state one (RMF 2026, 2.7.1.39). Nothing was sent to the PAC.',
   'ar.invoice.cfdi.stamp_in_progress':
     'Invoice {id} was not stamped by this attempt: another stamp of it, or another change to it, is still in ' +
     'progress and this attempt stopped waiting. It sent nothing to the PAC and wrote nothing. Read the invoice ' +
@@ -10860,6 +10908,7 @@ WHAT IS RECORDED
   /** The facts of `invoice show`. Subtotal, Total and CFDI read the same in Spanish and stay in the code. */
   'ar.invoice.show.invoice_date': 'Invoice date',
   'ar.invoice.show.due_date': 'Due date',
+  'ar.invoice.show.payment_method': 'Payment method',
   'ar.invoice.show.tax': 'Tax',
   'ar.invoice.show.paid': 'Paid',
   'ar.invoice.show.due': 'Due',
@@ -10870,6 +10919,8 @@ WHAT IS RECORDED
   'ar.invoice.show.not_stamped': 'not stamped — this is a local document',
   'ar.invoice.show.lines': 'Lines',
   'ar.invoice.show.cash_applied': 'Cash applied',
+  'ar.invoice.pue_due_after_month':
+    '{invoiceNumber} is PUE and is due on {dueDate}, after {lastDay}. A PUE has to be collected whole by the last day of the month it is issued in; if it is not, its CFDI is cancelled and issued again as PPD ({rule}). If the customer will pay later, change it before issuing it: `mnemosine invoice edit {invoiceNumber} --payment-method PPD`.',
   'ar.invoice.create.customer_archived': '{number} is archived. Restore it with `{command}` before billing it.',
   'ar.invoice.create.lines_missing': 'An invoice needs at least one line: pass --line "account=<code>;qty=<n>;price=<amount>;tax-rate=<%>" (repeatable; vat=0, vat=exento or vat=no_objeto in place of tax-rate= when the sale carries no VAT) or --from-file <path>.',
   'ar.invoice.create.terms_unreadable': 'Cannot derive a due date from this customer\'s terms ("{terms}"). Pass --due-date <YYYY-MM-DD>.',
@@ -14464,6 +14515,8 @@ WHAT IS RECORDED
   'help.invoice.create.option.from_file': 'JSON array of lines instead of repeated --line',
   'help.invoice.create.option.date': 'invoice date (YYYY-MM-DD); defaults to today',
   'help.invoice.create.option.due_date': "due date; defaults to the customer's payment terms",
+  'help.invoice.create.option.payment_method':
+    'PUE (the customer pays it whole by the end of its month) or PPD (later or in parts). It decides the month the VAT is owed; required on Mexican books',
   'help.invoice.create.option.currency': "billing currency; defaults to the customer's, or the entity's if the customer keeps none",
   'help.invoice.create.option.terms': 'payment terms printed on the document',
   'help.invoice.create.option.memo': 'memo',
@@ -14488,13 +14541,14 @@ WHAT IS RECORDED
     '  A sale with no VAT, typed before the lines said their regime, was the rent of a house:\n' +
     '    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "House rent"',
   'help.invoice.edit.description':
-    'Edit a DRAFT invoice: dates, memo or its lines (issued ones are voided or credited, never edited)',
+    'Edit a DRAFT invoice: dates, payment method, memo or its lines (issued ones are voided or credited, never edited)',
   'help.invoice.edit.argument.ref': 'invoice number or id',
   'help.invoice.edit.option.line':
     'REPLACE all lines: "account=4100;qty=2;price=1500;tax-rate=16;…" (repeatable). Key list in invoice create --help',
   'help.invoice.edit.option.from_file': 'JSON array of lines instead of repeated --line',
   'help.invoice.edit.option.date': 'new invoice date (YYYY-MM-DD)',
   'help.invoice.edit.option.due_date': 'new due date',
+  'help.invoice.edit.option.payment_method': 'new payment method, PUE or PPD',
   'help.invoice.edit.option.memo': 'new memo',
   'help.invoice.edit.option.po_number': 'new purchase order reference',
   'help.invoice.edit.option.json': 'JSON output',

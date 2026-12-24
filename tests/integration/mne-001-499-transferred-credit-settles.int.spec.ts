@@ -59,7 +59,7 @@ async function invoice(
 ): Promise<{ id: string; number: string }> {
   const draft = await createInvoice({
     entity_id: fx.entityId, customer_id: customerId, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms,
+    currency_code: 'MXN', cfdi_metodo_pago: terms,
     lines: [
       { revenue_account_id: fx.roles.ingreso, description: 'Synthetic service', quantity: '1', unit_price: o.base ?? '1000.00', tax_rate: '16.0000' },
       ...(o.ieps ? [{ revenue_account_id: fx.cuentas['2181'], description: 'IEPS transferred', quantity: '1', unit_price: o.ieps, tax_rate: '16.0000' }] : []),

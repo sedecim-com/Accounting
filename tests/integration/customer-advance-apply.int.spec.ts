@@ -85,7 +85,7 @@ const advance = async (amount: string, date: string) =>
 async function invoice(price: string, date: string, opts: { rate?: string; terms?: string | null } = {}) {
   const draft = await createInvoice({
     entity_id: mx.entityId, customer_id: customerId, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms: opts.terms ?? null,
+    currency_code: 'MXN', cfdi_metodo_pago: opts.terms ?? 'PUE',
     lines: [{
       revenue_account_id: mx.roles.ingreso, description: 'Synthetic sale',
       quantity: '1', unit_price: price, tax_rate: opts.rate ?? '16.0000',

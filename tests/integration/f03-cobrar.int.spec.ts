@@ -71,6 +71,7 @@ async function facturaEmitida(subtotal: string, tax: string, customerId = client
     invoice_date: fecha(),
     due_date: fecha(),
     currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
     lines: [
       {
         revenue_account_id: await cuentaPorCodigo('4100'),
@@ -371,6 +372,7 @@ describe('el borrador se edita y se elimina; el folio queda documentado', () => 
       invoice_date: fecha(),
       due_date: fecha(),
       currency_code: 'MXN',
+      cfdi_metodo_pago: 'PUE',
       lines: [
         { revenue_account_id: await cuentaPorCodigo('4100'), unit_price: '100.00', quantity: '1', vat_regime: '0' },
       ],
@@ -986,7 +988,7 @@ describe('the invoice UPDATEs of a collection are guarded (invariant 3, MNE-001-
         const ppd = async () => {
           const draft = await createInvoice({
             entity_id: f.entityId, customer_id: clienteId, invoice_date: fecha(), due_date: fecha(),
-            currency_code: 'MXN', terms: 'PPD', created_by: f.userId,
+            currency_code: 'MXN', cfdi_metodo_pago: 'PPD', created_by: f.userId,
             lines: [{
               revenue_account_id: await cuentaPorCodigo('4100'), description: 'Servicio',
               quantity: '1', unit_price: '100.00', tax_rate: '16.0000',

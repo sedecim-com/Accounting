@@ -57,6 +57,7 @@ const delta = async (asOf?: string) => (await arReconcile(f.entityId, asOf ? { a
 async function sell() {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-03-10', due_date: '2026-05-20', currency_code: 'MXN', created_by: f.userId,
+    cfdi_metodo_pago: 'PUE',
     lines: [{ revenue_account_id: f.cuentas['4100'], item_id: itemId, quantity: '10', unit_price: '20.00', tax_rate: '16' }],
   });
   await issueInvoice(draft.id, f.userId, { entityId: f.entityId });

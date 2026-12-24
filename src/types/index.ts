@@ -589,6 +589,8 @@ export interface Invoice {
   cfdi_uuid: string | null;
   cfdi_xml_url: string | null;
   cfdi_status: CfdiStatus | null;
+  /** c_MetodoPago of the sale; null: the invoice did not say, and nothing is deduced from it. */
+  cfdi_metodo_pago: 'PUE' | 'PPD' | null;
   pac_provider: string | null;
   stamped_at: Date | null;
   sales_order_id: string | null;

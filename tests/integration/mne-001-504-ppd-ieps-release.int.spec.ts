@@ -99,7 +99,7 @@ async function iepsInvoice(
   ];
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: opts.customer ?? customerId, invoice_date: DAY, due_date: DAY,
-    currency_code: 'MXN', terms: 'PPD', lines, created_by: f.userId,
+    currency_code: 'MXN', cfdi_metodo_pago: 'PPD', lines, created_by: f.userId,
   });
   if (opts.cfdiUuid) {
     await query(`UPDATE invoices SET cfdi_uuid = $1 WHERE id = $2 AND entity_id = $3`, [opts.cfdiUuid, draft.id, f.entityId]);

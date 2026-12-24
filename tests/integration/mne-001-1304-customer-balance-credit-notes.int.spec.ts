@@ -35,7 +35,7 @@ async function customer(name: string): Promise<string> {
 
 async function sale(customerId: string, date: string, due: string) {
   const draft = await createInvoice({
-    entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: due, currency_code: 'MXN', terms: 'PUE', created_by: f.userId,
+    entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: due, currency_code: 'MXN', cfdi_metodo_pago: 'PUE', created_by: f.userId,
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: '1000', tax_rate: '16' }],
   });
   return (await issueInvoice(draft.id, f.userId, { entityId: f.entityId })).invoice;

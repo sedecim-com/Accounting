@@ -42,7 +42,7 @@ async function feesInvoice(terms: string | null = null): Promise<Invoice> {
     invoice_date: day(),
     due_date: day(),
     currency_code: 'MXN',
-    terms,
+    cfdi_metodo_pago: terms ?? 'PUE',
     lines: [
       {
         revenue_account_id: f.cuentas['4100'],

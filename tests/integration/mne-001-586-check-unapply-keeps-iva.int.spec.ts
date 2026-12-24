@@ -109,7 +109,7 @@ async function leaf(b: Book, argv: string[]): Promise<Record<string, string>> {
 /** An issued invoice of 1,000.00 plus 16 %, PPD unless `terms` says otherwise. */
 async function invoice(b: Book, terms = 'PPD'): Promise<{ id: string; number: string }> {
   const draft = await createInvoice({
-    entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: ISSUED, due_date: ISSUED, currency_code: 'MXN', terms,
+    entity_id: b.f.entityId, customer_id: b.customerId, invoice_date: ISSUED, due_date: ISSUED, currency_code: 'MXN', cfdi_metodo_pago: terms,
     lines: [{ revenue_account_id: b.f.cuentas['4100'], description: 'Synthetic fees', quantity: '1', unit_price: '1000.00', tax_rate: '16.0000' }],
     created_by: b.f.userId,
   });

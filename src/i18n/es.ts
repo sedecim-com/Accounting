@@ -3339,6 +3339,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'esta ruta no lee {field}, mándalo como {read}',
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'esta ruta no lee notes y un cobro no guarda notas, quítalo del cuerpo',
+  'error.VALIDATION_ERROR.invoice.payment_method_missing':
+    'La factura no dice su método de pago, y de eso depende el mes en que se causa su IVA. Usa `--payment-method PUE` si el cliente la paga completa a más tardar el último día del mes en que se emite, o `--payment-method PPD` si la paga después o en parcialidades: su IVA se causa entonces conforme se cobra. Los días de crédito por sí solos no dicen cuál (LIVA art. 1o.-B; RMF 2026, 2.7.1.32 y 2.7.1.39). En la API es el campo `cfdi_metodo_pago`. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.payment_method_unknown':
+    'No existe el método de pago "{value}": una factura lleva uno de {allowed}. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.payment_method_not_mexican':
+    'La factura dice un método de pago mexicano (PUE o PPD) y esta entidad no lleva libros mexicanos. Quítalo. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_missing':
     'El renglón {line} no dice su IVA, y un cero no distingue una venta al 0 % de una exenta ni de una no objeto del impuesto. Agrega al renglón una de estas respuestas: {allowed}, vat=exento (exento: LIVA arts. 9o., 15 y 20) o vat=no_objeto (no objeto: LIVA art. 4o.-A). En la API es el campo `vat_regime`. No se escribió nada.',
   'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
@@ -7741,6 +7747,45 @@ export const ES: Record<keyof typeof EN, string> = {
     'La factura {id} no se timbró otra vez: ya tiene un CFDI, folio {uuid} ({status}), timbrado el ' +
     '{stamped_at}. Un segundo timbre sería un segundo CFDI ante el SAT por la misma venta. No se envió nada al ' +
     'PAC ni se escribió nada.',
+  'ar.invoice.cfdi.stamp_draft':
+    'La factura {number} no se timbró: es un borrador, y un CFDI se expide por una venta ya hecha. Emítela primero, ' +
+    'con `mnemosine invoice issue {number}` o POST /v1/invoices/{id}/send, y después tímbrala. No se envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_void':
+    'La factura {number} no se timbró: está en {status} y con ella no se vendió nada. Si la venta sigue en pie, ' +
+    'captúrala de nuevo con `mnemosine invoice create`, emítela y timbra esa. No se envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_not_posted':
+    'La factura {number} no se timbró: está en {status} y no tiene póliza propia contabilizada, así que su CFDI diría ' +
+    'una venta que los libros no tienen. Contabilízala con `mnemosine invoice issue {number}` y después tímbrala. No se ' +
+    'envió nada al PAC.',
+  'ar.invoice.cfdi.stamp_opening':
+    'La factura {number} no se timbró: entró con el saldo inicial, así que la emitió el sistema anterior, con su CFDI. ' +
+    'Otro sería un segundo CFDI por la misma venta. No se envió nada al PAC.',
+  'ar.invoice.cfdi.no_rate':
+    'La factura {number} está en {currency} y su póliza no dice un tipo de cambio en pesos, que su CFDI debe llevar ' +
+    '(TipoCambio, Anexo 20). No se puede timbrar aquí: la entidad no lleva sus libros en pesos, o la póliza se ' +
+    'contabilizó sin convertirla. No se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_collected':
+    'La factura {number} no se timbró: su CFDI diría PPD, su IVA de {amount} se contabilizó como causado al emitirla ' +
+    '(2120 en el catálogo sembrado) y tiene un cobro aplicado. El IVA de lo cobrado ya se causó, así que no se puede ' +
+    'pasar a no cobrado. Quítale el cobro con `mnemosine receipt unapply`, timbra la factura y vuelve a aplicarlo. No ' +
+    'se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_credited':
+    'La factura {number} no se timbró: su CFDI diría PPD, su IVA de {amount} se contabilizó como causado al emitirla ' +
+    '(2120 en el catálogo sembrado) y una nota de crédito ya sacó una parte. Anula la nota con `mnemosine credit-note ' +
+    'void`, timbra la factura y vuelve a emitir la nota. No se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_other_month':
+    'La factura {number} no se timbró: su CFDI diría PPD, pero su IVA de {amount} se contabilizó como causado en ' +
+    '{month}, y el timbre sería del {today}: un timbre no cambia lo que otro mes causó. Anula la factura, cuya ' +
+    'reversa se contabiliza hoy, captúrala de nuevo con `mnemosine invoice create --payment-method PPD`, emítela y ' +
+    'timbra esa. No se envió nada al PAC.',
+  'ar.invoice.cfdi.pue_not_collected':
+    'La factura {number} no se timbró: es PUE, y su CFDI debe decir la forma de pago con que se recibe, no 99 (RMF ' +
+    '2026, 2.7.1.39). Faltan por cobrar {due} {currency}, así que nada registrado la dice. Registra primero el cobro ' +
+    'con `mnemosine receipt record {number}`; si se va a cobrar después del mes en que se emite, anúlala y captúrala ' +
+    'como PPD. No se envió nada al PAC.',
+  'ar.invoice.cfdi.pue_form_unknown':
+    'La factura {number} no se timbró: es PUE y se cobró por `{method}`, que no nombra una forma de pago del catálogo ' +
+    'del SAT (c_FormaPago), y su CFDI debe decir una (RMF 2026, 2.7.1.39). No se envió nada al PAC.',
   'ar.invoice.cfdi.stamp_in_progress':
     'Este intento no timbró la factura {id}: otro timbrado de la misma factura, u otro cambio sobre ella, sigue ' +
     'en curso y este intento dejó de esperar. No envió nada al PAC ni escribió nada. Lee la factura antes de ' +
@@ -9726,6 +9771,7 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.disappeared': 'La factura {ref} desapareció mientras se leía.',
   'ar.invoice.show.invoice_date': 'Fecha de factura',
   'ar.invoice.show.due_date': 'Vencimiento',
+  'ar.invoice.show.payment_method': 'Método de pago',
   'ar.invoice.show.tax': 'Impuestos',
   'ar.invoice.show.paid': 'Cobrado',
   'ar.invoice.show.due': 'Por cobrar',
@@ -9736,6 +9782,8 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.not_stamped': 'sin timbrar — es un documento local',
   'ar.invoice.show.lines': 'Líneas',
   'ar.invoice.show.cash_applied': 'Cobros aplicados',
+  'ar.invoice.pue_due_after_month':
+    '{invoiceNumber} es PUE y vence el {dueDate}, después del {lastDay}. Una PUE se tiene que cobrar completa a más tardar el último día del mes en que se emite; si no se cobra, su CFDI se cancela y se emite otro como PPD ({rule}). Si el cliente va a pagar después, cámbiala antes de emitirla: `mnemosine invoice edit {invoiceNumber} --payment-method PPD`.',
   'ar.invoice.create.customer_archived': '{number} está archivado. Restáuralo con `{command}` antes de facturarle.',
   'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible; vat=0, vat=exento o vat=no_objeto en lugar de tax-rate= si la venta no lleva IVA) o --from-file <ruta>.',
   'ar.invoice.create.terms_unreadable': 'No se puede calcular un vencimiento con las condiciones de este cliente ("{terms}"). Pasa --due-date <AAAA-MM-DD>.',
@@ -13208,6 +13256,8 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.create.option.date': 'fecha de la factura (AAAA-MM-DD); por omisión, hoy',
   'help.invoice.create.option.due_date':
     'fecha de vencimiento; por omisión, la que resulta de las condiciones de pago del cliente',
+  'help.invoice.create.option.payment_method':
+    'PUE (el cliente la paga completa antes de que acabe su mes) o PPD (después o en parcialidades). De eso depende el mes en que se causa el IVA; obligatorio en libros mexicanos',
   'help.invoice.create.option.currency': 'moneda de facturación; por omisión, la del cliente o, si no tiene, la de la entidad',
   'help.invoice.create.option.terms': 'condiciones de pago que se imprimen en el documento',
   'help.invoice.create.option.memo': 'observaciones',
@@ -13233,7 +13283,7 @@ QUÉ QUEDA REGISTRADO
     '  Una venta sin IVA, tecleada antes de que los renglones dijeran su régimen, era la renta de una casa:\n' +
     '    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"',
   'help.invoice.edit.description':
-    'Edita una factura en BORRADOR: fechas, observaciones o sus líneas (las emitidas se anulan o se corrigen ' +
+    'Edita una factura en BORRADOR: fechas, método de pago, observaciones o sus líneas (las emitidas se anulan o se corrigen ' +
     'con una nota de crédito, nunca se editan)',
   'help.invoice.edit.argument.ref': 'folio de la factura o id',
   'help.invoice.edit.option.line':
@@ -13242,6 +13292,7 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.edit.option.from_file': 'arreglo JSON de líneas en vez de repetir --line',
   'help.invoice.edit.option.date': 'nueva fecha de la factura (AAAA-MM-DD)',
   'help.invoice.edit.option.due_date': 'nueva fecha de vencimiento',
+  'help.invoice.edit.option.payment_method': 'nuevo método de pago, PUE o PPD',
   'help.invoice.edit.option.memo': 'nuevas observaciones',
   'help.invoice.edit.option.po_number': 'nueva referencia de la orden de compra',
   'help.invoice.edit.option.json': 'salida en JSON',

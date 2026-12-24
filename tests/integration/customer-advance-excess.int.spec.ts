@@ -79,7 +79,7 @@ async function invoice(lines: Line[], opts: { terms?: string | null; date?: stri
   const date = opts.date ?? '2026-08-05';
   const draft = await createInvoice({
     entity_id: mx.entityId, customer_id: customerId, invoice_date: date, due_date: date,
-    currency_code: 'MXN', terms: opts.terms ?? null,
+    currency_code: 'MXN', cfdi_metodo_pago: opts.terms ?? 'PUE',
     lines: lines.map((l) => ({
       revenue_account_id: mx.roles.ingreso, description: 'Synthetic sale',
       quantity: '1', unit_price: l.price, tax_rate: l.rate ?? '16.0000', tax_code: l.code ?? null,

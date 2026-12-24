@@ -59,7 +59,7 @@ afterAll(async () => {
 async function sale(base: string, date: string, terms: 'PPD' | 'PUE' = 'PPD'): Promise<string> {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN',
-    terms, created_by: f.userId,
+    cfdi_metodo_pago: terms, created_by: f.userId,
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Synthetic sale', quantity: '1', unit_price: base, tax_rate: '16.0000' }],
   });
   return (await issueInvoice(draft.id, f.userId, { entityId: f.entityId })).invoice.id;

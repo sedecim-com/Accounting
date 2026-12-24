@@ -132,7 +132,7 @@ beforeAll(async () => {
   );
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-09-05', due_date: '2026-09-05',
-    currency_code: 'MXN', terms: 'PUE', created_by: f.userId,
+    currency_code: 'MXN', cfdi_metodo_pago: 'PUE', created_by: f.userId,
     lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: '10000', tax_rate: '16' }],
   });
   await issueInvoice(draft.id, f.userId, { entityId: f.entityId });

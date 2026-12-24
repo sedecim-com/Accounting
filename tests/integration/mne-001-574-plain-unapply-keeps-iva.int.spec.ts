@@ -96,7 +96,7 @@ async function invoice(
   const f = o.f ?? mx;
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: o.customer ?? customerId, invoice_date: ISSUED, due_date: ISSUED,
-    currency_code: f === us ? 'USD' : 'MXN', terms: o.terms === undefined ? 'PPD' : o.terms,
+    currency_code: f === us ? 'USD' : 'MXN', cfdi_metodo_pago: f === us ? null : o.terms === undefined ? 'PPD' : o.terms ?? 'PUE',
     lines: [
       { revenue_account_id: f.cuentas['4100'] ?? f.roles.ingreso, description: 'Synthetic fees', quantity: '1', unit_price: o.price ?? '1000.00', tax_rate: '16.0000' },
       ...(o.ieps ? [{ revenue_account_id: f.cuentas['2181'], description: 'IEPS 8 % transferred', quantity: '1', unit_price: '80.00', tax_rate: '16.0000' }] : []),

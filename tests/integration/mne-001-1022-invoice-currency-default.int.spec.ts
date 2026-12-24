@@ -40,6 +40,9 @@ const body = (f: Fixture, customerId: string, extra: Record<string, unknown> = {
   ...extra,
 });
 
+/** On Mexican books the sale states its payment method (MNE-001-1334). */
+const mxBody = (f: Fixture, customerId: string, extra: Record<string, unknown> = {}) => body(f, customerId, { cfdi_metodo_pago: 'PUE', ...extra });
+
 const stored = async (invoiceId: string): Promise<string> =>
   (await query<{ currency_code: string }>('SELECT currency_code FROM invoices WHERE id = $1', [invoiceId])).rows[0].currency_code;
 
@@ -66,11 +69,11 @@ describe('MNE-001-1022 · POST /v1/invoices without currency_code', () => {
   });
 
   it('a Mexican entity gets a draft in pesos, not in dollars, and an invoice stored before keeps its currency', async () => {
-    const before = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, mxCustomer, { currency_code: 'USD' }));
+    const before = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, mxCustomer, { currency_code: 'USD' }));
     expect(before.status, JSON.stringify(before.body)).toBe(201);
     const beforeId = (before.body as unknown as Created).data.id;
 
-    const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, mxCustomer));
+    const r = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, mxCustomer));
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     const { data } = r.body as unknown as Created;
     expect(data.currency_code).toBe('MXN');
@@ -88,7 +91,7 @@ describe('MNE-001-1022 · POST /v1/invoices without currency_code', () => {
   });
 
   it('a stated currency is kept as stated', async () => {
-    const r = await pedir(mxSrv, 'POST', '/v1/invoices', body(mx, mxCustomer, { currency_code: 'EUR' }));
+    const r = await pedir(mxSrv, 'POST', '/v1/invoices', mxBody(mx, mxCustomer, { currency_code: 'EUR' }));
     expect(r.status, JSON.stringify(r.body)).toBe(201);
     expect((r.body as unknown as Created).data.currency_code).toBe('EUR');
   });
