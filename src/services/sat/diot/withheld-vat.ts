@@ -42,19 +42,26 @@ const RATES = ['tasa16', 'tasa8'] as const;
 /** The layout takes creditable VAT only beside acts that round to a whole unit or more. */
 const hasActs = (acts: Desglose, rate: (typeof RATES)[number]): boolean => new Decimal(acts[rate].base).greaterThan('0.50');
 
-/** One month's reading, under `after_remittance`. The caller skips it under `payment_month`. */
+/**
+ * One month's reading. With `retiredAnswer` the row still says `payment_month` (MNE-001-1307): the DIOT names once
+ * the months whose IVA the ledger credited with its payment, which stay declared whole, as they were.
+ */
 export async function withheldVatOfDiot(
   client: pg.PoolClient,
   scope: { tenantId: string; entityId: string },
   period: { year: number; month: number },
   undoMonth: VendorUndoIvaMonth,
-  exemptBase: PoliticaBaseExenta
+  exemptBase: PoliticaBaseExenta,
+  retiredAnswer: boolean
 ): Promise<WithheldVatOfDiot> {
   // NOTE: imported when called: that module imports this folder's index, which exports the DIOT.
-  const { splitWithheld, withheldOfMonthBefore } = await import('../../fiscal/withheld-vat-credit.js');
+  const { creditedEarly, creditedEarlyNotice, splitWithheld, withheldOfMonthBefore } = await import('../../fiscal/withheld-vat-credit.js');
   const before = await withheldOfMonthBefore(client, scope, period, null, undoMonth, exemptBase);
   const month = `${period.year}-${String(period.month).padStart(2, '0')}`;
   const waiting: Array<{ bill: string; vat: Decimal }> = [];
+  const early = retiredAnswer
+    ? [{ codigo: 'DIOT-WITHHELD-VAT-CREDITED-EARLY', ...creditedEarlyNotice(await creditedEarly(client, scope.entityId, undoMonth)) }]
+    : [];
 
   return {
     creditedOf: (h, breakdown) => {
@@ -64,7 +71,7 @@ export async function withheldVatOfDiot(
       return paid;
     },
     addRemitted: (documentsOf) => {
-      const findings: Hallazgo[] = [];
+      const findings: Hallazgo[] = [...early];
       const total = (list: ReadonlyArray<{ vat: Decimal }>): Decimal => list.reduce((s, x) => s.plus(x.vat), new Decimal(0));
       const names = (list: ReadonlyArray<{ bill: string }>): string => [...new Set(list.map((x) => x.bill))].join(', ');
       if (waiting.length > 0) {

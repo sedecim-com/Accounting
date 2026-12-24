@@ -6336,17 +6336,16 @@ export const EN = {
   'policy.withheld_vat_credit_month.question':
     'A vendor\'s bill carries IVA the entity withholds and remits (LIVA art. 1o.-A): in which month does the IVA workpaper credit that withheld IVA?',
   'policy.withheld_vat_credit_month.impact':
-    'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; its reader is in withheld-vat-parking.ts, and the paper asks it once for each month it builds. With "after_remittance" the month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, up to what the withholdings return recorded for the month says was remitted (`filing record --form withholdings`); with nothing recorded, a person may state the remittance on that paper (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it), and without either it is credited in no month, and that paper names it. With "payment_month" the whole IVA of the bill is credited in the month of its payment, as before this key. The ledger reads it too, on each payment: with "after_remittance" the entry parks the withheld IVA in an account of its own (role iva_retenido_por_acreditar, 1137) and with "payment_month" it leaves the whole IVA in the creditable one (1130). A payment already posted keeps its entry, and the tie-out names what it left in the other account. The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable, and the following month declares it as creditable when its remittance is recorded; a payment the ledger credited whole stays whole in its month.',
+    'Governs the creditable IVA of the IVA workpaper for a bill whose CFDI withholds IVA; its reader is in withheld-vat-parking.ts, and the paper asks it once for each month it builds. The month of the payment credits only the IVA paid to the vendor, and the withheld part is credited in the paper of the following month, and in no other, up to what the withholdings return recorded for the month says was remitted (`filing record --form withholdings`); with nothing recorded, a person may state the remittance on that paper (`--withheld-vat-remitted`, the month it was withheld in and the acuse of the return that remitted it), and without either it is credited in no month, and that paper names it. The ledger does the same on each payment: the entry parks the withheld IVA in an account of its own (role iva_retenido_por_acreditar, 1137). This key had a second option, "payment_month", which credited the whole IVA with the payment. The law does not allow it, so it is no longer offered: an answer that says it is read as "after_remittance", and the paper, the DIOT and `doctor` name the months it credited early. What was posted then keeps its entry, and the tie-out names what it left in the other account. The DIOT follows it: the month of the payment declares the withheld IVA apart and not as creditable, and the following month declares it as creditable when its remittance is recorded; a payment the ledger credited whole stays whole in its month.',
   'policy.withheld_vat_credit_month.rationale':
-    'LIVA art. 5o. fr. IV, as the payables manual of this system carries it from the official text: the IVA withheld and remitted may be credited in the monthly return following the one in which the withholding was remitted. Waiting for the remittance never credits before the law allows, the conservative option of ADR-0006. Crediting it with the payment is what this system did before the key, and stays for the firm that decides it.',
+    'LIVA art. 5o. fr. IV, as the payables manual of this system carries it from the official text: the IVA withheld and remitted may be credited in the monthly return following the one in which the withholding was remitted. It is the only answer the law allows, and so the only one offered (ADR-0006).',
   'policy.withheld_vat_credit_month.why':
-    'The law credits withheld IVA only after it is remitted. I read that remittance from the withholdings return a person recorded, or from what a person states with its acuse. Before this key I credited it with the payment.',
+    'The law credits withheld IVA only after it is remitted. I read that remittance from the withholdings return a person recorded, or from what a person states with its acuse.',
   'policy.withheld_vat_credit_month.what':
-    'With "after_remittance" I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, up to what its recorded remittance covers. With "payment_month" I credit the whole IVA of the bill in the month of its payment.',
+    'I leave the withheld IVA out of the month of the payment and credit it in the paper of the following month, up to what its recorded remittance covers.',
   'policy.withheld_vat_credit_month.if_skipped':
     'I credit it only in the paper of the following month, once its remittance is recorded or stated there.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Credit it in the return after the one that remitted it',
-  'policy.withheld_vat_credit_month.option.payment_month': 'Credit it with the rest of the bill\'s IVA, in the month of its payment',
   'policy.tax_settlement_entry_date.question':
     'The month\'s IVA determination entry settles the IVA charged against the IVA creditable into the IVA payable or the balance in favour: on what day is it dated?',
   'policy.tax_settlement_entry_date.impact':
@@ -12614,8 +12613,6 @@ WHAT IS RECORDED
     'The IVA withheld in {period} is credited on the paper of {belongs} and on no other: it is remitted with the return of {period} (LIVA art. 1o.-A) and credited in the monthly return that follows it (art. 5o. fr. IV). The paper of {month} takes --withheld-vat-remitted {before}:<acuse> only.',
   'filing.workpaper.withheld_vat.remittance_recorded':
     '--withheld-vat-remitted {period}:{stated} names another return than the one recorded: the withholdings of {period} were remitted with acuse {recorded} (filing record). The paper reads that one: drop the flag, or record the complementary return with filing correct.',
-  'filing.workpaper.withheld_vat.remittance_not_asked':
-    'Under withheld_vat_credit_month = payment_month the paper credits withheld IVA in the month of its payment and takes no remittance: drop --withheld-vat-remitted, or answer after_remittance in the panel.',
   'filing.workpaper.withheld_vat.finding_awaiting':
     'This month\'s payments carry {amount} of IVA withheld to vendors ({bills}). The paper leaves it out of the creditable IVA: it is remitted with this month\'s return (LIVA art. 1o.-A) and credited in the one that follows (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). It is credited on the paper of {next}, and on no other: record its remittance once filed (filing record --form withholdings --period {period}), or state it there with --withheld-vat-remitted {period}:<acuse>.',
   'filing.workpaper.withheld_vat.finding_not_credited':
@@ -12630,6 +12627,11 @@ WHAT IS RECORDED
     'The withholdings return recorded for {period}, acuse {acknowledgement}, remitted {vat} of IVA, and the books hold no IVA withheld to vendors that counts in {period}: nothing is credited. Review which of the two is missing a document.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'No IVA withheld to vendors counts in {period}: --withheld-vat-remitted {period}:{acknowledgement} credits nothing.',
+  // MNE-001-1307 (#1534). `months` is `2026-07 (1066.67)`, joined by commas; `count` is how many.
+  'filing.workpaper.withheld_vat.finding_credited_early':
+    'The panel still says withheld_vat_credit_month = payment_month, which is no longer an option: LIVA art. 5o. fr. IV credits the IVA withheld and remitted in the monthly return after the one that remitted it. It is read as after_remittance. {count, plural, =0 {The ledger credited none of it with its payment} other {With that answer the ledger credited it with its payment in: {months}. What was posted and filed is not touched: whether those months need an amended return is for a person to decide (CFF art. 32)}}. While the answer stays, the paper does not credit a second time what the original return of a month may have carried; once that is settled, answer the key again (pending reopen, then pending define) and this notice ends.',
+  'filing.workpaper.withheld_vat.finding_already_credited':
+    '{amount} of IVA withheld to vendors in {period} ({bills}) is not credited in the paper of {month}: the ledger credited it with its payment, and the IVA return filed for {period}, acuse {carried}, is still the original. If that return carried it, crediting it here would count it twice: a person decides whether it needs an amended return (CFF art. 32), and once that one is recorded (filing correct) this paper credits it. If that return left it out, answer withheld_vat_credit_month again (pending reopen, then pending define) and generate this paper again.',
   // MNE-001-910 (#1778) · the IVA withheld to vendors is owed for the month that pays
   'filing.workpaper.withheld_to_remit.finding_vs_ledger':
     "The payments of {period} withheld {paid} of IVA from vendors, and the entries of the month booked {booked} in iva_retenido_por_pagar. What is remitted is withheld when the price is paid and on what is paid (LIVA art. 1o.-A), so this paper and the DIOT take the payments; the entry keeps booking it with the bill. The difference is {difference}: {causes}.",
@@ -14858,6 +14860,9 @@ WHAT IS RECORDED
     'A policy is not answered with a blank: "{policy}" would be marked as decided by the firm with an empty value, and the engine would read it as zero. Give a value, or leave it pending.',
   'error.VALIDATION_ERROR.policy.retired':
     '{policy} is no longer a decision of the firm: the law answers it. Nothing was stored.',
+  // MNE-001-1307. The refusal of a retired option cites the article that took it away.
+  'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
+    '"{value}" is no longer an option of "{policy}": the IVA withheld and remitted is credited in the monthly return after the one that remitted it (LIVA art. 5o. fr. IV), never with the payment. The one answer is "after_remittance", which is also the default. Nothing was stored.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
     "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
   // src/services/reporting, the cash flow statement and its tie-out
@@ -16268,6 +16273,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.check.account_roles_seeded': 'Account roles',
   'doctor.check.withholding_roles_follow_layout': 'Withholding accounts',
   'doctor.check.policy_answers_readable': 'Policy answers',
+  'doctor.check.withheld_vat_credit_month': 'Month of the withheld VAT',
   'doctor.check.creditable_ieps_can_post': 'Received IEPS roles',
   'doctor.check.bill_vat_has_its_document': 'Bill VAT with its document',
   'doctor.check.risk_premium_of_next_pay_period': 'Work-risk premium',
@@ -16351,6 +16357,14 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '{count, plural, one {# answer} other {# answers}} the system cannot read; the operation that needs one stops until it is answered again: {list}',
   'doctor.policy_answers.fix':
     '{reopen}, and then {define}; between the two, and if you do not answer, the entity runs on the default',
+  // MNE-001-1307. `list` joins the `entity` texts with « · »; `months` is `2026-07 (1066.67)`, joined by commas.
+  'doctor.withheld_vat_month.ok': 'no entity credits the IVA withheld to vendors before its remittance',
+  'doctor.withheld_vat_month.retired':
+    '{count, plural, one {# entity still answers} other {# entities still answer}} withheld_vat_credit_month = payment_month, which LIVA art. 5o. fr. IV does not allow; it is read as after_remittance: {list}',
+  'doctor.withheld_vat_month.entity':
+    '{entity}: {count, plural, =0 {no month credited early} one {credited early in {months}} other {credited early in {months}}}',
+  'doctor.withheld_vat_month.fix':
+    'decide whether those months need an amended return (CFF art. 32); once that and the return of the month after them are filed, `{reopen}` and `{define}`',
   /** `key` is the panel key that makes a received IEPS creditable (MNE-001-496). */
   'doctor.received_ieps_roles.ok': 'every entity whose IEPS is creditable ({key}) has the accounts it needs',
   /** `list` is up to three `entity → missing roles`, joined by «; »; the roles are codes. */

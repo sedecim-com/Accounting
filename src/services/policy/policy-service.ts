@@ -17,7 +17,7 @@ import { JURISDICTIONS, sqlFiscalJurisdiction, type JurisdictionCode } from '../
 import { legalParameterAt } from '../jurisdiction/legal-parameters.js';
 import Decimal from 'decimal.js';
 import { specWording, type PanelTranslate } from './policy-text-key.js';
-import { assertAnswer, currentOption, optionsVary, unreadableValue, whyNotAnAnswer } from './answer-check.js';
+import { assertAnswer, currentOption, filedOption, optionsVary, unreadableValue, whyNotAnAnswer } from './answer-check.js';
 
 // ============================================================
 // POLICY SERVICE
@@ -404,6 +404,8 @@ export interface EffectivePolicy {
   jurisdiction: string | null;
   /** Which of the five links decided the value. */
   link: PolicyLink;
+  /** The option the row still says, when the panel retired it and `value` is the one it is read as. Absent otherwise. */
+  retiredAnswer?: string;
   /**
    * MNE-001-325: for a key denominated in the legal currency, the currency the
    * value is read in, the asked jurisdiction's (MXN without one). Absent on
@@ -542,9 +544,11 @@ async function uncheckedReading(ctx: PolicyContext, key: string, client?: pg.Poo
 
   if (row?.status === 'resolved' && row.resolved_value !== null) {
     // A retired option is read as the one that replaced it (decision review #1514).
-    row.resolved_value = currentOption(spec, row.resolved_value);
+    const stored = row.resolved_value;
+    row.resolved_value = currentOption(spec, stored);
     return { asked, effective: {
       key, value: row.resolved_value, defined: true,
+      ...(row.resolved_value === stored ? {} : { retiredAnswer: stored }),
       question: policyWording(row).question,
       // The reviewer's note is STATE — what someone wrote when resolving — so
       // it stays on the row.
@@ -789,8 +793,8 @@ export async function resolvePolicy(
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.policy.retired', params: { policy: key } }, 'key');
   }
   const spec = getPolicySpec(key);
-  // A retired option is filed as the one that replaced it (decision review #1514).
-  value = currentOption(spec, value);
+  // A retired option is filed as the one that replaced it (decision review #1514), or refused with its norm.
+  value = filedOption(spec, value);
 
   // UNA RESPUESTA EN BLANCO NO ES UNA RESPUESTA, y hasta hoy sí lo era.
   //

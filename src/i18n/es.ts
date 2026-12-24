@@ -5903,17 +5903,16 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.withheld_vat_credit_month.question':
     'La factura de un proveedor trae IVA que la entidad retiene y entera (LIVA art. 1o.-A): ¿en qué mes acredita el papel de trabajo del IVA ese IVA retenido?',
   'policy.withheld_vat_credit_month.impact':
-    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; su lector está en withheld-vat-parking.ts, y el papel le pregunta una vez por cada mes que arma. Con "after_remittance" el mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, hasta lo que la declaración de retenciones registrada del mes dice que se enteró (`filing record --form withholdings`); si no hay ninguna registrada, una persona puede declarar el entero en ese papel (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró), y sin ninguna de las dos no se acredita en ningún mes, y ese papel lo nombra. Con "payment_month" todo el IVA de la factura se acredita en el mes de su pago, como antes de esta clave. También la lee el mayor en cada pago: con "after_remittance" la póliza aparca el IVA retenido en una cuenta propia (rol iva_retenido_por_acreditar, 1137) y con "payment_month" deja todo el IVA en el acreditable (1130). Un pago ya contabilizado conserva su póliza, y el amarre nombra lo que dejó en la otra cuenta. La DIOT la sigue: el mes del pago declara el IVA retenido aparte y no como acreditable, y el mes siguiente lo declara como acreditable cuando su entero está registrado; un pago que el mayor acreditó entero se queda entero en su mes.',
+    'Gobierna el IVA acreditable del papel de trabajo del IVA para una factura cuyo CFDI retiene IVA; su lector está en withheld-vat-parking.ts, y el papel le pregunta una vez por cada mes que arma. El mes del pago acredita sólo el IVA pagado al proveedor, y la parte retenida se acredita en el papel del mes siguiente, y en ningún otro, hasta lo que la declaración de retenciones registrada del mes dice que se enteró (`filing record --form withholdings`); si no hay ninguna registrada, una persona puede declarar el entero en ese papel (`--withheld-vat-remitted`, el mes en que se retuvo y el acuse de la declaración que lo enteró), y sin ninguna de las dos no se acredita en ningún mes, y ese papel lo nombra. El mayor hace lo mismo en cada pago: la póliza aparca el IVA retenido en una cuenta propia (rol iva_retenido_por_acreditar, 1137). Esta clave tenía una segunda opción, "payment_month", que acreditaba todo el IVA con el pago. La ley no la permite, así que ya no se ofrece: una respuesta que la diga se lee como "after_remittance", y el papel, la DIOT y `doctor` nombran los meses que acreditó antes de tiempo. Lo que se contabilizó entonces conserva su póliza, y el amarre nombra lo que dejó en la otra cuenta. La DIOT la sigue: el mes del pago declara el IVA retenido aparte y no como acreditable, y el mes siguiente lo declara como acreditable cuando su entero está registrado; un pago que el mayor acreditó entero se queda entero en su mes.',
   'policy.withheld_vat_credit_month.rationale':
-    'LIVA art. 5o. fr. IV, como la trae el manual de cuentas por pagar de este sistema del texto oficial: el IVA retenido y enterado puede acreditarse en la declaración mensual siguiente a aquella en la que se enteró la retención. Esperar al entero nunca acredita antes de lo que la ley permite, la opción conservadora del ADR-0006. Acreditarlo con el pago es lo que este sistema hacía antes de la clave, y queda para el despacho que así lo decida.',
+    'LIVA art. 5o. fr. IV, como la trae el manual de cuentas por pagar de este sistema del texto oficial: el IVA retenido y enterado puede acreditarse en la declaración mensual siguiente a aquella en la que se enteró la retención. Es la única respuesta que la ley permite, y por eso la única que se ofrece (ADR-0006).',
   'policy.withheld_vat_credit_month.why':
-    'La ley acredita el IVA retenido sólo después de enterarlo. Ese entero lo leo de la declaración de retenciones que una persona registró, o de lo que una persona declara con su acuse. Antes de esta clave lo acreditaba con el pago.',
+    'La ley acredita el IVA retenido sólo después de enterarlo. Ese entero lo leo de la declaración de retenciones que una persona registró, o de lo que una persona declara con su acuse.',
   'policy.withheld_vat_credit_month.what':
-    'Con "after_remittance" dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, hasta lo que cubre su entero registrado. Con "payment_month" acredito todo el IVA de la factura en el mes de su pago.',
+    'Dejo el IVA retenido fuera del mes del pago y lo acredito en el papel del mes siguiente, hasta lo que cubre su entero registrado.',
   'policy.withheld_vat_credit_month.if_skipped':
     'Lo acredito sólo en el papel del mes siguiente, una vez registrado su entero o declarado ahí.',
   'policy.withheld_vat_credit_month.option.after_remittance': 'Acreditarlo en la declaración siguiente a la que lo enteró',
-  'policy.withheld_vat_credit_month.option.payment_month': 'Acreditarlo con el resto del IVA de la factura, en el mes de su pago',
   'policy.tax_settlement_entry_date.question':
     'La póliza de determinación del IVA del mes salda el IVA trasladado contra el acreditable y deja el IVA por pagar o el saldo a favor: ¿con qué fecha se registra?',
   'policy.tax_settlement_entry_date.impact':
@@ -11356,8 +11355,6 @@ QUÉ QUEDA REGISTRADO
     'El IVA retenido en {period} se acredita en el papel de {belongs} y en ningún otro: se entera con la declaración de {period} (LIVA art. 1o.-A) y se acredita en la declaración mensual que le sigue (art. 5o. fr. IV). El papel de {month} sólo recibe --withheld-vat-remitted {before}:<acuse>.',
   'filing.workpaper.withheld_vat.remittance_recorded':
     '--withheld-vat-remitted {period}:{stated} nombra otra declaración que la registrada: las retenciones de {period} se enteraron con el acuse {recorded} (filing record). El papel lee ésa: quita la opción, o registra la complementaria con filing correct.',
-  'filing.workpaper.withheld_vat.remittance_not_asked':
-    'Con withheld_vat_credit_month = payment_month el papel acredita el IVA retenido en el mes de su pago y no recibe enteros: quita --withheld-vat-remitted, o contesta after_remittance en el panel.',
   'filing.workpaper.withheld_vat.finding_awaiting':
     'Los pagos de este mes traen {amount} de IVA retenido a proveedores ({bills}). El papel lo deja fuera del IVA acreditable: se entera con la declaración de este mes (LIVA art. 1o.-A) y se acredita en la siguiente (art. 5o. fr. IV; withheld_vat_credit_month = after_remittance). Se acredita en el papel de {next}, y en ningún otro: registra su entero cuando lo presentes (filing record --form withholdings --period {period}), o decláralo ahí con --withheld-vat-remitted {period}:<acuse>.',
   'filing.workpaper.withheld_vat.finding_not_credited':
@@ -11372,6 +11369,10 @@ QUÉ QUEDA REGISTRADO
     'La declaración de retenciones registrada de {period}, acuse {acknowledgement}, enteró {vat} de IVA, y los libros no tienen IVA retenido a proveedores que cuente en {period}: no se acredita nada. Revisa a cuál de los dos le falta un documento.',
   'filing.workpaper.withheld_vat.finding_nothing_withheld':
     'Ningún IVA retenido a proveedores cuenta en {period}: --withheld-vat-remitted {period}:{acknowledgement} no acredita nada.',
+  'filing.workpaper.withheld_vat.finding_credited_early':
+    'El panel dice todavía withheld_vat_credit_month = payment_month, que ya no es una opción: LIVA art. 5o. fr. IV acredita el IVA retenido y enterado en la declaración mensual siguiente a la que lo enteró. Se lee como after_remittance. {count, plural, =0 {El mayor no acreditó nada de ese IVA con su pago} other {Con esa respuesta el mayor lo acreditó con su pago en: {months}. Lo contabilizado y lo presentado no se tocan: si esos meses piden una complementaria lo decide una persona (CFF art. 32)}}. Mientras la respuesta siga ahí, el papel no acredita por segunda vez lo que la declaración original de un mes pudo llevar; cuando quede resuelto, contesta la clave otra vez (pending reopen y después pending define) y este aviso termina.',
+  'filing.workpaper.withheld_vat.finding_already_credited':
+    '{amount} de IVA retenido a proveedores en {period} ({bills}) no se acredita en el papel de {month}: el mayor lo acreditó con su pago, y la declaración de IVA presentada de {period}, acuse {carried}, sigue siendo la original. Si esa declaración lo llevó, acreditarlo aquí lo contaría dos veces: una persona decide si pide una complementaria (CFF art. 32), y cuando se registre (filing correct) este papel lo acredita. Si esa declaración lo dejó fuera, contesta withheld_vat_credit_month otra vez (pending reopen y después pending define) y genera este papel de nuevo.',
   // MNE-001-910 (#1778) · the IVA withheld to vendors is owed for the month that pays
   'filing.workpaper.withheld_to_remit.finding_vs_ledger':
     "Los pagos de {period} retuvieron {paid} de IVA a proveedores y las pólizas del mes registraron {booked} en iva_retenido_por_pagar. Lo que se entera se retiene al pagar el precio y sobre lo efectivamente pagado (LIVA art. 1o.-A), así que este papel y la DIOT toman los pagos; la póliza lo sigue registrando con la factura. La diferencia es {difference}: {causes}.",
@@ -13612,6 +13613,8 @@ QUÉ QUEDA REGISTRADO
     'Una política no se contesta en blanco: "{policy}" quedaría marcada como decidida por el despacho con un valor vacío, y el motor lo leería como cero. Da un valor, o déjala pendiente.',
   'error.VALIDATION_ERROR.policy.retired':
     '{policy} ya no es una decisión del despacho: la contesta la ley. No se guardó nada.',
+  'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
+    '"{value}" ya no es una opción de "{policy}": el IVA retenido y enterado se acredita en la declaración mensual siguiente a la que lo enteró (LIVA art. 5o. fr. IV), nunca con el pago. La única respuesta es "after_remittance", que también es la omisión. No se guardó nada.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
     "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
   // src/services/reporting, the cash flow statement and its tie-out
@@ -14992,6 +14995,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
   'doctor.check.policy_answers_readable': 'Respuestas del panel',
+  'doctor.check.withheld_vat_credit_month': 'Mes del IVA retenido',
   'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
   'doctor.check.bill_vat_has_its_document': 'IVA de gastos con su comprobante',
   'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
@@ -15060,6 +15064,13 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{count, plural, one {# respuesta} other {# respuestas}} que el sistema no sabe leer; la operación que necesite una se detiene hasta que se conteste otra vez: {list}',
   'doctor.policy_answers.fix':
     '{reopen}, y después {define}; entre una y otra, y si no contestas, la entidad opera con la omisión',
+  'doctor.withheld_vat_month.ok': 'ninguna entidad acredita el IVA retenido a proveedores antes de enterarlo',
+  'doctor.withheld_vat_month.retired':
+    '{count, plural, one {# entidad contesta} other {# entidades contestan}} todavía withheld_vat_credit_month = payment_month, que LIVA art. 5o. fr. IV no permite; se lee como after_remittance: {list}',
+  'doctor.withheld_vat_month.entity':
+    '{entity}: {count, plural, =0 {ningún mes acreditado antes de tiempo} one {acreditado antes de tiempo en {months}} other {acreditado antes de tiempo en {months}}}',
+  'doctor.withheld_vat_month.fix':
+    'decide si esos meses piden una complementaria (CFF art. 32); presentada ésa y la declaración del mes que les sigue, `{reopen}` y `{define}`',
   'doctor.received_ieps_roles.ok': 'toda entidad con el IEPS acreditable ({key}) tiene las cuentas que necesita',
   'doctor.received_ieps_roles.missing':
     '{count, plural, one {a # entidad} other {a # entidades}} con {key} = acreditable {count, plural, one {le} other {les}} faltan roles de IEPS: {list}. Sus compras con IEPS esperan sin contabilizarse',
