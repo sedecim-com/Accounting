@@ -2050,6 +2050,9 @@ export const EN = {
     'The rate block "{block}" of MX for {taxYear} is missing: without it the contribution would come out as zero with the right contribution days, which is a payslip that is credible and false.',
   'error.TAX_RATES_MISSING.rates':
     'Rates are missing in "{block}" of MX for {taxYear}: {missing}. A missing rate is not a zero rate.',
+  // MNE-001-514 part 2 (#662): the figures of a state payroll; `missing` is a list of legal_parameters keys.
+  'error.US_STATE_FIGURES_NOT_LOADED':
+    'The payroll paid on {date} needs the {year} figures of the state {state}, and this installation has none for: {missing}. No figure of another state or another year is used in their place. Load each from the state agency\'s own publication with `mnemosine legal-parameter import <file.json> --source <url>`. Nothing was written.',
   // ---- MNE-001-976 (#91): the FIT follows Pub 15-T Worksheet 1A, part 1 ----
   'error.FIT_W4_FIELD_INVALID':
     'The Form W-4 field {field} holds {value}, which is not what the form holds. A W-4 is a JSON object: form_year is the year printed on the form, a whole number from 1900; filing_status (Step 1(c)) is single, married_jointly, head_of_household or married_separately; multiple_jobs_box (Step 2(c)), exempt and nonresident_alien are true or false; dependents_amount, other_income, deductions and extra_withholding (Steps 3, 4(a), 4(b) and 4(c)) are dollar amounts from 0, to the cent; allowances, a whole number from 0, exist only on a form of 2019 or earlier; effective_from is a date, YYYY-MM-DD. Correct the employee\'s W-4.',

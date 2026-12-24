@@ -33,7 +33,7 @@ import { encrypt } from '../../src/utils/encryption.js';
 //   C · Additional Medicare 0.9 % over 200,000: June 196,000 → 0.00. Regular
 //       3,000 → 199,000 → 0.00. Bonus 5,000 → 204,000: 4,000 × 0.9 % = 36.00
 //       (develop: from 196,000 → 1,000 → 9.00).
-//   D · TX SUTA, 9,000 at 2.7 % (tax_parameters US-TX 2026): June 8,000 →
+//   D · TX SUTA, 9,000 at 2.7 % (legal_parameters, migration 439): June 8,000 →
 //       216.00. Regular 500 → 13.50. Bonus 1,000: room 500 → 13.50 (develop
 //       27.00). Year 9,000 × 2.7 % = 243.00.
 //   E · Off-cycle between two regular runs: June 6,000 → 36.00; July regular

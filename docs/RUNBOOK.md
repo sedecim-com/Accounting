@@ -273,6 +273,7 @@ Las cifras de ley son de toda la instalación: `legal_parameters`, `inpc_serie` 
 - **Una tasa del ISN que se capturó sin fecha de término** se cierra con el mismo procedimiento antes de capturar la siguiente: `UPDATE mx_isn_tasas_estatales SET vigencia_hasta = '2027-01-01' WHERE estado = 'JAL' AND vigencia_desde = '2026-01-01' AND vigencia_hasta IS NULL;`. La fecha es el primer día de la tasa nueva.
 - **`tax_tables` y `tax_parameters`** no se corrigen a mano: la corrección es una migración de una versión nueva. Abre una issue con la fuente.
 - **Si `npm run migrate` se detiene en la 417** porque `tax_tables` tiene un tramo más de una vez, el mensaje dice cuáles. Lee esas filas, comprueba cuál es la de la ley, borra las demás por su `id` (`DELETE FROM tax_tables WHERE id = '…';`, una por una, en una transacción) y vuelve a correr `npm run migrate`.
+- **Si `npm run migrate` se detiene en la 439** porque la base ya tiene una cifra estatal de nómina de EE. UU. distinta de la publicada, el mensaje nombra cada fila con lo que guarda y lo que publica la agencia. Compara cada una con su fuente (la migración trae la liga), corrige la de `legal_parameters` como arriba o borra por su `id` el tramo `sit_withholding` de `tax_tables` que no es el publicado, y vuelve a correr `npm run migrate`.
 
 ## Un CFDI guardado dos veces
 

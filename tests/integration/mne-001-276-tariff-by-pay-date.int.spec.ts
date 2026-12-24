@@ -44,14 +44,14 @@ beforeAll(async () => {
   await table('MX', 'isr', 'weekly', '0.10', '2091-01-01', null);
   await table('MX', 'isr', 'weekly', '0.20', '2091-07-01', null);
   for (const [jurisdiction, type] of [
-    ['US-CA', 'sit'], ['US-NYC', 'local'], ['US-FEDERAL', 'fit'], ['US-FEDERAL', 'fit_w4_step2_checkbox'],
+    ['US-CA', 'sit_withholding'], ['US-NYC', 'local'], ['US-FEDERAL', 'fit'], ['US-FEDERAL', 'fit_w4_step2_checkbox'],
   ]) {
     await table(jurisdiction, type, 'annual', '0.10', '2091-01-01', '2091-06-30', 'single');
     await table(jurisdiction, type, 'annual', '0.20', '2091-07-01', '2091-12-31', 'single');
   }
   await query(
     `INSERT INTO tax_parameters (jurisdiction, tax_year, params, effective_from, effective_to)
-     VALUES ('US-CA', 2091, '{}', '2091-01-01', '2091-12-31'), ('US-NYC', 2091, '{}', '2091-01-01', '2091-12-31')`
+     VALUES ('US-NYC', 2091, '{}', '2091-01-01', '2091-12-31')`
   );
 });
 

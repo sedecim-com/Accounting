@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { apartarCatalogos } from './helpers/catalogos-globales.js';
+import { copyStateFigures } from './helpers/state-figures.js';
 import { legalParameterAt } from '../../src/services/jurisdiction/legal-parameters.js';
 import { calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
 import { entityScope } from '../../src/database/scope.js';
@@ -36,7 +37,7 @@ import { encrypt } from '../../src/utils/encryption.js';
 // each side.
 // ============================================================
 
-apartarCatalogos('legal_parameters', 'tax_parameters');
+apartarCatalogos('legal_parameters');
 
 let f: Fixture;
 let scheduleId: string;
@@ -97,14 +98,10 @@ async function paycheckOf(employeeId: string) {
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-514 · us federal tables', { pais: 'US' });
-  // The worker works in Texas (MNE-001-1117: a US run refuses a worker with no work state). Migration 009
-  // seeds TX only for 2026, so its SUTA row is copied to 2025 here, synthetic (2.7 % on 9,000), and the
+  // The worker works in Texas (MNE-001-1117: a US run refuses a worker with no work state). Migration 439
+  // loads the TX figures from 2026, so they are copied to 2025 here, synthetic (2.7 % on 9,000), and the
   // catalogue is restored after the file.
-  await query(
-    `INSERT INTO tax_parameters (jurisdiction, tax_year, params, effective_from, effective_to)
-     SELECT 'US-TX', 2025, params, DATE '2025-01-01', DATE '2025-12-31'
-       FROM tax_parameters WHERE jurisdiction = 'US-TX' AND tax_year = 2026`
-  );
+  await copyStateFigures('TX', 2025);
   scheduleId = uuidv4();
   await query(
     `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code,

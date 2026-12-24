@@ -5,6 +5,7 @@ import type { ImssQuotaRounding } from '../mx/imss-quota-rounding.js';
 import type { UsFutaFigures } from '../usa/federal/futa-calculator.js';
 import type { UsFicaRates } from '../usa/federal/fica-calculator.js';
 import type { UsFitWorksheetFigures } from '../usa/federal/fit-calculator.js';
+import type { UsStateFigures } from '../usa/state/state-figures.js';
 
 // ============================================================
 // TAX ENGINE INTERFACES
@@ -95,6 +96,9 @@ export interface TaxInput {
   // US-specific: the Worksheet 1A amounts of lines 1g and 1k in force on the pay
   // date, read once per run by the caller (MNE-001-976); the FIT reads them without.
   fit_w4?: UsFitWorksheetFigures;
+  // US-specific: the work state's figures in force on the pay date, read once per run
+  // and state by the caller (MNE-001-514 part 2); a state calculator reads them without.
+  us_state?: UsStateFigures;
 
   // Employer experience rate overrides (SUTA etc.)
   experience_rate?: number;
