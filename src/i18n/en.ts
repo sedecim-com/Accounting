@@ -17358,7 +17358,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.customer.import.option.file':
     'CSV file in UTF-8, comma or semicolon; its first row names the columns',
   'help.customer.import.footer':
-    'The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does.\n' +
+    'The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
     '\nExamples:\n' +
     '  Always first: the row and the column of every datum that cannot be loaded, and nothing written:\n' +
     '    mnemosine customer import --file ./customers.csv --dry-run\n' +
@@ -17370,7 +17370,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.vendor.import.option.file':
     'CSV file in UTF-8, comma or semicolon; its first row names the columns',
   'help.vendor.import.footer':
-    'The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does.\n' +
+    'The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
     '\nExamples:\n' +
     '  Always first: the row and the column of every datum that cannot be loaded, and nothing written:\n' +
     '    mnemosine vendor import --file ./vendors.csv --dry-run\n' +
@@ -17405,7 +17405,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'CSV file in UTF-8, comma or semicolon; its first row names the columns',
   'help.asset.import.footer':
     'The first row names the columns. Every asset needs name, category (the name of its class), acquired (YYYY-MM-DD) and cost. The rest are optional: accumulated (the depreciation the opening balance already carries), salvage, life_months or life_years (the class gives it otherwise), in_service, number, serial, description, location, method, tax_method, macrs_class, automobile, and asset_account, accum_account and expense_account (codes of the chart; the class gives them otherwise). Their Spanish names work too (nombre, clase, fecha_de_adquisicion, costo, depreciacion_acumulada, valor_de_desecho, vida_util_meses, inicio_de_uso, numero, serie).\n' +
-    '\nThe purchases are already in the opening balance, so no entry is written, and the months it carries are not depreciated again. The cost and the accumulated depreciation of the whole register are compared with each account of that balance: with a difference, nothing is loaded. The number tells one asset from another; without it, the name, the date, the cost and the serial do.\n' +
+    '\nThe purchases are already in the opening balance, so no entry is written, and the months it carries are not depreciated again. The cost and the accumulated depreciation of the whole register are compared with each account of that balance: with a difference, nothing is loaded. The number tells one asset from another; without it, the name, the date, the cost and the serial do. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
     '\nExamples:\n' +
     '  Always first: each datum that cannot be loaded, each account that does not agree, and nothing written:\n' +
     '    mnemosine asset import --file ./assets.csv --dry-run\n' +

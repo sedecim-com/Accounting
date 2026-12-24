@@ -5,7 +5,7 @@ import type { TranslationKey } from '../../i18n/index.js';
 import { isRealCalendarDate } from '../../utils/calendar-date.js';
 import { parseCsv, type CsvRow } from '../../utils/csv.js';
 import { NotFoundError, ValidationError, reasonOf, textIn, type KeyedText } from '../../utils/errors.js';
-import { sourceFileOf } from '../accounting/source-file-archive.js';
+import { archiveSourceFile, sourceFileOf, type SourceFileKind } from '../accounting/source-file-archive.js';
 import type { RegisterTie } from '../assets/asset-reconcile.js';
 import {
   normalizeTaxId,
@@ -34,6 +34,9 @@ import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.
 // 4. A SECOND LOAD ADDS NOTHING. No index of the database makes a tax id
 //    unique, so an advisory lock per entity makes two loads wait for each
 //    other, and the second one finds what the first one created.
+// 5. THE FILE IS KEPT WITH WHAT IT CREATED (MNE-001-1270), in the same
+//    transaction and once per file, under the SHA-256 its audit rows carry. A
+//    load that adds none keeps nothing: no audit row would name that file.
 // ============================================================
 
 /** Where a record came from, for its audit row: the file's fingerprint and the row a spreadsheet shows. */
@@ -77,6 +80,8 @@ export interface RecordImport<Input> {
   /** Names the lock and the audit rows (`audit_log.entity_type`). */
   kind: 'customer' | 'vendor' | 'asset';
   auditedAs: 'customers' | 'vendor' | 'fixed_assets';
+  /** The kind its file is kept under (`migration_source_files`). */
+  keptAs: SourceFileKind;
   columns: readonly ImportColumn[];
   /** The file needs one of these columns. */
   anyOf: readonly string[];
@@ -405,7 +410,8 @@ export async function importRecords<Input>(
   opts: { dryRun?: boolean } = {}
 ): Promise<RecordImportResult> {
   const dryRun = opts.dryRun === true;
-  const { bytes, sha256 } = sourceFileOf(file);
+  const source = sourceFileOf(file);
+  const { bytes, sha256 } = source;
   const read = await readRecords(spec, bytes, ctx);
 
   try {
@@ -470,6 +476,7 @@ export async function importRecords<Input>(
         ...(spec.tie ? { register_tie: await spec.tie(client, ctx, records.length - already) } : {}),
         records,
       };
+      if (result.created > 0) await archiveSourceFile(client, ctx.scope, spec.keptAs, source, ctx.userId);
       if (dryRun) throw new Rehearsal(result);
       return result;
     });
