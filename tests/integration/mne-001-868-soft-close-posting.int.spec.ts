@@ -118,7 +118,7 @@ describe('MNE-001-868 · March in soft close, under the default', () => {
   it('anything_with_warning lets the standard entry through, as before the key', async () => {
     await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'soft_close_posting', 'anything_with_warning', f.userId);
     expect((await fiveThousand(f, JournalEntryType.STANDARD)).status).toBe('posted');
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'soft_close_posting');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'soft_close_posting', 'it@example.test');
   });
 
   it('nothing refuses even the adjusting entry, and says to reopen or answer the key otherwise', async () => {
@@ -126,7 +126,7 @@ describe('MNE-001-868 · March in soft close, under the default', () => {
     const r = await refusal(fiveThousand(f, JournalEntryType.ADJUSTING));
     expect(r.code).toBe('PERIOD_CLOSED');
     expect(r.message).toMatch(/is "nothing": no entry posts into it until it is reopened\. .* or answer soft_close_posting otherwise in the panel; nothing was posted\.$/);
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'soft_close_posting');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'soft_close_posting', 'it@example.test');
   });
 
   it('a hard-closed month still refuses as before, whatever the answer', async () => {
@@ -142,7 +142,7 @@ describe('MNE-001-868 · March in soft close, under the default', () => {
     ));
     expect(r.code).toBe('PERIOD_CLOSED');
     expect(r.messageKey?.key).toBe('error.PERIOD_CLOSED.no_open_period');
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'soft_close_posting');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'soft_close_posting', 'it@example.test');
   });
 });
 

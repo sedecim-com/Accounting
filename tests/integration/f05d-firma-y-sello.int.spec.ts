@@ -475,7 +475,7 @@ describe('sonda: alertar, y el borrador que alguien ya aprobó', () => {
     draftId = ajuste.draftId;
     await cerrarSesion(entityScope(f.tenantId, f.entityId), sesion2, {}, { userId: f.userId });
 
-    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'segregacion_de_funciones');
+    await reopenPolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'segregacion_de_funciones', 'it@example.test');
     await resolvePolicy(
       { tenantId: f.tenantId, entityId: f.entityId },
       'segregacion_de_funciones',

@@ -153,7 +153,7 @@ describe('MNE-001-866 · closing fx revalue reaches the marked loan and lists th
   });
 
   it('back on warn, the run posts the loss of 5,000.00 on the loan and reverses it on September 1st', async () => {
-    await reopenPolicy({ tenantId: f.tenantId }, 'fx_revaluation_unmarked_account');
+    await reopenPolicy({ tenantId: f.tenantId }, 'fx_revaluation_unmarked_account', 'it@example.test');
     await resolvePolicy({ tenantId: f.tenantId }, 'fx_revaluation_unmarked_account', 'warn', f.userId);
     const run = await revalueForeignBalances(ctx(), f.periodos[8], f.userId);
     expect(run.entry).not.toBeNull();

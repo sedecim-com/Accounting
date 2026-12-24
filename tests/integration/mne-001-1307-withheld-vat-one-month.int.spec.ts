@@ -205,7 +205,7 @@ describe('an entity that had answered payment_month', () => {
     const paymentId = await fees('2026-10');
     expect((await query(`SELECT withheld_vat_parked::text AS v FROM payment_applications WHERE payment_id = $1`, [paymentId])).rows).toEqual([{ v: '1066.6700' }]);
     expect((await paper(10)).early[0]).not.toContain('2026-10');
-    await reopenPolicy(scope(), KEY);
+    await reopenPolicy(scope(), KEY, 'it@example.test');
     await resolvePolicy(scope(), KEY, 'after_remittance', 'it@example.test');
     expect([(await paper(10)).early, (await diot(7)).early, (await checkWithheldVatCreditMonth(scope())).level]).toEqual([[], [], 'ok']);
   }, 240_000);

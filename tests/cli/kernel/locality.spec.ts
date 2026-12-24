@@ -299,6 +299,8 @@ describe('the locality baseline', () => {
       // MNE-001-744 · it reads the database only.
       'payment show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-951 · it writes the database only, and --yes answers its confirmation.
+      // MNE-001-1342: a new leaf declares its locality. It reads the database only.
+      'pending show': local({ remote: 'server', file_outputs: ['output'] }),
       'period lock': local({ remote: 'server' }),
       // MNE-001-943 · it reads the database only.
       'ptu allocate': local({ remote: 'server', file_outputs: ['output'] }),

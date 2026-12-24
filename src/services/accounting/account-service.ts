@@ -983,13 +983,37 @@ export async function setAccountMapping(
     if (said.length > 0) opts.onAviso?.(veredicto);
   }
 
-  const result = await query<Account>(
-    `UPDATE accounts SET ${columna} = $1, updated_at = NOW(), updated_by = $2
-      WHERE id = $3 RETURNING *`,
-    [value, userId, id]
-  );
-  if (result.rows.length === 0) throw new NotFoundError('Account', id);
-  return result.rows[0];
+  return withTransaction(async (client) => {
+    const held = await client.query<{ entity_id: string; before: string | null }>(
+      `SELECT entity_id, ${columna} AS before FROM accounts WHERE id = $1 FOR UPDATE`,
+      [id]
+    );
+    if (held.rows.length === 0) throw new NotFoundError('Account', id);
+    const { entity_id: entityId, before } = held.rows[0];
+    const result = await client.query<Account>(
+      `UPDATE accounts SET ${columna} = $1, updated_at = NOW(), updated_by = $2
+        WHERE id = $3 AND entity_id = $4 RETURNING *`,
+      [value, userId, id, entityId]
+    );
+    const account = result.rows[0];
+    // MNE-001-1342 (#1520): the code an account is grouped or presented under is part of the
+    // chart the books are read with (CFF art. 28 fr. I inciso A), so a change leaves its trace
+    // here, where the CSV load passes too. Storing the same code again changes nothing.
+    if (before !== value) {
+      await registrarAuditoria(client, {
+        tenantId: await tenantDe(client, entityId),
+        legalEntityId: entityId,
+        userId,
+        action: 'update',
+        entityType: 'account',
+        entityId: id,
+        oldValues: { code: account.code, [columna]: before },
+        newValues: { code: account.code, [columna]: value },
+        reason: `account map: ${scheme}`,
+      });
+    }
+    return account;
+  });
 }
 
 export interface FilaMapeo {

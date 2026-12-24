@@ -1119,6 +1119,7 @@ Commands:
   define|definir [options] <key> [value]  Defines a pending decision (the value takes effect immediately)
   dismiss|descartar [options] <key>       Marks a definition as not applicable (leaves the agenda)
   reopen|reabrir [options] <key>          Reopens an already resolved definition (the policy changed)
+  show|ver [options] <key>                Shows a decision: the value in use, who answered it, when and why, or every answer it has had
   explain|explicar [options] <key>        Explains where the value of a decision comes from: the five links, what each holds, and which one answers
 ```
 
@@ -1190,6 +1191,37 @@ Options:
 Examples:
   The policy changed: ask the key again for one entity:
     mnemosine pending reopen zona_horaria --entity "Acme SA"
+```
+
+### `mnemosine pending show` (alias: ver)
+
+```
+Usage: mnemosine pending show|ver [options] <key>
+
+Shows a decision: the value in use, who answered it, when and why, or every
+answer it has had
+
+Arguments:
+  key                                      Decision key (see: mnemosine pending --all)
+
+Options:
+  -e, --entity <idOrName>                  Legal entity
+  --jurisdiction <code>                    Show the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities
+  --history                                Every answer, dismissal and return to the default, oldest first, with the day each one governs from
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  What governs today, and who decided it:
+    mnemosine pending show rep_faltante_recibido --entity "Industrias Beta"
+  Every answer it has had:
+    mnemosine pending show rep_faltante_recibido --history --entity "Industrias Beta"
+  The same, for a script:
+    mnemosine pending show rep_faltante_recibido --history --json
 ```
 
 ### `mnemosine pending explain` (alias: explicar)

@@ -6159,6 +6159,13 @@ export const ES: Record<keyof typeof EN, string> = {
     'Esta clave no aplica a las entidades de {code}: ahí no se siembra, no se lista ni se pregunta, y un lector que aún la consulte recibe el valor de arriba.',
   'pending.explain.unreadable': 'Ninguna operación lee este valor: se detiene. {why}',
   // ---- end of MNE-001-325 ----
+  'pending.show.value': 'Valor en uso: {value}.',
+  'pending.show.never_answered': 'Nadie la ha contestado: se usa el valor por omisión.',
+  'pending.show.row.answered': 'Desde el {date}: {value} · {by}',
+  'pending.show.row.dismissed': 'Desde el {date}: descartada por no aplicar, con el valor por omisión{known, select, no {} other { ({value})}} · {by}',
+  'pending.show.row.reopened': 'Desde el {date}: vuelve a la omisión ({value}) · {by}',
+  'pending.show.by_unknown': 'no consta quién',
+  'pending.show.carried_over': 'Era la respuesta vigente cuando empezó esta historia; las anteriores no se conservaron.',
   'policy_preview.threshold.intro':
     'De {count, plural, one {tu # factura recibida} other {tus # facturas recibidas}}:',
   'policy_preview.threshold.line':
@@ -14339,6 +14346,20 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   // ---- MNE-001-325: pending --jurisdiction and pending explain ----
   'help.pending.option.jurisdiction':
     'Lista las respuestas del despacho para esta jurisdicción fiscal (MX o US), sólo las claves que ahí aplican; --entity debe ser una de sus entidades',
+  'help.pending.show.description': 'Muestra una decisión: el valor en uso, quién la contestó, cuándo y por qué, o todas las respuestas que ha tenido',
+  'help.pending.show.argument.key': 'Clave de la decisión (ver: mnemosine pending --all)',
+  'help.pending.show.option.entity': 'Entidad legal',
+  'help.pending.show.option.jurisdiction':
+    'Muestra la respuesta del despacho para esta jurisdicción fiscal (MX o US); --entity debe ser una de sus entidades',
+  'help.pending.show.option.history': 'Cada respuesta, descarte y vuelta a la omisión, de la más antigua a la más nueva, con el día desde el que rige',
+  'help.pending.show.footer':
+    'Ejemplos:\n' +
+    '  Qué rige hoy, y quién lo decidió:\n' +
+    '    mnemosine pending show rep_faltante_recibido --entity "Industrias Beta"\n' +
+    '  Todas las respuestas que ha tenido:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --entity "Industrias Beta"\n' +
+    '  Lo mismo, para un guion:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --json',
   'help.pending.explain.description':
     'Explica de dónde sale el valor de una decisión: los cinco eslabones, qué guarda cada uno y cuál contesta',
   'help.pending.explain.argument.key': 'Clave de la decisión (ver: mnemosine pending --all)',

@@ -214,7 +214,7 @@ describe('an asset begun at four decimals closes against the ledger', () => {
 describe('the last month reads what was posted when the panel changed the first month', () => {
   /** The panel's answer changes as an accountant changes it: reopened, then defined. */
   async function answer(on: Fixture, value: 'mes_completo' | 'proporcional_dias'): Promise<void> {
-    await reopenPolicy({ tenantId: on.tenantId, entityId: on.entityId }, 'convencion_primer_mes');
+    await reopenPolicy({ tenantId: on.tenantId, entityId: on.entityId }, 'convencion_primer_mes', 'it@example.test');
     await resolvePolicy({ tenantId: on.tenantId, entityId: on.entityId }, 'convencion_primer_mes', value, on.userId);
   }
 

@@ -6593,6 +6593,14 @@ export const EN = {
     'This key does not apply to the entities of {code}: it is not seeded, listed or asked there, and a reader that still asks gets the value above.',
   'pending.explain.unreadable': 'No operation reads this value: it stops. {why}',
   // ---- end of MNE-001-325 ----
+  // MNE-001-1342: `pending show [--history]`. `known` is `no` for a dismissal older than the history, whose default of the time nobody kept.
+  'pending.show.value': 'Value in use: {value}.',
+  'pending.show.never_answered': 'Nobody has answered it: the default is in use.',
+  'pending.show.row.answered': 'From {date}: {value} · {by}',
+  'pending.show.row.dismissed': 'From {date}: dismissed as not applicable, on the default{known, select, no {} other { ({value})}} · {by}',
+  'pending.show.row.reopened': 'From {date}: back to the default ({value}) · {by}',
+  'pending.show.by_unknown': 'who is not recorded',
+  'pending.show.carried_over': 'It was the answer in force when this history began; the ones before it were not kept.',
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
   'policy_preview.threshold.line':
@@ -15592,6 +15600,21 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // ---- MNE-001-325: pending --jurisdiction and pending explain ----
   'help.pending.option.jurisdiction':
     'List the tenant answers of this fiscal jurisdiction (MX or US), only the keys that apply there; --entity must be one of its entities',
+  // MNE-001-1342
+  'help.pending.show.description': 'Shows a decision: the value in use, who answered it, when and why, or every answer it has had',
+  'help.pending.show.argument.key': 'Decision key (see: mnemosine pending --all)',
+  'help.pending.show.option.entity': 'Legal entity',
+  'help.pending.show.option.jurisdiction':
+    'Show the tenant answer of this fiscal jurisdiction (MX or US); --entity must be one of its entities',
+  'help.pending.show.option.history': 'Every answer, dismissal and return to the default, oldest first, with the day each one governs from',
+  'help.pending.show.footer':
+    'Examples:\n' +
+    '  What governs today, and who decided it:\n' +
+    '    mnemosine pending show rep_faltante_recibido --entity "Industrias Beta"\n' +
+    '  Every answer it has had:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --entity "Industrias Beta"\n' +
+    '  The same, for a script:\n' +
+    '    mnemosine pending show rep_faltante_recibido --history --json',
   'help.pending.explain.description':
     'Explains where the value of a decision comes from: the five links, what each holds, and which one answers',
   'help.pending.explain.argument.key': 'Decision key (see: mnemosine pending --all)',

@@ -174,7 +174,7 @@ describe('the provisional ISR of August equals the hand calculation', () => {
       expect(net.incomeAccounts.map((a) => a.code)).toContain('4400');
       expect(net.settlement).toMatchObject({ resultCents: '4273.46', resultWhole: '4274' });
     } finally {
-      await reopenPolicy(ctx, 'provisional_isr_sales_returns');
+      await reopenPolicy(ctx, 'provisional_isr_sales_returns', 'it@example.test');
     }
   });
 });

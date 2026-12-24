@@ -2357,13 +2357,13 @@ export const E4_1: Criterio[] = [
       },
       {
         archivo: 'src/services/policy/policy-service.ts',
-        de: "WHERE tenant_id = $1 AND key = $2 AND status != 'pending'\n       AND entity_id IS NOT DISTINCT FROM $3::uuid",
+        de: "WHERE tenant_id = $1 AND key = $2 AND status != 'pending'\n         AND entity_id IS NOT DISTINCT FROM $3::uuid",
         a: "WHERE tenant_id = $1 AND key = $2 AND status != 'pending'",
         porque: 'reopen in one entity reopens the key in every entity of the tenant',
       },
       {
         archivo: 'src/services/policy/policy-service.ts',
-        de: "WHERE tenant_id = $3 AND key = $4 AND status = 'pending'\n       AND entity_id IS NOT DISTINCT FROM $5::uuid",
+        de: "WHERE tenant_id = $3 AND key = $4 AND status = 'pending'\n         AND entity_id IS NOT DISTINCT FROM $5::uuid",
         a: "WHERE tenant_id = $3 AND key = $4 AND status = 'pending'",
         porque: 'dismiss in one entity dismisses the key in every entity of the tenant',
       },
