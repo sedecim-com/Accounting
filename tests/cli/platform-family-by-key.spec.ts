@@ -45,7 +45,7 @@ vi.mock('node:readline/promises', () => ({
 }));
 
 import { exportReport, registerBackupCommand } from '../../src/cli/backup-command.js';
-import { actorLabel, registerAuditCommand } from '../../src/cli/audit-command.js';
+import { actorLabel, actorTypeLabel, registerAuditCommand } from '../../src/cli/audit-command.js';
 import { registerAiCommand } from '../../src/cli/ai-command.js';
 import { registerJobsCommand } from '../../src/cli/jobs-command.js';
 import { registerWebhookSweepCommand } from '../../src/cli/webhook-sweep-command.js';
@@ -709,12 +709,11 @@ describe('I8.6 · audit list speaks by key', () => {
     expect(e.localized('es')).toContain('Acción desconocida «erase». El vocabulario lo fija el CHECK de audit_log');
   });
 
-  it('the agent cannot be filtered yet, and a made-up actor is a usage error', async () => {
-    const blocked = await auditError(['list', '--actor', 'agent']);
-    expect(blocked.message).toContain('The trail does not tell the agent apart yet: `audit_log` has no actor column');
-    expect(blocked.message).toContain('Filtering by "agent" would return zero rows');
+  it('one session of the agent cannot be filtered, and a made-up actor is a usage error', async () => {
+    const blocked = await auditError(['list', '--actor', 'agent:s-1']);
+    expect(blocked.message).toContain('The trail does not keep the session of the agent, so "agent:s-1" cannot be answered');
     expect((await auditError(['list', '--actor', 'robot'])).message).toBe(
-      '--actor only accepts "human", "agent" or "agent:<session>"; got "robot".'
+      '--actor only accepts "human", "agent" or "system"; got "robot".'
     );
   });
 
@@ -736,15 +735,29 @@ describe('I8.6 · audit list speaks by key', () => {
     );
   });
 
-  it('no rows says whose the trail is', async () => {
-    vi.mocked(query).mockResolvedValueOnce({ rows: [{ n: '0' }] } as never).mockResolvedValueOnce({ rows: [] } as never);
-    const r = await audit(['list']);
-    expect(r.err).toContain('No rows. The trail belongs to the TENANT: `audit_log` has no legal-entity column');
+  /** The reads of `audit list` in a firm with one entity: its entities, the counts, the rows. */
+  const answers = (count: { n: string; unplaced: string }, rows: unknown[]) =>
+    vi.mocked(query)
+      .mockResolvedValueOnce({ rows: [{ id: 'ent-1' }] } as never)
+      .mockResolvedValueOnce({ rows: [count] } as never)
+      .mockResolvedValueOnce({ rows } as never);
+
+  it('no rows says so, and the rows that name no entity are counted, in both languages', async () => {
+    answers({ n: '0', unplaced: '0' }, []);
+    expect((await audit(['list'])).err).toBe('No rows.\nWiden the dates or the filters, or ask for another entity with --entity.\n');
+    answers({ n: '0', unplaced: '2' }, []);
+    expect((await audit(['list'])).err).toContain(
+      '2 rows of the firm name no entity and are not in this list: --firm-wide shows every row of the firm.'
+    );
+    setLanguage('es');
+    answers({ n: '0', unplaced: '1' }, []);
+    expect((await audit(['list'])).err).toContain(
+      '1 fila del despacho no lleva entidad y no está en esta lista: --firm-wide muestra todas las filas del despacho.'
+    );
   });
 
   it('a removed user is labelled in the table, in both languages, and stays English in --json', async () => {
-    const twice = () =>
-      vi.mocked(query).mockResolvedValueOnce({ rows: [{ n: '1' }] } as never).mockResolvedValueOnce({ rows: [AUDIT_ROW] } as never);
+    const twice = () => answers({ n: '1', unplaced: '0' }, [AUDIT_ROW]);
     twice();
     expect((await audit(['list'])).out).toContain('(user removed)');
     setLanguage('es');
@@ -757,12 +770,26 @@ describe('I8.6 · audit list speaks by key', () => {
     expect(json.out).not.toContain('dado de baja');
   });
 
+  // MNE-001-1339: a row of before the column is shown as not known, and stays null for a script.
+  it('the kind of actor is said in the table, in both languages, and stays as stored in --json', async () => {
+    const twice = () => answers({ n: '1', unplaced: '0' }, [{ ...AUDIT_ROW, actor_type: null, actor_label: null }]);
+    twice();
+    expect((await audit(['list'])).out).toContain('not known');
+    twice();
+    expect((await audit(['list', '--json'])).out).toMatch(/"actor_type": ?null/);
+    setLanguage('es');
+    twice();
+    expect((await audit(['list'])).out).toContain('no se sabía');
+    expect(actorTypeLabel('policy')).toBe('política');
+  });
+
   it('the label passes an email through', () => {
     expect(actorLabel('ana@demo.test')).toBe('ana@demo.test');
   });
 });
 
 describe('I8.6 · audit show speaks by key', () => {
+  // One row also for the read of the firm's entities: a firm with one.
   beforeEach(() => vi.mocked(query).mockReset().mockResolvedValue({ rows: [{ ...AUDIT_ROW, new_values: null, request_id: null, ip_address: null }] } as never));
 
   it('the human block, in English', async () => {
@@ -771,6 +798,7 @@ describe('I8.6 · audit show speaks by key', () => {
       'post journal_entries je-1\n' +
         '  when 2026-11-20T10:00:00.000Z\n' +
         "  who  (unknown user: the log is append-only and outlives the user's record)\n" +
+        '  by   not known\n' +
         '  why  (no reason recorded)\n' +
         '  no values: the row records the act, not the before and the after\n'
     );
@@ -798,7 +826,7 @@ describe('I8.6 · ai stats speaks by key', () => {
     vi.mocked(stats.estadisticasDelAgente).mockResolvedValue({
       buckets: [],
       resumen: summary(partial),
-      sombra: { veredictos: 5, dias_con_veredictos: 1, decididos: 3, tasa_acuerdo: '0.900' },
+      sombra: { veredictos: 5, dias_con_veredictos: 1, decididos: 3, corregidos: 0, tasa_acuerdo: '0.900' },
     } as never);
   const aiStats = () => leaf(registerAiCommand as unknown as Register, ['ai', 'stats', '--entity', 'ent-1']);
 
@@ -814,6 +842,18 @@ describe('I8.6 · ai stats speaks by key', () => {
     expect(r.err).toContain(
       'shadow: 5 verdicts over 1 day, 3 decided by a person, agreement 0.900 (turning "on" requires ≥7 days, ≥10 decided and ≥0.90)\n'
     );
+  });
+
+  // MNE-001-1338: what a person corrected is not agreement, and the line says how many.
+  it('what a person approved only after a correction is said next to the agreement', async () => {
+    vi.mocked(stats.estadisticasDelAgente).mockResolvedValue({
+      buckets: [],
+      resumen: summary(),
+      sombra: { veredictos: 10, dias_con_veredictos: 7, decididos: 10, corregidos: 3, tasa_acuerdo: '0.700' },
+    } as never);
+    expect((await aiStats()).err).toContain('agreement 0.700 (3 approved only after a correction, which is no agreement) (');
+    setLanguage('es');
+    expect((await aiStats()).err).toContain('acuerdo 0.700 (3 aprobados sólo tras corregirlos, que no es acuerdo) (');
   });
 
   // MNE-001-293: what no person decided is said apart, or the line would not add up.

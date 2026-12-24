@@ -35,7 +35,7 @@ const floor = (sourceNote: string | null) => () => {
 const answer = (key: string, value: string) => () => resolvePolicy({ tenantId: 't-1', entityId: 'e-1' }, key, value, 'someone@test');
 const evidence = (agreement: string | null) => () => {
   (concordanciaSombra as unknown as Mock).mockResolvedValue({
-    veredictos: 3, decididos: 3, acuerdos: 3, tasa_acuerdo: agreement, dias_con_veredictos: 2,
+    veredictos: 3, decididos: 3, acuerdos: 3, corregidos: 0, tasa_acuerdo: agreement, dias_con_veredictos: 2,
   });
   return answer('ingest_auto_post', 'on')();
 };

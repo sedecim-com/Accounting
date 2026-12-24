@@ -895,6 +895,7 @@ export async function resolvePolicy(
           verdictsSeen: String(c.decididos),
           agreement: String(FLOOR_SOMBRA_ACUERDO),
           agreementSeen: c.tasa_acuerdo ?? '—',
+          corrected: c.corregidos,
         },
       });
     }

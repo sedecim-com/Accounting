@@ -326,6 +326,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  'error.FORBIDDEN.audit_no_grants': 'El usuario {email} no tiene ninguna entidad asignada en este despacho, así que no hay bitácora que leer.',
+  'error.FORBIDDEN.audit_firm_wide': '--firm-wide muestra las filas de todas las entidades del despacho, y tú tienes asignadas sólo algunas. Sin esa bandera, la lista es la de la entidad que pidas.',
   'error.FORBIDDEN.policy_answer_not_admin':
     'El panel de políticas lo contesta el administrador: hace falta un usuario con settings:manage, y {user} no tiene ese permiso. No se escribió nada para {policy}. Nombra a otro usuario con --user.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -6248,7 +6250,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy_preview.auto_post.too_few':
     '  · todavía son muy pocos para saber cuántas veces acertaría',
   'policy_preview.auto_post.shadow_some':
-    '  · sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por una persona, acuerdo {agreement} (encender "on" exige al menos {minDays} días, {minDecided} decididos y {minAgreement} de acuerdo)',
+    '  · sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por una persona, acuerdo {agreement}{corrected, plural, =0 {} one { (# aprobado sólo tras corregirlo, que no es acuerdo)} other { (# aprobados sólo tras corregirlos, que no es acuerdo)}} (encender "on" exige al menos {minDays} días, {minDecided} decididos y {minAgreement} de acuerdo)',
   'policy_preview.auto_post.shadow_none':
     '  · aún sin historial de sombra: responde "shadow" primero; "on" exige esa evidencia',
   'policy_preview.amounts.intro':
@@ -7737,6 +7739,12 @@ export const ES: Record<keyof typeof EN, string> = {
     'Aviso: el auto-posteo pedido por bandera o por mnemosine.config.json se IGNORA: el panel del despacho no lo autoriza.',
   'root.ingest.auto_post_turn_on':
     'Encender es del panel (`mnemosine pending`), y exige la evidencia de sombra. Apagar sí puede ser local.',
+  'root.ingest.cap_not_counted':
+    'Aviso: el tope de {asked} pedido por {source} NO contó: rige {governs}.',
+  'root.ingest.confidence_not_counted':
+    'Aviso: la confianza mínima de {asked} pedida por {source} NO contó: rige {governs}.',
+  'root.ingest.tightening_is_local':
+    'Un archivo o una bandera pueden bajar el tope y subir la confianza. Subir el tope es del panel (`mnemosine pending`).',
   'root.lang.unsupported': 'Idioma no admitido «{language}». Opciones: {options}, o {languages}',
   'root.setup.run_now': '¿Configurar ahora?',
   // ==== end of I8.2 ====
@@ -8010,18 +8018,24 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.audit.list.limit_invalid': '--limit debe ser un entero positivo; llegó «{value}».',
   'platform.audit.list.action_unknown':
     'Acción desconocida «{action}». El vocabulario lo fija el CHECK de audit_log (migración 001): {actions}.',
-  'platform.audit.list.actor_agent_unsupported':
-    'El rastro no distingue todavía al agente: `audit_log` no tiene columna de actor y cada fila se atribuye a un `user_id` humano. Filtrar por «{actor}» devolvería cero filas, que se leería como que el agente no hizo nada. Falta la columna `actor` (y `agent_session_id`) y que el puente del agente la escriba; hasta entonces, `--actor human` o sin bandera es todo lo que hay.',
-  'platform.audit.list.actor_invalid': '--actor sólo admite «human», «agent» o «agent:<session>»; llegó «{actor}».',
+  'platform.audit.list.actor_session_unsupported':
+    'El rastro no guarda la sesión del agente, así que «{actor}» no se puede contestar: cero filas se leería como que esa sesión no hizo nada. `--actor agent` lista lo que contabilizó una política o el umbral.',
+  'platform.audit.list.actor_not_known':
+    '{count, plural, one {# fila cumple} other {# filas cumplen}} los demás filtros y no {count, plural, one {está} other {están}} en esta lista: no se sabe qué clase de actor lo hizo, porque entonces no se guardaba. Córrelo sin --actor para {count, plural, one {verla} other {verlas}}.',
+  'platform.audit.actor_type': '{type, select, person {persona} policy {política} threshold {umbral} system {sistema} other {no se sabía}}',
+  'platform.audit.list.actor_invalid': '--actor sólo admite «human», «agent» o «system»; llegó «{actor}».',
   'platform.audit.list.object_unknown':
     'Familia de objeto desconocida «{object}». Conocidas: {families}. Para un valor exacto de la columna usa --entity-type.',
   'platform.audit.list.object_type_disjoint':
     '--object «{object}» y --entity-type «{type}» no se cruzan: la familia no contiene ese tipo. Da una de las dos.',
   'platform.audit.list.user_removed': '(usuario dado de baja)',
   'platform.audit.list.no_rows':
-    'Sin filas. El rastro es del INQUILINO: `audit_log` no tiene columna de entidad legal, así que --entity sólo eligió a qué inquilino mirar.',
+    'Amplía las fechas o los filtros, o pide otra entidad con --entity.',
+  'platform.audit.list.unplaced':
+    '{count, plural, one {# fila del despacho no lleva} other {# filas del despacho no llevan}} entidad y no {count, plural, one {está} other {están}} en esta lista: {readable, select, yes {--firm-wide muestra todas las filas del despacho.} other {sólo las lee quien tiene asignadas todas las entidades del despacho.}}',
   'platform.audit.show.when': 'cuándo',
   'platform.audit.show.who': 'quién',
+  'platform.audit.show.by': 'fue',
   'platform.audit.show.why': 'por qué',
   'platform.audit.show.user_unknown': '(usuario desconocido: la bitácora es de sólo agregar y sobrevive al alta)',
   'platform.audit.show.no_reason': '(sin razón registrada)',
@@ -8037,7 +8051,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'platform.ai.stats.events':
     'eventos: {suspicions, plural, one {# sospecha de inyección} other {# sospechas de inyección}}, {nudges, plural, one {# nudge de grounding} other {# nudges de grounding}}, {failovers, plural, one {# failover} other {# failovers}}',
   'platform.ai.stats.shadow':
-    'sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por humano, acuerdo {agreement} (encender «on» exige ≥{minDays} días, ≥{minDecided} decididos y ≥{minAgreement})',
+    'sombra: {verdicts, plural, one {# veredicto} other {# veredictos}} en {days, plural, one {# día} other {# días}}, {decided, plural, one {# decidido} other {# decididos}} por humano, acuerdo {agreement}{corrected, plural, =0 {} one { (# aprobado sólo tras corregirlo, que no es acuerdo)} other { (# aprobados sólo tras corregirlos, que no es acuerdo)}} (encender «on» exige ≥{minDays} días, ≥{minDecided} decididos y ≥{minAgreement})',
   'platform.jobs.run_due.retry_reruns': 'un reintento vuelve a ejecutar los trabajos vencidos',
 
   // MNE-001-453 (#646): qué trabajos vencidos corre `jobs run-due` con la credencial de su operador.
@@ -10319,6 +10333,7 @@ QUÉ QUEDA REGISTRADO
   'platform.user.password.missing': 'Sin contraseña: pásala por una tubería con --password-stdin o define {variable}. Nunca se acepta como argumento, donde ps la mostraría.',
   'platform.user.create.email_required': '--email es obligatorio.',
   'platform.user.create.role_required': '--role es obligatorio: un acceso nunca recibe un rol por omisión.',
+  'platform.user.create.signed_by_system': 'El despacho no tenía ningún usuario activo, así que este primer acceso lo firma el sistema. Desde ahora, cada cambio de sus usuarios lo firma quien lo hace.',
   // ==== end of I8b · platform, part 1 ====
   // ==== I8b · run-time strings by key, family platform, usage, webhooks, sweep and compact (MNE-001-809, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Commands, flags, option values, paths, ids and counts are parameters.
@@ -11019,6 +11034,7 @@ QUÉ QUEDA REGISTRADO
   'help.user.create.option.role': 'rol de src/auth/roles.ts (owner, admin, controller, contador, revisor, auditor, viewer) o su alias',
   'help.user.create.option.password_stdin': 'lee la contraseña de stdin (nunca como argumento)',
   'help.user.create.option.json': 'salida en JSON',
+  'help.user.option.user': 'quién hace el cambio y lo firma (correo); hace falta cuando el despacho tiene varios usuarios y no hay sesión abierta',
   'help.user.archive.description': 'Archiva un usuario: ya no puede entrar, y nada de lo que hizo se borra',
   'help.user.archive.argument.email': 'correo del usuario que se archiva',
   'cli.rls_bypass.notice': 'Aviso: el rol «{role}» ignora row level security ({reason}); en esta sesión el aislamiento entre despachos depende sólo del código. Conecta como mnemosine_app (scripts/provision-roles.sql).',
@@ -13849,7 +13865,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
     '"{value}" ya no es una opción de "{policy}": el IVA retenido y enterado se acredita en la declaración mensual siguiente a la que lo enteró (LIVA art. 5o. fr. IV), nunca con el pago. La única respuesta es "after_remittance", que también es la omisión. No se guardó nada.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
-    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
+    "Encender el auto-posteo exige evidencia de sombra: {days} día(s) con veredictos (hay {daysSeen}), {verdicts} veredicto(s) decididos por un humano (hay {verdictsSeen}) y acuerdo ≥ {agreement} (va {agreementSeen}{corrected, plural, =0 {} one {, # aprobado sólo tras corregirlo, que no es acuerdo} other {, # aprobados sólo tras corregirlos, que no es acuerdo}}). Contesta 'shadow', deja que la sombra opine unos días, y vuelve: el encendido será una decisión con historial.",
   // src/services/reporting, the cash flow statement and its tie-out
   'error.VALIDATION_ERROR.cash_flow.list_not_supported':
     'La política `flujo_efectivo_cuentas_de_efectivo` dice «lista», y esta versión no tiene dónde guardar esa lista: declarar cuentas de efectivo una por una necesita `mnemosine cashflow category set`, que todavía no existe. Resuelve la política como «rol» (el mapa de roles) o «subtipo» con `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` mientras tanto — no se emite un estado por rol llamándolo lista.',
@@ -14642,8 +14658,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Activa la contabilización automática por umbrales (por omisión, todo se queda en borrador)',
   'help.ingest.option.no_auto_post':
     'Desactiva la contabilización automática aunque la configuración la tenga encendida',
-  'help.ingest.option.min_confidence': 'Confianza mínima para contabilizar en automático (0-1)',
-  'help.ingest.option.max_amount': 'Monto máximo que se puede contabilizar en automático',
+  'help.ingest.option.min_confidence': 'Confianza mínima para contabilizar en automático (0-1). Puede subir la vigente, nunca bajarla',
+  'help.ingest.option.max_amount': 'Monto máximo que se puede contabilizar en automático. Puede bajar el tope vigente, nunca subirlo',
   'help.ingest.option.retry':
     'Reprocesa los CFDI ya registrados cuyo procesamiento falló, en vez de reportarlos como duplicados',
   'help.question.option.entity': 'Entidad legal (id, RFC o parte del nombre)',
@@ -15020,11 +15036,13 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.outbox.run.option.user': 'Quién ejecuta (por omisión: el único usuario activo del inquilino)',
   // ==== MNE-001-428 · help by key, audit, backup, status, subscription and completion (issue #314) ====
   'help.audit.description': 'Lee la bitácora de auditoría: quién cambió qué, cuándo y desde qué valor',
-  'help.audit.list.description': 'Bitácora de los cambios: quién, cuándo, qué objeto y qué campos cambiaron',
+  'help.audit.list.description': 'Bitácora de los cambios de una entidad legal: quién, cuándo, qué objeto y qué campos cambiaron',
+  'help.audit.option.as': 'quién lee (correo), cuando el despacho tiene varias entidades y no hay sesión abierta; se ven las entidades asignadas a esa persona',
+  'help.audit.list.option.firm_wide': 'todas las filas del despacho, incluidas las que no llevan entidad; pide tener asignadas todas las entidades',
   'help.audit.list.option.user': 'sólo los registros que escribió este usuario (correo); este comando no atribuye nada',
   'help.audit.list.option.since': 'límite inferior inclusivo de la fecha y hora del registro (AAAA-MM-DD)',
   'help.audit.list.option.until': 'límite superior inclusivo de la fecha y hora del registro (AAAA-MM-DD)',
-  'help.audit.list.option.actor': 'human | agent | agent:<sesión> (ver la nota sobre --actor agent)',
+  'help.audit.list.option.actor': 'human (lo hizo una persona) | agent (lo hizo una política o el umbral de auto-posteo, sin nadie presente) | system',
   'help.audit.list.option.action': 'una de: {actions}',
   'help.audit.list.option.object': 'familia de objetos: {families}; sin valor, las lista',
   'help.audit.list.option.entity_type': 'valor exacto de audit_log.entity_type, cuando la familia no basta',

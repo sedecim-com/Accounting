@@ -184,8 +184,9 @@ export interface SujetoElegido {
 export function decidirSujeto(
   sesion: SujetoAutenticado | null,
   declarado: string | undefined,
-  opts: { exigeAutenticacion: boolean }
+  opts: { exigeAutenticacion: boolean; flag?: string }
 ): SujetoElegido {
+  const flag = opts.flag ?? '--user';
   if (sesion) {
     if (declarado && !mismoCorreo(declarado, sesion.email)) {
       // Podría acotar —mirar con menos permisos que los tuyos— pero eso
@@ -193,7 +194,7 @@ export function decidirSujeto(
       // atribuir a un tercero no es restringirse, es firmar con su
       // nombre. La restricción de lectura, si llega, es otra bandera.
       throw new SuplantacionError(
-        `Tu sesión es de ${sesion.email} y --user dice ${declarado}. ` +
+        `Tu sesión es de ${sesion.email} y ${flag} dice ${declarado}. ` +
           'La bandera puede acotar lo que ves, nunca decir que eres otro: el hecho se atribuiría ' +
           'a alguien que no lo hizo, y la bitácora no se puede corregir después (es append-only). ' +
           `Si quieres actuar como ${declarado}, entra como ${declarado}.`
@@ -205,7 +206,7 @@ export function decidirSujeto(
   if (opts.exigeAutenticacion) {
     throw new SesionNoVerificableError(
       'Este despliegue tiene proveedor de identidad y no hay sesión abierta. ' +
-        'Entra con `mnemosine login`: sin eso, --user no es una identidad, es una afirmación.'
+        `Entra con \`mnemosine login\`: sin eso, ${flag} no es una identidad, es una afirmación.`
     );
   }
 
@@ -224,11 +225,11 @@ let yaAvisado = false;
  * comando resuelve al revisor varias veces y repetirlo lo convierte en
  * ruido, que es como un aviso deja de leerse.
  */
-export function avisarIdentidadDeclarada(email: string): void {
+export function avisarIdentidadDeclarada(email: string, flag = '--user'): void {
   if (yaAvisado) return;
   yaAvisado = true;
   process.stderr.write(
-    `aviso: --user ${email} no lo comprobó nadie — este despliegue no tiene proveedor de identidad ` +
+    `aviso: ${flag} ${email} no lo comprobó nadie — este despliegue no tiene proveedor de identidad ` +
       'configurado (AUTH_OIDC_ISSUER/AUTH_OIDC_AUDIENCE), así que el hecho queda atribuido a un ' +
       'correo DECLARADO, no autenticado.\n'
   );

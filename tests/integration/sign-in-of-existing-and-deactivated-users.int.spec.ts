@@ -33,6 +33,7 @@ afterAll(async () => {
 async function person(): Promise<{ id: string; email: string }> {
   const { id, email } = await createUser({
     tenantId: f.tenantId,
+    operatorId: f.userId,
     email: `p-${randomUUID().slice(0, 8)}@example.test`,
     role: 'viewer',
     password: 'a-long-enough-Passw0rd',
@@ -86,7 +87,7 @@ describe('a first sign-in with the email of an existing user', () => {
 
   it('refuses a deactivated user every time and writes no identity', async () => {
     const user = await person();
-    await archiveUser({ tenantId: f.tenantId, email: user.email, reason: 'left the firm' });
+    await archiveUser({ tenantId: f.tenantId, operatorId: f.userId, email: user.email, reason: 'left the firm' });
     for (let attempt = 0; attempt < 2; attempt++) {
       await expect(signIn(user.email, 'archived-1', true)).rejects.toBeInstanceOf(AccountDeactivatedError);
     }
@@ -100,7 +101,7 @@ describe('archiving a user closes its access at the next request', () => {
     await signIn(user.email, 'active-1', true);
     expect(await local(user.id)).toBeUndefined();
 
-    await archiveUser({ tenantId: f.tenantId, email: user.email, reason: 'left the firm' });
+    await archiveUser({ tenantId: f.tenantId, operatorId: f.userId, email: user.email, reason: 'left the firm' });
 
     await expect(signIn(user.email, 'active-1', true)).rejects.toBeInstanceOf(AccountDeactivatedError);
     expect(((await local(user.id)) as AppError).statusCode).toBe(401);

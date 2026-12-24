@@ -515,7 +515,7 @@ Los cambios a los libros, los documentos y los catálogos quedan registrados aut
 - **Valores anteriores y nuevos** del registro, y el motivo cuando el acto lo pide
 - **Desde dónde** (dirección IP), en lo que se hace por la API
 
-Esta bitácora es inmutable — no se puede borrar ni modificar. Se consulta con `mnemosine audit list` y `mnemosine audit show`.
+Esta bitácora es inmutable — no se puede borrar ni modificar. Se consulta con `mnemosine audit list` y `mnemosine audit show`. La lista es la de una empresa; si el despacho lleva varias, cada persona ve las que tiene asignadas.
 
 ---
 

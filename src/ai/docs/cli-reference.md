@@ -348,8 +348,10 @@ Options:
                            everything stays as draft)
   --no-auto-post           Disables auto-posting even if the config has it
                            turned on
-  --min-confidence <n>     Minimum confidence for auto-post (0-1)
-  --max-amount <n>         Maximum auto-postable amount
+  --min-confidence <n>     Minimum confidence for auto-post (0-1). It can raise
+                           the one in force, never lower it
+  --max-amount <n>         Maximum auto-postable amount. It can lower the cap in
+                           force, never raise it
   --retry                  Reprocess CFDI already registered whose processing
                            failed, instead of reporting them as duplicates
   --kind <kind>            What the files are: xml (CFDI one by one), zip (a SAT
@@ -372,7 +374,7 @@ Examples:
   # Turn auto-posting OFF for this run, even if the firm's panel allows it.
   mnemosine ingest ./cfdi/julio/*.xml --no-auto-post --user contador@despacho.mx
   # Confirm the auto-posting the panel already authorized, with your own ceiling.
-  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.95 --max-amount 20000
+  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.97 --max-amount 8000
   # Reprocess the CFDI whose processing failed (model down, no key) instead of «duplicate».
   mnemosine ingest ./cfdi/julio/*.xml --retry
   # Load the SAT census of the month from the portal's metadata file.
@@ -1996,14 +1998,17 @@ Create a user with one role of the catalog; the password comes from stdin, the
 environment or a hidden prompt
 
 Options:
-  -t, --tenant <id>  tenant (firm) whose data to scope to
-  --email <address>  email address the user signs in with
-  --role <name>      role of src/auth/roles.ts (owner, admin, controller,
-                     contador, revisor, auditor, viewer) or its alias
-  --password-stdin   read the password from stdin (never pass it as an argument)
-  --json             JSON output
-  -y, --yes          skip the confirmation prompt
-  -h, --help         display help for command
+  -t, --tenant <id>   tenant (firm) whose data to scope to
+  --email <address>   email address the user signs in with
+  --role <name>       role of src/auth/roles.ts (owner, admin, controller,
+                      contador, revisor, auditor, viewer) or its alias
+  --password-stdin    read the password from stdin (never pass it as an
+                      argument)
+  -u, --user <email>  who makes the change and signs it (email); needed when the
+                      firm has several users and no session is open
+  --json              JSON output
+  -y, --yes           skip the confirmation prompt
+  -h, --help          display help for command
 
 Examples:
   # From a script, the password piped on stdin: printf '%s' "$PASSWORD" | …
@@ -2020,13 +2025,15 @@ Usage: mnemosine user archive|archivar [options] <email>
 Archive a user: it can no longer sign in, and nothing it did is erased
 
 Arguments:
-  email              email of the user to archive
+  email               email of the user to archive
 
 Options:
-  -t, --tenant <id>  tenant (firm) whose data to scope to
-  -y, --yes          skip the confirmation prompt
-  --reason <text>    justification recorded in the audit trail (required)
-  -h, --help         display help for command
+  -t, --tenant <id>   tenant (firm) whose data to scope to
+  -u, --user <email>  who makes the change and signs it (email); needed when the
+                      firm has several users and no session is open
+  -y, --yes           skip the confirmation prompt
+  --reason <text>     justification recorded in the audit trail (required)
+  -h, --help          display help for command
 
 Examples:
   mnemosine user archive ana@example.com --reason "left the firm"
@@ -14318,8 +14325,8 @@ Options:
   -h, --help               display help for command
 
 Commands:
-  list|listar [options]    Audit trail of mutations: who, when, which object,
-                           and which fields changed
+  list|listar [options]    Audit trail of one legal entity: who, when, which
+                           object, and which fields changed
   show|ver [options] <id>  One audit entry in full: the value before, the value
                            after, and the reason
   help [command]           display help for command
@@ -14330,7 +14337,8 @@ Commands:
 ```
 Usage: mnemosine audit list|listar [options]
 
-Audit trail of mutations: who, when, which object, and which fields changed
+Audit trail of one legal entity: who, when, which object, and which fields
+changed
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -14341,9 +14349,11 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --as <email>                             who reads (email), when the firm has several entities and no session is open; the trail shows the entities granted to that person
+  --firm-wide                              every row of the firm, the ones that name no entity included; needs every entity granted
   --since <date>                           inclusive lower bound on the entry timestamp (YYYY-MM-DD)
   --until <date>                           inclusive upper bound on the entry timestamp (YYYY-MM-DD)
-  --actor <who>                            human | agent | agent:<session> (see the note on --actor agent)
+  --actor <who>                            human (a person did it) | agent (a policy or the auto-post threshold did, with nobody there) | system
   --action <name>                          one of: create, update, delete, post, void, approve, close, reopen
   --object [family]                        object family: ledger, period, bank, ar, ap, asset, fiscal; with no value, lists them
   --entity-type <name>                     exact audit_log.entity_type value, when the family is not enough
@@ -14356,6 +14366,8 @@ Examples:
   mnemosine audit list --object ledger --since 2026-07-01 --until 2026-07-31
   # Only what the agent posted, which is the question a reviewer asks first.
   mnemosine audit list --actor agent --action post --limit 20
+  # Every entity of the firm, and the rows that name none.
+  mnemosine audit list --firm-wide --since 2026-07-01
 ```
 
 ### `mnemosine audit show` (alias: ver)
@@ -14377,6 +14389,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --as <email>                             who reads (email), when the firm has several entities and no session is open; the trail shows the entities granted to that person
   -h, --help                               display help for command
 
 Examples:

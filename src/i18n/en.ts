@@ -390,6 +390,10 @@ export const EN = {
     'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
+  /** `audit list|show` in a firm with several entities, by who is granted none (MNE-001-1340). */
+  'error.FORBIDDEN.audit_no_grants': 'The user {email} has no entity granted in this firm, so there is no trail to read.',
+  /** `audit list --firm-wide` by who is granted some of the entities. */
+  'error.FORBIDDEN.audit_firm_wide': '--firm-wide shows the rows of every entity of the firm, and you are granted only some of them. Without it, the list is the one of the entity you ask for.',
   'error.FORBIDDEN.policy_answer_not_admin':
     'The administrator answers the policy panel: it takes a user with settings:manage, and {user} has no such permission. Nothing was written for {policy}. Name another user with --user.',
   'filing.workpaper.iva.finding_proration_by_destination':
@@ -6685,7 +6689,7 @@ export const EN = {
   'policy_preview.auto_post.too_few':
     '  · too few yet to tell how often I would be right',
   'policy_preview.auto_post.shadow_some':
-    '  · shadow: {verdicts, plural, one {# verdict} other {# verdicts}} over {days, plural, one {# day} other {# days}}, {decided} human-decided, agreement {agreement} (turning "on" requires at least {minDays} days, {minDecided} decided and {minAgreement} agreement)',
+    '  · shadow: {verdicts, plural, one {# verdict} other {# verdicts}} over {days, plural, one {# day} other {# days}}, {decided} human-decided, agreement {agreement}{corrected, plural, =0 {} one { (# approved only after a correction, which is no agreement)} other { (# approved only after a correction, which is no agreement)}} (turning "on" requires at least {minDays} days, {minDecided} decided and {minAgreement} agreement)',
   'policy_preview.auto_post.shadow_none':
     '  · no shadow history yet: answer "shadow" first — "on" requires that evidence',
   'policy_preview.amounts.intro':
@@ -8311,6 +8315,13 @@ export const EN = {
   /** `ingest`: the second line of that warning, where turning it on belongs. */
   'root.ingest.auto_post_turn_on':
     'Turning it on belongs to the panel (`mnemosine pending`), and it requires the shadow evidence. Turning it off can be local.',
+  /** `ingest`: a cap a file or a flag asked for, looser than the one in force. {source} is the file or the flag. */
+  'root.ingest.cap_not_counted':
+    'Warning: the cap of {asked} asked for by {source} does NOT count: {governs} governs.',
+  'root.ingest.confidence_not_counted':
+    'Warning: the minimum confidence of {asked} asked for by {source} does NOT count: {governs} governs.',
+  'root.ingest.tightening_is_local':
+    'A file or a flag can lower the cap and raise the confidence. Raising the cap belongs to the panel (`mnemosine pending`).',
   /** `lang`: a language that is not one of the accepted spellings. */
   'root.lang.unsupported': 'Unsupported language "{language}". Options: {options}, or {languages}',
   /** The first-run prompt, asked with `yesNoPrompt(q, 'yes')`. */
@@ -8713,10 +8724,15 @@ export const EN = {
   'platform.audit.list.action_unknown':
     'Unknown action "{action}". The vocabulary is fixed by the CHECK of audit_log (migration 001): {actions}.',
   /** `audit list --actor agent`: the trail has no actor column yet. */
-  'platform.audit.list.actor_agent_unsupported':
-    'The trail does not tell the agent apart yet: `audit_log` has no actor column and each row is attributed to a human `user_id`. Filtering by "{actor}" would return zero rows, which would read as if the agent did nothing. The `actor` column (and `agent_session_id`) is missing, and the agent\'s bridge has to write it; until then, `--actor human` or no flag is all there is.',
+  'platform.audit.list.actor_session_unsupported':
+    'The trail does not keep the session of the agent, so "{actor}" cannot be answered: zero rows would read as if that session did nothing. `--actor agent` lists what a policy or the threshold posted.',
+  /** `audit list` with --actor: the rows whose kind of actor was never recorded. */
+  'platform.audit.list.actor_not_known':
+    '{count, plural, one {# row matches} other {# rows match}} the other filters and {count, plural, one {is} other {are}} not in this list: what kind of actor did it is not known, because it was not recorded then. Run it without --actor to see {count, plural, one {it} other {them}}.',
+  /** The kind of actor of a row of the trail. */
+  'platform.audit.actor_type': '{type, select, person {person} policy {policy} threshold {threshold} system {system} other {not known}}',
   /** `audit list --actor` with any other value. */
-  'platform.audit.list.actor_invalid': '--actor only accepts "human", "agent" or "agent:<session>"; got "{actor}".',
+  'platform.audit.list.actor_invalid': '--actor only accepts "human", "agent" or "system"; got "{actor}".',
   /** `audit list --object` with an unknown family. */
   'platform.audit.list.object_unknown':
     'Unknown object family "{object}". Known: {families}. For an exact value of the column use --entity-type.',
@@ -8727,11 +8743,16 @@ export const EN = {
   'platform.audit.list.user_removed': '(user removed)',
   /** `audit list` with no rows. */
   'platform.audit.list.no_rows':
-    'No rows. The trail belongs to the TENANT: `audit_log` has no legal-entity column, so --entity only chose which tenant to look at.',
+    'Widen the dates or the filters, or ask for another entity with --entity.',
+  /** Rows under the same filters that carry no legal entity. `readable`: whether this person may list them (MNE-001-1340). */
+  'platform.audit.list.unplaced':
+    '{count, plural, one {# row of the firm names} other {# rows of the firm name}} no entity and {count, plural, one {is} other {are}} not in this list: {readable, select, yes {--firm-wide shows every row of the firm.} other {only who is granted every entity of the firm reads them.}}',
   /** A label of `audit show`. */
   'platform.audit.show.when': 'when',
   /** A label of `audit show`. */
   'platform.audit.show.who': 'who',
+  /** A label of `audit show`: the kind of actor that did it. */
+  'platform.audit.show.by': 'by',
   /** A label of `audit show`. */
   'platform.audit.show.why': 'why',
   /** `audit show` of a row whose user no longer exists. */
@@ -8757,7 +8778,7 @@ export const EN = {
     'events: {suspicions, plural, one {# injection suspicion} other {# injection suspicions}}, {nudges, plural, one {# grounding nudge} other {# grounding nudges}}, {failovers, plural, one {# failover} other {# failovers}}',
   /** The shadow history, and the floors `on` requires (src/ai/floor.ts). */
   'platform.ai.stats.shadow':
-    'shadow: {verdicts, plural, one {# verdict} other {# verdicts}} over {days, plural, one {# day} other {# days}}, {decided, plural, one {# decided} other {# decided}} by a person, agreement {agreement} (turning "on" requires ≥{minDays} days, ≥{minDecided} decided and ≥{minAgreement})',
+    'shadow: {verdicts, plural, one {# verdict} other {# verdicts}} over {days, plural, one {# day} other {# days}}, {decided, plural, one {# decided} other {# decided}} by a person, agreement {agreement}{corrected, plural, =0 {} one { (# approved only after a correction, which is no agreement)} other { (# approved only after a correction, which is no agreement)}} (turning "on" requires ≥{minDays} days, ≥{minDecided} decided and ≥{minAgreement})',
   /** Why `jobs run-due` does not honour an idempotency key. */
   'platform.jobs.run_due.retry_reruns': 'a retry runs the due jobs again',
 
@@ -11513,6 +11534,8 @@ WHAT IS RECORDED
   'platform.user.password.missing': 'No password: pipe it with --password-stdin or set {variable}. It is never accepted as an argument, where ps would show it.',
   'platform.user.create.email_required': '--email is required.',
   'platform.user.create.role_required': '--role is required: a login never gets a role by default.',
+  /** The first login of a firm: nobody was there to sign it (MNE-001-1340). */
+  'platform.user.create.signed_by_system': 'The firm had no active user yet, so this first login is signed by the system. From now on, each change of its users is signed by who makes it.',
   // ==== end of I8b · platform, part 1 ====
   // ==== I8b · run-time strings by key, family platform, usage, webhooks, sweep and compact (MNE-001-809, issue #150) ====
   // `usage`, `webhooks`, `subscription delivery sweep` and `compact`: their English byte for byte (every "(s)", "(ies)"
@@ -12288,6 +12311,7 @@ WHAT IS RECORDED
   'help.user.create.option.role': 'role of src/auth/roles.ts (owner, admin, controller, contador, revisor, auditor, viewer) or its alias',
   'help.user.create.option.password_stdin': 'read the password from stdin (never pass it as an argument)',
   'help.user.create.option.json': 'JSON output',
+  'help.user.option.user': 'who makes the change and signs it (email); needed when the firm has several users and no session is open',
   'help.user.archive.description': 'Archive a user: it can no longer sign in, and nothing it did is erased',
   'help.user.archive.argument.email': 'email of the user to archive',
   'cli.rls_bypass.notice': 'Warning: role "{role}" bypasses row level security ({reason}); isolation between firms depends on the code alone in this session. Connect as mnemosine_app (scripts/provision-roles.sql).',
@@ -15103,7 +15127,7 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.policy.withheld_vat_payment_month':
     '"{value}" is no longer an option of "{policy}": the IVA withheld and remitted is credited in the monthly return after the one that remitted it (LIVA art. 5o. fr. IV), never with the payment. The one answer is "after_remittance", which is also the default. Nothing was stored.',
   'error.VALIDATION_ERROR.policy.shadow_evidence':
-    "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
+    "Switching auto-posting on requires shadow evidence: {days} day(s) with verdicts (there are {daysSeen}), {verdicts} verdict(s) decided by a person (there are {verdictsSeen}) and agreement ≥ {agreement} (it is {agreementSeen}{corrected, plural, =0 {} one {, # approved only after a correction, which is no agreement} other {, # approved only after a correction, which is no agreement}}). Answer 'shadow', let the shadow give its opinion for some days, and come back: switching it on will be a decision with a history.",
   // src/services/reporting, the cash flow statement and its tie-out
   'error.VALIDATION_ERROR.cash_flow.list_not_supported':
     'The policy `flujo_efectivo_cuentas_de_efectivo` says "lista", and this version has nowhere to store that list: declaring cash accounts one by one needs `mnemosine cashflow category set`, which does not exist yet. Answer the policy with "rol" (the map of roles) or "subtipo" with `mnemosine pending define flujo_efectivo_cuentas_de_efectivo` in the meantime: a statement by role is not issued under the name of a list.',
@@ -15899,8 +15923,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.ingest.option.user': 'User the ingestion is attributed to (default: sole active user)',
   'help.ingest.option.auto_post': 'Enables threshold-based auto-posting (default: everything stays as draft)',
   'help.ingest.option.no_auto_post': 'Disables auto-posting even if the config has it turned on',
-  'help.ingest.option.min_confidence': 'Minimum confidence for auto-post (0-1)',
-  'help.ingest.option.max_amount': 'Maximum auto-postable amount',
+  'help.ingest.option.min_confidence': 'Minimum confidence for auto-post (0-1). It can raise the one in force, never lower it',
+  'help.ingest.option.max_amount': 'Maximum auto-postable amount. It can lower the cap in force, never raise it',
   'help.ingest.option.retry':
     'Reprocess CFDI already registered whose processing failed, instead of reporting them as duplicates',
   'help.question.option.entity': 'Legal entity (id, RFC or name fragment)',
@@ -16278,11 +16302,13 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.outbox.run.option.user': 'Who executes (default: sole active user of the tenant)',
   // ==== MNE-001-428 · help by key, audit, backup, status, subscription and completion (issue #314) ====
   'help.audit.description': 'Read the audit trail: who changed what, when, and from which value',
-  'help.audit.list.description': 'Audit trail of mutations: who, when, which object, and which fields changed',
+  'help.audit.list.description': 'Audit trail of one legal entity: who, when, which object, and which fields changed',
+  'help.audit.option.as': 'who reads (email), when the firm has several entities and no session is open; the trail shows the entities granted to that person',
+  'help.audit.list.option.firm_wide': 'every row of the firm, the ones that name no entity included; needs every entity granted',
   'help.audit.list.option.user': 'only entries written by this user (email); this command attributes nothing',
   'help.audit.list.option.since': 'inclusive lower bound on the entry timestamp (YYYY-MM-DD)',
   'help.audit.list.option.until': 'inclusive upper bound on the entry timestamp (YYYY-MM-DD)',
-  'help.audit.list.option.actor': 'human | agent | agent:<session> (see the note on --actor agent)',
+  'help.audit.list.option.actor': 'human (a person did it) | agent (a policy or the auto-post threshold did, with nobody there) | system',
   'help.audit.list.option.action': 'one of: {actions}',
   'help.audit.list.option.object': 'object family: {families}; with no value, lists them',
   'help.audit.list.option.entity_type': 'exact audit_log.entity_type value, when the family is not enough',
