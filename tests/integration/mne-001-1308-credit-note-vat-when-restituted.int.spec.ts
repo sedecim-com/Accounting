@@ -120,6 +120,21 @@ describe('a note on a sale already collected', () => {
       .toMatchObject({ documentKind: 'credit_note', breakdown: { tasa16: { base: '-200.0000', iva: '-32.0000' } } });
   });
 
+  it('collected on the spot, with no receipt of its own, it waits for the refund too', async () => {
+    const f = await entity('on the spot');
+    const s = await sale(f, '2026-06-05');
+    // How an issued CFDI approved against the bank is born (MNE-001-648): paid, with no allocation.
+    await query(`UPDATE invoices SET status = 'paid', amount_paid = total_amount, amount_due = 0 WHERE id = $1 AND entity_id = $2`, [s, f.entityId]);
+    const n = await note(f, s);
+    await refund(f, n.id, '2026-09-15');
+    await sale(f, '2026-07-01');
+    await sale(f, '2026-09-01');
+    const july = await paper(f, 7);
+    expect(box(july)).toEqual(['1000.00', '160.00']);
+    expect(said(july, PENDING)).toContain('32.00');
+    expect(box(await paper(f, 9))).toEqual(['800.00', '128.00']);
+  });
+
   it('applied in August to another invoice: August subtracts it, and undone in October it comes back there', async () => {
     const f = await entity('applied elsewhere');
     const s = await sale(f, '2026-06-05');

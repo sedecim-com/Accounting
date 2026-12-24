@@ -20,7 +20,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { zoneForEntity } from '../policy/today.js';
 import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
-import { CREDIT_NOTE_REFUND_SOURCE, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, collectedAsOfSql, noteAppliedOnSql, voidedAfterSql } from '../ar/customer-service.js';
+import { COLLECTED_ON_THE_SPOT_SQL, CREDIT_NOTE_REFUND_SOURCE, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, collectedAsOfSql, noteAppliedOnSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
 import { queryVendorCredits, totalVendorCredits, type VendorCreditRow } from '../ap/vendor-credit-balance.js';
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
@@ -499,8 +499,7 @@ export function totalTrialBalance(
 //     ANTERIOR, no el consultado: un inicial derivado sobre un mes abierto es
 //     correcto hoy y puede ser otro mañana, porque todavía se puede postear
 //     ahí. Es la misma distinción que `inicial_confiable` hace en el auxiliar
-//     (getAuxiliaryView), con una diferencia: allí el cero podía significar
-//     «no hubo arrastre», y aquí no hay ceros por ausencia.
+//     (getAuxiliaryView).
 //
 // Las tres consultas —movimiento, inicial y final— llevan el MISMO criterio de
 // asientos de cierre (`informes_asientos_de_cierre`). Si no, el ejercicio ya
@@ -2830,8 +2829,8 @@ export async function queryIssuedCreditNoteEntriesInRange(
   const refunded = (day: string) => standing('re.entry_date', 'rm.entry_date', day);
   const own = 'cna.invoice_id IS NOT DISTINCT FROM cn.invoice_id';
   // What the invoice owed at the end of a day but for this note: less its receipts, the notes on it before this one, and
-  // the other invoices' notes applied to it.
-  const owedOn = (day: string) => `(i.total_amount
+  // the other invoices' notes applied to it. One collected on the spot owed nothing.
+  const owedOn = (day: string) => `(CASE WHEN ${COLLECTED_ON_THE_SPOT_SQL} THEN 0.0000 ELSE i.total_amount
               - ${collectedAsOfSql(day, '$4')}
               - COALESCE((SELECT SUM(o.total_amount) FROM credit_notes o
                     JOIN journal_entries oe ON oe.id = o.journal_entry_id AND oe.entity_id = $1 AND oe.status = 'posted'
@@ -2839,7 +2838,7 @@ export async function queryIssuedCreditNoteEntriesInRange(
                      AND (oe.entry_date < je.entry_date OR (oe.entry_date = je.entry_date AND o.credit_note_number < cn.credit_note_number))), 0)
               - COALESCE((SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
                     JOIN credit_notes o ON o.id = cna.credit_note_id AND o.entity_id = $1 AND o.invoice_id IS DISTINCT FROM i.id
-                   WHERE cna.invoice_id = i.id AND ${applied(day)}), 0))::text`;
+                   WHERE cna.invoice_id = i.id AND ${applied(day)}), 0) END)::text`;
   const text = `SELECT cn.id::text, cn.credit_note_number, cn.type, cn.status, cn.invoice_id::text,
             cn.subtotal::text, cn.tax_amount::text, cn.total_amount::text,
             je.id::text AS entry_id, je.entry_number, je.entry_date::text AS entry_date,
@@ -3813,21 +3812,128 @@ export async function queryTreatedAdvanceNetByEntry(
 // ------------------------------------------------------------
 // F01 · AUXILIAR DE CUENTA — saldo inicial → movimientos → final
 //
-// La forma que pide el XML XC del SAT (Anexo 24): por cuenta y
-// periodo, el inicial, cada movimiento y el final. El inicial sale de
-// account_balances.beginning_balance — que sólo siembra el cierre DURO
-// del periodo ANTERIOR: mientras ése no cierre, el campo dice 0 y eso
-// es ausencia de arrastre, no un saldo; la vista lo dice con
-// `inicial_confiable` y con `periodo_anterior` en lugar de fingir.
+// La forma que pide el XML XC del SAT (Anexo 24): por cuenta y periodo, el
+// inicial, cada movimiento y el final.
 //
-// F07a arregló ESTO en la BALANZA y no aquí: el inicial de la balanza se
-// deriva del mayor (ver `conSaldoInicial`), así que hay cifra en cualquier
-// estado del periodo, y `firme` sustituye a la pregunta que
-// `inicial_confiable` contesta —allí el cero podía ser ausencia de arrastre;
-// aquí todavía puede serlo—. El auxiliar es el XC del Anexo 24 y sigue
-// leyendo `account_balances`: la misma derivación se le puede aplicar con
-// `queryAccumulatedBalances`, y es trabajo con nombre, no un cambio de paso.
+// MNE-001-1302 (#1782) · Both ends come from the ledger, as in the trial
+// balance (`conSaldoInicial`). They used to be read from `account_balances`,
+// whose beginning only the HARD close of the month before writes: until then
+// the view printed 0.00 for an account that held money, and the Código de
+// Comercio art. 35 asks for the balance at the end of the period before.
+// `inicial_confiable` now says one thing only: whether that figure can still
+// change.
 // ------------------------------------------------------------
+
+/** The carry of a closed period that does not match the ledger. */
+export interface CarryDifference {
+  /** The beginning balance the hard close of the month before wrote. */
+  carried: string;
+  /** What the ledger says, less what was carried. */
+  difference: string;
+}
+
+/** One account in one period: what it opened with, moved and ended with. */
+export interface AccountPeriodBalance {
+  fiscal_period_id: string;
+  period_number: number;
+  period_name: string;
+  start_date: string;
+  end_date: string;
+  period_status: string;
+  previous: { period_name: string; status: string } | null;
+  beginning: Decimal;
+  debits: Decimal;
+  credits: Decimal;
+  carry_differs: CarryDifference | null;
+}
+
+const CLOSED_FOR_GOOD: ReadonlySet<string> = new Set(['hard_close', 'locked']);
+
+/**
+ * The balance of an account period by period, opening with everything posted
+ * before each one. It is the only reader of that figure for `ledger auxiliary
+ * show`, `ledger balance show` and `account balance show`. The report panel's
+ * closing criterion does not apply: the movements these views list include the
+ * closing entries, so the opening does too.
+ *
+ * Without a filter, the periods the account moved in or was carried into; with
+ * one, the periods asked for, moved or not. The carry is compared only where
+ * a hard close wrote it, and only on balance sheet accounts: the close does
+ * not carry the others (`carryForwardBalances`).
+ */
+export async function accountBalancesByPeriod(
+  entityId: string,
+  accountId: string,
+  filter: { periodId?: string; asOf?: string } = {}
+): Promise<AccountPeriodBalance[]> {
+  const params: unknown[] = [entityId, accountId];
+  let which = 'ab.account_id IS NOT NULL';
+  if (filter.periodId !== undefined) {
+    params.push(filter.periodId);
+    which = `fp.id = $${params.length}`;
+  }
+  if (filter.asOf !== undefined) {
+    params.push(filter.asOf);
+    const day = `$${params.length}::date`;
+    which = `${filter.periodId === undefined ? '' : `${which} AND `}fp.start_date <= ${day} AND fp.end_date >= ${day}`;
+  }
+  const { rows } = await query<{
+    id: string; period_number: number; period_name: string; start_date: string; end_date: string; status: string;
+    previous_name: string | null; previous_status: string | null; carries: boolean;
+    carried: string; debits: string; credits: string;
+  }>(
+    `SELECT fp.id, fp.period_number, fp.period_name, fp.status,
+            fp.start_date::text AS start_date, fp.end_date::text AS end_date,
+            previous.period_name AS previous_name, previous.status AS previous_status,
+            a.account_type IN ('asset', 'liability', 'equity',
+                               'contra_asset', 'contra_liability', 'contra_equity') AS carries,
+            COALESCE(ab.beginning_balance, 0)::text AS carried,
+            COALESCE(ab.debit_total, 0)::text AS debits,
+            COALESCE(ab.credit_total, 0)::text AS credits
+       FROM fiscal_periods fp
+       JOIN accounts a ON a.id = $2 AND a.entity_id = $1
+       LEFT JOIN account_balances ab ON ab.account_id = a.id AND ab.fiscal_period_id = fp.id
+       LEFT JOIN LATERAL (
+         SELECT p.period_name, p.status FROM fiscal_periods p
+          WHERE p.entity_id = $1 AND (p.start_date, p.period_number) < (fp.start_date, fp.period_number)
+          ORDER BY p.start_date DESC, p.period_number DESC LIMIT 1
+       ) previous ON true
+      WHERE fp.entity_id = $1 AND ${which}
+      ORDER BY fp.start_date, fp.period_number`,
+    params
+  );
+  const balances: AccountPeriodBalance[] = [];
+  for (const r of rows) {
+    const beginning = await ledgerBalanceAt(entityId, accountId, { date: r.start_date, inclusive: false, periodId: r.id });
+    const compared = r.carries && r.previous_status !== null && CLOSED_FOR_GOOD.has(r.previous_status);
+    balances.push({
+      fiscal_period_id: r.id,
+      period_number: r.period_number,
+      period_name: r.period_name,
+      start_date: r.start_date,
+      end_date: r.end_date,
+      period_status: r.status,
+      previous: r.previous_name === null ? null : { period_name: r.previous_name, status: r.previous_status! },
+      beginning,
+      debits: new Decimal(r.debits),
+      credits: new Decimal(r.credits),
+      carry_differs: compared && !beginning.equals(r.carried)
+        ? { carried: new Decimal(r.carried).toFixed(LEDGER_SCALE), difference: beginning.minus(r.carried).toFixed(LEDGER_SCALE) }
+        : null,
+    });
+  }
+  return balances;
+}
+
+/** What the ledger says one account held at a cut, closing entries included. */
+async function ledgerBalanceAt(
+  entityId: string,
+  accountId: string,
+  cut: { date: string; inclusive: boolean; periodId: string }
+): Promise<Decimal> {
+  const [row] = await queryAccumulatedBalances(entityId, cut, { ignoreClosingPolicy: true, accountId });
+  return new Decimal(row?.balance ?? 0);
+}
 
 export interface AuxiliaryView {
   account_code: string;
@@ -3835,12 +3941,9 @@ export interface AuxiliaryView {
   period_name: string;
   period_status: string;
   inicial: string;
-  /**
-   * El inicial es un ACUMULADO ARRASTRADO y no un cero por ausencia de
-   * arrastre. Lo jura el estado del periodo ANTERIOR, no el del consultado.
-   */
+  /** The month before is closed for good, so the opening balance cannot change. */
   inicial_confiable: boolean;
-  /** Periodo del que tendría que venir el arrastre, y en qué estado está. */
+  /** The period before and its status: the one that can still move the opening. */
   periodo_anterior: { period_name: string; status: string } | null;
   movimientos: LedgerQueryRow[];
   /** Movimientos totales del filtro, antes de limit/offset. */
@@ -3850,6 +3953,8 @@ export interface AuxiliaryView {
   final: string;
   /** inicial + cargos − abonos, para exhibir cualquier deriva contra account_balances. */
   final_calculado: string;
+  /** What the close carried, when it is not what the ledger says; the ledger is what is shown. */
+  arrastre_distinto: CarryDifference | null;
 }
 
 export async function getAuxiliaryView(
@@ -3865,23 +3970,11 @@ export async function getAuxiliaryView(
   if (cuenta.rows.length === 0) throw new NotFoundError('Account', accountCode);
 
   // The house resolver (#327): uuid, YYYY-MM, or an unambiguous part of the
-  // name, refusing an ambiguous one. The dates are re-read as text because
-  // the driver turns a DATE column into a local-zone Date.
+  // name, refusing an ambiguous one.
   const { id: periodId } = await resolvePeriod(entityId, periodName);
-  const periodos = await query<{ id: string; period_name: string; status: string; start_date: string; end_date: string }>(
-    `SELECT id, period_name, status, start_date::text AS start_date, end_date::text AS end_date
-       FROM fiscal_periods WHERE entity_id = $1 AND id = $2`,
-    [entityId, periodId]
-  );
-  const periodo = periodos.rows[0];
-
-  const saldo = await query<{ beginning: string; ending: string; d: string; c: string }>(
-    `SELECT beginning_balance::text AS beginning, ending_balance::text AS ending,
-            debit_total::text AS d, credit_total::text AS c
-       FROM account_balances WHERE account_id = $1 AND fiscal_period_id = $2`,
-    [cuenta.rows[0].id, periodo.id]
-  );
-  const fila = saldo.rows[0];
+  const accountId = cuenta.rows[0].id;
+  const [periodo] = await accountBalancesByPeriod(entityId, accountId, { periodId });
+  const final = await ledgerBalanceAt(entityId, accountId, { date: periodo.end_date, inclusive: true, periodId });
 
   const filtros = {
     accountCode,
@@ -3895,46 +3988,23 @@ export async function getAuxiliaryView(
     offset: opts.offset,
   });
 
-  // EL INICIAL LO JURA EL PERIODO ANTERIOR, NO EL CONSULTADO.
-  //
-  // `beginning_balance` sólo lo siembra carryForwardBalances, y eso corre
-  // dentro del cierre DURO del periodo que precede a éste. Mirar el estado
-  // del periodo consultado contestaba otra pregunta: agosto puede estar
-  // 'hard_close' con julio abierto —se cierra fuera de orden más a menudo de
-  // lo que se admite— y entonces el inicial de agosto es 0 por falta de
-  // arrastre, no porque el acumulado sea cero. Al revés también: agosto
-  // abierto con julio cerrado tiene un inicial perfectamente arrastrado que
-  // la vista declaraba dudoso. El XML del Anexo 24 atesta este campo como
-  // verdad, así que aquí una respuesta cómoda es una declaración falsa.
-  //
-  // Sin periodo anterior no hubo arrastre posible, y el inicial no puede
-  // presentarse como acumulado: se declara no confiable en vez de suponer.
-  const anterior = await query<{ period_name: string; status: string }>(
-    `SELECT period_name, status
-       FROM fiscal_periods
-      WHERE entity_id = $1 AND end_date < $2
-      ORDER BY end_date DESC, start_date DESC
-      LIMIT 1`,
-    [entityId, periodo.start_date]
-  );
-  const previo = anterior.rows[0] ?? null;
-
-  const inicial = new Decimal(fila?.beginning ?? 0);
-  const cargos = new Decimal(fila?.d ?? 0);
-  const abonos = new Decimal(fila?.c ?? 0);
+  // EL INICIAL LO JURA EL PERIODO ANTERIOR, NO EL CONSULTADO: agosto puede estar
+  // en cierre duro con julio abierto, y un asiento de julio todavía lo mueve.
+  const { previous, beginning, debits, credits } = periodo;
   return {
     account_code: cuenta.rows[0].code,
     account_name: cuenta.rows[0].name,
     period_name: periodo.period_name,
-    period_status: periodo.status,
-    inicial: inicial.toFixed(LEDGER_SCALE),
-    inicial_confiable: previo !== null && (previo.status === 'hard_close' || previo.status === 'locked'),
-    periodo_anterior: previo,
+    period_status: periodo.period_status,
+    inicial: beginning.toFixed(LEDGER_SCALE),
+    inicial_confiable: previous !== null && CLOSED_FOR_GOOD.has(previous.status),
+    periodo_anterior: previous,
     movimientos,
     total_movimientos: total,
-    cargos: cargos.toFixed(LEDGER_SCALE),
-    abonos: abonos.toFixed(LEDGER_SCALE),
-    final: new Decimal(fila?.ending ?? 0).toFixed(LEDGER_SCALE),
-    final_calculado: inicial.plus(cargos).minus(abonos).toFixed(LEDGER_SCALE),
+    cargos: debits.toFixed(LEDGER_SCALE),
+    abonos: credits.toFixed(LEDGER_SCALE),
+    final: final.toFixed(LEDGER_SCALE),
+    final_calculado: beginning.plus(debits).minus(credits).toFixed(LEDGER_SCALE),
+    arrastre_distinto: periodo.carry_differs,
   };
 }

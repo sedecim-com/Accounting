@@ -23,6 +23,7 @@ import {
   type FilaCtas,
 } from '../../../src/services/sat/anexo24/validador.js';
 import {
+  CHECK_NUMBER_MAX,
   EXT_MAX_CHARACTERS,
   FOREIGN_BANK_CODE,
   officialEnumeration,
@@ -411,6 +412,21 @@ describe('the code a foreign bank is declared with (MNE-001-401)', () => {
     expect(name150.length).toBe(EXT_MAX_CHARACTERS + 1);
     expect(validateAgainstOfficialXsd(withName(name150), 'journal')).toEqual({ valid: true, errors: [] });
     expect(validateAgainstOfficialXsd(withName(`${name150}B`), 'journal').valid).toBe(false);
+  });
+});
+
+describe('what the request files may not exceed (MNE-001-1283)', () => {
+  const readXsd = (file: string) => fs.readFileSync(path.join(XSD_ROOT, 'ContabilidadE/1_3', file), 'utf8');
+
+  it('the cheque number limit is the one of Cheque/@Num', () => {
+    const declared = /name="Cheque"[\s\S]*?name="Num"[\s\S]*?<xs:maxLength value="(\d+)"/.exec(readXsd('PolizasPeriodo/PolizasPeriodo_1_3.xsd'));
+    expect(Number(declared?.[1])).toBe(CHECK_NUMBER_MAX);
+  });
+
+  it.each(['PolizasPeriodo', 'AuxiliarCtas', 'AuxiliarFolios'])('%s lists the months 01 to 12 and no 13', (schema) => {
+    const month = /name="Mes"[\s\S]*?<\/xs:simpleType>/.exec(readXsd(`${schema}/${schema}_1_3.xsd`))?.[0] ?? '';
+    const listed = [...month.matchAll(/enumeration value="(\d+)"/g)].map((m) => m[1]);
+    expect(listed).toEqual(Array.from({ length: 12 }, (_, i) => String(i + 1).padStart(2, '0')));
   });
 });
 

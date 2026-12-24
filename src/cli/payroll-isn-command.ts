@@ -15,6 +15,7 @@ import {
   type RegimenIsn,
   type TasaIsn,
 } from '../services/payroll/mx/isn-calculator.js';
+import { storedIsnOutOfRule } from '../services/payroll/common/employer-liability-service.js';
 import {
   previewUsTaxDeposit,
   recordUsTaxDeposit,
@@ -133,8 +134,7 @@ import { findingText } from '../i18n/payroll-finding-text.js';
 //
 // LA SÉPTIMA · LAS CUATRO POLÍTICAS DEL PANEL SE LEEN, NO SE PREGUNTAN NI SE
 // ELIGEN, Y UNA SIN CONTESTAR SE DICE EN VOZ ALTA. `isn_estado_que_causa`
-// decide de qué columna sale el estado, e `isn_momento_de_causacion` con qué
-// fecha se elige la vigencia. Cuando `defined` es falso rige un DEFECTO
+// decide de qué columna sale el estado. Cuando `defined` es falso rige un DEFECTO
 // DECLARADO y no una decisión del despacho, y presentarlo como si lo fuera es
 // la clase de mentira que este binario ya cazó en otras hojas: se marca
 // «(default)» y se dice cómo contestarlo.
@@ -1074,26 +1074,20 @@ export function registerIsnCommand(program: Command, deps: PayrollIsnCommandDeps
         }
         const r = corrida.rows[0];
 
-        // `isn_momento_de_causacion` mueve la fecha con la que se ELIGE la
-        // vigencia, y con un periodo que cruza el fin de mes las dos respuestas
-        // dan tasas distintas. Se lee del panel; no se pregunta ni se elige.
-        const pCausacion = await getPolicy(
-          { tenantId: ctx.tenantId, entityId: ctx.entityId },
-          'isn_momento_de_causacion'
-        );
-        const causacionPorPago = pCausacion.value === 'pago';
-        const fechaCausacion = causacionPorPago ? r.pay_date : r.period_end;
-
-        const { criterio, criterioDefinido, bases } = await basesIsnDeCorrida({
+        // The payment causes the tax: its day picks the rate and the law of each
+        // state, as the accrual does (MNE-001-1351).
+        const { criterio, criterioDefinido, bases, rules } = await basesIsnDeCorrida({
           tenantId: ctx.tenantId,
           entityId: ctx.entityId,
           payRunId,
+          payDate: r.pay_date,
         });
         const isn = await calcularIsn({
           bases,
           periodoInicio: r.period_start,
           periodoFin: r.period_end,
-          fechaCausacion,
+          fechaCausacion: r.pay_date,
+          rules,
         });
 
         // EL FILTRO ES DE PRESENTACIÓN Y NUNCA ESCONDE UN HALLAZGO SIN ESTADO.
@@ -1112,18 +1106,14 @@ export function registerIsnCommand(program: Command, deps: PayrollIsnCommandDeps
         const err = process.stderr;
         const cabecera =
           `\n${c.bold(t('payroll.isn_calculate.heading', { id: payRunId }))}  ` +
-          c.dim(`${t('payroll.isn_calculate.window', { start: r.period_start, end: r.period_end, status: r.status, date: fechaCausacion })}\n`) +
-          c.dim(
-            `  ${policyPair('isn_estado_que_causa', criterio, criterioDefinido)} · ` +
-              `${policyPair('isn_momento_de_causacion', causacionPorPago ? 'pago' : 'devengo', pCausacion.defined)}\n`
-          );
+          c.dim(`${t('payroll.isn_calculate.window', { start: r.period_start, end: r.period_end, status: r.status, date: r.pay_date })}\n`) +
+          c.dim(`  ${policyPair('isn_estado_que_causa', criterio, criterioDefinido)}\n`);
 
         if (legible(opts)) err.write(cabecera);
-        if (!criterioDefinido || !pCausacion.defined) {
-          // The panel keys travel inside the commands, untranslated.
-          const define = (policy: string) => `mnemosine pending define ${policy}`;
-          const commands = { stateCommand: define('isn_estado_que_causa'), momentCommand: define('isn_momento_de_causacion') };
-          err.write(c.yellow(`  ${t('payroll.isn_calculate.defaults_unanswered', commands)}\n`));
+        if (!criterioDefinido) {
+          // The panel key travels inside the command, untranslated.
+          const stateCommand = `mnemosine pending define ${'isn_estado_que_causa'}`;
+          err.write(c.yellow(`  ${t('payroll.isn_calculate.defaults_unanswered', { stateCommand })}\n`));
         }
 
         render(
@@ -1133,6 +1123,7 @@ export function registerIsnCommand(program: Command, deps: PayrollIsnCommandDeps
             tasa: x.tasa,
             importe: x.importe,
             trabajadores: x.trabajadores,
+            fecha_limite: x.dueDate ?? '',
             vigencia_desde: x.vigenciaDesde,
             fundamento: x.fundamento,
           })),
@@ -1315,6 +1306,9 @@ export function registerTaxDepositCommand(program: Command, deps: PayrollIsnComm
           const jurisdictions = [...new Set(undated.map((p) => String(p.jurisdiccion)))].sort().join(', ');
           err.write(c.yellow(`  ${t('payroll.tax_deposit.not_computed', { count: undated.length, jurisdictions })}\n`));
         }
+        // A row an earlier version dated by another rule is named here and never moved (MNE-001-1350).
+        const kept = await storedIsnOutOfRule(ctx.tenantId, filas.rows.filter((f) => f.status === 'pending').map((f) => f.id));
+        if (kept) err.write(c.yellow(`  ${findingText(kept, getLanguage())}\n`));
         err.write(c.dim(`  ${t('payroll.tax_deposit.due_date_rule')}\n`));
         return ExitCode.OK;
       })

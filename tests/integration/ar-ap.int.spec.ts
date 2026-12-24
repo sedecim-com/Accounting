@@ -120,9 +120,9 @@ describe('la entidad recién sembrada puede contabilizar sin SQL a mano', () => 
     const vendorId = await crearProveedor();
     const billId = uuidv4();
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
         total_amount, amount_due, currency_code, bill_date, due_date, status, created_by)
-       VALUES ($1,$2,$3,$4,500,80,580,580,'MXN',$5,$6,'approved',$7)`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,500,80,580,580,'MXN',$5,$6,'approved',$7)`,
       [billId, f.entityId, `BILL-IT-${billId.slice(0, 6)}`, vendorId,
        fechaEnPeriodo(), fechaEnPeriodo(9), f.userId]
     );
@@ -151,9 +151,9 @@ describe('la entidad recién sembrada puede contabilizar sin SQL a mano', () => 
     const vendorId = await crearProveedor();
     const billId = uuidv4();
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
         total_amount, amount_due, currency_code, bill_date, due_date, status, terms, created_by)
-       VALUES ($1,$2,$3,$4,500,80,580,580,'MXN',$5,$6,'approved','PUE',$7)`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,500,80,580,580,'MXN',$5,$6,'approved','PUE',$7)`,
       [billId, f.entityId, `BILL-PUE-${billId.slice(0, 6)}`, vendorId,
        fechaEnPeriodo(), fechaEnPeriodo(9), f.userId]
     );
@@ -211,9 +211,9 @@ describe('la entidad recién sembrada puede contabilizar sin SQL a mano', () => 
     const vendorId = await crearProveedor();
     const billId = uuidv4();
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
         total_amount, amount_due, currency_code, bill_date, due_date, status, created_by)
-       VALUES ($1,$2,$3,$4,500,80,580,580,'MXN',$5,$6,'approved',$7)`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,500,80,580,580,'MXN',$5,$6,'approved',$7)`,
       [billId, f.entityId, `BILL-PAY-${billId.slice(0, 6)}`, vendorId,
        fechaEnPeriodo(), fechaEnPeriodo(9), f.userId]
     );
@@ -379,9 +379,9 @@ describe('IVA de flujo: el ciclo PPD completo', () => {
     const billId = uuidv4();
     const numero = `BILL-PPD-${billId.slice(0, 6)}`;
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
         total_amount, amount_due, currency_code, bill_date, due_date, status, terms, created_by)
-       VALUES ($1,$2,$3,$4,1000,160,1160,1160,'MXN',$5,$6,'approved','PPD',$7)`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,1000,160,1160,1160,'MXN',$5,$6,'approved','PPD',$7)`,
       [billId, f.entityId, numero, vendorId, fechaEnPeriodo(), fechaEnPeriodo(9), f.userId]
     );
     await query(

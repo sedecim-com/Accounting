@@ -25,6 +25,7 @@ import {
   awaitingFinding, checkedRemittance, readWithheldVatCreditMonth, splitWithheld, withheldInLedger, withheldOfMonthBefore,
   type WithheldOfBill, type WithheldVatCredit, type WithheldVatRemittance,
 } from './withheld-vat-credit.js';
+import { withheldVatToRemit, type WithheldOnPayment } from './withheld-vat-to-remit.js';
 import { PARKED_WITHHELD_VAT_ROLE } from '../accounting/withheld-vat-parking.js';
 import { backAsAdvance, HELD_RESTITUTION_TAG, keptCashOf, KEPT_RESTITUTION_TAG, restitutedCash, storedAdvanceTreatment } from '../payments/customer-advance.js';
 import {
@@ -177,6 +178,12 @@ import {
 // document is what its own entry debited to iva_retenido_a_favor; the month's
 // ledger debits are only a tie-out.
 //
+// THE IVA WITHHELD TO VENDORS follows the payments too (MNE-001-910, LIVA art.
+// 1o.-A): `withheld_paid_in_month` and `withheld_to_remit` are the withholding
+// of the same facts as the creditable side, never the month's credits to
+// iva_retenido_por_pagar, which the entry books with the bill.
+// `withheld-vat-to-remit.ts` reconciles the two bill by bill.
+//
 // A BLOCKING FINDING means a figure is missing: the workpaper then carries no
 // settlement at all, so a number is never presented as declarable.
 //
@@ -280,7 +287,12 @@ export interface IvaWorkpaperFigures {
   creditable: Desglose;
   /** IVA withheld BY customers (role iva_retenido_a_favor): subtracts. */
   withheldByCustomers: string;
-  /** IVA the entity withheld and remits (role iva_retenido_por_pagar). Shown, not netted (#309). */
+  /**
+   * MNE-001-910 · IVA the entity withheld to vendors on what the month paid (LIVA art. 1o.-A), as the DIOT declares it:
+   * net of the payments the month undid. Shown, not netted (#309).
+   */
+  withheldPaidInMonth: string;
+  /** What the month's return remits of it: the same, without taking off a bill whose payments were undone. */
   withheldToRemit: string;
   /** Balance in favor from earlier periods applied this month: the record's, capped (MNE-001-386), or a person's. */
   priorBalanceInFavor: string;
@@ -452,6 +464,7 @@ export function settleIva(f: IvaWorkpaperFigures, rounding: FilingRounding): Iva
     ...(f.withheldRemitted ? [['creditable.withheld_remitted', f.withheldRemitted, 0] as [string, string, 0]] : []),
     ['withheld_by_customers', f.withheldByCustomers, -1],
     ['prior_balance_in_favor', f.priorBalanceInFavor, -1],
+    ['withheld_paid_in_month', f.withheldPaidInMonth, 0],
     ['withheld_to_remit', f.withheldToRemit, 0],
   ];
   const lines = raw.map(([key, amount, sign]) => ({
@@ -2677,6 +2690,8 @@ export interface IvaWorkpaper {
   contributions: { charged: DocumentContribution[]; creditable: DocumentContribution[] };
   /** MNE-001-1309 · What the credit notes leave for the following months, by the month they come from and the rate (RLIVA art. 24). Never stored. */
   noteRemainders: NoteRemainder[];
+  /** MNE-001-910 · The bills behind `figures.withheldPaidInMonth`, with the entries of their payments and their own. */
+  withheldOnPayment: Array<WithheldOnPayment & { entryIds: string[] }>;
   /**
    * Null while a blocking finding stands: some figure is missing, and a
    * settlement computed without it would look declarable and not be.
@@ -3012,6 +3027,10 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     // and a net movement would read as zero once it is posted.
     tieOut(findings, 'IVA-WP-WITHHELD-VS-LEDGER', 'IVA retenido que las ventas del mes registraron al emitirse', 'iva_retenido_a_favor (cargos)', charged.withheldPostedAtIssuance, ledger.iva_retenido_a_favor.debit);
 
+    // MNE-001-910: what the entity withheld follows the payments, never the month's credits to the account.
+    const toVendors = await withheldVatToRemit(client, entityScope(tenantId, entityId), range, facts, undoMonth.value);
+    findings.push(...toVendors.findings);
+
     const reading = await proportionOfMonth(client, ctx, year, month, charged);
     findings.push(...reading.findings);
     const { method, reference } = reading;
@@ -3077,8 +3096,8 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       chargedNotSubject: charged.notSubject,
       creditable,
       withheldByCustomers: charged.withheld,
-      // Credits only, for the same reason: what was withheld in the month.
-      withheldToRemit: q4(ledger.iva_retenido_por_pagar.credit),
+      withheldPaidInMonth: toVendors.paidInMonth,
+      withheldToRemit: toVendors.toRemit,
       priorBalanceInFavor: q4(0),
       proration,
       ...(new Decimal(awaiting).isZero() ? {} : { withheldAwaitingRemittance: awaiting }),
@@ -3102,6 +3121,9 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       figures,
       contributions: { charged: charged.contributions, creditable: creditableContributions },
       noteRemainders: charged.noteRemainders,
+      withheldOnPayment: toVendors.documents.map((d) => ({
+        ...d, entryIds: [...new Set([...(billEntries.get(d.documentId) ?? []), ...(d.entryId ? [d.entryId] : [])])],
+      })),
       settlement: blockedBy.length > 0 ? null : settleIva(figures, rounding),
       blockedBy,
       priorBalance: {

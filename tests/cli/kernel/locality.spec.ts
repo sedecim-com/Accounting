@@ -223,6 +223,8 @@ describe('the locality baseline', () => {
       // Decision review #1502 · they read and write the database only.
       'employee benefit-terms set': local({ remote: 'server', file_outputs: ['output'] }),
       'employee benefit-terms list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1325: it only writes the database, and --yes answers its confirmation.
+      'bill support add': local({ remote: 'server' }),
       // MNE-001-639 · it writes the database only.
       'entity restore': local({ remote: 'server' }),
       // MNE-001-875 · they read and write the database only.
@@ -239,6 +241,8 @@ describe('the locality baseline', () => {
       'credit-note refund record': local({ remote: 'server' }),
       'credit-note unapply': local({ remote: 'server' }),
       'credit-note void': local({ remote: 'server' }),
+      // MNE-001-1306: it writes one column of the invoice and its audit row, in the database.
+      'invoice line set': local({ remote: 'server' }),
       // MNE-001-1204 (#1464): they read and write the database only.
       'inventory item create': local({ remote: 'server' }),
       'inventory item list': local({ remote: 'server', file_outputs: ['output'] }),
@@ -288,6 +292,8 @@ describe('the locality baseline', () => {
       // MNE-001-969 · the key file and the encrypted folder are this machine's; --yes answers the confirmation.
       'vault key create': local({ file_outputs: ['output'] }),
       'vault key rotate': local({ file_inputs: ['newKeyFile'] }),
+      // MNE-001-975 · it reads the .env of the folder and writes the person's own store; --yes answers the confirmation.
+      'config approve': local({}),
       'web start': local({ file_outputs: ['output'], long_running: true }),
       // MNE-001-888 · they write a draft and its audit row to the database only.
       'prepaid cancel': local({ remote: 'server', file_outputs: ['output'] }),

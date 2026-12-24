@@ -6,7 +6,7 @@ import type { Hallazgo } from '../sat/diot/index.js';
 //
 // LIVA art. 5o. fr. V inc. c credits the common VAT in the proportion of the
 // acts taxed, 0 % included, over all of them, the exempt and the not subject
-// (art. 4o.-A) too. An invoice line typed before migration 423 may carry no
+// (art. 4o.-A) too. An invoice line typed before migration 425 may carry no
 // tax and not say which of the three it is; the paper counts it at 0 %, the
 // answer that credits the most. So:
 //

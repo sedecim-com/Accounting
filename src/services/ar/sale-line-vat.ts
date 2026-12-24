@@ -25,7 +25,7 @@ import { LegalParameterUnavailableError, findLegalParameterAt, legalParameterAt,
 // that copy a document already issued say what they do at their own INSERT
 // (opening-invoices.ts, issued-invoice-approval.ts).
 //
-// A stored NULL is «it did not say»: the lines written before migration 423,
+// A stored NULL is «it did not say»: the lines written before migration 425,
 // the ones born from a CFDI, whose regime the CFDI keeps, and the ones of an
 // entity that keeps no Mexican books. Nothing is guessed from it.
 // ============================================================

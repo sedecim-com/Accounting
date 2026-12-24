@@ -160,7 +160,7 @@ type DocumentField = 'base' | 'iva' | 'withheld';
 /** Where a line's trace comes from, by its key. */
 export type SourceRule =
   | { documents: { side: 'charged' | 'creditable'; box: string; field: DocumentField } }
-  | { roles: string[]; creditsOnly?: boolean }
+  | { withheldOnPayment: 'paid' | 'toRemit' }
   | { revenue: true }
   | { filedReturns: true }
   | { withheldRemittance: true }
@@ -178,7 +178,8 @@ export function ivaSourceRule(key: string): SourceRule {
   switch (key) {
     case 'charged.no_objeto.base': return { documents: { side: 'charged', box: 'no_objeto', field: 'base' } };
     case 'withheld_by_customers': return { documents: { side: 'charged', box: 'withheld', field: 'withheld' } };
-    case 'withheld_to_remit': return { roles: ['iva_retenido_por_pagar'], creditsOnly: true };
+    case 'withheld_paid_in_month': return { withheldOnPayment: 'paid' };
+    case 'withheld_to_remit': return { withheldOnPayment: 'toRemit' };
     case 'prior_balance_in_favor': return { filedReturns: true };
     case 'creditable.prorated': return { kind: 'derived', ref: 'proration' };
     case 'creditable.withheld_awaiting_remittance': return { kind: 'derived', ref: 'withheld_vat' };
@@ -296,13 +297,20 @@ async function ivaSection(client: pg.PoolClient, o: FilingWorkpaperOptions, wp: 
         });
       }
       source = { kind: 'documents', accounts: [role], entries: distinctEntries(documents.map((d) => d.entries)), documents };
-    } else if ('roles' in rule) {
-      const moved = await entriesMoving(client, o.entityId, await accountsFor(rule.roles[0]), period.desde, period.hasta);
-      source = {
-        kind: 'accounts',
-        accounts: rule.roles,
-        entries: rule.creditsOnly ? moved.filter((e) => new Decimal(e.net).isNegative()) : moved,
-      };
+    } else if ('withheldOnPayment' in rule) {
+      // MNE-001-910 · Each bill with the entries that paid it and its own, the one that credited the account.
+      const role = 'iva_retenido_por_pagar';
+      const accountIds = await accountsFor(role);
+      const documents: TraceDocument[] = [];
+      for (const d of wp.withheldOnPayment) {
+        const amount = d[rule.withheldOnPayment];
+        if (new Decimal(amount).isZero()) continue;
+        documents.push({
+          documentId: d.documentId, documentNumber: d.documentNumber, documentKind: 'bill', amount,
+          entries: await entriesByIds(client, o.entityId, d.entryIds, accountIds),
+        });
+      }
+      source = { kind: 'documents', accounts: [role], entries: distinctEntries(documents.map((d) => d.entries)), documents };
     } else if ('kind' in rule) {
       source = { kind: rule.kind, accounts: [], entries: [], ...(rule.ref ? { ref: rule.ref } : {}) };
     } else if ('withheldRemittance' in rule) {
@@ -486,9 +494,9 @@ async function isrSection(
       value: wp.assetSaleFiscalGain,
       schedules: wp.assetSaleSchedules
         .map((x) => `${x.assetNumber}:${x.originalInvestment}-${x.deducted}=${x.pending}` +
-          `x${x.factor ?? '?'}=${x.updated ?? '?'};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
+          `${x.factor === null && !x.blocked ? '' : `x${x.factor ?? '?'}=${x.updated ?? '?'}`};${x.proceeds}-${x.updated ?? '?'}=${x.result ?? x.blocked}`)
         .join(' '),
-      rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC; gains only, a loss waits for the annual return',
+      rule: 'LISR arts. 18 fr. IV and 31: price less the pending deduction updated by INPC, not updated when the investment is partially deductible; gains only, a loss waits for the annual return',
     } } : {}),
   };
   return {

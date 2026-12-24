@@ -126,6 +126,7 @@ Commands:
   subscription|suscripcion               Outbound event subscriptions: who we notify, and what we could not deliver
   backup|respaldo                        Logical backups of the whole installation (create, list, verify by rehearsing the restore, restore) and per-tenant logical exports (export)
   vault|boveda                           The vault of secrets on this machine: the e.firma and the API keys, encrypted
+  config|configuracion                   The settings of the folder you work in
   report|reporte                         Financial statements, trial balance, general ledger and ageing
   ledger|mayor                           The general ledger itself: integrity checks, stale drafts, auxiliaries and balances
   cfdi                                   The CFDI mirror: list, inspect, SAT status, the classifier trail, and posting an issued CFDI
@@ -4422,6 +4423,8 @@ Commands:
                                     approved one that is owed whole also gets
                                     the mirror of its entry. Refused with a
                                     payment or a credit note applied
+  support|soporte                   The CFDI, customs document or foreign
+                                    receipt that supports the VAT of a bill
   inbox|bandeja                     CFDI inbox: pre-registrations waiting to
                                     become vendor bills
   rule|regla                        Firm processing rules: what codes an
@@ -4685,6 +4688,71 @@ Examples:
     mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor" --dry-run
   Void it: the mirror, the bill at void with nothing due, and the audit row:
     mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor"
+```
+
+### `mnemosine bill support` (alias: soporte)
+
+```
+Usage: mnemosine bill support|soporte [options] [command]
+
+The CFDI, customs document or foreign receipt that supports the VAT of a bill
+
+Options:
+  -h, --help                    display help for command
+
+Commands:
+  add|agregar [options] <bill>  Give a bill captured by hand the CFDI, customs
+                                document or foreign receipt its VAT waits for,
+                                and credit that VAT in the month it was paid
+  help [command]                display help for command
+```
+
+#### `mnemosine bill support add` (alias: agregar)
+
+```
+Usage: mnemosine bill support add|agregar [options] <bill>
+
+Give a bill captured by hand the CFDI, customs document or foreign receipt its
+VAT waits for, and credit that VAT in the month it was paid
+
+Arguments:
+  bill                        bill number, vendor invoice number or id
+
+Options:
+  --cfdi <uuid>               UUID of a CFDI this entity already holds
+  --customs-number <number>   number of the customs document (pedimento), 15
+                              digits
+  --customs-date <date>       date of the customs document (YYYY-MM-DD)
+  --customs-vat <amount>      VAT paid at customs for this bill
+  --foreign-receipt <number>  number of the receipt of a vendor resident abroad
+                              (DIOT third-party type 05)
+  --receipt-date <date>       date of the foreign receipt (YYYY-MM-DD)
+  --receipt-vat <amount>      VAT the foreign receipt states, in the currency of
+                              the books
+  --reopen                    post in a closed month and put it back to its
+                              state
+  --json                      JSON output
+  -e, --entity <idOrName>     legal entity to operate on (defaults to the active
+                              one)
+  -t, --tenant <id>           tenant (firm) whose data to scope to
+  -u, --user <email>          acting user, for attribution and permissions
+  -y, --yes                   skip the confirmation prompt
+  --dry-run                   compute and show the full effect; write nothing
+                              and call nothing external
+  --idempotency-key <key>     not needed: this command already deduplicates on
+                              the state it writes; accepted and ignored
+  -h, --help                  display help for command
+
+With no CFDI, customs document or foreign receipt the payment of a bill leaves its VAT in 1135 (LIVA art. 5o. fr. II).
+The CFDI must be from the bill's vendor, for its total and its VAT. A document issued after the month of the payment follows the panel key late_invoice_vat_credit.
+A foreign receipt is for a vendor resident abroad with no permanent establishment in Mexico. You confirm that it has the requisites of RMF 2026 rule 2.7.1.14, or 12.1.4 for a digital service; --yes confirms them too.
+The VAT of a customs document or a foreign receipt is compared in the currency of the books, at the rate of the bill, because that is what 1135 holds.
+With no document it reads the bill again, for after that key changes.
+
+Examples:
+  mnemosine bill support add BILL-2026-00012 --cfdi 6F9619FF-8B86-4D01-B42D-00CF4FC964FF --entity "ACME"
+  mnemosine bill support add BILL-2026-00013 --customs-number "26 47 3987 6001234" --customs-date 2026-07-08 --customs-vat 160.00 --entity "ACME"
+  mnemosine bill support add BILL-2026-00014 --foreign-receipt INV-0042 --receipt-date 2026-07-10 --receipt-vat 160.00 --entity "ACME"
 ```
 
 ### `mnemosine bill inbox` (alias: bandeja)
@@ -8722,7 +8790,7 @@ Options:
   --base <base>                            the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one
   -h, --help                               display help for command
 
-The deduction is what the tax calendar holds for the months of the year, posted or not. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, a single month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
+The deduction is what the tax calendar holds for the months of the year, posted or not; a month used in part is not deducted. An asset registered before that rule keeps its months and is named with both figures. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). One acquired in the only month it was used has nothing to update: factor 1. An asset with a month not run, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
 
 Examples:
   The year, per asset:
@@ -10716,7 +10784,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --file <path>                            JSON with the employee inputs: an array, or {"employee_inputs": [...]}
+  --file <path>                            JSON with the employee inputs: an array, or {"employee_inputs": [...]}; an overtime line says its week in overtime_week, since the labour limit is of each week
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
@@ -10724,7 +10792,15 @@ Examples:
   # Gross to net for every employee in the file: [{"employee_id": "…",
   # "earnings": [{"earning_type": "salary", "amount": 7500}]}, …]
   mnemosine pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
-  # In that file, a disability leave the employer pays is one more line of
+  # In that file, overtime paid double is one line of "earnings" for each week,
+  # with its hours and the first day of that week. The labour limit is of each
+  # week (9 hours in 2026 and 2027); without "overtime_week" the hours pass only
+  # while they all fit in one week. The hours beyond it are paid triple, in a
+  # line of type "overtime_triple", which is taxed whole. The exempt part keeps
+  # its own cap, 5 UMA for each week of the period (key overtime_exempt_weeks).
+  # {"earning_type": "overtime", "amount": 1350, "hours": 9, "days": 3,
+  #  "overtime_week": "2026-07-06"}
+  # A disability leave the employer pays is one more line of
   # "earnings". A leave it discounts is a line of "deductions" with
   # "cfdi_clave_sat": "006", "is_pre_tax": false and the same leave data:
   # {"earning_type": "social_welfare", "cfdi_clave_sat": "014", "amount": 1650,
@@ -11092,7 +11168,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id
-  --type <N|C>                             envelope type: N normal, C amended (needs --modified) (default: "N")
+  --type <N|C>                             envelope type: N normal, C amended (needs --modified). Without it, N; or C when the month already has a sealed normal balance
   --closing                                the year-end balance, filed as month 13 — not December again
   --modified <date>                        date the balance being amended was modified (FechaModBal); required with --type C
   --dry-run                                build it and show the verdict; archive nothing and write no file
@@ -11109,7 +11185,8 @@ through the Buzón Tributario in the SAT portal is always yours.
 Examples:
   # The monthly balance, shown and checked before it is archived.
   mnemosine e-accounting balance generate --period 2026-07 --dry-run
-  # An amended filing: type C needs the date the balance it replaces was modified.
+  # An amended filing: type C needs the date the balance was modified. Without
+  # --type it is N, or C when the month already has a sealed normal balance.
   mnemosine e-accounting balance generate --period 2026-07 --type C --modified 2026-09-15 --yes
   # The year-end balance, filed as month 13. With --closing the period names the
   # FISCAL YEAR: it declares the closing adjustments, not December again.
@@ -11213,8 +11290,8 @@ Options:
   -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
-  --closing                                the vouchers of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)
+  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; December carries the year-end vouchers too
+  --closing                                not for these files: their schemas have no month 13, and the year-end vouchers go in December (--period 2026-12)
   --request-type <AF|FC|DE|CO>             the request the file answers (TipoSolicitud): AF audit, FC compulsory check, DE refund, CO offset; no default
   --order-number <number>                  audit order number (NumOrden), required with AF and FC: ABC1234567/26
   --procedure-number <number>              filing number (NumTramite), required with DE and CO: DE202600000009
@@ -11235,8 +11312,8 @@ Examples:
   mnemosine e-accounting voucher generate --period 2026-07 --request-type AF --order-number ABC1234567/26 --dry-run
   # A refund request: DE and CO carry the procedure number, not an order number.
   mnemosine e-accounting voucher generate --period 2026-07 --request-type DE --procedure-number DE202600000009 -o polizas-2026-07.xml --yes
-  # Month 13: with --closing, --period names the fiscal year.
-  mnemosine e-accounting voucher generate --closing --period 2026 --request-type AF --order-number ABC1234567/26 --dry-run
+  # December also carries the vouchers of the year-end period: these files have no month 13.
+  mnemosine e-accounting voucher generate --period 2026-12 --request-type AF --order-number ABC1234567/26 --dry-run
 ```
 
 ### `mnemosine e-accounting subledger` (alias: auxiliar)
@@ -11274,8 +11351,8 @@ Options:
   -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
-  --closing                                the auxiliary of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)
+  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; December carries the year-end vouchers too
+  --closing                                not for these files: their schemas have no month 13, and the year-end vouchers go in December (--period 2026-12)
   --request-type <AF|FC|DE|CO>             the request the file answers (TipoSolicitud): AF audit, FC compulsory check, DE refund, CO offset; no default
   --order-number <number>                  audit order number (NumOrden), required with AF and FC: ABC1234567/26
   --procedure-number <number>              filing number (NumTramite), required with DE and CO: DE202600000009
@@ -11296,8 +11373,8 @@ Examples:
   mnemosine e-accounting subledger generate --period 2026-07 --kind folios --request-type AF --order-number ABC1234567/26 --dry-run
   # The account and sub-account auxiliary for an offset request, written to disk.
   mnemosine e-accounting subledger generate --period 2026-07 --kind accounts --request-type CO --procedure-number CO202600000011 -o auxiliar-2026-07.xml --yes
-  # Month 13: with --closing, --period names the fiscal year.
-  mnemosine e-accounting subledger generate --closing --period 2026 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
+  # December also carries the vouchers of the year-end period: these files have no month 13.
+  mnemosine e-accounting subledger generate --period 2026-12 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
 ```
 
 ## `mnemosine diot`
@@ -12095,10 +12172,11 @@ Options:
   --excluded <numbers>                     employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)
   --eventual <numbers>                     employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)
   --confidence <numbers>                   employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker's plus 20 % (LFT art. 127 fr. II)
+  --position-average <number=amount,...>   employee=amount pairs, comma-separated, for workers with less than three years of service: the average PTU of the last three years of the position each one holds, which their cap also counts (LFT art. 127 fr. VIII); 0 when nobody in that position was paid PTU
   -h, --help                               display help for command
 
 Half of the PTU goes by the days each worker was paid salary in the year, half by the salary earned (LFT arts. 123 and 124: overtime, bonuses and premiums are not salary here).
-Each share is capped at 90 days of the worker's daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); what the caps take off is shown as undistributed, not shared out again.
+Each share is capped at 90 days of the worker's daily wage or the average PTU received in the last three years, whichever favours the worker (art. 127 fr. VIII); with less than three years of service, the average of their position counts too: the sheet names who lacks it, and --position-average gives it. What the caps take off is shown as undistributed, not shared out again.
 The last row is the sheet: the PTU, what is distributed and what is left. Give the distributed total to `ptu close --capped-amount`.
 
 Examples:
@@ -12130,6 +12208,7 @@ Options:
   --excluded <numbers>                     employee numbers, comma-separated, who take no share: directors, administrators and general managers (LFT art. 127 fr. I) and domestic workers (fr. VI)
   --eventual <numbers>                     employee numbers, comma-separated, of eventual workers: they take part only with sixty days in the year (LFT art. 127 fr. VII)
   --confidence <numbers>                   employee numbers, comma-separated, of confidence workers: their wages count up to the best-paid ordinary worker's plus 20 % (LFT art. 127 fr. II)
+  --position-average <number=amount,...>   employee=amount pairs, comma-separated, for workers with less than three years of service: the average PTU of the last three years of the position each one holds, which their cap also counts (LFT art. 127 fr. VIII); 0 when nobody in that position was paid PTU
   --unclaimed <numbers>                    employee numbers, comma-separated, who have not collected: their share stays in the PTU provision and a later run pays it
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
@@ -13801,6 +13880,7 @@ Options:
   -q, --quiet                              identifiers only, one per line, for piping
   --restore                                RESTORE it into a throwaway database and run the ledger checks (the only real proof)
   --strict                                 exit 4 on warnings too
+  --allow-unsealed                         with --restore: restore a file that has no seal, made before backups were encrypted; only one you know the origin of
   -h, --help                               display help for command
 ```
 
@@ -13821,6 +13901,8 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --target <database>      name of the NEW database to create and restore into
   --json                   JSON output
+  --allow-unsealed         restore a file that has no seal, made before backups
+                           were encrypted; only one you know the origin of
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external
@@ -13907,6 +13989,45 @@ Examples:
 
 VAULT_KEY_FILE names the current key until the rotation ends; then point it to the new one.
 If it is interrupted, run the same command again: it goes on where it stopped.
+```
+
+## `mnemosine config` (alias: configuracion)
+
+```
+Usage: mnemosine config|configuracion [options] [command]
+
+The settings of the folder you work in
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  approve|aprobar [options]  Approve, for you alone, the .env of this folder, so
+                             that its settings are taken (as direnv allow)
+  help [command]             display help for command
+```
+
+### `mnemosine config approve` (alias: aprobar)
+
+```
+Usage: mnemosine config approve|aprobar [options]
+
+Approve, for you alone, the .env of this folder, so that its settings are taken
+(as direnv allow)
+
+Options:
+  -y, --yes   skip the confirmation prompt
+  -h, --help  display help for command
+
+It shows the path of the file and the names of the variables it sets, never a value, and asks.
+The approval is for that file with that content: when it changes, it asks again. The .env of the
+folder where mnemosine is installed, and your own ~/.mnemosine/.env, need no approval.
+Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosine/project-approvals.json.
+Examples:
+  See what the .env of this folder sets, and approve it:
+    mnemosine config approve
+  The same for a scheduled job, with the account that runs it and once you have read the file:
+    mnemosine config approve --yes
 ```
 
 ## `mnemosine report` (alias: reporte)

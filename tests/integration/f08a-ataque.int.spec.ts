@@ -606,22 +606,16 @@ describe('E · el impuesto sobre nóminas', () => {
 // ============================================================
 // F · LA CAUSACIÓN POR PAGO, QUE CAE FUERA DEL PERIODO
 //
-// `isn_momento_de_causacion = pago` manda la causación a la fecha de pago,
-// que normalmente cae DESPUÉS del cierre del periodo. La consulta de
-// vigencias acota por el periodo, no por la causación.
+// The payment causes the tax (MNE-001-1351), and its date normally falls
+// DESPUÉS del cierre del periodo. La consulta de vigencias acota por el periodo, no por la causación.
 // ============================================================
 describe('F · el ISN causado al pagar', () => {
   let g: Fixture;
 
   beforeAll(async () => {
-    // Inquilino propio: la política se contesta y no debe contaminar al resto.
     g = await crearInquilino('F08a · ataque · causación por pago');
     await loadClassOneRiskPremium(g.tenantId, g.entityId); // MNE-001-927
     await seedPolicies({ tenantId: g.tenantId, entityId: g.entityId });
-    await resolvePolicy(
-      { tenantId: g.tenantId, entityId: g.entityId },
-      'isn_momento_de_causacion', 'pago', g.userId, 'ataque'
-    );
     await query(
       `INSERT INTO mx_isn_tasas_estatales
          (estado, vigencia_desde, vigencia_hasta, tasa, regimen, fundamento)
@@ -639,8 +633,8 @@ describe('F · el ISN causado al pagar', () => {
       [sched, g.tenantId, g.entityId]
     );
     const periodo = uuidv4();
-    // Periodo del 16 al 30 de JUNIO, pagado el 5 de JULIO. Con criterio de
-    // pago la causación es 2026-07-05, y la tasa de 'PG' rige desde el 1 de
+    // Periodo del 16 al 30 de JUNIO, pagado el 5 de JULIO.
+    // La causación es 2026-07-05, y la tasa de 'PG' rige desde el 1 de
     // julio: está capturada y cubre la causación.
     await query(
       `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end,
@@ -671,7 +665,6 @@ describe('F · el ISN causado al pagar', () => {
     await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1`, [corrida]);
 
     const r = await acumularPasivoPatronal({ tenantId: g.tenantId, payRunId: corrida });
-    expect(r.criterioCausacionIsn).toBe('pago');
     // La tasa existe y cubre el 2026-07-05: no puede salir «falta la tasa».
     expect(r.hallazgos.filter((h) => h.codigo === 'isn_sin_tasa_capturada')).toEqual([]);
     const { rows } = await query<{ jurisdiction: string; amount: string; period_start: string }>(
@@ -713,7 +706,7 @@ describe('G · correr el cierre dos veces', () => {
     );
     const periodo = uuidv4();
     // Periodo que CRUZA el fin de mes: cierra el 30 de junio y se paga el 5
-    // de julio. Es el caso en el que devengo y pago dan meses distintos.
+    // de julio. The ISN is July's: the month of the payment.
     await query(
       `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end,
          pay_date, tax_year, status)
@@ -767,7 +760,7 @@ describe('G · correr el cierre dos veces', () => {
     expect(await pasivos(fx.tenantId)).toEqual(antes);
   });
 
-  it('cambiar isn_momento_de_causacion entre dos cierres NO deja dos ISN de la misma corrida', async () => {
+  it('a stored ISN of the month the period closes in does not get a second one in the month of the payment', async () => {
     await query(
       `INSERT INTO mx_isn_tasas_estatales
          (estado, vigencia_desde, vigencia_hasta, tasa, regimen, fundamento)
@@ -775,10 +768,12 @@ describe('G · correr el cierre dos veces', () => {
        ON CONFLICT DO NOTHING`
     );
     const { fx, corrida } = await montar('F08a · ataque · causación cambiada');
-    await acumularPasivoPatronal({ tenantId: fx.tenantId, payRunId: corrida });
-    await resolvePolicy(
-      { tenantId: fx.tenantId, entityId: fx.entityId },
-      'isn_momento_de_causacion', 'pago', fx.userId, 'el despacho cambió de criterio'
+    // As an earlier version wrote it: June, due on 17 July.
+    await query(
+      `INSERT INTO employer_tax_liabilities (tenant_id, entity_id, pay_run_id, tax_type, jurisdiction,
+         period_start, period_end, amount, due_date, deposit_frequency, status)
+       VALUES ($1, $2, $3, 'isn', 'MX-DP', '2026-06-01', '2026-06-30', 300, '2026-07-17', 'monthly', 'pending')`,
+      [fx.tenantId, fx.entityId, corrida]
     );
     await acumularPasivoPatronal({ tenantId: fx.tenantId, payRunId: corrida });
 

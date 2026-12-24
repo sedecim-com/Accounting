@@ -79,7 +79,7 @@ async function bill(xml: string, answer?: string): Promise<Bill> {
   return { id: ((await run()).bill as { id: string }).id, uuid };
 }
 const bar = () => bill(consumption('90101502'));
-const meal = () => bill(consumption('90101501'));
+const meal = (issued = '2026-08-12') => bill(consumption('90101501').replace(/ Fecha="[^"]+"/, ` Fecha="${issued}T10:00:00"`));
 const thirdParty = () => bill(golden('ask-a-cuenta-terceros.xml'), 'cxc_tercero');
 
 /** The golden note, 200.00 + 32.00 unless said, on `bills`, dated `day`, posted from the inbox: its UUID. */
@@ -228,7 +228,8 @@ describe('the note leaves the accounts its bill was booked to', () => {
 
 describe('several notes, several bills and the undo', () => {
   it('a meal half paid and closed by two notes leaves nothing in 1135, and 1130 keeps the 13.60 paid', async () => {
-    const b = await meal();
+    // Issued in the month it is paid: a later CFDI would not credit it (MNE-001-1325).
+    const b = await meal('2026-05-02');
     expect(await pay(b, '1160.00', '2026-05-04')).toEqual(['1130 13.60/0.00', '1135 0.00/13.60']);
     const first = await note([b], '2026-05-05', { subtotal: '333.33', vat: '53.33', total: '386.66' });
     const last = await note([b], '2026-05-06', { subtotal: '666.67', vat: '106.67', total: '773.34' });

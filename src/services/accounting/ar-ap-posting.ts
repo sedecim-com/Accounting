@@ -32,7 +32,9 @@ import { splitNoteVat } from '../xml-ingestion/received-credit-note.js';
 import { capKept, HELD_RESTITUTION_TAG, issuedVatKeptOnAccount, KEPT_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { giveBackWithheldVat, parkedOf, parkWithheldVat, type CreditedVat, type ParkedVat } from './withheld-vat-parking.js';
 import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
+import { billsWithoutVatSupport, vatHeldWithoutDocument } from './vat-support.js';
 import { atMinorUnit } from '../fx/conversion.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
 import {
   convertirAFuncional,
   desgloseCambiarioDelPago,
@@ -1058,6 +1060,9 @@ interface PaymentRow {
  *
  * Returns an empty array when the entity is not Mexican, when nothing was
  * applied to a PPD document, or when the payment carries no allocations yet.
+ *
+ * MNE-001-1325: a bill with no document for the payment's month is not
+ * released; `held` says how much each one keeps in 1135 for that reason.
  */
 async function ivaReclassLines(
   client: pg.PoolClient,
@@ -1079,11 +1084,13 @@ async function ivaReclassLines(
   fx?: IvaFx,
   /** MNE-001-955 part 3 · an application of cash on account: only the rows it wrote release. */
   allocationIds?: readonly string[]
-): Promise<{ lines: JeLine[]; documents: string[]; items: { documentId: string; amount: string }[]; parked?: ParkedVat }> {
+): Promise<{
+  lines: JeLine[]; documents: string[]; items: { documentId: string; amount: string }[]; parked?: ParkedVat; held?: Map<string, string>;
+}> {
   const none = { lines: [], documents: [], items: [] };
   if (!(await entityUsesCashBasisIva(client, payment.entity_id))) return none;
 
-  const items = await ivaReclassificationsFor(
+  const shares = await ivaReclassificationsFor(
     client,
     side,
     payment.entity_id,
@@ -1091,7 +1098,11 @@ async function ivaReclassLines(
     fx?.tasasPorDocumento,
     allocationIds
   );
-  if (items.length === 0) return none;
+  const unsupported = side === 'issued' ? new Set<string>()
+    : await billsWithoutVatSupport(client, payment.entity_id, shares.map((i) => i.documentId), toCalendarDate(payment.payment_date));
+  const items = shares.filter((i) => !unsupported.has(i.documentId));
+  const held = new Map(shares.filter((i) => unsupported.has(i.documentId)).map((i) => [i.documentId, i.amount]));
+  if (items.length === 0) return { ...none, held };
   // MNE-001-909, part 2: what of it was withheld to the vendor does not stay in the creditable account.
   const parked = side === 'issued' ? undefined : await parkWithheldVat(client, payment.entity_id, creditedBy(items, fx?.paymentRate), fx !== undefined);
   return {
@@ -1099,6 +1110,7 @@ async function ivaReclassLines(
     documents: items.map((i) => i.documentNumber),
     items: items.map((i) => ({ documentId: i.documentId, amount: i.amount })),
     parked,
+    held,
   };
 }
 
@@ -1956,6 +1968,8 @@ export async function postVendorApplicationEntry(
   parked: ParkedVat;
   /** MNE-001-495 · the received IEPS each bill's application made creditable; absent is 0. */
   iepsByBill: Map<string, string>;
+  /** MNE-001-1325 · the VAT each bill keeps in 1135 because it has no document for this day's month; absent is 0. */
+  heldByBill: Map<string, string>;
 }> {
   const total = aplicaciones.reduce((s, a) => s.plus(a.amount), new Decimal(0));
   const descuento = aplicaciones.reduce((s, a) => s.plus(a.discount ?? '0'), new Decimal(0));
@@ -1971,6 +1985,7 @@ export async function postVendorApplicationEntry(
   /** IVA que salió de 1135 SIN acreditarse, por haberse condonado su gasto. */
   const ivaNoAcreditablePorGasto = new Map<string, string>();
   const discountVatByBill = new Map<string, string>();
+  const heldByBill = new Map<string, string>();
   const credited: CreditedVat[] = [];
   const ivaLines: JeLine[] = [];
   const documentos: string[] = [];
@@ -1981,6 +1996,7 @@ export async function postVendorApplicationEntry(
     const ivaRoles = await roleAccounts(client, payment.entity_id, [from, to]);
     // MNE-001-1031: a split meal releases its pro rata of the share it parked, as on a payment.
     const split = (await vatNotCredited(client, payment.entity_id, aplicaciones.map((a) => a.invoiceId))).part;
+    const unsupported = await billsWithoutVatSupport(client, payment.entity_id, aplicaciones.map((a) => a.invoiceId), date);
     for (const app of aplicaciones) {
       // MNE-001-491: no method test. What the bill still has parked decides:
       // a bill whose IVA went to the creditable account has a cap of zero.
@@ -2057,6 +2073,7 @@ export async function postVendorApplicationEntry(
       // payments and of this event's release and write-off.
       if (new Decimal(app.discount ?? '0').greaterThan(0)) {
         const remainder = new Decimal(await receivedVatStillParked(client, payment.entity_id, app.invoiceId))
+          .minus(await vatHeldWithoutDocument(client, payment.entity_id, app.invoiceId))
           .minus(liberable)
           .minus(ivaCondonado);
         const vatOfDiscount = discountVatShare({
@@ -2077,6 +2094,11 @@ export async function postVendorApplicationEntry(
 
       if (liberable.lessThanOrEqualTo(0)) continue;
       const monto = liberable.toFixed(4);
+      // MNE-001-1325: its share of the event is settled above, and stays in 1135 until the bill has its document.
+      if (unsupported.has(app.invoiceId)) {
+        heldByBill.set(app.invoiceId, monto);
+        continue;
+      }
       ivaPorGasto.set(app.invoiceId, monto);
       documentos.push(app.invoiceNumber);
       credited.push({ billId: app.invoiceId, billNumber: app.invoiceNumber, amount: monto });
@@ -2178,7 +2200,7 @@ export async function postVendorApplicationEntry(
     { autoPost: true, client, sourceType: 'vendor_application', sourceId: payment.id, reference: payment.payment_number }
   );
   const iepsByBill = new Map(iepsReleases.map((r) => [r.billId, r.amount]));
-  return { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked };
+  return { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked, heldByBill };
 }
 
 /** The sum of a per-bill map of amounts. */
@@ -2700,7 +2722,9 @@ async function discountVatOfPayment(
     if (cashBasis && new Decimal(r.taken).greaterThan(0)) {
       amount = discountVatShare({
         discount: r.taken, taxAmount: r.tax_amount, totalAmount: r.total_amount,
-        remainder: await receivedVatStillParked(client, payment.entity_id, r.bill_id),
+        // MNE-001-1325: what waits for the bill's document is not the discount's to take.
+        remainder: new Decimal(await receivedVatStillParked(client, payment.entity_id, r.bill_id))
+          .minus(await vatHeldWithoutDocument(client, payment.entity_id, r.bill_id)),
         closes: new Decimal(r.amount_due).lessThanOrEqualTo(0),
         ...(foreign && r.exchange_rate ? { rate: r.exchange_rate } : {}),
       });
@@ -2737,7 +2761,7 @@ export async function postVendorPaymentEntry(
   const bankAmount = await declaredBankAmount(client, payment, bank, fx);
   await assertForeignPaymentNamesBank(client, payment, bank, fx);
   const iva = payment.holdsIvaUntilCashed
-    ? { lines: [], documents: [], items: [], parked: undefined }
+    ? { lines: [], documents: [], items: [], parked: undefined, held: undefined }
     : await ivaReclassLines(client, 'received', payment, fx ? await vatFxOf(client, payment, fx, bankAmount) : undefined);
   // The IVA each application born with this payment released, 0 included,
   // stored on its row (105) so `payment unapply` re-parks it exactly instead
@@ -2750,8 +2774,8 @@ export async function postVendorPaymentEntry(
   );
   for (const row of born.rows) {
     await client.query(
-      `UPDATE payment_applications SET iva_reclass_amount = $1, withheld_vat_parked = $3 WHERE id = $2`,
-      [released.get(row.bill_id) ?? '0', row.id, parkedOf(iva.parked, row.bill_id)]
+      `UPDATE payment_applications SET iva_reclass_amount = $1, withheld_vat_parked = $3, vat_unsupported_amount = $4 WHERE id = $2`,
+      [released.get(row.bill_id) ?? '0', row.id, parkedOf(iva.parked, row.bill_id), iva.held?.get(row.bill_id) ?? '0']
     );
   }
   // MNE-001-597: read after the rows above store their release, so what each

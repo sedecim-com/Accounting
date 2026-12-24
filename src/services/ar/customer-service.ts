@@ -223,8 +223,7 @@ export interface CustomerListPage {
  */
 export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
   const asOf = `${asOfParam}::date`;
-  return `(CASE WHEN i.status = 'paid' AND i.amount_paid >= i.total_amount
-        AND (SELECT COUNT(*) FROM payment_allocations born WHERE born.invoice_id = i.id) = 0
+  return `(CASE WHEN ${COLLECTED_ON_THE_SPOT_SQL}
       THEN 0.0000 ELSE i.total_amount
       - ${collectedAsOfSql(asOfParam, zoneParam)}
       - COALESCE((
@@ -234,6 +233,10 @@ export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
             AND (cna.unapplied_on IS NULL OR cna.unapplied_on > ${asOf})
         ), 0) END)`;
 }
+
+/** Invoice `i` was collected on the spot: born `paid`, with no collection row, so it owed nothing on any day (MNE-001-648). */
+export const COLLECTED_ON_THE_SPOT_SQL = `i.status = 'paid' AND i.amount_paid >= i.total_amount
+        AND (SELECT COUNT(*) FROM payment_allocations born WHERE born.invoice_id = i.id) = 0`;
 
 /** What the receipts had settled of invoice `i` at the end of `asOfParam`: the collected side of `amountDueAsOfSql`, by its rules. */
 export function collectedAsOfSql(asOfParam: string, zoneParam: string): string {

@@ -8,7 +8,7 @@ import Decimal from 'decimal.js';
 // law treats them apart: only the first counts as taxed in the proportion of
 // art. 5o. fr. V inc. c, and the CFDI writes each its own way (c_ObjetoImp,
 // TipoFactor). So a line states its regime and nothing deduces it from a zero.
-// Bills (migration 388) and sales (423) share the words; `sale-line-vat.ts`
+// Bills (migration 388) and sales (425) share the words; `sale-line-vat.ts`
 // holds the rule a sale is captured under.
 // ============================================================
 
