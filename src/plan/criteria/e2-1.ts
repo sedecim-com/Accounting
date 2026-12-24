@@ -827,8 +827,8 @@ export const E2_1: Criterio[] = [
       },
       {
         archivo: 'src/api/rest/routes/payroll.ts',
-        de: 'const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info);',
-        a: 'const alcance = entityScope(req.tenantId!, req.entityId!);\n  void alcance;\n  const result = await generateNachaFile(tenantScope(req.tenantId!), pay_run_id, company_info);',
+        de: 'const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info, { userId: req.user!.user_id, replaces });',
+        a: 'const alcance = entityScope(req.tenantId!, req.entityId!);\n  void alcance;\n  const result = await generateNachaFile(tenantScope(req.tenantId!), pay_run_id, company_info, { userId: req.user!.user_id, replaces });',
         porque:
           'la entidad está ligada en el manejador y NO llega a la llamada: el archivo de dispersión vuelve a descifrar las cuentas de la hermana. Un criterio que mirara el manejador entero lo daría por bueno',
       },
@@ -841,8 +841,8 @@ export const E2_1: Criterio[] = [
       },
       {
         archivo: 'src/services/payroll/usa/nacha-generator.ts',
-        de: 'AND p.net_pay > 0 AND e.entity_id = $2',
-        a: 'AND p.net_pay > 0',
+        de: 'WHERE p.pay_run_id = $1 AND e.entity_id = $2',
+        a: 'WHERE p.pay_run_id = $1',
         porque:
           'mientras `/calculate` pueda colgar un empleado ajeno de una corrida propia, el archivo propio vuelve a descifrar la cuenta de ese empleado',
       },
@@ -892,7 +892,7 @@ export const E2_1: Criterio[] = [
       const pinned: Array<[string, string, string]> = [
         ['src/services/ap/bill-service.ts', 'WHERE id = $2 AND entity_id = $3 AND status IN', 'aprobar la factura dejó de acotar el UPDATE por entidad'],
         ['src/services/payroll/usa/nacha-generator.ts', "corridaEnEntidad('pr.pay_period_id', 3)", 'el archivo NACHA dejó de llegar a la entidad de la corrida por su llave'],
-        ['src/services/payroll/usa/nacha-generator.ts', 'AND p.net_pay > 0 AND e.entity_id = $2', 'el archivo NACHA dejó de acotar los recibos por la entidad del empleado'],
+        ['src/services/payroll/usa/nacha-generator.ts', 'WHERE p.pay_run_id = $1 AND e.entity_id = $2', 'el archivo NACHA dejó de acotar los recibos por la entidad del empleado'],
         ['src/services/payroll/usa/benefits/benefits-service.ts', 'JOIN benefits_plans bp ON bp.id = $3 AND bp.entity_id = e.entity_id', 'la elección de beneficio dejó de atar el plan a la entidad del empleado'],
         ['src/services/payroll/usa/benefits/benefits-service.ts', 'WHERE e.id = $2 AND e.entity_id = $7', 'la elección de beneficio dejó de atar el empleado a la entidad de la sesión'],
         ['src/services/payroll/common/pay-period-service.ts', "'pay_schedules', payScheduleId, scope, {", 'generar periodos dejó de acotar el calendario por la entidad de la sesión'],

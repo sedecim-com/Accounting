@@ -3,7 +3,7 @@ import { program } from '../../src/cli/mnemosine.js';
 import { CLAVES_QUERY, MODOS_BANDEJA } from '../../src/cli/bill-command.js';
 import { INCLUDABLE } from '../../src/cli/vendor-command.js';
 import { helpKeyOf } from '../../src/cli/kernel/help.js';
-import { TAX_ID_TYPES } from '../../src/services/ap/vendor-service.js';
+import { VENDOR_TAX_ID_TYPES } from '../../src/services/ap/vendor-service.js';
 import { ESTADOS_DE_PASIVO } from '../../src/cli/payroll-isn-command.js';
 import { CONVENCIONES_AMORTIZACION } from '../../src/services/accruals/amortization-math.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
@@ -182,7 +182,7 @@ describe('the payables families, help by key, family by family (#314, MNE-001-23
     });
     expectSpanishHelp('bill inbox run', 'help.bill.inbox.run.option.query', { keys: CLAVES_QUERY.join(', ') });
     expectSpanishHelp('vendor show', 'help.vendor.show.option.include', { parts: INCLUDABLE.join(', ') });
-    expectSpanishHelp('vendor create', 'help.vendor.create.option.tax_id_type', { types: TAX_ID_TYPES.join(' | ') });
+    expectSpanishHelp('vendor create', 'help.vendor.create.option.tax_id_type', { types: VENDOR_TAX_ID_TYPES.join(' | ') });
     expectSpanishHelp('bill create', 'help.bill.create.option.from_file', { shape: '{ lines: [...], ... }' });
   });
 

@@ -3,10 +3,11 @@ import { z } from 'zod';
 import { boundedString, emailString, integerNumber, uuidString } from '../../../utils/zod-compat.js';
 import { keyedIssueParams, schemaMessage } from '../../../utils/zod-client-errors.js';
 import { parseW4 } from '../../../services/payroll/usa/federal/w4.js';
-import { INDIVIDUAL_TIN_RE } from '../../../services/ap/vendor-w9.js';
+import { INDIVIDUAL_TIN_RE } from '../../../services/ap/individual-tin.js';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
+import { depositExclusionText } from '../../../i18n/deposit-exclusion-text.js';
 import { t } from '../../../i18n/index.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import { AppError, NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
@@ -49,6 +50,7 @@ import {
 } from '../../../services/payroll/usa/benefits/benefits-service.js';
 import { generateIdseBatch } from '../../../services/payroll/integrations/imss-idse-adapter.js';
 import { generateNachaFile } from '../../../services/payroll/usa/nacha-generator.js';
+import { nachaCompanySchema } from '../../../services/payroll/usa/nacha-company.js';
 import { addOpeningYtd, listOpeningYtd, OPENING_YTD_BASES } from '../../../services/payroll/usa/opening-ytd.js';
 import { MINIMUM_WAGE_ZONES, PAY_RUN_TYPES } from '../../../database/enums.js';
 import { declararRiesgoRuta } from '../risk.js';
@@ -124,6 +126,14 @@ const openingYtdSchema = z.object({
   source: boundedString({ min: 1, max: 500 }),
   reason: boundedString({ min: 1, max: 500 }),
 }).strict();
+
+// `reason` is asked for with `replaces_batch_id`, by the service (MNE-001-1348).
+const nachaSchema = z.object({
+  pay_run_id: uuidString(),
+  company_info: nachaCompanySchema,
+  replaces_batch_id: uuidString().optional(),
+  reason: boundedString({ max: 500 }).optional(),
+});
 
 const createEmployeeSchema = z.object({
   entity_id: uuidString().optional(),
@@ -506,14 +516,28 @@ router.post('/form-940', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax
 }));
 
 // ---------- USA NACHA ----------
-router.post('/nacha', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'direct_deposit_batches + paychecks.direct_deposit_batch_id; produce la instruccion de pago que el banco ejecuta' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
-  const { pay_run_id, company_info } = req.body;
-  if (!pay_run_id || !company_info) throw new ValidationError('pay_run_id, company_info required');
+// CONTRACT (MNE-001-1348): the record of the request keeps the summary, not the
+// file, so `content` is only in the first answer to an Idempotency-Key.
+const summaryOnly = (body: unknown): unknown => {
+  const { data: { content: _file, ...summary }, ...rest } = body as { data: Record<string, unknown> };
+  return { ...rest, data: summary };
+};
+
+const NACHA_WRITES =
+  'direct_deposit_batches + paychecks.direct_deposit_batch_id + audit_log; produce la instruccion de pago que el banco ejecuta. ' +
+  'With an Idempotency-Key, data.content is only in the first answer: the record of the request keeps the summary, not the file';
+
+router.post('/nacha', declararRiesgoRuta({ riesgo: 'irreversible', recorded: summaryOnly, escribe: NACHA_WRITES }), requirePermission('payroll:approve'), requireEntityAccess, validateBody(nachaSchema), asyncHandler(async (req: Request, res: Response) => {
+  const { pay_run_id, company_info, replaces_batch_id, reason } = req.body as z.infer<typeof nachaSchema>;
+  const replaces = replaces_batch_id === undefined ? undefined : { batchId: replaces_batch_id, reason: reason ?? '' };
   // TEN-11 (#235): the file carries every employee's account DECRYPTED, and a
   // session of company A got company B's. The guard validates the declared
   // entity; handing it to the generator is what scopes the run. Both.
-  const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info);
-  res.json({ data: result, meta: meta(req) });
+  const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info, { userId: req.user!.user_id, replaces });
+  // CONTRACT (MNE-001-1348): `excluded` names each paycheck the file does not
+  // carry; its `message` says so in the language the request negotiated.
+  const excluded = result.excluded.map((e) => ({ ...e, message: depositExclusionText(e, responseLanguage(res)) }));
+  res.json({ data: { ...result, excluded }, meta: meta(req) });
 }));
 
 // ---------- USA W-3 / EFW2 ----------

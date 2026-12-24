@@ -40,7 +40,7 @@ the user through them (read the "playbooks" doc for the full protocols):
   Stamping (PAC) has NO CLI: that is the module's REST endpoints (see its doc). Payroll has a
   partial one: `mnemosine employee create|show|list`, the pay calendar with
   `mnemosine pay-schedule create|list` and `mnemosine pay-period create|list`,
-  `mnemosine pay-run create|calculate|approve|post`, `mnemosine ptu run|void` for the PTU,
+  `mnemosine pay-run create|calculate|approve|post`, `mnemosine pay-run deposit generate`, `mnemosine ptu run|void` for the PTU,
   `mnemosine payslip list|show` and `mnemosine imss sua export`
   (`pay-run post --method …` leaves the run's entry as a draft for `mnemosine review`; `--post` posts it;
   under `payroll_wages_recognition` = accrue_at_period_end, the default, the payment of the

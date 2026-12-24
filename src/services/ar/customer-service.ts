@@ -7,7 +7,7 @@ import { NotFoundError, ValidationError, ConflictError } from '../../utils/error
 import { generateEntryNumber } from '../../utils/sequence.js';
 import type { Customer } from '../../types/index.js';
 import { SAT_CATALOGS } from '../xml-ingestion/sat-catalogs.js';
-import { normalizeTaxId } from '../ap/vendor-service.js';
+import { classedTaxId, isIndividualTinType, normalizeTaxId } from '../ap/vendor-service.js';
 import { RFC_GENERICO_EXTRANJERO, RFC_GENERICO_NACIONAL } from '../sat/diot/rfc.js';
 import { todayForCustomer, todayForEntity, zoneFor, zoneForEntity } from '../policy/today.js';
 // NOTE: an import cycle (report-service imports amountDueAsOfSql from here).
@@ -723,6 +723,25 @@ const CUSTOMER_AUDIT_FIELDS = [
   'email', 'phone', 'payment_terms', 'credit_limit', 'currency_code',
 ];
 
+/**
+ * MNE-001-1368 (#1533) · The identifier of a new customer: nine digits say their
+ * class, as a vendor's do (`classedTaxId`). `customers` has no column for a
+ * person's number with its treatment, so an SSN or an ITIN is refused.
+ */
+export function customerTaxId(
+  taxId: string | null | undefined,
+  taxIdType: string | null | undefined
+): { taxId: string | null; taxIdType: string | null } {
+  const type = taxIdType?.trim().toLowerCase();
+  if (isIndividualTinType(type)) {
+    throw new ValidationError(
+      { key: 'error.VALIDATION_ERROR.tax_id.customer_individual', params: { type: type.toUpperCase() } },
+      'tax_id_type'
+    );
+  }
+  return classedTaxId(taxId, taxIdType) ?? { taxId: taxId || null, taxIdType: taxIdType || null };
+}
+
 export async function createCustomer(
   input: CreateCustomerInput,
   opts: CreateCustomerOptions = {}
@@ -730,6 +749,7 @@ export async function createCustomer(
   if (!input.company_name && !input.first_name) {
     throw new ValidationError('company_name or first_name is required');
   }
+  const tax = customerTaxId(input.tax_id, input.tax_id_type);
 
   await requireIdsOfEntity('accounts', [input.default_revenue_account_id, input.default_ar_account_id], input.entity_id, opts.client);
 
@@ -759,7 +779,7 @@ export async function createCustomer(
         [
           uuidv4(), input.entity_id, customerNumber,
           input.company_name || null, input.first_name || null, input.last_name || null,
-          input.tax_id || null, input.tax_id_type || null, input.email || null, input.phone || null,
+          tax.taxId, tax.taxIdType, input.email || null, input.phone || null,
           input.billing_address ? JSON.stringify(input.billing_address) : null,
           input.shipping_address ? JSON.stringify(input.shipping_address) : null,
           input.payment_terms || 'Net 30', input.credit_limit || null,

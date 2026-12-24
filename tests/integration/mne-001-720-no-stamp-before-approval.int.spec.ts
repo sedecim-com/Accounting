@@ -118,7 +118,7 @@ describe('a paycheck leaves the system only when its run is approved', () => {
 
   const stamp = (paycheckId: string) =>
     generateAndStampCfdiNomina(paycheckId, { tenantId: f.tenantId, userId: f.userId }, scope());
-  const depositFile = (runId: string) => generateNachaFile(scope(), runId, COMPANY);
+  const depositFile = (runId: string) => generateNachaFile(scope(), runId, COMPANY, { userId: f.userId });
 
   beforeAll(async () => {
     f = await crearInquilino('MNE-001-720 · nothing leaves unapproved');
