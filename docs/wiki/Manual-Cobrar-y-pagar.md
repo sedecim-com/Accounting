@@ -66,7 +66,7 @@ Los tres comandos que reciben renglones usan **una sola forma**: `clave=valor` s
 
 | Comando | Clave del IVA | Es |
 |---|---|---|
-| `invoice create` | `tax-rate=16` | una **tasa** en por ciento (16 %) |
+| `invoice create` | `tax-rate=16`, o `vat=16`, `vat=8`, `vat=0`, `vat=exento`, `vat=no_objeto` | una **tasa** en por ciento (16 %), o el régimen del renglón |
 | `bill create` | `tax-amount=160` | un **monto** en pesos ($160.00) |
 | `entry create` | no existe | el IVA es un renglón más |
 
@@ -109,6 +109,26 @@ mnemosine invoice create \
   --date 2026-08-31 --terms "Net 30" \
   --line "account=4100;qty=1;price=10000;tax-rate=16;description=Servicios de agosto"
 ```
+
+En una entidad mexicana cada renglón dice su IVA, porque un cero no distingue una venta al 0 % de una exenta ni de una no objeto, y la ley las trata distinto:
+
+| Si la venta… | Escribe en el renglón |
+|---|---|
+| lleva el 16 % | `tax-rate=16` o `vat=16` |
+| lleva el 8 % de la región fronteriza | `tax-rate=8` o `vat=8`; la entidad tiene que haber declarado su región con `entity edit --border-region` |
+| va al 0 % (exportación, alimentos, medicinas) | `vat=0` |
+| está exenta (venta o renta de casa habitación) | `vat=exento` |
+| no es objeto del impuesto | `vat=no_objeto` |
+
+Un renglón que no dice nada, o una tasa que no está vigente en la fecha de la factura, se niega: el mensaje dice cuáles puedes usar ese día.
+
+Una factura capturada antes de que el sistema lo pidiera puede tener renglones sin IVA que no dicen cuál de las tres cosas son. El papel de IVA los cuenta al 0 %. En un mes que acredita el IVA de los gastos en una proporción, el papel se detiene y nombra esas facturas; en los demás meses sólo avisa. Dilo así, con la factura ya emitida:
+
+```bash
+mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"
+```
+
+Vale `0`, `exento` o `no_objeto`. No cambia los importes ni la póliza, y queda en la bitácora con tu motivo. Si ya presentaste ese mes, la declaración se queda como está: `obligation list` te dice la diferencia con los libros, y tú decides si procede una complementaria.
 
 Punto y coma entre las claves. `tax-rate=16` es la tasa. Si omites `--due-date`, se deriva de los términos del cliente; si los términos no son de una forma que el sistema sepa leer, exige la fecha explícita en vez de inventarla.
 

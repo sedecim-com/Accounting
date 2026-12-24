@@ -3691,6 +3691,32 @@ export const EN = {
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'this route does not read notes and a receipt keeps none, leave it out',
   /** #1511 · the VAT regime a bill line states. */
+  'error.VALIDATION_ERROR.invoice.vat_missing':
+    'Line {line} does not say its VAT, and a zero does not tell a sale at 0 % from an exempt one or one not subject to the tax. Add one of these to the line: {allowed}, vat=exento (exempt: LIVA arts. 9, 15 and 20) or vat=no_objeto (not subject: LIVA art. 4-A). In the API it is the field `vat_regime`. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
+    'Line {line}: {value} is not a VAT rate in force on {date} (it is typed in percent, 16 for 16 %). This entity can use {allowed} that day; for a sale with no VAT, vat=exento or vat=no_objeto. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.vat_border_rate':
+    'Line {line}: 8 % is the VAT of the border-region decrees, and on {date} this entity cannot use it: {why, select, undeclared {it has not declared its border region} none {it declared that it is in no border region} starts_later {it declared its border region only from {from}} other {no decree in force that day grants it}}. It can use {allowed}.{why, select, not_in_force {} other { If its establishment is in the region and it filed the aviso, declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>`.}} Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.vat_contradicted':
+    'Line {line} says two things of its VAT: vat={regime} and {other}. Leave the one that is right. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
+    'Line {line} states a Mexican VAT regime (vat=), and this entity does not keep Mexican books. Take it out of the line. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.line_vat_unknown':
+    'Unknown VAT regime "{value}" for an issued line: it takes one of {allowed}. A line that should carry VAT is corrected by voiding the invoice (`mnemosine invoice void`) and issuing another. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.line_vat_reason':
+    'Say why line {line} takes that regime, with --reason "<why>": it is kept in the audit trail. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.line_vat_draft':
+    'Invoice {invoice} is still a draft: change its lines with `mnemosine invoice edit {invoice} --line "…;vat=exento"`. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.line_vat_taxed':
+    'Line {line} of {invoice} is taxed at {rate} %, with {tax} of VAT, and its entry posted it: that is its regime. If the sale carries no VAT, void the invoice (`mnemosine invoice void {invoice}`) and issue another. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.line_vat_from_cfdi':
+    'Invoice {invoice} was born from its CFDI, and the VAT paper reads the regime there: there is nothing to say on its line {line}. Nothing was written.',
+  'error.VALIDATION_ERROR.invoice.line_vat_stamped':
+    'Line {line} of {invoice} already says vat={before}, and its CFDI was stamped with that. To change it to {after}, cancel the CFDI and issue another invoice. Nothing was written.',
+  'filing.workpaper.iva.finding_sale_regime_unstated':
+    '{base} of sales with no VAT is on invoices typed by hand whose lines do not say whether they are at 0 %, exempt or not subject to the tax. Invoice (lines): {invoices}{more, plural, =0 {} one { and # more invoice} other { and # more invoices}}. Only those at 0 % count as taxed in the proportion that credits the VAT paid (LIVA art. 5o. fr. V inc. c). {changes, select, yes {Counted at 0 %, {now} is credited; if they were exempt or not subject, {ifExempt}. } other {}}{effect, select, stops {The VAT paid is credited in a proportion, so there is no figure to declare until each line says it} other {They are counted at 0 %: confirm it before filing}}, with `mnemosine invoice line set <invoice> --line <n> --vat 0|exento|no_objeto --reason "<why>"`. It does not touch the entry.',
+  'ar.invoice.line.vat_set':
+    '{invoice} line {line}: VAT {before, select, unstated {it had not said} exento {exempt} no_objeto {not subject} other {0 %}} → {after, select, exento {exempt} no_objeto {not subject} other {0 %}}. The entry did not change.',
   'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Line {line}: "{value}" is not a VAT regime. Use one of {allowed}.',
   'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
     'Line {line} states VAT at {regime} %, which is {expected} on its amount, and carries {tax} of tax.',
@@ -10646,7 +10672,7 @@ WHAT IS RECORDED
   'ar.invoice.show.lines': 'Lines',
   'ar.invoice.show.cash_applied': 'Cash applied',
   'ar.invoice.create.customer_archived': '{number} is archived. Restore it with `{command}` before billing it.',
-  'ar.invoice.create.lines_missing': 'An invoice needs at least one line: pass --line "account=<code>;qty=<n>;price=<amount>;tax-rate=<%>" (repeatable) or --from-file <path>.',
+  'ar.invoice.create.lines_missing': 'An invoice needs at least one line: pass --line "account=<code>;qty=<n>;price=<amount>;tax-rate=<%>" (repeatable; vat=0, vat=exento or vat=no_objeto in place of tax-rate= when the sale carries no VAT) or --from-file <path>.',
   'ar.invoice.create.terms_unreadable': 'Cannot derive a due date from this customer\'s terms ("{terms}"). Pass --due-date <YYYY-MM-DD>.',
   'ar.invoice.create.not_revenue': 'Note: {code} {name} has type "{type}", not revenue.',
   'ar.invoice.create.drafted': '{number} drafted for {customer}',
@@ -14017,7 +14043,7 @@ WHAT IS RECORDED
   'help.invoice.create.option.customer': 'customer number, name or id',
   'help.invoice.create.option.line':
     'a line: "account=4100;qty=2;price=1500;tax-rate=16;description=…". tax-rate= is a RATE in % (16 means 16%), ' +
-    'not an amount. See the key list below',
+    'not an amount. On Mexican books a line with no rate says vat=0, vat=exento or vat=no_objeto. See the key list below',
   'help.invoice.create.option.from_file': 'JSON array of lines instead of repeated --line',
   'help.invoice.create.option.date': 'invoice date (YYYY-MM-DD); defaults to today',
   'help.invoice.create.option.due_date': "due date; defaults to the customer's payment terms",
@@ -14034,6 +14060,16 @@ WHAT IS RECORDED
     'Void a local invoice and reverse its ledger entry and that of its cost of sales; refuses one whose CFDI is not recorded cancelled or with cash applied',
   'help.invoice.void.argument.ref': 'invoice number or id',
   'help.invoice.void.option.json': 'JSON output',
+  'help.invoice.line.description': 'The lines of an issued invoice',
+  'help.invoice.line.set.description': 'Say the VAT regime of a line with no VAT, on an invoice already issued: neither its amounts nor its entry change',
+  'help.invoice.line.set.argument.ref': 'invoice number or id',
+  'help.invoice.line.set.option.line': 'line number',
+  'help.invoice.line.set.option.vat': '0 (taxed at 0 %), exento (exempt) or no_objeto (not subject to VAT)',
+  'help.invoice.line.set.option.reason': 'why it takes that regime; kept in the audit trail',
+  'help.invoice.line.set.footer':
+    'Examples:\n' +
+    '  A sale with no VAT, typed before the lines said their regime, was the rent of a house:\n' +
+    '    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "House rent"',
   'help.invoice.edit.description':
     'Edit a DRAFT invoice: dates, memo or its lines (issued ones are voided or credited, never edited)',
   'help.invoice.edit.argument.ref': 'invoice number or id',

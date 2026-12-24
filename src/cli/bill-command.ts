@@ -31,8 +31,8 @@ import {
   computeBill,
   APPROVABLE_STATUSES,
   type BillLineInput,
-  type VatRegime,
 } from '../services/ap/bill-service.js';
+import type { VatRegime } from '../services/fiscal/vat-regime.js';
 import { supportBill, type BillSupported, type VatDocument } from '../services/ap/bill-support.js';
 import { resolveVendor, dueDateFrom } from '../services/ap/vendor-service.js';
 import { vendorCreditOfEntry } from '../services/ap/vendor-credit-balance.js';

@@ -5340,6 +5340,7 @@ Commands:
   edit|editar [options] <ref>      Edit a DRAFT invoice: dates, memo or its
                                    lines (issued ones are voided or credited,
                                    never edited)
+  line|linea                       The lines of an issued invoice
   delete|eliminar [options] <ref>  Delete a DRAFT that never touched the ledger;
                                    its folio stays as a documented gap
   series|serie                     Folio series: the counters this entity draws
@@ -5431,7 +5432,9 @@ Options:
   --line <spec...>         a line:
                            "account=4100;qty=2;price=1500;tax-rate=16;description=…".
                            tax-rate= is a RATE in % (16 means 16%), not an
-                           amount. See the key list below
+                           amount. On Mexican books a line with no rate says
+                           vat=0, vat=exento or vat=no_objeto. See the key list
+                           below
   --from-file <path>       JSON array of lines instead of repeated --line
   --date <date>            invoice date (YYYY-MM-DD); defaults to today
   --due-date <date>        due date; defaults to the customer's payment terms
@@ -5450,7 +5453,8 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   quantity      same as qty
   price         unit price before tax (required)
   unit-price    same as price
-  tax-rate      IVA RATE in percent: 16 means 16% — NOT an amount
+  vat           VAT of the line: 16, 8 (border region), 0, exento or no_objeto; required on Mexican books unless tax-rate says the rate
+  tax-rate      IVA RATE in percent: 16 means 16% — NOT an amount; one in force on the invoice date
   tax           deprecated (warns; retired in 2.0.0): same as tax-rate
   tax-code      tax code of the line
   description   the line's text; defaults to the account name
@@ -5466,6 +5470,9 @@ Examples:
   mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
   # Goods and services on one document, against the customer's purchase order.
   mnemosine invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
+  # On Mexican books every line says its VAT. With no rate to give, vat= says why:
+  # vat=0 (taxed at 0%), vat=exento (exempt) or vat=no_objeto (not subject to VAT).
+  mnemosine invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
 ```
 
 ### `mnemosine invoice issue` (alias: emitir)
@@ -5564,6 +5571,51 @@ Examples:
   mnemosine invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
   # Replace ALL the lines of the draft: what you pass IS the invoice.
   mnemosine invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
+```
+
+### `mnemosine invoice line` (alias: linea)
+
+```
+Usage: mnemosine invoice line|linea [options] [command]
+
+The lines of an issued invoice
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  set|fijar [options] <ref>  Say the VAT regime of a line with no VAT, on an
+                             invoice already issued: neither its amounts nor its
+                             entry change
+  help [command]             display help for command
+```
+
+#### `mnemosine invoice line set` (alias: fijar)
+
+```
+Usage: mnemosine invoice line set|fijar [options] <ref>
+
+Say the VAT regime of a line with no VAT, on an invoice already issued: neither
+its amounts nor its entry change
+
+Arguments:
+  ref                      invoice number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --line <n>               line number
+  --vat <regime>           0 (taxed at 0 %), exento (exempt) or no_objeto (not
+                           subject to VAT)
+  --reason <text>          why it takes that regime; kept in the audit trail
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  A sale with no VAT, typed before the lines said their regime, was the rent of a house:
+    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "House rent"
 ```
 
 ### `mnemosine invoice delete` (alias: eliminar)

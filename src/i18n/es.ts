@@ -3284,6 +3284,32 @@ export const ES: Record<keyof typeof EN, string> = {
     'esta ruta no lee {field}, mándalo como {read}',
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'esta ruta no lee notes y un cobro no guarda notas, quítalo del cuerpo',
+  'error.VALIDATION_ERROR.invoice.vat_missing':
+    'El renglón {line} no dice su IVA, y un cero no distingue una venta al 0 % de una exenta ni de una no objeto del impuesto. Agrega al renglón una de estas respuestas: {allowed}, vat=exento (exento: LIVA arts. 9o., 15 y 20) o vat=no_objeto (no objeto: LIVA art. 4o.-A). En la API es el campo `vat_regime`. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
+    'Renglón {line}: {value} no es una tasa de IVA vigente el {date} (se escribe en por ciento, 16 para el 16 %). Ese día esta entidad puede usar {allowed}; en una venta que no lleva IVA, vat=exento o vat=no_objeto. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_border_rate':
+    'Renglón {line}: el 8 % es el IVA de los decretos de la región fronteriza, y el {date} esta entidad no puede usarlo: {why, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} starts_later {declaró su región fronteriza sólo desde el {from}} other {ningún decreto vigente ese día lo concede}}. Puede usar {allowed}.{why, select, not_in_force {} other { Si su establecimiento está en la región y presentó el aviso, decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`.}} No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_contradicted':
+    'El renglón {line} dice dos cosas de su IVA: vat={regime} y {other}. Deja la correcta. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
+    'El renglón {line} declara un régimen de IVA mexicano (vat=) y esta entidad no lleva libros mexicanos. Quítalo del renglón. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_unknown':
+    'Régimen de IVA desconocido "{value}" para un renglón ya emitido: uno de {allowed}. Un renglón que debía llevar IVA se corrige anulando la factura (`mnemosine invoice void`) y emitiendo otra. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_reason':
+    'Di por qué el renglón {line} lleva ese régimen, con --reason "<motivo>": queda en la bitácora. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_draft':
+    'La factura {invoice} todavía es un borrador: cambia sus renglones con `mnemosine invoice edit {invoice} --line "…;vat=exento"`. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_taxed':
+    'El renglón {line} de {invoice} está gravado al {rate} %, con {tax} de IVA, y su póliza lo contabilizó: ése es su régimen. Si la venta no lleva IVA, anula la factura (`mnemosine invoice void {invoice}`) y emite otra. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_from_cfdi':
+    'La factura {invoice} nació de su CFDI, y el papel de IVA lee ahí el régimen: no hay nada que decir en su renglón {line}. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_stamped':
+    'El renglón {line} de {invoice} ya dice vat={before}, y su CFDI se timbró así. Para cambiarlo a {after}, cancela el CFDI y emite otra factura. No se escribió nada.',
+  'filing.workpaper.iva.finding_sale_regime_unstated':
+    '{base} de ventas sin IVA está en facturas capturadas a mano cuyos renglones no dicen si van al 0 %, si son exentos o si no son objeto del impuesto. Factura (renglones): {invoices}{more, plural, =0 {} one { y # factura más} other { y # facturas más}}. Sólo los del 0 % cuentan como gravados en la proporción con la que se acredita el IVA pagado (LIVA art. 5o. fr. V inc. c). {changes, select, yes {Contados al 0 %, se acreditan {now}; si fueran exentos o no objeto, {ifExempt}. } other {}}{effect, select, stops {El IVA pagado se acredita en una proporción, así que no hay cifra que declarar hasta que cada renglón lo diga} other {Se cuentan al 0 %: confírmalo antes de declarar}}, con `mnemosine invoice line set <factura> --line <n> --vat 0|exento|no_objeto --reason "<motivo>"`. No toca la póliza.',
+  'ar.invoice.line.vat_set':
+    '{invoice} renglón {line}: IVA {before, select, unstated {no lo había dicho} exento {exento} no_objeto {no objeto} other {0 %}} → {after, select, exento {exento} no_objeto {no objeto} other {0 %}}. La póliza no cambió.',
   'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Renglón {line}: "{value}" no es un régimen de IVA. Usa uno de {allowed}.',
   'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
     'El renglón {line} declara IVA al {regime} %, que son {expected} sobre su importe, y trae {tax} de impuesto.',
@@ -9518,7 +9544,7 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.lines': 'Líneas',
   'ar.invoice.show.cash_applied': 'Cobros aplicados',
   'ar.invoice.create.customer_archived': '{number} está archivado. Restáuralo con `{command}` antes de facturarle.',
-  'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible) o --from-file <ruta>.',
+  'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible; vat=0, vat=exento o vat=no_objeto en lugar de tax-rate= si la venta no lleva IVA) o --from-file <ruta>.',
   'ar.invoice.create.terms_unreadable': 'No se puede calcular un vencimiento con las condiciones de este cliente ("{terms}"). Pasa --due-date <AAAA-MM-DD>.',
   'ar.invoice.create.not_revenue': 'Nota: {code} {name} es de tipo "{type}", no de ingresos.',
   'ar.invoice.create.drafted': '{number} quedó en borrador para {customer}',
@@ -12767,7 +12793,8 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.create.option.customer': 'número, nombre o id del cliente',
   'help.invoice.create.option.line':
     'una línea: "account=4100;qty=2;price=1500;tax-rate=16;description=…". tax-rate= es una TASA en % ' +
-    '(16 quiere decir 16%), no un importe. La lista de claves está abajo',
+    '(16 quiere decir 16%), no un importe. En libros mexicanos, una línea sin tasa dice vat=0, vat=exento o vat=no_objeto. ' +
+    'La lista de claves está abajo',
   'help.invoice.create.option.from_file': 'arreglo JSON de líneas en vez de repetir --line',
   'help.invoice.create.option.date': 'fecha de la factura (AAAA-MM-DD); por omisión, hoy',
   'help.invoice.create.option.due_date':
@@ -12786,6 +12813,16 @@ QUÉ QUEDA REGISTRADO
     'Anula una factura local y revierte su póliza y la de su costo de ventas; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
   'help.invoice.void.argument.ref': 'folio de la factura o id',
   'help.invoice.void.option.json': 'salida en JSON',
+  'help.invoice.line.description': 'Los renglones de una factura emitida',
+  'help.invoice.line.set.description': 'Dice el régimen de IVA de un renglón sin IVA, en una factura ya emitida: no cambian ni sus importes ni su póliza',
+  'help.invoice.line.set.argument.ref': 'folio de la factura o id',
+  'help.invoice.line.set.option.line': 'número del renglón',
+  'help.invoice.line.set.option.vat': '0 (tasa 0 %), exento o no_objeto (no objeto del IVA)',
+  'help.invoice.line.set.option.reason': 'por qué lleva ese régimen; queda en la bitácora',
+  'help.invoice.line.set.footer':
+    'Ejemplos:\n' +
+    '  Una venta sin IVA, tecleada antes de que los renglones dijeran su régimen, era la renta de una casa:\n' +
+    '    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"',
   'help.invoice.edit.description':
     'Edita una factura en BORRADOR: fechas, observaciones o sus líneas (las emitidas se anulan o se corrigen ' +
     'con una nota de crédito, nunca se editan)',
