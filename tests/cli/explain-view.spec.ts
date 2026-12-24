@@ -20,7 +20,7 @@ const draft = (over: Partial<DraftExplanation> = {}): DraftExplanation => ({
   id: 'd-1', status: 'approved', created_at: '2026-08-20T00:00:00.000Z', description: 'Rent', cfdi_uuid: 'U-1', issuer_rfc: 'AAA010101AAA',
   issuer_name: 'Rentas SA', proposed_by: 'agent', model: 'synthetic-model', confidence: '0.92', reasoning: 'As in July.',
   review: { by: 'person', who: 'ana@example.test', at: '2026-08-21T00:00:00.000Z', notes: null },
-  corrected: false, approved_hash: 'a'.repeat(64), consulted: { kept: false }, ...over,
+  corrected: false, approved_hash: 'a'.repeat(64), consulted: { kept: false, reason: 'not_kept' }, ...over,
 });
 const entry = (over: Partial<EntryExplanation> = {}): EntryExplanation => ({
   entry_number: 'JE-1', entry_id: 'e-1', entry_date: '2026-08-20', status: 'posted', origin: 'draft', source_type: 'bill', source_id: 'b-1',
@@ -81,6 +81,21 @@ describe('what the person reads', () => {
     expect(text).toContain('engine: mnemosine/payroll');
     expect(text).toContain('without a person reading it');
     expect(text).not.toMatch(/model|reviewed by/);
+  });
+
+  it('what the agent had read: named by id and by key, nothing read, not kept and not applicable are four answers', () => {
+    const consulted = (c: DraftExplanation['consulted']) => said(entry({ draft: draft({ consulted: c }) }));
+    const read = consulted({ kept: true, precedents: ['p-1', 'p-2'], policy_keys: [], policy_keys_listed: ['k-1', 'k-2'] });
+    for (const line of ['precedents its tools returned: p-1, p-2', 'panel keys it read in full: none', 'saw only in the list: 2 (with --json, their names)']) {
+      expect(read).toContain(line);
+    }
+    const nothing = consulted({ kept: true, precedents: [], policy_keys: [], policy_keys_listed: [] });
+    expect(nothing).toContain('what it consulted: nothing');
+    expect(nothing).not.toMatch(/not kept|none/);
+    expect(consulted({ kept: false, reason: 'not_kept' })).toContain('what it consulted: it was not kept');
+    expect(consulted({ kept: false, reason: 'engine' })).toContain('what it consulted: it does not apply');
+    setLanguage('es');
+    expect(consulted({ kept: true, precedents: [], policy_keys: [], policy_keys_listed: ['k-1'] })).toMatch(/herramientas: ninguno[^]*completas: ninguna/);
   });
 
   it('is in Spanish for who works in Spanish', () => {

@@ -33,6 +33,7 @@ import {
 import { config } from '../config/index.js';
 import { ConflictError, NotFoundError, ValidationError } from '../utils/errors.js';
 import type { AgentContext } from './context.js';
+import type { Consulted } from './tools/observer.js';
 
 // ============================================================
 // AI DRAFT SERVICE
@@ -499,6 +500,12 @@ export interface CreateDraftInput {
    * with it, so there is no moment in which the draft is approvable unbound.
    */
   preRegistrationId?: string;
+  /**
+   * What the agent's tools had returned when it proposed this (MNE-001-1263).
+   * Set by the draft tool from the record of the turn, never by the model.
+   * Absent for an engine: the row then says it was not kept.
+   */
+  consulted?: Consulted;
 }
 
 export async function createDraft(
@@ -525,9 +532,9 @@ export async function createDraft(
   const inserted = await (client ? client.query.bind(client) : query)(
     `INSERT INTO ai_drafts (
       id, tenant_id, entity_id, draft_type, status, payload,
-      ai_confidence, ai_reasoning, ai_model, user_request, pre_registration_id
+      ai_confidence, ai_reasoning, ai_model, user_request, pre_registration_id, consulted
     )
-    SELECT $1, $2, $3, 'journal_entry', 'pending_review', $4::jsonb, $5, $6, $7, $8, $9::uuid
+    SELECT $1, $2, $3, 'journal_entry', 'pending_review', $4::jsonb, $5, $6, $7, $8, $9::uuid, $10::jsonb
      WHERE $9::uuid IS NULL
         OR EXISTS (SELECT 1 FROM pre_registrations WHERE id = $9::uuid AND entity_id = $3)`,
     [
@@ -536,6 +543,7 @@ export async function createDraft(
       input.confidence.toFixed(2), input.reasoning, input.model,
       input.userRequest ?? null,
       input.preRegistrationId ?? null,
+      input.consulted ? JSON.stringify(input.consulted) : null,
     ]
   );
   if (inserted.rowCount !== 1) {

@@ -3657,9 +3657,9 @@ Commands:
                                      from, and the hash of what an approval
                                      would post
   explain|explicar [options] <id>    Explain a draft: the CFDI it comes from,
-                                     the model and its reasoning, who decided it
-                                     and when, whether it was corrected, and the
-                                     approved hash
+                                     the model and its reasoning, what it had
+                                     read, who decided it and when, whether it
+                                     was corrected, and the approved hash
   approve|aprobar [options] [id...]  Approve drafts by id and POST them to the
                                      ledger, each bound to the hash of what you
                                      saw; with --query, only list what it would
@@ -3731,8 +3731,9 @@ Example:
 ```
 Usage: mnemosine draft explain|explicar [options] <id>
 
-Explain a draft: the CFDI it comes from, the model and its reasoning, who
-decided it and when, whether it was corrected, and the approved hash
+Explain a draft: the CFDI it comes from, the model and its reasoning, what it
+had read, who decided it and when, whether it was corrected, and the approved
+hash
 
 Arguments:
   id                                       id of the draft, as `draft list` gives it

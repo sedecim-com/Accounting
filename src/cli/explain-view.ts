@@ -1,4 +1,4 @@
-import type { AuditedAct, DraftExplanation, EntryExplanation } from '../ai/explain-service.js';
+import type { AuditedAct, ConsultedAnswer, DraftExplanation, EntryExplanation } from '../ai/explain-service.js';
 import { fenceText } from '../ai/untrusted.js';
 import { t, type TranslationKey } from '../i18n/index.js';
 import { printable } from '../utils/printable-text.js';
@@ -48,6 +48,19 @@ function entryText(e: EntryPart, c: Palette): string {
     + section(c, t('explain.log'), [['explain.created', act(e.created)], ['explain.posted', act(e.posted)]]);
 }
 
+/** Ids and key names, which the program recorded: nobody else's words, so no fence. */
+function consultedRows(read: ConsultedAnswer): Array<[TranslationKey, string | null]> {
+  if (!read.kept) return [['explain.draft.consulted', t('explain.draft.not_kept', { reason: read.reason })]];
+  const { precedents, policy_keys: keys, policy_keys_listed: listed } = read;
+  if (precedents.length + keys.length + listed.length === 0) return [['explain.draft.consulted', t('explain.draft.consulted_nothing')]];
+  const names = (values: string[], of: 'precedents' | 'keys'): string => values.join(', ') || t('explain.draft.none', { of });
+  return [
+    ['explain.draft.precedents', names(precedents, 'precedents')],
+    ['explain.draft.policy_keys', names(keys, 'keys')],
+    ['explain.draft.policy_keys_listed', listed.length === 0 ? null : t('explain.draft.listed_count', { count: listed.length })],
+  ];
+}
+
 function draftText(d: DraftExplanation, c: Palette): string {
   const { review } = d;
   return section(c, t('explain.draft', { by: d.proposed_by }), [
@@ -57,7 +70,7 @@ function draftText(d: DraftExplanation, c: Palette): string {
     ['explain.draft.description', d.description],
     [d.proposed_by === 'agent' ? 'explain.draft.model' : 'explain.draft.engine', t('explain.draft.confidence', { model: d.model, confidence: d.confidence })],
     [d.proposed_by === 'agent' ? 'explain.draft.reasoning' : 'explain.draft.engine_reasoning', d.reasoning],
-    ['explain.draft.consulted', t('explain.draft.not_kept')],
+    ...consultedRows(d.consulted),
   ]) + section(c, t('explain.review'), review === null
     ? [['explain.review.nobody', '']]
     : [

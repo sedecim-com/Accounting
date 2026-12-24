@@ -17074,7 +17074,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
     '  The same, for a script:\n' +
     '    mnemosine entry explain JE-2026-00042 --json',
   'help.draft.explain.description':
-    'Explain a draft: the CFDI it comes from, the model and its reasoning, who decided it and when, whether it was corrected, and the approved hash',
+    'Explain a draft: the CFDI it comes from, the model and its reasoning, what it had read, who decided it and when, whether it was corrected, and the approved hash',
   'help.draft.explain.footer':
     'Example:\n' +
     '  Who proposed a draft, and who decided it:\n' +
@@ -17098,7 +17098,15 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'explain.draft.reasoning': 'what the model wrote, which is not a verified fact:',
   'explain.draft.engine_reasoning': 'what the engine wrote:',
   'explain.draft.consulted': 'what it consulted:',
-  'explain.draft.not_kept': 'it was not kept',
+  // MNE-001-1263: what the program recorded of the turn that proposed the draft.
+  'explain.draft.not_kept':
+    '{reason, select, engine {it does not apply: an engine of the system computed the draft, no model proposed it} other {it was not kept}}',
+  'explain.draft.consulted_nothing': 'nothing: no tool returned it a precedent or a panel key in the turn that proposed the draft',
+  'explain.draft.precedents': 'precedents its tools returned:',
+  'explain.draft.policy_keys': 'panel keys it read in full:',
+  'explain.draft.policy_keys_listed': 'panel keys it saw only in the list:',
+  'explain.draft.listed_count': '{count} (with --json, their names)',
+  'explain.draft.none': '{of, select, keys {none} other {none}}',
   'explain.review': 'The decision',
   'explain.review.nobody': 'nobody has reviewed it yet',
   'explain.review.outcome': 'outcome:',

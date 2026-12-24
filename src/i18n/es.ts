@@ -15749,7 +15749,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '  Lo mismo, para un script:\n' +
     '    mnemosine entry explain JE-2026-00042 --json',
   'help.draft.explain.description':
-    'Explica un borrador: el CFDI del que viene, el modelo y su razonamiento, quién lo decidió y cuándo, si se corrigió y el hash aprobado',
+    'Explica un borrador: el CFDI del que viene, el modelo y su razonamiento, qué había leído, quién lo decidió y cuándo, si se corrigió y el hash aprobado',
   'help.draft.explain.footer':
     'Ejemplo:\n' +
     '  Quién propuso un borrador y quién lo decidió:\n' +
@@ -15773,7 +15773,15 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'explain.draft.reasoning': 'lo que escribió el modelo, que no es un hecho verificado:',
   'explain.draft.engine_reasoning': 'lo que escribió el motor:',
   'explain.draft.consulted': 'lo que consultó:',
-  'explain.draft.not_kept': 'no se guardó',
+  // MNE-001-1263: what the program recorded of the turn that proposed the draft.
+  'explain.draft.not_kept':
+    '{reason, select, engine {no aplica: el borrador lo calculó un motor del sistema, no lo propuso un modelo} other {no se guardó}}',
+  'explain.draft.consulted_nothing': 'nada: ninguna herramienta le devolvió un precedente ni una clave del panel en el turno que propuso el borrador',
+  'explain.draft.precedents': 'precedentes que le devolvieron sus herramientas:',
+  'explain.draft.policy_keys': 'claves del panel que leyó completas:',
+  'explain.draft.policy_keys_listed': 'claves del panel que sólo vio en la lista:',
+  'explain.draft.listed_count': '{count} (con --json, sus nombres)',
+  'explain.draft.none': '{of, select, keys {ninguna} other {ninguno}}',
   'explain.review': 'La decisión',
   'explain.review.nobody': 'nadie lo ha revisado todavía',
   'explain.review.outcome': 'resultado:',
