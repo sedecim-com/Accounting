@@ -381,6 +381,28 @@ La factura nace en dólares, por USD 10,000.00, al tipo que decide la misma pol�
 
 Cuando la balanza trae filas 8xx (cuentas de orden), la carga necesita `--chart` con el catálogo de la misma migración: las deja fuera del asiento y nombra cada una con el saldo del origen. Sin `--chart` se niega con `APE-CUENTA-DESCONOCIDA` en cada una de esas filas. `opening-balance check` coteja la balanza de origen contra el mayor al día de la apertura, cuenta por cuenta, y sale con 4 si algo no cuadra al peso. Con `--chart` y el catálogo de la misma migración deja fuera del cuadre las cuentas de orden (8xx: CUFIN, CUCA, UFIN), y nombra cada una con el saldo que declara el origen: guarda esa salida con los papeles de la migración. Si el día siguiente al corte de la balanza no es el primer día de un ejercicio dado de alta (Paso 3), la carga se niega y te dice qué archivo hace falta.
 
+### Después de la balanza: los activos fijos
+
+La balanza trae el saldo de las cuentas de activo fijo, no los activos. Cárgalos de un CSV antes de depreciar el primer mes:
+
+```csv
+nombre,clase,fecha_de_adquisicion,costo,vida_util_meses,depreciacion_acumulada,numero
+Torno CNC,Maquinaria y Equipo,2025-01-01,"120,000.00",120,"24,000.00",MAQ-01
+```
+
+```bash
+npm run mnemosine -- asset import --file ./migracion/activos.csv --dry-run
+npm run mnemosine -- asset import --file ./migracion/activos.csv --yes
+```
+
+Las compras ya están en la balanza, así que no se escribe ninguna póliza, y los meses que trae la depreciación acumulada no se deprecian otra vez: el torno del ejemplo llega con 24 meses al 31 de diciembre de 2026, y enero de 2027 contabiliza 1,000.00.
+
+**El registro tiene que cuadrar con la balanza de apertura, cuenta por cuenta y al centavo.** Si la balanza trae 26,000.00 de depreciación acumulada y los activos suman 24,000.00, el ensayo nombra la cuenta y los 2,000.00 de diferencia, y no se carga nada. Por eso un archivo trae **todos** los activos, de todas las clases, terrenos incluidos. La balanza tiene que estar contabilizada, no en borrador.
+
+La fecha de adquisición es obligatoria: la deducción fiscal se actualiza por el INPC desde ese mes. Entran todos o ninguno, y cargar el archivo otra vez no duplica ninguno: el número distingue a un activo de otro, y sin él, el nombre, la fecha, el costo y la serie. Si tienes dos sillas iguales de la misma factura, dale a cada una su número. Un activo comprado después de la fecha de la balanza no va aquí: se da de alta con `asset create`.
+
+**Qué hacer con un activo ya depreciado por completo.** Cárgalo también, porque su costo está en la balanza. La corrida no le carga nada, pero la partida de depreciación del cierre lo sigue contando entre los activos sin depreciar. Si ya no se usa, sácalo de uso con `asset retire`.
+
 **Recomendación:** si el cliente viene de CONTPAQi o Aspel, el camino D; si no, el B sigue siendo el más corto. El C es para cuando el histórico tiene que vivir aquí.
 
 ---

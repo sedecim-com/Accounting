@@ -6,7 +6,8 @@ import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { entityScope } from '../database/scope.js';
 import { t, type TranslationKey } from '../i18n/index.js';
-import { importRecords, type RecordImport, type RecordImportResult } from '../services/record-import/engine.js';
+import { tieParams } from '../services/assets/asset-reconcile.js';
+import { importRecords, type ImportContext, type RecordImport, type RecordImportResult } from '../services/record-import/engine.js';
 import { terminalText } from '../utils/printable-text.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import type { Palette } from './palette.js';
@@ -30,12 +31,13 @@ import {
 // ============================================================
 // MNE-001-1267 (#1327) · THE `import` LEAF OF A MASTER FILE
 //
-// `customer import` and `vendor import` are this same leaf on two specs of
-// services/record-import/engine.ts: a rehearsal, a question, the load.
+// `customer import`, `vendor import` and `asset import` are this same leaf on
+// three specs of services/record-import/engine.ts: a rehearsal, a question,
+// the load.
 //
-// The agent is closed out of both. `entry import` lets it in because that
+// The agent is closed out of the three. `entry import` lets it in because that
 // one only stages a batch a person then posts; these write master data
-// directly, as `customer create` and `vendor create` do.
+// directly, as `customer create`, `vendor create` and `asset create` do.
 // ============================================================
 
 export interface RecordImportDeps {
@@ -60,7 +62,8 @@ interface Opts {
 export function addRecordImportLeaf<Input>(
   family: Command,
   deps: RecordImportDeps,
-  spec: RecordImport<Input>,
+  /** A kind whose rows are judged against the entity's own data gives a function that reads it first. */
+  kind: RecordImport<Input> | ((ctx: ImportContext) => Promise<RecordImport<Input>>),
   leaf: { command: string; description: TranslationKey; file: TranslationKey; footer: TranslationKey; table: string }
 ): void {
   const cmd = describeCommand(family.command('import').alias('importar'), leaf.description);
@@ -85,22 +88,24 @@ export function addRecordImportLeaf<Input>(
       );
       const file = readBytes(opts.file);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const context = {
+      const context: ImportContext = {
         scope: entityScope(ctx.tenantId, ctx.entityId),
         country: ctx.country,
         userId: reviewer.userId,
       };
 
+      const spec = typeof kind === 'function' ? await kind(context) : kind;
       let result = await importRecords(spec, file, context, { dryRun: true });
       if (!dryRun && result.created > 0) {
         if (opts.yes !== true) {
-          say(result, 'record_import.preview');
+          say(result, 'record_import.preview', spec.texts?.sameName);
           await confirmOrAbort(t('record_import.confirm', { count: result.created, entity: ctx.entityName }));
         }
         result = await importRecords(spec, file, context);
       }
       print(opts, result);
-      say(result, dryRun ? 'record_import.preview' : 'record_import.done');
+      say(result, dryRun ? 'record_import.preview' : 'record_import.done', spec.texts?.sameName);
+      sayTie(result);
       await deps.shutdown(0);
     } catch (err) {
       deps.reportError(err);
@@ -108,9 +113,26 @@ export function addRecordImportLeaf<Input>(
     }
   });
 
-  const say = (result: RecordImportResult, key: 'record_import.preview' | 'record_import.done'): void => {
+  /** What the ledger says of the register, for a kind that has control accounts; a load that adds none may find them apart. */
+  const sayTie = ({ register_tie: tie }: RecordImportResult): void => {
+    if (!tie) return;
+    const apart = tie.rows.filter((r) => r.difference !== '0.00');
+    const text = apart.length === 0
+      ? [t('assets.asset.reconcile.balanced', { date: tie.as_of, count: tie.rows.length })]
+      : [
+          ...apart.map((r) => t('assets.asset.reconcile.differs', tieParams(r))),
+          t('assets.asset.reconcile.summary', { date: tie.as_of, count: apart.length, total: tie.rows.length }),
+        ];
+    for (const line of text) process.stderr.write(`${apart.length === 0 ? line : deps.palette.yellow(`⚠ ${line}`)}\n`);
+  };
+
+  const say = (
+    result: RecordImportResult,
+    key: 'record_import.preview' | 'record_import.done',
+    sameName: TranslationKey = 'record_import.same_name'
+  ): void => {
     for (const r of result.records.filter((x) => x.same_name_as !== '')) {
-      const text = t('record_import.same_name', { row: r.row, number: r.same_name_as, name: terminalText(r.name) });
+      const text = t(sameName, { row: r.row, number: r.same_name_as, name: terminalText(r.name) });
       process.stderr.write(`${deps.palette.yellow(`⚠ ${text}`)}\n`);
     }
     process.stderr.write(

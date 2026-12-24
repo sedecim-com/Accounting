@@ -1,4 +1,5 @@
 import Decimal from 'decimal.js';
+import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import { dayOrToday } from '../policy/today.js';
@@ -63,6 +64,11 @@ export interface RegisterTie {
   balanced: boolean;
 }
 
+/** What `assets.asset.reconcile.differs` prints of an account: every surface that names one says the same. */
+export const tieParams = (r: RegisterTieRow): Record<string, string> => ({
+  account: r.code, role: r.role, register: r.register, ledger: r.ledger, difference: r.difference,
+});
+
 /** A posted row the ledger held at `$2`: its entry dated by then, and no reversal dated by then. */
 const HELD_AT = `ds.is_posted = true AND EXISTS (
         SELECT 1 FROM journal_entries je_o
@@ -117,16 +123,25 @@ const REGISTER_BY_ACCOUNT = `
    GROUP BY a.id, a.code, a.name
    ORDER BY a.code COLLATE "C"`;
 
-/** The register against its control accounts at `asOf` (today, in the entity's zone, when absent). */
-export async function reconcileAssetRegister(tenantId: string, entityId: string, asOf?: string): Promise<RegisterTie> {
+/**
+ * The register against its control accounts at `asOf` (today, in the entity's
+ * zone, when absent). With `client`, as the caller's transaction sees both.
+ */
+export async function reconcileAssetRegister(
+  tenantId: string,
+  entityId: string,
+  asOf?: string,
+  client?: pg.PoolClient
+): Promise<RegisterTie> {
   const date = await dayOrToday({ tenantId, entityId }, asOf);
-  const accounts = (await query<Row>(REGISTER_BY_ACCOUNT, [entityId, date])).rows;
+  const params = [entityId, date];
+  const accounts = (await (client ? client.query<Row>(REGISTER_BY_ACCOUNT, params) : query<Row>(REGISTER_BY_ACCOUNT, params))).rows;
   if (accounts.length === 0) return { as_of: date, rows: [], balanced: true };
   const ledger = new Map(
     (await queryAccumulatedBalances(
       entityId,
       { date, inclusive: true },
-      { ignoreClosingPolicy: true, accountIds: accounts.map((a) => a.account_id) }
+      { ignoreClosingPolicy: true, accountIds: accounts.map((a) => a.account_id), ...(client ? { client } : {}) }
     )).map((b) => [b.account_id, new Decimal(b.balance)])
   );
   const rows = accounts.map((a): RegisterTieRow => {

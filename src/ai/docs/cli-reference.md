@@ -8660,6 +8660,7 @@ Options:
 
 Commands:
   create|crear [options] <name>          Register a fixed asset with its class, dates, cost and accounts — writes no journal entry
+  import|importar [options]              Register the fixed assets of a CSV file, all of them or none, if they agree with the opening balance; posts nothing
   edit|editar [options] <asset>          Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
   dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
@@ -8738,6 +8739,39 @@ Examples:
   # Bought before this system: its opening balance already carries 72,000.00 of
   # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
   mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
+```
+
+### `mnemosine asset import` (alias: importar)
+
+```
+Usage: mnemosine asset import|importar [options]
+
+Register the fixed assets of a CSV file, all of them or none, if they agree with
+the opening balance; posts nothing
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --file <path>                            CSV file in UTF-8, comma or semicolon; its first row names the columns
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+The first row names the columns. Every asset needs name, category (the name of its class), acquired (YYYY-MM-DD) and cost. The rest are optional: accumulated (the depreciation the opening balance already carries), salvage, life_months or life_years (the class gives it otherwise), in_service, number, serial, description, location, method, tax_method, macrs_class, automobile, and asset_account, accum_account and expense_account (codes of the chart; the class gives them otherwise). Their Spanish names work too (nombre, clase, fecha_de_adquisicion, costo, depreciacion_acumulada, valor_de_desecho, vida_util_meses, inicio_de_uso, numero, serie).
+
+The purchases are already in the opening balance, so no entry is written, and the months it carries are not depreciated again. The cost and the accumulated depreciation of the whole register are compared with each account of that balance: with a difference, nothing is loaded. The number tells one asset from another; without it, the name, the date, the cost and the serial do.
+
+Examples:
+  Always first: each datum that cannot be loaded, each account that does not agree, and nothing written:
+    mnemosine asset import --file ./assets.csv --dry-run
+  All of them, or none:
+    mnemosine asset import --file ./assets.csv --yes
 ```
 
 ### `mnemosine asset edit` (alias: editar)

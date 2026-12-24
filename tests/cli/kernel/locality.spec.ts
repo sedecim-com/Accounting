@@ -209,6 +209,8 @@ describe('the locality baseline', () => {
       'asset show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-886 part 2: asset reconcile reads the database only.
       'asset reconcile': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1269: asset import reads the CSV on this machine and writes the database only.
+      'asset import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
       // MNE-001-1061: a new leaf declares its locality. It only writes the database, and takes no file.
       'asset sale apply': local({ remote: 'server' }),
       // MNE-001-887: a new leaf declares its locality. It writes the database only.

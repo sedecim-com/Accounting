@@ -187,7 +187,7 @@
     "src/services/accruals/amortization-run.ts": "59eb8163b4074795a9de4a58ca100db722d3dab3",
     "src/services/accruals/prepaid-service.ts": "0dc8f453060f4d0c50d77a669fbf685996061bce",
     "src/services/assets/depreciation.ts": "a1fe8be434de03fe9ab62f1edabafc18f869c905",
-    "src/services/assets/asset-service.ts": "a352edc441c9719866354d2988c1ac2cdcd8ac37",
+    "src/services/assets/asset-service.ts": "f245a1c9adc709cd12db3300bf59a327cb7bbb14",
     "src/services/accounting/closing-conductor.ts": "84b5e388b9482fa7c76fc60baa16dd655182efb5",
     "src/services/payroll/common/gl-posting-service.ts": "c93f321c888ab743cd0a5092ee6b05a54040cf51",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
