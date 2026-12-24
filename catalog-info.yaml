@@ -260,6 +260,15 @@ provides:
     # The acts do not move. The withheld IVA of an advance is credited in the month of its
     # application, once the recorded withholdings return of the month of the cash covers it.
     # A bill with no advance, and a month with none, answer as before.
+    # CONTRACT (MNE-001-1348, #1533): POST /v1/payroll/nacha answers `excluded`, `excluded_total`,
+    # `run_net_pay` and `replaces_batch_id`: every paycheck of the run is in the file or named with
+    # its reason. One already in a file that is draft, submitted or settled goes in no other
+    # (`already_in_file`, with `batch_id` and `file_made_on`); a run with nobody left to put in a
+    # file answers 409, where it used to answer a file. `replaces_batch_id` with `reason` rejects a
+    # file never delivered or refused by the bank and makes this one in its place. `company_info`
+    # is validated: a field missing, malformed or unknown is a 422 VALIDATION_ERROR that names it.
+    # With an Idempotency-Key, `content` is only in the first answer: the record of the request
+    # keeps the summary, not the file. Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1334): POST /v1/invoices, for an entity with Mexican books, needs
     # `cfdi_metodo_pago`, PUE or PPD, and answers 422 VALIDATION_ERROR (keys
     # `error.VALIDATION_ERROR.invoice.payment_method_*`) without it; such a body used to be

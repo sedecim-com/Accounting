@@ -17,7 +17,9 @@ import {
   getCustomerTaxProfile,
   setCustomerTaxProfile,
   listCustomerTaxProfiles,
+  customerTaxId,
 } from '../services/ar/customer-service.js';
+import { VENDOR_TAX_ID_TYPES } from '../services/ap/vendor-service.js';
 import { customerImport } from '../services/ar/customer-import.js';
 import { addRecordImportLeaf, type RecordImportDeps } from './record-import-command.js';
 import { t } from '../i18n/index.js';
@@ -432,10 +434,12 @@ export function registerCustomerCommand(program: Command, deps: CustomerCommandD
         if (!opts.name && !opts.firstName) {
           throw usageError({ key: 'ar.customer.create.name_missing' });
         }
-        const taxIdType = opts.taxIdType ?? (opts.taxId ? inferTaxIdType(ctx.country) : undefined);
-        if (taxIdType && !(TAX_ID_TYPES as readonly string[]).includes(taxIdType)) {
-          throw usageError({ key: 'ap.vendor.create.tax_id_type_unknown', params: { value: taxIdType, types: TAX_ID_TYPES.join(', ') } });
+        if (opts.taxIdType && !(VENDOR_TAX_ID_TYPES as readonly string[]).includes(opts.taxIdType)) {
+          throw usageError({ key: 'ap.vendor.create.tax_id_type_unknown', params: { value: opts.taxIdType, types: TAX_ID_TYPES.join(', ') } });
         }
+        // What the person stated, before any default: nine digits say their class (MNE-001-1368).
+        const stated = customerTaxId(opts.taxId, opts.taxIdType);
+        const taxIdType = stated.taxIdType ?? (opts.taxId ? inferTaxIdType(ctx.country) : undefined);
         if (opts.currency && opts.currency.length !== 3) {
           throw usageError({ key: 'ar.customer.create.currency_invalid', params: { value: opts.currency } });
         }
@@ -447,7 +451,7 @@ export function registerCustomerCommand(program: Command, deps: CustomerCommandD
           company_name: opts.name ?? null,
           first_name: opts.firstName ?? null,
           last_name: opts.lastName ?? null,
-          tax_id: opts.taxId ?? null,
+          tax_id: stated.taxId,
           tax_id_type: taxIdType ?? null,
           email: opts.email ?? null,
           phone: opts.phone ?? null,

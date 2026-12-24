@@ -8570,6 +8570,14 @@ QUÉ QUEDA REGISTRADO
     'Esta entidad está constituida en "{country}", que no tiene un tipo de identificador fiscal por omisión. Di cuál con --tax-id-type {types}.',
   'ap.vendor.create.tax_id_type_unknown': '--tax-id-type "{value}" no existe. Usa uno de: {types}.',
   'ap.vendor.create.tax_id_type_alone': 'Llegó --tax-id-type sin --tax-id.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class.
+  'ap.vendor.create.individual_in_argv':
+    'Un SSN o ITIN no se da en --tax-id. Quita --tax-id: con --tax-id-type ssn o itin el número se lee de una tubería o de una pregunta que no muestra lo tecleado. No se escribió nada.',
+  'ap.vendor.create.tin_terminal':
+    'El número se lee de una tubería o de una pregunta que no muestra lo tecleado, y esta terminal no tiene pregunta. Pásalo por tubería: printf \'%s\' "$TIN" | mnemosine vendor create … --tax-id-type ssn',
+  'ap.vendor.create.individual_accepted': '{type} {tin} aceptado: se guarda cifrado, como con el W-9, y se muestra por sus últimos cuatro dígitos.',
+  'ap.vendor.tax.set.individual':
+    'Un {class} se registra con `mnemosine vendor w9 record {vendor} --tin-type {type} …`, que lee el número sin mostrarlo. No se escribió nada.',
   'ap.vendor.create.terms_not_understood':
     'Las condiciones de pago "{terms}" no se entendieron, así que nunca podría calcularse un vencimiento con ellas. Usa "Net 30", "2/10 Net 30" o "Due on receipt".',
   'ap.vendor.create.tax_id_accepted': 'Identificador fiscal {taxId} aceptado bajo: {rule}.',
@@ -11252,6 +11260,26 @@ QUÉ QUEDA REGISTRADO
     'cómo sale el neto: direct_deposit, check o cash; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.pay_run.post.option.post':
     'contabiliza la póliza en el mayor de inmediato, en lugar de dejarla en borrador para revisión',
+  'help.pay_run.deposit.description': 'El archivo de depósito directo de EE. UU. de una corrida, el que una persona entrega al banco',
+  'help.pay_run.deposit.generate.description':
+    'Arma el archivo ACH (NACHA) de una corrida aprobada de EE. UU. y nombra cada recibo que no lleva, con su razón; no se envía nada al banco',
+  'help.pay_run.deposit.generate.argument.id': 'corrida aprobada cuyo neto se deposita',
+  'help.pay_run.deposit.generate.option.file': 'JSON con los datos que el banco le dio a la empresa, el company_info del API',
+  'help.pay_run.deposit.generate.option.output':
+    'dónde se escribe el archivo, legible sólo para su dueño; obligatorio salvo con --dry-run, y no sobrescribe uno que ya existe',
+  'help.pay_run.deposit.generate.option.replace':
+    'archivo de depósito de la corrida que nunca se entregó o que el banco rechazó: queda como rejected y éste toma su lugar; pide --reason',
+  'help.pay_run.deposit.generate.option.reason': 'por qué se reemplaza el archivo, guardado en la bitácora; va con --replace',
+  'help.pay_run.deposit.generate.footer':
+    '--file es un JSON con lo que el banco le dio a la empresa:\n' +
+    '  {company}\n' +
+    '\nEjemplos:\n' +
+    '  Siempre primero: quién va en el archivo y quién no, sin escribir nada:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run\n' +
+    '  El archivo, legible sólo para ti:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach\n' +
+    '  Un recibo va en un solo archivo; el que nunca se entregó, o que el banco rechazó, se reemplaza por su id:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07-b.ach --replace 1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e --reason "El banco lo rechazó"',
   'help.pay_schedule.description':
     'Calendarios de nómina de la entidad: la frecuencia y las fechas que siguen sus periodos de pago',
   'help.pay_schedule.create.description':
@@ -13411,7 +13439,7 @@ QUÉ QUEDA REGISTRADO
   'help.customer.create.option.first_name': 'nombre de pila, para una persona física',
   'help.customer.create.option.last_name': 'apellidos, para una persona física',
   'help.customer.create.option.tax_id': 'RFC (MX), EIN (EE. UU.) o número de IVA (VAT)',
-  'help.customer.create.option.tax_id_type': 'uno de: {types}; se infiere del país de la entidad',
+  'help.customer.create.option.tax_id_type': 'uno de: {types}; se infiere del país de la entidad, salvo con nueve dígitos seguidos, que piden decirlo',
   'help.customer.create.option.email': 'correo del contacto de facturación',
   'help.customer.create.option.phone': 'teléfono de contacto',
   'help.customer.create.option.terms': 'condiciones de pago, p. ej. "Net 30"',
@@ -14013,8 +14041,8 @@ QUÉ QUEDA REGISTRADO
     'Da de alta un proveedor con su identificador fiscal, sus condiciones de pago, su moneda y su cuenta de ' +
     'gasto por omisión',
   'help.vendor.create.argument.name': 'razón social',
-  'help.vendor.create.option.tax_id': 'RFC (México), EIN (EE. UU.) o número de IVA (VAT)',
-  'help.vendor.create.option.tax_id_type': '{types} (por omisión, según el país de la entidad)',
+  'help.vendor.create.option.tax_id': 'RFC (México), EIN (EE. UU.) o número de IVA (VAT); un SSN o ITIN se lee sin ella, de una tubería o de una pregunta oculta',
+  'help.vendor.create.option.tax_id_type': '{types} (por omisión, según el país de la entidad; nueve dígitos seguidos piden decirlo)',
   'help.vendor.create.option.contact': 'persona de contacto',
   'help.vendor.create.option.email': 'correo de contacto',
   'help.vendor.create.option.phone': 'teléfono de contacto',
@@ -14088,7 +14116,7 @@ QUÉ QUEDA REGISTRADO
     'Corrige el identificador fiscal de un proveedor, con el motivo y un registro de auditoría que guarda el valor anterior y el nuevo; no se reescribe ningún documento contabilizado',
   'help.vendor.tax.set.argument.vendor': 'número, nombre o id del proveedor',
   'help.vendor.tax.set.option.tax_id': 'el RFC (México), EIN (EE. UU.) o número de IVA (VAT) correcto; su forma se valida antes de escribir nada (obligatorio)',
-  'help.vendor.tax.set.option.tax_id_type': '{types} (por omisión, el tipo que ya tiene el proveedor y, si no tiene, según el país de la entidad)',
+  'help.vendor.tax.set.option.tax_id_type': '{types} (por omisión, el tipo que ya tiene el proveedor y, si no tiene, según el país de la entidad; nueve dígitos seguidos piden decirlo)',
   'help.vendor.tax.set.option.json': 'salida en JSON',
   'help.vendor.tax.set.footer':
     'Cambia un renglón del catálogo de proveedores y escribe su registro de auditoría: el identificador anterior, el nuevo, quién y por qué.\n' +
@@ -15767,6 +15795,63 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.deposit_file.run_not_approved':
     'No se generó el archivo de depósito de la corrida {id}: está en estado {status}, y el archivo de depósito ' +
     'sólo se genera para una corrida aprobada o pagada. No se escribió nada.',
+  // The US deposit file names who is not in it (MNE-001-1348, #1533).
+  'payrun.deposit_file.excluded.no_net_pay':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, no hay neto que depositar.',
+  'payrun.deposit_file.excluded.employee_not_us':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, el empleado no está registrado en Estados Unidos. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.excluded.no_bank_account':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, no tiene cuenta bancaria registrada. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.excluded.incomplete_bank_account':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, a su cuenta bancaria registrada le falta el número de ruta o el de cuenta. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.excluded.already_in_file':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, ya está en el archivo {batch}, generado el {day}.',
+  'payrun.deposit_file.nothing_left':
+    'No se generó el archivo de depósito de la corrida {id}, no hay recibo que poner en él: {reasons}. No se escribió nada.',
+  'payrun.deposit_file.nothing_left.already_in_file':
+    '{count, plural, one {# ya está} other {# ya están}} en el archivo {batch}, generado el {day}, que sólo se reemplaza si nunca se entregó o el banco lo rechazó',
+  'payrun.deposit_file.nothing_left.no_net_pay': '{count, plural, one {# no tiene} other {# no tienen}} neto que depositar',
+  'payrun.deposit_file.nothing_left.employee_not_us':
+    '{count, plural, one {# es de un empleado que no está registrado} other {# son de empleados que no están registrados}} en Estados Unidos',
+  'payrun.deposit_file.nothing_left.no_bank_account':
+    '{count, plural, one {# no tiene} other {# no tienen}} cuenta bancaria registrada',
+  'payrun.deposit_file.nothing_left.incomplete_bank_account':
+    'a la cuenta bancaria registrada de {count} le falta el número de ruta o el de cuenta',
+  'payrun.deposit_file.nothing_left.no_paychecks': 'la corrida no tiene recibos',
+  'payrun.deposit_file.batch_not_found': 'La corrida {id} no tiene un archivo de depósito {batch}. No se escribió nada.',
+  'payrun.deposit_file.not_replaceable':
+    'El archivo de depósito {batch} está en estado {status}, y sólo se reemplaza uno en draft, submitted o returned. No se escribió nada.',
+  'payrun.deposit_file.reason_required':
+    'Reemplazar un archivo de depósito pide la razón: nunca se entregó, o el banco lo rechazó. No se escribió nada.',
+  'payrun.deposit_file.replace_and_reason':
+    '--replace <batch-id> y --reason <text> van juntos: el archivo que nunca se entregó o que el banco rechazó, y por qué.',
+  'payrun.deposit_file.replaces': 'Este archivo reemplaza al {batch}, que queda como rejected y suelta sus recibos.',
+  'payrun.deposit_file.bank_account_unreadable':
+    'No se generó el archivo de depósito de la corrida {id}: no se puede leer la cuenta bancaria registrada de ' +
+    '{count, plural, one {este empleado} other {estos empleados}}: {employees}. Captúrala de nuevo y genera el archivo. No se escribió nada.',
+  'payrun.deposit_file.does_not_add_up':
+    'No se generó el archivo de depósito de la corrida {id}: los recibos que van suman {included} y los que no van {excluded}, ' +
+    'y la corrida paga {net} netos. No se escribió nada.',
+  'payrun.deposit_file.changed_meanwhile':
+    'No se generó el archivo de depósito de la corrida {id}: sus recibos cambiaron mientras se armaba. No se escribió nada; inténtalo de nuevo.',
+  'payrun.deposit_file.output_required':
+    'Nombra el archivo con --output <path>: lleva cuentas bancarias, así que nunca se imprime. --dry-run no lo pide.',
+  'payrun.deposit_file.exists': '{path} ya existe y no se sobrescribe. Nombra otra ruta con --output.',
+  'payrun.deposit_file.confirm':
+    '¿Generar el archivo de depósito de la corrida {id} con {count, plural, one {# pago} other {# pagos}} por {total}' +
+    '{out, plural, =0 {} one {, dejando fuera # recibo por {left}} other {, dejando fuera # recibos por {left}}}? Sus recibos no van en otro archivo, salvo que --replace nombre a éste.',
+  'payrun.deposit_file.aborted': 'No se generó nada.',
+  'payrun.deposit_file.dry_run':
+    'Ensayo de la corrida {id}: {count, plural, one {# pago} other {# pagos}} en el archivo por {total}, ' +
+    '{out, plural, one {# recibo} other {# recibos}} fuera por {left}, {net} en total. No se escribió nada.',
+  'payrun.deposit_file.done':
+    'Archivo de depósito de la corrida {id} en {path}: {count, plural, one {# pago} other {# pagos}} por {total}, ' +
+    '{out, plural, one {# recibo} other {# recibos}} fuera por {left}, {net} en total. Una persona lo entrega al banco.',
+  'payrun.deposit_file.repeated':
+    'El archivo de depósito de la corrida {id} ya se generó con esta llave, en {path}: se muestra el resultado grabado.',
   // A paycheck that holds a payroll CFDI is not stamped again (MNE-001-736, #601).
   'payrun.cfdi.already_stamped':
     'El recibo {id} no se timbró otra vez: ya tiene un CFDI de nómina, folio {uuid} ({status}), timbrado el ' +
@@ -16397,6 +16482,11 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'record_import.not_yes_no': '«{value}» no es sí ni no.',
   'record_import.currency_invalid': '«{value}» no es una clave de moneda de tres letras, como MXN.',
   'record_import.tax_id_type_alone': 'dice el tipo de un identificador fiscal que el renglón no trae.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class: said by the services, so by every door.
+  'error.VALIDATION_ERROR.tax_id.class_needed':
+    'Nueve dígitos seguidos son un EIN o un SSN, y cada uno tiene su formato. Di la clase en tax_id_type (--tax-id-type): ein, ssn o itin. No se escribió nada.',
+  'error.VALIDATION_ERROR.tax_id.customer_individual':
+    'Un cliente no se da de alta con un {type}: dalo de alta sin el identificador, o con su EIN. No se escribió nada.',
   'record_import.tax_id_type_needed':
     'el país de la entidad no tiene un tipo de identificador fiscal propio, así que cada identificador necesita esta columna con uno de: {types}.',
   'record_import.tax_id_type_unknown': '«{value}» no es uno de: {types}.',
@@ -16419,7 +16509,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.customer.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.customer.import.footer':
-    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
+    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre. Nueve dígitos seguidos piden su tipo_de_identificador, ein; un cliente no se carga con un SSN o ITIN. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine customer import --file ./clientes.csv --dry-run\n' +
@@ -16431,7 +16521,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.vendor.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.vendor.import.footer':
-    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
+    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre. Nueve dígitos seguidos piden su tipo_de_identificador: ein, ssn o itin. Un SSN o ITIN se guarda cifrado, y un archivo que lo trae no se conserva. Cualquier otro archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine vendor import --file ./proveedores.csv --dry-run\n' +

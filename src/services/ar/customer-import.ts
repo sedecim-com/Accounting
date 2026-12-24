@@ -1,6 +1,6 @@
 import type { RecordImport } from '../record-import/engine.js';
 import { auditedSource, taxIdKeys } from '../record-import/engine.js';
-import { createCustomer, customerLabel, type CreateCustomerInput } from './customer-service.js';
+import { createCustomer, customerLabel, customerTaxId, type CreateCustomerInput } from './customer-service.js';
 
 /**
  * MNE-001-1267 (#1327) · What `customer import` says of a customer: its
@@ -31,6 +31,7 @@ export const customerImport: RecordImport<CreateCustomerInput> = {
     const [companyName, firstName] = [row.text('name'), row.text('first_name')];
     if (companyName === null && firstName === null) row.defect('name', { key: 'record_import.name_missing' });
     const tax = await row.taxId(ctx.country);
+    if (tax) await row.attempt('tax_id_type', () => customerTaxId(tax.taxId, tax.taxIdType));
     return {
       entity_id: ctx.scope.entityId,
       created_by: ctx.userId,

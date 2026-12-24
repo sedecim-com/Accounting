@@ -238,7 +238,8 @@ describe('el cuerpo publicado es el que la API valida', () => {
     // 67 since decision review #1515: `POST /payroll/employees/:id/opening-ytd`.
     // 68 since MNE-001-1287: `POST /bank-accounts/:account_id/auto-match`, the days it reads.
     // 69 since MNE-001-1333: `POST /payroll/pay-runs/:id/post-to-gl` takes the method.
-    expect(conCuerpo.length).toBe(69);
+    // 70 since MNE-001-1348: `POST /payroll/nacha` validates what the bank gave the company.
+    expect(conCuerpo.length).toBe(70);
   });
 
   it('el cuerpo es obligatorio cuando el esquema rechaza el objeto vacío', () => {

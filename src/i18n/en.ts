@@ -9551,6 +9551,14 @@ WHAT IS RECORDED
     'This entity is incorporated in "{country}", which has no default tax id type. Say which one with --tax-id-type {types}.',
   'ap.vendor.create.tax_id_type_unknown': 'Unknown --tax-id-type "{value}". Use one of: {types}.',
   'ap.vendor.create.tax_id_type_alone': '--tax-id-type was given without --tax-id.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class.
+  'ap.vendor.create.individual_in_argv':
+    'An SSN or ITIN is not given in --tax-id. Leave --tax-id out: with --tax-id-type ssn or itin the number is read from a pipe or from a prompt that does not echo. Nothing was written.',
+  'ap.vendor.create.tin_terminal':
+    'The number is read from a pipe or from a prompt that does not echo, and this terminal has no prompt. Pipe it: printf \'%s\' "$TIN" | mnemosine vendor create … --tax-id-type ssn',
+  'ap.vendor.create.individual_accepted': '{type} {tin} accepted: it is stored encrypted, as with the W-9, and shown by its last four digits.',
+  'ap.vendor.tax.set.individual':
+    'An {class} is recorded with `mnemosine vendor w9 record {vendor} --tin-type {type} …`, which reads the number without showing it. Nothing was written.',
   'ap.vendor.create.terms_not_understood':
     'Payment terms "{terms}" were not understood, so no due date could ever be computed from them. Use "Net 30", "2/10 Net 30" or "Due on receipt".',
   'ap.vendor.create.tax_id_accepted': 'Tax id {taxId} accepted under: {rule}.',
@@ -12531,6 +12539,26 @@ WHAT IS RECORDED
   'help.pay_run.post.option.method':
     'how the net pay moves: direct_deposit, check or cash; required, never assumed: a terminal asks for it',
   'help.pay_run.post.option.post': 'post the entry to the ledger now instead of leaving a draft for review',
+  'help.pay_run.deposit.description': 'The US direct-deposit file of a run, the one a person delivers to the bank',
+  'help.pay_run.deposit.generate.description':
+    'Build the ACH (NACHA) file of an approved US run and name each paycheck it does not carry, with the reason; nothing is sent to the bank',
+  'help.pay_run.deposit.generate.argument.id': 'approved pay run whose net pay is deposited',
+  'help.pay_run.deposit.generate.option.file': 'JSON with the data the bank gave the company, the company_info of the API',
+  'help.pay_run.deposit.generate.option.output':
+    'where the file is written, readable by its owner only; required except with --dry-run, and a file already there is not written over',
+  'help.pay_run.deposit.generate.option.replace':
+    'deposit file of the run that was never delivered or that the bank refused: it becomes rejected and this one takes its place; needs --reason',
+  'help.pay_run.deposit.generate.option.reason': 'why the file is replaced, kept in the audit log; goes with --replace',
+  'help.pay_run.deposit.generate.footer':
+    '--file is a JSON with what the bank gave the company:\n' +
+    '  {company}\n' +
+    '\nExamples:\n' +
+    '  Always first: who goes in the file and who does not, and nothing written:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run\n' +
+    '  The file, readable by you only:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach\n' +
+    '  A paycheck goes in one file only; one never delivered, or refused by the bank, is replaced by its id:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07-b.ach --replace 1b2c3d4e-5f6a-4b7c-8d9e-0f1a2b3c4d5e --reason "The bank refused it"',
   'help.pay_schedule.description': 'Pay schedules of the entity: the frequency and dates its pay periods follow',
   'help.pay_schedule.create.description': 'Create a pay schedule with its frequency, first period start and pay day rule',
   'help.pay_schedule.create.option.name': 'name of the schedule, as the accountant knows it',
@@ -14676,7 +14704,7 @@ WHAT IS RECORDED
   'help.customer.create.option.first_name': 'given name, for an individual',
   'help.customer.create.option.last_name': 'family name, for an individual',
   'help.customer.create.option.tax_id': 'RFC (MX), EIN (US) or VAT number',
-  'help.customer.create.option.tax_id_type': "one of: {types}; inferred from the entity's country",
+  'help.customer.create.option.tax_id_type': "one of: {types}; inferred from the entity's country, except for nine digits in a row, which need it stated",
   'help.customer.create.option.email': 'billing contact email',
   'help.customer.create.option.phone': 'contact phone',
   'help.customer.create.option.terms': 'payment terms, e.g. "Net 30"',
@@ -15276,8 +15304,8 @@ WHAT IS RECORDED
   'help.vendor.create.description':
     'Register a vendor with its tax id, terms, currency and default expense account',
   'help.vendor.create.argument.name': 'company name',
-  'help.vendor.create.option.tax_id': 'RFC (Mexico), EIN (USA) or VAT number',
-  'help.vendor.create.option.tax_id_type': "{types} (defaults from the entity's country)",
+  'help.vendor.create.option.tax_id': 'RFC (Mexico), EIN (USA) or VAT number; an SSN or ITIN is read without it, from a pipe or a hidden prompt',
+  'help.vendor.create.option.tax_id_type': "{types} (defaults from the entity's country; nine digits in a row need it stated)",
   'help.vendor.create.option.contact': 'contact person',
   'help.vendor.create.option.email': 'contact email',
   'help.vendor.create.option.phone': 'contact phone',
@@ -15350,7 +15378,7 @@ WHAT IS RECORDED
     'Correct the tax id of a vendor, with the reason and an audit row that keeps the old and the new value; no posted document is rewritten',
   'help.vendor.tax.set.argument.vendor': 'vendor number, name or id',
   'help.vendor.tax.set.option.tax_id': 'the correct RFC (Mexico), EIN (USA) or VAT number; its shape is validated before anything is written (required)',
-  'help.vendor.tax.set.option.tax_id_type': "{types} (defaults to the type the vendor has, then to the entity's country)",
+  'help.vendor.tax.set.option.tax_id_type': "{types} (defaults to the type the vendor has, then to the entity's country; nine digits in a row need it stated)",
   'help.vendor.tax.set.option.json': 'JSON output',
   'help.vendor.tax.set.footer':
     'This changes one row of the vendor master and writes its audit row: the old tax id, the new one, who and why.\n' +
@@ -17118,6 +17146,62 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.deposit_file.run_not_approved':
     'No deposit file was built for run {id}: it is {status}, and a deposit file is built only for a run ' +
     'that is approved or paid. Nothing was written.',
+  // The US deposit file names who is not in it (MNE-001-1348, #1533).
+  'payrun.deposit_file.excluded.no_net_pay':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, there is no net pay to deposit.',
+  'payrun.deposit_file.excluded.employee_not_us':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, the employee is not registered in the United States. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.no_bank_account':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, has no bank account on file. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.incomplete_bank_account':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, the bank account on file has no routing number or no account number. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.already_in_file':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, it is already in file {batch}, made on {day}.',
+  'payrun.deposit_file.nothing_left':
+    'No deposit file was built for run {id}, there is no paycheck to put in it: {reasons}. Nothing was written.',
+  'payrun.deposit_file.nothing_left.already_in_file':
+    '{count, plural, one {# is} other {# are}} already in file {batch}, made on {day}, which is replaced only when it was never delivered or the bank refused it',
+  'payrun.deposit_file.nothing_left.no_net_pay': '{count, plural, one {# has} other {# have}} no net pay to deposit',
+  'payrun.deposit_file.nothing_left.employee_not_us':
+    '{count, plural, one {# is of an employee} other {# are of employees}} not registered in the United States',
+  'payrun.deposit_file.nothing_left.no_bank_account': '{count, plural, one {# has} other {# have}} no bank account on file',
+  'payrun.deposit_file.nothing_left.incomplete_bank_account':
+    '{count, plural, one {# has} other {# have}} a bank account on file with no routing number or no account number',
+  'payrun.deposit_file.nothing_left.no_paychecks': 'the run has no paychecks',
+  'payrun.deposit_file.batch_not_found': 'Run {id} has no deposit file {batch}. Nothing was written.',
+  'payrun.deposit_file.not_replaceable':
+    'Deposit file {batch} is {status}, and only one that is draft, submitted or returned is replaced. Nothing was written.',
+  'payrun.deposit_file.reason_required':
+    'Replacing a deposit file needs the reason: it was never delivered, or the bank refused it. Nothing was written.',
+  'payrun.deposit_file.replace_and_reason':
+    '--replace <batch-id> and --reason <text> go together: the file that was never delivered or that the bank refused, and why.',
+  'payrun.deposit_file.replaces': 'This file replaces {batch}, which becomes rejected and lets its paychecks go.',
+  'payrun.deposit_file.bank_account_unreadable':
+    'No deposit file was built for run {id}: the bank account on file of {count, plural, one {this employee} other {these employees}} ' +
+    'cannot be read: {employees}. Capture it again and generate the file. Nothing was written.',
+  'payrun.deposit_file.does_not_add_up':
+    'No deposit file was built for run {id}: the paychecks in the file add up to {included} and those left out to {excluded}, ' +
+    'and the run pays {net} net. Nothing was written.',
+  'payrun.deposit_file.changed_meanwhile':
+    'No deposit file was built for run {id}: its paychecks changed while the file was being built. Nothing was written; try again.',
+  'payrun.deposit_file.output_required':
+    'Name the file with --output <path>: it carries bank accounts, so it is never printed. --dry-run needs none.',
+  'payrun.deposit_file.exists': '{path} already exists and is not written over. Name another path with --output.',
+  'payrun.deposit_file.confirm':
+    'Generate the deposit file of run {id} with {count, plural, one {# payment} other {# payments}} for {total}' +
+    '{out, plural, =0 {} one {, leaving # paycheck out for {left}} other {, leaving # paychecks out for {left}}}? Its paychecks go in no other file unless --replace names this one.',
+  'payrun.deposit_file.aborted': 'Nothing was generated.',
+  'payrun.deposit_file.dry_run':
+    'Rehearsal of run {id}: {count, plural, one {# payment} other {# payments}} in the file for {total}, ' +
+    '{out, plural, one {# paycheck} other {# paychecks}} left out for {left}, {net} in all. Nothing was written.',
+  'payrun.deposit_file.done':
+    'Deposit file of run {id} in {path}: {count, plural, one {# payment} other {# payments}} for {total}, ' +
+    '{out, plural, one {# paycheck} other {# paychecks}} left out for {left}, {net} in all. A person delivers it to the bank.',
+  'payrun.deposit_file.repeated':
+    'The deposit file of run {id} was already generated under this key, in {path}: the recorded result is shown.',
   // A paycheck that holds a payroll CFDI is not stamped again (MNE-001-736, #601).
   'payrun.cfdi.already_stamped':
     'Paycheck {id} was not stamped again: it already has a payroll CFDI, folio {uuid} ({status}), stamped at ' +
@@ -17757,6 +17841,11 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'record_import.not_yes_no': '"{value}" is neither yes nor no.',
   'record_import.currency_invalid': '"{value}" is not a currency code of three letters, such as MXN.',
   'record_import.tax_id_type_alone': 'it states the type of a tax id, and the row has no tax id.',
+  // MNE-001-1368 (#1533) · nine digits in a row say their class: said by the services, so by every door.
+  'error.VALIDATION_ERROR.tax_id.class_needed':
+    'Nine digits in a row are an EIN or an SSN, and each has its own format. State the class in tax_id_type (--tax-id-type): ein, ssn or itin. Nothing was written.',
+  'error.VALIDATION_ERROR.tax_id.customer_individual':
+    'A customer is not registered with an {type}: register it without the identifier, or with its EIN. Nothing was written.',
   'record_import.tax_id_type_needed':
     "the entity's country has no tax id type of its own, so each tax id needs this column with one of: {types}.",
   'record_import.tax_id_type_unknown': '"{value}" is not one of: {types}.',
@@ -17779,7 +17868,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.customer.import.option.file':
     'CSV file in UTF-8, comma or semicolon; its first row names the columns',
   'help.customer.import.footer':
-    'The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
+    'The first row names the columns: name (or first_name and last_name), tax_id, tax_id_type, email, phone, terms, currency. Their Spanish names work too (nombre, rfc, correo, telefono, condiciones, moneda). A tax id tells one customer from another; without one, or with a generic RFC, the name does. Nine digits in a row need their tax_id_type, ein; a customer is not loaded with an SSN or ITIN. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
     '\nExamples:\n' +
     '  Always first: the row and the column of every datum that cannot be loaded, and nothing written:\n' +
     '    mnemosine customer import --file ./customers.csv --dry-run\n' +
@@ -17791,7 +17880,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.vendor.import.option.file':
     'CSV file in UTF-8, comma or semicolon; its first row names the columns',
   'help.vendor.import.footer':
-    'The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. The file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
+    'The first row names the columns: name, contact, tax_id, tax_id_type, email, phone, terms, currency, default_account (a code of the chart), 1099 and supplies_merchandise (yes or no), and those of the DIOT: diot_party_type, diot_operation_type, foreign_tax_id, country, other_jurisdiction, nationality. Their Spanish names work too (nombre, rfc, cuenta_de_gasto, tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais). A file with a bank, account or CLABE column is refused whole. A tax id tells one vendor from another; without one, or with a generic RFC, the name does. Nine digits in a row need their tax_id_type: ein, ssn or itin. An SSN or ITIN is stored encrypted, and a file that carries one is not kept. Any other file is kept as it is, once, with the load that creates something from it; --dry-run keeps nothing.\n' +
     '\nExamples:\n' +
     '  Always first: the row and the column of every datum that cannot be loaded, and nothing written:\n' +
     '    mnemosine vendor import --file ./vendors.csv --dry-run\n' +

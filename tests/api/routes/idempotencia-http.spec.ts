@@ -104,6 +104,19 @@ beforeAll(async () => {
     })
   );
 
+  // The route says what the record of the request keeps (MNE-001-1348).
+  r.post(
+    '/files',
+    declararRiesgoRuta({
+      riesgo: 'irreversible',
+      escribe: 'a made-up file',
+      recorded: (body) => ({ summary: (body as { summary: string }).summary }),
+    }),
+    asyncHandler(async (_req: Request, res: Response) => {
+      res.json({ content: 'the whole file', summary: 'one line' });
+    })
+  );
+
   // Un 204: lo contestan DELETE /v1/webhooks/:id y DELETE
   // /v1/xml/processing-rules/:id, las dos irreversibles.
   r.delete(
@@ -347,5 +360,15 @@ describe('una llave que no se puede honrar se rechaza, no se ignora', () => {
     expect(r.status).toBe(422);
     expect(JSON.stringify(r.body)).toContain('200');
     expect(corridas.pagos ?? 0).toBe(0);
+  });
+});
+
+describe('a route says what the record of the request keeps', () => {
+  it('the first answer goes out whole; the record and the repeated answer have what the route kept', async () => {
+    const first = await pedir('POST', '/v1/files', { cuerpo: {}, llave: 'F-1' });
+    expect(first).toMatchObject({ status: 200, body: { content: 'the whole file', summary: 'one line' }, repetida: false });
+    expect([...almacen.filas.values()].map((row) => row.resultado)).toEqual([{ estado: 200, cuerpo: { summary: 'one line' } }]);
+    const second = await pedir('POST', '/v1/files', { cuerpo: {}, llave: 'F-1' });
+    expect(second).toEqual({ status: 200, body: { summary: 'one line' }, repetida: true });
   });
 });
