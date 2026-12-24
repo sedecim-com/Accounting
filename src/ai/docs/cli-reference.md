@@ -5272,6 +5272,7 @@ Commands:
   edit|editar [options] <ref>      Edit a DRAFT invoice: dates, memo or its
                                    lines (issued ones are voided or credited,
                                    never edited)
+  line|linea                       The lines of an issued invoice
   delete|eliminar [options] <ref>  Delete a DRAFT that never touched the ledger;
                                    its folio stays as a documented gap
   series|serie                     Folio series: the counters this entity draws
@@ -5502,6 +5503,51 @@ Examples:
   mnemosine invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
   # Replace ALL the lines of the draft: what you pass IS the invoice.
   mnemosine invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
+```
+
+### `mnemosine invoice line` (alias: linea)
+
+```
+Usage: mnemosine invoice line|linea [options] [command]
+
+The lines of an issued invoice
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  set|fijar [options] <ref>  Say the VAT regime of a line with no VAT, on an
+                             invoice already issued: neither its amounts nor its
+                             entry change
+  help [command]             display help for command
+```
+
+#### `mnemosine invoice line set` (alias: fijar)
+
+```
+Usage: mnemosine invoice line set|fijar [options] <ref>
+
+Say the VAT regime of a line with no VAT, on an invoice already issued: neither
+its amounts nor its entry change
+
+Arguments:
+  ref                      invoice number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --line <n>               line number
+  --vat <regime>           0 (taxed at 0 %), exento (exempt) or no_objeto (not
+                           subject to VAT)
+  --reason <text>          why it takes that regime; kept in the audit trail
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  A sale with no VAT, typed before the lines said their regime, was the rent of a house:
+    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "House rent"
 ```
 
 ### `mnemosine invoice delete` (alias: eliminar)

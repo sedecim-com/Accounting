@@ -199,8 +199,9 @@ describe('the definitive IVA of the month equals the hand calculation', () => {
     expect(found?.mensaje).toMatch(/0\.0000.*10\.5000/);
   });
 
-  it('a manual 0 % line cannot say it is not exempt: the finding says so', () => {
-    expect(wp.findings.find((h) => h.codigo === 'IVA-WP-ZERO-RATE-UNVERIFIED')?.mensaje).toMatch(/^500\.0000/);
+  // One that never said it is tests/integration/mne-001-1306-unstated-sale-regime.int.spec.ts.
+  it('a line that states 0 % has nothing left to confirm', () => {
+    expect(wp.findings.find((h) => h.codigo === 'IVA-WP-ZERO-RATE-UNVERIFIED')).toBeUndefined();
   });
 
   it('every line adjusted to whole by CFF art. 20 by default: 102 payable', () => {

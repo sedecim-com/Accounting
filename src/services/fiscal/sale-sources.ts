@@ -21,6 +21,11 @@ export interface SaleSource {
   lines: RenglonDeGasto[];
   /** Base "no objeto" of the whole document, in its currency: the CFDI's, or its lines' that say so. */
   notSubject: string;
+  /**
+   * MNE-001-1306 · The zero-tax lines that never said their regime, by number,
+   * and their base: counted at 0 % in `lines`, named by whoever prorates.
+   */
+  unstated?: { lines: number[]; base: string };
   /** True when the lines came from the CFDI, false when from invoice_lines. */
   fromCfdi: boolean;
 }
@@ -69,9 +74,9 @@ export async function saleSources(
   const manual = ids.filter((id) => !bySale.has(id));
   if (manual.length === 0) return bySale;
   const { rows } = await client.query<{
-    invoice_id: string; tipo_factor: string | null; tax_rate: string | null; tax_code: string | null; line_amount: string; tax_amount: string;
+    invoice_id: string; line_number: number; tipo_factor: string | null; tax_rate: string | null; tax_code: string | null; line_amount: string; tax_amount: string;
   }>(
-    `SELECT il.invoice_id, il.tipo_factor, il.tax_rate::text, il.tax_code, il.line_amount::text, il.tax_amount::text
+    `SELECT il.invoice_id, il.line_number, il.tipo_factor, il.tax_rate::text, il.tax_code, il.line_amount::text, il.tax_amount::text
        FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
       WHERE i.entity_id = $1 AND il.invoice_id = ANY($2::uuid[])
       ORDER BY il.invoice_id, il.line_number`,
@@ -85,6 +90,10 @@ export async function saleSources(
     if (factor === 'no_objeto') {
       sale.notSubject = q4(new Decimal(sale.notSubject).plus(r.line_amount));
       continue;
+    }
+    if (factor === null && new Decimal(r.tax_amount).isZero() && !new Decimal(r.line_amount).isZero()) {
+      const before = sale.unstated ?? { lines: [], base: q4(0) };
+      sale.unstated = { lines: [...before.lines, r.line_number], base: q4(new Decimal(before.base).plus(r.line_amount)) };
     }
     const exempt = factor === 'exento';
     sale.lines.push({

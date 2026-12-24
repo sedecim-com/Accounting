@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { resolveInvoiceMetodoPago } from '../accounting/iva-cash-basis.js';
+import type { UnstatedSale } from './unstated-sales.js';
 import { saleSources } from './sale-sources.js';
 import {
   desglosarDocumento,
@@ -70,8 +71,8 @@ export interface IssuedCreditNotesOfRange {
   contributions: DocumentContribution[];
   breakdown: Desglose;
   notSubject: Decimal;
-  /** Base at 0 % taken out of manual sales, for IVA-WP-ZERO-RATE-UNVERIFIED. Negative. */
-  manualZeroRate: Decimal;
+  /** MNE-001-1306 · the base each note takes out of an invoice's lines that never said their regime. Negative. */
+  unstated: UnstatedSale[];
   findings: Hallazgo[];
   causes: NoteGapCause[];
 }
@@ -184,7 +185,7 @@ export async function issuedCreditNotesOfRange(
   uncaused: ReadonlyMap<string, readonly UncausedRestitution[]> = new Map()
 ): Promise<IssuedCreditNotesOfRange> {
   const out: IssuedCreditNotesOfRange = {
-    contributions: [], breakdown: desgloseCero(), notSubject: new Decimal(0), manualZeroRate: new Decimal(0), findings: [], causes: [],
+    contributions: [], breakdown: desgloseCero(), notSubject: new Decimal(0), unstated: [], findings: [], causes: [],
   };
   const rows = await notesOfRange(client, entityId, range);
   const sources = await saleSources(client, entityId, [...new Set(rows.flatMap((n) => (n.invoice_id ? [n.invoice_id] : [])))]);
@@ -243,7 +244,12 @@ export async function issuedCreditNotesOfRange(
     const notSubject = new Decimal(porcionDelDocumento(source?.notSubject ?? '0', portion)).negated();
     out.breakdown = sumarDesgloses(out.breakdown, split);
     out.notSubject = out.notSubject.plus(notSubject);
-    if (!source?.fromCfdi) out.manualZeroRate = out.manualZeroRate.plus(split.tasa0.base);
+    if (source?.unstated) {
+      out.unstated.push({
+        invoiceNumber: n.invoice_number as string, lines: source.unstated.lines,
+        base: new Decimal(porcionDelDocumento(source.unstated.base, portion)).negated(),
+      });
+    }
     if (n.invoice_id) {
       const expected = new Decimal(n.invoice_tax as string).times(portion.aplicadoAhora).dividedBy(n.invoice_total as string);
       if (expected.minus(iva).abs().greaterThan(CENT)) {

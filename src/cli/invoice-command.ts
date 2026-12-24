@@ -7,6 +7,7 @@ import { resolveReviewer } from '../ai/draft-service.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
+import { setSaleLineVat } from '../services/ar/sale-line-vat.js';
 import { resolveCustomer, customerLabel } from '../services/ar/customer-service.js';
 import {
   listInvoices,
@@ -893,6 +894,33 @@ export function registerInvoiceCommand(program: Command, deps: InvoiceCommandDep
             p.dim(`  ${t('ar.invoice.edit.still_draft')}\n`)
         );
       })
+  );
+
+  // ---- invoice line set --------------------------------------------
+  // MNE-001-1306: only the regime of an issued line with no tax. The amounts and the entry stay.
+  const line = describeCommand(invoice.command('line').alias('linea'), 'help.invoice.line.description');
+  const lineSet = describeCommand(line.command('set').alias('fijar'), 'help.invoice.line.set.description');
+  argumentByKey(lineSet, '<ref>', 'help.invoice.line.set.argument.ref');
+  withContext(lineSet);
+  optionByKey(lineSet, '--line <n>', 'help.invoice.line.set.option.line', { mandatory: true });
+  optionByKey(lineSet, '--vat <regime>', 'help.invoice.line.set.option.vat', { mandatory: true });
+  optionByKey(lineSet, '--reason <text>', 'help.invoice.line.set.option.reason', { mandatory: true });
+  declareRisk(lineSet, { risk: 'escritura', agent: false, writes: 'invoice_lines' });
+  lineSet.addHelpText('after', () => `\n${t('help.invoice.line.set.footer')}\n`);
+  lineSet.action((ref: string, opts: CommonOpts & { line: string; vat: string; reason: string }) =>
+    run(async () => {
+      const ctx = await writeEntityOf(opts);
+      const lineNumber = Number(opts.line);
+      if (!Number.isInteger(lineNumber) || lineNumber < 1) {
+        throw usageError({ key: 'ap.bill.line_number_invalid', params: { line: String(opts.line) } });
+      }
+      const target = await resolveInvoice(ctx.entityId, ref);
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const set = await setSaleLineVat({ entityId: ctx.entityId, userId: reviewer.userId }, target.id, lineNumber, opts.vat, opts.reason);
+      process.stdout.write(`${deps.palette.green('✔')} ${t('ar.invoice.line.vat_set', {
+        invoice: set.invoiceNumber, line: set.line, before: set.before ?? 'unstated', after: set.after,
+      })}\n`);
+    })
   );
 
   // ---- invoice delete ----------------------------------------------

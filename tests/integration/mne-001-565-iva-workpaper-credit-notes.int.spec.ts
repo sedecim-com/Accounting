@@ -249,7 +249,8 @@ describe('an issued credit note in the IVA paper (LIVA art. 7)', () => {
     expect(box(july, 'exento')).toEqual({ base: '450.00', iva: '0.00' });
     expect(july.ledger.iva_trasladado).toBe('0.0000');
     expect(codes(july)).not.toContain('IVA-WP-CHARGED-VS-LEDGER');
-    expect(july.findings.find((h) => h.codigo === 'IVA-WP-ZERO-RATE-UNVERIFIED')?.mensaje).toContain('900.0000');
+    // The sale stated its 0 %, so nothing stops the proportion (MNE-001-1306).
+    expect(codes(july)).not.toContain('IVA-WP-PRORATION-SALE-REGIME-UNSTATED');
     expect(july.figures.proration).toMatchObject({ taxedActs: '900.0000', totalActs: '1350.0000' });
   });
 

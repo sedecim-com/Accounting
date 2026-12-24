@@ -1,9 +1,12 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
-import { ValidationError } from '../../utils/errors.js';
+import { withTransaction } from '../../database/connection.js';
+import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { entityUsesCashBasisIva } from '../accounting/iva-cash-basis.js';
+import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { VAT_STANDARD_RATE_KEY } from '../fiscal/asset-sales.js';
-import { VAT_REGIMES, saysExempt, type SaleLineFactor } from '../fiscal/vat-regime.js';
+import { saleSources } from '../fiscal/sale-sources.js';
+import { VAT_REGIMES, factorOfSaleLine, saysExempt, type SaleLineFactor } from '../fiscal/vat-regime.js';
 import { saleBorderRate, type BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 import { LegalParameterUnavailableError, findLegalParameterAt, legalParameterAt, notInForce } from '../jurisdiction/legal-parameters.js';
 
@@ -128,5 +131,86 @@ export async function vatOfSaleLines(
         : { key: 'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force', params: { line, value: stated, date, allowed } }, 'tax_rate');
     }
     return { tipo_factor: 'tasa', tax_rate: inForce };
+  });
+}
+
+/** The regimes an issued line with no tax can be stated in. */
+const UNTAXED_REGIMES = ['0', 'exento', 'no_objeto'] as const;
+
+/** What an issued line said of its VAT before, and what it says now. */
+export interface SaleLineVatSet {
+  invoiceNumber: string;
+  line: number;
+  /** One of `VAT_REGIMES`, or null: it did not say. */
+  before: string | null;
+  after: (typeof UNTAXED_REGIMES)[number];
+}
+
+/**
+ * MNE-001-1306 (#1534) · Says the VAT regime of one line, with no tax, of an
+ * invoice already issued. The three regimes carry the same zero, so neither
+ * the amounts nor the entry move and any period takes it; the IVA paper reads
+ * it. Audited with its reason, like `setBillLineIvaCredit`. Refused by key: a
+ * line with tax (its rate says it), a draft (`invoice edit` does it), a sale
+ * whose CFDI the books hold (that CFDI says it) and changing what a line
+ * already states under a stamped CFDI, which would contradict it.
+ */
+export async function setSaleLineVat(
+  scope: { entityId: string; userId: string }, invoiceId: string, lineNumber: number, regime: string, reason: string
+): Promise<SaleLineVatSet> {
+  const refuse = (key: 'reason' | 'unknown' | 'draft' | 'taxed' | 'from_cfdi' | 'stamped', params: Record<string, string | number>): ValidationError =>
+    new ValidationError({ key: `error.VALIDATION_ERROR.invoice.line_vat_${key}`, params }, key === 'reason' ? 'reason' : 'vat_regime');
+  const after = UNTAXED_REGIMES.find((r) => r === regime.trim());
+  if (!after) throw refuse('unknown', { value: regime, allowed: UNTAXED_REGIMES.join(', ') });
+  const why = reason.trim();
+  if (why === '') throw refuse('reason', { line: lineNumber });
+
+  return withTransaction(async (client) => {
+    const { rows: [line] } = await client.query<{
+      id: string; invoice_number: string; status: string; stamped: boolean;
+      tipo_factor: string | null; tax_code: string | null; tax_rate: string | null; tax_amount: string;
+    }>(
+      `SELECT il.id, i.invoice_number, i.status, i.cfdi_status = 'stamped' AS stamped,
+              il.tipo_factor, il.tax_code, il.tax_rate::text, il.tax_amount::text
+         FROM invoice_lines il JOIN invoices i ON i.id = il.invoice_id
+        WHERE i.id = $1 AND i.entity_id = $2 AND il.line_number = $3 AND i.status NOT IN ('void', 'cancelled')
+        FOR UPDATE OF il`,
+      [invoiceId, scope.entityId, lineNumber]
+    );
+    if (!line) throw new NotFoundError('Invoice line', `${invoiceId} line ${lineNumber}`);
+    const named = { invoice: line.invoice_number, line: lineNumber };
+    if (!(await entityUsesCashBasisIva(client, scope.entityId))) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican', params: { line: lineNumber } }, 'vat_regime');
+    }
+    if (line.status === 'draft') throw refuse('draft', named);
+    const factor = factorOfSaleLine(line);
+    const before = factor === 'tasa' ? new Decimal(line.tax_rate ?? 0).toString() : factor;
+    if (!new Decimal(line.tax_amount).isZero() || (factor === 'tasa' && before !== '0')) {
+      throw refuse('taxed', { ...named, rate: before ?? '-', tax: new Decimal(line.tax_amount).toFixed(2) });
+    }
+    if ((await saleSources(client, scope.entityId, [invoiceId])).get(invoiceId)?.fromCfdi) throw refuse('from_cfdi', named);
+    if (line.stamped && before !== null && before !== after) throw refuse('stamped', { ...named, before, after });
+
+    const next = after === '0' ? { tipo_factor: 'tasa', tax_rate: '0' } : { tipo_factor: after, tax_rate: null };
+    const updated = await client.query(
+      `UPDATE invoice_lines il SET tipo_factor = $3, tax_rate = $4
+         FROM invoices i
+        WHERE il.id = $1 AND i.id = il.invoice_id AND i.entity_id = $2 AND il.tax_amount = 0
+          AND i.status NOT IN ('draft', 'void', 'cancelled')`,
+      [line.id, scope.entityId, next.tipo_factor, next.tax_rate]
+    );
+    if (updated.rowCount !== 1) throw new ConflictError(`Invoice ${line.invoice_number} line ${lineNumber} changed while it was being set; nothing was written.`);
+    await registrarAuditoria(client, {
+      tenantId: await tenantDe(client, scope.entityId),
+      legalEntityId: scope.entityId,
+      userId: scope.userId,
+      action: 'update',
+      entityType: 'invoice_lines',
+      entityId: line.id,
+      oldValues: { tipo_factor: line.tipo_factor, tax_rate: line.tax_rate },
+      newValues: next,
+      reason: why,
+    });
+    return { invoiceNumber: line.invoice_number, line: lineNumber, before, after };
   });
 }
