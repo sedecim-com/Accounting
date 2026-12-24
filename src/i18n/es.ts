@@ -12097,6 +12097,42 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que el ISR no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
   // ==== end of MNE-001-300 ====
+  // ==== MNE-001-850 · annual income-tax show (issue #1422) ====
+  'help.annual.income_tax.record.description': 'Registra una partida que concilia el resultado contable con la renta gravable del ejercicio, con su fuente',
+  'help.annual.income_tax.record.option.year': 'ejercicio a cuyo papel de trabajo pertenece la partida (AAAA)',
+  'help.annual.income_tax.record.option.kind': 'la partida: {kinds}',
+  'help.annual.income_tax.record.option.amount': 'el importe, cero o más: la partida ya dice si suma o resta',
+  'help.annual.income_tax.record.option.source': 'de dónde sale la partida: la cédula, el listado o el reporte que la contiene',
+  'help.annual.income_tax.record.footer':
+    'Cada partida mueve una cifra en un sentido: las de ingresos suman o restan a los ingresos acumulables, las de deducciones suman o restan a las deducciones autorizadas, y ptu_paid es la PTU pagada en el ejercicio (LISR art. 9 fr. I).\n' +
+    'No se sobrescribe nada: la última captura de una partida es la vigente, y las anteriores se conservan. Captura 0 para decir que una partida es cero.\n' +
+    'Las pérdidas fiscales pendientes no son una partida: son las que `mnemosine annual figure record --kind pending_tax_losses` guarda de la declaración del ejercicio anterior.\n' +
+    '\nEjemplos:\n' +
+    '  Los no deducibles de 2026, sin escribir nada:\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind non_deductible_expenses --amount 60000 --source "relación de no deducibles 2026" --dry-run\n' +
+    '  La deducción fiscal de inversiones que sustituye a la depreciación contable:\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind book_depreciation --amount 120000 --source "asset book diff al 2026-12-31"\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind tax_depreciation --amount 150000 --source "cédula de deducción de inversiones 2026"',
+  'help.annual.income_tax.show.description': 'Muestra el papel de trabajo del ISR anual: del resultado contable al resultado fiscal, el impuesto y la base de la PTU',
+  'help.annual.income_tax.show.option.year': 'ejercicio del papel de trabajo (AAAA)',
+  'help.annual.income_tax.show.footer':
+    'El resultado contable son los ingresos del ejercicio menos sus gastos como los tiene el mayor, sin los asientos de cierre. Las partidas capturadas lo llevan a los ingresos acumulables y a las deducciones autorizadas; menos la PTU pagada es la utilidad fiscal, y menos las pérdidas pendientes actualizadas a junio el resultado fiscal, a la tasa vigente al 31 de diciembre (LISR art. 9).\n' +
+    'La base de la PTU no resta la PTU pagada ni las pérdidas, y sí resta la parte no deducible de los pagos exentos (LISR art. 9, sus dos últimos párrafos). Una partida sin capturar cuenta como cero, y el papel lo dice.\n' +
+    'No escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  El papel de trabajo de 2026:\n' +
+    '    mnemosine annual income-tax show --year 2026',
+  'annual.income_tax.item.kind_invalid': '--kind "{value}" no es una partida del papel de trabajo: usa una de {kinds}. No se escribió nada.',
+  'annual.income_tax.item.dry_run': 'Ensayo: ésta es la partida que se registraría; no se escribió nada.',
+  'annual.income_tax.item.next': 'Registrada. Mírala en el papel de trabajo: `mnemosine annual income-tax show --year {year}`.',
+  'annual.income_tax.workpaper.finding.items_not_captured': 'Sin capturar en {year}, así que cuentan como cero: {kinds}. Captura 0 en cada una que sea cero.',
+  'annual.income_tax.workpaper.finding.losses_not_captured': 'No hay pérdidas fiscales pendientes capturadas de la declaración de {year}: no se aplica ninguna. Si no hay, captura 0 con `mnemosine annual figure record --kind pending_tax_losses`.',
+  'annual.income_tax.workpaper.finding.losses_stale': 'Las pérdidas pendientes capturadas son de la declaración de {source}; este ejercicio aplica las que quedaron al cierre de {year} (LISR art. 57). Captúralas con `mnemosine annual figure record --kind pending_tax_losses --year {year}`. El resultado fiscal y el impuesto quedan retenidos.',
+  'annual.income_tax.workpaper.finding.losses_not_updated': 'Las pérdidas pendientes están actualizadas a {through} y deben llegar a {target} (LISR art. 57): {reason} El resultado fiscal y el impuesto quedan retenidos.',
+  'annual.income_tax.workpaper.finding.deduction_control_not_applied': 'Los ingresos acumulables pasan de {threshold}: la LISR art. 78-A limita las deducciones y las pérdidas del ejercicio, y este papel todavía no aplica esos límites. La utilidad fiscal, el resultado fiscal y el impuesto quedan retenidos; la base de la PTU sigue en pie (art. 78-A, segundo párrafo).',
+  'annual.income_tax.workpaper.finding.deduction_control_excluded': 'El despacho contesta {exclusion} a isr_deduction_control_exclusion: los límites de la LISR art. 78-A no aplican (art. 78-E).',
+  'error.VALIDATION_ERROR.income_tax_workpaper.regime': 'La entidad tributa en el régimen {regime}: el papel de trabajo del art. 9 LISR es el del régimen general (601).',
+  // ==== end of MNE-001-850 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
   // ==== MNE-001-884 · annual inventory close (issue #1464) ====
   'policy.inventory_period_end_method.question':

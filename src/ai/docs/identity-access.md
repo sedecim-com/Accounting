@@ -57,7 +57,9 @@ entity is resolved, its tenant becomes the context automatically.
   `fiscal_credential_access_log`, `closing_packs` (the sealed close
   dossier), `income_tax_annual_inputs`, `income_tax_annual_return_totals` and
   `income_tax_returns_without_coefficient` (the annual-return figures of the
-  provisional ISR, and the returns that gave no profit coefficient), `sat_download_packages` (the SAT packages exactly as
+  provisional ISR, and the returns that gave no profit coefficient),
+  `income_tax_annual_workpaper_items` (the items of the annual ISR workpaper,
+  each with its source; MNE-001-850), `sat_download_packages` (the SAT packages exactly as
   delivered, the only copy once they expire) and the record of filed returns
   — `filed_tax_returns`, `filed_tax_return_credits` and `tax_balance_uses`,
   where an amended return is a new row linked to the one it replaces —,

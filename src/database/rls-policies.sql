@@ -147,7 +147,7 @@ DECLARE
   -- El criterio para entrar es tener el disparador que rechaza UPDATE y
   -- DELETE (migraciones 033 y 035); esta lista es su reflejo, y
   -- src/plan/criterios.ts falla si las dos dejan de coincidir.
-  append_only text[] := ARRAY['audit_log', 'fiscal_credential_access_log', 'closing_packs', 'income_tax_annual_inputs', 'sat_download_packages', 'filed_tax_returns', 'filed_tax_return_credits', 'tax_balance_uses', 'journal_entry_payment_traces', 'migration_source_files', 'inventory_movements', 'income_tax_annual_return_totals', 'payroll_opening_ytd', 'income_tax_returns_without_coefficient', 'employee_benefit_terms', 'year_close_attestations'];
+  append_only text[] := ARRAY['audit_log', 'fiscal_credential_access_log', 'closing_packs', 'income_tax_annual_inputs', 'sat_download_packages', 'filed_tax_returns', 'filed_tax_return_credits', 'tax_balance_uses', 'journal_entry_payment_traces', 'migration_source_files', 'inventory_movements', 'income_tax_annual_return_totals', 'payroll_opening_ytd', 'income_tax_returns_without_coefficient', 'employee_benefit_terms', 'year_close_attestations', 'income_tax_annual_workpaper_items'];
   -- The law tables (MNE-001-655). Every firm of the installation reads the same
   -- rows, so the application adds law with its date and does not rewrite it.
   --   law_tables: the ones a command adds to (legal-parameter import, inpc

@@ -187,6 +187,7 @@ import { registerInpcCommand } from './inpc-command.js';
 import { registerPtuCommand } from './ptu-command.js';
 import { registerIsrCommand } from './isr-command.js';
 import { registerIncomeTaxProvisionCommand } from './income-tax-provision-command.js';
+import { registerAnnualIncomeTaxWorkpaperCommand } from './annual-income-tax-workpaper-command.js';
 import { registerAnnualInventoryCommand } from './annual-inventory-command.js';
 import { registerPayrollIsnCommands } from './payroll-isn-command.js';
 import { registerGarnishmentCommand } from './garnishment-command.js';
@@ -3653,6 +3654,9 @@ registerIsrCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-300 (#111): the year's current income tax, proposed at close as a
 // draft for review from the fiscal result the accountant captures.
 registerIncomeTaxProvisionCommand(program, { palette: c, shutdown, reportError });
+// MNE-001-850 (#1422): the annual ISR workpaper, from the accounting result to
+// the fiscal result, with the items the accountant captures with their source.
+registerAnnualIncomeTaxWorkpaperCommand(program, { palette: c, shutdown, reportError });
 // MNE-001-884 (#1464): the inventory counted at year end, proposed as a draft
 // that takes the inventory account to it against cost of sales.
 registerAnnualInventoryCommand(program, { palette: c, shutdown, reportError });
