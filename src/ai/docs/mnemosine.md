@@ -42,7 +42,7 @@ the user through them (read the "playbooks" doc for the full protocols):
   `mnemosine pay-schedule create|list` and `mnemosine pay-period create|list`,
   `mnemosine pay-run create|calculate|approve|post`, `mnemosine ptu run|void` for the PTU,
   `mnemosine payslip list|show` and `mnemosine imss sua export`
-  (`pay-run post` leaves the run's entry as a draft for `mnemosine review`; `--post` posts it;
+  (`pay-run post --method …` leaves the run's entry as a draft for `mnemosine review`; `--post` posts it;
   under `payroll_wages_recognition` = accrue_at_period_end, the default, the payment of the
   net on the pay date is a second draft or entry, approved in review like the first);
   everything else in payroll is still the module's REST endpoints (see the payroll doc).

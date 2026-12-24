@@ -197,7 +197,7 @@ describe('after_remittance (the default): the payment parks what it withheld', (
     await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'cash_over_limit_outside_ingestion', 'draft_reclassification', f.userId);
     const b = await fees('2026-07-01');
     await recordVendorPayment({
-      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '9533.33', paymentDate: '2026-07-10', paymentMethod: 'cash',
+      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '9533.33', paymentDate: '2026-07-10', paymentMethod: 'cash', bankLeftUnnamed: true,
       applications: [{ documentId: b.id, amountApplied: '9533.33' }],
     }, f.userId);
     const { rows } = await query<{ lines: { account_code: string; debit?: number; credit?: number }[] }>(

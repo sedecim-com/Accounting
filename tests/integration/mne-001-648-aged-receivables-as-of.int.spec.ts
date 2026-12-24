@@ -70,7 +70,7 @@ async function collect(invoice: Invoice, amount: string, date: string, currency 
     {
       entityId: f.entityId, counterpartyId: customerId, paymentAmount: amount, paymentDate: date,
       paymentMethod: 'spei', applications: [{ documentId: invoice.id, amountApplied: amount }],
-      ...(currency === 'MXN' ? {} : { currencyCode: currency, exchangeRate: '17.5000', bankAccountId: await bankAccountIn(f, currency) }),
+      ...(currency === 'MXN' ? { bankLeftUnnamed: true } : { currencyCode: currency, exchangeRate: '17.5000', bankAccountId: await bankAccountIn(f, currency) }),
     },
     f.userId
   );

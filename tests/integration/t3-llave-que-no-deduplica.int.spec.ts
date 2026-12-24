@@ -139,10 +139,10 @@ describe('receipt record honra la llave que acepta', () => {
     const folio = await facturaEmitida();
     const antesPagos = await contar(`SELECT count(*) n FROM customer_payments WHERE entity_id = $1`);
 
-    const primera = await correr(['receipt', 'record', folio, '--amount', '5000', '--idempotency-key', 'k-cobro']);
+    const primera = await correr(['receipt', 'record', folio, '--amount', '5000', '--method', 'spei', '--idempotency-key', 'k-cobro']);
     expect(primera.exitCode, primera.err).toBe(0);
 
-    const segunda = await correr(['receipt', 'record', folio, '--amount', '5000', '--idempotency-key', 'k-cobro']);
+    const segunda = await correr(['receipt', 'record', folio, '--amount', '5000', '--method', 'spei', '--idempotency-key', 'k-cobro']);
     expect(segunda.exitCode, segunda.err).toBe(0);
     expect(segunda.err, 'el reintento tiene que DECIR que es el resultado grabado').toContain(
       'Idempotency hit'
@@ -193,7 +193,7 @@ describe('receipt record honra la llave que acepta', () => {
     const folio = await facturaEmitida();
     const antesPagos = await contar(`SELECT count(*) n FROM customer_payments WHERE entity_id = $1`);
 
-    const args = ['receipt', 'record', folio, '--amount', '5000', '--on-account', '--idempotency-key', 'k-cuenta'];
+    const args = ['receipt', 'record', folio, '--amount', '5000', '--method', 'spei', '--on-account', '--idempotency-key', 'k-cuenta'];
     const primera = await correr(args);
     expect(primera.exitCode, primera.err).toBe(0);
 
@@ -209,10 +209,10 @@ describe('receipt record honra la llave que acepta', () => {
   it('la misma llave con OTRA carga se acusa como reuso, y no cobra nada', async () => {
     const folio = await facturaEmitida();
     const antes = await contar(`SELECT count(*) n FROM customer_payments WHERE entity_id = $1`);
-    const a = await correr(['receipt', 'record', folio, '--amount', '2000', '--idempotency-key', 'k-reuso']);
+    const a = await correr(['receipt', 'record', folio, '--amount', '2000', '--method', 'spei', '--idempotency-key', 'k-reuso']);
     expect(a.exitCode, a.err).toBe(0);
     // Mismo folio y misma llave, otro importe: es OTRO acto.
-    const b = await correr(['receipt', 'record', folio, '--amount', '1000', '--idempotency-key', 'k-reuso']);
+    const b = await correr(['receipt', 'record', folio, '--amount', '1000', '--method', 'spei', '--idempotency-key', 'k-reuso']);
     expect(b.exitCode).toBe(ExitCode.CONFLICT);
     expect(b.err).toContain('DIFFERENT payload');
     expect(await contar(`SELECT count(*) n FROM customer_payments WHERE entity_id = $1`)).toBe(antes + 1);
@@ -224,9 +224,9 @@ describe('payment create honra la llave que acepta', () => {
     const folio = await gastoAprobado();
     const antes = await contar(`SELECT count(*) n FROM vendor_payments WHERE entity_id = $1`);
 
-    const primera = await correr(['payment', 'create', folio, '--amount', '3000', '--idempotency-key', 'k-pago']);
+    const primera = await correr(['payment', 'create', folio, '--amount', '3000', '--method', 'spei', '--idempotency-key', 'k-pago']);
     expect(primera.exitCode, primera.err).toBe(0);
-    const segunda = await correr(['payment', 'create', folio, '--amount', '3000', '--idempotency-key', 'k-pago']);
+    const segunda = await correr(['payment', 'create', folio, '--amount', '3000', '--method', 'spei', '--idempotency-key', 'k-pago']);
     expect(segunda.exitCode, segunda.err).toBe(0);
     expect(segunda.err).toContain('Idempotency hit');
 
@@ -255,7 +255,7 @@ describe('payment create honra la llave que acepta', () => {
     const folio = await gastoAprobado();
     const antes = await contar(`SELECT count(*) n FROM vendor_payments WHERE entity_id = $1`);
 
-    const base = ['payment', 'create', folio, '--amount', '3000', '--idempotency-key', 'k-campos'];
+    const base = ['payment', 'create', folio, '--amount', '3000', '--method', 'spei', '--idempotency-key', 'k-campos'];
     const primera = await correr([...base, '--memo', 'primera transferencia']);
     expect(primera.exitCode, primera.err).toBe(0);
 

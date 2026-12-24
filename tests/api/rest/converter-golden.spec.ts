@@ -149,7 +149,8 @@ describe('the census of every published request body', () => {
       // 2 since MNE-001-976: the body of `PUT /payroll/employees/:id/w4`.
       // 3 since MNE-001-634: the body of `POST /invoices/:id/payments`.
       // 4 since decision review #1515: the body of `POST /payroll/employees/:id/opening-ytd`.
-      strict: 4,
+      // 5 since MNE-001-1333: the body of `POST /payroll/pay-runs/:id/post-to-gl`.
+      strict: 5,
       // 15: 12 on develop plus 3 since MNE-001-309 — `pacId` (a refine against the PAC registry) is read by three bodies.
       // 17 since MNE-001-976: the W-4 (`parseW4`) is read by two bodies, POST /employees and PUT /employees/:id/w4.
       // 18 since MNE-001-286: `ending_balance_per_bank` of POST /bank-accounts/:account_id/reconciliations is a refined decimal.

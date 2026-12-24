@@ -5,7 +5,8 @@ import { boundedString, uuidString } from '../../../utils/zod-compat.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { NotFoundError, NotImplementedError } from '../../../utils/errors.js';
+import { NotFoundError, NotImplementedError, textIn } from '../../../utils/errors.js';
+import { VENDOR_PAYMENT_METHODS } from '../../../services/payments/payment-method.js';
 import { recordVendorPayment } from '../../../services/payments/payment-service.js';
 import { attestEntryAsync } from '../../../services/accounting/index.js';
 import {
@@ -83,7 +84,9 @@ const vendorPaymentSchema = z.object({
   entity_id: uuidString(),
   vendor_id: uuidString(),
   payment_amount: numericLike,
-  payment_method: boundedString({ min: 1 }),
+  // CONTRACT (MNE-001-1333): how the money moved is stated, as one of these methods,
+  // because the VAT of a check waits until it is cashed.
+  payment_method: z.enum(VENDOR_PAYMENT_METHODS),
   payment_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),
   bank_account_id: uuidString().optional(),
   // CONTRACT (MNE-001-1151): what the bank moved, in the books' currency, for a
@@ -257,6 +260,10 @@ router.post('/payments', declararRiesgoRuta({ riesgo: 'irreversible', escribe: '
       payment_number: result.paymentNumber,
       journal_entry_id: result.journalEntry?.id ?? null,
       applied: result.documentos,
+      // CONTRACT (MNE-001-1332): our account the money moved, null when the
+      // entity has none registered, which a warning says in the reader's language.
+      bank_account_id: result.bankAccount?.id ?? null,
+      warnings: (result.warnings ?? []).map((w) => textIn(w, responseLanguage(res))),
       // CONTRACT: each finding's `message` is rendered in the response's
       // negotiated language, never the server's; messageKey and messageParams
       // (noteKey and noteParams when present) are its identity (catalog-info.yaml, #654).

@@ -652,6 +652,24 @@ export const EN = {
     'The amount the bank moved (--bank-amount) has to be greater than zero; "{amount}" is not. Nothing was recorded.',
   'error.VALIDATION_ERROR.payment.bank_account_inactive':
     'The bank account "{account}" is inactive: it records no new movements. Choose an active account from `bank account list`.',
+  // MNE-001-1332 · which account of ours the money moved, in src/services/payments/own-bank-account.ts.
+  'error.VALIDATION_ERROR.payment.method_unstated':
+    '{stated, select, yes {"{value}" is not a payment method.} other {The payment method is missing.}} How the money moved is stated, never assumed: a cheque moves its VAT only when it is cashed (LIVA art. 1o.-B). Name it in `payment_method`: {methods}. Nothing was recorded.',
+  'error.VALIDATION_ERROR.payment.own_account_unstated':
+    '{kind, select, cash {This is cash and the entity has {count, plural, =0 {no active cash box} other {# active cash boxes}}} card {This was paid with our credit card and the entity has {count, plural, =0 {no active credit-card account} other {# active credit-card accounts}}} other {The entity has {count} active bank accounts}}, and nothing says which account the money moved: {accounts}. No account is assumed (Código de Comercio art. 33 A: each operation has to be identified). Nothing was recorded. Name it with --bank (bank_account_id over REST){count, plural, =0 {, or register it with `mnemosine bank account create --type {kind, select, cash {petty-cash} other {credit-card}}`} other {}}.',
+  'error.VALIDATION_ERROR.payment.only_account_other_currency':
+    'The only active bank account, "{account}", is kept in {kept} and the money moved is in {currency}, so it is not taken for granted. Nothing was recorded. Name the account with --bank (bank_account_id over REST), or register the one kept in {currency} with `mnemosine bank account create`.',
+  'error.VALIDATION_ERROR.payment.own_account_without_ledger':
+    'The bank account "{account}" is not linked to a ledger account of this entity, so its entry has nowhere to go. Nothing was recorded. Link it with `mnemosine bank account set "{account}" --gl-account <code>`.',
+  // MNE-001-1333 · how the money moved, in src/cli/payment-method-option.ts.
+  'payment.method.missing':
+    'required option \'--method <method>\' not specified: how the money moved is never assumed, because a cheque moves its VAT only when it is cashed (LIVA art. 1o.-B). It is one of: {methods}. Nothing was recorded.',
+  'payment.method.unknown':
+    '--method "{value}" is not a payment method. It is one of: {methods}. Nothing was recorded.',
+  'payment.method.question':
+    'How did the money move? No answer is assumed.\n{methods}\nName or number:',
+  'payment.bank_role_used':
+    'The entity has no bank account registered, so the entry moved the ledger account of the `banco` role and the payment names no account of ours. Register it with `mnemosine bank account create` and the next one will name it.',
   'error.VALIDATION_ERROR.payment.advance_other_currency':
     'The advance comes in {currency} and this entity keeps its books in {functional}. I do not record it converted, because the rate and its source are decided by the firm in the policy `fuente_tipo_cambio`, not by me; and I do not record it unconverted, because it would post a figure in another currency as if it were in this one. Apply the {side, select, cliente {receipt} other {payment}} to a document in its currency, or record the advance in {functional}.',
   'error.VALIDATION_ERROR.payment.vendor_unresolved': 'The vendor of the payment could not be determined.',
@@ -1799,7 +1817,7 @@ export const EN = {
 
   // MNE-001-1330 (issue #1529): the money of the receipt (REP) is already on file, on account. `side` is `ar` or `ap`.
   'error.CFDI_REQUIERE_DECISION.rep_money_on_account':
-    'This payment node documents {amount} {currency} paid on {date}, and {count, plural, one {a {side, select, ar {customer receipt} other {vendor payment}} already on file keeps} other {# {side, select, ar {customer receipts} other {vendor payments}} already on file keep}} at least that much on account: {payments}. One payment has one receipt (CFF art. 29-A fr. VII b), and recording it again would move the bank twice, so nothing was recorded or linked. If it is the same money, apply it with {side, select, ar {`mnemosine receipt apply <receipt> --invoice <invoice> --amount <amount> --date <date>`} other {`mnemosine payment apply <payment> --bill <bill> --amount <amount> --date <date>`}}. If it is other money, record it by hand with {side, select, ar {`mnemosine receipt record <invoice> --amount <amount> --date <date>`} other {`mnemosine payment create <bill> --amount <amount> --date <date>`}}. The date is the one of the payment, whose month the VAT follows. Then run `mnemosine rep reconcile`, which links the one applied.',
+    'This payment node documents {amount} {currency} paid on {date}, and {count, plural, one {a {side, select, ar {customer receipt} other {vendor payment}} already on file keeps} other {# {side, select, ar {customer receipts} other {vendor payments}} already on file keep}} at least that much on account: {payments}. One payment has one receipt (CFF art. 29-A fr. VII b), and recording it again would move the bank twice, so nothing was recorded or linked. If it is the same money, apply it with {side, select, ar {`mnemosine receipt apply <receipt> --invoice <invoice> --amount <amount> --date <date>`} other {`mnemosine payment apply <payment> --bill <bill> --amount <amount> --date <date>`}}. If it is other money, record it by hand with {side, select, ar {`mnemosine receipt record <invoice> --amount <amount> --date <date> --method <method>`} other {`mnemosine payment create <bill> --amount <amount> --date <date> --method <method>`}}. The date is the one of the payment, whose month the VAT follows. Then run `mnemosine rep reconcile`, which links the one applied.',
   'rep.payment_on_account': '{number} ({date}, {left} {currency} on account)',
 
   // MNE-001-1246: a warning saved with the receipt whose payment names no account of ours, and why.
@@ -12443,6 +12461,8 @@ WHAT IS RECORDED
     'Build the payroll entry of an approved run and leave it as a draft for `mnemosine review`; ' +
     '--post posts it directly',
   'help.pay_run.post.argument.id': 'approved pay run whose entry is built',
+  'help.pay_run.post.option.method':
+    'how the net pay moves: direct_deposit, check or cash; required, never assumed: a terminal asks for it',
   'help.pay_run.post.option.post': 'post the entry to the ledger now instead of leaving a draft for review',
   'help.pay_schedule.description': 'Pay schedules of the entity: the frequency and dates its pay periods follow',
   'help.pay_schedule.create.description': 'Create a pay schedule with its frequency, first period start and pay day rule',
@@ -14627,8 +14647,10 @@ WHAT IS RECORDED
     'Customer collections: record cash, apply on-account balance, unapply, and reverse bounced checks',
   'help.receipt.record.option.amount': 'amount, in the document currency',
   'help.receipt.record.option.date': 'value date (YYYY-MM-DD); defaults to today',
-  'help.receipt.record.option.method': 'cash, check, ach, wire, spei, credit_card or other',
-  'help.receipt.record.option.bank': "bank account name or id; without it the entity's `banco` role is used",
+  'help.receipt.record.option.method':
+    'cash, check, ach, wire, spei, credit_card, debit_card, stripe, paypal or other; required, never assumed: a terminal asks for it',
+  'help.receipt.record.option.bank':
+    "bank account name or id; without it, the entity's only one (in cash, its only cash box); with several, it is refused",
   'help.receipt.record.option.bank_amount':
     "what the bank credited, in the currency of the bank account, when that is not the receipt's: the gap against the invoice's rate is realized FX (fx_payment_through_other_currency_account = bank_amount)",
   'help.receipt.record.option.reference': 'bank reference or transfer number',
@@ -14696,7 +14718,8 @@ WHAT IS RECORDED
   'help.credit_note.refund.record.argument.ref': 'credit note number or id',
   'help.credit_note.refund.record.option.amount': 'amount given back; without it, all the note has left',
   'help.credit_note.refund.record.option.date': 'day the money left (YYYY-MM-DD, default today); never before the note',
-  'help.credit_note.refund.record.option.bank': "bank account it left from, by name or id; without it the entity's `banco` role is used",
+  'help.credit_note.refund.record.option.bank':
+    "bank account it left from, by name or id; without it, the entity's only one; with several, it is refused",
   'help.credit_note.refund.record.footer':
     'It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names.\n' +
     '\nExamples:\n' +
@@ -15364,8 +15387,10 @@ WHAT IS RECORDED
   'help.payment.create.argument.bill': 'bill number, vendor invoice number or id',
   'help.payment.create.option.amount': 'amount, in the document currency',
   'help.payment.create.option.date': 'value date (YYYY-MM-DD); defaults to today',
-  'help.payment.create.option.method': 'cash, check, ach, wire, spei, credit_card, debit_card or other',
-  'help.payment.create.option.bank': "bank account name or id; without it the entity's `banco` role is used",
+  'help.payment.create.option.method':
+    'cash, check, ach, wire, spei, credit_card, debit_card or other; required, never assumed: a terminal asks for it',
+  'help.payment.create.option.bank':
+    "bank account name or id; without it, the entity's only one (in cash, its only cash box); with several, it is refused",
   'help.payment.create.option.json': 'JSON output',
   'help.payment.create.option.check_number': 'cheque number; only valid with --method check',
   'help.payment.create.option.to_account': 'account that received the money (CtaDest of the SAT voucher)',

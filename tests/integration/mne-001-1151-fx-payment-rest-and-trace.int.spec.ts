@@ -175,7 +175,7 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; err: string }> 
 }
 
 /**
- * USD 1,000.00 paid with no bank account: it posts to the `banco` role, 1111, in dollars at 18.30.
+ * USD 1,000.00 paid with no bank account, as it was recorded before MNE-001-1332: it posts to the `banco` role, 1111, in dollars at 18.30.
  * Decision review #1506: such a payment is recorded only while 1111 itself declares dollars (or was
  * recorded before that rule), so 1111 declares them for the payment and drops them before the link.
  */
@@ -186,7 +186,7 @@ async function paidWithoutAccount(): Promise<{ id: string; entry: string }> {
   await declare('USD');
   const r = await recordVendorPayment(
     {
-      entityId: f.entityId, paymentAmount: '1000.00', paymentDate: DAY, paymentMethod: 'spei', bankAccountId: null,
+      entityId: f.entityId, paymentAmount: '1000.00', paymentDate: DAY, paymentMethod: 'spei', bankAccountId: null, bankLeftUnnamed: true,
       applications: [{ documentId: bill.id, amountApplied: '1000.00' }],
     },
     f.userId
@@ -276,7 +276,7 @@ describe('bank_amount: the bank took 18,400.00 for a bill of USD 1,000.00 at 18.
   it('REST gives the entry `payment create --bank-amount` gives: 1111 CR 18,400.00, 2110 DR 18,000.00 in dollars, 6320 DR 400.00', async () => {
     const viaCli = await approvedBill('1000.00', '0.00');
     const r1 = await cli([
-      'payment', 'create', viaCli.number, '--amount', '1000.00', '--date', DAY,
+      'payment', 'create', viaCli.number, '--amount', '1000.00', '--method', 'spei', '--date', DAY,
       '--bank', 'Operativa BBVA', '--bank-amount', '18400.00',
     ]);
     expect(r1.err).not.toMatch(/error/i);
@@ -311,7 +311,9 @@ describe('bank_amount: the bank took 18,400.00 for a bill of USD 1,000.00 at 18.
     expect(euro.code).toBe('FX_BANK_CURRENCY_MISMATCH');
     expect(euro.message).toContain('EUR');
     const noAccount = await restRefused(usd, '1000.00', { bank_amount: '18400.00' });
-    expect(noAccount.code).toBe('FX_BANK_AMOUNT_NOT_APPLICABLE');
+    // Two active accounts and none named: it asks which, before it looks at the amount (MNE-001-1332).
+    expect(noAccount.code).toBe('VALIDATION_ERROR');
+    expect(noAccount.message).toContain('Cuenta en euros, Operativa BBVA');
     const zero = await restRefused(usd, '1000.00', { bank_account_id: operativaId, bank_amount: '0' });
     expect(zero.code).toBe('VALIDATION_ERROR');
     const fraction = await restRefused(usd, '1000.00', { bank_account_id: operativaId, bank_amount: '18400.005' });

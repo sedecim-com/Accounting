@@ -65,7 +65,7 @@ async function paidWithoutBank(
   const billId = await approvedBill(...bill, date, extra.rate);
   const r = await recordVendorPayment(
     {
-      entityId: f.entityId, paymentAmount: bill[2], paymentDate: date, paymentMethod: 'spei',
+      entityId: f.entityId, paymentAmount: bill[2], paymentDate: date, paymentMethod: 'spei', bankLeftUnnamed: true,
       cuentaDestino: extra.toAccount ?? TO_ACCOUNT, bancoDestinoSat: extra.toBank ?? '002',
       ...(extra.rate ? { exchangeRate: extra.rate } : {}),
       applications: [{ documentId: billId, amountApplied: bill[2] }],

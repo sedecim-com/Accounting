@@ -246,7 +246,7 @@ describe('a date that would put the event before what it depends on is refused, 
 describe('the allocation\'s day where nobody gave one', () => {
   it('receipt record applies on the receipt\'s own date', async () => {
     const inv = await invoice('2026-07-01');
-    const out = await receipt(['record', inv.number, '--amount', '1160.00', '--date', '2026-07-12']);
+    const out = await receipt(['record', inv.number, '--amount', '1160.00', '--method', 'spei', '--date', '2026-07-12']);
     expect(await allocations(out.payment_number)).toEqual([{ applied_on: '2026-07-12', unapplied_on: null }]);
   });
 
@@ -262,7 +262,7 @@ describe('the allocation\'s day where nobody gave one', () => {
 
   it('a row written before migration 332 is read by its receipt\'s date, as before', async () => {
     const inv = await invoice('2026-07-01');
-    const out = await receipt(['record', inv.number, '--amount', '1160.00', '--date', '2026-07-12']);
+    const out = await receipt(['record', inv.number, '--amount', '1160.00', '--method', 'spei', '--date', '2026-07-12']);
     await query(
       `UPDATE payment_allocations SET applied_on = NULL
         WHERE payment_id = (SELECT id FROM customer_payments WHERE entity_id = $1 AND payment_number = $2)`,

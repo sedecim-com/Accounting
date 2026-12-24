@@ -391,7 +391,7 @@ describe('C · la corrida con subsidio mayor que el ISR se puede postear al mayo
   it('control: cuando el ISR retenido supera al subsidio entregado, el asiento cuadra', async () => {
     // 1 500 (ISR 77.28 absorbed, nothing handed over) + 8 000 (withholds 799.46).
     const { payRunId } = await corridaCompleta('2026-04-01', '2026-04-15', '2026-04-15', [1500, 8000]);
-    const entryId = await postPayRunToGL(payRunId, f.userId, f.tenantId, f.entityId);
+    const entryId = await postPayRunToGL(payRunId, f.userId, f.tenantId, f.entityId, 'direct_deposit');
     expect(entryId).toBeTruthy();
     expect(await subsidyDebits(entryId)).toBe(0);
   });
@@ -400,7 +400,7 @@ describe('C · la corrida con subsidio mayor que el ISR se puede postear al mayo
     // Two workers of 1 500: nobody has ISR withheld, and the 374.04 of excess
     // are not handed over, so the entry has nothing to book for them.
     const { payRunId } = await corridaCompleta('2026-05-01', '2026-05-15', '2026-05-15', [1500, 1500]);
-    const entryId = await postPayRunToGL(payRunId, f.userId, f.tenantId, f.entityId);
+    const entryId = await postPayRunToGL(payRunId, f.userId, f.tenantId, f.entityId, 'direct_deposit');
     expect(await subsidyDebits(entryId)).toBe(0);
   });
 
@@ -409,7 +409,7 @@ describe('C · la corrida con subsidio mayor que el ISR se puede postear al mayo
     // 264.30 = 48.21). The old sum netted the two to −138.81 and debited it;
     // the entry now credits the 48.21 withheld (#600).
     const { payRunId } = await corridaCompleta('2026-06-01', '2026-06-15', '2026-06-15', [1500, 4500]);
-    const entryId = await postPayRunToGL(payRunId, f.userId, f.tenantId, f.entityId);
+    const entryId = await postPayRunToGL(payRunId, f.userId, f.tenantId, f.entityId, 'direct_deposit');
     expect(await subsidyDebits(entryId)).toBe(0);
     const { rows } = await query<{ credit: string }>(
       `SELECT credit_amount::text AS credit FROM journal_entry_lines

@@ -285,7 +285,8 @@ describe('payment, prepaid and tax-deposit, help by key (#314, MNE-001-239)', ()
         option('payment reverse', '--reason'),
       ].map((o) => o.mandatory)
     ).toEqual([true, true, true, true]);
-    expect(option('payment create', '--method').defaultValue).toBe('spei');
+    // MNE-001-1333: how the money moved is stated, never assumed.
+    expect(option('payment create', '--method').defaultValue).toBeUndefined();
     expect(option('payment apply', '--mode').defaultValue).toBe('partial');
     for (const long of ['--bill', '--amount', '--discount']) {
       expect(option('payment apply', long).parseArg?.('y', ['x']), long).toEqual(['x', 'y']);

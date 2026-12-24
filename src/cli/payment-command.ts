@@ -4,7 +4,7 @@ import { getLanguage } from '../i18n/index.js';
 import type { Command } from 'commander';
 import { BillStatus } from '../types/index.js';
 import { query } from '../database/connection.js';
-import { NotFoundError } from '../utils/errors.js';
+import { NotFoundError, textIn } from '../utils/errors.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
@@ -41,7 +41,9 @@ import { todayFor } from '../services/policy/today.js';
 import { terminalText } from '../utils/printable-text.js';
 import { getVendorPayment, type VendorPaymentDetail } from '../services/payments/vendor-payment-detail.js';
 import { completePaymentTrace } from '../services/payments/payment-trace-service.js';
-import { listedTraceFields, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
+import { VENDOR_PAYMENT_METHODS } from '../services/payments/payment-method.js';
+import { statedMethod, type AskText } from './payment-method-option.js';
+import { listedTraceFields, sayOwnAccount, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
 import { argumentByKey, describeCommand, optionByKey } from './kernel/index.js';
 import { t } from '../i18n/index.js';
 import { FOREIGN_BANK_CODE } from '../services/sat/anexo24/official-enumerations.js';
@@ -77,6 +79,8 @@ export interface PaymentCommandDeps {
   home?: string;
   /** Costura de prueba para la confirmación. */
   confirm?: (question: string) => Promise<boolean>;
+  /** Test seam of the question for `--method`. */
+  askMethod?: AskText;
 }
 
 interface CommonOpts {
@@ -100,7 +104,8 @@ interface ShowOpts extends CommonOpts {
 interface MontoOpts extends CommonOpts {
   amount: string;
   date?: string;
-  method: string;
+  /** Never assumed: `statedMethod` fills it before anything is read. */
+  method?: string;
   bank?: string;
   reference?: string;
   memo?: string;
@@ -147,9 +152,11 @@ Examples:
   # Record a transfer that already left the bank, against one approved bill.
   mnemosine payment create BILL-2026-00007 --amount 16820.00 --date 2026-07-31 --method spei
   # Pay early and take the discount the terms allow: 820.00 of liability that no cash extinguishes.
-  mnemosine payment create BILL-2026-00007 --amount 16000.00 --discount 820.00 --memo "Pronto pago 2/10 Net 30"
+  mnemosine payment create BILL-2026-00007 --amount 16000.00 --method spei --discount 820.00 --memo "Pronto pago 2/10 Net 30"
+  # A cheque: the IVA of the bill waits until the bank cashes it.
+  mnemosine payment create BILL-2026-00007 --amount 16820.00 --method check --check-number 0001234
   # See the effect on the bill and on the ledger, writing nothing.
-  mnemosine payment create BILL-2026-00007 --amount 16820.00 --dry-run
+  mnemosine payment create BILL-2026-00007 --amount 16820.00 --method spei --dry-run
 `,
   apply: `
 Examples:
@@ -225,7 +232,7 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
   const montoFlags = (cmd: Command): Command => {
     optionByKey(cmd, '--amount <amount>', 'help.payment.create.option.amount', { mandatory: true });
     optionByKey(cmd, '--date <date>', 'help.payment.create.option.date');
-    optionByKey(cmd, '--method <method>', 'help.payment.create.option.method', { defaultValue: 'spei' });
+    optionByKey(cmd, '--method <method>', 'help.payment.create.option.method');
     optionByKey(cmd, '--bank <account>', 'help.payment.create.option.bank');
     return optionByKey(cmd, '--json', 'help.payment.create.option.json');
   };
@@ -279,6 +286,8 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
   create.addHelpText('after', EJEMPLOS.create);
   create.action((ref: string, opts: MontoOpts) =>
     run(async () => {
+      // On the options, so the idempotency key covers the method that was answered (MNE-001-1333).
+      const method = (opts.method = await statedMethod(opts, VENDOR_PAYMENT_METHODS, deps.askMethod));
       const ctx = await writeEntityOf(opts);
       const target = await resolveBill(ctx.entityId, ref);
 
@@ -309,7 +318,7 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
         entityId: ctx.entityId,
         paymentAmount: opts.amount,
         paymentDate: opts.date ?? (await hoy(ctx)),
-        paymentMethod: opts.method,
+        paymentMethod: method,
         bankAccountId: bank?.id ?? null,
         ...(opts.bankAmount === undefined ? {} : { bankAmount: opts.bankAmount }),
         memo: opts.memo ?? null,
@@ -343,15 +352,15 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
         registrar: recordVendorPayment,
         etiqueta: target.bill_number,
         moneda: target.currency_code,
-        pregunta: (d) =>
+        pregunta: (d, account) =>
           t('ap.payment.create.confirm', {
             amount: opts.amount,
             currency: target.currency_code,
             bill: target.bill_number,
             before: d.saldoAnterior,
             after: d.saldoNuevo,
-            bank: bank ? 'given' : 'none',
-            bankName: bank?.account_name ?? '',
+            bank: account ? 'given' : 'none',
+            bankName: account ?? '',
             entity: ctx.entityName,
           }),
         confirmOrAbort,
@@ -812,7 +821,7 @@ async function ejecutar(a: {
   registrar: (e: EntradaPago, u: string, o?: { dryRun?: boolean }) => Promise<ResultadoPago>;
   etiqueta: string;
   moneda: string;
-  pregunta: (d: ResultadoPago['documentos'][number]) => string;
+  pregunta: (d: ResultadoPago['documentos'][number], bankAccount: string | undefined) => string;
   confirmOrAbort: (opts: CommonOpts, question: string) => Promise<void>;
 }): Promise<void> {
   const p = a.deps.palette;
@@ -847,6 +856,7 @@ async function ejecutar(a: {
 
   const previo = await a.registrar(a.entrada, a.reviewer, { dryRun: true });
   const doc = previo.documentos[0];
+  if (!a.entrada.bankAccountId) sayOwnAccount(previo, p);
 
   if (a.opts.dryRun) {
     imprimir(previo, p, a.etiqueta, true, a.opts.json === true);
@@ -857,7 +867,7 @@ async function ejecutar(a: {
 
   // Before the question, not only after the posting (MNE-001-345).
   for (const w of previo.deductibilityFindings ?? []) process.stderr.write(p.yellow(`${cashFindingMessage(w, getLanguage())}\n`));
-  await a.confirmOrAbort(a.opts, a.pregunta(doc));
+  await a.confirmOrAbort(a.opts, a.pregunta(doc, previo.bankAccount?.name));
 
   // ============================================================
   // LA LLAVE, HONRADA. (T3)
@@ -875,7 +885,8 @@ async function ejecutar(a: {
   const acto = await conLlave(
     { tenantId: a.ctx.tenantId, entityId: a.ctx.entityId },
     { scope: a.llave.scope, clave: a.opts.idempotencyKey, payloadHash: a.llave.payloadHash },
-    async () => ({ pago: await a.registrar(a.entrada, a.reviewer) })
+    // The account the rehearsal resolved and the question named is the one written (MNE-001-1332).
+    async () => ({ pago: await a.registrar({ ...a.entrada, bankAccountId: previo.bankAccount?.id ?? null }, a.reviewer) })
   );
   const result = acto.resultado.pago;
   if (acto.repetido) {
@@ -948,6 +959,8 @@ function imprimir(
           amount_due_after: doc?.saldoNuevo ?? null,
           document_status: doc?.estado ?? null,
           journal_entry: result.journalEntry?.entry_number ?? null,
+          bank_account: result.bankAccount?.name ?? null,
+          warnings: (result.warnings ?? []).map((w) => textIn(w, getLanguage())),
           dry_run: ensayo,
           deductibility_findings: findings.map((f) => withCashFindingMessage(f, getLanguage())),
         },

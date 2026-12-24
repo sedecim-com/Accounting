@@ -795,11 +795,10 @@ describe('el cobro aterriza en la cuenta contable de SU banco', () => {
     expect(lineFor('acct:banco')).toBeUndefined();
   });
 
-  it('cuenta bancaria sin mapeo contable cae al rol banco', async () => {
+  it('a named account that is not of the entity is refused, never sent to the bank role (MNE-001-1332)', async () => {
     state.bankGl = null;
-    await postCustomerPaymentEntry(fakeClient(), payment({ bank_account_id: 'ba-1' }), USER);
-
-    expect(lineFor('acct:banco')!.debit_amount).toBe('1160.0000');
+    await expect(postCustomerPaymentEntry(fakeClient(), payment({ bank_account_id: 'ba-1' }), USER))
+      .rejects.toMatchObject({ statusCode: 404 });
   });
 });
 

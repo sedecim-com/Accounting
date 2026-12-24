@@ -24,7 +24,8 @@ import {
   type ResultadoPago,
 } from '../services/payments/payment-service.js';
 import { InvoiceStatus } from '../types/index.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { textIn } from '../utils/errors.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -51,7 +52,9 @@ import { todayFor } from '../services/policy/today.js';
 import { ADVANCE_TREATMENTS_AS_TYPED, readAdvanceTreatment, type AdvanceSplit } from '../services/payments/customer-advance.js';
 import { keepsMexicanBooks } from '../services/jurisdiction/jurisdiction.js';
 import { completePaymentTrace } from '../services/payments/payment-trace-service.js';
-import { listedTraceFields, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
+import { CUSTOMER_PAYMENT_METHODS } from '../services/payments/payment-method.js';
+import { statedMethod, type AskText } from './payment-method-option.js';
+import { listedTraceFields, sayOwnAccount, warnUntracedPayment, writeTraceCompletion } from './trace-completion-output.js';
 
 // ============================================================
 // mnemosine receipt · cobro
@@ -78,6 +81,8 @@ export interface ReceiptCommandDeps {
   home?: string;
   /** Costura de prueba para la confirmación. */
   confirm?: (question: string) => Promise<boolean>;
+  /** Test seam of the question for `--method`. */
+  askMethod?: AskText;
 }
 
 interface CommonOpts {
@@ -138,11 +143,11 @@ Examples:
   # Cash received against one invoice; this releases the PPD IVA it was holding.
   mnemosine receipt record INV-2026-00042 --amount 98600.00 --date 2026-07-31 --method spei --reference "SPEI 0123456789"
   # Take more than the invoice owes; the excess stays on account as an advance and causes its IVA today, at the invoice's rate.
-  mnemosine receipt record INV-2026-00042 --amount 120000.00 --on-account
+  mnemosine receipt record INV-2026-00042 --amount 120000.00 --method spei --on-account
   # See the entry it would post, writing nothing.
-  mnemosine receipt record INV-2026-00042 --amount 98600.00 --dry-run
+  mnemosine receipt record INV-2026-00042 --amount 98600.00 --method spei --dry-run
   # An advance with no invoice yet: 1,000.00 stays in customer advances and its 160.00 of IVA is caused today.
-  mnemosine receipt record --customer "Grupo Alameda" --amount 1160.00 --tax-rate 16
+  mnemosine receipt record --customer "Grupo Alameda" --amount 1160.00 --method spei --tax-rate 16
 `,
   show: `
 Examples:
@@ -363,7 +368,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
   optionByKey(record, '--payer-foreign-bank <name>', 'help.receipt.record.option.payer_foreign_bank');
   optionByKey(record, '--amount <amount>', 'help.receipt.record.option.amount', { mandatory: true });
   optionByKey(record, '--date <date>', 'help.receipt.record.option.date');
-  optionByKey(record, '--method <method>', 'help.receipt.record.option.method', { defaultValue: 'spei' });
+  optionByKey(record, '--method <method>', 'help.receipt.record.option.method');
   optionByKey(record, '--bank <account>', 'help.receipt.record.option.bank');
   // MNE-001-1150: what the bank credited, for a receipt into an account in another currency.
   optionByKey(record, '--bank-amount <amount>', 'help.receipt.record.option.bank_amount');
@@ -381,12 +386,14 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
     (
       ref: string | undefined,
       opts: CommonOpts & {
-        amount: string; date?: string; method: string; bank?: string; bankAmount?: string;
+        amount: string; date?: string; method?: string; bank?: string; bankAmount?: string;
         reference?: string; onAccount?: boolean; customer?: string; taxRate?: string;
         checkNumber?: string; payerBank?: string; payerAccount?: string; payerForeignBank?: string;
       }
     ) =>
       run(async () => {
+        // On the options, so the idempotency key covers the method that was answered (MNE-001-1333).
+        const method = (opts.method = await statedMethod(opts, CUSTOMER_PAYMENT_METHODS, deps.askMethod));
         const ctx = await writeEntityOf(opts);
         const p = deps.palette;
 
@@ -493,7 +500,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
           counterpartyId: customer ? String(customer.id) : (target as NonNullable<typeof target>).customer_id,
           paymentAmount: opts.amount,
           paymentDate: fechaDelCobro,
-          paymentMethod: opts.method,
+          paymentMethod: method,
           bankAccountId: bank?.id ?? null,
           ...(opts.bankAmount === undefined ? {} : { bankAmount: opts.bankAmount }),
           referenceNumber: opts.reference ?? null,
@@ -513,13 +520,14 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
         const previo = await recordCustomerPayment(entrada, reviewer.userId, { dryRun: true });
         const doc = previo.documentos[0];
         const remanente = monto.minus(aplicar);
+        if (!bank) sayOwnAccount(previo, p);
         // A warning, not a refusal: a second advance for another sale is legitimate.
         if (previo.advanceInvoices?.length) {
           const params = { customer: label, invoices: previo.advanceInvoices.join(', '), invoice: previo.advanceInvoices[0] };
           process.stderr.write(p.yellow(`${t('receipt.advance.invoice_already_booked', params)}\n`));
         }
         // MNE-001-558 · by cheque, the IVA the figures name waits in 2150 for the bank.
-        if (opts.method === 'check' && previo.advance && new Decimal(previo.advance.iva).greaterThan(0)) {
+        if (method === 'check' && previo.advance && new Decimal(previo.advance.iva).greaterThan(0)) {
           process.stderr.write(p.dim(`${t('receipt.advance.cheque_held', { iva: previo.advance.iva })}\n`));
         }
 
@@ -534,7 +542,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
           target
             ? t('ar.receipt.record.confirm', { amount: opts.amount, currency: target.currency_code, invoice: target.invoice_number, entity: ctx.entityName,
                 balances: doc ? ` (${doc.saldoAnterior} → ${doc.saldoNuevo})` : '', left: remanente.greaterThan(0) ? 'yes' : 'none', leftAmount: remanente.toFixed(2),
-                advance: previo.advance ? ` (${t('receipt.advance.label')}: ${excessFigures(previo.advance)})` : '', bank: bank ? 'yes' : 'none', bankName: bank?.account_name ?? '',
+                advance: previo.advance ? ` (${t('receipt.advance.label')}: ${excessFigures(previo.advance)})` : '', bank: previo.bankAccount ? 'yes' : 'none', bankName: previo.bankAccount?.name ?? '',
               })
             : t('receipt.advance.confirm', {
                 amount: opts.amount, customer: label, entity: ctx.entityName,
@@ -584,7 +592,8 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
             clave: opts.idempotencyKey,
             payloadHash: cargaDeLaLlave,
           },
-          async () => ({ pago: await recordCustomerPayment(entrada, reviewer.userId) })
+          // The account the rehearsal resolved and the question named is the one written (MNE-001-1332).
+          async () => ({ pago: await recordCustomerPayment({ ...entrada, bankAccountId: previo.bankAccount?.id ?? null }, reviewer.userId) })
         );
         const result = acto.resultado.pago;
         if (acto.repetido) {
@@ -1342,6 +1351,8 @@ function imprimirRegistro(
           advance_tax_rate_assumed: result.advance?.from?.assumed ?? null,
           open_advance_invoices: result.advanceInvoices ?? null,
           journal_entry: result.journalEntry?.entry_number ?? null,
+          bank_account: result.bankAccount?.name ?? null,
+          warnings: (result.warnings ?? []).map((w) => textIn(w, getLanguage())),
           dry_run: ensayo,
         },
       ],

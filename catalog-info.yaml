@@ -288,6 +288,20 @@ provides:
     # account over 50 or a name over 150 characters. Not compatible for one case: the body
     # used to keep an unknown key and ignore it (`x-claves-desconocidas: conservadas`); it
     # is now refused with 422 naming it (`additionalProperties: false`).
+    # CONTRACT (MNE-001-1333, breaking by refusal): `payment_method` of POST
+    # /v1/bills/payments and POST /v1/invoices/:id/payments is one of the published
+    # values: a word that is none answered 500 and now answers 422 naming the field. POST
+    # /v1/payroll/pay-runs/:id/post-to-gl, which took no body, requires `payment_method`
+    # (direct_deposit, check or cash), keeps it on the paychecks of the run, and answers
+    # 422 VALIDATION_ERROR without it.
+    # CONTRACT (MNE-001-1332, breaking by refusal): POST /v1/bills/payments and POST
+    # /v1/invoices/:id/payments without `bank_account_id` take the entity's only active
+    # bank account (in cash, its only cash box; a payment by credit card, its only card
+    # account) and store it. Where they posted to the ledger account of the bank role in
+    # silence they answer 422 VALIDATION_ERROR on `bank_account_id`, naming the accounts:
+    # with several, with none for cash or a card, or when the only one is kept in another
+    # currency than the functional one that moved. The 201 body adds `bank_account_id`
+    # and `warnings`, which says when no account is registered and the role was used.
     # CONTRACT (MNE-001-1187, breaking by refusal): POST /v1/invoices/:id/payments no
     # longer publishes `amount`, `reference` and `notes`, which it accepted with a 201 and
     # dropped. A body that carries one answers 422 VALIDATION_ERROR naming the field that is

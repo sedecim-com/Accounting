@@ -219,9 +219,9 @@ describe('each collection moves its share of the parked IEPS on the entry that m
     const before = await taxes();
     const inv = await iepsInvoice();
 
-    const first = await receipt(['record', inv.number, '--amount', '626.40', '--date', DAY]);
+    const first = await receipt(['record', inv.number, '--amount', '626.40', '--method', 'spei', '--date', DAY]);
     expect(await taxLinesOf({ number: first.journal_entry })).toEqual(released('86.4000', '40.0000'));
-    const second = await receipt(['record', inv.number, '--amount', '626.40', '--date', DAY]);
+    const second = await receipt(['record', inv.number, '--amount', '626.40', '--method', 'spei', '--date', DAY]);
     expect(await taxLinesOf({ number: second.journal_entry })).toEqual(released('86.4000', '40.0000'));
 
     expect(delta(before, await taxes())).toEqual({ '2120': '172.8000', '2125': '0.0000', '2180': '80.0000', '2181': '0.0000' });
@@ -279,7 +279,7 @@ describe('an unapply keeps the IEPS that receipt moved caused, and a reversal un
     const before = await taxes();
     const inv = await iepsInvoice();
     const a = await collect(inv.id, '400.00');
-    const b = await receipt(['record', inv.number, '--amount', '300.00', '--date', DAY]);
+    const b = await receipt(['record', inv.number, '--amount', '300.00', '--method', 'spei', '--date', DAY]);
     const c = await collect(inv.id, '552.80');
     // MNE-001-862 part 2e · cents: 80 × 400 / 1,252.80 = 25.5428 → 25.54; 80 × 700 / 1,252.80 = 44.6999 → 44.70; 80.
     // So the three move 25.54, 44.70 − 25.54 = 19.16 and 80 − 44.70 = 35.30.
@@ -304,7 +304,7 @@ describe('an unapply keeps the IEPS that receipt moved caused, and a reversal un
 
   it('a receipt that moved nothing gives nothing back, and its unapply reads no IEPS role', async () => {
     const inv = await iepsInvoice({ withIeps: false });
-    const r = await receipt(['record', inv.number, '--amount', '580.00', '--date', DAY]);
+    const r = await receipt(['record', inv.number, '--amount', '580.00', '--method', 'spei', '--date', DAY]);
     const undone = await receipt(['unapply', r.payment_number, '--invoice', inv.number, '--reason', 'no IEPS here']);
     const lines = await taxLinesOf({ number: undone.entry_number });
     expect(lines['2180']).toBeUndefined();

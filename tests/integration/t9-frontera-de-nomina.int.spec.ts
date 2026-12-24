@@ -116,7 +116,7 @@ afterAll(async () => {
 describe('la escritura: postear la nómina de la sociedad hermana', () => {
   it('no deja una póliza en el mayor ajeno, y contesta 404', async () => {
     const antes = await polizasDe(b.entityId);
-    const r = await pedir(srv, 'POST', `/payroll/pay-runs/${CORRIDA_B}/post-to-gl`, {});
+    const r = await pedir(srv, 'POST', `/payroll/pay-runs/${CORRIDA_B}/post-to-gl`, { payment_method: 'direct_deposit' });
     // 404 y no 403: distinguirlos delataría que la corrida existe.
     expect(r.status, `contestó ${r.status}`).toBe(404);
     expect(await polizasDe(b.entityId), 'quedó una póliza en el mayor de B').toBe(antes);
@@ -162,7 +162,13 @@ describe('sobre lo suyo sigue funcionando', () => {
     const corridaA = randomUUID();
     await sembrarNominaDe(a, empleadoA, corridaA);
     const antes = await polizasDe(a.entityId);
-    const r = await pedir(srv, 'POST', `/payroll/pay-runs/${corridaA}/post-to-gl`, {});
+    // MNE-001-1333: how the net pay moves is stated, and the refusal names the field.
+    for (const body of [{}, { payment_method: 'spei' }]) {
+      const unstated = await pedir(srv, 'POST', `/payroll/pay-runs/${corridaA}/post-to-gl`, body);
+      expect(unstated.status).toBe(422);
+      expect(JSON.stringify(unstated.body)).toContain('payment_method');
+    }
+    const r = await pedir(srv, 'POST', `/payroll/pay-runs/${corridaA}/post-to-gl`, { payment_method: 'direct_deposit' });
     expect(r.status, `contestó ${r.status}: ${JSON.stringify(r.body).slice(0, 200)}`).toBe(200);
     // The run's entry and, under the default of payroll_wages_recognition, its payment (MNE-001-941).
     expect(await polizasDe(a.entityId)).toBe(antes + 2);

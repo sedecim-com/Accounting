@@ -1623,6 +1623,7 @@ export async function calculatePaycheck(
   // --- Persist ---
   const paycheckId = uuidv4();
   const persist = async (client: PoolClient): Promise<void> => {
+    // payment_method NULL (MNE-001-1333): not stated until the run is posted or its deposit file is built, never the column's default.
     await client.query(
       `INSERT INTO paychecks (
         id, tenant_id, pay_run_id, employee_id,
@@ -1635,7 +1636,7 @@ export async function calculatePaycheck(
         isr_withheld, subsidio_empleo, imss_employee, infonavit_withheld,
         imss_employer, infonavit_employer,
         net_pay, ytd_snapshot, calculation_details, hours_worked,
-        local_tax_withheld, garnishments, subsidio_entregado_efectivo
+        local_tax_withheld, garnishments, subsidio_entregado_efectivo, payment_method
       ) VALUES (
         $1, $2, $3, $4,
         $5, $6, $7,
@@ -1647,7 +1648,7 @@ export async function calculatePaycheck(
         $24, $25, $26, $27,
         $28, $29,
         $30, $31::jsonb, $32::jsonb, $33,
-        $34, $35, $36
+        $34, $35, $36, NULL
       )`,
       [
         paycheckId, input.tenant_id, input.pay_run_id, input.employee_id,

@@ -195,7 +195,7 @@ mnemosine receipt record F-2026-0088 \
   --reference "SPEI 4471129"
 ```
 
-Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. Los métodos válidos son `cash`, `check`, `ach`, `wire`, `spei`, `credit_card` y `other`; el valor por omisión es `spei`.
+Esto registra que el dinero **ya entró**: mnemosine no cobra, no habla con ningún banco. `--method` es obligatorio y dice cómo se movió el dinero: `cash`, `check`, `ach`, `wire`, `spei`, `credit_card`, `debit_card`, `stripe`, `paypal` u `other`. No tiene valor por omisión, porque un cheque mueve su IVA hasta que el banco lo cobra (LIVA art. 1o.-B). Si lo omites en una terminal te lo pregunta sin marcar ninguna respuesta; con `--json` o sin terminal se niega y los lista.
 
 El cobro hace dos cosas a la vez, en la misma póliza:
 
@@ -206,7 +206,7 @@ El prorrateo se calcula como la diferencia entre dos acumulados, no importe por 
 
 Una factura se puede cobrar mientras esté en `sent`, `viewed`, `partially_paid` u `overdue`. Un borrador no: primero hay que contabilizarlo.
 
-Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; `bank account list -q` imprime los ids. Sin la bandera se usa el rol `banco` de la entidad. Ver [[Manual-Bancos-y-conciliacion]].
+Sobre `--bank`: pide el nombre o el id de una cuenta bancaria dada de alta con `bank account create`; `bank account list -q` imprime los ids. Sin ella se usa la única cuenta bancaria activa, y el pago la guarda; en efectivo, la única caja (`petty-cash`), y un pago con nuestra tarjeta, la única cuenta de tarjeta. Con varias se niega y las nombra, y tampoco supone una cuenta en otra moneda que los pesos del pago. Una entidad sin ninguna cuenta activa que corresponda al banco sigue en la cuenta contable del rol `banco`, con un aviso. Una cuenta sin cuenta contable de la entidad se niega y el mensaje da el comando que la liga (`bank account set --gl-account`). Ver [[Manual-Bancos-y-conciliacion]].
 
 ### 7. ❌ Emitir el REP
 
@@ -388,7 +388,7 @@ mnemosine payment create A-1234 \
   --amount 1160 --date 2026-09-09 --method spei
 ```
 
-Registra que el dinero **ya salió**. Igual que del lado del cobro, hace dos cosas en la misma póliza: mueve el efectivo y **traspasa el IVA** de la 1135 a la 1130 en proporción a lo pagado.
+Registra que el dinero **ya salió**. `--method` es obligatorio, con la misma regla que en el cobro (`stripe` y `paypal` sólo existen al cobrar). Igual que del lado del cobro, hace dos cosas en la misma póliza: mueve el efectivo y **traspasa el IVA** de la 1135 a la 1130 en proporción a lo pagado.
 
 Una factura sólo se paga si su pasivo está en el mayor. Si intentas pagar un borrador, el mensaje lo dice completo: *«A-1234 está en "draft" y sólo se puede pagar un gasto approved, posted, partially_paid: su pasivo tiene que estar en el mayor primero.»*
 
