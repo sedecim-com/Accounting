@@ -2299,7 +2299,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.tax_schedule.export.option.base':
     'la base del INPC que se lee (como la imprime mnemosine inpc list), cuando un mes está cargado en más de una',
   'help.asset.tax_schedule.export.footer':
-    'La deducción es lo que tiene el calendario fiscal en los meses del año, contabilizado o no. El factor divide el INPC del último mes de la primera mitad del periodo de uso en el año entre el INPC del mes de adquisición, a cuatro decimales; uno menor que 1 se muestra y se aplica 1 (CFF art. 17-A). Un activo con un mes sin correr, con un solo mes de uso, o con un INPC que falta o está en otra base se nombra, queda fuera del total y hace que el comando salga con 4. Lo que a un activo vendido o retirado le faltaba por deducir no está aquí. No se contabiliza ni se escribe nada.\n' +
+    'La deducción es lo que tiene el calendario fiscal en los meses del año, contabilizado o no; un mes usado en parte no se deduce. Un activo dado de alta antes de esa regla conserva sus meses y se nombra con las dos cifras. El factor divide el INPC del último mes de la primera mitad del periodo de uso en el año entre el INPC del mes de adquisición, a cuatro decimales; uno menor que 1 se muestra y se aplica 1 (CFF art. 17-A). Uno adquirido en el único mes en que se usó no tiene qué actualizar: factor 1. Un activo con un mes sin correr, o con un INPC que falta o está en otra base se nombra, queda fuera del total y hace que el comando salga con 4. Lo que a un activo vendido o retirado le faltaba por deducir no está aquí. No se contabiliza ni se escribe nada.\n' +
     '\nEjemplos:\n' +
     '  El año, por activo:\n' +
     '    mnemosine asset tax-schedule export --year 2026\n' +
@@ -2309,14 +2309,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'assets.tax_schedule.summary':
     'Deducción de inversiones de {year}, {count, plural, one {# activo} other {# activos}}: {deduction}, actualizada {updated}. No se contabilizó nada.',
   'assets.tax_schedule.not_updated': '{asset} no se actualiza y no está en el total: {reason}.',
+  'assets.tax_schedule.not_moved':
+    '{asset} se dio de alta antes de que el calendario fiscal contara sólo meses completos de uso (LISR art. 31): {year} tiene {deduction} en {months, plural, one {# mes} other {# meses}}, y con meses completos son {completeDeduction} en {completeMonths, plural, one {# mes} other {# meses}}. Su calendario no se movió.',
   'assets.tax_schedule.factor_below_one':
     '{asset}: el factor sale en {factor}, menor que 1, así que se aplica 1 (CFF art. 17-A).',
   'assets.tax_schedule.blocked.tax_book_locked':
     'tiene renglones vivos en el libro que el panel no contabiliza (se contabiliza {book}), así que su columna fiscal mezclaría los dos libros',
   'assets.tax_schedule.blocked.months_missing':
     'su calendario fiscal no tiene renglón de {months}, así que la deducción del año no está completa. Corre {count, plural, one {ese mes} other {esos meses}} (mnemosine depreciation post); lo deducido antes de que este sistema empezara a depreciarlo no está aquí',
-  'assets.tax_schedule.blocked.one_month_of_use':
-    'se usó un solo mes en el año ({month}), y con un mes el último mes de la primera mitad que nombra el art. 31 de la LISR cae fuera del periodo',
   'assets.tax_schedule.blocked.inpc': 'no se puede leer el factor del INPC de {from} a {to} ({detail})',
   'error.VALIDATION_ERROR.asset.tax_schedule_not_mexican':
     'La actualización por INPC de la deducción de inversiones es ley mexicana (LISR art. 31), y esta entidad no lleva libros mexicanos.',
@@ -2466,7 +2466,7 @@ export const ES: Record<keyof typeof EN, string> = {
     '    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Vendida a una agencia"',
   'policy.asset_disposal_month_depreciation.question': 'Un activo se da de baja a mitad de un mes: ¿se deprecia antes ese mes?',
   'policy.asset_disposal_month_depreciation.impact':
-    'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto, menos lo recibido en una venta, a pérdida o a utilidad. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación.',
+    'Rige `asset dispose`; asset-dispose.ts la lee una vez por baja. El borrador cancela el costo y la depreciación acumulada de los renglones vivos, y lleva el resto, menos lo recibido en una venta, a pérdida o a utilidad. Con "through_previous_month" el activo se deprecia hasta el mes anterior a la baja: un mes ya contabilizado en el mes de la baja o después se rechaza nombrando su póliza. Con "through_disposal_month" el mes de la baja se contabiliza primero (depreciation post), y la pérdida baja un mes de depreciación. En libros mexicanos el calendario fiscal cuenta el mes de la baja sólo si el activo sale su último día (LISR art. 31, meses completos de uso).',
   'policy.asset_disposal_month_depreciation.rationale':
     'La NIF C-6 deprecia un activo desde que está disponible para su uso, como la lleva el manual de registro de este sistema, y convencion_primer_mes "mes_completo" carga ese primer mes entero. Dejar fuera el mes en que el activo sale es el espejo de esa convención: ningún mes se deprecia dos veces y nada se deprecia más allá del día en que se tuvo el activo, la opción conservadora de ADR-0006. En los dos casos el resultado de la baja es lo recibido menos el valor en libros (IAS 16, como la lleva el manual de IFRS de este sistema); depreciar antes el mes de la baja también se acepta.',
   'policy.asset_disposal_month_depreciation.why':
@@ -3349,17 +3349,17 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.first_month_convention.question':
     'Un activo comprado a mediados de mes: ¿se deprecia el mes completo o sólo los días que se tuvo?',
   'policy.first_month_convention.impact':
-    'Gobierna el primer y el último importe de cada activo. «mes_completo» carga el mes completo de la fecha de inicio de uso; «proporcional_dias» carga sólo los días que se tuvo y pasa el resto al último mes. A lo largo de la vida del activo el total es idéntico; lo que cambia es qué periodo lo carga y, por lo tanto, cada resultado mensual intermedio.',
+    'Gobierna el primer y el último importe de cada activo en los libros. «mes_completo» carga el mes completo de la fecha de inicio de uso; «proporcional_dias» carga sólo los días que se tuvo y pasa el resto al último mes. A lo largo de la vida del activo el total es idéntico; lo que cambia es qué periodo lo carga y, por lo tanto, cada resultado mensual intermedio. El calendario fiscal de los libros mexicanos no la lee: el art. 31 de la LISR deduce por meses completos de uso, así que un primer mes usado en parte no se deduce.',
   'policy.first_month_convention.rationale':
-    'Es lo que cuenta la ley del impuesto sobre la renta, es más fácil de auditar y evita un importe parcial que nadie puede reproducir un año después sin conocer el día exacto de la compra.',
+    'Rige sólo los libros. Es más fácil de auditar y evita un importe parcial que nadie puede reproducir un año después sin conocer el día exacto de la compra. La ley del impuesto sobre la renta no la decide: el art. 31 de la LISR deduce por «el número de meses completos del ejercicio en los que el bien haya sido utilizado», y el calendario fiscal cuenta ésos, contestes lo que contestes aquí.',
   'policy.first_month_convention.why':
     'Compras una máquina el día 20. Cargar el mes completo sobreestima un poco ese mes; cargar once días lo subestima y deja un remanente al final. Ninguna es incorrecta: tu despacho elige una y se queda con ella.',
   'policy.first_month_convention.what':
-    'Aplico la convención que elijas al primer y al último mes de cada activo, y la anoto en el renglón del calendario para que el importe se pueda reproducir.',
+    'Aplico la convención que elijas al primer y al último mes de cada activo en los libros, y la anoto en el renglón del calendario para que el importe se pueda reproducir.',
   'policy.first_month_convention.if_skipped':
-    'Cargo el mes completo, que coincide con cómo cuenta la ley fiscal y es la más fácil de defender de las dos.',
+    'Cargo el mes completo en los libros, que es la más fácil de reproducir de las dos.',
   'policy.first_month_convention.option.mes_completo':
-    'Mes completo desde el mes en que empezó a usarse (la LISR cuenta meses completos)',
+    'Mes completo desde el mes en que empezó a usarse',
   'policy.first_month_convention.option.proporcional_dias':
     'En proporción a los días que se tuvo en el primer y el último mes',
   // ---- MNE-001-325 part 2c: the texts a United States entity reads for this key ----
@@ -11215,8 +11215,6 @@ QUÉ QUEDA REGISTRADO
   // MNE-001-1045 · why a sale's tax schedule could not be computed.
   'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
     'no se usó un mes completo en {year} antes de la venta, así que el art. 31 de la LISR no da periodo de uso con el cual actualizar',
-  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
-    'se usó un solo mes en {year} ({month}), y con un mes el último mes de la primera mitad que nombra el art. 31 de la LISR cae fuera del periodo',
   'filing.workpaper.isr.asset_sale_blocked.inpc':
     'no se puede leer el factor del INPC de {from} a {to} ({detail})',
   'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':

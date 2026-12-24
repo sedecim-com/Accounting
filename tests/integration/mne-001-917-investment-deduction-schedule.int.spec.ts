@@ -19,19 +19,18 @@ import { t } from '../../src/i18n/index.js';
 // INPC (LISR art. 31), AGAINST THE REAL RUN. Synthetic indices.
 //
 // BY HAND, year 2026:
-//   CAR  400,000.00 on 2025-12-10, a combustion car: base 175,000.00 (art.
+//   CAR  400,000.00 on 2025-12-01, a combustion car: base 175,000.00 (art.
 //        36 fr. II) at 25 % = 43,750.00. Twelve months of use: the first half
 //        ends in June. 136.5000 / 130.0000 = 1.0500 -> 45,937.50.
-//   SOLD 60,000.00 on 2025-12-10 at 30 % (1,500.00 a month), sold in
+//   SOLD 60,000.00 on 2025-12-01 at 30 % (1,500.00 a month), sold in
 //        September: January to August 12,000.00; the half ends in April.
 //        133.9000 / 130.0000 = 1.0300 -> 12,360.00. The sale's own schedule
 //        has the same month and the same factor.
-//   DROP 60,000.00 on 2026-04-10: nine months 13,500.00. Odd: the month
+//   DROP 60,000.00 on 2026-04-01: nine months 13,500.00. Odd: the month
 //        before the middle one (August) is July. 133.0000 / 133.9000 =
 //        0.9933, shown; 1 is applied -> 13,500.00.
 //   GAP  acquired in March 2026: no INPC for March.
 //   BASE acquired in May 2026: its half ends in August, on another base.
-//   ONE  acquired in December 2026: a single month of use.
 // Total of the three computed: 69,250.00 -> 71,797.50.
 // ============================================================
 
@@ -93,12 +92,11 @@ beforeAll(async () => {
     }, f.userId);
     numbers[key] = a.asset_number;
   };
-  await create('CAR', '2025-12-10', true);
-  await create('SOLD', '2025-12-10');
-  await create('GAP', '2026-03-10');
-  await create('DROP', '2026-04-10');
-  await create('BASE', '2026-05-10');
-  await create('ONE', '2026-12-10');
+  await create('CAR', '2025-12-01', true);
+  await create('SOLD', '2025-12-01');
+  await create('GAP', '2026-03-01');
+  await create('DROP', '2026-04-01');
+  await create('BASE', '2026-05-01');
 
   await runMonthlyDepreciation(f.entityId, december2025, f.userId);
   for (let m = 1; m <= 8; m++) await runMonthlyDepreciation(f.entityId, f.periodos[m], f.userId);
@@ -128,13 +126,13 @@ describe('the deduction of investments of the year (LISR art. 31)', () => {
     const before = await books();
     const s = await schedule();
     expect(s.rows.find((r) => r.asset_number === numbers.CAR)).toMatchObject({
-      acquired: '2025-12-10', deductible_investment: '175000.00', months: 12, use_from: '2026-01', use_through: '2026-12',
+      acquired: '2025-12-01', deductible_investment: '175000.00', months: 12, use_from: '2026-01', use_through: '2026-12',
       deduction: '43750.00', oldest_month: '2025-12', oldest_index: '130.000000', latest_month: '2026-06',
       latest_index: '136.500000', index_base: BASE, factor: '1.0500', factor_applied: '1.0500',
       updated_deduction: '45937.50', blocked: null,
     });
     expect(s.totals).toEqual({ deduction: '69250.00', updated_deduction: '71797.50' });
-    expect(s.blocked).toBe(3);
+    expect(s.blocked).toBe(2);
     // Neither calendar nor the ledger moved.
     expect(await books()).toEqual(before);
   });
@@ -160,14 +158,13 @@ describe('the deduction of investments of the year (LISR art. 31)', () => {
     ]);
   });
 
-  it('fails closed naming the month: no index, two bases, one month of use', async () => {
+  it('fails closed naming the month: no index, two bases', async () => {
     const gap = await rowOf('GAP');
     expect(gap).toMatchObject({ blocked: 'inpc', deduction: '15000.00', latest_month: '2026-07', factor: null, updated_deduction: null });
     expect(t(gap!.reason!.key, gap!.reason!.params, 'en')).toContain('marzo de 2026');
     const bases = await rowOf('BASE');
     expect(bases).toMatchObject({ blocked: 'inpc', latest_month: '2026-08', factor: null });
     expect(t(bases!.reason!.key, bases!.reason!.params, 'en')).toMatch(/mayo de 2026.*agosto de 2026.*another base/);
-    expect(await rowOf('ONE')).toMatchObject({ blocked: 'one_month_of_use', months: 1, reason: { params: { month: '2026-12' } } });
   });
 
   it('a month on two bases is refused until --base says which', async () => {

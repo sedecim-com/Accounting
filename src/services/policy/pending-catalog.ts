@@ -314,24 +314,28 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'An asset bought mid-month: does it depreciate that whole month, or only the days it was owned?',
     impact:
-      'Governs the first and last amount of every asset. "mes_completo" charges the full month of ' +
+      'Governs the first and last amount of every asset in the books. "mes_completo" charges the full month of ' +
       'the in-service date; "proporcional_dias" charges only the days owned and pushes the ' +
       'remainder to the final month. Over the life of the asset the total is identical — what ' +
-      'changes is which period carries it, and therefore every monthly result in between.',
+      'changes is which period carries it, and therefore every monthly result in between. ' +
+      'The tax schedule on Mexican books does not read it: LISR art. 31 deducts by the complete months of use, ' +
+      'so a first month used in part is not deducted.',
     options: [
-      { value: 'mes_completo', label: 'Whole month from the month it entered service (LISR counts whole months)' },
+      { value: 'mes_completo', label: 'Whole month from the month it entered service' },
       { value: 'proporcional_dias', label: 'Pro rata by days owned in the first and last month' },
     ],
     defaultValue: 'mes_completo',
     defaultRationale:
-      'It is what the income tax law counts, it is simpler to audit, and it avoids a partial ' +
-      'amount that no one can reproduce a year later without knowing the exact purchase day.',
+      'It rules the books only. It is simpler to audit, and it avoids a partial amount that no one can ' +
+      'reproduce a year later without knowing the exact purchase day. The income tax law does not decide it: ' +
+      'LISR art. 31 deducts by «el número de meses completos del ejercicio en los que el bien haya sido utilizado», ' +
+      'and the tax schedule counts those whatever you answer here.',
     whyAsking:
       'You buy a machine on the 20th. Charging the whole month overstates that month slightly; charging eleven days understates it and leaves a stub at the end. Neither is wrong — your firm picks one and stays with it.',
     whatIDo:
-      'I apply the convention you pick to the first and last month of every asset, and I record it on the schedule row so the amount can be reproduced.',
+      'I apply the convention you pick to the first and last month of every asset in the books, and I record it on the schedule row so the amount can be reproduced.',
     ifSkipped:
-      'I charge the whole month, which matches how the tax law counts and is the easier of the two to defend.',
+      'I charge the whole month in the books, the easier of the two to reproduce.',
     priority: 26,
     // MNE-001-325 part 2c: a MACRS asset keeps its own half-year convention
     // (IRS Pub. 946; MNE-001-989), so for a United States entity this key
@@ -4810,7 +4814,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
     impact:
       'Governs `asset dispose`; asset-dispose.ts reads it once for each disposal. The draft cancels the cost and the accumulated depreciation of the live rows, and books the rest, less any proceeds of a sale, as a loss or a gain. ' +
       'With "through_previous_month" the asset is depreciated through the month before the disposal: a month already posted on or after the disposal month is refused, naming its entry. ' +
-      'With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower.',
+      'With "through_disposal_month" the month of the disposal must be posted first (depreciation post), and the loss is one month of depreciation lower. ' +
+      'On Mexican books the tax schedule counts the month of the disposal only when the asset leaves on its last day (LISR art. 31, complete months of use).',
     options: [
       { value: 'through_previous_month', label: 'Through the month before the disposal, the mirror of a whole first month' },
       { value: 'through_disposal_month', label: 'Through the month of the disposal, posted first' },

@@ -5283,13 +5283,6 @@
     },
     {
       "class": "error-code",
-      "where": "src/services/fiscal/inpc/factor.ts:231",
-      "es": "INPC_MEDIO_PERIODO_DE_UN_MES",
-      "en": "INPC_HALF_PERIOD_SINGLE_MONTH",
-      "why": "Nombra la regla que se topa: el «último mes de la primera mitad» del art. 31 de la LISR con un periodo de uso de un solo mes, donde el mes que la ley manda tomar cae fuera. `HALF_PERIOD` es la traducción del concepto legal citado en el propio docblock; `SINGLE_MONTH` es la condición que lo dispara. Contrato publicado: salto de versión y `details.legacy_code` una versión (D5)."
-    },
-    {
-      "class": "error-code",
       "where": "src/services/fiscal/inpc/inpc-service.ts:144",
       "es": "INPC_SIN_INDICE",
       "en": "INPC_INDEX_MISSING",
