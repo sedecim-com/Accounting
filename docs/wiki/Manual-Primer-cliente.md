@@ -299,6 +299,8 @@ npm run mnemosine -- batch post <batch_id>
 
 `batch post` se niega con un lote que no pasó `batch check`; `--partial` aplica los renglones válidos y deja los demás escenificados. Si el archivo venía mal, `batch reverse <batch_id> --reason "..."` refleja todas sus pólizas como una unidad. Los layouts de CONTPAQi, Aspel, IIF y pólizas del SAT están anunciados en la ayuda pero todavía sin lector: los formatos que sí lee son `csv` y `ndjson`.
 
+También lee lo que escribe `entry export`, y conserva la referencia y el tipo de cada póliza (el estado no: un lote siempre se revisa y se aplica). El CSV admite saltos de línea dentro de una celda entre comillas y el punto y coma como separador. Un renglón con celdas de menos se niega con su número. Un tipo que sólo escribe el motor (`auto_invoice`, `payroll`, `closing`…) también se niega: si traes un histórico así, cambia esa columna a `standard`, `adjusting` o `correction` antes de cargarlo.
+
 ### Camino D · Desde los XML del Anexo 24 del sistema anterior (CONTPAQi, Aspel y cualquier otro)
 
 Todo sistema contable mexicano exporta el catálogo (`CatalogoCuentas`) y la balanza (`BalanzaComprobacion`) que se le presentan al SAT. Con esos dos archivos, primero el catálogo, con los códigos y la jerarquía del despacho:
@@ -457,7 +459,20 @@ npm run mnemosine -- customer create \
 
 **Fíjate en la asimetría**, porque cuesta un intento fallido: el nombre del **proveedor** va como argumento suelto, y el del **cliente** va en la bandera `--name`. Son la misma idea escrita de dos formas distintas.
 
-**Qué hacer si sale distinto.** No hay alta masiva: no existen `vendor import` ni `customer import`. Un cliente con trescientos proveedores se captura de uno en uno. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
+**Si son muchos**, cárgalos de un CSV. El primer renglón nombra las columnas (`nombre`, `rfc`, `correo`, `telefono`, `condiciones`, `moneda`) y cada uno de los siguientes es un registro:
+
+```bash
+npm run mnemosine -- customer import --file ./clientes.csv --dry-run
+npm run mnemosine -- customer import --file ./clientes.csv --yes
+npm run mnemosine -- vendor import --file ./proveedores.csv --dry-run
+npm run mnemosine -- vendor import --file ./proveedores.csv --yes
+```
+
+El ensayo nombra el renglón y la columna de cada dato que no se puede cargar. Entran todos o ninguno, y cargar el archivo otra vez no los duplica: el RFC distingue a uno de otro, y sin él, o con uno genérico, el nombre. En Excel, guárdalo como «CSV UTF-8». El régimen, el código postal y el uso del CFDI del cliente no van en el archivo: se capturan con `customer tax set`.
+
+El de proveedores admite además `cuenta_de_gasto` y las columnas de la DIOT (`tipo_de_tercero`, `tipo_de_operacion`, `id_fiscal_extranjero`, `pais`), con las mismas reglas de `vendor create`. **Si trae una columna de banco, cuenta o CLABE se niega entero**: esos datos se capturan proveedor por proveedor, porque una lista que viaja por correo es el lugar más fácil para cambiar a dónde va el dinero.
+
+**Qué hacer si sale distinto.** Corrige en el archivo los renglones que nombra el ensayo y vuelve a cargarlo. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
 
 Una consulta que agradecerás en la primera DIOT:
 

@@ -8813,11 +8813,18 @@ QUÉ QUEDA REGISTRADO
   'entry_batch.reference.post': 'El lote {batch}',
   'entry_batch.reference.reverse': 'La reversa del lote {batch}',
   'entry_batch.strict_reason': 'estricto: {warning}',
+  'error.VALIDATION_ERROR.csv.quote_never_closes':
+    'El renglón {row} del archivo abre unas comillas que nunca se cierran, y el resto del archivo no se puede leer. Ciérralas, o escríbelas dos veces si son parte del texto.',
   'error.VALIDATION_ERROR.entry_import.layout_pending':
     'El layout "{layout}" aún no está soportado (falta el parser con fixtures reales). Hoy: {supported}.',
   'error.VALIDATION_ERROR.entry_import.layout_unknown': 'Layout desconocido "{layout}". Soportados: {supported}.',
   'error.VALIDATION_ERROR.entry_import.nothing_readable':
     'El archivo no trae una sola póliza legible: nada que preparar.',
+  'entry_import.row.cell_count':
+    'el renglón {row} del archivo trae {cells, plural, one {# celda} other {# celdas}} y se esperan {expected}',
+  'entry_import.row.type_not_manual':
+    'el tipo «{type}» no lo puede declarar un archivo: puede decir {types}, y los demás son del motor del sistema',
+  'entry_import.row.mixed_field': '{field} mezclado en la clave {entry} («{first}» vs «{other}»)',
   'entry_import.row.date_unreadable': 'fecha ilegible "{value}"',
   'entry_import.row.two_lines': 'una póliza necesita al menos dos líneas',
   'entry_import.row.no_account': 'línea {line}: sin código de cuenta',
@@ -15953,4 +15960,68 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'El contenido del borrador cambió después de la revisión; la corrección partía de otra versión y se invalida',
   'error.VALIDATION_ERROR.draft.correction_changes_nothing': 'La corrección no cambia nada; aprueba el borrador como se propuso',
   'error.RESOURCE_ALREADY_EXISTS.draft.changed_status': 'El borrador {id} cambió de estado durante la aprobación; todo se revirtió',
+
+  // ==== record_import.* ====
+
+  'error.VALIDATION_ERROR.record_import.refused':
+    'No se escribió nada: {defects, plural, one {# dato} other {# datos}} del archivo no se {defects, plural, one {puede} other {pueden}} cargar ({rows, plural, one {# renglón leído} other {# renglones leídos}}). Corrige el archivo y vuelve a cargarlo.\n{list}{more, plural, =0 {} one {\nHay # más que no se lista.} other {\nHay # más que no se listan.}}',
+  'error.VALIDATION_ERROR.record_import.not_utf8':
+    'El archivo no es texto UTF-8, así que sus acentos y sus eñes se guardarían rotos. En Excel, guárdalo como «CSV UTF-8 (delimitado por comas)» y carga ese archivo. No se escribió nada.',
+  'error.VALIDATION_ERROR.record_import.no_rows':
+    'El archivo no trae renglones que cargar: el primero nombra las columnas y cada uno de los siguientes es un registro.',
+  'error.VALIDATION_ERROR.record_import.unknown_columns':
+    '{count, plural, one {La columna {columns} no es de las que carga este comando} other {Estas columnas no son de las que carga este comando: {columns}}}. Carga: {known}. Quita lo que no carga, o nómbralo como una de ésas. No se escribió nada.',
+  'error.VALIDATION_ERROR.record_import.column_twice':
+    'Dos columnas del archivo son {column}. Deja una. No se escribió nada.',
+  'error.VALIDATION_ERROR.record_import.column_missing':
+    'El primer renglón del archivo nombra las columnas, y necesita una de éstas: {columns}. Este comando carga: {known}. No se escribió nada.',
+  'error.VALIDATION_ERROR.record_import.bank_column':
+    'El archivo trae la columna «{column}», y ningún dato bancario se toma de un archivo: la cuenta de un proveedor es a donde va el dinero, y una lista que viaja por correo es el lugar más fácil para cambiarla. Los datos bancarios se capturan proveedor por proveedor y se confirman con él por otro medio. Quita esa columna y vuelve a cargar el archivo. No se escribió nada.',
+  'record_import.terms_not_understood':
+    '«{value}» no se entiende, así que no se podría calcular ningún vencimiento. Usa "Net 30", "2/10 Net 30" o "Due on receipt".',
+  'record_import.defect': 'Renglón {row}, columna {column}: {reason}',
+  'record_import.too_long': 'trae {length} caracteres y admite {max}.',
+  'record_import.not_yes_no': '«{value}» no es sí ni no.',
+  'record_import.currency_invalid': '«{value}» no es una clave de moneda de tres letras, como MXN.',
+  'record_import.tax_id_type_alone': 'dice el tipo de un identificador fiscal que el renglón no trae.',
+  'record_import.tax_id_type_needed':
+    'el país de la entidad no tiene un tipo de identificador fiscal propio, así que cada identificador necesita esta columna con uno de: {types}.',
+  'record_import.tax_id_type_unknown': '«{value}» no es uno de: {types}.',
+  'record_import.cell_count':
+    'el renglón trae {cells, plural, one {# celda} other {# celdas}} y el encabezado nombra {expected}, así que no hay certeza de que cada dato esté en su columna.',
+  'record_import.nameless_column': 'la celda trae un valor y su columna no tiene nombre en el primer renglón.',
+  'record_import.name_missing': 'el registro necesita un nombre.',
+  'record_import.repeated': 'es el mismo que el del renglón {first}. Deja uno de los dos.',
+  'record_import.file_unreadable': 'No se puede leer el archivo {file}: revisa la ruta. No se escribió nada.',
+  'record_import.preview':
+    '{rows, plural, one {# renglón leído, válido} other {# renglones leídos, todos válidos}}: {created, plural, =0 {no se crearía ninguno} one {se crearía #} other {se crearían #}}, {already, plural, one {# ya está} other {# ya están}}. SHA-256 del archivo {sha256}.',
+  'record_import.done':
+    '{created, plural, =0 {No se creó ninguno} one {Se creó #} other {Se crearon #}}, {already, plural, one {# ya estaba y no cambió} other {# ya estaban y no cambiaron}}. SHA-256 del archivo {sha256}.',
+  'record_import.same_name':
+    'Renglón {row}: {number} ya tiene el nombre «{name}» con otro identificador fiscal o sin ninguno. Revisa que no sean el mismo.',
+  'record_import.confirm': '¿Crear {count, plural, one {# registro} other {# registros}} en {entity}?',
+
+  'help.customer.import.description':
+    'Crea los clientes de un archivo CSV, todos o ninguno; los que ya están no cambian',
+  'help.customer.import.option.file':
+    'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
+  'help.customer.import.footer':
+    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre.\n' +
+    '\nEjemplos:\n' +
+    '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
+    '    mnemosine customer import --file ./clientes.csv --dry-run\n' +
+    '  Todos, o ninguno:\n' +
+    '    mnemosine customer import --file ./clientes.csv --yes',
+
+  'help.vendor.import.description':
+    'Crea los proveedores de un archivo CSV, todos o ninguno; los que ya están no cambian',
+  'help.vendor.import.option.file':
+    'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
+  'help.vendor.import.footer':
+    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre.\n' +
+    '\nEjemplos:\n' +
+    '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
+    '    mnemosine vendor import --file ./proveedores.csv --dry-run\n' +
+    '  Todos, o ninguno:\n' +
+    '    mnemosine vendor import --file ./proveedores.csv --yes',
 };

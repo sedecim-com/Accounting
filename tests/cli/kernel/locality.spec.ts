@@ -287,6 +287,9 @@ describe('the locality baseline', () => {
       // MNE-001-306 · they read and write the database only; import reads the CSV the caller supplies.
       'inpc check': local({ remote: 'server', file_outputs: ['output'] }),
       'inpc import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
+      // MNE-001-1267 and MNE-001-1268 · they write the database only; they read the CSV the caller supplies, and --yes answers the confirmation.
+      'customer import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
+      'vendor import': local({ remote: 'server', file_inputs: ['file'], file_outputs: ['output'] }),
       'inpc list': local({ remote: 'server', file_outputs: ['output'] }),
       lang: local(),
       login: local({ interactive: true }),

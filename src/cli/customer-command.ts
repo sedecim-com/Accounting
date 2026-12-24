@@ -18,7 +18,8 @@ import {
   setCustomerTaxProfile,
   listCustomerTaxProfiles,
 } from '../services/ar/customer-service.js';
-import type { Palette } from './palette.js';
+import { customerImport } from '../services/ar/customer-import.js';
+import { addRecordImportLeaf, type RecordImportDeps } from './record-import-command.js';
 import { t } from '../i18n/index.js';
 import { entityScope } from '../database/scope.js';
 import {
@@ -64,12 +65,7 @@ import {
 // and contact data only.
 // ============================================================
 
-export interface CustomerCommandDeps {
-  palette: Palette;
-  shutdown: (code: number) => Promise<void> | void;
-  reportError: (err: unknown) => void;
-  home?: string;
-}
+export type CustomerCommandDeps = RecordImportDeps;
 
 interface CommonOpts {
   entity?: string;
@@ -469,6 +465,15 @@ export function registerCustomerCommand(program: Command, deps: CustomerCommandD
         );
       })
   );
+
+  // ---- customer import (MNE-001-1267) --------------------------------
+  addRecordImportLeaf(customer, deps, customerImport, {
+    command: 'customer import',
+    description: 'help.customer.import.description',
+    table: 'customers',
+    file: 'help.customer.import.option.file',
+    footer: 'help.customer.import.footer',
+  });
 
   // ---- customer edit -----------------------------------------------
   const edit = describeCommand(customer.command('edit').alias('editar'), 'help.customer.edit.description');
