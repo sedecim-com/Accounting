@@ -41,6 +41,7 @@ vi.mock('../../src/services/ap/bill-service.js', async (original) => ({
   approveBill: vi.fn(),
   voidBill: vi.fn(),
 }));
+vi.mock('../../src/services/ap/bill-support.js', () => ({ supportBill: vi.fn() }));
 vi.mock('../../src/services/ap/vendor-service.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
   resolveVendor: vi.fn(async () => ({ id: 'v1', company_name: 'Papeleria Sintetica', payment_terms: 'Net 30', currency_code: 'MXN' })),
@@ -90,6 +91,7 @@ import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
 import { AccountingError } from '../../src/utils/errors.js';
 import { approveBill, createBill, getBillById, resolveBill, setBillLine, setBillLineIvaCredit, voidBill } from '../../src/services/ap/bill-service.js';
+import { supportBill } from '../../src/services/ap/bill-support.js';
 import { uncodedLines } from '../../src/services/xml-ingestion/expense-line-account.js';
 import { codePreRegistration } from '../../src/services/xml-ingestion/pre-registration-coding.js';
 
@@ -183,6 +185,16 @@ const MIRROR = { id: 'm1', entryNumber: 'JE-2026-00043', date: '2026-07-31', pos
 const voiding = (mirror: typeof MIRROR | null) => () => {
   vi.mocked(resolveBill).mockResolvedValue({ ...BILL, status: 'approved' } as never);
   vi.mocked(voidBill).mockResolvedValue({ bill: { ...BILL, status: 'void' }, mirror, mirrorLines: [], attestation: null, dryRun: false } as never);
+};
+const CFDI = '6F9619FF-8B86-4D01-B42D-00CF4FC964FF';
+const SUPPORT = ['bill', 'support', 'add', 'BILL-9', '--cfdi', CFDI];
+const SUPPORTED = {
+  billNumber: 'BILL-2026-00007', document: CFDI as string | null, held: '0.0000', complementary: ['2026-07'], failures: [] as string[],
+  credited: [{ paymentNumber: 'VP-2026-00003', date: '2026-07-20', amount: '160.0000', entryNumber: 'JE-2026-00044' as string | null }],
+};
+const supporting = (over: Partial<typeof SUPPORTED> = {}) => () => {
+  vi.mocked(resolveBill).mockResolvedValue({ ...BILL, status: 'paid' } as never);
+  vi.mocked(supportBill).mockResolvedValue({ ...SUPPORTED, ...over });
 };
 const withBill = (over: Record<string, unknown> = {}) => () => { vi.mocked(resolveBill).mockResolvedValue({ ...BILL, ...over } as never); };
 const approving = (value: unknown, over: Record<string, unknown> = {}) => () => {
@@ -357,6 +369,35 @@ const CASES: Case[] = [
     en: ['It never reached the ledger: nothing is posted. This cannot be undone.', '✔ BILL-2026-00007 voided · it had never reached the ledger\n'][i],
     es: ['Nunca llegó al mayor: no se postea nada. Esto no se deshace.', '✔ BILL-2026-00007 anulado · nunca había llegado al mayor\n'][i],
   })),
+
+  // ---- bill support add (MNE-001-1325) ----
+  { key: 'ap.bill.support.no_terminal', argv: SUPPORT, where: 'error', setup: supporting(),
+    en: 'This posts entries and there is no terminal to confirm at. Re-run with --yes when you mean it, or with --dry-run to see them.',
+    es: 'Esto postea pólizas y no hay terminal donde confirmar. Re-ejecuta con --yes cuando lo tengas decidido, o con --dry-run para verlas.' },
+  { key: 'ap.bill.support.customs_together', argv: ['bill', 'support', 'add', 'BILL-9', '--customs-number', '26 47 3987 6001234'], where: 'error',
+    en: '--customs-number, --customs-date and --customs-vat go together', es: '--customs-number, --customs-date y --customs-vat van juntos' },
+  ...(['confirm', 'result', 'line', 'complementary', 'key_not_needed'] as const).map((what, i): Case => ({
+    key: `ap.bill.support.${what}`, argv: [...SUPPORT, '--idempotency-key', 'k1'], confirm: true, setup: supporting(),
+    where: (['asked', 'out', 'out', 'err', 'err'] as const)[i],
+    en: [
+      `Give BILL-2026-00007 of Entidad Sintetica SA the document ${CFDI}? It credits 160.00 of VAT on 2026-07-20.`,
+      `✔ Supported BILL-2026-00007 · document: ${CFDI} · VAT credited: 160.00 · still waiting in 1135: 0.00\n`,
+      '  VP-2026-00003 · 2026-07-20 · 160.0000 · entry JE-2026-00044\n',
+      '2026-07: already declared, or its Anexo 24 is out. The VAT credited in it calls for a complementary return (CFF art. 32).\n',
+      '  --idempotency-key was not needed: what is already credited is not credited again.\n',
+    ][i],
+    es: [
+      `¿Dar a BILL-2026-00007 de Entidad Sintetica SA el comprobante ${CFDI}? Acredita 160.00 de IVA el 2026-07-20.`,
+      `✔ Amparado BILL-2026-00007 · comprobante: ${CFDI} · IVA acreditado: 160.00 · sigue en espera en la 1135: 0.00\n`,
+      '  VP-2026-00003 · 2026-07-20 · 160.0000 · póliza JE-2026-00044\n',
+      '2026-07: ya se declaró, o su Anexo 24 ya salió. El IVA acreditado en ese mes pide una complementaria (CFF art. 32).\n',
+      '  No hacía falta --idempotency-key: lo que ya se acreditó no se acredita otra vez.\n',
+    ][i],
+  })),
+  { key: 'ap.bill.support.no_document', argv: ['bill', 'support', 'add', 'BILL-9', '--dry-run'], where: 'out',
+    setup: supporting({ document: null, credited: [], held: '160.0000', complementary: [] }),
+    en: 'Would support BILL-2026-00007 · document: none · VAT credited: 0.00 · still waiting in 1135: 160.00\n',
+    es: 'Se ampararía BILL-2026-00007 · comprobante: ninguno · IVA acreditado: 0.00 · sigue en espera en la 1135: 160.00\n' },
 
   // ---- bill inbox list / edit ----
   ...(['ap.bill.inbox.list.new_vendors', 'ap.bill.inbox.list.new_vendors_note', 'ap.bill.inbox.unnamed_issuer'] as const).map((key, i): Case => ({

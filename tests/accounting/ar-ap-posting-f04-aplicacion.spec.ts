@@ -64,6 +64,8 @@ interface EstadoFalso {
   released: Record<string, string>;
   /** MNE-001-597 · the payment's rows that have not stored their discount's VAT, as `discountVatOfPayment` reads them. */
   discounts: Array<Record<string, string | null>>;
+  /** MNE-001-1325 · the bills with no CFDI or customs document, as `billsWithoutVatSupport` reads them. */
+  undocumented: string[];
 }
 
 let state: EstadoFalso;
@@ -79,6 +81,9 @@ function fakeClient(): pg.PoolClient {
 
     if (sql.includes('FROM legal_entities')) {
       return { rows: [{ incorporation_country: state.country, accounting_standard: state.standard }] };
+    }
+    if (sql.includes('AS document_on')) {
+      return { rows: state.undocumented.map((id) => ({ id, tenant_id: 't-1', late: false })) };
     }
     if (sql.includes('SELECT id, bill_id FROM payment_applications')) {
       return { rows: state.born };
@@ -150,6 +155,7 @@ beforeEach(() => {
     born: [],
     released: {},
     discounts: [],
+    undocumented: [],
   };
   writes = [];
 });
@@ -851,5 +857,55 @@ describe('an application born with its payment stores the IVA it released (105)'
       .filter((w) => w.sql.includes('SET iva_reclass_amount'))
       .map((w) => [w.params[1], w.params[0]]);
     expect(stored).toEqual([['app-1', '160.0000'], ['app-2', '0']]);
+  });
+});
+
+describe('MNE-001-1325 · a bill with no document keeps its VAT in 1135 (LIVA art. 5o. fr. II)', () => {
+  const APPLIED = { tax_amount: '160.0000', total_amount: '1160.0000', applied_now: '1160.0000', applied_total: '1160.0000', terms: null, memo: null };
+
+  it('a payment of two bills credits the documented one and stores what the other holds', async () => {
+    state.parked = { 'bill-1': '160.0000', 'bill-2': '160.0000' };
+    state.totales = { aplicado: '2320.0000', descuento: '0' };
+    state.applied = [
+      { ...APPLIED, document_id: 'bill-1', document_number: 'BILL-001' },
+      { ...APPLIED, document_id: 'bill-2', document_number: 'BILL-002' },
+    ];
+    state.born = [{ id: 'app-1', bill_id: 'bill-1' }, { id: 'app-2', bill_id: 'bill-2' }];
+    state.undocumented = ['bill-2'];
+
+    await postVendorPaymentEntry(fakeClient(), pago({ payment_amount: '2320.0000' }), USER);
+
+    expect(sumaDe('acct:iva_acreditable', 'debit_amount')).toBe('160.0000');
+    expect(sumaDe('acct:iva_pendiente_acreditar', 'credit_amount')).toBe('160.0000');
+    const stored = writes.filter((w) => w.sql.includes('vat_unsupported_amount')).map((w) => [w.params[1], w.params[0], w.params[3]]);
+    expect(stored).toEqual([['app-1', '160.0000', '0'], ['app-2', '0', '160.0000']]);
+    cuadra();
+  });
+
+  it('a payment of one bill with no document posts no VAT line and still stores the 160.00', async () => {
+    state.parked = { 'bill-1': '160.0000' };
+    state.totales = { aplicado: '1160.0000', descuento: '0' };
+    state.applied = [{ ...APPLIED, document_id: 'bill-1', document_number: 'BILL-001' }];
+    state.born = [{ id: 'app-1', bill_id: 'bill-1' }];
+    state.undocumented = ['bill-1'];
+
+    await postVendorPaymentEntry(fakeClient(), pago(), USER);
+
+    expect(lineasDe('acct:iva_acreditable')).toHaveLength(0);
+    expect(lineasDe('acct:iva_pendiente_acreditar')).toHaveLength(0);
+    expect(writes.filter((w) => w.sql.includes('vat_unsupported_amount')).map((w) => w.params[3])).toEqual(['160.0000']);
+    cuadra();
+  });
+
+  it('cash on account applied to it moves the claim, credits nothing and says what is held', async () => {
+    state.parked = { 'bill-1': '160.0000' };
+    state.undocumented = ['bill-1'];
+
+    const posted = await postVendorApplicationEntry(fakeClient(), pago(), [aplicacion()], USER, DAY);
+
+    expect(lines()).toHaveLength(2);
+    expect(posted.ivaPorGasto.size).toBe(0);
+    expect([...posted.heldByBill]).toEqual([['bill-1', '160.0000']]);
+    cuadra();
   });
 });

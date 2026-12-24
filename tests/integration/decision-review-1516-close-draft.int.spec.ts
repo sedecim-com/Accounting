@@ -61,6 +61,8 @@ async function paidBill(date: string, account: string, amount: string, iva: stri
     entity_id: f.entityId, vendor_id: vendorId, created_by: f.userId, bill_date: date, due_date: date,
     currency_code: 'MXN', terms: 'PUE', lines: [{ account_id: f.cuentas[account], unit_price: amount, tax_amount: iva }],
   });
+  // MNE-001-1325: its CFDI, or its VAT would wait in 1135.
+  await query(`UPDATE bills SET cfdi_uuid = upper(gen_random_uuid()::text) WHERE id = $1`, [bill.id]);
   await approveBill(bill.id, f.userId, { entityId: f.entityId });
   await recordVendorPayment(
     {

@@ -8003,6 +8003,30 @@
     },
     {
       "class": "policy-key",
+      "where": "late_invoice_vat_credit",
+      "es": "late_invoice_vat_credit",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1325): whether a CFDI issued after the month of the payment credits its VAT in that month; the sources contradict each other."
+    },
+    {
+      "class": "policy-value",
+      "where": "late_invoice_vat_credit/not_credited",
+      "es": "not_credited",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: no month credits it, and the bill is named."
+    },
+    {
+      "class": "policy-value",
+      "where": "late_invoice_vat_credit/payment_month",
+      "es": "payment_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the month of the payment credits it."
+    },
+    {
+      "class": "policy-key",
       "where": "child_cancer_licence_quotas",
       "es": "child_cancer_licence_quotas",
       "en": null,

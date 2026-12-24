@@ -4016,7 +4016,7 @@ export async function applyVendorPayment(
       filas.push({ allocId, billId: bill.id });
     }
 
-    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked } = await postVendorApplicationEntry(
+    const { entry, ivaPorGasto, ivaNoAcreditablePorGasto, discountVatByBill, iepsByBill, parked, heldByBill } = await postVendorApplicationEntry(
       client,
       {
         id: pago.id, entity_id: entityId, payment_number: pago.payment_number,
@@ -4041,8 +4041,10 @@ export async function applyVendorPayment(
     // written before anyone stored it.
     for (const fila of filas) {
       await client.query(
-        `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2, withheld_vat_parked = $3 WHERE id = $4`,
-        [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', parkedOf(parked, fila.billId), fila.allocId]
+        `UPDATE payment_applications SET iva_reclass_amount = $1, discount_iva_amount = $2, withheld_vat_parked = $3, vat_unsupported_amount = $5
+          WHERE id = $4`,
+        [ivaPorGasto.get(fila.billId) ?? '0', discountVatByBill.get(fila.billId) ?? '0', parkedOf(parked, fila.billId), fila.allocId,
+          heldByBill.get(fila.billId) ?? '0']
       );
       // MNE-001-495 · and the received IEPS it made creditable, 0 included, so an unapply gives it back.
       await storeIepsReleased(client, entityId, {

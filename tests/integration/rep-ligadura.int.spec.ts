@@ -323,7 +323,7 @@ describe('a REP and the CFDI it pays, each in either letter case', () => {
 
 describe('el REP llega SIN pago capturado', () => {
   it('crea el pago, y con él se libera el IVA — sin escribir una línea de impuesto', async () => {
-    const g = await gastoAprobado('2000.00', '320.00');
+    const g = await gastoAprobado('2000.00', '320.00', 'bill_cfdi_uuid');
     const pendienteAntes = await saldoDe(cuentaPendiente, g.periodo);
     const acreditableAntes = await saldoDe(cuentaAcreditable, g.periodo);
     expect(pendienteAntes, 'la aprobación debió aparcar el IVA').toBeGreaterThan(0);
@@ -515,7 +515,7 @@ describe('la ingesta reconoce un REP y lo procesa', () => {
   });
 
   it('procesarlo crea el pago y libera el IVA, sin póliza propia del REP', async () => {
-    const g = await gastoAprobado('1200.00', '192.00');
+    const g = await gastoAprobado('1200.00', '192.00', 'bill_cfdi_uuid');
     const pendienteAntes = await saldoDe(cuentaPendiente, g.periodo);
     const acreditableAntes = await saldoDe(cuentaAcreditable, g.periodo);
 

@@ -223,6 +223,8 @@ describe('the locality baseline', () => {
       // Decision review #1502 · they read and write the database only.
       'employee benefit-terms set': local({ remote: 'server', file_outputs: ['output'] }),
       'employee benefit-terms list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1325: it only writes the database, and --yes answers its confirmation.
+      'bill support add': local({ remote: 'server' }),
       // MNE-001-639 · it writes the database only.
       'entity restore': local({ remote: 'server' }),
       // MNE-001-875 · they read and write the database only.

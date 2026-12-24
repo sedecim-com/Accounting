@@ -355,9 +355,9 @@ describe('ataque: el cheque de enero cobrado en marzo', () => {
     // CFDI timbrado detrás, y sin PPD no hay nada aparcado que liberar.
     gastoId = uuidv4();
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
          total_amount, currency_code, bill_date, due_date, status, amount_due, terms, created_by)
-       VALUES ($1,$2,'B-ENE',$3,1000,160,1160,'MXN','2026-01-05','2026-02-05','posted',1160,'PPD',$4)`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,'B-ENE',$3,1000,160,1160,'MXN','2026-01-05','2026-02-05','posted',1160,'PPD',$4)`,
       [gastoId, A.entityId, vendorId, A.userId]
     );
 
@@ -495,9 +495,9 @@ describe('ataque: el cheque cobrado el día 1', () => {
     );
     const gastoId = uuidv4();
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
          total_amount, currency_code, bill_date, due_date, status, amount_due, terms, created_by)
-       VALUES ($1,$2,'B-DIA1',$3,1000,160,1160,'MXN','2026-05-05','2026-06-05','posted',1160,'PPD',$4)`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,'B-DIA1',$3,1000,160,1160,'MXN','2026-05-05','2026-06-05','posted',1160,'PPD',$4)`,
       [gastoId, A.entityId, vendorId, A.userId]
     );
     await asientoDelGasto(A, gastoId, '2026-05-05', 'B-DIA1');
@@ -844,9 +844,9 @@ describe('ataque: el periodo cerrado y la fecha declarada', () => {
     const gastoId = uuidv4();
     const mm = String(mesDelGasto).padStart(2, '0');
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
          total_amount, currency_code, bill_date, due_date, status, amount_due, terms, created_by)
-       VALUES ($1,$2,$3,$4,1000,160,1160,'MXN',$5::date,$5::date,'posted',1160,'PPD',$6)`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,1000,160,1160,'MXN',$5::date,$5::date,'posted',1160,'PPD',$6)`,
       [gastoId, A.entityId, `B-${sufijo}`, vendorId, `2026-${mm}-05`, A.userId]
     );
     await asientoDelGasto(A, gastoId, `2026-${mm}-05`, `B-${sufijo}`);
