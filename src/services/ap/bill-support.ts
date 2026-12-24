@@ -23,7 +23,8 @@ import { LINKED_BILL } from './cash-deductibility.js';
 //
 // A bill captured by hand has no CFDI, so its payments left its VAT in 1135
 // (vat-support.ts). This links the CFDI the entity already holds, or records
-// the customs document of an import, and credits what was waiting: one entry
+// the customs document of an import or the receipt of a resident abroad, and
+// credits what was waiting: one entry
 // per application, DR 1130 / CR 1135, on the day the application was paid
 // (LIVA art. 5o. fr. III), so the month of the payment credits it whenever
 // the document arrives. The entry's source is the payment, as a later
@@ -37,6 +38,16 @@ import { LINKED_BILL } from './cash-deductibility.js';
 // state; a locked one never does. When the month has a filed return, or an
 // Anexo 24 file, `complementary` names it (CFF art. 32).
 //
+// THE RECEIPT OF A RESIDENT ABROAD (RMF 2026 rules 2.7.1.14 and 12.1.4) is
+// taken only from a vendor whose DIOT third-party type is 05. Its requisites
+// are the person's to confirm: nothing here reads the receipt.
+//
+// THE CURRENCY. The VAT of a customs document or of a foreign receipt is
+// compared in the functional currency, with the bill's VAT at the bill's rate:
+// that is what the two VAT accounts and the return hold, and what a customs
+// document states. A CFDI is compared in its own currency, which has to be
+// the bill's.
+//
 // NOTE: a bill in another currency whose payment already held VAT is refused:
 // the credit enters 1130 at the rate of the day of the payment and realises
 // an exchange difference (`postVendorPaymentEntry`), which this entry does
@@ -45,19 +56,25 @@ import { LINKED_BILL } from './cash-deductibility.js';
 
 const UUID_SHAPE = /^[0-9A-F]{8}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{12}$/;
 const CENT = '0.01';
+/** The DIOT third-party type of a resident abroad. */
+const FOREIGN = '05';
+/** The width of `bills.vat_document_number`. */
+const MAX_RECEIPT_NUMBER = 100;
 
-export interface CustomsDocument {
-  /** The 15 digits of the pedimento, with or without spaces. */
+/** The document of a bill with no CFDI, as the person types it. */
+export interface VatDocument {
+  type: 'customs' | 'foreign_receipt';
+  /** The 15 digits of the pedimento, with or without spaces, or the receipt's own number. */
   number: string;
   date: string;
-  /** The VAT paid at customs for this bill's goods. */
+  /** The VAT of this bill it supports, in the functional currency. */
   vat: string;
 }
 
 export interface BillSupportOptions {
   userId: string;
   cfdi?: string;
-  customs?: CustomsDocument;
+  document?: VatDocument;
   /** Post in a closed month, and put it back. */
   reopen?: boolean;
   dryRun?: boolean;
@@ -72,7 +89,7 @@ export interface VatCredited {
 
 export interface BillSupported {
   billNumber: string;
-  /** What supports the VAT now: the CFDI's UUID or the customs document's number; null when it has neither. */
+  /** What supports the VAT now: the CFDI's UUID or the other document's number; null when it has none. */
   document: string | null;
   credited: VatCredited[];
   /** What still waits in 1135 after this. */
@@ -85,16 +102,18 @@ export interface BillSupported {
 
 interface BillRow {
   id: string; tenant_id: string; bill_number: string; status: string; currency: string; tax: string; total: string; vat_functional: string;
-  vendor_rfc: string | null; cfdi_uuid: string | null; customs_document_number: string | null; journal_entry_id: string | null;
+  vendor_rfc: string | null; vendor_name: string; vendor_number: string; party_type: string | null;
+  cfdi_uuid: string | null; vat_document_type: string | null; vat_document_number: string | null; vat_document_on: string | null;
+  journal_entry_id: string | null;
 }
 
 const refuse = (key: 'has_document' | 'issuer_differs' | 'vat_differs' | 'total_differs' | 'cfdi_cancelled' | 'cfdi_taken' | 'cfdi_shape'
-  | 'one_document' | 'customs_number' | 'customs_date' | 'foreign_held' | 'not_live', params: Record<string, string>): ValidationError =>
+  | 'one_document' | 'customs_number' | 'receipt_number' | 'document_date' | 'vendor_not_foreign' | 'foreign_held' | 'not_live', params: Record<string, string>): ValidationError =>
   new ValidationError({ key: `bill.support.${key}`, params });
 
 const differs = (a: Decimal.Value, b: Decimal.Value): boolean => new Decimal(a).minus(b).abs().greaterThanOrEqualTo(CENT);
 /** What supports the bill's VAT today: it has one document, never two. */
-const documentOf = (bill: BillRow): string | null => bill.cfdi_uuid ?? bill.customs_document_number;
+const documentOf = (bill: BillRow): string | null => bill.cfdi_uuid ?? bill.vat_document_number;
 const money = (x: Decimal.Value): string => new Decimal(x).toFixed(2);
 
 /** Links the CFDI `uuid` of this entity to the bill, and closes the inbox row it was waiting in. */
@@ -118,13 +137,13 @@ async function linkCfdi(client: pg.PoolClient, entityId: string, bill: BillRow, 
   if (x.cancelled) throw refuse('cfdi_cancelled', at);
   if (x.live) throw refuse('cfdi_taken', { uuid, bills: x.live });
   if (x.issuer !== bill.vendor_rfc?.trim().toUpperCase()) throw refuse('issuer_differs', { ...at, issuer: x.issuer, vendor: bill.vendor_rfc ?? '—' });
-  if (differs(x.vat, bill.tax)) throw refuse('vat_differs', { document: uuid, bill: bill.bill_number, stated: money(x.vat), captured: money(bill.tax) });
+  if (differs(x.vat, bill.tax)) throw refuse('vat_differs', { document: uuid, bill: bill.bill_number, stated: money(x.vat), captured: money(bill.tax), currency: bill.currency });
   if (x.currency.trim() !== bill.currency || differs(x.total, bill.total)) {
     throw refuse('total_differs', { ...at, stated: `${money(x.total)} ${x.currency}`, captured: `${money(bill.total)} ${bill.currency}` });
   }
   const linked = await client.query(
     `UPDATE bills SET cfdi_uuid = $3, updated_at = NOW()
-      WHERE id = $1 AND entity_id = $2 AND cfdi_uuid IS NULL AND customs_document_number IS NULL AND status NOT IN ('void', 'cancelled')`,
+      WHERE id = $1 AND entity_id = $2 AND cfdi_uuid IS NULL AND vat_document_number IS NULL AND status NOT IN ('void', 'cancelled')`,
     [bill.id, entityId, uuid]
   );
   if (linked.rowCount !== 1) throw new ConflictError({ key: 'bill.support.race', params: { bill: bill.bill_number } });
@@ -145,20 +164,39 @@ async function linkCfdi(client: pg.PoolClient, entityId: string, bill: BillRow, 
   return uuid;
 }
 
-async function recordCustoms(client: pg.PoolClient, entityId: string, bill: BillRow, doc: CustomsDocument): Promise<string> {
+/** The number as it is kept: a pedimento's 15 digits in their four groups, a receipt's as the vendor wrote it. */
+function numberOf(doc: VatDocument): string {
+  if (doc.type === 'foreign_receipt') {
+    const number = doc.number.trim();
+    if (number === '' || number.length > MAX_RECEIPT_NUMBER) throw refuse('receipt_number', { max: String(MAX_RECEIPT_NUMBER) });
+    return number;
+  }
   const digits = doc.number.replace(/\s+/g, '');
   if (!/^\d{15}$/.test(digits)) throw refuse('customs_number', { number: doc.number });
-  if (!isRealCalendarDate(doc.date)) throw refuse('customs_date', { date: doc.date });
-  const number = digits.replace(/^(\d{2})(\d{2})(\d{4})(\d{7})$/, '$1 $2 $3 $4');
-  if (!/^\d+(\.\d{1,2})?$/.test(doc.vat) || differs(doc.vat, bill.vat_functional)) {
-    throw refuse('vat_differs', { document: number, bill: bill.bill_number, stated: doc.vat, captured: money(bill.vat_functional) });
+  return digits.replace(/^(\d{2})(\d{2})(\d{4})(\d{7})$/, '$1 $2 $3 $4');
+}
+
+/** Records the customs document or the foreign receipt of the bill. */
+async function recordDocument(client: pg.PoolClient, entityId: string, bill: BillRow, doc: VatDocument): Promise<string> {
+  if (doc.type === 'foreign_receipt' && bill.party_type !== FOREIGN) {
+    throw refuse('vendor_not_foreign', { bill: bill.bill_number, vendor: bill.vendor_name, number: bill.vendor_number, type: bill.party_type ?? 'none' });
   }
-  if (bill.customs_document_number === number) return number;
-  if (documentOf(bill) !== null) throw refuse('has_document', { bill: bill.bill_number, document: documentOf(bill) ?? '', asked: number });
+  const number = numberOf(doc);
+  if (!isRealCalendarDate(doc.date)) throw refuse('document_date', { date: doc.date });
+  if (!/^\d+(\.\d{1,2})?$/.test(doc.vat) || differs(doc.vat, bill.vat_functional)) {
+    throw refuse('vat_differs', {
+      document: number, bill: bill.bill_number, stated: doc.vat, captured: money(bill.vat_functional), currency: await functionalCurrencyOf(client, entityId),
+    });
+  }
+  if (bill.vat_document_type === doc.type && bill.vat_document_number === number && bill.vat_document_on === doc.date) return number;
+  if (documentOf(bill) !== null) {
+    const has = bill.vat_document_on === null ? '' : ` (${bill.vat_document_on})`;
+    throw refuse('has_document', { bill: bill.bill_number, document: `${documentOf(bill) ?? ''}${has}`, asked: `${number} (${doc.date})` });
+  }
   const recorded = await client.query(
-    `UPDATE bills SET customs_document_number = $3, customs_document_date = $4::date, customs_vat_paid = $5, updated_at = NOW()
-      WHERE id = $1 AND entity_id = $2 AND cfdi_uuid IS NULL AND customs_document_number IS NULL AND status NOT IN ('void', 'cancelled')`,
-    [bill.id, entityId, number, doc.date, doc.vat]
+    `UPDATE bills SET vat_document_type = $3, vat_document_number = $4, vat_document_date = $5::date, vat_document_vat = $6, updated_at = NOW()
+      WHERE id = $1 AND entity_id = $2 AND cfdi_uuid IS NULL AND vat_document_number IS NULL AND status NOT IN ('void', 'cancelled')`,
+    [bill.id, entityId, doc.type, number, doc.date, doc.vat]
   );
   if (recorded.rowCount !== 1) throw new ConflictError({ key: 'bill.support.race', params: { bill: bill.bill_number } });
   return number;
@@ -242,14 +280,15 @@ class Rehearsed extends Error {
  * months must take an entry before any of them is reopened.
  */
 export async function supportBill(entityId: string, billId: string, opts: BillSupportOptions): Promise<BillSupported> {
-  if (opts.cfdi !== undefined && opts.customs !== undefined) throw refuse('one_document', {});
+  if (opts.cfdi !== undefined && opts.document !== undefined) throw refuse('one_document', {});
   let attest: { tenantId: string; entryIds: string[] } = { tenantId: '', entryIds: [] };
 
   const act = async (client: pg.PoolClient, post: boolean): Promise<BillSupported> => {
     const { rows: [bill] } = await client.query<BillRow>(
       `SELECT b.id, le.tenant_id, b.bill_number, b.status, btrim(b.currency_code) AS currency, b.tax_amount::text AS tax, b.total_amount::text AS total,
               ROUND(b.tax_amount * COALESCE(b.exchange_rate, 1), 2)::text AS vat_functional,
-              v.tax_id AS vendor_rfc, b.cfdi_uuid, b.customs_document_number, b.journal_entry_id
+              v.tax_id AS vendor_rfc, v.company_name AS vendor_name, v.vendor_number, v.tipo_tercero AS party_type, b.cfdi_uuid,
+              b.vat_document_type, b.vat_document_number, b.vat_document_date::text AS vat_document_on, b.journal_entry_id
          FROM bills b
          JOIN legal_entities le ON le.id = b.entity_id
          JOIN vendors v ON v.id = b.vendor_id AND v.entity_id = b.entity_id
@@ -259,7 +298,7 @@ export async function supportBill(entityId: string, billId: string, opts: BillSu
     if (!bill) throw new NotFoundError('Bill', billId);
     if (bill.status === 'void' || bill.status === 'cancelled') throw refuse('not_live', { bill: bill.bill_number, status: bill.status });
     const document = opts.cfdi !== undefined ? await linkCfdi(client, entityId, bill, opts.cfdi)
-      : opts.customs ? await recordCustoms(client, entityId, bill, opts.customs) : documentOf(bill);
+      : opts.document ? await recordDocument(client, entityId, bill, opts.document) : documentOf(bill);
 
     const { credited, entryIds } = await creditHeld(client, entityId, bill, opts.userId, post);
     const paid = credited.reduce((s, c) => s.plus(c.amount), new Decimal(0));

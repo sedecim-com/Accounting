@@ -376,6 +376,18 @@ const CASES: Case[] = [
     es: 'Esto postea pólizas y no hay terminal donde confirmar. Re-ejecuta con --yes cuando lo tengas decidido, o con --dry-run para verlas.' },
   { key: 'ap.bill.support.customs_together', argv: ['bill', 'support', 'add', 'BILL-9', '--customs-number', '26 47 3987 6001234'], where: 'error',
     en: '--customs-number, --customs-date and --customs-vat go together', es: '--customs-number, --customs-date y --customs-vat van juntos' },
+  { key: 'ap.bill.support.receipt_together', argv: ['bill', 'support', 'add', 'BILL-9', '--receipt-vat', '160.00'], where: 'error',
+    en: '--foreign-receipt, --receipt-date and --receipt-vat go together', es: '--foreign-receipt, --receipt-date y --receipt-vat van juntos' },
+  { key: 'ap.bill.support.confirm_receipt', where: 'asked', confirm: true, setup: supporting({ document: 'INV-0042' }),
+    argv: ['bill', 'support', 'add', 'BILL-9', '--foreign-receipt', 'INV-0042', '--receipt-date', '2026-07-10', '--receipt-vat', '160.00'],
+    en: 'You confirm that the foreign receipt INV-0042 has the requisites of the RMF 2026; mnemosine does not read it.\n'
+      + '  Rule 2.7.1.14: the issuer\'s name, address and tax ID, if it has one; place and date of issue; your RFC and name; the goods, or the description of the service; unit value and total. For goods, or their temporary use, in Mexico: also the taxes by rate, or the CFDI of the withholding attached.\n'
+      + '  Rule 12.1.4, a digital service: a PDF with the issuer\'s name, city, country and tax ID; the price without VAT and the VAT apart; the service; the date and the period; your RFC.\n'
+      + 'Give BILL-2026-00007 of Entidad Sintetica SA the document INV-0042? It credits 160.00 of VAT on 2026-07-20.',
+    es: 'Confirmas que el comprobante del extranjero INV-0042 tiene los requisitos de la RMF 2026; mnemosine no lo lee.\n'
+      + '  Regla 2.7.1.14: nombre, domicilio y, en su caso, identificación fiscal de quien lo expide; lugar y fecha de expedición; tu RFC y tu nombre; los bienes, o la descripción del servicio; valor unitario e importe total. Si son bienes, o su uso o goce temporal, en México: también los impuestos por tasa, o el CFDI de la retención adjunto.\n'
+      + '  Regla 12.1.4, un servicio digital: un PDF con la razón social, ciudad, país y registro tributario de quien lo expide; el precio sin IVA y el IVA por separado; el servicio; la fecha y el periodo; tu RFC.\n'
+      + '¿Dar a BILL-2026-00007 de Entidad Sintetica SA el comprobante INV-0042? Acredita 160.00 de IVA el 2026-07-20.' },
   ...(['confirm', 'result', 'line', 'complementary', 'key_not_needed'] as const).map((what, i): Case => ({
     key: `ap.bill.support.${what}`, argv: [...SUPPORT, '--idempotency-key', 'k1'], confirm: true, setup: supporting(),
     where: (['asked', 'out', 'out', 'err', 'err'] as const)[i],

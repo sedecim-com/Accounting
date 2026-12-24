@@ -7,8 +7,13 @@ import { getPolicy, type PolicyContext } from '../policy/policy-service.js';
 // THE DOCUMENT THAT SUPPORTS A BILL'S VAT (MNE-001-1325, #1776)
 //
 // LIVA art. 5o. fr. II: VAT is credited when a CFDI states it apart, or with
-// the customs document of an import. Fr. III credits it in the month it was
-// paid. So each event that would release a bill's VAT from 1135 to 1130 (a
+// the customs document of an import. A resident abroad with no permanent
+// establishment in Mexico issues no CFDI: RMF 2026 rule 2.7.1.14 lets its
+// receipt support the credit when it has the requisites the rule lists, and
+// rule 12.1.4 (LIVA art. 18-D fr. V) says what the PDF receipt of a digital
+// service states, its VAT apart. Fr. III credits it in the month it was paid.
+//
+// So each event that would release a bill's VAT from 1135 to 1130 (a
 // payment, a later application, the cashing of a check) asks here first, and
 // what has no document stays in 1135 and is stored on the application
 // (`vat_unsupported_amount`) until `bill support add` gives the bill its document.
@@ -32,10 +37,10 @@ export async function readLateInvoiceVat(ctx: PolicyContext, client: pg.PoolClie
 
 /**
  * The day of the document that supports the VAT of the bill `b`: its customs
- * document's, or its CFDI's. A UUID the entity holds no XML for (the opening
- * load writes those) counts with the bill's own date. NULL: it has neither.
+ * document's or foreign receipt's, or its CFDI's. A UUID the entity holds no XML for (the opening
+ * load writes those) counts with the bill's own date. NULL: it has none.
  */
-export const VAT_DOCUMENT_DATE = `COALESCE(b.customs_document_date,
+export const VAT_DOCUMENT_DATE = `COALESCE(b.vat_document_date,
   CASE WHEN b.cfdi_uuid IS NOT NULL THEN COALESCE(
     (SELECT x.cfdi_fecha::date FROM xml_documents x
       WHERE x.entity_id = b.entity_id AND lower(x.cfdi_uuid) = lower(b.cfdi_uuid) LIMIT 1), b.bill_date) END)`;

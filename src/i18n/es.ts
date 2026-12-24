@@ -1265,7 +1265,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.check.reconcile.note.nothing_parked':
     'No quedaba IVA aparcado en 1135 para este pago, así que no hay nada que reclasificar. Casi siempre significa que el pago sigue a cuenta, sin aplicar a ningún gasto, o que los gastos que pagó no traían IVA.',
   'bank.check.reconcile.note.without_document':
-    '{iva} de IVA se queda en la 1135: {bills} no tiene CFDI ni pedimento de este mes (LIVA art. 5o. fr. II). Lígalo con `bill support add` y lo acredita el mes del cobro.',
+    '{iva} de IVA se queda en la 1135: {bills} no tiene CFDI, pedimento ni comprobante del extranjero de este mes (LIVA art. 5o. fr. II). Dáselo con `bill support add` y lo acredita el mes del cobro.',
   'bank.check.reconcile.note.not_cash_basis':
     'La entidad no contabiliza el IVA por flujo de efectivo (no es mexicana), así que el cobro del cheque se registra pero no reclasifica impuesto ninguno.',
   'error.VALIDATION_ERROR.bank_treasury.payment_without_account':
@@ -5752,9 +5752,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.late_invoice_vat_credit.question':
     'El CFDI de un proveedor se emitió en un mes posterior al pago del gasto: ¿su IVA se acredita en el mes del pago?',
   'policy.late_invoice_vat_credit.impact':
-    'Gobierna el IVA de un gasto pagado cuyo CFDI, o pedimento, es de un mes posterior al de su pago. Lo lee vat-support.ts cuando un pago, una aplicación o el cobro de un cheque liberaría ese IVA, y otra vez `bill support add`. Con "not_credited" el IVA se queda en la 1135 y ningún mes lo acredita; la DIOT, el papel del IVA y `doctor` nombran el gasto. Con "payment_month" se acredita en el mes del pago, y si ese mes ya se declaró, su declaración necesita una complementaria (CFF art. 32). Un comprobante fechado en el mes del pago, o antes, siempre se acredita en ese mes, llegue cuando llegue, y un gasto sin comprobante no acredita nada con ninguna de las dos respuestas. Cambiar la respuesta no mueve nada por sí solo: `bill support add <gasto>` la aplica a un gasto que espera. El IVA ya acreditado se queda como está.',
+    'Gobierna el IVA de un gasto pagado cuyo CFDI, pedimento o comprobante del extranjero es de un mes posterior al de su pago. Lo lee vat-support.ts cuando un pago, una aplicación o el cobro de un cheque liberaría ese IVA, y otra vez `bill support add`. Con "not_credited" el IVA se queda en la 1135 y ningún mes lo acredita; la DIOT, el papel del IVA y `doctor` nombran el gasto. Con "payment_month" se acredita en el mes del pago, y si ese mes ya se declaró, su declaración necesita una complementaria (CFF art. 32). Un comprobante fechado en el mes del pago, o antes, siempre se acredita en ese mes, llegue cuando llegue, y un gasto sin comprobante no acredita nada con ninguna de las dos respuestas. Cambiar la respuesta no mueve nada por sí solo: `bill support add <gasto>` la aplica a un gasto que espera. El IVA ya acreditado se queda como está.',
   'policy.late_invoice_vat_credit.rationale':
-    'LIVA art. 5o. fr. II pide un CFDI que traslade el IVA y la fr. III lo acredita en el mes en que se pagó, pero ninguna dice qué pasa cuando el CFDI se emite después, y las fuentes se contradicen. El Tribunal Federal de Justicia Administrativa (TFJA) resolvió en la jurisprudencia IX-J-SS-72 (Revista 21, septiembre de 2023), sobre el código fiscal de 2016 a 2018, que el CFDI debe haberse expedido en el periodo de la operación. El criterio 59/2017 de la PRODECON acepta el IVA pagado en el mes aunque el CFDI se haya emitido después; portal.prodecon.gob.mx no respondió, así que sólo se leyó su rubro, a través de IDC, una fuente secundaria. El valor por omisión sigue al tribunal, la opción que nunca acredita un IVA que la autoridad pueda rechazar (ADR-0006).',
+    'LIVA art. 5o. fr. II pide un CFDI que traslade el IVA (una importación tiene su pedimento, y un residente en el extranjero sin establecimiento permanente en México su propio comprobante: RMF 2026, reglas 2.7.1.14 y 12.1.4) y la fr. III lo acredita en el mes en que se pagó, pero ninguna dice qué pasa cuando el comprobante se emite después, y las fuentes se contradicen. El Tribunal Federal de Justicia Administrativa (TFJA) resolvió en la jurisprudencia IX-J-SS-72 (Revista 21, septiembre de 2023), sobre el código fiscal de 2016 a 2018, que el CFDI debe haberse expedido en el periodo de la operación. El criterio 59/2017 de la PRODECON acepta el IVA pagado en el mes aunque el CFDI se haya emitido después; portal.prodecon.gob.mx no respondió, así que sólo se leyó su rubro, a través de IDC, una fuente secundaria. El valor por omisión sigue al tribunal, la opción que nunca acredita un IVA que la autoridad pueda rechazar (ADR-0006).',
   'policy.late_invoice_vat_credit.why':
     'Acreditar ese IVA en el mes del pago puede rechazarse en una revisión o en una devolución; no acreditarlo te cuesta el IVA de esa compra. Si tu asesor defiende el acreditamiento, elígelo aquí.',
   'policy.late_invoice_vat_credit.what':
@@ -8515,7 +8515,7 @@ QUÉ QUEDA REGISTRADO
   // ==== MNE-001-908 · a restaurant meal split by LISR art. 28 fr. XX; see en.ts ====
   /** `DIOT-VAT-WITHOUT-DOCUMENT` (MNE-001-1325): a notice of the DIOT and of the VAT paper; `iva` is the month's share, four decimals. */
   'diot.finding.vat_without_document':
-    'El gasto {billNumber} pagó este mes {iva} de IVA que no se acredita, porque no tiene CFDI ni pedimento (LIVA art. 5o. fr. II). Se queda en la 1135, y el archivo del SAT lo declara como IVA no acreditable por no cumplir requisitos. Cuando llegue su comprobante, `bill support add {billNumber}` lo acredita en el mes en que se pagó.',
+    'El gasto {billNumber} pagó este mes {iva} de IVA que no se acredita, porque no tiene CFDI, pedimento ni comprobante del extranjero (LIVA art. 5o. fr. II). Se queda en la 1135, y el archivo del SAT lo declara como IVA no acreditable por no cumplir requisitos. Cuando llegue su comprobante, `bill support add {billNumber}` lo acredita en el mes en que se pagó.',
   'diot.finding.vat_document_late':
     'El gasto {billNumber} pagó este mes {iva} de IVA que no se acredita. Su comprobante es del {date}, y la clave del panel {policy} decide si uno de un mes posterior lo ampara (LIVA art. 5o. fr. II). Se queda en la 1135, y el archivo del SAT lo declara como IVA no acreditable por no cumplir requisitos. Cuando esa clave responda payment_month, `bill support add {billNumber}` lo acredita en el mes en que se pagó.',
   'diot.finding.vat_partly_not_creditable':
@@ -12986,7 +12986,7 @@ QUÉ QUEDA REGISTRADO
   // ---- MNE-001-1325 · bill support add: its refusals and its leaf (issue #1776) ----
   'bill.support.cfdi_shape': '{uuid} no es el UUID de un CFDI. No se escribió nada.',
   'bill.support.one_document':
-    'Un gasto tiene un solo comprobante: nombra su CFDI o su pedimento, no los dos. No se escribió nada.',
+    'Un gasto tiene un solo comprobante: nombra su CFDI, su pedimento o su comprobante del extranjero, sólo uno. No se escribió nada.',
   'bill.support.cfdi_unknown':
     'Esta entidad no tiene el CFDI de ingreso {uuid}. Carga primero su XML con `mnemosine ingest <carpeta>`. No se escribió nada.',
   'bill.support.cfdi_cancelled':
@@ -12995,14 +12995,17 @@ QUÉ QUEDA REGISTRADO
   'bill.support.issuer_differs':
     'El CFDI {uuid} lo emitió {issuer}, y el proveedor de {bill} tiene el RFC {vendor}. No se escribió nada.',
   'bill.support.vat_differs':
-    '{document} dice {stated} de IVA y {bill} se capturó con {captured}. El comprobante que ampara un gasto dice su IVA al centavo. No se escribió nada.',
+    '{document} dice {stated} {currency} de IVA y {bill} se capturó con {captured} {currency}. El comprobante que ampara un gasto dice su IVA al centavo. No se escribió nada.',
   'bill.support.total_differs':
     'El CFDI {uuid} es por {stated} y {bill} se capturó por {captured}. No se escribió nada.',
   'bill.support.has_document':
     '{bill} ya tiene su comprobante, {document}, así que no se tomó {asked}. No se escribió nada.',
   'bill.support.customs_number':
     '{number} no es un número de pedimento: tiene 15 dígitos (2 del año, 2 de la aduana, 4 de la patente y 7 del documento). No se escribió nada.',
-  'bill.support.customs_date': '{date} no es una fecha (AAAA-MM-DD). No se escribió nada.',
+  'bill.support.receipt_number': 'El número de un comprobante del extranjero tiene de 1 a {max} caracteres. No se escribió nada.',
+  'bill.support.document_date': '{date} no es una fecha (AAAA-MM-DD). No se escribió nada.',
+  'bill.support.vendor_not_foreign':
+    'El proveedor de {bill}, {vendor}, {type, select, none {no tiene tipo de tercero de la DIOT} other {tiene el tipo de tercero {type} de la DIOT}}. Sólo un residente en el extranjero sin establecimiento permanente en México, tipo 05, ampara el IVA de sus gastos con su propio comprobante (RMF 2026, regla 2.7.1.14). Si el tipo está mal, corrígelo con `mnemosine vendor edit {number} --diot-party-type 05 --foreign-tax-id <id> --country <clave>`. No se escribió nada.',
   'bill.support.not_live': '{bill} está en {status}: no recibe comprobante. No se escribió nada.',
   'bill.support.foreign_held':
     '{bill} está en {currency} y su pago {payment} ya dejó su IVA en la 1135; acreditarlo después no está construido para un gasto en otra moneda. Reversa el pago con `payment reverse`, liga el comprobante y vuelve a registrar el pago. No se escribió nada.',
@@ -13012,6 +13015,10 @@ QUÉ QUEDA REGISTRADO
     '{bill} o su comprobante cambió mientras tanto, o la bandeja está posteando ese CFDI. No se escribió nada; corre la orden otra vez.',
   'ap.bill.support.confirm':
     '¿Dar a {bill} de {entity} el comprobante {document}? {credited, plural, =0 {No se acredita IVA.} other {Acredita {amount} de IVA el {days}.}} Las pólizas no se borran: sólo deshacer el pago las regresa.',
+  'ap.bill.support.confirm_receipt':
+    'Confirmas que el comprobante del extranjero {document} tiene los requisitos de la RMF 2026; mnemosine no lo lee.\n' +
+    '  Regla 2.7.1.14: nombre, domicilio y, en su caso, identificación fiscal de quien lo expide; lugar y fecha de expedición; tu RFC y tu nombre; los bienes, o la descripción del servicio; valor unitario e importe total. Si son bienes, o su uso o goce temporal, en México: también los impuestos por tasa, o el CFDI de la retención adjunto.\n' +
+    '  Regla 12.1.4, un servicio digital: un PDF con la razón social, ciudad, país y registro tributario de quien lo expide; el precio sin IVA y el IVA por separado; el servicio; la fecha y el periodo; tu RFC.',
   'ap.bill.support.no_terminal':
     'Esto postea pólizas y no hay terminal donde confirmar. Re-ejecuta con --yes cuando lo tengas decidido, o con --dry-run para verlas.',
   'ap.bill.support.result':
@@ -13022,26 +13029,33 @@ QUÉ QUEDA REGISTRADO
     '{months}: ya se declaró, o su Anexo 24 ya salió. El IVA acreditado en ese mes pide una complementaria (CFF art. 32).',
   'ap.bill.support.no_document': 'ninguno',
   'ap.bill.support.customs_together': '--customs-number, --customs-date y --customs-vat van juntos',
+  'ap.bill.support.receipt_together': '--foreign-receipt, --receipt-date y --receipt-vat van juntos',
   'ap.bill.support.key_not_needed':
     'No hacía falta --idempotency-key: lo que ya se acreditó no se acredita otra vez.',
-  'help.bill.support.description': 'El CFDI o el pedimento que ampara el IVA de un gasto',
+  'help.bill.support.description': 'El CFDI, el pedimento o el comprobante del extranjero que ampara el IVA de un gasto',
   'help.bill.support.add.description':
-    'Da a un gasto capturado a mano el CFDI o el pedimento que su IVA espera, y acredita ese IVA en el mes en que se pagó',
+    'Da a un gasto capturado a mano el CFDI, el pedimento o el comprobante del extranjero que su IVA espera, y acredita ese IVA en el mes en que se pagó',
   'help.bill.support.add.argument.bill': 'número propio, folio del proveedor o id',
   'help.bill.support.add.option.cfdi': 'UUID de un CFDI que esta entidad ya tiene',
   'help.bill.support.add.option.customs_number': 'número del pedimento, 15 dígitos',
   'help.bill.support.add.option.customs_date': 'fecha del pedimento (AAAA-MM-DD)',
   'help.bill.support.add.option.customs_vat': 'IVA pagado en la aduana por este gasto',
+  'help.bill.support.add.option.foreign_receipt': 'número del comprobante de un proveedor residente en el extranjero (tipo de tercero 05 de la DIOT)',
+  'help.bill.support.add.option.receipt_date': 'fecha del comprobante del extranjero (AAAA-MM-DD)',
+  'help.bill.support.add.option.receipt_vat': 'IVA que dice el comprobante del extranjero, en la moneda de los libros',
   'help.bill.support.add.option.reopen': 'postear en un mes cerrado y regresarlo a su estado',
   'help.bill.support.add.option.json': 'salida en JSON',
   'help.bill.support.add.footer':
-    'Sin CFDI ni pedimento, el pago de un gasto deja su IVA en la 1135 (LIVA art. 5o. fr. II).\n' +
-    'El CFDI debe ser del proveedor del gasto, por su total y por su IVA. Uno emitido después del mes del pago sigue la clave del panel late_invoice_vat_credit.\n' +
+    'Sin CFDI, pedimento ni comprobante del extranjero, el pago de un gasto deja su IVA en la 1135 (LIVA art. 5o. fr. II).\n' +
+    'El CFDI debe ser del proveedor del gasto, por su total y por su IVA. Un comprobante emitido después del mes del pago sigue la clave del panel late_invoice_vat_credit.\n' +
+    'El comprobante del extranjero es de un proveedor residente en el extranjero sin establecimiento permanente en México. Tú confirmas que tiene los requisitos de la regla 2.7.1.14 de la RMF 2026, o de la 12.1.4 si es un servicio digital; --yes también los confirma.\n' +
+    'El IVA de un pedimento o de un comprobante del extranjero se compara en la moneda de los libros, al tipo de cambio del gasto, porque es lo que guarda la 1135.\n' +
     'Sin comprobante lee el gasto otra vez, para después de cambiar esa clave.\n' +
     '\n' +
     'Ejemplos:\n' +
     '  mnemosine bill support add BILL-2026-00012 --cfdi 6F9619FF-8B86-4D01-B42D-00CF4FC964FF --entity "ACME"\n' +
-    '  mnemosine bill support add BILL-2026-00013 --customs-number "26 47 3987 6001234" --customs-date 2026-07-08 --customs-vat 160.00 --entity "ACME"',
+    '  mnemosine bill support add BILL-2026-00013 --customs-number "26 47 3987 6001234" --customs-date 2026-07-08 --customs-vat 160.00 --entity "ACME"\n' +
+    '  mnemosine bill support add BILL-2026-00014 --foreign-receipt INV-0042 --receipt-date 2026-07-10 --receipt-vat 160.00 --entity "ACME"',
   // ---- MNE-001-947 · bill void: its refusals, its panel key and its leaf (issue #1079) ----
   /** The refusals of `voidBill`. `applications` and `corrections` count what still stands on the bill. */
   'bill.void.settled':
@@ -14653,11 +14667,11 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.received_ieps_roles.fix':
     '{seed}; si el catálogo usa la 1166 para otra cosa, apunta el rol a una cuenta de activo de saldo deudor: {set}',
   'doctor.vat_without_document.ok':
-    'ningún gasto pagado espera su CFDI o pedimento, y ninguno se acreditó sin él',
+    'ningún gasto pagado espera su CFDI, pedimento o comprobante del extranjero, y ninguno se acreditó sin él',
   'doctor.vat_without_document.held':
-    '{count, plural, one {# gasto pagado deja} other {# gastos pagados dejan}} IVA en la 1135 por falta de un CFDI o pedimento de ese mes: {list}',
+    '{count, plural, one {# gasto pagado deja} other {# gastos pagados dejan}} IVA en la 1135 por falta de un CFDI, pedimento o comprobante del extranjero de ese mes: {list}',
   'doctor.vat_without_document.credited':
-    '{count, plural, one {# gasto tuvo} other {# gastos tuvieron}} IVA acreditado sin CFDI ni pedimento, que se queda donde está: {list}',
+    '{count, plural, one {# gasto tuvo} other {# gastos tuvieron}} IVA acreditado sin CFDI, pedimento ni comprobante del extranjero, que se queda donde está: {list}',
   'doctor.vat_without_document.fix':
     'liga el comprobante con `{command}`; el IVA acreditado sin él y que nunca se ampare pide una complementaria (LIVA art. 5o. fr. II)',
   'doctor.risk_premium.no_workers': 'ninguna entidad mexicana tiene trabajadores',

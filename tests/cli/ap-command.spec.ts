@@ -206,7 +206,8 @@ describe('safety declarations', () => {
     expect(risks.get('bill support add')?.risk).toBe('irreversible');
     const options = find('bill support add').options;
     expect(options.map((o) => o.long)).toEqual(expect.arrayContaining([
-      '--dry-run', '--yes', '--idempotency-key', '--cfdi', '--customs-number', '--customs-date', '--customs-vat', '--reopen', '--json',
+      '--dry-run', '--yes', '--idempotency-key', '--cfdi', '--customs-number', '--customs-date', '--customs-vat',
+      '--foreign-receipt', '--receipt-date', '--receipt-vat', '--reopen', '--json',
     ]));
     const key = riskOf(find('bill support add'))?.llave;
     expect(key !== undefined && 'innecesaria' in key).toBe(true);

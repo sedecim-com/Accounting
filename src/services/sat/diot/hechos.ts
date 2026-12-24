@@ -177,7 +177,8 @@ import { LATE_INVOICE_VAT_KEY, VAT_DOCUMENT_DATE } from '../../accounting/vat-su
 // paid credits half of it (LIVA art. 5o. fr. I and III; art. 17).
 //
 // MNE-001-1325 · A BILL WITH NO DOCUMENT. LIVA art. 5o. fr. II credits VAT only
-// with a CFDI or a customs document. The payment of a bill that has neither
+// with a CFDI, a customs document or a foreign receipt (RMF 2026 rule
+// 2.7.1.14; vat-support.ts). The payment of a bill that has none of them
 // left its VAT in 1135 and stored how much on the application
 // (`vat_unsupported_amount`), so the month credits that much less, the file
 // declares it in its §3.4 box, and `DIOT-VAT-WITHOUT-DOCUMENT` names the bill.

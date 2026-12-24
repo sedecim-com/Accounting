@@ -1657,7 +1657,7 @@ describe('late_invoice_vat_credit — the text names its readers, both sources, 
     expect(s.defaultRationale).toBe(t('policy.late_invoice_vat_credit.rationale', {}, 'en'));
     expect(s.impact).toBe(t('policy.late_invoice_vat_credit.impact', {}, 'en'));
     for (const text of [s.defaultRationale, es]) {
-      for (const cited of [/LIVA art\. 5o\. fr\. II/, /IX-J-SS-72/, /59\/2017/, /portal\.prodecon\.gob\.mx/, /IDC/, /ADR-0006/]) expect(text).toMatch(cited);
+      for (const cited of [/LIVA art\. 5o\. fr\. II/, /2\.7\.1\.14/, /12\.1\.4/, /IX-J-SS-72/, /59\/2017/, /portal\.prodecon\.gob\.mx/, /IDC/, /ADR-0006/]) expect(text).toMatch(cited);
     }
     expect(s.defaultRationale).toMatch(/only its heading was read, through IDC, a secondary source/);
     expect(es).toMatch(/sólo se leyó su rubro, a través de IDC, una fuente secundaria/);

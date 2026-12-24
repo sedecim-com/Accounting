@@ -499,8 +499,8 @@ export async function checkRiskPremiumOfNextPeriod(today: string, scope: { tenan
 }
 
 /**
- * MNE-001-1325 (#1776): the paid bills with VAT and no CFDI or customs
- * document (LIVA art. 5o. fr. II). Two lists: what waits in 1135, which `bill
+ * MNE-001-1325 (#1776): the paid bills with VAT and no CFDI, customs
+ * document or foreign receipt (LIVA art. 5o. fr. II). Two lists: what waits in 1135, which `bill
  * support` credits when the document arrives, and what an earlier version
  * credited, which stays where it is. A warning: reading moves nothing.
  */

@@ -64,7 +64,7 @@ interface EstadoFalso {
   released: Record<string, string>;
   /** MNE-001-597 · the payment's rows that have not stored their discount's VAT, as `discountVatOfPayment` reads them. */
   discounts: Array<Record<string, string | null>>;
-  /** MNE-001-1325 · the bills with no CFDI or customs document, as `billsWithoutVatSupport` reads them. */
+  /** MNE-001-1325 · the bills with no document that supports their VAT, as `billsWithoutVatSupport` reads them. */
   undocumented: string[];
 }
 

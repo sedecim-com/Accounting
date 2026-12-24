@@ -82,6 +82,8 @@ describe('the payables families, help by key, family by family (#314, MNE-001-23
     ['bill support add', 'help.bill.support.add.argument.bill'],
     ['bill support add', 'help.bill.support.add.option.cfdi'],
     ['bill support add', 'help.bill.support.add.option.customs_vat'],
+    ['bill support add', 'help.bill.support.add.option.foreign_receipt'],
+    ['bill support add', 'help.bill.support.add.option.receipt_vat'],
     ['bill inbox', 'help.bill.inbox.description'],
     ['bill inbox', 'help.bill.inbox.run.description'],
     ['bill inbox list', 'help.bill.inbox.list.description'],

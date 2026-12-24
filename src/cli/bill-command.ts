@@ -33,7 +33,7 @@ import {
   type BillLineInput,
   type VatRegime,
 } from '../services/ap/bill-service.js';
-import { supportBill, type BillSupported } from '../services/ap/bill-support.js';
+import { supportBill, type BillSupported, type VatDocument } from '../services/ap/bill-support.js';
 import { resolveVendor, dueDateFrom } from '../services/ap/vendor-service.js';
 import { vendorCreditOfEntry } from '../services/ap/vendor-credit-balance.js';
 import type { DuplicateVendorInvoice } from '../services/ap/vendor-invoice-guard.js';
@@ -1038,6 +1038,9 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
   optionByKey(supportCmd, '--customs-number <number>', 'help.bill.support.add.option.customs_number');
   optionByKey(supportCmd, '--customs-date <date>', 'help.bill.support.add.option.customs_date');
   optionByKey(supportCmd, '--customs-vat <amount>', 'help.bill.support.add.option.customs_vat');
+  optionByKey(supportCmd, '--foreign-receipt <number>', 'help.bill.support.add.option.foreign_receipt');
+  optionByKey(supportCmd, '--receipt-date <date>', 'help.bill.support.add.option.receipt_date');
+  optionByKey(supportCmd, '--receipt-vat <amount>', 'help.bill.support.add.option.receipt_vat');
   optionByKey(supportCmd, '--reopen', 'help.bill.support.add.option.reopen');
   optionByKey(supportCmd, '--json', 'help.bill.support.add.option.json');
   withContext(supportCmd);
@@ -1046,23 +1049,30 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     agent: false,
     llave: { innecesaria: t('ap.bill.support.key_not_needed') },
     remote: 'server',
-    writes: 'bills (its CFDI or customs document), one journal_entry per payment whose VAT it credits, payment_applications, pre_registrations (the CFDI leaves the inbox), fiscal_periods with --reopen, audit_log',
+    writes: 'bills (its CFDI, customs document or foreign receipt), one journal_entry per payment whose VAT it credits, payment_applications, pre_registrations (the CFDI leaves the inbox), fiscal_periods with --reopen, audit_log',
   });
   supportCmd.addHelpText('after', () => `\n${t('help.bill.support.add.footer')}\n`);
   supportCmd.action((ref: string, opts: CommonOpts & {
-    yes?: boolean; idempotencyKey?: string; cfdi?: string; customsNumber?: string; customsDate?: string; customsVat?: string; reopen?: boolean;
+    yes?: boolean; idempotencyKey?: string; cfdi?: string; customsNumber?: string; customsDate?: string; customsVat?: string;
+    foreignReceipt?: string; receiptDate?: string; receiptVat?: string; reopen?: boolean;
   }) =>
     run(async () => {
       const { dryRun } = gateMutation(supportCmd, opts as Record<string, unknown>);
-      const { customsNumber: number, customsDate: date, customsVat: vat } = opts;
-      const customs = number !== undefined && date !== undefined && vat !== undefined ? { number, date, vat } : undefined;
-      if (!customs && (number ?? date ?? vat) !== undefined) throw usageError(t('ap.bill.support.customs_together'));
+      const whole = (type: VatDocument['type'], number?: string, date?: string, vat?: string): VatDocument | undefined => {
+        if (number !== undefined && date !== undefined && vat !== undefined) return { type, number, date, vat };
+        if ((number ?? date ?? vat) === undefined) return undefined;
+        throw usageError(t(type === 'customs' ? 'ap.bill.support.customs_together' : 'ap.bill.support.receipt_together'));
+      };
+      const customs = whole('customs', opts.customsNumber, opts.customsDate, opts.customsVat);
+      const receipt = whole('foreign_receipt', opts.foreignReceipt, opts.receiptDate, opts.receiptVat);
+      if (customs && receipt) throw usageError(t('bill.support.one_document'));
+      const document = customs ?? receipt;
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
       const target = await resolveBill(ctx.entityId, ref);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const act = (rehearse: boolean) =>
-        supportBill(ctx.entityId, target.id, { userId: reviewer.userId, cfdi: opts.cfdi, customs, reopen: opts.reopen, dryRun: rehearse });
+        supportBill(ctx.entityId, target.id, { userId: reviewer.userId, cfdi: opts.cfdi, document, reopen: opts.reopen, dryRun: rehearse });
       const totalOf = (r: BillSupported) => r.credited.reduce((s, c) => s.plus(c.amount), new Decimal(0)).toFixed(2);
 
       const preview = await act(true);
@@ -1072,7 +1082,9 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           bill: target.bill_number, entity: ctx.entityName, document: preview.document ?? t('ap.bill.support.no_document'),
           credited: preview.credited.length, amount: totalOf(preview), days: [...new Set(preview.credited.map((c) => c.date))].join(', '),
         });
-        if (!(await ask(question))) throw abortedByUser();
+        // What the rule asks of a foreign receipt is the person's to confirm: nothing here reads the receipt.
+        const requisites = receipt ? `${t('ap.bill.support.confirm_receipt', { document: preview.document ?? receipt.number })}\n` : '';
+        if (!(await ask(`${requisites}${question}`))) throw abortedByUser();
       }
       const result = dryRun ? preview : await act(false);
       if (opts.json) {

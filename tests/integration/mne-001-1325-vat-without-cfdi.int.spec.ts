@@ -23,7 +23,8 @@ import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/ten
 // 160.00 = 1,160.00 with no CFDI, dated 2026-07-10 and paid by transfer on
 // 2026-07-20. The 1,000.00 is an expense that was paid; the 160.00 stays in
 // 1135 until the bill has its CFDI or its customs document (LIVA art. 5o.
-// fr. II), and then it is credited in July, when it was paid (fr. III).
+// fr. II), and then it is credited in July, when it was paid (fr. III). The
+// receipt of a resident abroad counts as one of them (RMF 2026 rule 2.7.1.14).
 // Each case has its own entity. Every party and document is synthetic.
 // ============================================================
 
@@ -37,7 +38,7 @@ let root: Fixture;
 
 /** An entity of its own, its vendor and its bank account. */
 interface Case { fx: Fixture; vendorId: string; bank: string }
-async function open(name: string): Promise<Case> {
+async function open(name: string, foreign = false): Promise<Case> {
   const fx = await crearEntidadHermana(root, `MNE-001-1325 ${name}`);
   const [vendorId, bank] = [uuidv4(), uuidv4()];
   await query(
@@ -45,6 +46,14 @@ async function open(name: string): Promise<Case> {
      VALUES ($1, $2, 'V-1325', 'Synthetic Vendor SA', $3, 'rfc', 'MXN', $4)`,
     [vendorId, fx.entityId, VENDOR_RFC, fx.userId]
   );
+  // What `vendor create --diot-party-type 05` writes: a resident abroad has no RFC.
+  if (foreign) {
+    await query(
+      `UPDATE vendors SET company_name = 'Synthetic Cloud Ltd', tax_id = NULL, tax_id_type = NULL, tipo_tercero = '05', tipo_operacion = '07',
+              id_fiscal_extranjero = 'SYN-998877', pais_residencia = 'USA' WHERE id = $1 AND entity_id = $2`,
+      [vendorId, fx.entityId]
+    );
+  }
   await query(
     `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
      VALUES ($1, $2, 'Checking', 'Synthetic Bank', $3, 'MXN', 'checking')`,
@@ -54,24 +63,26 @@ async function open(name: string): Promise<Case> {
 }
 
 /** A bill captured by hand and approved: no CFDI, its VAT parked in 1135. */
-async function handBill(c: Case, base = '1000.00', vat = '160.00'): Promise<{ id: string; number: string }> {
+async function handBill(c: Case, base = '1000.00', vat = '160.00', usdRate?: string): Promise<{ id: string; number: string }> {
   const draft = await createBill({
     entity_id: c.fx.entityId, vendor_id: c.vendorId, created_by: c.fx.userId, bill_date: BILLED, due_date: BILLED,
-    currency_code: 'MXN', vendor_invoice_number: `F-${uuidv4().slice(0, 8)}`,
+    currency_code: usdRate ? 'USD' : 'MXN', vendor_invoice_number: `F-${uuidv4().slice(0, 8)}`,
     lines: [{ account_id: c.fx.cuentas['6100'], unit_price: base, tax_amount: vat }],
   });
+  if (usdRate) await query(`UPDATE bills SET exchange_rate = $3 WHERE id = $1 AND entity_id = $2 AND status = 'draft'`, [draft.id, c.fx.entityId, usdRate]);
   await approveBill(draft.id, c.fx.userId, { entityId: c.fx.entityId });
   return { id: draft.id, number: draft.bill_number };
 }
 
 async function pay(
-  c: Case, billId: string | null, amount = '1160.00', o: { date?: string; check?: boolean; discount?: string } = {}
+  c: Case, billId: string | null, amount = '1160.00', o: { date?: string; check?: boolean; discount?: string; usdRate?: string } = {}
 ): Promise<string> {
   const r = await recordVendorPayment(
     {
       entityId: c.fx.entityId, counterpartyId: c.vendorId, paymentAmount: amount, paymentDate: o.date ?? PAID,
       paymentMethod: o.check ? 'check' : 'spei', bankAccountId: c.bank,
       ...(o.check ? { checkNumber: uuidv4().slice(0, 6) } : {}),
+      ...(o.usdRate ? { currencyCode: 'USD', exchangeRate: o.usdRate } : {}),
       ...(billId === null ? { onAccount: true } : {}),
       applications: billId === null ? []
         : [{ documentId: billId, amountApplied: amount, ...(o.discount ? { discountAmount: o.discount } : {}) }],
@@ -139,6 +150,11 @@ const HELD = { diot: '1000.0000 / 0.0000', notCreditable: '160.0000', paper: '0.
 const CREDITED = { diot: '1000.0000 / 160.0000', notCreditable: '0', paper: '160.0000', otherCap: 0, tieOut: 0, named: { paper: [], diot: [] } };
 const refusedBy = (key: string): Record<string, unknown> => ({ messageKey: expect.objectContaining({ key }) as unknown });
 
+/** The document of a bill that is not a CFDI, as its row holds it. */
+const recorded = async (billId: string) => (await query(
+  `SELECT vat_document_type AS t, vat_document_number AS n, vat_document_date::text AS d, vat_document_vat::text AS v FROM bills WHERE id = $1`, [billId]
+)).rows[0];
+
 const setPeriod = (c: Case, m: number, status: string) =>
   query(`UPDATE fiscal_periods SET status = $3 WHERE id = $1 AND entity_id = $2`, [c.fx.periodos[m], c.fx.entityId, status]);
 const periodStatus = async (c: Case, m: number) =>
@@ -154,7 +170,7 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-describe('a bill with no CFDI and no customs document', () => {
+describe('a bill with no CFDI, customs document or foreign receipt', () => {
   it('H1 · paid in July: the payment posts, 160.00 stay in 1135, and the paper and the DIOT name the bill and credit nothing', async () => {
     const c = await open('H1');
     const b = await handBill(c);
@@ -229,17 +245,96 @@ describe('a bill with no CFDI and no customs document', () => {
     const c = await open('H4');
     const b = await handBill(c);
     await pay(c, b.id);
-    const customs = { number: '26  47  3987  6001234', date: '2026-07-08', vat: '160.00' };
-    await expect(support(c, b.id, { customs: { ...customs, number: '123' } })).rejects.toMatchObject(refusedBy('bill.support.customs_number'));
-    await expect(support(c, b.id, { customs: { ...customs, vat: '150.00' } })).rejects.toMatchObject(refusedBy('bill.support.vat_differs'));
+    const customs = { type: 'customs' as const, number: '26  47  3987  6001234', date: '2026-07-08', vat: '160.00' };
+    await expect(support(c, b.id, { document: { ...customs, number: '123' } })).rejects.toMatchObject(refusedBy('bill.support.customs_number'));
+    await expect(support(c, b.id, { document: { ...customs, vat: '150.00' } })).rejects.toMatchObject(refusedBy('bill.support.vat_differs'));
 
-    expect((await support(c, b.id, { customs })).credited.map((r) => r.amount)).toEqual(['160.0000']);
-    const row = await query<{ n: string; d: string; v: string }>(
-      `SELECT customs_document_number AS n, customs_document_date::text AS d, customs_vat_paid::text AS v FROM bills WHERE id = $1`, [b.id]
-    );
-    expect(row.rows).toEqual([{ n: '26 47 3987 6001234', d: '2026-07-08', v: '160.0000' }]);
+    expect((await support(c, b.id, { document: customs })).credited.map((r) => r.amount)).toEqual(['160.0000']);
+    expect(await recorded(b.id)).toEqual({ t: 'customs', n: '26 47 3987 6001234', d: '2026-07-08', v: '160.0000' });
     expect(await vat(c)).toEqual({ creditable: '160.00', pending: '0.00' });
     expect(await month(c, b.id)).toMatchObject(CREDITED);
+  }, 240_000);
+});
+
+describe('the receipt of a resident abroad (RMF 2026 rules 2.7.1.14 and 12.1.4)', () => {
+  const receipt = { type: 'foreign_receipt' as const, number: ' INV-0042 ', date: '2026-07-10', vat: '160.00' };
+
+  it('E1 · recorded before the payment or after it, it credits 160.00 in the month of the payment', async () => {
+    const before = await open('E1 before', true);
+    const first = await handBill(before);
+    expect((await support(before, first.id, { document: receipt })).credited).toEqual([]);
+    await pay(before, first.id);
+
+    const after = await open('E1 after', true);
+    const second = await handBill(after);
+    await pay(after, second.id);
+    expect(await vat(after)).toEqual({ creditable: '0.00', pending: '160.00' });
+    const waiting = await month(after, second.id);
+    expect(waiting).toMatchObject(HELD);
+    expect(waiting.named.diot[0]).toContain('foreign receipt');
+    expect((await support(after, second.id, { document: receipt })).credited.map((r) => [r.date, r.amount])).toEqual([[PAID, '160.0000']]);
+
+    for (const [c, b] of [[before, first], [after, second]] as const) {
+      expect(await recorded(b.id)).toEqual({ t: 'foreign_receipt', n: 'INV-0042', d: '2026-07-10', v: '160.0000' });
+      expect(await vat(c)).toEqual({ creditable: '160.00', pending: '0.00' });
+      expect(await month(c, b.id)).toMatchObject(CREDITED);
+    }
+  }, 240_000);
+
+  it('E2 · a vendor that is not a resident abroad is refused, whether its type is another or none', async () => {
+    const c = await open('E2');
+    const b = await handBill(c);
+    await pay(c, b.id);
+    for (const type of [null, '04']) {
+      await query(`UPDATE vendors SET tipo_tercero = $2 WHERE id = $1`, [c.vendorId, type]);
+      const said = await support(c, b.id, { document: receipt }).catch((e: unknown) => e as { messageKey: never });
+      expect(said).toMatchObject(refusedBy('bill.support.vendor_not_foreign'));
+      for (const s of ['2.7.1.14', 'vendor edit V-1325 --diot-party-type 05']) {
+        expect(textIn((said as { messageKey: never }).messageKey, 'en')).toContain(s);
+      }
+    }
+    expect(await recorded(b.id)).toEqual({ t: null, n: null, d: null, v: null });
+    expect(await vat(c)).toEqual({ creditable: '0.00', pending: '160.00' });
+  }, 240_000);
+
+  it('E3 · one of a later month follows the key, and what does not match the bill is refused', async () => {
+    const c = await open('E3', true);
+    const b = await handBill(c);
+    await pay(c, b.id);
+    const wrong: [Partial<typeof receipt>, string][] = [
+      [{ number: '  ' }, 'receipt_number'], [{ date: '2026-02-30' }, 'document_date'], [{ vat: '159.99' }, 'vat_differs'],
+    ];
+    for (const [over, key] of wrong) {
+      await expect(support(c, b.id, { document: { ...receipt, ...over } }), key).rejects.toMatchObject(refusedBy(`bill.support.${key}`));
+    }
+
+    const late = { ...receipt, date: '2026-08-03' };
+    const linked = await support(c, b.id, { document: late });
+    expect([linked.credited, linked.held]).toEqual([[], '160.0000']);
+    expect((await month(c, b.id)).named.diot[0]).toContain(KEY);
+    await expect(support(c, b.id, { document: receipt }), 'another date is another document').rejects.toMatchObject(refusedBy('bill.support.has_document'));
+
+    await resolvePolicy({ tenantId: c.fx.tenantId, entityId: c.fx.entityId }, KEY, 'payment_month', 'it@example.test');
+    expect((await support(c, b.id, { document: late })).credited.map((r) => [r.date, r.amount])).toEqual([[PAID, '160.0000']]);
+    expect(await month(c, b.id)).toMatchObject(CREDITED);
+  }, 240_000);
+
+  it('E4 · a bill in dollars takes the VAT in pesos at its own rate, and takes it before the payment', async () => {
+    const c = await open('E4', true);
+    const usdRate = '17.200000';
+    await query(`UPDATE bank_accounts SET currency_code = 'USD' WHERE id = $1 AND entity_id = $2`, [c.bank, c.fx.entityId]);
+    const b = await handBill(c, '100.00', '16.00', usdRate);
+    expect(await vat(c)).toEqual({ creditable: '0.00', pending: '275.20' });
+    await expect(support(c, b.id, { document: { ...receipt, vat: '16.00' } })).rejects.toMatchObject(refusedBy('bill.support.vat_differs'));
+    await support(c, b.id, { document: { ...receipt, vat: '275.20' } });
+    await pay(c, b.id, '116.00', { usdRate });
+    expect(await vat(c)).toEqual({ creditable: '275.20', pending: '0.00' });
+
+    // After the payment it is refused, as any document of a bill in another currency: the payment is reversed first.
+    const paid = await handBill(c, '100.00', '16.00', usdRate);
+    await pay(c, paid.id, '116.00', { usdRate });
+    await expect(support(c, paid.id, { document: { ...receipt, vat: '275.20' } })).rejects.toMatchObject(refusedBy('bill.support.foreign_held'));
+    expect(await vat(c)).toEqual({ creditable: '275.20', pending: '275.20' });
   }, 240_000);
 });
 
