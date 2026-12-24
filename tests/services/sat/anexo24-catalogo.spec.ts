@@ -37,6 +37,7 @@ const cuenta = (p: Partial<CuentaParaCatalogo> & { code: string }): CuentaParaCa
   normal_balance: p.normal_balance ?? 'debit',
   account_type: p.account_type ?? 'asset',
   lineas_posteadas: p.lineas_posteadas ?? 0,
+  ...(p.carries_figures !== undefined && { carries_figures: p.carries_figures }),
   naturaleza_agrupador: p.naturaleza_agrupador ?? null,
   estado_agrupador: p.estado_agrupador ?? 'valido',
   code: p.code,
@@ -158,18 +159,43 @@ describe('CtaCatalogo 1.3', () => {
       expect(r.sinAgrupador).toEqual([{ code: '100', name: 'Activo' }]);
     });
 
-    it('con `omitir_y_avisar` las deja fuera, y si eso rompe la jerarquía el archivo NO se puede entregar', () => {
-      // Ésta es la consecuencia honesta de la opción: omitir al padre deja al
-      // hijo declarando Nivel 2 sin un SubCtaDe que resuelva dentro del
-      // archivo. No se inventa un padre ni se degrada el nivel en silencio:
-      // se genera, y la regla de coherencia dice exactamente qué se rompió.
-      const r = construirCatalogoCuentas(entrada(conHueco, { sinAgrupador: 'omitir_y_avisar' }));
-      expect(r.xml).not.toBeNull();
-      expect(r.omitidas).toContainEqual({ code: '100', name: 'Activo', motivo: 'sin_agrupador' });
-      expect(r.hallazgos.some((h) => h.regla === 'CAT-SIN-AGRUPADOR-OMITIDAS')).toBe(true);
-      const huerfana = r.hallazgos.find((h) => h.regla === 'CAT-HUERFANA');
-      expect(huerfana?.numCta).toBe('100-01');
+    // MNE-001-1281: what may be left out is what neither file of the month needs.
+    const ungrouped = (code: string, figures?: boolean, parent: string | null = null) =>
+      cuenta({
+        code, parent_code: parent, codigo_agrupador_sat: null, estado_agrupador: 'sin_agrupador',
+        ...(figures !== undefined && { carries_figures: figures }),
+      });
+    const leaveOut = { sinAgrupador: 'omitir_y_avisar' };
+
+    it('`omitir_y_avisar` leaves out the account at zero and the file comes out', () => {
+      const r = construirCatalogoCuentas(entrada([cuenta({ code: '100' }), ungrouped('9902', false)], leaveOut));
+      expect(r.puedeEntregarse).toBe(true);
+      expect(r.filas.map((f) => f.NumCta)).toEqual(['100']);
+      expect(r.omitidas).toEqual([{ code: '9902', name: 'Cuenta 9902', motivo: 'sin_agrupador' }]);
+      expect(r.hallazgos.map((h) => h.regla)).toEqual(['CAT-SIN-AGRUPADOR-OMITIDAS']);
+    });
+
+    it('`omitir_y_avisar` refuses the one with a figure, one finding per account, and the one nobody measured', () => {
+      const r = construirCatalogoCuentas(
+        entrada([cuenta({ code: '100' }), ungrouped('9901', true), ungrouped('9902', false), ungrouped('9903')], leaveOut)
+      );
+      expect(r.xml).toBeNull();
       expect(r.puedeEntregarse).toBe(false);
+      const refused = r.hallazgos.filter((h) => h.regla === 'CAT-SIN-AGRUPADOR-CON-CIFRAS');
+      expect(refused.map((h) => h.numCta)).toEqual(['9901', '9903']);
+      expect(refused[0].mensaje).toContain('account map set 9901 --scheme sat-agrupador');
+      expect(r.omitidas.map((o) => o.code)).toEqual(['9902']);
+    });
+
+    it('`omitir_y_avisar` refuses the whole chain above a filed account, whatever its own figures', () => {
+      const r = construirCatalogoCuentas(
+        entrada(
+          [ungrouped('1', false), ungrouped('1-1', false, '1'), cuenta({ code: '1-1-1', parent_code: '1-1' }), ungrouped('1-2', false, '1')],
+          leaveOut
+        )
+      );
+      expect(r.hallazgos.filter((h) => h.severidad === 'bloquea').map((h) => h.numCta)).toEqual(['1', '1-1']);
+      expect(r.omitidas.map((o) => o.code)).toEqual(['1-2']);
     });
   });
 

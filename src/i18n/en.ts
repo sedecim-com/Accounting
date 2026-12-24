@@ -4577,11 +4577,11 @@ export const EN = {
   'policy.anexo24_account_without_grouping_code.question':
     'Generating the Anexo 24 catalogue with accounts that have no grouping code: refuse, or emit them?',
   'policy.anexo24_account_without_grouping_code.impact':
-    'The CtaCatalogo node requires CodigoAgrupador on every account. An account without one either gets left out of the file — so the balance references an account the catalogue does not declare — or goes in empty and the XSD rejects it.',
+    'The CtaCatalogo node requires CodigoAgrupador on every account. RMF rule 2.8.1.5 fr. I wants the account number to be the same in the catalogue and in the balance of the period. So an account with a balance or movement in the month, or with a filed account under it, always stops the file until it has its code. This choice is about the ones at zero: stop for them too, or leave them out of the catalogue and of the balance.',
   'policy.anexo24_account_without_grouping_code.rationale':
-    'Emitting an incomplete catalogue is worse than emitting none: the balance filed afterwards references accounts the catalogue never declared, and that inconsistency is exactly what the authority validates across filings. Stopping costs a mapping session; filing a catalogue that contradicts the balance costs a rejection with the deadline already spent.',
+    'An account at zero this month can move the next one, and then its missing code stops the file with the deadline running. Stopping now costs a mapping session, done once for every month that follows.',
   'policy.anexo24_account_without_grouping_code.why':
-    'Every account in the file needs its SAT grouping code, and I can either stop and tell you which ones are missing or hand you a catalogue that does not match the balance you will file next.',
+    'Every account in the file needs its SAT grouping code. For the ones at zero I can either stop and tell you which they are, or leave them out of the month and list them.',
   'policy.anexo24_account_without_grouping_code.what':
     'I refuse to generate and name the accounts that are missing their grouping code.',
   'policy.anexo24_account_without_grouping_code.if_skipped':
@@ -4589,7 +4589,7 @@ export const EN = {
   'policy.anexo24_account_without_grouping_code.option.bloquear':
     'Refuse to generate until every account carries its grouping code',
   'policy.anexo24_account_without_grouping_code.option.omitir_y_avisar':
-    'Leave them out of the file and list them',
+    'Leave out, and list, the ones with no balance and no movement in the month; refuse for the others (RMF rule 2.8.1.5 fr. I)',
   'policy.anexo24_voucher_money_without_trace.question':
     'A voucher moves bank money with no registered payment behind it (a bank fee, interest, a pay run, a transfer between own accounts): what do the Anexo 24 vouchers do?',
   'policy.anexo24_voucher_money_without_trace.impact':
@@ -16421,6 +16421,10 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'This entity holds no CFDI {uuid}. Ingest its XML first with `mnemosine ingest <file> --no-auto-post`, then link it; nothing was linked.',
   // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
+  'anexo24.catalog.ungrouped_left_out':
+    '{count, plural, one {One account stays} other {# accounts stay}} OUT of the file for having no grouping code, with no balance and no movement in the month (policy anexo24_cuenta_sin_agrupador = omitir_y_avisar): {accounts}{more, plural, =0 {} other {, and # more}}. The balance of the month does not name {count, plural, one {it} other {them}} either.',
+  'anexo24.catalog.ungrouped_needed':
+    'The account {account} "{name}" has no SAT grouping code and cannot be left out: it has a balance or movement in the month, or an account that is filed hangs from it. RMF 2026 rule 2.8.1.5 fr. I wants the same account number in the catalogue and in the trial balance. Assign it: `account map set {account} --scheme sat-agrupador --value <c_CodAgrup>`.',
   'anexo24.balance.rfc':
     'The entity RFC «{rfc}» is not one the SAT XSD (BalanzaComprobacion_1_3.xsd) accepts: 3 or 4 letters, the ' +
     'date as YYMMDD (a month digit 0-1, a day digit 0-3) and a homoclave of 3. The Anexo 24 trial balance is ' +

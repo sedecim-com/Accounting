@@ -4147,11 +4147,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_account_without_grouping_code.question':
     'Generar el catálogo del Anexo 24 con cuentas sin código agrupador: ¿negarse o emitirlas?',
   'policy.anexo24_account_without_grouping_code.impact':
-    'El nodo CtaCatalogo exige CodigoAgrupador en cada cuenta. Una cuenta sin él o se queda fuera del archivo —y la balanza hace referencia a una cuenta que el catálogo no declara— o entra vacía y el XSD la rechaza.',
+    'El nodo CtaCatalogo exige CodigoAgrupador en cada cuenta. La regla 2.8.1.5 fr. I de la RMF pide que el número de cuenta corresponda en el catálogo y en la balanza del periodo. Por eso una cuenta con saldo o movimiento en el mes, o de la que cuelga una cuenta presentada, siempre detiene el archivo hasta que tenga su código. Lo que se elige aquí son las que están en cero: detenerse también por ellas, o dejarlas fuera del catálogo y de la balanza.',
   'policy.anexo24_account_without_grouping_code.rationale':
-    'Emitir un catálogo incompleto es peor que no emitir ninguno: la balanza que se presenta después hace referencia a cuentas que el catálogo nunca declaró, y esa incongruencia es justo lo que la autoridad valida entre declaraciones. Detenerse cuesta una sesión de mapeo; presentar un catálogo que contradice la balanza cuesta un rechazo con el plazo ya vencido.',
+    'Una cuenta que este mes está en cero puede moverse el siguiente, y entonces el código que le falta detiene el archivo con el plazo corriendo. Detenerse ahora cuesta una sesión de mapeo, hecha una vez para todos los meses que siguen.',
   'policy.anexo24_account_without_grouping_code.why':
-    'Cada cuenta del archivo necesita su código agrupador del SAT, y puedo detenerme y decirte cuáles faltan o entregarte un catálogo que no coincide con la balanza que vas a presentar después.',
+    'Cada cuenta del archivo necesita su código agrupador del SAT. Por las que están en cero puedo detenerme y decirte cuáles son, o dejarlas fuera del mes y listarlas.',
   'policy.anexo24_account_without_grouping_code.what':
     'Me niego a generar y nombro las cuentas a las que les falta su código agrupador.',
   'policy.anexo24_account_without_grouping_code.if_skipped':
@@ -4159,7 +4159,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_account_without_grouping_code.option.bloquear':
     'Negarse a generar hasta que cada cuenta lleve su código agrupador',
   'policy.anexo24_account_without_grouping_code.option.omitir_y_avisar':
-    'Dejarlas fuera del archivo y listarlas',
+    'Dejar fuera, y listar, las que no tienen saldo ni movimiento en el mes; negarse por las demás (regla 2.8.1.5 fr. I de la RMF)',
   'policy.anexo24_voucher_money_without_trace.question':
     'Una póliza mueve dinero del banco sin un pago registrado detrás (una comisión, intereses, una nómina, un traspaso entre cuentas propias): ¿qué hacen las pólizas del Anexo 24?',
   'policy.anexo24_voucher_money_without_trace.impact':
@@ -15099,6 +15099,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Esta entidad no tiene el CFDI {uuid}. Primero ingresa su XML con `mnemosine ingest <archivo> --no-auto-post` y luego lígalo; no se ligó nada.',
   // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
+  'anexo24.catalog.ungrouped_left_out':
+    '{count, plural, one {Una cuenta queda} other {# cuentas quedan}} FUERA del archivo por no tener código agrupador, sin saldo ni movimiento en el mes (política anexo24_cuenta_sin_agrupador = omitir_y_avisar): {accounts}{more, plural, =0 {} other {, y # más}}. La balanza del mes tampoco {count, plural, one {la} other {las}} nombra.',
+  'anexo24.catalog.ungrouped_needed':
+    'La cuenta {account} «{name}» no tiene código agrupador del SAT y no se puede dejar fuera: lleva saldo o movimiento en el mes, o de ella cuelga una cuenta que sí se presenta. La regla 2.8.1.5 fr. I de la RMF 2026 pide que el número de cuenta corresponda en el catálogo y en la balanza. Asígnaselo: `account map set {account} --scheme sat-agrupador --value <c_CodAgrup>`.',
   'anexo24.balance.rfc':
     'El RFC de la entidad «{rfc}» no es uno que el XSD del SAT (BalanzaComprobacion_1_3.xsd) acepte: 3 o 4 ' +
     'letras, la fecha como AAMMDD (el primer dígito del mes 0-1, el del día 0-3) y una homoclave de 3. La ' +

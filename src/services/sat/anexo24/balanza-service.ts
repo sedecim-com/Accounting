@@ -42,6 +42,7 @@ import {
 import { officialXsdRefusal } from './official-xsd.js';
 import { hasSealedCopy } from './seal.js';
 import { MINIMUM_LEVELS, minimumFiledCodes } from './minimum-levels.js';
+import { ungroupedToLeaveOut } from './ungrouped-accounts.js';
 
 // ============================================================
 // F07b · LA BALANZA QUE SE ENTREGA
@@ -386,7 +387,8 @@ async function metadatosDeCuentas(entityId: string, alCorte: string): Promise<Fi
 async function cuentasDeLaBalanza(
   entityId: string,
   periodo: PeriodoDeBalanza,
-  criterioNiveles: string
+  criterioNiveles: string,
+  ungrouped: string
 ): Promise<{ cuentas: CuentaDeBalanza[]; tb: TrialBalanceReport; inicial: AvisoDeSaldoInicial }> {
   const poblacion = poblacionPorNiveles(criterioNiveles);
   // CONTRACT: each ledger account is declared WITH its subaccounts, as the
@@ -432,7 +434,20 @@ async function cuentasDeLaBalanza(
       natur_del_agrupador: m?.natur_agrupador ?? null,
     };
   });
-  const cuentas = poblacion.soloConCifras ? todas.filter(llevaCifras) : todas;
+  // MNE-001-1281: what the catalogue leaves out for having no grouping code,
+  // the balance does not name either (RMF 2026 rule 2.8.1.5 fr. I).
+  const leftOut =
+    ungrouped === 'omitir_y_avisar'
+      ? ungroupedToLeaveOut(
+          todas.map((c) => ({
+            code: c.num_cta,
+            parentCode: meta.get(c.account_id)?.parent_code ?? null,
+            groupingCode: c.codigo_agrupador,
+            carriesFigures: llevaCifras(c),
+          }))
+        )
+      : new Set<string>();
+  const cuentas = todas.filter((c) => !leftOut.has(c.num_cta) && (!poblacion.soloConCifras || llevaCifras(c)));
   return { cuentas, tb, inicial: opening };
 }
 
@@ -458,14 +473,14 @@ async function cuentasDeLaBalanza(
 export async function catalogoSegunElPlanDeCuentas(
   entityId: string,
   /**
-   * MNE-001-777: what `prepararBalanza` already read (the taxpayer's tenant and the levels
-   * value), so the fallback of a balance does not read them again. Without it, it reads them.
+   * MNE-001-777: what `prepararBalanza` already read (the taxpayer's tenant and the two
+   * answers of the panel), so the fallback of a balance does not read them again. Without it, it reads them.
    */
-  known?: { tenantId: string; levels: string }
+  known?: { tenantId: string; levels: string; ungrouped: string }
 ): Promise<CatalogoDeReferencia> {
   const ctx = contextoDePolitica(entityId, known?.tenantId ?? (await contribuyente(entityId)).tenant_id);
   const niveles = known?.levels ?? (await getPolicy(ctx, 'anexo24_niveles_a_presentar')).value;
-  const sinAgrupador = (await getPolicy(ctx, 'anexo24_cuenta_sin_agrupador')).value;
+  const sinAgrupador = known?.ungrouped ?? (await getPolicy(ctx, 'anexo24_cuenta_sin_agrupador')).value;
 
   // Con `las_que_se_mueven` esta reconstrucción declara TODO el plan a
   // propósito: el catálogo real lleva las movidas MÁS SUS PADRES, y saber
@@ -634,10 +649,11 @@ async function prepararBalanza(
   const e = await contribuyente(entityId);
   const ctxPol = contextoDePolitica(entityId, e.tenant_id);
   const criterioNiveles = (await getPolicy(ctxPol, 'anexo24_niveles_a_presentar')).value;
+  const ungrouped = (await getPolicy(ctxPol, 'anexo24_cuenta_sin_agrupador')).value;
   const criterioSellado = (await getPolicy(ctxPol, 'efirma_sellado_contabilidad_electronica')).value;
 
   const periodo = await resolverPeriodoDeBalanza(entityId, opts);
-  const { cuentas, inicial } = await cuentasDeLaBalanza(entityId, periodo, criterioNiveles);
+  const { cuentas, inicial } = await cuentasDeLaBalanza(entityId, periodo, criterioNiveles, ungrouped);
 
   // EL COTEJO PREFIERE EL ARTEFACTO ARCHIVADO, que es el catálogo que
   // realmente se entregó. Sólo cuando no hay ninguno se reconstruye del plan
@@ -649,7 +665,7 @@ async function prepararBalanza(
     opts.catalogo !== undefined
       ? opts.catalogo
       : (await catalogoArchivado(entityId)) ??
-        (await catalogoSegunElPlanDeCuentas(entityId, { tenantId: e.tenant_id, levels: criterioNiveles }));
+        (await catalogoSegunElPlanDeCuentas(entityId, { tenantId: e.tenant_id, levels: criterioNiveles, ungrouped }));
 
   const tipo: TipoEnvio = opts.tipo ?? 'N';
   return {
