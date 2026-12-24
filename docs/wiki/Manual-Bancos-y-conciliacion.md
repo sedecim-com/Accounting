@@ -88,7 +88,7 @@ mnemosine bank match create --account "BBVA Operativa MXN" \
   --book-item invoice:2e6c94b1-7d05-4f83-a219-64bd8c30f7a5,invoice:3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
 ```
 
-Un cotejo equivocado se deshace con su motivo: `bank match unapply <match-id> --reason cotejo-erroneo`.
+Un cotejo equivocado se deshace con su motivo: `bank match unapply <match-id> --reason cotejo-erroneo`. Si el movimiento cae en un mes cerrado, primero se reabre el periodo.
 
 ---
 
