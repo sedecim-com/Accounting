@@ -75,6 +75,9 @@ export interface CfdiInvoice {
   currencyCode: string;
   /** Pesos per unit of the currency, as the entry of the invoice was posted; null when it is in pesos. */
   exchangeRate: string | null;
+  /** c_MetodoPago, and the c_FormaPago that goes with it: 99 with PPD, the form of the receipt with PUE. */
+  paymentMethod: 'PUE' | 'PPD';
+  paymentForm: string;
   /** What the invoice booked; the recomputed document must equal them. */
   subtotal: string;
   totalAmount: string;
@@ -93,9 +96,6 @@ const CFDI_NS = 'http://www.sat.gob.mx/cfd/4';
 const XSI_NS = 'http://www.w3.org/2001/XMLSchema-instance';
 const SCHEMA_LOCATION = `${CFDI_NS} http://www.sat.gob.mx/sitio_internet/cfd/4/cfdv40.xsd`;
 const IVA = '002';
-/** Until the receipts are known the honest answer is «paid later» (PPD) with «por definir» (99). */
-const PAYMENT_METHOD = 'PPD';
-const PAYMENT_FORM = '99';
 
 const SERIALIZER = new XMLBuilder({
   ignoreAttributes: false,
@@ -248,14 +248,14 @@ export function buildIncomeCfdiXml(input: IncomeCfdiInput): string {
     '@_Version': '4.0',
     '@_Folio': input.invoice.invoiceNumber,
     '@_Fecha': cfdiTimestampAt((input.issuer.postalCode ?? '').trim(), input.issuedAt),
-    '@_FormaPago': PAYMENT_FORM,
+    '@_FormaPago': input.invoice.paymentForm,
     '@_SubTotal': money(subtotal),
     '@_Moneda': input.invoice.currencyCode,
     ...(isMxn ? {} : { '@_TipoCambio': new Decimal(input.invoice.exchangeRate as string).toFixed() }),
     '@_Total': money(total),
     '@_TipoDeComprobante': 'I',
     '@_Exportacion': '01',
-    '@_MetodoPago': PAYMENT_METHOD,
+    '@_MetodoPago': input.invoice.paymentMethod,
     '@_LugarExpedicion': input.issuer.postalCode,
     'cfdi:Emisor': {
       '@_Rfc': input.issuer.rfc,

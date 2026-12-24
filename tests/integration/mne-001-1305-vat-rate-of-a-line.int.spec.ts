@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { closeDatabase, query } from '../../src/database/connection.js';
 import invoicesRouter from '../../src/api/rest/routes/invoices.js';
 import { createInvoice, issueInvoice, updateDraftInvoice, type InvoiceLineInput } from '../../src/services/ar/invoice-service.js';
-import { buildInvoiceCfdiXml } from '../../src/services/sat/cfdi40/income-cfdi-service.js';
+import { buildInvoiceCfdi } from '../../src/services/sat/cfdi40/income-cfdi-service.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { ValidationError } from '../../src/utils/errors.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -42,7 +42,7 @@ const lineOf = (f: Fixture, vat: Partial<InvoiceLineInput>): InvoiceLineInput =>
 });
 const create = (f: Fixture, vats: Array<Partial<InvoiceLineInput>>, date = '2026-07-15') => createInvoice({
   entity_id: f.entityId, customer_id: customers.get(f.entityId) as string, invoice_date: date, due_date: '2027-02-15',
-  currency_code: 'MXN', cfdi_metodo_pago: f === mx ? 'PUE' : null, created_by: f.userId, lines: vats.map((v) => lineOf(f, v)),
+  currency_code: 'MXN', cfdi_metodo_pago: f === mx ? 'PPD' : null, created_by: f.userId, lines: vats.map((v) => lineOf(f, v)),
 });
 const linesOf = async (invoiceId: string) =>
   (await query<{ said: string }>(
@@ -151,7 +151,7 @@ describe('the CFDI of the invoice', () => {
   it('writes what each line states: 16 and 0 as Tasa, exempt as Exento, not subject as ObjetoImp 01', async () => {
     const draft = await create(mx, [{ tax_rate: '16' }, { vat_regime: '0' }, { vat_regime: 'exento' }, { vat_regime: 'no_objeto' }]);
     await issueInvoice(draft.id, mx.userId, { entityId: mx.entityId });
-    const xml = await buildInvoiceCfdiXml(draft.id, mx.entityId, new Date('2026-07-15T18:00:00Z'));
+    const { xml } = await buildInvoiceCfdi(draft.id, mx.entityId, new Date('2026-07-15T18:00:00Z'));
     const concepts = (xml.match(/<cfdi:Concepto [\s\S]*?(?:<\/cfdi:Concepto>|\/>)/g) ?? []).map((c) =>
       [/ObjetoImp="(\d+)"/, /TipoFactor="(\w+)"/, /TasaOCuota="([\d.]+)"/].map((re) => re.exec(c)?.[1] ?? '-').join(' '));
     expect(concepts).toEqual(['02 Tasa 0.160000', '02 Tasa 0.000000', '02 Exento -', '01 - -']);
@@ -161,7 +161,7 @@ describe('the CFDI of the invoice', () => {
     const draft = await create(mx, [{ vat_regime: 'exento' }]);
     await issueInvoice(draft.id, mx.userId, { entityId: mx.entityId });
     await query('UPDATE invoice_lines SET tipo_factor = NULL WHERE invoice_id = $1', [draft.id]);
-    await expect(buildInvoiceCfdiXml(draft.id, mx.entityId)).rejects.toThrow(/line 1\.vat_regime/);
+    await expect(buildInvoiceCfdi(draft.id, mx.entityId)).rejects.toThrow(/line 1\.vat_regime/);
   });
 });
 

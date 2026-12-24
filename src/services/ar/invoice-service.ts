@@ -8,7 +8,7 @@ import { nextEntityNumber, formatDocumentNumber } from '../../utils/sequence.js'
 import { postInvoiceEntry } from '../accounting/ar-ap-posting.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
 import { minorUnitDecimals } from '../fx/conversion.js';
-import { voidJournalEntryInTx } from '../accounting/posting.js';
+import { attestEntryAsync, voidJournalEntryInTx } from '../accounting/posting.js';
 import { OPEN_INVOICE_STATUSES, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, receivableOnSql } from './customer-service.js';
 import { InvoiceStatus } from '../../types/index.js';
 import type { Invoice, InvoiceLine, JournalEntry } from '../../types/index.js';
@@ -21,6 +21,7 @@ import { attestReturns, reverseInvoiceCost, type CostReversal } from '../invento
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { vatOfSaleLines } from './sale-line-vat.js';
 import { statedPaymentMethod } from './invoice-payment-method.js';
+import { reverseParkedVat } from './invoice-stamp-vat.js';
 
 // ============================================================
 // CUSTOMER INVOICES — domain service
@@ -663,6 +664,8 @@ export interface VoidInvoiceResult {
   attest: { entityId: string; entryId: string } | null;
   /** MNE-001-1208 · the cost of sales taken back; null when no line sold an item. Attested here after commit. */
   inventory: CostReversal | null;
+  /** MNE-001-501 · the reversal of the VAT its stamp moved to 2125; null when none stood. Attested here after commit. */
+  parkedVat: { tenantId: string; entityId: string; entryId: string } | null;
 }
 
 class VoidDryRunRollback extends Error {
@@ -737,6 +740,7 @@ export async function voidInvoice(
       let attest: { entityId: string; entryId: string } | null = null;
       let reversalEntryId: string | null = null;
       let inventory: CostReversal | null = null;
+      let reclassReversal: { tenantId: string; entityId: string; entryId: string } | null = null;
       if (voided.journal_entry_id) {
         // MNE-001-022: an invoice migrated with the opening balance points at
         // the ONE opening entry every account shares. Reversing it here would
@@ -757,6 +761,8 @@ export async function voidInvoice(
         const { reversal } = await voidJournalEntryInTx(
           client, voided.journal_entry_id, userId, memo
         );
+        // MNE-001-501: the VAT its stamp moved to 2125 goes back with the entry that charged it.
+        reclassReversal = await reverseParkedVat(client, voided.entity_id, voided.journal_entry_id, userId, memo);
         if (reversal) {
           reversalEntryId = reversal.id;
           attest = { entityId: voided.entity_id, entryId: reversal.id };
@@ -781,6 +787,7 @@ export async function voidInvoice(
           status: 'void',
           invoice_number: voided.invoice_number,
           reversal_entry_id: reversalEntryId,
+          ...(reclassReversal ? { iva_reclass_reversal_entry_id: reclassReversal.entryId } : {}),
         },
         reason: opts.reason ?? null,
       });
@@ -791,11 +798,13 @@ export async function voidInvoice(
         dryRun: opts.dryRun === true,
         attest,
         inventory,
+        parkedVat: reclassReversal,
       };
       if (opts.dryRun) throw new VoidDryRunRollback(result);
       return result;
     }).then((result) => {
       attestReturns(result.inventory);
+      if (result.parkedVat) attestEntryAsync(result.parkedVat.tenantId, result.parkedVat.entityId, result.parkedVat.entryId);
       return result;
     });
   } catch (err) {

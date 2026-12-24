@@ -24,8 +24,9 @@ import {
 } from '../../../services/ar/invoice-service.js';
 import { PAYMENT_METHODS, pueDueAfterMonth } from '../../../services/ar/invoice-payment-method.js';
 import { VAT_REGIMES } from '../../../services/fiscal/vat-regime.js';
-import { holdInvoiceToStamp, requireIssuedAndPosted } from '../../../services/ar/invoice-stamp.js';
-import { buildInvoiceCfdiXml } from '../../../services/sat/cfdi40/income-cfdi-service.js';
+import { parkStampedVat, rehearseParking, vatToPark } from '../../../services/ar/invoice-stamp-vat.js';
+import { holdInvoiceToStamp, methodToStamp, requireIssuedAndPosted } from '../../../services/ar/invoice-stamp.js';
+import { buildInvoiceCfdi } from '../../../services/sat/cfdi40/income-cfdi-service.js';
 import { estadoParaPersistir } from '../../../services/integrations/mexico/pac/simulacion.js';
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../../services/integrations/mexico/pac/stamp-once.js';
 import type { Invoice } from '../../../types/index.js';
@@ -320,7 +321,7 @@ router.post('/:id/payments', declararRiesgoRuta({ riesgo: 'irreversible', escrib
 // reversal's description, in the original entry's notes and in the audit
 // record, so it is the only account of WHY revenue was annulled. Same rule as
 // POST /v1/journal-entries/:id/void.
-router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements)' }), requirePermission('invoices:void'), requireEntityAccess, validateBody(voidInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/void', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'invoices.status + una poliza de reversa (y la de su costo de ventas, con inventory_movements, y la de su iva_reclass)' }), requirePermission('invoices:void'), requireEntityAccess, validateBody(voidInvoiceSchema), asyncHandler(async (req: Request, res: Response) => {
   const { reason } = req.body as { reason: string };
   const { invoice, attest } = await voidInvoice(req.params.id, req.user!.user_id, {
     entityId: req.entityId!,
@@ -355,7 +356,7 @@ function stampNotRecorded(invoiceId: string, cfdi: { uuid: string; provider: str
 }
 
 // POST /v1/invoices/:id/cfdi/stamp (Mexico)
-router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 'invoices.cfdi_uuid/cfdi_status; TIMBRA ante un PAC' }), requirePermission('invoices:create'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 'invoices.cfdi_uuid/cfdi_status/cfdi_metodo_pago; TIMBRA ante un PAC; journal_entries (an invoice with no method: its VAT, 2120 to 2125)' }), requirePermission('invoices:create'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { pacRouter } = await import('../../../services/integrations/mexico/pac/pac-router.js');
   const invoiceId = req.params.id;
   const entityId = req.entityId!;
@@ -409,12 +410,18 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
     // CONTRACT: MNE-001-1335 · a draft, a void invoice and one with no entry of its own answer 409.
     requireIssuedAndPosted(factura);
 
+    // An invoice posted as PUE whose CFDI will say PPD owes its VAT when it is
+    // collected (MNE-001-501): what the stamp has to move is settled, and
+    // rehearsed, while a refusal still leaves no CFDI behind.
+    const vat = await vatToPark(tx, { tenantId: req.user!.tenant_id, entityId }, factura, methodToStamp(factura));
+    if (vat) await rehearseParking(tx, vat, req.user!.user_id);
+
     // The whole CFDI 4.0 ingreso (Emisor, Receptor, Conceptos, Impuestos), valid
     // against the SAT's XSD. It carries no Sello yet: sealing is MNE-001-296, and
     // until then a PAC that requires a sealed document rejects it. Read on the
     // held client: a second connection per stamp would let a burst of stamps
     // starve the pool, each holding one and waiting for another.
-    const xml = await buildInvoiceCfdiXml(factura.id, entityId, undefined, tx);
+    const { xml, paymentMethod } = await buildInvoiceCfdi(factura.id, entityId, undefined, tx);
 
     // Stamp via multi-PAC router with automatic failover.
     //
@@ -448,14 +455,18 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
         `UPDATE invoices SET
           cfdi_uuid = $1, cfdi_status = $2,
           pac_provider = $3, stamped_at = NOW(),
+          cfdi_metodo_pago = COALESCE($8, cfdi_metodo_pago),
           memo = CASE WHEN $4::text IS NULL THEN memo
                       ELSE COALESCE(memo, '') || E'\n' || $4::text END
          WHERE id = $5 AND entity_id = $6
            AND (cfdi_status IS NULL OR cfdi_status = ANY($7::text[]))`,
-        [result.uuid, cfdi_status, result.provider_used, nota, invoiceId, entityId, FREE_TO_STAMP]
+        [result.uuid, cfdi_status, result.provider_used, nota, invoiceId, entityId, FREE_TO_STAMP,
+          // A simulated folio is no CFDI: it states no method and moves no VAT.
+          cfdi_status === 'stamped' ? paymentMethod : null]
       );
       if (written.rowCount !== 1) throw stampNotRecorded(invoiceId, issued.cfdi, undefined);
-      return { result, cfdi_status, nota };
+      const parked = vat && cfdi_status === 'stamped' ? await parkStampedVat(tx, vat, req.user!.user_id) : null;
+      return { result, cfdi_status, nota, parked };
     } finally {
       if (!lost) tx.off('error', connectionLost);
     }
@@ -464,7 +475,8 @@ router.post('/:id/cfdi/stamp', declararRiesgoRuta({ riesgo: 'externo', escribe: 
     if (!issued.cfdi || (error instanceof AppError && error.code === 'INVOICE_CFDI_NOT_RECORDED')) throw error;
     throw stampNotRecorded(invoiceId, issued.cfdi, error);
   });
-  const { result, cfdi_status, nota } = stamped;
+  const { result, cfdi_status, nota, parked } = stamped;
+  if (parked) attestEntryAsync(req.user!.tenant_id, entityId, parked.id);
 
   res.json({
     data: {

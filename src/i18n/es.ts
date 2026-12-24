@@ -7714,6 +7714,28 @@ export const ES: Record<keyof typeof EN, string> = {
     'La factura {number} está en {currency} y su póliza no dice un tipo de cambio en pesos, que su CFDI debe llevar ' +
     '(TipoCambio, Anexo 20). No se puede timbrar aquí: la entidad no lleva sus libros en pesos, o la póliza se ' +
     'contabilizó sin convertirla. No se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_collected':
+    'La factura {number} no se timbró: su CFDI diría PPD, su IVA de {amount} se contabilizó como causado al emitirla ' +
+    '(2120 en el catálogo sembrado) y tiene un cobro aplicado. El IVA de lo cobrado ya se causó, así que no se puede ' +
+    'pasar a no cobrado. Quítale el cobro con `mnemosine receipt unapply`, timbra la factura y vuelve a aplicarlo. No ' +
+    'se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_credited':
+    'La factura {number} no se timbró: su CFDI diría PPD, su IVA de {amount} se contabilizó como causado al emitirla ' +
+    '(2120 en el catálogo sembrado) y una nota de crédito ya sacó una parte. Anula la nota con `mnemosine credit-note ' +
+    'void`, timbra la factura y vuelve a emitir la nota. No se envió nada al PAC.',
+  'ar.invoice.cfdi.vat_other_month':
+    'La factura {number} no se timbró: su CFDI diría PPD, pero su IVA de {amount} se contabilizó como causado en ' +
+    '{month}, y el timbre sería del {today}: un timbre no cambia lo que otro mes causó. Anula la factura, cuya ' +
+    'reversa se contabiliza hoy, captúrala de nuevo con `mnemosine invoice create --payment-method PPD`, emítela y ' +
+    'timbra esa. No se envió nada al PAC.',
+  'ar.invoice.cfdi.pue_not_collected':
+    'La factura {number} no se timbró: es PUE, y su CFDI debe decir la forma de pago con que se recibe, no 99 (RMF ' +
+    '2026, 2.7.1.39). Faltan por cobrar {due} {currency}, así que nada registrado la dice. Registra primero el cobro ' +
+    'con `mnemosine receipt record {number}`; si se va a cobrar después del mes en que se emite, anúlala y captúrala ' +
+    'como PPD. No se envió nada al PAC.',
+  'ar.invoice.cfdi.pue_form_unknown':
+    'La factura {number} no se timbró: es PUE y se cobró por `{method}`, que no nombra una forma de pago del catálogo ' +
+    'del SAT (c_FormaPago), y su CFDI debe decir una (RMF 2026, 2.7.1.39). No se envió nada al PAC.',
   'ar.invoice.cfdi.stamp_in_progress':
     'Este intento no timbró la factura {id}: otro timbrado de la misma factura, u otro cambio sobre ella, sigue ' +
     'en curso y este intento dejó de esperar. No envió nada al PAC ni escribió nada. Lee la factura antes de ' +

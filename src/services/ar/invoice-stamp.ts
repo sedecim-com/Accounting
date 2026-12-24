@@ -1,5 +1,6 @@
 import type pg from 'pg';
 import { ConflictError } from '../../utils/errors.js';
+import type { MetodoPago } from '../accounting/iva-cash-basis.js';
 
 // ============================================================
 // WHICH INVOICES ARE STAMPED (MNE-001-1335, #1531)
@@ -19,6 +20,7 @@ export interface InvoiceToStamp {
   cfdi_uuid: string | null;
   cfdi_status: string | null;
   stamped_at: Date | null;
+  cfdi_metodo_pago: MetodoPago | null;
   /** Its entry, when it is posted and nothing reversed it. */
   entry_id: string | null;
   entry_source: string | null;
@@ -31,7 +33,7 @@ export async function holdInvoiceToStamp(
   // FOR NO KEY UPDATE, not FOR UPDATE: while the PAC answers, an insert that
   // only references the invoice (an application of a collection) is not held.
   const { rows } = await client.query<InvoiceToStamp>(
-    `SELECT i.id, i.invoice_number, i.status, i.cfdi_uuid, i.cfdi_status, i.stamped_at,
+    `SELECT i.id, i.invoice_number, i.status, i.cfdi_uuid, i.cfdi_status, i.stamped_at, i.cfdi_metodo_pago,
             je.id AS entry_id, je.source_type AS entry_source
        FROM invoices i
        LEFT JOIN journal_entries je ON je.id = i.journal_entry_id AND je.entity_id = i.entity_id
@@ -42,6 +44,14 @@ export async function holdInvoiceToStamp(
   );
   return rows[0];
 }
+
+/**
+ * The method the CFDI states: the one the invoice does (MNE-001-1334). One
+ * issued before it was asked for is stamped PPD, as every invoice was until
+ * now: rule 2.7.1.32 of the RMF 2026 is the one that asks nothing of a sale
+ * but that it is not paid yet, which `vatToPark` checks.
+ */
+export const methodToStamp = (invoice: { cfdi_metodo_pago: MetodoPago | null }): MetodoPago => invoice.cfdi_metodo_pago ?? 'PPD';
 
 /** Refuses with a 409 by key, before anything is sent, saying the state of the invoice and what follows. */
 export function requireIssuedAndPosted(invoice: InvoiceToStamp): void {

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { requireIssuedAndPosted, type InvoiceToStamp } from '../../../src/services/ar/invoice-stamp.js';
+import { methodToStamp, requireIssuedAndPosted, type InvoiceToStamp } from '../../../src/services/ar/invoice-stamp.js';
 import { ConflictError } from '../../../src/utils/errors.js';
 import { t } from '../../../src/i18n/index.js';
 
@@ -9,6 +9,7 @@ import { t } from '../../../src/i18n/index.js';
 
 const posted: InvoiceToStamp = {
   id: 'inv-1', invoice_number: 'INV-1', status: 'sent', cfdi_uuid: null, cfdi_status: null, stamped_at: null,
+  cfdi_metodo_pago: null,
   entry_id: 'je-1', entry_source: 'invoice',
 };
 const refusal = (over: Partial<InvoiceToStamp>) => {
@@ -37,4 +38,8 @@ describe('the others are refused with their state and what follows', () => {
     expect(said.key).toBe(`ar.invoice.cfdi.${key}`);
     for (const lang of ['en', 'es'] as const) expect(t(said.key, said.params ?? {}, lang)).toContain(next);
   });
+});
+
+it('the CFDI states the method of the invoice, and PPD when it says none', () => {
+  expect((['PUE', 'PPD', null] as const).map((m) => methodToStamp({ cfdi_metodo_pago: m }))).toEqual(['PUE', 'PPD', 'PPD']);
 });

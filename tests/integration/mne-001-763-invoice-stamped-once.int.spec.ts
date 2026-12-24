@@ -8,6 +8,7 @@ import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js'
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import invoicesRouter from '../../src/api/rest/routes/invoices.js';
+import { toCalendarDate } from '../../src/utils/calendar-date.js';
 import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 
 // ============================================================
@@ -27,10 +28,12 @@ describe('an invoice with a stamped CFDI is not stamped again', () => {
   let srv: Servidor;
   let customerId: string;
 
+  const DAY = toCalendarDate(fechaEnPeriodo());
+
   /** An issued and posted invoice whose CFDI 4.0 ingreso builds and validates, never stamped. */
   async function invoice(): Promise<string> {
     const draft = await createInvoice({
-      entity_id: f.entityId, customer_id: customerId, invoice_date: fechaEnPeriodo(), due_date: fechaEnPeriodo(),
+      entity_id: f.entityId, customer_id: customerId, invoice_date: DAY, due_date: DAY,
       currency_code: 'MXN', cfdi_metodo_pago: 'PPD', created_by: f.userId,
       lines: [{
         revenue_account_id: f.cuentas['4100'], description: 'Servicio mensual', quantity: '1', unit_price: '1000.00',

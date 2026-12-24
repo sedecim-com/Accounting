@@ -8301,6 +8301,29 @@ export const EN = {
     'Invoice {number} is in {currency} and its entry says no exchange rate in pesos, which its CFDI must state ' +
     '(TipoCambio, Anexo 20). It cannot be stamped here: the entity does not keep its books in pesos, or the entry was ' +
     'posted without converting it. Nothing was sent to the PAC.',
+  // What a stamp asks of the payment method (MNE-001-501, #1391), before the PAC is called.
+  'ar.invoice.cfdi.vat_collected':
+    'Invoice {number} was not stamped: its CFDI would state PPD, its VAT of {amount} was posted as owed on issue (2120 ' +
+    'in the seeded chart), and it has a collection applied. The VAT of what is collected is already owed, so it cannot ' +
+    'be moved to not yet collected. Take the collection off with `mnemosine receipt unapply`, stamp the invoice, and ' +
+    'apply it again. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.vat_credited':
+    'Invoice {number} was not stamped: its CFDI would state PPD, its VAT of {amount} was posted as owed on issue (2120 ' +
+    'in the seeded chart), and a credit note already took part of it out. Void the note with `mnemosine credit-note ' +
+    'void`, stamp the invoice, and issue the note again. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.vat_other_month':
+    'Invoice {number} was not stamped: its CFDI would state PPD, but its VAT of {amount} was posted as owed in {month}, ' +
+    'and the stamp would be of {today}: a stamp does not change what another month charged. Void the invoice, whose ' +
+    'reversal is posted today, capture it again with `mnemosine invoice create --payment-method PPD`, issue it and stamp ' +
+    'that one. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.pue_not_collected':
+    'Invoice {number} was not stamped: it is PUE, and its CFDI must state the form of payment it is received with, not ' +
+    '99 (RMF 2026, 2.7.1.39). {due} {currency} are still not collected, so nothing recorded says it. Record the ' +
+    'collection first with `mnemosine receipt record {number}`; if it will be collected after the month it is issued ' +
+    'in, void it and capture it as PPD. Nothing was sent to the PAC.',
+  'ar.invoice.cfdi.pue_form_unknown':
+    'Invoice {number} was not stamped: it is PUE and was collected by `{method}`, which names no form of payment of the ' +
+    'SAT catalog (c_FormaPago), and its CFDI must state one (RMF 2026, 2.7.1.39). Nothing was sent to the PAC.',
   'ar.invoice.cfdi.stamp_in_progress':
     'Invoice {id} was not stamped by this attempt: another stamp of it, or another change to it, is still in ' +
     'progress and this attempt stopped waiting. It sent nothing to the PAC and wrote nothing. Read the invoice ' +

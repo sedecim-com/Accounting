@@ -1,5 +1,5 @@
 -- ============================================================
--- 434 · AN INVOICE STATES ITS PAYMENT METHOD (MNE-001-500, #1391)
+-- 436 · AN INVOICE STATES ITS PAYMENT METHOD (MNE-001-500, #1391)
 --
 -- The MetodoPago of an issued invoice decides when its VAT is owed: a sale
 -- paid in one exhibition (PUE) causes it in the month it is issued, and one
@@ -30,4 +30,4 @@ ALTER TABLE invoices
         CHECK (cfdi_metodo_pago IN ('PUE', 'PPD'));
 
 COMMENT ON COLUMN invoices.cfdi_metodo_pago IS
-  'The MetodoPago of the CFDI (c_MetodoPago): PUE, collected in one exhibition, or PPD, collected later or in parts. It decides when the VAT is owed. NULL: the invoice did not say (written before migration 434, an opening balance, or no Mexican books); never deduced.';
+  'The MetodoPago of the CFDI (c_MetodoPago): PUE, collected in one exhibition, or PPD, collected later or in parts. It decides when the VAT is owed. NULL: the invoice did not say (written before migration 436, an opening balance, or no Mexican books); never deduced.';
