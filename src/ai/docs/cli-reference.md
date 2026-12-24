@@ -109,6 +109,7 @@ Commands:
   diot                                   Mexican DIOT: build the month from paid transactions, check it, and export the working paper
   filing|declaracion                     Tax returns of the entity: the working papers behind them, and the record of those filed
   obligation|obligacion                  The entity's obligations with the tax authority: what is due, and what was filed
+  portfolio|cartera [options]            List the clients you were granted: the current period of each, its ended periods still open, and the drafts and questions that wait for a person
   w2                                     The W-2 of each US worker: the annual wage and tax statement, prepared here and filed by a person
   annual|anual                           The year of the entity: the figures read off its filed annual return, and its income tax and its counted inventory proposed at close
   ptu                                    The workers' share in profits (PTU, LFT art. 117-131)
@@ -11772,6 +11773,10 @@ Commands:
   post|contabilizar [options]  Propose the month's IVA determination entry as a
                                draft for review: the IVA charged settled against
                                the IVA creditable, into IVA payable or in favour
+  balance|saldo                The balances in favour that the recorded returns
+                               left
+  list|listar [options]        List the monthly returns recorded for a year,
+                               with their acknowledgement and their amendments
   prepare|preparar [options]   Prepare a US employer return line by line from
                                the approved pay runs, kept as the one filing of
                                its quarter or year until it is filed
@@ -11968,6 +11973,93 @@ Examples:
     mnemosine filing post --form iva --period 2026-03 --json
 ```
 
+### `mnemosine filing balance` (alias: saldo)
+
+```
+Usage: mnemosine filing balance|saldo [options] [command]
+
+The balances in favour that the recorded returns left
+
+Options:
+  -h, --help                  display help for command
+
+Commands:
+  record|registrar [options]  Record that a balance in favour was asked back or
+                              offset, so that nothing proposes it again
+  help [command]              display help for command
+```
+
+#### `mnemosine filing balance record` (alias: registrar)
+
+```
+Usage: mnemosine filing balance record|registrar [options]
+
+Record that a balance in favour was asked back or offset, so that nothing
+proposes it again
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --form <form>                            tax of the balance: iva | isr | ieps
+  --kind <kind>                            what was done with it: refund | compensation
+  --acuse <number>                         operation number of the return in force that left the balance
+  --used-on <date>                         day the refund was requested or the offset was filed (YYYY-MM-DD)
+  --reference <number>                     folio of the refund request, or operation number of the return that states the offset
+  --amount <amount>                        amount offset, without its update by inflation; a refund takes none, because it is of everything left
+  --offset-period <YYYY-MM>                month whose tax the offset paid; only with --kind compensation
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  -y, --yes                                skip the confirmation prompt
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine filing balance record --form iva --kind refund --acuse OP-0701 --used-on 2026-09-20 --reference DEV-001
+  mnemosine filing balance record --form ieps --kind compensation --acuse OP-0502 --used-on 2026-07-17 --reference OP-0602 --amount 350.00 --offset-period 2026-06
+
+What each tax allows:
+  iva   only a refund, of the whole balance and only if no part of it was credited (LIVA art. 6). To credit it in a later month, use --credit in `filing record`.
+  isr   only an offset against the same tax (CFF art. 23); the refund is asked after the annual return (CFF art. 22).
+  ieps  an offset in a later month (LIEPS art. 5); a refund only for the exporters that article names.
+
+The record cannot be edited or deleted. Nothing is sent to the SAT and nothing is posted to the ledger.
+```
+
+### `mnemosine filing list` (alias: listar)
+
+```
+Usage: mnemosine filing list|listar [options]
+
+List the monthly returns recorded for a year, with their acknowledgement and
+their amendments
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  -n, --limit <n>                          maximum rows to return
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --year <YYYY>                            year of the months the returns cover, for example 2027
+  --form <form>                            only this return: iva | isr | withholdings | ieps | diot | e-accounting
+  -s, --status <status>                    only the returns in this state: filed | amended (filed is the one in force, amended the one a later return replaced)
+  --all-entities                           every client you were granted, instead of one entity
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine filing list --year 2027
+  mnemosine filing list --year 2027 --form iva --all-entities --status filed
+
+It lists what a person recorded with `filing record` and `filing correct`: nothing is asked of the SAT. A month with no record is not a row; what is missing or late is in `obligation list`.
+```
+
 ### `mnemosine filing prepare` (alias: preparar)
 
 ```
@@ -12058,6 +12150,30 @@ Examples:
     mnemosine obligation list --period 2026-06 --ptu-paid 0
 
 It reads the returns a person recorded with `filing record`. It files nothing and asks the SAT nothing.
+```
+
+## `mnemosine portfolio` (alias: cartera)
+
+```
+Usage: mnemosine portfolio|cartera [options]
+
+List the clients you were granted: the current period of each, its ended periods
+still open, and the drafts and questions that wait for a person
+
+Options:
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --attention                              show only the clients that need work
+  --check                                  exit with 4 when a client needs work
+  -h, --help                               display help for command
+
+A client needs work when it has an ended period still open (mnemosine close), a draft (mnemosine review) or a question (mnemosine questions). An archived client is listed and does not need work until it is restored.
+It does not look at whether an e.firma is about to expire, a reconciliation waits for approval or a return is due: for the returns of one client, mnemosine obligation list.
 ```
 
 ## `mnemosine w2`

@@ -315,6 +315,12 @@ describe('the locality baseline', () => {
       'tie-out check': local({ remote: 'server', file_outputs: ['output'] }),
       // #1321 · it reads the database only.
       'obligation list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-630 · it writes one row to the database only.
+      'filing balance record': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1265 · it reads the database only.
+      'filing list': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1264 · it reads the database only.
+      portfolio: local({ remote: 'server', file_outputs: ['output'] }),
     });
   });
 });

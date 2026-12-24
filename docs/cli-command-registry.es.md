@@ -1,6 +1,6 @@
 # REGISTRY — los diccionarios vinculantes del árbol de comandos de mnemosine
 
-> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: fd2c319ddf0943c13f56ee1a5a4a2cff4edb4875
+> Gemela en español de [`cli-command-registry.md`](cli-command-registry.md) · source_sha: 2aab4c5217d055124d7ecdcf9721fb79bfbde781
 
 **Estado: vinculante.** Este archivo prevalece sobre los once archivos de sección. Donde una sección discrepe de
 este archivo, la sección está mal y debe reescribirse. Donde este archivo calle, gobierna `research/cli-ux.md`
@@ -155,17 +155,18 @@ exactamente eso, y todo uso de `pull`/`push` en el catálogo era una descarga o 
 
 ## 2. REGISTRO DE SUSTANTIVOS
 
-232 sustantivos canónicos. En singular, minúsculas, con guion cuando son de varias palabras, en inglés. Los alias en español
+233 sustantivos canónicos. En singular, minúsculas, con guion cuando son de varias palabras, en inglés. Los alias en español
 también son sustantivos en singular. **Un archivo dueño por sustantivo**; todo otro archivo lo referencia.
 
 Los valores de `--status` son la máquina de estados publicada del sustantivo (R7), tomada del esquema distribuido donde
 exista. `—` significa que el sustantivo es un maestro sin estado o un puro portador de verbos.
 
-### 2.1 Comandos de raíz sin objeto — la lista cerrada de 15 (R1)
+### 2.1 Comandos de raíz sin objeto — la lista cerrada de 16 (R1)
 
 `ask`·`pregunta` · `chat`·(ninguno) · `review`·`revisar` · `close`·`cierre` · `doctor`·(ninguno) ·
 `status`·`estado` · `init`·`configurar` · `onboard`·`alta` · `login`·`entrar` · `logout`·`salir` ·
-`whoami`·`quien` · `lang`·`idioma` · `ingest`·`ingesta` · `compact`·`compactar` · `help`·`ayuda`.
+`whoami`·`quien` · `lang`·`idioma` · `ingest`·`ingesta` · `compact`·`compactar` · `help`·`ayuda` ·
+`portfolio`·`cartera` (los clientes del despacho, una fila cada uno).
 
 Todo otro comando que hoy se distribuye en la raíz pasa a ser `<noun> <verb>` y conserva su nombre anterior
 como alias obsoleto R9 con aviso en stderr: `entities`→`entity list`, `providers`→`ai-provider list`,
