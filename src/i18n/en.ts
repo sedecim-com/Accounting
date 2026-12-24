@@ -16273,17 +16273,15 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.e_accounting.voucher.description': 'The period vouchers the SAT asks for on request: PolizasPeriodo 1.3',
   'help.e_accounting.voucher.generate.description':
     'Build and archive the period vouchers XML with the evidence node of each line (CompNal, Cheque, Transferencia, OtrMetodoPago) and its hash',
-  'help.e_accounting.voucher.option.closing':
-    'the vouchers of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)',
   'help.e_accounting.voucher.option.validate_uuids': 'also check the shape of every CFDI UUID the vouchers declare',
   'help.e_accounting.subledger.description': 'The auxiliaries the SAT asks for on request: voucher folios or accounts',
   'help.e_accounting.subledger.generate.description':
     'Build and archive the voucher-folio auxiliary (AuxiliarFolios 1.3) or the account and sub-account auxiliary (AuxiliarCtas 1.3) with its hash',
-  'help.e_accounting.subledger.option.closing':
-    'the auxiliary of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)',
   'help.e_accounting.subledger.option.kind': 'which auxiliary: folios (voucher folios) or accounts (account and sub-account); no default',
   'help.e_accounting.request.option.period':
-    'period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)',
+    'period to declare: 2026-02, its name, or the fiscal period id; December carries the year-end vouchers too',
+  'help.e_accounting.request.option.closing':
+    'not for these files: their schemas have no month 13, and the year-end vouchers go in December (--period 2026-12)',
   'help.e_accounting.request.option.request_type':
     'the request the file answers (TipoSolicitud): AF audit, FC compulsory check, DE refund, CO offset; no default',
   'help.e_accounting.request.option.order_number': 'audit order number (NumOrden), required with AF and FC: ABC1234567/26',
@@ -16295,7 +16293,9 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'e_accounting.request.type_missing':
     'Say which request the file answers with --request-type ({types}). Vouchers and auxiliaries are delivered on request, never on your own, and the file states which request it answers: there is no default.',
   'e_accounting.period.missing':
-    'Say which month: --period YYYY-MM (or its name or id), or --closing for month 13 of the fiscal year.',
+    'Say which month: --period YYYY-MM (or its name or id).',
+  'e_accounting.request.closing_in_december':
+    "The vouchers file and the two auxiliaries have no month 13: the SAT's schemas list 01 to 12. The vouchers of the year-end period go in December's file: use --period with that month (2026-12). Only the balance has a month 13 (`e-accounting balance generate --closing`).",
   'e_accounting.subledger.kind_missing':
     'Say which auxiliary with --kind: folios (voucher folios) or accounts (account and sub-account). There is no default: delivering the wrong one does not answer the request.',
   'e_accounting.subledger.kind_unknown': '--kind "{value}" does not exist: use folios or accounts.',
@@ -16397,6 +16397,9 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'anexo24.voucher.origin.received_credit_note': 'the received credit note',
   'anexo24.voucher.origin.payroll_receipt': 'the payroll receipt of worker {employee}',
   'anexo24.voucher.entry_trace_remedy': 'If it went out by transfer or check, give it its trace (`{command}`) and generate again.',
+  'anexo24.voucher.cheque_number_too_long':
+    'cheque number «{cheque}» is longer than the {max} characters the Cheque node admits',
+  'anexo24.voucher.cheque_number_stays': 'a cheque number already recorded is not replaced',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'the support linked to the entry',
   'entry_support.key_unneeded': 'an entry and a CFDI are linked once: a retry finds the link and writes nothing',

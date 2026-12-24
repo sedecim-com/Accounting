@@ -14954,17 +14954,15 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.e_accounting.voucher.description': 'Las pólizas del periodo que el SAT pide a requerimiento: PolizasPeriodo 1.3',
   'help.e_accounting.voucher.generate.description':
     'Genera y archiva el XML de pólizas del periodo con el nodo de evidencia de cada renglón (CompNal, Cheque, Transferencia, OtrMetodoPago) y su hash',
-  'help.e_accounting.voucher.option.closing':
-    'las pólizas del mes 13, donde caen los ajustes de cierre del ejercicio; con él, --period nombra el ejercicio (2026)',
   'help.e_accounting.voucher.option.validate_uuids': 'comprueba además la forma de cada UUID de CFDI que declaran las pólizas',
   'help.e_accounting.subledger.description': 'Los auxiliares que el SAT pide a requerimiento: de folios o de cuentas',
   'help.e_accounting.subledger.generate.description':
     'Genera y archiva el auxiliar de folios (AuxiliarFolios 1.3) o el de cuenta y subcuenta (AuxiliarCtas 1.3) con su hash',
-  'help.e_accounting.subledger.option.closing':
-    'el auxiliar del mes 13, donde caen los ajustes de cierre del ejercicio; con él, --period nombra el ejercicio (2026)',
   'help.e_accounting.subledger.option.kind': 'qué auxiliar: folios (de folios) o accounts (de cuenta y subcuenta); sin valor por omisión',
   'help.e_accounting.request.option.period':
-    'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal; con --closing, el ejercicio (2026)',
+    'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal; diciembre lleva también las pólizas del cierre',
+  'help.e_accounting.request.option.closing':
+    'no es para estos archivos: sus esquemas no tienen mes 13, y las pólizas del cierre van en diciembre (--period 2026-12)',
   'help.e_accounting.request.option.request_type':
     'el requerimiento al que responde el archivo (TipoSolicitud): AF acto de fiscalización, FC fiscalización compulsa, DE devolución, CO compensación; sin valor por omisión',
   'help.e_accounting.request.option.order_number': 'número de orden (NumOrden), obligatorio con AF y FC: ABC1234567/26',
@@ -14976,7 +14974,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'e_accounting.request.type_missing':
     'Indica a qué requerimiento responde el archivo con --request-type ({types}). Las pólizas y los auxiliares se entregan a requerimiento, nunca de oficio, y el archivo dice a cuál responde: no hay valor por omisión.',
   'e_accounting.period.missing':
-    'Indica el mes: --period YYYY-MM (o su nombre o id), o --closing para el mes 13 del ejercicio.',
+    'Indica el mes: --period YYYY-MM (o su nombre o id).',
+  'e_accounting.request.closing_in_december':
+    'El archivo de pólizas y los dos auxiliares no tienen mes 13: los esquemas del SAT enumeran del 01 al 12. Las pólizas del periodo de cierre van en el archivo de diciembre: usa --period con ese mes (2026-12). Sólo la balanza tiene mes 13 (`e-accounting balance generate --closing`).',
   'e_accounting.subledger.kind_missing':
     'Indica qué auxiliar con --kind: folios (de folios) o accounts (de cuenta y subcuenta). No hay valor por omisión: entregar el equivocado es no contestar el requerimiento.',
   'e_accounting.subledger.kind_unknown': '--kind «{value}» no existe: usa folios o accounts.',
@@ -15075,6 +15075,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
   'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.cheque_number_too_long':
+    'el número de cheque «{cheque}» pasa de los {max} caracteres que admite el nodo Cheque',
+  'anexo24.voucher.cheque_number_stays': 'un número de cheque ya registrado no se reemplaza',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'el soporte ligado a la póliza',
   'entry_support.key_unneeded': 'una póliza y un CFDI se ligan una vez: un reintento encuentra la liga y no escribe nada',

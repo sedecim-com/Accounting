@@ -198,25 +198,7 @@ async function periodoPorReferencia(entityId: string, ref: string): Promise<Fila
  * cierre, y el archivo se acepta: nadie se entera hasta la revisión.
  */
 async function periodoDeCierre(entityId: string, anio?: number): Promise<FilaDePeriodo> {
-  const params: unknown[] = [entityId];
-  let filtroAnio = '';
-  if (anio !== undefined) {
-    params.push(String(anio));
-    filtroAnio = `AND EXTRACT(YEAR FROM fp.end_date)::text = $2`;
-  }
-  const r = await query<FilaDePeriodo>(
-    `SELECT fp.id, fp.period_name, fp.start_date::text AS start_date, fp.end_date::text AS end_date,
-            fp.period_number, fp.period_type
-       FROM fiscal_periods fp
-      WHERE fp.entity_id = $1
-        AND fp.period_number = 13
-        AND fp.period_type IN ('adjustment', 'closing')
-        ${filtroAnio}
-      ORDER BY fp.end_date DESC
-      LIMIT 1`,
-    params
-  );
-  const p = r.rows[0];
+  const p = await closingPeriodOf(entityId, anio);
   if (!p) {
     throw new ValidationError(
       `Esta entidad no tiene periodo de cierre (period_number 13 de tipo 'adjustment' o 'closing')` +
@@ -226,6 +208,29 @@ async function periodoDeCierre(entityId: string, anio?: number): Promise<FilaDeP
     );
   }
   return p;
+}
+
+/** The year-end period (13) of a year, or of the last year that has one; null when there is none. */
+export async function closingPeriodOf(entityId: string, year?: number): Promise<FilaDePeriodo | null> {
+  const params: unknown[] = [entityId];
+  let yearFilter = '';
+  if (year !== undefined) {
+    params.push(String(year));
+    yearFilter = `AND EXTRACT(YEAR FROM fp.end_date)::text = $2`;
+  }
+  const r = await query<FilaDePeriodo>(
+    `SELECT fp.id, fp.period_name, fp.start_date::text AS start_date, fp.end_date::text AS end_date,
+            fp.period_number, fp.period_type
+       FROM fiscal_periods fp
+      WHERE fp.entity_id = $1
+        AND fp.period_number = 13
+        AND fp.period_type IN ('adjustment', 'closing')
+        ${yearFilter}
+      ORDER BY fp.end_date DESC
+      LIMIT 1`,
+    params
+  );
+  return r.rows[0] ?? null;
 }
 
 function mesYAnioDe(desde: string, hasta: string, periodName: string): { mes: string; anio: number } {
