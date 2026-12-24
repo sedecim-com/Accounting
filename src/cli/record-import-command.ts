@@ -74,7 +74,7 @@ export function addRecordImportLeaf<Input>(
   withOutput(cmd);
   cmd.addHelpText('after', () => `\n${t(leaf.footer)}\n`);
   declareRisk(cmd, {
-    risk: 'escritura', agent: false, writes: `${leaf.table} + audit_log`,
+    risk: 'escritura', agent: false, writes: `${leaf.table} + audit_log + migration_source_files (the file, once)`,
     remote: 'server', fileInputs: ['file'], fileOutputs: ['output'],
   });
   cmd.action(async (opts: Opts, self: Command) => {

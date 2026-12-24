@@ -63,8 +63,9 @@ entity is resolved, its tenant becomes the context automatically.
   where an amended return is a new row linked to the one it replaces —,
   `journal_entry_payment_traces` (the trace `entry trace record` gives a typed
   bank entry, kept as recorded; MNE-001-595),
-  `migration_source_files` (the CatalogoCuentas and BalanzaComprobacion files
-  of `chart import` and `opening-balance import`, exactly as read), and
+  `migration_source_files` (the files of `chart import`, `opening-balance
+  import`, `customer import`, `vendor import` and `asset import`, exactly as
+  read), and
   `inventory_movements` (the item subledger, where each movement keeps the
   cost it posted and a later difference is a `recost` row; #1464, no command
   writes it yet), and `payroll_opening_ytd` (what a worker was paid in the

@@ -16088,7 +16088,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.customer.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.customer.import.footer':
-    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre.\n' +
+    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine customer import --file ./clientes.csv --dry-run\n' +
@@ -16100,7 +16100,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.vendor.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.vendor.import.footer':
-    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre.\n' +
+    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine vendor import --file ./proveedores.csv --dry-run\n' +
@@ -16134,7 +16134,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.asset.import.footer':
     'El primer renglón nombra las columnas. Cada activo necesita nombre, clase (el nombre de su clase), fecha_de_adquisicion (AAAA-MM-DD) y costo. Las demás son opcionales: depreciacion_acumulada (la que ya trae la balanza de apertura), valor_de_desecho, vida_util_meses o vida_util_anos (si no, la da la clase), inicio_de_uso, numero, serie, descripcion, ubicacion, metodo, metodo_fiscal, clase_macrs, automovil, y cuenta_de_activo, cuenta_de_depreciacion_acumulada y cuenta_de_gasto (códigos del catálogo; si no, las da la clase). También valen sus nombres en inglés (name, category, acquired, cost, accumulated).\n' +
-    '\nLas compras ya están en la balanza de apertura, así que no se escribe ninguna póliza, y los meses que trae no se deprecian otra vez. El costo y la depreciación acumulada de todo el registro se comparan con cada cuenta de esa balanza: con una diferencia, no se carga nada. El número distingue a un activo de otro; sin él, lo hacen el nombre, la fecha, el costo y la serie.\n' +
+    '\nLas compras ya están en la balanza de apertura, así que no se escribe ninguna póliza, y los meses que trae no se deprecian otra vez. El costo y la depreciación acumulada de todo el registro se comparan con cada cuenta de esa balanza: con una diferencia, no se carga nada. El número distingue a un activo de otro; sin él, lo hacen el nombre, la fecha, el costo y la serie. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: cada dato que no se puede cargar, cada cuenta que no cuadra, sin escribir nada:\n' +
     '    mnemosine asset import --file ./activos.csv --dry-run\n' +

@@ -399,7 +399,7 @@ Las compras ya están en la balanza, así que no se escribe ninguna póliza, y l
 
 **El registro tiene que cuadrar con la balanza de apertura, cuenta por cuenta y al centavo.** Si la balanza trae 26,000.00 de depreciación acumulada y los activos suman 24,000.00, el ensayo nombra la cuenta y los 2,000.00 de diferencia, y no se carga nada. Por eso un archivo trae **todos** los activos, de todas las clases, terrenos incluidos. La balanza tiene que estar contabilizada, no en borrador.
 
-La fecha de adquisición es obligatoria: la deducción fiscal se actualiza por el INPC desde ese mes. Entran todos o ninguno, y cargar el archivo otra vez no duplica ninguno: el número distingue a un activo de otro, y sin él, el nombre, la fecha, el costo y la serie. Si tienes dos sillas iguales de la misma factura, dale a cada una su número. Un activo comprado después de la fecha de la balanza no va aquí: se da de alta con `asset create`.
+La fecha de adquisición es obligatoria: la deducción fiscal se actualiza por el INPC desde ese mes. Entran todos o ninguno, y cargar el archivo otra vez no duplica ninguno: el número distingue a un activo de otro, y sin él, el nombre, la fecha, el costo y la serie. Si tienes dos sillas iguales de la misma factura, dale a cada una su número. El archivo queda guardado con la carga, igual que la balanza. Un activo comprado después de la fecha de la balanza no va aquí: se da de alta con `asset create`.
 
 **Qué hacer con un activo ya depreciado por completo.** Cárgalo también, porque su costo está en la balanza. La corrida no le carga nada, pero la partida de depreciación del cierre lo sigue contando entre los activos sin depreciar. Si ya no se usa, sácalo de uso con `asset retire`.
 
@@ -493,6 +493,8 @@ npm run mnemosine -- vendor import --file ./proveedores.csv --yes
 El ensayo nombra el renglón y la columna de cada dato que no se puede cargar. Entran todos o ninguno, y cargar el archivo otra vez no los duplica: el RFC distingue a uno de otro, y sin él, o con uno genérico, el nombre. En Excel, guárdalo como «CSV UTF-8». El régimen, el código postal y el uso del CFDI del cliente no van en el archivo: se capturan con `customer tax set`.
 
 El de proveedores admite además `cuenta_de_gasto` y las columnas de la DIOT (`tipo_de_tercero`, `tipo_de_operacion`, `id_fiscal_extranjero`, `pais`), con las mismas reglas de `vendor create`. **Si trae una columna de banco, cuenta o CLABE se niega entero**: esos datos se capturan proveedor por proveedor, porque una lista que viaja por correo es el lugar más fácil para cambiar a dónde va el dinero.
+
+**El archivo queda guardado** tal como lo leyó el sistema, en la misma carga que da de alta los registros y una sola vez. Ningún comando lo imprime todavía; sale en `backup export`. Lleva los nombres, los RFC, los correos y los teléfonos que tú pusiste, se guarda legible y no se puede borrar: deja fuera lo que no haga falta. Un ensayo, una carga negada o una que no agrega a nadie no guardan nada. De lo que se cargó antes de que existiera esta función sólo quedó la huella SHA-256 del archivo en la bitácora.
 
 **Qué hacer si sale distinto.** Corrige en el archivo los renglones que nombra el ensayo y vuelve a cargarlo. En la práctica conviene dar de alta sólo los recurrentes y dejar que la ingesta de CFDI vaya revelando el resto.
 

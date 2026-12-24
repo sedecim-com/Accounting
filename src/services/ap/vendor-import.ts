@@ -33,6 +33,7 @@ const foreignKey = (country: string | null | undefined, id: string | null | unde
 export const vendorImport: RecordImport<CreateVendorInput> = {
   kind: 'vendor',
   auditedAs: 'vendor',
+  keptAs: 'vendors',
   columns: [
     { name: 'name', aliases: ['nombre', 'razon_social', 'company_name', 'proveedor'], field: 'company_name', maxLength: 255 },
     { name: 'contact', aliases: ['contacto', 'contact_name'], field: 'contact_name', maxLength: 255 },
