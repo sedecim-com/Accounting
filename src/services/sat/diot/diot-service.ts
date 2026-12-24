@@ -408,7 +408,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
 
     // MNE-001-1167 · The paper's own reading of the proportion, so the file and the return never disagree.
     // NOTE: imported when called: iva-workpaper imports this folder's index, which exports this module.
-    const { proportionOfMonth, prorate } = await import('../../fiscal/iva-workpaper.js');
+    const { proportionOfMonth, prorate, unstatedInProportion } = await import('../../fiscal/iva-workpaper.js');
     const reading = await proportionOfMonth(client, ctx, anio, mes);
     const prorated = (paid: string): Proration | null => prorate(reading.method, reading.reference, reading.acts, paid);
     const hallazgos: Hallazgo[] = proportionFindings(
@@ -417,7 +417,12 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
       prorated('0')
     );
     // Under `workpaper_proration` a proportion the paper cannot read blocks the file as it blocks the return.
-    if (pProportion.value === 'workpaper_proration') hallazgos.push(...reading.findings);
+    if (pProportion.value === 'workpaper_proration') {
+      hallazgos.push(...reading.findings);
+      // MNE-001-1306: a sale that never said its regime stops the proportion here as it does there; the notice is the paper's.
+      const unstated = unstatedInProportion(reading, anio, '0', prorated('0'));
+      if (unstated?.severidad === 'bloqueante') hallazgos.push(unstated);
+    }
 
     // Un valor fuera del catálogo de la política se detiene aquí: es más
     // barato que descubrirlo repartido por veinte mensajes de proveedor.

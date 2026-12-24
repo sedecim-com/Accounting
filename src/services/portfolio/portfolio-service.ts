@@ -117,6 +117,28 @@ export function portfolioCallerOf(request: PortfolioRequest): PortfolioCaller {
   };
 }
 
+/** What the database grants one person: over which entities, and to do what. */
+export interface PersonGrants {
+  entities: string[];
+  permissions: string[];
+}
+
+/**
+ * The grants of a person of the firm, for a caller with no token (the
+ * terminal). A token carries them already; here they are read once, bound to
+ * the tenant, and nobody active of that tenant means no grant at all.
+ */
+export async function personGrants(tenantId: string, userId: string): Promise<PersonGrants> {
+  const { rows } = await query<{ entities: unknown; permissions: unknown }>(
+    `SELECT accessible_entities AS entities, permissions FROM users
+      WHERE id = $1 AND tenant_id = $2 AND is_active = true`,
+    [userId, tenantId]
+  );
+  const strings = (value: unknown): string[] =>
+    (Array.isArray(value) ? value : []).filter((x): x is string => typeof x === 'string');
+  return { entities: strings(rows[0]?.entities), permissions: strings(rows[0]?.permissions) };
+}
+
 interface PortfolioRecord {
   as_of_date: string;
   entity_id: string | null;

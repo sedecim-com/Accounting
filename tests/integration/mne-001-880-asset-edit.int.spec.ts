@@ -178,8 +178,10 @@ describe('the rules of registration hold on an edit', () => {
     expect(moved.startRederived).toBe(true);
     expect(await card(truck.id)).toMatchObject({ acquired: '2026-03-20', start: '2026-03-01' });
     expect(moved.changes.map((c) => c.field)).toEqual([
-      'useful_life_years', 'useful_life_months', 'acquisition_date', 'depreciation_start_date',
+      'useful_life_years', 'useful_life_months', 'acquisition_date', 'depreciation_start_date', 'tax_start',
     ]);
+    // MNE-001-1354 · The books start on 1 March; the tax schedule, on the first month used whole.
+    expect(moved.changes.at(-1)).toEqual({ field: 'tax_start', before: '2026-02-01', after: '2026-04-01' });
   }, 120_000);
 
   it("another entity's asset answers as a missing one, and one that left the register is not edited", async () => {

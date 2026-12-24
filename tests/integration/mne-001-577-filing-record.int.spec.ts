@@ -80,7 +80,7 @@ const rowOf = (r: CliResult): Record<string, unknown> =>
 
 beforeAll(async () => {
   other = await crearInquilino('MNE-001-577 · the other tenant');
-  f = await crearInquilino('MNE-001-577 · filing record');
+  f = await crearInquilino('MNE-001-577 · filing record', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
 }, 180_000);

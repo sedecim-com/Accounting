@@ -92,6 +92,8 @@ const LAW_QUOTE = 'the article of the LISR that sets the rate, in the words of t
 const CHART_NAME =
   'the name or description of an account of the seeded Mexican chart, which the books of an entity keep (MNE-001-1226)';
 const STORED_ENTRY = 'stored: the text of a posted entry or of its lines, which keeps its language (MNE-001-1226)';
+const SAT_PAYROLL_CONCEPT =
+  'the concept a payroll receipt states, in the words of the SAT\'s guide and catalogues for its key (MNE-001-1315)';
 const BACKUP_MANIFEST =
   'stored: the manifest written beside the backup or the export, which no command prints and keeps its language ' +
   '(rule 3 of docs/language.md, MNE-001-733)';
@@ -196,6 +198,12 @@ export const SERVICE_DATA_STRINGS: Readonly<Record<string, Readonly<Record<strin
       PAC_DOCUMENT,
     '<?xml version="1.0" encoding="utf-8"?>\n<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cus="{NS_CONTRATO}">\n  <s:Body>\n    <cus:CancelarSolicitudFirmada>\n      <cus:ApiKey>{escapar}</cus:ApiKey>\n      <cus:RfcEmisor>{escapar2}</cus:RfcEmisor>\n      <cus:Uuid>{escapar3}</cus:Uuid>\n      <cus:Motivo>{reason}</cus:Motivo>\n      {value}\n    </cus:CancelarSolicitudFirmada>\n  </s:Body>\n</s:Envelope>':
       PAC_DOCUMENT,
+  },
+  'src/services/payroll/mx/cfdi-nomina-generator.ts': {
+    'Ajuste en Subsidio para el empleo (efectivamente entregado al trabajador)': SAT_PAYROLL_CONCEPT,
+    'Subsidio efectivamente entregado que no correspondía': SAT_PAYROLL_CONCEPT,
+    'ISR ajustado por subsidio': SAT_PAYROLL_CONCEPT,
+    'Ajuste al Subsidio Causado': SAT_PAYROLL_CONCEPT,
   },
   'src/services/reporting/report-service.ts': {
     '{length} account(s) fail SaldoIni + Debe − Haber = SaldoFin; see descuadres.':

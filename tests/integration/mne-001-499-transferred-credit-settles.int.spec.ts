@@ -147,8 +147,8 @@ const ivaOf = (wp: IvaWorkpaper, ids: string[]) =>
     .reduce((s, c) => s.plus(c.breakdown.tasa16?.iva ?? 0), new Decimal(0)).toFixed(2);
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-499 transferred credit');
-  iso = await crearInquilino('MNE-001-499 isolated ISR');
+  f = await crearInquilino('MNE-001-499 transferred credit', { taxRegime: '601' });
+  iso = await crearInquilino('MNE-001-499 isolated ISR', { taxRegime: '601' });
   customerA = await customer(f, 'C-499-A', 'Cliente Cedente SA');
   customerB = await customer(f, 'C-499-B', 'Cliente Cesionario SA');
   isoA = await customer(iso, 'C-499-IA', 'Cedente Aislado SA');

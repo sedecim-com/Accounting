@@ -45,7 +45,7 @@ vi.mock('../../src/services/ar/credit-note-service.js', async (importOriginal) =
     amount_applied: world.applications ? '580.00' : '0.00', amount_available: world.applications ? '580.00' : '1160.00',
     reason: 'Descuento por volumen', journal_entry_number: 'JE-2026-00676',
     aplicaciones: world.applications
-      ? [{ invoice_number: 'INV-2026-00676', amount_applied: '580.00', created_at: new Date(2026, 10, 16) }]
+      ? [{ invoice_number: 'INV-2026-00676', amount_applied: '580.00', created_at: new Date(2026, 10, 16), applied_on: '2026-11-16', unapplied_on: null }]
       : [],
   }),
 }));

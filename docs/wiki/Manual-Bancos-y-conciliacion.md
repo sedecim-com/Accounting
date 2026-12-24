@@ -2,7 +2,7 @@
 
 La conciliación bancaria es, después de la captura, el trabajo que más horas consume en un despacho. Esta página recorre la familia `bank` (alias `banco`) en el orden en que se trabaja un mes: dar de alta la chequera, cargar su estado de cuenta, cotejar, explicar la diferencia, cerrar la sesión, firmarla y contabilizar lo que descubrió.
 
-Dos límites, dichos de entrada para que nadie los busque al final: **mnemosine no se conecta a ningún banco** —el estado de cuenta llega como archivo que tú descargas— y **nada de esta familia mueve el mayor salvo `bank reconciliation post`, `bank fee post`, `bank interest post` y `bank check reconcile`**, cada uno con su `--dry-run`.
+Dos límites, dichos de entrada para que nadie los busque al final: **mnemosine no se conecta a ningún banco** —el estado de cuenta llega como archivo que tú descargas— y **nada de esta familia mueve el mayor salvo `bank reconciliation post`, `bank reconciliation reopen` —que reversa lo que `post` contabilizó—, `bank fee post`, `bank interest post` y `bank check reconcile`**, cada uno con su `--dry-run`.
 
 Recuerda la convención: `mnemosine <algo>` se teclea como `npm run mnemosine -- <algo>`. Los ids de los ejemplos son de muestra: usa los que te devuelve cada comando.
 
@@ -141,10 +141,10 @@ mnemosine bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 \
 
 - **`close`** recalcula toda la aritmética y pasa la sesión a `balanced` **sólo si de verdad cuadra**. Un residuo pequeño se absorbe con `--tolerance` únicamente donde la política de tolerancia lo admite, y la tolerancia queda guardada con la sesión.
 - **`approve`** firma: quien aprueba **no puede ser** quien preparó, y la instantánea se congela con un hash de sus partidas y saldos.
-- **`post`** contabiliza los ajustes que la firma congeló. Es la única hoja de la sesión que mueve el mayor.
+- **`post`** contabiliza los ajustes que la firma congeló.
 - **`generate`** saca el documento de conciliación para el expediente, en texto o JSON. No hay PDF ni XLSX, y lo dice en vez de escribir un archivo que se haga pasar por uno.
 
-Una sesión firmada se regresa a `in_progress` con `bank reconciliation reopen <sesión> --reason "..."`. La firma sale de la sesión, no de la bitácora. Si el periodo fiscal ya está cerrado, el rechazo te dice qué `period reopen` correr primero.
+Una sesión firmada se regresa a `in_progress` con `bank reconciliation reopen <sesión> --reason "..."`, que reversa los ajustes ya contabilizados. La firma sale de la sesión, no de la bitácora. Si el periodo fiscal ya está cerrado, el rechazo te dice qué `period reopen` correr primero.
 
 ---
 

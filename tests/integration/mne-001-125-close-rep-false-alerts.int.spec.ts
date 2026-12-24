@@ -67,9 +67,9 @@ async function paidBill(w: World, terms: string | null, opts: { apply?: boolean;
   const { f, vendorId } = w;
   const billId = uuidv4();
   await query(
-    `INSERT INTO bills (id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
+    `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, subtotal, tax_amount,
       total_amount, amount_due, currency_code, bill_date, due_date, status, terms, created_by)
-     VALUES ($1,$2,$3,$4,500,80,580,580,'MXN',$5,$6,'approved',$7,$8)`,
+     VALUES (upper(gen_random_uuid()::text), $1,$2,$3,$4,500,80,580,580,'MXN',$5,$6,'approved',$7,$8)`,
     [billId, f.entityId, `BILL-125-${billId.slice(0, 6)}`, vendorId, fechaEnPeriodo(), fechaEnPeriodo(9), terms, f.userId]
   );
   const payId = uuidv4();
@@ -196,10 +196,10 @@ describe('end to end: a PPD bill paid through the payment service (MNE-001-125)'
     const { f, vendorId } = w;
     const billId = uuidv4();
     await query(
-      `INSERT INTO bills (id, entity_id, bill_number, vendor_id, vendor_invoice_number,
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number,
          subtotal, tax_amount, total_amount, amount_due, amount_paid,
          currency_code, bill_date, due_date, status, created_by, terms)
-       VALUES ($1,$2,'BILL-125-E2E',$3,'CFDI-125-E2E',1000,160,1160,1160,0,'MXN','2026-08-10','2026-08-10','draft',$4,'PPD')`,
+       VALUES (upper(gen_random_uuid()::text), $1,$2,'BILL-125-E2E',$3,'CFDI-125-E2E',1000,160,1160,1160,0,'MXN','2026-08-10','2026-08-10','draft',$4,'PPD')`,
       [billId, f.entityId, vendorId, f.userId]
     );
     await query(

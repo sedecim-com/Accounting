@@ -25,6 +25,7 @@ const RAW = /(?<!lower\()(?<!upper\()\b(?:\w+\.)?(?:bill_)?cfdi_uuid(?:::text)?\
 const NOT_A_SEARCH: Record<string, number> = {
   // SET cfdi_uuid = $n
   'api/rest/routes/invoices.ts': 1,
+  'services/ap/bill-support.ts': 1,
   'services/ap/opening-bills.ts': 1,
   'services/ar/opening-invoices.ts': 1,
   'services/payroll/mx/cfdi-nomina-generator.ts': 1,

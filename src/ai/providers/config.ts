@@ -6,7 +6,7 @@ import { z } from 'zod';
 import { boundedString, integerNumber, recordOf, urlString } from '../../utils/zod-compat.js';
 import { REASONING_EFFORT_LEVELS } from './types.js';
 import { RenewingHelperKey, runCredentialHelper, runCredentialHelperSync } from './credential-helper.js';
-import { approvalMaterial, isApproved, isApprovedAsync, recordApprovals, type ApprovalKind } from './project-approvals.js';
+import { approvalMaterial, isApproved, isApprovedAsync, recordApprovals, type ApprovalKind } from '../../config/project-approvals.js';
 import {
   ANTHROPIC_SIGN_IN, approveFolderUrls, credentialName, folderUrl, isFolderUrlApproved, originOf,
   type FolderUrl, type FolderUrlOptions,

@@ -7,11 +7,11 @@ import { assertSatTaxpayer } from '../../jurisdiction/jurisdiction.js';
 import { getTrialBalance } from '../../reporting/report-service.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../../xml-ingestion/received-credit-note.js';
 import { formatearImporte, naturDe } from './balanza-invariantes.js';
-import { resolverPeriodoDeBalanza, type PeriodoDeBalanza } from './balanza-service.js';
+import { closingPeriodOf, resolverPeriodoDeBalanza, type PeriodoDeBalanza } from './balanza-service.js';
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
 import { importeAnexo24 } from './xml.js';
 import { MINIMUM_LEVELS, minimumFilingAccounts } from './minimum-levels.js';
-import { EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters } from './official-enumerations.js';
+import { CHECK_NUMBER_MAX, EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters } from './official-enumerations.js';
 import {
   construirPolizasXml,
   nombreDelArchivoDePolizas,
@@ -186,32 +186,34 @@ interface FilaDeRenglon {
  * intenciones a la autoridad declara movimientos que no ocurrieron. Las
  * anuladas (`void`) tampoco entran; su reversa sí, porque la reversa es un
  * asiento posteado de pleno derecho y el mayor la tiene.
+ *
+ * MNE-001-1283: December's file also carries the vouchers of the year-end
+ * period (13), whose id comes in `closingPeriodId`: the SAT's schemas have no
+ * month 13 for these files.
  */
 async function polizasDelPeriodo(
   entityId: string,
-  periodo: PeriodoDeBalanza
+  periodo: PeriodoDeBalanza,
+  closingPeriodId: string | null
 ): Promise<FilaDePoliza[]> {
-  if (periodo.fiscal_period_id !== undefined) {
-    const r = await query<FilaDePoliza>(
-      `SELECT id, entry_number, entry_date::text AS entry_date, description,
-              source_type, source_id::text AS source_id, reference,
-              (is_reversal OR reverses_entry_id IS NOT NULL) AS is_reversal
-         FROM journal_entries
-        WHERE entity_id = $1 AND fiscal_period_id = $2 AND status = 'posted'
-        ORDER BY entry_date, entry_number`,
-      [entityId, periodo.fiscal_period_id]
-    );
-    return r.rows;
-  }
+  // One query, so a voucher that both the dates and the year-end period reach
+  // comes out once: December 31 belongs to the two periods.
+  const byPeriod = periodo.fiscal_period_id !== undefined;
   const r = await query<FilaDePoliza>(
     `SELECT id, entry_number, entry_date::text AS entry_date, description,
             source_type, source_id::text AS source_id, reference,
             (is_reversal OR reverses_entry_id IS NOT NULL) AS is_reversal
        FROM journal_entries
       WHERE entity_id = $1 AND status = 'posted'
-        AND entry_date >= $2::date AND entry_date <= $3::date
+        AND (fiscal_period_id = ANY($2::uuid[])
+             OR (entry_date >= $3::date AND entry_date <= $4::date))
       ORDER BY entry_date, entry_number`,
-    [entityId, periodo.desde, periodo.hasta]
+    [
+      entityId,
+      [periodo.fiscal_period_id, closingPeriodId].filter((id) => typeof id === 'string'),
+      byPeriod ? null : periodo.desde,
+      byPeriod ? null : periodo.hasta,
+    ]
   );
   return r.rows;
 }
@@ -544,6 +546,18 @@ interface RastroResuelto extends RemedyCause {
 }
 
 /**
+ * MNE-001-1283 · A cheque number stored before the capture refused it. The
+ * node is left out and its voucher is named: written, it would fail the whole
+ * file against the schema with no voucher in the message.
+ */
+function checkNumberGap(number: string): RastroResuelto {
+  return {
+    motivo: textIn({ key: 'anexo24.voucher.cheque_number_too_long', params: { cheque: number, max: CHECK_NUMBER_MAX } }, 'es'),
+    noCommandFixes: textIn({ key: 'anexo24.voucher.cheque_number_stays' }, 'es'),
+  };
+}
+
+/**
  * LIMPIA UN TEXTO QUE VA A UN ATRIBUTO Y DEJA CONSTANCIA SI TUVO QUE CAMBIARLO.
  *
  * Es la firma de la función `texto()` de `generarPolizas`. Viaja como
@@ -766,6 +780,7 @@ export function rastroDePago(
         completedBy: traceRecord('--check-number <número>'),
       };
     }
+    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num);
     if (payerBank === undefined) return payerBankGap('Cheque', 'BanEmisNal', what);
     if (payerAccount === undefined) {
       return {
@@ -805,6 +820,7 @@ export function rastroDePago(
         completedBy: traceRecord('--check-number <número>'),
       };
     }
+    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num);
     if (banco === undefined || nuestroBanco === undefined) return ourBankGap('Cheque', 'BanEmisNal', `el cheque ${num}`);
     const foreign = ourForeignBank('Cheque', 'BanEmisExt', `el cheque ${num}`);
     if (foreign.gap !== undefined) return foreign.gap;
@@ -1106,8 +1122,6 @@ async function payrollReceiptRows(entityId: string, runIds: readonly string[]): 
 export interface OpcionesDePolizas {
   /** `--period`: nombre del periodo, 2026-02, o el id de un periodo fiscal. */
   periodo?: string;
-  /** `--closing`: el periodo 13, donde caen los ajustes del ejercicio. */
-  cierre?: boolean;
   /** A qué requerimiento responde el archivo. No tiene valor por omisión. */
   solicitud: Solicitud;
   /** `--validate-uuids`. */
@@ -1168,6 +1182,8 @@ const NOTA_SIN_SELLAR =
 interface Lectura {
   e: Contribuyente;
   periodo: PeriodoDeBalanza;
+  /** MNE-001-1283 · December of a year with a year-end period, whose vouchers are here too. */
+  withClosing: boolean;
   filas: FilaDePoliza[];
   renglones: Map<string, FilaDeRenglon[]>;
   dinero: Set<string>;
@@ -1208,9 +1224,14 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
   const e = await contribuyente(entityId);
   const periodo = await resolverPeriodoDeBalanza(entityId, {
     ...(opts.periodo !== undefined ? { periodo: opts.periodo } : {}),
-    ...(opts.cierre === true ? { cierre: true } : {}),
   });
-  const filas = await polizasDelPeriodo(entityId, periodo);
+  const closing = periodo.mes === '12' ? await closingPeriodOf(entityId, periodo.anio) : null;
+  // The year-end period named by its id or its name reads as December, and a
+  // file with its vouchers alone would be December's without December.
+  if (closing !== null && closing.id === periodo.fiscal_period_id) {
+    throw new ValidationError({ key: 'e_accounting.request.closing_in_december' });
+  }
+  const filas = await polizasDelPeriodo(entityId, periodo, closing?.id ?? null);
   const lineas = await renglonesDe(entityId, filas.map((f) => f.id));
   const renglones = new Map<string, FilaDeRenglon[]>();
   for (const l of lineas) {
@@ -1239,7 +1260,7 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
       debitCardCodeOf(entityId, e.tenant_id),
     ]);
   return {
-    e, periodo, filas, renglones, dinero, control, bancos, catalogoBancos,
+    e, periodo, withClosing: closing !== null, filas, renglones, dinero, control, bancos, catalogoBancos,
     gastos, facturas, creditNotes, receivedNotes, payrollReceipts, pagos, cobros, entryTraces, linkedCfdis, debitCardCode,
   };
 }
@@ -1902,6 +1923,18 @@ async function cuentasDelAuxiliar(entityId: string, L: Lectura): Promise<CuentaA
       ini: s.ini.plus(r.beginning_balance ?? '0'),
       fin: s.fin.plus(r.final_balance ?? r.ending_balance),
     });
+  }
+
+  // MNE-001-1283: with the year-end vouchers in December's file, the final
+  // balance is the one after them, and December's own stops before. So it is
+  // the opening plus every line the file lists, closing entries included even
+  // when the reports leave them out: they are vouchers of the file.
+  if (L.withClosing) {
+    for (const s of saldos.values()) s.fin = s.ini;
+    for (const l of [...L.renglones.values()].flat()) {
+      const s = saldos.get(filedAccountOf(l.account_id));
+      if (s) s.fin = s.fin.plus(l.debit_amount ?? '0').minus(l.credit_amount ?? '0');
+    }
   }
 
   // Los movimientos, por cuenta, en el orden en que el mayor los tiene.

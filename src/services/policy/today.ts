@@ -60,13 +60,15 @@ export async function todayForEntity(entityId: string, opts: { now?: Date } = {}
 /**
  * The zone of an entity the caller holds only by id, for formatting instants
  * (MNE-001-290). Same tenant resolution and same fallback as `todayForEntity`.
+ * With `client`, both reads are on the caller's transaction.
  */
-export async function zoneForEntity(entityId: string): Promise<string> {
+export async function zoneForEntity(entityId: string, client?: pg.PoolClient): Promise<string> {
+  const text = 'SELECT tenant_id FROM legal_entities WHERE id = $1';
   const tenantId =
     currentTenant() ??
-    (await query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [entityId]))
+    (client ? await client.query<{ tenant_id: string }>(text, [entityId]) : await query<{ tenant_id: string }>(text, [entityId]))
       .rows[0]?.tenant_id;
-  return zoneFor(tenantId ? { tenantId, entityId } : null);
+  return zoneFor(tenantId ? { tenantId, entityId } : null, client);
 }
 
 /**

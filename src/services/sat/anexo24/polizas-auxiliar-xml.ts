@@ -38,7 +38,7 @@ import {
 //     y los tres llevan TipoSolicitud con la misma exclusión entre NumOrden y
 //     NumTramite. Vive una sola vez, en `atributosDeSolicitud`.
 //   · LA CABECERA DE IDENTIFICACIÓN. RFC, Mes y Anio, con la misma validación
-//     y el mismo mes 13. `atributosDeCabecera`.
+//     y los mismos meses, del 01 al 12. `atributosDeCabecera`.
 //   · EL NODO DE COMPROBANTE. Un CFDI nacional con su UUID, su RFC y su monto
 //     es el MISMO dato en la póliza y en el auxiliar de folios. Lo único que
 //     cambia es el nombre del elemento —`CompNal` allí, `ComprNal` aquí— y por
@@ -137,7 +137,7 @@ export function nodoDeAuxiliarFolios(d: DatosDeAuxiliarFolios): NodoXml {
       [`xmlns:${PREFIJO_AUX_FOLIOS}`, NS_AUX_FOLIOS],
       ['xsi:schemaLocation', `${NS_AUX_FOLIOS} ${UBICACION_XSD_AUX_FOLIOS}`],
       ['Version', VERSION_AUX_FOLIOS],
-      ...atributosDeCabecera(d.rfc, d.anio, d.mes, { mes13: true }),
+      ...atributosDeCabecera(d.rfc, d.anio, d.mes),
       ...atributosDeSolicitud(d.solicitud),
     ],
     hijos: d.detalles.map((det) => ({
@@ -237,7 +237,7 @@ export function nodoDeAuxiliarCuentas(d: DatosDeAuxiliarCuentas): NodoXml {
       [`xmlns:${PREFIJO_AUX_CTAS}`, NS_AUX_CTAS],
       ['xsi:schemaLocation', `${NS_AUX_CTAS} ${UBICACION_XSD_AUX_CTAS}`],
       ['Version', VERSION_AUX_CTAS],
-      ...atributosDeCabecera(d.rfc, d.anio, d.mes, { mes13: true }),
+      ...atributosDeCabecera(d.rfc, d.anio, d.mes),
       ...atributosDeSolicitud(d.solicitud),
     ],
     hijos: d.cuentas.map((c) => {

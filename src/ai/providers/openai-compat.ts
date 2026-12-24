@@ -1,6 +1,7 @@
 import OpenAI from 'openai';
 import type { AgentContext } from '../context.js';
 import { buildTools } from '../tools/index.js';
+import { TurnReads } from '../tools/observer.js';
 import type { LlmSession, ResolvedProfile, SessionCallbacks, TurnToolUse } from './types.js';
 import {
   buildFlushPrompt,
@@ -117,6 +118,8 @@ export class OpenAiCompatSession implements LlmSession {
   private readonly toolSpecs: OpenAI.Chat.Completions.ChatCompletionTool[] | undefined;
   private readonly maxIterations: number;
   private readonly userRequestRef: { current?: string } = {};
+  /** What the tools returned in the turn in course; each draft keeps it (MNE-001-1263). */
+  private readonly readsRef = { current: new TurnReads() };
   private readonly grounding: GroundingGuard;
   /** Asked once: the prompt, the grounding check and the compaction speak one language. */
   private readonly language: AgentLanguage;
@@ -180,6 +183,7 @@ export class OpenAiCompatSession implements LlmSession {
           model: profile.model,
           observe: callbacks.onToolUse,
           userRequestRef: this.userRequestRef,
+          readsRef: this.readsRef,
           askUser: callbacks.askUser,
           onDraftCreated: callbacks.onDraftCreated,
           draftOrigin: callbacks.draftOrigin,
@@ -322,6 +326,8 @@ export class OpenAiCompatSession implements LlmSession {
     userRequestOverride?: string
   ): Promise<string> {
     this.userRequestRef.current = userRequestOverride ?? userInput;
+    // The corrective run starts from nothing read too: it only follows a run with no tool call.
+    this.readsRef.current = new TurnReads();
     this.history.push({ role: 'user', content: userInput });
 
     // Provider-independent record of the turn for onTurnComplete: the loop
@@ -358,6 +364,7 @@ export class OpenAiCompatSession implements LlmSession {
         })),
       });
 
+      this.readsRef.current.beginRequest();
       for (const tc of toolCalls) {
         const result = await this.executeTool(tc);
         toolUses.push({

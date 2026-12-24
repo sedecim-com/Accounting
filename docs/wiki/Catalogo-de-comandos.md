@@ -60,12 +60,12 @@ npm run catalogo:estado
 
 Existe porque el dato más útil del documento —cuánto de esa superficie existe ya— estaba escrito a mano y decía «~30 comandos, casi todos de plomería del agente» cuando el binario ya respondía más de cien, doce familias de ellas contables. Duró 42 commits. Es la misma lección que dejó la tabla de estado del plan de cierre, y por eso la casa tiene **dos marcadores y cero copias**: `npm run plan:status` decide los paquetes (ver [[El-tablero-y-los-criterios]]), `npm run catalogo:estado` decide las filas.
 
-Lo que el bloque publica hoy, y que se vuelve a preguntar con ese comando:
+Lo que el bloque publica, y que no se copia aquí porque se quedaría viejo:
 
-- **134 comandos** en **45 familias** de primer nivel es lo que el binario ejecuta.
-- De las **1 624 filas** del catálogo, **119** ya se pueden invocar: **7,3 %**.
-- Del motor que cada fila necesita, **191** filas lo declaran completo, **426** a medias y **1 007** inexistente.
-- **Fase 1** son **379** filas, de las que **108** ya se teclean.
+- cuántos comandos ejecuta el binario, y en cuántas familias de primer nivel;
+- cuántas filas del catálogo ya se pueden invocar;
+- de cuántas filas el motor está completo, a medias o no existe;
+- cuántas filas son de fase 1, y cuántas de ellas ya se teclean.
 
 Lo que el script genera es **solo lo que se puede derivar**: qué rutas del catálogo responde el binario, cuántas filas hay, cómo se reparten por fase y por familia, y si las citas `archivo:línea` resuelven. El juicio de cada fila —si el motor existe, está a medias o no existe— sigue siendo humano y sigue escrito a mano, porque no es mecánico. Lo que se pretende es que nadie tenga que volver a **contar**.
 
@@ -77,11 +77,11 @@ Un documento de referencia que se equivoca por uno se lee igual de mal que uno q
 
 **Una fila no es un comando.** La ruta de comando son los tokens hasta el primer argumento o bandera: `entry post <id> --force` es el comando `entry post`. Sin ese recorte, cada fila con un argumento distinto contaría como un comando distinto.
 
-**Las 1 624 filas son 1 603 rutas únicas.** Hay **16 rutas catalogadas en más de una sección**, que suman **21 filas repetidas** — `close` aparece seis veces, `statement show` tres, y catorce rutas más dos veces cada una. El plan estimaba a mano «5 solapamientos»; contados por el instrumento son estos. Ninguna fila se borra: cada sección describe el comando desde su dominio y el registro reparte la propiedad. Pero **el total de filas no es un total de comandos**, y presupuestar por fila contaría dos veces esas rutas.
+**Hay más filas que rutas únicas,** porque algunas rutas están catalogadas en más de una sección: `close`, por ejemplo. Ninguna fila se borra: cada sección describe el comando desde su dominio y el registro reparte la propiedad. Pero **el total de filas no es un total de comandos**, y presupuestar por fila contaría dos veces esas rutas.
 
-**Dos filas no son comandos en absoluto.** El documento tiene filas-contrato —del tipo `mnemosine <noun> <verb> --format <fmt>`— cuya propia celda dice «no es un comando». El medidor las contaba como comandos, y peor, como **invocables de fase 1**, porque su ruta colapsa a la cadena vacía y la vacía cuenta como la invocación desnuda. Hoy quedan fuera del conteo por una firma precisa: la ruta colapsa a vacía sin ser la invocación desnuda. Un `<noun>` como argumento de un comando real, como `schema show <noun>`, no cae ahí — la primera versión del filtro se lo comía y el total salía 1 623 en vez de 1 624.
+**Dos filas no son comandos en absoluto.** El documento tiene filas-contrato —del tipo `mnemosine <noun> <verb> --format <fmt>`— cuya propia celda dice «no es un comando». El medidor las contaba como comandos, y peor, como **invocables de fase 1**, porque su ruta colapsa a la cadena vacía y la vacía cuenta como la invocación desnuda. Hoy quedan fuera del conteo por una firma precisa: la ruta colapsa a vacía sin ser la invocación desnuda. Un `<noun>` como argumento de un comando real, como `schema show <noun>`, no cae ahí.
 
-**El objetivo comprometible son 1 380 filas.** Las **244** de fase 3 cuyo motor no existe quedan declaradas fuera: analítica y consolidación sobre motores inexistentes no es deuda, es aspiración. No se borran, se conservan como respaldo. El corte es **mecánico** —fase 3 más tache—, así que una fila de fase 3 que gane motor vuelve a contarse sola, sin que nadie edite una lista.
+**El objetivo comprometible es menor que el catálogo.** Las filas de fase 3 cuyo motor no existe quedan declaradas fuera: analítica y consolidación sobre motores inexistentes no es deuda, es aspiración. No se borran, se conservan como respaldo. El corte es **mecánico** —fase 3 más tache—, así que una fila de fase 3 que gane motor vuelve a contarse sola, sin que nadie edite una lista.
 
 **Los menús no son comandos, pero sí pueden tener fila.** `mnemosine report` no ejecuta nada: imprime su ayuda. El árbol del binario separa hojas de grupos porque contar los menús como comandos inflaba la cifra de portada y, peor, hacía aparecer treinta menús como «comandos vivos sin fila», convirtiendo 39 desajustes reales en 69. Aun así, el conteo de *invocables* incluye los grupos a propósito: el catálogo tiene filas para algunos de ellos —`sat cred` es un grupo con fila propia— y marcarlas como no invocables sería falso.
 
@@ -97,8 +97,8 @@ Por eso el suelo vive aparte, en [`docs/catalogo-minimos.json`](https://github.c
 
 ```json
 {
-  "invocables": 119,
-  "fase1Invocables": 108
+  "invocables": …,
+  "fase1Invocables": …
 }
 ```
 
@@ -173,11 +173,11 @@ npx tsx scripts/catalogo-estado.ts --json
 
 ## Lo que el catálogo no prueba
 
-**Que una cita resuelva no prueba que apunte a lo mismo.** El medidor comprueba que las **643** citas `archivo:línea` del documento apunten a un archivo que existe y a una línea dentro de su rango. Nada más. Un refactor que mueva código treinta líneas deja todas las citas resolviendo y todas apuntando a otra cosa. El propio bloque generado lo dice al pie, y está bien que lo diga.
+**Que una cita resuelva no prueba que apunte a lo mismo.** El medidor comprueba que las citas `archivo:línea` del documento apunten a un archivo que existe y a una línea dentro de su rango. Nada más. Un refactor que mueva código treinta líneas deja todas las citas resolviendo y todas apuntando a otra cosa. El propio bloque generado lo dice al pie, y está bien que lo diga.
 
 **El juicio del motor es humano.** El símbolo de la columna Backend —completo, parcial o inexistente— lo pone una persona y se revisa a mano. El script no verifica ninguno. Lo único mecánico es si el binario responde a esa ruta.
 
-**Invocable no es completo.** Que una fila cuente como invocable significa que el binario responde a su ruta de comando, no que el comando haga todo lo que la fila describe ni que respete sus banderas. El 7,3 % mide superficie, no funcionalidad.
+**Invocable no es completo.** Que una fila cuente como invocable significa que el binario responde a su ruta de comando, no que el comando haga todo lo que la fila describe ni que respete sus banderas. El porcentaje mide superficie, no funcionalidad.
 
 **El descubrimiento que define el trabajo restante**, y que explica por qué tantas filas son parciales y no completas: la lógica de negocio vive **en línea dentro de los manejadores de Express**, sin capa de servicio. Implementar una familia significa extraer el servicio, refactorizar la ruta para que lo llame preservando su contrato HTTP, y recién entonces construir los comandos. Ver [[Arquitectura]].
 

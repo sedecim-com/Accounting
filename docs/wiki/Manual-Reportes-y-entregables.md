@@ -25,11 +25,11 @@ Lo que un despacho le entrega a su cliente cada mes: la balanza, los estados fin
 | Espejo de CFDI y el XML original | `cfdi list` · `cfdi show --format xml` | Sí |
 | Estado de flujos de efectivo (NIF B-2) | `cashflow generate` · `cashflow reconcile` | Sí |
 | Catálogo y balanza del Anexo 24 en XML | `e-accounting catalog generate` · `e-accounting balance generate` | Sí, sin sellar |
-| DIOT | `diot generate` · `diot check` · `diot export` | Sí, papel de trabajo |
+| Pólizas y auxiliares del Anexo 24 en XML | `e-accounting voucher generate` · `e-accounting subledger generate` | Sí, sin sellar |
+| DIOT | `diot generate` · `diot check` · `diot export` | Sí, papel de trabajo y archivo de carga masiva |
 | Expediente sellado del cierre | `closing pack generate` · `closing pack verify` | Sí (JSON) |
-| Variaciones en el capital contable (NIF B-4) | — | **No** |
-| Comparativo contra el periodo anterior | — | **No** |
-| Pólizas y auxiliares del Anexo 24 en XML | — | **No** |
+| Cambios en el capital contable (NIF B-4) | `statement equity show` | Sí |
+| Comparativo contra el periodo anterior | `--compare` en el balance general y el estado de resultados | Sí, sólo en esos dos |
 | PDF o XLSX | — | **No** (CSV a Excel) |
 
 Los formatos de salida de todos los que sí salen son los mismos seis: `table`, `json`, `ndjson`, `csv`, `tsv`, `md`.
@@ -73,7 +73,7 @@ Esa reconstrucción es de toda la instalación, no de una entidad, y toma candad
 mnemosine report trial-balance show --period 2026-08
 ```
 
-Columnas: código de cuenta, nombre, tipo, cargos del periodo, abonos del periodo y saldo final.
+Columnas: código de cuenta, nombre, tipo, saldo inicial, cargos del periodo, abonos del periodo, cambio neto y saldo final.
 
 **El selector de periodo** es el mismo en todos los reportes y acepta más de lo que parece:
 
@@ -85,7 +85,7 @@ Columnas: código de cuenta, nombre, tipo, cargos del periodo, abonos del period
 --period 2026-01..2026-06 un rango
 ```
 
-**`last-month` no está entre ellas, aunque la ayuda de la bandera lo anuncie.** `--period <expr>` se describe a sí misma como «period selector: 2026-07, 2026-Q3, FY2026, last-month, 2026-01..2026-06» (`flags.ts:131`), pero no hay código que resuelva expresiones relativas: `--period last-month` sale con **4** y `No period matches "last-month"`. El mes anterior se pide por su nombre o por su `YYYY-MM`.
+El mes anterior se pide por su nombre o por su `YYYY-MM`: no hay expresiones relativas.
 
 Cuando la expresión casa con un periodo fiscal exacto, el reporte usa **ese periodo por su identificador**, que es la lectura estricta. Cuando no casa con ninguno, te lo dice y usa el rango de calendario. Es un aviso, no un error, y conviene leerlo.
 
@@ -102,7 +102,7 @@ mnemosine report trial-balance show --period 2026-08 --level 4 --exclude-zero
 **Dos propiedades que hay que conocer del pie de la balanza:**
 
 - Los totales se calculan sobre **todas** las cuentas que casaron, no sobre la página que ves. Poner `--limit 50` cambia lo que lees, nunca lo que la balanza dice.
-- El pie —`Debits … Credits … (N accounts)` y la palabra `balanced`, o el aviso de descuadre con la diferencia exacta— **no sale con los datos**, sale por el canal de avisos. Es deliberado: una fila de totales colada dentro de un CSV es una mina para quien lo importa a Excel. Cuando exportas, el archivo trae sólo cuentas.
+- El pie —`Cargos … Abonos … (N cuentas)` y la palabra `cuadra`, o el aviso de descuadre con la diferencia exacta— **no sale con los datos**, sale por el canal de avisos. Es deliberado: una fila de totales colada dentro de un CSV es una mina para quien lo importa a Excel. Cuando exportas, el archivo trae sólo cuentas.
 
 Si la página se cortó, también te lo dice, con cuántas de cuántas filas viste y los tres remedios: subir `--limit`, paginar con `--offset`, o pedir `--all`.
 
@@ -179,7 +179,7 @@ mnemosine report aged-payable show
 
 Facturas abiertas por cubeta de antigüedad, ordenadas por lo más vencido, con el saldo que sigue debiéndose. Las cubetas son `current`, `1-30`, `31-60`, `61-90` y `90+` días de vencido, y el pie da el total abierto y cuántos documentos son.
 
-**El límite, dicho en voz alta.** Con `--as-of` de una fecha pasada, el reporte **envejece las fechas de vencimiento contra esa fecha, pero los importes son los saldos abiertos de hoy**. El propio comando lo advierte cuando la fecha no es la de hoy. Reconstruir lo que se debía en una fecha pasada requiere el historial de pagos, y este reporte no lo reconstruye. Para el corte del mes, córrelo el día del cierre y guárdalo; no lo reconstruyas después.
+**Con `--as-of` de una fecha pasada**, el reporte da lo que cada documento debía al terminar ese día, y envejece los vencimientos contra esa fecha. Sin fecha, da los saldos abiertos de hoy. El corte del mes se puede sacar después del cierre.
 
 ---
 
@@ -210,7 +210,7 @@ mnemosine entry export --period 2026-08 --format csv -o polizas-2026-08.csv
 **Cinco cosas que hay que saber del archivo que sale:**
 
 1. **El dinero es texto, nunca número de punto flotante.** Es deliberado: un viaje de ida y vuelta por flotante es como una balanza deja de cuadrar por un centavo que nadie encuentra. Al abrir el CSV en Excel, formatea la columna como número.
-2. **Los encabezados son nombres técnicos en inglés** (`account_code`, `debit_total`, `ending_balance`). Es una brecha conocida —está en [[Auditorias]]— y hoy la salida es la que es. Con `--fields` eliges y ordenas columnas; los nombres hay que renombrarlos al armar el entregable.
+2. **Los encabezados son nombres técnicos en inglés** (`account_code`, `debit_total`, `final_balance`). Es una brecha conocida —está en [[Auditorias]]— y hoy la salida es la que es. Con `--fields` eliges y ordenas columnas; los nombres hay que renombrarlos al armar el entregable.
 3. **Las fechas salen en formato ISO** (`2026-08-31`), no `dd/mm/aaaa`.
 4. **Los importes salen sin separador de miles y con cuatro decimales.** Correcto para importar, incómodo para leer en pantalla.
 5. **Los avisos no ensucian el archivo.** El encabezado, el pie de totales, la advertencia de truncamiento y los descuadres salen por el canal de avisos; el archivo trae sólo datos. Y si el comando falla, el archivo no queda escrito a medias.
@@ -246,7 +246,7 @@ mnemosine cfdi explain <uuid>               # por qué se registró así
 mnemosine cfdi status sync --live           # revalida el estatus ante el SAT
 ```
 
-**`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (`cfdi-command.ts:103-111`: la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
+**`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
 
 El `--format xml` es el que entregas cuando alguien pide el comprobante original: son los bytes tal como llegaron, no una reconstrucción.
 
@@ -264,7 +264,7 @@ mnemosine rep reconcile
 mnemosine vendor list --no-tax-id
 ```
 
-**La contabilidad electrónica (Anexo 24)** —catálogo y balanza—. El XML sale **sin sello**: sellarlo con la e.firma y enviarlo por el Buzón Tributario son actos tuyos, fuera del sistema, que nunca pide una e.firma.
+**La contabilidad electrónica (Anexo 24)** —catálogo y balanza—. El XML sale **sin sello**. Sellarlo aquí, con `e-accounting catalog seal` y `e-accounting balance seal`, exige que la política `efirma_sellado_contabilidad_electronica` esté en `sellar_con_custodia` y la e.firma guardada; enviarlo por el Buzón Tributario es un acto tuyo, fuera del sistema.
 
 ```bash
 mnemosine e-accounting catalog generate --period 2026-08 --dry-run
@@ -286,11 +286,12 @@ mnemosine diot check --period 2026-08 --strict
 mnemosine diot export --period 2026-08 -o diot-2026-08.txt
 ```
 
-`diot export` saca el papel de trabajo por tercero. El formato de carga masiva del SAT no está fundamentado en el repositorio, así que `--layout sat` se niega en vez de inventarlo; la DIOT la captura o la sube una persona en el portal.
+`diot export` saca el papel de trabajo por tercero; con `--layout sat`, el archivo de carga masiva del SAT (ejercicios 2025 en adelante). La DIOT la captura o la sube una persona en el portal.
+
+**Las pólizas y los auxiliares del Anexo 24**, que el SAT pide por requerimiento o trámite, salen con `e-accounting voucher generate` y `e-accounting subledger generate`: el tipo de solicitud va en `--request-type`, y su número en `--order-number` o `--procedure-number`.
 
 ### Lo que no hay
 
-- **Las pólizas y los auxiliares del Anexo 24 en XML.** El auxiliar ya sale en la forma XC, en CSV; el XML se arma fuera.
 - **Una descarga masiva probada contra el SAT real.** `mnemosine sat download` existe y sólo se ha probado contra un simulador. Antes de decirle a un cliente que sus CFDI están completos, corre `mnemosine sat download reconcile --period 2026-08`, que coteja la lista del SAT del mes contra lo contabilizado y sale con código 4 si algo falta, y compara esa lista con el portal. Ver [[Fiscal-mexicano]].
 
 ---
@@ -315,20 +316,20 @@ mnemosine report balance-sheet show --as-of 2026-08-31 \
 mnemosine report income-statement show --period 2026-08 \
   --format csv -o entregables/2026-08/resultados.csv
 
-# 3. La cartera, el mismo día del corte
-mnemosine report aged-receivable show \
+# 3. La cartera, a la fecha del corte
+mnemosine report aged-receivable show --as-of 2026-08-31 \
   --format csv -o entregables/2026-08/antiguedad-cobrar.csv
-mnemosine report aged-payable show \
+mnemosine report aged-payable show --as-of 2026-08-31 \
   --format csv -o entregables/2026-08/antiguedad-pagar.csv
 
 # 4. El soporte
 mnemosine entry export --period 2026-08 \
   --format csv -o entregables/2026-08/polizas.csv
-mnemosine ledger auxiliary show --account 1120 --period 2026-08 --all \
+mnemosine ledger auxiliary show --account 1111 --period 2026-08 --all \
   --format csv -o entregables/2026-08/auxiliar-bancos.csv
 ```
 
-Dos notas sobre el orden. La antigüedad de saldos va **el día del corte**, por la razón explicada arriba. Y el paquete se arma **después** de cerrar el periodo, no antes: si alguien postea una póliza más tarde, el CSV que ya mandaste deja de corresponder al mayor. Ver [[Manual-El-cierre-de-mes]].
+Una nota sobre el orden: el paquete se arma **después** de cerrar el periodo, no antes. Si alguien postea una póliza más tarde, el CSV que ya mandaste deja de corresponder al mayor. Ver [[Manual-El-cierre-de-mes]].
 
 Si el despacho lleva varios clientes, la lista de entidades se puede encadenar:
 
@@ -336,7 +337,7 @@ Si el despacho lleva varios clientes, la lista de entidades se puede encadenar:
 mnemosine entity list -q
 ```
 
-Devuelve un identificador por renglón, listo para un bucle. No hay todavía una vista de todos los clientes a la vez: cada reporte es de una entidad por invocación.
+Devuelve un identificador por renglón, listo para un bucle. El tablero del navegador (`mnemosine web start`) muestra los pendientes de todos los clientes a la vez; cada reporte es de una entidad por invocación.
 
 ---
 
@@ -388,10 +389,8 @@ Si la entidad no lleva artículos, los tres salen vacíos. Su inventario se ajus
 
 Dicho aquí para que nadie lo prometa:
 
-- **Estado de variaciones en el capital contable (NIF B-4).** El flujo de efectivo (NIF B-2) sí sale, con `cashflow generate`.
-- **Comparativos.** Cada reporte es de un corte. Agosto contra julio son dos corridas y la comparación se hace fuera.
+- **Comparativos fuera del balance general y del estado de resultados.** En los demás, agosto contra julio son dos corridas y la comparación se hace fuera.
 - **PDF y XLSX.** El camino es CSV más plantilla.
-- **Pólizas y auxiliares del Anexo 24 en XML**, y el formato de carga masiva de la DIOT.
 - **Un comando que arme los CSV del paquete.** Por ahora es la secuencia de arriba.
 
 El estado real de cada hueco no se lee de aquí: se pregunta al código con `npm run plan:status`, y la evidencia de cada uno está en [[Auditorias]].

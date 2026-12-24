@@ -92,6 +92,8 @@ const PATTERN_SAMPLES: Readonly<Record<string, string>> = {
   '^\\d{4}-\\d{2}-\\d{2}$': '2024-01-15',
   // An SSN (MNE-001-1122): the suite's synthetic one.
   '^(\\d{3})-?(\\d{2})-?(\\d{4})$': '000-00-0977',
+  // The hash of a draft's content (MNE-001-1261): a synthetic sha256.
+  '^[0-9a-f]{64}$': 'a'.repeat(64),
 };
 
 function isNode(value: unknown): value is JsonNode {

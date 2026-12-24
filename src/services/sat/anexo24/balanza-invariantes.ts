@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import * as path from 'node:path';
 import type { DescuadreDeCuenta } from '../../reporting/report-service.js';
-import type { KeyedText } from '../../../utils/errors.js';
+import { textIn, type KeyedText } from '../../../utils/errors.js';
 import { DECIMALES_IMPORTE_ANEXO24, importeAnexo24 } from './xml.js';
 import { OFFICIAL_SCHEMAS, OfficialXsdRefusal, officialXsdRefusal } from './official-xsd.js';
 
@@ -187,6 +187,7 @@ export const BALANZA_CHECK_NAMES = [
   'cuentas-en-catalogo',
   'natur-coherente',
   'sin-sello',
+  'previous-submission',
   'xsd',
 ] as const;
 // NOTE: 'xsd' (MNE-001-774, #608) is the SAT's own schema over the bytes
@@ -257,6 +258,20 @@ export interface ContextoDeVerificacion {
   criterio_sellado: string;
   /** El archivo que este tramo produce nunca lleva sello. */
   sellada: boolean;
+  /** Accounts at zero that the catalogue does not declare, and so are not in the file. */
+  leftOut?: readonly string[];
+  /** The normal balance archived before this one, when this one is normal too. */
+  earlierNormal?: EarlierNormalBalance | null;
+}
+
+/** A normal balance of the same month, archived before the one in hand. */
+export interface EarlierNormalBalance {
+  /** `2026-07`, or `2026-13` for the closing balance. */
+  period: string;
+  sealed: boolean;
+  /** The day it was archived, in the entity's time zone. */
+  day: string;
+  sha256: string;
 }
 
 /**
@@ -360,6 +375,16 @@ export function verificarCuentasEnCatalogo(ctx: ContextoDeVerificacion): Hallazg
     });
   }
 
+  if (ctx.leftOut !== undefined && ctx.leftOut.length > 0) {
+    const named = ctx.leftOut.slice(0, NAMED_ACCOUNTS);
+    hallazgos.push(
+      keyedWarning('cuentas-en-catalogo', {
+        key: 'anexo24.balance.accounts_left_out',
+        params: { count: ctx.leftOut.length, accounts: named.join(', '), more: ctx.leftOut.length - named.length },
+      })
+    );
+  }
+
   // Cotejar contra el plan de cuentas de HOY no es cotejar contra lo que se
   // entregó: los criterios pueden haber cambiado desde entonces.
   if (ctx.catalogo.origen === 'plan_de_cuentas') {
@@ -428,6 +453,31 @@ export function verificarSello(ctx: ContextoDeVerificacion): HallazgoBalanza[] {
   ];
 }
 
+/** How many left-out accounts are named before the rest is counted. */
+const NAMED_ACCOUNTS = 20;
+
+function keyedWarning(check: BalanzaCheckName, messageKey: KeyedText): HallazgoBalanza {
+  return { check, severity: 'warning', referencia: '', detalle: textIn(messageKey, 'en'), messageKey };
+}
+
+/**
+ * `previous-submission` · the month already has a normal balance and this one
+ * is normal too (MNE-001-1282). Anexo 24, section B: the normal one is sent
+ * for the first time in the period, and the complementary when an earlier
+ * submission of the normal one exists. A warning: the system knows what it
+ * archived and sealed, and never what was sent.
+ */
+export function verifyPreviousSubmission(ctx: ContextoDeVerificacion): HallazgoBalanza[] {
+  if (!ctx.earlierNormal) return [];
+  const { period, sealed, day, sha256 } = ctx.earlierNormal;
+  return [
+    keyedWarning('previous-submission', {
+      key: 'anexo24.balance.previous_normal',
+      params: { period, sealed: sealed ? 'yes' : 'no', day, sha256 },
+    }),
+  ];
+}
+
 /** A refusal of the official XSD as the one blocking finding of the whole file. */
 function xsdFinding(refusal: OfficialXsdRefusal): HallazgoBalanza {
   return {
@@ -473,6 +523,7 @@ const REGISTRO: Record<DataCheck, (ctx: ContextoDeVerificacion) => HallazgoBalan
   'cuentas-en-catalogo': verificarCuentasEnCatalogo,
   'natur-coherente': verificarNaturCoherente,
   'sin-sello': verificarSello,
+  'previous-submission': verifyPreviousSubmission,
 };
 
 /**
