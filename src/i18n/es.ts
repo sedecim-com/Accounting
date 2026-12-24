@@ -11247,6 +11247,21 @@ QUÉ QUEDA REGISTRADO
     'cómo sale el neto: direct_deposit, check o cash; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.pay_run.post.option.post':
     'contabiliza la póliza en el mayor de inmediato, en lugar de dejarla en borrador para revisión',
+  'help.pay_run.deposit.description': 'El archivo de depósito directo de EE. UU. de una corrida, el que una persona entrega al banco',
+  'help.pay_run.deposit.generate.description':
+    'Arma el archivo ACH (NACHA) de una corrida aprobada de EE. UU. y nombra cada recibo que no lleva, con su razón; no se envía nada al banco',
+  'help.pay_run.deposit.generate.argument.id': 'corrida aprobada cuyo neto se deposita',
+  'help.pay_run.deposit.generate.option.file': 'JSON con los datos que el banco le dio a la empresa, el company_info del API',
+  'help.pay_run.deposit.generate.option.output':
+    'dónde se escribe el archivo, legible sólo para su dueño; obligatorio salvo con --dry-run, y no sobrescribe uno que ya existe',
+  'help.pay_run.deposit.generate.footer':
+    '--file es un JSON con lo que el banco le dio a la empresa:\n' +
+    '  {company}\n' +
+    '\nEjemplos:\n' +
+    '  Siempre primero: quién va en el archivo y quién no, sin escribir nada:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run\n' +
+    '  El archivo, legible sólo para ti:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach',
   'help.pay_schedule.description':
     'Calendarios de nómina de la entidad: la frecuencia y las fechas que siguen sus periodos de pago',
   'help.pay_schedule.create.description':
@@ -15762,6 +15777,41 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.deposit_file.run_not_approved':
     'No se generó el archivo de depósito de la corrida {id}: está en estado {status}, y el archivo de depósito ' +
     'sólo se genera para una corrida aprobada o pagada. No se escribió nada.',
+  // The US deposit file names who is not in it (MNE-001-1348, #1533).
+  'payrun.deposit_file.excluded.no_net_pay':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, no hay neto que depositar.',
+  'payrun.deposit_file.excluded.employee_not_us':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, el empleado no está registrado en Estados Unidos. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.excluded.no_bank_account':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, no tiene cuenta bancaria registrada. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.excluded.incomplete_bank_account':
+    '{number} {name}, recibo {paycheck}, {amount}: no va en el archivo, a su cuenta bancaria registrada le falta el número de ruta o el de cuenta. ' +
+    'Su pago queda pendiente por otro medio.',
+  'payrun.deposit_file.bank_account_unreadable':
+    'No se generó el archivo de depósito de la corrida {id}: no se puede leer la cuenta bancaria registrada de ' +
+    '{count, plural, one {este empleado} other {estos empleados}}: {employees}. Captúrala de nuevo y genera el archivo. No se escribió nada.',
+  'payrun.deposit_file.does_not_add_up':
+    'No se generó el archivo de depósito de la corrida {id}: los recibos que van suman {included} y los que no van {excluded}, ' +
+    'y la corrida paga {net} netos. No se escribió nada.',
+  'payrun.deposit_file.changed_meanwhile':
+    'No se generó el archivo de depósito de la corrida {id}: sus recibos cambiaron mientras se armaba. No se escribió nada; inténtalo de nuevo.',
+  'payrun.deposit_file.output_required':
+    'Nombra el archivo con --output <path>: lleva cuentas bancarias, así que nunca se imprime. --dry-run no lo pide.',
+  'payrun.deposit_file.exists': '{path} ya existe y no se sobrescribe. Nombra otra ruta con --output.',
+  'payrun.deposit_file.confirm':
+    '¿Generar el archivo de depósito de la corrida {id} con {count, plural, one {# pago} other {# pagos}} por {total}' +
+    '{out, plural, =0 {} one {, dejando fuera # recibo por {left}} other {, dejando fuera # recibos por {left}}}?',
+  'payrun.deposit_file.aborted': 'No se generó nada.',
+  'payrun.deposit_file.dry_run':
+    'Ensayo de la corrida {id}: {count, plural, one {# pago} other {# pagos}} en el archivo por {total}, ' +
+    '{out, plural, one {# recibo} other {# recibos}} fuera por {left}, {net} en total. No se escribió nada.',
+  'payrun.deposit_file.done':
+    'Archivo de depósito de la corrida {id} en {path}: {count, plural, one {# pago} other {# pagos}} por {total}, ' +
+    '{out, plural, one {# recibo} other {# recibos}} fuera por {left}, {net} en total. Una persona lo entrega al banco.',
+  'payrun.deposit_file.repeated':
+    'El archivo de depósito de la corrida {id} ya se generó con esta llave, en {path}: se muestra el resultado grabado.',
   // A paycheck that holds a payroll CFDI is not stamped again (MNE-001-736, #601).
   'payrun.cfdi.already_stamped':
     'El recibo {id} no se timbró otra vez: ya tiene un CFDI de nómina, folio {uuid} ({status}), timbrado el ' +

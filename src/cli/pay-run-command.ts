@@ -26,6 +26,7 @@ import { getLanguage, t, type TranslationKey } from '../i18n/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import type { Palette } from './palette.js';
 import type { AskText } from './payment-method-option.js';
+import { registerPayRunDepositCommand } from './pay-run-deposit-command.js';
 import { registerPayRunPostCommand } from './pay-run-post-command.js';
 import {
   ExitCode,
@@ -537,5 +538,9 @@ export function registerPayRunCommand(program: Command, deps: PayRunCommandDeps)
   );
 
   // ---- pay-run post (MNE-001-069, its own file) -----------------------
-  registerPayRunPostCommand(payRun, { palette: p, run, scopeForWrite, ask, askMethod: deps.askMethod, blockedOnConflict });
+  const helpers = { palette: p, run, scopeForWrite, ask, askMethod: deps.askMethod, blockedOnConflict };
+  registerPayRunPostCommand(payRun, helpers);
+
+  // ---- pay-run deposit generate (MNE-001-1348, its own file) ----------
+  registerPayRunDepositCommand(payRun, helpers);
 }

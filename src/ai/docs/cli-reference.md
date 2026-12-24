@@ -11227,6 +11227,8 @@ Commands:
   post|contabilizar [options] <id>   Build the payroll entry of an approved run
                                      and leave it as a draft for `mnemosine
                                      review`; --post posts it directly
+  deposit|deposito                   The US direct-deposit file of a run, the
+                                     one a person delivers to the bank
   help [command]                     display help for command
 ```
 
@@ -11382,6 +11384,59 @@ Examples:
   mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method direct_deposit
   # The escape: post it directly, with a key so a retry does not post twice.
   mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --method check --post --yes --idempotency-key poliza-2026-07-1
+```
+
+### `mnemosine pay-run deposit` (alias: deposito)
+
+```
+Usage: mnemosine pay-run deposit|deposito [options] [command]
+
+The US direct-deposit file of a run, the one a person delivers to the bank
+
+Options:
+  -h, --help                       display help for command
+
+Commands:
+  generate|generar [options] <id>  Build the ACH (NACHA) file of an approved US
+                                   run and name each paycheck it does not carry,
+                                   with the reason; nothing is sent to the bank
+  help [command]                   display help for command
+```
+
+#### `mnemosine pay-run deposit generate` (alias: generar)
+
+```
+Usage: mnemosine pay-run deposit generate|generar [options] <id>
+
+Build the ACH (NACHA) file of an approved US run and name each paycheck it does
+not carry, with the reason; nothing is sent to the bank
+
+Arguments:
+  id                                       approved pay run whose net pay is deposited
+
+Options:
+  -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  -u, --user <email>                       acting user, for attribution and permissions
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      where the file is written, readable by its owner only; required except with --dry-run, and a file already there is not written over
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  --file <path>                            JSON with the data the bank gave the company, the company_info of the API
+  -y, --yes                                skip the confirmation prompt
+  --dry-run                                compute and show the full effect; write nothing and call nothing external
+  --idempotency-key <key>                  client dedupe key, stored on success: a retry with the same key and payload returns the recorded result
+  -h, --help                               display help for command
+
+--file is a JSON with what the bank gave the company:
+  {"immediate_destination":"021000021","immediate_origin":"1234567890","company_name":"SAMPLE CO","company_identification":"1234567890","odfi_routing":"02100002"}
+
+Examples:
+  Always first: who goes in the file and who does not, and nothing written:
+    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run
+  The file, readable by you only:
+    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach
 ```
 
 ## `mnemosine pay-schedule` (alias: calendario-nomina)

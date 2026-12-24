@@ -7352,7 +7352,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "direct_deposit_batches + paychecks.direct_deposit_batch_id; produce la instruccion de pago que el banco ejecuta",
+        "x-escribe": "direct_deposit_batches + paychecks.direct_deposit_batch_id + audit_log; produce la instruccion de pago que el banco ejecuta",
         "x-alcance-idempotencia": "POST /v1/payroll/nacha",
         "x-permisos-requeridos": [
           "payroll:approve"

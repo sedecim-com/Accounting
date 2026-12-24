@@ -12525,6 +12525,21 @@ WHAT IS RECORDED
   'help.pay_run.post.option.method':
     'how the net pay moves: direct_deposit, check or cash; required, never assumed: a terminal asks for it',
   'help.pay_run.post.option.post': 'post the entry to the ledger now instead of leaving a draft for review',
+  'help.pay_run.deposit.description': 'The US direct-deposit file of a run, the one a person delivers to the bank',
+  'help.pay_run.deposit.generate.description':
+    'Build the ACH (NACHA) file of an approved US run and name each paycheck it does not carry, with the reason; nothing is sent to the bank',
+  'help.pay_run.deposit.generate.argument.id': 'approved pay run whose net pay is deposited',
+  'help.pay_run.deposit.generate.option.file': 'JSON with the data the bank gave the company, the company_info of the API',
+  'help.pay_run.deposit.generate.option.output':
+    'where the file is written, readable by its owner only; required except with --dry-run, and a file already there is not written over',
+  'help.pay_run.deposit.generate.footer':
+    '--file is a JSON with what the bank gave the company:\n' +
+    '  {company}\n' +
+    '\nExamples:\n' +
+    '  Always first: who goes in the file and who does not, and nothing written:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --dry-run\n' +
+    '  The file, readable by you only:\n' +
+    '    mnemosine pay-run deposit generate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file company.json --output payroll-2026-07.ach',
   'help.pay_schedule.description': 'Pay schedules of the entity: the frequency and dates its pay periods follow',
   'help.pay_schedule.create.description': 'Create a pay schedule with its frequency, first period start and pay day rule',
   'help.pay_schedule.create.option.name': 'name of the schedule, as the accountant knows it',
@@ -17112,6 +17127,41 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.deposit_file.run_not_approved':
     'No deposit file was built for run {id}: it is {status}, and a deposit file is built only for a run ' +
     'that is approved or paid. Nothing was written.',
+  // The US deposit file names who is not in it (MNE-001-1348, #1533).
+  'payrun.deposit_file.excluded.no_net_pay':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, there is no net pay to deposit.',
+  'payrun.deposit_file.excluded.employee_not_us':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, the employee is not registered in the United States. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.no_bank_account':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, has no bank account on file. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.excluded.incomplete_bank_account':
+    '{number} {name}, paycheck {paycheck}, {amount}: not in the file, the bank account on file has no routing number or no account number. ' +
+    'The payment is still pending and goes by other means.',
+  'payrun.deposit_file.bank_account_unreadable':
+    'No deposit file was built for run {id}: the bank account on file of {count, plural, one {this employee} other {these employees}} ' +
+    'cannot be read: {employees}. Capture it again and generate the file. Nothing was written.',
+  'payrun.deposit_file.does_not_add_up':
+    'No deposit file was built for run {id}: the paychecks in the file add up to {included} and those left out to {excluded}, ' +
+    'and the run pays {net} net. Nothing was written.',
+  'payrun.deposit_file.changed_meanwhile':
+    'No deposit file was built for run {id}: its paychecks changed while the file was being built. Nothing was written; try again.',
+  'payrun.deposit_file.output_required':
+    'Name the file with --output <path>: it carries bank accounts, so it is never printed. --dry-run needs none.',
+  'payrun.deposit_file.exists': '{path} already exists and is not written over. Name another path with --output.',
+  'payrun.deposit_file.confirm':
+    'Generate the deposit file of run {id} with {count, plural, one {# payment} other {# payments}} for {total}' +
+    '{out, plural, =0 {} one {, leaving # paycheck out for {left}} other {, leaving # paychecks out for {left}}}?',
+  'payrun.deposit_file.aborted': 'Nothing was generated.',
+  'payrun.deposit_file.dry_run':
+    'Rehearsal of run {id}: {count, plural, one {# payment} other {# payments}} in the file for {total}, ' +
+    '{out, plural, one {# paycheck} other {# paychecks}} left out for {left}, {net} in all. Nothing was written.',
+  'payrun.deposit_file.done':
+    'Deposit file of run {id} in {path}: {count, plural, one {# payment} other {# payments}} for {total}, ' +
+    '{out, plural, one {# paycheck} other {# paychecks}} left out for {left}, {net} in all. A person delivers it to the bank.',
+  'payrun.deposit_file.repeated':
+    'The deposit file of run {id} was already generated under this key, in {path}: the recorded result is shown.',
   // A paycheck that holds a payroll CFDI is not stamped again (MNE-001-736, #601).
   'payrun.cfdi.already_stamped':
     'Paycheck {id} was not stamped again: it already has a payroll CFDI, folio {uuid} ({status}), stamped at ' +

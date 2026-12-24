@@ -1,10 +1,13 @@
 import { v4 as uuidv4 } from 'uuid';
 import { toCalendarDate } from '../../../utils/calendar-date.js';
 import { createHash } from 'crypto';
-import { query } from '../../../database/connection.js';
+import Decimal from 'decimal.js';
+import type pg from 'pg';
+import { withTransaction } from '../../../database/connection.js';
 import { decrypt } from '../../../utils/encryption.js';
 import { ConflictError, NotFoundError } from '../../../utils/errors.js';
 import type { EntityScope } from '../../../database/scope.js';
+import { registrarAuditoria } from '../../audit/audit-log.js';
 import { corridaEnEntidad } from '../common/alcance-nomina.js';
 import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
 
@@ -14,13 +17,13 @@ import { runIsReleased, type PayRunStatus } from '../common/pay-run-release.js';
 // Reference: NACHA Operating Rules.
 // ============================================================
 
-interface NachaCompanyInfo {
+export interface NachaCompanyInfo {
   immediate_destination: string;   // Receiving DFI routing (9 digits, left-padded with space)
   immediate_origin: string;         // Originator tax ID or DFI routing (10 digits)
   company_name: string;             // 16 chars
   company_identification: string;   // 10 chars (usually FEIN prefixed with 1)
   odfi_routing: string;             // Originating DFI routing (first 8 digits)
-  effective_entry_date: string;     // YYMMDD
+  effective_entry_date?: string;    // Not read: the file takes the pay date of the run
   company_descriptive_date?: string;
 }
 
@@ -50,6 +53,61 @@ function hhmm(): string {
   return String(d.getUTCHours()).padStart(2, '0') + String(d.getUTCMinutes()).padStart(2, '0');
 }
 
+/** Why a paycheck of the run is not in the file. */
+export type DepositExclusionReason =
+  | 'no_net_pay'
+  | 'employee_not_us'
+  | 'no_bank_account'
+  | 'incomplete_bank_account';
+
+/** A paycheck the file does not carry. No bank datum goes in here: it is printed, answered and audited. */
+export interface DepositExclusion {
+  paycheck_id: string;
+  employee_number: string;
+  employee_name: string;
+  net_pay: string;
+  reason: DepositExclusionReason;
+  /** Whether somebody is still owed this pay, by other means; false only when there is nothing to pay. */
+  payment_pending: boolean;
+}
+
+/** Who the file carries, without the account. */
+export interface DepositInclusion {
+  paycheck_id: string;
+  employee_number: string;
+  employee_name: string;
+  net_pay: string;
+}
+
+/** What the file says of its run (MNE-001-1348): `included` and `excluded` add up to `run_net_pay`. */
+export interface DepositFileSummary {
+  total_amount: number;
+  entry_count: number;
+  excluded: DepositExclusion[];
+  excluded_total: string;
+  run_net_pay: string;
+}
+
+interface AssembledFile {
+  content: string;
+  included: DepositInclusion[];
+  summary: DepositFileSummary;
+  payDate: string;
+  tenantId: string;
+}
+
+interface BankAccount { routing?: string; account?: string; account_type?: string }
+
+/** The account of an employee, or null when what is stored cannot be read. The datum itself is never said. */
+function readBankAccount(encrypted: string): BankAccount | null {
+  try {
+    const bank: unknown = JSON.parse(decrypt(encrypted));
+    return typeof bank === 'object' && bank !== null ? bank : null;
+  } catch {
+    return null;
+  }
+}
+
 /**
  * The ACH file the bank executes, and its response carries every employee's
  * routing and account number DECRYPTED.
@@ -71,13 +129,14 @@ function hhmm(): string {
  * `pp.id` — inside `corridaEnEntidad` the alias `pp` shadows the outer one and
  * the EXISTS would be true for every row.
  */
-export async function generateNachaFile(
+async function assembleFile(
+  client: pg.PoolClient,
   scope: EntityScope,
   payRunId: string,
   companyInfo: NachaCompanyInfo
-): Promise<{ content: string; batch_id: string; total_amount: number; entry_count: number }> {
-  const payRun = await query<{ tenant_id: string; pay_date: string; status: PayRunStatus }>(
-    `SELECT pr.tenant_id, pp.pay_date, pr.status FROM pay_runs pr
+): Promise<AssembledFile> {
+  const payRun = await client.query<{ tenant_id: string; pay_date: string; status: PayRunStatus; net: string }>(
+    `SELECT pr.tenant_id, pp.pay_date, pr.status, COALESCE(pr.total_net_pay, 0)::text AS net FROM pay_runs pr
      JOIN pay_periods pp ON pp.id = pr.pay_period_id
      WHERE pr.id = $1 AND pr.tenant_id = $2 AND ${corridaEnEntidad('pr.pay_period_id', 3)}`,
     [payRunId, scope.tenantId, scope.entityId]
@@ -98,25 +157,76 @@ export async function generateNachaFile(
     });
   }
 
-  const paychecks = await query<{
+  const paychecks = await client.query<{
     id: string;
     net_pay: string;
     first_name: string;
     last_name: string;
     employee_number: string;
+    country_code: string;
     bank_account_encrypted: string | null;
   }>(
-    `SELECT p.id, p.net_pay, e.first_name, e.last_name, e.employee_number, e.bank_account_encrypted
+    `SELECT p.id, p.net_pay, e.first_name, e.last_name, e.employee_number, e.country_code, e.bank_account_encrypted
      FROM paychecks p
      JOIN employees e ON e.id = p.employee_id
-     WHERE p.pay_run_id = $1 AND e.country_code = 'US' AND e.bank_account_encrypted IS NOT NULL
-       AND p.net_pay > 0 AND e.entity_id = $2`,
+     WHERE p.pay_run_id = $1 AND e.entity_id = $2
+     ORDER BY e.employee_number COLLATE "C", p.id`,
     // The employee's entity too, not only the run's. A paycheck belongs to its
     // EMPLOYEE (alcance-nomina.ts), and while a foreign employee can still be
     // hung on an own run through `/calculate` (TEN-12), this file must not
-    // decrypt that employee's account.
+    // decrypt that employee's account. That paycheck is not named either: the
+    // run then does not add up, and the file stops below.
     [payRunId, scope.entityId]
   );
+
+  // EVERY PAYCHECK OF THE RUN IS IN THE FILE OR IN THE LIST OF THOSE LEFT OUT
+  // (MNE-001-1348, #1533). The query used to drop who had no account and the
+  // loop used to skip an account it could not read, so a person went unpaid
+  // and nobody was told.
+  const paid: (DepositInclusion & { bank: { routing: string; account: string; account_type?: string }; indName: string })[] = [];
+  const excluded: DepositExclusion[] = [];
+  const unreadable: string[] = [];
+  for (const p of paychecks.rows) {
+    const net = new Decimal(p.net_pay);
+    const who = {
+      paycheck_id: p.id,
+      employee_number: p.employee_number,
+      employee_name: `${p.first_name} ${p.last_name}`,
+      net_pay: net.toFixed(2),
+    };
+    const leaveOut = (reason: DepositExclusionReason): void => {
+      excluded.push({ ...who, reason, payment_pending: reason !== 'no_net_pay' });
+    };
+    if (!net.greaterThan(0)) { leaveOut('no_net_pay'); continue; }
+    if (p.country_code !== 'US') { leaveOut('employee_not_us'); continue; }
+    if (!p.bank_account_encrypted) { leaveOut('no_bank_account'); continue; }
+    const bank = readBankAccount(p.bank_account_encrypted);
+    if (bank === null) { unreadable.push(`${who.employee_number} ${who.employee_name}`); continue; }
+    if (!bank.routing || !bank.account) { leaveOut('incomplete_bank_account'); continue; }
+    paid.push({
+      ...who,
+      bank: { routing: bank.routing, account: bank.account, account_type: bank.account_type },
+      indName: who.employee_name.toUpperCase(),
+    });
+  }
+  // SECURITY: the refusal names the employee and never what was stored.
+  if (unreadable.length > 0) {
+    throw new ConflictError({
+      key: 'payrun.deposit_file.bank_account_unreadable',
+      params: { id: payRunId, count: unreadable.length, employees: unreadable.join(', ') },
+    });
+  }
+  const sum = (rows: readonly { net_pay: string }[]): Decimal =>
+    rows.reduce((total, row) => total.plus(row.net_pay), new Decimal(0));
+  const [includedTotal, excludedTotal, runNet] = [sum(paid), sum(excluded), new Decimal(payRun.rows[0].net)];
+  if (!includedTotal.plus(excludedTotal).equals(runNet)) {
+    throw new ConflictError({
+      key: 'payrun.deposit_file.does_not_add_up',
+      params: {
+        id: payRunId, included: includedTotal.toFixed(2), excluded: excludedTotal.toFixed(2), net: runNet.toFixed(2),
+      },
+    });
+  }
 
   const effectiveDate = yymmdd(payRun.rows[0].pay_date);
   // La fecha de creación del fichero salía del día UTC —`toISOString()`—, que
@@ -167,23 +277,11 @@ export async function generateNachaFile(
   const debitTotal = 0;
   let creditTotal = 0;
   let entryCount = 0;
-  /** The paychecks that actually went into the file — and only those get linked. */
-  const includedPaycheckIds: string[] = [];
 
-  for (let i = 0; i < paychecks.rows.length; i++) {
-    const p = paychecks.rows[i];
-    if (!p.bank_account_encrypted) continue;
-    let bank: { routing?: string; account?: string; account_type?: string };
-    try {
-      bank = JSON.parse(decrypt(p.bank_account_encrypted));
-    } catch { continue; }
-    if (!bank.routing || !bank.account) continue;
-    includedPaycheckIds.push(p.id);
-
+  for (const { bank, indName, ...p } of paid) {
     const routing = bank.routing.replace(/\D/g, '').padStart(9, '0').slice(0, 9);
     const transactionCode = bank.account_type === 'savings' ? '32' : '22';
-    const cents = Math.round(parseFloat(p.net_pay) * 100);
-    const indName = `${p.first_name} ${p.last_name}`.toUpperCase();
+    const cents = new Decimal(p.net_pay).times(100).toNumber();
 
     const entry =
       '6' +
@@ -197,7 +295,7 @@ export async function generateNachaFile(
       '  ' +
       '0' +
       pad(companyInfo.odfi_routing.slice(0, 8), 8) +
-      padN(i + 1, 7);
+      padN(entryCount + 1, 7);
 
     entries.push(entry);
     hashTotal += parseInt(routing.slice(0, 8), 10);
@@ -242,25 +340,90 @@ export async function generateNachaFile(
     content += '9'.repeat(94) + '\r\n';
   }
 
-  // Persist batch
-  const batchId = uuidv4();
-  const sha256 = createHash('sha256').update(content).digest('hex');
-  await query(
-    `INSERT INTO direct_deposit_batches (
-      id, tenant_id, pay_run_id, rail, total_amount, entry_count, effective_date, status, file_sha256
-    ) VALUES ($1, $2, $3, 'ach_nacha', $4, $5, $6, 'draft', $7)`,
-    [batchId, payRun.rows[0].tenant_id, payRunId, (creditTotal / 100).toFixed(2), entryCount, payRun.rows[0].pay_date, sha256]
-  );
+  return {
+    content,
+    included: paid.map(({ bank: _bank, indName: _name, ...who }) => who),
+    summary: {
+      total_amount: creditTotal / 100,
+      entry_count: entryCount,
+      excluded,
+      excluded_total: excludedTotal.toFixed(2),
+      run_net_pay: runNet.toFixed(2),
+    },
+    payDate: payRun.rows[0].pay_date,
+    tenantId: payRun.rows[0].tenant_id,
+  };
+}
 
-  // The ids that went into the file, not "any `entryCount` paychecks of the
-  // run": that `LIMIT` had no ORDER BY, so which rows got linked to this batch
-  // was up to the planner — including paychecks that were skipped for having
-  // no bank data, and ones already travelling in another batch.
-  await query(
-    `UPDATE paychecks SET direct_deposit_batch_id = $1, payment_method = 'direct_deposit'
-     WHERE pay_run_id = $2 AND id = ANY($3::uuid[])`,
-    [batchId, payRunId, includedPaycheckIds]
-  );
+/**
+ * THE DRY RUN: who would go in the file and who would not, under the same
+ * refusals. It writes nothing and hands out no account number.
+ */
+export async function previewNachaFile(
+  scope: EntityScope,
+  payRunId: string,
+  companyInfo: NachaCompanyInfo
+): Promise<DepositFileSummary & { included: DepositInclusion[] }> {
+  const { summary, included } = await withTransaction((client) => assembleFile(client, scope, payRunId, companyInfo));
+  return { ...summary, included };
+}
 
-  return { content, batch_id: batchId, total_amount: creditTotal / 100, entry_count: entryCount };
+/**
+ * Builds the file and records it: its batch, the paychecks it carries and its
+ * audit row, all of them or none.
+ *
+ * CONTRACT: `excluded` names every paycheck the file does not carry, with its
+ * reason (MNE-001-1348). None of them is linked to the batch, so each can
+ * still be paid by other means.
+ */
+export async function generateNachaFile(
+  scope: EntityScope,
+  payRunId: string,
+  companyInfo: NachaCompanyInfo,
+  ctx: { userId: string }
+): Promise<DepositFileSummary & { content: string; batch_id: string }> {
+  return withTransaction(async (client) => {
+    const { content, included, summary, payDate, tenantId } = await assembleFile(client, scope, payRunId, companyInfo);
+    const batchId = uuidv4();
+    const sha256 = createHash('sha256').update(content).digest('hex');
+    const total = new Decimal(summary.total_amount).toFixed(2);
+    await client.query(
+      `INSERT INTO direct_deposit_batches (
+        id, tenant_id, pay_run_id, rail, total_amount, entry_count, effective_date, status, file_sha256
+      ) VALUES ($1, $2, $3, 'ach_nacha', $4, $5, $6, 'draft', $7)`,
+      [batchId, tenantId, payRunId, total, summary.entry_count, payDate, sha256]
+    );
+
+    // The ids that went into the file, not "any `entryCount` paychecks of the
+    // run": that `LIMIT` had no ORDER BY, so which rows got linked to this batch
+    // was up to the planner — including paychecks that were skipped for having
+    // no bank data, and ones already travelling in another batch.
+    const linked = await client.query(
+      `UPDATE paychecks SET direct_deposit_batch_id = $1, payment_method = 'direct_deposit'
+       WHERE pay_run_id = $2 AND tenant_id = $4 AND id = ANY($3::uuid[])`,
+      [batchId, payRunId, included.map((p) => p.paycheck_id), tenantId]
+    );
+    if (linked.rowCount !== included.length) {
+      throw new ConflictError({ key: 'payrun.deposit_file.changed_meanwhile', params: { id: payRunId } });
+    }
+
+    await registrarAuditoria(client, {
+      tenantId,
+      legalEntityId: scope.entityId,
+      userId: ctx.userId,
+      action: 'create',
+      entityType: 'direct_deposit_batches',
+      entityId: batchId,
+      newValues: {
+        pay_run_id: payRunId,
+        entry_count: summary.entry_count,
+        total_amount: total,
+        excluded: summary.excluded,
+        excluded_total: summary.excluded_total,
+        run_net_pay: summary.run_net_pay,
+        file_sha256: sha256,
+      },
+    });
+    return { content, batch_id: batchId, ...summary };
+  });
 }

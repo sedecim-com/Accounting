@@ -7,6 +7,7 @@ import { INDIVIDUAL_TIN_RE } from '../../../services/ap/vendor-w9.js';
 import { query } from '../../../database/connection.js';
 import { requirePermission, requireEntityAccess } from '../middleware/auth.js';
 import { responseLanguage } from '../middleware/locale.js';
+import { depositExclusionText } from '../../../i18n/deposit-exclusion-text.js';
 import { t } from '../../../i18n/index.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
 import { AppError, NotFoundError, NotImplementedError, ValidationError } from '../../../utils/errors.js';
@@ -506,14 +507,17 @@ router.post('/form-940', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax
 }));
 
 // ---------- USA NACHA ----------
-router.post('/nacha', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'direct_deposit_batches + paychecks.direct_deposit_batch_id; produce la instruccion de pago que el banco ejecuta' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+router.post('/nacha', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'direct_deposit_batches + paychecks.direct_deposit_batch_id + audit_log; produce la instruccion de pago que el banco ejecuta' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { pay_run_id, company_info } = req.body;
   if (!pay_run_id || !company_info) throw new ValidationError('pay_run_id, company_info required');
   // TEN-11 (#235): the file carries every employee's account DECRYPTED, and a
   // session of company A got company B's. The guard validates the declared
   // entity; handing it to the generator is what scopes the run. Both.
-  const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info);
-  res.json({ data: result, meta: meta(req) });
+  const result = await generateNachaFile(entityScope(req.tenantId!, req.entityId!), pay_run_id, company_info, { userId: req.user!.user_id });
+  // CONTRACT (MNE-001-1348): `excluded` names each paycheck the file does not
+  // carry; its `message` says so in the language the request negotiated.
+  const excluded = result.excluded.map((e) => ({ ...e, message: depositExclusionText(e, responseLanguage(res)) }));
+  res.json({ data: { ...result, excluded }, meta: meta(req) });
 }));
 
 // ---------- USA W-3 / EFW2 ----------
