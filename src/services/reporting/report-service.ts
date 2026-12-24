@@ -20,7 +20,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { zoneForEntity } from '../policy/today.js';
 import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
-import { NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, voidedAfterSql } from '../ar/customer-service.js';
+import { CREDIT_NOTE_REFUND_SOURCE, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, collectedAsOfSql, noteAppliedOnSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
 import { queryVendorCredits, totalVendorCredits, type VendorCreditRow } from '../ap/vendor-credit-balance.js';
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
@@ -2763,6 +2763,7 @@ export async function queryBankFeeVatEntriesInRange(
 export interface IssuedCreditNoteEntryRow {
   id: string;
   credit_note_number: string;
+  type: string;
   status: string;
   invoice_id: string | null;
   subtotal: string;
@@ -2784,22 +2785,62 @@ export interface IssuedCreditNoteEntryRow {
   terms: string | null;
   memo: string | null;
   cfdi_uuid: string | null;
+  /** What the invoice still owed on the note's day, before the note; null with no invoice. */
+  owed: string | null;
+  /** The same, the day before the range and at its end: a receipt undone since makes the invoice owed again. */
+  owed_before: string | null;
+  owed_end: string | null;
+  /** Applied to its own invoice, the day before the range and at its end. */
+  own_before: string;
+  own_end: string;
+  /** Applied to any other invoice. */
+  other_before: string;
+  other_end: string;
+  /** Given back in money (`credit-note refund record`). */
+  refunded_before: string;
+  refunded_end: string;
 }
 
 /**
- * Every issued, non-draft credit note whose posted `credit_note` entry, or
- * that entry's posted mirror, is dated in the range (MNE-001-565): its
- * figures, what its entry moved on the charged-VAT (2120) and uncollected
- * charged-VAT (2125) role accounts, and its invoice's. Scoped by
- * entity throughout; ordered by note number.
+ * The issued credit notes the IVA paper of the range reads, with their
+ * figures, what their entry moved on the charged-VAT (2120) and uncollected
+ * charged-VAT (2125) role accounts, and their invoice's (MNE-001-565):
+ *
+ *   · each one whose posted `credit_note` entry, or its posted mirror, is
+ *     dated in the range;
+ *   · each earlier one that stands and had something left to give back before
+ *     the range or at its end (MNE-001-1308): its VAT may leave the paper in
+ *     this range, or still be waiting at the end of it. One settled before
+ *     the range and still settled at its end does neither.
+ *
+ * `zone` dates the applications that state no day. Scoped by entity
+ * throughout; ordered by note number.
  */
 export async function queryIssuedCreditNoteEntriesInRange(
   entityId: string,
   from: string,
   through: string,
+  zone: string,
   client?: pg.PoolClient
 ): Promise<IssuedCreditNoteEntryRow[]> {
-  const text = `SELECT cn.id::text, cn.credit_note_number, cn.status, cn.invoice_id::text,
+  const dayBefore = '($2::date - 1)';
+  const end = '$3::date';
+  const standing = (from: string, until: string, day: string) => `${from} <= ${day} AND (${until} IS NULL OR ${until} > ${day})`;
+  const applied = (day: string) => standing(noteAppliedOnSql('cna', '$4'), 'cna.unapplied_on', day);
+  const refunded = (day: string) => standing('re.entry_date', 'rm.entry_date', day);
+  const own = 'cna.invoice_id IS NOT DISTINCT FROM cn.invoice_id';
+  // What the invoice owed at the end of a day but for this note: less its receipts, the notes on it before this one, and
+  // the other invoices' notes applied to it.
+  const owedOn = (day: string) => `(i.total_amount
+              - ${collectedAsOfSql(day, '$4')}
+              - COALESCE((SELECT SUM(o.total_amount) FROM credit_notes o
+                    JOIN journal_entries oe ON oe.id = o.journal_entry_id AND oe.entity_id = $1 AND oe.status = 'posted'
+                   WHERE o.entity_id = $1 AND o.invoice_id = i.id AND o.status <> 'void' AND oe.reversed_by_entry_id IS NULL
+                     AND (oe.entry_date < je.entry_date OR (oe.entry_date = je.entry_date AND o.credit_note_number < cn.credit_note_number))), 0)
+              - COALESCE((SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
+                    JOIN credit_notes o ON o.id = cna.credit_note_id AND o.entity_id = $1 AND o.invoice_id IS DISTINCT FROM i.id
+                   WHERE cna.invoice_id = i.id AND ${applied(day)}), 0))::text`;
+  const text = `SELECT cn.id::text, cn.credit_note_number, cn.type, cn.status, cn.invoice_id::text,
             cn.subtotal::text, cn.tax_amount::text, cn.total_amount::text,
             je.id::text AS entry_id, je.entry_number, je.entry_date::text AS entry_date,
             m.entry_number AS mirror_number, m.entry_date::text AS mirror_date,
@@ -2814,17 +2855,33 @@ export async function queryIssuedCreditNoteEntriesInRange(
                 AND l.account_id IN (SELECT account_id FROM account_roles
                                       WHERE entity_id = $1 AND role = 'iva_trasladado_no_cobrado'))::text AS parked,
             i.invoice_number, i.total_amount::text AS invoice_total, i.tax_amount::text AS invoice_tax,
-            i.exchange_rate::text AS invoice_rate, i.terms, i.memo, i.cfdi_uuid
+            i.exchange_rate::text AS invoice_rate, i.terms, i.memo, i.cfdi_uuid,
+            ${owedOn('je.entry_date')} AS owed, ${owedOn(dayBefore)} AS owed_before, ${owedOn(end)} AS owed_end,
+            a.own_before::text, a.own_end::text, a.other_before::text, a.other_end::text,
+            r.refunded_before::text, r.refunded_end::text
        FROM credit_notes cn
        JOIN journal_entries je ON je.id = cn.journal_entry_id AND je.entity_id = $1
                               AND je.status = 'posted' AND je.source_type = 'credit_note'
        LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $1 AND m.status = 'posted'
        LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = $1
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(SUM(cna.amount_applied) FILTER (WHERE ${own} AND ${applied(dayBefore)}), 0) AS own_before,
+               COALESCE(SUM(cna.amount_applied) FILTER (WHERE ${own} AND ${applied(end)}), 0) AS own_end,
+               COALESCE(SUM(cna.amount_applied) FILTER (WHERE NOT (${own}) AND ${applied(dayBefore)}), 0) AS other_before,
+               COALESCE(SUM(cna.amount_applied) FILTER (WHERE NOT (${own}) AND ${applied(end)}), 0) AS other_end
+          FROM credit_note_applications cna WHERE cna.credit_note_id = cn.id) a
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(SUM(re.total_debits) FILTER (WHERE ${refunded(dayBefore)}), 0) AS refunded_before,
+               COALESCE(SUM(re.total_debits) FILTER (WHERE ${refunded(end)}), 0) AS refunded_end
+          FROM journal_entries re LEFT JOIN journal_entries rm ON rm.id = re.reversed_by_entry_id AND rm.status = 'posted'
+         WHERE re.entity_id = $1 AND re.source_type = '${CREDIT_NOTE_REFUND_SOURCE}' AND re.source_id = cn.id AND re.status = 'posted') r
       WHERE cn.entity_id = $1 AND cn.status <> 'draft'
         AND ((je.entry_date >= $2::date AND je.entry_date <= $3::date)
-          OR (m.entry_date >= $2::date AND m.entry_date <= $3::date))
+          OR (m.entry_date >= $2::date AND m.entry_date <= $3::date)
+          OR (je.entry_date < $2::date AND cn.status <> 'void' AND m.id IS NULL AND cn.type <> 'anticipo'
+              AND LEAST(a.own_before + a.other_before + r.refunded_before, a.own_end + a.other_end + r.refunded_end) < cn.total_amount))
       ORDER BY cn.credit_note_number`;
-  const values = [entityId, from, through];
+  const values = [entityId, from, through, zone];
   const r = client
     ? await client.query<IssuedCreditNoteEntryRow>(text, values)
     : await query<IssuedCreditNoteEntryRow>(text, values);

@@ -81,7 +81,7 @@ describe('arReconcile manual entries', () => {
       ENTITY,
       'acc-1',
       ['invoice', 'customer_payment', 'credit_note', 'receipt_application', 'receipt_unapplication', 'receipt_reversal_iva',
-        'fx_revaluation'],
+        'credit_note_refund', 'fx_revaluation'],
       50,
     ]);
   });
@@ -109,7 +109,7 @@ describe('arReconcile reads the report layer', () => {
     expect(queryAccountBalance).toHaveBeenCalledWith(ENTITY, 'acc-1');
     expect(queryEntryMovementsOnAccount).toHaveBeenCalledWith(ENTITY, 'acc-1', {
       excludeSourceTypes: ['invoice', 'customer_payment', 'credit_note', 'receipt_application', 'receipt_unapplication',
-        'receipt_reversal_iva', 'fx_revaluation'],
+        'receipt_reversal_iva', 'credit_note_refund', 'fx_revaluation'],
       order: 'newest',
       limit: 50,
     });
@@ -184,7 +184,8 @@ describe('arReconcile in a foreign currency (MNE-001-112)', () => {
 
     const r = await arReconcile(ENTITY);
 
-    expect(sql(3)).toMatch(/ROUND\(\(cn\.total_amount - cn\.amount_applied\) \* i\.exchange_rate, CASE le\.functional_currency WHEN /);
+    expect(sql(3)).toMatch(/ROUND\(n\.unapplied \* i\.exchange_rate, CASE le\.functional_currency WHEN /);
+    expect(sql(3)).toMatch(/SELECT \(cn\.total_amount - cn\.amount_applied - COALESCE\(.*re\.source_type = 'credit_note_refund'.*\) AS unapplied/);
     expect(r).toMatchObject({
       unapplied_credit_notes: '1750.00',
       subledger_net: '15750.00',

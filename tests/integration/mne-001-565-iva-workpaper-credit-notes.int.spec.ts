@@ -23,9 +23,10 @@ import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpa
 //        → 10,000 − 1,000 − 500 = 8,500 / 1,600 − 160 − 80 = 1,360 = 2120
 //   Jun  S3 collected 2,088 06-10: 320 × 2,088 / 2,320 = 288, base 1,800;
 //        N2 300 + 48 06-05 on S1, a May invoice; N7 1,000 + 160 06-20 with
-//        no invoice (PUE assumed)
-//        → 1,800 − 300 − 1,000 = 500 / 288 − 48 − 160 = 80 = 2120; S3's
-//        2125 ends at 0 (320 − 32 − 288)
+//        no invoice (PUE assumed), neither refunded nor applied: it waits
+//        (RLIVA art. 24, MNE-001-1308)
+//        → 1,800 − 300 = 1,500 / 288 − 48 = 240; 2120 moved 80, and the
+//        tie-out names N7 (160). S3's 2125 ends at 0 (320 − 32 − 288)
 //   Jul  S5 PUE 1,000 at 0 %, S6 PUE 500 exempt, N5 100 on S5, N6 50 on S6
 //        → tasa0 900, exento 450; the proportion's acts 900 of 1,350
 //   Aug  S8 PUE 3,000 (480) 08-03; N8 300 + 48 08-10, reversed 08-20; N9
@@ -35,10 +36,11 @@ import { generateFilingWorkpaper } from '../../src/services/fiscal/filing-workpa
 //        (800) 10-15; NA anticipo 1,000 + 160 10-20 on FIN
 //        → 1,000 + 5,000 − 1,000 = 5,000 / 800 = 2120 (not caused twice)
 //   Nov  S10 PPD 1,000 (160) 11-03, collected whole 11-05; N10 100 + 16
-//        11-12 takes its IVA from 2120 (MNE-001-575); S11 PPD 1,000 (160)
+//        11-12 takes its IVA from 2120 (MNE-001-575) and, not refunded, waits
+//        (MNE-001-1308); S11 PPD 1,000 (160)
 //        11-06, collected whole the same day, and N11 100 + 16 11-14 whose
 //        entry is posted the old way by hand, debiting 2125
-//        → 1,000 − 100 + 1,000 = 1,900 / 160 − 16 + 160 = 304 = 2120; N11
+//        → 1,000 + 1,000 = 2,000 / 320; 2120 moved 304, named by N10; N11
 //        takes nothing out, and IVA-WP-CREDIT-NOTE-AFTER-COLLECTION names it,
 //        not N10 (MNE-001-566); 2125 ends at −16, N11's
 // ============================================================
@@ -226,20 +228,21 @@ describe('an issued credit note in the IVA paper (LIVA art. 7)', () => {
     expect(may.settlement?.resultCents).toBe('1360.00');
   });
 
-  it('C2 · a note in a later month than its invoice counts in its own month, and one with no invoice is PUE at its own rate', () => {
+  it('C2 · a note in a later month than its invoice counts in its own month while that one is owed, and one with no invoice waits to be given back', () => {
     const june = papers[6];
-    expect(box(june, 'tasa16')).toEqual({ base: '500.00', iva: '80.00' });
+    expect(box(june, 'tasa16')).toEqual({ base: '1500.00', iva: '240.00' });
     expect(june.ledger.iva_trasladado).toBe('-80.0000');
-    expect(codes(june)).not.toContain('IVA-WP-CHARGED-VS-LEDGER');
+    expect(chargedGap(june)?.mensaje).toContain(`explican 160.0000: la nota de crédito ${notes.N7.number}`);
     expect(lineOf(june, 'N2')?.breakdown.tasa16).toEqual({ base: '-300.0000', iva: '-48.0000' });
     expect(codes(june)).not.toContain('DIOT-TASA-MEDIDA'); // its own figures state 16 %
-    expect(lineOf(june, 'N7')).toMatchObject({ entryIds: [notes.N7.entry], breakdown: { tasa16: { base: '-1000.0000', iva: '-160.0000' } } });
+    expect(lineOf(june, 'N7')).toBeUndefined();
+    expect(JSON.stringify(june.findings.find((h) => h.codigo === 'IVA-WP-CREDIT-NOTE-PENDING-RESTITUTION'))).toContain(`${notes.N7.number} (2026-06-20, 160.00)`);
   });
 
   it('C3 · a note on a PPD invoice not yet collected takes nothing out: the later collection releases less', async () => {
     expect(lineOf(papers[5], 'N3')).toBeUndefined();
     expect(lineOf(papers[6], 'N3')).toBeUndefined();
-    // June's 500 / 80 is S3's 1,800 / 288 less N2's 300 / 48 and N7's 1,000 / 160.
+    // June's 1,500 / 240 is S3's 1,800 / 288 less N2's 300 / 48.
     expect(await balance('2125')).toBe('16.00'); // 0 from S3 (320 − 32 − 288) and N10; +16 from N11, posted the old way in C7
   });
 
@@ -281,17 +284,15 @@ describe('an issued credit note in the IVA paper (LIVA art. 7)', () => {
     expect(lineOf(oct, 'NA')?.breakdown.tasa16).toEqual({ base: '-1000.0000', iva: '-160.0000' });
   });
 
-  it('C7 · a note on a collected PPD invoice takes its IVA from 2120 and the paper takes it out; one posted the old way is named', async () => {
-    // MNE-001-575: S10 had nothing left in 2125, so the 16 N10 restitutes leaves 2120 (LIVA art. 7), and the
+  it('C7 · a note on a collected PPD invoice takes its IVA from 2120 and waits to be given back; one posted the old way is named', async () => {
+    // MNE-001-575: S10 had nothing left in 2125, so the 16 N10 restitutes leaves 2120 (LIVA art. 7), the paper waits for the refund, and the
     // warning of MNE-001-566 is silent on it. N11's entry was posted by hand as the posting did before: S11
     // owed 1,160 − 1,160 = 0 on 11-14, so 0 was still parked, and its 16 debit to 2125 is 16 beyond it.
     const nov = papers[11];
-    expect(box(nov, 'tasa16')).toEqual({ base: '1900.00', iva: '304.00' });
-    expect(lineOf(nov, 'N10')).toMatchObject({
-      entryIds: [notes.N10.entry], breakdown: { tasa16: { base: '-100.0000', iva: '-16.0000' } },
-    });
+    expect(box(nov, 'tasa16')).toEqual({ base: '2000.00', iva: '320.00' });
+    expect(lineOf(nov, 'N10')).toBeUndefined();
     expect(lineOf(nov, 'N11')).toBeUndefined();
-    expect(codes(nov)).not.toContain('IVA-WP-CHARGED-VS-LEDGER');
+    expect(chargedGap(nov)?.mensaje).toContain(`explican 16.0000: la nota de crédito ${notes.N10.number}`);
     const after = nov.findings.filter((h) => h.codigo === 'IVA-WP-CREDIT-NOTE-AFTER-COLLECTION');
     expect(after.map((h) => h.documentId)).toEqual([notes.N11.id]);
     expect(after[0].mensaje).toContain('0.0000 sin cobrar, con 0.0000 de IVA aparcado');

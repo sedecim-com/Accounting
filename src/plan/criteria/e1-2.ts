@@ -913,7 +913,7 @@ export const E1_2: Criterio[] = [
       },
       {
         archivo: 'src/services/policy/today.ts',
-        de: 'return zoneFor(tenantId ? { tenantId, entityId } : null);',
+        de: 'return zoneFor(tenantId ? { tenantId, entityId } : null, client);',
         a: 'return zoneFor(null);',
         porque: "the entity's own zona_horaria row stops being read: an entity in Tokyo gets Mexico City's day",
       },

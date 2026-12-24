@@ -281,6 +281,17 @@ Los tipos son `devolucion`, `descuento`, `correccion` y `anticipo`. `issue` cont
 mnemosine credit-note list --open
 ```
 
+Si la factura ya estaba cobrada, la nota es dinero que le debes al cliente. Cuando se lo devuelvas, registra el reembolso con el día en que salió el dinero; o aplica la nota a otra factura PUE suya:
+
+```bash
+mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --dry-run
+mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15
+```
+
+Contabiliza cargo a clientes y abono al banco, y no mueve dinero: la transferencia la haces tú. Sin `--amount` es todo lo que le queda a la nota. Si te equivocaste, reversa esa póliza con `entry reverse`; `credit-note show` dice cuál es.
+
+**De ese día depende el IVA** (RLIVA art. 24). Lo que la nota baja de una factura que todavía te debían se resta en el mes de la nota. Lo que ya te habían pagado se resta en el mes en que lo devuelves o lo aplicas a otra factura, no en el que emites la nota: mientras tanto el papel de IVA lo nombra como «IVA por restituir». La póliza de la nota no cambia, así que el papel también dice que la cuenta 2120 se movió en otro mes y por qué nota.
+
 Si la aplicaste a la factura equivocada, o la nota no procedía, deshaz la aplicación con su motivo:
 
 ```bash
@@ -290,7 +301,7 @@ mnemosine credit-note unapply CN-2026-00007 --invoice F-2026-0088 --reason "Se a
 
 La factura vuelve a deber ese importe y la nota vuelve a tenerlo por aplicar. No se contabiliza ninguna póliza, porque `apply` tampoco contabilizó. La aplicación no se borra: queda cerrada, con quién la deshizo, qué día y por qué, y `credit-note show` la lista. Lleva la fecha de hoy, o la de `--date`, que no puede caer antes de la aplicación ni en un mes cerrado.
 
-Una nota que no procedía se anula con su motivo, mientras no esté aplicada a una factura:
+Una nota que no procedía se anula con su motivo, mientras no esté aplicada a una factura ni tenga un reembolso vigente:
 
 ```bash
 mnemosine credit-note void CN-2026-00007 --reason "La nota era de otro cliente" --dry-run

@@ -8,6 +8,7 @@ import { judgeSoftClosedPosting } from '../accounting/soft-close-posting.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { todayFor, zoneFor } from '../policy/today.js';
 import { noteAppliedOnSql } from './customer-service.js';
+import { noteRefunds } from './credit-note-refund.js';
 
 // ============================================================
 // UNDOING A CREDIT NOTE'S APPLICATION (MNE-001-1233, #1695)
@@ -29,7 +30,6 @@ import { noteAppliedOnSql } from './customer-service.js';
 // `soft_close_posting`, as the entry of `receipt unapply` would. Otherwise the
 // invoice's balance at the end of a closed month would change.
 // ============================================================
-
 
 /** An invoice a note may have lowered: what `applyCreditNote` accepts, and `paid` once something settled it. */
 const UNDOABLE = ['sent', 'viewed', 'partially_paid', 'overdue', 'paid'];
@@ -166,7 +166,8 @@ export async function unapplyCreditNote(
       if (released.rowCount !== 1) throw race();
 
       const cents = (v: Decimal.Value) => new Decimal(v).toFixed(2);
-      const available = (applied: string) => cents(new Decimal(note.total_amount).minus(applied));
+      const { refunded } = await noteRefunds(client, entityId, noteId);
+      const available = (applied: string) => cents(new Decimal(note.total_amount).minus(applied).minus(refunded));
       const out: CreditNoteUnapplyResult = {
         creditNoteNumber: note.credit_note_number, invoiceNumber: invoice.invoice_number, amount: cents(amount),
         dueBefore: cents(invoice.amount_due), dueAfter: cents(reopened.rows[0].amount_due), invoiceStatus: reopened.rows[0].status,

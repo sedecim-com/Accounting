@@ -18,7 +18,8 @@ import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { proportionalNoteVat, vatOffProportion } from './credit-note-vat.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { requirePeriodTakes } from './credit-note-unapply.js';
-import { noteAppliedOnSql } from './customer-service.js';
+import { noteRefunds } from './credit-note-refund.js';
+import { CREDIT_NOTE_REFUND_SOURCE, noteAppliedOnSql, noteAvailableSql } from './customer-service.js';
 import { attestReturns, recordNoteReturns, returnNoteUnits, type NoteReturn, type ReturnedUnits } from '../inventory/sale-returns.js';
 
 // ============================================================
@@ -46,6 +47,10 @@ import { attestReturns, recordNoteReturns, returnNoteUnits, type NoteReturn, typ
 // normal —devolución sobre su factura— cierra redondo: la nota des-aparca
 // su parte al emitir y los cobros la suya al cobrar, y las dos proporciones
 // son complementarias.
+//
+// ONCE THE INVOICE OF A LINKED NOTE OWES NOTHING (MNE-001-1308), what the note
+// has left is money owed to the customer: it may go to another PUE invoice, as
+// an unlinked one does, or back in cash (credit-note-refund.ts).
 //
 // THE NOTE'S VAT IS THE VAT OF THE PRICE IT LOWERS (#1513, LIVA art. 7o.).
 // A linked note with no VAT typed takes its invoice's proportion
@@ -306,6 +311,8 @@ export interface CreditNoteDetail extends CreditNote {
   invoice_number: string | null;
   journal_entry_number: string | null;
   amount_available: string;
+  /** The money given back (`credit-note refund record`), the reversed ones too: `reversed_on` is the day of the mirror. */
+  refunds: { entry_number: string; date: string; amount: string; reversed_on: string | null }[];
   /** The undone ones too: `applied_on` is its day (MNE-001-1304); `unapplied_on`, the one `credit-note unapply` closed it, null while it stands. */
   aplicaciones: { invoice_number: string; amount_applied: string; created_at: Date; applied_on: string; unapplied_on: string | null; unapply_reason: string | null }[];
 }
@@ -330,14 +337,22 @@ export async function getCreditNote(entityId: string, ref: string): Promise<Cred
       ORDER BY a.created_at`,
     [nota.id, entityId, await zoneForEntity(entityId)]
   );
+  const refunds = await query<CreditNoteDetail['refunds'][number]>(
+    `SELECT e.entry_number, e.entry_date::text AS date, e.total_debits::numeric(19,2)::text AS amount, m.entry_date::text AS reversed_on
+       FROM journal_entries e LEFT JOIN journal_entries m ON m.id = e.reversed_by_entry_id AND m.status = 'posted'
+      WHERE e.entity_id = $2 AND e.source_type = '${CREDIT_NOTE_REFUND_SOURCE}' AND e.source_id = $1 AND e.status = 'posted'
+      ORDER BY e.entry_date, e.entry_number COLLATE "C"`,
+    [nota.id, entityId]
+  );
   const disponible =
     nota.status === 'issued' || nota.status === 'applied'
-      ? new Decimal(nota.total_amount).minus(nota.amount_applied)
+      ? refunds.rows.reduce((left, r) => (r.reversed_on === null ? left.minus(r.amount) : left), new Decimal(nota.total_amount).minus(nota.amount_applied))
       : new Decimal(0);
   return {
     ...nota,
     ...extra.rows[0],
     amount_available: disponible.toFixed(2),
+    refunds: refunds.rows,
     aplicaciones: apps.rows.map((a) => ({
       invoice_number: a.invoice_number,
       amount_applied: new Decimal(a.amount_applied).toFixed(2),
@@ -392,13 +407,13 @@ export async function listCreditNotes(
     where.push(`cn.type = $${params.length}`);
   }
   if (filtro.open) {
-    where.push(`cn.status = 'issued' AND cn.amount_applied < cn.total_amount`);
+    where.push(`cn.status = 'issued' AND ${noteAvailableSql()} > 0`);
   }
 
   const r = await query<NotaResumen & { total: number }>(
     `SELECT cn.id, cn.credit_note_number, COALESCE(cu.company_name, NULLIF(TRIM(CONCAT(cu.first_name, ' ', cu.last_name)), '')) AS customer_name, i.invoice_number,
             cn.type, cn.credit_date, cn.total_amount::text, cn.amount_applied::text,
-            (cn.total_amount - cn.amount_applied)::text AS amount_available,
+            ${noteAvailableSql()}::text AS amount_available,
             cn.currency_code, cn.status,
             COUNT(*) OVER()::int AS total
        FROM credit_notes cn
@@ -583,6 +598,14 @@ export interface ResultadoAplicacionNota {
   date: string;
 }
 
+/** Whether the note's own invoice is settled: what the note gives back is then money the customer is owed (MNE-001-1308). */
+async function owesNothing(client: pg.PoolClient, entityId: string, invoiceId: string): Promise<boolean> {
+  const { rows } = await client.query<{ settled: boolean }>(
+    'SELECT amount_due <= 0 AS settled FROM invoices WHERE id = $1 AND entity_id = $2', [invoiceId, entityId]
+  );
+  return rows[0]?.settled ?? false;
+}
+
 /**
  * Aplica la nota emitida a una o varias facturas. Sin asiento: el mayor se
  * movió al emitir; esto reparte el crédito en el auxiliar. La restricción de
@@ -624,7 +647,8 @@ export async function applyCreditNote(
         params: { note: nota.credit_note_number, status: nota.status },
       });
     }
-    const disponible = new Decimal(nota.total_amount).minus(nota.amount_applied);
+    const { refunded, freeSince } = await noteRefunds(client, entityId, noteId);
+    const disponible = new Decimal(nota.total_amount).minus(nota.amount_applied).minus(refunded);
     const total = aplicaciones.reduce((s, a) => s.plus(a.amount), new Decimal(0));
     if (total.greaterThan(disponible)) {
       throw new ValidationError({
@@ -648,6 +672,9 @@ export async function applyCreditNote(
       throw new ValidationError({ key: 'credit_note.apply.date_future', params: { note: nota.credit_note_number, date, today } }, 'date');
     }
     notBefore(nota.credit_note_number, nota.credit_date);
+    if (opts.date !== undefined && freeSince !== null && date < freeSince) {
+      throw new ValidationError({ key: 'credit_note.apply.date_before_undo', params: { note: nota.credit_note_number, date, freeSince } }, 'date');
+    }
     if (opts.date !== undefined) await requirePeriodTakes(client, ctx, date, 'apply');
 
     const cashBasis = await entityUsesCashBasisIva(client, entityId);
@@ -688,10 +715,11 @@ export async function applyCreditNote(
       // La liga fiscal (ver cabecera): ligada → sólo su factura; suelta →
       // sólo facturas PUE, porque el asiento de la nota sacó el IVA de
       // iva_trasladado y aplicarla a una PPD dejaría el aparcado varado.
-      if (nota.invoice_id && nota.invoice_id !== factura.id) {
+      // MNE-001-1308: once its own invoice owes nothing, a linked note follows the second rule.
+      if (nota.invoice_id && nota.invoice_id !== factura.id && !(await owesNothing(client, entityId, nota.invoice_id))) {
         throw new ValidationError({ key: 'credit_note.apply.linked_elsewhere', params: { note: nota.credit_note_number } });
       }
-      if (!nota.invoice_id && cashBasis) {
+      if (nota.invoice_id !== factura.id && cashBasis) {
         const metodo = await resolveInvoiceMetodoPago(client, {
           id: factura.id,
           entity_id: entityId,
@@ -830,15 +858,18 @@ export async function voidCreditNote(
     tenantId = note.tenant_id;
     const number = note.credit_note_number;
     if (note.status === 'void') throw new ConflictError({ key: 'credit_note.void.already_void', params: { note: number } });
-    const { rows: [facts] } = await client.query<{ applied: string | null; unapplied_on: string | null; cancelled: boolean }>(
+    const { rows: [facts] } = await client.query<{ applied: string | null; cancelled: boolean }>(
       `SELECT (SELECT string_agg(i.invoice_number || ' (' || a.amount_applied::numeric(19,2) || ')', ', ' ORDER BY a.created_at, i.invoice_number COLLATE "C")
                  FROM credit_note_applications a JOIN invoices i ON i.id = a.invoice_id AND i.entity_id = $2
                 WHERE a.credit_note_id = $1 AND a.unapplied_on IS NULL) AS applied,
-              (SELECT MAX(a.unapplied_on)::text FROM credit_note_applications a WHERE a.credit_note_id = $1) AS unapplied_on,
               EXISTS (SELECT 1 FROM xml_documents x
                        WHERE x.entity_id = $2 AND lower(x.cfdi_uuid) = lower($3) AND x.sat_validation_status = 'cancelled') AS cancelled`,
       [noteId, entityId, note.cfdi_uuid]
     );
+    const { refunded, freeSince } = await noteRefunds(client, entityId, noteId);
+    if (!new Decimal(refunded).isZero()) {
+      throw new ConflictError({ key: 'credit_note.void.refunded', params: { note: number, amount: new Decimal(refunded).toFixed(2) } });
+    }
     if (facts.applied) throw new ConflictError({ key: 'credit_note.void.applied', params: { note: number, invoices: facts.applied } });
     if (note.cfdi_uuid && !facts.cancelled) {
       throw new ConflictError({ key: 'credit_note.void.cfdi_in_force', params: { note: number, uuid: note.cfdi_uuid } });
@@ -863,8 +894,8 @@ export async function voidCreditNote(
         mirror = { entryNumber: entry.mirror_number, date: entry.mirror_day, posted: false };
       } else {
         const today = await todayFor({ tenantId, entityId }, { client });
-        // Until its application was undone the note stood on an invoice, so its mirror is not dated before that day either.
-        const from = facts.unapplied_on !== null && facts.unapplied_on > entry.day ? facts.unapplied_on : entry.day;
+        // Until its application or its refund was undone the credit was in use, so its mirror is not dated before that day either.
+        const from = freeSince !== null && freeSince > entry.day ? freeSince : entry.day;
         const latest = today < from ? from : today;
         const date = args.date === undefined ? latest : toCalendarDate(args.date);
         if (date < from || date > latest) {

@@ -7,9 +7,7 @@ import {
   queryAccumulatedBalances,
   queryEntryMovementsOnAccount,
 } from '../reporting/report-service.js';
-import {
-  NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, bookNoteAmountSql, noteStoodOnSql, unappliedNoteAsOfSql, voidedAfterSql,
-} from './customer-service.js';
+import { NEVER_RECEIVABLE_STATUSES, CREDIT_NOTE_REFUND_SOURCE, amountDueAsOfSql, bookNoteAmountSql, noteAvailableSql, noteStoodOnSql, unappliedNoteAsOfSql, voidedAfterSql } from './customer-service.js';
 import { zoneForEntity } from '../policy/today.js';
 import { cashOnAccountSql } from '../payments/cash-on-account.js';
 import {
@@ -58,8 +56,13 @@ export const ENGINE_SOURCE_TYPES = [
   'receipt_reversal_iva',
 ] as const;
 
-/** Also not manual: the closing revaluation (and its mirror) has its own line (MNE-001-112). */
-const NOT_MANUAL_SOURCE_TYPES = [...ENGINE_SOURCE_TYPES, FX_REVALUATION_SOURCE] as const;
+/**
+ * Also not manual: the closing revaluation (and its mirror) has its own line
+ * (MNE-001-112), and the refund of a credit note lowers what the note has left
+ * (MNE-001-1308). The refund is not in the list above because `entry reverse`
+ * is its undo, not a document's command.
+ */
+const NOT_MANUAL_SOURCE_TYPES = [...ENGINE_SOURCE_TYPES, CREDIT_NOTE_REFUND_SOURCE, FX_REVALUATION_SOURCE] as const;
 
 export interface ArReconcileResult {
   control_account: { code: string; name: string } | null;
@@ -187,11 +190,12 @@ export async function arReconcile(entityId: string, opts: ArReconcileOptions = {
     : await query<PerCurrency & { currency: string }>(
     `SELECT cn.currency_code AS currency,
             (cn.currency_code = le.functional_currency) AS functional,
-            SUM(cn.total_amount - cn.amount_applied)::text AS foreign,
-            SUM(${bookNoteAmountSql('(cn.total_amount - cn.amount_applied)', 'le.functional_currency')})::text AS book
+            SUM(n.unapplied)::text AS foreign,
+            SUM(${bookNoteAmountSql('n.unapplied', 'le.functional_currency')})::text AS book
        FROM credit_notes cn
        JOIN legal_entities le ON le.id = cn.entity_id
        LEFT JOIN invoices i ON i.id = cn.invoice_id AND i.entity_id = cn.entity_id
+      CROSS JOIN LATERAL (SELECT ${noteAvailableSql()} AS unapplied OFFSET 0) n
       WHERE cn.entity_id = $1 AND cn.status = 'issued'
       GROUP BY 1, 2
       ORDER BY 1`,

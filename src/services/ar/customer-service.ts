@@ -223,22 +223,10 @@ export interface CustomerListPage {
  */
 export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
   const asOf = `${asOfParam}::date`;
-  const dayOf = (instant: string) => `(${instant} AT TIME ZONE ${zoneParam}::text)::date`;
   return `(CASE WHEN i.status = 'paid' AND i.amount_paid >= i.total_amount
         AND (SELECT COUNT(*) FROM payment_allocations born WHERE born.invoice_id = i.id) = 0
       THEN 0.0000 ELSE i.total_amount
-      - COALESCE((
-          -- A withholding settled the invoice with the cash (MNE-001-113).
-          SELECT SUM(pa.amount_applied + pa.withholding_isr_amount + pa.withholding_iva_amount)
-          FROM payment_allocations pa
-          JOIN customer_payments p ON p.id = pa.payment_id
-          WHERE pa.invoice_id = i.id
-            AND COALESCE(pa.applied_on, p.payment_date) <= ${asOf}
-            AND p.status <> 'void'
-            AND (p.status <> 'reversed' OR ${dayOf('p.reversed_at')} > ${asOf})
-            -- One closed by the reversal stands while the reversal's day has not come.
-            AND (pa.unapplied_at IS NULL OR pa.unapplied_at = p.reversed_at OR pa.unapplied_at::date > ${asOf})
-        ), 0)
+      - ${collectedAsOfSql(asOfParam, zoneParam)}
       - COALESCE((
           SELECT SUM(cna.amount_applied)
           FROM credit_note_applications cna
@@ -247,22 +235,61 @@ export function amountDueAsOfSql(asOfParam: string, zoneParam: string): string {
         ), 0) END)`;
 }
 
+/** What the receipts had settled of invoice `i` at the end of `asOfParam`: the collected side of `amountDueAsOfSql`, by its rules. */
+export function collectedAsOfSql(asOfParam: string, zoneParam: string): string {
+  const asOf = `${asOfParam}::date`;
+  return `COALESCE((
+          -- A withholding settled the invoice with the cash (MNE-001-113).
+          SELECT SUM(pa.amount_applied + pa.withholding_isr_amount + pa.withholding_iva_amount)
+          FROM payment_allocations pa
+          JOIN customer_payments p ON p.id = pa.payment_id
+          WHERE pa.invoice_id = i.id
+            AND COALESCE(pa.applied_on, p.payment_date) <= ${asOf}
+            AND p.status <> 'void'
+            AND (p.status <> 'reversed' OR (p.reversed_at AT TIME ZONE ${zoneParam}::text)::date > ${asOf})
+            -- One closed by the reversal stands while the reversal's day has not come.
+            AND (pa.unapplied_at IS NULL OR pa.unapplied_at = p.reversed_at OR pa.unapplied_at::date > ${asOf})
+        ), 0)`;
+}
+
 /** The day application `alias` of a credit note took effect: the one it states, or, on a row written before `applied_on`, that of the row in the entity's zone. */
 export function noteAppliedOnSql(alias: string, zoneParam: string): string {
   return `COALESCE(${alias}.applied_on, (${alias}.created_at AT TIME ZONE ${zoneParam}::text)::date)`;
 }
 
+/** `source_type` of the entry `credit-note refund record` posts; its `source_id` is the note (MNE-001-1308). */
+export const CREDIT_NOTE_REFUND_SOURCE = 'credit_note_refund';
+
 /**
- * What issued credit note `cn` had left to apply at the end of `asOfParam`
- * (MNE-001-1304): its total less its applications standing that day. The one
- * definition of `ar reconcile --as-of` and of the customer's dated balance.
+ * What credit note `cn` gave back in money (MNE-001-1308): its refund entries,
+ * from their day until the day of their mirror. Read from the entries, which
+ * are the only record; with no `asOfParam`, the ones standing now.
+ */
+export function noteRefundedSql(asOfParam?: string): string {
+  return `COALESCE((
+        SELECT SUM(re.total_debits) FROM journal_entries re
+          LEFT JOIN journal_entries rm ON rm.id = re.reversed_by_entry_id AND rm.status = 'posted'
+         WHERE re.entity_id = cn.entity_id AND re.source_type = '${CREDIT_NOTE_REFUND_SOURCE}' AND re.source_id = cn.id
+           AND re.status = 'posted' AND ${asOfParam === undefined
+             ? 'rm.id IS NULL'
+             : `re.entry_date <= ${asOfParam}::date AND (rm.id IS NULL OR rm.entry_date > ${asOfParam}::date)`}
+      ), 0)`;
+}
+
+/** What credit note `cn` has left today: its total less what was applied and what was given back. */
+export const noteAvailableSql = (): string => `(cn.total_amount - cn.amount_applied - ${noteRefundedSql()})`;
+
+/**
+ * What issued credit note `cn` had left at the end of `asOfParam`
+ * (MNE-001-1304): its total less its applications standing that day and what
+ * was given back by then. The one definition of `ar reconcile --as-of` and of the customer's dated balance.
  */
 export function unappliedNoteAsOfSql(asOfParam: string, zoneParam: string): string {
   return `(cn.total_amount - COALESCE((
         SELECT SUM(cna.amount_applied) FROM credit_note_applications cna
          WHERE cna.credit_note_id = cn.id AND ${noteAppliedOnSql('cna', zoneParam)} <= ${asOfParam}::date
            AND (cna.unapplied_on IS NULL OR cna.unapplied_on > ${asOfParam}::date)
-      ), 0))`;
+      ), 0) - ${noteRefundedSql(asOfParam)})`;
 }
 
 /**
@@ -376,7 +403,7 @@ function balanceLateral(
   const functional = `(SELECT functional_currency FROM legal_entities WHERE id = ${entityParam})`;
   const note = reconstruct
     ? { amount: unappliedNoteAsOfSql(asOfParam, zoneParam), where: noteStoodOnSql(asOfParam) }
-    : { amount: '(cn.total_amount - cn.amount_applied)', where: `cn.status = 'issued'` };
+    : { amount: noteAvailableSql(), where: `cn.status = 'issued'` };
   return `LEFT JOIN LATERAL (
       SELECT COALESCE(SUM(cur.book_open), 0) AS open_balance,
              COALESCE(SUM(cur.book_overdue), 0) AS overdue_balance,

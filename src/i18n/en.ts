@@ -3474,6 +3474,14 @@ export const EN = {
     'with --proceeds on Mexican books, how the sale stands before the VAT: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) or cfdi_to_follow (taxed, fr. IV; its CFDI still to come)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
   // MNE-001-1201 · the 8 % of the month with no border region in force; `declared` is the service's, dates and amounts are data
+  'filing.workpaper.iva.finding_note_pending_restitution':
+    'IVA to restitute at {through}: {total}, of credit notes on sales already collected: {notes}. The paper does not subtract it yet. RLIVA art. 24: the deduction waits «hasta que la contraprestación, anticipo o depósito correspondiente, se haya restituido efectivamente al adquirente» and it is stated in the document, or until the obligation to give it back ends; and «tratándose de descuentos y bonificaciones, la deducción procederá cuando aquéllos efectivamente se apliquen». It goes in the month you record the refund (`credit-note refund record <note> --date`) or apply the note to another invoice (`credit-note apply`).',
+  'filing.workpaper.iva.finding_note_filed_month':
+    'Credit note {note} of {date} ({iva} of IVA) was subtracted whole in the return of {month}, filed on {filedOn} before this paper waited for the money to be given back (RLIVA art. 24). It stays in that month and no other month subtracts it. If the refund came later, an accountant decides whether to amend that return (CFF art. 32).',
+  'filing.workpaper.iva.cause_note_waits':
+    'credit note {note} moves 2120 with its entry {entry} of {date}, and the paper subtracts its IVA when it is given back to the customer or applied (RLIVA art. 24)',
+  'filing.workpaper.iva.cause_note_given_back':
+    'credit note {note}, whose entry {entry} is of {date}, {way, select, back {is owed to the customer again this month: its application or refund was undone, or its invoice was collected again} other {is given back to the customer or applied this month, or its invoice is owed again}} (RLIVA art. 24)',
   'filing.workpaper.iva.finding_border_region_not_declared':
     'The month has amounts at 8 % (charged {chargedBase}, IVA {chargedIva}; paid {creditableBase}, IVA {creditableIva}), the rate of the border decrees, and the entity {declared, select, undeclared {has not declared its border region} none {declared that it is in no border region} other {declared the {declared} border region only from {from}, after {to}}}. The paper settles them, but shows them under no region, and the DIOT is refused for the ones paid. Declare it with `mnemosine entity edit <entity> --border-region <northern|southern> --border-region-from <date> --border-region-evidence <aviso>`, or correct the rate of the document.',
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
@@ -7111,10 +7119,18 @@ export const EN = {
   /** `invoices`: each invoice with the amount the note took from it. */
   'credit_note.void.applied':
     '{note} is applied to {invoices}: undo that application first (mnemosine credit-note unapply {note} --invoice <ref> --reason "..."), one invoice at a time, and then void the note. Nothing was written.',
+  'credit_note.void.refunded':
+    '{note} gave {amount} back to the customer: reverse the entry of that refund first (`credit-note show {note}` names it, `entry reverse` undoes it), and then void the note. Nothing was written.',
   'credit_note.void.cfdi_in_force':
     '{note} carries CFDI {uuid}, which is not recorded as cancelled: it still supports the VAT it gives back (LIVA art. 7). Voiding the note here does not cancel it: cancel the CFDI before the SAT with its reason (CFF art. 29-A), record the cancellation with `cfdi status sync`, and then void the note. Nothing was written.',
-  'credit_note.void.date': 'The mirror of {note} is dated from {from}, the day of its entry or of the last application undone on it, to {to}: {date} is outside. Nothing was written.',
+  'credit_note.void.date': 'The mirror of {note} is dated from {from}, the day of its entry or of the last application or refund undone on it, to {to}: {date} is outside. Nothing was written.',
   'credit_note.void.race': '{note} changed while it was being voided; nothing was written.',
+  // MNE-001-1308 (#1782): `credit-note refund record`, the money of a note given back.
+  'credit_note.refund.nothing_left': '{note} is {status} and has nothing left to give back: only an issued note with an amount not applied and not refunded yet. Nothing was written.',
+  'credit_note.refund.foreign': '{note} is in {currency}, not in {functional}, the currency of the books: its refund realizes an exchange difference this command does not compute. Record it with an entry by hand (`entry create`). Nothing was written.',
+  'credit_note.refund.amount_invalid': 'The refund of {note} is an amount above zero, with two decimals at most; got "{amount}". Nothing was written.',
+  'credit_note.refund.exceeds_available': '{note} has {available} left and the refund is {amount}. Nothing was written.',
+  'credit_note.refund.date': 'The refund of {note} is dated from {from}, the day of the note or of the last application or refund undone on it, to {to}: {date} is outside. Nothing was written.',
   // MNE-001-1233 (#1695): `credit-note unapply`, the undo of one application.
   'credit_note.unapply.no_reason': 'Say why the application is undone: the reason goes to the audit trail. Nothing was written.',
   'credit_note.unapply.nothing_to_unapply':
@@ -7154,11 +7170,12 @@ export const EN = {
   'credit_note.apply.invoice_status':
     '{invoice} is "{status}" and a credit note is applied only to an invoice that is {statuses}.',
   'credit_note.apply.linked_elsewhere':
-    'Credit note {note} is linked to another invoice: apply it to that one, or issue a new credit note linked to this one. Crossing them would throw off the VAT by payment method.',
+    'Credit note {note} is linked to another invoice that is still owed: apply it to that one, or issue a new credit note linked to this one. It goes to another invoice only once its own owes nothing.',
   'credit_note.apply.unlinked_to_ppd':
     '{invoice} is PPD and credit note {note} was issued with no link (its VAT treated as PUE): applying it here would leave VAT parked forever. Create the credit note linked to the invoice (--invoice) so that its VAT leaves the right account.',
   'credit_note.apply.date_future': 'A credit note cannot be applied in the future: {date} is after today, {today}, and {note} was not applied. Nothing was written.',
   'credit_note.apply.date_before_document': '{note} cannot be applied on {date}, before {document} existed ({documentDate}). Nothing was written.',
+  'credit_note.apply.date_before_undo': '{note} was still in use until {freeSince}, the day its last application or refund was undone: it cannot be applied on {date}. Nothing was written.',
   'credit_note.apply.period_closed':
     'No open fiscal period takes {date}: applying the note that day would change the balance of an invoice in a closed month. Give it a date in an open period (--date), or reopen the period. Nothing was written.',
   'credit_note.apply.amount_not_positive': 'The amount to apply has to be greater than zero.',
@@ -10708,6 +10725,13 @@ WHAT IS RECORDED
   'ar.credit_note.apply.applied_detail': 'available {available} · note {status}',
   /** The state column of a note's applications in `credit-note show`; `date` is the day the row was undone. */
   'ar.credit_note.show.application_state': '{live, select, yes {live} other {undone on {date}}}',
+  /** A refund of the note in `credit-note show`; `reversed` is the day of its mirror. */
+  'ar.credit_note.show.refund': 'Refunded {amount} on {date} ({entry}){live, select, yes {} other {, reversed on {reversed}}}',
+  'ar.credit_note.refund.confirm':
+    'Record that {amount} {currency} of {note} were given back to the customer on {date}? The note has {before} → {after} left. It posts an entry: receivable against bank.',
+  'ar.credit_note.refund.idempotency_hit': '↩ Idempotency hit: the key "{key}" already recorded this refund ({entry}). Nothing was written again; this is the recorded result.',
+  'ar.credit_note.refund.result':
+    '{mode, select, dry_run {Would record the refund of {note}} other {Refund of {note} recorded as {entry}}} · {amount} {currency} on {date} · note {before} → {after} left',
   'ar.credit_note.unapply.confirm':
     'Undo the application of {note} to {invoice} ({amount}) on {date}? The invoice owes {dueBefore} → {dueAfter} and the note has {availableBefore} → {availableAfter} available. No entry is posted.',
   'ar.credit_note.unapply.result':
@@ -14124,6 +14148,18 @@ WHAT IS RECORDED
   'help.credit_note.apply.option.date': 'day of the application (YYYY-MM-DD, default today in the entity\'s time zone), from which the invoice owes less; never before the note or the invoice, and only in an open period',
   'help.credit_note.apply.option.dry_run': 'run the real path and roll back',
   'help.credit_note.apply.option.json': 'JSON output',
+  'help.credit_note.refund.description': 'The refunds of a note: the money given back to the customer',
+  'help.credit_note.refund.record.description':
+    'Record the money of a note given back to the customer: posts receivable against bank, and the IVA paper deducts the note in that month',
+  'help.credit_note.refund.record.argument.ref': 'credit note number or id',
+  'help.credit_note.refund.record.option.amount': 'amount given back; without it, all the note has left',
+  'help.credit_note.refund.record.option.date': 'day the money left (YYYY-MM-DD, default today); never before the note',
+  'help.credit_note.refund.record.option.bank': "bank account it left from, by name or id; without it the entity's `banco` role is used",
+  'help.credit_note.refund.record.footer':
+    'It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names.\n' +
+    '\nExamples:\n' +
+    '  mnemosine credit-note refund record CN-2026-00007 --dry-run\n' +
+    '  mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"',
   'help.credit_note.unapply.description':
     'Undo the application of a note to an invoice: the invoice owes it again and the note has it available. Posts no entry, because applying it posted none',
   'help.credit_note.unapply.argument.ref': 'credit note number or id',

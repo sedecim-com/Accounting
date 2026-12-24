@@ -3126,6 +3126,14 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.dispose.option.vat_treatment':
     'con --proceeds en libros mexicanos, cómo queda la venta ante el IVA: exempt_land (LIVA art. 9o. fr. I), exempt_housing (fr. II) o cfdi_to_follow (gravada, fr. IV; su CFDI por llegar)',
   /** IVA workpaper finding IVA-WP-ASSET-SALE-AWAITS-CFDI: `status` is pending_review or approved; `rate` the percentage of LIVA art. 1o. on `date`. */
+  'filing.workpaper.iva.finding_note_pending_restitution':
+    'IVA por restituir al {through}: {total}, de notas de crédito sobre ventas ya cobradas: {notes}. El papel todavía no lo resta. RLIVA art. 24: la deducción espera «hasta que la contraprestación, anticipo o depósito correspondiente, se haya restituido efectivamente al adquirente» y se haga constar en el documento, o hasta que se extinga la obligación de devolverla; y «tratándose de descuentos y bonificaciones, la deducción procederá cuando aquéllos efectivamente se apliquen». Se resta en el mes en que registres el reembolso (`credit-note refund record <nota> --date`) o apliques la nota a otra factura (`credit-note apply`).',
+  'filing.workpaper.iva.finding_note_filed_month':
+    'La nota de crédito {note} del {date} ({iva} de IVA) se restó entera en la declaración de {month}, presentada el {filedOn}, antes de que este papel esperara a que se devolviera el dinero (RLIVA art. 24). Se queda en ese mes y ningún otro la resta. Si el reembolso llegó después, un contador decide si se corrige con una complementaria (CFF art. 32).',
+  'filing.workpaper.iva.cause_note_waits':
+    'la nota de crédito {note} mueve 2120 con su póliza {entry} del {date}, y el papel resta su IVA cuando se le devuelve al cliente o se aplica (RLIVA art. 24)',
+  'filing.workpaper.iva.cause_note_given_back':
+    'la nota de crédito {note}, cuya póliza {entry} es del {date}, {way, select, back {se le vuelve a deber al cliente este mes: se deshizo su aplicación o su reembolso, o se volvió a cobrar su factura} other {se le devuelve al cliente o se aplica este mes, o su factura se vuelve a deber}} (RLIVA art. 24)',
   'filing.workpaper.iva.finding_border_region_not_declared':
     'El mes tiene importes al 8 % (cobrado {chargedBase}, IVA {chargedIva}; pagado {creditableBase}, IVA {creditableIva}), la tasa de los decretos fronterizos, y la entidad {declared, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} other {declaró la región fronteriza {declared, select, northern {norte} other {sur}} sólo desde el {from}, después del {to}}}. El papel los liquida, pero no los muestra bajo ninguna región, y la DIOT se niega por los pagados. Decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`, o corrige la tasa del documento.',
   'filing.workpaper.asset_sale.finding_awaiting_cfdi':
@@ -6590,10 +6598,18 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.void.already_void': '{note} ya está anulada. No se escribió nada.',
   'credit_note.void.applied':
     '{note} está aplicada a {invoices}: deshaz primero esa aplicación (mnemosine credit-note unapply {note} --invoice <ref> --reason "..."), una factura a la vez, y después anula la nota. No se escribió nada.',
+  'credit_note.void.refunded':
+    'De {note} se le devolvieron {amount} al cliente: primero reversa la póliza de ese reembolso (`credit-note show {note}` la nombra y `entry reverse` la deshace) y después anula la nota. No se escribió nada.',
   'credit_note.void.cfdi_in_force':
     '{note} lleva el CFDI {uuid}, que no consta como cancelado: todavía ampara el IVA que restituye (LIVA art. 7). Anular aquí la nota no lo cancela: cancela el CFDI ante el SAT con su motivo (CFF art. 29-A), registra la cancelación con `cfdi status sync` y después anula la nota. No se escribió nada.',
-  'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza o de la última aplicación que se le deshizo, y el {to}: {date} queda fuera. No se escribió nada.',
+  'credit_note.void.date': 'El espejo de {note} lleva una fecha entre el {from}, el día de su póliza o de la última aplicación o reembolso que se le deshizo, y el {to}: {date} queda fuera. No se escribió nada.',
   'credit_note.void.race': '{note} cambió mientras se anulaba; no se escribió nada.',
+  // MNE-001-1308 (#1782): `credit-note refund record`, the money of a note given back.
+  'credit_note.refund.nothing_left': '{note} está en {status} y no le queda nada por devolver: sólo una nota emitida con un importe sin aplicar y sin reembolsar. No se escribió nada.',
+  'credit_note.refund.foreign': '{note} está en {currency} y no en {functional}, la moneda de los libros: su reembolso realiza una diferencia cambiaria que este comando no calcula. Regístralo con una póliza a mano (`entry create`). No se escribió nada.',
+  'credit_note.refund.amount_invalid': 'El reembolso de {note} es un importe mayor que cero y con dos decimales a lo más; llegó "{amount}". No se escribió nada.',
+  'credit_note.refund.exceeds_available': 'A {note} le quedan {available} y el reembolso es de {amount}. No se escribió nada.',
+  'credit_note.refund.date': 'El reembolso de {note} se fecha del {from}, el día de la nota o de la última aplicación o reembolso que se le deshizo, al {to}: {date} queda fuera. No se escribió nada.',
   // MNE-001-1233 (#1695): `credit-note unapply`, the undo of one application.
   'credit_note.unapply.no_reason': 'Di por qué se deshace la aplicación: el motivo va al rastro de auditoría. No se escribió nada.',
   'credit_note.unapply.nothing_to_unapply':
@@ -6631,11 +6647,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'credit_note.apply.invoice_status':
     '{invoice} está en "{status}" y una nota sólo se aplica a una factura {statuses}.',
   'credit_note.apply.linked_elsewhere':
-    'La nota {note} está ligada a otra factura: se aplica a ella o se emite una nota nueva ligada a ésta. Cruzarlas descuadraría el IVA por método de pago.',
+    'La nota {note} está ligada a otra factura que todavía debe: se aplica a ella o se emite una nota nueva ligada a ésta. Sólo va a otra factura cuando la suya ya no debe nada.',
   'credit_note.apply.unlinked_to_ppd':
     '{invoice} es PPD y la nota {note} se emitió sin liga (IVA tratado como PUE): aplicarla aquí dejaría IVA aparcado para siempre. Crea la nota ligada a la factura (--invoice) para que su IVA salga de la cuenta correcta.',
   'credit_note.apply.date_future': 'Una nota de crédito no se puede aplicar en el futuro: {date} es posterior a hoy, {today}, y {note} no se aplicó. No se escribió nada.',
   'credit_note.apply.date_before_document': '{note} no se puede aplicar el {date}, antes de que existiera {document} ({documentDate}). No se escribió nada.',
+  'credit_note.apply.date_before_undo': '{note} siguió en uso hasta el {freeSince}, el día en que se deshizo su última aplicación o reembolso: no se puede aplicar el {date}. No se escribió nada.',
   'credit_note.apply.period_closed':
     'Ningún periodo contable abierto admite el {date}: aplicar la nota ese día cambiaría el saldo de una factura en un mes cerrado. Dale una fecha de un periodo abierto (--date) o reabre el periodo. No se escribió nada.',
   'credit_note.apply.amount_not_positive': 'El importe a aplicar tiene que ser mayor que cero.',
@@ -9575,6 +9592,13 @@ QUÉ QUEDA REGISTRADO
   'ar.credit_note.apply.applied': '{number} aplicada',
   'ar.credit_note.apply.applied_detail': 'disponible {available} · nota {status}',
   'ar.credit_note.show.application_state': '{live, select, yes {vigente} other {deshecha el {date}}}',
+  /** A refund of the note in `credit-note show`; `reversed` is the day of its mirror. */
+  'ar.credit_note.show.refund': 'Devueltos {amount} el {date} ({entry}){live, select, yes {} other {, reversado el {reversed}}}',
+  'ar.credit_note.refund.confirm':
+    '¿Registrar que se le devolvieron al cliente {amount} {currency} de {note} el {date}? A la nota le quedan {before} → {after}. Contabiliza una póliza: clientes contra bancos.',
+  'ar.credit_note.refund.idempotency_hit': '↩ Llave repetida: "{key}" ya registró este reembolso ({entry}). No se volvió a escribir nada; éste es el resultado registrado.',
+  'ar.credit_note.refund.result':
+    '{mode, select, dry_run {Se registraría el reembolso de {note}} other {Reembolso de {note} registrado como {entry}}} · {amount} {currency} el {date} · a la nota le quedan {before} → {after}',
   'ar.credit_note.unapply.confirm':
     '¿Deshacer la aplicación de {note} a {invoice} ({amount}) con fecha {date}? La factura debe {dueBefore} → {dueAfter} y la nota tiene por aplicar {availableBefore} → {availableAfter}. No se contabiliza ninguna póliza.',
   'ar.credit_note.unapply.result':
@@ -12892,6 +12916,18 @@ QUÉ QUEDA REGISTRADO
   'help.credit_note.apply.option.date': 'día de la aplicación (AAAA-MM-DD, por omisión hoy en la zona horaria de la entidad), desde el que la factura debe menos; nunca antes de la nota ni de la factura, y sólo en un periodo abierto',
   'help.credit_note.apply.option.dry_run': 'recorre el camino real y lo revierte al final',
   'help.credit_note.apply.option.json': 'salida en JSON',
+  'help.credit_note.refund.description': 'Los reembolsos de una nota: el dinero devuelto al cliente',
+  'help.credit_note.refund.record.description':
+    'Registra el dinero de una nota devuelto al cliente: contabiliza clientes contra bancos, y el papel de IVA resta la nota en ese mes',
+  'help.credit_note.refund.record.argument.ref': 'número o id de la nota de crédito',
+  'help.credit_note.refund.record.option.amount': 'importe devuelto; sin él, todo lo que le queda a la nota',
+  'help.credit_note.refund.record.option.date': 'día en que salió el dinero (AAAA-MM-DD, por omisión hoy); nunca antes de la nota',
+  'help.credit_note.refund.record.option.bank': 'cuenta bancaria de la que salió, por nombre o id; sin ella se usa la cuenta del rol `banco` de la entidad',
+  'help.credit_note.refund.record.footer':
+    'No mueve dinero: registra una transferencia ya hecha. Una nota sobre una venta ya cobrada baja el IVA del mes en que se devuelve, o en que se aplica a otra factura, y no el del mes en que se emite (RLIVA art. 24). `entry reverse` lo deshace, con la póliza que nombra `credit-note show`.\n' +
+    '\nEjemplos:\n' +
+    '  mnemosine credit-note refund record CN-2026-00007 --dry-run\n' +
+    '  mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"',
   'help.credit_note.unapply.description':
     'Deshace la aplicación de una nota a una factura: la factura vuelve a deberla y la nota vuelve a tenerla por aplicar. No contabiliza póliza, porque aplicarla no contabilizó ninguna',
   'help.credit_note.unapply.argument.ref': 'número o id de la nota de crédito',

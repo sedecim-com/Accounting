@@ -62,8 +62,9 @@ import {
 //                  before it takes its receipt's date), or a cheque's cashing
 //                  (MNE-001-507, below); a customer advance (MNE-001-423,
 //                  below); and, subtracted, each issued credit note in the
-//                  month its own entry moved 2120 (LIVA art. 7; MNE-001-565,
-//                  `issued-credit-notes.ts`): an `anticipo` one too, which
+//                  month its money is given back (LIVA art. 7, RLIVA art. 24;
+//                  MNE-001-565 and MNE-001-1308, `issued-credit-notes.ts`): an
+//                  `anticipo` one too, in the month of its entry, which
 //                  cancels an advance already caused; and the sale of a fixed
 //                  asset linked to its PUE CFDI, in the month its entry moved
 //                  2120 (MNE-001-1028, `asset-sales.ts`), which the proportion
@@ -113,8 +114,8 @@ import {
 //      unchanged (`undoesAfterNotes`).
 //   3. A reversal whose money arrived and was taken back (`taken_back`) takes
 //      no IVA out: it leaves only by an art. 7 restitution with its document,
-//      an issued credit note, which the paper counts in its own month
-//      (MNE-001-565). One with no cause stated, on any method
+//      an issued credit note, which the paper counts once the money is given
+//      back (MNE-001-1308), that day at the earliest. One with no cause stated, on any method
 //      but a cheque, is read the same way until `receipt cause record` states
 //      one (MNE-001-511): the conservative side, it never lowers a month.
 //      Either way the invoice it collected can be collected again, and that
@@ -1762,7 +1763,7 @@ async function undoesAfterNotes(client: pg.PoolClient, entityId: string, month: 
  *   - taken_back: the money arrived, so its IVA was caused and stays; it
  *     leaves only by a restitution with the document of art. 7's second
  *     paragraph (RLIVA art. 24): an issued credit note, which the paper
- *     counts in the month its entry moves 2120 (MNE-001-565).
+ *     counts from the day the money is given back (MNE-001-1308).
  *   - not_stated: kept where it was collected until `receipt cause record`
  *     states a cause; both findings name the command.
  * A cause stated after the reversal is a later event (rule 4): each month it
@@ -2394,7 +2395,7 @@ async function chargedOfMonth(
       withheld: { amount: q4(0), entryId: null },
     });
   }
-  // MNE-001-565 · each issued credit note, subtracted in the month its entry moved 2120.
+  // MNE-001-565 · each issued credit note, subtracted in the month its money is given back (MNE-001-1308).
   // MNE-001-583: less what it restituted that a receipt reversed as never collected did not cause.
   const uncaused = await uncausedRestitutions(client, entityId);
   const notes = await issuedCreditNotesOfRange(client, entityId, range, uncaused);
