@@ -12449,6 +12449,8 @@ WHAT IS RECORDED
     'The gain-on-asset-sale account {accounts} moved in the year by entries that are not a sale recorded with `asset dispose`: {entries}. The paper leaves that account out of the nominal income, because it carries a book gain and LISR art. 18 fr. IV accumulates the fiscal one, and with no asset named it cannot tell which sale it was. Record the sale with `asset dispose --proceeds`, or move the amount to the revenue account it belongs to.',
   // ==== end of decision review #1505 ====
   // ==== Decision review #1507 · the PTU paid in the year is not taken as zero ====
+  'filing.workpaper.isr.finding_regime_undeclared':
+    'The company does not declare its tax regime, and the regime decides how the provisional payment is worked out: with the profit coefficient under the general regime (601, LISR art. 14), or on what was collected less what was paid under RESICO (626, LISR art. 211). Declare it with `mnemosine entity edit <entity> --tax-regime <code>`, as its tax status certificate states it, and generate the paper again.',
   'filing.workpaper.isr.finding_ptu_not_captured':
     'The PTU paid in {year} was not captured. From May, the provisional payment of {period} subtracts it in equal eighths, cumulatively (LISR art. 14 fr. II a)), and the ledger does not say what was paid: taken as zero, the payment would be overstated. Generate the paper again with --ptu-paid <amount>, or with --ptu-paid 0 if no PTU was paid in {year}.',
   'filing.workpaper.isr.finding_coefficient_stale':
