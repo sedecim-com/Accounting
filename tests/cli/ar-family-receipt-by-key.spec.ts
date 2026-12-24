@@ -118,6 +118,8 @@ describe('under es-MX, credit-note and customer print Spanish', () => {
     expect(await es(['credit-note', 'apply', 'N', '--invoice', 'A', '--invoice', 'B:1'])).toContain('La factura "A" no trae importe.');
     mock(cn.applyCreditNote).mockResolvedValue({ creditNoteNumber: 'CN-2026-00003', documentos: [DOC], disponibleAnterior: '116.00', disponibleNuevo: '0.00', notaStatus: 'applied', date: '2026-07-20' });
     expect(await es(['credit-note', 'apply', 'N', '--invoice', 'X:116'], true)).toContain('¿Aplicar CN-2026-00003 a INV-2026-00007 (1160.00 → 0.00) en Entidad Sintetica SA, con fecha 2026-07-20?✔ CN-2026-00003 aplicada: INV-2026-00007 1160.00 → 0.00 (paid) · disponible 0.00 · nota applied');
+    // The day of the rehearsal goes as such, not as one the person typed.
+    expect(mock(cn.applyCreditNote).mock.lastCall?.[4]).toEqual({ date: undefined, rehearsedOn: '2026-07-20' });
   });
   it('customer refusals, show, archive, restore and tax', async () => {
     expect(await es(['customer', 'list', '--balance-gt', 'abc'])).toContain('--balance-gt tiene que ser un número; llegó "abc".');

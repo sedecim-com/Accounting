@@ -614,14 +614,16 @@ async function owesNothing(client: pg.PoolClient, entityId: string, invoiceId: s
  * MNE-001-1304: the application keeps its day. `date` is the one a person
  * states: never before the note or an invoice it lowers, never in the future,
  * and in a period that takes postings, because it moves the invoice's balance
- * at every date from it on. Without it, today in the entity's zone.
+ * at every date from it on. Without it, today in the entity's zone, or
+ * `rehearsedOn`: the day a rehearsal without a date gave, so that the write
+ * keeps the day the person confirmed and is judged as the rehearsal was.
  */
 export async function applyCreditNote(
   entityId: string,
   noteId: string,
   aplicaciones: AplicacionNota[],
   userId: string,
-  opts: { dryRun?: boolean; client?: pg.PoolClient; date?: string } = {}
+  opts: { dryRun?: boolean; client?: pg.PoolClient; date?: string; rehearsedOn?: string } = {}
 ): Promise<ResultadoAplicacionNota> {
   if (aplicaciones.length === 0) {
     throw new ValidationError({ key: 'credit_note.apply.which_invoices' });
@@ -659,7 +661,7 @@ export async function applyCreditNote(
 
     const ctx = { tenantId: nota.tenant_id, entityId };
     const today = await todayFor(ctx, { client });
-    const date = opts.date === undefined ? today : toCalendarDate(opts.date);
+    const date = opts.date === undefined ? opts.rehearsedOn ?? today : toCalendarDate(opts.date);
     const notBefore = (document: string, on: Date | string): void => {
       if (opts.date !== undefined && date < toCalendarDate(on)) {
         throw new ValidationError({
