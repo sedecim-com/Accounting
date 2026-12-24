@@ -17063,6 +17063,55 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'draft.approve.stopped': 'Stopped at draft {id}: {posted} of {count} were posted. The rest are still pending.',
   'draft.reject.dry_run': 'Dry run: {count, plural, one {# draft} other {# drafts}} would be rejected; nothing was written.',
   'draft.reject.done': '{count, plural, one {# draft} other {# drafts}} rejected by {email}.',
+  // MNE-001-1262 (#1366) · `entry explain` and `draft explain` (src/cli/explain-view.ts).
+  'help.entry.explain.description':
+    'Explain why an entry is in the books: the draft or source it came from, who created and posted it, and who approved it',
+  'help.entry.explain.argument.number': 'entry number (JE-2026-00042) or id',
+  'help.entry.explain.footer':
+    'Examples:\n' +
+    '  Why this entry exists, and who answers for it:\n' +
+    '    mnemosine entry explain JE-2026-00042\n' +
+    '  The same, for a script:\n' +
+    '    mnemosine entry explain JE-2026-00042 --json',
+  'help.draft.explain.description':
+    'Explain a draft: the CFDI it comes from, the model and its reasoning, who decided it and when, whether it was corrected, and the approved hash',
+  'help.draft.explain.footer':
+    'Example:\n' +
+    '  Who proposed a draft, and who decided it:\n' +
+    '    mnemosine draft explain 11111111-1111-4111-8111-111111111111',
+  'explain.origin':
+    '{origin, select, draft {It was approved from a draft; what that draft proposed is below.} hand {A person entered it by hand: no draft and no engine of the system is behind it.} import {It came in a file of entries a person imported (batch {id}).} reversal {It is the reversal of {number}: explain that entry to know why both exist.} other {The system posted it from {type} {id}.}}',
+  'explain.log': 'In the audit log',
+  'explain.created': 'created by:',
+  'explain.posted': 'posted by:',
+  'explain.by_at': '{who} on {at}',
+  'explain.user_gone': 'a user who no longer exists ({id})',
+  'explain.not_in_log': 'the log has no record of it',
+  'explain.draft': '{by, select, agent {What the agent proposed} other {What an engine of the system proposed}}',
+  'explain.draft.id': 'draft:',
+  'explain.draft.cfdi': 'CFDI it comes from:',
+  'explain.draft.issuer': 'issuer:',
+  'explain.draft.description': 'description:',
+  'explain.draft.model': 'model:',
+  'explain.draft.engine': 'engine:',
+  'explain.draft.confidence': '{model} (confidence {confidence})',
+  'explain.draft.reasoning': 'what the model wrote, which is not a verified fact:',
+  'explain.draft.engine_reasoning': 'what the engine wrote:',
+  'explain.draft.consulted': 'what it consulted:',
+  'explain.draft.not_kept': 'it was not kept',
+  'explain.review': 'The decision',
+  'explain.review.nobody': 'nobody has reviewed it yet',
+  'explain.review.outcome': 'outcome:',
+  'explain.review.how':
+    '{status, select, approved {approved} other {rejected}} {by, select, person {by a person} policy {by an approval policy, without a person reading it} threshold {by the automatic posting threshold, without a person reading it} other {by a process of the system}}',
+  'explain.review.who': 'reviewed by:',
+  'explain.review.on_behalf': 'recorded as:',
+  'explain.review.corrected': 'corrected before approval:',
+  'explain.review.was_corrected':
+    '{corrected, select, true {yes, the notes say what changed} false {no, it posted as proposed} other {not known: what is stored does not say}}',
+  'explain.review.notes': 'review notes:',
+  'explain.review.hash': 'approved hash:',
+  'explain.review.no_hash': 'it was not kept',
   // src/ai/draft-service.ts: what stops the approval of a draft, by any door.
   'error.RESOURCE_NOT_FOUND.draft': 'Draft {id} does not exist in this entity',
   'error.RESOURCE_NOT_FOUND.draft.none_pending': 'No pending draft with id {id} exists in this entity',

@@ -234,6 +234,10 @@ npm run mnemosine -- draft list
 npm run mnemosine -- draft list --status rejected
 npm run mnemosine -- draft show <id>
 
+# Why an entry, or a draft, is there: who proposed it and who approved it
+npm run mnemosine -- entry explain JE-2026-00042
+npm run mnemosine -- draft explain <id>
+
 # Approve or reject by id: the hash is the one `draft show` printed
 npm run mnemosine -- draft approve <id> --hash <hash> --yes
 npm run mnemosine -- draft reject <id> --reason "It belongs to July"

@@ -220,6 +220,8 @@ describe('the locality baseline', () => {
       // MNE-001-1259 (#1456): new leaves declare their locality. They read the database only.
       'draft list': local({ remote: 'server', file_outputs: ['output'] }),
       'draft show': local({ remote: 'server', file_outputs: ['output'] }),
+      // MNE-001-1262: it reads the database only, as `entry explain` does.
+      'draft explain': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1260: they only write the database, and --yes answers the confirmation of approve.
       'draft approve': local({ remote: 'server', file_outputs: ['output'] }),
       'draft reject': local({ remote: 'server', file_outputs: ['output'] }),
@@ -236,6 +238,7 @@ describe('the locality baseline', () => {
       // MNE-001-639 · it writes the database only.
       'entity restore': local({ remote: 'server' }),
       // MNE-001-875 · they read and write the database only.
+      'entry explain': local({ remote: 'server', file_outputs: ['output'] }),
       'entry support add': local({ remote: 'server' }),
       'entry support list': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-595: a new leaf declares its locality. It only writes the database, and --yes answers its confirmation.
