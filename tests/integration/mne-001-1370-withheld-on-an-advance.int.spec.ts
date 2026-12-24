@@ -21,7 +21,7 @@ import { textIn } from '../../src/utils/errors.js';
  *
  * LIVA art. 1o.-A: the payer withholds "en el momento en el que pague el precio
  * o la contraprestación y sobre el monto de lo efectivamente pagado", and art.
- * 1o.-B counts an advance as consideration paid. Its credit asks for the CFDI
+ * 1o.-B counts an advance as consideration collected. Its credit asks for the CFDI
  * (art. 5o. fr. II) and for the return that remitted it (fr. IV).
  *
  * By hand: fees of 10,000.00 + 1,600.00 less 1,000.00 of ISR and 1,066.67 of
@@ -223,6 +223,22 @@ describe('which month the money is of', () => {
     const fees = await bill('2026-09-01');
     await apply(check, fees.id, '2026-09-02');
     expect([(await month(7)).withheld, (await month(8)).withheld, (await month(9)).withheld]).toEqual([three('0.0000'), three('1066.6700'), three('0.0000')]);
+  }, 240_000);
+});
+
+describe('a credit of the vendor, which moves no cash', () => {
+  it('V1 · settles the bill on the day it is applied, and withholds in that month', async () => {
+    await tenant('MNE-001-1370 vendor credit');
+    const credit = await pay('2026-01-20');
+    const fees = await bill('2026-02-03');
+    await query(
+      `UPDATE vendor_payments SET payment_method = 'vendor_credit', bank_account_id = NULL, credit_note_uuid = $2, credit_note_bill_id = $3 WHERE id = $1`,
+      [credit, uuidv4(), fees.id]
+    );
+    await apply(credit, fees.id, '2026-02-04');
+    const [january, february] = [await month(1), await month(2)];
+    expect([january.withheld, february.withheld]).toEqual([three('0.0000'), three('1066.6700')]);
+    expect(february.said('WITHHELD-TO-REMIT-ADVANCE')).toBe('');
   }, 240_000);
 });
 

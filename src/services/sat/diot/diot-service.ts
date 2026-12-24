@@ -458,7 +458,7 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
 
     // ── EL DESGLOSE, DOCUMENTO POR DOCUMENTO ────────────────────────────
     const withheldVat = await withheldVatOfDiot(
-      client, ctx, { year: anio, month: mes }, pUndoMonth.value, politicaBaseExenta, pWithheldVat.retired
+      client, ctx, { year: anio, month: mes }, pUndoMonth.value, politicaBaseExenta, pWithheldVat.retired, hechos
     );
     const porTercero = new Map<string, { documentos: DocumentoDelRenglon[]; retenido: Decimal }>();
     for (const h of hechos) {
@@ -491,12 +491,33 @@ export async function construirDiot(opciones: OpcionesDiot): Promise<DiotConstru
         metodo: h.metodo.metodo,
         origenDelMetodo: h.metodo.origin,
         ivaPagado: desglose === whole ? h.ivaPagado : ivaDelDesglose(desglose),
-        ivaRetenido: h.ivaRetenido,
+        // MNE-001-1370: by the day the money left, below.
+        ivaRetenido: new Decimal(0).toFixed(DECIMALES_DIOT),
         ...(new Decimal(h.nonCreditableVat).isZero() ? {} : { nonCreditableVat: h.nonCreditableVat }),
         desglose,
       });
-      acumulado.retenido = acumulado.retenido.plus(h.ivaRetenido);
       porTercero.set(h.vendorId, acumulado);
+    }
+
+    // MNE-001-1370 · Field 48 is what the month withheld, on the day its money left (LIVA art. 1o.-A). The bill
+    // of an advance is applied, and its acts declared, in a later month: it has its withholding here and no acts.
+    for (const w of ledger.withheldByMoney) {
+      if (thirdPartyVat === 'exclude' && ledger.thirdPartyBills.has(w.billId)) continue;
+      const row = porTercero.get(w.vendorId) ?? { documentos: [], retenido: new Decimal(0) };
+      const own = row.documentos.find((d) => d.billId === w.billId);
+      if (own) own.ivaRetenido = w.amount;
+      else {
+        row.documentos.push({
+          billId: w.billId, billNumber: w.billNumber, metodo: w.method.metodo, origenDelMetodo: w.method.origin,
+          ivaPagado: new Decimal(0).toFixed(DECIMALES_DIOT), ivaRetenido: w.amount, desglose: desgloseCero(),
+        });
+        hallazgos.push({
+          codigo: 'DIOT-WITHHELD-ON-ADVANCE', severidad: 'aviso', documentId: w.billId, documentNumber: w.billNumber,
+          mensaje: { key: 'diot.finding.withheld_on_advance', params: { billNumber: w.billNumber, amount: new Decimal(w.amount).toFixed(2) } },
+        });
+      }
+      row.retenido = row.retenido.plus(w.amount);
+      porTercero.set(w.vendorId, row);
     }
 
     // MNE-001-909 · Before the credit notes below: the VAT remitted is declared beside the month's acts of the
