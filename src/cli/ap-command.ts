@@ -334,6 +334,14 @@ export function registerApCommand(program: Command, deps: ApCommandDeps): void {
               })}\n`);
               continue;
             }
+            if ('why' in b) {
+              // MNE-001-1329: a linked payment prints its REP and why it would wait today.
+              out.write(`      · ${t('ap.check.rep_linked_line', {
+                payment: b.payment_number, vendor: b.vendor, date: b.paid_on, amount: b.amount,
+                currency: b.currency, rep: b.rep_uuid, why: b.why, what: b.what,
+              })}\n`);
+              continue;
+            }
             // MNE-001-610: a paid bill prints what was paid, an open one what it owes.
             const params = {
               bill: b.bill_number, vendor: b.vendor, uuid: b.cfdi_uuid,

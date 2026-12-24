@@ -59,7 +59,6 @@ export const BALANCE_COPY_BASELINE: readonly string[] = [
   'src/services/fiscal/provisional-isr-asset-sales.ts',
   'src/services/fiscal/received-credit-notes.ts',
   'src/services/payments/customer-advance.ts',
-  'src/services/payments/entry-trace-service.ts',
   'src/services/payments/payment-service.ts',
 ];
 

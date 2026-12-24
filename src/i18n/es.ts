@@ -1581,6 +1581,29 @@ export const ES: Record<keyof typeof EN, string> = {
     'Este nodo de pago se pagó con tarjeta de crédito (FormaDePagoP 04) y la entidad {count, plural, =0 {no tiene ninguna cuenta de tarjeta de crédito (credit-card) activa} other {tiene # cuentas de tarjeta de crédito (credit-card) activas y el nodo {named, select, yes {nombra en CtaOrdenante la tarjeta ••••{last4}, que no identifica a una sola de ellas} other {no nombra ninguna en CtaOrdenante}}}}: el pago abona la tarjeta con la que se hizo, no el banco, así que sólo se crea cuando esa tarjeta se sabe. No se creó pago ni póliza. {count, plural, =0 {Da de alta la tarjeta con `mnemosine bank account create --type credit-card`} other {Regístralo a mano en su tarjeta, con la fecha del pago, con `mnemosine {command} <tarjeta>`}} y corre `mnemosine rep reconcile`.',
   // ---- end of MNE-001-948 ----
 
+  // ---- MNE-001-1329: see en.ts ----
+  'error.CFDI_REQUIERE_DECISION.rep_payment_date':
+    'Este nodo de pago {stated, select, yes {dice la FechaPago «{date}», que no es una fecha} other {no dice FechaPago}}, así que no se sabe qué día se pagó. No se usa la fecha del CFDI: puede emitirse hasta el quinto día del mes siguiente (RMF regla 2.7.1.32), y el IVA sigue al mes del pago (LIVA arts. 1-B y 5 fr. III). No se creó ni se ligó ningún pago ni póliza. FechaPago es obligatoria en el complemento: su emisor lo sustituye por uno que diga la fecha, y ése se procesa.',
+  'error.CFDI_REQUIERE_DECISION.rep_account_not_ours':
+    'Este nodo de pago dice en CtaOrdenante la cuenta ••••{last4}, que no es «{account}», la única cuenta bancaria activa de la entidad. La LISR art. 27 fr. III pide pagar «desde cuentas abiertas a nombre del contribuyente». No se creó ningún pago ni póliza. Si es el número de «{account}», captúralo con `mnemosine bank account edit`; si es otra cuenta o una tarjeta de la entidad, registra el pago a mano en ella, con la fecha del pago, usando `mnemosine payment create --bank <cuenta>`. Después corre `mnemosine rep reconcile`. Si la cuenta no es de la entidad, una persona decide cómo se registra el pago.',
+  'error.CFDI_REQUIERE_DECISION.rep_live_bills':
+    'Las facturas {bills} están todas vivas y llevan el UUID {uuid} que este complemento paga: una factura del proveedor registrada más de una vez. No se registró ni se ligó nada. Anula las capturadas por error con `mnemosine bill void` y corre `mnemosine rep reconcile`.',
+  'error.CFDI_REQUIERE_DECISION.rep_annulled_bill':
+    'Este nodo de pago {live, select, yes {paga además {bills}, anulada en los libros o con su CFDI cancelado en el SAT, así que todo el pago espera (política rep_voided_document; con post_live_documents sólo se pagan sus facturas vivas)} other {no paga ninguna factura viva: el UUID que nombra está en {bills}, anulada en los libros o con su CFDI cancelado en el SAT}}. No se registró ni se ligó nada, y su IVA no se liberó: la LIVA art. 5 fr. II pide el CFDI en el que conste. Si el proveedor sustituyó la factura, pide el CFDI nuevo y el complemento que lo nombre. Si la factura se anuló por error, procesa otra vez su CFDI con `mnemosine bill inbox run <id> --reason "<motivo>"` y corre `mnemosine rep reconcile`.',
+  'rep.bill_with_cancelled_cfdi': '{status}, CFDI cancelado en el SAT',
+  'rep.annulled_bill_left_out':
+    'El complemento paga además {bills}, anulada en los libros o con su CFDI cancelado en el SAT. No se le aplicó nada y su parte del movimiento de banco no está registrada: sólo se pagaron las facturas vivas (política rep_voided_document = post_live_documents).',
+  // ---- end of MNE-001-1329 ----
+
+  // MNE-001-1330: see en.ts.
+  'error.CFDI_REQUIERE_DECISION.rep_money_on_account':
+    'Este nodo de pago documenta {amount} {currency} pagados el {date}, y {count, plural, one {{side, select, ar {un cobro} other {un pago a proveedor}} ya registrado conserva} other {# {side, select, ar {cobros} other {pagos a proveedor}} ya registrados conservan}} al menos ese importe a cuenta: {payments}. Cada pago lleva un comprobante (CFF art. 29-A fr. VII b), y registrarlo otra vez movería el banco dos veces, así que no se registró ni se ligó nada. Si es el mismo dinero, aplícalo con {side, select, ar {`mnemosine receipt apply <cobro> --invoice <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment apply <pago> --bill <factura> --amount <importe> --date <fecha>`}}. Si es otro dinero, regístralo a mano con {side, select, ar {`mnemosine receipt record <factura> --amount <importe> --date <fecha>`} other {`mnemosine payment create <factura> --amount <importe> --date <fecha>`}}. La fecha es la del pago, cuyo mes sigue el IVA. Después corre `mnemosine rep reconcile`, que liga el que quede aplicado.',
+  'rep.payment_on_account': '{number} ({date}, {left} {currency} a cuenta)',
+
+  // MNE-001-1246: see en.ts.
+  'rep.own_account_not_named':
+    'El pago no nombra ninguna cuenta bancaria nuestra y movió la cuenta contable del rol banco, como antes: {why, select, stated {el REP dice en {field} la cuenta ••••{last4}, que no es «{account}», la única cuenta bancaria activa de la entidad} no_account {el REP dice en {field} el número ••••{last4}, de una tarjeta o de un celular, que no dice de qué cuenta salió el dinero} ledger {«{account}», la única cuenta bancaria activa de la entidad, contabiliza en la {ledger}, y el rol banco en la {role}} other {«{account}», la única cuenta bancaria activa de la entidad, está en {kept}, y el pago en {currency}}}. Su póliza del Anexo 24 pedirá nuestra cuenta bancaria.{why, select, ledger { Apunta las dos a la misma cuenta contable (`mnemosine bank account set --gl-account`, o `mnemosine account role set banco`) y los siguientes la nombrarán.} other {}}',
+
   // ---- MNE-001-326 · a figure of the law with no row in force on the date of the fact (issue #123) ----
   'error.LEGAL_PARAMETER_NOT_IN_FORCE':
     'El parámetro legal {key} de {jurisdiction} no tiene cifra vigente al {date}, la fecha del hecho: {gap, select, never_loaded {nunca se cargó ninguna fila} not_yet_in_force {la fila cargada empieza después} repealed {está derogado y sin sustituto} other {su fila no guarda una cifra}}. No se supone ninguna cifra. Carga la ley con `{command}`; una fila cargada a mano se corrige con su fuente oficial. No se escribió nada.',
@@ -1756,6 +1779,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'No hay regla del subsidio al empleo para el periodo «{frequency}»: el decreto prorratea por días entre 30.4, y sólo la semana (7), la quincena (15) y el mes tienen tarifa del art. 96 con la que acreditarlo. Configura la nómina como semanal, quincenal o mensual.',
   'error.ISR_TARIFF_PERIOD_UNSUPPORTED':
     'No hay tarifa del art. 96 publicada para el periodo «{frequency}»: el Anexo 8 publica diaria, 7, 10 y 15 días y mensual, y no catorcenal. Antes se le aplicaba la MENSUAL a la base del periodo, que subretiene entre el 85 % y el 100 %. Configura la nómina como quincenal o mensual, o siembra la tarifa que corresponda con su fuente.',
+  'error.TAX_TABLES_OVERLAP':
+    'Hay dos tablas {taxType} de {jurisdiction} ({table}) vigentes el {day}: empiezan el {starts}. No se calcula nada, porque cuál de las dos es la ley no lo elige el programa. Cierra la anterior el día antes de que empiece la siguiente, en una migración con su fuente.',
   'error.TAX_PARAMETERS_YEAR_MISMATCH':
     'Se pidieron los parámetros de {jurisdiction} para el ejercicio {taxYear} con una fecha de otro año ({day}): el ejercicio y la fecha del acto tienen que ser el mismo, o el recálculo de un recibo viejo tomaría los parámetros de hoy.',
   'error.TAX_PARAMETERS_MISSING':
@@ -3708,13 +3733,13 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.rep_voided_document.question':
     'Un pago de un complemento (REP) cubre una factura viva y otra que los libros anularon: ¿qué pasa?',
   'policy.rep_voided_document.impact':
-    'Aplica a un complemento que la entidad emitió. Con «review» todo el pago espera a una persona, así que el IVA de la factura viva sigue como no cobrado hasta entonces. Con «post_live_documents» el pago se registra sólo por las facturas vivas y su IVA se libera; la parte de la factura anulada queda sin registrar, con un aviso guardado en el complemento.',
+    'Aplica a un complemento que la entidad emitió o recibió; una factura recibida cuenta también como anulada cuando el SAT reporta su CFDI cancelado. Con «review» todo el pago espera a una persona, así que el IVA de la factura viva sigue como no cobrado o no pagado hasta entonces. Con «post_live_documents» el pago se registra sólo por las facturas vivas y su IVA se libera; la parte de la factura anulada queda sin registrar, con un aviso guardado en el complemento.',
   'policy.rep_voided_document.rationale':
-    'Un complemento se emite sólo cuando el dinero efectivamente se recibe (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, pregunta 11), así que uno que nombra una factura que los libros anularon los contradice, y sólo una persona puede decir cuál está mal; el ADR-0006 elige la opción que no registra sin revisión, como hace `rep_documento_desconocido` al esperar. Un despacho que contabiliza directo de los CFDI puede registrar los documentos vivos, cuyo IVA se causa cuando se cobra (LIVA arts. 1o.-B, 11 y 17).',
+    'Un complemento se emite sólo cuando el dinero efectivamente se recibe (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, pregunta 11), así que uno que nombra una factura que los libros anularon los contradice, y sólo una persona puede decir cuál está mal; el ADR-0006 elige la opción que no registra sin revisión, como hace `rep_documento_desconocido` al esperar. Un despacho que contabiliza directo de los CFDI puede registrar los documentos vivos, cuyo IVA se causa cuando se cobra (LIVA arts. 1o.-B, 11 y 17) y se acredita cuando se paga (LIVA art. 5o. fr. III); el IVA de la anulada no tiene CFDI en el que conste (LIVA art. 5o. fr. II).',
   'policy.rep_voided_document.why':
-    'Cuando un movimiento de banco paga varias facturas y una de ellas está anulada o cancelada en los libros, o el complemento o los libros están mal. Unos despachos quieren aclararlo antes de registrar nada; otros quieren cobrar de una vez las facturas que sí siguen en pie.',
+    'Cuando un movimiento de banco paga varias facturas y una de ellas está anulada o cancelada en los libros, o el complemento o los libros están mal. Unos despachos quieren aclararlo antes de registrar nada; otros quieren cobrar o pagar de una vez las facturas que sí siguen en pie.',
   'policy.rep_voided_document.what':
-    'Por omisión mando todo el pago a revisión y nombro la factura anulada. Con «post_live_documents» cobro las facturas vivas, no aplico nada a la anulada y guardo un aviso que la nombra.',
+    'Por omisión mando todo el pago a revisión y nombro la factura anulada. Con «post_live_documents» cobro o pago las facturas vivas, no aplico nada a la anulada y guardo un aviso que la nombra.',
   'policy.rep_voided_document.if_skipped':
     'Todo el pago va a revisión, nombrando la factura anulada.',
   'policy.rep_voided_document.option.review':
@@ -3999,6 +4024,22 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.usmo_days_per_month.option.30_4':
     'Salario diario × 30.4 (el mes de la tarifa mensual)',
 
+  'policy.annual_isr_income_limit_basis.question':
+    'En el ISR anual de los trabajadores, ¿qué ingreso se compara con el límite de 400,000 del art. 97 de la LISR: todo lo que se les pagó por sueldos o sólo su parte gravada?',
+  'policy.annual_isr_income_limit_basis.impact':
+    'El art. 97 de la LISR, último párrafo, inciso b), deja sin cálculo anual a quien tenga «ingresos anuales por los conceptos a que se refiere este Capítulo que excedan de $400,000.00». Lo lee la hoja del ISR anual (`isr annual-adjustment calculate`). Un trabajador con 410,000 de ingresos, 20,000 de ellos exentos, queda fuera con el total y se calcula con la parte gravada.',
+  'policy.annual_isr_income_limit_basis.rationale':
+    'Los arts. 97 b) y 98 fr. III e) dicen «ingresos anuales por los conceptos a que se refiere este Capítulo», sin palabra que quite los exentos, así que el total es la lectura literal. También es la conservadora: quien está cerca del límite presenta su propia declaración, en vez de que el patrón liquide un impuesto que no le tocaba calcular. El art. 150, segundo párrafo, que releva de declarar a quien tuvo «ingresos acumulables» de hasta 400,000, es la lectura de la parte gravada. Es el valor conservador, según el ADR-0006.',
+  'policy.annual_isr_income_limit_basis.why':
+    'La ley pone el límite en «ingresos» en los arts. 97 y 98, y en «ingresos acumulables» en el 150. Cerca de los 400,000, cada lectura deja fuera a trabajadores distintos. Lo decide tu despacho.',
+  'policy.annual_isr_income_limit_basis.what':
+    'Sumo los sueldos del año, con su parte exenta y sin la incapacidad descontada; arriba de 400,000 el trabajador sale como excluido, con el motivo.',
+  'policy.annual_isr_income_limit_basis.if_skipped':
+    'Comparo el ingreso total.',
+  'policy.annual_isr_income_limit_basis.option.total_income':
+    'El ingreso total por sueldos, con su parte exenta (arts. 97 b y 98 fr. III e)',
+  'policy.annual_isr_income_limit_basis.option.taxable_income':
+    'Sólo su parte gravada (los «ingresos acumulables» del art. 150)',
   'policy.separation_isr_usmo_comparison.question':
     'Para el ISR de la separación, ¿con qué se compara el último sueldo mensual ordinario (USMO) para elegir entre la tarifa mensual y la tasa del USMO: con el total pagado por la separación, o sólo con su parte gravada?',
   'policy.separation_isr_usmo_comparison.impact':
@@ -4240,7 +4281,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_voucher_money_without_trace.question':
     'Una póliza mueve dinero del banco sin un pago registrado detrás (una comisión, intereses, una nómina, un traspaso entre cuentas propias): ¿qué hacen las pólizas del Anexo 24?',
   'policy.anexo24_voucher_money_without_trace.impact':
-    'Decide si `e-accounting voucher generate` entrega un mes con esos asientos. «block» rechaza el archivo (código 4) y nombra cada póliza hasta que se capture un pago con su rastro. «warn» lo entrega sin nodo de pago y nombra cada póliza. Ninguna toca el mayor. Declarar un nodo OtrMetodoPago no se ofrece: el XSD exige su Benef y su RFC, y sin un pago registrado el mayor no tiene ninguno de los dos, así que se inventarían.',
+    'Decide si `e-accounting voucher generate` entrega un mes con esos asientos. «block» rechaza el archivo (código 4) y nombra cada póliza hasta que tenga su rastro: el de un pago, o el suyo con `entry trace record`. «warn» lo entrega sin nodo de pago y nombra cada póliza. Ninguna toca el mayor. Declarar un nodo OtrMetodoPago por su cuenta no se ofrece: el XSD exige su Benef y su RFC y el mayor no tiene ninguno de los dos, así que se inventarían; `entry trace record` los toma de la persona.',
   'policy.anexo24_voucher_money_without_trace.rationale':
     'En PolizasPeriodo 1.3 (Anexo 24 de la RMF) los nodos Cheque, Transferencia y OtrMetodoPago son opcionales y cada uno «se convierte en requerido» cuando hay una salida o entrada de recursos por ese método; Transferencia también es requerido en toda transacción entre cuentas propias del contribuyente (la documentación del XSD de cada nodo). Sin un pago registrado el sistema no sabe cuál de esos casos es el asiento, y un archivo al que le falta un nodo requerido es contabilidad incompleta (CFF 28-IV). Por eso, por omisión, se rechaza y se nombra la póliza. Un despacho cuyos asientos sin rastro son cargos del banco que ningún instrumento movió puede contestar «warn».',
   'policy.anexo24_voucher_money_without_trace.why':
@@ -4250,7 +4291,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_voucher_money_without_trace.if_skipped':
     'Rechazo el archivo y nombro cada póliza.',
   'policy.anexo24_voucher_money_without_trace.option.block':
-    'Rechazar el archivo hasta que cada una tenga un pago registrado con su rastro',
+    'Rechazar el archivo hasta que cada una tenga su rastro de pago',
   'policy.anexo24_voucher_money_without_trace.option.warn':
     'Entregar el archivo sin nodo de pago y listar las pólizas',
   'policy.subcent_adjustment_side.question':
@@ -6980,29 +7021,50 @@ export const ES: Record<keyof typeof EN, string> = {
   'payment.trace.archived_files':
     '{count, plural, one {# archivo de pólizas} other {# archivos de pólizas}} de {period} se archivaron antes de este complemento: se quedan como están, y uno generado ahora será distinto de ellos.',
   // MNE-001-595 (#612): the trace of a typed bank entry, recorded once with its evidence.
-  'entry.trace.method': '--method es transfer o check: cómo salió el dinero de la cuenta bancaria. No se escribió nada.',
+  'entry.trace.method': '--method es transfer, check u other: cómo se movió el dinero. No se escribió nada.',
   'entry.trace.transfer_fields':
-    'Una transferencia dice a dónde fue el dinero: --to-account y --to-bank (o --to-foreign-bank si el banco es extranjero), y sin --check-number. No se escribió nada.',
+    'Una transferencia dice un lado: --to-account y --to-bank (o --to-foreign-bank) si el dinero salió, --payer-bank (o --payer-foreign-bank) si entró, o --to-own-account entre dos cuentas nuestras; y sin --check-number. No se escribió nada.',
   'entry.trace.check_fields':
-    'Un cheque se registra sólo con su --check-number: el banco emisor y la cuenta de origen son los de la cuenta bancaria que nombra --bank. No se escribió nada.',
+    'Un cheque nuestro se registra sólo con su --check-number: su banco y su cuenta son los de --bank. Uno recibido agrega --payer-account y --payer-bank (o --payer-foreign-bank), la cuenta contra la que se giró. No se escribió nada.',
   'entry.trace.beneficiary_required':
-    'El nodo de pago del archivo de pólizas exige su beneficiario: da --beneficiary "<nombre>" como lo nombra la evidencia. No se escribió nada.',
+    'El nodo de pago del archivo de pólizas exige a la otra parte: da --beneficiary "<nombre>" como la nombra la evidencia. No se escribió nada.',
   'entry.trace.rfc_invalid':
-    '«{rfc}» no es un RFC (12 caracteres para una persona moral, 13 para una física), y el nodo de pago exige el del beneficiario. No se escribió nada.',
+    '«{rfc}» no es un RFC (12 caracteres para una persona moral, 13 para una física), y el nodo de pago exige uno. No se escribió nada.',
   'entry.trace.reason_required':
     'Registrar el rastro de una póliza exige --reason "<por qué>", nombrando la evidencia de donde sale: se escribe en la bitácora.',
   'entry.trace.not_posted':
     'La póliza {number} está en «{status}»: sólo una póliza contabilizada es comprobante del archivo de pólizas. No se escribió nada.',
   'entry.trace.mirror': 'La póliza {number} es el espejo de una reversa: no lleva rastro propio. No se escribió nada.',
   'entry.trace.has_source':
-    'La póliza {number} viene de {source}: su rastro es de ese registro (un pago con `payment trace record`, un cobro con `receipt trace record`). Este comando sólo toma una póliza tecleada sin origen. No se escribió nada.',
+    'La póliza {number} viene de {source}: su rastro es de ese registro (un pago con `payment trace record`, un cobro con `receipt trace record`). Este comando sólo toma una póliza que movió el banco sin un pago registrado. No se escribió nada.',
   'entry.trace.no_bank': 'La póliza {number} no mueve ninguna cuenta bancaria, así que su comprobante no declara nodo de pago. No se escribió nada.',
   'entry.trace.two_banks':
-    'La póliza {number} mueve dos cuentas bancarias ({accounts}): un traspaso entre cuentas propias tiene dos lados y no es este comando. No se escribió nada.',
+    'La póliza {number} mueve varias cuentas bancarias ({accounts}) y ningún nodo de pago dice solo ese movimiento. No se escribió nada.',
   'entry.trace.bank_not_in_entry':
     'La póliza {number} movió {moved}; «{account}» postea a {candidate}. Registrarla haría que el comprobante declarara un banco que el mayor no movió. No se escribió nada.',
   'entry.trace.money_in':
-    'La póliza {number} metió dinero a {moved}: este comando registra el rastro del dinero que salió, una transferencia enviada o un cheque girado. No se escribió nada.',
+    'La póliza {number} metió dinero a {moved}: da el lado de quien pagó, --payer-bank (o --payer-foreign-bank) y --payer-account, en vez de un destino. No se escribió nada.',
+  'entry.trace.money_out':
+    'La póliza {number} sacó dinero de {moved}: di a dónde fue, no --payer-bank ni --payer-account. No se escribió nada.',
+  'entry.trace.between_own':
+    'La póliza {number} movió dinero entre dos cuentas nuestras ({moved}): es una transferencia, con --bank la cuenta de la que salió y --to-own-account la que lo recibió. No se escribió nada.',
+  'entry.trace.one_account':
+    'La póliza {number} sólo movió {moved}, así que no hay otra cuenta nuestra que nombrar con --to-own-account. No se escribió nada.',
+  'entry.trace.no_net':
+    'La póliza {number} regresa a su cuenta bancaria lo que saca de ella, así que no movió dinero. No se escribió nada.',
+  'entry.trace.other_fields':
+    '--method other lleva --sat-method "<clave de c_MetPagos>" y ninguna cuenta, banco ni número de cheque; la clave no va con otro método. No se escribió nada.',
+  'entry.trace.sat_method':
+    '«{code}» no es una clave de c_MetPagos para otro medio de pago: el cheque (02) y la transferencia (03) tienen su propio --method. No se escribió nada.',
+  'entry.trace.currency_fields':
+    'Un movimiento en otra moneda lleva --currency, --exchange-rate y --foreign-amount juntos, y uno en pesos no lleva ninguno. No se escribió nada.',
+  'entry.trace.currency_off_list': '«{currency}» no está en el catálogo c_Moneda del SAT. No se escribió nada.',
+  'entry.trace.not_a_number':
+    '{flag} «{value}» no es un importe mayor que cero con hasta {decimals} decimales. No se escribió nada.',
+  'entry.trace.currency_differs':
+    'El renglón de banco de la póliza {number} ya guarda {amount} {currency} a {rate}, y el rastro declara eso: quita --currency, --exchange-rate y --foreign-amount. No se escribió nada.',
+  'entry.trace.currency_not_the_entry':
+    '{amount} {currency} a {rate} son {stated} pesos y la póliza {number} movió {pesos}. No se escribió nada.',
   'entry.trace.already_recorded':
     'La póliza {number} ya tiene un rastro con otros valores: un rastro registrado se queda como se registró, y corregirlo no es este comando. No se escribió nada.',
   'entry.trace.race': '{number} recibió un rastro mientras se registraba éste; no se escribió nada.',
@@ -11259,6 +11321,13 @@ QUÉ QUEDA REGISTRADO
   'ap.check.duplicate_bill.none': 'ninguno',
   'ap.check.duplicate_bill_line':
     '{bill} ({id}) · {vendor} · {match, select, uuid {UUID {key}} vendor_invoice {folio {key}} other {con fecha {key}}} · {total} {currency} · como {others}',
+  /** MNE-001-1329: see en.ts. */
+  'ap.check.rep_linked_in_doubt.found':
+    'pagos ligados a un complemento de pago (REP) recibido que hoy esperaría a una persona: el REP no dice FechaPago, o dice una cuenta que no es de la entidad, ' +
+    'o la factura está anulada, tiene su CFDI cancelado o comparte su UUID con otra; si se reversa el pago lo decide el contador, y no se deshizo nada',
+  'ap.check.rep_linked_in_doubt.none': 'ninguno',
+  'ap.check.rep_linked_line':
+    '{payment} · {vendor} · {date} · {amount} {currency} · REP {rep} · {why, select, no_date {no dice una FechaPago legible} account {dice la cuenta ••••{what}, que no es de la entidad} annulled_bill {paga {what}, anulada o con su CFDI cancelado} other {{what} están vivas con el mismo UUID}}',
   'ap.check.summary':
     '{blocking, plural, one {# bloqueante} other {# bloqueantes}} · {warnings, plural, one {# aviso} other {# avisos}}',
   'help.cashflow.description':
@@ -11923,6 +11992,52 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.ptu.other_figures_posted': 'La PTU de {year} ya está posteada como {entry}, con otras cifras. Revérsala (`mnemosine entry reverse {entry}`) y vuelve a correr esto. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.cap_above_gross': '--capped-amount {capped} está por encima de la PTU del ejercicio, {gross}: los topes de la LFT art. 127 fr. VIII sólo pueden bajarla. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.cap_required': 'El despacho contesta capped_amount_required a ptu_provision_cap: la PTU de {year} sólo se propone con la cifra con el tope de la LFT art. 127 fr. VIII. Dala con --capped-amount y su fuente con --cap-source, o contesta `mnemosine pending define ptu_provision_cap gross`. No se escribió nada.',
+  // ---- MNE-001-934 (#1402), part 1 · the annual ISR of each worker, `isr annual-adjustment calculate` ----
+  'help.isr.description':
+    'Impuesto sobre la renta de sueldos (ISR): el impuesto anual de cada trabajador',
+  'help.isr.annual_adjustment.description':
+    'El ISR anual que el patrón calcula a cada trabajador (LISR art. 97)',
+  'help.isr.annual_adjustment.calculate.description':
+    'Calcula el ISR anual de cada trabajador contra lo retenido en el año, y quién queda fuera y por qué; no escribe nada',
+  'help.isr.annual_adjustment.calculate.option.year':
+    'año calendario de los ingresos (AAAA): lo pagado del 1 de enero al 31 de diciembre',
+  'help.isr.annual_adjustment.calculate.option.employee':
+    'muestra sólo este número de empleado',
+  'help.isr.annual_adjustment.calculate.option.own_return':
+    'números de empleado, separados por comas, de quienes avisaron por escrito al patrón que presentan su declaración anual (LISR art. 97 c)',
+  'help.isr.annual_adjustment.calculate.footer':
+    'Las cifras son las de las corridas aprobadas y pagadas con fecha de pago en el año, más las cifras iniciales del trabajador (`employee opening-ytd add`). El impuesto es la tarifa anual del art. 152 de la LISR sobre el ingreso gravado, menos el subsidio para el empleo causado y nunca menor que cero; `difference` es ese impuesto menos el ISR retenido: positiva, el trabajador la debe; negativa, es a su favor.\n\nQuedan fuera, con cada motivo en `reasons`: quien empezó después del 1 de enero o salió antes del 1 de diciembre, quien ganó más de 400,000 (la política `annual_isr_income_limit_basis` dice de qué ingreso), quien presenta su propia declaración, quien no es asalariado, a quien se le pagó una separación (su impuesto tiene regla propia, LISR art. 95) y quien no tiene aquí el año completo.\n\nNo retiene, no devuelve ni presenta nada. La diferencia a cargo se entera en febrero del año siguiente; la que es a favor se compensa contra la retención de diciembre y las siguientes.\n\nEjemplos:\n  La hoja de 2026, con dos trabajadores que presentan su declaración:\n    mnemosine isr annual-adjustment calculate --year 2026 --own-return E004,E019\n  Un trabajador, en JSON:\n    mnemosine isr annual-adjustment calculate --year 2026 --employee E001 --json',
+  'isr.annual.year_invalid':
+    '--year «{value}» no es válido: escribe un año AAAA entre {min} y {max}. No se leyó nada.',
+  'isr.annual.summary':
+    'ISR anual de {year}: {calculated, plural, one {# trabajador calculado} other {# trabajadores calculados}} y {excluded, plural, one {# excluido} other {# excluidos}}; a cargo {charge}, a favor {favor}. No se retuvo nada.',
+  'isr.annual.reason.started_after_january_1':
+    'empezó después del 1 de enero de {year} (LISR art. 97 a).',
+  'isr.annual.reason.left_before_december_1':
+    'salió antes del 1 de diciembre de {year} (LISR art. 97 a).',
+  'isr.annual.reason.income_over_limit':
+    'ganó más de {limit} en el año (LISR art. 97 b).',
+  'isr.annual.reason.files_own_return':
+    'avisó por escrito al patrón que presenta su declaración (LISR art. 97 c).',
+  'isr.annual.reason.not_wage_earner':
+    'no cobra por una relación de trabajo (contrato 09 en adelante, o régimen distinto del 02): el art. 97 de la LISR habla de servicios personales subordinados.',
+  'isr.annual.reason.separation_payments':
+    'cobró una separación en el año: el impuesto anual de ese ingreso tiene regla propia (LISR art. 95) y aquí no se calcula.',
+  'isr.annual.reason.year_incomplete':
+    'ya estaba el 1 de enero y no tiene pagos desde esa fecha. Registra lo pagado en el año antes del sistema con `employee opening-ytd add`, sus cuatro bases, también las que sean cero.',
+  'isr.annual.reason.opening_figures_incomplete':
+    'tiene algunas cifras iniciales de {year}, pero no las cuatro: isr_total_income, isr_taxable_income, isr_withheld y employment_subsidy. Agrega las que faltan con `employee opening-ytd add`, también las que sean cero.',
+  'isr.annual.finding.runs_not_approved':
+    '{runs, plural, one {# corrida con fecha de pago en {year} sigue} other {# corridas con fecha de pago en {year} siguen}} sin aprobar: la hoja no las cuenta.',
+  'isr.annual.finding.december_not_paid':
+    '{workers, plural, one {# trabajador calculado no tiene} other {# trabajadores calculados no tienen}} pagos desde el 1 de diciembre de {year}: el año aún no está completo y su diferencia va a cambiar.',
+  'isr.annual.finding.minimum_wage_charge':
+    '{workers, plural, one {# trabajador queda} other {# trabajadores quedan}} con diferencia a cargo y tuvo pagos sin retención de ISR por ganar sólo el salario mínimo (LISR art. 96). Revísalo antes de retener algo.',
+  'error.VALIDATION_ERROR.isr.annual.no_tariff':
+    'La tarifa anual del art. 152 de la LISR para {year} no está cargada, así que no se calcula el ISR anual. Entra con una versión del programa cuando el SAT la publique en el Anexo 8.',
+  'error.VALIDATION_ERROR.isr.annual.unknown_worker':
+    '{workers}: ningún trabajador de México con ese número tiene pagos de {year} en esta entidad. No se calculó nada.',
+  // ---- end of MNE-001-934 ----
   'help.ptu.allocate.description': 'Reparte la PTU del ejercicio entre los trabajadores por días y salarios, con los topes de la LFT art. 127; no escribe nada',
   'help.ptu.allocate.option.year': 'ejercicio cuya PTU se reparte (AAAA); la PTU sale de su póliza de `ptu close`',
   'help.ptu.allocate.option.excluded': 'números de empleado, separados por comas, que no participan: directores, administradores y gerentes generales (LFT art. 127 fr. I) y trabajadores del hogar (fr. VI)',
@@ -12041,6 +12156,42 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.income_tax_provision.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que el ISR no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
   'error.VALIDATION_ERROR.income_tax_provision.other_figures_pending': 'El ISR de {year} ya espera revisión como el borrador {draft}, con otras cifras. Recházalo en `mnemosine review` y vuelve a correr esto. No se escribió nada.',
   // ==== end of MNE-001-300 ====
+  // ==== MNE-001-850 · annual income-tax show (issue #1422) ====
+  'help.annual.income_tax.record.description': 'Registra una partida que concilia el resultado contable con la renta gravable del ejercicio, con su fuente',
+  'help.annual.income_tax.record.option.year': 'ejercicio a cuyo papel de trabajo pertenece la partida (AAAA)',
+  'help.annual.income_tax.record.option.kind': 'la partida: {kinds}',
+  'help.annual.income_tax.record.option.amount': 'el importe, cero o más: la partida ya dice si suma o resta',
+  'help.annual.income_tax.record.option.source': 'de dónde sale la partida: la cédula, el listado o el reporte que la contiene',
+  'help.annual.income_tax.record.footer':
+    'Cada partida mueve una cifra en un sentido: las de ingresos suman o restan a los ingresos acumulables, las de deducciones suman o restan a las deducciones autorizadas, y ptu_paid es la PTU pagada en el ejercicio (LISR art. 9 fr. I).\n' +
+    'No se sobrescribe nada: la última captura de una partida es la vigente, y las anteriores se conservan. Captura 0 para decir que una partida es cero.\n' +
+    'Las pérdidas fiscales pendientes no son una partida: son las que `mnemosine annual figure record --kind pending_tax_losses` guarda de la declaración del ejercicio anterior.\n' +
+    '\nEjemplos:\n' +
+    '  Los no deducibles de 2026, sin escribir nada:\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind non_deductible_expenses --amount 60000 --source "relación de no deducibles 2026" --dry-run\n' +
+    '  La deducción fiscal de inversiones que sustituye a la depreciación contable:\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind book_depreciation --amount 120000 --source "asset book diff al 2026-12-31"\n' +
+    '    mnemosine annual income-tax record --year 2026 --kind tax_depreciation --amount 150000 --source "cédula de deducción de inversiones 2026"',
+  'help.annual.income_tax.show.description': 'Muestra el papel de trabajo del ISR anual: del resultado contable al resultado fiscal, el impuesto y la base de la PTU',
+  'help.annual.income_tax.show.option.year': 'ejercicio del papel de trabajo (AAAA)',
+  'help.annual.income_tax.show.footer':
+    'El resultado contable son los ingresos del ejercicio menos sus gastos como los tiene el mayor, sin los asientos de cierre. Las partidas capturadas lo llevan a los ingresos acumulables y a las deducciones autorizadas; menos la PTU pagada es la utilidad fiscal, y menos las pérdidas pendientes actualizadas a junio el resultado fiscal, a la tasa vigente al 31 de diciembre (LISR art. 9).\n' +
+    'La base de la PTU no resta la PTU pagada ni las pérdidas, y sí resta la parte no deducible de los pagos exentos (LISR art. 9, sus dos últimos párrafos). Una partida sin capturar cuenta como cero, y el papel lo dice.\n' +
+    'No escribe nada.\n' +
+    '\nEjemplos:\n' +
+    '  El papel de trabajo de 2026:\n' +
+    '    mnemosine annual income-tax show --year 2026',
+  'annual.income_tax.item.kind_invalid': '--kind "{value}" no es una partida del papel de trabajo: usa una de {kinds}. No se escribió nada.',
+  'annual.income_tax.item.dry_run': 'Ensayo: ésta es la partida que se registraría; no se escribió nada.',
+  'annual.income_tax.item.next': 'Registrada. Mírala en el papel de trabajo: `mnemosine annual income-tax show --year {year}`.',
+  'annual.income_tax.workpaper.finding.items_not_captured': 'Sin capturar en {year}, así que cuentan como cero: {kinds}. Captura 0 en cada una que sea cero.',
+  'annual.income_tax.workpaper.finding.losses_not_captured': 'No hay pérdidas fiscales pendientes capturadas de la declaración de {year}: no se aplica ninguna. Si no hay, captura 0 con `mnemosine annual figure record --kind pending_tax_losses`.',
+  'annual.income_tax.workpaper.finding.losses_stale': 'Las pérdidas pendientes capturadas son de la declaración de {source}; este ejercicio aplica las que quedaron al cierre de {year} (LISR art. 57). Captúralas con `mnemosine annual figure record --kind pending_tax_losses --year {year}`. El resultado fiscal y el impuesto quedan retenidos.',
+  'annual.income_tax.workpaper.finding.losses_not_updated': 'Las pérdidas pendientes están actualizadas a {through} y deben llegar a {target} (LISR art. 57): {reason} El resultado fiscal y el impuesto quedan retenidos.',
+  'annual.income_tax.workpaper.finding.deduction_control_not_applied': 'Los ingresos acumulables pasan de {threshold}: la LISR art. 78-A limita las deducciones y las pérdidas del ejercicio, y este papel todavía no aplica esos límites. La utilidad fiscal, el resultado fiscal y el impuesto quedan retenidos; la base de la PTU sigue en pie (art. 78-A, segundo párrafo).',
+  'annual.income_tax.workpaper.finding.deduction_control_excluded': 'El despacho contesta {exclusion} a isr_deduction_control_exclusion: los límites de la LISR art. 78-A no aplican (art. 78-E).',
+  'error.VALIDATION_ERROR.income_tax_workpaper.regime': 'La entidad tributa en el régimen {regime}: el papel de trabajo del art. 9 LISR es el del régimen general (601).',
+  // ==== end of MNE-001-850 ====
   // ==== MNE-001-328 · legal-parameter list and import (issue #123) ====
   // ==== MNE-001-884 · annual inventory close (issue #1464) ====
   'policy.inventory_period_end_method.question':
@@ -12538,27 +12689,27 @@ QUÉ QUEDA REGISTRADO
   // ---- end of MNE-001-927 ----
   // ---- decision review #1515 · wages paid before the system count toward the yearly caps ----
   'help.employee.opening_ytd.description':
-    'Salarios que se pagaron a un trabajador de EE. UU. en un año antes de llevar aquí la nómina, que cuentan para los topes anuales',
+    'Lo que se pagó a un trabajador en un año antes de llevar aquí la nómina: cuenta para los topes anuales de EE. UU. y para el ISR anual de México',
   'help.employee.opening_ytd.argument.employee': 'número de empleado o id',
   'help.employee.opening_ytd.add.description':
-    'Registra los salarios de un año pagados antes del sistema para una base, con su fuente; una corrección es otro agregar',
+    'Registra lo pagado en un año antes del sistema para una base, con su fuente; una corrección es otro agregar',
   'help.employee.opening_ytd.add.option.year': 'año calendario en que se pagaron, como AAAA',
-  'help.employee.opening_ytd.add.option.base': 'el tope para el que cuentan: {bases}',
+  'help.employee.opening_ytd.add.option.base': 'qué es la cifra: {bases}; las cuatro primeras son de trabajadores de EE. UU. y las cuatro últimas, de México',
   'help.employee.opening_ytd.add.option.state': 'estado, en dos letras, cuya base de desempleo alimentan; sólo con --base suta',
   'help.employee.opening_ytd.add.option.wages':
-    'salarios del año pagados antes del sistema que estaban sujetos a la base, sin tope, por ejemplo 7000.00',
+    'importe del año antes del sistema para la base, sin tope, por ejemplo 7000.00',
   'help.employee.opening_ytd.add.option.source':
     'el documento del que sale la cifra: el acumulado anual del proveedor anterior, las formas 941 presentadas',
   'help.employee.opening_ytd.add.option.reason': 'por qué se registra; queda en la bitácora de auditoría',
   'help.employee.opening_ytd.add.footer':
-    'Cada corrida de ese año suma la cifra a lo que el sistema pagó antes de ella: el Social Security se detiene en la base salarial, el Additional Medicare empieza arriba de 200,000.00, y el FUTA y el SUTA del estado se detienen en sus bases. Una corrección es otro agregar del mismo año, base y estado: rige el último registrado, y los recibos ya calculados conservan sus cifras hasta que su corrida se recalcule. El W-2 y la forma 940 de un año con cifra se niegan mientras no lleven estos salarios. No se registra póliza.\n' +
+    'Para un trabajador de EE. UU., cada corrida de ese año suma la cifra a lo que el sistema pagó antes de ella: el Social Security se detiene en la base salarial, el Additional Medicare empieza arriba de 200,000.00, y el FUTA y el SUTA del estado se detienen en sus bases. Una corrección es otro agregar del mismo año, base y estado: rige el último registrado, y los recibos ya calculados conservan sus cifras hasta que su corrida se recalcule. El W-2 y la forma 940 de un año con cifra se niegan mientras no lleven estos salarios. Para un trabajador de México, `isr annual-adjustment calculate` suma cuatro cifras a los recibos del año: isr_total_income (todos los sueldos, con su parte exenta), isr_taxable_income, isr_withheld y employment_subsidy (el subsidio causado). Registra las cuatro, también las que sean cero. No se registra póliza.\n' +
     '\nEjemplos:\n' +
     '  Salarios FUTA de 2026 pagados con el proveedor anterior:\n' +
     '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base futa --wages 7000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"\n' +
     '  Salarios SUTA de Texas de los mismos meses:\n' +
     '    mnemosine empleado acumulado-inicial agregar US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Acumulado del proveedor anterior, 30 jun 2026" --reason "La nómina pasó aquí el 1 de julio"',
   'help.employee.opening_ytd.list.description':
-    'Lista los salarios pagados antes del sistema registrados para un trabajador, con cada corrección; sólo lee',
+    'Lista las cifras pagadas antes del sistema registradas para un trabajador, con cada corrección; sólo lee',
   'help.employee.opening_ytd.list.footer':
     'Cada renglón es una cifra tal como se registró, con su fuente y su motivo; para el mismo año, base y estado rige el último registrado.\n' +
     '\nEjemplos:\n' +
@@ -12572,13 +12723,13 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.payroll.opening_ytd.state_for_suta':
     'Una cifra suta nombra su estado en dos letras (--state TX), y ninguna otra base lo lleva: base {base}, estado {value}. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.opening_ytd.wages_invalid':
-    'Los salarios «{value}» no son un importe de cero o más con a lo sumo dos decimales, por ejemplo 7000.00. No se escribió nada.',
+    'El importe «{value}» no es un importe de cero o más con a lo sumo dos decimales, por ejemplo 7000.00. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.opening_ytd.source_missing':
     'La cifra necesita --source: el documento del que sale, como el acumulado anual del proveedor anterior. No se escribió nada.',
   'error.VALIDATION_ERROR.payroll.opening_ytd.reason_missing':
     'La cifra necesita --reason: por qué se registra; queda en la bitácora de auditoría. No se escribió nada.',
-  'error.VALIDATION_ERROR.payroll.opening_ytd.not_us':
-    'El empleado {employee} está en la nómina de {country}: los salarios pagados antes del sistema se registran para trabajadores de EE. UU., cuyos topes anuales alimentan. No se escribió nada.',
+  'error.VALIDATION_ERROR.payroll.opening_ytd.base_of_another_country':
+    'El empleado {employee} está en la nómina de {country}, que no lleva una cifra {base}: sus bases son {bases}. No se escribió nada.',
   'payroll.w2.opening_ytd_not_carried':
     'El W-2 de {worker} de {year} no se prepara: hay salarios pagados antes del sistema registrados para ese año (`mnemosine employee opening-ytd list`), y el W-2, que informa todo salario del año, todavía no los lleva. No se escribió nada.',
   'payroll.form_940.opening_ytd_not_carried':
@@ -14497,25 +14648,45 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.entry.void.option.date':
     'fecha del espejo de una póliza CONTABILIZADA (AAAA-MM-DD); por omisión, hoy en la zona horaria de la entidad',
   // MNE-001-595 (#612): the trace of a typed bank entry.
-  'help.entry.trace.description': 'El rastro de pago de un asiento de banco tecleado: la transferencia o el cheque que movió su dinero',
+  'help.entry.trace.description': 'El rastro de pago de una póliza sin pago detrás: cómo se movió su dinero',
   'help.entry.trace.record.description':
-    'Registra el rastro de una póliza contabilizada tecleada sin pago detrás, con su evidencia: una vez, auditado, sin postear nada',
+    'Registra el rastro de una póliza contabilizada que movió el banco sin un pago registrado, con su evidencia: una vez, auditado, sin postear nada',
   'help.entry.trace.record.argument.entry': 'número o id de la póliza',
-  'help.entry.trace.record.option.bank': 'cuenta bancaria (nombre o id) de la que salió el dinero; debe postear a la cuenta de mayor que movió la póliza',
-  'help.entry.trace.record.option.method': 'cómo salió el dinero: transfer o check',
+  'help.entry.trace.record.option.bank':
+    'nuestra cuenta bancaria (nombre o id): de la que salió el dinero o, si entró, a la que entró; debe postear a la cuenta de mayor que movió la póliza',
+  'help.entry.trace.record.option.method': 'cómo se movió el dinero: transfer, check u other',
   'help.entry.trace.record.option.to_account': 'cuenta que recibió la transferencia (CtaDest del comprobante del SAT)',
   'help.entry.trace.record.option.to_bank': 'clave del banco destino en el catálogo c_Banco del SAT (3 dígitos)',
   'help.entry.trace.record.option.to_foreign_bank': 'nombre del banco destino cuando es extranjero',
+  'help.entry.trace.record.option.to_own_account':
+    'nuestra otra cuenta bancaria (nombre o id), en un traspaso entre dos cuentas propias',
+  'help.entry.trace.record.option.payer_bank':
+    'banco del que vino el dinero, clave del catálogo c_Banco del SAT (3 dígitos); sólo cuando entró dinero',
+  'help.entry.trace.record.option.payer_foreign_bank': 'nombre del banco del que vino el dinero cuando es extranjero',
+  'help.entry.trace.record.option.payer_account': 'cuenta de la que vino el dinero; un cheque recibido la exige',
+  'help.entry.trace.record.option.sat_method':
+    'clave de c_MetPagos del SAT de otro medio de pago; sólo con --method other',
+  'help.entry.trace.record.option.currency':
+    'moneda que se movió, cuando el renglón de banco de la póliza sólo guarda pesos',
+  'help.entry.trace.record.option.exchange_rate': 'pesos por unidad de --currency',
+  'help.entry.trace.record.option.foreign_amount': 'importe que se movió, en --currency',
   'help.entry.trace.record.option.check_number': 'número de cheque; sólo con --method check',
-  'help.entry.trace.record.option.beneficiary': 'quién recibió el dinero (Benef del comprobante del SAT)',
-  'help.entry.trace.record.option.beneficiary_rfc': 'RFC de quien recibió el dinero (RFC del comprobante del SAT)',
+  'help.entry.trace.record.option.beneficiary':
+    'la otra parte: quién recibió el dinero o quién lo pagó (Benef del comprobante del SAT); entre cuentas propias, esta entidad si no nombras a otra',
+  'help.entry.trace.record.option.beneficiary_rfc':
+    'RFC de la otra parte (RFC del comprobante del SAT); entre cuentas propias, el de esta entidad si no nombras a otra',
   'help.entry.trace.record.option.json': 'salida JSON',
   'help.entry.trace.record.footer':
     'Ejemplos:\n' +
     '  Una compra pagada por SPEI y tecleada como póliza: dale la transferencia de su CEP.\n' +
     '    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP del SPEI"\n' +
     '  Un cheque: su número; nuestra cuenta bancaria da el banco emisor y la cuenta de origen.\n' +
-    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run',
+    '    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run\n' +
+    '  Dinero que entró: quién lo pagó, de qué banco y de qué cuenta.\n' +
+    '    mnemosine entry trace record JE-2025-00014 --bank "Operativa BBVA" --method transfer --payer-bank 014 --payer-account 014180000000003331 --beneficiary "Cliente Sintetico SA de CV" --beneficiary-rfc CSI010101AB2 --reason "CEP recibido"\n' +
+    '  Un traspaso entre dos cuentas nuestras, y un cargo del banco.\n' +
+    '    mnemosine entry trace record JE-2025-00015 --bank "Operativa BBVA" --method transfer --to-own-account "Nomina Santander" --reason "estado de cuenta del día"\n' +
+    '    mnemosine entry trace record JE-2025-00016 --bank "Operativa BBVA" --method other --sat-method 99 --beneficiary "Banco Sintetico SA" --beneficiary-rfc BSI010101AB3 --reason "comisión del estado de cuenta"',
   // ---- MNE-001-875 · entry support, entry-support-command.ts (issue #1068) ----
   'help.entry.support.description':
     'Los comprobantes de una póliza: liga un CFDI que la entidad tiene, lista las ligas y las pólizas manuales sin ninguno',
@@ -15558,9 +15729,20 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '{count, plural, one {lo declara} other {los declara}}: sin el folio fiscal la autoridad no puede cruzar la ' +
     'operación (RMF 2026 regla 2.8.1.5 fr. III). Revisa que el CFDI esté registrado en esta entidad y vuelve a ' +
     'generar.',
+  'anexo24.voucher.settled_without_uuid':
+    'Esta póliza liquida {count, plural, one {un documento} other {documentos}} sin folio fiscal en esta entidad: ' +
+    '{documents}. El archivo no {count, plural, one {lo puede} other {los puede}} declarar y no inventa ningún folio. Si ' +
+    '{count, plural, one {tiene} other {tienen}} CFDI, registra su folio en el documento y vuelve a generar; el ' +
+    'documento de un residente en el extranjero no tiene.',
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
-  'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.entry_trace_remedy': 'Dale su rastro con su evidencia (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.trace_command.out':
+    'entry trace record {number} --bank <cuenta> --method <transfer|check|other> --beneficiary <nombre> --beneficiary-rfc <rfc> --reason <motivo>',
+  'anexo24.voucher.trace_command.in':
+    'entry trace record {number} --bank <cuenta> --method <transfer|check|other> --payer-bank <clave> --payer-account <cuenta> --beneficiary <quien pagó> --beneficiary-rfc <rfc> --reason <motivo>',
+  'anexo24.voucher.trace_command.own':
+    'entry trace record {number} --bank <cuenta de la que salió> --method transfer --to-own-account <cuenta que lo recibió> --reason <motivo>',
   'anexo24.voucher.cheque_number_too_long':
     'el número de cheque «{cheque}» pasa de los {max} caracteres que admite el nodo Cheque',
   'anexo24.voucher.cheque_number_stays': 'un número de cheque ya registrado no se reemplaza',
@@ -16056,7 +16238,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.customer.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.customer.import.footer':
-    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre.\n' +
+    'El primer renglón nombra las columnas: nombre (o nombre_de_pila y apellidos), rfc, tipo_de_identificador, correo, telefono, condiciones, moneda. También valen sus nombres en inglés (name, tax_id, email, phone, terms, currency). El RFC distingue a un cliente de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine customer import --file ./clientes.csv --dry-run\n' +
@@ -16068,7 +16250,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.vendor.import.option.file':
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.vendor.import.footer':
-    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre.\n' +
+    'El primer renglón nombra las columnas: nombre, contacto, rfc, tipo_de_identificador, correo, telefono, condiciones, moneda, cuenta_de_gasto (un código del catálogo), 1099 y surte_mercancia (sí o no), y las de la DIOT: tipo_de_tercero, tipo_de_operacion, id_fiscal_extranjero, pais, otra_jurisdiccion, nacionalidad. También valen sus nombres en inglés (name, tax_id, default_account, diot_party_type). Un archivo con una columna de banco, cuenta o CLABE se niega entero. El RFC distingue a un proveedor de otro; sin él, o con uno genérico, lo hace el nombre. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: el renglón y la columna de cada dato que no se puede cargar, sin escribir nada:\n' +
     '    mnemosine vendor import --file ./proveedores.csv --dry-run\n' +
@@ -16102,7 +16284,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'archivo CSV en UTF-8, con coma o punto y coma; su primer renglón nombra las columnas',
   'help.asset.import.footer':
     'El primer renglón nombra las columnas. Cada activo necesita nombre, clase (el nombre de su clase), fecha_de_adquisicion (AAAA-MM-DD) y costo. Las demás son opcionales: depreciacion_acumulada (la que ya trae la balanza de apertura), valor_de_desecho, vida_util_meses o vida_util_anos (si no, la da la clase), inicio_de_uso, numero, serie, descripcion, ubicacion, metodo, metodo_fiscal, clase_macrs, automovil, y cuenta_de_activo, cuenta_de_depreciacion_acumulada y cuenta_de_gasto (códigos del catálogo; si no, las da la clase). También valen sus nombres en inglés (name, category, acquired, cost, accumulated).\n' +
-    '\nLas compras ya están en la balanza de apertura, así que no se escribe ninguna póliza, y los meses que trae no se deprecian otra vez. El costo y la depreciación acumulada de todo el registro se comparan con cada cuenta de esa balanza: con una diferencia, no se carga nada. El número distingue a un activo de otro; sin él, lo hacen el nombre, la fecha, el costo y la serie.\n' +
+    '\nLas compras ya están en la balanza de apertura, así que no se escribe ninguna póliza, y los meses que trae no se deprecian otra vez. El costo y la depreciación acumulada de todo el registro se comparan con cada cuenta de esa balanza: con una diferencia, no se carga nada. El número distingue a un activo de otro; sin él, lo hacen el nombre, la fecha, el costo y la serie. El archivo se guarda tal cual, una sola vez, con la carga que da de alta algo; --dry-run no guarda nada.\n' +
     '\nEjemplos:\n' +
     '  Siempre primero: cada dato que no se puede cargar, cada cuenta que no cuadra, sin escribir nada:\n' +
     '    mnemosine asset import --file ./activos.csv --dry-run\n' +

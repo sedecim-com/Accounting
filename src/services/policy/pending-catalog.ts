@@ -1052,18 +1052,18 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'fiscal',
     question: 'A payment in a receipt (REP) covers a live invoice and one the books annulled: what happens?',
     impact:
-      'Applies to a receipt the entity issued. With "review" the whole payment waits for a person, so the VAT of the live invoice stays as not yet collected until then. With "post_live_documents" the payment is recorded for the live invoices only and their VAT is released; the share of the annulled invoice stays unbooked, with a warning saved on the receipt.',
+      'Applies to a receipt the entity issued or received; a received invoice also counts as annulled when the SAT reports its CFDI cancelled. With "review" the whole payment waits for a person, so the VAT of the live invoice stays as not yet collected or paid until then. With "post_live_documents" the payment is recorded for the live invoices only and their VAT is released; the share of the annulled invoice stays unbooked, with a warning saved on the receipt.',
     options: [
       { value: 'review', label: 'Review: hold the whole payment and name the annulled invoice' },
       { value: 'post_live_documents', label: 'Post the live invoices and leave the annulled one unbooked, with a warning' },
     ],
     defaultValue: 'review',
     defaultRationale:
-      'A receipt is issued only when the money is actually received (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, question 11), so one that names an invoice the books voided contradicts them, and only a person can say which is wrong; ADR-0006 picks the option that does not post without review, as `rep_documento_desconocido` does by waiting. A firm that books straight from CFDIs may post the live documents, whose VAT is caused when collected (LIVA arts. 1o.-B, 11 and 17).',
+      'A receipt is issued only when the money is actually received (SAT, Guía de llenado del complemento para recepción de pagos, Apéndice 6, question 11), so one that names an invoice the books voided contradicts them, and only a person can say which is wrong; ADR-0006 picks the option that does not post without review, as `rep_documento_desconocido` does by waiting. A firm that books straight from CFDIs may post the live documents, whose VAT is caused when collected (LIVA arts. 1o.-B, 11 and 17) and credited when paid (LIVA art. 5o. fr. III); the VAT of the annulled one has no CFDI that states it (LIVA art. 5o. fr. II).',
     whyAsking:
-      'When one bank movement pays several invoices and one of them is void or cancelled in the books, either the receipt or the books are wrong. Some firms want to settle that before anything is recorded; others want the invoices that do stand collected at once.',
+      'When one bank movement pays several invoices and one of them is void or cancelled in the books, either the receipt or the books are wrong. Some firms want to settle that before anything is recorded; others want the invoices that do stand collected or paid at once.',
     whatIDo:
-      'By default I send the whole payment to review and name the annulled invoice. With "post_live_documents" I collect the live invoices, apply nothing to the annulled one and save a warning that names it.',
+      'By default I send the whole payment to review and name the annulled invoice. With "post_live_documents" I collect or pay the live invoices, apply nothing to the annulled one and save a warning that names it.',
     ifSkipped: 'The whole payment goes to review, naming the annulled invoice.',
     priority: 45,
   },
@@ -1528,6 +1528,30 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 40,
   },
   {
+    // MNE-001-934 · #1402: read by `readAnnualIsr` (payroll/mx/annual-isr.ts).
+    key: 'annual_isr_income_limit_basis',
+    textKey: 'annual_isr_income_limit_basis',
+    jurisdictions: MEXICO_ONLY,
+    category: 'fiscal',
+    question:
+      'In the annual ISR of the workers, which income is compared with the 400,000 limit of LISR art. 97: everything they were paid as wages, or only its taxable part?',
+    impact:
+      'LISR art. 97, last paragraph, b), has the employer compute no annual tax for workers with «ingresos anuales por los conceptos a que se refiere este Capítulo que excedan de $400,000.00». Read by the annual ISR sheet (`isr annual-adjustment calculate`). A worker with 410,000 of income, 20,000 of it exempt, is left out with the total and calculated with the taxable part.',
+    options: [
+      { value: 'total_income', label: 'The total income of wages, its exempt part included (arts. 97 b and 98 fr. III e)' },
+      { value: 'taxable_income', label: 'Only its taxable part (the «ingresos acumulables» of art. 150)' },
+    ],
+    defaultValue: 'total_income',
+    defaultRationale:
+      'Arts. 97 b) and 98 fr. III e) say «ingresos anuales por los conceptos a que se refiere este Capítulo», with no word that leaves out the exempt ones, so the total is the literal reading. It is also the conservative one: a worker near the limit files their own return instead of the employer settling a tax it was not to compute. Art. 150, second paragraph, which excuses from filing who earned «ingresos acumulables» up to 400,000, is the reading for the taxable part. The conservative default, under ADR-0006.',
+    whyAsking:
+      'The law puts the limit in «ingresos» in arts. 97 and 98 and in «ingresos acumulables» in art. 150. Near 400,000 the two give different workers. Your firm decides.',
+    whatIDo:
+      'I add the wages of the year, the exempt part included and the discounted leave excluded; above 400,000 the worker is listed as excluded, with the reason.',
+    ifSkipped: 'I compare the total income.',
+    priority: 40,
+  },
+  {
     key: 'flujo_efectivo_metodo',
     textKey: 'cash_flow_method',
     category: 'contable',
@@ -1931,12 +1955,13 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'A voucher moves bank money with no registered payment behind it (a bank fee, interest, a pay run, a transfer between own accounts): what do the Anexo 24 vouchers do?',
     impact:
       'Decides whether `e-accounting voucher generate` delivers a month with such entries. "block" ' +
-      'refuses the file (exit 4) and names each voucher until a payment with its trace is captured. ' +
-      '"warn" delivers it without the payment node and names each voucher. Neither changes the ' +
-      'ledger. Declaring an OtrMetodoPago node instead is not offered: the XSD requires its Benef ' +
-      'and RFC, and with no payment record the ledger has neither, so they would be invented.',
+      'refuses the file (exit 4) and names each voucher until it has its trace: a payment\'s, or its ' +
+      'own from `entry trace record`. "warn" delivers it without the payment node and names each ' +
+      'voucher. Neither changes the ledger. Declaring an OtrMetodoPago node on its own is not ' +
+      'offered: the XSD requires its Benef and RFC and the ledger has neither, so they would be ' +
+      'invented; `entry trace record` takes them from the person.',
     options: [
-      { value: 'block', label: 'Refuse the file until each one has a registered payment with its trace' },
+      { value: 'block', label: 'Refuse the file until each one has its payment trace' },
       { value: 'warn', label: 'Deliver the file without the payment node and list the vouchers' },
     ],
     defaultValue: 'block',

@@ -5,7 +5,7 @@ import * as path from 'node:path';
 import pg from 'pg';
 
 /**
- * Migration 431 (MNE-001-1342) · the panel keeps every answer, over a database
+ * Migration 435 (MNE-001-1342) · the panel keeps every answer, over a database
  * that already holds the answers of two firms.
  *
  * The bench of migration-420: a database of its own whose tables belong to a

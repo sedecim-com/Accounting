@@ -9,7 +9,7 @@ import { logger } from '../../../utils/logger.js';
 
 // ============================================================
 // TAX TABLE LOOKUP SERVICE
-// Caches brackets + params by (jurisdiction, tax_type, year)
+// Caches brackets + params by jurisdiction, tax type and the date they are read on
 // ============================================================
 
 export interface TaxBracket {
@@ -38,18 +38,32 @@ export function payrollDataGap(code: string, text: ErrorMessageKey): AppError {
 const bracketCache = new Map<string, TaxBracket[]>();
 const paramCache = new Map<string, Record<string, unknown>>();
 
-function cacheKey(jurisdiction: string, taxType: string, year: number, filingStatus?: string | null, payFrequency?: string | null): string {
-  return `${jurisdiction}|${taxType}|${year}|${filingStatus || '-'}|${payFrequency || '-'}`;
+function cacheKey(jurisdiction: string, taxType: string, onDate: string, filingStatus?: string | null, payFrequency?: string | null): string {
+  return `${jurisdiction}|${taxType}|${onDate}|${filingStatus || '-'}|${payFrequency || '-'}`;
 }
 
+/**
+ * The brackets in force on `onDate` ('YYYY-MM-DD'), the day the wage is PAID
+ * (MNE-001-276): the rows whose window holds that day. Two tables can share a
+ * year, so the year alone returned the brackets of both, mixed, and the cache
+ * answered with whichever was read first.
+ *
+ * The year still filters, as the year OF THE DATE: some tables have no end
+ * date (the 2026 ones of Mexico, California and New York), and without it they
+ * would answer for every year whose table nobody loaded. An empty result is
+ * for the caller to refuse (`requireBrackets`).
+ *
+ * Two tables in force on the same day are refused, never chosen between: which
+ * one is the law is not for a lookup to say.
+ */
 export async function getBrackets(
   jurisdiction: string,
   taxType: string,
-  taxYear: number,
+  onDate: string,
   filingStatus: FilingStatus | null,
   payFrequency: PayFrequency | null
 ): Promise<TaxBracket[]> {
-  const key = cacheKey(jurisdiction, taxType, taxYear, filingStatus, payFrequency);
+  const key = cacheKey(jurisdiction, taxType, onDate, filingStatus, payFrequency);
   const cached = bracketCache.get(key);
   if (cached) return cached;
 
@@ -60,15 +74,30 @@ export async function getBrackets(
     rate: string;
     base_tax: string;
     data: Record<string, unknown>;
+    effective_from: string;
   }>(
-    `SELECT bracket_order, bracket_low, bracket_high, rate, base_tax, data
+    `SELECT bracket_order, bracket_low, bracket_high, rate, base_tax, data, effective_from::text AS effective_from
      FROM tax_tables
      WHERE jurisdiction = $1 AND tax_type = $2 AND tax_year = $3
        AND (filing_status = $4 OR (filing_status IS NULL AND $4 IS NULL))
        AND (pay_frequency = $5 OR (pay_frequency IS NULL AND $5 IS NULL))
+       AND effective_from <= $6::date AND (effective_to IS NULL OR effective_to >= $6::date)
      ORDER BY bracket_order ASC`,
-    [jurisdiction, taxType, taxYear, filingStatus, payFrequency]
+    [jurisdiction, taxType, Number(onDate.slice(0, 4)), filingStatus, payFrequency, onDate]
   );
+
+  // The brackets of one table share the day it takes effect (tax_tables_bracket_key, 417).
+  const tables = [...new Set(result.rows.map((r) => r.effective_from))].sort();
+  if (tables.length > 1) {
+    throw payrollDataGap('TAX_TABLES_OVERLAP', {
+      key: 'error.TAX_TABLES_OVERLAP',
+      params: {
+        jurisdiction, taxType, day: onDate,
+        table: [filingStatus, payFrequency].filter((x) => x !== null).join(' ') || '-',
+        starts: tables.join(', '),
+      },
+    });
+  }
 
   const brackets: TaxBracket[] = result.rows.map((r) => ({
     bracket_order: r.bracket_order,
@@ -130,8 +159,8 @@ export function requireBrackets(
  *
  * `effectiveDate` is the date OF THE ACT, not today, and the law fixes which
  * act (#242): each contribution day for IMSS and INFONAVIT
- * (`contributionMonths`); the ISR and subsidy tables go by the payment year
- * (`paymentYear`). It still defaults to today for the callers that do not pass
+ * (`contributionMonths`); the ISR tables go by the payment date
+ * (`getBrackets`). It still defaults to today for the callers that do not pass
  * it: the US engines, and a TaxInput without the period's range.
  *
  * IT LIVES WITH J0.2 (#199), which reached the same place by another road.
@@ -298,9 +327,9 @@ export function paymentYear(input: Pick<TaxInput, 'tax_year' | 'pay_date'>): num
 }
 
 /**
- * The day a US federal figure is read on (MNE-001-275, MNE-001-327): the PAY
- * date, because the wage bases cap the wages paid in a calendar year and the
- * rates are those of the year the wages are paid. Without one, the last day of
+ * The day a US federal figure (MNE-001-275, MNE-001-327) and any tax table
+ * (MNE-001-276) is read on: the PAY date, because the wage bases cap the wages
+ * paid in a calendar year and the rates are those of the day the wages are paid. Without one, the last day of
  * the tax year, never today.
  */
 export function payDateOrYearEnd(input: Pick<TaxInput, 'tax_year' | 'pay_date'>): string {

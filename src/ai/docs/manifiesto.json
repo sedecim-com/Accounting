@@ -46,6 +46,7 @@
       "src/services/payroll/common/pay-run-service.ts",
       "src/services/payroll/common/paycheck-service.ts",
       "src/services/payroll/mx/cfdi-nomina-generator.ts",
+      "src/services/payroll/mx/annual-isr.ts",
       "src/services/entity/fiscal-identity.ts"
     ],
     "reports.md": [
@@ -158,7 +159,7 @@
     "src/cli/bank-command.ts": "2ac9ba11eec0fae024bdbdb566aba59a467c414d",
     "src/services/webhooks/webhook-service.ts": "00299be6f92ec457a7d9687b347ffc8efefa08f7",
     "src/services/integrations/index.ts": "dbc0e6ce18781390ac18dfab30d2f70576156225",
-    "src/database/rls-policies.sql": "90a176bb9c189bb3e5503ca36e3b26c1864133d5",
+    "src/database/rls-policies.sql": "96c90d5ff95f97e50bc1da51b47c9f5f731a5c0f",
     "src/services/fiscal-credentials/service.ts": "cd973cce21e3721e79f9a3db50b5c8669161e2c8",
     "src/services/reporting/report-service.ts": "4cea57d2c64a4fabfdb527a13cd29affdd70181f",
     "src/services/ar/invoice-service.ts": "7b4842863f954726f81a5707f64910f85569c0c0",
@@ -192,7 +193,7 @@
     "src/services/payroll/common/gl-posting-service.ts": "c93f321c888ab743cd0a5092ee6b05a54040cf51",
     "src/services/payroll/common/benefit-payment.ts": "655d8e81680ea06d9e8869efdf0741d3ff6781dc",
     "src/services/assets/depreciation-math.ts": "c4c385d09b2edb44383d9854710f210c79139c12",
-    "src/services/policy/pending-catalog.ts": "fc41d2cd83663055910983ce410662d484324865",
+    "src/services/policy/pending-catalog.ts": "761555a718f1a1958b413bdffdd532c8771f9702",
     "src/services/payroll/usa/garnishments/garnishment-engine.ts": "5b9caac7cee198f743658331c289c6ca116e003d",
     "src/services/payroll/common/pay-run-service.ts": "45142bb1c492cdd2e5ee9b69955d3a99b062dbb1",
     "src/services/payroll/common/paycheck-service.ts": "67b2908df0966cf13795f09a4f5c2fd5ad266223",
@@ -200,6 +201,7 @@
     "src/services/fiscal/provisional-isr-asset-sales.ts": "2e63a4ee6668eb908baed19d2335230b18cef382",
     "src/services/fiscal/provisional-income-tax.ts": "b885b573a30044af1bae093effa0cf68480b7941",
     "src/services/accruals/schedule-cancellation.ts": "946a070a1201aa5c7d628cc3a10249db1b14d2ba",
-    "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364"
+    "src/services/entity/fiscal-identity.ts": "1411f46e81951b90f0501e9bb6401d6ea3021364",
+    "src/services/payroll/mx/annual-isr.ts": "9e010d366addcf563688e246b98036b0ce05aff8"
   }
 }

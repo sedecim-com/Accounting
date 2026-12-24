@@ -1,5 +1,5 @@
 import type { ITaxCalculator, TaxInput, TaxOutput } from '../../tax-engine/tax-engine.interface.js';
-import { getTaxParameters, getBrackets, applyBrackets, periodsPerYear } from '../../tax-engine/tax-tables.js';
+import { getTaxParameters, getBrackets, applyBrackets, payDateOrYearEnd, periodsPerYear } from '../../tax-engine/tax-tables.js';
 
 // ============================================================
 // USA Local Income Tax Calculators
@@ -57,7 +57,7 @@ export class UsLocalTaxCalculator implements ITaxCalculator {
 
     // Progressive (NYC pattern)
     const fs = w4_data?.filing_status || filing_status || 'single';
-    const brackets = await getBrackets(this.jurisdiction, 'local', tax_year, fs, 'annual');
+    const brackets = await getBrackets(this.jurisdiction, 'local', payDateOrYearEnd(input), fs, 'annual');
     if (brackets.length === 0) {
       return { jurisdiction: this.jurisdiction, tax_type: this.taxType, tax_amount: 0, taxable_wages_used: 0 };
     }

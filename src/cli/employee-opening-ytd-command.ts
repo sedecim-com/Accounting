@@ -22,7 +22,8 @@ import type { EmployeeCommonOpts, EmployeeLeafKit } from './employee-command.js'
 // here, per base: social_security, medicare (the Additional Medicare
 // threshold), futa, and suta with its state. Both year-to-date readers add
 // the figure in force, so the first run on the system taxes only the room
-// left under each cap. `add` inserts one row with its source and reason; a
+// left under each cap. For a Mexican worker, the four figures the annual ISR
+// of `isr annual-adjustment calculate` counts (MNE-001-934). `add` inserts one row with its source and reason; a
 // correction is another `add`, the one recorded last is in force. The same
 // writer serves `POST /v1/payroll/employees/:id/opening-ytd`.
 // Agent ✗: it changes what every later paycheck of the year is taxed.

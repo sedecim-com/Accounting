@@ -133,9 +133,10 @@ describe('the case: a hand entry of 1,160.00 for a vendor invoice', () => {
     const p = await vouchers(3);
     expect([p.hallazgos, p.puedeEntregarse]).toEqual([[], true]);
     expect(p.xml).toContain(node(RECEIVED, VENDOR_RFC, '1160.00'));
-    // On the payables line, the counterparty's account, and only there.
-    expect(p.xml.split('CompNal').length - 1).toBe(1);
-    expect(p.xml).toMatch(new RegExp(`NumCta="2110"[^>]*>\\s*<PLZ:CompNal UUID_CFDI="${RECEIVED}"`));
+    // On each line the invoice moves: the expense, the VAT and the payables (MNE-001-1284).
+    const lines = p.xml.split('<PLZ:Transaccion ').slice(1);
+    expect(lines).toHaveLength(3);
+    for (const line of lines) expect(line.split(`<PLZ:CompNal UUID_CFDI="${RECEIVED}"`)).toHaveLength(2);
   });
 
   it('the folio auxiliary declares it too', async () => {

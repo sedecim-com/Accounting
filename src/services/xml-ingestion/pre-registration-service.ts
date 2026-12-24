@@ -1422,7 +1422,7 @@ export class PreRegistrationService {
       receptor_rfc: string;
       cfdi_fecha: Date;
     }>(
-      `SELECT xml_content, cfdi_uuid, emisor_rfc, receptor_rfc, cfdi_fecha
+      `SELECT xml_content, cfdi_uuid, emisor_rfc, receptor_rfc
          FROM xml_documents WHERE id = $1`,
       [preReg.xml_document_id]
     );
@@ -1470,7 +1470,6 @@ export class PreRegistrationService {
           direction,
           indice,
           pago,
-          fechaCfdi: new Date(doc.rows[0].cfdi_fecha),
           monedaFuncional: moneda,
         })
       );
