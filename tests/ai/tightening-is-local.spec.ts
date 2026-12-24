@@ -3,11 +3,11 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 const { getPolicyMock, fileValuesMock } = vi.hoisted(() => ({ getPolicyMock: vi.fn(), fileValuesMock: vi.fn() }));
 vi.mock('../../src/services/policy/policy-service.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  getPolicy: (...a: unknown[]) => getPolicyMock(...a),
+  getPolicy: (...a: unknown[]) => getPolicyMock(...a) as unknown,
 }));
 vi.mock('../../src/ai/providers/config.js', async (original) => ({
   ...(await original<Record<string, unknown>>()),
-  ingestFileValues: (...a: unknown[]) => fileValuesMock(...a),
+  ingestFileValues: (...a: unknown[]) => fileValuesMock(...a) as unknown,
 }));
 
 import { resolverUmbralesConPanel } from '../../src/ai/ingest-thresholds.js';
