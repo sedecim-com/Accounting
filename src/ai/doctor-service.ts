@@ -26,6 +26,7 @@ import { isUnknownPolicyValue } from '../services/policy/policy-hint.js';
 import { censusUnreadableAnswers, entitiesOnRetiredOption } from '../services/policy/unreadable-answers.js';
 import type { AppError } from '../utils/errors.js';
 import { censusVatWithoutDocument } from '../services/accounting/vat-support.js';
+import { censusPayrollCfdiData } from '../services/payroll/mx/payroll-cfdi-census.js';
 import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../services/payroll/mx/risk-premium-of-next-period.js';
 import { config } from '../config/index.js';
 import { isLocalHost, defaultSslMode } from '../database/ssl.js';
@@ -113,6 +114,7 @@ export const CHECK_IDENTITIES = {
   withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
   receivedIepsRoles: { id: 'creditable-ieps-can-post', get name(): string { return t('doctor.check.creditable_ieps_can_post'); } },
   riskPremium: { id: 'risk-premium-of-next-pay-period', get name(): string { return t('doctor.check.risk_premium_of_next_pay_period'); } },
+  payrollCfdiData: { id: 'payroll-cfdi-data-recorded', get name(): string { return t('doctor.check.payroll_cfdi_data_recorded'); } },
   vatWithoutDocument: { id: 'bill-vat-has-its-document', get name(): string { return t('doctor.check.bill_vat_has_its_document'); } },
   cliConsistency: { id: 'cli-surface-baseline', get name(): string { return t('doctor.check.cli_surface_baseline'); } },
   connectionTransport: { id: 'database-transport-security', get name(): string { return t('doctor.check.database_transport_security'); } },
@@ -172,6 +174,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await overThePanel(CHECK_IDENTITIES.withholdingAccounts, () => checkWithholdingAccounts()));
     checks.push(await overThePanel(CHECK_IDENTITIES.receivedIepsRoles, () => checkReceivedIepsRoles()));
     checks.push(await checkRiskPremiumOfNextPeriod(toCalendarDate(deps.now ?? new Date())));
+    checks.push(await checkPayrollCfdiData());
     checks.push(await overThePanel(CHECK_IDENTITIES.vatWithoutDocument, () => checkVatWithoutDocument()));
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
@@ -572,6 +575,42 @@ export async function checkRiskPremiumOfNextPeriod(today: string, scope: { tenan
         .join(' · '),
     }),
     fix: missing.map(riskPremiumCommand).join(' · '),
+  };
+}
+
+/**
+ * MNE-001-1322 (#1526): the Mexican workers whose payroll CFDI used to be
+ * stamped on a supposition, and is refused now: no contract type or no regime
+ * on file, or a deduction with no SAT key in the last regular run. A warning:
+ * the books are right. Every worker is named, since each one is corrected.
+ */
+export async function checkPayrollCfdiData(scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const { workers, lacking } = await censusPayrollCfdiData(scope);
+  if (lacking.length === 0) {
+    return {
+      ...CHECK_IDENTITIES.payrollCfdiData,
+      level: 'ok',
+      detail: workers === 0 ? t('doctor.payroll_cfdi_data.no_workers') : t('doctor.payroll_cfdi_data.ok', { count: workers }),
+    };
+  }
+  const lacks = (w: (typeof lacking)[number]): string => [
+    ...(w.lacksContract ? [t('doctor.payroll_cfdi_data.contract')] : []),
+    ...(w.lacksRegime ? [t('doctor.payroll_cfdi_data.regime')] : []),
+    ...(w.deductions ? [t('doctor.payroll_cfdi_data.deductions', { types: w.deductions })] : []),
+  ].join('; ');
+  return {
+    ...CHECK_IDENTITIES.payrollCfdiData,
+    level: 'warn',
+    detail: t('doctor.payroll_cfdi_data.lacking', {
+      count: lacking.length,
+      list: lacking.map((w) => `${w.entityName} ${w.employeeNumber} (${lacks(w)})`).join(' · '),
+    }),
+    fix: [
+      ...(lacking.some((w) => w.lacksContract || w.lacksRegime)
+        ? [t('doctor.payroll_cfdi_data.fix_employee', { command: 'mnemosine employee edit <employee> --sat-contract <key> --sat-regime <key>' })]
+        : []),
+      ...(lacking.some((w) => w.deductions) ? [t('doctor.payroll_cfdi_data.fix_deductions')] : []),
+    ].join(' · '),
   };
 }
 

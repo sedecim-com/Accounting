@@ -15,6 +15,7 @@ import { alcanceDeCorrida, periodoEnEntidad } from './alcance-nomina.js';
 import { checkPtuAtApproval, ptuRunInputs, refuseTypedPtu, type PtuRunRequest } from '../mx/ptu-run.js';
 import { staleAnnualParameters, type StaleAnnualParameter } from '../mx/annual-parameters.js';
 import type { DisabilityLeaveNotice } from '../mx/disability-leave.js';
+import type { DeductionWithoutSatKey } from '../mx/deduction-key.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 
 // ============================================================
@@ -153,7 +154,7 @@ export async function calculatePayRun(
 }
 
 /** One warning: a notice of a leave carries `reason`, a yearly parameter does not. */
-export type PayRunWarning = StaleAnnualParameter | DisabilityLeaveNotice;
+export type PayRunWarning = StaleAnnualParameter | DisabilityLeaveNotice | DeductionWithoutSatKey;
 
 /** What a calculation answers besides what it wrote. */
 export interface PayRunCalculation {
@@ -214,7 +215,7 @@ async function calculateRunOn(
   let totalErTax = new Decimal(0);
   let totalNet = new Decimal(0);
   let mexicanPayDate: string | undefined;
-  const notices: DisabilityLeaveNotice[] = [];
+  const notices: Array<DisabilityLeaveNotice | DeductionWithoutSatKey> = [];
 
   // Overtime is checked for EVERY employee before the first paycheck is
   // calculated (MNE-001-110): a refused line costs no paycheck's work.
@@ -310,7 +311,7 @@ async function calculateRunOn(
     totalErTax = totalErTax.plus(result.employer_taxes);
     totalNet = totalNet.plus(result.net_pay);
     if (result.country_code === 'MX') mexicanPayDate ??= result.pay_date;
-    notices.push(...result.leave_notices);
+    notices.push(...result.leave_notices, ...result.key_notices);
   }
 
   // Once per run, on the pay date every paycheck of the run shares: never per paycheck.

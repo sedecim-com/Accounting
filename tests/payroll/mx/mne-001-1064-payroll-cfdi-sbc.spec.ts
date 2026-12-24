@@ -131,11 +131,11 @@ describe('MNE-001-1064 · the payroll CFDI states SalarioBaseCotApor', () => {
   });
 
   // MNE-001-1217 moved the figure out of the parties: it is the SBC capped at 25 UMA, read with the period's UMA.
-  it('every contract 01 to 08, and none recorded, states it below the cap as the integrated wage', async () => {
-    for (const contract of ['01', '02', '05', '08', null]) {
+  it('every contract 01 to 08 states it below the cap as the integrated wage', async () => {
+    for (const contract of ['01', '02', '05', '08']) {
       const parties = payrollCfdiParties({ ...ROW, tipo_contrato_sat: contract });
-      expect(parties.integratedWage, String(contract)).toBe('524.66');
-      expect(receiver(await stamp({ tipo_contrato_sat: contract })).SalarioBaseCotApor, String(contract)).toBe('524.66');
+      expect(parties.integratedWage, contract).toBe('524.66');
+      expect(receiver(await stamp({ tipo_contrato_sat: contract })).SalarioBaseCotApor, contract).toBe('524.66');
     }
   });
 
