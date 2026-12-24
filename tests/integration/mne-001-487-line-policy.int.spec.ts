@@ -188,7 +188,7 @@ describe('MNE-001-553 · received_line_without_account', () => {
 
     expect((await run(id)).exitCode).toBe(1);
     const after = await row(id);
-    expect(after.error_message).toContain('received_line_without_account = "whatever"');
+    expect(after.error_message).toContain('"whatever" is not one of the options of "received_line_without_account"');
     expect(after.error_message).toContain('refuse | role_generic_account');
     expect([after.bill_id, after.journal_entry_id]).toEqual([null, null]);
     expect(await billsOf('RAR060101AB1')).toBe(0);

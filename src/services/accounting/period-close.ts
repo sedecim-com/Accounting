@@ -2683,8 +2683,9 @@ export function accionDeRecierre(valorDelPanel: string): AccionDeRecierre {
  * entity's closing tolerance» and that figure does not exist
  * (`closing_tolerance` belongs to the reconciliation sessions), so it always
  * blocked like 'bloquear_cierre'. A firm that answered it before keeps the
- * answer in its row: it still blocks, and the warning names it and how to
- * answer again. Un valor desconocido AVISA, por el mismo criterio defensivo de
+ * answer in its row: the panel reads it as that option (`retiredOptions`,
+ * MNE-001-1276), and a value it does not know stops before this function.
+ * Un valor desconocido AVISA, por el mismo criterio defensivo de
  * severidadDeLineaSinPartida: un valor raro no congela el cierre de un despacho.
  */
 export function severidadDeResultadoSinBarrer(valorDelPanel: string): 'bloquear' | 'avisar' {

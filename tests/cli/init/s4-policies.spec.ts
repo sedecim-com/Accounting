@@ -25,6 +25,7 @@ import {
 } from '../../../src/services/policy/policy-service.js';
 import { previewFor } from '../../../src/services/policy/policy-preview.js';
 import { POLICY_CATALOG } from '../../../src/services/policy/pending-catalog.js';
+import { ValidationError } from '../../../src/utils/errors.js';
 
 const mockResolveEntity = resolveEntity as unknown as Mock;
 const mockListPending = listPending as unknown as Mock;
@@ -365,5 +366,42 @@ describe('catalog quality', () => {
     for (const p of POLICY_CATALOG) {
       expect(p.options.map((o) => o.value), p.key).toContain(p.defaultValue);
     }
+  });
+});
+
+// MNE-001-1276: the universal row offers a company the options of every country,
+// and an answer among those may be one its own jurisdiction does not have.
+describe('a company outside Mexico answers on the row of its jurisdiction', () => {
+  const US = { ...ENTITY, entityName: 'Delaware', country: 'US', accountingStandard: 'us_gaap', currency: 'USD' };
+  const source = () => row({ key: 'fuente_tipo_cambio', default_value: 'manual', asked_jurisdiction: 'US' });
+
+  it('its own options are shown, and the answer goes to that row', async () => {
+    mockResolveEntity.mockResolvedValue(US);
+    mockListPending.mockResolvedValue([source()]);
+    const h = harness(['2']);
+    await new PoliciesSection().configure(h.ctx);
+    const scope = { tenantId: 't1', jurisdiction: 'US' };
+    expect(mockListPending).toHaveBeenCalledWith(scope);
+    expect(mockResolve).toHaveBeenCalledWith(scope, 'fuente_tipo_cambio', 'fed', 'admin@demo.com', 'Defined during setup');
+  });
+
+  it('a refused answer is said in the wizard and leaves the question open', async () => {
+    mockResolveEntity.mockResolvedValue(US);
+    mockListPending.mockResolvedValue([source()]);
+    mockResolve.mockRejectedValueOnce(new ValidationError({
+      key: 'error.VALIDATION_ERROR.policy.not_an_option',
+      params: { policy: 'fuente_tipo_cambio', value: 'dof', options: 'manual | fed', code: 'US' },
+    }));
+    const h = harness(['dof']);
+    await new PoliciesSection().configure(h.ctx);
+    expect(h.out()).toContain('"dof" is not one of the options of "fuente_tipo_cambio" for a United States entity: manual | fed.');
+    expect(h.out()).not.toContain('fuente_tipo_cambio = dof');
+  });
+
+  it('a Mexican company still answers for the whole firm', async () => {
+    mockListPending.mockResolvedValue([row()]);
+    const h = harness(['1']);
+    await new PoliciesSection().configure(h.ctx);
+    expect(mockResolve.mock.calls[0][0]).toEqual({ tenantId: 't1' });
   });
 });

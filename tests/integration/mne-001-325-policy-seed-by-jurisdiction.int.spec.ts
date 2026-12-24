@@ -57,7 +57,7 @@ async function pending(argv: string[]) {
       },
       ask: async () => null,
     });
-    const who = argv[0] === 'define' || argv[0] === 'dismiss' ? ['--user', reviewer] : [];
+    const who = ['define', 'dismiss', 'reopen'].includes(argv[0]) ? ['--user', reviewer] : [];
     await p.parseAsync(['node', 'mnemosine', 'pending', ...argv, ...who]);
   } finally {
     console.log = logOriginal;

@@ -204,6 +204,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" no es un valor que este sistema conozca ({known}); no se aplicó nada.',
+  'error.POLICY_VALUE_UNKNOWN.stored':
+    'La {held, select, default {omisión guardada} other {respuesta guardada}} de la política {policy} es "{value}", que no es una respuesta que este sistema sepa leer, así que la operación se detiene en vez de elegir una por ti. {why} Lo guardado no se tocó. Para contestarla otra vez: {fix}.',
   // MNE-001-956; see en.ts
   'error.VALIDATION_ERROR.account_role.repoint_has_history':
     'El rol {role}{qualifier} apunta a {code}, que todavía tiene un saldo de {balance}{side, select, debit { deudor} credit { acreedor} other {}} y {documents} {documents, plural, one {documento abierto posteado} other {documentos abiertos posteados}} por ella. Varias lecturas buscan los importes de un documento por el rol como está mapeado hoy, y dejarían de encontrarlos en {code}; el despacho contesta refuse a role_repoint_with_history. No se escribió nada. Espera a que {code} quede saldada o, para reapuntar encima, contesta `mnemosine pending define role_repoint_with_history warn`.',
@@ -324,6 +326,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  'error.FORBIDDEN.policy_answer_not_admin':
+    'El panel de políticas lo contesta el administrador: hace falta un usuario con settings:manage, y {user} no tiene ese permiso. No se escribió nada para {policy}. Nombra a otro usuario con --user.',
   'filing.workpaper.iva.finding_proration_by_destination':
     'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los renglones de gasto que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable hasta que una persona postea el borrador de cierre que lleva la de cada gasto a su cuenta (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
@@ -6059,6 +6063,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Por definir ({count})',
   'pending.policies.heading_note':
     ' — mientras tanto se opera con los valores por omisión',
+  'pending.policies.unreadable_heading': 'Respuestas que el sistema no sabe leer ({count}): la operación que necesite una se detiene',
+  'pending.policies.unreadable_fix': 'Para contestarla otra vez: {fix}',
   'pending.policies.define_hint':
     '→  mnemosine pending define <clave> <valor>',
   'pending.policies.label.impact':
@@ -6080,7 +6086,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'pending.define.not_found':
     'No hay una decisión pendiente con la clave "{key}". Consulta las abiertas con: mnemosine pending',
   'pending.define.input_hint':
-    '(número, valor libre, o vacío para cancelar)',
+    '(número, valor, o vacío para cancelar)',
   'pending.define.cancelled':
     'Cancelado; sigue pendiente.',
   'pending.define.ambiguous':
@@ -6152,6 +6158,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'La fila de «{by}» va primero y no tiene respuesta, así que la respuesta de «{answer}», debajo, no cuenta. Para cambiarlo, define o reabre la clave en ese alcance.',
   'pending.explain.not_applicable':
     'Esta clave no aplica a las entidades de {code}: ahí no se siembra, no se lista ni se pregunta, y un lector que aún la consulte recibe el valor de arriba.',
+  'pending.explain.unreadable': 'Ninguna operación lee este valor: se detiene. {why}',
   // ---- end of MNE-001-325 ----
   'policy_preview.threshold.intro':
     'De {count, plural, one {tu # factura recibida} other {tus # facturas recibidas}}:',
@@ -13592,10 +13599,12 @@ QUÉ QUEDA REGISTRADO
   'error.PAC_PETICION_GRANDE.sovos':
     'El sobre SOAP mide {size} MB y Sovos rechaza más de 10 MB (el límite es del sobre completo, no sólo del XML).',
   // src/services/policy
-  'error.VALIDATION_ERROR.policy.not_a_number': '"{policy}" es un número ({unit, select, dias {dias} fraccion {fraccion} conteo {conteo} other {{unit}}}) y "{value}" no lo es.',
+  'error.VALIDATION_ERROR.policy.not_a_number': '"{policy}" es un número ({unit, select, dias {dias} fraccion {fraccion} conteo {conteo} legal_currency {importe en la moneda legal de la entidad} other {{unit}}}) y "{value}" no lo es.',
   'error.VALIDATION_ERROR.policy.too_many_decimals':
     '"{policy}" admite {allowed} decimal(es) y "{value}" trae {given}.',
   'error.VALIDATION_ERROR.policy.below_min': '"{policy}" no puede ser menor que {min}; llegó "{value}".',
+  'error.VALIDATION_ERROR.policy.not_an_option':
+    '"{value}" no es una de las opciones de "{policy}"{code, select, none {} MX { para una entidad mexicana} US { para una entidad de Estados Unidos} other { en {code}}}: {options}.',
   'error.VALIDATION_ERROR.policy.above_max': '"{policy}" no puede pasar de {max}; llegó "{value}".{explained, select, yes { {why}} other {}}',
   'error.VALIDATION_ERROR.policy.below_legal_floor':
     '"{policy}" vale {value} y la ley fija un mínimo de {floor} a la fecha {date}. {note} Ese mínimo no es criterio del despacho y el panel no puede ofrecer bajarlo: pagar por encima es una prestación, pagar por debajo es una demanda laboral con el cálculo de este sistema como prueba.',
@@ -13639,6 +13648,8 @@ QUÉ QUEDA REGISTRADO
     'El redondeo de publicación guardado es {value}: la columna admite dos decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la configuración de divulgación antes de publicar.',
   'pending.ceiling.prima_vacacional_pct':
     'Es una FRACCIÓN: 0.25 son 25 %. El tope de 1 (100 %) lo ponemos nosotros, no la ley — el art. 80 LFT fija el mínimo y ningún máximo. Está ahí para atajar la errata de teclear «25» leyendo la etiqueta «25 %», que multiplica la prima por cien sobre un finiquito que se paga y no vuelve. Un despacho que de verdad pague por encima del 100 % tiene que ensanchar este tope en el catálogo, y entonces queda escrito quién y cuándo.',
+  'pending.ceiling.cotejo_umbral_confianza':
+    'Es una FRACCIÓN: 0.98 son 98 % de confianza. Por encima de 1 ningún cotejo propuesto lo alcanzaría, y el cotejo automático quedaría apagado sin decirlo.',
   'error.VALIDATION_ERROR.trial_balance.no_carried_opening':
     'La balanza desde {from} no tiene saldo inicial arrastrado y la política \'anexo24_balanza_saldo_inicial\' está en \'exigir_cierre_duro\': {previous, select, none {no hay periodo anterior} other {{period} está en \'{status}\'}}. Cierre en duro el periodo anterior o cambie el criterio a \'derivar_del_mayor\'.',
   // ---- end of MNE-001-733 part b ----
@@ -14313,6 +14324,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.pending.dismiss.option.note': 'Por qué no aplica',
   'help.pending.reopen.description': 'Reabre una definición ya resuelta (la política cambió)',
   'help.pending.reopen.option.entity': 'Entidad legal',
+  'help.pending.reopen.option.user': 'Quién la reabre',
   // ---- MNE-001-324 part 2: --jurisdiction on the pending writers ----
   'help.pending.define.option.jurisdiction':
     'Contesta por toda entidad de esta jurisdicción fiscal (MX o US) que no tenga respuesta propia; --entity debe ser una de ellas',
@@ -14979,6 +14991,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.check.active_legal_entities': 'Entidades legales',
   'doctor.check.account_roles_seeded': 'Roles de cuenta',
   'doctor.check.withholding_roles_follow_layout': 'Cuentas de retenciones',
+  'doctor.check.policy_answers_readable': 'Respuestas del panel',
   'doctor.check.creditable_ieps_can_post': 'Roles del IEPS recibido',
   'doctor.check.bill_vat_has_its_document': 'IVA de gastos con su comprobante',
   'doctor.check.risk_premium_of_next_pay_period': 'Prima de riesgo de trabajo',
@@ -15042,6 +15055,11 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.withholding_accounts.off':
     '{count, plural, one {# entidad} other {# entidades}} cuyos roles de retenciones no siguen {key}: {list}',
   'doctor.withholding_accounts.fix': '{command} --dry-run, y después sin --dry-run',
+  'doctor.policy_answers.ok': 'el sistema sabe leer todas las respuestas vigentes',
+  'doctor.policy_answers.unreadable':
+    '{count, plural, one {# respuesta} other {# respuestas}} que el sistema no sabe leer; la operación que necesite una se detiene hasta que se conteste otra vez: {list}',
+  'doctor.policy_answers.fix':
+    '{reopen}, y después {define}; entre una y otra, y si no contestas, la entidad opera con la omisión',
   'doctor.received_ieps_roles.ok': 'toda entidad con el IEPS acreditable ({key}) tiene las cuentas que necesita',
   'doctor.received_ieps_roles.missing':
     '{count, plural, one {a # entidad} other {a # entidades}} con {key} = acreditable {count, plural, one {le} other {les}} faltan roles de IEPS: {list}. Sus compras con IEPS esperan sin contabilizarse',

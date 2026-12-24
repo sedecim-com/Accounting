@@ -363,3 +363,19 @@ export async function saldoDe(cuentaId: string, periodoId: string): Promise<numb
   );
   return Number(rows[0]?.s ?? 0);
 }
+
+/**
+ * MNE-001-1276 (#1520). An answer as a version before the check stored it, on
+ * the entity's own row: any text at all. `resolvePolicy` refuses it today, so
+ * the row is born with the value in force and the text is written over it.
+ */
+export async function storeUncheckedAnswer(
+  f: Pick<Fixture, 'tenantId' | 'entityId' | 'userId'>, key: string, value: string
+): Promise<void> {
+  const ctx = { tenantId: f.tenantId, entityId: f.entityId };
+  await resolvePolicy(ctx, key, (await getPolicy(ctx, key)).value, f.userId);
+  await query(
+    'UPDATE policy_decisions SET resolved_value = $4 WHERE tenant_id = $1 AND entity_id = $2 AND key = $3 AND jurisdiction IS NULL',
+    [f.tenantId, f.entityId, key, value]
+  );
+}

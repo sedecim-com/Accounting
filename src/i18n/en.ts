@@ -263,6 +263,10 @@ export const EN = {
   'error.ALREADY_VOID': 'Journal entry is already voided',
   // vat-overcredit.ts
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" is not a value this system knows ({known}); nothing was posted.',
+  // MNE-001-1276 · what `getPolicy` says of a value in force that is not an answer of its key.
+  // `held`: answer (the firm gave it) or default (the seeded copy); `why` is the panel's own refusal.
+  'error.POLICY_VALUE_UNKNOWN.stored':
+    'The {held, select, default {stored default} other {stored answer}} of the policy {policy} is "{value}", which is not an answer this system can read, so the operation stops instead of choosing one for you. {why} What is stored was not changed. To answer it again: {fix}.',
   // MNE-001-956 · `account role set` away from an account with history, under role_repoint_with_history = refuse.
   // `qualifier` is '' or '[q]'; `side` is debit, credit or zero.
   'error.VALIDATION_ERROR.account_role.repoint_has_history':
@@ -386,6 +390,8 @@ export const EN = {
     'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
+  'error.FORBIDDEN.policy_answer_not_admin':
+    'The administrator answers the policy panel: it takes a user with settings:manage, and {user} has no such permission. Nothing was written for {policy}. Name another user with --user.',
   'filing.workpaper.iva.finding_proration_by_destination':
     'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
@@ -6490,6 +6496,9 @@ export const EN = {
     'To define ({count})',
   'pending.policies.heading_note':
     ' — operating with defaults meanwhile',
+  // MNE-001-1276 · the answers in force the system cannot read, listed before anything else to define.
+  'pending.policies.unreadable_heading': 'Answers the system cannot read ({count}): the operation that needs one stops',
+  'pending.policies.unreadable_fix': 'To answer it again: {fix}',
   'pending.policies.define_hint':
     '→  mnemosine pending define <key> <value>',
   'pending.policies.label.impact':
@@ -6511,7 +6520,7 @@ export const EN = {
   'pending.define.not_found':
     'There is no pending decision with key "{key}". List the open ones with: mnemosine pending',
   'pending.define.input_hint':
-    '(number, free-form value, or empty to cancel)',
+    '(number, value, or empty to cancel)',
   'pending.define.cancelled':
     'Cancelled; still pending.',
   'pending.define.ambiguous':
@@ -6583,6 +6592,7 @@ export const EN = {
     'The row of "{by}" comes first and holds no answer, so the answer of "{answer}" below it does not count. Define or reopen the key in that scope to change it.',
   'pending.explain.not_applicable':
     'This key does not apply to the entities of {code}: it is not seeded, listed or asked there, and a reader that still asks gets the value above.',
+  'pending.explain.unreadable': 'No operation reads this value: it stops. {why}',
   // ---- end of MNE-001-325 ----
   'policy_preview.threshold.intro':
     'Of your {count, plural, one {# received invoice} other {# received invoices}}:',
@@ -14835,9 +14845,12 @@ WHAT IS RECORDED
     'The SOAP envelope is {size} MB and Sovos refuses more than 10 MB (the limit is on the whole envelope, not only on the XML).',
   // src/services/policy
   'error.VALIDATION_ERROR.policy.not_a_number':
-    '"{policy}" is a number ({unit, select, dias {days} fraccion {a fraction} conteo {a count} other {{unit}}}) and "{value}" is not one.',
+    '"{policy}" is a number ({unit, select, dias {days} fraccion {a fraction} conteo {a count} legal_currency {an amount in the legal currency of the entity} other {{unit}}}) and "{value}" is not one.',
   'error.VALIDATION_ERROR.policy.too_many_decimals': '"{policy}" takes {allowed} decimal(s) and "{value}" has {given}.',
   'error.VALIDATION_ERROR.policy.below_min': '"{policy}" cannot be less than {min}; got "{value}".',
+  // MNE-001-1276. `code` is the jurisdiction whose options were compared, or `none` for the universal ones.
+  'error.VALIDATION_ERROR.policy.not_an_option':
+    '"{value}" is not one of the options of "{policy}"{code, select, none {} MX { for a Mexican entity} US { for a United States entity} other { in {code}}}: {options}.',
   'error.VALIDATION_ERROR.policy.above_max': '"{policy}" cannot be more than {max}; got "{value}".{explained, select, yes { {why}} other {}}',
   'error.VALIDATION_ERROR.policy.below_legal_floor':
     '"{policy}" is {value} and the law sets a minimum of {floor} on {date}. {note} That minimum is not up to the firm and the panel cannot offer to lower it: paying above it is a benefit, paying below it is a labor claim with the calculation of this system as evidence.',
@@ -14881,6 +14894,8 @@ WHAT IS RECORDED
     'The stored publication rounding is {value}: the column holds two decimals, so a value under 0.01 became zero. Correct round_to_nearest in the disclosure configuration before publishing.',
   'pending.ceiling.prima_vacacional_pct':
     'It is a FRACTION: 0.25 means 25 %. The ceiling of 1 (100 %) is ours, not the law\'s: LFT art. 80 sets the minimum and no maximum. It is there to stop the slip of typing "25" on reading the label "25 %", which multiplies the premium by a hundred on a settlement that is paid and does not come back. A firm that really pays more than 100 % has to widen this ceiling in the catalog, and then who did it and when is on record.',
+  'pending.ceiling.cotejo_umbral_confianza':
+    'It is a FRACTION: 0.98 means 98 % confidence. Above 1 no proposed match would ever reach it, and the automatic match would be off without saying so.',
   'error.VALIDATION_ERROR.trial_balance.no_carried_opening':
     'The trial balance from {from} has no opening balance carried forward and the policy \'anexo24_balanza_saldo_inicial\' is set to \'exigir_cierre_duro\': {previous, select, none {there is no previous period} other {{period} is in \'{status}\'}}. Hard-close the previous period or change the answer to \'derivar_del_mayor\'.',
   // ---- end of MNE-001-733 part b ----
@@ -15560,6 +15575,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.pending.dismiss.option.note': 'Why it does not apply',
   'help.pending.reopen.description': 'Reopens an already resolved definition (the policy changed)',
   'help.pending.reopen.option.entity': 'Legal entity',
+  'help.pending.reopen.option.user': 'Who reopens it',
   // ---- MNE-001-324 part 2: --jurisdiction on the pending writers ----
   'help.pending.define.option.jurisdiction':
     'Answer for every entity of this fiscal jurisdiction (MX or US) that has no answer of its own; --entity must be one of them',
@@ -16251,6 +16267,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.check.active_legal_entities': 'Legal entities',
   'doctor.check.account_roles_seeded': 'Account roles',
   'doctor.check.withholding_roles_follow_layout': 'Withholding accounts',
+  'doctor.check.policy_answers_readable': 'Policy answers',
   'doctor.check.creditable_ieps_can_post': 'Received IEPS roles',
   'doctor.check.bill_vat_has_its_document': 'Bill VAT with its document',
   'doctor.check.risk_premium_of_next_pay_period': 'Work-risk premium',
@@ -16328,6 +16345,12 @@ With --all-entities a skipped or busy entity is not a failure.`,
   /** `list` is up to three `entity (plan)`, joined by « · »; the plan is the one `account role sync --dry-run` prints. */
   'doctor.withholding_accounts.off': '{count} entity(ies) whose withholding roles do not follow {key}: {list}',
   'doctor.withholding_accounts.fix': '{command} --dry-run, then without --dry-run',
+  // MNE-001-1276. `list` is every answer, `entities: reason`, joined by « · »; the reason is the panel's own refusal.
+  'doctor.policy_answers.ok': 'every answer in force is one the system can read',
+  'doctor.policy_answers.unreadable':
+    '{count, plural, one {# answer} other {# answers}} the system cannot read; the operation that needs one stops until it is answered again: {list}',
+  'doctor.policy_answers.fix':
+    '{reopen}, and then {define}; between the two, and if you do not answer, the entity runs on the default',
   /** `key` is the panel key that makes a received IEPS creditable (MNE-001-496). */
   'doctor.received_ieps_roles.ok': 'every entity whose IEPS is creditable ({key}) has the accounts it needs',
   /** `list` is up to three `entity → missing roles`, joined by «; »; the roles are codes. */

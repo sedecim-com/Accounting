@@ -3,9 +3,9 @@ import { apartarCatalogos } from './helpers/catalogos-globales.js';
 import { v4 as uuidv4 } from 'uuid';
 import { Command } from 'commander';
 import { query } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, storeUncheckedAnswer, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
-import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
+import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { calculatePaycheck } from '../../src/services/payroll/common/paycheck-service.js';
 import { acumularPasivoPatronal } from '../../src/services/payroll/common/employer-liability-service.js';
 import { approvePayRun } from '../../src/services/payroll/common/pay-run-service.js';
@@ -384,12 +384,7 @@ describe('5 Â· una respuesta que el lector no entiende no se colapsa a la omisiÃ
        ON CONFLICT DO NOTHING`,
       [estado]
     );
-    await resolvePolicy(
-      { tenantId: e.f.tenantId, entityId: e.f.entityId },
-      clave,
-      valor,
-      'ataque@example.test'
-    );
+    await storeUncheckedAnswer(e.f, clave, valor);
     return e;
   }
 
@@ -409,7 +404,7 @@ describe('5 Â· una respuesta que el lector no entiende no se colapsa a la omisiÃ
     );
     await expect(
       acumularPasivoPatronal({ tenantId: e.f.tenantId, payRunId: e.payRunId })
-    ).rejects.toThrow(/provision_cuotas_patronales is set to "por_corridas"/);
+    ).rejects.toThrow(/"por_corridas" is not one of the options of "provision_cuotas_patronales"/);
     // Y no deja medio pasivo escrito con el criterio que no era.
     expect(await pasivosDe(e)).toEqual([]);
   });
@@ -420,7 +415,7 @@ describe('5 Â· una respuesta que el lector no entiende no se colapsa a la omisiÃ
     );
     await expect(
       acumularPasivoPatronal({ tenantId: e.f.tenantId, payRunId: e.payRunId })
-    ).rejects.toThrow(/provision_cuotas_patronales is set to "mensual"/);
+    ).rejects.toThrow(/"mensual" is not one of the options of "provision_cuotas_patronales"/);
     expect(await pasivosDe(e)).toEqual([]);
   });
 
@@ -430,7 +425,7 @@ describe('5 Â· una respuesta que el lector no entiende no se colapsa a la omisiÃ
     );
     await expect(
       acumularPasivoPatronal({ tenantId: e.f.tenantId, payRunId: e.payRunId })
-    ).rejects.toThrow(/isn_estado_que_causa is set to "domicilio"/);
+    ).rejects.toThrow(/"domicilio" is not one of the options of "isn_estado_que_causa"/);
     expect(await pasivosDe(e)).toEqual([]);
   });
 });

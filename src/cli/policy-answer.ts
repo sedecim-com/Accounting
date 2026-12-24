@@ -5,8 +5,8 @@ import type { PolicyOption } from '../services/policy/pending-catalog.js';
 // WHAT A TYPED ANSWER TO A POLICY PROMPT MEANS
 //
 // Both prompts that resolve a policy — `pending define` and the setup wizard
-// (`init`, section 4) — print a numbered list and accept "a number, or a
-// free-form value". They used to decide with `Number(answer)`: any string that
+// (`init`, section 4) — print a numbered list and accept a number, or a value
+// typed out (whether it is an answer is `resolvePolicy`'s to say). They used to decide with `Number(answer)`: any string that
 // parsed to an integer between 1 and the list length was taken as a POSITION.
 //
 // That silently saved a value the accountant did not type. `Number('1.00')` is

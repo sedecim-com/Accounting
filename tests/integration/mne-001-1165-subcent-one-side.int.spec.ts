@@ -117,7 +117,7 @@ describe('MNE-001-1165 · the sub-cent adjustment of a parent with fractions on 
   it('an answer the reader does not know is refused by key, and no draft is left', async () => {
     enterTenant(unknown.tenantId);
     await query(`UPDATE policy_decisions SET resolved_value = 'both_sides' WHERE tenant_id = $1 AND key = 'subcent_adjustment_side'`, [unknown.tenantId]);
-    await expect(draftSubcentAdjustment(scope(unknown), unknown.userId)).rejects.toThrow(/subcent_adjustment_side.*both_sides.*nearest_cent, one_side/);
+    await expect(draftSubcentAdjustment(scope(unknown), unknown.userId)).rejects.toThrow(/subcent_adjustment_side.*both_sides/);
     const drafts = await query(`SELECT 1 FROM journal_entries WHERE entity_id = $1 AND status = 'draft'`, [unknown.entityId]);
     expect(drafts.rows).toHaveLength(0);
   });
