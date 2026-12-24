@@ -5340,6 +5340,7 @@ Commands:
   edit|editar [options] <ref>      Edit a DRAFT invoice: dates, memo or its
                                    lines (issued ones are voided or credited,
                                    never edited)
+  line|linea                       The lines of an issued invoice
   delete|eliminar [options] <ref>  Delete a DRAFT that never touched the ledger;
                                    its folio stays as a documented gap
   series|serie                     Folio series: the counters this entity draws
@@ -5431,7 +5432,9 @@ Options:
   --line <spec...>         a line:
                            "account=4100;qty=2;price=1500;tax-rate=16;description=…".
                            tax-rate= is a RATE in % (16 means 16%), not an
-                           amount. See the key list below
+                           amount. On Mexican books a line with no rate says
+                           vat=0, vat=exento or vat=no_objeto. See the key list
+                           below
   --from-file <path>       JSON array of lines instead of repeated --line
   --date <date>            invoice date (YYYY-MM-DD); defaults to today
   --due-date <date>        due date; defaults to the customer's payment terms
@@ -5450,7 +5453,8 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
   quantity      same as qty
   price         unit price before tax (required)
   unit-price    same as price
-  tax-rate      IVA RATE in percent: 16 means 16% — NOT an amount
+  vat           VAT of the line: 16, 8 (border region), 0, exento or no_objeto; required on Mexican books unless tax-rate says the rate
+  tax-rate      IVA RATE in percent: 16 means 16% — NOT an amount; one in force on the invoice date
   tax           deprecated (warns; retired in 2.0.0): same as tax-rate
   tax-code      tax code of the line
   description   the line's text; defaults to the account name
@@ -5466,6 +5470,9 @@ Examples:
   mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
   # Goods and services on one document, against the customer's purchase order.
   mnemosine invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
+  # On Mexican books every line says its VAT. With no rate to give, vat= says why:
+  # vat=0 (taxed at 0%), vat=exento (exempt) or vat=no_objeto (not subject to VAT).
+  mnemosine invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
 ```
 
 ### `mnemosine invoice issue` (alias: emitir)
@@ -5564,6 +5571,51 @@ Examples:
   mnemosine invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
   # Replace ALL the lines of the draft: what you pass IS the invoice.
   mnemosine invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
+```
+
+### `mnemosine invoice line` (alias: linea)
+
+```
+Usage: mnemosine invoice line|linea [options] [command]
+
+The lines of an issued invoice
+
+Options:
+  -h, --help                 display help for command
+
+Commands:
+  set|fijar [options] <ref>  Say the VAT regime of a line with no VAT, on an
+                             invoice already issued: neither its amounts nor its
+                             entry change
+  help [command]             display help for command
+```
+
+#### `mnemosine invoice line set` (alias: fijar)
+
+```
+Usage: mnemosine invoice line set|fijar [options] <ref>
+
+Say the VAT regime of a line with no VAT, on an invoice already issued: neither
+its amounts nor its entry change
+
+Arguments:
+  ref                      invoice number or id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --line <n>               line number
+  --vat <regime>           0 (taxed at 0 %), exento (exempt) or no_objeto (not
+                           subject to VAT)
+  --reason <text>          why it takes that regime; kept in the audit trail
+  -y, --yes                skip the confirmation prompt
+  -h, --help               display help for command
+
+Examples:
+  A sale with no VAT, typed before the lines said their regime, was the rent of a house:
+    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "House rent"
 ```
 
 ### `mnemosine invoice delete` (alias: eliminar)
@@ -11056,7 +11108,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id
-  --type <N|C>                             envelope type: N normal, C amended (needs --modified) (default: "N")
+  --type <N|C>                             envelope type: N normal, C amended (needs --modified). Without it, N; or C when the month already has a sealed normal balance
   --closing                                the year-end balance, filed as month 13 — not December again
   --modified <date>                        date the balance being amended was modified (FechaModBal); required with --type C
   --dry-run                                build it and show the verdict; archive nothing and write no file
@@ -11073,7 +11125,8 @@ through the Buzón Tributario in the SAT portal is always yours.
 Examples:
   # The monthly balance, shown and checked before it is archived.
   mnemosine e-accounting balance generate --period 2026-07 --dry-run
-  # An amended filing: type C needs the date the balance it replaces was modified.
+  # An amended filing: type C needs the date the balance was modified. Without
+  # --type it is N, or C when the month already has a sealed normal balance.
   mnemosine e-accounting balance generate --period 2026-07 --type C --modified 2026-09-15 --yes
   # The year-end balance, filed as month 13. With --closing the period names the
   # FISCAL YEAR: it declares the closing adjustments, not December again.
@@ -11177,8 +11230,8 @@ Options:
   -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
-  --closing                                the vouchers of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)
+  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; December carries the year-end vouchers too
+  --closing                                not for these files: their schemas have no month 13, and the year-end vouchers go in December (--period 2026-12)
   --request-type <AF|FC|DE|CO>             the request the file answers (TipoSolicitud): AF audit, FC compulsory check, DE refund, CO offset; no default
   --order-number <number>                  audit order number (NumOrden), required with AF and FC: ABC1234567/26
   --procedure-number <number>              filing number (NumTramite), required with DE and CO: DE202600000009
@@ -11199,8 +11252,8 @@ Examples:
   mnemosine e-accounting voucher generate --period 2026-07 --request-type AF --order-number ABC1234567/26 --dry-run
   # A refund request: DE and CO carry the procedure number, not an order number.
   mnemosine e-accounting voucher generate --period 2026-07 --request-type DE --procedure-number DE202600000009 -o polizas-2026-07.xml --yes
-  # Month 13: with --closing, --period names the fiscal year.
-  mnemosine e-accounting voucher generate --closing --period 2026 --request-type AF --order-number ABC1234567/26 --dry-run
+  # December also carries the vouchers of the year-end period: these files have no month 13.
+  mnemosine e-accounting voucher generate --period 2026-12 --request-type AF --order-number ABC1234567/26 --dry-run
 ```
 
 ### `mnemosine e-accounting subledger` (alias: auxiliar)
@@ -11238,8 +11291,8 @@ Options:
   -o, --output <path>                      write the XML to this path, or the ZIP the SAT asks for if it ends in .zip (the artifact store keeps its own copy)
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
-  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; with --closing, the fiscal year (2026)
-  --closing                                the auxiliary of month 13, where the year-end adjustments fall; with it, --period names the fiscal year (2026)
+  --period <expr>                          period to declare: 2026-02, its name, or the fiscal period id; December carries the year-end vouchers too
+  --closing                                not for these files: their schemas have no month 13, and the year-end vouchers go in December (--period 2026-12)
   --request-type <AF|FC|DE|CO>             the request the file answers (TipoSolicitud): AF audit, FC compulsory check, DE refund, CO offset; no default
   --order-number <number>                  audit order number (NumOrden), required with AF and FC: ABC1234567/26
   --procedure-number <number>              filing number (NumTramite), required with DE and CO: DE202600000009
@@ -11260,8 +11313,8 @@ Examples:
   mnemosine e-accounting subledger generate --period 2026-07 --kind folios --request-type AF --order-number ABC1234567/26 --dry-run
   # The account and sub-account auxiliary for an offset request, written to disk.
   mnemosine e-accounting subledger generate --period 2026-07 --kind accounts --request-type CO --procedure-number CO202600000011 -o auxiliar-2026-07.xml --yes
-  # Month 13: with --closing, --period names the fiscal year.
-  mnemosine e-accounting subledger generate --closing --period 2026 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
+  # December also carries the vouchers of the year-end period: these files have no month 13.
+  mnemosine e-accounting subledger generate --period 2026-12 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
 ```
 
 ## `mnemosine diot`

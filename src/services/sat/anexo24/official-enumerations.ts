@@ -80,3 +80,6 @@ export function officialEnumeration(type: OfficialEnumeration): ReadonlySet<stri
   }
   return values;
 }
+
+/** The characters the Num attribute of a check node admits (maxLength in the vouchers schema). A longer one fails the whole file. */
+export const CHECK_NUMBER_MAX = 20;

@@ -49,7 +49,7 @@ async function draft(f: Fixture, customerId: string) {
     invoice_date: day(),
     due_date: day(),
     currency_code: 'MXN',
-    lines: [{ revenue_account_id: revenue, unit_price: '100.00', quantity: '1' }],
+    lines: [{ revenue_account_id: revenue, unit_price: '100.00', quantity: '1', vat_regime: '0' }],
     created_by: f.userId,
   });
 }

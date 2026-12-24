@@ -3,6 +3,7 @@ import Decimal from 'decimal.js';
 import { ValidationError } from '../../../utils/errors.js';
 import { validateAgainstCfdi40Xsd, type Cfdi40Verdict } from './official-xsd.js';
 import { cfdiTimestampAt } from './place-of-issue-clock.js';
+import type { SaleLineFactor } from '../../fiscal/vat-regime.js';
 
 // ============================================================
 // CFDI 4.0 TIPO I (ingreso) FROM AN INVOICE (#105 · MNE-001-295)
@@ -30,9 +31,10 @@ import { cfdiTimestampAt } from './place-of-issue-clock.js';
 //     concept, tax on the rounded base) and must equal what the invoice booked:
 //     a CFDI whose Total differs from the receivable would be a second,
 //     different document for the same sale.
-//   · Line tax follows the convention the IVA workpaper already reads:
-//     tax_code 'exento' = Exento; tax_rate null = not subject (ObjetoImp 01);
-//     any rate, 0 included = Tasa.
+//   · Line tax is the regime the line states (MNE-001-1305, #1531): a
+//     rate, 0 included, is written as subject (02) with that rate; exempt, as
+//     subject with the exempt factor; not subject, as 01 with no transfer. A line
+//     that states none is a gap: it used to be stamped as not subject.
 // ============================================================
 
 export interface CfdiIssuer {
@@ -59,7 +61,8 @@ export interface CfdiInvoiceLine {
   description: string | null;
   quantity: string;
   unitPrice: string;
-  taxCode: string | null;
+  /** What the line states of its VAT; null when it states nothing. */
+  factor: SaleLineFactor | null;
   taxRate: string | null;
   /** c_ClaveProdServ */
   productCode: string | null;
@@ -124,6 +127,8 @@ function gaps(input: IncomeCfdiInput): string[] {
     need(line.description, `line ${line.lineNumber}.description`);
     need(line.productCode, `line ${line.lineNumber}.cfdi_product_code`);
     need(line.unitCode, `line ${line.lineNumber}.cfdi_unit_code`);
+    need(line.factor, `line ${line.lineNumber}.vat_regime`);
+    if (line.factor === 'tasa') need(line.taxRate, `line ${line.lineNumber}.tax_rate`);
   }
   return missing;
 }
@@ -141,11 +146,11 @@ function concept(line: CfdiInvoiceLine): Concept {
   const quantity = new Decimal(line.quantity);
   const unitPrice = new Decimal(line.unitPrice);
   const amount = rounded(quantity.times(unitPrice));
-  if ((line.taxCode ?? '').trim().toLowerCase() === 'exento') {
+  if (line.factor === 'exento') {
     return { line, quantity, unitPrice, amount, tax: { exempt: true, rate: null, amount: new Decimal(0) } };
   }
-  if (line.taxRate === null) return { line, quantity, unitPrice, amount, tax: null };
-  const rate = new Decimal(line.taxRate).dividedBy(100);
+  if (line.factor === 'no_objeto') return { line, quantity, unitPrice, amount, tax: null };
+  const rate = new Decimal(line.taxRate as string).dividedBy(100);
   return { line, quantity, unitPrice, amount, tax: { exempt: false, rate, amount: rounded(amount.times(rate)) } };
 }
 

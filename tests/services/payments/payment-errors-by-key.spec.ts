@@ -185,6 +185,13 @@ describe('MNE-001-480 · the sites throw by key, before touching the database', 
     );
   });
 
+  it.each(['proveedor', 'cliente'] as const)('a cheque number of 21 characters, on the side of the %s; 20 pass (MNE-001-1283)', async (side) => {
+    const number = '123456789012345678901';
+    expect(() => assertRastroDePago({ paymentMethod: 'check', checkNumber: number.slice(0, 20) }, side)).not.toThrow();
+    const err = await caught(() => assertRastroDePago({ paymentMethod: 'check', checkNumber: ` ${number} ` }, side));
+    expect(err).toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.payment.cheque_too_long', params: { cheque: number } } });
+  });
+
   it('both destination banks, with 999 as the national one: the select adds the code sentence', async () => {
     const err = await caught(() =>
       assertRastroDePago({ paymentMethod: 'spei', bancoDestinoSat: '999', bancoDestinoExtranjero: 'Banco Ejemplo', cuentaDestino: '1234' }, 'proveedor')

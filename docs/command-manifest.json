@@ -3811,7 +3811,7 @@
         {"name":"period","flags":"--period <expr>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
-        {"name":"type","flags":"--type <N|C>","type":"string","required":false,"choices":["N","C"],"default":"N"},
+        {"name":"type","flags":"--type <N|C>","type":"string","required":false,"choices":["N","C"]},
         {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
@@ -5677,6 +5677,28 @@
         {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
       ],
       "output": {"formats":["json"],"file":false}
+    },
+    {
+      "path": "invoice line set",
+      "aliases": ["fijar"],
+      "risk": "escritura",
+      "agent": false,
+      "draft_only": false,
+      "idempotency_key": {"behaviour":"not-offered"},
+      "locality": {"remote":"server","file_inputs":[],"file_outputs":[],"interactive":false,"long_running":false},
+      "arguments": [
+        {"name":"ref","type":"string","required":true}
+      ],
+      "options": [
+        {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"line","flags":"--line <n>","type":"string","required":true},
+        {"name":"reason","flags":"--reason <text>","type":"string","required":true},
+        {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false},
+        {"name":"user","flags":"-u, --user <email>","type":"string","required":false},
+        {"name":"vat","flags":"--vat <regime>","type":"string","required":true},
+        {"name":"yes","flags":"-y, --yes","type":"boolean","required":false}
+      ],
+      "output": {"formats":[],"file":false}
     },
     {
       "path": "invoice list",

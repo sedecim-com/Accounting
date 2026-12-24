@@ -1843,21 +1843,22 @@ export const POLICY_CATALOG: PolicySpec[] = [
     category: 'contable',
     question: 'Generating the Anexo 24 catalogue with accounts that have no grouping code: refuse, or emit them?',
     impact:
-      'The CtaCatalogo node requires CodigoAgrupador on every account. An account without one either ' +
-      'gets left out of the file — so the balance references an account the catalogue does not ' +
-      'declare — or goes in empty and the XSD rejects it.',
+      'The CtaCatalogo node requires CodigoAgrupador on every account. RMF rule 2.8.1.5 fr. I ' +
+      'wants the account number to be the same in the catalogue and in the balance of the period. So ' +
+      'an account with a balance or movement in the month, or with a filed account under it, always ' +
+      'stops the file until it has its code. This choice is about the ones at zero: stop for them ' +
+      'too, or leave them out of the catalogue and of the balance.',
     options: [
       { value: 'bloquear', label: 'Refuse to generate until every account carries its grouping code' },
-      { value: 'omitir_y_avisar', label: 'Leave them out of the file and list them' },
+      { value: 'omitir_y_avisar', label: 'Leave out, and list, the ones with no balance and no movement in the month; refuse for the others (RMF rule 2.8.1.5 fr. I)' },
     ],
     defaultValue: 'bloquear',
     defaultRationale:
-      'Emitting an incomplete catalogue is worse than emitting none: the balance filed afterwards ' +
-      'references accounts the catalogue never declared, and that inconsistency is exactly what the ' +
-      'authority validates across filings. Stopping costs a mapping session; filing a catalogue that ' +
-      'contradicts the balance costs a rejection with the deadline already spent.',
+      'An account at zero this month can move the next one, and then its missing code stops the file ' +
+      'with the deadline running. Stopping now costs a mapping session, done once for every month ' +
+      'that follows.',
     whyAsking:
-      'Every account in the file needs its SAT grouping code, and I can either stop and tell you which ones are missing or hand you a catalogue that does not match the balance you will file next.',
+      'Every account in the file needs its SAT grouping code. For the ones at zero I can either stop and tell you which they are, or leave them out of the month and list them.',
     whatIDo: 'I refuse to generate and name the accounts that are missing their grouping code.',
     ifSkipped: 'I refuse and name them.',
     priority: 25,

@@ -443,6 +443,7 @@ describe('writeOpeningInvoices', () => {
       ['100000.0000', '4000.0000'],
       ['16000.0000', '0.0000'],
       ['116000.0000', '4000.0000'],
+      ['tasa', 'exento'],
     ]);
     expect(calls(/DELETE FROM invoice_lines/)).toHaveLength(0);
   });

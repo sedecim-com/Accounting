@@ -256,6 +256,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.grouping_code.not_in_catalog':
     'El código agrupador "{code}" no está en el catálogo c_CodAgrup vigente al {date}. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
   'accounting.grouping_code.invalid': 'Código agrupador inválido: {code}',
+  'accounting.grouping_code.heading':
+    'El código agrupador {code} «{name}» se acepta, y es un rubro: la regla 2.8.1.5 fr. I de la RMF 2026 pide el valor de la subcuenta de primer nivel más apropiada para la cuenta. Tiene {subaccounts}{more, plural, =0 {} one {, y una más: {last}} other {, y # más, hasta {last}}}.',
   // journal-entry-service.ts: `entry preview` and `entry edit`
   'accounting.entry_preview.period_closed': 'el periodo está {status}: aplicar fallará',
   'accounting.entry_preview.soft_close_refuses':
@@ -3284,6 +3286,32 @@ export const ES: Record<keyof typeof EN, string> = {
     'esta ruta no lee {field}, mándalo como {read}',
   'error.VALIDATION_ERROR.invoice_payment.not_read.notes':
     'esta ruta no lee notes y un cobro no guarda notas, quítalo del cuerpo',
+  'error.VALIDATION_ERROR.invoice.vat_missing':
+    'El renglón {line} no dice su IVA, y un cero no distingue una venta al 0 % de una exenta ni de una no objeto del impuesto. Agrega al renglón una de estas respuestas: {allowed}, vat=exento (exento: LIVA arts. 9o., 15 y 20) o vat=no_objeto (no objeto: LIVA art. 4o.-A). En la API es el campo `vat_regime`. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_rate_not_in_force':
+    'Renglón {line}: {value} no es una tasa de IVA vigente el {date} (se escribe en por ciento, 16 para el 16 %). Ese día esta entidad puede usar {allowed}; en una venta que no lleva IVA, vat=exento o vat=no_objeto. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_border_rate':
+    'Renglón {line}: el 8 % es el IVA de los decretos de la región fronteriza, y el {date} esta entidad no puede usarlo: {why, select, undeclared {no ha declarado su región fronteriza} none {declaró que no está en ninguna región fronteriza} starts_later {declaró su región fronteriza sólo desde el {from}} other {ningún decreto vigente ese día lo concede}}. Puede usar {allowed}.{why, select, not_in_force {} other { Si su establecimiento está en la región y presentó el aviso, decláralo con `mnemosine entity edit <entidad> --border-region <northern|southern> --border-region-from <fecha> --border-region-evidence <aviso>`.}} No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_contradicted':
+    'El renglón {line} dice dos cosas de su IVA: vat={regime} y {other}. Deja la correcta. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.vat_regime_not_mexican':
+    'El renglón {line} declara un régimen de IVA mexicano (vat=) y esta entidad no lleva libros mexicanos. Quítalo del renglón. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_unknown':
+    'Régimen de IVA desconocido "{value}" para un renglón ya emitido: uno de {allowed}. Un renglón que debía llevar IVA se corrige anulando la factura (`mnemosine invoice void`) y emitiendo otra. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_reason':
+    'Di por qué el renglón {line} lleva ese régimen, con --reason "<motivo>": queda en la bitácora. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_draft':
+    'La factura {invoice} todavía es un borrador: cambia sus renglones con `mnemosine invoice edit {invoice} --line "…;vat=exento"`. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_taxed':
+    'El renglón {line} de {invoice} está gravado al {rate} %, con {tax} de IVA, y su póliza lo contabilizó: ése es su régimen. Si la venta no lleva IVA, anula la factura (`mnemosine invoice void {invoice}`) y emite otra. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_from_cfdi':
+    'La factura {invoice} nació de su CFDI, y el papel de IVA lee ahí el régimen: no hay nada que decir en su renglón {line}. No se escribió nada.',
+  'error.VALIDATION_ERROR.invoice.line_vat_stamped':
+    'El renglón {line} de {invoice} ya dice vat={before}, y su CFDI se timbró así. Para cambiarlo a {after}, cancela el CFDI y emite otra factura. No se escribió nada.',
+  'filing.workpaper.iva.finding_sale_regime_unstated':
+    '{base} de ventas sin IVA está en facturas capturadas a mano cuyos renglones no dicen si van al 0 %, si son exentos o si no son objeto del impuesto. Factura (renglones): {invoices}{more, plural, =0 {} one { y # factura más} other { y # facturas más}}. Sólo los del 0 % cuentan como gravados en la proporción con la que se acredita el IVA pagado (LIVA art. 5o. fr. V inc. c). {changes, select, yes {Contados al 0 %, se acreditan {now}; si fueran exentos o no objeto, {ifExempt}. } other {}}{effect, select, stops {El IVA pagado se acredita en una proporción, así que no hay cifra que declarar hasta que cada renglón lo diga} other {Se cuentan al 0 %: confírmalo antes de declarar}}, con `mnemosine invoice line set <factura> --line <n> --vat 0|exento|no_objeto --reason "<motivo>"`. No toca la póliza.',
+  'ar.invoice.line.vat_set':
+    '{invoice} renglón {line}: IVA {before, select, unstated {no lo había dicho} exento {exento} no_objeto {no objeto} other {0 %}} → {after, select, exento {exento} no_objeto {no objeto} other {0 %}}. La póliza no cambió.',
   'error.VALIDATION_ERROR.bill.vat_regime_unknown': 'Renglón {line}: "{value}" no es un régimen de IVA. Usa uno de {allowed}.',
   'error.VALIDATION_ERROR.bill.vat_regime_tax_mismatch':
     'El renglón {line} declara IVA al {regime} %, que son {expected} sobre su importe, y trae {tax} de impuesto.',
@@ -4168,11 +4196,11 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_account_without_grouping_code.question':
     'Generar el catálogo del Anexo 24 con cuentas sin código agrupador: ¿negarse o emitirlas?',
   'policy.anexo24_account_without_grouping_code.impact':
-    'El nodo CtaCatalogo exige CodigoAgrupador en cada cuenta. Una cuenta sin él o se queda fuera del archivo —y la balanza hace referencia a una cuenta que el catálogo no declara— o entra vacía y el XSD la rechaza.',
+    'El nodo CtaCatalogo exige CodigoAgrupador en cada cuenta. La regla 2.8.1.5 fr. I de la RMF pide que el número de cuenta corresponda en el catálogo y en la balanza del periodo. Por eso una cuenta con saldo o movimiento en el mes, o de la que cuelga una cuenta presentada, siempre detiene el archivo hasta que tenga su código. Lo que se elige aquí son las que están en cero: detenerse también por ellas, o dejarlas fuera del catálogo y de la balanza.',
   'policy.anexo24_account_without_grouping_code.rationale':
-    'Emitir un catálogo incompleto es peor que no emitir ninguno: la balanza que se presenta después hace referencia a cuentas que el catálogo nunca declaró, y esa incongruencia es justo lo que la autoridad valida entre declaraciones. Detenerse cuesta una sesión de mapeo; presentar un catálogo que contradice la balanza cuesta un rechazo con el plazo ya vencido.',
+    'Una cuenta que este mes está en cero puede moverse el siguiente, y entonces el código que le falta detiene el archivo con el plazo corriendo. Detenerse ahora cuesta una sesión de mapeo, hecha una vez para todos los meses que siguen.',
   'policy.anexo24_account_without_grouping_code.why':
-    'Cada cuenta del archivo necesita su código agrupador del SAT, y puedo detenerme y decirte cuáles faltan o entregarte un catálogo que no coincide con la balanza que vas a presentar después.',
+    'Cada cuenta del archivo necesita su código agrupador del SAT. Por las que están en cero puedo detenerme y decirte cuáles son, o dejarlas fuera del mes y listarlas.',
   'policy.anexo24_account_without_grouping_code.what':
     'Me niego a generar y nombro las cuentas a las que les falta su código agrupador.',
   'policy.anexo24_account_without_grouping_code.if_skipped':
@@ -4180,7 +4208,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.anexo24_account_without_grouping_code.option.bloquear':
     'Negarse a generar hasta que cada cuenta lleve su código agrupador',
   'policy.anexo24_account_without_grouping_code.option.omitir_y_avisar':
-    'Dejarlas fuera del archivo y listarlas',
+    'Dejar fuera, y listar, las que no tienen saldo ni movimiento en el mes; negarse por las demás (regla 2.8.1.5 fr. I de la RMF)',
   'policy.anexo24_voucher_money_without_trace.question':
     'Una póliza mueve dinero del banco sin un pago registrado detrás (una comisión, intereses, una nómina, un traspaso entre cuentas propias): ¿qué hacen las pólizas del Anexo 24?',
   'policy.anexo24_voucher_money_without_trace.impact':
@@ -9518,7 +9546,7 @@ QUÉ QUEDA REGISTRADO
   'ar.invoice.show.lines': 'Líneas',
   'ar.invoice.show.cash_applied': 'Cobros aplicados',
   'ar.invoice.create.customer_archived': '{number} está archivado. Restáuralo con `{command}` antes de facturarle.',
-  'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible) o --from-file <ruta>.',
+  'ar.invoice.create.lines_missing': 'Una factura necesita al menos una línea: pasa --line "account=<código>;qty=<n>;price=<importe>;tax-rate=<%>" (repetible; vat=0, vat=exento o vat=no_objeto en lugar de tax-rate= si la venta no lleva IVA) o --from-file <ruta>.',
   'ar.invoice.create.terms_unreadable': 'No se puede calcular un vencimiento con las condiciones de este cliente ("{terms}"). Pasa --due-date <AAAA-MM-DD>.',
   'ar.invoice.create.not_revenue': 'Nota: {code} {name} es de tipo "{type}", no de ingresos.',
   'ar.invoice.create.drafted': '{number} quedó en borrador para {customer}',
@@ -10623,14 +10651,15 @@ QUÉ QUEDA REGISTRADO
     'dependa de eso.',
   'migration.chart.no_type':
     '"{account}" no se crea: el XML no dice si es activo, pasivo, capital, ingreso o gasto, y aquí no hay de dónde ' +
-    'deducirlo. {state, select, absent {No trae CodAgrup} other {Su agrupador "{group}" no está en el c_CodAgrup del árbol}} ' +
+    'deducirlo. {state, select, absent {No trae CodAgrup} no_rule {Su agrupador "{group}" es el del sector financiero y no lo dice} other {Su agrupador "{group}" no está en el c_CodAgrup del árbol}} ' +
     'y no cuelga de ninguna cuenta cuyo tipo se conozca. Mapéale un agrupador o dale un padre y vuelve a importar.',
   'migration.chart.no_type_detail':
-    '{state, select, absent {sin CodAgrup} other {CodAgrup="{group}" fuera del c_CodAgrup}} y sin padre del que heredar',
+    '{state, select, absent {sin CodAgrup} no_rule {CodAgrup="{group}", que no dice de qué tipo es,} other {CodAgrup="{group}" fuera del c_CodAgrup}} y sin padre del que heredar',
   'migration.chart.type_inherited':
     '"{account}" nace como {type} porque lo hereda de su padre "{parent}": {state, select, absent {la fila no trae CodAgrup} ' +
-    'other {su agrupador "{group}" no está en el c_CodAgrup del árbol}}. La cuenta entra, pero NO se podrá declarar al SAT ' +
-    'hasta que se le mapee un agrupador.',
+    'no_rule {su agrupador "{group}" es el del sector financiero y no dice de qué tipo es} ' +
+    'other {su agrupador "{group}" no está en el c_CodAgrup del árbol}}. La cuenta entra{state, select, no_rule {.} other {, ' +
+    'pero NO se podrá declarar al SAT hasta que se le mapee un agrupador.}}',
   'migration.chart.level_differs':
     '"{account}" declara Nivel {declared} y la jerarquía del archivo la deja en el {actual}{place, select, root { (no cuelga ' +
     'de nadie)} other { (bajo "{parent}")}}. Manda la jerarquía: account_level lo calcula el disparador de la base desde el ' +
@@ -12794,7 +12823,8 @@ QUÉ QUEDA REGISTRADO
   'help.invoice.create.option.customer': 'número, nombre o id del cliente',
   'help.invoice.create.option.line':
     'una línea: "account=4100;qty=2;price=1500;tax-rate=16;description=…". tax-rate= es una TASA en % ' +
-    '(16 quiere decir 16%), no un importe. La lista de claves está abajo',
+    '(16 quiere decir 16%), no un importe. En libros mexicanos, una línea sin tasa dice vat=0, vat=exento o vat=no_objeto. ' +
+    'La lista de claves está abajo',
   'help.invoice.create.option.from_file': 'arreglo JSON de líneas en vez de repetir --line',
   'help.invoice.create.option.date': 'fecha de la factura (AAAA-MM-DD); por omisión, hoy',
   'help.invoice.create.option.due_date':
@@ -12813,6 +12843,16 @@ QUÉ QUEDA REGISTRADO
     'Anula una factura local y revierte su póliza y la de su costo de ventas; se niega si su CFDI no consta cancelado o tiene cobro aplicado',
   'help.invoice.void.argument.ref': 'folio de la factura o id',
   'help.invoice.void.option.json': 'salida en JSON',
+  'help.invoice.line.description': 'Los renglones de una factura emitida',
+  'help.invoice.line.set.description': 'Dice el régimen de IVA de un renglón sin IVA, en una factura ya emitida: no cambian ni sus importes ni su póliza',
+  'help.invoice.line.set.argument.ref': 'folio de la factura o id',
+  'help.invoice.line.set.option.line': 'número del renglón',
+  'help.invoice.line.set.option.vat': '0 (tasa 0 %), exento o no_objeto (no objeto del IVA)',
+  'help.invoice.line.set.option.reason': 'por qué lleva ese régimen; queda en la bitácora',
+  'help.invoice.line.set.footer':
+    'Ejemplos:\n' +
+    '  Una venta sin IVA, tecleada antes de que los renglones dijeran su régimen, era la renta de una casa:\n' +
+    '    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "Renta de casa habitación"',
   'help.invoice.edit.description':
     'Edita una factura en BORRADOR: fechas, observaciones o sus líneas (las emitidas se anulan o se corrigen ' +
     'con una nota de crédito, nunca se editan)',
@@ -13839,7 +13879,8 @@ QUÉ QUEDA REGISTRADO
     'escribe el XML de la Balanza en esta ruta, o el ZIP que pide el SAT si termina en .zip (el almacén de artefactos guarda su propia copia)',
   'help.e_accounting.balance.generate.option.period':
     'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal',
-  'help.e_accounting.balance.generate.option.type': 'tipo de envío: N normal, C complementaria (pide --modified)',
+  'help.e_accounting.balance.generate.option.type':
+    'tipo de envío: N normal, C complementaria (pide --modified). Sin ella, N; o C cuando el mes ya tiene una balanza normal sellada',
   'help.e_accounting.balance.generate.option.closing':
     'la balanza de cierre, presentada como mes 13, no como otro diciembre',
   'help.e_accounting.balance.generate.option.modified':
@@ -15112,17 +15153,15 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.e_accounting.voucher.description': 'Las pólizas del periodo que el SAT pide a requerimiento: PolizasPeriodo 1.3',
   'help.e_accounting.voucher.generate.description':
     'Genera y archiva el XML de pólizas del periodo con el nodo de evidencia de cada renglón (CompNal, Cheque, Transferencia, OtrMetodoPago) y su hash',
-  'help.e_accounting.voucher.option.closing':
-    'las pólizas del mes 13, donde caen los ajustes de cierre del ejercicio; con él, --period nombra el ejercicio (2026)',
   'help.e_accounting.voucher.option.validate_uuids': 'comprueba además la forma de cada UUID de CFDI que declaran las pólizas',
   'help.e_accounting.subledger.description': 'Los auxiliares que el SAT pide a requerimiento: de folios o de cuentas',
   'help.e_accounting.subledger.generate.description':
     'Genera y archiva el auxiliar de folios (AuxiliarFolios 1.3) o el de cuenta y subcuenta (AuxiliarCtas 1.3) con su hash',
-  'help.e_accounting.subledger.option.closing':
-    'el auxiliar del mes 13, donde caen los ajustes de cierre del ejercicio; con él, --period nombra el ejercicio (2026)',
   'help.e_accounting.subledger.option.kind': 'qué auxiliar: folios (de folios) o accounts (de cuenta y subcuenta); sin valor por omisión',
   'help.e_accounting.request.option.period':
-    'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal; con --closing, el ejercicio (2026)',
+    'periodo a declarar: 2026-02, su nombre o el id del periodo fiscal; diciembre lleva también las pólizas del cierre',
+  'help.e_accounting.request.option.closing':
+    'no es para estos archivos: sus esquemas no tienen mes 13, y las pólizas del cierre van en diciembre (--period 2026-12)',
   'help.e_accounting.request.option.request_type':
     'el requerimiento al que responde el archivo (TipoSolicitud): AF acto de fiscalización, FC fiscalización compulsa, DE devolución, CO compensación; sin valor por omisión',
   'help.e_accounting.request.option.order_number': 'número de orden (NumOrden), obligatorio con AF y FC: ABC1234567/26',
@@ -15134,7 +15173,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'e_accounting.request.type_missing':
     'Indica a qué requerimiento responde el archivo con --request-type ({types}). Las pólizas y los auxiliares se entregan a requerimiento, nunca de oficio, y el archivo dice a cuál responde: no hay valor por omisión.',
   'e_accounting.period.missing':
-    'Indica el mes: --period YYYY-MM (o su nombre o id), o --closing para el mes 13 del ejercicio.',
+    'Indica el mes: --period YYYY-MM (o su nombre o id).',
+  'e_accounting.request.closing_in_december':
+    'El archivo de pólizas y los dos auxiliares no tienen mes 13: los esquemas del SAT enumeran del 01 al 12. Las pólizas del periodo de cierre van en el archivo de diciembre: usa --period con ese mes (2026-12). Sólo la balanza tiene mes 13 (`e-accounting balance generate --closing`).',
   'e_accounting.subledger.kind_missing':
     'Indica qué auxiliar con --kind: folios (de folios) o accounts (de cuenta y subcuenta). No hay valor por omisión: entregar el equivocado es no contestar el requerimiento.',
   'e_accounting.subledger.kind_unknown': '--kind «{value}» no existe: usa folios o accounts.',
@@ -15233,6 +15274,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'anexo24.voucher.origin.received_credit_note': 'la nota de crédito recibida',
   'anexo24.voucher.origin.payroll_receipt': 'el recibo de nómina del trabajador {employee}',
   'anexo24.voucher.entry_trace_remedy': 'Si salió por transferencia o cheque, dale su rastro (`{command}`) y vuelve a generar.',
+  'anexo24.voucher.cheque_number_too_long':
+    'el número de cheque «{cheque}» pasa de los {max} caracteres que admite el nodo Cheque',
+  'anexo24.voucher.cheque_number_stays': 'un número de cheque ya registrado no se reemplaza',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'el soporte ligado a la póliza',
   'entry_support.key_unneeded': 'una póliza y un CFDI se ligan una vez: un reintento encuentra la liga y no escribe nada',
@@ -15258,6 +15302,16 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Esta entidad no tiene el CFDI {uuid}. Primero ingresa su XML con `mnemosine ingest <archivo> --no-auto-post` y luego lígalo; no se ligó nada.',
   // ---- end of MNE-001-875 ----
   // --- e-accounting balance · the builder's own rules (MNE-001-775, #608) ---
+  'anexo24.catalog.ungrouped_left_out':
+    '{count, plural, one {Una cuenta queda} other {# cuentas quedan}} FUERA del archivo por no tener código agrupador, sin saldo ni movimiento en el mes (política anexo24_cuenta_sin_agrupador = omitir_y_avisar): {accounts}{more, plural, =0 {} other {, y # más}}. La balanza del mes tampoco {count, plural, one {la} other {las}} nombra.',
+  'anexo24.catalog.ungrouped_needed':
+    'La cuenta {account} «{name}» no tiene código agrupador del SAT y no se puede dejar fuera: lleva saldo o movimiento en el mes, o de ella cuelga una cuenta que sí se presenta. La regla 2.8.1.5 fr. I de la RMF 2026 pide que el número de cuenta corresponda en el catálogo y en la balanza. Asígnaselo: `account map set {account} --scheme sat-agrupador --value <c_CodAgrup>`.',
+  'anexo24.balance.previous_normal':
+    'El mes {period} ya tiene una balanza normal, {sealed, select, yes {sellada el {day}} other {generada el {day} y nunca sellada aquí, así que el sistema no sabe si se envió}} (SHA-256 {sha256}). Anexo 24, apartado B: enviada la normal, la que sigue es la complementaria. Si aquélla se envió, genera ésta con `--type C --modified <AAAA-MM-DD>`.',
+  'anexo24.balance.follows_sealed':
+    'El mes {period} ya tiene una balanza normal sellada el {day} (SHA-256 {sha256}), así que ésta es la complementaria (Anexo 24, apartado B) y necesita la fecha en que se modificó: agrega `--modified <AAAA-MM-DD>`. Si aquélla nunca se envió, genera ésta con `--type N`.',
+  'anexo24.balance.accounts_left_out':
+    '{count, plural, one {Una cuenta} other {# cuentas}} sin saldo ni movimiento en el mes no {count, plural, one {está} other {están}} en el catálogo del mes, y {count, plural, one {queda} other {quedan}} fuera de la balanza: {accounts}{more, plural, =0 {} other {, y # más}}.',
   'anexo24.balance.rfc':
     'El RFC de la entidad «{rfc}» no es uno que el XSD del SAT (BalanzaComprobacion_1_3.xsd) acepte: 3 o 4 ' +
     'letras, la fecha como AAMMDD (el primer dígito del mes 0-1, el del día 0-3) y una homoclave de 3. La ' +

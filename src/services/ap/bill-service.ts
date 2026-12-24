@@ -20,6 +20,7 @@ import { assertEntityAdministrator } from '../accounting/account-service.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { freeCfdiOfVoidedBill } from '../xml-ingestion/voided-bill-cfdi.js';
 import { functionalCurrencyOf } from '../accounting/moneda-origen.js';
+import { VAT_REGIMES, type VatRegime } from '../fiscal/vat-regime.js';
 import { attestBillInventory, checkItemLines, checkLandedLines, receiveApprovedBill, reverseBillReceipts, type BillInventory } from '../inventory/bill-receipts.js';
 
 // ============================================================
@@ -295,15 +296,6 @@ export interface BillLineInput {
   /** Decision review #1516 · migration 387: this line's own VAT destination, over its account's; null follows the account. */
   iva_credit_destination?: IvaCreditDestination | null;
 }
-
-/**
- * The VAT regimes a line captured by hand can state (#1511). LIVA art. 32
- * fr. VIII: the DIOT breaks the value of the acts down by rate and declares
- * apart the acts that pay none, so a 0 % act, an exempt one and one not
- * subject to the tax are three facts, not one zero.
- */
-export const VAT_REGIMES = ['16', '8', '0', 'exento', 'no_objeto'] as const;
-export type VatRegime = (typeof VAT_REGIMES)[number];
 
 export interface CreateBillInput {
   entity_id: string;

@@ -11,6 +11,7 @@ import {
 } from '../accounting/iva-cash-basis.js';
 import type { BorderRegion, BorderRegionDeclaration } from '../jurisdiction/border-region.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
+import { netUnstated, unstatedSaleFinding, type UnstatedSale } from './unstated-sales.js';
 import { issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
 import { assetSalesOfRange, readAssetSaleRestoreIva, salesAwaitingCfdi, type AssetSaleRestoreIva } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
@@ -2228,6 +2229,8 @@ interface ChargedOfMonth {
   fixedAssetSales: { breakdown: Desglose; notSubject: string };
   /** Decision review #1516 · the interest, exchange gain and shares counted above (art. 5o.-C fr. IV and VI). */
   art5c: { taxed: Decimal; notTaxed: Decimal };
+  /** MNE-001-1306 · the sales counted at 0 % above whose lines never said their regime. */
+  unstated: UnstatedSale[];
 }
 
 async function chargedOfMonth(
@@ -2315,7 +2318,7 @@ async function chargedOfMonth(
   let breakdown = desgloseCero();
   let notSubject = new Decimal(0);
   let withheld = new Decimal(0);
-  let manualZeroRate = new Decimal(0);
+  const unstated: UnstatedSale[] = [];
   const findings: Hallazgo[] = [];
   const contributions: DocumentContribution[] = [];
   for (const { row, share, vat, entryIds, sign } of picked) {
@@ -2335,7 +2338,12 @@ async function chargedOfMonth(
     findings.push(...r.hallazgos);
     const notSubjectHere = new Decimal(porcionDelDocumento(source.notSubject, share)).times(sign);
     notSubject = notSubject.plus(notSubjectHere);
-    if (!source.fromCfdi) manualZeroRate = manualZeroRate.plus(split.tasa0.base);
+    if (source.unstated) {
+      unstated.push({
+        invoiceNumber: row.invoice_number, lines: source.unstated.lines,
+        base: new Decimal(porcionDelDocumento(source.unstated.base, share)).times(sign),
+      });
+    }
     // The entry's amount is already in functional currency: only the ratio applies.
     const withheldHere = new Decimal(porcionDelDocumento(withheldOf.get(row.id) ?? '0', { ...share, tasaCambio: '1' })).times(sign);
     withheld = withheld.plus(withheldHere);
@@ -2405,7 +2413,7 @@ async function chargedOfMonth(
   const notes = await issuedCreditNotesOfRange(client, entityId, range, uncaused);
   breakdown = sumarDesgloses(breakdown, notes.breakdown);
   notSubject = notSubject.plus(notes.notSubject);
-  manualZeroRate = manualZeroRate.plus(notes.manualZeroRate);
+  unstated.push(...notes.unstated);
   findings.push(...notes.findings);
   contributions.push(...notes.contributions);
   // MNE-001-1028 · the sale of a fixed asset with its CFDI, in the month its entry moved 2120;
@@ -2419,17 +2427,6 @@ async function chargedOfMonth(
   const addIva = (id: string, iva: Decimal.Value) => ivaByReceipt.set(id, (ivaByReceipt.get(id) ?? new Decimal(0)).plus(iva));
   for (const a of advances) addIva(a.id, a.iva);
   for (const c of cashOnAccount) addIva(c.paymentId, ivaDelDesglose(c.breakdown));
-  if (manualZeroRate.greaterThan(0)) {
-    findings.push({
-      codigo: 'IVA-WP-ZERO-RATE-UNVERIFIED',
-      severidad: 'aviso',
-      mensaje:
-        `${q4(manualZeroRate)} de base cobrada al 0 % viene de facturas capturadas a mano, cuyos renglones ` +
-        `no dicen si son tasa 0 %, exentos o no objeto del impuesto (sólo tax_code = 'exento' marca un ` +
-        `exento). Confírmalo antes de declarar: una venta exenta o no objeto declarada al 0 % cambia la ` +
-        `proporción del art. 5 fr. V LIVA.`,
-    });
-  }
   const art5c = await art5cValuesOfSales(client, entityId, picked.map(({ row, share, sign }) => {
     const source = sources.get(row.id);
     return { invoiceId: row.id, share, sign, fromCfdi: source?.fromCfdi ?? false, notSubject: source?.notSubject ?? '0' };
@@ -2449,6 +2446,7 @@ async function chargedOfMonth(
     uncaused,
     fixedAssetSales: { breakdown: assets.breakdown, notSubject: q4(assets.notSubject) },
     art5c,
+    unstated: netUnstated(unstated),
   };
 }
 
@@ -2721,8 +2719,29 @@ export interface ProportionOfMonth {
   defined: boolean;
   reference: RangoDelMes;
   acts: { taxed: Decimal; notTaxed: Decimal };
+  /** MNE-001-1306 · the acts among the taxed ones whose lines never said their regime. */
+  unstated: UnstatedSale[];
   /** Blocking findings that leave the proportion unknown (art. 5-B with no whole prior year in the ledger). */
   findings: Hallazgo[];
+}
+
+/**
+ * MNE-001-1306 · What the unstated sales of the reference do to `paid`, which
+ * the caller has already prorated: a stop when there is a proportion, a notice
+ * when there is none. Null when every sale said its regime.
+ */
+export function unstatedInProportion(
+  reading: ProportionOfMonth, year: number, paid: string, proration: Proration | null,
+  classified?: { taxedOnly: Decimal.Value; exemptOnly: Decimal.Value }
+): Hallazgo | null {
+  const base = reading.unstated.reduce((s, u) => s.plus(u.base), new Decimal(0));
+  const ifExempt = prorate(reading.method, reading.reference, {
+    taxed: reading.acts.taxed.minus(base), notTaxed: reading.acts.notTaxed.plus(base),
+  }, paid, classified);
+  const found = unstatedSaleFinding(reading.unstated, proration !== null, {
+    now: proration?.creditable ?? paid, ifExempt: ifExempt?.creditable ?? paid,
+  });
+  return found && (reading.method === 'annual' ? referenceFindings([found], year - 1)[0] : found);
 }
 
 /**
@@ -2784,7 +2803,7 @@ export async function proportionOfMonth(
       }
     }
   }
-  return { method, defined: policy.defined, reference, acts, findings };
+  return { method, defined: policy.defined, reference, acts, unstated: referenceSales.unstated, findings };
 }
 
 export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaWorkpaper> {
@@ -2949,6 +2968,11 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       classified.exemptOnly = classified.exemptOnly.plus(iva.times(share.exemptOnly));
     }
     const proration = prorate(method, reference, reading.acts, ivaDelDesglose(creditable), classified);
+    const unstated = unstatedInProportion(reading, year, ivaDelDesglose(creditable), proration, classified);
+    if (unstated) findings.push(unstated);
+    // With the prior year's proportion, the month's own unstated sales move no figure of this paper but their box.
+    const ownUnstated = method === 'annual' ? unstatedSaleFinding(charged.unstated, false) : null;
+    if (ownUnstated) findings.push(ownUnstated);
     if (proration?.destinations) {
       findings.push({
         codigo: 'IVA-WP-PRORATION-BY-DESTINATION',
