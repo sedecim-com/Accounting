@@ -175,7 +175,7 @@ The first real cycle is short:
 
 ```bash
 npm run mnemosine -- ingest facturas/*.xml   # CFDI → rules → classification → DRAFTS
-npm run mnemosine -- drafts                  # what the AI proposed
+npm run mnemosine -- draft list              # what the AI proposed
 npm run mnemosine -- review                  # approve (really posts) or reject
 npm run mnemosine -- report trial-balance show   # and see the effect
 ```

@@ -20,7 +20,7 @@ Cuando el agente quiere escribir algo, la escritura ocurre en dos tiempos: prime
 
 | Cola | Tabla | Qué guarda | Quién la vacía |
 |---|---|---|---|
-| Asientos propuestos | `ai_drafts` | La propuesta completa de póliza en JSONB, con confianza, razonamiento y modelo | `mnemosine review` |
+| Asientos propuestos | `ai_drafts` | La propuesta completa de póliza en JSONB, con confianza, razonamiento y modelo | `mnemosine review`, o `mnemosine draft approve` por id y hash |
 | Efectos hacia el mundo | `ai_external_ops` | La operación contra el sistema contable externo del cliente | `mnemosine outbox run --live` |
 
 La pregunta obvia es por qué no una sola tabla con una columna `tipo`. La respuesta es que **son dos ciclos de vida distintos y dos invariantes distintas**, y meterlas en una tabla obligaría a expresar cada invariante como un `CHECK` condicionado a la columna discriminadora — es decir, a confiar en una bandera.

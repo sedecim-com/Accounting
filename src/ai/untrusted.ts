@@ -1,3 +1,5 @@
+import { terminalText } from '../utils/printable-text.js';
+
 // ============================================================
 // A3 · UNTRUSTED DE SEGUNDO ORDEN — una sola envoltura para las
 // herramientas cuyo resultado carga texto de TERCEROS
@@ -53,4 +55,13 @@ export function envolverDatosDeTerceros(data: unknown): string {
     typeof data === 'string' ? data : JSON.stringify(data)
   );
   return `${PREAMBULO}\n${UNTRUSTED_OPEN}${cuerpo}${UNTRUSTED_CLOSE}`;
+}
+
+/**
+ * One text a third party (or the model, out of a third party's text) wrote,
+ * for a command a person or the agent reads: on one line and between the
+ * markers. Invisible characters go first, so none can hide inside a marker.
+ */
+export function fenceText(text: string): string {
+  return `${UNTRUSTED_OPEN}${neutralizarMarcadores(terminalText(text))}${UNTRUSTED_CLOSE}`;
 }

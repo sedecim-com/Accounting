@@ -24,7 +24,8 @@ import { restoreDisposedAsset } from '../services/assets/asset-restore.js';
 import { applySaleCfdi } from '../services/assets/asset-sale-cfdi.js';
 import { assetBookDiff } from '../services/assets/asset-book-diff.js';
 import { ASSET_STATUSES, listAssets, showAsset, type AssetCard, type AssetStatusName } from '../services/assets/asset-register.js';
-import { reconcileAssetRegister } from '../services/assets/asset-reconcile.js';
+import { reconcileAssetRegister, tieParams } from '../services/assets/asset-reconcile.js';
+import { assetImport } from '../services/assets/asset-import.js';
 import {
   exigirLibroDelPanel,
   libroQueRige,
@@ -32,6 +33,7 @@ import {
 } from '../services/assets/asset-lookup.js';
 import { investmentDeductionSchedule } from '../services/fiscal/investment-deduction-schedule.js';
 import type { Palette } from './palette.js';
+import { addRecordImportLeaf } from './record-import-command.js';
 import {
   ExitCode,
   abortedByUser,
@@ -73,9 +75,10 @@ import { t } from '../i18n/index.js';
 // `asset list` and `asset show` (MNE-001-886) read the register: cost,
 // accumulated depreciation (the opening one and what was posted) and book
 // value; `asset reconcile` (MNE-001-886, part 2) ties it to its control
-// accounts at a date. The rest of the family —the other `category` verbs— is
-// phase 2 and is not registered here: surface the catalog puts in another
-// phase is worse than none.
+// accounts at a date; `asset import` (MNE-001-1269) registers those of a CSV
+// file, all or none, if they agree with the opening balance. The rest of the
+// family —the other `category` verbs— is phase 2 and is not registered here:
+// surface the catalog puts in another phase is worse than none.
 //
 // CUATRO DECISIONES QUE NO SON DE ESTILO.
 //
@@ -568,6 +571,15 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
     })
   );
 
+  // ---- asset import (MNE-001-1269) -------------------------------------
+  addRecordImportLeaf(asset, deps, assetImport, {
+    command: 'asset import',
+    description: 'help.asset.import.description',
+    file: 'help.asset.import.option.file',
+    footer: 'help.asset.import.footer',
+    table: 'fixed_assets (record) + entity_sequences (number)',
+  });
+
   // ---- asset edit (MNE-001-880) ---------------------------------------
   // The values registration takes, on an asset with no live depreciation
   // row; `editAsset` refuses the rest by key. Human-only, as `asset
@@ -972,9 +984,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
         err.write(deps.palette.green(`${t('assets.asset.reconcile.balanced', { date: tie.as_of, count: tie.rows.length })}\n`));
       } else {
         for (const r of apart) {
-          err.write(deps.palette.red(`  ✘ ${t('assets.asset.reconcile.differs', {
-            account: r.code, role: r.role, register: r.register, ledger: r.ledger, difference: r.difference,
-          })}\n`));
+          err.write(deps.palette.red(`  ✘ ${t('assets.asset.reconcile.differs', tieParams(r))}\n`));
         }
         err.write(deps.palette.dim(`${t('assets.asset.reconcile.summary', { date: tie.as_of, count: apart.length, total: tie.rows.length })}\n`));
       }

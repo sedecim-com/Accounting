@@ -179,6 +179,8 @@ export const OBJECTLESS_COMMANDS: readonly string[] = Object.freeze([
   'chat', 'ask', 'init', 'doctor', 'status', 'review', 'close', 'ingest',
   'onboard', 'pending', 'login', 'logout', 'whoami', 'help', 'completion',
   'version', 'upgrade', 'lang',
+  // MNE-001-1264 (#1348): the first screen of a firm, over every client.
+  'portfolio',
 ]);
 
 /**

@@ -203,6 +203,10 @@ const TOP_LEVEL: Record<string, string> = {
   filing: 'declaracion',
   // #1321: the obligations of a month (catalog §5.21, REGISTRY).
   obligation: 'obligacion',
+  // MNE-001-1264: the clients of the firm (registry §2.1).
+  portfolio: 'cartera',
+  // #1456: the drafts for review, by id (catalog, agent governance).
+  draft: 'borrador',
   // MNE-001-457: the annual return's family (catalog §5.21, registry :262).
   annual: 'anual',
   // MNE-001-298: PTU is the abbreviation in both languages (registry R2), as isn.
@@ -274,7 +278,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
     archive: 'archivar', restore: 'restaurar', set: 'fijar',
     balance: 'saldo', role: 'rol', map: 'mapeo',
   },
-  entry: { list: 'listar', show: 'ver', create: 'crear', check: 'verificar', post: 'contabilizar', reverse: 'reversar', void: 'anular' },
+  entry: { list: 'listar', show: 'ver', explain: 'explicar', create: 'crear', check: 'verificar', post: 'contabilizar', reverse: 'reversar', void: 'anular' },
   // F06b: la reapertura auditada del periodo cerrado gana su hoja.
   period: { list: 'listar', show: 'ver', open: 'abrir', reopen: 'reabrir' },
   year: { list: 'listar', show: 'ver', create: 'crear' },
@@ -360,6 +364,7 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-874: the ties between the statements.
   'tie-out': { check: 'verificar' },
   obligation: { list: 'listar' },
+  draft: { list: 'listar', show: 'ver', explain: 'explicar', approve: 'aprobar', reject: 'rechazar' },
   subscription: { delivery: 'entrega' },
   // F05b: los tres sustantivos del cotejo. `match` es OBJETO aquí (el cotejo),
   // no acto: el verbo `cotejar` sigue reservado para `bank transaction match`.
@@ -470,7 +475,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'inventory count', 'inventory nrv', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual inventory', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'vault', 'vault key', 'config', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'draft', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'inventory count', 'inventory nrv', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual inventory', 'annual figure', 'annual income-tax', 'ptu', 'filing', 'w2', 'vault', 'vault key', 'config', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

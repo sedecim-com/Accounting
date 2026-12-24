@@ -1951,6 +1951,32 @@ export const POLICY_CATALOG: PolicySpec[] = [
     priority: 26,
   },
   {
+    // MNE-001-1165 (#1297), from the parents of MNE-001-1026: the owner's decision of 9 Dec 2026
+    // makes it a key that only warns by default. Reader: `asksForOneSide` (subcent-census.ts), once
+    // per draft and only when its month would break a parent; any other value fails closed.
+    key: 'subcent_adjustment_side',
+    textKey: 'subcent_adjustment_side',
+    jurisdictions: MEXICO_ONLY,
+    category: 'contable',
+    question:
+      'The draft of `ledger subcent correct` can leave a parent account a cent off in the trial balance: is it only named, or do the fractions below it go to one side?',
+    impact:
+      'Governs the lines of `ledger subcent correct`; subcent-census.ts reads it only when the draft\'s own month would leave a parent account unsquared. The SAT rounds the debits and the credits of a parent apart, so subaccounts that square one by one can leave their parent a cent off. With "nearest_cent" each account goes to its nearest cent and `ledger subcent list` names the parent and the month. With "one_side" the fractions below that parent are all debited or all credited, whichever squares it, so some of those accounts end one cent past their nearest cent; what the lines do not cancel goes where fx_conversion_cent_difference says. A month already closed is not rewritten under either.',
+    options: [
+      { value: 'nearest_cent', label: 'Each account to its nearest cent; the parent that does not square is named' },
+      { value: 'one_side', label: 'The fractions below that parent on one side, so that it squares' },
+    ],
+    defaultValue: 'nearest_cent',
+    defaultRationale:
+      'RMF 2026 rule 2.8.1.5 fr. II asks for the trial balance with opening balances, movements and ending balances of each account, and does not say on which side a rounding cent goes. The nearest cent moves each balance the least and changes no account beyond its own fraction, and the census names the parent that does not square, so nothing moves without somebody asking: the conservative option of ADR-0006.',
+    whyAsking:
+      'Both are accepted practice: some firms keep each balance at its nearest cent and explain the parent\'s cent, others want every parent of the file to square with its subaccounts.',
+    whatIDo:
+      'With "nearest_cent" I draft each account to its nearest cent and name the parent that does not square. With "one_side" I put the fractions below that parent on the side that squares it. Either way it is a draft a person posts.',
+    ifSkipped: 'I draft each account to its nearest cent and name the parent account and the month that do not square.',
+    priority: 26,
+  },
+  {
     // MNE-001-959 (#1394), from finding G20 of the review of 27 Nov 2026.
     // Section H of the Anexo 24 lists no debit card, so which code describes
     // one is the firm's call. Reader: `debitCardCodeOf`, once per file.
@@ -3840,13 +3866,13 @@ export const POLICY_CATALOG: PolicySpec[] = [
     jurisdictions: MEXICO_ONLY,
     category: 'fiscal',
     question:
-      'In the monthly tax workpaper, which figures do you adjust to whole pesos: every line you capture, or only the amount payable?',
+      'In the monthly tax workpaper, which figures do you adjust to whole pesos: each line, or only the amount payable?',
     impact:
       'It can move the IVA payable by a peso or two: adjusting every line and adding whole pesos is not the same as adding cents and adjusting the result.',
     options: [
       {
         value: 'cada_renglon',
-        label: 'Every line: each captured figure is adjusted to pesos and the arithmetic continues in whole pesos',
+        label: 'Each line: it is adjusted to pesos before it is added, and the arithmetic continues in whole pesos',
       },
       {
         value: 'solo_el_pago',
@@ -3855,14 +3881,18 @@ export const POLICY_CATALOG: PolicySpec[] = [
     ],
     defaultValue: 'cada_renglon',
     defaultRationale:
-      'CFF art. 20 adjusts the amounts of a return to whole pesos (cents 1 to 50 go down, 51 to 99 go up), after ' +
-      'rounding the ledger\'s four decimals to the cent. Adjusting each line before it is added keeps every captured ' +
-      'figure a whole peso, as the law asks of each amount. Unverified assumption: that the current Declaraciones y ' +
-      'Pagos IVA form captures each line in pesos; if it captures only bases and computes the tax itself, neither ' +
-      'option models it.',
+      'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid to ' +
+      'whole pesos (cents 1 to 50 go down, 51 to 99 go up). The default adjusts each line, after rounding the ' +
+      'ledger\'s four decimals to the cent, so each line is already in whole pesos: it rests on following the ' +
+      'portal, not on that article, which read literally is closer to adjusting only the payment. The SAT\'s FAQ of ' +
+      'March 2024 shows that from January 2024 its «IVA personas morales» tool captures the value of the acts ' +
+      '(questions 7 and 9) and determines the tax itself, at least for the border-region acts (question 11): ' +
+      'neither option reproduces its figure, and the IVA workpaper\'s check line per rate shows the difference. ' +
+      'Unverified: whether its fields take whole pesos, and how it rounds the tax it determines.',
     whyAsking:
-      'CFF art. 20 says the amounts of a return are adjusted to whole pesos, but not at which step of the calculation. ' +
-      'Firms do it both ways, and the IVA payable they declare can differ by a peso or two.',
+      'CFF art. 20 determines contributions including the fractions of a peso and adjusts only the amount paid; ' +
+      'it does not say whether the lines of a return are adjusted too. Firms do it both ways, and the IVA ' +
+      'payable they declare can differ by a peso or two.',
     whatIDo:
       'The workpaper always shows two columns, the cents traceable to the ledger and the pesos to capture, and derives the IVA payable or in favor the way you choose here.',
     ifSkipped:

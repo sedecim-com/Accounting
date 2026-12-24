@@ -15,6 +15,7 @@ import {
   codePreRegistration,
   PRE_REGISTRATION_NOT_CODABLE,
   rejectPreRegistration,
+  restorePreRegistration,
 } from '../services/xml-ingestion/pre-registration-coding.js';
 import { answerHeldDecision } from '../services/xml-ingestion/decision-answers.js';
 import { conLlave, hashDeCarga } from '../services/idempotency/idempotency-store.js';
@@ -36,13 +37,14 @@ import type { VatRegime } from '../services/fiscal/vat-regime.js';
 import { supportBill, type BillSupported, type VatDocument } from '../services/ap/bill-support.js';
 import { resolveVendor, dueDateFrom } from '../services/ap/vendor-service.js';
 import { vendorCreditOfEntry } from '../services/ap/vendor-credit-balance.js';
+import { postUndoneCreditNote, undoneBillsOfNote } from '../services/xml-ingestion/received-credit-note-posting.js';
 import type { DuplicateVendorInvoice } from '../services/ap/vendor-invoice-guard.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { eligibleSuggestions, uncodedLines, type CodableLine } from '../services/xml-ingestion/expense-line-account.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
 import { resolvePeriodRange } from '../services/reporting/report-service.js';
 import { resolveReviewer } from '../ai/draft-service.js';
-import { AppError, ErrorCodes } from '../utils/errors.js';
+import { AppError, ConflictError, ErrorCodes } from '../utils/errors.js';
 import type { Palette } from './palette.js';
 import { IVA_CREDIT_DESTINATIONS, type IvaCreditDestination } from '../types/index.js';
 import {
@@ -438,6 +440,8 @@ Examples:
   mnemosine bill inbox run --bulk --query "status=ready,mode=batch" --action approve --dry-run
   # Reject one, with the reason that lands in the audit trail.
   mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --action reject --reason "CFDI de otro contribuyente"
+  # Post again a received credit note that \`vendor-credit unapply\` undid.
+  mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --reason "It was undone by mistake"
 `,
 } as const;
 
@@ -1311,6 +1315,50 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
     })
   );
 
+  // ---- bill inbox restore ------------------------------------------
+  // MNE-001-1249 (#1442): the way back from `run --action reject`. A verb on the
+  // document and not an --action, which takes a batch: a mistake is undone for
+  // the CFDI it was made on. It posts nothing; a person decides again, never the agent.
+  const inboxRestore = describeCommand(inbox.command('restore').alias('restaurar'), 'help.bill.inbox.restore.description');
+  argumentByKey(inboxRestore, '<id>', 'help.bill.inbox.restore.argument.id');
+  withContext(inboxRestore);
+  optionByKey(inboxRestore, '--reason <text>', 'help.bill.inbox.restore.option.reason');
+  declareRisk(inboxRestore, {
+    risk: 'escritura',
+    agent: false,
+    remote: 'server',
+    writes: 'pre_registrations (status, validation, approval, notes), audit_log',
+  });
+  inboxRestore.addHelpText('after', () => `\n${t('help.bill.inbox.restore.footer')}\n`);
+  inboxRestore.action((idArg: string, opts: CommonOpts & { reason?: string }) =>
+    run(async () => {
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const id = idArg.trim();
+      if (!UUID_RE.test(id)) throw usageError({ key: 'ap.bill.inbox.id_invalid', params: { id: idArg } });
+      const reason = opts.reason?.trim();
+      if (!reason) throw usageError({ key: 'inbox.restore.reason_required' });
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      let back;
+      try {
+        back = await restorePreRegistration({
+          tenantId: ctx.tenantId, entityId: ctx.entityId, preRegistrationId: id, userId: reviewer.userId, reason,
+        });
+      } catch (err) {
+        if (err instanceof ConflictError) throw blockedByState(err.messageKey ?? err.message);
+        throw err;
+      }
+      process.stdout.write(`${deps.palette.green('✔')} ${t('ap.bill.inbox.restore.done', { ref: id.slice(0, 8), status: String(back.row.status) })}\n`);
+      const door = back.row.requires_approval === true ? 'approve'
+        : back.row.document_type === 'payment' ? 'receipt'
+          : back.issued ? 'issued'
+            : back.voidedBill ? 'voided' : 'run';
+      process.stderr.write(deps.palette.dim(
+        `  ${t('ap.bill.inbox.restore.next', { door, id, uuid: back.uuid ?? '', bill: back.voidedBill ?? '' })}\n`
+      ));
+    })
+  );
+
   // ---- bill inbox run ----------------------------------------------
   const inboxRun = describeCommand(inbox.command('run').alias('ejecutar'), 'help.bill.inbox.run.description');
   argumentByKey(inboxRun, '[id]', 'help.bill.inbox.run.argument.id');
@@ -1445,7 +1493,11 @@ export function registerBillCommand(program: Command, deps: BillCommandDeps): vo
           )
         );
         if (accion === 'process') {
-          const yaHechos = rows.filter((r) => r.status === 'completed').length;
+          // MNE-001-1271: a credit note a person undid is posted again only by its id and with a reason.
+          const undoneOn = idArg ? await undoneNoteOf(ctx.entityId, rows[0]) : [];
+          const again = undoneOn.length > 0 && Boolean(opts.reason?.trim());
+          if (again) process.stderr.write(deps.palette.yellow(`${t('ap.bill.inbox.run.note_again', { bills: undoneOn.join(', ') })}\n`));
+          const yaHechos = again ? 0 : rows.filter((r) => r.status === 'completed').length;
           if (yaHechos) {
             process.stderr.write(
               deps.palette.dim(`${t('ap.bill.inbox.run.already_posted', { count: yaHechos })}\n`)
@@ -1853,9 +1905,15 @@ async function ejecutarBandeja(orden: {
       if (orden.accion === 'process' && fila.status === 'completed') {
         // Repetir un lote donde algunos ya entraron es normal, no un error:
         // se salta y se dice, y el código de salida no se mancha por ello.
-        skipped++;
-        results.push({ ref, status: 'skipped', detail: t('ap.bill.inbox.run.detail.already_posted'), id: fila.id });
-        continue;
+        const undoneOn = await undoneNoteOf(orden.entityId, fila);
+        if (undoneOn.length === 0 || orden.bulk || !orden.reason?.trim()) {
+          skipped++;
+          const detail = undoneOn.length === 0
+            ? t('ap.bill.inbox.run.detail.already_posted')
+            : t('ap.bill.inbox.run.detail.undone_by_id', { bills: undoneOn.join(', ') });
+          results.push({ ref, status: 'skipped', detail, id: fila.id });
+          continue;
+        }
       }
       if (orden.accion === 'process' && orden.bulk && fila.voided_bill) {
         // MNE-001-1011: a batch never books again the CFDI of a voided bill; a person names it by its id.
@@ -1882,6 +1940,11 @@ async function ejecutarBandeja(orden: {
   }
 
   return { action: orden.accion, total: orden.filas.length, ok, skipped, failed, needsHuman, results };
+}
+
+/** The bills a processed credit note was undone on, by number; empty for any other row. */
+async function undoneNoteOf(entityId: string, row: FilaBandeja): Promise<string[]> {
+  return row.document_type === 'credit_note' && row.status === 'completed' ? undoneBillsOfNote(entityId, row.id) : [];
 }
 
 /** The UUID `cfdi post` takes for an issued pre-registration, read by its XML within the entity. */
@@ -1964,9 +2027,12 @@ async function unActoDeBandeja(
       // MNE-001-1011: the CFDI of a voided bill still names it on `bill_id`; with a reason it is
       // processed again, once. Without one, processToAccounting refuses it and says how.
       const options = { permitirProveedorNuevo: orden.permitirProveedorNuevo };
+      // MNE-001-1271: so is a credit note a person undid, which stays completed.
       const r = cruda.bill_id && cruda.status !== 'completed' && orden.reason?.trim()
         ? await service!.reprocessVoidedBill(cruda, orden.userId, orden.reason, options)
-        : await service!.processToAccounting(cruda, orden.userId, options);
+        : cruda.document_type === 'credit_note' && cruda.status === 'completed' && orden.reason?.trim()
+          ? { bill: undefined, paymentId: undefined, journalEntry: await postUndoneCreditNote(orden.entityId, fila.id, orden.reason, orden.userId) }
+          : await service!.processToAccounting(cruda, orden.userId, options);
       const bill = r.bill as { bill_number?: string } | undefined;
       const asiento = r.journalEntry as { id?: string; entry_number?: string } | null | undefined;
       const credit = cruda.document_type === 'credit_note' && asiento?.id ? await vendorCreditOfEntry(orden.entityId, asiento.id) : null;

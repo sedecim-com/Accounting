@@ -125,7 +125,8 @@ describe('the panel key and its reader', () => {
     // Owner's note on #308: the current Declaraciones y Pagos form is not confirmed.
     const spec = POLICY_CATALOG.find((p) => p.key === FILING_ROUNDING_POLICY)!;
     expect(spec.defaultRationale).not.toMatch(/portal captures/i);
-    expect(spec.defaultRationale).toMatch(/Unverified assumption/);
+    // MNE-001-631: what the SAT's FAQ shows replaced the premise; what it does not show stays unverified.
+    expect(spec.defaultRationale).toMatch(/Unverified: whether its fields take whole pesos/);
     expect(spec.ifSkipped).not.toMatch(/portal/i);
   });
 

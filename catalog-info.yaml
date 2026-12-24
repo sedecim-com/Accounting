@@ -300,6 +300,10 @@ provides:
     # `journal_entries:post` besides `journal_entries:create`, or answer 403. Every built-in
     # role that holds the second holds the first; a user with a list of permissions of their
     # own may need it added.
+    # CONTRACT (compatible): GET /v1/ai/drafts gives the `hash` of each draft, and POST
+    # /v1/ai/drafts/:id/approve takes it, optional: a draft that changed since answers 409,
+    # and a malformed hash 422. That route and /reject now answer 404 for a draft that is
+    # not of the entity, and 409 for approving one already reviewed, where they answered 500.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
     # CONTRACT: GET /v1/admin/blockchain/attestations without `entity_id` lists the entities

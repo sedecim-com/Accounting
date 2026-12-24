@@ -91,6 +91,8 @@ El cliente se da de alta con `--name`; el proveedor, más abajo, con un argument
 
 `--tax-id-type` se infiere del país de la entidad, así que en una entidad mexicana puedes omitirlo. El RFC sí se valida con un patrón que acepta `Ñ` y `&`, los dos caracteres legales que rompen las validaciones ingenuas.
 
+Para dar de alta muchos de una vez, `customer import --file clientes.csv` los toma de un CSV, todos o ninguno; corre antes `--dry-run`, que nombra el renglón y la columna de lo que no se puede cargar.
+
 Para ver la cartera:
 
 ```bash
@@ -326,6 +328,8 @@ mnemosine vendor create "Papelería del Centro SA de CV" \
 
 Aquí el nombre va como argumento posicional, no como `--name`.
 
+Muchos de una vez entran con `vendor import --file proveedores.csv`, todos o ninguno; un archivo con una columna de banco, cuenta o CLABE se niega entero.
+
 Y hay una bandera que vale su peso en el mes de la DIOT:
 
 ```bash
@@ -480,7 +484,6 @@ Sin terminal (dentro de un `cron`, por ejemplo) el comando no asume tu consentim
 | Registrar que un proveedor te devolvió en efectivo el saldo a favor que dejó su nota de crédito | ❌ No existe. El saldo sólo se aplica a otro gasto del mismo proveedor con `payment apply` (ver «La nota de crédito», arriba) | Póliza del depósito contra 1150 con `entry create`; el saldo `VCR-…` sigue en la lista de `report aged-payable show` |
 | Corregir una factura de proveedor ya aprobada | ❌ No se edita. Se anula con `bill void` mientras se deba entera; si la bajó una nota de crédito recibida, primero se deshace la nota | `vendor-credit unapply <uuid-de-la-nota> --bill <factura> --reason "..."` si hace falta, luego `bill void <factura> --reason "..."` y volver a capturar |
 | Programar un pago | ❌ No existe, y el sistema lo dice: no tiene programador de pagos ni conexión con ningún banco | Pagar en el banco y registrar el hecho con `payment create` |
-| Alta masiva de clientes o proveedores | ❌ No hay `customer import` ni `vendor import` | Capturar uno a uno |
 | Declarar PUE/PPD con una bandera | ❌ No hay `--metodo-pago` | Escribir el literal `PUE` o `PPD` dentro de `--terms` |
 
 ---

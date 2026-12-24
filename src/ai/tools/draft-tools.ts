@@ -69,6 +69,8 @@ export function buildDraftTools(ctx: AgentContext, deps: ToolDeps) {
     }),
     run: async (input) => {
       observe?.('draft_journal_entry', input);
+      // Taken before anything is awaited: what came back later did not weigh in this proposal.
+      const consulted = deps.readsRef?.current.consulted();
       try {
         const result = await createDraft(ctx, {
           payload: {
@@ -82,6 +84,7 @@ export function buildDraftTools(ctx: AgentContext, deps: ToolDeps) {
           model,
           userRequest: userRequestRef?.current,
           preRegistrationId: deps.draftOrigin?.(),
+          consulted,
         });
         deps.onDraftCreated?.({
           draftId: result.id,

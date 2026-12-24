@@ -37,6 +37,8 @@ export interface ReceivedCreditNoteUnapplyResult {
   dueBefore: string;
   dueAfter: string;
   status: string;
+  /** The inbox row of the note, which a person names to post it again (MNE-001-1271); null for a note with none. */
+  preRegistrationId: string | null;
   mirror: { id: string; entryNumber: string; date: string };
   mirrorLines: Array<{ account_code: string; account_name: string; debit_amount: string | null; credit_amount: string | null }>;
   /** Fire attestEntryAsync with this AFTER the transaction commits. */
@@ -171,10 +173,17 @@ export async function unapplyReceivedCreditNote(
           WHERE l.journal_entry_id = $1 ORDER BY l.line_number`,
         [mirror.id, entityId]
       );
+      const { rows: [inbox] } = await client.query<{ id: string }>(
+        `SELECT p.id FROM pre_registrations p JOIN xml_documents x ON x.id = p.xml_document_id AND x.entity_id = p.entity_id
+          WHERE p.entity_id = $1 AND p.document_type = 'credit_note' AND p.status = 'completed' AND lower(x.cfdi_uuid) = lower($2)
+          ORDER BY p.created_at DESC LIMIT 1`,
+        [entityId, note]
+      );
       const out: ReceivedCreditNoteUnapplyResult = {
         note, billNumber: bill.bill_number, amount: cents(entry.payable),
         credit: credit && { number: credit.number, amount: credit.amount },
         dueBefore: cents(bill.amount_due), dueAfter: cents(after.amount_due), status: after.status,
+        preRegistrationId: inbox?.id ?? null,
         mirror: { id: mirror.id, entryNumber: mirror.entry_number, date },
         mirrorLines: lines.rows,
         attestation: { entityId, entryId: mirror.id },

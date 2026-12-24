@@ -1,6 +1,6 @@
 # mnemosine
 
-> Gemela en español de [`README.md`](README.md) · source_sha: bb3800952567b376ad5945fc897581912d5bc6c9
+> Gemela en español de [`README.md`](README.md) · source_sha: 581f2af8027da4decd5bdc44c4d0bdaad099917a
 
 > Agente contable de partida doble para despachos en México, desde la terminal · Tier-1 · Dominio: contabilidad · Owner: @vic2099 · Ficha: [`catalog-info.yaml`](catalog-info.yaml)
 
@@ -176,7 +176,7 @@ El primer ciclo real es corto:
 
 ```bash
 npm run mnemosine -- ingest facturas/*.xml   # CFDI → reglas → clasificación → BORRADORES
-npm run mnemosine -- drafts                  # qué propuso la IA
+npm run mnemosine -- draft list              # qué propuso la IA
 npm run mnemosine -- review                  # aprobar (postea de verdad) o rechazar
 npm run mnemosine -- report trial-balance show   # y ver el efecto
 ```

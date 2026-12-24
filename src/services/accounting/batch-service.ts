@@ -8,6 +8,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import {
   exigirSegregacion, createJournalEntry, mirrorDay, reverseWithinTransaction } from './posting.js';
 import { IMPORTER_OF_B } from './batch-entry-door.js';
+import { declaredType } from './entry-import-service.js';
 import {
   checkDraftDocument,
   resolveDraftLines,
@@ -197,6 +198,8 @@ export function normalizarPayload(
     entityId,
     createdBy,
     date: p.date,
+    // MNE-001-1183: a hand type or a refusal, by the shape check of a hand entry.
+    type: textoOpcional(declaredType(p), 'entry_type'),
     description: textoOpcional(p.description, 'description'),
     reference: textoOpcional(p.reference, 'reference'),
     lines,
@@ -445,6 +448,8 @@ export interface FilaDetallada {
   /** Categoría del parse_error almacenado; null si la fila parseó bien. */
   categoria: string | null;
   date: string | null;
+  /** The type the row declares, `standard` when none: `adjusting` posts into a soft-closed period. */
+  entry_type: string;
   description: string | null;
   lineas: number | null;
   /** Suma de cargos del payload (Decimal sobre cadenas); null si es basura. */
@@ -548,10 +553,12 @@ export async function showBatch(ctx: ContextoLote, batchId: string): Promise<Det
       categoria = categoriaDeParseError(fila.parse_error);
       porCategoria[categoria] = (porCategoria[categoria] ?? 0) + 1;
     }
+    const type = declaredType((fila.payload ?? {}) as Record<string, unknown>);
     return {
       row_number: fila.row_number,
       parse_error: fila.parse_error,
       categoria,
+      entry_type: typeof type === 'string' ? type : 'standard',
       ...resumen,
       entry_id: fila.entry_id,
       entry_number: fila.entry_number,
@@ -776,7 +783,7 @@ export async function postBatch(
         // Medianoche LOCAL, no UTC: la misma razón que createDraftEntry —
         // al oeste de Greenwich la medianoche UTC cae en el día anterior.
         new Date(`${j.borrador.date}T00:00:00`),
-        'standard' as JournalEntryType,
+        (j.borrador.type ?? 'standard') as JournalEntryType,
         j.borrador.description ?? '',
         lineas,
         userId,
