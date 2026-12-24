@@ -3,6 +3,7 @@ import type pg from 'pg';
 import { porcionDelDocumento, type PorcionPagada, type RangoDelMes } from '../sat/diot/index.js';
 import type { IvaCreditDestination } from '../../types/index.js';
 import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
+import { factorOfSaleLine } from './vat-regime.js';
 
 // ============================================================
 // DECISION REVIEW #1516 · WHICH VAT PAID GOES BY THE PROPORTION, AND OF WHICH ACTS
@@ -92,7 +93,7 @@ export interface PickedSale {
  * The values of art. 5o.-C fr. IV and VI the month's sales carried: the base
  * of each invoice line on a revenue account with one of those grouping codes,
  * in the share of the document the month collected. A line that says exempt
- * is a non-taxed act; one with no VAT on a CFDI sale that has a base not
+ * or not subject is a non-taxed act; one with no VAT on a CFDI sale that has a base not
  * subject to VAT is that base; any other is a taxed act. One statement.
  */
 export async function art5cValuesOfSales(
@@ -102,8 +103,10 @@ export async function art5cValuesOfSales(
 ): Promise<{ taxed: Decimal; notTaxed: Decimal }> {
   const out = { taxed: new Decimal(0), notTaxed: new Decimal(0) };
   if (sales.length === 0) return out;
-  const { rows } = await client.query<{ invoice_id: string; tax_code: string | null; line_amount: string; tax_amount: string }>(
-    `SELECT il.invoice_id::text, il.tax_code, il.line_amount::text, il.tax_amount::text
+  const { rows } = await client.query<{
+    invoice_id: string; tipo_factor: string | null; tax_code: string | null; tax_rate: string | null; line_amount: string; tax_amount: string;
+  }>(
+    `SELECT il.invoice_id::text, il.tipo_factor, il.tax_code, il.tax_rate::text, il.line_amount::text, il.tax_amount::text
        FROM invoice_lines il
        JOIN invoices i ON i.id = il.invoice_id
        JOIN accounts a ON a.id = il.revenue_account_id AND a.entity_id = i.entity_id
@@ -113,9 +116,9 @@ export async function art5cValuesOfSales(
   for (const sale of sales) {
     for (const line of rows.filter((r) => r.invoice_id === sale.invoiceId)) {
       const base = new Decimal(porcionDelDocumento(line.line_amount, sale.share)).times(sale.sign);
-      const exempt = (line.tax_code ?? '').trim().toLowerCase() === 'exento';
+      const factor = factorOfSaleLine(line);
       const notSubject = sale.fromCfdi && new Decimal(line.tax_amount).isZero() && new Decimal(sale.notSubject).greaterThan(0);
-      if (exempt || notSubject) out.notTaxed = out.notTaxed.plus(base);
+      if (factor === 'exento' || factor === 'no_objeto' || notSubject) out.notTaxed = out.notTaxed.plus(base);
       else out.taxed = out.taxed.plus(base);
     }
   }

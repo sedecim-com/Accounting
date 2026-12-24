@@ -2,6 +2,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
+import { CHECK_NUMBER_MAX } from '../sat/anexo24/official-enumerations.js';
 import { assertBankCurrency, bankAccountOf } from '../accounting/ar-ap-posting.js';
 import { assertPayerTrace, assertRastroDePago } from './payment-service.js';
 import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
@@ -96,7 +97,7 @@ type Column = TextColumn | 'bank_account_id';
 interface FieldSpec { key: string; column: TextColumn; flag: string; max: number }
 
 // Cheque/@Num admits 20 characters; a longer one fails the whole file against the XSD.
-const CHECK_NUMBER: FieldSpec = { key: 'checkNumber', column: 'check_number', flag: '--check-number', max: 20 };
+const CHECK_NUMBER: FieldSpec = { key: 'checkNumber', column: 'check_number', flag: '--check-number', max: CHECK_NUMBER_MAX };
 
 /** Each side: its table (and audited name), its resolver's name, and what each flag fills. */
 const SIDES: Readonly<Record<TraceSide, {
@@ -289,7 +290,6 @@ export async function completePaymentTrace(
       assertPayerTrace(
         {
           paymentMethod: row.payment_method,
-          checkNumber: merged('check_number'),
           payerAccount: merged('cuenta_origen'),
           payerBankCode: merged('banco_origen_sat'),
           payerForeignBank: merged('banco_origen_extranjero'),

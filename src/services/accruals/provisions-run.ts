@@ -7,7 +7,7 @@ import {
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
 import { getPolicy, getPolicyNumber, exigirPisoLegal } from '../policy/policy-service.js';
-import { ValidationError } from '../../utils/errors.js';
+import { ValidationError, reasonOf, type KeyedText } from '../../utils/errors.js';
 import { JournalEntryType, FiscalPeriodStatus } from '../../types/index.js';
 import { dailyWageFromAnnualSalary, type DailySalaryDivisor } from '../payroll/mx/finiquito-math.js';
 import {
@@ -29,6 +29,8 @@ import {
   type AccruedBenefit,
 } from '../payroll/common/benefit-payment.js';
 import {
+  BASES_SALARIALES,
+  CONVENCIONES_VACACIONES,
   calcularProvisionMensual,
   esBaseSalarial,
   esConvencionDeVacaciones,
@@ -169,12 +171,10 @@ export async function cuentasDeProvisiones(entityId: string): Promise<CuentasDeP
   const mapa = new Map(r.rows.map((f) => [f.role, f.account_id]));
   const faltan = roles.filter((rol) => !mapa.has(rol));
   if (faltan.length > 0) {
-    throw new ValidationError(
-      `No hay cuenta mapeada a ${faltan.length === 1 ? 'el rol' : 'los roles'} ` +
-        `${faltan.map((f) => `"${f}"`).join(', ')} en esta entidad, así que la provisión de ` +
-        'prestaciones no tiene dónde escribirse. Siémbralas con: mnemosine init --section ' +
-        'identity (o revisa qué falta con: mnemosine doctor).'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.roles_without_account',
+      params: { count: faltan.length, roles: faltan.map((f) => `"${f}"`).join(', ') },
+    });
   }
   return {
     gasto: mapa.get(ROL_GASTO) as string,
@@ -229,18 +229,17 @@ export async function criteriosDeLaProvision(
   const ctx = { tenantId, entityId };
   const base = await getPolicy(ctx, 'provision_base_salarial');
   if (!esBaseSalarial(base.value)) {
-    throw new ValidationError(
-      `La política provision_base_salarial vale "${base.value}", que no es ninguna de las ` +
-        'declaradas (nominal, integrado). Ningún importe se puede calcular con ella, y elegir ' +
-        'una en silencio movería la provisión de todos los meses.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.policy_salary_base_unknown',
+      params: { value: base.value, known: BASES_SALARIALES.join(', ') },
+    });
   }
   const convencion = await getPolicy(ctx, 'devengo_vacaciones');
   if (!esConvencionDeVacaciones(convencion.value)) {
-    throw new ValidationError(
-      `La política devengo_vacaciones vale "${convencion.value}", que no es ninguna de las ` +
-        'declaradas (proporcional, aniversario).'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.policy_vacation_convention_unknown',
+      params: { value: convencion.value, known: CONVENCIONES_VACACIONES.join(', ') },
+    });
   }
   const ptu = await getPolicy(ctx, 'provision_ptu_mensual');
   // EL PISO DE LA LEY TAMBIÉN AQUÍ, y no es redundante con el finiquito: éste
@@ -362,7 +361,8 @@ export interface DeclaracionDePtu {
   provisionada: false;
   /** Siempre false: la 2205 no aparece en el asiento. */
   cuenta_tocada: false;
-  nota: string;
+  /** By key: whoever shows it renders it in the language of its reader. */
+  nota: KeyedText;
 }
 
 export interface ResultadoDeProvisiones {
@@ -372,7 +372,7 @@ export interface ResultadoDeProvisiones {
   skipped: number;
   /** Total abonado a las tres provisiones. String, como todo el dinero. */
   total: string;
-  errors: string[];
+  errors: (string | KeyedText)[];
   /** Desglose por concepto, para que el resultado cuadre con el asiento. */
   aguinaldo: string;
   vacaciones: string;
@@ -418,17 +418,7 @@ export function declararPtu(panel: string): DeclaracionDePtu {
     encendida,
     provisionada: false,
     cuenta_tocada: false,
-    nota: encendida
-      ? 'La política provision_ptu_mensual está ENCENDIDA y esta corrida NO ha provisionado ' +
-        'PTU: la cuenta de Provisión de PTU queda intacta. No es un olvido — la PTU es el 10 % ' +
-        'de la renta gravable DE LA ENTIDAD (LFT art. 120), no una proporción del salario de ' +
-        'cada trabajador, así que no se puede prorratear por persona ni por días trabajados. ' +
-        'El mes de PTU lo propone `mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu ' +
-        '<importe>`: 1/12 de la estimación del despacho, como borrador; el cierre (`ptu close`) ' +
-        'registra la diferencia con la PTU del ejercicio.'
-      : 'La política provision_ptu_mensual está en «no» (el valor por omisión): la PTU se ' +
-        'reconoce al cierre del ejercicio, cuando la renta gravable existe, y esta corrida no ' +
-        'toca la cuenta de Provisión de PTU.',
+    nota: { key: encendida ? 'payroll.accrue.ptu_on' : 'payroll.accrue.ptu_off' },
   };
 }
 
@@ -479,7 +469,7 @@ export interface ProvisionPlan {
   rows: ProvisionPlanRow[];
   skipped: ProvisionPlanSkip[];
   /** Un renglón por trabajador cuya ficha impide calcularle el devengo. */
-  errors: string[];
+  errors: (string | KeyedText)[];
   aguinaldo: string;
   vacaciones: string;
   prima_vacacional: string;
@@ -522,7 +512,7 @@ export async function planMonthlyProvisions(
   entityId: string,
   fiscalPeriodId: string
 ): Promise<ProvisionPlan> {
-  const errors: string[] = [];
+  const errors: (string | KeyedText)[] = [];
   const skipped: ProvisionPlanSkip[] = [];
   let rows: ProvisionPlanRow[] = [];
   let paidOverProvision: PaidOverProvision[] = [];
@@ -564,11 +554,10 @@ export async function planMonthlyProvisions(
   // enseñara la cédula de un periodo sobre el que la corrida se va a negar le
   // enseñaría al operador un mes que no va a existir.
   if (periodo.tipo !== 'regular') {
-    throw new ValidationError(
-      `El periodo "${periodo.nombre}" es de tipo "${periodo.tipo}", no un mes de operación. La ` +
-        'provisión de prestaciones se devenga por días trabajados, y correrla sobre un periodo ' +
-        'de ajuste volvería a contar los días que su mes de calendario ya provisionó.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.period_not_regular',
+      params: { period: periodo.nombre, type: periodo.tipo },
+    });
   }
 
   // UN MES CERRADO TAMPOCO ES UN MES DE OPERACIÓN, Y POR LA MISMA RAZÓN.
@@ -595,11 +584,10 @@ export async function planMonthlyProvisions(
     periodo.estado === FiscalPeriodStatus.HARD_CLOSE ||
     periodo.estado === FiscalPeriodStatus.LOCKED
   ) {
-    throw new ValidationError(
-      `El periodo "${periodo.nombre}" está en "${periodo.estado}" y el mayor no admite asientos ` +
-        'ahí, así que la provisión no se puede escribir. Reabre el periodo si el devengo de ese ' +
-        'mes falta de verdad; si ya se devengó antes de cerrarlo, no hay nada que hacer.'
-    );
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.provisions.period_closed',
+      params: { period: periodo.nombre, status: periodo.estado },
+    });
   }
 
   const plantilla = await plantillaQueDevenga(entityId, periodo);
@@ -632,11 +620,7 @@ export async function planMonthlyProvisions(
         continue;
       }
       if (t.status === 'terminated' && !t.termination_date) {
-        throw new ValidationError(
-          'su ficha dice «terminated» y no tiene fecha de baja: no hay manera de saber hasta ' +
-            'qué día devengó, y suponer el mes entero le carga al patrón un pasivo por alguien ' +
-            'que ya no está.'
-        );
+        throw new ValidationError({ key: 'error.VALIDATION_ERROR.provisions.worker_left_without_date' });
       }
       const salary = salarioDelTrabajador(t, criterios.daily_salary_divisor);
       const benefits = await resolveBenefitTerms(entityFigures, termsInForce.get(t.id), fechaISO(periodo.fin));
@@ -672,7 +656,11 @@ export async function planMonthlyProvisions(
       vacaciones = vacaciones.plus(provision.vacaciones);
       prima = prima.plus(provision.prima_vacacional);
     } catch (err) {
-      errors.push(`Trabajador ${etiqueta}: ${(err as Error).message}`);
+      errors.push({
+        key: 'payroll.accrue.worker_failed',
+        params: { worker: etiqueta },
+        lists: { reason: { join: '', items: [reasonOf(err)] } },
+      });
     }
   }
 
@@ -935,11 +923,10 @@ export async function runMonthlyProvisions(
         ]
       );
       if (insercion.rowCount !== 1) {
-        throw new ValidationError(
-          `El trabajador ${r.worker.employee_number} no es de esta entidad: no se escribió ` +
-            'su renglón, y la corrida entera se deshace en vez de postear un asiento cuya cédula ' +
-            'no cuadra.'
-        );
+        throw new ValidationError({
+          key: 'error.VALIDATION_ERROR.provisions.worker_outside_entity',
+          params: { worker: r.worker.employee_number },
+        });
       }
     }
 
@@ -1021,10 +1008,7 @@ function salarioDelTrabajador(t: TrabajadorParaProvision, divisor: DailySalaryDi
     t.annual_salary !== null ? dailyWageFromAnnualSalary(t.annual_salary, divisor) : undefined;
   const sbc = t.sbc !== null ? new Decimal(t.sbc).toFixed(4) : undefined;
   if (diario === undefined && sbc === undefined) {
-    throw new ValidationError(
-      'su ficha no tiene sueldo anual ni salario base de cotización. Una provisión sin base es ' +
-        'un pasivo inventado, y un cero en silencio es un hueco que sólo aparece al cierre.'
-    );
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.provisions.worker_without_salary' });
   }
   return {
     diario,

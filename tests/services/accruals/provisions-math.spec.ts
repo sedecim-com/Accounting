@@ -103,8 +103,8 @@ describe('el mes, nombrado en cadenas', () => {
   });
 
   it('un mes que no existe no se calcula', () => {
-    expect(() => mesDeCalendario(2025, 13)).toThrow(/de 1 a 12/);
-    expect(() => mesDeCalendario(2025, 0)).toThrow(/de 1 a 12/);
+    expect(() => mesDeCalendario(2025, 13)).toThrow(/from 1 to 12/);
+    expect(() => mesDeCalendario(2025, 0)).toThrow(/from 1 to 12/);
   });
 });
 
@@ -687,7 +687,7 @@ describe('lo que no se calcula', () => {
         salario_diario: '-500',
         periodo: mes(2025, 6),
       })
-    ).toThrow(/no puede ser negativo/);
+    ).toThrow(/cannot be negative/);
   });
 
   it('un salario CERO devuelve cero, sin parar la corrida de los demás', () => {
@@ -714,7 +714,7 @@ describe('lo que no se calcula', () => {
         prima_vacacional_pct: PRIMA,
         periodo: mes(2025, 6),
       })
-    ).toThrow(/necesita un salario/);
+    ).toThrow(/needs a salary/);
   });
 
   it('un salario que no es un número se rechaza con su nombre', () => {
@@ -724,7 +724,7 @@ describe('lo que no se calcula', () => {
         salario_diario: 'quinientos',
         periodo: mes(2025, 6),
       })
-    ).toThrow(/salario_diario tiene que ser un número/);
+    ).toThrow(/salario_diario has to be a number/);
   });
 
   it('un salario infinito o un dato que no es número tampoco calculan', () => {
@@ -740,14 +740,14 @@ describe('lo que no se calcula', () => {
         salario_diario: 'Infinity',
         periodo: mes(2025, 6),
       })
-    ).toThrow(/salario_diario tiene que ser finito/);
+    ).toThrow(/salario_diario has to be finite/);
     expect(() =>
       calcularProvisionMensual({
         ...veterano,
         dias_aguinaldo_por_anio: Number.NaN,
         periodo: mes(2025, 6),
       })
-    ).toThrow(/dias_aguinaldo_por_anio tiene que ser finito/);
+    ).toThrow(/dias_aguinaldo_por_anio has to be finite/);
   });
 
   it('días de aguinaldo o prima negativos se rechazan igual', () => {
@@ -757,14 +757,14 @@ describe('lo que no se calcula', () => {
         dias_aguinaldo_por_anio: -15,
         periodo: mes(2025, 6),
       })
-    ).toThrow(/dias_aguinaldo_por_anio no puede ser negativo/);
+    ).toThrow(/dias_aguinaldo_por_anio cannot be negative/);
     expect(() =>
       calcularProvisionMensual({
         ...veterano,
         prima_vacacional_pct: '-0.25',
         periodo: mes(2025, 6),
       })
-    ).toThrow(/prima_vacacional_pct no puede ser negativo/);
+    ).toThrow(/prima_vacacional_pct cannot be negative/);
   });
 
   it('una baja anterior al alta se rechaza en vez de devengar al revés', () => {
@@ -774,7 +774,7 @@ describe('lo que no se calcula', () => {
         fecha_baja: '2019-01-01',
         periodo: mes(2025, 6),
       })
-    ).toThrow(/anterior al alta/);
+    ).toThrow(/before the hire date/);
   });
 
   it('un periodo invertido se rechaza', () => {
@@ -783,7 +783,7 @@ describe('lo que no se calcula', () => {
         ...veterano,
         periodo: { inicio: '2025-06-30', fin: '2025-06-01' },
       })
-    ).toThrow(/no puede terminar antes de empezar/);
+    ).toThrow(/cannot end before it starts/);
   });
 
   it('un periodo a caballo de dos ejercicios se rechaza: tendría dos denominadores', () => {
@@ -792,7 +792,7 @@ describe('lo que no se calcula', () => {
         ...veterano,
         periodo: { inicio: '2025-12-01', fin: '2026-01-31' },
       })
-    ).toThrow(/cruza el fin de ejercicio/);
+    ).toThrow(/crosses the end of the year/);
   });
 
   it('una base o una convención que el panel no ofrece no calculan nada', () => {
@@ -802,14 +802,14 @@ describe('lo que no se calcula', () => {
         periodo: mes(2025, 6),
         base_salarial: 'sbc' as never,
       })
-    ).toThrow(/Base salarial desconocida/);
+    ).toThrow(/Unknown salary base/);
     expect(() =>
       calcularProvisionMensual({
         ...veterano,
         periodo: mes(2025, 6),
         convencion_vacaciones: 'mensual' as never,
       })
-    ).toThrow(/Convención de devengo de vacaciones desconocida/);
+    ).toThrow(/Unknown convention for accruing vacations/);
   });
 
   it('un mes sin relación laboral devuelve cero, y no un error', () => {

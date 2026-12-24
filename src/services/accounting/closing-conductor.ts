@@ -875,6 +875,8 @@ async function takeStep(
   opts: ConductOptions
 ): Promise<ClosingStepOutcome> {
   const base = { step, ordinal, priorAttempt: false, journalEntryIds: [] as string[] };
+  // The detail is stored, so it is English whoever closes (MNE-001-627).
+  const stored = (error: string | KeyedText): string => textIn(error, 'en');
 
   switch (step) {
     case 'accrue-benefits': {
@@ -886,7 +888,7 @@ async function takeStep(
         amount: r.total,
         detail:
           r.errors.length > 0
-            ? `${r.errors.length} employee(s) could not be accrued: ${r.errors.join('; ')}`
+            ? `${r.errors.length} employee(s) could not be accrued: ${r.errors.map(stored).join('; ')}`
             : `${r.processed} accrued, ${r.skipped} skipped, ${r.total} provisioned` +
               // What the month's pay runs had already expensed over a provision (MNE-001-878).
               r.paidOverProvision
@@ -907,7 +909,7 @@ async function takeStep(
         amount: r.total,
         detail:
           r.errors.length > 0
-            ? `${r.errors.length} prepaid(s) could not be amortized: ${r.errors.join('; ')}`
+            ? `${r.errors.length} prepaid(s) could not be amortized: ${r.errors.map(stored).join('; ')}`
             : `${r.processed} amortized, ${r.skipped} skipped, ${r.total} expensed`,
       };
     }
@@ -920,14 +922,12 @@ async function takeStep(
         amount: r.total,
         detail:
           r.errors.length > 0
-            ? `${r.errors.length} deferred-revenue schedule(s) could not be recognized: ${r.errors.join('; ')}`
+            ? `${r.errors.length} deferred-revenue schedule(s) could not be recognized: ${r.errors.map(stored).join('; ')}`
             : `${r.processed} recognized, ${r.skipped} skipped, ${r.total} to revenue`,
       };
     }
     case 'depreciate-assets': {
       const r = await runMonthlyDepreciation(ctx.entityId, period.id, opts.userId);
-      // The detail is stored, so it is English whoever closes (MNE-001-627).
-      const stored = (error: string | KeyedText): string => textIn(error, 'en');
       return {
         ...base,
         status: r.errors.length > 0 ? 'failed' : r.processed > 0 ? 'done' : 'skipped',

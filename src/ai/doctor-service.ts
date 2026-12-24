@@ -22,6 +22,10 @@ import {
 } from '../services/accounting/withholding-accounts.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../services/accounting/ieps-roles.js';
 import { getPolicy } from '../services/policy/policy-service.js';
+import { isUnknownPolicyValue } from '../services/policy/policy-hint.js';
+import { censusUnreadableAnswers } from '../services/policy/unreadable-answers.js';
+import type { AppError } from '../utils/errors.js';
+import { censusVatWithoutDocument } from '../services/accounting/vat-support.js';
 import { censusRiskPremiumOfNextPeriod, riskPremiumCommand } from '../services/payroll/mx/risk-premium-of-next-period.js';
 import { config } from '../config/index.js';
 import { isLocalHost, defaultSslMode } from '../database/ssl.js';
@@ -104,9 +108,11 @@ export const CHECK_IDENTITIES = {
   migrations: { id: 'migrations-applied', get name(): string { return t('doctor.check.migrations_applied'); } },
   entities: { id: 'active-legal-entities', get name(): string { return t('doctor.check.active_legal_entities'); } },
   accountRoles: { id: 'account-roles-seeded', get name(): string { return t('doctor.check.account_roles_seeded'); } },
+  policyAnswers: { id: 'policy-answers-readable', get name(): string { return t('doctor.check.policy_answers_readable'); } },
   withholdingAccounts: { id: 'withholding-roles-follow-layout', get name(): string { return t('doctor.check.withholding_roles_follow_layout'); } },
   receivedIepsRoles: { id: 'creditable-ieps-can-post', get name(): string { return t('doctor.check.creditable_ieps_can_post'); } },
   riskPremium: { id: 'risk-premium-of-next-pay-period', get name(): string { return t('doctor.check.risk_premium_of_next_pay_period'); } },
+  vatWithoutDocument: { id: 'bill-vat-has-its-document', get name(): string { return t('doctor.check.bill_vat_has_its_document'); } },
   cliConsistency: { id: 'cli-surface-baseline', get name(): string { return t('doctor.check.cli_surface_baseline'); } },
   connectionTransport: { id: 'database-transport-security', get name(): string { return t('doctor.check.database_transport_security'); } },
   tenantIsolation: { id: 'rls-enforced-on-connection', get name(): string { return t('doctor.check.rls_enforced_on_connection'); } },
@@ -160,9 +166,11 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     checks.push(await checkMigrations(deps));
     checks.push(await checkEntities());
     checks.push(await checkAccountRoles());
-    checks.push(await checkWithholdingAccounts());
-    checks.push(await checkReceivedIepsRoles());
+    checks.push(await checkPolicyAnswers());
+    checks.push(await overThePanel(CHECK_IDENTITIES.withholdingAccounts, () => checkWithholdingAccounts()));
+    checks.push(await overThePanel(CHECK_IDENTITIES.receivedIepsRoles, () => checkReceivedIepsRoles()));
     checks.push(await checkRiskPremiumOfNextPeriod(toCalendarDate(deps.now ?? new Date())));
+    checks.push(await overThePanel(CHECK_IDENTITIES.vatWithoutDocument, () => checkVatWithoutDocument()));
     checks.push(...(await checkLookupTables()));
     checks.push(await checkLegalParametersInForce(toCalendarDate(deps.now ?? new Date())));
     checks.push(checkOrphanedCapability(deps));
@@ -182,7 +190,7 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
     // se contradice, luego el que no llega al prompt, luego el que choca con
     // el panel — que es el orden en que hacen daño.
     checks.push(await checkMemoryConflicts());
-    checks.push(await checkMemoryVisibility());
+    checks.push(await overThePanel(CHECK_IDENTITIES.memoryVisibility, () => checkMemoryVisibility()));
     checks.push(await checkMemoryAgainstPolicies());
     checks.push(await checkCredentials(deps.now ?? new Date()));
   }
@@ -390,6 +398,45 @@ export async function checkAccountRoles(): Promise<CheckResult> {
 }
 
 /**
+ * A check that reads the panel, when the answer it needs is one the system
+ * cannot read (MNE-001-1276): a warning that says so, and the report goes on.
+ * `checkPolicyAnswers` names every such answer, this one included.
+ */
+async function overThePanel(identity: CheckIdentity, check: () => Promise<CheckResult>): Promise<CheckResult> {
+  try {
+    return await check();
+  } catch (err) {
+    if (!isUnknownPolicyValue(err)) throw err;
+    return { ...identity, level: 'warn', detail: (err as AppError).localized() };
+  }
+}
+
+/**
+ * MNE-001-1276 (#1520): the answers of the panel no engine reads, every one of
+ * them and with every entity that runs on it, so that a firm finds them here
+ * and not at the operation that stops. A warning: what stops is the operation
+ * that needs the answer, and the rest of the books go on.
+ */
+export async function checkPolicyAnswers(scope: { tenantId?: string } = {}): Promise<CheckResult> {
+  const found = await censusUnreadableAnswers(scope);
+  if (found.length === 0) {
+    return { ...CHECK_IDENTITIES.policyAnswers, level: 'ok', detail: t('doctor.policy_answers.ok') };
+  }
+  return {
+    ...CHECK_IDENTITIES.policyAnswers,
+    level: 'warn',
+    detail: t('doctor.policy_answers.unreadable', {
+      count: found.length,
+      list: found.map((a) => `${a.entities.join(', ')}: ${a.why.localized()}`).join(' · '),
+    }),
+    fix: t('doctor.policy_answers.fix', {
+      reopen: 'mnemosine pending reopen <key> --entity <entity>',
+      define: 'mnemosine pending define <key> --entity <entity>',
+    }),
+  };
+}
+
+/**
  * MNE-001-147 (#309): entities whose withholding roles do not follow
  * `withholding_accounts_layout` — the ones seeded before MNE-001-056 still
  * have both on 2140, with payroll ISR. A warning, never a failure: they post
@@ -492,6 +539,27 @@ export async function checkRiskPremiumOfNextPeriod(today: string, scope: { tenan
         .join(' · '),
     }),
     fix: missing.map(riskPremiumCommand).join(' · '),
+  };
+}
+
+/**
+ * MNE-001-1325 (#1776): the paid bills with VAT and no CFDI, customs
+ * document or foreign receipt (LIVA art. 5o. fr. II). Two lists: what waits in 1135, which `bill
+ * support` credits when the document arrives, and what an earlier version
+ * credited, which stays where it is. A warning: reading moves nothing.
+ */
+export async function checkVatWithoutDocument(scope: { tenantId?: string; entityId?: string } = {}): Promise<CheckResult> {
+  const rows = await censusVatWithoutDocument(scope);
+  if (rows.length === 0) return { ...CHECK_IDENTITIES.vatWithoutDocument, level: 'ok', detail: t('doctor.vat_without_document.ok') };
+  const list = (of: 'held' | 'credited'): string => {
+    const named = rows.filter((r) => Number(r[of]) > 0);
+    const shown = named.slice(0, 5).map((r) => `${r.entityName} ${r.billNumber} ${r[of]}`).join(', ');
+    return named.length === 0 ? '' : t(`doctor.vat_without_document.${of}`, { count: named.length, list: named.length > 5 ? `${shown}, …` : shown });
+  };
+  return {
+    ...CHECK_IDENTITIES.vatWithoutDocument, level: 'warn',
+    detail: [list('held'), list('credited')].filter(Boolean).join(' · '),
+    fix: t('doctor.vat_without_document.fix', { command: 'mnemosine bill support add <bill> --cfdi <uuid>' }),
   };
 }
 
@@ -1026,7 +1094,7 @@ function checkProviderCredential(cwd?: string): CheckResult {
   // The readiness answer every surface gives (credential-state.ts): it never
   // runs a helper and is advisory, so a warn here never stops anything.
   const states = Object.fromEntries(
-    Object.entries(all).map(([n, p]) => [n, credentialState(p, { cwd, source: profiles.origins[n] })])
+    Object.entries(all).map(([n, p]) => [n, credentialState(p, { cwd, name: n, source: profiles.origins[n] })])
   );
   const state = states[defaultName];
   /** Another provider with its credential, as the fixes offer it. */

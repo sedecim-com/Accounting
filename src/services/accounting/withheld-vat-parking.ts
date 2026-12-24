@@ -110,7 +110,7 @@ export async function parkWithheldVat(
             COALESCE(SUM(pa.iva_reclass_amount), 0)::text AS released, COALESCE(SUM(pa.withheld_vat_parked), 0)::text AS parked
        FROM bills b
        JOIN legal_entities le ON le.id = b.entity_id
-       JOIN xml_documents x ON x.cfdi_uuid = b.cfdi_uuid AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0
+       JOIN xml_documents x ON lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0
        LEFT JOIN payment_applications pa ON pa.bill_id = b.id AND pa.unapplied_at IS NULL AND pa.withheld_vat_parked IS NOT NULL
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.tax_amount > 0
       GROUP BY b.id, le.tenant_id, x.total_iva_retenido`,

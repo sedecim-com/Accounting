@@ -445,7 +445,19 @@ async function buildPayRunEntry(
   if (benefitsPre > 0 && accounts['benefits_payable']) {
     creditIfPresent('benefits_payable', benefitsPre, 'Pre-tax benefit withholding');
   }
-  const benefitsPost = n(b.benefits_posttax);
+  // A leave the employer discounts (006, MNE-001-1258) is wages the worker did
+  // not earn: the gross carries them whole, so the discount comes back to the
+  // wages expense. It was credited with the garnishments, a debt to nobody.
+  const leaveDiscount = new Decimal((await client.query<{ total: string }>(
+    `SELECT COALESCE(SUM(d.amount), 0)::text AS total
+       FROM paycheck_deductions d
+       JOIN paychecks p ON p.id = d.paycheck_id
+      WHERE p.pay_run_id = $1 AND p.tenant_id = $2
+        AND d.disability_type IS NOT NULL AND NOT d.is_employer_contribution`,
+    [payRunId, tenantId]
+  )).rows[0]?.total ?? 0);
+  creditIfPresent('wages_expense', leaveDiscount.toNumber(), 'Disability leave discounted from wages');
+  const benefitsPost = new Decimal(b.benefits_posttax).minus(leaveDiscount).toNumber();
   if (benefitsPost > 0 && accounts['garnishment_payable']) {
     creditIfPresent('garnishment_payable', benefitsPost, 'Post-tax deductions/garnishments');
   }

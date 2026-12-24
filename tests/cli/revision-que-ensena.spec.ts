@@ -949,3 +949,39 @@ describe('review offers to register an unknown vendor only when it can ask a per
     expect(mockApprove).toHaveBeenCalledTimes(1);
   });
 });
+
+// ============================================================
+// (d) WHAT THE CARD PRINTS OF A DOCUMENT IS TEXT.
+// ============================================================
+
+describe('the card prints the texts of the document without terminal codes', () => {
+  const CODES = /[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u2028\u2029\u202a-\u202e]/;
+
+  it('every field of the draft and of its CFDI, on its own line', async () => {
+    const [name, line] = ['Proveedor\u001b[1A\u001b[2K Uno', 'Servicio\r\u009bK\nTotal 1.00'];
+    mockListDrafts.mockResolvedValue([
+      borrador(1, {
+        payload: {
+          entry_date: '2026-08-01', description: line, reference: `A\u0007-1`,
+          lines: [
+            { account_code: '5201\u001b', debit: 1160, description: line },
+            { account_code: '1101', credit: 1160, currency: 'USD\u202e' },
+          ],
+        } as DraftPayload,
+        ai_reasoning: `one\ntwo ${line}`,
+        origin: {
+          document_type: 'bill', cfdi_uuid: 'A1B2C3D4-E5F6-4A7B-8C9D-E0F1A2B3C4D5', issuer_name: name, issuer_rfc: 'BBB010101BB1',
+          payment_method: 'PUE', total: '1160.00',
+        } as unknown as DraftRow['origin'],
+      }),
+    ]);
+
+    const { salida: printed } = await correrRevision(['q']);
+
+    expect(printed).toContain('Proveedor [1A [2K Uno');
+    expect(printed).toContain('Servicio  K Total 1.00');
+    // The reasoning is the one text of several lines: its own breaks stay, indented under it (MNE-001-1259).
+    expect(printed).toContain('one\n    two Servicio  K\n    Total 1.00');
+    expect(printed).not.toMatch(CODES);
+  });
+});

@@ -79,7 +79,7 @@ describe('under es-MX, memory speaks Spanish', () => {
     setLanguage('es');
     const empty = renderMemory([], { active: 0, retired: 0, taught: 0 }, palette, MX).join('\n');
     expect(empty).toContain('Memoria del despacho');
-    expect(empty).toContain('Se crean al contestar preguntas (mnemosine questions) o directamente:');
+    expect(empty).toContain('Se crean al contestar preguntas (mnemosine question answer) o directamente:');
     expect(renderMemory([entry('m2', 'b', false) as never], { active: 1, retired: 2, taught: 1 }, palette, MX).join('\n'))
       .toContain('b [retirado]');
     expect(renderMemory([entry('m1', 'a') as never], { active: 1, retired: 2, taught: 1 }, palette, MX).join('\n'))

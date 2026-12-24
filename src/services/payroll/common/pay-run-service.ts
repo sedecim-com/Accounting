@@ -14,6 +14,7 @@ import type { Scope } from '../../../database/scope.js';
 import { alcanceDeCorrida, periodoEnEntidad } from './alcance-nomina.js';
 import { checkPtuAtApproval, ptuRunInputs, refuseTypedPtu, type PtuRunRequest } from '../mx/ptu-run.js';
 import { staleAnnualParameters, type StaleAnnualParameter } from '../mx/annual-parameters.js';
+import type { DisabilityLeaveNotice } from '../mx/disability-leave.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 
 // ============================================================
@@ -124,8 +125,10 @@ export async function createPayRun(input: PayRunInput, scope: Scope): Promise<st
  *
  * It answers with its WARNINGS (MNE-001-636, #953): a Mexican run paid after
  * the day a yearly parameter takes its new value, with no row from that day,
- * names the value it used and since when (`annual-parameters.ts`). A warning
- * changes no amount and stops nothing.
+ * names the value it used and since when (`annual-parameters.ts`). So does a
+ * disability leave whose days the reader has to look at
+ * (MNE-001-1258, `disability-leave.ts`). A warning changes no amount and stops
+ * nothing.
  *
  * With `ptu` (MNE-001-943) the run pays the PTU of a year: its inputs are read
  * from the distribution sheet and `employee_inputs` is not read. It is an
@@ -149,9 +152,12 @@ export async function calculatePayRun(
   return { warnings: totals.warnings };
 }
 
+/** One warning: a notice of a leave carries `reason`, a yearly parameter does not. */
+export type PayRunWarning = StaleAnnualParameter | DisabilityLeaveNotice;
+
 /** What a calculation answers besides what it wrote. */
 export interface PayRunCalculation {
-  warnings: StaleAnnualParameter[];
+  warnings: PayRunWarning[];
 }
 
 /** The writes of one calculation, on the transaction that makes them one. */
@@ -161,7 +167,7 @@ async function calculateRunOn(
   request: PayRunInput,
   scope: Scope,
   ptu?: PtuRunRequest
-): Promise<{ gross: string; net: string; employees: number; warnings: StaleAnnualParameter[] }> {
+): Promise<{ gross: string; net: string; employees: number; warnings: PayRunWarning[] }> {
   // LA PRIMERA ESCRITURA ES LA PUERTA, y no tenía cerradura: `WHERE id = $1`
   // a secas. Medido contra Postgres, `POST /pay-runs/<corrida de B>/calculate`
   // con una sesión de A contestaba 200 y dejaba la corrida de B con
@@ -208,6 +214,7 @@ async function calculateRunOn(
   let totalErTax = new Decimal(0);
   let totalNet = new Decimal(0);
   let mexicanPayDate: string | undefined;
+  const notices: DisabilityLeaveNotice[] = [];
 
   // Overtime is checked for EVERY employee before the first paycheck is
   // calculated (MNE-001-110): a refused line costs no paycheck's work.
@@ -303,10 +310,11 @@ async function calculateRunOn(
     totalErTax = totalErTax.plus(result.employer_taxes);
     totalNet = totalNet.plus(result.net_pay);
     if (result.country_code === 'MX') mexicanPayDate ??= result.pay_date;
+    notices.push(...result.leave_notices);
   }
 
   // Once per run, on the pay date every paycheck of the run shares: never per paycheck.
-  const warnings = mexicanPayDate ? await staleAnnualParameters(mexicanPayDate, client) : [];
+  const warnings = [...(mexicanPayDate ? await staleAnnualParameters(mexicanPayDate, client) : []), ...notices];
 
   // El cierre lleva el alcance OTRA VEZ, con su propio índice. No es
   // redundante por gusto: la puerta de arriba y este cierre son dos viajes

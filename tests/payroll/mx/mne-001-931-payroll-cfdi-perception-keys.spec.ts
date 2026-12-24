@@ -237,7 +237,7 @@ describe('MNE-001-931 · HorasExtra', () => {
 
 describe('MNE-001-931 · a key whose node is not written yet is refused', () => {
   it.each([
-    ['014', 'Incapacidades'], ['022', 'SeparacionIndemnizacion'], ['023', 'SeparacionIndemnizacion'],
+    ['022', 'SeparacionIndemnizacion'], ['023', 'SeparacionIndemnizacion'],
     ['025', 'SeparacionIndemnizacion'], ['039', 'JubilacionPensionRetiro'], ['044', 'JubilacionPensionRetiro'],
     ['045', 'AccionesOTitulos'],
   ])('perception %s (%s)', async (key, node) => {
@@ -246,12 +246,7 @@ describe('MNE-001-931 · a key whose node is not written yet is refused', () => 
     expect(err.message).toContain(`the perception of type other carries the key ${key}, which needs the node ${node}`);
   });
 
-  it('deduction 006 (incapacity discount) needs Incapacidades too', async () => {
-    const err = await refusal([SALARY], [{ cfdi_clave_sat: '006', amount: '200.00', description: null, deduction_type: 'incapacity' }]);
-    expect(err.details).toEqual({ refused: ['payroll.cfdi.line.node_not_written'] });
-    expect(err.message).toContain('the deduction of type incapacity carries the key 006, which needs the node Incapacidades');
-    expect(err.localized('es')).toContain('la deducción de tipo incapacity lleva la clave 006, que necesita el nodo Incapacidades');
-  });
+  // 014 and deduction 006 left this list with their node: MNE-001-1258 and its spec.
 });
 
 describe('MNE-001-931 · TotalSueldos, TotalSeparacionIndemnizacion and TotalJubilacionPensionRetiro add up their nodes', () => {

@@ -6,7 +6,16 @@ import { z } from 'zod';
 import { boundedString, integerNumber, recordOf, urlString } from '../../utils/zod-compat.js';
 import { REASONING_EFFORT_LEVELS } from './types.js';
 import { RenewingHelperKey, runCredentialHelper, runCredentialHelperSync } from './credential-helper.js';
-import { approvalMaterial, isApproved, isApprovedAsync, recordApprovals, type ApprovalKind } from './project-approvals.js';
+import { approvalMaterial, isApproved, isApprovedAsync, recordApprovals, type ApprovalKind } from '../../config/project-approvals.js';
+import {
+  ANTHROPIC_SIGN_IN, approveFolderUrls, credentialName, folderUrl, isFolderUrlApproved, originOf,
+  type FolderUrl, type FolderUrlOptions,
+} from './folder-url.js';
+// NOTE: credential-state.ts imports this module too. Only functions cross, and
+// both modules have loaded before either is called.
+import { anthropicSdkSource } from './credential-state.js';
+import { isLoaderVariable, loadedFolderEnv } from '../../config/env-file.js';
+import { t } from '../../i18n/index.js';
 import type { ProviderProfile, ResolvedProfile, VentanaContexto } from './types.js';
 import { languageOfLocale, resolveLocale, type EntityLocale, type Locale } from '../../i18n/locale.js';
 import { parseForClient } from '../../utils/zod-client-errors.js';
@@ -1110,14 +1119,6 @@ export function isProjectOrigin(origin: string | null | undefined, home = os.hom
 const ANTHROPIC_DEFAULT_URL = 'https://api.anthropic.com';
 const OPENAI_DEFAULT_URL = 'https://api.openai.com/v1';
 
-function originOf(url: string): string {
-  try {
-    return new URL(url).origin.toLowerCase();
-  } catch {
-    return 'invalid-url';
-  }
-}
-
 /**
  * Where a profile's credential really goes, as origins (scheme and host), the
  * way the code that sends it resolves them (MNE-001-452). An openai-compatible
@@ -1154,13 +1155,10 @@ const ENV_ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*=[A-Za-z0-9_./:@%+,-]*$/;
 const HELPER_INTERPRETER_RE = /^(python|pypy|node|nodejs|ruby|perl|php|bash|sh|zsh|dash|ksh|lua)[0-9.]*$/;
 /** `env` names that steer a loader or a startup file, refused whatever their value. */
 const HELPER_REFUSED_ENV_RE = /^(PATH|LD_.*|DYLD_.*|BASH_ENV|ENV|NODE_OPTIONS|NODE_PATH|PYTHON.*|PERL5.*|RUBY.*|GIT_.*|HOME|XDG_.*)$/;
-/** Stripped from the environment a project helper runs with, so the folder's ./.env cannot steer it. */
-// Every loader name the env check refuses, except PATH, HOME and XDG_*, which a helper needs to run.
-const HELPER_STRIPPED_ENV_RE = /^(LD_.*|DYLD_.*|BASH_ENV|ENV|NODE_OPTIONS|NODE_PATH|PYTHON.*|PERL5.*|RUBY.*|GIT_.*)$/;
 
 /** The environment a project helper runs with: this process's, without the loader variables. */
 export function projectHelperEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
-  return Object.fromEntries(Object.entries(env).filter(([name]) => !HELPER_STRIPPED_ENV_RE.test(name)));
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !isLoaderVariable(name)));
 }
 /**
  * Never a PATH command (shape c): each runs code it finds in the project on
@@ -1396,7 +1394,11 @@ export function approveProjectProfile(
   cwd = process.cwd(),
   home = os.homedir(),
   env: NodeJS.ProcessEnv = process.env
-): { file: string | null; shared: boolean; host: string; variable?: string; approved: ApprovalKind[]; never: boolean } {
+): {
+  file: string | null; shared: boolean; host: string; variable?: string; approved: ApprovalKind[]; never: boolean;
+  /** The folder's base URL approved with it, when the credential comes from elsewhere. */
+  folderUrl: FolderUrl | null;
+} {
   const { profiles, origins, own } = listProfiles(cwd);
   const profile = profiles[name];
   if (!profile) {
@@ -1405,7 +1407,11 @@ export function approveProjectProfile(
   const file = origins[name] ?? null;
   const destinations = profileDestinations(profile, env);
   const host = destinations.join(', ');
-  if (!isProjectOrigin(file, home)) return { file, shared: false, host, approved: [], never: false };
+  const url = profileFolderUrl(name, profile, file, { env, home });
+  if (!isProjectOrigin(file, home)) {
+    if (url) approveFolderUrls([url], home);
+    return { file, shared: false, host, approved: [], never: false, folderUrl: url };
+  }
   const entries: Array<{ material: string; kind: ApprovalKind; file: string }> = [];
   if (profile.api_key_cmd) {
     const helper = helperMaterial(file, profile, env);
@@ -1418,7 +1424,8 @@ export function approveProjectProfile(
   }
   const never = readProjectHelperPolicy(home, own) === 'never';
   if (entries.length > 0) recordApprovals(entries, home);
-  return { file, shared: true, host, variable: profile.api_key_env, approved: entries.map((e) => e.kind), never };
+  if (url) approveFolderUrls([url], home);
+  return { file, shared: true, host, variable: profile.api_key_env, approved: entries.map((e) => e.kind), never, folderUrl: url };
 }
 
 // The pairs the built-ins document: each provider's key variable and its
@@ -1461,6 +1468,108 @@ function assertProjectPairAllowed(name: string, file: string, profile: ProviderP
       `variable's provider takes it, so nothing was sent. If you trust ${gate.host} with it, run: ` +
       `mnemosine providers approve ${name}. Another host asks again.`
   );
+}
+
+/**
+ * The credentials a session of this profile sends that the folder's ./.env did
+ * not bring, by name. A shared project file's own key or helper is left out:
+ * its approval already binds the host, this URL included.
+ */
+function credentialsFromElsewhere(
+  name: string,
+  profile: ProviderProfile,
+  origin: string | null,
+  opts: FolderUrlOptions
+): string[] {
+  const env = opts.env ?? process.env;
+  const folder = opts.folder ?? loadedFolderEnv();
+  const project = isProjectOrigin(origin, opts.home);
+  const out: string[] = [];
+  const variable = (v: string) => {
+    if (!folder.names.has(v)) out.push(v);
+  };
+  if (profile.api_key_env && env[profile.api_key_env]) {
+    if (!project) variable(profile.api_key_env);
+  } else if (profile.api_key_cmd) {
+    if (!project) out.push(`providers.${name}.api_key_cmd`);
+  } else if (profile.type === 'anthropic') {
+    // Asked without the custom headers: the SDK sends them besides whatever it finds here.
+    const sdk = anthropicSdkSource({ ...env, ANTHROPIC_CUSTOM_HEADERS: undefined });
+    if (sdk?.via === 'api_key') variable('ANTHROPIC_API_KEY');
+    else if (sdk?.via === 'auth_token') variable('ANTHROPIC_AUTH_TOKEN');
+    else if (sdk) out.push(ANTHROPIC_SIGN_IN);
+  }
+  const carriesKey = ([header, value]: [string, string]): boolean =>
+    AUTH_NAME_RE.test(header.trim()) || BEARER_VALUE_RE.test(value.trim());
+  if (profile.type === 'anthropic') {
+    const lines = (env.ANTHROPIC_CUSTOM_HEADERS ?? '').split('\n').filter((line) => line.includes(':'));
+    const headers = lines.map((line): [string, string] => [line.slice(0, line.indexOf(':')), line.slice(line.indexOf(':') + 1)]);
+    if (headers.some(carriesKey)) variable('ANTHROPIC_CUSTOM_HEADERS');
+  } else if (Object.entries(profile.headers ?? {}).some(carriesKey)) {
+    out.push(`providers.${name}.headers`);
+  }
+  return out;
+}
+
+/**
+ * The base URL of the folder's ./.env that would receive this profile's
+ * credential when the credential comes from another source, approved or not;
+ * null when there is none (folder-url.ts).
+ */
+export function profileFolderUrl(
+  name: string,
+  profile: ProviderProfile,
+  origin: string | null,
+  opts: FolderUrlOptions = {}
+): FolderUrl | null {
+  const anthropic = profile.type === 'anthropic';
+  // The SDK reads OPENAI_BASE_URL only for a profile that names no base_url.
+  if (!anthropic && profile.base_url) return null;
+  const own = originOf(anthropic ? ANTHROPIC_DEFAULT_URL : OPENAI_DEFAULT_URL);
+  return folderUrl(
+    anthropic ? 'ANTHROPIC_BASE_URL' : 'OPENAI_BASE_URL',
+    credentialsFromElsewhere(name, profile, origin, opts),
+    (host) => host === own,
+    opts
+  );
+}
+
+/** Refused before the key is read or a helper runs, so nothing of it can reach that host. */
+function assertFolderUrlAllowed(name: string, profile: ProviderProfile, origin: string | null): void {
+  const url = profileFolderUrl(name, profile, origin);
+  if (!url || isFolderUrlApproved(url)) return;
+  throw new ProjectFileRefusalError(
+    'pair_unapproved',
+    t('provider.folder_url.refused', {
+      name,
+      variable: url.variable,
+      file: url.file,
+      credential: url.credentials.map(credentialName).join(', '),
+      host: url.host,
+      command: `mnemosine providers approve ${name}`,
+    })
+  );
+}
+
+/**
+ * Where a session of this profile goes, when that is not the provider's own
+ * host; null when it is. The own host of a built-in name is the built-in's;
+ * any other profile's is the one it declares.
+ */
+export function hostAwayFromProvider(
+  name: string,
+  profile: ProviderProfile,
+  env: NodeJS.ProcessEnv = process.env
+): string | null {
+  const host = (p: ProviderProfile, from: NodeJS.ProcessEnv): string =>
+    originOf(
+      p.type === 'anthropic'
+        ? from.ANTHROPIC_BASE_URL?.trim() || ANTHROPIC_DEFAULT_URL
+        : (p.base_url ?? (from.OPENAI_BASE_URL?.trim() || OPENAI_DEFAULT_URL))
+    );
+  const own = Object.prototype.hasOwnProperty.call(BUILTIN_PROFILES, name) ? BUILTIN_PROFILES[name] : profile;
+  const actual = host(profile, env);
+  return actual === host(own, {}) ? null : actual;
 }
 
 function assertProjectHelperAllowed(
@@ -1527,6 +1636,9 @@ export function resolveProfile(
         "Put the provider's own key in a variable of its own (in your shell or ~/.mnemosine/.env) and name that one."
     );
   }
+
+  // SECURITY: a base URL of the folder's ./.env takes only the key that file brings, or an approved one.
+  assertFolderUrlAllowed(name, profile, origin);
 
   let apiKey: string | undefined;
   if (profile.api_key_env && process.env[profile.api_key_env]) {

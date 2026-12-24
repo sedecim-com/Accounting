@@ -78,7 +78,7 @@ describe("A4 · encender ingest_auto_post='on' exige la evidencia de sombra", ()
   });
 
   it('otras claves no consultan la sombra jamás', async () => {
-    await resolvePolicy(CTX, 'segregacion_de_funciones', 'on', 'victor@test');
+    await resolvePolicy(CTX, 'segregacion_de_funciones', 'exigir', 'victor@test');
     expect(concordanciaMock).not.toHaveBeenCalled();
   });
 });

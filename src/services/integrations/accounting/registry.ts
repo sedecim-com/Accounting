@@ -1,9 +1,11 @@
 import { ContalinkAdapter } from './contalink-adapter.js';
 import {
+  ExternalCredentialError,
   assertExternalCredentialUsable,
   withExternalCredential,
   type EntityRef,
 } from './entity-credentials.js';
+import { serviceUrlRefusal } from '../../../ai/providers/folder-url.js';
 import type { IExternalAccountingAdapter } from './accounting-adapter.interface.js';
 
 // ============================================================
@@ -30,6 +32,10 @@ function factoryFor(name: string): (apiKey: string) => IExternalAccountingAdapte
       `Unknown external accounting system: "${name}". Available: ${listExternalSystems().join(', ')}`
     );
   }
+  // SECURITY: before the vault is read. A CONTALINK_BASE_URL of the folder's
+  // ./.env on another host takes the entity's key only once a person approved it.
+  const refusal = serviceUrlRefusal('contalink');
+  if (refusal) throw new ExternalCredentialError(refusal);
   return factory;
 }
 

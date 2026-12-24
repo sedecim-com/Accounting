@@ -1,6 +1,6 @@
 import type { ITaxCalculator, TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import Decimal from 'decimal.js';
-import { getBrackets, applyBrackets, paymentYear, payrollDataGap, periodsPerYear } from '../tax-engine/tax-tables.js';
+import { getBrackets, applyBrackets, payDateOrYearEnd, payrollDataGap, periodsPerYear } from '../tax-engine/tax-tables.js';
 import { legalParameterAt } from '../../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../../utils/calendar-date.js';
 import {
@@ -10,6 +10,8 @@ import {
   employmentSubsidyForPeriod,
   subsidyDaysInPeriod,
   type EmploymentSubsidyEligibilityBase,
+  type EmploymentSubsidyFigures,
+  type EmploymentSubsidyRounding,
 } from './employment-subsidy.js';
 
 // ============================================================
@@ -56,8 +58,8 @@ export class MexicoIsrCalculator implements ITaxCalculator {
 
   async calculate(input: TaxInput): Promise<TaxOutput> {
     const { taxable_wages, pay_frequency } = input;
-    // The tariff of the year the wage is PAID, not of the period's label (#242).
-    const tax_year = paymentYear(input);
+    // The tariff in force the day the wage is PAID, not the one of the period's label (#242, MNE-001-276).
+    const payDay = payDateOrYearEnd(input);
 
     if (taxable_wages <= 0) {
       return {
@@ -70,10 +72,10 @@ export class MexicoIsrCalculator implements ITaxCalculator {
     }
 
     const freq = tarifaDelPeriodo(pay_frequency);
-    const brackets = await getBrackets('MX', 'isr', tax_year, null, freq);
+    const brackets = await getBrackets('MX', 'isr', payDay, null, freq);
 
     if (brackets.length === 0) {
-      throw new Error(`No ISR brackets found for year ${tax_year}, freq ${freq}`);
+      throw new Error(`No ISR brackets found on ${payDay}, freq ${freq}`);
     }
 
     const { tax, rate } = applyBrackets(brackets, taxable_wages);
@@ -127,6 +129,20 @@ export const EMPLOYMENT_SUBSIDY_LAW = {
   rate: 'employment_subsidy.uma_monthly_rate',
   incomeCap: 'employment_subsidy.monthly_income_cap',
 } as const;
+
+/** The subsidy of a month and of a pay period of `freq`, with the UMA and the rate in force on a date. */
+export async function employmentSubsidyAt(
+  onDate: string, freq: PayFrequency, rounding: EmploymentSubsidyRounding
+): Promise<EmploymentSubsidyFigures & { uma: Decimal.Value; rate: Decimal.Value }> {
+  const uma = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.umaMonthly, onDate);
+  const rate = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.rate, onDate);
+  const days = subsidyDaysInPeriod(freq);
+  return {
+    ...employmentSubsidyForPeriod({ umaMonthly: uma.value, rate: rate.value, days, rounding }),
+    uma: uma.value,
+    rate: rate.value,
+  };
+}
 
 export class MexicoSubsidioEmpleoCalculator implements ITaxCalculator {
   jurisdiction = 'MX';
@@ -185,18 +201,14 @@ export class MexicoSubsidioEmpleoCalculator implements ITaxCalculator {
       return { ...none, notes: `Subsidio al empleo: ingreso mensual ${monthlyBase.toFixed(2)} sobre el tope ${cap.value}${basisTag}` };
     }
 
-    const uma = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.umaMonthly, onDate);
-    const rate = await legalParameterAt('MX', EMPLOYMENT_SUBSIDY_LAW.rate, onDate);
-    const { monthly, period } = employmentSubsidyForPeriod({
-      umaMonthly: uma.value, rate: rate.value, days, rounding,
-    });
+    const { monthly, period, uma, rate } = await employmentSubsidyAt(onDate, pay_frequency, rounding);
 
     return {
       ...none,
       tax_amount: period.toNumber(),
       notes:
-        `Subsidio al empleo (credit against ISR): ${new Decimal(rate.value).toString()} × UMA mensual ` +
-        `${new Decimal(uma.value).toFixed(2)} = ${monthly.toFixed(2)} al mes` +
+        `Subsidio al empleo (credit against ISR): ${new Decimal(rate).toString()} × UMA mensual ` +
+        `${new Decimal(uma).toFixed(2)} = ${monthly.toFixed(2)} al mes` +
         (days === null ? '' : `, × ${days} / 30.4`) +
         ` [${rounding}]` +
         (basis === null ? '' : ` · monthly income ${monthlyBase.toFixed(2)}${basisTag}`),

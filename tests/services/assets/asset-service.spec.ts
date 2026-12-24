@@ -82,6 +82,11 @@ function arnesDeAlta(opciones: {
       responde: { rows: [{ functional_currency: opciones.currency ?? 'MXN' }] },
     },
     {
+      // MNE-001-1354 · Whose tax schedule: complete months are the LISR's.
+      cuando: /SELECT incorporation_country, accounting_standard FROM legal_entities/,
+      responde: { rows: [{ incorporation_country: 'MX', accounting_standard: 'mx_nif' }] },
+    },
+    {
       cuando: /FROM asset_categories WHERE id = \$1 AND entity_id = \$2/,
       responde: { rows: categoria === null ? [] : [categoria] },
     },
@@ -447,11 +452,14 @@ describe('MNE-001-1043 · every door that creates an asset goes through crearAct
     ]);
   });
 
-  it('crearActivo is called only by `asset create`: no REST route and no agent tool registers an asset', () => {
+  it('crearActivo is called only by `asset create` and `asset import`: no REST route and no agent tool registers an asset', () => {
     expect(src.filter((f) => /\bcrearActivo\s*\(/.test(f.text)).map((f) => f.path).sort()).toEqual([
       'src/cli/asset-command.ts',
+      'src/services/assets/asset-import.ts',
       'src/services/assets/asset-service.ts',
     ]);
+    // And the load is reached only from the terminal, by a person (`agent: false` in record-import-command.ts).
+    expect(src.filter((f) => /\/asset-import\.js'/.test(f.text)).map((f) => f.path)).toEqual(['src/cli/asset-command.ts']);
   });
 });
 
@@ -506,6 +514,14 @@ describe('crearActivo · los dos criterios que se leen del panel', () => {
     arnesDeAlta({ politicas: { convencion_primer_mes: 'proporcional_dias' } });
     const r = await crearActivo(ENTIDAD, altaMinima(), USUARIO);
     expect(r.depreciation_start_date).toBe('2026-03-20');
+  });
+
+  it.each(['mes_completo', 'proporcional_dias'])('MNE-001-1354: with %s the tax schedule starts on the first month used whole, and the asset stores it', async (convention) => {
+    const harness = arnesDeAlta({ politicas: { convencion_primer_mes: convention } });
+    expect((await crearActivo(ENTIDAD, altaMinima(), USUARIO)).tax_start_date).toBe('2026-04-01');
+    expect(JSON.stringify(paramsDelAlta(harness))).toContain('tax_start\\":\\"2026-04-01');
+    arnesDeAlta({ politicas: { convencion_primer_mes: convention } });
+    expect((await crearActivo(ENTIDAD, altaMinima({ acquisition_date: '2026-03-01' }), USUARIO)).tax_start_date).toBe('2026-03-01');
   });
 
   it('dice cuándo el criterio es un defecto y no una elección del despacho', async () => {

@@ -143,7 +143,7 @@ const ISSUED_SQL = (period: string) => `
     LEFT JOIN LATERAL (
       SELECT xd.metodo_pago
         FROM xml_documents xd
-       WHERE xd.cfdi_uuid = i.cfdi_uuid AND xd.entity_id = cp.entity_id
+       WHERE lower(xd.cfdi_uuid) = lower(i.cfdi_uuid) AND xd.entity_id = cp.entity_id
        LIMIT 1) x ON true
    WHERE cp.entity_id = $1 AND cp.cfdi_uuid IS NULL AND cp.status = 'completed'
      ${period}

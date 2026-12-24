@@ -47,7 +47,7 @@ import { translateDomainError } from './entry-command.js';
 import type { Palette } from './palette.js';
 import { registerClosingFx } from './closing-fx-command.js';
 import { registerClosingAttestation } from './closing-attestation-command.js';
-import { t, type MessageParams, type TranslationKey } from '../i18n/index.js';
+import { getLanguage, t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 import {
   abortedByUser,
   blockedByState,
@@ -567,7 +567,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
     run(async () => {
       const ctx = await entityOf(opts);
       const periodo = await periodoOMasViejo(ctx, periodArg);
-      const readiness = await getCloseReadiness(ctx, periodo);
+      const readiness = await getCloseReadiness(ctx, periodo, getLanguage());
 
       if (!legible(opts)) {
         // UN documento con la listeza entera (periodo, veredicto, bloqueos,
@@ -649,7 +649,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
 
       const ctx = await entityOf(opts);
       const periodo = await periodoOMasViejo(ctx, opts.period);
-      const readiness = await getCloseReadiness(ctx, periodo);
+      const readiness = await getCloseReadiness(ctx, periodo, getLanguage());
       const seleccion = pedidos
         ? readiness.checklist.filter((c) => pedidos.includes(c.codigo))
         : readiness.checklist;
@@ -677,7 +677,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
         const note = (key: 'ai_drafts' | 'ai_questions' | 'ai_outbox', count: number, command: string) =>
           `  · ${t(`closing.check.${key}`, { count, command })}\n`;
         if (pendingDrafts > 0) err.write(deps.palette.red(note('ai_drafts', pendingDrafts, 'mnemosine review')));
-        if (pendingQuestions > 0) err.write(deps.palette.dim(note('ai_questions', pendingQuestions, 'mnemosine questions')));
+        if (pendingQuestions > 0) err.write(deps.palette.dim(note('ai_questions', pendingQuestions, 'mnemosine question answer')));
         if (pendingExternalOps > 0) err.write(deps.palette.dim(note('ai_outbox', pendingExternalOps, 'mnemosine outbox')));
       }
 
@@ -720,6 +720,7 @@ export function registerClosingCommand(program: Command, deps: ClosingCommandDep
         const periodo = await periodoOMasViejo(ctx, opts.period);
         const explicacion = await explainCloseCheck(ctx.entityId, periodo.id, code, {
           limit: opts.limit,
+          language: getLanguage(),
         });
 
         const rows = explicacion.renglones.map(paintKeyedRow);

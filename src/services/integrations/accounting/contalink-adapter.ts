@@ -15,7 +15,10 @@ import type {
 //   "final_saldo") and the fields come in Spanish.
 // ============================================================
 
-const DEFAULT_BASE_URL = 'https://794lol2h95.execute-api.us-east-1.amazonaws.com/prod';
+export const DEFAULT_BASE_URL = 'https://794lol2h95.execute-api.us-east-1.amazonaws.com/prod';
+
+/** Above the 29 s an API Gateway waits for its own backend, so its answer arrives first. */
+const REQUEST_TIMEOUT_MS = 60_000;
 
 interface ContalinkEnvelope {
   status: number;
@@ -51,9 +54,13 @@ export class ContalinkAdapter implements IExternalAccountingAdapter {
           ...(body !== undefined ? { 'Content-Type': 'application/json' } : {}),
         },
         ...(body !== undefined ? { body: JSON.stringify(body) } : {}),
+        // The request carries the entity's key: it goes to this host only, and it ends.
+        redirect: 'manual',
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
     } catch (err) {
-      // Never arrived: DNS, TLS, connection refused, socket timeout. The
+      if (isTimeout(err)) throw this.timedOut(path);
+      // Never arrived: DNS, TLS, connection refused. The
       // request did not reach Contalink, so nothing landed there either.
       throw new ExternalServiceError(this.name, `unreachable at ${path}: ${mensajeDe(err)}`, {
         path,
@@ -75,6 +82,7 @@ export class ContalinkAdapter implements IExternalAccountingAdapter {
     try {
       data = (await response.json()) as T;
     } catch (err) {
+      if (isTimeout(err)) throw this.timedOut(path);
       // A proxy, a CDN or a captive portal answered 200 with something that
       // is not JSON. This line lived OUTSIDE any guard: the operator got a
       // bare `Unexpected token '<'` that did not even name the provider.
@@ -94,6 +102,15 @@ export class ContalinkAdapter implements IExternalAccountingAdapter {
       );
     }
     return data;
+  }
+
+  /** The request left and no whole answer came back: unlike `connect`, it may have landed. */
+  private timedOut(path: string): ExternalServiceError {
+    return new ExternalServiceError(
+      this.name,
+      `no answer at ${path} within ${REQUEST_TIMEOUT_MS / 1000} seconds; the request may have landed`,
+      { path, stage: 'timeout' }
+    );
   }
 
   async getTrialBalance(startDate: string, endDate: string): Promise<ExternalTrialBalanceRow[]> {
@@ -184,6 +201,10 @@ export class ContalinkAdapter implements IExternalAccountingAdapter {
  */
 function esTransitorio(status: number): boolean {
   return status === 408 || status === 429 || status >= 500;
+}
+
+function isTimeout(err: unknown): boolean {
+  return err instanceof Error && err.name === 'TimeoutError';
 }
 
 function mensajeDe(err: unknown): string {

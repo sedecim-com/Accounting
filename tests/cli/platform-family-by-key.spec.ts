@@ -276,7 +276,10 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     writeFileSync(join(dir, 'd-20261116.dump'), 'dump d');
     writeFileSync(
       join(dir, 'd-20261116.dump.manifiesto.json'),
-      JSON.stringify({ ...dumpManifest(1), creado: '2026-11-16T10:00:00Z', sha256: 'not-the-hash' })
+      JSON.stringify({
+        ...dumpManifest(1), creado: '2026-11-16T10:00:00Z', sha256: 'not-the-hash',
+        verificacion: { fecha: '2026-11-16T11:00:00Z', restauro: false, hallazgos: 0, detalle: '' },
+      })
     );
     writeFileSync(join(dir, 'c-20261117.exportacion.ndjson'), 'export c');
     writeFileSync(
@@ -322,6 +325,8 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
     expect(r.out).toContain('installation (3 tenants)');
     expect(r.out).toContain('(no manifest)');
     expect(r.out).toContain('2026-11-19 (0 findings)');
+    expect(r.out).toContain('did NOT restore (2026-11-16)');
+    expect(r.out).not.toContain('2026-11-16 (0 findings)');
     expect(r.out).toContain('never');
     expect(r.out).toContain('n/a (export, not restorable)');
     expect(r.out).toContain('yes');
@@ -381,33 +386,128 @@ describe('I8.6 · backup list and the plain verify, over a directory', () => {
 });
 
 describe('I8.6 · backup verify --restore speaks by key', () => {
-  const finding = { entidad: 'Demo', check: 'balance', severity: 'warning', referencia: '', detalle: 'd' };
+  const finding = { entidad: 'Demo', check: 'balance', severity: 'warning', referencia: '',
+    detalle: { key: 'platform.backup.verify.entry_unbalanced', params: { debits: '100.0000', credits: '90.0000' } },
+  } as const;
 
   it('says it restored, what it checked and that the hash does not match', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
       archivo: DUMP, restauro: true, integro: false, hallazgos: [finding, finding], entidadesRevisadas: 1, detalle: 'x', sealed: true,
+      missing: [], notCompared: [],
     });
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✔ restored into a throwaway database · 1 entity checked · 2 findings\n');
     expect(r.out).toContain('  ✘ the hash does NOT match the manifest\n');
+    expect(r.out).toContain('Demo · balance ·  debits 100.0000 ≠ credits 90.0000 in a POSTED entry\n');
     expect(r.err).toBe('');
+  });
+
+  it('a restore that is not whole ends with 4, and --json says it and what is missing', async () => {
+    const missing = [{ kind: 'policies', expected: 134, restored: 0 }] as const;
+    vi.mocked(service.verificarRespaldo).mockResolvedValue({
+      archivo: DUMP, restauro: false, integro: true, hallazgos: [], entidadesRevisadas: 0, sealed: true,
+      missing: [...missing], notCompared: ['checks'],
+      detalle: {
+        key: 'platform.backup.restore.incomplete',
+        params: { counted: 'yes', said: 'no' },
+        lists: { missing: { join: ', ', items: [{ key: 'platform.backup.restore.missing.policies', params: { restored: 0, expected: 134 } }] }, errors: { join: '', items: [] } },
+      },
+    });
+    const r = await cli(['verify', DUMP, '--restore']);
+    expect(r.out).toBe(
+      '✘ did NOT restore · 0 entities checked · 0 findings\n  the restored database has 0 of 134 isolation policies\n'
+    );
+    expect(r.err).toBe(
+      '  Neither the manifest nor the file says how many of these the backup holds, so they were not compared: CHECK constraints.\n'
+    );
+    expect(r.codes[0]).toBe(4);
+    setLanguage('es');
+    const json = await cli(['verify', DUMP, '--restore', '--json']);
+    expect(JSON.parse(json.out)).toMatchObject({
+      rows: [{ restauro: false, missing, notCompared: ['checks'], detail: 'the restored database has 0 of 134 isolation policies' }],
+    });
+    expect(json.codes[0]).toBe(4);
   });
 
   it('a dump that did not restore, in Spanish', async () => {
     vi.mocked(service.verificarRespaldo).mockResolvedValue({
       archivo: DUMP, restauro: false, integro: true, hallazgos: [finding], entidadesRevisadas: 2, detalle: 'x', sealed: false,
+      missing: [], notCompared: [],
     });
     setLanguage('es');
     const r = await cli(['verify', DUMP, '--restore']);
     expect(r.out).toContain('✘ NO restauró · 2 entidades revisadas · 1 hallazgo\n');
-    expect(r.err).toContain('Este archivo se hizo antes de que los respaldos se cifraran');
+    expect(r.out).toContain('Demo · balance ·  débitos 100.0000 ≠ créditos 90.0000 en un asiento POSTEADO\n');
+  });
+});
+
+describe('MNE-001-975 · a backup with no seal', () => {
+  let dir: string;
+  let file: string;
+  beforeEach(() => {
+    dir = mkdtempSync(join(tmpdir(), 'mne-975-'));
+    file = join(dir, 'old.dump');
+    writeFileSync(file, 'a readable dump');
+    vi.mocked(service.verificarRespaldo).mockClear();
+    vi.mocked(service.restaurarRespaldo).mockClear();
+  });
+  afterEach(() => rmSync(dir, { recursive: true, force: true }));
+
+  const commands = (): string[][] => [
+    ['verify', file, '--restore'],
+    ['restore', file, '--target', 'restored_db', '--yes'],
+    ['restore', file, '--target', 'restored_db', '--dry-run'],
+  ];
+
+  it('is refused before anything starts or is asked: the file, why, and the option', async () => {
+    for (const args of commands()) {
+      const r = await cli(args);
+      const e = r.errs[0] as CliError;
+      expect(e.message, args.join(' ')).toBe(
+        `${file} has no seal: it was made before backups were encrypted, or not by this program, and nothing shows that it is ` +
+          'as it was made. Nothing was restored. If you know where it comes from, run it again with --allow-unsealed.'
+      );
+      expect(e.localized('es')).toContain('no lleva sello');
+      expect(r.codes[0]).not.toBe(0);
+    }
+    expect(service.verificarRespaldo).not.toHaveBeenCalled();
+    expect(service.restaurarRespaldo).not.toHaveBeenCalled();
+  });
+
+  it('with the option it goes on, and the warning is on stderr before the restore starts', async () => {
+    let warned = '';
+    vi.mocked(service.restaurarRespaldo).mockImplementation(() => {
+      warned = vi.mocked(process.stderr.write).mock.calls.map((c) => String(c[0])).join('');
+      return Promise.reject(new Error('stop here'));
+    });
+    await cli(['restore', file, '--target', 'restored_db', '--yes', '--allow-unsealed']);
+    expect(warned).toContain('old.dump has no seal, so nothing shows that it is as it was made.');
+    expect(warned).toContain('This file was made before backups were sealed');
+    expect(service.restaurarRespaldo).toHaveBeenCalledWith(file, 'restored_db', { allowUnsealed: true });
+
+    vi.mocked(service.verificarRespaldo).mockRejectedValue(new Error('stop here'));
+    await cli(['verify', file, '--restore', '--allow-unsealed']);
+    expect(service.verificarRespaldo).toHaveBeenCalledWith(file, { allowUnsealed: true });
+  });
+
+  it('the plain verify restores nothing, so it does not take the option', async () => {
+    const r = await cli(['verify', file, '--allow-unsealed']);
+    expect((r.errs[0] as CliError).message).toBe('--allow-unsealed only goes with --restore: without it nothing is restored.');
+  });
+
+  it('neither command is for the agent: what the agent may run does not depend on an option', async () => {
+    const { program } = await cli(['verify', file, '--allow-unsealed']);
+    const leaf = (name: string) => program.commands[0].commands.find((c) => c.name() === name)!;
+    expect(riskOf(leaf('verify'))).toMatchObject({ risk: 'lectura', agent: false });
+    expect(riskOf(leaf('restore'))).toMatchObject({ agent: false });
+    expect(riskOf(leaf('list'))).toMatchObject({ agent: true });
   });
 });
 
 describe('I8.6 · backup restore speaks by key', () => {
   const RESTORE = ['restore', 'x.dump', '--target', 'restored_db'];
   const RESTORED: service.ResultadoRestauracion = {
-    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role', sealed: true,
+    archivo: '/backups/x.dump', destino: 'restored_db', creada: true, restoredAs: 'backup_role', sealed: true, notice: null, notCompared: [],
     textOrder: { fromDump: true, source: "ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'", refusal: null, collation: 'en_US.UTF-8' },
     nextSteps: [
       { step: 'owner', run: 'psql -d restored_db' },
@@ -428,6 +528,17 @@ describe('I8.6 · backup restore speaks by key', () => {
     setLanguage('es');
     const spanish = await cli([...RESTORE, '--dry-run']);
     expect(spanish.out).toContain('Restauraría x.dump en una base NUEVA «restored_db»');
+  });
+
+  it('hands over what pg_restore said on stderr, and never inside the --json document', async () => {
+    const notice = { key: 'platform.backup.ended.silent', params: { code: '1' } } as const;
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, notice });
+    const r = await cli([...RESTORE, '--yes']);
+    expect(r.err).toContain('Notices from pg_restore: it ended with code 1 and said nothing on stderr\n');
+    setLanguage('es');
+    const spanish = await cli([...RESTORE, '--yes', '--json']);
+    expect(spanish.err).toContain('Avisos de pg_restore: terminó con código 1 y sin decir nada por stderr\n');
+    expect(spanish.out).not.toContain('notice');
   });
 
   it('asks before creating the database, in both languages', async () => {
@@ -498,17 +609,23 @@ describe('I8.6 · backup restore speaks by key', () => {
     expect((await cli([...RESTORE, '--yes'])).out).toContain('  The file does not say how its source sorted text: the new database sorts as C.UTF-8.\n');
   });
 
-  it('a file made before backups were sealed restores with a notice', async () => {
-    expect((await cli([...RESTORE, '--yes'])).err).toBe('');
+  it('the check it recommends for a file with no seal carries the option it needs', async () => {
     vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, sealed: false });
-    const r = await cli([...RESTORE, '--yes']);
-    expect(r.out).toContain('✔ restored into the database restored_db\n');
-    expect(r.err).toMatch(/^ {2}This file was made before backups were sealed/);
+    expect((await cli([...RESTORE, '--yes'])).out).toContain('mnemosine backup verify x.dump --allow-unsealed --restore\n');
+  });
+
+  it('says what it could not compare, on stderr', async () => {
+    vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, notCompared: ['tables', 'checks'] });
+    setLanguage('es');
+    expect((await cli([...RESTORE, '--yes'])).err).toBe(
+      '  Ni el manifiesto ni el archivo dicen cuántos de éstos lleva el respaldo, así que no se compararon: tablas, restricciones CHECK.\n'
+    );
   });
 
   it('--json carries the same facts as fields', async () => {
     const r = await cli([...RESTORE, '--yes', '--json']);
-    expect(JSON.parse(r.out)).toMatchObject({ rows: [{ ...RESTORED, readyToUse: false }] });
+    const { notice: _notice, ...facts } = RESTORED;
+    expect(JSON.parse(r.out)).toMatchObject({ rows: [{ ...facts, readyToUse: false }] });
   });
 
   it('a key it does not honour is refused with its reason', async () => {

@@ -20,7 +20,7 @@ import type { KeyedText } from '../../src/utils/errors.js';
 // MNE-001-1045 (#1069) · THE TAX GAIN ON THE SALE OF A FIXED ASSET, AND THE
 // ACCEPTANCE OF DECISION REVIEW #1507 («18,500.00 instead of 10,000.00»).
 //
-// BY HAND. Two computers of 60,000.00, acquired 2025-01-10, book life 60
+// BY HAND. Two computers of 60,000.00, acquired 2025-01-01, book life 60
 // months (1,000.00 a month), LISR art. 34 fr. VII at 30 % (1,500.00 a
 // month). Twenty months run, January 2025 to August 2026:
 //   book: 20,000.00 depreciated, book value 40,000.00
@@ -35,7 +35,7 @@ import type { KeyedText } from '../../src/utils/errors.js';
 //   nominal income 500,000.00 + 18,500.00 = 518,500.00 (the loss waits for
 //   the annual return); profit 51,850.00; tax 15,555.00.
 // In October two more sales cannot be settled and stop the paper by name:
-//   C, acquired 2025-02-10: no INPC for February 2025;
+//   C, acquired 2025-02-01: no INPC for February 2025;
 //   D, depreciating since 2024-06 with no row before January 2025: the
 //   deductions of the 2024 return are not in the system.
 // ============================================================
@@ -70,7 +70,7 @@ const paper = (month: number) =>
   buildProvisionalIncomeTaxWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month, ptuPaidInYear: '0' });
 
 beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1045 asset sale tax schedule');
+  f = await crearInquilino('MNE-001-1045 asset sale tax schedule', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   enterTenant(f.tenantId);
   ctx = {
@@ -116,9 +116,9 @@ beforeAll(async () => {
     }, f.userId);
     numbers[key] = a.asset_number;
   };
-  await create('A', '2025-01-10');
-  await create('B', '2025-01-10');
-  await create('C', '2025-02-10');
+  await create('A', '2025-01-01');
+  await create('B', '2025-01-01');
+  await create('C', '2025-02-01');
   await create('D', '2024-06-01', '2024-06-01');
 
   for (let m = 1; m <= 12; m++) await runMonthlyDepreciation(f.entityId, periods2025[m], f.userId);
@@ -145,7 +145,7 @@ describe('the tax schedule of an asset sale (LISR arts. 18 fr. IV and 31)', () =
     expect(september.blockedBy).toEqual([]);
     const [a, b] = september.assetSaleSchedules;
     expect(a).toMatchObject({
-      assetNumber: numbers.A, date: '2026-09-15', acquired: '2025-01-10',
+      assetNumber: numbers.A, date: '2026-09-15', acquired: '2025-01-01',
       originalInvestment: '60000.00', deducted: '30000.00', deductedMonths: 20, pending: '30000.00',
       useFrom: '2026-01', useThrough: '2026-08', updateMonth: '2026-04', factor: '1.0500',
       updated: '31500.00', proceeds: '50000.00', result: '18500.00', blocked: null,

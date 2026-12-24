@@ -341,6 +341,14 @@
     },
     {
       "class": "column",
+      "where": "invoice_lines.tipo_factor",
+      "es": "tipo_factor",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "The same `TipoFactor` attribute of CFDI 4.0 as `bill_lines.tipo_factor`, on the sale side (migration 425, MNE-001-1305): one name for the regime a line states, whichever side of the books it is on."
+    },
+    {
+      "class": "column",
       "where": "legal_entities.curp",
       "es": "curp",
       "en": null,
@@ -1313,6 +1321,30 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "FALTANTE ACEPTADA Y VERIFICADA. Tercer valor del mismo CHECK. El registro ya anota `manual` en tres sitios (reconciliation_match_groups.origen, exchange_rates.source, prepaid_expenses.origin) con la razón identical-in-both y con el argumento explícito de «que el tramo que reescriba esta lista no lo traduzca por simetría con su vecino»; ese mismo argumento aplica aquí y este sitio había quedado fuera."
+    },
+    {
+      "class": "check-value",
+      "where": "invoice_lines.tipo_factor",
+      "es": "tasa",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "Kept: the same value of c_TipoFactor as `bill_lines.tipo_factor`. The rate, 0 included, goes in `tax_rate`, and the income CFDI writes both."
+    },
+    {
+      "class": "check-value",
+      "where": "invoice_lines.tipo_factor",
+      "es": "exento",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "Kept: the same value of c_TipoFactor as `bill_lines.tipo_factor`. It is what tells an exempt sale from one at 0 %, which carry the same zero and count apart in the proportion of LIVA art. 5o. fr. V."
+    },
+    {
+      "class": "check-value",
+      "where": "invoice_lines.tipo_factor",
+      "es": "no_objeto",
+      "en": null,
+      "keptBecause": "authority-field",
+      "why": "Kept: the SAT's own words for an act outside the object of VAT (ObjetoImp 01 of CFDI 4.0), as `bill_lines.tipo_factor` and `customer_payments.advance_factor_type` store it."
     },
     {
       "class": "check-value",
@@ -2792,13 +2824,6 @@
     },
     {
       "class": "policy-key",
-      "where": "isn_momento_de_causacion",
-      "es": "isn_momento_de_causacion",
-      "en": "isn_recognition_basis",
-      "why": "«Momento de causación» es cuándo se reconoce el pasivo, y en inglés contable la pareja canónica de ese eje es `accrual` / `cash` basis, que es exactamente lo que valen sus dos opciones y como el propio archivo lo llama («Firms on a cash criterion for state taxes», pending-catalog.ts:1422). `isn_accrual_timing` habría prejuzgado una de las dos."
-    },
-    {
-      "class": "policy-key",
       "where": "linea_banco_sin_partida_al_cierre",
       "es": "linea_banco_sin_partida_al_cierre",
       "en": "unexplained_bank_line_at_close",
@@ -2854,6 +2879,14 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English (MNE-001-374): `usmo` is kept for the same reason as in `usmo_isr_subsidy`; `days_per_month` is how many days make that monthly salary. Read by `readUsmoDaysPerMonth` (payroll/mx/finiquito-calculator.ts)."
+    },
+    {
+      "class": "policy-key",
+      "where": "annual_isr_income_limit_basis",
+      "es": "annual_isr_income_limit_basis",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-934): which income of the worker is compared with the 400,000 limit of LISR art. 97 b) in the annual ISR. Read by `readLimitBasis` (payroll/mx/annual-isr.ts)."
     },
     {
       "class": "policy-key",
@@ -3997,20 +4030,6 @@
     },
     {
       "class": "policy-value",
-      "where": "isn_momento_de_causacion/devengo",
-      "es": "devengo",
-      "en": "accrual",
-      "why": "`accrual` es el término contable inglés para el devengo y el que el árbol ya usa 20 veces en `src --include='*.ts'`. Pareja canónica de `cash`, que es lo que hace que la clave `isn_recognition_basis` se lea sola."
-    },
-    {
-      "class": "policy-value",
-      "where": "isn_momento_de_causacion/pago",
-      "es": "pago",
-      "en": "cash",
-      "why": "`cash` y no `payment`: en inglés el eje es «accrual basis vs cash basis», y el propio `defaultRationale` de esta clave ya lo llama así («Firms on a cash criterion for state taxes can say so here», pending-catalog.ts:1422). `payment` habría dejado la pareja `accrual`/`payment`, que no es la que un contador estadounidense reconoce."
-    },
-    {
-      "class": "policy-value",
       "where": "linea_banco_sin_partida_al_cierre/bloquear_cierre",
       "es": "bloquear_cierre",
       "en": "block_close",
@@ -4260,6 +4279,22 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: the income statement ends at the net and a second statement starts from it; compared as a literal by `readComprehensiveIncomePresentation`."
+    },
+    {
+      "class": "policy-value",
+      "where": "annual_isr_income_limit_basis/total_income",
+      "es": "total_income",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-934): the literal `readLimitBasis` compares; the whole income of wages, exempt part included, is compared with the limit (LISR arts. 97 b and 98 fr. III e). The conservative default."
+    },
+    {
+      "class": "policy-value",
+      "where": "annual_isr_income_limit_basis/taxable_income",
+      "es": "taxable_income",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-934): the literal `readLimitBasis` compares; only the taxable part, the «ingresos acumulables» of LISR art. 150, is compared with the limit."
     },
     {
       "class": "policy-value",
@@ -5280,13 +5315,6 @@
       "es": "INPC_PERIODO_INVERTIDO",
       "en": "INPC_PERIODS_OUT_OF_ORDER",
       "why": "Evito `REVERSED` a propósito: en este sistema «reversed» ya está tomado por la reversa de pólizas (ALREADY_REVERSED, columna `reversed_by_entry_id`), y un código fiscal que dijera REVERSED se leería como una anulación contable. `PERIODS_OUT_OF_ORDER` dice el defecto real —el mes «más antiguo» es posterior al «más reciente», y el factor de la LISR saldría del revés—. Contrato publicado: salto de versión y `details.legacy_code` una versión (D5)."
-    },
-    {
-      "class": "error-code",
-      "where": "src/services/fiscal/inpc/factor.ts:231",
-      "es": "INPC_MEDIO_PERIODO_DE_UN_MES",
-      "en": "INPC_HALF_PERIOD_SINGLE_MONTH",
-      "why": "Nombra la regla que se topa: el «último mes de la primera mitad» del art. 31 de la LISR con un periodo de uso de un solo mes, donde el mes que la ley manda tomar cae fuera. `HALF_PERIOD` es la traducción del concepto legal citado en el propio docblock; `SINGLE_MONTH` es la condición que lo dispara. Contrato publicado: salto de versión y `details.legacy_code` una versión (D5)."
     },
     {
       "class": "error-code",
@@ -7173,6 +7201,30 @@
     },
     {
       "class": "policy-key",
+      "where": "subcent_adjustment_side",
+      "es": "subcent_adjustment_side",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1165): whether the sub-cent adjustment places the fractions below a parent account on one side so that it squares in the Anexo 24 trial balance."
+    },
+    {
+      "class": "policy-value",
+      "where": "subcent_adjustment_side/nearest_cent",
+      "es": "nearest_cent",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: each account goes to its nearest cent, and the parent that does not square is only named."
+    },
+    {
+      "class": "policy-value",
+      "where": "subcent_adjustment_side/one_side",
+      "es": "one_side",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the fractions below the parent all go to the side that squares it."
+    },
+    {
+      "class": "policy-key",
       "where": "anexo24_debit_card_method",
       "es": "anexo24_debit_card_method",
       "en": null,
@@ -7827,6 +7879,30 @@
     },
     {
       "class": "policy-key",
+      "where": "minimum_wage_benefit_excess",
+      "es": "minimum_wage_benefit_excess",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1316): how much of a benefit above the legal minimum is exempt from ISR for a worker who earns the minimum wage."
+    },
+    {
+      "class": "policy-value",
+      "where": "minimum_wage_benefit_excess/larger_of_the_two",
+      "es": "larger_of_the_two",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the legal minimum or the general cap, whichever is larger, is exempt."
+    },
+    {
+      "class": "policy-value",
+      "where": "minimum_wage_benefit_excess/general_cap_on_the_excess",
+      "es": "general_cap_on_the_excess",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the legal minimum is exempt, and the general cap applies to the excess."
+    },
+    {
+      "class": "policy-key",
       "where": "benefit_payment_against_provision",
       "es": "benefit_payment_against_provision",
       "en": null,
@@ -8000,6 +8076,54 @@
       "en": null,
       "keptBecause": "identical-in-both",
       "why": "Born in English: each branch goes half-up to the cent first, and the total is their sum."
+    },
+    {
+      "class": "policy-key",
+      "where": "late_invoice_vat_credit",
+      "es": "late_invoice_vat_credit",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1325): whether a CFDI issued after the month of the payment credits its VAT in that month; the sources contradict each other."
+    },
+    {
+      "class": "policy-value",
+      "where": "late_invoice_vat_credit/not_credited",
+      "es": "not_credited",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: no month credits it, and the bill is named."
+    },
+    {
+      "class": "policy-value",
+      "where": "late_invoice_vat_credit/payment_month",
+      "es": "payment_month",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: the month of the payment credits it."
+    },
+    {
+      "class": "policy-key",
+      "where": "child_cancer_licence_quotas",
+      "es": "child_cancer_licence_quotas",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English (MNE-001-1273): whether the days of a type 04 licence the IMSS certified pay the quotas; the law does not say."
+    },
+    {
+      "class": "policy-value",
+      "where": "child_cancer_licence_quotas/as_a_disability_leave",
+      "es": "as_a_disability_leave",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: its days pay only retirement and INFONAVIT, like a disability leave."
+    },
+    {
+      "class": "policy-value",
+      "where": "child_cancer_licence_quotas/charge_every_day",
+      "es": "charge_every_day",
+      "en": null,
+      "keptBecause": "identical-in-both",
+      "why": "Born in English: its days pay every branch of the IMSS quotas."
     },
     {
       "class": "policy-key",

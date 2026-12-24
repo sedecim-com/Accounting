@@ -16,8 +16,9 @@ import { registerCfdiCommand } from '../../src/cli/cfdi-command.js';
 // same family never called it: `cfdi status show` read the mirror with its own
 // exact comparison, and `cfdi explain` read the classifier's trail exactly. Both
 // answered «not found» for a stored CFDI typed as SAT's portal prints it. They
-// now use the predicate of 680, inside the entity, and refuse two rows that
-// differ only by case instead of picking one.
+// now use the predicate of 680, inside the entity. Since migration 420 one
+// entity cannot hold the two spellings; what the reader does with two rows is in
+// tests/xml-ingestion/cfdi-lookup-one-row.spec.ts.
 // Synthetic rows, inserted by hand: the generic RFCs and made-up UUIDs.
 // ============================================================
 
@@ -31,7 +32,6 @@ const CASES = [['lower', LOWER], ['upper', STORED], ['mixed', MIXED]] as const;
 
 let f: Fixture;
 let sibling: Fixture;
-let twice: Fixture;
 let ownId: string;
 
 /** A synthetic CFDI of 100.00 + 16.00 in the mirror, under `uuid` exactly as given, with what the SAT last said. */
@@ -88,7 +88,6 @@ const rowsOf = (said: Said): Envelope['rows'] => (JSON.parse(said.out) as Envelo
 beforeAll(async () => {
   f = await crearInquilino('724 uuid any case');
   sibling = await crearEntidadHermana(f, '724 the sibling');
-  twice = await crearEntidadHermana(f, '724 the same uuid twice');
   ownId = await store(f, STORED, 'Vigente');
   await trail(f, STORED, 'own-case');
   // The other side of the operation keeps the same folio, written in lower case, and its own answers.
@@ -96,10 +95,6 @@ beforeAll(async () => {
   await trail(sibling, LOWER, 'sibling-case');
   await store(sibling, SIBLING_ONLY, 'Vigente');
   await trail(sibling, SIBLING_ONLY, 'sibling-case');
-  for (const uuid of [LOWER, STORED]) {
-    await store(twice, uuid, 'Vigente');
-    await trail(twice, uuid, 'twin-case');
-  }
 }, 120_000);
 
 afterEach(() => {
@@ -134,15 +129,6 @@ describe('MNE-001-724 · cfdi status show reads the mirror by UUID without case,
       expect(missing.err).toContain(`CFDI ${typed} is not in the mirror of this entity.`);
     }
   });
-
-  it.each(CASES)('exits 6 naming both rows, and asks the SAT nothing, when the entity holds the UUID twice (typed in %s case)', async (_case, typed) => {
-    const asked = vi.spyOn(SATValidationService.prototype, 'validateAndUpdate').mockResolvedValue(null);
-    const refused = await cli(twice, 'status', 'show', typed, '--refresh');
-    expect([refused.exitCode, refused.out], refused.err).toEqual([6, '']);
-    expect(refused.err).toContain(`CFDI ${typed} is stored 2 times in this entity`);
-    expect(refused.err).toContain(`${STORED}, ${LOWER}`);
-    expect(asked).not.toHaveBeenCalled();
-  });
 });
 
 describe('MNE-001-724 · cfdi explain reads the trail by UUID without case, inside the entity', () => {
@@ -165,19 +151,5 @@ describe('MNE-001-724 · cfdi explain reads the trail by UUID without case, insi
       await expect(getClassificationTrail(f.entityId, typed)).rejects.toMatchObject({ statusCode: 404, code: 'RESOURCE_NOT_FOUND' });
       expect((await cli(f, 'explain', typed)).exitCode).toBe(3);
     }
-  });
-
-  it.each(CASES)('refuses by key, naming both, when two trails of the entity differ only by case (typed in %s case)', async (_case, typed) => {
-    const refused = await getClassificationTrail(twice.entityId, typed).then(
-      (picked) => ({ picked: picked.cfdi_uuid }),
-      (e: unknown) => e
-    );
-    expect(refused).toMatchObject({
-      statusCode: 409,
-      messageKey: { key: 'cfdi.lookup.same_uuid_twice', params: { uuid: typed, count: 2, stored: `${STORED}, ${LOWER}` } },
-    });
-    const told = await cli(twice, 'explain', typed);
-    expect([told.exitCode, told.out], told.err).toEqual([6, '']);
-    expect(told.err).toContain(`${STORED}, ${LOWER}`);
   });
 });

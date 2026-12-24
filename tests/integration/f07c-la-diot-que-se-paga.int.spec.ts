@@ -130,7 +130,7 @@ async function sembrarGasto(
        id, entity_id, bill_number, vendor_id, vendor_invoice_number,
        subtotal, tax_amount, total_amount, amount_due, amount_paid,
        currency_code, bill_date, due_date, status, created_by, terms, cfdi_uuid
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,0,'MXN',$9,$9,'draft',$10,$11,$12)`,
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$8,0,'MXN',$9,$9,'draft',$10,$11,COALESCE($12::text, upper(gen_random_uuid()::text)))`,
     [billId, fx.entityId, numero, vendorId, `CFDI-${marca}`,
      subtotal.toFixed(4), iva.toFixed(4), total.toFixed(4), fecha, fx.userId,
      metodo, opciones.cfdiUuid ?? null]

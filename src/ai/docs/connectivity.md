@@ -109,8 +109,19 @@ output when a connection problem is unclear.
   a host its provider does not document stops, naming both, until the
   person approves that pair the same way. When the folder's `./.env` sets
   `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` or `ANTHROPIC_CONFIG_DIR`,
-  readiness and doctor say it serves everyone in that folder. A helper that fails says the profile and its exit code or its 10 s limit,
-  never its command or stderr: tell the person to run it themselves. Help
+  readiness and doctor say it serves everyone in that folder. A base URL
+  from the folder's `./.env` goes only with a key of that same file: with a
+  key from the shell, `~/.mnemosine/.env`, a helper or an Anthropic sign-in,
+  the profile stops and names the host until the person runs `mnemosine
+  providers approve <profile>` (never run it for them; ask whether they know
+  that host). `CONTALINK_BASE_URL` and `SAT_DESCARGA_*` do the same with the
+  credential of the vault, approved as `contalink` and `sat`. Loader
+  variables (`NODE_OPTIONS`, `LD_*`, `PYTHON*`, `GIT_*`, …) are not taken
+  from that file, and one line names them. A `./.env` outside the folder
+  mnemosine is installed in is taken only once the person has approved that
+  file and its content with `mnemosine config approve` (never run it for them);
+  until then one line on stderr names it. A helper that fails says the profile
+  and its exit code or its 10 s limit, never its command or stderr: tell the person to run it themselves. Help
   them put helper profiles in their own user file, never in a shared project
   file, and say that «Sign in with ChatGPT» and a Codex login are not API
   credentials for mnemosine. An invalid

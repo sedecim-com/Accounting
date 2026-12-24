@@ -16,7 +16,7 @@ import {
 } from '../services/ap/vendor-service.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
 import { resolveReviewer } from '../ai/draft-service.js';
-import type { Palette } from './palette.js';
+import { vendorImport } from '../services/ap/vendor-import.js';
 import { t } from '../i18n/index.js';
 import { entityScope } from '../database/scope.js';
 import {
@@ -34,6 +34,7 @@ import {
   optionByKey,
   argumentByKey,
 } from './kernel/index.js';
+import { addRecordImportLeaf, type RecordImportDeps } from './record-import-command.js';
 import { registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099-command.js';
 
 // ============================================================
@@ -71,14 +72,11 @@ import { registerVendorTaxFormLeaves, type VendorTaxFormIo } from './vendor-1099
 // delegates, and it needs a pending state, out-of-band
 // verification and a second approver — none of which exist yet.
 // A `--clabe` here would look like that gate and be none of it.
+// `vendor import` refuses a whole file for a bank column, for the
+// same reason (MNE-001-1268).
 // ============================================================
 
-export interface VendorCommandDeps extends VendorTaxFormIo {
-  palette: Palette;
-  shutdown: (code: number) => Promise<void> | void;
-  reportError: (err: unknown) => void;
-  home?: string;
-}
+export type VendorCommandDeps = VendorTaxFormIo & RecordImportDeps;
 
 interface CommonOpts {
   entity?: string;
@@ -404,6 +402,15 @@ export function registerVendorCommand(program: Command, deps: VendorCommandDeps)
         }
       })
   );
+
+  // ---- vendor import (MNE-001-1268) ----------------------------------
+  addRecordImportLeaf(vendor, deps, vendorImport, {
+    command: 'vendor import',
+    description: 'help.vendor.import.description',
+    file: 'help.vendor.import.option.file',
+    footer: 'help.vendor.import.footer',
+    table: 'vendors',
+  });
 
   // ---- vendor edit -------------------------------------------------
   const edit = describeCommand(vendor.command('edit').alias('editar'), 'help.vendor.edit.description');

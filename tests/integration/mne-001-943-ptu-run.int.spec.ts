@@ -148,8 +148,8 @@ const shift = (by: number) => query(
       WHERE p.employee_id = $1 AND pe.earning_type = 'salary' AND pp.period_start = '2025-12-01')`,
   [worker.B, by]);
 
-beforeAll(async () => {
-  f = await crearInquilino('MNE-001-943 · ptu run');
+async function company(name: string): Promise<void> {
+  f = await crearInquilino(name);
   scope = entityScope(f.tenantId, f.entityId);
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
@@ -173,6 +173,10 @@ beforeAll(async () => {
      VALUES ($1, $2, $3, 'Monthly', 'monthly', 'MX', '2023-01-01', true)`,
     [schedule, f.tenantId, f.entityId]
   );
+}
+
+beforeAll(async () => {
+  await company('MNE-001-943 · ptu run');
   await employee('A', '2020-01-01', null);
   await employee('B', '2020-01-01', null);
   await employee('C', '2025-09-03', '2026-01-31');
@@ -381,5 +385,77 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
     expect(offCycle.err).toContain('is of type off_cycle');
     const within = await ptuRun(await bonusRun(await period('2025-12-15', '2025-12-20', '2025-12-20')));
     expect(within.err).toContain('is paid after 31 December 2025');
+  });
+});
+
+// MNE-001-1352 (#1778) · LFT art. 127 fr. VIII for less than three years of
+// service. N, hired on 1 January 2025 at 500 a day, is the only worker of the
+// year: the PTU, 10 % of 600,000.00, is their share, 60,000.00. Three months of
+// salary are 45,000.00; their position's average is 55,000.00.
+describe('ptu run, a worker with less than three years of service', () => {
+  let runId: string;
+  const run = (...extra: string[]) => ptuRun(runId, extra, []);
+  const sheet = async (...extra: string[]) => {
+    const r = await cli(['ptu', 'allocate', '--year', '2025', ...extra, '--json']);
+    return { ...r, row: r.out ? rowOf(r) : {} };
+  };
+
+  beforeAll(async () => {
+    await company('MNE-001-1352 · ptu run');
+    await employee('N', '2025-01-01', null);
+    await employee('S', '2020-01-01', null);
+    for (let m = 1; m <= 12; m++) {
+      await pastRun(ymd(2025, m, 1), ymd(2025, m, lastDay(2025, m)), [['N', 'salary', 500 * lastDay(2025, m)]]);
+    }
+    const closed = await proposePtuAtClose(scope, {
+      year: 2025, userId: f.userId,
+      figures: { accumulableIncome: '600000', authorizedDeductions: '0', nonDeductibleExemptPay: '0', source: 'Annual computation 2025' },
+    });
+    const { rows: [entry] } = await query<{ id: string }>(
+      'SELECT id FROM journal_entries WHERE entity_id = $1 AND entry_number = $2', [f.entityId, closed.entry?.number]);
+    await postJournalEntry(entry.id, f.userId);
+    may = await period('2026-05-01', '2026-05-31', '2026-05-31');
+    runId = await bonusRun();
+  }, 180_000);
+
+  it('ACCEPTANCE: without the average of the position, the sheet names the worker and the run pays nobody', async () => {
+    const seen = await sheet();
+    expect(seen.row).toMatchObject({ share: '60000.00', position_average: null, cap: '45000.00' });
+    const words = (await cli(['ptu', 'allocate', '--year', '2025'])).err;
+    expect(words).toContain('N Worker N (60000.00 > 45000.00)');
+    expect(words).toContain('--position-average');
+    const refused = await run();
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.err).toContain('N Worker N (60000.00 > 45000.00)');
+    expect(await paychecks(runId)).toEqual([]);
+  });
+
+  it('refuses the average of who has three years of service, and of a number it does not find', async () => {
+    await pastRun('2025-12-15', '2025-12-31', [['S', 'salary', 1]]);
+    expect((await sheet('--position-average', 'S=1')).err).toContain('names S, who already had three years of service in 2025');
+    await query(`UPDATE pay_runs SET status = 'voided' WHERE tenant_id = $1 AND id IN (SELECT pay_run_id FROM paychecks WHERE employee_id = $2)`,
+      [f.tenantId, worker.S]);
+    expect((await sheet('--position-average', 'Z9=1')).err).toContain('Z9: no worker with that number');
+  });
+
+  it('ACCEPTANCE: with the average it pays 55,000.00, keeps the figure and ties to the sheet when it is approved', async () => {
+    const paid = await run('--position-average', 'N=55000');
+    expect(paid.err).toBe('');
+    expect(rowOf(paid)).toMatchObject({ employees: 1, gross: '55000.00' });
+    const { rows: [kept] } = await query<{ averages: unknown }>(
+      `SELECT calculation_details #> '{ptu_distribution,position_averages}' AS averages FROM paychecks WHERE pay_run_id = $1`, [runId]);
+    expect(kept.averages).toEqual({ N: '55000.00' });
+    await approvePayRun(runId, f.userId, scope);
+    expect((await cli(['ptu', 'void', runId, '--reason', 'Paid again from the ledger', '--yes'])).err).toContain('Run voided');
+  });
+
+  it('a ledger that covers the three years gives the average of the same position; what the caller states wins', async () => {
+    await query(`UPDATE employees SET puesto = CASE employee_number WHEN 'N' THEN 'Cajera ' ELSE 'cajera' END WHERE entity_id = $1`, [f.entityId]);
+    await pastRun('2023-01-01', '2023-01-01', [['S', 'salary', 1]]);
+    for (const [y, amount] of [[2023, 50000], [2024, 55000], [2025, 60000]]) await pastRun(ymd(y, 5, 2), ymd(y, 5, 2), [['S', 'ptu', amount]]);
+    expect((await sheet()).row).toMatchObject({ position_average: '55000.00', prior_average: '0.00', cap: '55000.00', paid: '55000.00' });
+    expect((await sheet('--position-average', 'N=58000')).row).toMatchObject({ position_average: '58000.00', paid: '58000.00' });
+    runId = await bonusRun(await period('2026-06-01', '2026-06-30', '2026-06-30'));
+    expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
   });
 });

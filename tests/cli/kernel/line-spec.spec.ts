@@ -160,7 +160,7 @@ describe('invoice --line', () => {
 
   it('rejects a key it does not know instead of dropping it', () => {
     expect(() => parseInvoiceLine('account=4100;price=1000;iva=16')).toThrow(/Unknown key\(s\) in --line: iva/);
-    expect(() => parseInvoiceLine({ account: '4100', price: 1000, vat: 16 })).toThrow(/Unknown key/);
+    expect(() => parseInvoiceLine({ account: '4100', price: 1000, regimen: 16 })).toThrow(/Unknown key/);
   });
 
   it('reads a --from-file object whose description has a ";"', () => {

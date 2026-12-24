@@ -106,8 +106,8 @@ const LAW: Record<string, string> = {
 
 beforeEach(() => {
   mockBrackets.mockReset();
-  mockBrackets.mockImplementation(async (_j: string, taxType: string, year: number, fs: string) =>
-    (TABLES[`${taxType}|${year}|${fs}`] ?? []).map(([low, high, base, rate], i) => ({
+  mockBrackets.mockImplementation(async (_j: string, taxType: string, day: string, fs: string) =>
+    (TABLES[`${taxType}|${day.slice(0, 4)}|${fs}`] ?? []).map(([low, high, base, rate], i) => ({
       bracket_order: i + 1, bracket_low: low, bracket_high: high, rate, base_tax: base, data: {},
     }))
   );
@@ -150,7 +150,7 @@ describe('a 2020-or-later W-4 subtracts line 1g unless the Step 2 box is checked
     const r = await fit({ w4_data: { filing_status: 'single', multiple_jobs_box: true } });
     expect(r.tax_amount).toBe(270.19);
     expect(r.rate_applied).toBe(0.22);
-    expect(mockBrackets).toHaveBeenCalledWith('US-FEDERAL', FIT_STEP2_CHECKBOX_TABLE, 2026, 'single', 'annual');
+    expect(mockBrackets).toHaveBeenCalledWith('US-FEDERAL', FIT_STEP2_CHECKBOX_TABLE, '2026-07-17', 'single', 'annual');
     expect(r.notes).toMatch(/line 1g 0\.00/);
     expect(r.notes).toMatch(/Step 2 checkbox/);
   });

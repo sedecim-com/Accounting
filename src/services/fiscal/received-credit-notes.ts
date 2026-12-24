@@ -99,6 +99,8 @@ interface NoteRow {
   /** The note's total: the entry's debits, to accounts payable and to the vendor's balance. */
   total: string;
   gave_back: string;
+  /** MNE-001-1271 · An earlier entry of the note on this bill was undone, so the note has more entries than shares. */
+  posted_again: boolean;
   tax_breakdown: CfdiTaxSummary;
 }
 
@@ -121,6 +123,9 @@ async function notesOfRange(client: pg.PoolClient, entityId: string, range: Rang
             (-${net('$6::text[]')})::text AS vat,
             (SELECT COALESCE(SUM(l.debit_amount), 0) FROM journal_entry_lines l WHERE l.journal_entry_id = je.id)::text AS total,
             ${net("ARRAY['anticipo_proveedores']")}::text AS gave_back,
+            EXISTS (SELECT 1 FROM journal_entries u
+                     WHERE u.entity_id = $1 AND u.source_type = $4 AND u.source_id = je.source_id AND u.status = 'posted'
+                       AND lower(u.reference) = lower(je.reference) AND u.id <> je.id AND u.reversed_by_entry_id IS NOT NULL) AS posted_again,
             p.tax_breakdown
        FROM journal_entries je
        LEFT JOIN journal_entries m ON m.id = je.reversed_by_entry_id AND m.entity_id = $1 AND m.status = 'posted'
@@ -202,9 +207,9 @@ export async function receivedCreditNotesOfRange(
       ? fromCfdi
       : [{ tipoFactor: 'tasa', tasa: null, valorActos: q4(subtotal), importe: q4(subtotal), iva: q4(vat) }];
     // NOTE: the CFDI's lines are the whole note's; the entry is one bill's share of it (MNE-001-898).
-    const shares = fromCfdi.length > 0 ? rows.filter((s) => s.uuid === n.uuid) : [n];
+    const shares = fromCfdi.length > 0 ? rows.filter((s) => s.uuid.toLowerCase() === n.uuid.toLowerCase()) : [n];
     const sum = (pick: (s: NoteRow) => string): Decimal => shares.reduce((acc, s) => acc.plus(pick(s)), new Decimal(0));
-    const cfdiVat = fromCfdi.length > 0 && shares.some(billNotCredited) ? fromCfdi.reduce((acc, l) => acc.plus(l.iva), new Decimal(0)) : null;
+    const cfdiVat = fromCfdi.length > 0 && shares.some((s) => billNotCredited(s) || s.posted_again) ? fromCfdi.reduce((acc, l) => acc.plus(l.iva), new Decimal(0)) : null;
     const [noteVat, noteTotal] = [cfdiVat ?? sum((s) => s.vat), sum((s) => s.total)];
     const r = desglosarDocumento({
       documentId: n.note_id ?? n.entry_id,

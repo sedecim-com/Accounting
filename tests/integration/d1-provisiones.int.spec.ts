@@ -2,11 +2,12 @@ import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import Decimal from 'decimal.js';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import { crearInquilino, crearEntidadHermana, storeUncheckedAnswer, type Fixture } from './helpers/tenant-fixture.js';
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
 import { reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
+import { textIn } from '../../src/utils/errors.js';
 
 /**
  * D1 · EL DEVENGO DE PRESTACIONES, COMPROBADO CONTRA EL MAYOR (NIF D-3).
@@ -394,7 +395,8 @@ describe('la PTU no se provisiona, y la corrida lo dice', () => {
     expect(r.ptu.encendida).toBe(false);
     expect(r.ptu.provisionada).toBe(false);
     expect(r.ptu.cuenta_tocada).toBe(false);
-    expect(r.ptu.nota).toMatch(/al cierre del ejercicio/);
+    expect(textIn(r.ptu.nota, 'en')).toMatch(/at the close of the year/);
+    expect(textIn(r.ptu.nota, 'es')).toMatch(/al cierre del ejercicio/);
 
     // La 2205 existe en el catálogo y NADIE la ha movido. Se busca por código
     // porque, deliberadamente, no tiene rol: un rol sin motor es una cuenta que
@@ -432,10 +434,11 @@ describe('la PTU no se provisiona, y la corrida lo dice', () => {
     expect(r.ptu.encendida).toBe(true);
     expect(r.ptu.provisionada).toBe(false);
     expect(r.ptu.cuenta_tocada).toBe(false);
-    expect(r.ptu.nota).toMatch(/ENCENDIDA/);
-    expect(r.ptu.nota).toMatch(/LFT art\. 120/);
+    expect(textIn(r.ptu.nota, 'en')).toMatch(/provision_ptu_mensual is ON/);
+    expect(textIn(r.ptu.nota, 'es')).toMatch(/ENCENDIDA/);
+    expect(textIn(r.ptu.nota, 'en')).toMatch(/LFT art\. 120/);
     // MNE-001-849: and it names the leaf that does provision it, over the firm's estimate.
-    expect(r.ptu.nota).toMatch(/mnemosine ptu accrue --period <AAAA-MM> --estimated-ptu <importe>/);
+    expect(textIn(r.ptu.nota, 'en')).toMatch(/mnemosine ptu accrue --period <YYYY-MM> --estimated-ptu <amount>/);
 
     expect(await saldoAcreedor(PTU.entityId, PTU.cuentas['2205'])).toBe('0.0000');
     // Y el asiento que sí se posteó tiene las tres provisiones de siempre y
@@ -479,8 +482,8 @@ describe('la entidad sin trabajadores', () => {
     expect(r.processed).toBe(0);
     expect(r.journalEntryId).toBeNull();
     expect(r.errors).toHaveLength(1);
-    expect(r.errors[0]).toMatch(/V-MUDO/);
-    expect(r.errors[0]).toMatch(/sueldo anual ni salario base de cotización/);
+    expect(textIn(r.errors[0], 'en')).toMatch(/V-MUDO.*neither an annual salary nor a contribution base salary/);
+    expect(textIn(r.errors[0], 'es')).toMatch(/V-MUDO.*sueldo anual ni salario base de cotización/);
   });
 });
 
@@ -576,7 +579,7 @@ describe('la corrida se detiene antes de escribir un pasivo que no puede defende
     await altaEmpleado(AJUSTE, { ...ANA, numero: 'AJ-ANA' });
 
     await expect(runMonthlyProvisions(AJUSTE.entityId, trece, AJUSTE.userId)).rejects.toThrow(
-      /no un mes de operación/
+      /not a month of operation/
     );
     // Y diciembre, que sí lo es, corre sin problema sobre la misma entidad.
     const dic = await runMonthlyProvisions(AJUSTE.entityId, AJUSTE.periodos[12], AJUSTE.userId);
@@ -610,22 +613,16 @@ describe('la corrida se detiene antes de escribir un pasivo que no puede defende
 
   it('un valor fuera del vocabulario del panel detiene la corrida entera', async () => {
     enterTenant(A.tenantId);
-    // El panel acepta valor libre (los catálogos no lo cubren todo) y lo anota.
-    // El motor NO puede: entre `nominal` e `integrado` hay un 20 % de diferencia
+    // An answer stored before the panel checked them (MNE-001-1276).
+    // El motor NO puede leerla: entre `nominal` e `integrado` hay un 20 % de diferencia
     // en el importe de cada mes, y elegir uno en silencio es lo que hace que un
     // pasivo equivocado se descubra un año después.
-    await resolvePolicy(
-      { tenantId: VOCAB.tenantId, entityId: VOCAB.entityId },
-      'provision_base_salarial',
-      'integrado_pero_a_medias',
-      VOCAB.userId,
-      'la prueba escribe un valor que el catálogo no ofrece'
-    );
+    await storeUncheckedAnswer(VOCAB, 'provision_base_salarial', 'integrado_pero_a_medias');
     await altaEmpleado(VOCAB, { ...BETO, numero: 'VO-BETO' });
 
     await expect(
       runMonthlyProvisions(VOCAB.entityId, VOCAB.periodos[3], VOCAB.userId)
-    ).rejects.toThrow(/provision_base_salarial vale "integrado_pero_a_medias"/);
+    ).rejects.toThrow(/"integrado_pero_a_medias" is not one of the options of "provision_base_salarial"/);
   });
 
   it('un «terminated» sin fecha de baja se nombra y se salta, sin frenar a los demás', async () => {
@@ -645,8 +642,8 @@ describe('la corrida se detiene antes de escribir un pasivo que no puede defende
     // la corrida entera dejaría sin cierre a los ciento noventa y nueve sanos.
     expect(r.processed).toBe(1);
     expect(r.errors).toHaveLength(1);
-    expect(r.errors[0]).toMatch(/BJ-ROTO/);
-    expect(r.errors[0]).toMatch(/no tiene fecha de baja/);
+    expect(textIn(r.errors[0], 'en')).toMatch(/BJ-ROTO.*has no leaving date/);
+    expect(textIn(r.errors[0], 'es')).toMatch(/BJ-ROTO.*no tiene fecha de baja/);
 
     const filas = await query<{ employee_id: string }>(
       `SELECT employee_id FROM benefit_provision_schedules WHERE entity_id = $1`,

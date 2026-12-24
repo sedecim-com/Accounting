@@ -21,6 +21,7 @@ import {
 import { linesToSplit, type CfdiTaxSummary } from './cfdi-split.js';
 import type { Hallazgo } from './hallazgos.js';
 import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
+import { LATE_INVOICE_VAT_KEY, VAT_DOCUMENT_DATE } from '../../accounting/vat-support.js';
 
 // ============================================================
 // F07c · EL HECHO QUE LA DIOT DECLARA: EL IVA EFECTIVAMENTE PAGADO
@@ -114,7 +115,10 @@ import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 // the ledger debited the creditable account; cash applied before its cashing
 // still waits for the bank. A row with no stored day, written before the day
 // was kept, reads its payment's date as it always did, so no month already
-// shown moves.
+// shown moves. The two notices about checks read the same days (MNE-001-747,
+// `checksToFlag`): one that still waits for its cashing is named from the month
+// it was applied in, and one credited before its cashing in the month the facts
+// count that application in.
 //
 // THE DAY OF AN UNDO (MNE-001-682, #855)
 //
@@ -174,6 +178,15 @@ import { getPolicy, type PolicyContext } from '../../policy/policy-service.js';
 // instead of as a cap nobody explains. MNE-001-1031: what they release is each
 // payment's pro rata of that share, not the header's capped by it, so a half
 // paid credits half of it (LIVA art. 5o. fr. I and III; art. 17).
+//
+// MNE-001-1325 · A BILL WITH NO DOCUMENT. LIVA art. 5o. fr. II credits VAT only
+// with a CFDI, a customs document or a foreign receipt (RMF 2026 rule
+// 2.7.1.14; vat-support.ts). The payment of a bill that has none of them
+// left its VAT in 1135 and stored how much on the application
+// (`vat_unsupported_amount`), so the month credits that much less, the file
+// declares it in its §3.4 box, and `DIOT-VAT-WITHOUT-DOCUMENT` names the bill.
+// When `bill support add` gives it its document, the application no longer holds
+// it and the month of the payment credits it.
 //
 // ============================================================
 
@@ -244,6 +257,12 @@ interface FilaGasto {
   ledger_hasta_inicio?: string;
   /** MNE-001-909 · What the applications of the month that count at its end took to the parked role's account. */
   withheld_parked?: string;
+  /** MNE-001-1325 · The VAT held for lack of a document, at the same four cut-offs as the applied amounts, and that document's day when it is later. */
+  held_hasta_fin?: string;
+  held_hasta_inicio?: string;
+  ledger_held_fin?: string;
+  ledger_held_inicio?: string;
+  vat_document_on?: string | null;
   /** MNE-001-754 · Applied in the month and undone after it, and the first day of that undo. */
   undone_later?: string;
   first_undone_on?: string | null;
@@ -292,7 +311,7 @@ const q = (d: Decimal): string => {
  * 5o. fr. IV). The DIOT asks for it through that same look.
  */
 const WITHHELD_ONLY = `AND EXISTS (SELECT 1 FROM xml_documents x
-                     WHERE x.cfdi_uuid = b.cfdi_uuid AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0)`;
+                     WHERE lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id AND x.total_iva_retenido > 0)`;
 
 /** Primer y último día del mes, como los espera Postgres. */
 export function rangoDelMes(anio: number, mes: number): RangoDelMes {
@@ -355,7 +374,7 @@ const CREDITED_BEFORE_CASHING = `EXISTS (
 // `APPLICATION_CREDIT_DATE`, which is never earlier. The DIOT changes
 // compatibly: only an application with a stored day later than this one moves,
 // to the month of that day.
-const CREDIT_DATE = `CASE WHEN vp.payment_method <> 'check' OR ${CREDITED_BEFORE_CASHING}
+export const CREDIT_DATE = `CASE WHEN vp.payment_method <> 'check' OR ${CREDITED_BEFORE_CASHING}
                  THEN vp.payment_date ELSE vp.check_cleared_date END`;
 
 /**
@@ -439,7 +458,8 @@ async function gastosPagadosEnElMes(
   amend: boolean,
   withheldOnly: boolean
 ): Promise<FilaGasto[]> {
-  const sumWhere = (p: string): string => `COALESCE(SUM(pa.amount_applied) FILTER (WHERE ${p}), 0)`;
+  const sumWhere = (p: string, column = 'amount_applied'): string => `COALESCE(SUM(pa.${column}) FILTER (WHERE ${p}), 0)`;
+  const held = (p: string): string => `${sumWhere(p, 'vat_unsupported_amount')}::text`;
   const atEnd = sumWhere(countsOn('$3::date', '$4::boolean'));
   const atStart = sumWhere(countsOn('($2::date - 1)', '$4::boolean'));
   const ledgerAtEnd = sumWhere(stoodOn('$3::date'));
@@ -458,6 +478,11 @@ async function gastosPagadosEnElMes(
             ${ledgerAtStart}::text AS ledger_hasta_inicio,
             COALESCE(SUM(pa.withheld_vat_parked) FILTER (
               WHERE cd.credited_on >= $2::date AND ${countsOn('$3::date', '$4::boolean')}), 0)::text AS withheld_parked,
+            ${held(countsOn('$3::date', '$4::boolean'))} AS held_hasta_fin,
+            ${held(countsOn('($2::date - 1)', '$4::boolean'))} AS held_hasta_inicio,
+            ${held(stoodOn('$3::date'))} AS ledger_held_fin,
+            ${held(stoodOn('($2::date - 1)'))} AS ledger_held_inicio,
+            to_char(${VAT_DOCUMENT_DATE}, 'YYYY-MM-DD') AS vat_document_on,
             ${sumWhere(undoneLater)}::text AS undone_later,
             to_char(MIN(cd.undone_on) FILTER (WHERE ${undoneLater}), 'YYYY-MM-DD') AS first_undone_on
        FROM bills b
@@ -483,16 +508,26 @@ async function gastosPagadosEnElMes(
 interface CheckRow extends FilaGasto {
   label: string;
   signed_on: string;
+  /** The days of the applications the row sums, in order (`APPLIED_ON`). */
+  applied_on: string;
   cashed_on: string | null;
   applied: string;
 }
 
 /**
  * The cheques the month has to speak of, one row per cheque and bill: the one
- * that holds its IVA and has no cashing recorded (signed up to the month's
- * end), and the one credited on its payment day, in this month, that the bank
- * cashed in a later one. Live applications of completed payments only, scoped
- * at both ends of the bridge.
+ * that holds its IVA and has no cashing recorded, and the one credited in this
+ * month that the bank cashed in a later one. Live applications of completed
+ * payments only, scoped at both ends of the bridge.
+ *
+ * CONTRACT: MNE-001-747 · each application is read on the day the facts read
+ * it, so the notices of the DIOT and of the IVA workpaper (SAT deliverables)
+ * speak of the month the facts count, and only of what was applied by then
+ * (LIVA art. 1o.-B). One credited before its cashing is named in the month of
+ * its `APPLICATION_CREDIT_DATE`. That day is NULL for a check that waits for
+ * its cashing, which is named from the month of its `APPLIED_ON`: before it,
+ * the check had paid nothing of the bill. The figures declared do not move,
+ * and a row with no stored day reads its payment's date, as it always did.
  */
 async function checksToFlag(
   client: pg.PoolClient,
@@ -506,6 +541,7 @@ async function checksToFlag(
             COALESCE(vp.check_number, vp.payment_number) AS label,
             to_char(vp.payment_date, 'YYYY-MM-DD') AS signed_on,
             to_char(vp.check_cleared_date, 'YYYY-MM-DD') AS cashed_on,
+            array_to_string(array_agg(DISTINCT ${APPLIED_ON} ORDER BY ${APPLIED_ON}), ', ') AS applied_on,
             SUM(pa.amount_applied)::text AS applied
        FROM bills b
        JOIN payment_applications pa ON pa.bill_id = b.id
@@ -518,9 +554,9 @@ async function checksToFlag(
         AND vp.payment_method = 'check'
         AND pa.unapplied_at IS NULL
         AND b.status NOT IN ('void', 'cancelled')
-        AND ((NOT e.early AND vp.check_cleared_date IS NULL AND vp.payment_date <= $3::date)
+        AND ((NOT e.early AND vp.check_cleared_date IS NULL AND ${APPLIED_ON} <= $3::date)
           OR (e.early AND vp.check_cleared_date > $3::date
-              AND vp.payment_date >= $2::date AND vp.payment_date <= $3::date))
+              AND ${APPLICATION_CREDIT_DATE} BETWEEN $2::date AND $3::date))
       GROUP BY b.id, vp.id
       ORDER BY vp.payment_date, vp.payment_number, b.bill_number`,
     [entityId, range.desde, range.hasta]
@@ -614,7 +650,7 @@ async function retencionesDe(
   const { rows } = await client.query<{ bill_id: string; retenido: string }>(
     `SELECT b.id AS bill_id, COALESCE(x.total_iva_retenido, 0)::text AS retenido
        FROM bills b
-       JOIN xml_documents x ON x.cfdi_uuid = b.cfdi_uuid AND x.entity_id = b.entity_id
+       JOIN xml_documents x ON lower(x.cfdi_uuid) = lower(b.cfdi_uuid) AND x.entity_id = b.entity_id
       WHERE b.entity_id = $1 AND b.id = ANY($2::uuid[]) AND b.cfdi_uuid IS NOT NULL`,
     [entityId, [...billIds]]
   );
@@ -653,6 +689,35 @@ async function appliedThrough(
   );
   for (const r of rows) byBill.set(r.bill_id, r.applied);
   return byBill;
+}
+
+/** MNE-001-910 · What one bill's CFDI withholds of IVA, and how much of it the vendor payments counted by a day had withheld. */
+export interface WithheldVatStanding {
+  /** In the functional currency, at the bill's rate. */
+  whole: string;
+  withheld: string;
+}
+
+/**
+ * MNE-001-910 · The standing of each bill at the end of `through`, by the
+ * readings the facts use: the CFDI's withholding, the applications that count
+ * by then and the cumulative that spreads one over the other. For the bills
+ * the month booked and did not pay, which have no fact.
+ */
+export async function withheldVatStanding(
+  client: pg.PoolClient,
+  entityId: string,
+  bills: ReadonlyArray<{ id: string; total_amount: string; exchange_rate: string }>,
+  through: string,
+  undoMonth: VendorUndoIvaMonth
+): Promise<Map<string, WithheldVatStanding>> {
+  const ids = bills.map((b) => b.id);
+  const stated = await retencionesDe(client, entityId, ids);
+  const applied = await appliedThrough(client, entityId, ids, through, undoMonth === 'payment_month');
+  return new Map(bills.map((b) => {
+    const upTo = (amount: string): string => acumuladoDelDocumento(stated.get(b.id) ?? '0', amount, b.total_amount, b.exchange_rate);
+    return [b.id, { whole: upTo(b.total_amount), withheld: upTo(applied.get(b.id) ?? '0') }];
+  }));
 }
 
 /**
@@ -887,7 +952,22 @@ export async function hechosDelMes(
       Decimal.min(new Decimal(share
         ? ivaToReclassify({ ivaTotal: share, documentTotal: g.total_amount, priorApplied: '0', appliedNow: applied }, RELEASE_DECIMALS)
         : acumuladoDelDocumento(g.tax_amount, applied, g.total_amount, g.exchange_rate)), aparcado);
-    const ivaPagado = capped(hastaFin).minus(capped(hastaInicio));
+    // MNE-001-1325: less what its applications left in 1135 because the bill had no document (LIVA art. 5o. fr. II).
+    const credited = (applied: string, held = '0'): Decimal => Decimal.max(capped(applied).minus(held), 0);
+    const ivaPagado = credited(hastaFin, g.held_hasta_fin).minus(credited(hastaInicio, g.held_hasta_inicio));
+    const undocumented = capped(hastaFin).minus(capped(hastaInicio)).minus(ivaPagado);
+    if (undocumented.greaterThan(0)) {
+      hallazgos.push({
+        codigo: 'DIOT-VAT-WITHOUT-DOCUMENT',
+        severidad: 'aviso',
+        documentId: g.id,
+        documentNumber: g.bill_number,
+        mensaje: {
+          key: g.vat_document_on ? 'diot.finding.vat_document_late' : 'diot.finding.vat_without_document',
+          params: { billNumber: g.bill_number, iva: q(undocumented), date: g.vat_document_on ?? '', policy: LATE_INVOICE_VAT_KEY },
+        },
+      });
+    }
 
     const sinTope = new Decimal(porcionDelDocumento(g.tax_amount, porcion));
     // MNE-001-906: nothing was parked because nothing is creditable; the month's share of the
@@ -907,7 +987,7 @@ export async function hechosDelMes(
       });
     }
     // MNE-001-908: the part of the month's share a split meal parked nothing for is not creditable either.
-    const notParked = partlyCreditable.has(g.id) ? Decimal.max(sinTope.minus(ivaPagado), 0) : null;
+    const notParked = partlyCreditable.has(g.id) ? Decimal.max(sinTope.minus(ivaPagado).minus(undocumented), 0) : null;
     if (notParked && !notParked.isZero()) {
       hallazgos.push({
         codigo: 'DIOT-IVA-NOT-CREDITABLE',
@@ -920,7 +1000,7 @@ export async function hechosDelMes(
         },
       });
     }
-    if (!marked && !notParked && sinTope.greaterThan(ivaPagado)) {
+    if (!marked && !notParked && sinTope.greaterThan(ivaPagado.plus(undocumented))) {
       hallazgos.push({
         codigo: 'DIOT-TOPE-APARCADO',
         severidad: 'aviso',
@@ -937,7 +1017,7 @@ export async function hechosDelMes(
     // MNE-001-754 · Under payment_month a bill kept only because the ledger
     // moved declares nothing: no zero row in the DIOT, no zero contribution.
     if (!new Decimal(hastaFin).equals(hastaInicio)) {
-      hechos.push(arma(g, 'payment', porcion, q(ivaPagado), marked ? q(sinTope) : notParked ? q(notParked) : undefined));
+      hechos.push(arma(g, 'payment', porcion, q(ivaPagado), marked ? q(sinTope) : q(undocumented.plus(notParked ?? 0))));
     }
 
     const undone = new Decimal(g.undone_from_before ?? '0');
@@ -978,7 +1058,7 @@ export async function hechosDelMes(
       });
     }
     if (amend) {
-      const ledgerIva = capped(g.ledger_hasta_fin ?? '0').minus(capped(g.ledger_hasta_inicio ?? '0'));
+      const ledgerIva = credited(g.ledger_hasta_fin ?? '0', g.ledger_held_fin).minus(credited(g.ledger_hasta_inicio ?? '0', g.ledger_held_inicio));
       const apart = ivaPagado.minus(ledgerIva);
       if (!apart.isZero()) {
         const parts = [
@@ -1003,7 +1083,7 @@ export async function hechosDelMes(
 
   // ── The cheque: what the month does not credit yet, or credited early ──
   // Notices only. Waiting for the cashing never underpays, and a cheque
-  // credited on its payment day keeps that month: the past is not rewritten.
+  // credited before its cashing keeps that month: the past is not rewritten.
   // A bill declared by its own entry is not dated by its payments at all.
   for (const c of checks) {
     if ((await eventOf(c)) !== 'payment' || notCreditable.has(c.id)) continue;
@@ -1016,7 +1096,7 @@ export async function hechosDelMes(
             documentId: c.id,
             documentNumber: c.bill_number,
             mensaje:
-              `El cheque ${c.label} del ${c.signed_on} pagó ${q(new Decimal(c.applied))} del gasto ` +
+              `El cheque ${c.label} del ${c.signed_on} se aplicó el ${c.applied_on} por ${q(new Decimal(c.applied))} al gasto ` +
               `${c.bill_number} y no tiene cobro registrado: su IVA (${iva}) sigue en la 1135 y ningún mes ` +
               `lo acredita hasta que el banco lo cobre. Registra el cobro con \`bank check reconcile\`.`,
           }
@@ -1026,7 +1106,7 @@ export async function hechosDelMes(
             documentId: c.id,
             documentNumber: c.bill_number,
             mensaje:
-              `El cheque ${c.label} del ${c.signed_on} pagó el gasto ${c.bill_number} y su póliza acreditó ` +
+              `El cheque ${c.label} del ${c.signed_on} se aplicó el ${c.applied_on} al gasto ${c.bill_number} y su póliza acreditó ` +
               `el IVA ese día, pero el banco lo cobró el ${c.cashed_on}: el pago con cheque se da por hecho ` +
               `el día del cobro, así que ese IVA (${iva}) corresponde al mes ${c.cashed_on.slice(0, 7)}. Este ` +
               `mes lo conserva, como lo hizo el mayor; si su declaración ya se presentó con él, puede ` +

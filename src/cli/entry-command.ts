@@ -7,6 +7,7 @@ import type { Command } from 'commander';
 import { JournalEntryStatus, type JournalEntry } from '../types/index.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
+import { explainEntry } from '../ai/explain-service.js';
 import {
   listJournalEntries,
   getJournalEntryDetail,
@@ -70,6 +71,7 @@ import {
   type ExitCodeValue,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
+import { printEntryExplanation } from './explain-view.js';
 import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
 import { AppError, textIn } from '../utils/errors.js';
@@ -492,7 +494,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       if (veredicto.si) return;
       throw abortedByUser(
         veredicto.incomprendida !== undefined
-          ? `Aborted — ${noEntendi(veredicto.incomprendida)}.`
+          ? { key: 'bank.confirm.taken_as_no', params: { reason: noEntendi(veredicto.incomprendida) } }
           : undefined
       );
     } finally {
@@ -650,6 +652,16 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
     })
   );
 
+  // ---- entry explain (MNE-001-1262) --------------------------------
+  const explain = describeCommand(entry.command('explain').alias('explicar'), 'help.entry.explain.description');
+  argumentByKey(explain, '<number>', 'help.entry.explain.argument.number');
+  withOutput(withContext(explain));
+  declareRisk(explain, { risk: 'lectura', agent: true, remote: 'server', fileOutputs: ['output'] });
+  explain.addHelpText('after', () => `\n${t('help.entry.explain.footer')}\n`);
+  explain.action((number: string, opts: CommonOpts) =>
+    run(async () => printEntryExplanation(await explainEntry(await entityOf(opts), number), opts, deps.palette))
+  );
+
   // ---- entry create ------------------------------------------------
   const create = describeCommand(entry.command('create').alias('crear'), 'help.entry.create.description');
   withContext(create);
@@ -725,7 +737,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       if (opts.dryRun) {
         // The dry run is the real check: same rules, same period resolution,
         // nothing written.
-        const check = await checkDraftDocument(input);
+        const check = await checkDraftDocument(input, { language: getLanguage() });
         printCheck(check, deps.palette, opts, 'ledger.entry.verdict.would_draft');
         return check.isValid ? ExitCode.OK : ExitCode.VALIDATION;
       }
@@ -768,12 +780,12 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       }
 
       const result = opts.entry
-        ? await checkExistingEntry(ctx.entityId, opts.entry)
+        ? await checkExistingEntry(ctx.entityId, opts.entry, { language: getLanguage() })
         : await checkDraftDocument({
             ...parseEntryDocument(readFileSync(opts.file as string, 'utf-8')),
             entityId: ctx.entityId,
             createdBy: '',
-          });
+          }, { language: getLanguage() });
 
       printCheck(result, deps.palette, opts, 'ledger.entry.verdict.checked');
       // A check that FOUND something exits 4 so it can gate a pipeline; a
@@ -1027,7 +1039,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         throw blockedByState({ key: 'ledger.entry.post.void', params: { number: target.entry_number } });
       }
 
-      const verdict = await checkExistingEntry(ctx.entityId, target.entry_number);
+      const verdict = await checkExistingEntry(ctx.entityId, target.entry_number, { language: getLanguage() });
       if (dryRun) {
         printCheck(verdict, deps.palette, opts, 'ledger.entry.verdict.would_post');
         return verdict.isValid ? ExitCode.OK : ExitCode.VALIDATION;

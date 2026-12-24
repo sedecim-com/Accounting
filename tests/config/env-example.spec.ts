@@ -34,6 +34,11 @@ const PROVISTAS_POR_EL_ENTORNO = new Set([
   'TMUX_PANE', // idem
   'TZ', // zona horaria del proceso
   'PATH', // lo pone el shell; las puertas de habilidades buscan binarios en él
+  // Switches of dotenv itself, set in the shell before any file is read: the
+  // loader (src/config/env-file.ts) honours them as dotenv does. Inside a .env
+  // they would arrive after the decision they make.
+  'DOTENV_OVERRIDE',
+  'DOTENV_CONFIG_OVERRIDE',
   // La pone vitest en cada worker. La lee el arnés de criterios de conducta
   // (S4a) para NO montar una base efímera dentro del proyecto unitario, que
   // declara ser rápido y sin base. No se configura: documentarla en

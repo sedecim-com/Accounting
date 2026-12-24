@@ -50,7 +50,7 @@ describe('annualIncomeTaxFigures', () => {
     expect(fixed(f)).toEqual(PLAN);
   });
 
-  it('knows every kind of migration 419, each on one side', () => {
+  it('knows every kind of migration 433, each on one side', () => {
     expect(WORKPAPER_ITEM_KINDS).toHaveLength(14);
     expect(new Set(WORKPAPER_ITEM_KINDS.map((k) => KINDS[k].effect))).toEqual(
       new Set(['adds_income', 'less_income', 'adds_deduction', 'less_deduction', 'ptu_paid']));

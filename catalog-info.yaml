@@ -232,6 +232,14 @@ provides:
     # entity's always, and USD before that), and states its lines at that currency's minor
     # unit: the rule `invoice create` follows, in one place. A stated currency is kept, a
     # blank one no longer answers 500, and no stored invoice changes.
+    # CONTRACT (MNE-001-1305): POST /v1/invoices, for an entity with Mexican books, needs on
+    # every line a `vat_regime` (16, 8, 0, exento, no_objeto) or a `tax_rate` in percent that
+    # is in force on the invoice's date (16, 0, and 8 where the entity declared its border
+    # region), and answers 422 VALIDATION_ERROR (keys `error.VALIDATION_ERROR.invoice.vat_*`)
+    # otherwise. Such a body used to be accepted, at any rate, and a line with none was
+    # stamped as not subject. A numeric 0 is now stored as a rate of 0. `tax_code: exento`
+    # keeps working. An entity with no Mexican books answers as before. The lines returned
+    # carry `tipo_factor` (tasa, exento, no_objeto, or null: it did not say).
     # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
     # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
     # customer or the vendor in the entity's functional currency; it used to be USD
@@ -292,6 +300,10 @@ provides:
     # `journal_entries:post` besides `journal_entries:create`, or answer 403. Every built-in
     # role that holds the second holds the first; a user with a list of permissions of their
     # own may need it added.
+    # CONTRACT (compatible): GET /v1/ai/drafts gives the `hash` of each draft, and POST
+    # /v1/ai/drafts/:id/approve takes it, optional: a draft that changed since answers 409,
+    # and a malformed hash 422. That route and /reject now answer 404 for a draft that is
+    # not of the entity, and 409 for approving one already reviewed, where they answered 500.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
     # CONTRACT: GET /v1/admin/blockchain/attestations without `entity_id` lists the entities
@@ -376,6 +388,17 @@ provides:
     # `folderRouting`: ANTHROPIC_BASE_URL / ANTHROPIC_CONFIG_DIR (anthropic) or
     # OPENAI_BASE_URL (openai-compatible with no base_url) set in the folder's ./.env,
     # which doctor warns about. Criterion shared-project-file-runs-and-sends-nothing-unapproved.
+    # CONTRACT (MNE-001-975): ANTHROPIC_BASE_URL or OPENAI_BASE_URL taken from the folder's
+    # ./.env, away from the provider's own host, with a credential from any other source, is
+    # refused the same way (ProjectFileRefusalError, before a key is read or a helper runs)
+    # until `providers approve <profile>`; `providers approve contalink|sat` does it for
+    # CONTALINK_BASE_URL and SAT_DESCARGA_*, refused with 423 EXTERNAL_CREDENTIAL_UNUSABLE
+    # (exit 5). Loader variables of that file are not taken, with one line on stderr.
+    # That ./.env is loaded only in the folder of the running installation (by real path)
+    # or once `config approve` recorded that file with that content in
+    # ~/.mnemosine/project-approvals.json; otherwise one line on stderr names it and the
+    # command, and only the shell and ~/.mnemosine/.env count. `init` neither reads nor
+    # writes one that is not taken.
     # Both approvals bind the destination as origins (scheme and host) resolved as the
     # SDKs do: base_url, else OPENAI_BASE_URL, for openai-compatible; ANTHROPIC_BASE_URL
     # (the session) and base_url (the probe) for anthropic. A helper's approval also binds

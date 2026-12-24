@@ -1249,7 +1249,11 @@ describe('MNE-001-023: open payables come in as bills with the opening', () => {
     );
     const second = await load(own, renamed);
     expect(second.escrito).toBe(true);
-    expect(second.findings.find((x) => x.regla === 'APE-CXP-ANULA-HUERFANAS')?.mensaje).toContain('F-88 de Tornillos Industriales');
+    expect(second.findings.find((x) => x.regla === 'APE-CXP-ANULA-HUERFANAS')?.messageKey?.lists).toEqual({
+      documents: [
+        { key: 'migration.opening.payable_document_of', params: { document: 'F-88', vendor: 'Tornillos Industriales' } },
+      ],
+    });
 
     const bills = await query<{ vendor_invoice_number: string; status: string; company_name: string; je: string }>(
       `SELECT b.vendor_invoice_number, b.status, v.company_name, b.journal_entry_id::text AS je

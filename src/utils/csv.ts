@@ -7,7 +7,13 @@
 // no streaming, no schema inference, no dependency. Rows are already in memory
 // by the time a handler calls this, and a report's row count is bounded by the
 // chart of accounts, not by the ledger.
+//
+// It also READS (MNE-001-1183): `parseCsv` is the one reader of the files a
+// person hands to an import (`entry import`, `customer import`, `vendor
+// import`, `asset import`), so a line break inside a quoted cell is read once and well.
 // ============================================================
+
+import { ValidationError } from './errors.js';
 
 /**
  * Leading characters a spreadsheet reads as the start of a formula when the
@@ -76,6 +82,83 @@ export function toCsv<T>(
     lines.push(columns.map((column) => csvField(row[column])).join(','));
   }
   return lines.join('\r\n') + '\r\n';
+}
+
+/** One row of a CSV file that is not blank. */
+export interface CsvRow {
+  /**
+   * The row a spreadsheet shows, from 1 and with the header in it: a line
+   * break inside a cell does not add one, a blank line does.
+   */
+  row: number;
+  /** Trimmed, and as many as the row carries: a short row is refused by the caller, who knows its columns. */
+  cells: string[];
+}
+
+/** The separator of the file: the one its first row with text carries more often outside quotes. */
+function delimiterOf(text: string): ',' | ';' {
+  let quoted = false;
+  let semicolons = 0;
+  let commas = 0;
+  for (const c of text.trimStart()) {
+    if (c === '"') quoted = !quoted;
+    else if (quoted) continue;
+    else if (c === '\n') break;
+    else if (c === ';') semicolons++;
+    else if (c === ',') commas++;
+  }
+  return semicolons > commas ? ';' : ',';
+}
+
+/** A cell as its writer held it: trimmed, and without the apostrophe `csvField` puts before a formula. */
+function cellText(raw: string): string {
+  const text = raw.trim();
+  const inner = text.slice(1);
+  return text.startsWith("'") && FORMULA_LEAD.test(inner) && !NUMERIC_LITERAL.test(inner) ? inner : text;
+}
+
+/**
+ * Reads a CSV file per RFC 4180: a quoted cell keeps its separators and its
+ * line breaks, and `""` inside it is one quote. It takes the byte order mark a
+ * spreadsheet writes, LF or CRLF, and a comma or a semicolon as separator
+ * (a spreadsheet in Spanish writes the second). Rows with no text are left out.
+ *
+ * A quote that never closes is refused, naming its row: read on, it would
+ * swallow the rest of the file into one cell.
+ */
+export function parseCsv(content: string): CsvRow[] {
+  const text = content.replace(/^\uFEFF/, '');
+  const delimiter = delimiterOf(text);
+  const rows: CsvRow[] = [];
+  let row = 1;
+  let cells: string[] = [];
+  let cell = '';
+  let quoted = false;
+  const endRow = (): void => {
+    cells.push(cellText(cell));
+    if (cells.some((c) => c !== '')) rows.push({ row, cells });
+    row += 1;
+    cells = [];
+    cell = '';
+  };
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (quoted) {
+      if (c !== '"') cell += c;
+      else if (text[i + 1] === '"') {
+        cell += '"';
+        i++;
+      } else quoted = false;
+    } else if (c === '"' && cell.trim() === '') quoted = true;
+    else if (c === delimiter) {
+      cells.push(cellText(cell));
+      cell = '';
+    } else if (c === '\n') endRow();
+    else cell += c;
+  }
+  if (quoted) throw new ValidationError({ key: 'error.VALIDATION_ERROR.csv.quote_never_closes', params: { row } });
+  if (cell !== '' || cells.length > 0) endRow();
+  return rows;
 }
 
 /**

@@ -68,9 +68,11 @@ import {
   registerPendingCommands,
 } from '../../src/cli/pending-command.js';
 import { getPendingBoard } from '../../src/ai/pending-service.js';
+import { query } from '../../src/database/connection.js';
 import {
   seedPolicies,
   listPending,
+  listPolicies,
   resolvePolicy,
 } from '../../src/services/policy/policy-service.js';
 import type { PreviewText } from '../../src/services/policy/policy-preview.js';
@@ -82,6 +84,8 @@ import { resolveReviewer } from '../../src/ai/draft-service.js';
 const mockBoard = getPendingBoard as unknown as Mock;
 const mockSeed = seedPolicies as unknown as Mock;
 const mockListPending = listPending as unknown as Mock;
+const mockListPolicies = listPolicies as unknown as Mock;
+const mockQuery = query as unknown as Mock;
 const mockPreview = previewFor as unknown as Mock;
 const mockResolveEntity = resolveEntity as unknown as Mock;
 const mockResolveReviewer = resolveReviewer as unknown as Mock;
@@ -206,9 +210,12 @@ beforeEach(() => {
   mockSeed.mockResolvedValue({ inserted: 0 });
   mockBoard.mockResolvedValue({ items: [], totalWork: 0 });
   mockListPending.mockResolvedValue([row()]);
+  mockListPolicies.mockResolvedValue([row()]);
   mockPreview.mockResolvedValue([]);
   mockResolveEntity.mockResolvedValue(CTX);
-  mockResolveReviewer.mockResolvedValue({ email: 'admin@demo.com' });
+  mockResolveReviewer.mockResolvedValue({ userId: 'u-1', email: 'admin@demo.com' });
+  // The answerer's permissions (MNE-001-1276), the only thing this file reads by SQL.
+  mockQuery.mockResolvedValue({ rows: [{ permissions: ['settings:manage'] }], rowCount: 1 });
   mockResolvePolicy.mockResolvedValue([]);
 });
 

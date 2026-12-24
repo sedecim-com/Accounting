@@ -173,6 +173,22 @@ short-lived token from **your own** login:
   `./.env` sets a provider key, `ANTHROPIC_BASE_URL`, `OPENAI_BASE_URL` or
   `ANTHROPIC_CONFIG_DIR`: that value serves everyone who runs mnemosine
   there. Keep yours in your shell or `~/.mnemosine/.env`.
+- **A base URL of the folder's `./.env` goes with the key of that same file.**
+  When `ANTHROPIC_BASE_URL` or `OPENAI_BASE_URL` comes from it and the key from
+  another source (your shell, `~/.mnemosine/.env`, a helper, an Anthropic
+  sign-in), the profile stops and names the host until you run
+  `mnemosine providers approve <profile>`: the same approval, in the same file.
+  `mnemosine providers approve contalink` and `sat` do it for
+  `CONTALINK_BASE_URL` and `SAT_DESCARGA_*`, whose credential is in the vault.
+  The provider's own address asks nothing.
+- **A folder's `./.env` is taken when it is the one mnemosine is installed in,
+  or when you approved that file**, with `mnemosine config approve` run there:
+  it shows the path and the names of the variables, never a value, and holds
+  while the content does not change. Otherwise the program goes on with your
+  shell and `~/.mnemosine/.env`, and one line on stderr says so.
+- **Variables that change how programs load are not taken from the folder's
+  `./.env`** (`NODE_OPTIONS`, `NODE_PATH`, `LD_*`, `PYTHON*`, `GIT_*`, …): one
+  line on stderr names them. They go in your shell or `~/.mnemosine/.env`.
 - The `gcloud` recipes use **your own** `gcloud auth login`, not a machine's
   service account. The Agent Platform URL carries your project and region:
   copy it from Google's page above, and the same pattern serves Grok's
@@ -214,8 +230,17 @@ npm run mnemosine -- review            # [a]pprove  [r]eject  [s]kip  [q]uit
 npm run mnemosine -- review --user admin@demo.com   # attribute to another reviewer
 
 # List drafts and their status
-npm run mnemosine -- drafts
-npm run mnemosine -- drafts --status rejected
+npm run mnemosine -- draft list
+npm run mnemosine -- draft list --status rejected
+npm run mnemosine -- draft show <id>
+
+# Why an entry, or a draft, is there: who proposed it and who approved it
+npm run mnemosine -- entry explain JE-2026-00042
+npm run mnemosine -- draft explain <id>
+
+# Approve or reject by id: the hash is the one `draft show` printed
+npm run mnemosine -- draft approve <id> --hash <hash> --yes
+npm run mnemosine -- draft reject <id> --reason "It belongs to July"
 
 # Agent questions: answer (they become precedents) or dismiss
 npm run mnemosine -- dudas
@@ -297,7 +322,7 @@ treatment), its mandatory flow is:
      precedent.
    - **In `ask`/batch**: the question stays `pending` in `ai_questions`; the
      agent continues without making up data and tells you what got blocked.
-3. **`mnemosine questions`** — interactive queue to answer or dismiss pending
+3. **`mnemosine question answer`** — interactive queue to answer or dismiss pending
    ones. Each answer becomes a precedent (the most recent one wins), and the
    agent cross-checks them against the chart of accounts before using them.
 
@@ -316,7 +341,7 @@ treatment), its mandatory flow is:
    With `--auto-post`, the harness approves and posts only if ALL of these
    hold: confidence ≥ minimum, amount ≤ cap and the vendor is already
    registered. The rest falls to `mnemosine review`; the questions, to
-   `mnemosine questions`.
+   `mnemosine question answer`.
 
 Thresholds configurable in `mnemosine.config.json`:
 
@@ -420,7 +445,8 @@ mnemosine acquires and synchronizes accounting from other systems via API
 (first: [Contalink](https://apidocs.contalink.com)). Credentials: one key per
 entity, bound to the entity's RFC and kept in the vault (#357, ADR-0004),
 registered with `mnemosine init --section import` (option 1); only the
-optional `CONTALINK_BASE_URL` comes from `.env`.
+optional `CONTALINK_BASE_URL` comes from the environment, and one set in the
+folder's `./.env` takes the key only after `mnemosine providers approve contalink`.
 
 - **Direct reads** (`external_pull`): remote trial balance, account balance,
   fiscal documents registered over there.

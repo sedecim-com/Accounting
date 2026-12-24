@@ -8,9 +8,23 @@
 // `pending reopen` refuses one that already is. So the hint names both, in
 // the order they run. One function, so the fourteen sites cannot drift apart
 // again; the `messages-cite-live-commands` criterion checks the verbs.
+// By key (MNE-001-733): nested in `lists`, it reads in its frame's language.
 // ============================================================
+import type { KeyedText } from '../../utils/errors.js';
 
 /** The two commands that change the decision `key`, whatever its state. */
-export function changePolicyHint(key: string): string {
-  return `\`mnemosine pending reopen ${key}\` (si ya estaba definida) y luego \`mnemosine pending define ${key}\``;
+export function changePolicyHint(key: string): KeyedText {
+  return { key: 'pending.change_hint', params: { policy: key } };
+}
+
+/** The code of the refusal `getPolicy` gives a stored value that is not an answer of its key (MNE-001-1276). */
+export const UNKNOWN_POLICY_VALUE = 'POLICY_VALUE_UNKNOWN';
+
+/**
+ * Whether `err` is that refusal. For the readers that fall back to their
+ * default when the panel cannot be read: an answer the firm gave is not a
+ * panel that cannot be read, and it goes through.
+ */
+export function isUnknownPolicyValue(err: unknown): boolean {
+  return (err as { code?: unknown } | null)?.code === UNKNOWN_POLICY_VALUE;
 }

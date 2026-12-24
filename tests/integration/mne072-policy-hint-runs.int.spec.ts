@@ -6,6 +6,7 @@ import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { getPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { registerPendingCommands, type PendingCommandDeps } from '../../src/cli/pending-command.js';
 import { changePolicyHint } from '../../src/services/policy/policy-hint.js';
+import { textIn } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-072 (#300) · THE HINT RUNS
@@ -50,9 +51,9 @@ async function run(argv: string[]) {
 
 /** The invocations the hint prints, in order, with the value appended to `define`. */
 function hintedCommands(value: string): string[][] {
-  const cmds = [...changePolicyHint(KEY).matchAll(/`([^`]+)`/g)].map((m) => m[1].split(' '));
+  const cmds = [...textIn(changePolicyHint(KEY), 'en').matchAll(/`([^`]+)`/g)].map((m) => m[1].split(' '));
   expect(cmds.map((c) => c.slice(0, 3).join(' '))).toEqual(['mnemosine pending reopen', 'mnemosine pending define']);
-  return cmds.map((c) => (c[2] === 'define' ? [...c, value, '--user', reviewer] : c));
+  return cmds.map((c) => [...c, ...(c[2] === 'define' ? [value] : []), '--user', reviewer]);
 }
 
 beforeAll(async () => {

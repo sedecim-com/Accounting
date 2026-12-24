@@ -13,8 +13,8 @@ import {
   getBillById,
   createBill,
   approveBill,
-  VAT_REGIMES,
 } from '../../../services/ap/bill-service.js';
+import { VAT_REGIMES } from '../../../services/fiscal/vat-regime.js';
 import type { DuplicateVendorInvoice } from '../../../services/ap/vendor-invoice-guard.js';
 import type { PaginationMeta } from '../../../types/index.js';
 import { declararRiesgoRuta } from '../risk.js';

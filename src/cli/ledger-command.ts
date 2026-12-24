@@ -14,6 +14,7 @@ import {
 import { censusSubcentWithParents, draftSubcentAdjustment } from '../services/accounting/subcent-census.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import type { Palette } from './palette.js';
+import { periodBalanceView } from './period-balance.js';
 import {
   declareRisk,
   render,
@@ -275,11 +276,10 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
         limit: opts.all ? undefined : opts.limit,
         offset: opts.offset,
       });
-      // Quien firma el Anexo 24 necesita saber POR QUÉ el inicial no es de
-      // fiar, y el motivo está siempre en el periodo anterior: es de ahí de
-      // donde el cierre duro arrastra el acumulado.
-      const sinArrastre = aux.periodo_anterior
-        ? t('ledger.ledger.auxiliary.no_carry', {
+      // The opening balance is the ledger's; whoever signs the Anexo 24 needs to
+      // know when it can still change, and the reason is always the period before.
+      const notFinal = aux.periodo_anterior
+        ? t('ledger.ledger.auxiliary.not_final', {
             period: aux.periodo_anterior.period_name,
             status: aux.periodo_anterior.status,
           })
@@ -291,9 +291,12 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
           period: aux.period_name,
           status: aux.period_status,
           beginning: aux.inicial,
-          unreliable: aux.inicial_confiable ? '' : ` (${sinArrastre})`,
+          unreliable: aux.inicial_confiable ? '' : ` (${notFinal})`,
         })
       );
+      if (aux.arrastre_distinto) {
+        note(deps.palette.yellow(t('ledger.balance.carry_differs', { period: aux.period_name, ...aux.arrastre_distinto })));
+      }
       render(aux.movimientos as unknown as Row[], {
         ...opts,
         total: aux.total_movimientos,
@@ -329,10 +332,9 @@ export function registerLedgerCommand(program: Command, deps: LedgerCommandDeps)
         period: opts.period,
         asOf: opts.asOf,
       });
-      if (rows.some((r) => r.period_status === 'open' || r.period_status === 'soft_close')) {
-        note(t('ledger.account.balance.open_period_note'));
-      }
-      render(rows as unknown as Row[], { ...opts, idField: 'period_name' });
+      const view = periodBalanceView(rows);
+      view.notes.forEach((n) => note(n));
+      render(view.rows, { ...opts, idField: 'period_name' });
     })
   );
 }

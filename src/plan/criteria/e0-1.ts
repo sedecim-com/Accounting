@@ -664,7 +664,7 @@ export const E0_1: Criterio[] = [
           !/uq_xml_documents_entity_hash\b[\s\S]{0,80}\(entity_id, xml_hash\)/.test(sql)) {
         return falla('la 046 perdió una de sus tres piezas (drop global, unique uuid, unique hash)');
       }
-      const dedupe = /WHERE entity_id = \$1 AND \(cfdi_uuid = \$2 OR xml_hash = \$3\)/;
+      const dedupe = /WHERE entity_id = \$1 AND \(lower\(cfdi_uuid\) = lower\(\$2\) OR xml_hash = \$3\)/;
       if (!dedupe.test(codigoDe('src/services/xml-ingestion/pre-registration-service.ts'))) {
         return falla('el dedupe del registro dejó de filtrar por entidad: el espejo vuelve a chocar');
       }
@@ -728,14 +728,20 @@ export const E0_1: Criterio[] = [
       }
       // La liga fiscal, con sus dos guardas: ligada→sólo su factura, y
       // suelta→jamás a una PPD (el IVA quedaría varado en la 2125).
-      if (!/nota\.invoice_id && nota\.invoice_id !== factura\.id/.test(svc)) {
+      // MNE-001-1308: a linked note leaves its invoice only once that one owes
+      // nothing (RLIVA art. 24), and then the PPD guard judges it as an unlinked one.
+      if (!/nota\.invoice_id && nota\.invoice_id !== factura\.id && !\(await owesNothing\(/.test(svc) ||
+          !/if \(nota\.invoice_id !== factura\.id && cashBasis\)/.test(svc)) {
         return falla('una nota ligada volvería a aplicarse a cualquier factura: el IVA por método de pago se descuadraría');
       }
       if (!/metodo\.metodo === 'PPD'/.test(svc)) {
         return falla('la nota suelta dejó de rechazar facturas PPD: aplicarla dejaría IVA aparcado para siempre');
       }
       // MNE-001-112 values each note per currency under the alias `cn.`.
-      return /SUM\((?:cn\.)?total_amount - (?:cn\.)?amount_applied\)/.test(codigoDe('src/services/ar/ar-controls.ts'))
+      // MNE-001-1308: what a note has left is one expression, less its refunds too.
+      const controls = codigoDe('src/services/ar/ar-controls.ts');
+      return /SUM\(n\.unapplied\)/.test(controls) && /\$\{noteAvailableSql\(\)\} AS unapplied/.test(controls) &&
+        /noteAvailableSql = \(\): string => `\(cn\.total_amount - cn\.amount_applied - /.test(codigoDe('src/services/ar/customer-service.ts'))
         ? ok('vía única con idempotencia, aplicación sin efectivo con liga fiscal, y la conciliación resta las notas por aplicar')
         : falla('ar reconcile dejó de restar las notas emitidas por aplicar: el descuadre legítimo se volvería hallazgo falso');
     },

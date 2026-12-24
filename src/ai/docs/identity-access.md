@@ -65,13 +65,14 @@ entity is resolved, its tenant becomes the context automatically.
   where an amended return is a new row linked to the one it replaces —,
   `journal_entry_payment_traces` (the trace `entry trace record` gives a typed
   bank entry, kept as recorded; MNE-001-595),
-  `migration_source_files` (the CatalogoCuentas and BalanzaComprobacion files
-  of `chart import` and `opening-balance import`, exactly as read), and
+  `migration_source_files` (the files of `chart import`, `opening-balance
+  import`, `customer import`, `vendor import` and `asset import`, exactly as
+  read), and
   `inventory_movements` (the item subledger, where each movement keeps the
   cost it posted and a later difference is a `recost` row; #1464, no command
-  writes it yet), and `payroll_opening_ytd` (the US wages a worker was paid
-  in the year before the system, which the yearly caps count; a correction
-  is a new row and the latest is in force; #1515),
+  writes it yet), and `payroll_opening_ytd` (what a worker was paid in the
+  year before the system, which the US yearly caps and the Mexican annual
+  ISR count; a correction is a new row and the latest is in force; #1515),
   `employee_benefit_terms` (a worker's own aguinaldo days, vacation premium
   and extra vacation days, dated; a change is a new row; #1502), and
   `year_close_attestations` (the going concern, subsequent events and
@@ -175,7 +176,10 @@ authenticates with the SAT to download issued and received CFDI and their
 metadata, and seals the Anexo 24 files only when the firm sets
 `efirma_sellado_contabilidad_electronica = sellar_con_custodia`; submitting the
 files and filing any return stays manual in the SAT portal. A consent given
-under an earlier version keeps that version on its row. Do not describe the
+under an earlier version keeps that version on its row. Storing the same
+e.firma again changes on that row only the limits stated that time
+(`--unattended`, `--no-unattended`, `--max-diario`); the others stay, and the
+new consent goes to the audit log. Do not describe the
 e.firma as doing more than this. The seal is `e-accounting catalog seal |
 balance seal`, over the file already generated and archived; under any other
 policy value it refuses before touching the key. Each seal is a logged use

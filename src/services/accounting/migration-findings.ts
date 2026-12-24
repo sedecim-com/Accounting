@@ -13,8 +13,10 @@ import type { CatalogReadFinding } from '../sat/anexo24/catalog-reader.js';
 export interface FindingText {
   key: TranslationKey;
   params: MessageParams;
-  /** Params that are lists of texts by key, each rendered with its frame and joined with `; `. */
+  /** Params that are lists of texts by key, each rendered with its frame and joined with `join`. */
   lists?: Readonly<Record<string, readonly FindingText[]>>;
+  /** `; ` when the text does not say. */
+  join?: string;
 }
 
 /**
@@ -40,7 +42,7 @@ export const unrendered: Translate = (key, params) => `${key} ${JSON.stringify(p
 export function rendered(text: FindingText, translate: Translate): string {
   const lists = Object.entries(text.lists ?? {}).map(([name, items]) => [
     name,
-    items.map((item) => rendered(item, translate)).join('; '),
+    items.map((item) => rendered(item, translate)).join(text.join ?? '; '),
   ]);
   return translate(text.key, { ...text.params, ...(Object.fromEntries(lists) as MessageParams) });
 }
@@ -53,9 +55,12 @@ export function keyedFinding(
   key: TranslationKey,
   params: MessageParams,
   row?: number,
-  lists?: FindingText['lists']
+  lists?: FindingText['lists'],
+  join?: string
 ): MigrationFinding {
-  const messageKey = lists === undefined ? { key, params } : { key, params, lists };
+  const messageKey: FindingText = {
+    key, params, ...(lists === undefined ? {} : { lists }), ...(join === undefined ? {} : { join }),
+  };
   return {
     regla: rule,
     severidad: severity,

@@ -5,7 +5,7 @@ import { query, withTransaction } from '../../database/connection.js';
 import { NotFoundError, ValidationError, AccountingError, ErrorCodes, type KeyedText } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry } from './posting.js';
-import { validateJournalEntry } from './validation.js';
+import { validateJournalEntry, type ValidateOptions } from './validation.js';
 import { judgeSoftClosedPosting } from './soft-close-posting.js';
 import { resolveAccount } from './account-service.js';
 import { convertirImporte, minorUnitDecimals, DEFAULT_FUNCTIONAL_CURRENCY } from '../fx/conversion.js';
@@ -536,11 +536,12 @@ export interface EntryCheckResult extends ValidationResult {
 /** Runs the seven rules over an entry that already exists, posted or not. */
 export async function checkExistingEntry(
   entityId: string,
-  ref: string
+  ref: string,
+  opts: Pick<ValidateOptions, 'language'> = {}
 ): Promise<EntryCheckResult> {
   const entry = await resolveJournalEntry(entityId, ref);
   const lines = await listEntryLines(entry.id);
-  const { reasons: _byKey, ...result } = await validateJournalEntry(entry, lines);
+  const { reasons: _byKey, ...result } = await validateJournalEntry(entry, lines, opts);
   const period = await query<{ period_name: string; status: string }>(
     'SELECT period_name, status FROM fiscal_periods WHERE id = $1',
     [entry.fiscal_period_id]
@@ -566,7 +567,8 @@ export async function checkExistingEntry(
  * would disagree with the answer at post time.
  */
 export async function checkDraftDocument(
-  input: DraftEntryInput
+  input: DraftEntryInput,
+  opts: Pick<ValidateOptions, 'language'> = {}
 ): Promise<EntryCheckResult> {
   validateDraftShape(input);
 
@@ -613,7 +615,7 @@ export async function checkDraftDocument(
     exchange_rate: line.exchange_rate,
   })) as unknown as JournalEntryLine[];
 
-  const { reasons: _byKey, ...result } = await validateJournalEntry(syntheticEntry, syntheticLines);
+  const { reasons: _byKey, ...result } = await validateJournalEntry(syntheticEntry, syntheticLines, opts);
   return {
     ...result,
     entry_number: null,

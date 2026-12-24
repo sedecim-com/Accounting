@@ -20,7 +20,7 @@ import { auditProgram } from '../../src/cli/kernel/audit.js';
 import { riskOf, ExitCode } from '../../src/cli/kernel/index.js';
 import { BALANZA_CHECK_NAMES } from '../../src/services/sat/anexo24/balanza-invariantes.js';
 import { OfficialXsdRefusal } from '../../src/services/sat/anexo24/official-xsd.js';
-import { ValidationError } from '../../src/utils/errors.js';
+import { ValidationError, textIn } from '../../src/utils/errors.js';
 import { resetLanguage, setLanguage, t } from '../../src/i18n/index.js';
 import { changePolicyHint } from '../../src/services/policy/policy-hint.js';
 
@@ -1007,7 +1007,7 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
       '--type "X" does not exist: N is the normal balance and C the amended one. ' +
         'The year-end balance is not a type, it is --closing (filed as Mes 13).'
     );
-    const available = 'saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, xsd';
+    const available = 'saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, previous-submission, xsd';
     expect(usageOf(() => exigirChecksDeBalanza('no-existe')).message).toBe(
       `Unknown check: no-existe. The available ones are: ${available}.`
     );
@@ -1105,7 +1105,7 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     expect(r.err).toContain(
       '  No deliverable file was produced. 1 account in scope has no grouping code and the policy ' +
         "`anexo24_cuenta_sin_agrupador` is set to 'bloquear'. Assign it, or change the policy with " +
-        `${changePolicyHint('anexo24_cuenta_sin_agrupador')}.\n`
+        `${textIn(changePolicyHint('anexo24_cuenta_sin_agrupador'), 'en')}.\n`
     );
   });
 
@@ -1118,7 +1118,8 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     const es = await correr(['e-accounting', 'catalog', 'generate', '--period', '2026-02', ...E]);
     expect(es.err).toContain(
       '  No se generó ningún archivo entregable. 2 cuentas del alcance no tienen código agrupador y la política ' +
-        "`anexo24_cuenta_sin_agrupador` está en 'bloquear'. Asígnalos, o cambia la política con "
+        "`anexo24_cuenta_sin_agrupador` está en 'bloquear'. Asígnalos, o cambia la política con " +
+        `${textIn(changePolicyHint('anexo24_cuenta_sin_agrupador'), 'es')}.\n`
     );
   });
 
@@ -1234,13 +1235,13 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
   it('balance check, clean: the matching catalog, the checks and the verdict, in both languages', async () => {
     const en = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', ...E]);
     expect(en.out).toContain('  matching catalog: artefacto_archivado (abc123def456)\n');
-    expect(en.out).toContain('  checks: saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, xsd\n');
-    expect(en.out).toContain('  ✔ no findings: the trial balance passes the 6 checks asked for.\n');
+    expect(en.out).toContain('  checks: saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, previous-submission, xsd\n');
+    expect(en.out).toContain('  ✔ no findings: the trial balance passes the 7 checks asked for.\n');
     setLanguage('es');
     const es = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', ...E]);
     expect(es.out).toContain('  catálogo de cotejo: artefacto_archivado (abc123def456)\n');
-    expect(es.out).toContain('  verificaciones: saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, xsd\n');
-    expect(es.out).toContain('  ✔ sin hallazgos: la balanza pasa las 6 verificaciones pedidas.\n');
+    expect(es.out).toContain('  verificaciones: saldos, redondeo, cuentas-en-catalogo, natur-coherente, sin-sello, previous-submission, xsd\n');
+    expect(es.out).toContain('  ✔ sin hallazgos: la balanza pasa las 7 verificaciones pedidas.\n');
   });
 
   it('balance check of one check and no catalog: the singular, and «none»', async () => {
@@ -1337,7 +1338,7 @@ describe('I8.7 · the e-accounting leaves speak by key (MNE-001-225)', () => {
     const r = await correr(['e-accounting', 'balance', 'check', '--period', '2026-02', '--json', ...E]);
     expect(r.err).toContain(
       'AAA010101AAA · trial balance 02/2026 · Febrero 2026 · 3 accounts · ' +
-        'checks: saldos,redondeo,cuentas-en-catalogo,natur-coherente,sin-sello,xsd\n'
+        'checks: saldos,redondeo,cuentas-en-catalogo,natur-coherente,sin-sello,previous-submission,xsd\n'
     );
   });
 

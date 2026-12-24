@@ -180,7 +180,7 @@ describe('isrPartsOf: social welfare and its cap (LISR art. 93, the paragraph af
     expect(parts.slice(1).map((p) => p.exempt.toFixed(2))).toEqual(['2000.00', '794.64']);
     const [sql, params] = mockQuery.mock.calls.find(([s]) => /AS income/.test(String(s))) as [string, unknown[]];
     expect(String(sql)).toMatch(/pp\.pay_date >= make_date\(\$3, 1, 1\)/);
-    expect(params).toEqual(['t-1', 'e-1', 2026, '2026-07-19', 'r-1']);
+    expect(params).toEqual(['t-1', 'e-1', 2026, '2026-07-19', 'r-1', '006']);
   });
 
   it('social_welfare_annual_uma=daily_times_365 raises the year by 117.31 × 365: 42 818.15 leaves 2 818.15', async () => {

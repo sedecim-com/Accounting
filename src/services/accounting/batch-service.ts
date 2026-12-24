@@ -1,12 +1,14 @@
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { query, withTransaction } from '../../database/connection.js';
+import type { Language } from '../../i18n/index.js';
 import { ConflictError, NotFoundError, ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import { logger } from '../../utils/logger.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import {
   exigirSegregacion, createJournalEntry, mirrorDay, reverseWithinTransaction } from './posting.js';
 import { IMPORTER_OF_B } from './batch-entry-door.js';
+import { declaredType } from './entry-import-service.js';
 import {
   checkDraftDocument,
   resolveDraftLines,
@@ -196,6 +198,8 @@ export function normalizarPayload(
     entityId,
     createdBy,
     date: p.date,
+    // MNE-001-1183: a hand type or a refusal, by the shape check of a hand entry.
+    type: textoOpcional(declaredType(p), 'entry_type'),
     description: textoOpcional(p.description, 'description'),
     reference: textoOpcional(p.reference, 'reference'),
     lines,
@@ -235,7 +239,8 @@ function reasons(errorTexts: ReadonlyArray<string | KeyedText>): Pick<HallazgoDe
 async function juzgarFila(
   ctx: ContextoLote,
   userId: string,
-  fila: FilaAlmacenada
+  fila: FilaAlmacenada,
+  language?: Language
 ): Promise<FilaJuzgada> {
   const veredicto = (
     ok: boolean,
@@ -262,7 +267,7 @@ async function juzgarFila(
   }
 
   try {
-    const r = await checkDraftDocument(borrador);
+    const r = await checkDraftDocument(borrador, { language });
     if (r.errors.length > 0) return veredicto(false, 'validacion', [...r.errors], [...r.warnings]);
     return veredicto(true, null, [], [...r.warnings], borrador);
   } catch (e) {
@@ -443,6 +448,8 @@ export interface FilaDetallada {
   /** Categoría del parse_error almacenado; null si la fila parseó bien. */
   categoria: string | null;
   date: string | null;
+  /** The type the row declares, `standard` when none: `adjusting` posts into a soft-closed period. */
+  entry_type: string;
   description: string | null;
   lineas: number | null;
   /** Suma de cargos del payload (Decimal sobre cadenas); null si es basura. */
@@ -546,10 +553,12 @@ export async function showBatch(ctx: ContextoLote, batchId: string): Promise<Det
       categoria = categoriaDeParseError(fila.parse_error);
       porCategoria[categoria] = (porCategoria[categoria] ?? 0) + 1;
     }
+    const type = declaredType((fila.payload ?? {}) as Record<string, unknown>);
     return {
       row_number: fila.row_number,
       parse_error: fila.parse_error,
       categoria,
+      entry_type: typeof type === 'string' ? type : 'standard',
       ...resumen,
       entry_id: fila.entry_id,
       entry_number: fila.entry_number,
@@ -580,7 +589,7 @@ export async function checkBatch(
   ctx: ContextoLote,
   batchId: string,
   userId: string,
-  opts: { strict?: boolean } = {}
+  opts: { strict?: boolean; language?: Language } = {}
 ): Promise<ResultadoVerificacion> {
   const lote = await loteAcotado(ctx, batchId);
   exigirEstado(lote, ['staged'], 'check_twice');
@@ -590,7 +599,7 @@ export async function checkBatch(
   const filas = await filasDelLote(ctx, batchId);
   const hallazgos: HallazgoDeFila[] = [];
   for (const fila of filas) {
-    const { hallazgo } = await juzgarFila(ctx, userId, fila);
+    const { hallazgo } = await juzgarFila(ctx, userId, fila, opts.language);
     if (opts.strict && hallazgo.ok && hallazgo.advertencias.length > 0) {
       // --strict: la advertencia bloquea. Se reetiqueta aquí y no dentro de
       // juzgarFila porque post NUNCA es estricto: las advertencias no frenan
@@ -677,7 +686,7 @@ export async function postBatch(
   ctx: ContextoLote,
   batchId: string,
   userId: string,
-  opts: { partial?: boolean; dryRun?: boolean } = {}
+  opts: { partial?: boolean; dryRun?: boolean; language?: Language } = {}
 ): Promise<ResultadoAplicacion> {
   const lote = await loteAcotado(ctx, batchId);
   const permitidos: EstadoLote[] = opts.partial ? ['staged', 'checked'] : ['checked'];
@@ -719,7 +728,7 @@ export async function postBatch(
   const filas = await filasDelLote(ctx, batchId);
   const juzgadas: FilaJuzgada[] = [];
   for (const fila of filas) {
-    juzgadas.push(await juzgarFila(ctx, userId, fila));
+    juzgadas.push(await juzgarFila(ctx, userId, fila, opts.language));
   }
 
   return enTransaccion(async (client) => {
@@ -774,7 +783,7 @@ export async function postBatch(
         // Medianoche LOCAL, no UTC: la misma razón que createDraftEntry —
         // al oeste de Greenwich la medianoche UTC cae en el día anterior.
         new Date(`${j.borrador.date}T00:00:00`),
-        'standard' as JournalEntryType,
+        (j.borrador.type ?? 'standard') as JournalEntryType,
         j.borrador.description ?? '',
         lineas,
         userId,
