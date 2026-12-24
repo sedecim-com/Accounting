@@ -28,6 +28,7 @@ const s = vi.hoisted(() => ({
   healthy: { healthy: true, detail: 'invented vault' } as { healthy: boolean; detail?: string },
   answers: [] as string[],
   prompts: [] as string[],
+  stored: [] as { unattendedAccess?: boolean; maxDailyAccess?: number }[],
 }));
 vi.mock('../../src/ai/context.js', async (original) => ({
   ...(await original<typeof import('../../src/ai/context.js')>()),
@@ -47,8 +48,10 @@ vi.mock('../../src/services/fiscal-credentials/certificate.js', () => ({
 }));
 vi.mock('../../src/services/fiscal-credentials/service.js', () => ({
   CONSENT_TEXT: 'INVENTED CONSENT TEXT',
-  storeCredential: (a: { unattendedAccess: boolean }) =>
-    Promise.resolve({ unattended_access: a.unattendedAccess, max_daily_access: 12 }),
+  storeCredential: (a: { unattendedAccess?: boolean; maxDailyAccess?: number }) => {
+    s.stored.push(a);
+    return Promise.resolve({ unattended_access: a.unattendedAccess ?? true, max_daily_access: 12 });
+  },
   getCredentialStatus: () => Promise.resolve(s.status),
   getAccessLog: () => Promise.resolve(s.log),
   revokeCredential: () => Promise.resolve(undefined),
@@ -292,6 +295,19 @@ describe('I8.7 · sat cred add speaks by key (MNE-001-600)', () => {
         '  uso desatendido: prohibido · límite: 12/24h\n  auditoría: mnemosine sat cred audit\n'
     );
     expect(out + err).not.toContain(PASSPHRASE);
+  });
+
+  it('a limit is handed over only when it is stated: a flag left out leaves the one on the row', async () => {
+    const stated = async (...flags: string[]) => {
+      s.answers = ['accept'];
+      s.stored = [];
+      await run('add', '--cer', cer, '--key', key, '--live', ...flags);
+      const [{ unattendedAccess, maxDailyAccess }] = s.stored;
+      return [unattendedAccess, maxDailyAccess];
+    };
+    expect(await stated()).toEqual([undefined, undefined]);
+    expect(await stated('--no-unattended', '--max-diario', '2')).toEqual([false, 2]);
+    expect(await stated('--unattended')).toEqual([true, undefined]);
   });
 
   it('the family\'s idempotency reasons are keys, English for the audit and Spanish under es', () => {

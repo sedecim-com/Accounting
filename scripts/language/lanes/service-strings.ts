@@ -89,6 +89,17 @@ const AUDIT_REASON =
 const MATCH_NOTE =
   'stored: the note of a bank match row, which keeps its language (rule 3 of docs/language.md, MNE-001-826)';
 const LAW_QUOTE = 'the article of the LISR that sets the rate, in the words of the law (MNE-001-845)';
+const CHART_NAME =
+  'the name or description of an account of the seeded Mexican chart, which the books of an entity keep (MNE-001-1226)';
+const STORED_ENTRY = 'stored: the text of a posted entry or of its lines, which keeps its language (MNE-001-1226)';
+const SAT_PAYROLL_CONCEPT =
+  'the concept a payroll receipt states, in the words of the SAT\'s guide and catalogues for its key (MNE-001-1315)';
+const BACKUP_MANIFEST =
+  'stored: the manifest written beside the backup or the export, which no command prints and keeps its language ' +
+  '(rule 3 of docs/language.md, MNE-001-733)';
+const DEAD_DELIVERY =
+  'stored: webhook_deliveries.error_message, which keeps its language (rule 3 of docs/language.md, MNE-001-733)';
+const PAC_DOCUMENT = 'the XML a certification provider exchanges, with the element names of its contract (MNE-001-733)';
 
 /**
  * The single strings the lane does not count: file, exact text as the lane
@@ -132,6 +143,158 @@ export const SERVICE_DATA_STRINGS: Readonly<Record<string, Readonly<Record<strin
       LAW_QUOTE,
     'LISR art. 34, fr. VI — automóviles, autobuses, camiones de carga, tractocamiones, montacargas y remolques': LAW_QUOTE,
     'Alta de activo fijo ({name})': AUDIT_REASON,
+  },
+  // MNE-001-733 (#1369): what is left of the small folders once their messages have a key.
+  'src/services/accruals/provisions-run.ts': {
+    'LFT 120: 10 % de la renta gravable de la entidad, no del salario de la persona.':
+      'stored: benefit_provision_schedules.calculation_metadata, the reason an auditor reads with the row, which keeps its language (MNE-001-733)',
+    'LFT 162: beneficio por terminación de largo plazo, exige valuación actuarial (NIF D-3).':
+      'stored: benefit_provision_schedules.calculation_metadata, the reason an auditor reads with the row, which keeps its language (MNE-001-733)',
+  },
+  'src/services/backup/backup-service.ts': {
+    'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, `mnemosine backup export --tenant <id>`.':
+      BACKUP_MANIFEST,
+    'La bóveda: su carpeta cifrada (VAULT_DIR) y su archivo de llave (VAULT_KEY_FILE), o el gestor de secretos. Sin ella, las credenciales guardadas no se pueden usar tras restaurar; `vault` nombra el backend y la llave que hacen falta. Copia la carpeta con cada respaldo y guarda la llave aparte.':
+      BACKUP_MANIFEST,
+    'ENCRYPTION_KEY del entorno: sin ella, los datos bancarios cifrados quedan ilegibles.': BACKUP_MANIFEST,
+    'Los archivos XML/PDF que vivan fuera de la base (rutas en cfdi_xml_url / pdf_url).': BACKUP_MANIFEST,
+    'El archivado continuo (WAL/PITR) del motor: esto es un volcado lógico puntual, no un punto de recuperación arbitrario.':
+      BACKUP_MANIFEST,
+  },
+  'src/services/backup/exportacion-inquilino.ts': {
+    'La llave del vault (.mnemosine-vault/vault.key o el gestor de secretos) y ENCRYPTION_KEY: viven fuera de la base, así que las credenciales fiscales y los datos bancarios cifrados de este archivo son texto ilegible sin ellas.':
+      BACKUP_MANIFEST,
+    '`users.password_hash`: es un verificador de credencial, no un dato contable. Las demás columnas de los usuarios del despacho SÍ viajan, porque las filas exportadas los citan por `created_by` y sin ellos no se pueden leer — también en un alcance de entidad, de modo que `accessible_entities` puede nombrar los ids de las OTRAS sociedades del despacho. Sus IDS, nunca sus datos: ninguna fila de esas sociedades entra en un archivo de entidad.':
+      BACKUP_MANIFEST,
+    '`sessions`: sus `refresh_token_hash` son credenciales VIVAS. Una sesión no es un hecho contable y reponerla es entrar de nuevo, así que no sale de la base.':
+      BACKUP_MANIFEST,
+    '`identities`: el enlace de identidad federada (proveedor, subject, emisor) es del camino de autenticación, corre antes del contexto de inquilino y no atribuye ningún asiento.':
+      BACKUP_MANIFEST,
+    '`migrations`: describe el ESQUEMA, no al inquilino. Su estado viaja resumido en `esquema.ultimaMigracion`, que es lo que hace falta para saber contra qué código leer esto.':
+      BACKUP_MANIFEST,
+    'Los datos de referencia globales (`tax_parameters`, `tax_tables`): no son de nadie en particular y los repone el esquema, no este archivo. Los tipos de cambio (`exchange_rates`) SÍ viajan en el alcance «inquilino»: los que registró el despacho y los compartidos de la instalación, que llevan `tenant_id` vacío.':
+      BACKUP_MANIFEST,
+    'Los archivos XML/PDF que vivan fuera de la base (rutas en cfdi_xml_url / pdf_url).': BACKUP_MANIFEST,
+    'su `entity_id` no es una entidad legal: es la mitad del par polimórfico (entity_type, entity_id) que apunta al objeto auditado, sin clave foránea a legal_entities. Acotar por esa columna daría cero filas y las perdería en silencio. Va completa en el alcance «inquilino».':
+      BACKUP_MANIFEST,
+    'sólo lleva tenant_id: es un hecho del despacho y no hay columna por la que acotarlo a una entidad. Va completa en el alcance «inquilino».':
+      BACKUP_MANIFEST,
+    'cuelga de "{padre}", que queda fuera de un alcance de entidad': BACKUP_MANIFEST,
+  },
+  'src/services/integrations/mexico/pac/finkok-adapter.ts': {
+    '<?xml version="1.0"?><Acuse Fecha="{value}" RfcEmisor="{rfcEmisor}">\n  <Folios><UUID>{uuid}</UUID><EstatusUUID>201</EstatusUUID></Folios>\n</Acuse>':
+      PAC_DOCUMENT,
+  },
+  'src/services/integrations/mexico/pac/simulacion.ts': {
+    'SIMULADO: folio fabricado por un adaptador de pruebas, no emitido por el SAT.':
+      'stored: the line added to invoices.memo, which keeps its language (rule 3 of docs/language.md, MNE-001-733)',
+  },
+  'src/services/integrations/mexico/pac/sovos-reachcore-adapter.ts': {
+    'Advantage Security, S. de R.L. de C.V. (Reachcore)':
+      'the registered name of the certification provider, as the SAT authorizes it (MNE-001-733)',
+    'RC Timbre v6.0 — TimbrarComprobante (el XML se sella de nuestro lado)':
+      'the service contracted from the provider, in a description no surface prints (MNE-001-733)',
+    '<?xml version="1.0" encoding="utf-8"?>\n<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cus="{NS_CONTRATO}">\n  <s:Body>\n    <cus:TimbrarComprobante>\n      <cus:ApiKey>{escapar}</cus:ApiKey>\n      <cus:Comprobante><![CDATA[{seguro}]]></cus:Comprobante>\n    </cus:TimbrarComprobante>\n  </s:Body>\n</s:Envelope>':
+      PAC_DOCUMENT,
+    '<?xml version="1.0" encoding="utf-8"?>\n<s:Envelope xmlns:s="http://schemas.xmlsoap.org/soap/envelope/" xmlns:cus="{NS_CONTRATO}">\n  <s:Body>\n    <cus:CancelarSolicitudFirmada>\n      <cus:ApiKey>{escapar}</cus:ApiKey>\n      <cus:RfcEmisor>{escapar2}</cus:RfcEmisor>\n      <cus:Uuid>{escapar3}</cus:Uuid>\n      <cus:Motivo>{reason}</cus:Motivo>\n      {value}\n    </cus:CancelarSolicitudFirmada>\n  </s:Body>\n</s:Envelope>':
+      PAC_DOCUMENT,
+  },
+  'src/services/payroll/mx/cfdi-nomina-generator.ts': {
+    'Ajuste en Subsidio para el empleo (efectivamente entregado al trabajador)': SAT_PAYROLL_CONCEPT,
+    'Subsidio efectivamente entregado que no correspondía': SAT_PAYROLL_CONCEPT,
+    'ISR ajustado por subsidio': SAT_PAYROLL_CONCEPT,
+    'Ajuste al Subsidio Causado': SAT_PAYROLL_CONCEPT,
+  },
+  'src/services/reporting/report-service.ts': {
+    '{length} account(s) fail SaldoIni + Debe − Haber = SaldoFin; see descuadres.':
+      'an English sentence: Debe, Haber, SaldoIni and SaldoFin are the attributes of the Anexo 24 trial balance (MNE-001-733)',
+  },
+  'src/services/webhooks/politica-reintento.ts': {
+    'ENTREGA MUERTA': DEAD_DELIVERY,
+    'sin error registrado': DEAD_DELIVERY,
+    '{MUERTA_PREFIJO} tras {intentos} intento(s): no se reintentará automáticamente. Último fallo: {causa}':
+      DEAD_DELIVERY,
+  },
+  // MNE-001-1226 (#1373): what is left of src/services/accounting once its messages have a key.
+  'src/services/accounting/account-roles-backfill.ts': {
+    '{origin}: el rol {role} se añadió a la semilla después del alta': AUDIT_REASON,
+    '{origin}: la semilla crea {code} para el rol {role}, y el catálogo no la tenía': AUDIT_REASON,
+    'BAN-1 (#324): {fromCode} tiene subcuentas; el rol pasa a la hoja {toCode}': AUDIT_REASON,
+  },
+  'src/services/accounting/chart-seed.ts': {
+    'Caja y Bancos': CHART_NAME,
+    'Cuentas por Cobrar': CHART_NAME,
+    'Activo Fijo': CHART_NAME,
+    'Equipo de Cómputo': CHART_NAME,
+    'Equipo de Transporte': CHART_NAME,
+    'Herramientas, Dados, Troqueles y Moldes': CHART_NAME,
+    'Depreciación Acumulada': CHART_NAME,
+    'Estimación para Cuentas de Cobro Dudoso': CHART_NAME,
+    'Estimación de Inventarios Obsoletos': CHART_NAME,
+    'Cuentas por Pagar': CHART_NAME,
+    'Provisiones de Beneficios a Empleados': CHART_NAME,
+    'Impuestos Diferidos por Pagar': CHART_NAME,
+    'Resultado de Ejercicios Anteriores': CHART_NAME,
+    'Resultado del Ejercicio': CHART_NAME,
+    'Otros Resultados Integrales': CHART_NAME,
+    'Resumen de Ingresos y Gastos': CHART_NAME,
+    'Ingresos por Servicios': CHART_NAME,
+    'Otros Ingresos': CHART_NAME,
+    'Costos y Gastos': CHART_NAME,
+    'Costo de Ventas': CHART_NAME,
+    'Gastos de Operación': CHART_NAME,
+    'Gastos de Administración': CHART_NAME,
+    'Sueldos y Salarios': CHART_NAME,
+    'Gastos de Venta': CHART_NAME,
+    'Provisión de Aguinaldo': CHART_NAME,
+    'Provisión de Vacaciones': CHART_NAME,
+    'Provisión de Prima Vacacional': CHART_NAME,
+    'Provisión de PTU': CHART_NAME,
+    'Provisión de Prestaciones al Personal': CHART_NAME,
+    'Participación de los Trabajadores en las Utilidades': CHART_NAME,
+    'ISR Causado del Ejercicio': CHART_NAME,
+    'Banco Nacional - MXN': CHART_NAME,
+    'Banco Nacional - USD': CHART_NAME,
+    'ISR por Pagar': CHART_NAME,
+    'Retenciones por Pagar': CHART_NAME,
+    'Cuenta Bancaria Operativa': CHART_NAME,
+    'Impuesto Acreditable sobre Compras': CHART_NAME,
+    'Impuesto sobre Ventas por Pagar': CHART_NAME,
+  },
+  'src/services/accounting/iva-ppd-reclass.ts': {
+    'Reclasificación de IVA: el CFDI {cfdi_uuid} es PPD y su IVA no era acreditable al recibir la factura (se acredita con el REP).{value}':
+      AUDIT_REASON,
+    ' Sólo la parte no pagada: {aReclasificar} de {value}.': AUDIT_REASON,
+    'Reclasificación IVA PPD — {entry_number}': STORED_ENTRY,
+    'IVA pendiente de acreditar — CFDI {cfdi_uuid}': STORED_ENTRY,
+    'Sale de IVA acreditable — {value}': STORED_ENTRY,
+    'Cierre restaurado tras la reclasificación de IVA PPD.': AUDIT_REASON,
+  },
+  'src/services/accounting/opening-balance.ts': {
+    'Saldos de apertura del ejercicio {yearNumber} · BalanzaComprobacion {anio}-{mes} del sistema anterior':
+      STORED_ENTRY,
+  },
+  'src/services/accounting/period-close.ts': {
+    'Recierre de periodo reabierto: se reversa el cierre anterior antes de volver a emitirlo{value}': AUDIT_REASON,
+    'El cierre dejó {length} cuenta(s) de resultados con saldo ({detalle}): revisa el barrido antes de firmar los estados del ejercicio.':
+      'stored: audit_log.new_values.resultados_sin_barrer of the close and its log line, which keep their language (MNE-001-1226)',
+  },
+  'src/services/accounting/posting.ts': {
+    'SoD: quien aplica es quien lo preparó (política en alertar)':
+      'stored: the note of the segregation rule in audit_log.reason and in the log, which keeps its language (MNE-001-1226)',
+    'SoD: quien postea es quien creó el borrador (política en alertar)':
+      'stored: the note of the segregation rule in audit_log.reason and in the log, which keeps its language (MNE-001-1226)',
+    'Reversión de {value}': AUDIT_REASON,
+    'un asiento': AUDIT_REASON,
+  },
+  'src/services/accounting/withholding-accounts.ts': {
+    'ISR e IVA Retenidos por Enterar': CHART_NAME,
+    'ISR e IVA retenidos a proveedores, pendientes de enterar el día 17, en una sola cuenta.': CHART_NAME,
+    'ISR Retenido por Arrendamiento': CHART_NAME,
+    'ISR retenido a personas físicas por el uso de inmuebles (LISR 116), pendiente de enterar el día 17.': CHART_NAME,
+    'ISR Retenido por Servicios Profesionales': CHART_NAME,
+    'ISR retenido a personas físicas por servicios profesionales (LISR 106), pendiente de enterar el día 17.':
+      CHART_NAME,
   },
 };
 

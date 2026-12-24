@@ -11,7 +11,7 @@ import { credentialState, isLoopbackUrl, KEY_URLS } from '../../ai/providers/cre
 import { isTrialEndpoint, trialTermsLines } from '../../ai/providers/trial-endpoint.js';
 import { t } from '../../i18n/index.js';
 import type { CheckResult } from '../../ai/doctor-service.js';
-import { userEnvPath } from '../../config/env-file.js';
+import { takenFolderEnv, userEnvPath, writeEnvFile } from '../../config/env-file.js';
 import { readEnvVar, upsertEnvVar } from './s0-infra.js';
 import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 
@@ -105,7 +105,7 @@ export class IaSection implements SetupSection {
       const { profiles, origins } = listProfiles(this.cwd);
       const p = profiles[persisted];
       // A helper counts as ready: the probe below runs it, as the session does.
-      const ready = !!p && credentialState(p, { cwd: this.cwd, home: this.deps.home, source: origins[persisted] }).ready;
+      const ready = !!p && credentialState(p, { cwd: this.cwd, home: this.deps.home, name: persisted, source: origins[persisted] }).ready;
       if (ready) {
         ctx.print(`  ${t('init.ai.verifying', { profile: persisted })}`);
         const probe = await probeFn(persisted);
@@ -129,7 +129,7 @@ export class IaSection implements SetupSection {
       // gained keys on a previous iteration). The same answer doctor and
       // `mnemosine providers` give; it never runs a helper.
       const rows = Object.entries(profiles).map(([name, p]) => {
-        const state = credentialState(p, { cwd: this.cwd, home: this.deps.home, source: origins[name] });
+        const state = credentialState(p, { cwd: this.cwd, home: this.deps.home, name, source: origins[name] });
         return { name, profile: p, state, ready: state.ready, local: isLoopbackUrl(p.base_url) };
       });
 
@@ -246,7 +246,8 @@ export class IaSection implements SetupSection {
    * which serves everyone who runs mnemosine in that folder. The CLI loads
    * ./.env first and keeps its value even when empty, so an empty definition
    * there (as copied from .env.example) would hide the key: it is removed. A
-   * non-empty one is left alone, and the person is told it wins there.
+   * non-empty one is left alone, and the person is told it wins there. A
+   * ./.env that is not taken hides nothing, and is neither read nor written.
    */
   private saveTypedKey(ctx: SectionContext, variable: string, key: string): string {
     const target = userEnvPath(this.deps.home);
@@ -254,14 +255,15 @@ export class IaSection implements SetupSection {
     fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
     fs.chmodSync(dir, 0o700);
     ctx.print(`  ${t('init.ai.env_location', { path: target })}`);
-    upsertEnvVar(target, variable, key, ctx.print);
+    upsertEnvVar(target, variable, key, ctx.print, { home: this.deps.home });
 
     const local = path.join(this.cwd, '.env');
-    const value = readEnvVar(local, variable);
+    const taken = takenFolderEnv(this.cwd, { home: this.deps.home }) !== null;
+    const value = taken ? readEnvVar(local, variable) : null;
     if (value === '') {
-      const lines = fs.readFileSync(local, 'utf-8').split('\n');
-      const kept = lines.filter((l) => !(l.startsWith(`${variable}=`) && l.slice(variable.length + 1).trim() === ''));
-      fs.writeFileSync(local, kept.join('\n'));
+      const isEmpty = (l: string): boolean => l.startsWith(`${variable}=`) && l.slice(variable.length + 1).trim() === '';
+      const withoutEmpty = (content: string): string => content.split('\n').filter((l) => !isEmpty(l)).join('\n');
+      writeEnvFile(local, withoutEmpty, { home: this.deps.home });
       ctx.print(`  ✔ ${t('init.ai.removed_empty', { variable, path: local })}`);
     } else if (value !== null) {
       ctx.print(`  ! ${t('init.ai.local_wins', { variable, path: local, cwd: this.cwd })}`);

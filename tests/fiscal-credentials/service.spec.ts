@@ -22,7 +22,7 @@ import {
 } from '../../src/services/fiscal-credentials/service.js';
 import { serializeMaterial } from '../../src/services/fiscal-credentials/certificate.js';
 import { query } from '../../src/database/connection.js';
-import { getPolicy } from '../../src/services/policy/policy-service.js';
+import { getPolicy, getPolicyNumber } from '../../src/services/policy/policy-service.js';
 import { setVaultForTesting, type SecretVault } from '../../src/services/vault/index.js';
 
 const mockQuery = query as unknown as Mock;
@@ -211,6 +211,28 @@ describe('withCredential — denial policies', () => {
     await expect(
       withCredential('entity-1', 'tenant-a', OPTS, async () => null)
     ).rejects.toThrow(/limit of 24 accesses/);
+  });
+
+  it("the firm's stricter limit is said by key, in the English of the rest of the message", async () => {
+    setVaultForTesting(fakeVault());
+    vi.mocked(getPolicyNumber).mockResolvedValueOnce(3);
+    queueHappyPath(ROW, '3');
+    await expect(withCredential('entity-1', 'tenant-a', OPTS, async () => null)).rejects.toThrow(
+      "The limit of 3 accesses in 24 h was reached for this credential (the firm's limit, stricter than the one of the credential)."
+    );
+  });
+
+  it('with alertar and a person present, the notice in the log is written by key, in English', async () => {
+    setVaultForTesting(fakeVault());
+    vi.mocked(getPolicy).mockResolvedValueOnce({ key: 'efirma_accion_anomalia', value: 'alertar' } as never);
+    mockQuery.mockResolvedValueOnce({ rows: [ROW] });
+    mockQuery.mockResolvedValueOnce({ rows: [{ n: '24' }] });
+    mockQuery.mockResolvedValue({ rows: [], rowCount: 1 });
+    await withCredential('entity-1', 'tenant-a', { ...OPTS, unattended: false }, async () => 'ok');
+    const reasons = mockQuery.mock.calls.flatMap((call) => (call[1] as unknown[]) ?? []);
+    expect(reasons).toContain(
+      'anomaly_alert: the daily limit was reached (24); the policy efirma_accion_anomalia=alertar lets it go on, and this entry is the notice'
+    );
   });
 
   it('does NOT query the vault when policy denies', async () => {

@@ -15,7 +15,7 @@ import { envolverDatosDeTerceros } from '../untrusted.js';
 // QUESTION TOOLS (questions + precedents)
 // ask_user: human-in-the-loop channel. In chat the question is
 // answered inline and stored as a precedent; with no human
-// available it stays 'pending' for `mnemosine questions`.
+// available it stays 'pending' for `mnemosine question answer`.
 // search_precedents: the firm's memory — already-resolved
 // criteria the agent must consult BEFORE asking. What it returns
 // is STORED text (questions drafted from CFDIs, answers typed by
@@ -73,7 +73,7 @@ export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
       'treatment, unknown vendor/customer). BEFORE using it: search in search_precedents ' +
       'and in search_journal_entries — ask only if there is no precedent. In interactive mode you get ' +
       'the answer immediately; if the user is unavailable, the question is recorded for ' +
-      '`mnemosine questions` and you must continue without inventing data (or make clear what was blocked). ' +
+      '`mnemosine question answer` and you must continue without inventing data (or make clear what was blocked). ' +
       'The answer is stored as a precedent for the future.',
     inputSchema: z.object({
       question: boundedString({ min: 1, max: 1000 }).describe('The question, concrete and self-contained'),
@@ -147,7 +147,7 @@ export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
         question_id: id,
         note:
           'No immediate answer (the user declined to answer now or is unavailable); ' +
-          'the question was recorded for `mnemosine questions`. ' +
+          'the question was recorded for `mnemosine question answer`. ' +
           'Continue with what you can WITHOUT inventing data and state explicitly what was blocked.',
       });
     },

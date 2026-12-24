@@ -21,8 +21,8 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 // again and the note has 232.00 available; the entry count does not move,
 // because the application posted none. Only then can the note be voided.
 //
-// "Today" is 15 April 2026. An application keeps the instant of the database's
-// clock, so each story dates its own (`applyOn`). Synthetic data only.
+// "Today" is 15 April 2026, the day an application takes without one of its own,
+// so each story dates its own (`applyOn`). Synthetic data only.
 // ============================================================
 
 const TODAY = '2026-04-15';
@@ -60,8 +60,8 @@ async function credit(invoiceId: string) {
 async function applyOn(noteId: string, invoiceId: string, day: string, amount = '232.00') {
   await applyCreditNote(f.entityId, noteId, [{ invoiceId, amount }], f.userId);
   await query(
-    `UPDATE credit_note_applications SET created_at = ($3 || ' 12:00:00-06')::timestamptz
-      WHERE credit_note_id = $1 AND invoice_id = $2 AND created_at > '2026-04-30'`,
+    `UPDATE credit_note_applications SET applied_on = $3::date
+      WHERE credit_note_id = $1 AND invoice_id = $2 AND unapplied_on IS NULL`,
     [noteId, invoiceId, day]
   );
 }

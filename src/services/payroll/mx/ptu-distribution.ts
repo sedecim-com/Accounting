@@ -25,8 +25,10 @@ import { PTU_EARNING } from './isr-exemption.js';
 //     days in the year; fr. II, a confidence worker counts at most the daily
 //     wage of the best-paid ordinary worker plus 20 %; fr. VIII caps each share
 //     at three months of salary or the average received in the last three
-//     years, whichever favours the worker. Who is a director, eventual or of
-//     confidence the ledger does not know: the caller names them (`role`).
+//     years, whichever favours the worker. Who has less than three years of
+//     service also has the average of the position (below).
+//   · Who is a director, eventual or of confidence the ledger does not know:
+//     the caller names them (`role`).
 //
 // READINGS, each the one LFT art. 18 picks when the text admits two (in doubt,
 // the reading more favourable to the worker prevails; quoted in payroll.md):
@@ -40,6 +42,16 @@ import { PTU_EARNING } from './isr-exemption.js';
 //   · The three-year average: the PTU lines (earning `ptu`) paid in the
 //     calendar years Y-2 to Y, averaged over the years in which some was paid.
 //     PTU paid before the system is not in the ledger: PTU-HISTORY-INCOMPLETE.
+//   · LESS THAN THREE YEARS OF SERVICE (at 31 December of the year, or on
+//     leaving): the STPS guide of 25 March 2022 takes the three-year average of
+//     the category or position the worker holds (quoted in payroll.md,
+//     MNE-001-1352). The caller states it per worker (`positionAverages`), or
+//     it is the average the ledger holds for the workers of the same
+//     position in the employee file: per year the mean of what each received, then the
+//     mean of the years. The cap is the largest of the three figures. When the
+//     cap cuts such a worker and the average is not stated, nor in a ledger
+//     that covers the three years, the sheet names them
+//     (PTU-POSITION-AVERAGE-MISSING) and `ptu run` refuses to pay them.
 //   · The confidence reference is the best-paid worker named `ordinary` (fr. II:
 //     the unionised worker, or failing one, the permanent worker); the ledger
 //     does not know who is unionised, so the sheet names the reference.
@@ -70,6 +82,10 @@ export interface PtuWorkerFacts {
   wages: string;
   /** The PTU received in each of the last three years in which some was paid. */
   priorPtu: string[];
+  /** Less than three years of service: the average of the position counts too. */
+  underThreeYears?: boolean;
+  /** The three-year average of the position; null when nobody stated it and the ledger has none. */
+  positionAverage?: { amount: string; source: 'stated' | 'ledger' } | null;
   role: PtuRole;
 }
 
@@ -89,6 +105,10 @@ export interface PtuShare {
   share: string;
   three_months_salary: string;
   prior_average: string;
+  /** Only for less than three years of service: the average of the position, and where it comes from. */
+  position_average: string | null;
+  position_average_source: 'stated' | 'ledger' | null;
+  under_three_years: boolean;
   cap: string;
   paid: string;
   over_cap: string;
@@ -147,14 +167,17 @@ export function distributePtu(amount: Decimal.Value, facts: readonly PtuWorkerFa
     const threeMonths = daily(w).times(THREE_MONTHS_DAYS).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
     const prior = w.priorPtu.length > 0
       ? Decimal.sum(...w.priorPtu).div(w.priorPtu.length).toDecimalPlaces(2, Decimal.ROUND_HALF_UP) : ZERO;
-    const cap = Decimal.max(threeMonths, prior);
+    const position = w.underThreeYears ? (w.positionAverage ?? null) : null;
+    const cap = Decimal.max(threeMonths, prior, position?.amount ?? 0);
     const paid = Decimal.min(share, cap);
     distributed = distributed.plus(paid);
     return {
       employee_id: w.employeeId, employee_number: w.number, name: w.name, role: w.role, status: statusOf(w),
       days: w.days, wages: four(new Decimal(w.wages)), wages_counted: four(r ? counted(w) : ZERO),
       day_share: four(r?.byDays ?? ZERO), wage_share: four(r?.byWages ?? ZERO), share: cents(share),
-      three_months_salary: cents(threeMonths), prior_average: cents(prior), cap: cents(cap),
+      three_months_salary: cents(threeMonths), prior_average: cents(prior),
+      position_average: position && cents(new Decimal(position.amount)), position_average_source: position?.source ?? null,
+      under_three_years: w.underThreeYears ?? false, cap: cents(cap),
       paid: cents(paid), over_cap: cents(share.minus(paid)),
     };
   });
@@ -193,11 +216,18 @@ export interface PtuDistributionSheet extends PtuDistribution {
   close_entry: { number: string; status: string };
   /** The PTU provision's credit balance at 31 December, posted entries only. */
   provisioned: string;
+  /** Workers with less than three years cut by a cap that lacks the average of their position. */
+  position_average_missing: PtuShare[];
   findings: Array<{ code: string; text: KeyedText }>;
 }
 
 function refuse(key: KeyedText['key'], params?: Record<string, string | number>): ValidationError {
   return new ValidationError({ key, params });
+}
+
+/** Each worker with their share and the cap that cuts it, for a message. */
+export function cutWorkers(workers: readonly PtuShare[]): string {
+  return workers.map((w) => `${w.employee_number} ${w.name} (${w.share} > ${w.cap})`).join('; ');
 }
 
 /** The live `ptu close` entry of a year, as `ptu close` finds it. One statement. */
@@ -222,16 +252,23 @@ export async function liveClose(
 
 /**
  * Reads the sheet of `year`. `roles` maps an employee number to its role; a
- * number not among the entity's paid workers of the year is refused. Five
+ * number not among the entity's paid workers of the year is refused, and
+ * so is a position average stated for who has three years of service. Five
  * statements, all bounded by the entity, none per worker. On `tx` when given.
  */
 export async function readPtuDistribution(
   scope: EntityScope,
-  input: { year: number; roles: ReadonlyMap<string, Exclude<PtuRole, 'ordinary'>> },
+  input: {
+    year: number;
+    roles: ReadonlyMap<string, Exclude<PtuRole, 'ordinary'>>;
+    /** Employee number to the three-year average PTU of their position, stated by the caller. */
+    positionAverages?: ReadonlyMap<string, string>;
+  },
   tx?: pg.PoolClient
 ): Promise<PtuDistributionSheet> {
   const { tenantId, entityId } = scope;
   const { year } = input;
+  const stated = input.positionAverages ?? new Map<string, string>();
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
   const read = async (client: pg.PoolClient): Promise<PtuDistributionSheet> => {
@@ -247,9 +284,11 @@ export async function readPtuDistribution(
     if (!close?.ptu) throw refuse('error.VALIDATION_ERROR.ptu.allocate.no_close', { year });
 
     // Per worker: the days of the periods paid with salary, the salary in the
-    // year, and the PTU paid in each of the calendar years Y-2 to Y.
+    // year, and the PTU paid in each of the calendar years Y-2 to Y, to the
+    // worker and, on average, to the workers of the same position.
     const { rows } = await client.query<{
       employee_id: string; employee_number: string; name: string; days: number; wages: string; prior: string[] | null;
+      under_three: boolean; position_average: string | null;
     }>(
       `WITH lines AS (
          SELECT p.employee_id, pp.id AS period_id, pp.period_start, pp.period_end, pe.amount,
@@ -269,35 +308,50 @@ export async function readPtuDistribution(
                 SUM(amount * (LEAST(period_end, $4::date) - GREATEST(period_start, $3::date) + 1)
                            / (period_end - period_start + 1))::text AS wages
            FROM lines GROUP BY employee_id
+       ), ptu AS (
+         SELECT p.employee_id, EXTRACT(YEAR FROM pp.pay_date) AS yr, lower(btrim(e.puesto)) AS position, SUM(pe.amount) AS amount
+           FROM paychecks p
+           JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2
+           JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
+           JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
+           JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = $6
+          WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN ($3::date - INTERVAL '2 years')::date AND $4::date
+          GROUP BY 1, 2, 3 HAVING SUM(pe.amount) > 0
        ), prior AS (
-         SELECT y.employee_id, array_agg(y.amount::text ORDER BY y.yr) AS prior
-           FROM (SELECT p.employee_id, EXTRACT(YEAR FROM pp.pay_date) AS yr, SUM(pe.amount) AS amount
-                   FROM paychecks p
-                   JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2
-                   JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
-                   JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
-                   JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = $6
-                  WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN ($3::date - INTERVAL '2 years')::date AND $4::date
-                  GROUP BY 1, 2 HAVING SUM(pe.amount) > 0) y
-          GROUP BY y.employee_id
+         SELECT employee_id, array_agg(amount::text ORDER BY yr) AS prior FROM ptu GROUP BY employee_id
+       ), by_position AS (
+         SELECT position, ROUND(AVG(amount), 2)::text AS average
+           FROM (SELECT position, yr, AVG(amount) AS amount FROM ptu WHERE position <> '' GROUP BY 1, 2) y
+          GROUP BY position
        )
        SELECT e.id AS employee_id, e.employee_number,
               concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
-              d.days, w.wages, py.prior
+              d.days, w.wages, py.prior,
+              e.hire_date + INTERVAL '3 years' > LEAST(e.termination_date, $4::date) + INTERVAL '1 day' AS under_three,
+              bp.average AS position_average
          FROM days d JOIN wages w USING (employee_id)
          JOIN employees e ON e.id = d.employee_id
          LEFT JOIN prior py ON py.employee_id = d.employee_id
+         LEFT JOIN by_position bp ON bp.position = lower(btrim(e.puesto))
         ORDER BY e.employee_number COLLATE "C"`,
       [entityId, tenantId, from, to, SALARY_EARNINGS, PTU_EARNING]
     );
 
     const known = new Set(rows.map((r) => r.employee_number));
-    const unknown = [...input.roles.keys()].filter((n) => !known.has(n));
+    const unknown = [...new Set([...input.roles.keys(), ...stated.keys()])].filter((n) => !known.has(n));
     if (unknown.length > 0) throw refuse('error.VALIDATION_ERROR.ptu.allocate.unknown_worker', { workers: unknown.join(', '), year });
 
+    const senior = rows.filter((r) => stated.has(r.employee_number) && !r.under_three).map((r) => r.employee_number);
+    if (senior.length > 0) throw refuse('error.VALIDATION_ERROR.ptu.allocate.position_average_three_years', { workers: senior.join(', '), year });
+
+    const averageOf = (r: (typeof rows)[number]): PtuWorkerFacts['positionAverage'] => {
+      const amount = stated.get(r.employee_number);
+      if (amount !== undefined) return { amount, source: 'stated' };
+      return r.position_average === null ? null : { amount: r.position_average, source: 'ledger' };
+    };
     const sheet = distributePtu(close.ptu, rows.map((r) => ({
       employeeId: r.employee_id, number: r.employee_number, name: r.name, days: r.days, wages: r.wages,
-      priorPtu: r.prior ?? [], role: input.roles.get(r.employee_number) ?? 'ordinary',
+      priorPtu: r.prior ?? [], underThreeYears: r.under_three, positionAverage: averageOf(r), role: input.roles.get(r.employee_number) ?? 'ordinary',
     })));
 
     let provisioned = ZERO;
@@ -320,12 +374,20 @@ export async function readPtuDistribution(
         params: { provisioned: cents(provisioned), distributed: sheet.distributed, year },
       } });
     }
-    if (!first?.earliest || first.earliest > `${year - 2}-01-01`) {
+    const historyIncomplete = !first?.earliest || first.earliest > `${year - 2}-01-01`;
+    if (historyIncomplete) {
       findings.push({ code: 'PTU-HISTORY-INCOMPLETE', text: { key: 'ptu.allocate.finding.history_incomplete', params: { from: year - 2 } } });
+    }
+    const missing = sheet.workers.filter((w) => w.under_three_years && new Decimal(w.over_cap).greaterThan(0)
+      && (w.position_average_source === null || (w.position_average_source === 'ledger' && historyIncomplete)));
+    if (missing.length > 0) {
+      findings.push({ code: 'PTU-POSITION-AVERAGE-MISSING', text: {
+        key: 'ptu.allocate.finding.position_average_missing', params: { workers: cutWorkers(missing) },
+      } });
     }
     return {
       year, close_entry: { number: close.entry_number, status: close.status },
-      ...sheet, provisioned: cents(provisioned), findings,
+      ...sheet, provisioned: cents(provisioned), position_average_missing: missing, findings,
     };
   };
   return tx ? read(tx) : withTransaction(read);

@@ -89,7 +89,7 @@ export async function postReceivedCreditNote(
     );
     const already = bills.length === 0 ? null : await client.query<JournalEntry>(
       `SELECT * FROM journal_entries
-        WHERE entity_id = $1 AND source_type = $2 AND source_id = ANY($3::uuid[]) AND reference = $4 AND status = 'posted'
+        WHERE entity_id = $1 AND source_type = $2 AND source_id = ANY($3::uuid[]) AND lower(reference) = lower($4) AND status = 'posted'
         ORDER BY entry_number COLLATE "C" LIMIT 1`,
       [entityId, VENDOR_CREDIT_NOTE_SOURCE, bills.map((bill) => bill.id), note.uuid]
     );

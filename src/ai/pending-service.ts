@@ -80,7 +80,7 @@ async function pendingQuestions(ctx: AgentContext): Promise<PendingItem | null> 
     kind: 'question',
     count: r.rows.length,
     summary: t('pending.board.question', { count: r.rows.length }),
-    command: 'mnemosine questions',
+    command: 'mnemosine question answer',
     examples: r.rows.slice(0, EXAMPLE_LIMIT).map((q) => q.question),
   };
 }

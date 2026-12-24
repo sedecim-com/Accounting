@@ -301,9 +301,29 @@ describe('el REP llega DESPUÉS de que el pago se capturó', () => {
   });
 });
 
+describe('a REP and the CFDI it pays, each in either letter case', () => {
+  it('the same REP written in the other case is already linked: one payment, one application', async () => {
+    const g = await gastoAprobado('310.00', '49.60');
+    const rep = uuidv4().toUpperCase();
+    const first = await ligar(g, pagoDe(g), rep);
+    const again = await ligar(g, pagoDe(g), rep.toLowerCase());
+    expect([first.accion, again.accion]).toEqual(['creado', 'ya_ligado']);
+    expect(again.paymentId).toBe(first.paymentId);
+    expect(await pagosDe(g.billId)).toBe(1);
+  });
+
+  it.each(['pre_registration', 'bill_cfdi_uuid'] as const)('the bill is found through its %s when the REP names it in the other case', async (bridge) => {
+    const g = await gastoAprobado('320.00', '51.20', bridge);
+    const node = pagoDe(g);
+    node.docsRelacionados[0].uuid = g.cfdiUuid.toUpperCase();
+    expect((await ligar(g, node)).accion).toBe('creado');
+    expect(await pagosDe(g.billId)).toBe(1);
+  });
+});
+
 describe('el REP llega SIN pago capturado', () => {
   it('crea el pago, y con él se libera el IVA — sin escribir una línea de impuesto', async () => {
-    const g = await gastoAprobado('2000.00', '320.00');
+    const g = await gastoAprobado('2000.00', '320.00', 'bill_cfdi_uuid');
     const pendienteAntes = await saldoDe(cuentaPendiente, g.periodo);
     const acreditableAntes = await saldoDe(cuentaAcreditable, g.periodo);
     expect(pendienteAntes, 'la aprobación debió aparcar el IVA').toBeGreaterThan(0);
@@ -495,7 +515,7 @@ describe('la ingesta reconoce un REP y lo procesa', () => {
   });
 
   it('procesarlo crea el pago y libera el IVA, sin póliza propia del REP', async () => {
-    const g = await gastoAprobado('1200.00', '192.00');
+    const g = await gastoAprobado('1200.00', '192.00', 'bill_cfdi_uuid');
     const pendienteAntes = await saldoDe(cuentaPendiente, g.periodo);
     const acreditableAntes = await saldoDe(cuentaAcreditable, g.periodo);
 
@@ -586,11 +606,12 @@ describe('el lado EMITIDO: cobros de clientes', () => {
     // porque la suite sólo cubría gastos: una rama sin prueba no está «casi
     // lista», está sin ejecutar.
     const fac = await facturaTimbrada('2000.00', '320.00');
-    const r = await ligarPagoREP({
+    const rep = uuidv4().toUpperCase();
+    const linkIssued = (cfdiUuid: string) => ligarPagoREP({
       tenantId: f.tenantId,
       entityId: f.entityId,
       userId: f.userId,
-      cfdiUuid: uuidv4(),
+      cfdiUuid,
       direction: 'emitido',
       indice: 0,
       pago: {
@@ -604,7 +625,10 @@ describe('el lado EMITIDO: cobros de clientes', () => {
       fechaCfdi: fechaEnPeriodo(),
       monedaFuncional: 'MXN',
     });
+    const r = await linkIssued(rep);
     expect(r.accion, r.motivo).toBe('creado');
+    // The same REP, its UUID written in the other letter case, is the same REP.
+    expect(await linkIssued(rep.toLowerCase())).toMatchObject({ accion: 'ya_ligado', paymentId: r.paymentId });
     const alloc = await query<{ n: string }>(
       `SELECT count(*) AS n FROM payment_allocations WHERE invoice_id = $1`,
       [fac.invoiceId]

@@ -1,8 +1,4 @@
 #!/usr/bin/env tsx
-import dotenv from 'dotenv';
-// Not `import 'dotenv/config'`: that form takes no options and, since dotenv
-// 17, prints its banner on stdout, which here is the script's output.
-dotenv.config({ quiet: true });
 import { enterTenant, closeDatabase } from '../src/database/connection.js';
 import { resplitStraddlingLiabilities } from '../src/services/payroll/common/employer-liability-service.js';
 import { getLanguage } from '../src/i18n/index.js';

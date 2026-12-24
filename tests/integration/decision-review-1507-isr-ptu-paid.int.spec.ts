@@ -44,7 +44,7 @@ const line = (wp: Awaited<ReturnType<typeof paper>>, key: string) =>
   wp.settlement?.lines.find((l) => l.key === key);
 
 beforeAll(async () => {
-  f = await crearInquilino('Decision review 1507 ISR PTU paid');
+  f = await crearInquilino('Decision review 1507 ISR PTU paid', { taxRegime: '601' });
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
   await recordIncomeTaxInput(entityScope(f.tenantId, f.entityId), {
     kind: 'profit_coefficient', value: '0.1000', sourceFiscalYear: 2025, sourceFiledOn: '2026-03-20',

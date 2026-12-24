@@ -2442,6 +2442,8 @@ export const E0_0: Criterio[] = [
         'src/cli/ledger-command.ts',
         'src/cli/entry-command.ts',
         'src/cli/period-command.ts',
+        // What `account balance show` and `ledger balance show` print alike (MNE-001-1302).
+        'src/cli/period-balance.ts',
       ];
       const family = familySpeaksByKey('I8.9', 'ledger', leaves);
       if (family.estado !== 'ok') return family;
@@ -3463,7 +3465,8 @@ export const E0_0: Criterio[] = [
       if (!/await sealed\.authenticate\(key\);/.test(pipes)) {
         return falla('pg_restore starts on a backup that was not authenticated whole');
       }
-      return /restaurar encima de una viva|ya existe/.test(b)
+      // The refusal speaks by key since MNE-001-733: its text lives in the catalogue.
+      return /throw new ValidationError\(\{ key: 'error\.VALIDATION_ERROR\.backup\.database_exists'/.test(b)
         ? ok('respaldo con manifiesto, verificación que restaura y corre los chequeos, y lo que no lleva declarado')
         : falla('la restauración dejó de exigir base NUEVA: sobrescribir una viva destruye lo que se intenta salvar');
     },

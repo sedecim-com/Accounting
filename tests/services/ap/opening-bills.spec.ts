@@ -12,6 +12,8 @@ import {
   type OpeningBillsContext,
   type OpeningBillsPlan,
 } from '../../../src/services/ap/opening-bills.js';
+import { t } from '../../../src/i18n/index.js';
+import { localizeFindings } from '../../../src/services/accounting/migration-findings.js';
 import type { OpeningDocument, OpeningPlan } from '../../../src/services/accounting/opening-balance.js';
 import { query } from '../../../src/database/connection.js';
 
@@ -242,6 +244,13 @@ describe('planOpeningBills', () => {
     expect(rules(twice)).toEqual(['APE-CXP-FOLIO-TOMADO']);
   });
 
+  it('a UUID typed in lower case, or with spaces around it, is written in its one form: upper case', () => {
+    const uuid = 'a1b2c3d4-0000-4000-8000-000000000077';
+    const r = planOpeningBills(plan([doc({ documento: 'F-1', uuid: ` ${uuid} ` })]), CTX);
+    expect(r.findings).toEqual([]);
+    expect(r.drafts.map((d) => d.cfdiUuid)).toEqual([uuid.toUpperCase()]);
+  });
+
   it('on reload, the untouched bills of the reversed opening that the file no longer brings are voided', () => {
     const r = planOpeningBills(
       plan([doc({ documento: 'F-77' }), doc({ documento: 'F-88', contraparte: 'Tornillos Industriales SA de CV' })]),
@@ -262,7 +271,8 @@ describe('planOpeningBills', () => {
     expect(r.findings).toEqual([
       expect.objectContaining({ regla: 'APE-CXP-ANULA-HUERFANAS', severidad: 'aviso', numCta: '201-001' }),
     ]);
-    expect(r.findings[0].mensaje).toContain('F-88 de Tornillos Industriales');
+    expect(localizeFindings(r.findings, (key, params) => t(key, params, 'en'))[0].mensaje).toContain('F-88 of Tornillos Industriales');
+    expect(localizeFindings(r.findings, (key, params) => t(key, params, 'es'))[0].mensaje).toContain('F-88 de Tornillos Industriales');
   });
 
   it('a debit balance against the vendor is not a bill: it blocks instead of leaving the subledger short', () => {

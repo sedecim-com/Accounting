@@ -44,9 +44,16 @@ export interface SovosCredentials {
    * despliegue— por el nombre de la variable de entorno que la contiene.
    */
   apiKey?: string;
+  /** SOVOS_API_KEY, or a name that starts with SOVOS_API_KEY_ (API_KEY_VARIABLE_RE). */
   apiKeyEnv?: string;
   environment: 'uat' | 'production';
 }
+
+/**
+ * The names apiKeyEnv may take. SECURITY: the value of the named variable is
+ * sent to Sovos, so a configuration can only name one that exists for that.
+ */
+const API_KEY_VARIABLE_RE = /^SOVOS_API_KEY(_[A-Z0-9_]+)?$/;
 
 /** Los dos ambientes, ambos verificados en la documentación del proveedor. */
 const HOSTS = {
@@ -101,9 +108,28 @@ export type Transporte = (
   init: { method: string; headers: Record<string, string>; body: string }
 ) => Promise<RespuestaHttp>;
 
+/**
+ * Generous on purpose: a stamping request given up on may still have been
+ * stamped, so the limit ends a connection that hangs, not a slow answer.
+ */
+const REQUEST_TIMEOUT_MS = 120_000;
+
+/** Neither goes on to another host nor waits without end: the request carries the ApiKey. */
 const transporteFetch: Transporte = async (url, init) => {
-  const r = await fetch(url, init);
-  return { status: r.status, body: await r.text() };
+  try {
+    const r = await fetch(url, { ...init, redirect: 'manual', signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS) });
+    // Told here for every operation: `cancel` reads the body only, and a redirect has none.
+    if (r.status >= 300 && r.status < 400) {
+      throw new AccountingError('PAC_ERROR', { key: 'error.PAC_ERROR.sovos_redirect', params: { status: String(r.status) } });
+    }
+    return { status: r.status, body: await r.text() };
+  } catch (e) {
+    if ((e as Error).name !== 'TimeoutError') throw e;
+    throw new AccountingError('PAC_ERROR', {
+      key: 'error.PAC_ERROR.sovos_timeout',
+      params: { seconds: REQUEST_TIMEOUT_MS / 1000 },
+    });
+  }
 };
 
 // NOTE: the parser is the shared third-party reader of src/utils/xml-reader.ts
@@ -152,6 +178,13 @@ export class SovosReachcoreAdapter implements IPacAdapter {
       throw new AccountingError('INVALID_CONFIG', {
         key: 'error.INVALID_CONFIG.sovos_environment_unknown',
         params: { environment: String(config.environment) },
+      });
+    }
+    // Before the variable is looked up: the answer never tells whether another one is set.
+    if (config.apiKeyEnv && !API_KEY_VARIABLE_RE.test(config.apiKeyEnv)) {
+      throw new AccountingError('INVALID_CONFIG', {
+        key: 'error.INVALID_CONFIG.sovos_variable_name',
+        params: { variable: config.apiKeyEnv },
       });
     }
     if (config.apiKeyEnv && !process.env[config.apiKeyEnv]) {
@@ -405,6 +438,13 @@ export class SovosReachcoreAdapter implements IPacAdapter {
   }
 
   private apiKey(c: SovosCredentials): string {
+    // A configuration saved before the names were limited says what to rename.
+    if (c.apiKeyEnv && !API_KEY_VARIABLE_RE.test(c.apiKeyEnv)) {
+      throw new AccountingError('PAC_NOT_CONFIGURED', {
+        key: 'error.PAC_NOT_CONFIGURED.sovos_variable_name',
+        params: { variable: c.apiKeyEnv },
+      });
+    }
     const valor = c.apiKeyEnv ? process.env[c.apiKeyEnv] : c.apiKey;
     if (!valor) {
       throw new AccountingError(

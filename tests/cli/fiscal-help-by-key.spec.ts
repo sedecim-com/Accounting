@@ -169,7 +169,9 @@ describe('the fiscal families, help by key, family by family (#314, MNE-001-240)
     expect(option('cfdi status sync', '--limit')?.defaultValue).toBe('100');
     expect(option('cfdi status sync', '--limit')?.short).toBe('-n');
     expect(option('cfdi status sync', '--stale-hours')?.defaultValue).toBe('24');
-    expect(option('e-accounting balance generate', '--type')?.defaultValue).toBe('N');
+    // No fixed default: without it the month decides, N or C after a sealed normal balance (MNE-001-1282).
+    expect(option('e-accounting balance generate', '--type')?.defaultValue).toBeUndefined();
+    expect(option('e-accounting balance check', '--type')?.defaultValue).toBe('N');
     expect(option('e-accounting balance generate', '--output')?.short).toBe('-o');
     expect(option('e-accounting balance check', '--check')?.optional).toBe(true);
   });

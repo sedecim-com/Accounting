@@ -13,7 +13,8 @@ import { registrarPagoAnticipado } from '../../src/services/accruals/prepaid-ser
 import { hashDeCarga } from '../../src/services/idempotency/idempotency-store.js';
 import { keyLockName, registerPrepaidCommand } from '../../src/cli/prepaid-command.js';
 import { ExitCode, exitCodeFor } from '../../src/cli/kernel/index.js';
-import { t } from '../../src/i18n/index.js';
+import { getLanguage, t } from '../../src/i18n/index.js';
+import { textIn, type KeyedText } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-053 (#317): `prepaid run` honours its idempotency key.
@@ -144,6 +145,7 @@ beforeAll(async () => {
     inicio: '2026-01-01',
     fin: '2026-12-31',
     origen: 'cfdi',
+    cfdiUuid: ' a1b2c3d4-0000-4000-8000-000000000053 ',
     sourceJournalEntryId: source.id,
     createdBy: f.userId,
   });
@@ -152,6 +154,14 @@ beforeAll(async () => {
 afterAll(async () => {
   await drainAttestations(5000).catch(() => undefined);
   await closeDatabase();
+});
+
+describe('the prepaid of a CFDI', () => {
+  it('keeps the UUID in its one form, upper case, however it was typed', async () => {
+    const { rows } = await query(
+      `SELECT cfdi_uuid FROM prepaid_expenses WHERE entity_id = $1 AND cfdi_uuid IS NOT NULL`, [f.entityId]);
+    expect(rows).toEqual([{ cfdi_uuid: 'A1B2C3D4-0000-4000-8000-000000000053' }]);
+  });
 });
 
 describe('prepaid run honours its idempotency key', () => {
@@ -308,7 +318,7 @@ describe('prepaid run honours its idempotency key', () => {
     expect(first.err).toContain('Office lease Aug-Dec');
     expect(await journalEntries()).toBe(before + 1);
     const recorded = await recordedUnder('k-aug');
-    const errors = (recorded?.errors ?? []) as string[];
+    const errors = (recorded?.errors ?? []) as (string | KeyedText)[];
     expect(errors).toHaveLength(1);
 
     // Still pending: replaying would repeat the failure without trying again.
@@ -328,7 +338,7 @@ describe('prepaid run honours its idempotency key', () => {
     const replayed = await run(argv);
     expect(replayed.exitCode, replayed.err).toBe(ExitCode.VALIDATION);
     expect(replayed.err).toContain(t('prepaid.run.key_replayed'));
-    expect(replayed.err).toContain(errors[0]);
+    expect(replayed.err).toContain(textIn(errors[0], getLanguage()));
     expect(await journalEntries()).toBe(before + 2);
   }, 60_000);
 });

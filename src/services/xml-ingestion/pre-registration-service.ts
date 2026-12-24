@@ -303,7 +303,7 @@ export class PreRegistrationService {
     journalEntry?: Record<string, unknown>;
     direction: CfdiDirection;
   }> {
-    const parsed = this.parser.parse(xmlContent);
+    const parsed = this.parser.parseIncoming(xmlContent);
     const validation = this.parser.validate(parsed);
     if (!validation.valid) {
       throw new ValidationError(`Invalid CFDI: ${validation.errors.join('; ')}`);
@@ -325,9 +325,11 @@ export class PreRegistrationService {
     // partes de una operación pueden ser clientes del despacho, y el MISMO
     // XML entra dos veces — el emisor como 'emitido', el receptor como
     // 'recibido'. Lo que sigue prohibido es la misma entidad dos veces.
+    // The UUID is compared in any letter case: a row stored before its case was
+    // settled is the same document (migration 420 holds the table to it too).
     const existing = await query<{ id: string }>(
       `SELECT id FROM xml_documents
-        WHERE entity_id = $1 AND (cfdi_uuid = $2 OR xml_hash = $3) LIMIT 1`,
+        WHERE entity_id = $1 AND (lower(cfdi_uuid) = lower($2) OR xml_hash = $3) LIMIT 1`,
       [entityId, cfdiUuid, hash]
     );
     if (existing.rows.length > 0) {
@@ -1070,7 +1072,7 @@ export class PreRegistrationService {
   }
 
   /**
-   * F02: el UPSERT del rastro. Llave (entity_id, cfdi_uuid) — la de la 015.
+   * F02: el UPSERT del rastro. Llave (entity_id, lower(cfdi_uuid)) — la de la 420.
    * El veredicto del clasificador se mapea al vocabulario de la tabla:
    * ready→ready, needs_input→pending, blocked→blocked, no_posting→skipped;
    * 'posted' lo escribe processToAccounting al completar, con el asiento.
@@ -1093,7 +1095,7 @@ export class PreRegistrationService {
         id, tenant_id, entity_id, cfdi_uuid, tipo_comprobante, direction,
         case_id, facts, decisions, status
       ) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
-      ON CONFLICT (entity_id, cfdi_uuid)
+      ON CONFLICT (entity_id, lower(cfdi_uuid))
       DO UPDATE SET case_id = EXCLUDED.case_id, facts = EXCLUDED.facts,
                     -- MNE-001-906: what a person answered stays, read from the row at the write, so an
                     -- answer given while this run classified is not lost; the rest is what is pending now.
@@ -1150,7 +1152,7 @@ export class PreRegistrationService {
                   AND (v.id = $2::uuid OR ($2::uuid IS NULL AND UPPER(TRIM(v.tax_id)) = UPPER(TRIM(x.emisor_rfc))))
               ) IS TRUE AS supplies_merchandise
          FROM xml_documents x
-         LEFT JOIN cfdi_classifications cc ON cc.entity_id = x.entity_id AND cc.cfdi_uuid = x.cfdi_uuid
+         LEFT JOIN cfdi_classifications cc ON cc.entity_id = x.entity_id AND lower(cc.cfdi_uuid) = lower(x.cfdi_uuid)
         WHERE x.id = $1`,
       [preReg.xml_document_id, preReg.vendor_id ?? null]
     );

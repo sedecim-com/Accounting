@@ -20,14 +20,18 @@
 //     payloads from the human reviewer.
 //
 // Same detection ideas as scanImportedText in
-// src/ai/ingest-service.ts, deliberately NOT imported: skills
-// are a different domain (markdown instructions, not CFDI
-// fields) with their own pattern set and per-line reporting.
+// src/ai/ingest-service.ts, with a pattern set of its own and
+// per-line reporting: skills are a different domain (markdown
+// instructions, not CFDI fields). What counts as an invisible
+// character is not a matter of domain: both take it from
+// src/utils/printable-text.ts.
 //
 // The scanner never blocks draft CREATION — flagged drafts are
 // listed and reviewable — but approval of a non-clean draft
 // requires an explicit --accept-risk, recorded in reviewed_by.
 // ============================================================
+
+import { INVISIBLE_UNICODE, stripInvisible } from '../../utils/printable-text.js';
 
 export type SkillThreatKind =
   | 'exfiltration'
@@ -48,18 +52,6 @@ export interface SkillScanReport {
   threats: SkillThreat[];
   clean: boolean;
 }
-
-// Zero-width / directional / invisible characters used to hide or visually
-// reorder payloads from a human reviewer. Covers, beyond the zero-width set:
-//   - U+00AD soft hyphen, U+180E Mongolian vowel separator;
-//   - U+202A\u2013202E bidi embedding/override (RLO scrambles a line in the
-//     reviewer's terminal), U+2066\u20132069 bidi isolates;
-//   - U+E0000\u2013E007F astral "tag characters" used in ASCII-smuggling prompt
-//     injections \u2014 matchable only with the `u` flag.
-const INVISIBLE_CLASS =
-  '[\\u00AD\\u180E\\u200B-\\u200F\\u202A-\\u202E\\u2060-\\u2064\\u2066-\\u2069\\uFEFF]|[\\u{E0000}-\\u{E007F}]';
-const INVISIBLE_UNICODE = new RegExp(INVISIBLE_CLASS, 'u');
-const INVISIBLE_UNICODE_ALL = new RegExp(INVISIBLE_CLASS, 'gu');
 
 // Hosts that never count as exfiltration targets.
 const LOCAL_HOST = /^(localhost|127\.\d{1,3}\.\d{1,3}\.\d{1,3}|0\.0\.0\.0|\[::1\])(:\d+)?$/i;
@@ -110,7 +102,7 @@ const DESTRUCTIVE_PATTERNS: RegExp[] = [
 const EXCERPT_MAX = 120;
 
 function excerptOf(line: string): string {
-  const visible = line.replace(INVISIBLE_UNICODE_ALL, '').trim();
+  const visible = stripInvisible(line).trim();
   return visible.length > EXCERPT_MAX ? `${visible.slice(0, EXCERPT_MAX - 1)}…` : visible;
 }
 

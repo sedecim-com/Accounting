@@ -1,4 +1,5 @@
 import pg from 'pg';
+import type { KeyedText } from '../../utils/errors.js';
 import type { LedgerFinding } from '../accounting/ledger-checks.js';
 
 // ============================================================
@@ -22,13 +23,16 @@ import type { LedgerFinding } from '../accounting/ledger-checks.js';
 // que se mide.
 // ============================================================
 
+/** The shape of a ledger check's finding, with its detail by key. */
+export type RestoredLedgerFinding = Omit<LedgerFinding, 'detalle'> & Record<'detalle', KeyedText>;
+
 export async function runLedgerChecksEn(
   urlBase: string,
   entityId: string
-): Promise<LedgerFinding[]> {
+): Promise<RestoredLedgerFinding[]> {
   const client = new pg.Client({ connectionString: urlBase });
   await client.connect();
-  const hallazgos: LedgerFinding[] = [];
+  const hallazgos: RestoredLedgerFinding[] = [];
   try {
     // 1. Todo asiento posteado cuadra: Σ débitos = Σ créditos.
     const descuadres = await client.query<{ entry_number: string; debitos: string; creditos: string }>(
@@ -48,7 +52,7 @@ export async function runLedgerChecksEn(
         check: 'balance',
         severity: 'blocking',
         referencia: d.entry_number,
-        detalle: `débitos ${d.debitos} ≠ créditos ${d.creditos} en un asiento POSTEADO`,
+        detalle: { key: 'platform.backup.verify.entry_unbalanced', params: { debits: d.debitos, credits: d.creditos } },
       });
     }
 
@@ -91,9 +95,10 @@ export async function runLedgerChecksEn(
         check: 'balance',
         severity: 'blocking',
         referencia: d.code,
-        detalle:
-          `saldo materializado ${d.guardado} ≠ suma de líneas posteadas ${d.real} ` +
-          `(periodo ${d.periodo.slice(0, 8)})`,
+        detalle: {
+          key: 'platform.backup.verify.balance_apart',
+          params: { stored: d.guardado, posted: d.real, period: d.periodo.slice(0, 8) },
+        },
       });
     }
   } finally {

@@ -110,7 +110,7 @@ const link = (
   });
 /** The REP of `d` as a file: uploaded, to be processed by the door under test. */
 async function upload(d: Doc, o: Parameters<typeof repXml>[2]): Promise<{ preReg: Record<string, unknown>; rep: string }> {
-  const rep = uuidv4();
+  const rep = uuidv4().toUpperCase();
   return { preReg: (await svc.processXMLUpload(f.entityId, repXml(d, rep, o), 'manual_upload', f.userId)).preRegistration, rep };
 }
 const parked = async (preReg: Record<string, unknown>) => (await query<{ status: string; validation_status: string; error_message: string }>(

@@ -22,6 +22,7 @@ import {
   issueInvoice,
   voidInvoice,
 } from '../../../services/ar/invoice-service.js';
+import { VAT_REGIMES } from '../../../services/fiscal/vat-regime.js';
 import { buildInvoiceCfdiXml } from '../../../services/sat/cfdi40/income-cfdi-service.js';
 import { estadoParaPersistir } from '../../../services/integrations/mexico/pac/simulacion.js';
 import { cfdiIsFreeToStamp, FREE_TO_STAMP } from '../../../services/integrations/mexico/pac/stamp-once.js';
@@ -57,6 +58,9 @@ const invoiceLineSchema = z.object({
   project_id: uuidString().nullable().optional(),
   cfdi_product_code: z.string().nullable().optional(),
   cfdi_unit_code: z.string().nullable().optional(),
+  // CONTRACT (MNE-001-1305): the line's VAT regime. An entity with Mexican books needs it, or a `tax_rate`
+  // in force on the invoice's date, on every line: without either, or with another rate, 422.
+  vat_regime: z.enum(VAT_REGIMES).nullable().optional(),
 }).passthrough();
 
 const createInvoiceSchema = z.object({

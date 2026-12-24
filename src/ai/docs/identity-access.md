@@ -173,7 +173,10 @@ authenticates with the SAT to download issued and received CFDI and their
 metadata, and seals the Anexo 24 files only when the firm sets
 `efirma_sellado_contabilidad_electronica = sellar_con_custodia`; submitting the
 files and filing any return stays manual in the SAT portal. A consent given
-under an earlier version keeps that version on its row. Do not describe the
+under an earlier version keeps that version on its row. Storing the same
+e.firma again changes on that row only the limits stated that time
+(`--unattended`, `--no-unattended`, `--max-diario`); the others stay, and the
+new consent goes to the audit log. Do not describe the
 e.firma as doing more than this. The seal is `e-accounting catalog seal |
 balance seal`, over the file already generated and archived; under any other
 policy value it refuses before touching the key. Each seal is a logged use

@@ -14,7 +14,7 @@
   "apply: an invoice of another customer": "INV-7 es de otro cliente: una nota sólo se aplica dentro de su auxiliar.",
   "apply: a paid invoice": "INV-7 está en \"paid\" y una nota sólo se aplica a una factura sent, viewed, partially_paid, overdue.",
   "apply: another currency than the invoice": "INV-7 está en USD y la nota en MXN: sin tipo de cambio no se pueden mezclar.",
-  "apply: a note linked to another invoice": "La nota CN-1 está ligada a otra factura: se aplica a ella o se emite una nota nueva ligada a ésta. Cruzarlas descuadraría el IVA por método de pago.",
+  "apply: a note linked to another invoice": "La nota CN-1 está ligada a otra factura que todavía debe: se aplica a ella o se emite una nota nueva ligada a ésta. Sólo va a otra factura cuando la suya ya no debe nada.",
   "apply: a note with no link to a PPD invoice": "INV-7 es PPD y la nota CN-1 se emitió sin liga (IVA tratado como PUE): aplicarla aquí dejaría IVA aparcado para siempre. Crea la nota ligada a la factura (--invoice) para que su IVA salga de la cuenta correcta.",
   "apply: an amount of zero": "El importe a aplicar tiene que ser mayor que cero.",
   "apply: more than the invoice owes": "INV-7 debe 5.00 y se intentan aplicar 10.00.",

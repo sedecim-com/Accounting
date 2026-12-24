@@ -108,7 +108,7 @@ describe('the payroll CFDI takes the exempt and taxable amounts from the calcula
   it('a row written before migration 094 is declared as it was taxed: by its all-or-nothing flag', async () => {
     paycheckWith([
       { earning_type: 'salary', amount: '8000.00', is_taxable_isr: true, isr_exempt_amount: null, isr_taxable_amount: null },
-      { earning_type: 'other', amount: '500.00', is_taxable_isr: false, isr_exempt_amount: null, isr_taxable_amount: null, cfdi_clave_sat: '038' },
+      { earning_type: 'other', amount: '500.00', is_taxable_isr: false, isr_exempt_amount: null, isr_taxable_amount: null, cfdi_clave_sat: '029' },
     ]);
     const doc = await xml();
     expect(attr(doc, 'Percepcion', 'ImporteGravado')).toEqual(['8000.00', '0.00']);

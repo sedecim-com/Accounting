@@ -193,7 +193,7 @@ describe('why an entry is not posted, by key', () => {
     ['too few lines', () => [line({ debit_amount: '1' })],
       'Journal entry must have at least 2 lines', 'La póliza debe tener al menos 2 renglones'],
     ['unbalanced', () => pair({ debit_amount: '100.50' }),
-      'Debits (100.5000) must equal credits (100.0000). Difference: 0.5000. [NIF A-1, cap. 20, dualidad económica: todo asiento debe estar balanceado]',
+      'Debits (100.5000) must equal credits (100.0000). Difference: 0.5000. [NIF A-1, ch. 20, double entry: every entry has to balance]',
       'Los cargos (100.5000) deben ser iguales a los abonos (100.0000). Diferencia: 0.5000. [NIF A-1, cap. 20, dualidad económica: todo asiento debe estar balanceado]'],
     ['both sides', () => pair({ credit_amount: '5' }, { credit_amount: '95.00' }),
       'Line 1: Must have exactly one of debit_amount or credit_amount', 'Renglón 1: debe llevar exactamente uno de los dos, debit_amount o credit_amount'],
@@ -210,14 +210,14 @@ describe('why an entry is not posted, by key', () => {
       'Line 1: Account "C-acc-1" is inactive; Line 1: Cannot post to header account "C-acc-1"; Line 1: Account "C-acc-1" does not allow manual entries; Line 2: Account acc-2 does not exist in this entity',
       'Renglón 1: la cuenta "C-acc-1" está inactiva; Renglón 1: no se puede contabilizar en la cuenta de encabezado "C-acc-1"; Renglón 1: la cuenta "C-acc-1" no admite pólizas manuales; Renglón 2: la cuenta acc-2 no existe en esta entidad'],
     ['a currency with neither rate nor amount', () => pair({ currency_code: 'USD' }),
-      'Line 1: Foreign currency requires exchange_rate [NIF B-15: las operaciones en moneda extranjera se reconocen al tipo de cambio histórico de la fecha de la transacción]; Line 1: Foreign currency requires foreign_debit or foreign_credit',
+      'Line 1: Foreign currency requires exchange_rate [NIF B-15: transactions in a foreign currency are recognized at the historical exchange rate of the transaction date]; Line 1: Foreign currency requires foreign_debit or foreign_credit',
       'Renglón 1: la moneda extranjera necesita exchange_rate [NIF B-15: las operaciones en moneda extranjera se reconocen al tipo de cambio histórico de la fecha de la transacción]; Renglón 1: la moneda extranjera necesita foreign_debit o foreign_credit'],
     ['a conversion that does not match', () => pair({ currency_code: 'USD', exchange_rate: '18', foreign_debit: '5' }),
       'Line 1: Currency conversion mismatch. Expected 90.0000, got 100.0000', 'Renglón 1: la conversión de moneda no coincide. Se esperaba 90.0000 y llegó 100.0000'],
   ];
 
   it.each(cases)('%s', async (_name, arrange, english, spanish) => {
-    const result = await validateJournalEntry(ENTRY, arrange());
+    const result = await validateJournalEntry(ENTRY, arrange(), { language: 'en' });
     expect(result.isValid).toBe(false);
     // `errors` is what `entry check` and the API publish: English, as before.
     expect(result.errors.join('; ')).toBe(english);

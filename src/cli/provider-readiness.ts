@@ -1,5 +1,10 @@
 import { providerReadiness, type CredentialState, type CredentialStateOptions } from '../ai/providers/credential-state.js';
-import { MissingProviderCredentialError, approveProjectProfile, resolveProfile } from '../ai/providers/config.js';
+import {
+  MissingProviderCredentialError, approveProjectProfile, hostAwayFromProvider, listProfiles, resolveProfile,
+} from '../ai/providers/config.js';
+import {
+  approveFolderUrls, credentialName, isFolderService, serviceFolderUrls, type FolderUrl,
+} from '../ai/providers/folder-url.js';
 import type { ProviderProfile, ResolvedProfile } from '../ai/providers/types.js';
 import { t } from '../i18n/index.js';
 
@@ -51,7 +56,19 @@ export function providerLines(c: ReadinessPalette, options: ReadinessOptions = {
  * was approved, for which file and host, and never the command itself.
  */
 export function approveProfileLines(name: string, c: Pick<ReadinessPalette, 'dim'>, cwd?: string): string[] {
+  const urlLine = (u: FolderUrl): string =>
+    t('provider.approve.folder_url', {
+      credential: u.credentials.map(credentialName).join(', '), host: u.host, variable: u.variable, file: u.file,
+    });
+  // A service's URLs first: a profile of the same name is never approved in their place.
+  if (isFolderService(name)) {
+    const urls = serviceFolderUrls(name);
+    if (urls.length === 0) return [t('provider.approve.service_nothing', { name })];
+    approveFolderUrls(urls);
+    return urls.map(urlLine);
+  }
   const r = approveProjectProfile(name, cwd);
+  if (r.folderUrl && r.approved.length === 0) return [urlLine(r.folderUrl)];
   if (r.file === null) return [t('provider.approve.builtin', { name })];
   if (!r.shared) return [t('provider.approve.own_file', { name, file: r.file })];
   if (r.approved.length === 0) return [t('provider.approve.nothing', { name, file: r.file })];
@@ -64,7 +81,20 @@ export function approveProfileLines(name: string, c: Pick<ReadinessPalette, 'dim
   if (r.approved.includes('pair')) {
     out.push(t('provider.approve.pair', { name, file: r.file, variable: r.variable ?? '', host: r.host }));
   }
+  if (r.folderUrl) out.push(urlLine(r.folderUrl));
   return out;
+}
+
+/**
+ * ` · goes to <host>` when a session of the profile leaves the provider's own
+ * host, for the header that ask, chat and ingest print; empty when it does not.
+ */
+export function hostNote(name: string | undefined, cwd?: string): string {
+  const { profiles, defaultName } = listProfiles(cwd);
+  const chosen = name || defaultName;
+  const profile = profiles[chosen];
+  const host = profile ? hostAwayFromProvider(chosen, profile) : null;
+  return host ? ` · ${t('provider.host_note', { host })}` : '';
 }
 
 /**
@@ -109,7 +139,8 @@ export function missingCredentialHint(
   }
   if (source.kind === 'unapproved') {
     if (source.variable) {
-      return t('provider.credential.hint.unapproved_pair', {
+      return t(source.url ? 'provider.credential.hint.unapproved_folder_url' : 'provider.credential.hint.unapproved_pair', {
+        ...(source.url ? { url: source.url } : {}),
         name, file: source.file, variable: source.variable, host: source.host ?? '',
       });
     }

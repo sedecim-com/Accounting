@@ -432,6 +432,8 @@ export async function registerIssuedInvoice(
       paid ? 'paid' : 'sent', uuid, opts.description, userId,
     ]
   );
+  // One line for each credit of revenue, and no concept of the CFDI is the same line: its factor stays null and the
+  // regime is the CFDI's own, which the VAT paper reads from its taxes (sale-sources.ts, MNE-001-1305).
   for (const [i, l] of revenue.entries()) {
     await client.query(
       `INSERT INTO invoice_lines (id, invoice_id, line_number, description, quantity, unit_price,

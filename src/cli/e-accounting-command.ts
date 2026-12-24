@@ -530,7 +530,8 @@ Examples:
 Examples:
   # The monthly balance, shown and checked before it is archived.
   mnemosine e-accounting balance generate --period 2026-07 --dry-run
-  # An amended filing: type C needs the date the balance it replaces was modified.
+  # An amended filing: type C needs the date the balance was modified. Without
+  # --type it is N, or C when the month already has a sealed normal balance.
   mnemosine e-accounting balance generate --period 2026-07 --type C --modified 2026-09-15 --yes
   # The year-end balance, filed as month 13. With --closing the period names the
   # FISCAL YEAR: it declares the closing adjustments, not December again.
@@ -715,7 +716,7 @@ Examples:
                   count: r.sinAgrupador.length,
                   policy: 'anexo24_cuenta_sin_agrupador',
                   value: 'bloquear',
-                  hint: changePolicyHint('anexo24_cuenta_sin_agrupador'),
+                  hint: textIn(changePolicyHint('anexo24_cuenta_sin_agrupador'), getLanguage()),
                 })}`
               ) +
               '\n\n'
@@ -783,9 +784,8 @@ Examples:
   withContext(generarBalanzaHoja);
   withOutput(generarBalanzaHoja);
   optionByKey(generarBalanzaHoja, '--period <expr>', 'help.e_accounting.balance.generate.option.period');
-  optionByKey(generarBalanzaHoja, '--type <N|C>', 'help.e_accounting.balance.generate.option.type', {
-    defaultValue: 'N',
-  });
+  // No default here: without it, the month's own archive decides (MNE-001-1282).
+  optionByKey(generarBalanzaHoja, '--type <N|C>', 'help.e_accounting.balance.generate.option.type');
   optionByKey(generarBalanzaHoja, '--closing', 'help.e_accounting.balance.generate.option.closing');
   optionByKey(generarBalanzaHoja, '--modified <date>', 'help.e_accounting.balance.generate.option.modified');
   optionByKey(generarBalanzaHoja, '--dry-run', 'help.e_accounting.balance.generate.option.dry_run');
@@ -855,7 +855,7 @@ Examples:
             severity: h.severity,
             nombre: h.check,
             referencia: h.referencia,
-            detalle: h.detalle,
+            detalle: findingText(h.detalle, h.messageKey),
           })),
           c
         );

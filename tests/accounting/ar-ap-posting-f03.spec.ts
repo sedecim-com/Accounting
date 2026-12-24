@@ -10,6 +10,7 @@ vi.mock('../../src/services/accounting/posting.js', () => ({
 import type pg from 'pg';
 import {
   postCreditNoteEntry,
+  postCreditNoteRefundEntry,
   postReceiptApplicationEntry,
   postReceiptUnapplicationEntry,
   postReceiptReversalVatEntry,
@@ -91,7 +92,7 @@ function fakeClient(): pg.PoolClient {
     if (sql.includes('FROM legal_entities')) {
       return { rows: [{ incorporation_country: state.country, accounting_standard: state.standard }] };
     }
-    if (sql.includes('FROM xml_documents WHERE cfdi_uuid')) {
+    if (sql.includes('FROM xml_documents WHERE lower(cfdi_uuid)')) {
       const metodo = state.cfdiMetodo[String(p[0])];
       return { rows: metodo === undefined ? [] : [{ metodo_pago: metodo }] };
     }
@@ -799,6 +800,30 @@ describe('el cobro aterriza en la cuenta contable de SU banco', () => {
     await postCustomerPaymentEntry(fakeClient(), payment({ bank_account_id: 'ba-1' }), USER);
 
     expect(lineFor('acct:banco')!.debit_amount).toBe('1160.0000');
+  });
+});
+
+describe('MNE-001-1308 · the money of a credit note given back', () => {
+  const refund = {
+    id: 'cn-1', entity_id: ENTITY, credit_note_number: 'CN-1', currency: 'MXN', amount: '232.00', date: EVENT_DAY, bank_account_id: null,
+  };
+
+  it('debits the receivable against the bank, with no VAT line, on the day of the refund and tied to its note', async () => {
+    await postCreditNoteRefundEntry(fakeClient(), refund, USER);
+    const [entity, day, , , lines, user, opts] = mockCreate.mock.calls[0];
+    expect([entity, day, user]).toEqual([ENTITY, EVENT_DAY, USER]);
+    expect(lines).toMatchObject([
+      { account_id: 'acct:cxc', debit_amount: '232.00', credit_amount: null },
+      { account_id: 'acct:banco', debit_amount: null, credit_amount: '232.00' },
+    ]);
+    expect(lines).toHaveLength(2);
+    expect(opts).toMatchObject({ autoPost: true, sourceType: 'credit_note_refund', sourceId: 'cn-1', reference: 'CN-1' });
+  });
+
+  it('credits the ledger account of the bank account it names', async () => {
+    state.bankGl = 'acct:bbva';
+    await postCreditNoteRefundEntry(fakeClient(), { ...refund, bank_account_id: 'ba-1' }, USER);
+    expect(mockCreate.mock.calls[0][4][1]).toMatchObject({ account_id: 'acct:bbva', credit_amount: '232.00' });
   });
 });
 

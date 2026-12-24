@@ -399,6 +399,14 @@ async function proposeNonDeductibleDraft(
 }
 
 /**
+ * MNE-001-1325 · `pre_registrations.result_type` of a CFDI linked to a bill
+ * captured by hand (`bill support add`): the ingestion did not make the bill, so
+ * it asked nothing about its cash, and the two readers below do not take it
+ * for a decision.
+ */
+export const LINKED_BILL = 'linked_bill';
+
+/**
  * Does the bill's CFDI say it was paid in cash AND did the bill NOT come from the
  * ingestion? A bill the ingestion created already went through its
  * `efectivo_no_deducible` question, whose answer is the human decision; the
@@ -413,9 +421,10 @@ export async function billCfdiPaidInCash(
   if (!cfdiUuid) return false;
   const r = await client.query<{ forma_pago: string | null }>(
     `SELECT x.forma_pago FROM xml_documents x
-      WHERE x.cfdi_uuid = $1 AND x.entity_id = $2
-        AND NOT EXISTS (SELECT 1 FROM pre_registrations p WHERE p.xml_document_id = x.id AND p.bill_id = $3)`,
-    [cfdiUuid, entityId, billId]
+      WHERE lower(x.cfdi_uuid) = lower($1) AND x.entity_id = $2
+        AND NOT EXISTS (SELECT 1 FROM pre_registrations p
+                         WHERE p.xml_document_id = x.id AND p.bill_id = $3 AND p.result_type IS DISTINCT FROM $4)`,
+    [cfdiUuid, entityId, billId, LINKED_BILL]
   );
   return (r.rows[0]?.forma_pago ?? '').trim() === CFDI_CASH;
 }
@@ -433,8 +442,8 @@ export async function billsDecidedByIngestion(
   if (billIds.length === 0) return new Set();
   const r = await client.query<{ bill_id: string }>(
     `SELECT p.bill_id FROM pre_registrations p JOIN xml_documents x ON x.id = p.xml_document_id
-      WHERE p.entity_id = $1 AND p.bill_id = ANY($2::uuid[]) AND btrim(x.forma_pago) = $3`,
-    [entityId, billIds, CFDI_CASH]
+      WHERE p.entity_id = $1 AND p.bill_id = ANY($2::uuid[]) AND btrim(x.forma_pago) = $3 AND p.result_type IS DISTINCT FROM $4`,
+    [entityId, billIds, CFDI_CASH, LINKED_BILL]
   );
   return new Set(r.rows.map((x) => x.bill_id));
 }

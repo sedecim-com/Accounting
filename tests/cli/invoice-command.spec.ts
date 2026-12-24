@@ -63,7 +63,7 @@ describe('the safety property', () => {
 
   it('keeps every write away from the agent, drafts included', () => {
     const program = build();
-    for (const path of ['customer create', 'customer edit', 'customer archive', 'customer restore', 'invoice create']) {
+    for (const path of ['customer create', 'customer edit', 'customer archive', 'customer restore', 'invoice create', 'invoice line set']) {
       expect(riskOf(find(program, path))?.agentAllowed, path).toBe(false);
     }
   });
@@ -116,6 +116,8 @@ describe('every command is bilingual', () => {
     expect(aliasOf('invoice create')).toBe('crear');
     expect(aliasOf('invoice issue')).toBe('emitir');
     expect(aliasOf('invoice void')).toBe('anular');
+    expect(aliasOf('invoice line')).toBe('linea');
+    expect(aliasOf('invoice line set')).toBe('fijar');
     expect(aliasOf('invoice series')).toBe('serie');
     expect(aliasOf('invoice series list')).toBe('listar');
   });

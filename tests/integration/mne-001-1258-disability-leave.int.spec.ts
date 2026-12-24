@@ -204,20 +204,20 @@ describe('MNE-001-1258 · a disability leave from the run to the receipt and the
     expect(line.slice(131, 133)).toBe('01');
   });
 
-  it('a leave the IMSS did not certify, and a type 04 licence, charge every day and are named with their days', async () => {
-    for (const [more, reason] of [
-      [{ disability_imss_certified: false }, 'not_certified'], [{ disability_type: '04' }, 'child_care_licence'],
-    ] as const) {
-      const r = await calculated(inputOf(await newPeriod(), await newEmployee(), [salary(3300), leave(more)]));
+  it('a leave the IMSS did not certify charges every day, whatever its type, and is named with its days', async () => {
+    for (const disability_type of ['02', '04']) {
+      const r = await calculated(inputOf(
+        await newPeriod(), await newEmployee(), [salary(3300), leave({ disability_type, disability_imss_certified: false })]
+      ));
       expect(await charged(r.runId)).toMatchObject({ worker: '117.56', employer: '1005.91' });
-      expect(r.notices).toEqual([expect.objectContaining({ reason, from: '2026-12-04', to: '2026-12-08', days: 5 })]);
+      expect(r.notices).toEqual([expect.objectContaining({ reason: 'not_certified', from: '2026-12-04', to: '2026-12-08', days: 5 })]);
     }
   });
 
   it('a leave discounted (006) takes its days out of the quotas, and the entry gives it back to the wages expense', async () => {
     const { runId, notices } = await calculated(inputOf(await newPeriod(), await newEmployee(), [salary(4950)], [discount()]));
     expect(await charged(runId)).toMatchObject({ worker: '78.38', employer: '703.61' });
-    expect(notices).toEqual([expect.objectContaining({ reason: 'discount_in_the_isr_base', amount: '1650.00' })]);
+    expect(notices).toEqual([]);
     await approvePayRun(runId, f.userId, scope());
     const entry = await postPayRunToGL(runId, f.userId, f.tenantId, f.entityId);
     const { rows } = await query<{ code: string; debit: string; credit: string }>(

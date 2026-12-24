@@ -7,6 +7,8 @@ import { AccountingError, ConflictError, ErrorCodes, NotFoundError, ValidationEr
 import { judgeSoftClosedPosting } from '../accounting/soft-close-posting.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { todayFor, zoneFor } from '../policy/today.js';
+import { noteAppliedOnSql } from './customer-service.js';
+import { noteRefunds } from './credit-note-refund.js';
 
 // ============================================================
 // UNDOING A CREDIT NOTE'S APPLICATION (MNE-001-1233, #1695)
@@ -28,9 +30,6 @@ import { todayFor, zoneFor } from '../policy/today.js';
 // `soft_close_posting`, as the entry of `receipt unapply` would. Otherwise the
 // invoice's balance at the end of a closed month would change.
 // ============================================================
-
-/** What the panel key judges when the period is soft-closed: an engine's event, as a receipt's unapply. */
-const EVENT = { entry_type: JournalEntryType.AUTO_PAYMENT, source_type: 'credit_note_unapplication', is_reversal: false };
 
 /** An invoice a note may have lowered: what `applyCreditNote` accepts, and `paid` once something settled it. */
 const UNDOABLE = ['sent', 'viewed', 'partially_paid', 'overdue', 'paid'];
@@ -57,16 +56,25 @@ class UnapplyDryRunRollback extends Error {
   }
 }
 
-/** Refuses `date` when its period takes no posting. The row is held FOR SHARE, so a close cannot pass between this and the commit. */
-async function requirePeriodTakes(client: pg.PoolClient, ctx: { tenantId: string; entityId: string }, date: string): Promise<void> {
+/**
+ * Refuses `date` when its period takes no posting: applying a note, or undoing it, posts nothing, so nothing else asks.
+ * The row is held FOR SHARE, so a close cannot pass between this and the commit. A soft-closed period is judged by the
+ * panel key as an engine's event, like a receipt's unapply.
+ */
+export async function requirePeriodTakes(
+  client: pg.PoolClient, ctx: { tenantId: string; entityId: string }, date: string, event: 'apply' | 'unapply'
+): Promise<void> {
   const { rows: [period] } = await client.query<{ status: string; period_name: string }>(
     `SELECT status, period_name FROM fiscal_periods
       WHERE entity_id = $1 AND start_date <= $2::date AND end_date >= $2::date AND status NOT IN ('hard_close', 'locked')
       ORDER BY period_number LIMIT 1 FOR SHARE`,
     [ctx.entityId, date]
   );
-  if (!period) throw new AccountingError(ErrorCodes.PERIOD_CLOSED, { key: 'credit_note.unapply.period_closed', params: { date } });
-  await judgeSoftClosedPosting(ctx, period, EVENT, client);
+  if (!period) throw new AccountingError(ErrorCodes.PERIOD_CLOSED, { key: `credit_note.${event}.period_closed`, params: { date } });
+  await judgeSoftClosedPosting(ctx, period, {
+    entry_type: JournalEntryType.AUTO_PAYMENT,
+    source_type: event === 'apply' ? 'credit_note_application' : 'credit_note_unapplication', is_reversal: false,
+  }, client);
 }
 
 /**
@@ -111,9 +119,9 @@ export async function unapplyCreditNote(
       const ctx = { tenantId: note.tenant_id, entityId };
       const zone = await zoneFor(ctx, client);
       const { rows: live } = await client.query<{ id: string; amount: string; day: string }>(
-        `SELECT id, amount_applied::text AS amount, to_char(created_at AT TIME ZONE $3::text, 'YYYY-MM-DD') AS day
-           FROM credit_note_applications
-          WHERE credit_note_id = $1 AND invoice_id = $2 AND unapplied_on IS NULL
+        `SELECT cna.id, cna.amount_applied::text AS amount, ${noteAppliedOnSql('cna', '$3')}::text AS day
+           FROM credit_note_applications cna
+          WHERE cna.credit_note_id = $1 AND cna.invoice_id = $2 AND cna.unapplied_on IS NULL
             FOR UPDATE`,
         [noteId, invoice.id, zone]
       );
@@ -129,7 +137,7 @@ export async function unapplyCreditNote(
       if (!UNDOABLE.includes(invoice.status)) {
         throw new ConflictError({ key: 'credit_note.unapply.invoice_status', params: { ...named, status: invoice.status } });
       }
-      await requirePeriodTakes(client, ctx, date);
+      await requirePeriodTakes(client, ctx, date, 'unapply');
 
       // Invariant 3: every live row read above, the note and the invoice of this entity, each within its bounds.
       const amount = live.reduce((s, r) => s.plus(r.amount), new Decimal(0));
@@ -158,7 +166,8 @@ export async function unapplyCreditNote(
       if (released.rowCount !== 1) throw race();
 
       const cents = (v: Decimal.Value) => new Decimal(v).toFixed(2);
-      const available = (applied: string) => cents(new Decimal(note.total_amount).minus(applied));
+      const { refunded } = await noteRefunds(client, entityId, noteId);
+      const available = (applied: string) => cents(new Decimal(note.total_amount).minus(applied).minus(refunded));
       const out: CreditNoteUnapplyResult = {
         creditNoteNumber: note.credit_note_number, invoiceNumber: invoice.invoice_number, amount: cents(amount),
         dueBefore: cents(invoice.amount_due), dueAfter: cents(reopened.rows[0].amount_due), invoiceStatus: reopened.rows[0].status,

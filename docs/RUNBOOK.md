@@ -26,7 +26,12 @@
 - El volcado no lleva la bóveda: su carpeta se copia aparte, y su llave también (ver «Secretos»).
 - CI ensaya la restauración en cada corrida (job «Ensayo de restauración»). Un respaldo que nunca se restauró no cuenta como respaldo.
 - `backup restore` crea la base nueva con la codificación y el orden del texto de la base respaldada, y **no la deja lista para usarse**: al terminar imprime, en orden, lo que falta (roles y permisos, dueño, `.env`, `npm run migrate`, `doctor`) con sus comandos. Con `--json` van en `nextSteps`.
-- Un respaldo hecho antes de que se cifraran se restaura igual, con un aviso. `backup list` dice en la columna `encryption` cuál es cuál.
+- **Una restauración a medias es una falla**, en `backup restore` y en `backup verify --restore`: el código de salida no es cero, no hay ✔ y el manifiesto la anota como fallida. Lo que queda depende de cómo terminó:
+  - `pg_restore` no llegó al final (lo mataron, se cortó el archivo o la conexión): la base nueva se elimina. Vuelve a intentarlo.
+  - Llegó al final, pero con errores o con menos tablas, políticas de aislamiento, llaves primarias y foráneas, restricciones CHECK o disparadores de los que lleva el respaldo: el error dice qué falta y la base nueva se conserva, sólo para copiar lo que sí salió. No apuntes el programa a ella.
+- El manifiesto dice cuántos objetos lleva el respaldo (`contents`). Uno anterior no lo dice: se compara con lo que el propio archivo lista, y la salida nombra lo que no se pudo comparar.
+- Con el rol de respaldos de la guía es normal un aviso de `pg_restore` sobre una extensión que instaló el administrador (`pg_stat_statements`, por ejemplo). No es una falla.
+- Un respaldo hecho antes de que se cifraran no lleva sello, y nada muestra que esté como se hizo: `backup restore` y `backup verify --restore` lo rechazan, y se restaura con `--allow-unsealed`, con un aviso antes de empezar. Úsalo sólo con un archivo cuyo origen conozcas. `backup list` dice en la columna `encryption` cuál es cuál.
 
 ### La llave de los respaldos
 
@@ -213,9 +218,16 @@ Cada secreto es un archivo cifrado (AES-256-GCM, modo 600) en `VAULT_DIR`, y la 
 
 ## Dónde vive el `.env`
 
-El CLI carga `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. `mnemosine init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya exista; si no hay ninguno, pregunta (por omisión `./.env` dentro de un checkout, `~/.mnemosine/.env` fuera de uno), y sin terminal aplica esa misma regla y dice cuál eligió. El archivo queda en modo 600 y `~/.mnemosine/` en 700, aunque ya existieran más abiertos.
+El CLI, la API y los guiones cargan `./.env` y, después, `~/.mnemosine/.env` (`src/config/env-file.ts`); **`./.env` gana** si ambos definen la variable. El `./.env` se toma en dos casos (MNE-001-975):
 
-La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si `./.env` define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
+- **La carpeta es la de la instalación**: el checkout o el paquete donde vive el programa que corre, por su ruta real. No hay nada que hacer. Es el caso de `~/mnemosine` con su `.env`, de la CI, de un worktree y de la imagen de Docker.
+- **Aprobaste ese archivo**, con `mnemosine config approve` corrido en la carpeta, como `direnv allow` con un `.envrc`. Muestra la ruta y los nombres de las variables, nunca un valor, y pregunta. La aprobación es sólo tuya y para ese contenido: si el archivo cambia, vuelve a pedirla.
+
+En cualquier otra carpeta el `./.env` no da nada: un renglón en stderr nombra el archivo y el comando, y el programa sigue con tu shell y tu `~/.mnemosine/.env`. Para un servicio o un trabajo programado que corre en otra carpeta, lee el archivo y corre ahí una vez `mnemosine config approve --yes`, con la cuenta que lo corre; o pasa los ajustes al `~/.mnemosine/.env` de esa cuenta. Las aprobaciones se guardan como un hash en `~/.mnemosine/project-approvals.json`, junto con las de `mnemosine providers approve`: borrar ese archivo las retira todas.
+
+`mnemosine init` (cualquier sección que escriba: infraestructura, identidad o IA) usa el que ya se tome; si no hay ninguno, pregunta (por omisión `./.env` en el checkout de la instalación, `~/.mnemosine/.env` en cualquier otra carpeta), y sin terminal aplica esa misma regla y dice cuál eligió. El `./.env` que init crea queda aprobado, y uno aprobado lo sigue estando después de que init lo edita. Uno sin aprobar no lo lee ni lo escribe: usa `~/.mnemosine/.env`. El archivo queda en modo 600 y `~/.mnemosine/` en 700, aunque ya existieran más abiertos.
+
+La llave de un proveedor que tecleas en `mnemosine init --section ai` es tuya y va siempre a `~/.mnemosine/.env`, aunque exista `./.env`: una llave en `./.env` le sirve a todo el que corre mnemosine en esa carpeta. Si un `./.env` que se toma define esa variable vacía (como la trae `.env.example`), init borra esa línea, porque taparía tu llave; si la define con valor, la deja y te avisa que en esa carpeta gana.
 
 ## El orden del texto de la base
 
@@ -261,6 +273,66 @@ Las cifras de ley son de toda la instalación: `legal_parameters`, `inpc_serie` 
 - **Una tasa del ISN que se capturó sin fecha de término** se cierra con el mismo procedimiento antes de capturar la siguiente: `UPDATE mx_isn_tasas_estatales SET vigencia_hasta = '2027-01-01' WHERE estado = 'JAL' AND vigencia_desde = '2026-01-01' AND vigencia_hasta IS NULL;`. La fecha es el primer día de la tasa nueva.
 - **`tax_tables` y `tax_parameters`** no se corrigen a mano: la corrección es una migración de una versión nueva. Abre una issue con la fuente.
 - **Si `npm run migrate` se detiene en la 417** porque `tax_tables` tiene un tramo más de una vez, el mensaje dice cuáles. Lee esas filas, comprueba cuál es la de la ley, borra las demás por su `id` (`DELETE FROM tax_tables WHERE id = '…';`, una por una, en una transacción) y vuelve a correr `npm run migrate`.
+
+## Un CFDI guardado dos veces
+
+El UUID de un CFDI nombra el mismo documento en mayúsculas y en minúsculas, y cada entidad guarda uno solo. Antes de la 1.0 se comparaba letra por letra, así que una base puede tener el mismo CFDI dos veces, una con cada escritura. En ese caso `npm run migrate` se detiene en la 420, nombra cada uno y no cambia nada. **Quien administra la instalación** los ve así, antes o después de que se detenga; sólo lee:
+
+```bash
+sudo -u postgres psql -X -d mnemosine < scripts/cfdi-case-pairs.sql
+```
+
+Sale un renglón por cada fila, y los del mismo CFDI van juntos. `produced` dice qué salió de cada una: una factura de proveedor, una póliza, un pago o un cobro.
+
+1. **Respalda:** `mnemosine backup create`.
+2. **Decide cuál se queda.** Si sólo una produjo algo, ésa. Si las dos produjeron, el gasto o el pago está dos veces en los libros: la contadora decide cuál vale y deshace la otra **con el programa**, para que quede su reversa: `mnemosine bill void`, `mnemosine payment reverse` o `mnemosine receipt reverse`. Mientras `npm run migrate` no termine, no subas ningún CFDI.
+3. **Quita la fila que sobra** con `sudo -u postgres psql -X -d mnemosine`, una por una. En lugar de los ids de ejemplo van los de la lista. Si algo no sale como dice el comentario, escribe `ROLLBACK;` y revisa.
+
+   Un CFDI repetido en `xml_documents`. Se va también lo que el clasificador anotó de la fila que sobra:
+
+```sql
+\set se_queda '00000000-0000-0000-0000-000000000001'
+\set sobra '00000000-0000-0000-0000-000000000002'
+BEGIN;
+UPDATE journal_entry_supports s SET xml_document_id = :'se_queda'
+ WHERE s.xml_document_id = :'sobra'
+   AND NOT EXISTS (SELECT 1 FROM journal_entry_supports k
+                    WHERE k.journal_entry_id = s.journal_entry_id AND k.xml_document_id = :'se_queda');
+DELETE FROM journal_entry_supports WHERE xml_document_id = :'sobra';
+UPDATE pre_registrations SET status = 'duplicate', xml_document_id = NULL, updated_at = NOW()
+ WHERE xml_document_id = :'sobra';
+DELETE FROM cfdi_classifications c USING xml_documents x
+ WHERE x.id = :'sobra' AND c.entity_id = x.entity_id AND c.cfdi_uuid = x.cfdi_uuid;
+-- DELETE 1: la que se queda es el mismo CFDI, de la misma entidad.
+DELETE FROM xml_documents x USING xml_documents k
+ WHERE x.id = :'sobra' AND k.id = :'se_queda' AND k.id <> x.id
+   AND k.entity_id = x.entity_id AND lower(k.cfdi_uuid) = lower(x.cfdi_uuid);
+COMMIT;
+```
+
+   Una fila que sólo se repite en `cfdi_classifications`. Se queda la que tiene póliza en `produced`:
+
+```sql
+\set sobra '00000000-0000-0000-0000-000000000002'
+BEGIN;
+-- DELETE 1
+DELETE FROM cfdi_classifications WHERE id = :'sobra' AND journal_entry_id IS NULL;
+COMMIT;
+```
+
+   Un pago en `vendor_payments`, o un cobro en `customer_payments`, con el complemento de pago de otro. La fila no se borra: el que ya deshiciste en el paso 2 deja de nombrar el complemento:
+
+```sql
+\set sobra '00000000-0000-0000-0000-000000000002'
+BEGIN;
+-- UPDATE 1
+UPDATE vendor_payments SET cfdi_uuid = NULL, cfdi_pago_indice = NULL
+ WHERE id = :'sobra' AND status IN ('reversed', 'void');
+COMMIT;
+```
+
+4. **Vuelve a correr la lista.** Sin renglones, `npm run migrate` ya no se detiene.
+5. **Anota** qué fila se quitó, qué día, quién lo decidió y lo que imprimió `psql`.
 
 ## Trabajos programados
 
