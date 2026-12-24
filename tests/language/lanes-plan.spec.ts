@@ -102,8 +102,9 @@ describe('el contrato de un carril', () => {
     expect(JSON.stringify(planLanes())).toBe(JSON.stringify(LANES));
     // NOTE: this walks the whole tree a second time. Under the full suite with
     // coverage on a 4-core machine it exceeds the 5 s default with nothing
-    // broken; CI has room to spare.
-  }, 30_000);
+    // broken. 30 s stopped being enough on a slow CI runner once the tree grew
+    // (the whole file took 17 s without coverage and 41 s with it).
+  }, 120_000);
 });
 
 describe('qué ruta cuenta: española Y renombrable', () => {
