@@ -2195,6 +2195,17 @@ export const EN = {
   'payroll.cfdi.perception.overtime_hours_type':
     'the line of type {type} carries the key 019, and its type does not say whether its hours are double or ' +
     'triple (TipoHoras); send it as `overtime` or `overtime_triple`',
+  'payroll.cfdi.perception.other_income_exempt':
+    'the line of type {type} carries the key 038, whose exempt amount the SAT takes only as 0.00, and {exempt} of ' +
+    'it is exempt; its concept needs a key of its own (a rest day worked is 054, or 055 when it is a mandatory one)',
+  'payroll.cfdi.perception.nothing_paid':
+    'no line pays anything: every earning is 0.00, and the SAT takes no perception without an amount',
+  // The same rule, when the run is calculated.
+  'error.VALIDATION_ERROR.payroll.other_income_exempt':
+    'The line of type {type} of employee {employee} carries the key 038 in `cfdi_clave_sat`, and {exempt} of it is ' +
+    'exempt from ISR. The SAT takes 038 only with an exempt amount of 0.00, so the receipt would be rejected. ' +
+    'Calculate the run again with the key of its concept: a rest day worked is 054, or 055 when it is a ' +
+    'mandatory one. Nothing was written.',
   'payroll.cfdi.line.node_not_written':
     'the perception of type {type} carries the key {key}, which needs the node {node}, and this receipt does not ' +
     'write it yet',

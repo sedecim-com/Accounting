@@ -33,6 +33,7 @@ import {
   type RegistroSubsidioLeido,
 } from '../mx/subsidio-entregado.js';
 import { isrPartsOf, type IsrExemptionContext } from '../mx/isr-exemption.js';
+import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
@@ -681,6 +682,9 @@ export async function calculatePaycheck(
   // the ISR base is the sum of the taxable ones.
   const mx = isrContextOf(input, scope, leaves);
   const isrParts = await isrPartsOf(input.earnings, mx);
+  if (emp.country_code === 'MX') {
+    checkOtherIncomeIsTaxed(emp.employee_number, input.earnings.map((e, i) => ({ ...e, exempt: isrParts[i].exempt })));
+  }
   // A discounted leave (006) is wage the worker did not earn, so it comes off that sum (MNE-001-1273).
   const taxableIsr = isrBaseLessLeave(sum(isrParts.map((p) => p.taxable.toNumber())) - preTaxDeductions, leaves);
   // NOTE(#296): the IMSS base is the period's SBC (capped at 25 UMA), not the
