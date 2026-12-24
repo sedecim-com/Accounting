@@ -8,7 +8,7 @@ import { calculateDepreciation, inputOnBase, taxBasesStarted, type InvestmentBas
 import { completeMonthsBeforeSale, firstCompleteMonth, scheduleStartSql } from '../assets/tax-months.js';
 import { DepreciationMethod, type FixedAsset } from '../../types/index.js';
 import { factorEntrePeriodos } from './inpc/inpc-service.js';
-import { ultimoMesDeLaPrimeraMitad } from './inpc/factor.js';
+import { updateMonthOf } from './inpc/factor.js';
 import {
   compararPeriodos,
   exigirPeriodo,
@@ -58,13 +58,10 @@ import {
 // total leaves that asset out:
 //   · tax_book_locked: live rows on the book the panel does not post;
 //   · months_missing: a month of the year the tax calendar owes has no row;
-//   · one_month_of_use: it was acquired in the only month it was used, so the
-//     month before, where art. 31 ends the update, precedes the acquisition
-//     that starts it (MNE-001-1360); used later, one month is updated;
 //   · inpc: an index is missing, or the two are on different bases.
 // ============================================================
 
-export type DeductionBlock = 'tax_book_locked' | 'months_missing' | 'one_month_of_use' | 'inpc';
+export type DeductionBlock = 'tax_book_locked' | 'months_missing' | 'inpc';
 
 export interface InvestmentDeduction {
   asset_id: string;
@@ -260,8 +257,7 @@ export async function investmentDeductionSchedule(
 
     const from = exigirPeriodo(inYear[0].month);
     const through = exigirPeriodo(inYear[inYear.length - 1].month);
-    const half = ultimoMesDeLaPrimeraMitad(from, through).mes;
-    if (compararPeriodos(half, acquired) < 0) { block('one_month_of_use', { month: inYear[0].month }); continue; }
+    const half = updateMonthOf(acquired, from, through);
     row.latest_month = formatearPeriodo(half);
     try {
       const f = await factorEntrePeriodos(acquired, half, { base: opts.base });

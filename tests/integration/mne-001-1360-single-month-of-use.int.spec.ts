@@ -12,7 +12,6 @@ import type { AgentContext } from '../../src/ai/context.js';
 import { assetSaleTaxSchedules, type AssetSaleTaxSchedule } from '../../src/services/fiscal/asset-sale-tax-schedule.js';
 import type { AssetSaleInRange } from '../../src/services/fiscal/provisional-isr-asset-sales.js';
 import { investmentDeductionSchedule, type InvestmentDeduction } from '../../src/services/fiscal/investment-deduction-schedule.js';
-import { t } from '../../src/i18n/index.js';
 
 // ============================================================
 // MNE-001-1360 (#1782) · ONE MONTH OF USE IS AN ODD NUMBER OF MONTHS.
@@ -33,8 +32,9 @@ import { t } from '../../src/i18n/index.js';
 //         0.9962, taken as 1 (CFF art. 17-A): 1,500.00; 55,500.00 pending.
 //   NOV   in use from 20 November 2026: December only. 1.0000, 1,500.00.
 //   SAME  acquired 1 January 2026, sold 15 February: the month before its only
-//         month is before its acquisition, and art. 31 names no period for it.
-//   DEC   acquired 1 December 2026: the same.
+//         month is before its acquisition. No time passed to update by (art.
+//         6o.), so 1.0000: 1,500.00, and 58,500.00 pending.
+//   DEC   acquired 1 December 2026: 1.0000, 1,500.00.
 // ============================================================
 
 apartarCatalogos('inpc_serie');
@@ -137,12 +137,14 @@ describe('an asset used one month only in the year (LISR art. 31)', () => {
     });
   });
 
-  it('acquired in the only month it was used, it stays out and says why', () => {
+  it('acquired in the only month it was used, there is nothing to update: factor 1, and its month is deducted', () => {
     for (const [key, month] of [['SAME', '2026-01'], ['DEC', '2026-12']]) {
-      expect(year[key]).toMatchObject({ blocked: 'one_month_of_use', updated_deduction: null, reason: { params: { month } } });
-      expect(t(year[key].reason!.key, year[key].reason!.params, 'en')).toMatch(/acquired in the only month .* before the acquisition/);
+      expect(year[key]).toMatchObject({
+        months: 1, latest_month: month, factor: '1.0000', updated_deduction: '1500.00', blocked: null,
+      });
     }
-    expect(sales.SAME).toMatchObject({ blocked: 'one_month_of_use', result: null });
-    expect(t(sales.SAME.reason!.key, sales.SAME.reason!.params, 'es')).toContain('anterior a la adquisición');
+    expect(sales.SAME).toMatchObject({
+      updateMonth: '2026-01', factor: '1.0000', pending: '58500.00', updated: '58500.00', result: '-18500.00', blocked: null,
+    });
   });
 });

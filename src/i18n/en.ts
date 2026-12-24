@@ -2597,7 +2597,7 @@ export const EN = {
   'help.asset.tax_schedule.export.option.base':
     'the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one',
   'help.asset.tax_schedule.export.footer':
-    'The deduction is what the tax calendar holds for the months of the year, posted or not; a month used in part is not deducted. An asset registered before that rule keeps its months and is named with both figures. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). An asset with a month not run, one acquired in its only month of use, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.\n' +
+    'The deduction is what the tax calendar holds for the months of the year, posted or not; a month used in part is not deducted. An asset registered before that rule keeps its months and is named with both figures. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). One acquired in the only month it was used has nothing to update: factor 1. An asset with a month not run, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.\n' +
     '\nExamples:\n' +
     '  The year, per asset:\n' +
     '    mnemosine asset tax-schedule export --year 2026\n' +
@@ -2618,8 +2618,6 @@ export const EN = {
     'it has live rows on the book the panel does not post ({book} is posted), so its tax column would mix the two books',
   'assets.tax_schedule.blocked.months_missing':
     'its tax calendar has no row for {months}, so the deduction of the year is not complete. Run {count, plural, one {that month} other {those months}} (mnemosine depreciation post); what was deducted before this system started to depreciate it is not here',
-  'assets.tax_schedule.blocked.one_month_of_use':
-    'it was acquired in the only month it was used in the year ({month}): LISR art. 31 ends the update on the month before, which is before the acquisition, and names no factor for that',
   'assets.tax_schedule.blocked.inpc': 'the INPC factor from {from} to {to} cannot be read ({detail})',
   'error.VALIDATION_ERROR.asset.tax_schedule_not_mexican':
     'The INPC update of the deduction of investments is Mexican law (LISR art. 31), and this entity does not keep Mexican books.',
@@ -12438,8 +12436,6 @@ WHAT IS RECORDED
   // MNE-001-1045 · why a sale's tax schedule could not be computed.
   'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
     'it was not used a whole month in {year} before the sale, so LISR art. 31 gives no period of use to update by',
-  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
-    'it was acquired in the only month it was used in {year} ({month}): LISR art. 31 ends the update on the month before, which is before the acquisition, and names no factor for that',
   'filing.workpaper.isr.asset_sale_blocked.inpc':
     'the INPC factor from {from} to {to} cannot be read ({detail})',
   'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':

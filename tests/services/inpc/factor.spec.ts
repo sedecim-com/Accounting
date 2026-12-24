@@ -4,6 +4,7 @@ import {
   factorDeActualizacion,
   normalizarBase,
   ultimoMesDeLaPrimeraMitad,
+  updateMonthOf,
   type IndiceEnPeriodo,
 } from '../../../src/services/fiscal/inpc/factor.js';
 import { formatearPeriodo } from '../../../src/services/fiscal/inpc/periodo.js';
@@ -193,5 +194,12 @@ describe('ultimoMesDeLaPrimeraMitad — LISR art. 31', () => {
     const december = ultimoMesDeLaPrimeraMitad({ anio: 2024, mes: 12 }, { anio: 2024, mes: 12 });
     expect(december).toEqual({ mes: { anio: 2024, mes: 11 }, meses: 1, impar: true });
     expect(ultimoMesDeLaPrimeraMitad({ anio: 2025, mes: 1 }, { anio: 2025, mes: 1 }).mes).toEqual({ anio: 2024, mes: 12 });
+  });
+
+  it('MNE-001-1360: the update of a deduction never ends before the acquisition', () => {
+    const december = { anio: 2024, mes: 12 };
+    expect(updateMonthOf(december, december, december)).toEqual(december);
+    expect(updateMonthOf({ anio: 2024, mes: 11 }, december, december)).toEqual({ anio: 2024, mes: 11 });
+    expect(updateMonthOf({ anio: 2023, mes: 5 }, { anio: 2024, mes: 1 }, december)).toEqual({ anio: 2024, mes: 6 });
   });
 });

@@ -225,3 +225,16 @@ export function ultimoMesDeLaPrimeraMitad(inicio: Periodo, fin: Periodo): MitadD
     impar: meses % 2 === 1,
   };
 }
+
+/**
+ * The month the update of a deduction runs to (LISR art. 31), from the month
+ * of acquisition: the last one of the first half of the months of use, and
+ * never one before the acquisition (MNE-001-1360). An asset acquired in the
+ * only month it was used has no time to update by: art. 6o. updates what
+ * varied «por el transcurso del tiempo», so its factor is 1, which is also the
+ * least the CFF admits (art. 17-A). The month's deduction itself is still owed.
+ */
+export function updateMonthOf(acquired: Periodo, from: Periodo, through: Periodo): Periodo {
+  const half = ultimoMesDeLaPrimeraMitad(from, through).mes;
+  return compararPeriodos(half, acquired) < 0 ? acquired : half;
+}

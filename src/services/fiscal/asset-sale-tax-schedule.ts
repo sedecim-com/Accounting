@@ -7,7 +7,7 @@ import { booksOf, scheduleRowsThrough } from '../assets/asset-book-diff.js';
 import { completeMonthsBeforeSale, scheduleStartSql } from '../assets/tax-months.js';
 import { ASSET_DISPOSAL_MONTH_DEPRECIATION_KEY } from '../assets/asset-dispose.js';
 import { factorEntrePeriodos } from './inpc/inpc-service.js';
-import { ultimoMesDeLaPrimeraMitad } from './inpc/factor.js';
+import { updateMonthOf } from './inpc/factor.js';
 import { compararPeriodos, formatearPeriodo, sumarMeses, type Periodo } from './inpc/periodo.js';
 import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 
@@ -57,9 +57,6 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 //
 // IT FAILS CLOSED, naming the reason, instead of guessing (`blocked`):
 //   · no_month_of_use: the period has no month;
-//   · one_month_of_use: it was acquired in the only month it was used, so the
-//     month before, where art. 31 ends the update, precedes the acquisition
-//     that starts it (MNE-001-1360);
 //   · inpc: an index is missing, or the two are on different bases;
 //   · tax_book_locked: the asset has live rows on the book the panel does
 //     not post;
@@ -90,7 +87,6 @@ import type { AssetSaleInRange } from './provisional-isr-asset-sales.js';
 
 export type AssetSaleBlock =
   | 'no_month_of_use'
-  | 'one_month_of_use'
   | 'inpc'
   | 'tax_book_locked'
   | 'tax_rows_missing'
@@ -254,12 +250,8 @@ export async function assetSaleTaxSchedules(
       continue;
     }
     if (!use) { block('no_month_of_use', { year }); continue; }
-    const half = ultimoMesDeLaPrimeraMitad(use.from, use.through).mes;
     const acquired = periodOf(a.acquired);
-    if (compararPeriodos(half, acquired) < 0) {
-      block('one_month_of_use', { year, month: formatearPeriodo(use.from) });
-      continue;
-    }
+    const half = updateMonthOf(acquired, use.from, use.through);
     let factor: string;
     try {
       factor = (await factorEntrePeriodos(acquired, half)).factor;

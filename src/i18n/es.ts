@@ -2286,7 +2286,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'help.asset.tax_schedule.export.option.base':
     'la base del INPC que se lee (como la imprime mnemosine inpc list), cuando un mes está cargado en más de una',
   'help.asset.tax_schedule.export.footer':
-    'La deducción es lo que tiene el calendario fiscal en los meses del año, contabilizado o no; un mes usado en parte no se deduce. Un activo dado de alta antes de esa regla conserva sus meses y se nombra con las dos cifras. El factor divide el INPC del último mes de la primera mitad del periodo de uso en el año entre el INPC del mes de adquisición, a cuatro decimales; uno menor que 1 se muestra y se aplica 1 (CFF art. 17-A). Un activo con un mes sin correr, uno adquirido en su único mes de uso, o con un INPC que falta o está en otra base se nombra, queda fuera del total y hace que el comando salga con 4. Lo que a un activo vendido o retirado le faltaba por deducir no está aquí. No se contabiliza ni se escribe nada.\n' +
+    'La deducción es lo que tiene el calendario fiscal en los meses del año, contabilizado o no; un mes usado en parte no se deduce. Un activo dado de alta antes de esa regla conserva sus meses y se nombra con las dos cifras. El factor divide el INPC del último mes de la primera mitad del periodo de uso en el año entre el INPC del mes de adquisición, a cuatro decimales; uno menor que 1 se muestra y se aplica 1 (CFF art. 17-A). Uno adquirido en el único mes en que se usó no tiene qué actualizar: factor 1. Un activo con un mes sin correr, o con un INPC que falta o está en otra base se nombra, queda fuera del total y hace que el comando salga con 4. Lo que a un activo vendido o retirado le faltaba por deducir no está aquí. No se contabiliza ni se escribe nada.\n' +
     '\nEjemplos:\n' +
     '  El año, por activo:\n' +
     '    mnemosine asset tax-schedule export --year 2026\n' +
@@ -2304,8 +2304,6 @@ export const ES: Record<keyof typeof EN, string> = {
     'tiene renglones vivos en el libro que el panel no contabiliza (se contabiliza {book}), así que su columna fiscal mezclaría los dos libros',
   'assets.tax_schedule.blocked.months_missing':
     'su calendario fiscal no tiene renglón de {months}, así que la deducción del año no está completa. Corre {count, plural, one {ese mes} other {esos meses}} (mnemosine depreciation post); lo deducido antes de que este sistema empezara a depreciarlo no está aquí',
-  'assets.tax_schedule.blocked.one_month_of_use':
-    'se adquirió en el único mes en que se usó en el año ({month}): el art. 31 de la LISR termina la actualización en el mes anterior, que es anterior a la adquisición, y no da un factor para ese caso',
   'assets.tax_schedule.blocked.inpc': 'no se puede leer el factor del INPC de {from} a {to} ({detail})',
   'error.VALIDATION_ERROR.asset.tax_schedule_not_mexican':
     'La actualización por INPC de la deducción de inversiones es ley mexicana (LISR art. 31), y esta entidad no lleva libros mexicanos.',
@@ -11186,8 +11184,6 @@ QUÉ QUEDA REGISTRADO
   // MNE-001-1045 · why a sale's tax schedule could not be computed.
   'filing.workpaper.isr.asset_sale_blocked.no_month_of_use':
     'no se usó un mes completo en {year} antes de la venta, así que el art. 31 de la LISR no da periodo de uso con el cual actualizar',
-  'filing.workpaper.isr.asset_sale_blocked.one_month_of_use':
-    'se adquirió en el único mes en que se usó en {year} ({month}): el art. 31 de la LISR termina la actualización en el mes anterior, que es anterior a la adquisición, y no da un factor para ese caso',
   'filing.workpaper.isr.asset_sale_blocked.inpc':
     'no se puede leer el factor del INPC de {from} a {to} ({detail})',
   'filing.workpaper.isr.asset_sale_blocked.tax_book_locked':
