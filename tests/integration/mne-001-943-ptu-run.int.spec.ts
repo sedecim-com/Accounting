@@ -11,6 +11,7 @@ import { createJournalEntry, drainAttestations, postJournalEntry } from '../../s
 import { JournalEntryType } from '../../src/types/index.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, markPayRunPaid } from '../../src/services/payroll/common/pay-run-service.js';
+import { setEmployeeFiscalData } from '../../src/services/payroll/common/employee-service.js';
 import { draftPayRunEntry, postPayRunEntry, previewPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
@@ -457,5 +458,26 @@ describe('ptu run, a worker with less than three years of service', () => {
     expect((await sheet('--position-average', 'N=58000')).row).toMatchObject({ position_average: '58000.00', paid: '58000.00' });
     runId = await bonusRun(await period('2026-06-01', '2026-06-30', '2026-06-30'));
     expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
+  });
+
+  it('the position that counts is the one held on the pay date of the run', async () => {
+    // MNE-001-1375. STPS guide of 25 March 2022: «que ocupan en ese momento». N, a cashier by the employee file,
+    // is a supervisor from 15 June 2026, and the run of June pays on the 30th.
+    await setEmployeeFiscalData('N', { position: 'Supervisora', position_from: '2026-06-15' }, scope, { userId: f.userId });
+    // Calculated before anyone recorded it, the run pays the cashier's 55,000.00. On its pay date N is no cashier:
+    // without the average of a supervisor the cap is three months of salary, 45,000.00, and the run no longer ties.
+    await expect(approvePayRun(runId, f.userId, scope)).rejects.toThrow(
+      /no longer ties to the PTU sheet of 2025 \(paid ≠ sheet\): N 55000\.00 ≠ 45000\.00/);
+    const refused = await run();
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.err).toContain('N Worker N (60000.00 > 45000.00), whose position on 2026-06-30 is "Supervisora"');
+    expect(refused.err).toContain('Positions with PTU on file from 2023 to 2025: "cajera".');
+    // That nobody was paid PTU as a supervisor is the employer's to state: with 0 the run pays three months of salary.
+    expect(rowOf(await run('--position-average', 'N=0'))).toMatchObject({ employees: 1, gross: '45000.00' });
+    // A run paid on 31 May 2026, when N was still a cashier, pays the cashier's average and ties when it is approved.
+    await query(`UPDATE pay_runs SET status = 'voided' WHERE id = $1 AND tenant_id = $2`, [runId, f.tenantId]);
+    runId = await bonusRun();
+    expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
+    await approvePayRun(runId, f.userId, scope);
   });
 });

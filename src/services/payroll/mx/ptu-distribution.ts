@@ -6,6 +6,7 @@ import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/e
 import { PTU_SOURCE_TYPE } from '../../accruals/ptu.js';
 import { YEAR_END_PERIOD_NUMBER } from '../../accounting/fiscal-calendar-service.js';
 import { queryAccumulatedBalances } from '../../reporting/report-service.js';
+import { todayFor } from '../../policy/today.js';
 import { PTU_EARNING } from './isr-exemption.js';
 
 // ============================================================
@@ -48,13 +49,26 @@ import { PTU_EARNING } from './isr-exemption.js';
 //     MNE-001-1352). The caller states it per worker (`positionAverages`), or
 //     it is the average the ledger holds for the workers of the same
 //     position in the employee file: per year the mean of what each received, then the
-//     mean of the years. Each position is the one held that day (MNE-001-1375): when
-//     the PTU was paid, and at the end of the year (or on leaving) for the worker. A
-//     position nobody was paid PTU in averages zero, once the file has the position
-//     of everybody who was. The cap is the largest of the three figures. When the
-//     cap cuts such a worker and the average is not stated, nor in a ledger
-//     that covers the three years, the sheet names them
-//     (PTU-POSITION-AVERAGE-MISSING) and `ptu run` refuses to pay them.
+//     mean of the years. Each position is the one held that day (MNE-001-1375):
+//       - THE WORKER'S, on the day the distribution is applied: the guide speaks
+//         of the position held at that moment, and the Court (AR 633/2023) of
+//         the one the person who benefits holds now; both are quoted in
+//         payroll.md. That day is the pay date of the run when the sheet is
+//         read for one (`appliedOn`), the day of the reading otherwise, and the
+//         day of leaving for who left before it.
+//       - THE PTU PAID, in the position its worker held on each pay date: the
+//         rows are by worker, year and position, so a year paid in two
+//         positions counts in each. The worker's own average still adds up the
+//         whole year.
+//     A position that matches none that was paid PTU gives NO figure, and so
+//     does a ledger with no PTU at all: that nobody in a position was paid PTU
+//     is for the employer to state (`--position-average <number>=0`), never
+//     for the sheet to assume. The cap is the largest of the three figures.
+//     When the cap cuts such a worker and the average is not stated, nor in a
+//     ledger that covers the three years, the sheet names them with the
+//     position the file gives them, the positions that do have PTU on file and
+//     who was paid PTU with none (PTU-POSITION-AVERAGE-MISSING), and `ptu run`
+//     refuses to pay them.
 //   · The confidence reference is the best-paid worker named `ordinary` (fr. II:
 //     the unionised worker, or failing one, the permanent worker); the ledger
 //     does not know who is unionised, so the sheet names the reference.
@@ -221,31 +235,97 @@ export interface PtuDistributionSheet extends PtuDistribution {
   provisioned: string;
   /** Workers with less than three years cut by a cap that lacks the average of their position. */
   position_average_missing: PtuShare[];
+  /** What the employee file holds about positions; null when no worker lacks the average of theirs. */
+  positions_on_file: PtuPositionsOnFile | null;
   findings: Array<{ code: string; text: KeyedText }>;
+}
+
+/** What the employee file holds about positions, read when the sheet lacks the average of one. */
+export interface PtuPositionsOnFile {
+  /** Employee id to the position held on the day the distribution is applied, as recorded, and that day. */
+  held: ReadonlyMap<string, { position: string | null; on: string }>;
+  /** The positions some worker was paid PTU in from Y-2 to Y, as recorded. */
+  paid: readonly string[];
+  /** Who was paid PTU in those years with no position on file on the pay date. */
+  unplaced: readonly string[];
 }
 
 function refuse(key: KeyedText['key'], params?: Record<string, string | number>): ValidationError {
   return new ValidationError({ key, params });
 }
 
-/** Each worker with their share and the cap that cuts it, for a message. */
-export function cutWorkers(workers: readonly PtuShare[]): string {
-  return workers.map((w) => `${w.employee_number} ${w.name} (${w.share} > ${w.cap})`).join('; ');
+/**
+ * What the sheet's finding and the refusal of `ptu run` say of `workers`, cut
+ * without the average of their position: each with the share, the cap and the
+ * position the file gives them on its day, then the positions that do have PTU
+ * on file, so one written differently is seen at once, and who was paid PTU
+ * with none on file.
+ */
+export function positionAverageMissing(
+  key: 'ptu.allocate.finding.position_average_missing' | 'error.VALIDATION_ERROR.ptu.run.position_average_missing',
+  sheet: Pick<PtuDistributionSheet, 'year' | 'positions_on_file'>,
+  workers: readonly PtuShare[]
+): KeyedText {
+  const file = sheet.positions_on_file;
+  const positions = (file?.paid ?? []).map((p) => `"${p}"`);
+  const unplaced = file?.unplaced ?? [];
+  return {
+    key,
+    params: {
+      year: sheet.year, from: sheet.year - 2, to: sheet.year,
+      paid_positions: positions.length, positions: positions.join(', '),
+      unplaced_workers: unplaced.length, unplaced: unplaced.join('; '),
+    },
+    lists: { workers: { join: '; ', items: workers.map((w): KeyedText => {
+      const held = file?.held.get(w.employee_id);
+      const who = { number: w.employee_number, name: w.name, share: w.share, cap: w.cap, day: held?.on ?? '' };
+      return held?.position
+        ? { key: 'ptu.allocate.finding.position_average_missing.worker', params: { ...who, position: held.position } }
+        : { key: 'ptu.allocate.finding.position_average_missing.worker_no_position', params: who };
+    }) } },
+  };
 }
 
 /**
- * The position employee `e` held on `day`: of the ones the trail keeps with their
- * day (`setEmployeeFiscalData`), the one that begins last among those that had
- * begun, whenever it was recorded, and of two that begin the same day the one
- * recorded last, so a correction wins over what it corrects; before the first,
- * the one on file until then. A position with no trail is the one of the
- * column. Reads the CTE `held`.
+ * The position employee `e` held on `day`, as recorded: of the ones the trail
+ * keeps with their day (`setEmployeeFiscalData`), the one that begins last among
+ * those that had begun, whenever it was recorded, and of two that begin the same
+ * day the one recorded last, so a correction wins over what it corrects; before
+ * the first, the one on file until then. A position with no trail is the one of
+ * the column. Reads the CTE `held`.
  */
-const positionOn = (day: string): string => `lower(btrim(CASE
+const positionOn = (day: string): string => `(CASE
   WHEN EXISTS (SELECT 1 FROM held h WHERE h.employee_id = e.id) THEN COALESCE(
     (SELECT h.position FROM held h WHERE h.employee_id = e.id AND h.since <= ${day} ORDER BY h.since DESC, h.at DESC LIMIT 1),
     (SELECT h.before FROM held h WHERE h.employee_id = e.id ORDER BY h.at LIMIT 1))
-  ELSE e.puesto END))`;
+  ELSE e.puesto END)`;
+
+/**
+ * The CTEs of the PTU paid from Y-2 to Y. `ptu` has a row per worker, year and
+ * position held on the pay date: `position` is what two positions are compared
+ * by (case and outer blanks apart, '' for none on file) and `label` one of its
+ * spellings as recorded. Reads $1 the entity, $2 the tenant, $3 and $4 the first
+ * and last day of the year, and `earning`, the placeholder of the PTU earning.
+ */
+const paidPtu = (earning: string): string => `held AS (
+         SELECT a.entity_id AS employee_id, a.new_values->>'puesto' AS position, (a.new_values->>'position_from')::date AS since,
+                a.old_values->>'puesto' AS before, a."timestamp" AS at
+           FROM audit_log a
+          WHERE a.tenant_id = $2 AND a.legal_entity_id = $1 AND a.entity_type = 'employees' AND a.new_values ? 'position_from'
+       ), paid AS (
+         SELECT p.employee_id, e.employee_number, concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
+                EXTRACT(YEAR FROM pp.pay_date) AS yr, pe.amount, COALESCE(btrim(${positionOn('pp.pay_date')}), '') AS label
+           FROM paychecks p
+           JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2
+           JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
+           JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
+           JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = ${earning}
+          WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN ($3::date - INTERVAL '2 years')::date AND $4::date
+       ), ptu AS (
+         SELECT employee_id, yr, lower(label) AS position, MIN(label) AS label,
+                MIN(employee_number) AS employee_number, MIN(name) AS name, SUM(amount) AS amount
+           FROM paid GROUP BY 1, 2, 3 HAVING SUM(amount) > 0
+       )`;
 
 /** The live `ptu close` entry of a year, as `ptu close` finds it. One statement. */
 export async function liveClose(
@@ -271,7 +351,9 @@ export async function liveClose(
  * Reads the sheet of `year`. `roles` maps an employee number to its role; a
  * number not among the entity's paid workers of the year is refused, and
  * so is a position average stated for who has three years of service. Five
- * statements, all bounded by the entity, none per worker. On `tx` when given.
+ * statements, one more for what the file holds about positions when a worker
+ * lacks the average of theirs, and the house clock's when no day is given; all
+ * bounded by the entity, none per worker. On `tx` when given.
  */
 export async function readPtuDistribution(
   scope: EntityScope,
@@ -280,6 +362,11 @@ export async function readPtuDistribution(
     roles: ReadonlyMap<string, Exclude<PtuRole, 'ordinary'>>;
     /** Employee number to the three-year average PTU of their position, stated by the caller. */
     positionAverages?: ReadonlyMap<string, string>;
+    /**
+     * The day the distribution is applied, on which each worker's own position is
+     * read: the pay date of the run that pays it. Without one, the entity's today.
+     */
+    appliedOn?: string;
   },
   tx?: pg.PoolClient
 ): Promise<PtuDistributionSheet> {
@@ -289,6 +376,7 @@ export async function readPtuDistribution(
   const from = `${year}-01-01`;
   const to = `${year}-12-31`;
   const read = async (client: pg.PoolClient): Promise<PtuDistributionSheet> => {
+    const appliedOn = input.appliedOn ?? (await todayFor({ tenantId, entityId }, { client }));
     const { rows: [entity] } = await client.query<{ provision_id: string | null }>(
       `SELECT (SELECT r.account_id FROM account_roles r
                 WHERE r.entity_id = le.id AND r.tenant_id = le.tenant_id AND r.role = 'provision_ptu' AND r.qualifier IS NULL) AS provision_id
@@ -302,17 +390,14 @@ export async function readPtuDistribution(
 
     // Per worker: the days of the periods paid with salary, the salary in the
     // year, and the PTU paid in each of the calendar years Y-2 to Y, to the
-    // worker and, on average, to the workers of the same position.
+    // worker and, on average, to the workers of the position the worker holds
+    // on the day the distribution is applied ($7), or held on leaving. `prior`,
+    // the worker's own, adds up each whole year whatever the positions held in it.
     const { rows } = await client.query<{
       employee_id: string; employee_number: string; name: string; days: number; wages: string; prior: string[] | null;
-      under_three: boolean; position_average: string | null;
+      under_three: boolean; position_average: string | null; position: string | null; position_on: string;
     }>(
-      `WITH held AS (
-         SELECT a.entity_id AS employee_id, a.new_values->>'puesto' AS position, (a.new_values->>'position_from')::date AS since,
-                a.old_values->>'puesto' AS before, a."timestamp" AS at
-           FROM audit_log a
-          WHERE a.tenant_id = $2 AND a.legal_entity_id = $1 AND a.entity_type = 'employees' AND a.new_values ? 'position_from'
-       ), lines AS (
+      `WITH ${paidPtu('$6')}, lines AS (
          SELECT p.employee_id, pp.id AS period_id, pp.period_start, pp.period_end, pe.amount,
                 GREATEST(e.hire_date, pp.period_start, $3::date) AS d0,
                 LEAST(COALESCE(e.termination_date, pp.period_end), pp.period_end, $4::date) AS d1
@@ -330,18 +415,10 @@ export async function readPtuDistribution(
                 SUM(amount * (LEAST(period_end, $4::date) - GREATEST(period_start, $3::date) + 1)
                            / (period_end - period_start + 1))::text AS wages
            FROM lines GROUP BY employee_id
-       ), ptu AS (
-         SELECT p.employee_id, EXTRACT(YEAR FROM pp.pay_date) AS yr, SUM(pe.amount) AS amount,
-                (array_agg(${positionOn('pp.pay_date')} ORDER BY pp.pay_date DESC))[1] AS position
-           FROM paychecks p
-           JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2
-           JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
-           JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
-           JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = $6
-          WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN ($3::date - INTERVAL '2 years')::date AND $4::date
-          GROUP BY 1, 2 HAVING SUM(pe.amount) > 0
        ), prior AS (
-         SELECT employee_id, array_agg(amount::text ORDER BY yr) AS prior FROM ptu GROUP BY employee_id
+         SELECT employee_id, array_agg(amount::text ORDER BY yr) AS prior
+           FROM (SELECT employee_id, yr, SUM(amount) AS amount FROM paid GROUP BY 1, 2 HAVING SUM(amount) > 0) y
+          GROUP BY employee_id
        ), by_position AS (
          SELECT position, ROUND(AVG(amount), 2)::text AS average
            FROM (SELECT position, yr, AVG(amount) AS amount FROM ptu WHERE position <> '' GROUP BY 1, 2) y
@@ -351,15 +428,15 @@ export async function readPtuDistribution(
               concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
               d.days, w.wages, py.prior,
               e.hire_date + INTERVAL '3 years' > LEAST(e.termination_date, $4::date) + INTERVAL '1 day' AS under_three,
-              COALESCE(bp.average, CASE WHEN own.position <> '' AND NOT EXISTS (
-                SELECT 1 FROM ptu WHERE COALESCE(position, '') = '') THEN '0.00' END) AS position_average
+              bp.average AS position_average, NULLIF(own.label, '') AS position, own.day::text AS position_on
          FROM days d JOIN wages w USING (employee_id)
          JOIN employees e ON e.id = d.employee_id
-        CROSS JOIN LATERAL (SELECT ${positionOn('LEAST(e.termination_date, $4::date)')} AS position) own
+        CROSS JOIN LATERAL (SELECT LEAST(e.termination_date, $7::date) AS day) applied
+        CROSS JOIN LATERAL (SELECT applied.day, COALESCE(btrim(${positionOn('applied.day')}), '') AS label) own
          LEFT JOIN prior py ON py.employee_id = d.employee_id
-         LEFT JOIN by_position bp ON bp.position = own.position
+         LEFT JOIN by_position bp ON bp.position = lower(own.label)
         ORDER BY e.employee_number COLLATE "C"`,
-      [entityId, tenantId, from, to, SALARY_EARNINGS, PTU_EARNING]
+      [entityId, tenantId, from, to, SALARY_EARNINGS, PTU_EARNING, appliedOn]
     );
 
     const known = new Set(rows.map((r) => r.employee_number));
@@ -405,14 +482,29 @@ export async function readPtuDistribution(
     }
     const missing = sheet.workers.filter((w) => w.under_three_years && new Decimal(w.over_cap).greaterThan(0)
       && (w.position_average_source === null || (w.position_average_source === 'ledger' && historyIncomplete)));
+    let positionsOnFile: PtuPositionsOnFile | null = null;
     if (missing.length > 0) {
-      findings.push({ code: 'PTU-POSITION-AVERAGE-MISSING', text: {
-        key: 'ptu.allocate.finding.position_average_missing', params: { workers: cutWorkers(missing) },
-      } });
+      const { rows: [file] } = await client.query<{ paid: string[]; unplaced: string[] }>(
+        `WITH ${paidPtu('$5')}
+         SELECT COALESCE((SELECT array_agg(label ORDER BY lower(label), label)
+                            FROM (SELECT MIN(label) AS label FROM ptu WHERE position <> '' GROUP BY position) p), '{}') AS paid,
+                COALESCE((SELECT array_agg(employee_number || ' ' || name ORDER BY employee_number COLLATE "C")
+                            FROM (SELECT employee_number, MIN(name) AS name FROM ptu WHERE position = ''
+                                   GROUP BY employee_id, employee_number) u), '{}') AS unplaced`,
+        [entityId, tenantId, from, to, PTU_EARNING]
+      );
+      positionsOnFile = {
+        held: new Map(rows.map((r) => [r.employee_id, { position: r.position, on: r.position_on }])),
+        paid: file.paid, unplaced: file.unplaced,
+      };
+      findings.push({
+        code: 'PTU-POSITION-AVERAGE-MISSING',
+        text: positionAverageMissing('ptu.allocate.finding.position_average_missing', { year, positions_on_file: positionsOnFile }, missing),
+      });
     }
     return {
       year, close_entry: { number: close.entry_number, status: close.status },
-      ...sheet, provisioned: cents(provisioned), position_average_missing: missing, findings,
+      ...sheet, provisioned: cents(provisioned), position_average_missing: missing, positions_on_file: positionsOnFile, findings,
     };
   };
   return tx ? read(tx) : withTransaction(read);

@@ -18,7 +18,8 @@ import { todayFor } from '../../src/services/policy/today.js';
 import { entityScope } from '../../src/database/scope.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { setEmployeeFiscalData, terminateEmployee } from '../../src/services/payroll/common/employee-service.js';
-import type { AppError } from '../../src/utils/errors.js';
+import { readPtuDistribution } from '../../src/services/payroll/mx/ptu-distribution.js';
+import { textIn, type AppError } from '../../src/utils/errors.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 
@@ -29,7 +30,14 @@ import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js'
 // whole PTU, 10 % of 600,000.00, is their share: 60,000.00. Three months of
 // salary are 45,000.00. S, a cashier with more than three years, received
 // 50,000.00, 55,000.00 and 60,000.00 of PTU in 2023, 2024 and 2025: 55,000.00
-// on average, which is the cap of N once N is a cashier (LFT art. 127 fr. VIII).
+// on average, which is the cap of N while N is a cashier (LFT art. 127 fr. VIII).
+//
+// The readings (the sources are quoted in src/ai/docs/payroll.md):
+//   · N's position is the one held on the day the distribution is applied:
+//     the day the sheet is read, or the pay date of the run that pays it.
+//   · The PTU a worker was paid counts in the position held on each pay date.
+//   · A position that matches none that was paid PTU gives no figure: the
+//     sheet asks, and only the employer states a 0.
 // ============================================================
 
 let f: Fixture;
@@ -103,12 +111,6 @@ async function pastRun(start: string, end: string, number: string, type: string,
     [paycheck, f.tenantId, runId, await idOf(number), amount]);
   await query('INSERT INTO paycheck_earnings (paycheck_id, earning_type, amount) VALUES ($1, $2, $3)', [paycheck, type, amount]);
 }
-
-const sheet = async () => {
-  const read = ['ptu', 'allocate', '--year', '2025'];
-  // The findings are for a person: `--json` leaves them out of stderr.
-  return { asks: (await cli(...read)).err.includes('--position-average'), row: rowOf(await cli(...read, '--json')) };
-};
 
 beforeAll(async () => {
   dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-1375-'));
@@ -225,15 +227,16 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
 });
 
 describe('MNE-001-1375 · the PTU distribution takes it from the employee file', () => {
+  let today: string;
+
   beforeAll(async () => {
     for (let m = 1; m <= 12; m++) {
       const days = new Date(Date.UTC(2025, m, 0)).getUTCDate();
       const mm = String(m).padStart(2, '0');
       await pastRun(`2025-${mm}-01`, `2025-${mm}-${days}`, 'N', 'salary', 500 * days);
     }
-    // The ledger covers 2023 to 2025.
+    // The ledger covers 2023 to 2025, and holds no PTU yet.
     await pastRun('2023-01-01', '2023-01-01', 'S', 'salary', 1);
-    for (const [y, amount] of [[2023, 50000], [2024, 55000], [2025, 60000]]) await pastRun(`${y}-05-02`, `${y}-05-02`, 'S', 'ptu', amount);
     const closed = await proposePtuAtClose(entityScope(f.tenantId, f.entityId), {
       year: 2025, userId: f.userId,
       figures: { accumulableIncome: '600000', authorizedDeductions: '0', nonDeductibleExemptPay: '0', source: 'Annual computation 2025' },
@@ -241,44 +244,134 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     const { rows: [entry] } = await query<{ id: string }>(
       'SELECT id FROM journal_entries WHERE entity_id = $1 AND entry_number = $2', [f.entityId, closed.entry?.number]);
     await postJournalEntry(entry.id, f.userId);
+    today = await todayFor({ tenantId: f.tenantId, entityId: f.entityId });
   }, 120_000);
 
   const position = async (number: string, text: string, from: string) =>
     expect((await cli('employee', 'edit', number, '--position', text, '--position-from', from)).err).toBe('');
 
-  it('without it, the sheet asks for the average and names the command that records the position', async () => {
-    const r = await cli('ptu', 'allocate', '--year', '2025');
-    expect(r.err).toContain('--position-average');
-    expect(r.err).toContain('mnemosine employee edit <number> --position');
+  /** The sheet of 2025 as `ptu allocate` gives it: what it says to a person, and the row of one worker. */
+  const sheet = async (number = 'N', ...flags: string[]) => {
+    const read = ['ptu', 'allocate', '--year', '2025', ...flags];
+    // The findings are for a person: `--json` leaves them out of stderr.
+    const said = (await cli(...read)).err;
+    const { rows } = JSON.parse((await cli(...read, '--json')).out) as { rows: Array<Record<string, unknown>> };
+    return { asks: said.includes('--position-average <number>=<amount>'), said, row: rows.find((r) => r.employee_number === number) };
+  };
+  /** The same sheet read on `day`: only the house clock is fixed. */
+  const sheetOn = async (day: string, number = 'N') => {
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date(`${day}T18:00:00Z`));
+    try {
+      return await sheet(number);
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+
+  it('without it, the sheet asks for the average, names the worker and the command that records the position', async () => {
+    const { said, row } = await sheet();
+    expect(row).toMatchObject({ share: '60000.00', position_average: null, cap: '45000.00', paid: '45000.00' });
+    expect(said).toContain('--position-average');
+    expect(said).toContain('mnemosine employee edit <number> --position');
+    expect(said).toContain(`N Worker N (60000.00 > 45000.00), with no position on file on ${today}`);
+  });
+
+  it('a ledger that covers the three years and holds no PTU gives no figure: the sheet asks, naming the worker and the position', async () => {
+    await position('N', 'Cajero', '2025-01-01');
+    const { asks, said, row } = await sheet();
+    // Never a silent 0.00: three months of salary, 45,000.00, cut the share of 60,000.00 and the sheet says what it lacks.
+    expect(row).toMatchObject({ position_average: null, cap: '45000.00', paid: '45000.00' });
+    expect(asks).toBe(true);
+    expect(said).toContain(`N Worker N (60000.00 > 45000.00), whose position on ${today} is "Cajero"`);
+    expect(said).toContain('No position on file was paid PTU from 2023 to 2025.');
+  });
+
+  it('a position written differently from the one that was paid PTU gives no figure either: the finding shows both, and 0 can be stated', async () => {
+    // S, «Cajera» since 2021, was paid PTU on 2 May of the three years.
+    for (const [y, amount] of [[2023, 50000], [2024, 55000], [2025, 60000]]) await pastRun(`${y}-05-02`, `${y}-05-02`, 'S', 'ptu', amount);
+    const { asks, said, row } = await sheet();
+    expect(row).toMatchObject({ position_average: null, cap: '45000.00', paid: '45000.00' });
+    expect(asks).toBe(true);
+    expect(said).toContain(`whose position on ${today} is "Cajero". Positions with PTU on file from 2023 to 2025: "Cajera".`);
+    const read = await readPtuDistribution(entityScope(f.tenantId, f.entityId), { year: 2025, roles: new Map() });
+    const finding = read.findings.find((x) => x.code === 'PTU-POSITION-AVERAGE-MISSING');
+    expect(finding && textIn(finding.text, 'es')).toContain(
+      `N Worker N (60000.00 > 45000.00), con puesto "Cajero" al ${today}. Puestos con PTU registrada de 2023 a 2025: "Cajera".`);
+    // That nobody in the position «Cajero» was paid PTU is the employer's to state, and 0 states it.
+    expect(await sheet('N', '--position-average', 'N=0')).toMatchObject({
+      asks: false, row: { position_average: '0.00', cap: '45000.00', paid: '45000.00' },
+    });
   });
 
   it('ACCEPTANCE: with it, the average of the position comes from the ledger and nothing is asked', async () => {
+    // The same day recorded again corrects the spelling. S, a cashier: (50,000 + 55,000 + 60,000) / 3 = 55,000.00.
     await position('N', 'cajera', '2025-01-01');
+    expect(rowOf(await cli('employee', 'show', 'N', '--json'))).toMatchObject({ position: 'cajera' });
     expect(await sheet()).toMatchObject({ asks: false, row: { position_average: '55000.00', cap: '55000.00', paid: '55000.00' } });
   });
 
-  it('a position held from a later year does not move the distribution of 2025', async () => {
+  it('the position that counts is the one held on the day the distribution is applied, not at the end of the year', async () => {
+    // STPS guide of 25 March 2022: «que ocupan en ese momento». SCJN, AR 633/2023: «que actualmente ocupa la persona que se beneficiará».
     await position('N', 'Supervisora', '2026-02-01');
-    expect(await sheet()).toMatchObject({ asks: false, row: { position_average: '55000.00' } });
-    // Nor does one that S, who sets the average, took after the payments.
+    // Read on 31 January 2026, N is still a cashier: 55,000.00.
+    expect(await sheetOn('2026-01-31')).toMatchObject({ asks: false, row: { position_average: '55000.00', cap: '55000.00', paid: '55000.00' } });
+    // Read on 1 February, N is a supervisor, a position nobody was paid PTU in: no figure, three months of salary cut, and the sheet asks.
+    const later = await sheetOn('2026-02-01');
+    expect(later).toMatchObject({ asks: true, row: { position_average: null, cap: '45000.00', paid: '45000.00' } });
+    expect(later.said).toContain('N Worker N (60000.00 > 45000.00), whose position on 2026-02-01 is "Supervisora"');
+    // The position S took after the payments does not move what a cashier was paid.
     await position('S', 'Gerente', '2026-02-01');
-    expect(await sheet()).toMatchObject({ asks: false, row: { position_average: '55000.00' } });
+    expect(await sheetOn('2026-01-31')).toMatchObject({ asks: false, row: { position_average: '55000.00' } });
   });
 
-  it('two payments of one year count as that year once, though the position changed between them', async () => {
-    // S was paid 60,000.00 as a cashier in May 2025 and 6,000.00 as a manager in December: 66,000.00 for 2025.
+  it('the PTU of a year counts in the position held on each pay date', async () => {
+    // S was paid 60,000.00 as a cashier in May 2025 and, a manager from November, 6,000.00 in December.
     await position('S', 'Gerente', '2025-11-01');
     await pastRun('2025-12-05', '2025-12-05', 'S', 'ptu', 6000);
-    await position('N', 'Gerente', '2025-01-01');
-    expect(await sheet()).toMatchObject({ row: { position_average: '66000.00' } });
+    // The cashier's average keeps its three years: (50,000 + 55,000 + 60,000) / 3 = 55,000.00.
+    expect(await sheetOn('2026-01-31')).toMatchObject({ asks: false, row: { position_average: '55000.00', cap: '55000.00', paid: '55000.00' } });
+    // The manager's is what a manager was paid in the one year one was: 6,000.00 / 1 = 6,000.00.
+    // It is under three months of salary, 45,000.00, which stay the cap.
+    await position('N', 'Gerente', '2026-03-01');
+    expect(await sheet()).toMatchObject({ asks: false, row: { position_average: '6000.00', cap: '45000.00', paid: '45000.00' } });
   });
 
-  it('a position nobody was paid PTU in averages 0.00 without asking, while the file knows the position of all who were', async () => {
-    await position('N', 'Almacenista', '2025-06-01');
-    expect(await sheet()).toMatchObject({ asks: false, row: { position_average: '0.00', cap: '45000.00', paid: '45000.00' } });
-    // Someone paid PTU has no position on file: they could be of this one, so it is asked.
+  it('a position nobody was paid PTU in is asked, showing the positions that were and who was paid PTU with none on file', async () => {
+    await position('N', 'Almacenista', '2026-04-01');
     await cli('employee', 'create', '--file', record('U', person('U')), '--hire-date', '2020-01-01');
     await pastRun('2024-05-03', '2024-05-03', 'U', 'ptu', 58000);
-    expect(await sheet()).toMatchObject({ asks: true, row: { position_average: null } });
+    const { asks, said, row } = await sheet();
+    expect(row).toMatchObject({ position_average: null, cap: '45000.00', paid: '45000.00' });
+    expect(asks).toBe(true);
+    expect(said).toContain(`N Worker N (60000.00 > 45000.00), whose position on ${today} is "Almacenista"`);
+    expect(said).toContain(
+      'Positions with PTU on file from 2023 to 2025: "Cajera", "Gerente". Paid PTU in those years with no position on file on the pay date: U Worker U.');
+  });
+
+  it('who left is read in the position held on the day of leaving', async () => {
+    // X, a cashier from the hire, was recorded as a manager from September before anyone recorded that X had left in June.
+    await cli('employee', 'create', '--file', record('X', person('X', { position: 'Cajera' })), '--hire-date', '2025-01-01');
+    await position('X', 'Gerente', '2025-09-01');
+    await terminateEmployee(await idOf('X'), '2025-06-30', 'Resignation', entityScope(f.tenantId, f.entityId));
+    await pastRun('2025-06-02', '2025-06-30', 'X', 'salary', 14500);
+    // On 30 June 2025 X was a cashier: the cashier's 55,000.00, not the manager's 6,000.00.
+    expect((await sheet('X')).row).toMatchObject({ position_average: '55000.00' });
+  });
+
+  it('before the first position with a day, the worker held the one that was on file until then', async () => {
+    // B's file said «Cajera» before positions had days; B is a supervisor from 1 March 2026.
+    await cli('employee', 'create', '--file', record('B', person('B')), '--hire-date', '2025-01-01');
+    await query(`UPDATE employees SET puesto = 'Cajera' WHERE id = $1`, [await idOf('B')]);
+    await position('B', 'Supervisora', '2026-03-01');
+    await pastRun('2025-07-02', '2025-07-31', 'B', 'salary', 15000);
+    expect((await sheetOn('2026-02-15', 'B')).row).toMatchObject({ position_average: '55000.00' });
+    expect((await sheetOn('2026-03-01', 'B')).row).toMatchObject({ position_average: null });
+  });
+
+  it("the worker's own three-year average still adds up the whole year, whatever the positions held in it", async () => {
+    // S, with one day of salary in 2025, is on the sheet. 2023: 50,000.00. 2024: 55,000.00.
+    // 2025: 60,000.00 as a cashier + 6,000.00 as a manager = 66,000.00. (50,000 + 55,000 + 66,000) / 3 = 57,000.00.
+    await pastRun('2025-12-31', '2025-12-31', 'S', 'salary', 1);
+    expect((await sheet('S')).row).toMatchObject({ prior_average: '57000.00', position_average: null });
   });
 });
