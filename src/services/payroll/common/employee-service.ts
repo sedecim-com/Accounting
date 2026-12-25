@@ -413,14 +413,18 @@ const FISCAL_COLUMNS = [
  * `positionTrail` is the rows of the trail that record a position, for a
  * statement that names them `held`: the employee, the position, the day it
  * begins, the one the file held until then (on a record that replaced it) and
- * when it was recorded. `tenant` is a placeholder and `of` a condition over
- * the alias `a` that bounds them to an entity or to an employee.
+ * when it was recorded. They are always read of one legal entity: the trail also
+ * keeps the body of every REST request, which names none, and what a body says
+ * of a position is not a record of it. `tenant`, `entity` and `employee` (to read
+ * one alone) are SQL.
  */
-export const positionTrail = (bound: { tenant: string; of: string }): string =>
+export const positionTrail = (bound: { tenant: string; entity: string; employee?: string }): string =>
   `SELECT a.entity_id AS employee_id, a.new_values->>'puesto' AS position, (a.new_values->>'position_from')::date AS since,
           a.old_values->>'puesto' AS before, a."timestamp" AS at
      FROM audit_log a
-    WHERE a.tenant_id = ${bound.tenant} AND ${bound.of} AND a.entity_type = 'employees' AND a.new_values ? 'position_from'`;
+    WHERE a.tenant_id = ${bound.tenant} AND a.legal_entity_id = ${bound.entity}
+      AND a.entity_type = 'employees'${bound.employee === undefined ? '' : ` AND a.entity_id = ${bound.employee}`}
+      AND a.new_values ? 'position_from'`;
 
 /**
  * The position employee `e` held on `day`, as recorded: of the ones the trail

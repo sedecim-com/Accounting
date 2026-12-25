@@ -215,7 +215,11 @@ async function stampHoldingThePaycheck(
     // today (MNE-001-1375; the SAT's filling guide of the complement, quoted in payroll.md): the one the
     // trail gives on the last day of the period, or on the day of leaving for who left before it.
     `WITH held AS (
-       ${positionTrail({ tenant: '$2', of: 'a.entity_id = (SELECT x.employee_id FROM paychecks x WHERE x.id = $1 AND x.tenant_id = $2)' })}
+       ${positionTrail({
+         tenant: '$2',
+         entity: '(SELECT x.entity_id FROM employees x JOIN paychecks y ON y.employee_id = x.id WHERE y.id = $1 AND y.tenant_id = $2)',
+         employee: '(SELECT y.employee_id FROM paychecks y WHERE y.id = $1 AND y.tenant_id = $2)',
+       })}
      )
      SELECT p.id AS paycheck_id, p.tenant_id,
             p.cfdi_uuid, p.cfdi_status, p.cfdi_stamped_at,

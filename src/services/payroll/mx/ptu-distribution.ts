@@ -294,7 +294,7 @@ export function positionAverageMissing(
 // (tests/integration/schema-contract.int.spec.ts) tells a CTE from a table.
 
 /** The body of `held`: the trail of positions of the entity ($1) of the tenant ($2), which `positionOn` reads. */
-const ENTITY_TRAIL = positionTrail({ tenant: '$2', of: 'a.legal_entity_id = $1' });
+const ENTITY_TRAIL = positionTrail({ tenant: '$2', entity: '$1' });
 
 /**
  * The body of `paid`: a line per PTU earning paid from Y-2 to Y. `label` is the
