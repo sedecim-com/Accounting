@@ -2632,7 +2632,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     // MNE-001-083 · #305: the owner's decision of 2026-09-26 named it
     // revaluacion_cambiaria_reversion = revertir_al_inicio; new keys are born
     // English. Read by fx-revaluation.ts, which fails closed on any other value.
-    // TODO(#305): offer no_reversal once payments measure the realised difference against the book rate.
+    // TODO(#1523): offer no_reversal once payments measure the realised difference against the book rate.
     key: 'fx_revaluation_reversal',
     textKey: 'fx_revaluation_reversal',
     category: 'contable',

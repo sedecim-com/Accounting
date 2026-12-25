@@ -77,7 +77,7 @@ const CLOSING_SOURCE: Record<string, string | null> = {
 };
 
 /** fx_revaluation_reversal values this reader understands. Anything else fails closed. */
-// TODO(#305): offer no_reversal once payments measure the realised difference against the book rate.
+// TODO(#1523): offer no_reversal once payments measure the realised difference against the book rate.
 const REVERSAL_POLICY: ReadonlySet<string> = new Set(['reverse_on_day_one']);
 
 /** fx_revaluation_unmarked_account: what the run does with a foreign balance nobody marked (MNE-001-866). */
