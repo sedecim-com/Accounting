@@ -24,6 +24,7 @@ interface RegistryEntry {
 
 const registry = JSON.parse(fs.readFileSync(path.join(DOCS, 'ifrs-registry.json'), 'utf-8')) as {
   verified_at: string;
+  verification: string;
   scope: string;
   standards: RegistryEntry[];
 };
@@ -296,10 +297,18 @@ describe('an official page on every card (MNE-001-367)', () => {
   });
 });
 
-// The agenda decisions of Compilation Vol. 14 and the tentative ones of the June
-// 2026 IFRIC Update (MNE-001-368, #133; answer 4 of 2026-11-15). The titles are
-// the IFRS Foundation's own, copied by hand from the Vol. 14 news page and PDF and
-// from the June 2026 IFRIC Update, all read on 2026-11-24.
+// The agenda decisions of Compilation Vol. 14 (MNE-001-368, #133; answer 4 of
+// 2026-11-15) and those of the November 2026 IFRIC Update (MNE-001-1385): the
+// eight that the June 2026 Update published as tentative are final since the
+// addendum to the November Update, which also publishes two new tentative ones.
+// Two of the eight conclusions are not the ones June gave (paragraph 66 of IFRS 18
+// and the manufacturer-lessor), so a test holds those two sections to the final text.
+// The other six kept theirs, and the manual's summary of a tentative text, put back
+// under a final heading, would read as final: each of the eight is held to things
+// its final text says and that summary did not.
+// The titles are the IFRS Foundation's own, copied by hand from the Vol. 14 news
+// page and PDF (read on 2026-11-24) and from the June and November 2026 IFRIC
+// Updates (read on 2026-12-24).
 const VOL14_NEW = [
   'Determining and Accounting for Transaction Costs (IFRS 9)',
   'Embedded Prepayment Option (IFRS 9)',
@@ -318,18 +327,101 @@ const VOL14_UPDATED = [
   'Disclosure of Changes in Liabilities Arising from Financing Activities (IAS 7)',
   'Subsequent Expenditure on Biological Assets (IAS 41)',
 ];
-const JUNE_2026_TENTATIVE = [
-  'Management-defined Performance Measures—Hypothetical Income and Expenses (IFRS 18)',
-  'Management-defined Performance Measures—Public Communications (IFRS 18)',
-  'Classification of Income and Expenses from Cash and Cash Equivalents (IFRS 18)',
-  'Classification of Income and Expenses when an Entity Has a Main Business Activity of Providing Financing to Customers (IFRS 18)',
-  'Control Assessment for a Single-investor Fund (IFRS 10)',
-  'Assessment of Specified Main Business Activities for a Manufacturer-Lessor (IFRS 18)',
-  'Labels of Subtotals (IFRS 18)',
-  'Presentation of Operating Expenses (IFRS 18)',
-];
+/**
+ * The eight decisions the June 2026 Update published as tentative. For each one:
+ * the Agenda Paper of the November 2026 meeting that finalised it; the one of the
+ * June meeting (the papers were renumbered: Public Communications was Paper 3 in
+ * June and is Paper 9 in November); and two things its section says from the final
+ * text that the manual's summary of the tentative text did not say. The comment
+ * over each pair gives the words of the addendum they stand for.
+ */
+interface FinalInNovember2026 {
+  paper: string;
+  junePaper: string;
+  fromTheFinalText: [string | RegExp, string | RegExp];
+}
+const FINAL_IN_NOVEMBER_2026: Record<string, FinalInNovember2026> = {
+  'Management-defined Performance Measures—Hypothetical Income and Expenses (IFRS 18)': {
+    paper: 'Agenda Papers 2–2B',
+    junePaper: 'Agenda Paper 2',
+    // «A performance measure is a management-defined performance measure only if it meets all the criteria in
+    // paragraph 117»; «Paragraphs 121–125 and the related application guidance in paragraphs B132–B142».
+    fromTheFinalText: [/si cumple todos los criterios del párr\. 117/, 'B132–B142'],
+  },
+  'Management-defined Performance Measures—Public Communications (IFRS 18)': {
+    paper: 'Agenda Paper 9',
+    junePaper: 'Agenda Paper 3',
+    // «a private entity … with a small number of identifiable shareholders or potential investors»; «In paragraph BC335».
+    fromTheFinalText: [/número reducido de accionistas o posibles inversionistas identificables/, 'BC335'],
+  },
+  'Classification of Income and Expenses from Cash and Cash Equivalents (IFRS 18)': {
+    paper: 'Agenda Paper 7',
+    junePaper: 'Agenda Paper 4A',
+    // «regardless of whether the entity has another specified main business activity or any other business activity»;
+    // «the requirements in paragraphs 56(b) and 57 of IFRS 18 … are not applicable to the entity».
+    fromTheFinalText: ['cualquier otra actividad de negocio', /no le son aplicables los párr\. 56\(b\) y 57/],
+  },
+  'Classification of Income and Expenses when an Entity Has a Main Business Activity of Providing Financing to Customers (IFRS 18)': {
+    paper: 'Agenda Paper 8',
+    junePaper: 'Agenda Paper 4B',
+    // «to classify income and expenses from ‘all such liabilities’ in the operating category»; «the expected benefits of a
+    // standard-setting project to clarify the application of paragraph 66 of IFRS 18 would not outweigh the costs».
+    fromTheFinalText: ['«all such liabilities»', /los beneficios de aclarar el párr\. 66 no superarían sus costos/],
+  },
+  'Control Assessment for a Single-investor Fund (IFRS 10)': {
+    paper: 'Agenda Paper 10',
+    junePaper: 'Agenda Paper 5',
+    // «all three elements of control set out in paragraph 7 of IFRS 10»; «paragraphs B58–B59 require».
+    fromTheFinalText: [/los tres elementos del párr\. 7/, 'B58–B59'],
+  },
+  'Assessment of Specified Main Business Activities for a Manufacturer-Lessor (IFRS 18)': {
+    paper: 'Agenda Paper 4',
+    junePaper: 'Agenda Paper 6',
+    // «the entity’s business as described in the fact pattern»; «those examples are illustrative; they are not an
+    // exhaustive list».
+    fromTheFinalText: [/su negocio tal como se describe/, /ilustrativos, no una lista exhaustiva/],
+  },
+  'Labels of Subtotals (IFRS 18)': {
+    paper: 'Agenda Paper 6',
+    junePaper: 'Agenda Paper 7A',
+    // «paragraph B134(a) requires an entity to»; a label used «only for a subtotal that excludes from operating profit
+    // all expenses identified by the entity as non-recurring».
+    fromTheFinalText: ['B134(a)', /todos los gastos que la entidad identificó como no recurrentes/],
+  },
+  'Presentation of Operating Expenses (IFRS 18)': {
+    paper: 'Agenda Paper 5',
+    junePaper: 'Agenda Paper 7B',
+    // «it is not required to include all expenses of that nature in function line items»; «Paragraphs 78–85 and B80–B85».
+    fromTheFinalText: [/no está obligada a incluir en partidas por función todos los gastos de esa naturaleza/, 'B80–B85'],
+  },
+};
+/**
+ * The two tentative decisions of the November 2026 Update, each with what its
+ * tentative conclusion says and the paragraphs the question turns on.
+ */
+const NOVEMBER_2026_TENTATIVE: Record<string, [string | RegExp, string | RegExp]> = {
+  // «is similar to gross profit and is, therefore, not a management-defined performance measure»; «paragraph B123».
+  'Management-defined Performance Measures—Gross Profit Measures (IFRS 18)': [
+    /es similar a la utilidad bruta y, por tanto, no es una medida de desempeño definida por la administración/,
+    'párr. B123',
+  ],
+  // «the matter described in the request does not have widespread effect»; «applying paragraphs 12–13 of IAS 28».
+  'Reduction of an Interest in an Associate using a Price Return Swap (IAS 28)': [
+    /no tiene efecto generalizado/,
+    'párr. 12–13 de la NIC 28',
+  ],
+};
 const IFRIC_UPDATE_JUNE_2026 = 'https://www.ifrs.org/news-and-events/updates/ifric/2026/ifric-update-june-2026/';
+const IFRIC_UPDATE_NOVEMBER_2026 =
+  'https://www.ifrs.org/news-and-events/updates/ifric/2026/ifric-update-november-2026/';
 const AGENDA_DECISION_DOCS = 'https://www.ifrs.org/content/dam/ifrs/supporting-implementation/agenda-decisions/';
+/**
+ * A text that still counts the June 2026 decisions as tentative, in the three
+ * wordings develop had on 2026-12-24: one in English (the topic summary) and two
+ * in Spanish (the manuals, the registry and the wiki).
+ */
+const JUNE_2026_STILL_TENTATIVE =
+  /\b(?:8|ocho|siete) (?:decisiones )?tentativ[ae]s?(?: ones)? (?:of|de|en el IFRIC Update de) (?:June|junio|jun-)/i;
 
 /** The `## ` sections of a manual, each with its heading and its body. */
 function sections(markdown: string): { heading: string; body: string }[] {
@@ -339,10 +431,12 @@ function sections(markdown: string): { heading: string; body: string }[] {
     .map((chunk) => ({ heading: chunk.slice(0, chunk.indexOf('\n')), body: chunk }));
 }
 
-describe('agenda decisions of Vol. 14 and the June 2026 tentatives (MNE-001-368)', () => {
+describe('agenda decisions: Vol. 14 (MNE-001-368) and the November 2026 IFRIC Update (MNE-001-1385)', () => {
   const doc = fs.readFileSync(path.join(DOCS, 'niif-interpretaciones.md'), 'utf-8');
   const all = sections(doc);
   const holding = (title: string) => all.filter((s) => s.body.includes(`*${title}*`));
+  const guide = all.find((s) => s.heading.startsWith('## Decisiones de agenda de 2026'))?.body ?? '';
+  const FINAL_STATUS = /\*\*Estado \(leído el (\d{4}-\d{2}-\d{2})\):\*\* concluida[^\n]*«[^»]+»/;
 
   it('the 14 decisions of Vol. 14 each have one final section, sourced to ifrs.org, with the status read that day', () => {
     for (const title of [...VOL14_NEW, ...VOL14_UPDATED]) {
@@ -351,32 +445,120 @@ describe('agenda decisions of Vol. 14 and the June 2026 tentatives (MNE-001-368)
       const { heading, body } = found[0]!;
       expect(heading, title).toMatch(/^## AD — /);
       expect(body, `${title}: its decision document on ifrs.org`).toContain(AGENDA_DECISION_DOCS);
-      expect(body, `${title}: the status in the source's own words, with the day it was read`).toMatch(
-        /\*\*Estado \(leído el \d{4}-\d{2}-\d{2}\):\*\* concluida[^\n]*«[^»]+»/,
-      );
+      expect(body, `${title}: the status in the source's own words, with the day it was read`).toMatch(FINAL_STATUS);
       expect(body, title).not.toContain('no definitiva');
     }
   });
 
-  it('the 8 tentative decisions of June 2026 each say «tentativa, no definitiva» and cite that IFRIC Update', () => {
-    for (const title of JUNE_2026_TENTATIVE) {
+  it('the 8 decisions that were tentative in June 2026 each have one final section, from the addendum to the November 2026 IFRIC Update', () => {
+    for (const [title, { paper, junePaper, fromTheFinalText }] of Object.entries(FINAL_IN_NOVEMBER_2026)) {
+      const found = holding(title);
+      expect(found.length, title).toBe(1);
+      const { heading, body } = found[0]!;
+      expect(heading, title).toMatch(/^## AD — /);
+      const readOn = FINAL_STATUS.exec(body)?.[1];
+      expect(readOn, `${title}: «concluida», the day it was read and the source's own words`).toBeDefined();
+      // The addendum heads each one «Published in December 2026»: read earlier, it was not final yet.
+      expect(readOn! >= '2026-12-01', `${title}: read on ${readOn}, before the addendum`).toBe(true);
+      expect(body, title).not.toContain('no definitiva');
+      expect(body, `${title}: a final section has no conclusion labelled tentative`).not.toMatch(/^Conclusión tentativa:/m);
+      for (const said of fromTheFinalText) expect(body, `${title}: what its final text says`).toMatch(said);
+      expect(body, `${title}: its decision document on ifrs.org`).toContain(AGENDA_DECISION_DOCS);
+      expect(body, `${title}: the Update that finalised it`).toContain(IFRIC_UPDATE_NOVEMBER_2026);
+      expect(body, `${title}: the Update where it was tentative`).toContain(IFRIC_UPDATE_JUNE_2026);
+      // The line under the heading names the paper of the November meeting, then the June Update as its tentative
+      // version, with the paper of that meeting.
+      const titleLine = body.split('\n').find((line) => line.startsWith(`*${title}*`)) ?? '';
+      expect(titleLine, title).toContain(`IFRIC Update de noviembre de 2026, ${paper} ·`);
+      expect(titleLine, title).toMatch(/versión tentativa[^·]*IFRIC Update de junio de 2026/);
+      expect(titleLine, `${title}: the paper of the June meeting`).toContain(`IFRIC Update de junio de 2026 (${junePaper}).`);
+    }
+  });
+
+  it('where the final text changed the tentative conclusion, the section gives the final one and says what June said', () => {
+    // Paragraph 66 of IFRS 18: one required reading in June; in the addendum, «two reasonable readings» and an IAS 8 policy.
+    const financing = holding(
+      'Classification of Income and Expenses when an Entity Has a Main Business Activity of Providing Financing to Customers (IFRS 18)'
+    )[0]?.body ?? '';
+    expect(financing).toMatch(/dos lecturas razonables/);
+    expect(financing).toMatch(/NIC 8, párr\. 13/);
+    expect(financing).toMatch(/tentativo de junio/);
+    // The manufacturer-lessor: «it is likely» under paragraph B34 in June; «could reasonably conclude» under B33–B35 in the addendum.
+    const lessor = holding('Assessment of Specified Main Business Activities for a Manufacturer-Lessor (IFRS 18)')[0]?.body ?? '';
+    expect(lessor).toContain('«could reasonably conclude»');
+    expect(lessor).toMatch(/párr\. B33–B35/);
+    expect(lessor).toMatch(/tentativo de junio/);
+  });
+
+  it('the 2 tentative decisions of November 2026 each say «tentativa, no definitiva», with the deadline in the words of that IFRIC Update', () => {
+    for (const [title, saidTentatively] of Object.entries(NOVEMBER_2026_TENTATIVE)) {
       const found = holding(title);
       expect(found.length, title).toBe(1);
       const { heading, body } = found[0]!;
       expect(heading, title).toMatch(/^## AD tentativa — /);
       expect(body, title).toMatch(/\*\*Estado \(leído el \d{4}-\d{2}-\d{2}\):\*\* tentativa, no definitiva\./);
-      expect(body, `${title}: the source's own words`).toMatch(/«[^»]+»/);
-      expect(body, title).toContain(IFRIC_UPDATE_JUNE_2026);
+      expect(body, `${title}: the deadline, in the source's own words`).toContain('«Open for comment until 2 February 2027»');
+      expect(body, title).toContain(IFRIC_UPDATE_NOVEMBER_2026);
+      const conclusion = body.split('\n').find((line) => line.startsWith('Conclusión tentativa: ')) ?? '';
+      expect(conclusion, `${title}: its conclusion, said to be tentative`).not.toBe('');
+      for (const said of saidTentatively) expect(conclusion, `${title}: what its tentative text says`).toMatch(said);
     }
   });
 
-  it('the manual counts its decisions: no section is left over, and the intro does not say three', () => {
+  it('the manual counts its decisions: no section is left over, and the intro and the reading guide count what there is', () => {
     const final = all.filter((s) => s.heading.startsWith('## AD — '));
     const tentative = all.filter((s) => s.heading.startsWith('## AD tentativa — '));
-    // 2 older decisions (crypto-assets 2019, SaaS 2021) plus the 14 of Vol. 14.
-    expect(final.length).toBe(2 + VOL14_NEW.length + VOL14_UPDATED.length);
-    expect(tentative.length).toBe(JUNE_2026_TENTATIVE.length);
-    expect(doc.slice(0, doc.indexOf('\n## '))).not.toMatch(/tres decisiones de agenda/);
+    // 2 older decisions (crypto-assets 2019, SaaS 2021), the 14 of Vol. 14 and the 8 of the November 2026 addendum.
+    const finalInNovember = Object.keys(FINAL_IN_NOVEMBER_2026).length;
+    expect(final.length).toBe(2 + VOL14_NEW.length + VOL14_UPDATED.length + finalInNovember);
+    expect(tentative.length).toBe(Object.keys(NOVEMBER_2026_TENTATIVE).length);
+    const intro = doc.slice(0, doc.indexOf('\n## '));
+    expect(intro).not.toMatch(/tres decisiones de agenda/);
+    for (const [where, text] of [['the intro', intro], ['the reading guide', guide]] as const) {
+      expect(text, where).toMatch(/las catorce/);
+      expect(text, where).toMatch(/las ocho concluidas en la adenda de la IFRIC Update de noviembre de 2026/);
+      expect(text, where).toMatch(/las dos tentativas de (esa|la) (IFRIC )?Update/);
+    }
+    // What the guide said on 2026-11-24, before the November Update existed.
+    expect(doc).not.toContain('ninguna de las ocho');
+  });
+
+  it('the reading guide says what the addendum expects of an entity once a decision is final: sufficient time, a timely change and, if material, its disclosure', () => {
+    // The preamble of the addendum: an entity «would be entitled to sufficient time» to determine whether it needs
+    // to change an accounting policy and to implement the change, how much being «a matter of judgement»;
+    // «Nonetheless an entity would be expected to implement any change on a timely basis and, if material,
+    // consider whether disclosure related to the change is required by IFRS Accounting Standards».
+    const concluded = guide.split('\n').find((line) => line.startsWith('- **Concluida:**')) ?? '';
+    expect(concluded, 'sufficient time').toMatch(/tiempo suficiente/);
+    expect(concluded, 'a matter of judgement').toMatch(/cuestión de juicio/);
+    expect(concluded, 'on a timely basis').toContain('«on a timely basis»');
+    expect(concluded, 'disclosure of a material change').toMatch(/si el cambio es material[^.]*revelar/);
+    expect(concluded, 'where it says so').toMatch(/adenda de la IFRIC Update de noviembre de 2026/);
+  });
+
+  it('nothing in the corpus, its topic summary or the wiki still counts the June 2026 decisions as tentative', () => {
+    const wiki = path.join(DOCS, '..', '..', '..', 'docs', 'wiki', 'Normas-contables.md');
+    const texts: [string, string][] = [
+      ['DOC_TOPICS[niif-interpretaciones]', DOC_TOPICS['niif-interpretaciones']],
+      ['docs/wiki/Normas-contables.md', fs.readFileSync(wiki, 'utf-8')],
+      ...fs
+        .readdirSync(DOCS)
+        .filter((f) => /\.(md|json)$/.test(f))
+        .map((f): [string, string] => [f, fs.readFileSync(path.join(DOCS, f), 'utf-8')]),
+    ];
+    const stale = texts.flatMap(([name, text]) =>
+      text.split('\n').flatMap((line, i) => (JUNE_2026_STILL_TENTATIVE.test(line) ? [`${name}:${i + 1}`] : []))
+    );
+    expect(stale).toEqual([]);
+    // Each place that named them says where they stand now.
+    expect(DOC_TOPICS['niif-interpretaciones']).toMatch(/the 8 concluded in the addendum to the November 2026 IFRIC Update/);
+    expect(DOC_TOPICS['niif-interpretaciones']).toMatch(/2 tentative ones/);
+    expect(registry.verification).toMatch(/MNE-001-1385[^.]*concluidas[^.]*noviembre de 2026/);
+    const ifrs18 = registry.standards.find((s) => s.code === 'NIIF 18 / IFRS 18');
+    expect(ifrs18?.amendments?.some((a) => /siete[^.]*concluidas[^.]*noviembre de 2026/.test(a))).toBe(true);
+    const presentation = fs.readFileSync(path.join(DOCS, 'niif-marco-presentacion.md'), 'utf-8');
+    expect(presentation).toMatch(/siete[^.\n]*concluidas[^.\n]*noviembre de 2026/);
+    expect(fs.readFileSync(wiki, 'utf-8')).toMatch(/MNE-001-1385[^.\n]*concluidas[^.\n]*noviembre de 2026/);
   });
 });
 
