@@ -15395,7 +15395,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <archivo.json> --source <URL oficial>  (cada fila con su fecha de entrada; lo cargado se ve con mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
-  'doctor.grouping_codes.ok': 
+  'doctor.grouping_codes.ok':
     '{count, plural, other {los # códigos del Anexo 24 están cargados: uno que no esté entre ellos se rechaza o se avisa}}',
   'doctor.grouping_codes.missing':
     '{loaded, plural, =0 {la lista del Anexo 24 está vacía: cualquier código se guarda sin comprobarse} other {# de los {listed, plural, other {#}} códigos del Anexo 24 están cargados: uno válido puede rechazarse}}',

@@ -16688,7 +16688,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'doctor.legal_parameters.fix':
     'mnemosine legal-parameter import <file.json> --source <official URL>  (each row with its date of entry; see what is loaded with mnemosine legal-parameter list)',
   // ---- end of MNE-001-328 ----
-  'doctor.grouping_codes.ok': 
+  'doctor.grouping_codes.ok':
     '{count, plural, other {the # codes of the Anexo 24 are loaded: a code outside them is refused or warned about}}',
   'doctor.grouping_codes.missing':
     '{loaded, plural, =0 {the list of the Anexo 24 is empty: any code is saved without being checked} other {# of the {listed, plural, other {#}} codes of the Anexo 24 are loaded: a valid one can be refused}}',
