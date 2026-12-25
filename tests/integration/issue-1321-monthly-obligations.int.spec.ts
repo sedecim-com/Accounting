@@ -10,7 +10,7 @@ import { recordVendorPayment } from '../../src/services/payments/payment-service
 import { recordFiledReturn, type FiledReturnFiling } from '../../src/services/fiscal/filed-returns.js';
 import { monthlyObligations, type MonthlyObligation } from '../../src/services/fiscal/monthly-obligations.js';
 import { recordIncomeTaxInput } from '../../src/services/fiscal/provisional-income-tax-inputs.js';
-import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { archivarArtefacto } from '../../src/services/sat/anexo24/artefactos.js';
 import { seedBill } from './helpers/seeded-bill.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -310,12 +310,9 @@ describe('what the system cannot know, and whose returns these are', () => {
     expect(n.isr_provisional.due.extension, 'a generic RFC takes no extension').toBeNull();
   });
 
-  // RMF 2026, rule 2.8.1.17: individuals of the LISR's Title IV, Chapter II, Sections I (612) and III (625, the
-  // platforms), and Chapter III (606), are relieved of both while last year's income was up to 4,000,000.00.
-  // Regime 625 has two facts more that the system does not hold (LIVA art. 18-M): who chose the platform's withholding
-  // as final owes no DIOT (fr. VI), and a monthly IVA return only for what was charged directly (second paragraph).
-  it('an individual whose relief hangs on what the system does not hold is not known in a month with payments, never missing', async () => {
-    const person = await company('#1820 · individual', 'SYNA200315AB2', '612');
+  // An individual with a bill of 1,000.00 + 160.00 of IVA paid in March 2026, read under one regime or another.
+  async function individualWithAPaidBill(name: string) {
+    const person = await company(name, 'SYNA200315AB2', '612');
     const theirs = await bankAndVendor(person);
     const bill = await seedBill(person, {
       vendorId: theirs.vendorId, method: 'PPD', vatCode: '1135', date: '2026-03-08', subtotal: '1000.00', vat: '160.00',
@@ -324,23 +321,57 @@ describe('what the system cannot know, and whose returns these are', () => {
       entityId: person.entityId, counterpartyId: theirs.vendorId, paymentAmount: '1160.00', paymentDate: '2026-03-20',
       paymentMethod: 'spei', bankAccountId: theirs.bank, applications: [{ documentId: bill.id, amountApplied: '1160.00' }],
     }, person.userId);
+    return { person, as: async (regime: string, period = '2026-03', today = '2026-12-22') => {
+      await query('UPDATE legal_entities SET tax_regime = $2 WHERE id = $1', [person.entityId, regime]);
+      return month(period, today, person);
+    } };
+  }
+
+  // RMF 2026, rule 2.8.1.17: individuals of the LISR's Title IV, Chapter II, Sections I (612) and III (625, the
+  // platforms), and Chapter III (606), are relieved of both while last year's income was up to 4,000,000.00.
+  // Regime 625 has two facts more that the system does not hold (LIVA art. 18-M): while its option of taking the
+  // platform's withholding as final is in force, it owes no DIOT (fr. VI), and a monthly IVA return only for what it
+  // collected directly (second paragraph).
+  it('an individual whose relief hangs on what the system does not hold is not known in a month with payments, never missing', async () => {
+    const { as } = await individualWithAPaidBill('#1820 · individual');
     const answers: Array<[regime: string, iva: [applies: string, why: string], diot: string]> = [
       ['612', ['yes', 'iva'], 'relief_by_income'],
       ['606', ['unknown', 'iva_quarterly_option'], 'relief_by_income'],
       ['625', ['unknown', 'iva_platforms_option'], 'diot_platforms'],
     ];
     for (const [regime, [ivaApplies, iva], diot] of answers) {
-      await query('UPDATE legal_entities SET tax_regime = $2 WHERE id = $1', [person.entityId, regime]);
-      const m = await month('2026-03', '2026-12-22', person);
+      const m = await as(regime);
       expect(m.diot, regime).toMatchObject({ applies: 'unknown', why: { key: `obligation.why.${diot}`, params: { rmf: 'RMF 2026' } } });
       expect(m.e_accounting, regime).toMatchObject({ applies: 'unknown', why: { key: 'obligation.why.relief_by_income', params: { regime } } });
       expect(m.iva_monthly, regime).toMatchObject({ applies: ivaApplies, why: { key: `obligation.why.${iva}` } });
       expect([m.diot, m.e_accounting, m.iva_monthly].flatMap(failing), regime).toEqual(ivaApplies === 'yes' ? ['not_filed'] : []);
     }
-    const december = await month('2026-12', '2027-02-02', person);
-    expect(december.diot.why, 'due in a year whose RMF nobody read').toEqual({
-      key: 'obligation.why.relief_rmf_not_read', params: { regime: '625', year: 2027 },
-    });
+    // Both fall due in 2027, whose RMF nobody read; the option of regime 625 comes from the LIVA and is still named.
+    const december = await as('625', '2026-12', '2027-02-02');
+    expect(december.diot.why).toEqual({ key: 'obligation.why.diot_platforms_rmf_not_read', params: { year: 2027 } });
+    expect(december.e_accounting.why).toEqual({ key: 'obligation.why.relief_rmf_not_read', params: { regime: '625', year: 2027 } });
+  });
+
+  // With the option in force the return is 8 % of what was collected directly, nothing credited: 1,000.00 give 80.00,
+  // and the books, the general method, give -160.00.
+  it('of regime 625, a return that is not the whole IVA of the books, or a blocked paper, is told and never fails', async () => {
+    const { person, as } = await individualWithAPaidBill('#1820 · option in force');
+    const tenant = { tenantId: person.tenantId };
+    await resolvePolicy(tenant, 'iva_creditable_proration', 'annual', person.userId, 'synthetic: 2025 collected nothing, so the paper is blocked');
+    const blocked = (await as('625')).iva_monthly;
+    expect(blocked).toMatchObject({ applies: 'unknown', books: null, why: { key: 'obligation.why.iva_platforms_option' } });
+    expect(failing(blocked)).toEqual([]);
+    expect(blocked.findings.map((x) => x.message.key)).toEqual(['obligation.finding.not_filed_applies_unknown', 'obligation.books.paper_blocked']);
+    await reopenPolicy(tenant, 'iva_creditable_proration');
+
+    await file({ obligation: 'iva_monthly', period: '2026-03', filedOn: '2026-04-17', acknowledgementNumber: 'OP-SYN-PLT03',
+      captureLine: 'LC-SYN-PLT03', amountPayable: '80.00', amountPaid: '80.00', paidOn: '2026-04-17' }, person);
+    const withOption = (await as('625')).iva_monthly;
+    expect(withOption).toMatchObject({ status: 'filed', declared: '80.00', books: '-160.00', difference: '240.00' });
+    expect(withOption.findings).toMatchObject([
+      { code: 'amount_differs', fails: false, message: { key: 'obligation.finding.amount_differs_platforms_option' } },
+    ]);
+    expect(failing((await as('612')).iva_monthly)).toEqual(['amount_differs']);
   });
 
   it('refuses a foreign entity and one of another tenant', async () => {

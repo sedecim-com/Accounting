@@ -151,7 +151,7 @@ const GENERAL_REGIME = '601';
 const RESICO = '626';
 /** Who stayed in the RIF keeps its own terms for the IVA and the DIOT (RMF 2026, rule 4.5.1). */
 const RIF = '621';
-/** Who sells through platforms may have chosen the platform's withholding as its final IVA (LIVA art. 18-M). */
+/** Who sells through platforms may have in force the option of taking the platform's withholding as its final IVA (LIVA arts. 18-L and 18-M). */
 const PLATFORMS = '625';
 /**
  * Individuals relieved of the DIOT and of the electronic accounting up to an income of the year before (RMF 2026,
@@ -347,9 +347,14 @@ function relief(r: Reading, obligation: 'diot' | 'e_accounting', dueYear: number
   const { regime } = r.entity;
   if (regime === null || (regime !== RESICO && !RELIEVED_BY_INCOME.includes(regime))) return null;
   const rmf = rmfOf(dueYear);
-  if (rmf === null) return { applies: 'unknown', why: says('obligation.why.relief_rmf_not_read', { regime, year: dueYear }) };
+  const byOption = regime === PLATFORMS && obligation === 'diot';
+  if (rmf === null) {
+    return { applies: 'unknown', why: byOption
+      ? says('obligation.why.diot_platforms_rmf_not_read', { year: dueYear })
+      : says('obligation.why.relief_rmf_not_read', { regime, year: dueYear }) };
+  }
   if (regime === RESICO) return { applies: 'no', why: says('obligation.why.relief_resico', { rmf }) };
-  if (regime === PLATFORMS && obligation === 'diot') return { applies: 'unknown', why: says('obligation.why.diot_platforms', { rmf }) };
+  if (byOption) return { applies: 'unknown', why: says('obligation.why.diot_platforms', { rmf }) };
   return { applies: 'unknown', why: says('obligation.why.relief_by_income', { rmf, regime }) };
 }
 
@@ -467,8 +472,10 @@ async function obligationOf(r: Reading, obligation: FiledReturnObligation): Prom
       : { code: 'not_filed_applies_unknown', fails: false, message: says('obligation.finding.not_filed_applies_unknown', { due_on: due.on! }) });
   }
   if (due.on === null && books.applies !== 'no') add({ code: 'due_day_unknown', fails: false, message: due.rule });
+  // While the option of regime 625 is in force its return is not the one of the books: a difference is told, never failed.
+  const byOption = books.why.key === 'obligation.why.iva_platforms_option';
   if (filed && declared && books.figure && !sameAmount(declared, books.figure)) {
-    add({ code: 'amount_differs', fails: true, message: says('obligation.finding.amount_differs', {
+    add({ code: 'amount_differs', fails: !byOption, message: says(byOption ? 'obligation.finding.amount_differs_platforms_option' : 'obligation.finding.amount_differs', {
       acknowledgement: filed.acknowledgementNumber, declared: money(declared), books: money(books.figure.whole), difference: money(difference!),
     }) });
   }
@@ -481,7 +488,7 @@ async function obligationOf(r: Reading, obligation: FiledReturnObligation): Prom
   if (filed && !informative && !books.figure && books.notCompared) {
     add({ code: 'amount_not_compared', fails: false, message: { key: 'obligation.finding.amount_not_compared',
       params: { acknowledgement: filed.acknowledgementNumber }, lists: { reason: { join: '', items: [books.notCompared] } } } });
-  } else if (!filed && books.applies === 'yes' && books.notCompared) {
+  } else if (!filed && (books.applies === 'yes' || byOption) && books.notCompared) {
     add({ code: 'amount_not_known', fails: false, message: books.notCompared });
   }
   return {
