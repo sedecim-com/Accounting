@@ -368,6 +368,7 @@ describe('agenda decisions: Vol. 14 (MNE-001-368) and the November 2026 IFRIC Up
   const doc = fs.readFileSync(path.join(DOCS, 'niif-interpretaciones.md'), 'utf-8');
   const all = sections(doc);
   const holding = (title: string) => all.filter((s) => s.body.includes(`*${title}*`));
+  const guide = all.find((s) => s.heading.startsWith('## Decisiones de agenda de 2026'))?.body ?? '';
   const FINAL_STATUS = /\*\*Estado \(leído el (\d{4}-\d{2}-\d{2})\):\*\* concluida[^\n]*«[^»]+»/;
 
   it('the 14 decisions of Vol. 14 each have one final section, sourced to ifrs.org, with the status read that day', () => {
@@ -440,7 +441,6 @@ describe('agenda decisions: Vol. 14 (MNE-001-368) and the November 2026 IFRIC Up
     expect(tentative.length).toBe(NOVEMBER_2026_TENTATIVE.length);
     const intro = doc.slice(0, doc.indexOf('\n## '));
     expect(intro).not.toMatch(/tres decisiones de agenda/);
-    const guide = all.find((s) => s.heading.startsWith('## Decisiones de agenda de 2026'))?.body ?? '';
     for (const [where, text] of [['the intro', intro], ['the reading guide', guide]] as const) {
       expect(text, where).toMatch(/las catorce/);
       expect(text, where).toMatch(/las ocho concluidas en la adenda de la IFRIC Update de noviembre de 2026/);
@@ -448,6 +448,19 @@ describe('agenda decisions: Vol. 14 (MNE-001-368) and the November 2026 IFRIC Up
     }
     // What the guide said on 2026-11-24, before the November Update existed.
     expect(doc).not.toContain('ninguna de las ocho');
+  });
+
+  it('the reading guide says what the addendum expects of an entity once a decision is final: sufficient time, a timely change and, if material, its disclosure', () => {
+    // The preamble of the addendum: an entity «would be entitled to sufficient time» to determine whether it needs
+    // to change an accounting policy and to implement the change, how much being «a matter of judgement»;
+    // «Nonetheless an entity would be expected to implement any change on a timely basis and, if material,
+    // consider whether disclosure related to the change is required by IFRS Accounting Standards».
+    const concluded = guide.split('\n').find((line) => line.startsWith('- **Concluida:**')) ?? '';
+    expect(concluded, 'sufficient time').toMatch(/tiempo suficiente/);
+    expect(concluded, 'a matter of judgement').toMatch(/cuestión de juicio/);
+    expect(concluded, 'on a timely basis').toContain('«on a timely basis»');
+    expect(concluded, 'disclosure of a material change').toMatch(/si el cambio es material[^.]*revelar/);
+    expect(concluded, 'where it says so').toMatch(/adenda de la IFRIC Update de noviembre de 2026/);
   });
 
   it('nothing in the corpus, its topic summary or the wiki still counts the June 2026 decisions as tentative', () => {
