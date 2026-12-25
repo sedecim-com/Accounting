@@ -254,7 +254,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'La cuenta {code} está archivada: un rol que apunta a una cuenta retirada rompe el posteo automático.',
   // the SAT grouping codes
   'accounting.grouping_code.catalog_not_seeded':
-    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. `npm run migrate` carga la lista del Anexo 24 que trae esta versión, vigente desde {since}, y `doctor` dice si está cargada.',
+    'El catálogo del SAT no está sembrado para {date}: el código "{code}" se guarda SIN VALIDAR. `npm run migrate` carga la lista que trae esta versión, la del Anexo 24 de la RMF 2026 (DOF del 13 de enero de 2026), contra la que se comprueban los códigos desde {since}; `doctor` dice si está cargada.',
   'accounting.grouping_code.not_in_catalog':
     'El código agrupador "{code}" no está en el catálogo c_CodAgrup vigente al {date}. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
   'accounting.grouping_code.invalid': 'Código agrupador inválido: {code}',

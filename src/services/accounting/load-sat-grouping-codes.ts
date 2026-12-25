@@ -11,7 +11,7 @@ import { C_CODAGRUP, VIGENCIA_C_CODAGRUP, rubroDe } from './sat-agrupadores-cata
 
 /**
  * Loads the official list (Anexo 24). Idempotent by the primary key of 063, the
- * code and the day it is in force from: what is there is neither repeated, changed nor deleted,
+ * code and the day it is checked from: what is there is neither repeated, changed nor deleted,
  * so the list of another year stays with its own dates.
  */
 export async function loadSatGroupingCodes(

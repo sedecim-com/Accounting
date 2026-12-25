@@ -317,7 +317,7 @@ export const EN = {
     'The account {code} is archived: a role that points to a retired account breaks automatic posting.',
   // the SAT grouping codes
   'accounting.grouping_code.catalog_not_seeded':
-    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. `npm run migrate` loads the list of the Anexo 24 that this version carries, in force from {since}, and `doctor` says whether it is loaded.',
+    'The SAT catalog is not seeded for {date}: the code "{code}" is saved WITHOUT VALIDATION. `npm run migrate` loads the list this version carries, the one of the Anexo 24 of the RMF 2026 (DOF 13 January 2026), against which codes are checked from {since}; `doctor` says whether it is loaded.',
   'accounting.grouping_code.not_in_catalog':
     'The grouping code "{code}" is not in the c_CodAgrup catalog in force on {date}. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
   'accounting.grouping_code.invalid': 'Invalid grouping code: {code}',

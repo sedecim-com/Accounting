@@ -143,7 +143,7 @@ TENANT=$(node dist/cli/mnemosine.js tenant list --quiet)
 node dist/cli/mnemosine.js init --yes --tenant "$TENANT" --entity "$ENTITY" --rfc "$RFC" --country MX --currency MXN
 ```
 
-`npm run migrate` ends with `All migrations complete.`, `Applying isolation policies...` and the SAT's grouping codes it loaded (1080 of the Anexo 24, in force from 2026-01-01). The firm is created before `init` so that it has its own name: without it, `init` creates both and the firm takes the company's name.
+`npm run migrate` ends with `All migrations complete.`, `Applying isolation policies...` and the SAT's grouping codes it loaded (the 1080 of the Anexo 24 of the RMF 2026, DOF 13 January 2026; codes are checked against them from 2026-01-01). The firm is created before `init` so that it has its own name: without it, `init` creates both and the firm takes the company's name.
 
 `init` creates the company with its chart of accounts and its fiscal year, and writes `MNEMOSINE_TENANT` to `.env`. It ends with the same checks as step 7.
 
