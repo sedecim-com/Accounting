@@ -6,7 +6,7 @@ import { join } from 'node:path';
 // MNE-001-925 part 3 · Migration 378 loads the UMI a credit in «veces» is
 // converted with: the «Valor INFONAVIT» table (ValINF) of the IMSS's SUA 3.7.1,
 // 100.81 a day from 2024-01-01, 2025-01-01 and 2026-01-01, INSERT only, and no
-// row for 2027, which no authority has published.
+// row for 2027, which no authority had published (migration 428 loads it, by law).
 // ============================================================
 
 const FILE = 'src/database/migrations/378_the_infonavit_umi_comes_from_the_imss_sua_table.sql';

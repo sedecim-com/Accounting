@@ -24,8 +24,9 @@ import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
 // (Mensual)»), so a month owes factor × UMI and a bimester two of them, spread
 // over its days like a fixed quota, with the insurance and under the same
 // ceiling. The UMI is the «Valor INFONAVIT» table of the IMSS's SUA 3.7.1:
-// 100.81 a day from 2024-01-01, 2025-01-01 and 2026-01-01 (migration 380). It
-// is a value OF ITS YEAR: a day of 2027 with only the 2026 row refuses by key.
+// 100.81 a day from 2024-01-01, 2025-01-01 and 2026-01-01 (migration 378) and,
+// by the law that froze the installment, from 2027-01-01 (migration 428). It is
+// a value OF ITS YEAR: a day of 2028 with only the 2027 row refuses by key.
 // Figures worked by hand; the tax_parameters row is the seeded 2026 one.
 // ============================================================
 
@@ -44,7 +45,7 @@ const CEILING = 'infonavit.minimum_wage_discount_ceiling';
 const UMI = 'infonavit.umi_daily';
 
 interface Row { value: string; unit: string; effectiveFrom: string }
-/** The rows migrations 360 and 380 load, by key, oldest first. */
+/** The rows migrations 360, 378 and 428 load, by key, oldest first. */
 let law: Record<string, Row[] | undefined>;
 const umiOf = (year: number): Row => ({ value: '100.8100', unit: 'MXN', effectiveFrom: `${year}-01-01` });
 
@@ -75,7 +76,7 @@ beforeEach(() => {
   law = {
     [INSURANCE]: [{ value: '15.0000', unit: 'MXN', effectiveFrom: '2006-01-01' }],
     [CEILING]: [{ value: '0.2000', unit: 'rate', effectiveFrom: '2012-02-11' }],
-    [UMI]: [umiOf(2024), umiOf(2025), umiOf(2026)],
+    [UMI]: [umiOf(2024), umiOf(2025), umiOf(2026), umiOf(2027)],
   };
   mockQuery.mockReset();
   mockQuery.mockImplementation(async (sql: string, params: unknown[]) => {
@@ -166,20 +167,30 @@ describe('a credit in «veces» is a monthly factor of the UMI, two a bimester s
     expect((await credit('vsm', 15.2, '2026-11-01', '2026-11-15')).tax_amount).toBe(825.98);
   });
 
-  it('a day of 2027 with no 2027 row refuses by key, never the 2026 value: LEGAL_PARAMETER_NOT_IN_FORCE', async () => {
-    const err = await credit('vsm', 15.2, '2027-01-01', '2027-01-15').catch((e: unknown) => e);
+  it('ACCEPTANCE: 1–15 Jan 2027 is the 2027 row, in a bimester of 59 days: 3,079.624 × 15 / 59 = 782.96', async () => {
+    const out = await credit('vsm', 15.2, '2027-01-01', '2027-01-15');
+    expect(out.tax_amount).toBe(782.96);
+    expect(out.notes).toMatch(/from 2027-01-01/);
+  });
+
+  it('a fortnight across the new year takes each day with its row: 3,079.624 × (7/61 + 8/59) = 770.98', async () => {
+    expect((await credit('vsm', 15.2, '2026-12-25', '2027-01-08')).tax_amount).toBe(770.98);
+  });
+
+  it('a day of 2028 with no 2028 row refuses by key, never the 2027 value: LEGAL_PARAMETER_NOT_IN_FORCE', async () => {
+    const err = await credit('vsm', 15.2, '2028-01-01', '2028-01-15').catch((e: unknown) => e);
     expect(err).toBeInstanceOf(AppError);
     expect((err as AppError).statusCode).toBe(422);
     expect((err as AppError).code).toBe('LEGAL_PARAMETER_NOT_IN_FORCE');
     expect((err as AppError).messageKey?.params).toMatchObject({
-      key: UMI, jurisdiction: 'MX', date: '2027-01-01', gap: 'never_loaded',
+      key: UMI, jurisdiction: 'MX', date: '2028-01-01', gap: 'never_loaded',
     });
   });
 
-  it('a fortnight across the new year refuses too: its January days have no UMI of their year', async () => {
-    const err = await credit('vsm', 15.2, '2026-12-25', '2027-01-08').catch((e: unknown) => e);
+  it('a fortnight into a year with no row refuses too: its January days have no UMI of their year', async () => {
+    const err = await credit('vsm', 15.2, '2027-12-25', '2028-01-08').catch((e: unknown) => e);
     expect((err as AppError).code).toBe('LEGAL_PARAMETER_NOT_IN_FORCE');
-    expect((err as AppError).messageKey?.params).toMatchObject({ key: UMI, date: '2027-01-01' });
+    expect((err as AppError).messageKey?.params).toMatchObject({ key: UMI, date: '2028-01-01' });
   });
 
   it('before the first row loaded it refuses by key, naming the day that row starts', async () => {
