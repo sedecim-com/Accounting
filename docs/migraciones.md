@@ -36,6 +36,36 @@ así que se toleran de forma explícita:
 | 015 | `015_account_roles.sql`, `015_identities.sql` |
 | 018 | `018_ai_sessions.sql`, `018_fix_account_roles_unique.sql` |
 
+## A merged migration does not change
+
+`npm run migrate` skips a file by its name, so a database that applied a
+migration keeps the text it ran. A file edited afterwards changes the databases
+created later and none created before. That is why an applied migration is
+corrected with a new one, and why AGENTS.md reserves the edit of an old one to
+an explicit human approval.
+
+`docs/migration-fingerprints.txt` records the SHA-256 of every merged migration,
+and `tests/database/migration-fingerprints.spec.ts` compares it with the tree
+in every unit run (#1822):
+
+- **A PR that adds a migration** adds its line with
+  `npx tsx scripts/migration-fingerprints.ts --add`. The command only adds
+  lines. Two PRs that add a migration conflict on the last line of the file,
+  which is how the second one learns that its number was taken.
+- **A PR that changes, deletes or renames a recorded migration** turns the spec
+  red, and the failure names the file. The way out is a new migration.
+- **An edit the owner approved** is recorded in the same PR with
+  `--accept <file>`, which rewrites that line and no other. The PR says who
+  approved it.
+
+The file is in the format of `sha256sum`, so
+`(cd src/database/migrations && sha256sum -c ../../../docs/migration-fingerprints.txt)`
+checks it without the script.
+
+What this does not do: a database does not know yet that a migration it applied
+changed afterwards. `public.migrations` holds the file name only, and recording
+the fingerprint there is the second task of #1822.
+
 ## El reparto de rangos, retirado
 
 Aquí vivía una tabla que reservaba los números 031–053 por etapa del plan de
