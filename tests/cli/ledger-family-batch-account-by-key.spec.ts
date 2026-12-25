@@ -175,6 +175,19 @@ const IMPORTED = [
   { code: '9999', resultado: 'sin_cuenta' },
   { code: '1120', resultado: 'valor_vacio' },
 ];
+// MNE-001-1378: a row whose code is not on the SAT's list, as the service answers it and as the idempotency store keeps it.
+const REFUSED = [
+  { code: '1130', resultado: 'aplicado' },
+  {
+    code: '1140', resultado: 'fuera_de_catalogo',
+    aviso: { key: 'accounting.grouping_code.not_in_catalog', params: { code: '199.99', date: '2026-12-24' } },
+  },
+  { code: '1120', resultado: 'valor_vacio' },
+];
+const NOT_ON_THE_LIST = {
+  en: 'The grouping code "199.99" is not in the c_CodAgrup catalog in force on 2026-12-24. The SAT revises that catalog by fiscal year: a code that was valid some years ago may not be valid today.',
+  es: 'El código agrupador "199.99" no está en el catálogo c_CodAgrup vigente al 2026-12-24. El SAT revisa ese catálogo por ejercicio: un código válido hace unos años puede no serlo hoy.',
+};
 
 type Where = 'error' | 'out' | 'err' | 'asked';
 type Case = { key: string; argv: string[]; setup?: () => void; confirm?: boolean; where: Where; en: string; es: string; prefix?: boolean };
@@ -464,6 +477,24 @@ const CASES: Case[] = [
   { key: 'ledger.account.map.import.empty_value', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador', '--dry-run'], where: 'err',
     setup: () => { vi.mocked(importAccountMappings).mockResolvedValue(IMPORTED as never); },
     en: '  · 1120: empty value, skipped\n', es: '  · 1120: valor vacío, omitido\n' },
+  // MNE-001-1378: the row refused for its code is named with the account, the code and the validator's reason,
+  // on the first run and on the replay under the same key, and the line of the result is not the one of a success.
+  { key: 'ledger.account.map.import.outside_catalog', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador', '--dry-run'], where: 'err',
+    setup: () => { vi.mocked(importAccountMappings).mockResolvedValue(REFUSED as never); },
+    en: `  · 1140: not applied, and the account keeps what it had. ${NOT_ON_THE_LIST.en}\n`,
+    es: `  · 1140: no se aplicó, y la cuenta conserva lo que tenía. ${NOT_ON_THE_LIST.es}\n` },
+  { key: 'ledger.account.map.import.outside_catalog', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador'], where: 'err',
+    setup: () => { keyStore.repetido = true; keyStore.resultado = { resultados: REFUSED }; },
+    en: `  · 1140: not applied, and the account keeps what it had. ${NOT_ON_THE_LIST.en}\n`,
+    es: `  · 1140: no se aplicó, y la cuenta conserva lo que tenía. ${NOT_ON_THE_LIST.es}\n` },
+  { key: 'ledger.account.map.import.refused', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador', '--dry-run'], where: 'out',
+    setup: () => { vi.mocked(importAccountMappings).mockResolvedValue(REFUSED as never); },
+    en: "! 1/3 mappings applicable (sat-agrupador); 1 row refused for a grouping code that is not on the SAT's list (dry-run: nothing was written)\n",
+    es: '! 1/3 mapeos aplicables (sat-agrupador); 1 fila rechazada por un código agrupador que no está en la lista del SAT (dry-run: nada se escribió)\n' },
+  { key: 'ledger.account.map.import.refused', argv: ['account', 'map', 'import', 'pares.csv', '--scheme', 'sat-agrupador'], where: 'out',
+    setup: () => { keyStore.repetido = true; keyStore.resultado = { resultados: [...REFUSED, { ...REFUSED[1], code: '1150' }] }; },
+    en: "! 1/4 mappings applied (sat-agrupador); 2 rows refused for a grouping code that is not on the SAT's list [repeated: the result of the first run]\n",
+    es: '! 1/4 mapeos aplicados (sat-agrupador); 2 filas rechazadas por un código agrupador que no está en la lista del SAT [repetido: resultado de la primera corrida]\n' },
   { key: 'ledger.account.map.check.available', argv: ['account', 'map', 'check', '--check', ','], where: 'out',
     en: 'Available checks: coverage\n', es: 'Verificaciones disponibles: coverage\n' },
   { key: 'ledger.account.map.check.unknown', argv: ['account', 'map', 'check', '--check', 'saldo'], where: 'error',

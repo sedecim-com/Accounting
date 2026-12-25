@@ -10216,6 +10216,10 @@ WHAT IS RECORDED
   'ledger.account.map.import.repeated': ' [repeated: the result of the first run]',
   'ledger.account.map.import.no_account': '  · {code}: does not exist in the chart',
   'ledger.account.map.import.empty_value': '  · {code}: empty value, skipped',
+  /** MNE-001-1378: rows refused for a code that is not on the SAT's list. `reason` is the validator's text, which names the code. */
+  'ledger.account.map.import.refused':
+    "; {refused, plural, one {1 row refused} other {{refused} rows refused}} for a grouping code that is not on the SAT's list",
+  'ledger.account.map.import.outside_catalog': '  · {code}: not applied, and the account keeps what it had. {reason}',
   /** `account map check`. `chosen` is `panel` when someone answered the scope key. */
   'ledger.account.map.check.available': 'Available checks: {checks}',
   'ledger.account.map.check.unknown': 'Unknown check: {unknown}. Available: {checks}.',

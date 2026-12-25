@@ -9136,6 +9136,9 @@ QUÉ QUEDA REGISTRADO
   'ledger.account.map.import.repeated': ' [repetido: resultado de la primera corrida]',
   'ledger.account.map.import.no_account': '  · {code}: no existe en el catálogo',
   'ledger.account.map.import.empty_value': '  · {code}: valor vacío, omitido',
+  'ledger.account.map.import.refused':
+    '; {refused, plural, one {1 fila rechazada} other {{refused} filas rechazadas}} por un código agrupador que no está en la lista del SAT',
+  'ledger.account.map.import.outside_catalog': '  · {code}: no se aplicó, y la cuenta conserva lo que tenía. {reason}',
   'ledger.account.map.check.available': 'Verificaciones disponibles: {checks}',
   'ledger.account.map.check.unknown': 'Verificación desconocida: {unknown}. Disponibles: {checks}.',
   'ledger.account.map.check.level_retired':
