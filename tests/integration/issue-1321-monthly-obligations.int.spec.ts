@@ -81,6 +81,21 @@ async function company(name: string, taxId: string, regime: string | null): Prom
   return fx;
 }
 
+async function bankAndVendor(fx: Fixture): Promise<{ bank: string; vendorId: string }> {
+  const ids = { bank: uuidv4(), vendorId: uuidv4() };
+  await query(
+    `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
+     VALUES ($1,$2,'Cheques','Banco',$3,'MXN','checking')`,
+    [ids.bank, fx.entityId, fx.roles.banco]
+  );
+  await query(
+    `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by)
+     VALUES ($1, $2, 'V-1321', 'Synthetic Fees Vendor', 'SIN060101AB1', 'rfc', 'MXN', $3)`,
+    [ids.vendorId, fx.entityId, fx.userId]
+  );
+  return ids;
+}
+
 async function sale(date: string): Promise<void> {
   const draft = await createInvoice({
     entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN', terms: 'PUE',
@@ -97,23 +112,12 @@ const trialBalanceFile = (month: number, body: string) => archivarArtefacto({
 
 beforeAll(async () => {
   f = await company('#1321 · obligations', 'SYN200315AB2', '601');
-  bank = uuidv4();
-  await query(
-    `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
-     VALUES ($1,$2,'Cheques','Banco',$3,'MXN','checking')`,
-    [bank, f.entityId, f.roles.banco]
-  );
+  ({ bank, vendorId } = await bankAndVendor(f));
   customerId = uuidv4();
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
      VALUES ($1, $2, 'C-1321', 'Cliente Sintético SA', 'MXN', $3)`,
     [customerId, f.entityId, f.userId]
-  );
-  vendorId = uuidv4();
-  await query(
-    `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by)
-     VALUES ($1, $2, 'V-1321', 'Synthetic Fees Vendor', 'SIN060101AB1', 'rfc', 'MXN', $3)`,
-    [vendorId, f.entityId, f.userId]
   );
   await recordIncomeTaxInput(entityScope(f.tenantId, f.entityId), {
     kind: 'profit_coefficient', value: '0.0875', sourceFiscalYear: 2025, sourceFiledOn: '2026-01-20',
@@ -304,6 +308,39 @@ describe('what the system cannot know, and whose returns these are', () => {
     const n = await month('2026-03', '2026-12-22', nobody);
     expect(n.isr_provisional).toMatchObject({ applies: 'unknown', why: { key: 'obligation.why.regime_missing' } });
     expect(n.isr_provisional.due.extension, 'a generic RFC takes no extension').toBeNull();
+  });
+
+  // RMF 2026, rule 2.8.1.17: individuals of the LISR's Title IV, Chapter II, Sections I (612) and III (625, the
+  // platforms), and Chapter III (606), are relieved of both while last year's income was up to 4,000,000.00.
+  // Regime 625 has two facts more that the system does not hold (LIVA art. 18-M): who chose the platform's withholding
+  // as final owes no DIOT (fr. VI), and a monthly IVA return only for what was charged directly (second paragraph).
+  it('an individual whose relief hangs on what the system does not hold is not known in a month with payments, never missing', async () => {
+    const person = await company('#1820 · individual', 'SYNA200315AB2', '612');
+    const theirs = await bankAndVendor(person);
+    const bill = await seedBill(person, {
+      vendorId: theirs.vendorId, method: 'PPD', vatCode: '1135', date: '2026-03-08', subtotal: '1000.00', vat: '160.00',
+    });
+    await recordVendorPayment({
+      entityId: person.entityId, counterpartyId: theirs.vendorId, paymentAmount: '1160.00', paymentDate: '2026-03-20',
+      paymentMethod: 'spei', bankAccountId: theirs.bank, applications: [{ documentId: bill.id, amountApplied: '1160.00' }],
+    }, person.userId);
+    const answers: Array<[regime: string, iva: [applies: string, why: string], diot: string]> = [
+      ['612', ['yes', 'iva'], 'relief_by_income'],
+      ['606', ['unknown', 'iva_quarterly_option'], 'relief_by_income'],
+      ['625', ['unknown', 'iva_platforms_option'], 'diot_platforms'],
+    ];
+    for (const [regime, [ivaApplies, iva], diot] of answers) {
+      await query('UPDATE legal_entities SET tax_regime = $2 WHERE id = $1', [person.entityId, regime]);
+      const m = await month('2026-03', '2026-12-22', person);
+      expect(m.diot, regime).toMatchObject({ applies: 'unknown', why: { key: `obligation.why.${diot}`, params: { rmf: 'RMF 2026' } } });
+      expect(m.e_accounting, regime).toMatchObject({ applies: 'unknown', why: { key: 'obligation.why.relief_by_income', params: { regime } } });
+      expect(m.iva_monthly, regime).toMatchObject({ applies: ivaApplies, why: { key: `obligation.why.${iva}` } });
+      expect([m.diot, m.e_accounting, m.iva_monthly].flatMap(failing), regime).toEqual(ivaApplies === 'yes' ? ['not_filed'] : []);
+    }
+    const december = await month('2026-12', '2027-02-02', person);
+    expect(december.diot.why, 'due in a year whose RMF nobody read').toEqual({
+      key: 'obligation.why.relief_rmf_not_read', params: { regime: '625', year: 2027 },
+    });
   });
 
   it('refuses a foreign entity and one of another tenant', async () => {
