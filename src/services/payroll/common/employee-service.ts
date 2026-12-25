@@ -218,7 +218,7 @@ export async function getEmployee(id: string, scope: Scope): Promise<Record<stri
     { idColumn: UUID_RE.test(id) ? 'id' : 'employee_number', columns: `id, tenant_id, entity_id, employee_number,
             first_name, last_name, second_last_name, email, phone,
             hire_date, termination_date, status, country_code,
-            rfc, curp, nss, sbc, tipo_regimen_sat, riesgo_puesto, puesto,
+            rfc, curp, nss, sbc, tipo_regimen_sat, riesgo_puesto, puesto AS position,
             infonavit_credit_number, infonavit_credit_type, infonavit_credit_value,
             w4_data, work_state, residence_state, work_city,
             salary_type, annual_salary, hourly_rate, currency_code, pay_schedule_id,
@@ -543,7 +543,10 @@ export async function setEmployeeFiscalData(
       newValues: { ...masked(changes), ...dated },
       reason: audit.reason,
     });
-    return { id: before.id, employee_number: (changes.employee_number as string | undefined) ?? before.employee_number, values: { ...masked(changes), ...dated } };
+    // The answer names the datum `position`, as every JSON surface does; the column and the trail keep their name.
+    const answered = Object.fromEntries(Object.entries(masked(changes)).filter(([column]) => column !== 'puesto'));
+    const values = since === undefined ? answered : { ...answered, position, position_from: since };
+    return { id: before.id, employee_number: (changes.employee_number as string | undefined) ?? before.employee_number, values };
   });
 }
 
@@ -560,7 +563,7 @@ export async function listEmployees(
   const result = await query(
     `SELECT id, employee_number, first_name, last_name, email, hire_date,
             status, country_code, salary_type, annual_salary, hourly_rate,
-            currency_code, pay_schedule_id, work_state
+            currency_code, pay_schedule_id, work_state, puesto AS position
      FROM employees ${where}
      ORDER BY last_name, first_name, employee_number
      LIMIT $${params.length + 1} OFFSET $${params.length + 2}`,

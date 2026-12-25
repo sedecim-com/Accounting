@@ -163,7 +163,9 @@ const createEmployeeSchema = z.object({
   minimum_wage_zone: z.enum(MINIMUM_WAGE_ZONES).optional(),
   // MNE-001-1375: the position held from `hire_date` on.
   position: boundedString({ min: 1, max: 100 }).optional(),
-}).passthrough();
+}).passthrough()
+  // Every answer names it `position`. A body that names it as the column does passed and lost it (MNE-001-1375).
+  .refine((body) => !('puesto' in body), { path: ['puesto'], message: schemaMessage('error.VALIDATION_ERROR.employee.position_field') });
 
 const compensationChangeSchema = z.object({
   effective_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),

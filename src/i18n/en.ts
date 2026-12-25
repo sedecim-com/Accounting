@@ -14112,6 +14112,9 @@ WHAT IS RECORDED
     '--position-from {value} is out of range: a position is held from the hire date ({hired}) at the earliest, and is recorded once it has begun ({today} at the latest). Nothing was written.',
   'payroll.employee.edit.position_from_after_leaving':
     '--position-from {value} is after the leaving date of the employee ({left}): a position is held while the job lasts. Nothing was written.',
+  /** POST /employees: a body that names the position as the column does was a 201 that dropped it. */
+  'error.VALIDATION_ERROR.employee.position_field':
+    'The position of an employee travels in the field "position"; "puesto" is not a field of this request. Nothing was written.',
   // ---- end of MNE-001-1375 ----
   // ---- decision review #1509 · employee edit --minimum-wage-zone ----
   'help.employee.edit.option.minimum_wage_zone':

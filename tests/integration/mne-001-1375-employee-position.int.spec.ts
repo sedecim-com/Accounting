@@ -159,7 +159,9 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     expect(await history('N')).toEqual([]);
     const edited = await cli('employee', 'edit', 'S', '--position', 'Cajera', '--position-from', '2021-03-01', '--reason', 'Name of the position', '--json');
     expect(edited.exitCode).toBe(0);
-    expect(rowOf(edited)).toMatchObject({ puesto: 'Cajera', position_from: '2021-03-01' });
+    // Every JSON surface names the datum `position`; `puesto` is the name of the column and of the audit row.
+    expect(rowOf(edited)).toMatchObject({ position: 'Cajera', position_from: '2021-03-01' });
+    expect(rowOf(edited)).not.toHaveProperty('puesto');
     expect(await history('S')).toEqual([
       ['create', null, 'Cajera de piso', '2020-01-01'], ['update', 'Cajera de piso', 'Cajera', '2021-03-01'],
     ]);
@@ -169,7 +171,7 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     // S has been 'Cajera' since 1 March 2021. What S did for some months of 2020 is recorded afterwards.
     const edited = await cli('employee', 'edit', 'S', '--position', 'Cajera de mostrador', '--position-from', '2020-06-01', '--json');
     expect(edited.exitCode, edited.err).toBe(0);
-    expect(rowOf(edited)).toMatchObject({ puesto: 'Cajera de mostrador', position_from: '2020-06-01' });
+    expect(rowOf(edited)).toMatchObject({ position: 'Cajera de mostrador', position_from: '2020-06-01' });
     // The position on file is still the one that begins last, and the trail keeps the three with their days.
     expect(rowOf(await cli('employee', 'show', 'S', '--json'))).toMatchObject({ position: 'Cajera' });
     expect(await history('S')).toEqual([
@@ -223,6 +225,30 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     expect((await post({ position: 'Caja | piso' })).status).toBe(422);
     expect((await post({ position: 'Almacenista' })).status).toBe(201);
     expect(await history('R')).toEqual([['create', null, 'Almacenista', '2026-02-01']]);
+  });
+
+  it('REST names it `position` in what it takes and in what it answers, and refuses the name of the column instead of dropping it', async () => {
+    const one = await pedir(srv, 'GET', `/v1/payroll/employees/${await idOf('R')}`);
+    expect(one.status).toBe(200);
+    expect(one.body.data).toMatchObject({ employee_number: 'R', position: 'Almacenista' });
+    expect(one.body.data).not.toHaveProperty('puesto');
+    const list = await pedir(srv, 'GET', '/v1/payroll/employees');
+    const listed = (list.body.data as Array<Record<string, unknown>>).find((e) => e.employee_number === 'R');
+    expect(listed).toMatchObject({ position: 'Almacenista' });
+    expect(listed).not.toHaveProperty('puesto');
+
+    // A body that names it as the column was a 201 that lost the position.
+    const body = { entity_id: f.entityId, hire_date: '2026-02-01', ...person('Q'), puesto: 'Almacenista' };
+    const refused = await pedir(srv, 'POST', '/v1/payroll/employees', body);
+    const said = (r: { body: Record<string, unknown> }) => (r.body.errors as Array<{ message: string }>)[0].message;
+    expect(refused.status).toBe(422);
+    expect(said(refused)).toBe(
+      'Invalid request body: puesto: The position of an employee travels in the field "position"; "puesto" is not a field of this request. Nothing was written.');
+    const inSpanish = await pedir(srv, 'POST', '/v1/payroll/employees', body, { 'accept-language': 'es' });
+    expect(inSpanish.status).toBe(422);
+    expect(said(inSpanish)).toBe(
+      'Cuerpo de la petición inválido: puesto: El puesto de un empleado viaja en el campo "position"; "puesto" no es un campo de esta petición. No se escribió nada.');
+    expect((await query(`SELECT 1 FROM employees WHERE tenant_id = $1 AND employee_number = 'Q'`, [f.tenantId])).rows).toEqual([]);
   });
 });
 

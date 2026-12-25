@@ -6337,7 +6337,8 @@
                   "hire_date"
                 ],
                 "additionalProperties": true,
-                "x-claves-desconocidas": "conservadas"
+                "x-claves-desconocidas": "conservadas",
+                "x-validacion-adicional": true
               }
             }
           }

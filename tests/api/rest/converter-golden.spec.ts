@@ -157,7 +157,8 @@ describe('the census of every published request body', () => {
       // 17 since MNE-001-976: the W-4 (`parseW4`) is read by two bodies, POST /employees and PUT /employees/:id/w4.
       // 18 since MNE-001-286: `ending_balance_per_bank` of POST /bank-accounts/:account_id/reconciliations is a refined decimal.
       // 20 since MNE-001-1287: `start_date` and `end_date` of that automatic match.
-      refined: 20,
+      // 21 since MNE-001-1375: the body of POST /payroll/employees refuses the position named as its column is.
+      refined: 21,
       maxItems: 9,
       // 60 since MNE-001-286: that body's optional `statement_id`.
       // 61 since MNE-001-1213: `landed_bill_line_id` of a line of POST /bills.

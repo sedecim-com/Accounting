@@ -415,10 +415,11 @@ describe('employee edit', () => {
 
   it('MNE-001-1375: --position and --position-from reach the writer together, and hiring takes the position in its file', async () => {
     setEmployeeFiscalData.mockResolvedValueOnce({
-      id: RECORD.id, employee_number: 'E-0042', values: { puesto: 'Cajera', position_from: '2026-03-01' },
+      id: RECORD.id, employee_number: 'E-0042', values: { position: 'Cajera', position_from: '2026-03-01' },
     });
     await run(['employee', 'edit', 'E-0042', '--position', 'Cajera', '--position-from', '2026-03-01', '--json']);
     expect(errors).toEqual([]);
+    expect(rowsOf()[0]).toEqual({ number: 'E-0042', position: 'Cajera', position_from: '2026-03-01', id: RECORD.id });
     expect(setEmployeeFiscalData).toHaveBeenCalledWith(
       'E-0042', { position: 'Cajera', position_from: '2026-03-01' }, SCOPE, { userId: 'U1', reason: undefined }
     );
