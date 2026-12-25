@@ -1,17 +1,20 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
+import { PERMISSIONS } from '../../src/auth/roles.js';
+import { EXIT_TO_STATUS } from '../../src/cli/kernel/index.js';
 
 /**
- * MNE-001-691 (#1380) · PRD-004 says what the terminal owes to a person who is
- * not on the machine of the database, and later tasks quote it by number.
+ * MNE-001-691, MNE-001-692 (#1380) · PRD-004 says what the terminal owes to a
+ * person who is not on the machine of the database, SD-004 says how it is
+ * built, and later tasks quote both by number.
  *
- * What is held here is the part a reader cannot see while reading: that the
- * document keeps the template, that each requirement can be tested, that a
- * decision of the owner is written as decided and with its place, and that the
- * figures add up. No figure is compared with the live program: each carries the
- * commit it was measured at, and a new command must not turn an approved
- * document red.
+ * What is held here is the part a reader cannot see while reading: that each
+ * document keeps its template, that a requirement can be tested and has the
+ * piece that meets it, that a decision of the owner is written as decided and
+ * with its place, and that a list has as many names as it says. No figure is
+ * compared with the live program: each carries the commit it was measured at,
+ * and a new command must not turn an approved document red.
  */
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -42,7 +45,17 @@ function section(text: string, title: string): string {
 const numbered = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `${prefix}-${String(i + 1).padStart(2, '0')}`);
 
-const PRD = read('docs/prd/PRD-004-terminal-remota.md');
+/** The names a cell gives as code: `a`, `b`. */
+const names = (cell: string): string[] => [...cell.matchAll(/`([^`]+)`/g)].map(([, name]) => name);
+
+/** The documents that `text` links by a relative path, without their anchor. */
+const linked = (text: string): string[] =>
+  [...text.matchAll(/\]\((\.{1,2}\/[^)#]+|[\w-]+\.md)(?:#[^)]*)?\)/g)].map(([, target]) => target);
+
+const PRD_FILE = 'docs/prd/PRD-004-terminal-remota.md';
+const SD_FILE = 'docs/design/SD-004-terminal-remota.md';
+const PRD = read(PRD_FILE);
+const SD = read(SD_FILE);
 const README = read('docs/prd/README.md');
 const FUNCTIONAL = rows(section(PRD, '4. '), /^RF-\d+$/);
 const NON_FUNCTIONAL = rows(section(PRD, '5. '), /^RNF-\d+$/);
@@ -123,5 +136,133 @@ describe('PRD-004 · what the remote terminal owes', () => {
 
   it('is linked from the page of the cycle', () => {
     expect(README).toContain('](PRD-004-terminal-remota.md)');
+  });
+});
+
+/** What one choice of the design says: from its heading to the next one. */
+function choice(id: string): string {
+  const parts = SD.split(/^(?=#{2,3} )/m).filter((part) => part.startsWith(`### ${id} · `));
+  return parts.length === 1 ? parts[0] : '';
+}
+
+describe('SD-004 · how the remote terminal is built', () => {
+  const pieces = rows(section(SD, '1. '), /^C\d+$/).map(([id]) => id);
+  const map = rows(section(SD, 'Anexo A'), /^`/);
+  const staying = rows(section(SD, 'Anexo B'), /^(?!Por qué|-|\*\*).+/);
+  const served = map.flatMap(([, , commands]) => names(commands));
+  const local = staying.flatMap(([, , , commands]) => names(commands));
+
+  it('keeps the ten points of the template, in order, and its two annexes', () => {
+    expect(headings(SD, '##')).toEqual([
+      '1. Límite del repositorio',
+      '2. Contratos',
+      '3. Modelo de datos y migraciones',
+      '4. Flujos',
+      '5. Fallas',
+      '6. Seguridad y datos personales',
+      '7. Observabilidad',
+      '8. Despliegue',
+      '9. Alternativas y la decisión',
+      '10. Trazabilidad',
+      'Anexo A. Qué permiso pide cada comando',
+      'Anexo B. Los comandos que se quedan',
+    ]);
+  });
+
+  it('defines each choice and each rule once, where its index says', () => {
+    const index = rows(SD.split(/^## /m)[0], /^(S\d+|\([a-z]\))$/);
+    const choices = Array.from({ length: 16 }, (_, i) => `S${i + 1}`);
+    const rules = [...'abcdefg'].map((letter) => `(${letter})`);
+    expect(index.map(([id]) => id)).toEqual([...choices, ...rules]);
+    for (const [id, , where] of index) {
+      if (id.startsWith('S')) {
+        const holders = SD.split(/^(?=## )/m).filter((part) => part.includes(`\n### ${id} · `));
+        expect(holders, `${id} is defined once`).toHaveLength(1);
+        expect(choice(id).length, `${id} says something`).toBeGreaterThan(200);
+        expect(where, `the index places ${id}`).toContain(`§${/^## (\d+)\./.exec(holders[0])?.[1]}`);
+      } else {
+        expect(SD.split(`\n**${id} `), `${id} is defined once`).toHaveLength(2);
+        expect(choice(where), `${id} is in ${where}`).toContain(`\n**${id} `);
+      }
+    }
+  });
+
+  it('gives each requirement a piece, and leaves no piece without a requirement', () => {
+    const traced = rows(section(SD, '10. '), /^(RF|RNF)-\d+$/);
+    expect(traced.map(([id]) => id)).toEqual([...FUNCTIONAL, ...NON_FUNCTIONAL].map(([id]) => id));
+    expect(pieces).toEqual(Array.from({ length: pieces.length }, (_, i) => `C${i + 1}`));
+    const used = traced.map(([id, by]) => [id, by.match(/C\d+/g) ?? []] as const);
+    for (const [id, by] of used) {
+      expect(by.length, id).toBeGreaterThan(0);
+      for (const piece of by) expect(pieces, `${id} names ${piece}`).toContain(piece);
+    }
+    const serving = new Set(used.flatMap(([, by]) => by));
+    expect(pieces.filter((piece) => !serving.has(piece)), 'pieces without a requirement').toEqual([]);
+  });
+
+  it('tells the flow of every Must requirement', () => {
+    const flows = headings(section(SD, '4. '), '###').join(' ');
+    const must = FUNCTIONAL.filter(([, , priority]) => priority === 'Must').map(([id]) => id);
+    expect(must.length).toBeGreaterThan(0);
+    expect(must.filter((id) => !flows.includes(id))).toEqual([]);
+  });
+
+  it('asks each command it serves for permissions that exist, and lists each command once', () => {
+    expect(map.length).toBeGreaterThan(0);
+    for (const [permissions, count, commands] of map) {
+      for (const permission of names(permissions)) expect(PERMISSIONS, permissions).toContain(permission);
+      expect(names(commands), `${permissions} says ${count}`).toHaveLength(Number(count));
+    }
+    const all = [...served, ...local];
+    expect(all.filter((command, i) => all.indexOf(command) !== i), 'named twice').toEqual([]);
+    const { commands } = JSON.parse(read('docs/command-manifest.json')) as { commands: { path: string }[] };
+    const known = new Set(commands.map(({ path: name }) => name));
+    expect(all.filter((command) => !known.has(command)), 'not a command: write the name it has now').toEqual([]);
+  });
+
+  it('says why each of the others stays, and the two lists are the ones the PRD counts', () => {
+    for (const [why, says, count, commands] of staying) {
+      expect(why.length, commands).toBeGreaterThan(10);
+      expect(says, why).toMatch(/RS-\d|P-1|código/);
+      expect(names(commands), `${why} says ${count}`).toHaveLength(Number(count));
+    }
+    const [total] = rows(PRD, /^\*\*Total\*\*$/).map((row) => row.slice(1).map((cell) => Number(cell.replace(/\*/g, ''))));
+    expect([served.length + local.length, served.length, local.length]).toEqual(total);
+  });
+
+  it('leaves the two open points to the owner, as proposals', () => {
+    expect(choice('S9')).toMatch(/P-2/);
+    expect(choice('S11')).toMatch(/P-1/);
+    const proposed = staying.filter(([, says]) => says === 'P-1').flatMap(([, , , commands]) => names(commands));
+    const [open] = rows(section(PRD, '8. '), /^P-1$/);
+    expect(open[1]).toContain(`Los ${proposed.length} comandos`);
+  });
+
+  it('names one by one the variables that reach the process, each on one side', () => {
+    const sides = rows(choice('S6'), /^(Del servidor|De la pasarela|Nunca entra)$/);
+    const on = (side: string): string[] => sides.filter(([first]) => first === side).flatMap(([, cell]) => names(cell));
+    for (const side of ['Del servidor', 'De la pasarela', 'Nunca entra']) expect(on(side).length, side).toBeGreaterThan(0);
+    const all = [...on('Del servidor'), ...on('De la pasarela'), ...on('Nunca entra')];
+    expect(all.filter((name) => !/^[A-Z][A-Z0-9_]*$/.test(name)), 'a pattern is not a name').toEqual([]);
+    expect(all.filter((name, i) => all.indexOf(name) !== i), 'named twice').toEqual([]);
+  });
+
+  it('gives each exit code one status, the one of the kernel where the kernel has it', () => {
+    const table = rows(choice('S5'), /^\d+$/);
+    expect(table.map(([code]) => Number(code))).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 130]);
+    for (const [code, status] of table) {
+      const fixed = (EXIT_TO_STATUS as Record<string, number | undefined>)[code];
+      if (fixed !== undefined) expect(Number(status), `exit ${code}`).toBe(fixed);
+    }
+  });
+
+  it('is linked from the PRD and from the page of the cycle, and no relative link is broken', () => {
+    expect(README).toContain('](../design/SD-004-terminal-remota.md)');
+    expect(PRD).toContain('](../design/SD-004-terminal-remota.md)');
+    expect(SD).toContain('](../prd/PRD-004-terminal-remota.md)');
+    for (const [file, text] of [[PRD_FILE, PRD], [SD_FILE, SD]]) {
+      const broken = linked(text).filter((target) => !fs.existsSync(path.join(ROOT, path.dirname(file), target)));
+      expect(broken, file).toEqual([]);
+    }
   });
 });

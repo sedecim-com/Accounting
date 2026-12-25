@@ -3,7 +3,7 @@
 Estado: en revisión; queda aprobado cuando el dueño fusiona el pull request que lo trae (§9) · Versión: 1.0 · Owner: @vic2099
 Informe de contexto: en la épica, [#952](https://github.com/sedecim-com/Accounting/issues/952), y resumido en §7.1 · Entrevista: las respuestas del dueño en la misma épica, del 26 de noviembre y del 12 de diciembre de 2026, recogidas en §8.1.
 
-Su diseño de sistema es SD-004, con el mismo número, y se aprueba junto con este documento.
+Su diseño de sistema es [SD-004](../design/SD-004-terminal-remota.md), con el mismo número, y se aprueba junto con este documento.
 
 Las cifras se midieron en el commit `36218a34`, salvo las que dicen otra fecha. Son una foto: el programa sigue creciendo y este documento no se recalcula.
 
@@ -38,6 +38,8 @@ El 24 de noviembre, con 293 comandos y 152 manejadores en la API (`develop` en `
 | **Total** | **398** | **351** | **47** |
 
 «Escritura» es lo que se puede deshacer, y «externo» lo que habla con un tercero. Los 47 que se quedan, con el motivo de cada uno, están en SD-004. 25 ya estaban decididos: 15 lo declaran en el código y 10 son de RS-4, RS-5 y RS-6. Los otros 22 se aprueban con estos documentos (§8.2).
+
+Cinco grupos de comandos (`memory`, `outbox`, `pending`, `providers` y `question`) hacen algo también cuando se teclean solos. El registro no los cuenta y así no corren a distancia: SD-004 (S11) dice qué se usa en su lugar.
 
 ### 1.3 Tres cosas que se llaman «gateway»
 
@@ -80,7 +82,7 @@ Cada criterio se escribe para que una prueba lo ejecute. «El servidor» es la A
 | RF-02 | Cada comando pide su permiso, y uno sin permiso declarado no se sirve | Must | (a) Dada una persona sin el permiso de un comando, cuando lo pide, entonces recibe un 403, el comando no corre y ningún dato cambia. (b) Dado un comando que no tiene fila en el mapa de permisos, cuando arranca el servidor, entonces ese comando no tiene ruta. |
 | RF-03 | Lo que se escribe lo firma la persona del token | Must | (a) Dada una escritura hecha a distancia, cuando se consulta la bitácora, entonces nombra a la persona del token, el comando y cómo terminó. (b) Dada una petición que dice en una opción quién firma, cuando llega, entonces se rechaza sin escribir nada, aunque nombre a la misma persona. |
 | RF-04 | Los archivos viajan con la petición y vuelven con la respuesta | Must | (a) Dado un comando que lee un archivo, cuando la persona lo corre a distancia con uno de su máquina, entonces el servidor trabaja con ese contenido. (b) Dado un comando con `-o`, cuando termina, entonces el archivo queda en la máquina de la persona con los mismos bytes. (c) Dada una petición que trae la ruta de un archivo donde va su nombre, cuando llega, entonces se rechaza y no corre nada. |
-| RF-05 | Repetir una petición no repite su efecto | Must | Dada una escritura que ya terminó, cuando se manda otra vez con la misma llave y el mismo contenido, entonces no corre de nuevo y se recibe la respuesta de la primera; y cuando la misma llave trae otro contenido, entonces se rechaza con 409. |
+| RF-05 | Repetir una petición no repite su efecto | Must | (a) Dada una escritura que terminó bien, cuando se manda otra vez con la misma llave y el mismo contenido, entonces no corre de nuevo y se recibe la respuesta de la primera. (b) Dada una escritura que el servidor detuvo, o que terminó cuando quien la pidió ya no estaba, cuando se repite con la misma llave, entonces tampoco corre de nuevo. (c) Dada una llave que ya tiene respuesta, o cuya corrida sigue, cuando llega con otro contenido, entonces se rechaza con 409. |
 | RF-06 | La misma terminal, contra otra máquina | Must | (a) Dados un servidor encendido y una sesión iniciada con `mnemosine login`, cuando la persona corre `mnemosine --remote <url> <comando>`, entonces ve lo que vería en esa máquina, sin base de datos en la suya. (b) Dada la misma terminal sin un servidor nombrado, cuando corre cualquier comando, entonces hace lo mismo que hoy. |
 | RF-07 | Lo que no se deshace se confirma en la máquina de la persona | Must | (a) Dado un comando irreversible o externo, cuando la persona lo corre a distancia sin `--yes`, entonces la terminal enseña lo que haría, pregunta, y sólo con un sí lo manda. (b) Dada una terminal que no puede preguntar, cuando falta `--yes`, entonces no se manda nada y sale con el código 10. |
 | RF-08 | Lo que no viaja lo dice | Must | Dado un comando de los que se quedan, cuando se pide con un servidor nombrado, entonces no se manda nada: si es de la máquina de la persona (el idioma, la sesión, el autocompletado) corre ahí, y si no, la terminal dice dónde corre y sale con el código 2. `whoami`, `status` y `doctor` tienen su propio requisito, RF-09. |
@@ -157,6 +159,7 @@ Se descartó escribir a mano las rutas que faltan: la épica contó unas 243, y 
 ### 7.3 De qué depende
 
 - **El dato de dónde corre cada comando**, que falta en 314 de los 398: MNE-001-695, 696 y 697 ([#1381](https://github.com/sedecim-com/Accounting/issues/1381)).
+- **Un comando que le dé a una persona sus entidades.** Todavía no existe, y el catálogo lo nombra (`user access add`). Tiene que entrar antes de la primera entrega: el servidor no atiende a una persona sin entidades.
 - **`--json` en las ocho lecturas que no lo tienen:** MNE-001-699, 700 y 701 ([#1398](https://github.com/sedecim-com/Accounting/issues/1398)).
 - **La compuerta de seguridad.** Antes de la primera entrega se cierran #96, #185, #589, #590, #593, #599 y #674. Al 25 de diciembre de 2026 seis están cerradas, y de #185 falta MNE-001-372.
 
@@ -188,7 +191,7 @@ No están decididos. Van como propuesta, con su recomendación, y el dueño pued
 | ID | Punto | Recomendación | Qué requisito Must bloquea |
 |---|---|---|---|
 | P-1 | Los 22 comandos que se quedan además de los 25 ya decididos | Aprobar la lista de SD-004 como está: administran la instalación, trabajan con archivos de esa máquina, enseñan o piden un secreto, o son una conversación. Pasar uno después al servidor es cambiar una línea y darle su permiso | Ninguno: cambia la lista, no la regla |
-| P-2 | Hasta dónde llega el rol `contador` a distancia: 293 de los 351 comandos | Dejarlo así en la primera entrega. No podrá, por ejemplo, anular una factura o una póliza, aprobar una nómina ni reabrir un periodo. Quien necesite más recibe otro rol | Ninguno: cambia lo que alcanza un rol, no la regla |
+| P-2 | Hasta dónde llega el rol `contador` a distancia: 293 de los 351 comandos | Dejarlo así en la primera entrega. No podrá, por ejemplo, anular una factura o una póliza, aprobar una nómina, pedir descargas al SAT, sellar la contabilidad electrónica ni reabrir un periodo. Quien necesite más recibe otro rol | Ninguno: cambia lo que alcanza un rol, no la regla |
 
 ### 8.3 Supuestos
 
