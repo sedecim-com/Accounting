@@ -29,8 +29,9 @@ import {
 //                  the month owes factor × UMI, and each contribution day
 //                  carries 2 × factor × UMI / days of its bimester, as a fixed
 //                  quota does (part 3). The UMI is a row of ITS YEAR
-//                  (infonavit.umi_daily, migration 378, the INFONAVIT value
-//                  table of the IMSS's SUA): a day whose year has no row is
+//                  (infonavit.umi_daily; migration 378, the INFONAVIT value
+//                  table of the IMSS's SUA, and 428, the 2027 one by the law
+//                  that froze the installment): a day whose year has no row is
 //                  refused by key, never converted with an earlier year's.
 //                  It was minimum wage × factor × days, about thirty times the
 //                  installment.
@@ -40,10 +41,10 @@ import {
 //      bimester. And a worker who earns the minimum wage of their zone is
 //      discounted at most 20 % of it (infonavit.minimum_wage_discount_ceiling;
 //      RIPAED art. 47, LFT art. 97 fr. III): rate × daily minimum × days.
-// The texts, quoted: src/ai/docs/payroll.md and migrations 360 and 378.
+// The texts, quoted: src/ai/docs/payroll.md and migrations 360, 378 and 428.
 // ============================================================
 
-/** The keys of the law the credit reads (migrations 360 and 378). */
+/** The keys of the law the credit reads (migrations 360, 378 and 428). */
 export const INFONAVIT_CREDIT_LAW_KEYS = {
   damageInsurance: 'infonavit.damage_insurance_per_bimester',
   minimumWageCeiling: 'infonavit.minimum_wage_discount_ceiling',
@@ -80,7 +81,7 @@ async function lawFigure(key: string, onDate: string): Promise<Decimal> {
 /**
  * The UMI of the year of `onDate`. It is a value of its year (the SUA's table
  * gives one row from each 1 January), so the row in force must start in that
- * year: the 2026 row still in force on a day of 2027 only means the 2027 value
+ * year: the row of 2027 still in force on a day of 2028 only means the 2028 value
  * was never loaded, and it is refused by key, as futa-credit-reduction.ts does
  * with a year's list (gap `never_loaded`).
  */

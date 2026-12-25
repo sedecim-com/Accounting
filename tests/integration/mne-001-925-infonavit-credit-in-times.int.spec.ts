@@ -15,7 +15,7 @@ import { createPayRun, calculatePayRun } from '../../src/services/payroll/common
 // 15.2-times credit took 315.04 × 15.2 × 15 = 71,829.12 from the fortnight of
 // 1–15 November 2026. The factor is MONTHLY (IMSS, SUA manual «Trabajadores»,
 // p. 32: «Factor de Descuento (Mensual)») and is converted with the UMI, which
-// migration 380 loads from the «Valor INFONAVIT» table of the IMSS's SUA
+// migration 378 loads from the «Valor INFONAVIT» table of the IMSS's SUA
 // 3.7.1: 100.81 a day in 2026. A month owes factor × UMI, a bimester two, spread
 // over its days as a fixed quota is, with the damage insurance and under the
 // 20 % ceiling of who earns the minimum wage (part 2).
@@ -123,7 +123,7 @@ describe('a credit in «veces» is computed with the UMI of its year (MNE-001-92
     expect(credits.D.notes).toMatch(/995\.26 capped at 945\.12/);
   });
 
-  it('the UMI rows come with the schema: 2024, 2025 and 2026, and none for 2027', async () => {
+  it('the UMI rows come with the schema: 2024, 2025 and 2026, 2027 with the same value, and none for 2028', async () => {
     const { rows } = await query<{ effective_from: string; value: string }>(
       `SELECT to_char(effective_from, 'YYYY-MM-DD') AS effective_from, value
          FROM legal_parameters WHERE jurisdiction = 'MX' AND key = 'infonavit.umi_daily'
@@ -133,6 +133,7 @@ describe('a credit in «veces» is computed with the UMI of its year (MNE-001-92
       { effective_from: '2024-01-01', value: '100.8100' },
       { effective_from: '2025-01-01', value: '100.8100' },
       { effective_from: '2026-01-01', value: '100.8100' },
+      { effective_from: '2027-01-01', value: '100.8100' },
     ]);
   });
 });
