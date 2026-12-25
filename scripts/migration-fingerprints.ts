@@ -94,10 +94,14 @@ export function readTree(dir: string = MIGRATIONS_DIR): Fingerprints {
   return tree;
 }
 
-/** What the published file says. A line it cannot read is an error, never a line it skips. */
+/**
+ * What the published file says. A line it cannot read is an error, never a
+ * line it skips. CRLF is read as LF here too: a checkout that converts the
+ * migrations converts this file with them.
+ */
 export function parseRecorded(text: string): Fingerprints {
   const recorded: Fingerprints = {};
-  text.split('\n').forEach((line, index) => {
+  text.split(/\r?\n/).forEach((line, index) => {
     if (line === '' || line.startsWith('#')) return;
     const match = LINE.exec(line);
     if (!match) throw new Error(`${SHOWN}:${index + 1} is not «<sha256>  <file>.sql»: ${line}`);

@@ -48,7 +48,8 @@ describe('a merged migration does not change without somebody seeing it (#1822)'
   });
 
   it('the published file is in the form --add writes, so adding a migration adds one line', () => {
-    expect(fs.readFileSync(RECORD_PATH, 'utf8')).toBe(renderFingerprints(readRecorded()));
+    const published = fs.readFileSync(RECORD_PATH, 'utf8').replace(/\r\n/g, '\n');
+    expect(published).toBe(renderFingerprints(readRecorded()));
   });
 });
 
@@ -165,6 +166,8 @@ describe('the published file', () => {
     expect(lines.slice(-2)).toEqual([`${A}  002_a.sql`, `${B}  010_b.sql`]);
     expect(lines.slice(0, -2).every((line) => line.startsWith('#'))).toBe(true);
     expect(parseRecorded(renderFingerprints(fingerprints))).toEqual(fingerprints);
+    // A checkout that converts line endings converts this file too.
+    expect(parseRecorded(renderFingerprints(fingerprints).replace(/\n/g, '\r\n'))).toEqual(fingerprints);
   });
 
   it('refuses a line it cannot read, by its number, instead of skipping it', () => {
