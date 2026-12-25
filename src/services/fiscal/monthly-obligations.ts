@@ -151,6 +151,13 @@ const GENERAL_REGIME = '601';
 const RESICO = '626';
 /** Who stayed in the RIF keeps its own terms for the IVA and the DIOT (RMF 2026, rule 4.5.1). */
 const RIF = '621';
+/** Who sells through platforms may have in force the option of taking the platform's withholding as its final IVA (LIVA arts. 18-L and 18-M). */
+const PLATFORMS = '625';
+/**
+ * Individuals relieved of the DIOT and of the electronic accounting up to an income of the year before (RMF 2026,
+ * rule 2.8.1.17): LISR, Title IV, Chapter II, Sections I (612) and III (625), and Chapter III (606).
+ */
+const RELIEVED_BY_INCOME = ['612', PLATFORMS, '606'];
 const says = (key: KeyedText['key'], params: KeyedText['params'] = {}): KeyedText => ({ key, params });
 
 /** A sentence that ends in why a builder refused, in the reader's language when the refusal has a key. */
@@ -212,6 +219,7 @@ async function recordedRemittance(r: Reading): Promise<WithheldVatRemittance[] |
 async function ivaByTheBooks(r: Reading): Promise<BooksView> {
   const paper = await paperOf(r, 'iva', { withheldVatRemittances: await recordedRemittance(r) });
   const otherTerm = r.entity.regime === '606' ? says('obligation.why.iva_quarterly_option')
+    : r.entity.regime === PLATFORMS ? says('obligation.why.iva_platforms_option')
     : r.entity.regime === RIF ? says('obligation.why.rif_own_terms') : null;
   const moved = paper.section?.lines.some((l) => !new Decimal(l.cents).isZero()) ?? false;
   if (paper.refused) {
@@ -335,14 +343,19 @@ async function iepsByTheBooks(r: Reading): Promise<BooksView> {
 }
 
 /** RMF 3.13.17 and 2.8.1.17: who is relieved of the DIOT and of the electronic accounting. Null when nobody is. */
-function relief(r: Reading, dueYear: number): Pick<BooksView, 'applies' | 'why'> | null {
+function relief(r: Reading, obligation: 'diot' | 'e_accounting', dueYear: number): Pick<BooksView, 'applies' | 'why'> | null {
   const { regime } = r.entity;
-  if (regime !== RESICO && regime !== '612' && regime !== '606') return null;
+  if (regime === null || (regime !== RESICO && !RELIEVED_BY_INCOME.includes(regime))) return null;
   const rmf = rmfOf(dueYear);
-  if (rmf === null) return { applies: 'unknown', why: says('obligation.why.relief_rmf_not_read', { regime, year: dueYear }) };
-  return regime === RESICO
-    ? { applies: 'no', why: says('obligation.why.relief_resico', { rmf }) }
-    : { applies: 'unknown', why: says('obligation.why.relief_by_income', { rmf, regime }) };
+  const byOption = regime === PLATFORMS && obligation === 'diot';
+  if (rmf === null) {
+    return { applies: 'unknown', why: byOption
+      ? says('obligation.why.diot_platforms_rmf_not_read', { year: dueYear })
+      : says('obligation.why.relief_rmf_not_read', { regime, year: dueYear }) };
+  }
+  if (regime === RESICO) return { applies: 'no', why: says('obligation.why.relief_resico', { rmf }) };
+  if (byOption) return { applies: 'unknown', why: says('obligation.why.diot_platforms', { rmf }) };
+  return { applies: 'unknown', why: says('obligation.why.relief_by_income', { rmf, regime }) };
 }
 
 async function diotByTheBooks(r: Reading, dueYear: number, filed: FiledReturn | null, add: (f: ObligationFinding) => void): Promise<BooksView> {
@@ -360,7 +373,7 @@ async function diotByTheBooks(r: Reading, dueYear: number, filed: FiledReturn | 
     if (!(error instanceof AppError)) throw error;
     return { applies: 'unknown', why: refusal('obligation.why.diot_refused', { period: r.period }, error) };
   }
-  const relieved = r.entity.regime === RIF ? { applies: 'unknown' as const, why: says('obligation.why.rif_own_terms') } : relief(r, dueYear);
+  const relieved = r.entity.regime === RIF ? { applies: 'unknown' as const, why: says('obligation.why.rif_own_terms') } : relief(r, 'diot', dueYear);
   if (relieved) return relieved;
   return documents > 0
     ? { applies: 'yes', why: says('obligation.why.diot') }
@@ -383,7 +396,7 @@ async function eAccountingByTheBooks(r: Reading, dueYear: number, filed: FiledRe
       add({ code: 'file_sealed_after_filing', fails: true, message: says('obligation.finding.file_sealed_after_filing', { ...params, day: sealed.day }) });
     }
   }
-  const relieved = relief(r, dueYear);
+  const relieved = relief(r, 'e_accounting', dueYear);
   if (relieved) return relieved;
   if (r.entity.regime === GENERAL_REGIME) return { applies: 'yes', why: says('obligation.why.e_accounting') };
   return { applies: 'unknown', why: r.entity.regime === null
@@ -459,8 +472,10 @@ async function obligationOf(r: Reading, obligation: FiledReturnObligation): Prom
       : { code: 'not_filed_applies_unknown', fails: false, message: says('obligation.finding.not_filed_applies_unknown', { due_on: due.on! }) });
   }
   if (due.on === null && books.applies !== 'no') add({ code: 'due_day_unknown', fails: false, message: due.rule });
+  // While the option of regime 625 is in force its return is not the one of the books: a difference is told, never failed.
+  const byOption = books.why.key === 'obligation.why.iva_platforms_option';
   if (filed && declared && books.figure && !sameAmount(declared, books.figure)) {
-    add({ code: 'amount_differs', fails: true, message: says('obligation.finding.amount_differs', {
+    add({ code: 'amount_differs', fails: !byOption, message: says(byOption ? 'obligation.finding.amount_differs_platforms_option' : 'obligation.finding.amount_differs', {
       acknowledgement: filed.acknowledgementNumber, declared: money(declared), books: money(books.figure.whole), difference: money(difference!),
     }) });
   }
@@ -473,7 +488,7 @@ async function obligationOf(r: Reading, obligation: FiledReturnObligation): Prom
   if (filed && !informative && !books.figure && books.notCompared) {
     add({ code: 'amount_not_compared', fails: false, message: { key: 'obligation.finding.amount_not_compared',
       params: { acknowledgement: filed.acknowledgementNumber }, lists: { reason: { join: '', items: [books.notCompared] } } } });
-  } else if (!filed && books.applies === 'yes' && books.notCompared) {
+  } else if (!filed && (books.applies === 'yes' || byOption) && books.notCompared) {
     add({ code: 'amount_not_known', fails: false, message: books.notCompared });
   }
   return {
