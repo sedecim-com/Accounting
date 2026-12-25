@@ -14101,12 +14101,15 @@ WHAT IS RECORDED
   // ---- MNE-001-1375 · employee edit --position (issue #1379) ----
   'help.employee.edit.option.position':
     'the position they hold, such as "Cajera": the Puesto of the payroll CFDI, and the one whose average PTU caps a worker with less than three years; needs --position-from',
-  'help.employee.edit.option.position_from': 'the day they hold it from (YYYY-MM-DD), between their hire date and today',
+  'help.employee.edit.option.position_from':
+    'the day they hold it from (YYYY-MM-DD), between their hire date and today, or their leaving date; a day before a position already on file adds to the history and leaves the one on file',
   'payroll.employee.edit.position_needs_its_date':
     'A position goes with the day it is held from: give --position <text> and --position-from <YYYY-MM-DD> together. Nothing was written.',
   'payroll.employee.edit.position_from_not_a_date': '--position-from "{value}" is not a date: use YYYY-MM-DD. Nothing was written.',
   'payroll.employee.edit.position_from_out_of_range':
     '--position-from {value} is out of range: a position is held from the hire date ({hired}) at the earliest, and is recorded once it has begun ({today} at the latest). Nothing was written.',
+  'payroll.employee.edit.position_from_after_leaving':
+    '--position-from {value} is after the leaving date of the employee ({left}): a position is held while the job lasts. Nothing was written.',
   // ---- end of MNE-001-1375 ----
   // ---- decision review #1509 · employee edit --minimum-wage-zone ----
   'help.employee.edit.option.minimum_wage_zone':

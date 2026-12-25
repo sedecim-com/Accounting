@@ -235,13 +235,15 @@ export function cutWorkers(workers: readonly PtuShare[]): string {
 
 /**
  * The position employee `e` held on `day`: of the ones the trail keeps with their
- * day (`setEmployeeFiscalData`), the last recorded of those that had begun, so a
- * correction wins over what it corrects; before the first, the one on file until
- * then. A position with no trail is the one of the column. Reads the CTE `held`.
+ * day (`setEmployeeFiscalData`), the one that begins last among those that had
+ * begun, whenever it was recorded, and of two that begin the same day the one
+ * recorded last, so a correction wins over what it corrects; before the first,
+ * the one on file until then. A position with no trail is the one of the
+ * column. Reads the CTE `held`.
  */
 const positionOn = (day: string): string => `lower(btrim(CASE
   WHEN EXISTS (SELECT 1 FROM held h WHERE h.employee_id = e.id) THEN COALESCE(
-    (SELECT h.position FROM held h WHERE h.employee_id = e.id AND h.since <= ${day} ORDER BY h.at DESC LIMIT 1),
+    (SELECT h.position FROM held h WHERE h.employee_id = e.id AND h.since <= ${day} ORDER BY h.since DESC, h.at DESC LIMIT 1),
     (SELECT h.before FROM held h WHERE h.employee_id = e.id ORDER BY h.at LIMIT 1))
   ELSE e.puesto END))`;
 

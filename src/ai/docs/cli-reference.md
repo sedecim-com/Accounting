@@ -13861,7 +13861,7 @@ Options:
   --sat-regime <key>                       SAT regime (c_TipoRegimen), 02 to 13 or 99: 02, 03 or 04 with a contract 01 to 08, 05 to 99 with the others; from the next run, only 02 has the employment subsidy
   --number <number>                        a new employee number, unique in the firm; the payroll CFDI takes 15 characters with no vertical bar
   --position <text>                        the position they hold, such as "Cajera": the Puesto of the payroll CFDI, and the one whose average PTU caps a worker with less than three years; needs --position-from
-  --position-from <date>                   the day they hold it from (YYYY-MM-DD), between their hire date and today
+  --position-from <date>                   the day they hold it from (YYYY-MM-DD), between their hire date and today, or their leaving date; a day before a position already on file adds to the history and leaves the one on file
   --file <path>                            JSON object with "rfc", "curp" and/or "nss": identifiers never go on the command line
   --w4 <path>                              JSON file with the Form W-4 the employee furnished; it replaces the one on file from its effective_from (default: today), and the audit trail keeps the old one
   --reason <text>                          justification recorded in the audit trail

@@ -327,7 +327,8 @@ export interface EmployeeFiscalPatch {
   /**
    * The position and the day they hold it from (MNE-001-1375), for the payroll
    * CFDI and the average the PTU cap takes. Each needs the other. The column keeps
-   * the current one; the audit trail, each one with its day, which the PTU sheet reads.
+   * the current one, so it is written only when no position on the trail begins
+   * later; the audit trail, each one with its day, which the PTU sheet reads.
    */
   position?: string;
   position_from?: string;
@@ -416,7 +417,8 @@ const shown = (field: string, value: unknown): unknown =>
  * zeros or a placeholder; the SAT contract and regime and the employee's
  * number, which it refuses when the SAT would (#1340, MNE-001-1039); a
  * Mexican employee's own minimum-wage zone (#1509); the position, from a day
- * between the hire and the entity's today (MNE-001-1375); and a US employee's new
+ * between the hire and the entity's today and never after the leaving date
+ * (MNE-001-1375); and a US employee's new
  * Form W-4 (MNE-001-976), which replaces the one on file with
  * `employees.is_exempt_fit` beside it, from its
  * `effective_from` (default: the entity's today; Pub 15 §9). Read
@@ -435,28 +437,44 @@ export async function setEmployeeFiscalData(
   // The W-4 is read before the database, as the other data are.
   const w4 = rawW4 === undefined ? undefined : parseW4(rawW4);
   return withTransaction(async (client) => {
-    const before = await requireByIdInScope<Record<string, unknown> & { id: string; employee_number: string; entity_id: string; country_code: string; hire_date: Date | string }>(
+    const before = await requireByIdInScope<Record<string, unknown> & {
+      id: string; employee_number: string; entity_id: string; country_code: string; hire_date: Date | string; termination_date: Date | string | null;
+    }>(
       'employees',
       ref,
       scope,
       {
         client,
         idColumn: UUID_RE.test(ref) ? 'id' : 'employee_number',
-        columns: ['id', 'employee_number', 'entity_id', 'country_code', 'hire_date', ...FISCAL_COLUMNS].join(', '),
+        columns: ['id', 'employee_number', 'entity_id', 'country_code', 'hire_date', 'termination_date', ...FISCAL_COLUMNS].join(', '),
         forUpdate: true,
       }
     );
     const { position, position_from: since, ...parsed } = parseEmployeeFiscalPatch(fiscal, before.country_code);
     const changes: Record<string, unknown> = { ...parsed };
     if (since !== undefined) {
-      changes.puesto = position;
       const hired = toCalendarDate(before.hire_date);
       const today = await todayFor({ tenantId: scope.tenantId, entityId: before.entity_id }, { client });
       if (since < hired || since > today) {
         throw new ValidationError({ key: 'payroll.employee.edit.position_from_out_of_range', params: { value: since, hired, today } }, 'position_from');
       }
+      const left = before.termination_date === null ? null : toCalendarDate(before.termination_date);
+      if (left !== null && since > left) {
+        throw new ValidationError({ key: 'payroll.employee.edit.position_from_after_leaving', params: { value: since, left } }, 'position_from');
+      }
+      // The column is the position on file today. A record that begins before one the
+      // trail already keeps is history: it goes to the trail and leaves the column alone.
+      const { rows: later } = await client.query(
+        `SELECT 1 FROM audit_log a
+          WHERE a.tenant_id = $1 AND a.legal_entity_id = $2 AND a.entity_type = 'employees' AND a.entity_id = $3
+            AND a.new_values ? 'position_from' AND (a.new_values->>'position_from')::date > $4::date
+          LIMIT 1`,
+        [scope.tenantId, before.entity_id, before.id, since]
+      );
+      if (later.length === 0) changes.puesto = position;
     }
-    const dated = since === undefined ? {} : { position_from: since };
+    // What the trail keeps of a position, whether or not it is the one on file today.
+    const dated = since === undefined ? {} : { puesto: position, position_from: since };
     if (w4 !== undefined) {
       // A new W-4 replaces the one on file; paychecks already calculated keep their figures.
       w4.effective_from ??= await todayFor({ tenantId: scope.tenantId, entityId: before.entity_id }, { client });
@@ -465,17 +483,20 @@ export async function setEmployeeFiscalData(
     }
     // The column names come from the parsed patch's own keys, never from the caller.
     const columns = Object.keys(changes);
-    if (columns.length === 0) throw new ValidationError({ key: 'payroll.employee.edit.nothing_to_set' });
-    const updated = await client.query(
-      `UPDATE employees SET ${columns.map((c, i) => `${c} = $${i + 1}`).join(', ')}, updated_at = NOW()
-        WHERE id = $${columns.length + 1} AND tenant_id = $${columns.length + 2} AND entity_id = $${columns.length + 3}`,
-      [...columns.map((c) => changes[c]), before.id, scope.tenantId, before.entity_id]
-    ).catch((error: unknown) => {
-      // UNIQUE (tenant_id, employee_number), the only unique column this writes.
-      if ((error as { code?: string }).code !== '23505') throw error;
-      throw new ConflictError({ key: 'payroll.employee.edit.number_taken', params: { number: String(changes.employee_number) } });
-    });
-    if (updated.rowCount !== 1) throw new NotFoundError('Employee', ref);
+    if (columns.length === 0 && since === undefined) throw new ValidationError({ key: 'payroll.employee.edit.nothing_to_set' });
+    // A position of the past, given alone, changes no column: only the trail is written.
+    if (columns.length > 0) {
+      const updated = await client.query(
+        `UPDATE employees SET ${columns.map((c, i) => `${c} = $${i + 1}`).join(', ')}, updated_at = NOW()
+          WHERE id = $${columns.length + 1} AND tenant_id = $${columns.length + 2} AND entity_id = $${columns.length + 3}`,
+        [...columns.map((c) => changes[c]), before.id, scope.tenantId, before.entity_id]
+      ).catch((error: unknown) => {
+        // UNIQUE (tenant_id, employee_number), the only unique column this writes.
+        if ((error as { code?: string }).code !== '23505') throw error;
+        throw new ConflictError({ key: 'payroll.employee.edit.number_taken', params: { number: String(changes.employee_number) } });
+      });
+      if (updated.rowCount !== 1) throw new NotFoundError('Employee', ref);
+    }
     const masked = (values: Record<string, unknown>): Record<string, unknown> =>
       Object.fromEntries(columns.map((c) => [c, shown(c, values[c] ?? null)]));
     await registrarAuditoria(client, {

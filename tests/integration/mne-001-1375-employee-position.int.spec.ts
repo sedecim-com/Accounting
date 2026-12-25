@@ -17,6 +17,8 @@ import { addCalendarDays } from '../../src/utils/calendar-date.js';
 import { todayFor } from '../../src/services/policy/today.js';
 import { entityScope } from '../../src/database/scope.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { setEmployeeFiscalData, terminateEmployee } from '../../src/services/payroll/common/employee-service.js';
+import type { AppError } from '../../src/utils/errors.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 
@@ -159,6 +161,37 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     expect(await history('S')).toEqual([
       ['create', null, 'Cajera de piso', '2020-01-01'], ['update', 'Cajera de piso', 'Cajera', '2021-03-01'],
     ]);
+  });
+
+  it('a position that begins before one already on file stays on the trail and does not replace the later one', async () => {
+    // S has been 'Cajera' since 1 March 2021. What S did for some months of 2020 is recorded afterwards.
+    const edited = await cli('employee', 'edit', 'S', '--position', 'Cajera de mostrador', '--position-from', '2020-06-01', '--json');
+    expect(edited.exitCode, edited.err).toBe(0);
+    expect(rowOf(edited)).toMatchObject({ puesto: 'Cajera de mostrador', position_from: '2020-06-01' });
+    // The position on file is still the one that begins last, and the trail keeps the three with their days.
+    expect(rowOf(await cli('employee', 'show', 'S', '--json'))).toMatchObject({ position: 'Cajera' });
+    expect(await history('S')).toEqual([
+      ['create', null, 'Cajera de piso', '2020-01-01'], ['update', 'Cajera de piso', 'Cajera', '2021-03-01'],
+      ['update', null, 'Cajera de mostrador', '2020-06-01'],
+    ]);
+  });
+
+  it('refuses a position that begins after the day the worker left, by key and in both languages', async () => {
+    const scope = entityScope(f.tenantId, f.entityId);
+    await cli('employee', 'create', '--file', record('L', person('L')), '--hire-date', '2024-01-01');
+    await terminateEmployee(await idOf('L'), '2025-06-30', 'Resignation', scope);
+    const refused = await cli('employee', 'edit', 'L', '--position', 'Cajera', '--position-from', '2025-07-01');
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.err).toContain('2025-06-30');
+    const error = await setEmployeeFiscalData('L', { position: 'Cajera', position_from: '2025-07-01' }, scope, { userId: f.userId })
+      .then(() => null, (e: unknown) => e as AppError);
+    expect(error?.messageKey).toEqual({ key: 'payroll.employee.edit.position_from_after_leaving', params: { value: '2025-07-01', left: '2025-06-30' } });
+    expect(error?.localized('en')).toBe('--position-from 2025-07-01 is after the leaving date of the employee (2025-06-30): a position is held while the job lasts. Nothing was written.');
+    expect(error?.localized('es')).toBe('--position-from 2025-07-01 es posterior a la fecha de baja del empleado (2025-06-30): un puesto se ocupa mientras dura la relación de trabajo. No se escribió nada.');
+    expect(await history('L')).toEqual([]);
+    // The day of leaving is still a day of the job.
+    expect((await cli('employee', 'edit', 'L', '--position', 'Cajera', '--position-from', '2025-06-30')).exitCode).toBe(0);
+    expect(await history('L')).toEqual([['update', null, 'Cajera', '2025-06-30']]);
   });
 
   it('refuses a position without its date, a date without it, a day the job did not exist or has not come, and a text the CFDI does not take', async () => {

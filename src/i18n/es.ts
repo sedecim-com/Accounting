@@ -12822,12 +12822,15 @@ QUÉ QUEDA REGISTRADO
   // ---- MNE-001-1375 · employee edit --position; see en.ts ----
   'help.employee.edit.option.position':
     'el puesto que ocupa, como "Cajera": el Puesto del CFDI de nómina, y aquél cuyo promedio de PTU cuenta en el tope de quien tiene menos de tres años; exige --position-from',
-  'help.employee.edit.option.position_from': 'el día desde el que lo ocupa (AAAA-MM-DD), entre su fecha de ingreso y hoy',
+  'help.employee.edit.option.position_from':
+    'el día desde el que lo ocupa (AAAA-MM-DD), entre su fecha de ingreso y hoy, o su fecha de baja; un día anterior a un puesto ya registrado se suma a la historia y deja el puesto vigente',
   'payroll.employee.edit.position_needs_its_date':
     'Un puesto va con el día desde el que se ocupa: da --position <texto> y --position-from <AAAA-MM-DD> juntos. No se escribió nada.',
   'payroll.employee.edit.position_from_not_a_date': '--position-from «{value}» no es una fecha: usa AAAA-MM-DD. No se escribió nada.',
   'payroll.employee.edit.position_from_out_of_range':
     '--position-from {value} está fuera de rango: un puesto se ocupa desde la fecha de ingreso ({hired}) cuando antes, y se registra cuando ya empezó ({today} a más tardar). No se escribió nada.',
+  'payroll.employee.edit.position_from_after_leaving':
+    '--position-from {value} es posterior a la fecha de baja del empleado ({left}): un puesto se ocupa mientras dura la relación de trabajo. No se escribió nada.',
   // ---- end of MNE-001-1375 ----
   // ---- decision review #1509 · employee edit --minimum-wage-zone; see en.ts ----
   'help.employee.edit.option.minimum_wage_zone':
