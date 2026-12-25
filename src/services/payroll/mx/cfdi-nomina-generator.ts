@@ -217,8 +217,8 @@ async function stampHoldingThePaycheck(
     `WITH held AS (
        ${positionTrail({
          tenant: '$2',
-         entity: '(SELECT x.entity_id FROM employees x JOIN paychecks y ON y.employee_id = x.id WHERE y.id = $1 AND y.tenant_id = $2)',
-         employee: '(SELECT y.employee_id FROM paychecks y WHERE y.id = $1 AND y.tenant_id = $2)',
+         entity: '(SELECT w.entity_id FROM employees w JOIN paychecks c ON c.employee_id = w.id WHERE c.id = $1 AND c.tenant_id = $2)',
+         employee: '(SELECT c.employee_id FROM paychecks c WHERE c.id = $1 AND c.tenant_id = $2)',
        })}
      )
      SELECT p.id AS paycheck_id, p.tenant_id,
