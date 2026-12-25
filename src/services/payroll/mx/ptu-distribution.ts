@@ -7,6 +7,7 @@ import { PTU_SOURCE_TYPE } from '../../accruals/ptu.js';
 import { YEAR_END_PERIOD_NUMBER } from '../../accounting/fiscal-calendar-service.js';
 import { queryAccumulatedBalances } from '../../reporting/report-service.js';
 import { todayFor } from '../../policy/today.js';
+import { positionOn, positionTrail } from '../common/employee-service.js';
 import { PTU_EARNING } from './isr-exemption.js';
 
 // ============================================================
@@ -287,31 +288,16 @@ export function positionAverageMissing(
 }
 
 /**
- * The position employee `e` held on `day`, as recorded: of the ones the trail
- * keeps with their day (`setEmployeeFiscalData`), the one that begins last among
- * those that had begun, whenever it was recorded, and of two that begin the same
- * day the one recorded last, so a correction wins over what it corrects; before
- * the first, the one on file until then. A position with no trail is the one of
- * the column. Reads the CTE `held`.
- */
-const positionOn = (day: string): string => `(CASE
-  WHEN EXISTS (SELECT 1 FROM held h WHERE h.employee_id = e.id) THEN COALESCE(
-    (SELECT h.position FROM held h WHERE h.employee_id = e.id AND h.since <= ${day} ORDER BY h.since DESC, h.at DESC LIMIT 1),
-    (SELECT h.before FROM held h WHERE h.employee_id = e.id ORDER BY h.at LIMIT 1))
-  ELSE e.puesto END)`;
-
-/**
- * The CTEs of the PTU paid from Y-2 to Y. `ptu` has a row per worker, year and
- * position held on the pay date: `position` is what two positions are compared
- * by (case and outer blanks apart, '' for none on file) and `label` one of its
- * spellings as recorded. Reads $1 the entity, $2 the tenant, $3 and $4 the first
- * and last day of the year, and `earning`, the placeholder of the PTU earning.
+ * The CTEs of the PTU paid from Y-2 to Y. `held` is the trail of positions of
+ * the entity, read by `positionOn` (employee-service.ts). `ptu` has a row per
+ * worker, year and position held on the pay date: `position` is what two
+ * positions are compared by (case and outer blanks apart, '' for none on file)
+ * and `label` one of its spellings as recorded. Reads $1 the entity, $2 the
+ * tenant, $3 and $4 the first and last day of the year, and `earning`, the
+ * placeholder of the PTU earning.
  */
 const paidPtu = (earning: string): string => `held AS (
-         SELECT a.entity_id AS employee_id, a.new_values->>'puesto' AS position, (a.new_values->>'position_from')::date AS since,
-                a.old_values->>'puesto' AS before, a."timestamp" AS at
-           FROM audit_log a
-          WHERE a.tenant_id = $2 AND a.legal_entity_id = $1 AND a.entity_type = 'employees' AND a.new_values ? 'position_from'
+         ${positionTrail({ tenant: '$2', of: 'a.legal_entity_id = $1' })}
        ), paid AS (
          SELECT p.employee_id, e.employee_number, concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
                 EXTRACT(YEAR FROM pp.pay_date) AS yr, pe.amount, COALESCE(btrim(${positionOn('pp.pay_date')}), '') AS label

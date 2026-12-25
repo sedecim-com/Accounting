@@ -403,6 +403,39 @@ const FISCAL_COLUMNS = [
   'tipo_contrato_sat', 'tipo_regimen_sat', 'puesto',
 ];
 
+/**
+ * THE POSITION HELD ON A DAY (MNE-001-1375). The employee file keeps the
+ * position on file today; each one recorded with its day stays on the audit
+ * trail, and who needs the position of another day reads it there with the two
+ * pieces below, so the rule is written once: the PTU sheet (ptu-distribution.ts)
+ * and the payroll receipt (its generator, under payroll/mx).
+ *
+ * `positionTrail` is the rows of the trail that record a position, for a
+ * statement that names them `held`: the employee, the position, the day it
+ * begins, the one the file held until then (on a record that replaced it) and
+ * when it was recorded. `tenant` is a placeholder and `of` a condition over
+ * the alias `a` that bounds them to an entity or to an employee.
+ */
+export const positionTrail = (bound: { tenant: string; of: string }): string =>
+  `SELECT a.entity_id AS employee_id, a.new_values->>'puesto' AS position, (a.new_values->>'position_from')::date AS since,
+          a.old_values->>'puesto' AS before, a."timestamp" AS at
+     FROM audit_log a
+    WHERE a.tenant_id = ${bound.tenant} AND ${bound.of} AND a.entity_type = 'employees' AND a.new_values ? 'position_from'`;
+
+/**
+ * The position employee `e` held on `day`, as recorded: of the ones the trail
+ * keeps with their day, the one that begins last among those that had begun,
+ * whenever it was recorded, and of two that begin the same day the one recorded
+ * last, so a correction wins over what it corrects; before the first, the one
+ * on file until then. A position with no trail is the one of the column. Reads
+ * `held` (`positionTrail`) and the alias `e` of `employees`.
+ */
+export const positionOn = (day: string): string => `(CASE
+  WHEN EXISTS (SELECT 1 FROM held h WHERE h.employee_id = e.id) THEN COALESCE(
+    (SELECT h.position FROM held h WHERE h.employee_id = e.id AND h.since <= ${day} ORDER BY h.since DESC, h.at DESC LIMIT 1),
+    (SELECT h.before FROM held h WHERE h.employee_id = e.id ORDER BY h.at LIMIT 1))
+  ELSE e.puesto END)`;
+
 /** An identifier keeps its last three characters in the audit trail and on the screen, as `employee show` does. */
 const MASKED: ReadonlySet<string> = new Set(['rfc', 'curp', 'nss']);
 export const maskedIdentifier = (value: string): string => `••••${value.slice(-3)}`;

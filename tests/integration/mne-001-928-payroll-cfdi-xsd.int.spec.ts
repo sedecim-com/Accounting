@@ -52,6 +52,7 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
   let wageEarner: { id: string; paycheck: string };
   let asimilado: { id: string; paycheck: string };
   let noWage: { id: string; paycheck: string };
+  let november: { schedule: string; period: string };
   const pac = vi.spyOn(pacRouter, 'stamp');
 
   async function stamp(paycheckId: string): Promise<string> {
@@ -136,6 +137,7 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
        VALUES ($1, $2, $3, '2026-11-16', '2026-11-30', '2026-11-30', 2026, 'draft')`,
       [periodId, f.tenantId, scheduleId]
     );
+    november = { schedule: scheduleId, period: periodId };
     wageEarner = await employeeWithPaycheck('E-928', '01', '02', scheduleId, periodId);
     asimilado = await employeeWithPaycheck('A-928', '09', '09', scheduleId, periodId);
     await query(`UPDATE employees SET work_state = 'QUE' WHERE id = $1 AND tenant_id = $2`, [asimilado.id, f.tenantId]);
@@ -288,4 +290,54 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
     expect(xml).toMatch(/TipoContrato="09"[^>]*TipoRegimen="09"/);
     expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
   }, 120_000);
+
+  // MNE-001-1375. SAT, filling guide of the payroll complement, attribute Puesto: «En caso de que durante el periodo
+  // que ampara el comprobante el trabajador haya cambiado de puesto se deberá consignar el último puesto ocupado».
+  // The receipts below cover 16 to 30 November 2026, and each position is read on the day it was held.
+  describe('MNE-001-1375 · Puesto is the last position held in the period the receipt covers', () => {
+    /** A wage earner with every receiver datum and a paycheck of the November period. */
+    async function worker(number: string, nss: string): Promise<{ id: string; paycheck: string }> {
+      const made = await employeeWithPaycheck(number, '01', '02', november.schedule, november.period);
+      await query(
+        `UPDATE employees SET nss = $3, riesgo_puesto = '02', work_state = 'QUE' WHERE id = $1 AND tenant_id = $2`,
+        [made.id, f.tenantId, nss]
+      );
+      return made;
+    }
+    const record = (number: string, position: string, from: string) =>
+      setEmployeeFiscalData(number, { position, position_from: from }, entityScope(f.tenantId, f.entityId), { userId: f.userId });
+
+    it('of three positions with their days, the receipt states the one held on the last day of the period, not the one on file today', async () => {
+      const w = await worker('P-1375', '12345678903');
+      await record('P-1375', 'Auxiliar contable', '2026-11-01');
+      await record('P-1375', 'Analista contable', '2026-11-20');
+      await record('P-1375', 'Contadora general', '2026-12-01');
+      expect((await query('SELECT puesto FROM employees WHERE id = $1', [w.id])).rows[0]).toEqual({ puesto: 'Contadora general' });
+      const xml = await stamp(w.paycheck);
+      expect(xml).toContain(' Puesto="Analista contable"');
+      expect(bothSchemas(xml)).toEqual({ voucher: [], complement: [] });
+    }, 120_000);
+
+    it('before the first position with a day, the receipt states the one that was on file until then', async () => {
+      const w = await worker('B-1375', '12345678904');
+      await query(`UPDATE employees SET puesto = 'Cajera' WHERE id = $1 AND tenant_id = $2`, [w.id, f.tenantId]);
+      await record('B-1375', 'Supervisora', '2026-12-01');
+      expect(await stamp(w.paycheck)).toContain(' Puesto="Cajera"');
+    }, 120_000);
+
+    it('a position with no day on the trail is the one of the employee file', async () => {
+      const w = await worker('C-1375', '12345678905');
+      await query(`UPDATE employees SET puesto = 'Almacenista' WHERE id = $1 AND tenant_id = $2`, [w.id, f.tenantId]);
+      expect(await stamp(w.paycheck)).toContain(' Puesto="Almacenista"');
+    }, 120_000);
+
+    it('who left during the period is stated in the position held on the day of leaving', async () => {
+      // Recorded as a manager from 25 November before anyone recorded the leaving of the 22nd.
+      const w = await worker('L-1375', '12345678906');
+      await record('L-1375', 'Cajera', '2026-11-01');
+      await record('L-1375', 'Gerente', '2026-11-25');
+      await query(`UPDATE employees SET termination_date = '2026-11-22' WHERE id = $1 AND tenant_id = $2`, [w.id, f.tenantId]);
+      expect(await stamp(w.paycheck)).toContain(' Puesto="Cajera"');
+    }, 120_000);
+  });
 });
