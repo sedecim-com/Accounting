@@ -11,7 +11,7 @@ on:
   push:
     branches: [develop]
     paths:
-      - 'web/**'
+      - 'frontend/**'
       - 'firebase.json'
       - '.firebaserc'
       - 'docker/**'
@@ -36,18 +36,18 @@ jobs:
         with:
           node-version: '22'
           cache: npm
-          cache-dependency-path: web/package-lock.json
+          cache-dependency-path: frontend/package-lock.json
       - name: Install web dependencies
-        working-directory: web
+        working-directory: frontend
         run: npm ci
-      - name: Typecheck and build web/dist
-        working-directory: web
+      - name: Typecheck and build frontend/dist
+        working-directory: frontend
         run: npm run build
       - name: Upload built frontend artifact
         uses: actions/upload-artifact@v4
         with:
           name: mnemosine-web-dist
-          path: web/dist
+          path: frontend/dist
           retention-days: 3
 
   deploy-cloud-run:
@@ -141,12 +141,12 @@ jobs:
             echo "Skipping Firebase Hosting deploy: set secrets FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT."
           fi
 
-      - name: Download built web/dist artifact
+      - name: Download built frontend/dist artifact
         if: steps.fb.outputs.ready == 'true'
         uses: actions/download-artifact@v4
         with:
           name: mnemosine-web-dist
-          path: web/dist
+          path: frontend/dist
 
       - name: Select hosting config when Cloud Run was skipped
         if: steps.fb.outputs.ready == 'true' && needs.deploy-cloud-run.outputs.deployed != 'true'

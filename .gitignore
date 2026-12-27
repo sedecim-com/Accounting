@@ -78,3 +78,6 @@ artefacto-catalogo.html
 
 # Logs de scripts/verify.sh (modo silencioso para agentes)
 .agent-logs/
+
+# Firebase CLI local cache
+.firebase/

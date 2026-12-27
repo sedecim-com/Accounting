@@ -1,10 +1,10 @@
 # Despliegue Full-Stack en Firebase Hosting + Cloud Run
 
-Este repositorio incluye la consola web de **Mnemosine** en `web/` junto con la configuración de despliegue completo para **Firebase Hosting + Cloud Run**.
+Este repositorio incluye la consola web de **Mnemosine** en `frontend/` junto con la configuración de despliegue completo para **Firebase Hosting + Cloud Run**.
 
 ## Arquitectura
 
-- **Frontend (`web/`):** SPA en React + TypeScript + Vite compilada en `web/dist/` (incluye los 10 dominios operativos, los 6 perfiles de usuario con segregación de funciones, filtros temporales, visualizador/exportador PDF de CFDI 4.0, réplica de la base de conocimiento Obsidian, Explorador API y Constructor CLI).
+- **Frontend (`frontend/`):** SPA en React + TypeScript + Vite (genera el paquete de producción en la carpeta de salida `dist` al compilar; incluye los 10 dominios operativos, los 6 perfiles de usuario con segregación de funciones, filtros temporales, visualizador/exportador PDF de CFDI 4.0, réplica de la base de conocimiento Obsidian, Explorador API y Constructor CLI).
 - **Backend (`docker/Dockerfile`):** API Express 5 + `libxml2-utils` (`xmllint` para SAT Anexo 24) desplegada en **Cloud Run** (`mnemosine-api`, región `us-central1`, puerto `3000`).
 - **Enrutamiento mismo origen (`firebase.json`):** Firebase Hosting reescribe `/v1/**`, `/public/v1/**`, `/health`, `/live` y `/ready` al servicio `mnemosine-api` en Cloud Run, y redirige cualquier otra ruta a `/index.html` (SPA fallback).
 
@@ -49,7 +49,7 @@ npx -y firebase-tools@latest use mnemosine-accounting
 ## 3. Desplegar el frontend en Firebase Hosting
 
 ```bash
-cd web && npm ci && npm run build && cd ..
+cd frontend && npm ci && npm run build && cd ..
 
 # Full-stack (cuando mnemosine-api ya está activo en Cloud Run):
 npx -y firebase-tools@latest deploy --only hosting
@@ -60,7 +60,7 @@ npx -y firebase-tools@latest deploy --only hosting --config firebase.hosting-onl
 
 ## 4. Despliegue automático con GitHub Actions
 
-El workflow `.github/workflows/deploy-firebase.yml` compila `web/`, despliega `mnemosine-api` en Cloud Run y publica Firebase Hosting al hacer push a `develop` o mediante ejecución manual (`workflow_dispatch`).
+El workflow `.github/workflows/deploy-firebase.yml` compila `frontend/`, despliega `mnemosine-api` en Cloud Run y publica Firebase Hosting al hacer push a `develop` o mediante ejecución manual (`workflow_dispatch`).
 
 Configura estos **Repository Secrets** en GitHub (`Settings → Secrets and variables → Actions`):
 
