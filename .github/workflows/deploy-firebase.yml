@@ -1,0 +1,162 @@
+name: Deploy Firebase Hosting & Cloud Run
+
+on:
+  workflow_dispatch:
+    inputs:
+      deploy_backend:
+        description: 'Deploy backend API container to Cloud Run before Hosting'
+        required: false
+        default: true
+        type: boolean
+  push:
+    branches: [develop]
+    paths:
+      - 'web/**'
+      - 'firebase.json'
+      - '.firebaserc'
+      - 'docker/**'
+      - '.github/workflows/deploy-firebase.yml'
+
+permissions:
+  contents: read
+  checks: write
+
+env:
+  GCP_REGION: us-central1
+  CLOUD_RUN_SERVICE: mnemosine-api
+  ARTIFACT_REPO: mnemosine
+
+jobs:
+  build-web:
+    name: Build Mnemosine Web Console
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: Install web dependencies
+        working-directory: web
+        run: npm ci
+      - name: Typecheck and build web/dist
+        working-directory: web
+        run: npm run build
+      - name: Upload built frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: mnemosine-web-dist
+          path: web/dist
+          retention-days: 3
+
+  deploy-cloud-run:
+    name: Deploy Backend API to Cloud Run
+    needs: build-web
+    outputs:
+      deployed: ${{ steps.creds.outputs.ready }}
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.deploy_backend != false) ||
+      (github.event_name == 'push' && github.ref == 'refs/heads/develop')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Cloud Run deployment credentials
+        id: creds
+        env:
+          GCP_SA_KEY: ${{ secrets.GCP_SA_KEY }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          if [ -n "$GCP_SA_KEY" ] && [ -n "$FIREBASE_PROJECT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Cloud Run deploy: set secrets FIREBASE_PROJECT_ID and GCP_SA_KEY to enable."
+          fi
+
+      - name: Authenticate to Google Cloud
+        if: steps.creds.outputs.ready == 'true'
+        uses: google-github-actions/auth@v2
+        with:
+          credentials_json: ${{ secrets.GCP_SA_KEY }}
+
+      - name: Set up Cloud SDK
+        if: steps.creds.outputs.ready == 'true'
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Configure Docker for Artifact Registry
+        if: steps.creds.outputs.ready == 'true'
+        run: gcloud auth configure-docker "${GCP_REGION}-docker.pkg.dev" --quiet
+
+      - name: Build and push Mnemosine API image
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REPO}/${CLOUD_RUN_SERVICE}:${GITHUB_SHA}"
+          docker build -f docker/Dockerfile -t "$IMAGE" .
+          docker push "$IMAGE"
+          echo "IMAGE=$IMAGE" >> "$GITHUB_ENV"
+
+      - name: Deploy mnemosine-api to Cloud Run
+        if: steps.creds.outputs.ready == 'true'
+        env:
+          PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          REDIS_URL: ${{ secrets.REDIS_URL }}
+          JWT_SECRET: ${{ secrets.JWT_SECRET }}
+          ENCRYPTION_KEY: ${{ secrets.ENCRYPTION_KEY }}
+        run: |
+          gcloud run deploy "${CLOUD_RUN_SERVICE}" \
+            --project "${PROJECT_ID}" \
+            --region "${GCP_REGION}" \
+            --image "${IMAGE}" \
+            --platform managed \
+            --port 3000 \
+            --allow-unauthenticated \
+            --min-instances 0 \
+            --max-instances 5 \
+            --set-env-vars "NODE_ENV=production,TRUST_PROXY=2,ALLOWED_ORIGINS=https://${PROJECT_ID}.web.app" \
+            --set-env-vars "DATABASE_URL=${DATABASE_URL},REDIS_URL=${REDIS_URL},JWT_SECRET=${JWT_SECRET},ENCRYPTION_KEY=${ENCRYPTION_KEY}"
+
+  deploy-firebase-hosting:
+    name: Deploy Frontend to Firebase Hosting
+    needs: [build-web, deploy-cloud-run]
+    if: always() && needs.build-web.result == 'success' && (needs.deploy-cloud-run.result == 'success' || needs.deploy-cloud-run.result == 'skipped')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check Firebase deploy secrets
+        id: fb
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          FIREBASE_PROJECT_ID: ${{ secrets.FIREBASE_PROJECT_ID }}
+        run: |
+          if [ -n "$FIREBASE_SERVICE_ACCOUNT" ] && [ -n "$FIREBASE_PROJECT_ID" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+            echo "Skipping Firebase Hosting deploy: set secrets FIREBASE_PROJECT_ID and FIREBASE_SERVICE_ACCOUNT."
+          fi
+
+      - name: Download built web/dist artifact
+        if: steps.fb.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: mnemosine-web-dist
+          path: web/dist
+
+      - name: Select hosting config when Cloud Run was skipped
+        if: steps.fb.outputs.ready == 'true' && needs.deploy-cloud-run.outputs.deployed != 'true'
+        run: cp firebase.hosting-only.json firebase.json
+
+      - name: Deploy to Firebase Hosting (live)
+        if: steps.fb.outputs.ready == 'true'
+        uses: FirebaseExtended/action-hosting-deploy@v0
+        with:
+          repoToken: ${{ secrets.GITHUB_TOKEN }}
+          firebaseServiceAccount: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          projectId: ${{ secrets.FIREBASE_PROJECT_ID }}
+          channelId: live

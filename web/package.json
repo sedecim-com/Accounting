@@ -1,0 +1,36 @@
+{
+  "name": "mnemosine-web",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Aplicacion frontend open source en React y MUI para operar Mnemosine (sedecim-com/Accounting) y explorar su base de conocimiento de Obsidian.",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc -b && vite build",
+    "preview": "vite preview",
+    "sync-kb": "python3 scripts/compile_kb.py"
+  },
+  "dependencies": {
+    "@emotion/react": "^11.14.0",
+    "@emotion/styled": "^11.14.0",
+    "@fontsource/jetbrains-mono": "^5.1.1",
+    "@fontsource/public-sans": "^5.1.1",
+    "@mui/icons-material": "^6.4.6",
+    "@mui/material": "^6.4.6",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "react-markdown": "^10.1.0",
+    "react-router-dom": "^7.2.0",
+    "recharts": "^2.15.1",
+    "remark-gfm": "^4.0.1"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.10",
+    "@types/react-dom": "^19.0.4",
+    "@vitejs/plugin-react": "^4.3.4",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.1"
+  }
+}
