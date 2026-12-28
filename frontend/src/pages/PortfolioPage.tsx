@@ -211,11 +211,10 @@ export const PortfolioPage: React.FC = () => {
               subheader="Selecciona una entidad para operar sus libros o consultar su periodo vigente"
             />
             <TableContainer>
-              <Table size="small" sx={{ '& th, & td': { px: 1.75 } }}>
+              <Table size="small" sx={{ '& th, & td': { px: 1.5 } }}>
                 <TableHead>
                   <TableRow>
-                    <TableCell>Entidad</TableCell>
-                    <TableCell>Marco</TableCell>
+                    <TableCell>Entidad y marco</TableCell>
                     <TableCell>Periodo actual</TableCell>
                     <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>IA pend.</TableCell>
                     <TableCell align="right">Acción</TableCell>
@@ -227,20 +226,22 @@ export const PortfolioPage: React.FC = () => {
                     return (
                       <TableRow key={ent.entity_id} hover selected={selected}>
                         <TableCell>
-                          <Typography variant="subtitle2">{ent.name}</Typography>
-                          <Typography variant="caption" color="text.secondary" className="mono-num">
-                            {ent.rfc || ent.entity_id}
-                          </Typography>
-                        </TableCell>
-                        <TableCell>
-                          <Stack direction="row" spacing={0.5}>
-                            <Chip label={ent.jurisdiction} size="small" />
-                            <Chip label={ent.gaap} size="small" variant="outlined" />
+                          <Typography variant="subtitle2" sx={{ lineHeight: 1.3 }}>{ent.name}</Typography>
+                          <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap sx={{ mt: 0.4 }}>
+                            <Typography variant="caption" color="text.secondary" className="mono-num">
+                              {ent.rfc || ent.entity_id}
+                            </Typography>
+                            <Chip
+                              label={`${ent.jurisdiction} · ${ent.gaap}`}
+                              size="small"
+                              variant="outlined"
+                              sx={{ height: 20, fontSize: '0.68rem' }}
+                            />
                           </Stack>
                         </TableCell>
                         <TableCell>
                           <Stack spacing={0.4}>
-                            <Typography variant="caption">{ent.current_period?.name ?? 'Sin periodo'}</Typography>
+                            <Typography variant="caption" noWrap>{ent.current_period?.name ?? 'Sin periodo'}</Typography>
                             <Box>{periodBadge(ent.current_period?.status)}</Box>
                           </Stack>
                         </TableCell>
