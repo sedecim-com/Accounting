@@ -1,25 +1,42 @@
-# Dueños del código. La regla require_code_owner_review del ruleset "branch
-# rules" exige la aprobación del dueño de CADA archivo tocado: sin este
-# archivo la regla existía y no pedía nada, porque ninguna ruta tenía dueño.
-
-# Todo, por omisión.
-*                                   @vic2099 @github-advanced-security[bot]
-
-# ─── Rutas donde un error no se corrige con un parche ───
-# No es que valgan más: es que su falla es silenciosa y su daño, retroactivo.
+# Dueños del código — rutas reservadas de alto riesgo.
+# El ruleset "branch rules" (id 8202428) activa require_code_owner_review: true
+# junto con el status check requerido warden/review (sedecim-warden[bot]):
+# - Todo PR fuera de estas rutas se valida con CI verde + warden/review.
+# - Todo PR que toque cualquiera de estas rutas exige además APPROVE de @vic2099.
 
 # Custodia de credenciales fiscales (e.firma/CSD) y la bóveda que las cifra.
-/src/services/fiscal-credentials/   @vic2099 @github-advanced-security[bot]
-/src/services/vault/                @vic2099 @github-advanced-security[bot]
+/src/services/fiscal-credentials/ @vic2099
+/src/services/vault/ @vic2099
 
-# El esquema y el aislamiento entre inquilinos. Una migración mal hecha se
-# aplica sola en cada despliegue; una política RLS ausente no avisa.
-/src/database/migrations/           @vic2099 @github-advanced-security[bot]
-/src/database/rls-policies.sql      @vic2099 @github-advanced-security[bot]
+# Esquema, roles de BD y aislamiento entre inquilinos (RLS).
+/src/database/migrations/ @vic2099
+/src/database/rls-policies.sql @vic2099
+/scripts/provision-roles.sql @vic2099
 
-# Los límites que ninguna configuración puede levantar (sólo Math.min).
-/src/ai/floor.ts                    @vic2099 @github-advanced-security[bot]
+# Límites inamovibles de seguridad del agente (sólo Math.min).
+/src/ai/floor.ts @vic2099
 
-# La CI es la única puerta automática: quien la edita, edita la puerta.
-/.github/workflows/                 @vic2099 @github-advanced-security[bot]
-/.github/CODEOWNERS                 @vic2099 @github-advanced-security[bot]
+# Puertas de CI, gobierno de agentes y propiedad de código.
+/.github/workflows/ @vic2099
+/.github/CODEOWNERS @vic2099
+/docs/ROUTING.md @vic2099
+/AGENTS.md @vic2099
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
