@@ -83,9 +83,6 @@ describe('subscribing to an outgoing event (#1316)', () => {
         else emitted.add(literal[1]);
       }
     }
-    // `test.ping` belongs to POST /v1/webhooks/:id/test, which delivers nothing:
-    // it is not in WEBHOOK_EVENTS, so no subscription can carry it.
-    emitted.delete('test.ping');
     expect([...emitted].sort()).toEqual([...service.EMITTED_WEBHOOK_EVENTS].sort());
     expect([...service.EMITTED_WEBHOOK_EVENTS]).toEqual(FIRED);
   });
