@@ -4,7 +4,7 @@ import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
-// MNE-001-298 (#111) · `mnemosine ptu close`: the family is born with keys,
+// MNE-001-298 (#111) · `mnemosyne ptu close`: the family is born with keys,
 // its leaf is a write the agent cannot call, and every flag is refused before
 // any query.
 
@@ -15,7 +15,7 @@ const OK = {
   nonDeductibleExemptPay: '094000', source: ' annual computation 2026 ',
 };
 
-describe('mnemosine ptu close, help by key', () => {
+describe('mnemosyne ptu close, help by key', () => {
   it('the lane finds no description without key, and every key is in the family format', () => {
     expect(unkeyedInFamilies(['ptu'])).toEqual([]);
     expectEveryKeyInFormat(describedIn(node('ptu')), 'ptu');
@@ -83,9 +83,9 @@ describe('parsePtuClose, the capped figure', () => {
   });
 });
 
-// MNE-001-943 (#1419) · `mnemosine ptu allocate`: a reading the agent may
+// MNE-001-943 (#1419) · `mnemosyne ptu allocate`: a reading the agent may
 // call, with each worker in one role at most, refused before any query.
-describe('mnemosine ptu allocate', () => {
+describe('mnemosyne ptu allocate', () => {
   it('shows its description and its options in Spanish, and is a reading the agent can call', () => {
     expectSpanishHelp('ptu allocate', 'help.ptu.allocate.description');
     expectSpanishHelp('ptu allocate', 'help.ptu.allocate.option.confidence');
@@ -118,7 +118,7 @@ describe('mnemosine ptu allocate', () => {
 });
 
 // MNE-001-943 (#1419) · `ptu run` pays the sheet and `ptu void` undoes it: neither is the agent's.
-describe('mnemosine ptu run and ptu void, help by key', () => {
+describe('mnemosyne ptu run and ptu void, help by key', () => {
   it('the leaves show their description and argument in Spanish, and --unclaimed too', () => {
     for (const leaf of ['run', 'void'] as const) {
       expectSpanishHelp(`ptu ${leaf}`, `help.ptu.${leaf}.description`);
@@ -135,10 +135,10 @@ describe('mnemosine ptu run and ptu void, help by key', () => {
   });
 });
 
-// MNE-001-849 (#111) · `mnemosine ptu accrue`: the month and the firm's
+// MNE-001-849 (#111) · `mnemosyne ptu accrue`: the month and the firm's
 // estimate of the year's PTU, refused in words before any query; the leaf is
 // a write the agent cannot call, because the estimate is the firm's.
-describe('mnemosine ptu accrue, help by key', () => {
+describe('mnemosyne ptu accrue, help by key', () => {
   it('the leaf shows its description, --period and --estimated-ptu in Spanish', () => {
     expectSpanishHelp('ptu accrue', 'help.ptu.accrue.description');
     expectSpanishHelp('ptu accrue', 'help.ptu.accrue.option.period');

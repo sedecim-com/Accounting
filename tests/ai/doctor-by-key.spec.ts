@@ -26,7 +26,7 @@ vi.mock('../../src/database/connection.js', () => ({
   }),
   withTenant: vi.fn(async (_t: string, fn: () => Promise<unknown>) => fn()),
 }));
-vi.mock('../../src/cli/mnemosine.js', () => ({ program: {} }));
+vi.mock('../../src/cli/mnemosyne.js', () => ({ program: {} }));
 vi.mock('../../src/cli/kernel/audit.js', () => ({ auditarContraLineaBase: () => audit.result }));
 
 import {
@@ -323,12 +323,12 @@ describe('MNE-001-475 · the summary of renderDoctor', () => {
   });
 
   it('title and verdict in English and in Spanish', () => {
-    expect(renderDoctor(report('ok'), palette)[1]).toBe('Mnemosine health check');
+    expect(renderDoctor(report('ok'), palette)[1]).toBe('Mnemosyne health check');
     expect(renderDoctor(report('fail'), palette).at(-2)).toBe('  There are failures that prevent operation. Resolve them in the order shown.');
     expect(renderDoctor(report('warn'), palette).at(-2)).toBe('  Operational with warnings.');
     expect(renderDoctor(report('ok'), palette).at(-2)).toBe('  All good.');
     setLanguage('es');
-    expect(renderDoctor(report('ok'), palette)[1]).toBe('Revisión de salud de Mnemosine');
+    expect(renderDoctor(report('ok'), palette)[1]).toBe('Revisión de salud de Mnemosyne');
     expect(renderDoctor(report('fail'), palette).at(-2)).toBe('  Hay fallas que impiden operar. Resuélvelas en el orden en que aparecen.');
     expect(renderDoctor(report('warn'), palette).at(-2)).toBe('  Opera con avisos.');
     expect(renderDoctor(report('ok'), palette).at(-2)).toBe('  Todo en orden.');

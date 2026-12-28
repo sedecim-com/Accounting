@@ -25,15 +25,15 @@ vi.mock('../../src/ai/jobs/job-store.js', async (original) => ({
   listRuns: vi.fn(async () => []),
 }));
 vi.mock('../../src/ai/jobs/adoption.js', () => ({
-  adoptJob: vi.fn(() => ({ file: '/h/.mnemosine/adopted-jobs.json', already: false })),
+  adoptJob: vi.fn(() => ({ file: '/h/.mnemosyne/adopted-jobs.json', already: false })),
   unadoptJob: vi.fn(),
   adoptedJobIds: vi.fn(() => new Set<string>()),
   readAdoptions: vi.fn(() => []),
-  adoptionPath: vi.fn(() => '/h/.mnemosine/adopted-jobs.json'),
+  adoptionPath: vi.fn(() => '/h/.mnemosyne/adopted-jobs.json'),
 }));
 vi.mock('../../src/ai/providers/config.js', async (original) => ({
   ...(await original<typeof import('../../src/ai/providers/config.js')>()),
-  readRunDueScope: vi.fn(() => ({ scope: 'all', file: '/h/.mnemosine/config.json', projectCarriesKey: false })),
+  readRunDueScope: vi.fn(() => ({ scope: 'all', file: '/h/.mnemosyne/config.json', projectCarriesKey: false })),
 }));
 vi.mock('../../src/ai/jobs/runner.js', () => ({ runDueJobs: vi.fn(async () => []) }));
 vi.mock('../../src/services/policy/today.js', () => ({ zoneFor: vi.fn(async () => 'America/Mexico_City') }));
@@ -74,14 +74,14 @@ async function jobs(...args: string[]): Promise<{ out: string; err: string; code
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => { err += String(c); return true; });
   try {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerJobsCommand(program, {
       palette: PALETTE,
       shutdown: async (c: number) => { codes.push(c); return undefined as never; },
       reportError: (e) => { throw e; },
       makeRunAgentTurn: vi.fn(),
     });
-    await program.parseAsync(['node', 'mnemosine', 'jobs', ...args]);
+    await program.parseAsync(['node', 'mnemosyne', 'jobs', ...args]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
@@ -102,9 +102,9 @@ afterEach(() => {
 
 describe('I8.6 · jobs list and history speak by key', () => {
   it('jobs list with no job', async () => {
-    expect((await jobs('list')).out).toBe('No jobs configured. Create one with `mnemosine jobs create`.\n');
+    expect((await jobs('list')).out).toBe('No jobs configured. Create one with `mnemosyne jobs create`.\n');
     setLanguage('es');
-    expect((await jobs('list')).out).toBe('No hay trabajos configurados. Crea uno con `mnemosine jobs create`.\n');
+    expect((await jobs('list')).out).toBe('No hay trabajos configurados. Crea uno con `mnemosyne jobs create`.\n');
   });
 
   it('jobs list: the headers and yes/no, aligned as before in English', async () => {
@@ -168,13 +168,13 @@ describe('I8.6 · jobs create, enable and disable speak by key', () => {
       `Job created: ${ID1}\n` +
         '  nightly-close (close_verification) · schedule 0 2 * * * · next run 2026-11-24 02:15\n' +
         '  Adopted for you: with jobs.run_due set to "adopted", your tick runs it.\n' +
-        '  Wire the tick: schedule `mnemosine jobs run-due` in cron/launchd.\n'
+        '  Wire the tick: schedule `mnemosyne jobs run-due` in cron/launchd.\n'
     );
     setLanguage('es');
     const { out } = await jobs(...create);
     expect(out).toContain(`Trabajo creado: ${ID1}\n`);
     expect(out).toContain('  nightly-close (close_verification) · calendario 0 2 * * * · próxima corrida 2026-11-24 02:15\n');
-    expect(out).toContain('  Conecta el tic: programa `mnemosine jobs run-due` en cron/launchd.\n');
+    expect(out).toContain('  Conecta el tic: programa `mnemosyne jobs run-due` en cron/launchd.\n');
   });
 
   it('jobs enable and disable', async () => {
@@ -223,13 +223,13 @@ describe('I8.6 · jobs run-due speaks by key', () => {
     expect((await jobs('run-due', '--yes')).out).toBe(
       ALL +
         'sandbox: jobs run without the external reads (external_pull / external_diff_trial_balance). ' +
-        'A reconciliation cron needs the full surface: schedule `mnemosine jobs run-due --live`.\n' +
+        'A reconciliation cron needs the full surface: schedule `mnemosyne jobs run-due --live`.\n' +
         'profile line\nNo jobs due.\n'
     );
     setLanguage('es');
     expect((await jobs('run-due', '--yes')).out).toContain(
       'sandbox: los trabajos corren sin las lecturas externas (external_pull / external_diff_trial_balance). ' +
-        'Un cron de conciliación necesita la superficie completa: programa `mnemosine jobs run-due --live`.\n'
+        'Un cron de conciliación necesita la superficie completa: programa `mnemosyne jobs run-due --live`.\n'
     );
   });
 
@@ -242,22 +242,22 @@ describe('I8.6 · jobs run-due speaks by key', () => {
       `${ALL}profile line\n` +
         '  nightly                   ok                drafts: 2  done\n' +
         '  weekly                    error             drafts: 1  boom\n' +
-        `  ⚠ Job "weekly" reached its failure limit and was auto-disabled. Re-enable with: mnemosine jobs enable ${ID2}\n` +
+        `  ⚠ Job "weekly" reached its failure limit and was auto-disabled. Re-enable with: mnemosyne jobs enable ${ID2}\n` +
         '  ⚠ Run of "weekly" could not be recorded in the history: db down\n' +
-        '\n3 draft(s) created — review them with `mnemosine review`.\n'
+        '\n3 draft(s) created — review them with `mnemosyne review`.\n'
     );
     setLanguage('es');
     const { out } = await jobs('run-due', '--live', '--yes');
     expect(out).toContain('  nightly                   ok                borradores: 2  done\n');
     expect(out).toContain(
-      `  ⚠ El trabajo "weekly" llegó a su límite de fallos y se deshabilitó solo. Vuelve a habilitarlo con: mnemosine jobs enable ${ID2}\n`
+      `  ⚠ El trabajo "weekly" llegó a su límite de fallos y se deshabilitó solo. Vuelve a habilitarlo con: mnemosyne jobs enable ${ID2}\n`
     );
     expect(out).toContain('  ⚠ La corrida de "weekly" no se pudo registrar en el historial: db down\n');
-    expect(out).toContain('\n3 borradores creados: se revisan con `mnemosine review`.\n');
+    expect(out).toContain('\n3 borradores creados: se revisan con `mnemosyne review`.\n');
     vi.mocked(runner.runDueJobs).mockResolvedValue([outcome({ draftsCreated: 1 })]);
-    expect((await jobs('run-due', '--live', '--yes')).out).toContain('\n1 borrador creado: se revisa con `mnemosine review`.\n');
+    expect((await jobs('run-due', '--live', '--yes')).out).toContain('\n1 borrador creado: se revisa con `mnemosyne review`.\n');
     setLanguage('en');
-    expect((await jobs('run-due', '--live', '--yes')).out).toContain('\n1 draft(s) created — review them with `mnemosine review`.\n');
+    expect((await jobs('run-due', '--live', '--yes')).out).toContain('\n1 draft(s) created — review them with `mnemosyne review`.\n');
     vi.mocked(runner.runDueJobs).mockResolvedValue([]);
   });
 });

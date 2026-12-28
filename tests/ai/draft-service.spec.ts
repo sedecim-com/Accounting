@@ -58,7 +58,7 @@ const mockMatchApproval = matchApproval as unknown as Mock;
 const mockSujeto = sujetoAutenticado as unknown as Mock;
 const mockExige = autenticacionExigida as unknown as Mock;
 
-/** La sesión que `mnemosine login` habría dejado en el llavero. */
+/** La sesión que `mnemosyne login` habría dejado en el llavero. */
 const SESION = {
   subject: 'sub-ana-0001',
   email: 'ana@despacho.mx',

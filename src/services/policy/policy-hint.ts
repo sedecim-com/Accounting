@@ -1,7 +1,7 @@
 // ============================================================
 // HOW A MESSAGE TELLS THE ACCOUNTANT TO CHANGE A PANEL DECISION (#300)
 //
-// Fourteen messages used to send the accountant to `mnemosine pending
+// Fourteen messages used to send the accountant to `mnemosyne pending
 // resolve <key>`, a verb the binary never had. The real path depends on the
 // state of the row, which the message cannot see: `pending define` only
 // accepts a key that is still PENDING (it answers NOT_FOUND otherwise), and

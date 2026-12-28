@@ -1,4 +1,4 @@
-# mnemosine
+# mnemosyne
 
 > Spanish twin: [`README.es.md`](README.es.md) (it carries the `source_sha` of the English it translates).
 
@@ -20,7 +20,7 @@ limits that govern it live in `src/ai/floor.ts` and are only combined with
 The repository is called `Accounting` and the package `accounting-core` because
 of where it started: a REST server (and, until T14b, GraphQL as well). That
 engine is still there and it is what the agent operates, but the product is the
-CLI. The REST API (`/v1`) and the read-only web board (`mnemosine web`) are
+CLI. The REST API (`/v1`) and the read-only web board (`mnemosyne web`) are
 still in the tree and may gain features again: the owner lifted their freeze on
 2026-11-18 (PRD-003, D-04 amended).
 
@@ -101,7 +101,7 @@ an accounting firm, the same in plainer words is in the release notes,
   providers, each with the key its administrator adds, Sovos first. Meanwhile,
   the client issues the CFDI in their own system and they are ingested here.
 - **With the SAT it downloads and seals; it does not file.** Bulk download of
-  CFDI with the e.firma exists (`mnemosine sat download`), and the census is
+  CFDI with the e.firma exists (`mnemosyne sat download`), and the census is
   read against what has been booked. Filing the electronic accounting, the DIOT
   and the tax returns is still manual, on the portal.
 - **Multi-jurisdiction is not yet a property of the engine.** The code knows
@@ -122,7 +122,7 @@ an accounting firm, the same in plainer words is in the release notes,
   of pretending they did something.
 - **There is no MCP server** (PRD-003, D-07). An external agent operates the
   CLI like any other program: `--json`, exit codes and `--dry-run`.
-- **The backup exists, but scheduling it is up to you.** `mnemosine backup`
+- **The backup exists, but scheduling it is up to you.** `mnemosyne backup`
   creates, lists, verifies by rehearsing the restore, and restores; it also
   exports one tenant or one entity, which is an export and not a restorable
   backup. Both are encrypted with a key you create once: if you lose it, you
@@ -160,24 +160,24 @@ variable means, are in [`docs/MVP.md`](docs/MVP.md) §7 and in `.env.example`.
 The binary is not installed as a global command: it is invoked through npm.
 
 ```bash
-npm run mnemosine -- init      # wizard: infrastructure, entity, users, AI provider
-npm run mnemosine -- doctor    # database, migrations, provider, credentials, isolation
-npm run mnemosine -- chat      # the conversational session
+npm run mnemosyne -- init      # wizard: infrastructure, entity, users, AI provider
+npm run mnemosyne -- doctor    # database, migrations, provider, credentials, isolation
+npm run mnemosyne -- chat      # the conversational session
 ```
 
 With RLS active, every command needs to know which tenant it works on: set
-`MNEMOSINE_TENANT` in `.env` or pass `-T <uuid>`.
+`MNEMOSYNE_TENANT` in `.env` or pass `-T <uuid>`.
 
 Help and messages come out in Spanish or in English: `--locale es-MX|en-US`, or
-`MNEMOSINE_LOCALE`. `mnemosine --help` states the full precedence.
+`MNEMOSYNE_LOCALE`. `mnemosyne --help` states the full precedence.
 
 The first real cycle is short:
 
 ```bash
-npm run mnemosine -- ingest facturas/*.xml   # CFDI → rules → classification → DRAFTS
-npm run mnemosine -- drafts                  # what the AI proposed
-npm run mnemosine -- review                  # approve (really posts) or reject
-npm run mnemosine -- report trial-balance show   # and see the effect
+npm run mnemosyne -- ingest facturas/*.xml   # CFDI → rules → classification → DRAFTS
+npm run mnemosyne -- drafts                  # what the AI proposed
+npm run mnemosyne -- review                  # approve (really posts) or reject
+npm run mnemosyne -- report trial-balance show   # and see the effect
 ```
 
 The exact reference of commands and flags —generated from the program itself,
@@ -187,21 +187,21 @@ never by hand— is in [`src/ai/docs/cli-reference.md`](src/ai/docs/cli-referenc
 
 ## The model provider
 
-mnemosine is not wedded to one provider. There are two session engines:
-Anthropic's native one (`MnemosineAgent`, with prompt caching and reasoning
+mnemosyne is not wedded to one provider. There are two session engines:
+Anthropic's native one (`MnemosyneAgent`, with prompt caching and reasoning
 blocks) and an OpenAI-compatible adapter (`OpenAiCompatSession`) that serves
 everything else. The built-in profiles (`BUILTIN_PROFILES`, in
 `src/ai/providers/config.ts`) are thirteen: anthropic, openai, gemini, grok,
 nvidia, qwen, minimax, openrouter, copilot and hermes, plus three local ones:
 `ollama`, `hermes-agent` and `openclaw`. `nvidia` is NVIDIA's hosted trial,
 which records what it receives: never for client data. They are added or
-redefined in `mnemosine.config.json`.
+redefined in `mnemosyne.config.json`.
 
 The provider credential belongs to each user: they put it in their own
 environment. There is no shared key, and none lives in the repository.
 
 **It works with local models and without an API key.** The `ollama` profile is
-built in: `MNEMOSINE_PROVIDER=ollama` is enough, or a `mnemosine.config.json`
+built in: `MNEMOSYNE_PROVIDER=ollama` is enough, or a `mnemosyne.config.json`
 at the root (it is not versioned: it is in `.gitignore`) that makes it the
 default and names a model you have installed:
 
@@ -228,8 +228,8 @@ subscription already signed in). The schema is strict and fails loudly on an
 unknown key: a mistyped `api_key_evn` would fall back to the defaults, which is
 the worst failure mode for a file that governs credentials.
 
-Precedence: `--provider` > `MNEMOSINE_PROVIDER` > `default_provider` >
-`anthropic`. `npm run mnemosine -- providers` lists what is configured;
+Precedence: `--provider` > `MNEMOSYNE_PROVIDER` > `default_provider` >
+`anthropic`. `npm run mnemosyne -- providers` lists what is configured;
 `status` probes which one really answers.
 
 Two warnings the catalog itself carries in writing: `hermes-agent` and

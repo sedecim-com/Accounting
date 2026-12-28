@@ -1,6 +1,6 @@
 # Buenas prácticas del arnés: plan de adopción a partir de Hermes Agent y OpenClaw
 
-> Gemela en español de [`harness-best-practices.md`](harness-best-practices.md) · source_sha: f20d2b77abd934d546812889c968f7e4144a1505
+> Gemela en español de [`harness-best-practices.md`](harness-best-practices.md) · source_sha: c184d070753ff816aeea526bc0157ca42107b52e
 
 > Método: 6 investigadores en paralelo leyeron la documentación y los repositorios vivos de
 > [Hermes Agent](https://hermes-agent.nousresearch.com/docs/) y
@@ -8,10 +8,10 @@
 > extensibilidad, seguridad/HITL, UX de configuración, canales/operación, observabilidad/costo),
 > y extrajeron 46 prácticas concretas con sus mecanismos y fuentes.
 > Hallazgos completos: [research-harness-practices.json](research-harness-practices.json).
-> Cada práctica de abajo está calificada para mnemosine en particular: un agente
+> Cada práctica de abajo está calificada para mnemosyne en particular: un agente
 > contable donde la auditabilidad y la revisión humana no son negociables.
 
-## Lo que mnemosine ya hace y coincide con sus buenas prácticas
+## Lo que mnemosyne ya hace y coincide con sus buenas prácticas
 - Escrituras en etapas con revisión humana (drafts/outbox) ≈ `write_approval` de Hermes / modo `propose` de OpenClaw: aquí vamos adelante.
 - Prompt por capas con puntos de caché (estable→volátil) ≈ prompt escalonado de Hermes.
 - Documentación de divulgación progresiva (`read_docs`) ≈ patrón de lista de skills.
@@ -25,7 +25,7 @@
    Hermes: SQLite + FTS5; OpenClaw: SQLite + archivo JSONL. Para nosotros cada
    conversación se vuelve evidencia de auditoría: POR QUÉ el agente propuso cada borrador.
    La transcripción completa nunca se borra; sólo cambia lo que ve el modelo.
-2. **Reanudar sesión**: `mnemosine --continue` (la más reciente, con una miga de pan
+2. **Reanudar sesión**: `mnemosyne --continue` (la más reciente, con una miga de pan
    sensible a la terminal como en Hermes) y `--resume <id>`. Barato una vez que existe (1).
 3. **Memoria curada del tenant como instantánea congelada** con topes duros de tokens
    (Hermes: MEMORY.md ≤ ~800 tokens, congelada al iniciar la sesión; nunca cambia
@@ -36,7 +36,7 @@
    `tool_output.max_bytes`, poda los resultados de herramientas de más de 8K caracteres cuando el historial pasa de 48K
    tokens). Determinista, no inventa nada, protege la auditoría: hacerlo ANTES de
    cualquier compactación con LLM.
-5. **`mnemosine prompt-size`** (sin conexión): desglose de presupuesto fijo por componente
+5. **`mnemosyne prompt-size`** (sin conexión): desglose de presupuesto fijo por componente
    (20 esquemas de herramientas, índice de docs, memoria, perfil) y qué capa está en caché.
    Detecta regresiones (un esquema de herramienta que engordó).
 6. **SecretRef + enrutamiento automático de secretos en la configuración** (OpenClaw `{source:'env'|'exec',
@@ -76,7 +76,7 @@
     pólizas de nómina recurrentes de este tenant por debajo de $X), persistidas por tenant
     (RLS) con id + lastUsedAt. Regla que se copia textual: la política efectiva es
     SIEMPRE la más estricta entre la configuración y las aprobaciones guardadas; el piso (9) gana.
-14. **Libro de uso + `mnemosine usage`**: una fila por turno (tenant, sesión,
+14. **Libro de uso + `mnemosyne usage`**: una fila por turno (tenant, sesión,
     proveedor, modelo, tokens por tipo, costo desde una tabla local de precios);
     normaliza los campos de uso de Anthropic frente a los compatibles con OpenAI; pie opcional
     por turno. Además: atribuir el MODELO en cada borrador
@@ -127,7 +127,7 @@
   BAJO el piso infranqueable (9).
 - **Consolidación autónoma de memoria** (/learn automático en segundo plano): los cambios a los precedentes
   siempre pasan por revisión en etapas; prioridad baja según lo investigado.
-- **Exponer mnemosine como API compatible con OpenAI** y **recepción por canales de mensajería
+- **Exponer mnemosyne como API compatible con OpenAI** y **recepción por canales de mensajería
   (WhatsApp/Telegram)**: valiosos más adelante; diferidos hasta que lleguen los webhooks (22)
   y los patrones de emparejamiento/lista de permitidos. Marcados como prioridad baja por la investigación por ahora.
 - **Texto cifrado con valor centinela para secretos** (oc-sent-v2 de OpenClaw): excesivo para un

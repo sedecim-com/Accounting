@@ -31,12 +31,12 @@ const HARDENING = {
 
 describe('the shell and the static table', () => {
   it("'/' carries exactly the SPA policy, the hardening headers, no-store and its content type", async () => {
-    const root = createStaticRoot({ 'index.html': '<!doctype html><title>mnemosine</title>' });
+    const root = createStaticRoot({ 'index.html': '<!doctype html><title>mnemosyne</title>' });
     h = await startHarness({ staticRoot: root });
     const res = await h.request('GET', '/');
     root.remove();
     expect(res.status).toBe(200);
-    expect(res.body).toBe('<!doctype html><title>mnemosine</title>');
+    expect(res.body).toBe('<!doctype html><title>mnemosyne</title>');
     expect(res.headers['content-security-policy']).toBe(SPA_CONTENT_SECURITY_POLICY);
     expect(res.headers).toMatchObject(HARDENING);
     expect(res.headers['content-type']).toBe('text/html; charset=utf-8');

@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
 import { Command } from 'commander';
 import { withContext } from '../../src/cli/kernel/flags.js';
-import { program, inquilinoPedido, fijarInquilinoDeLaOrden } from '../../src/cli/mnemosine.js';
+import { program, inquilinoPedido, fijarInquilinoDeLaOrden } from '../../src/cli/mnemosyne.js';
 import { olvidarInquilinoDeLaSesion } from '../../src/ai/context.js';
 import { ExitCode, type CliError } from '../../src/cli/kernel/index.js';
 
@@ -11,11 +11,11 @@ import { ExitCode, type CliError } from '../../src/cli/kernel/index.js';
 // Medido sobre el binario embarcado (b31e62a), con tres entidades en el
 // inquilino del .env y cuatro inquilinos en la base:
 //
-//   mnemosine account list --entity <Demo Corp> --tenant <AP scratch>
+//   mnemosyne account list --entity <Demo Corp> --tenant <AP scratch>
 //       → 50 cuentas … del OTRO despacho, código 0, sin un aviso
-//   mnemosine entity list --tenant 00000000-…      → 3 filas del .env
-//   mnemosine -T 00000000-… entity list            → 3 filas del .env
-//   mnemosine entity list -t 00000000-…            → 0 filas   ← la corta sí
+//   mnemosyne entity list --tenant 00000000-…      → 3 filas del .env
+//   mnemosyne -T 00000000-… entity list            → 3 filas del .env
+//   mnemosyne entity list -t 00000000-…            → 0 filas   ← la corta sí
 //
 // EL MECANISMO, y por qué la forma corta se salvaba: la raíz declara
 // `-T, --tenant` y su `parseOptions` recorre la línea ENTERA antes de
@@ -33,7 +33,7 @@ import { ExitCode, type CliError } from '../../src/cli/kernel/index.js';
 /** Un programa con la MISMA forma que el real: raíz `-T`, hoja `withContext`. */
 function programaComoElReal(): { raiz: Command; hoja: Command } {
   const raiz = new Command();
-  raiz.name('mnemosine').option('-T, --tenant <uuid>', 'tenant');
+  raiz.name('mnemosyne').option('-T, --tenant <uuid>', 'tenant');
   const familia = raiz.command('entity');
   const hoja = familia.command('list');
   withContext(hoja);
@@ -44,21 +44,21 @@ function programaComoElReal(): { raiz: Command; hoja: Command } {
 describe('dónde deja commander cada grafía de --tenant', () => {
   it('la forma LARGA se la queda la raíz, aunque se teclee tras la hoja', () => {
     const { raiz, hoja } = programaComoElReal();
-    raiz.parse(['node', 'mnemosine', 'entity', 'list', '--tenant', 'LARGA']);
+    raiz.parse(['node', 'mnemosyne', 'entity', 'list', '--tenant', 'LARGA']);
     expect(hoja.opts().tenant).toBeUndefined();
     expect(raiz.opts().tenant).toBe('LARGA');
   });
 
   it('la forma CORTA se la queda la hoja', () => {
     const { raiz, hoja } = programaComoElReal();
-    raiz.parse(['node', 'mnemosine', 'entity', 'list', '-t', 'CORTA']);
+    raiz.parse(['node', 'mnemosyne', 'entity', 'list', '-t', 'CORTA']);
     expect(hoja.opts().tenant).toBe('CORTA');
     expect(raiz.opts().tenant).toBeUndefined();
   });
 
   it('la `-T` de la raíz también, por supuesto', () => {
     const { raiz, hoja } = programaComoElReal();
-    raiz.parse(['node', 'mnemosine', '-T', 'RAIZ', 'entity', 'list']);
+    raiz.parse(['node', 'mnemosyne', '-T', 'RAIZ', 'entity', 'list']);
     expect(hoja.opts().tenant).toBeUndefined();
     expect(raiz.opts().tenant).toBe('RAIZ');
   });
@@ -66,10 +66,10 @@ describe('dónde deja commander cada grafía de --tenant', () => {
 
 describe('el programa recoge las tres grafías', () => {
   const casos: [string, string[], string][] = [
-    ['--tenant tras la hoja', ['node', 'mnemosine', 'entity', 'list', '--tenant', 'X'], 'X'],
-    ['-t tras la hoja', ['node', 'mnemosine', 'entity', 'list', '-t', 'X'], 'X'],
-    ['-T en la raíz', ['node', 'mnemosine', '-T', 'X', 'entity', 'list'], 'X'],
-    ['--tenant en la raíz', ['node', 'mnemosine', '--tenant', 'X', 'entity', 'list'], 'X'],
+    ['--tenant tras la hoja', ['node', 'mnemosyne', 'entity', 'list', '--tenant', 'X'], 'X'],
+    ['-t tras la hoja', ['node', 'mnemosyne', 'entity', 'list', '-t', 'X'], 'X'],
+    ['-T en la raíz', ['node', 'mnemosyne', '-T', 'X', 'entity', 'list'], 'X'],
+    ['--tenant en la raíz', ['node', 'mnemosyne', '--tenant', 'X', 'entity', 'list'], 'X'],
   ];
   for (const [nombre, argv, esperado] of casos) {
     it(nombre, () => {
@@ -81,7 +81,7 @@ describe('el programa recoge las tres grafías', () => {
 
   it('sin bandera no inventa un inquilino', () => {
     const { raiz, hoja } = programaComoElReal();
-    raiz.parse(['node', 'mnemosine', 'entity', 'list']);
+    raiz.parse(['node', 'mnemosyne', 'entity', 'list']);
     expect(inquilinoPedido(hoja)).toBeUndefined();
   });
 });
@@ -132,7 +132,7 @@ describe('el binario real tiene esa forma, que es lo que hace aplicable lo de ar
 
 // ============================================================
 // LA PRECEDENCIA PUBLICADA, EJERCIDA POR EL CAMINO REAL
-// docs/cli-command-catalog.md §3.1: bandera > MNEMOSINE_TENANT > config.
+// docs/cli-command-catalog.md §3.1: bandera > MNEMOSYNE_TENANT > config.
 // Hasta este tramo estaba INVERTIDA justo en la bandera que gobierna el RLS.
 // ============================================================
 describe('fijarInquilinoDeLaOrden: la precedencia y el silencio', () => {
@@ -147,45 +147,45 @@ describe('fijarInquilinoDeLaOrden: la precedencia y el silencio', () => {
   };
 
   beforeEach(() => {
-    entornoPrevio = process.env.MNEMOSINE_TENANT;
+    entornoPrevio = process.env.MNEMOSYNE_TENANT;
     olvidarInquilinoDeLaSesion();
   });
   afterEach(() => {
-    if (entornoPrevio === undefined) delete process.env.MNEMOSINE_TENANT;
-    else process.env.MNEMOSINE_TENANT = entornoPrevio;
+    if (entornoPrevio === undefined) delete process.env.MNEMOSYNE_TENANT;
+    else process.env.MNEMOSYNE_TENANT = entornoPrevio;
     olvidarInquilinoDeLaSesion();
   });
 
   it('la bandera larga gana al entorno (el defecto medido, al revés)', () => {
-    process.env.MNEMOSINE_TENANT = DOS;
-    const r = fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosine', 'entity', 'list', '--tenant', UNO]));
+    process.env.MNEMOSYNE_TENANT = DOS;
+    const r = fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosyne', 'entity', 'list', '--tenant', UNO]));
     expect(r).toMatchObject({ tenantId: UNO, origen: 'bandera', entornoIgnorado: DOS });
   });
 
   it('la bandera corta también', () => {
-    process.env.MNEMOSINE_TENANT = DOS;
-    const r = fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosine', 'entity', 'list', '-t', UNO]));
+    process.env.MNEMOSYNE_TENANT = DOS;
+    const r = fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosyne', 'entity', 'list', '-t', UNO]));
     expect(r).toMatchObject({ tenantId: UNO, origen: 'bandera' });
   });
 
   it('la de la raíz también', () => {
-    process.env.MNEMOSINE_TENANT = DOS;
-    const r = fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosine', '-T', UNO, 'entity', 'list']));
+    process.env.MNEMOSYNE_TENANT = DOS;
+    const r = fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosyne', '-T', UNO, 'entity', 'list']));
     expect(r).toMatchObject({ tenantId: UNO, origen: 'bandera' });
   });
 
   it('sin bandera manda el entorno, y se dice que es el entorno', () => {
-    process.env.MNEMOSINE_TENANT = DOS;
-    const r = fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosine', 'entity', 'list']));
+    process.env.MNEMOSYNE_TENANT = DOS;
+    const r = fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosyne', 'entity', 'list']));
     expect(r).toMatchObject({ tenantId: DOS, origen: 'entorno' });
     expect(r.entornoIgnorado).toBeUndefined();
   });
 
   it('un inquilino que no es un UUID se rechaza con USAGE, no con un informe vacío', () => {
-    process.env.MNEMOSINE_TENANT = DOS;
+    process.env.MNEMOSYNE_TENANT = DOS;
     let error: CliError | undefined;
     try {
-      fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosine', 'entity', 'list', '--tenant', 'basura']));
+      fijarInquilinoDeLaOrden(ordenar(['node', 'mnemosyne', 'entity', 'list', '--tenant', 'basura']));
     } catch (err) {
       error = err as CliError;
     }

@@ -77,13 +77,13 @@ async function table(): Promise<{ exitCode?: number; rows: Record<string, string
   process.stdout.write = ((c: string | Uint8Array) => out.push(String(c)) > 0) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => err.push(String(c)) > 0) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const same = (s: string) => s;
     registerFilingWorkpaperCommand(p, {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same },
       shutdown: (c: number) => { exitCode = c; }, reportError: (e: unknown) => { throw e; },
     });
-    await p.parseAsync(['node', 'mnemosine', 'filing', 'workpaper', 'generate', '--period', '2026-03', '--form', 'iva',
+    await p.parseAsync(['node', 'mnemosyne', 'filing', 'workpaper', 'generate', '--period', '2026-03', '--form', 'iva',
       '--format', 'csv', '-e', f.entityId, '-t', f.tenantId]);
   } finally {
     process.stdout.write = stdout;

@@ -155,14 +155,14 @@ async function cli(argv: string[]): Promise<{ exitCode?: number; err: string }> 
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     const same = (s: string) => s;
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPaymentCommands(p, {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same },
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
     });
     try {
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y']);
     } catch (e) {
       err.push(`${(e as Error).message}\n`);
       exitCode = exitCodeFor(e);
@@ -211,8 +211,8 @@ async function linkRefused(): Promise<void> {
   expect(message).toContain('USD');
   expect(message).toContain('MXN');
   expect(message).toContain('Operativa BBVA');
-  expect(message).toContain('mnemosine payment reverse');
-  expect(message).toContain('mnemosine payment create');
+  expect(message).toContain('mnemosyne payment reverse');
+  expect(message).toContain('mnemosyne payment create');
   expect(message).toContain('--bank-amount');
   expect(message).toContain(KEY);
   expect(await traceRow(p.id)).toEqual({ bank: null, toAccount: null, audits: 0 });
@@ -262,7 +262,7 @@ describe('the default, refuse', () => {
     const bill = await approvedBill('1000.00', '0.00');
     const bare = await restRefused(bill, '1000.00', { bank_account_id: operativaId });
     expect(bare.code).toBe('FX_BANK_CURRENCY_MISMATCH');
-    expect(bare.message).toContain(`mnemosine pending define ${KEY} bank_amount`);
+    expect(bare.message).toContain(`mnemosyne pending define ${KEY} bank_amount`);
     const withAmount = await restRefused(bill, '1000.00', { bank_account_id: operativaId, bank_amount: '18400.00' });
     expect(withAmount.code).toBe('FX_BANK_CURRENCY_MISMATCH');
   }, 60_000);

@@ -5,7 +5,7 @@ import type { DraftCapture } from '../ingest-service.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
 
 // ============================================================
-// JOB RUNNER — the `mnemosine jobs run-due` tick.
+// JOB RUNNER — the `mnemosyne jobs run-due` tick.
 // For each atomically claimed due job:
 //   1. wake-gate (deterministic SQL): no work → the run is
 //      recorded as 'skipped_no_work' and the LLM is NEVER
@@ -22,7 +22,7 @@ import { safeErrorLog } from '../../utils/safe-error-log.js';
 /**
  * Isolated one-shot agent turn. The CLI wires this to a fresh LlmSession
  * whose SessionCallbacks.onDraftCreated pushes into `capture.drafts`
- * (see `mnemosine ask` in src/cli/mnemosine.ts for the session shape).
+ * (see `mnemosyne ask` in src/cli/mnemosyne.ts for the session shape).
  */
 export type RunAgentTurn = (opts: {
   job: JobRow;

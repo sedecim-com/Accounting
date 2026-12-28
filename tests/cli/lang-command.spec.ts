@@ -13,7 +13,7 @@ import { t } from '../../src/i18n/index.js';
 import { ExitCode } from '../../src/cli/kernel/exit.js';
 
 // ============================================================
-// `mnemosine lang` WRITES WHERE THE LOCALE IS READ (I11 · issue #153)
+// `mnemosyne lang` WRITES WHERE THE LOCALE IS READ (I11 · issue #153)
 //
 // The command used to write the key `language` into whatever file
 // `loadConfigFile` considered active — project before user. The resolver reads
@@ -21,14 +21,14 @@ import { ExitCode } from '../../src/cli/kernel/exit.js';
 // falls back to `language` with its old order. Put those two facts together
 // and the command was lying to the face of anybody who already had a `locale`:
 //
-//   $ cat ./mnemosine.config.json        → { "locale": "en-US" }
-//   $ mnemosine lang es
-//   ✔ Agent will now answer in Spanish (./mnemosine.config.json)
-//   $ mnemosine lang
+//   $ cat ./mnemosyne.config.json        → { "locale": "en-US" }
+//   $ mnemosyne lang es
+//   ✔ Agent will now answer in Spanish (./mnemosyne.config.json)
+//   $ mnemosyne lang
 //   Agent response language: en          ← measured at 36663c8, before this
 //
 // The fix is one sentence long: the language belongs to the HUMAN, not to the
-// repository, so it is written to `~/.mnemosine/config.json` — which is the
+// repository, so it is written to `~/.mnemosyne/config.json` — which is the
 // same reason `describeLocale` reads the user's file first.
 //
 // TWO HALVES, AND THEY ARE TESTED DIFFERENTLY ON PURPOSE. The writer and the
@@ -42,7 +42,7 @@ import { ExitCode } from '../../src/cli/kernel/exit.js';
 
 const REPO_ROOT = path.join(__dirname, '..', '..');
 const TSX = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(REPO_ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(REPO_ROOT, 'src', 'cli', 'mnemosyne.ts');
 
 /** The four spellings the resolver understands, and what each canonicalizes to. */
 const ACCEPTED: ReadonlyArray<readonly [string, string]> = [
@@ -56,8 +56,8 @@ let home: string;
 let project: string;
 
 beforeEach(() => {
-  home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-lang-home-'));
-  project = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-lang-proj-'));
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-lang-home-'));
+  project = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-lang-proj-'));
 });
 
 afterEach(() => {
@@ -65,9 +65,9 @@ afterEach(() => {
   fs.rmSync(project, { recursive: true, force: true });
 });
 
-/** The project's `mnemosine.config.json`, the file that is versioned and shared. */
+/** The project's `mnemosyne.config.json`, the file that is versioned and shared. */
 function writeProjectConfig(contents: Record<string, unknown>): string {
-  const file = path.join(project, 'mnemosine.config.json');
+  const file = path.join(project, 'mnemosyne.config.json');
   fs.writeFileSync(file, `${JSON.stringify(contents, null, 2)}\n`);
   return file;
 }
@@ -79,7 +79,7 @@ function readUserConfig(): Record<string, unknown> {
 /**
  * The resolver, asked the way the binary asks it, with the two temporary
  * directories standing in for the real machine. `argv` and `env` are emptied
- * rather than defaulted: vitest pins `MNEMOSINE_LOCALE=en-US` for the whole
+ * rather than defaulted: vitest pins `MNEMOSYNE_LOCALE=en-US` for the whole
  * suite, and inheriting it would put an environment variable above everything
  * these cases are about.
  */
@@ -104,10 +104,10 @@ function run(
   extraEnv: Record<string, string> = {}
 ): { status: number; stdout: string; stderr: string } {
   const env = { ...process.env };
-  delete env.MNEMOSINE_LOCALE;
-  delete env.MNEMOSINE_LANG;
-  delete env.MNEMOSINE_TENANT;
-  delete env.MNEMOSINE_ENTITY;
+  delete env.MNEMOSYNE_LOCALE;
+  delete env.MNEMOSYNE_LANG;
+  delete env.MNEMOSYNE_TENANT;
+  delete env.MNEMOSYNE_ENTITY;
   const result = spawnSync(TSX, [CLI, ...args], {
     encoding: 'utf-8',
     cwd: project,
@@ -117,7 +117,7 @@ function run(
       ...env,
       HOME: home,
       DATABASE_URL: 'postgresql://127.0.0.1:1/unreachable',
-      MNEMOSINE_NO_BANNER: '1',
+      MNEMOSYNE_NO_BANNER: '1',
       NO_COLOR: '1',
       ...extraEnv,
     },
@@ -131,12 +131,12 @@ function firstLine(stdout: string): string {
 }
 
 describe('the locale is written to the file the resolver reads first', () => {
-  it('creates ~/.mnemosine/config.json, and the directory holding it, when neither exists', () => {
+  it('creates ~/.mnemosyne/config.json, and the directory holding it, when neither exists', () => {
     // The machine of a first day: choosing a language is one of the earliest
-    // things anybody does, and `~/.mnemosine/` is not there yet. Failing on the
+    // things anybody does, and `~/.mnemosyne/` is not there yet. Failing on the
     // DIRECTORY rather than on the file is the shape of that bug, so the empty
     // home is the precondition worth stating out loud.
-    expect(fs.existsSync(path.join(home, '.mnemosine'))).toBe(false);
+    expect(fs.existsSync(path.join(home, '.mnemosyne'))).toBe(false);
 
     const written = setUserLocale('es-MX', home);
 
@@ -149,7 +149,7 @@ describe('the locale is written to the file the resolver reads first', () => {
   // A BROKEN FILE MUST NOT TRAP THE USER IN IT
   //
   // `writeConfigPatch` reads the file before patching it, so one comma too many
-  // made `mnemosine lang es` die with a bare SyntaxError that did not even name
+  // made `mnemosyne lang es` die with a bare SyntaxError that did not even name
   // the file — while the RESOLVER, two steps earlier, skipped that same file
   // with a warning that did. `src/i18n/locale.ts` states the rule for the read
   // path in writing: dying over a stray comma is a new failure worse than the
@@ -157,7 +157,7 @@ describe('the locale is written to the file the resolver reads first', () => {
   // broke cannot fix it by choosing a language, which is what they came to do.
   // ============================================================
   it('quarantines an unreadable config instead of dying on it, and says where the copy is', () => {
-    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
     fs.writeFileSync(userConfigPath(home), '{ "locale": "es-MX",, }', 'utf8');
 
     const written = setUserLocale('en-US', home);
@@ -171,7 +171,7 @@ describe('the locale is written to the file the resolver reads first', () => {
   });
 
   it('keeps the quarantine copy stable: the same broken bytes map to the same name', () => {
-    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
     const broken = '{ "locale": "es-MX",, }';
     fs.writeFileSync(userConfigPath(home), broken, 'utf8');
     const first = setUserLocale('en-US', home).quarantined;
@@ -182,9 +182,9 @@ describe('the locale is written to the file the resolver reads first', () => {
     expect(second).toBe(first);
   });
 
-  it('wins over a project mnemosine.config.json that names another locale', () => {
+  it('wins over a project mnemosyne.config.json that names another locale', () => {
     // THE CASE THAT MOTIVATED THE CHANGE. A firm commits `locale: en-US` in the
-    // repository; the accountant who reads in Spanish types `mnemosine lang
+    // repository; the accountant who reads in Spanish types `mnemosyne lang
     // es`. Before I11 the write landed in that very committed file as the key
     // `language`, which the resolver only consults BELOW `locale` — so the
     // answer stayed `en-US` and the success line was false.
@@ -214,7 +214,7 @@ describe('the locale is written to the file the resolver reads first', () => {
 
   it('never writes the legacy `language` key again, and that key is still READ', () => {
     // The key stops being WRITTEN; it does not stop being honoured. Anybody who
-    // ran `mnemosine lang es` last week has `language` in a file and must keep
+    // ran `mnemosyne lang es` last week has `language` in a file and must keep
     // reading in Spanish until I24 retires the readers.
     writeProjectConfig({ language: 'en' });
     const beforeWrite = resolve();
@@ -313,7 +313,7 @@ describe('the `lang` command, launched as the binary', () => {
     () => {
       // English pinned: an empty environment falls to es-MX (DEFAULT_LOCALE), and
       // since MNE-001-219 this error is said in the user language.
-      const result = run(['lang', 'klingon'], { MNEMOSINE_LOCALE: 'en-US' });
+      const result = run(['lang', 'klingon'], { MNEMOSYNE_LOCALE: 'en-US' });
 
       // USAGE and not the generic 1: the contract of `src/cli/kernel/exit.ts`,
       // which this leaf is the historic example of.
@@ -332,7 +332,7 @@ describe('the `lang` command, launched as the binary', () => {
   it(
     'says the same refusal in Spanish under es-MX (MNE-001-219)',
     () => {
-      const result = run(['lang', 'klingon'], { MNEMOSINE_LOCALE: 'es-MX' });
+      const result = run(['lang', 'klingon'], { MNEMOSYNE_LOCALE: 'es-MX' });
       expect(result.status).toBe(ExitCode.USAGE);
       expect(result.stdout + result.stderr).toContain('Idioma no admitido «klingon». Opciones: ');
     },
@@ -352,7 +352,7 @@ describe('the `lang` command, launched as the binary', () => {
       expect(shown.status).toBe(ExitCode.OK);
       expect(firstLine(shown.stdout)).toBe(
         'Idioma: español (es-MX), el del CLI y el del agente. ' +
-          'Lo decide tu propia elección, guardada en ~/.mnemosine/config.json.'
+          'Lo decide tu propia elección, guardada en ~/.mnemosyne/config.json.'
       );
     },
     180_000
@@ -365,10 +365,10 @@ describe('the `lang` command, launched as the binary', () => {
       // longer beat what was written — the user's file is the top of the file
       // ladder — so the environment and the flag are all that is left, and the
       // environment is the one worth a line: it survives the process.
-      const shadowed = run(['lang', 'es'], { MNEMOSINE_LOCALE: 'en-US' });
+      const shadowed = run(['lang', 'es'], { MNEMOSYNE_LOCALE: 'en-US' });
 
       expect(shadowed.status).toBe(ExitCode.OK);
-      expect(shadowed.stdout).toContain('MNEMOSINE_LOCALE=en-US is set and takes precedence');
+      expect(shadowed.stdout).toContain('MNEMOSYNE_LOCALE=en-US is set and takes precedence');
       // The write itself happened; it is shadowed, not skipped. Unsetting the
       // variable is all the warning asks for, and it has to be enough.
       expect(readUserConfig()).toEqual({ locale: 'es-MX' });
@@ -384,7 +384,7 @@ describe('with no entity in context, the binary reads the system default', () =>
     () => {
       // Relative to DEFAULT_LOCALE on purpose (#652): no language or entity
       // variable, an empty folder and an empty HOME, which also hides a
-      // ~/.mnemosine/state.json pinning an entity (#655).
+      // ~/.mnemosyne/state.json pinning an entity (#655).
       const expected = languageOfLocale(DEFAULT_LOCALE);
       const help = run(['--help']);
       expect(help.status, help.stderr).toBe(ExitCode.OK);
@@ -404,7 +404,7 @@ describe('with no entity in context, the binary reads the system default', () =>
 //
 // The CLI reads the same `locale` the agent does, so `lang` sets both, and its
 // first line says so and says which rung decided. `--unset` removes the
-// person's own choice from ~/.mnemosine/config.json and nothing else, so the
+// person's own choice from ~/.mnemosyne/config.json and nothing else, so the
 // next rung decides again: the entity's language, or the default.
 // The expected lines are written by hand.
 // ============================================================
@@ -424,7 +424,7 @@ describe('removing the saved language from the user file', () => {
 
   it('writes nothing, and creates nothing, when there is no file', () => {
     expect(unsetUserLocale(home)).toEqual({ file: userConfigPath(home), removed: [] });
-    expect(fs.existsSync(path.join(home, '.mnemosine'))).toBe(false);
+    expect(fs.existsSync(path.join(home, '.mnemosyne'))).toBe(false);
   });
 
   it('leaves a file without a saved language byte for byte as it was', () => {
@@ -450,10 +450,10 @@ describe('`lang` names the rung that chose the language, launched as the binary'
   it(
     'names the environment, the flag, the folder and the legacy key, each by its own phrase',
     () => {
-      const env = run(['lang'], { MNEMOSINE_LOCALE: 'en-US' });
+      const env = run(['lang'], { MNEMOSYNE_LOCALE: 'en-US' });
       expect(env.status, env.stderr).toBe(ExitCode.OK);
       expect(firstLine(env.stdout)).toBe(
-        'Language: English (en-US), for the CLI and the agent. Decided by MNEMOSINE_LOCALE=en-US in the environment.'
+        'Language: English (en-US), for the CLI and the agent. Decided by MNEMOSYNE_LOCALE=en-US in the environment.'
       );
 
       const flag = run(['--locale', 'en-US', 'lang']);
@@ -480,19 +480,19 @@ describe('`lang` names the rung that chose the language, launched as the binary'
   );
 
   it(
-    'after `idioma es --yes`, says in Spanish that your own choice in ~/.mnemosine/config.json decides',
+    'after `idioma es --yes`, says in Spanish that your own choice in ~/.mnemosyne/config.json decides',
     () => {
-      const set = run(['idioma', 'es', '--yes'], { MNEMOSINE_LOCALE: 'en-US' });
+      const set = run(['idioma', 'es', '--yes'], { MNEMOSYNE_LOCALE: 'en-US' });
       expect(set.status, set.stderr).toBe(ExitCode.OK);
       expect(set.stdout).toContain(
-        '✔ Language set to Spanish (es-MX) for the CLI and the agent, in ~/.mnemosine/config.json'
+        '✔ Language set to Spanish (es-MX) for the CLI and the agent, in ~/.mnemosyne/config.json'
       );
 
       const shown = run(['lang']);
       expect(shown.status, shown.stderr).toBe(ExitCode.OK);
       expect(firstLine(shown.stdout)).toBe(
         'Idioma: español (es-MX), el del CLI y el del agente. ' +
-          'Lo decide tu propia elección, guardada en ~/.mnemosine/config.json.'
+          'Lo decide tu propia elección, guardada en ~/.mnemosyne/config.json.'
       );
     },
     180_000
@@ -512,7 +512,7 @@ describe('`lang --unset`, launched as the binary', () => {
       expect(readUserConfig()).toEqual({ default_provider: 'ollama' });
       // The run started in English (the file said so) and says so in English.
       const [done, now] = result.stdout.split('\n');
-      expect(done).toBe('✔ Removed your language choice (locale) from ~/.mnemosine/config.json.');
+      expect(done).toBe('✔ Removed your language choice (locale) from ~/.mnemosyne/config.json.');
       expect(now).toBe(
         languageInEffectLine({ locale: DEFAULT_LOCALE, kind: 'default', label: null, raw: null }, 'en', home)
       );
@@ -523,11 +523,11 @@ describe('`lang --unset`, launched as the binary', () => {
   it(
     'with no saved language, says so and exits 0',
     () => {
-      const result = run(['lang', '--unset'], { MNEMOSINE_LOCALE: 'en-US' });
+      const result = run(['lang', '--unset'], { MNEMOSYNE_LOCALE: 'en-US' });
 
       expect(result.status, result.stderr).toBe(ExitCode.OK);
       expect(firstLine(result.stdout)).toBe(
-        'No language choice is saved in ~/.mnemosine/config.json; there is nothing to remove.'
+        'No language choice is saved in ~/.mnemosyne/config.json; there is nothing to remove.'
       );
       expect(fs.existsSync(userConfigPath(home))).toBe(false);
     },
@@ -537,7 +537,7 @@ describe('`lang --unset`, launched as the binary', () => {
   it(
     'refuses a language beside --unset with a usage error, and writes nothing',
     () => {
-      const result = run(['lang', '--unset', 'es'], { MNEMOSINE_LOCALE: 'en-US' });
+      const result = run(['lang', '--unset', 'es'], { MNEMOSYNE_LOCALE: 'en-US' });
 
       expect(result.status).toBe(ExitCode.USAGE);
       expect(result.stdout + result.stderr).toContain('--unset takes no language');
@@ -551,14 +551,14 @@ describe('`lang --unset`, launched as the binary', () => {
 // THE ENTITY IN CONTEXT, READ FROM THE STATE FILE (MNE-001-468 · #655)
 //
 // No database is reachable here: the language comes from what a previous
-// command left in ~/.mnemosine/state.json, below everything the person chose.
+// command left in ~/.mnemosyne/state.json, below everything the person chose.
 // ============================================================
 describe('with no language chosen, the binary follows the entity in context', () => {
   const US = { entityId: 'e-us', entityName: 'Synthetic US LLC', tag: 'en-US' };
   const MX = { entityId: 'e-mx', entityName: 'Sintetica SA', tag: 'es-MX' };
   const writeState = (state: Record<string, unknown>): void => {
-    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.mnemosine', 'state.json'), JSON.stringify(state));
+    fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.mnemosyne', 'state.json'), JSON.stringify(state));
   };
   const usage = (env: Record<string, string> = {}): string => {
     const help = run(['--help'], env);
@@ -587,8 +587,8 @@ describe('with no language chosen, the binary follows the entity in context', ()
     'the environment, the person\'s file and the folder\'s file each win over it, and --unset gives it back',
     () => {
       writeState({ entityLanguage: US });
-      expect(usage({ MNEMOSINE_LOCALE: 'es-MX' })).toBe('Uso:');
-      expect(usage({ MNEMOSINE_LANG: 'es' })).toBe('Uso:');
+      expect(usage({ MNEMOSYNE_LOCALE: 'es-MX' })).toBe('Uso:');
+      expect(usage({ MNEMOSYNE_LANG: 'es' })).toBe('Uso:');
       const project = writeProjectConfig({ locale: 'es-MX' });
       expect(usage()).toBe('Uso:');
       fs.rmSync(project);
@@ -607,7 +607,7 @@ describe('with no language chosen, the binary follows the entity in context', ()
       const other = DEFAULT_LOCALE === US.tag ? MX : US;
       writeState({ entityId: 'pinned-elsewhere', entityLanguage: other });
       expect(usage()).toBe(fallback);
-      fs.writeFileSync(path.join(home, '.mnemosine', 'state.json'), '{ not json');
+      fs.writeFileSync(path.join(home, '.mnemosyne', 'state.json'), '{ not json');
       expect(usage()).toBe(fallback);
     },
     180_000

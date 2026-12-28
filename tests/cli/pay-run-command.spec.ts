@@ -115,7 +115,7 @@ describe('the printed rows', () => {
 });
 
 describe('the risk each leaf declares', () => {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   registerPayRunCommand(program, {
     palette: { dim: (x) => x, bold: (x) => x, cyan: (x) => x, red: (x) => x, green: (x) => x, yellow: (x) => x },
     shutdown: () => undefined,

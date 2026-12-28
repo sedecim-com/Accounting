@@ -21,7 +21,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine filing prepare — MNE-001-980 (#1084), part 1
+// mnemosyne filing prepare — MNE-001-980 (#1084), part 1
 //
 // The Form 941 of a quarter, line by line (1 to 15), from what the entity's
 // approved US runs withheld (form-941-generator.ts); part 2, line 16 and

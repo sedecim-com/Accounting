@@ -104,7 +104,7 @@ describe('the coefficient of the last return filed or due (LISR art. 14 fr. I)',
     expect(finding?.severidad).toBe('bloqueante');
     expect((finding?.mensaje as KeyedText).key).toBe('filing.workpaper.isr.finding_coefficient_stale');
     expect((finding?.mensaje as KeyedText).params).toMatchObject({ source: 2025, year: 2026, dueOn: '2027-05-17' });
-    expect(textIn(finding!.mensaje, 'en')).toContain('`mnemosine annual figure record --kind profit_coefficient --year 2026`');
+    expect(textIn(finding!.mensaje, 'en')).toContain('`mnemosyne annual figure record --kind profit_coefficient --year 2026`');
     expect(textIn(finding!.mensaje, 'en')).toContain('`--kind no_profit_coefficient --year 2026`');
     expect(textIn(finding!.mensaje, 'es')).toContain('la declaración de 2026');
   });

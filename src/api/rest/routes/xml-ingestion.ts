@@ -68,7 +68,7 @@ export const uploadXmlSchema = z.object({
   // CodeQL señala: iterar sobre un .length que viene del usuario.
   //
   // 100 es el lote grande razonable de un despacho; más que eso es un trabajo
-  // por lotes, no una petición HTTP, y para eso está `mnemosine ingest`.
+  // por lotes, no una petición HTTP, y para eso está `mnemosyne ingest`.
   xml_contents: arregloAcotado(boundedString({ min: 1 }), {
     tope: MAX_XML_POR_LOTE,
     refusal: 'error.VALIDATION_ERROR.cap.xml_documents',
@@ -157,9 +157,9 @@ const createBatchSchema = z.object({
 // O sea que este POST postea al mayor, y quien lo lea en el censo tenía que
 // poder verlo.
 //
-// La hoja gemela del binario ya lo decía con estas palabras: `mnemosine
+// La hoja gemela del binario ya lo decía con estas palabras: `mnemosyne
 // ingest` declara `irreversible` con «xml_documents, pre_registrations,
-// bills; y con auto-posteo, asientos POSTEADOS» (src/cli/mnemosine.ts). El
+// bills; y con auto-posteo, asientos POSTEADOS» (src/cli/mnemosyne.ts). El
 // mismo acto no puede tener dos clases según por qué puerta entre: eso es
 // exactamente el segundo motor con menos reglas que este censo existe para
 // cerrar.

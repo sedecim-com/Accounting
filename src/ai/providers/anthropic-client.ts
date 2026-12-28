@@ -3,7 +3,7 @@ import type { ResolvedProfile } from './types.js';
 
 // ============================================================
 // The one place an Anthropic client is built (sessions and the
-// `mnemosine status` probe), so the probe sends what the session
+// `mnemosyne status` probe), so the probe sends what the session
 // sends, to the host the session uses (MNE-001-447, #644).
 //
 // SECURITY: the client takes the profile's own key and nothing else

@@ -101,7 +101,7 @@ async function books(): Promise<Record<string, string>> {
 }
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string; err: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const same = (s: string) => s;
   const err: string[] = [];
@@ -117,7 +117,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; out: string;
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
@@ -186,7 +186,7 @@ describe('TipoRelacion 04 naming a bill of 1,160.00 that is still live: every do
     expect(await books()).toEqual(ONE_PURCHASE);
     expect(held.exitCode).toBe(11);
     expect(held.out + held.err).toContain(original.number);
-    expect(held.out + held.err).toContain(`mnemosine bill void ${original.number} --reason`);
+    expect(held.out + held.err).toContain(`mnemosyne bill void ${original.number} --reason`);
     expect(await written()).toEqual(before);
 
     const row = await rowOf(doc.id);

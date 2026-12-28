@@ -34,7 +34,7 @@ function helpOf(language: 'en' | 'es', ...names: string[]): string {
 
 /** The whole `--help` of the leaf, examples included, as the terminal prints it. */
 function printedHelp(): string {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   registerImssCommand(program, { palette: {} as never, shutdown: () => undefined, reportError: () => undefined });
   const leaf = node('imss sua export', program);
   let text = '';
@@ -152,7 +152,7 @@ describe('MNE-001-929 · the manuals say the same', () => {
 
   it('the command catalogue describes the leaf by what it delivers', () => {
     const catalogue = read('docs/cli-command-catalog.md');
-    const row = catalogue.split('\n').find((l) => l.startsWith('| `mnemosine imss sua export`'))!;
+    const row = catalogue.split('\n').find((l) => l.startsWith('| `mnemosyne imss sua export`'))!;
     expect(row).toMatch(/cédula de cotejo/);
     expect(row).toMatch(/no se importa al SUA/);
     expect(row).not.toMatch(CLAIMS_ES);

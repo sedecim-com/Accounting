@@ -131,7 +131,7 @@ export const E1_3: Criterio[] = [
       }
       // Y el intento ignorado no desaparece: el operador tiene que poder
       // entender por qué su `true` no hizo nada.
-      if (!/encendidoIgnorado/.test(t) || !/encendidoIgnorado/.test(codigoDe('src/cli/mnemosine.ts'))) {
+      if (!/encendidoIgnorado/.test(t) || !/encendidoIgnorado/.test(codigoDe('src/cli/mnemosyne.ts'))) {
         return falla('un encendido ignorado volvería a ser silencioso: el operador no sabría por qué su archivo no hace nada');
       }
       // El tope: la bandera vivía FUERA de la regla que el archivo ya

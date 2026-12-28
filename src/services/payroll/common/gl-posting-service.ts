@@ -27,7 +27,7 @@ export { payRunReference };
 // by one of two roads (MNE-001-069, #306):
 //
 //   · `draftPayRunEntry` leaves it as a draft in `ai_drafts` for the
-//     `mnemosine review` that already exists: the default of `pay-run post`;
+//     `mnemosyne review` that already exists: the default of `pay-run post`;
 //   · `postPayRunToGL` posts it directly: `pay-run post --post` and the REST
 //     route `POST /pay-runs/:id/post-to-gl`.
 //
@@ -241,7 +241,7 @@ async function buildPayRunEntry(
     const d = live.rows[0];
     throw new ConflictError(
       d.status === 'pending_review'
-        ? `Pay run ${payRunId} already has draft ${d.id} awaiting \`mnemosine review\`; approve or reject it there`
+        ? `Pay run ${payRunId} already has draft ${d.id} awaiting \`mnemosyne review\`; approve or reject it there`
         : `Pay run ${payRunId} was already posted through review (draft ${d.id}). ${REVERSED_ENTRY_NOTE}`
     );
   }
@@ -536,7 +536,7 @@ export async function previewPayRunEntry(
 }
 
 /**
- * THE DEFAULT ROAD: the entry becomes a draft for `mnemosine review`, which
+ * THE DEFAULT ROAD: the entry becomes a draft for `mnemosyne review`, which
  * validates it again and posts it under the reviewer's name. The draft is
  * inserted under the run's lock, so no second draft and no direct post can
  * slip in between the check and the insert.

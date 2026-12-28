@@ -1,6 +1,6 @@
 # Base de datos y migraciones: lo que corre después de cada migración, y por qué
 
-Esta página cubre cómo evoluciona el esquema de mnemosine: cómo se numeran las migraciones, qué hace el runner, por qué las políticas de aislamiento se vuelven a aplicar cada vez, quién es el dueño de las vistas materializadas, y una trampa que puede costar caro. Lo que hay dentro del esquema —qué tabla guarda qué— se recorre desde [[Arquitectura]] y [[Aislamiento-multi-inquilino]].
+Esta página cubre cómo evoluciona el esquema de mnemosyne: cómo se numeran las migraciones, qué hace el runner, por qué las políticas de aislamiento se vuelven a aplicar cada vez, quién es el dueño de las vistas materializadas, y una trampa que puede costar caro. Lo que hay dentro del esquema —qué tabla guarda qué— se recorre desde [[Arquitectura]] y [[Aislamiento-multi-inquilino]].
 
 Las cifras no se copian aquí. Se preguntan:
 
@@ -19,7 +19,7 @@ Dos huecos, arriba y no en una nota al pie:
 - **No hay migraciones de reversa.** Ninguna migración trae su `down`. Deshacer un cambio de esquema es escribir la siguiente migración a mano.
 - **CI no migra como se migra en un despliegue.** Allá corre un superusuario, y a un superusuario la RLS no lo alcanza. Lo que cubre ese hueco, y lo que no, está en la trampa del final de esta página.
 
-El respaldo y la restauración **sí** existen: `mnemosine backup create`, `verify` y `restore`. Importan más aquí que en otro sitio: desde la migración 041 el mayor es físicamente inmutable y `audit_log` es de sólo agregar, así que un error de datos **no se puede reparar a mano**. Antes de migrar una base con datos, haz un respaldo; [[Production-upgrade.es]] trae el orden completo.
+El respaldo y la restauración **sí** existen: `mnemosyne backup create`, `verify` y `restore`. Importan más aquí que en otro sitio: desde la migración 041 el mayor es físicamente inmutable y `audit_log` es de sólo agregar, así que un error de datos **no se puede reparar a mano**. Antes de migrar una base con datos, haz un respaldo; [[Production-upgrade.es]] trae el orden completo.
 
 ## La numeración, y los cuatro duplicados que no se pueden renumerar
 
@@ -114,7 +114,7 @@ Desde la migración 004, **cada posteo** disparaba dos `REFRESH MATERIALIZED VIE
 [`042_el_refresco_sale_del_posteo.sql`](https://github.com/sedecim-com/Accounting/blob/main/src/database/migrations/042_el_refresco_sale_del_posteo.sql) borra ese disparador. El camino de reemplazo ya existía y es más honesto:
 
 - `refresh_reporting_views()` (migración 031) — refrescable por llamada, con lista blanca de nombres, `SECURITY DEFINER` y `search_path` fijado. Los nombres llegan como dato, así que se comprueban contra la lista antes de interpolarse: una función `SECURITY DEFINER` que concatena identificadores del que llama es una escalada de privilegios, no una comodidad.
-- `mnemosine report view sync` — el comando que la invoca, declarado `escritura` y cerrado al agente.
+- `mnemosyne report view sync` — el comando que la invoca, declarado `escritura` y cerrado al agente.
 - `getReportingViewStatus` — el detector de deriva, que compara la vista contra el mayor vivo y **dice** si está caduca en vez de prometer una frescura carísima de sostener.
 
 Una vista de reporte puede estar segundos desactualizada y decirlo; un posteo no puede pagar el reporte de todos los demás.

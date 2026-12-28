@@ -22,7 +22,7 @@ import { cachedEntityLocale, describeCommand, exitCodeFor, optionByKey } from '.
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine status [--all] [--json]
+// mnemosyne status [--all] [--json]
 // Operator-facing health snapshot: config summary (thresholds
 // shown AFTER floor clamping — what actually applies), live
 // provider probes with categorized errors, DB reachability and
@@ -87,8 +87,8 @@ const spoken = (v: string): string => {
 /** Cómo se nombra en la salida cada escalón de la precedencia publicada. */
 const FUENTE_DEL_INQUILINO: Record<OrigenDeInquilino, string | null> = {
   bandera: '--tenant',
-  entorno: 'MNEMOSINE_TENANT',
-  config: 'mnemosine.config.json',
+  entorno: 'MNEMOSYNE_TENANT',
+  config: 'mnemosyne.config.json',
   ninguno: null,
 };
 
@@ -336,7 +336,7 @@ const LABELS = ['config_file', 'provider', 'model', 'language', 'auto_post', 'co
 
 /** Renders the report as plain lines. Pure formatting — no I/O. */
 export function formatStatus(report: StatusReport, c: StatusDeps['palette']): string[] {
-  const out: string[] = ['', c.bold('mnemosine status'), ''];
+  const out: string[] = ['', c.bold('mnemosyne status'), ''];
 
   // The label column pads to the longest label of the language, plus three (19 in English).
   const width = Math.max(...LABELS.map((k) => t(`platform.status.label.${k}`).length)) + 3;

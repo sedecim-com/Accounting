@@ -53,7 +53,7 @@ async function batchWithoutKey(): Promise<{ report: IngestReport; preRegistratio
 }
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; errors: string[]; out: string }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const errors: string[] = [];
   const id = (s: string) => s;
@@ -68,7 +68,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; errors: stri
       confirm: () => Promise.resolve(true),
     });
     await program.parseAsync([
-      'node', 'mnemosine', 'bill', ...argv, '--entity', f.entityId, '--tenant', f.tenantId,
+      'node', 'mnemosyne', 'bill', ...argv, '--entity', f.entityId, '--tenant', f.tenantId,
     ]);
   } finally {
     process.stdout.write = write;

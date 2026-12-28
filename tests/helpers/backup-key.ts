@@ -13,7 +13,7 @@ export interface BackupKeyForTests {
 
 /** A random key in a folder of its own, set as BACKUP_KEY_FILE. It lives as long as the spec. */
 export function useThrowawayBackupKey(): BackupKeyForTests {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-backup-key-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-backup-key-'));
   const file = path.join(dir, 'backup.key');
   const { keyId } = createKeyFile({ out: file });
   const previous = process.env.BACKUP_KEY_FILE;

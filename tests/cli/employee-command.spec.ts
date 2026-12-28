@@ -104,7 +104,7 @@ const deps = {
 };
 
 function build(): Command {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerEmployeeCommand(program, deps as never);
   return program;
 }
@@ -113,7 +113,7 @@ async function run(argv: string[]): Promise<void> {
   exitCode = undefined;
   errors = [];
   out = '';
-  await build().parseAsync(['node', 'mnemosine', ...argv]);
+  await build().parseAsync(['node', 'mnemosyne', ...argv]);
 }
 
 function rowsOf(): Array<Record<string, string>> {
@@ -138,7 +138,7 @@ const DRAFT = {
 };
 
 beforeEach(() => {
-  process.env.MNEMOSINE_ENTITY = 'E1';
+  process.env.MNEMOSYNE_ENTITY = 'E1';
   getEmployee.mockReset();
   listEmployees.mockReset();
   createEmployee.mockReset();
@@ -154,7 +154,7 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.restoreAllMocks();
-  delete process.env.MNEMOSINE_ENTITY;
+  delete process.env.MNEMOSYNE_ENTITY;
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 

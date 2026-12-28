@@ -80,8 +80,8 @@ const provision = (): Promise<unknown> =>
     fs.readFileSync(path.join(ROOT, 'scripts', 'provision-roles.sql'), 'utf-8')
       .replace(/^\\set .*$/m, '')
       .replace(/:'(app|owner)_pw'/g, `'${PASSWORD}'`)
-      .replace(/\bmnemosine_owner\b/g, OWNER)
-      .replace(/\bmnemosine_app\b/g, APP)
+      .replace(/\bmnemosyne_owner\b/g, OWNER)
+      .replace(/\bmnemosyne_app\b/g, APP)
   );
 
 /** Function → owner, for the functions of `public` that no extension brought. */

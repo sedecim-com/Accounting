@@ -26,7 +26,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
  *     lo que la API tiene que conectarse como mnemosine_app.
  */
 
-const SONDA = 'mnemosine_rls_probe';
+const SONDA = 'mnemosyne_rls_probe';
 
 let admin: pg.Client;
 let a: Fixture;

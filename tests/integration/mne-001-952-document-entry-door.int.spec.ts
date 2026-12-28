@@ -156,8 +156,8 @@ describe("the two unitary doors refuse a document's entry and name the document'
   it('the refusal reads in Spanish under es-MX, naming the command', async () => {
     const b = await bill();
     const err = (await reverseJournalEntry(b.entryId, f.userId).catch((e: unknown) => e)) as { localized: (l: 'es' | 'en') => string };
-    expect(err.localized('es')).toMatch(/es de un documento \(bill\).*mnemosine bill void/);
-    expect(err.localized('en')).toMatch(/belongs to a document \(bill\).*mnemosine bill void/);
+    expect(err.localized('es')).toMatch(/es de un documento \(bill\).*mnemosyne bill void/);
+    expect(err.localized('en')).toMatch(/belongs to a document \(bill\).*mnemosyne bill void/);
   });
 
   it('a manual entry is reversed and voided as today', async () => {
@@ -185,7 +185,7 @@ describe('both REST routes refuse the same way', () => {
         expect(r.status, path).toBe(422);
         const [error] = r.body.errors as Array<{ code: string; message: string }>;
         expect(error.code).toBe('DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR');
-        expect(error.message).toContain('mnemosine payment reverse');
+        expect(error.message).toContain('mnemosyne payment reverse');
       }
       expect(await entries()).toBe(before);
       expect((await pedir(s, 'POST', `/v1/journal-entries/${one.id}/reverse`, {})).status).toBe(201);

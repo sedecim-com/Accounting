@@ -73,7 +73,7 @@ const result = (over: Partial<CustomerCreditTransfer> = {}): CustomerCreditTrans
 
 function program(): Command {
   resetDeclarations();
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   registerReceiptCommand(p, deps);
   return p;
 }
@@ -85,17 +85,17 @@ const leaf = (p: Command): Command =>
 
 async function transfer(args: string[]): Promise<{ out: string; err: string; errs: Error[] }> {
   const errs: Error[] = [];
-  const p = new Command('mnemosine').exitOverride();
+  const p = new Command('mnemosyne').exitOverride();
   resetDeclarations();
   registerReceiptCommand(p, {
-    ...deps, home: '/tmp/mnemosine-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
+    ...deps, home: '/tmp/mnemosyne-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
   });
   let out = '';
   let err = '';
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { out += String(chunk); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { err += String(chunk); return true; });
   try {
-    await p.parseAsync(['node', 'mnemosine', 'receipt', 'transfer', 'record', 'PMT-2026-00001', '--entity', 'ent-1', ...args]);
+    await p.parseAsync(['node', 'mnemosyne', 'receipt', 'transfer', 'record', 'PMT-2026-00001', '--entity', 'ent-1', ...args]);
   } catch (e) {
     errs.push(e as Error);
   } finally {
@@ -229,13 +229,13 @@ describe('receipt show of a reversed transfer (MNE-001-499, #937 B2)', () => {
       advance_base: null, advance_tax_rate: null, advance_iva: null, check_cashed_date: null, check_cashed_tx_id: null,
       aplicaciones: [],
     } as unknown as Awaited<ReturnType<typeof getCustomerPayment>>);
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     resetDeclarations();
     registerReceiptCommand(p, deps);
     let out = '';
     const spy = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { out += String(chunk); return true; });
     try {
-      await p.parseAsync(['node', 'mnemosine', 'receipt', 'show', 'TRF-2026-00001', '--entity', 'ent-1']);
+      await p.parseAsync(['node', 'mnemosyne', 'receipt', 'show', 'TRF-2026-00001', '--entity', 'ent-1']);
     } finally {
       spy.mockRestore();
     }

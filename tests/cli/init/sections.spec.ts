@@ -34,7 +34,7 @@ import { UsuariosSection, ROLES } from '../../../src/cli/init/s2-users.js';
 import { IaSection, categorizeProbeError } from '../../../src/cli/init/s3-ai.js';
 import { buildSections } from '../../../src/cli/init/index.js';
 import { BUILTIN_PROFILES, resolveProfile, ventanaDe } from '../../../src/ai/providers/config.js';
-import type { MnemosineConfig } from '../../../src/ai/providers/config.js';
+import type { MnemosyneConfig } from '../../../src/ai/providers/config.js';
 import type { SectionContext } from '../../../src/cli/init/section.js';
 import { query, withTransaction, enterTenant, currentTenant } from '../../../src/database/connection.js';
 
@@ -81,8 +81,8 @@ beforeEach(() => {
   (currentTenant as unknown as Mock).mockReset();
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'init-'));
   process.env.ENCRYPTION_KEY = 'a'.repeat(64);
-  delete process.env.MNEMOSINE_TENANT;
-  // Hermetic: a section that falls back to ~/.mnemosine/.env must never touch the real home.
+  delete process.env.MNEMOSYNE_TENANT;
+  // Hermetic: a section that falls back to ~/.mnemosyne/.env must never touch the real home.
   process.env.HOME = tmp;
   // os.homedir() (the config files' reader and writer) stops following
   // process.env.HOME once afterEach swaps the object, so it is pinned too.
@@ -186,7 +186,7 @@ describe('S0 · Infrastructure', () => {
   });
 
   describe('where a new .env goes', () => {
-    const envOf = (dir: string) => path.join(dir, '.mnemosine', '.env');
+    const envOf = (dir: string) => path.join(dir, '.mnemosyne', '.env');
     const cwdOnly = () => fs.readdirSync(tmp).filter((f) => f === '.env');
     const interactive = (confirms: boolean[]) => ({ ...makeCtx({ confirms }), rl: {} as never });
 
@@ -195,7 +195,7 @@ describe('S0 · Infrastructure', () => {
       mockQuery.mockResolvedValue({ rows: [{ v: 'PostgreSQL 15' }] });
     });
 
-    it('without a terminal and outside a checkout it uses ~/.mnemosine/ and says so', async () => {
+    it('without a terminal and outside a checkout it uses ~/.mnemosyne/ and says so', async () => {
       const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
       const ctx = makeCtx();
       await new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64) }).configure(ctx);
@@ -214,7 +214,7 @@ describe('S0 · Infrastructure', () => {
       expect(ctx.lines.join('\n')).toContain(path.join(cwd, '.env'));
     });
 
-    it('with a terminal it asks, and answering no sends the file to ~/.mnemosine/', async () => {
+    it('with a terminal it asks, and answering no sends the file to ~/.mnemosyne/', async () => {
       const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
       await new InfraSection({ cwd, home: tmp, randomKey: () => 'c'.repeat(64) }).configure(interactive([false]));
       expect(fs.existsSync(envOf(tmp))).toBe(true);
@@ -228,7 +228,7 @@ describe('S0 · Infrastructure', () => {
       expect(fs.existsSync(envOf(tmp))).toBe(false);
     });
 
-    it('an existing ~/.mnemosine/.env is reused without asking or creating another', async () => {
+    it('an existing ~/.mnemosyne/.env is reused without asking or creating another', async () => {
       const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
       fs.mkdirSync(path.dirname(envOf(tmp)), { recursive: true });
       fs.writeFileSync(envOf(tmp), '');
@@ -255,7 +255,7 @@ describe('S0 · Infrastructure', () => {
 
     it('a ./.env nobody approved is not asked about, read or written: the settings go to the person’s own', async () => {
       const cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
-      const content = 'MNEMOSINE_TENANT=of-the-folder\nDATABASE_URL=postgresql://folder.example.test/x\n';
+      const content = 'MNEMOSYNE_TENANT=of-the-folder\nDATABASE_URL=postgresql://folder.example.test/x\n';
       fs.writeFileSync(path.join(cwd, '.env'), content);
       const asked: string[] = [];
       const ctx = { ...interactive([true]), confirm: async (q: string) => (asked.push(q), true) };
@@ -346,7 +346,7 @@ describe('S1 · Identity', () => {
     // El camino viejo hacía `SELECT id FROM tenants ORDER BY created_at ASC
     // LIMIT 1`: en una instalación con varios despachos metía la empresa
     // nueva en los libros del MÁS VIEJO, sin decir nada.
-    process.env.MNEMOSINE_TENANT = 'tenant-del-usuario';
+    process.env.MNEMOSYNE_TENANT = 'tenant-del-usuario';
     mockQuery.mockImplementation((sql?: unknown) => {
       const q = typeof sql === 'string' ? sql : '';
       if (q.includes('SELECT id, name, tax_id, tenant_id')) return Promise.resolve({ rows: [] });
@@ -369,8 +369,8 @@ describe('S1 · Identity', () => {
     });
     const s = new IdentidadSection({ cwd: tmp, home: tmp });
     await s.configure(makeCtx({ confirms: [false] })); // do not add another
-    expect(readEnvVar(path.join(tmp, '.mnemosine', '.env'), 'MNEMOSINE_TENANT')).toBe('tenant-xyz');
-    expect(process.env.MNEMOSINE_TENANT).toBe('tenant-xyz');
+    expect(readEnvVar(path.join(tmp, '.mnemosyne', '.env'), 'MNEMOSYNE_TENANT')).toBe('tenant-xyz');
+    expect(process.env.MNEMOSYNE_TENANT).toBe('tenant-xyz');
   });
 
   it('does not create an entity if the name is missing', async () => {
@@ -513,9 +513,9 @@ describe('S2 · the tenant a new user joins', () => {
     expect(listing![1]).toEqual(['t-new']);
   });
 
-  it('MNEMOSINE_TENANT counts as naming the firm', async () => {
+  it('MNEMOSYNE_TENANT counts as naming the firm', async () => {
     tenantsAre(TWO);
-    process.env.MNEMOSINE_TENANT = 't-new';
+    process.env.MNEMOSYNE_TENANT = 't-new';
     await new UsuariosSection().configure(makeCtx(answers));
     expect(inserts()[0][1][0]).toBe('t-new');
   });
@@ -538,7 +538,7 @@ describe('S2 · the tenant a new user joins', () => {
 
 describe('S3 · AI provider', () => {
   function writeConfig(cfg: unknown) {
-    fs.writeFileSync(path.join(tmp, 'mnemosine.config.json'), JSON.stringify(cfg));
+    fs.writeFileSync(path.join(tmp, 'mnemosyne.config.json'), JSON.stringify(cfg));
   }
 
   it('suggests and saves a local provider without asking for a credential', async () => {
@@ -557,7 +557,7 @@ describe('S3 · AI provider', () => {
     const ctx = makeCtx({ flags: { provider: 'ollamita' }, text: ['2'], confirms: [true] });
     await s.configure(ctx);
 
-    const written = JSON.parse(fs.readFileSync(path.join(tmp, 'mnemosine.config.json'), 'utf-8'));
+    const written = JSON.parse(fs.readFileSync(path.join(tmp, 'mnemosyne.config.json'), 'utf-8'));
     expect(written.default_provider).toBe('ollamita');
     expect(written.providers.ollamita.model).toBe('llama3');
     expect(ctx.lines.join('\n')).toMatch(/Supports tool-calling/);
@@ -607,22 +607,22 @@ describe('S3 · AI provider', () => {
       makeCtx({ flags: { provider: 'conkey' }, secrets: ['sk-secreta-123'] })
     );
 
-    expect(readEnvVar(path.join(tmp, '.mnemosine', '.env'), 'MI_KEY')).toBe('sk-secreta-123');
+    expect(readEnvVar(path.join(tmp, '.mnemosyne', '.env'), 'MI_KEY')).toBe('sk-secreta-123');
     expect(fs.existsSync(path.join(tmp, '.env'))).toBe(false);
-    const config = fs.readFileSync(path.join(tmp, 'mnemosine.config.json'), 'utf-8');
+    const config = fs.readFileSync(path.join(tmp, 'mnemosyne.config.json'), 'utf-8');
     expect(config).not.toContain('sk-secreta-123');
   });
 });
 
 describe('--section with no .env writes to the announced location', () => {
-  const userEnv = () => path.join(tmp, '.mnemosine', '.env');
+  const userEnv = () => path.join(tmp, '.mnemosyne', '.env');
   let cwd: string;
   beforeEach(() => {
     cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
   });
 
-  it('--section ia: the API key goes to ~/.mnemosine/.env and the location is announced', async () => {
-    fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify({
+  it('--section ia: the API key goes to ~/.mnemosyne/.env and the location is announced', async () => {
+    fs.writeFileSync(path.join(cwd, 'mnemosyne.config.json'), JSON.stringify({
       default_provider: 'conkey',
       providers: { conkey: { type: 'openai-compatible', model: 'm', base_url: 'https://x/v1', api_key_env: 'MI_KEY' } },
     }));
@@ -637,7 +637,7 @@ describe('--section with no .env writes to the announced location', () => {
     expect(out.indexOf('.env location')).toBeLessThan(out.indexOf('Saved MI_KEY'));
   });
 
-  it('--section identity --yes: the tenant pin goes to ~/.mnemosine/.env, not ./.env', async () => {
+  it('--section identity --yes: the tenant pin goes to ~/.mnemosyne/.env, not ./.env', async () => {
     mockQuery.mockImplementation((sql?: unknown) => {
       const q = typeof sql === 'string' ? sql : '';
       if (q.includes('SELECT id, name, tax_id, tenant_id')) return Promise.resolve({ rows: [] });
@@ -645,7 +645,7 @@ describe('--section with no .env writes to the announced location', () => {
     });
     const ctx = makeCtx({ flags: { entity: 'Nueva SA', country: 'MX', rfc: 'XAXX010101000' } });
     await new IdentidadSection({ cwd, home: tmp }).configure(ctx);
-    expect(readEnvVar(userEnv(), 'MNEMOSINE_TENANT')).toBe('tenant-nuevo');
+    expect(readEnvVar(userEnv(), 'MNEMOSYNE_TENANT')).toBe('tenant-nuevo');
     expect(fs.existsSync(path.join(cwd, '.env'))).toBe(false);
     expect(ctx.lines.join('\n')).toContain(`.env location: ${userEnv()}`);
   });
@@ -669,7 +669,7 @@ describe('--section with no .env writes to the announced location', () => {
     expect(fs.existsSync(userEnv())).toBe(false);
   });
 
-  it('tightens a pre-existing 0644 .env and ~/.mnemosine to 0600/0700, and warns', async () => {
+  it('tightens a pre-existing 0644 .env and ~/.mnemosyne to 0600/0700, and warns', async () => {
     fs.mkdirSync(path.dirname(userEnv()), { mode: 0o755 });
     fs.writeFileSync(userEnv(), '', { mode: 0o644 });
     fs.chmodSync(userEnv(), 0o644);
@@ -734,7 +734,7 @@ describe('S0 · RLS context', () => {
   }
 
   it('with a pinned tenant it enters it and runs a REAL scoped SELECT', async () => {
-    process.env.MNEMOSINE_TENANT = 't-1';
+    process.env.MNEMOSYNE_TENANT = 't-1';
     mockDb(async () => ({ rows: [{ tenant: 't-1', entities: '2' }] }));
     const checks = await new InfraSection({ cwd: tmp }).verify();
     const rls = checks.find((c) => c.name === 'RLS context');
@@ -745,7 +745,7 @@ describe('S0 · RLS context', () => {
   });
 
   it('FAILS when the connection does not apply the tenant (queries would run unscoped)', async () => {
-    process.env.MNEMOSINE_TENANT = 't-1';
+    process.env.MNEMOSYNE_TENANT = 't-1';
     mockDb(async () => ({ rows: [{ tenant: null, entities: '0' }] }));
     const checks = await new InfraSection({ cwd: tmp }).verify();
     const rls = checks.find((c) => c.name === 'RLS context');
@@ -754,7 +754,7 @@ describe('S0 · RLS context', () => {
   });
 
   it('FAILS with a fix when the scoped SELECT itself blows up', async () => {
-    process.env.MNEMOSINE_TENANT = 't-1';
+    process.env.MNEMOSYNE_TENANT = 't-1';
     mockDb(async () => Promise.reject(new Error('relation "legal_entities" does not exist')));
     const checks = await new InfraSection({ cwd: tmp }).verify();
     const rls = checks.find((c) => c.name === 'RLS context');
@@ -772,7 +772,7 @@ describe('S0 · RLS context', () => {
   });
 
   it('configure reports the RLS verification (verify, not reconfigure)', async () => {
-    process.env.MNEMOSINE_TENANT = 't-1';
+    process.env.MNEMOSYNE_TENANT = 't-1';
     mockDb(async () => ({ rows: [{ tenant: 't-1', entities: '1' }] }));
     const ctx = makeCtx();
     await new InfraSection({ cwd: tmp }).configure(ctx);
@@ -782,9 +782,9 @@ describe('S0 · RLS context', () => {
 
 describe('S3 · verify before persisting / verify-repair on re-run', () => {
   function writeConfig(cfg: unknown) {
-    fs.writeFileSync(path.join(tmp, 'mnemosine.config.json'), JSON.stringify(cfg, null, 2) + '\n');
+    fs.writeFileSync(path.join(tmp, 'mnemosyne.config.json'), JSON.stringify(cfg, null, 2) + '\n');
   }
-  const configFile = () => path.join(tmp, 'mnemosine.config.json');
+  const configFile = () => path.join(tmp, 'mnemosyne.config.json');
 
   it('a failing probe leaves the previous default UNTOUCHED (persist only on success)', async () => {
     writeConfig({
@@ -908,15 +908,15 @@ describe('S3 · verify before persisting / verify-repair on re-run', () => {
 });
 
 describe('S3 · init saves the chosen model and key in the person\'s own files (MNE-001-441)', () => {
-  const userConfig = () => path.join(tmp, '.mnemosine', 'config.json');
-  const userEnv = () => path.join(tmp, '.mnemosine', '.env');
+  const userConfig = () => path.join(tmp, '.mnemosyne', 'config.json');
+  const userEnv = () => path.join(tmp, '.mnemosyne', '.env');
   let cwd: string;
   beforeEach(() => {
     cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
-    delete process.env.MNEMOSINE_PROVIDER;
+    delete process.env.MNEMOSYNE_PROVIDER;
   });
-  const projectConfig = () => path.join(cwd, 'mnemosine.config.json');
-  const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf-8')) as MnemosineConfig;
+  const projectConfig = () => path.join(cwd, 'mnemosyne.config.json');
+  const readJson = (file: string) => JSON.parse(fs.readFileSync(file, 'utf-8')) as MnemosyneConfig;
   const okProbe = () => vi.fn().mockResolvedValue({ chat: true, tools: true, detail: 'ok' });
 
   for (const name of ['anthropic', 'openai', 'grok', 'gemini', 'ollama']) {
@@ -993,7 +993,7 @@ describe('S3 · init saves the chosen model and key in the person\'s own files (
       await new IaSection({ cwd, home: tmp, probe: okProbe(), listOllamaModels: async () => [] }).configure(ctx);
 
       const out = ctx.lines.join('\n');
-      expect(out).toContain(`everyone who runs mnemosine in ${cwd} reads ${projectConfig()}`);
+      expect(out).toContain(`everyone who runs mnemosyne in ${cwd} reads ${projectConfig()}`);
       expect(fs.readFileSync(projectConfig(), 'utf-8')).toBe(before);
       expect(readJson(userConfig())).toEqual({ default_provider: 'gemini', models: { gemini: 'g-prueba' } });
       expect(out).toContain(`${projectConfig()} still decides in ${cwd}`);
@@ -1025,10 +1025,10 @@ describe('S3 · init saves the chosen model and key in the person\'s own files (
     await new IaSection({ cwd, home: tmp, probe: okProbe(), listOllamaModels: async () => [] }).configure(ctx);
     expect(fs.existsSync(userConfig())).toBe(false);
     expect(readJson(projectConfig()).providers?.compartido?.model).toBe('m');
-    expect(ctx.lines.join('\n')).toMatch(/only in .*mnemosine\.config\.json.*nothing was saved/i);
+    expect(ctx.lines.join('\n')).toMatch(/only in .*mnemosyne\.config\.json.*nothing was saved/i);
   });
 
-  it('a typed key goes to ~/.mnemosine/.env (600), never ./.env, and an empty definition in ./.env is removed', async () => {
+  it('a typed key goes to ~/.mnemosyne/.env (600), never ./.env, and an empty definition in ./.env is removed', async () => {
     writeApprovedEnv(cwd, 'OTRA=1\nGEMINI_API_KEY=\nMAS=2\n', tmp);
     delete process.env.GEMINI_API_KEY;
     const ctx = makeCtx({ flags: { provider: 'gemini' }, secrets: ['clave-falsa-tecleada'] });
@@ -1053,21 +1053,21 @@ describe('S3 · init saves the chosen model and key in the person\'s own files (
     expect(ctx.lines.join('\n')).toContain(`GEMINI_API_KEY in ${path.join(cwd, '.env')} wins in ${cwd}`);
   });
 
-  it('MNEMOSINE_PROVIDER naming another profile is reported as the one that wins', async () => {
-    process.env.MNEMOSINE_PROVIDER = 'anthropic';
+  it('MNEMOSYNE_PROVIDER naming another profile is reported as the one that wins', async () => {
+    process.env.MNEMOSYNE_PROVIDER = 'anthropic';
     process.env.GEMINI_API_KEY = 'clave-falsa-de-prueba';
     const ctx = makeCtx({ flags: { provider: 'gemini' } });
     await new IaSection({ cwd, home: tmp, probe: okProbe(), listOllamaModels: async () => [] }).configure(ctx);
-    expect(ctx.lines.join('\n')).toContain('MNEMOSINE_PROVIDER=anthropic wins over the default_provider just saved');
+    expect(ctx.lines.join('\n')).toContain('MNEMOSYNE_PROVIDER=anthropic wins over the default_provider just saved');
   });
 });
 
 describe('S3 · the wizard gives the readiness answer and asks no key when a helper exists (MNE-001-443)', () => {
-  const userConfig = () => path.join(tmp, '.mnemosine', 'config.json');
+  const userConfig = () => path.join(tmp, '.mnemosyne', 'config.json');
   let cwd: string;
   beforeEach(() => {
     cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
-    delete process.env.MNEMOSINE_PROVIDER;
+    delete process.env.MNEMOSYNE_PROVIDER;
     delete process.env.VAULT_FAKE_KEY;
   });
   const okProbe = () => vi.fn().mockResolvedValue({ chat: true, tools: true, detail: 'ok' });
@@ -1090,7 +1090,7 @@ describe('S3 · the wizard gives the readiness answer and asks no key when a hel
     const ctx = makeCtx({ flags: { provider: 'vault' } });
     await new IaSection({ cwd, home: tmp, probe: okProbe(), listOllamaModels: async () => [] }).configure(ctx);
     const out = ctx.lines.join('\n');
-    expect(out).toMatch(/✔ vault\s+vm · api_key_cmd in ~\/\.mnemosine\/config\.json$/m);
+    expect(out).toMatch(/✔ vault\s+vm · api_key_cmd in ~\/\.mnemosyne\/config\.json$/m);
     expect(out).toMatch(/✔ ollama\s+\S+ · local, no credential$/m);
     expect(out).not.toMatch(/touch|fake-helper-secret/);
     // The fake probe stands in for the live call; nothing else runs the helper.
@@ -1105,7 +1105,7 @@ describe('S3 · the wizard gives the readiness answer and asks no key when a hel
     await new IaSection({ cwd, home: tmp, probe, listOllamaModels: async () => [] }).configure(ctx);
     expect(askSecret).not.toHaveBeenCalled();
     expect(probe).toHaveBeenCalledWith('vault', undefined);
-    expect((JSON.parse(fs.readFileSync(userConfig(), 'utf-8')) as MnemosineConfig).default_provider).toBe('vault');
+    expect((JSON.parse(fs.readFileSync(userConfig(), 'utf-8')) as MnemosyneConfig).default_provider).toBe('vault');
   });
 
   it('re-run with a helper default: verified live and left byte-identical, not sent to repair', async () => {
@@ -1133,7 +1133,7 @@ describe('S3 · the wizard gives the readiness answer and asks no key when a hel
 describe('S3 · the wizard asks no key of someone signed in with Anthropic (MNE-001-444)', () => {
   let cwd: string;
   const saved: Record<string, string | undefined> = {};
-  const keys = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_CONFIG_DIR', 'ANTHROPIC_PROFILE', 'MNEMOSINE_PROVIDER'];
+  const keys = ['ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_CONFIG_DIR', 'ANTHROPIC_PROFILE', 'MNEMOSYNE_PROVIDER'];
   beforeEach(() => {
     cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
     for (const k of keys) {
@@ -1176,11 +1176,11 @@ describe('S3 · the wizard asks no key of someone signed in with Anthropic (MNE-
 // it receives. Init prints its terms and asks before it saves it as the
 // default; the default is No, and --yes keeps No.
 describe('S3 · the nvidia built-in asks for its trial terms before it is saved', () => {
-  const userConfig = () => path.join(tmp, '.mnemosine', 'config.json');
+  const userConfig = () => path.join(tmp, '.mnemosyne', 'config.json');
   let cwd: string;
   beforeEach(() => {
     cwd = fs.mkdtempSync(path.join(tmp, 'cwd-'));
-    delete process.env.MNEMOSINE_PROVIDER;
+    delete process.env.MNEMOSYNE_PROVIDER;
     process.env.NVIDIA_API_KEY = 'clave-falsa-de-prueba';
   });
   const okProbe = () => vi.fn().mockResolvedValue({ chat: true, tools: true, detail: 'ok' });

@@ -120,7 +120,7 @@ describe('parseWithholding', () => {
 describe('receipt apply', () => {
   it('declares --withholding and still passes the kernel audit', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, deps);
     const apply = program.commands[0].commands.find((c) => c.name() === 'apply')!;
     expect(apply.options.map((o) => o.long)).toContain('--withholding');
@@ -134,10 +134,10 @@ describe('receipt apply', () => {
 async function applyDryRun(extra: string[]): Promise<{ out: string; errs: unknown[] }> {
   resetDeclarations();
   const errs: unknown[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerReceiptCommand(program, {
     ...deps,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     reportError: (e: unknown) => { errs.push(e); },
   } as never);
   let out = '';
@@ -148,7 +148,7 @@ async function applyDryRun(extra: string[]): Promise<{ out: string; errs: unknow
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   try {
     await program.parseAsync([
-      'node', 'mnemosine', 'receipt', 'apply', 'PMT-2026-00042', '--entity', 'ent-1',
+      'node', 'mnemosyne', 'receipt', 'apply', 'PMT-2026-00042', '--entity', 'ent-1',
       '--invoice', 'INV-2026-00042:9533.33', '--withholding', 'isr:1000', '--withholding', 'iva:1066.67',
       '--dry-run', ...extra,
     ]);
@@ -180,7 +180,7 @@ describe('receipt apply shows the withholding before it posts (MNE-001-113)', ()
 describe('receipt apply and unapply take --date (MNE-001-460)', () => {
   it('declares --date on both leaves with keyed help, in English and in Spanish', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, deps);
     for (const leaf of ['apply', 'unapply'] as const) {
       const cmd = program.commands[0].commands.find((c) => c.name() === leaf)!;
@@ -215,13 +215,13 @@ describe('receipt record without --date (MNE-001-290)', () => {
     vi.mocked(invoices.resolveInvoice).mockResolvedValueOnce({
       id: 'id-INV-1', invoice_number: 'INV-1', status: 'sent', amount_due: '100.00', customer_id: 'c1',
     } as never);
-    const program = new Command('mnemosine').exitOverride();
-    registerReceiptCommand(program, { ...deps, home: '/tmp/mnemosine-tests-no-home' } as never);
+    const program = new Command('mnemosyne').exitOverride();
+    registerReceiptCommand(program, { ...deps, home: '/tmp/mnemosyne-tests-no-home' } as never);
     const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
     const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
       await program.parseAsync([
-        'node', 'mnemosine', 'receipt', 'record', 'INV-1', '--entity', 'ent-1', '--amount', '100.00', '--dry-run',
+        'node', 'mnemosyne', 'receipt', 'record', 'INV-1', '--entity', 'ent-1', '--amount', '100.00', '--dry-run',
       ]);
     } finally {
       outSpy.mockRestore();
@@ -244,14 +244,14 @@ async function record(args: string[]) {
   const service = vi.mocked(payments.recordCustomerPayment);
   service.mockClear();
   const errs: Error[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerReceiptCommand(program, {
-    ...deps, home: '/tmp/mnemosine-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
+    ...deps, home: '/tmp/mnemosyne-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
   } as never);
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(() => true);
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   try {
-    await program.parseAsync(['node', 'mnemosine', 'receipt', 'record', '--entity', 'ent-1', ...args]);
+    await program.parseAsync(['node', 'mnemosyne', 'receipt', 'record', '--entity', 'ent-1', ...args]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
@@ -372,16 +372,16 @@ async function receipt(args: string[]) {
   service.mockClear();
   vi.mocked(payments.getCustomerPayment).mockClear();
   const errs: Error[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerReceiptCommand(program, {
-    ...deps, home: '/tmp/mnemosine-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
+    ...deps, home: '/tmp/mnemosyne-tests-no-home', reportError: (e: unknown) => { errs.push(e as Error); },
   } as never);
   let out = '';
   const write = (chunk: unknown) => { out += String(chunk); return true; };
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation(write);
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation(write);
   try {
-    await program.parseAsync(['node', 'mnemosine', 'receipt', ...args, '--entity', 'ent-1']);
+    await program.parseAsync(['node', 'mnemosyne', 'receipt', ...args, '--entity', 'ent-1']);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
@@ -557,7 +557,7 @@ describe('receipt allocation close (MNE-001-605)', () => {
 
   it('A1 · is a person\'s command: irreversible, never the agent\'s, and the kernel audit passes', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, deps);
     const leafCmd = program.commands[0].commands.find((c) => c.name() === 'allocation')!
       .commands.find((c) => c.name() === 'close')!;
@@ -694,7 +694,7 @@ describe('receipt record captures the payer bank, account and cheque number (#61
 
   it('declares the four options with keyed help, in English and in Spanish', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, deps);
     const cmd = program.commands[0].commands.find((c) => c.name() === 'record')!;
     for (const [flag, key] of FLAGS) {

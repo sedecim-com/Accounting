@@ -500,7 +500,7 @@ export async function ensureSystemUser(
   // exists to give attribution a real referent.
   const created = await client.query<{ id: string }>(
     `INSERT INTO public.users (tenant_id, email, password_hash, first_name, last_name, is_active, roles)
-     VALUES ($1, $2, $3, 'Mnemosine', 'Setup', false, '["system"]'::jsonb)
+     VALUES ($1, $2, $3, 'Mnemosyne', 'Setup', false, '["system"]'::jsonb)
      RETURNING id`,
     [tenantId, SYSTEM_USER_EMAIL, crypto.randomBytes(32).toString('hex')]
   );
@@ -547,7 +547,7 @@ export async function createEntity(
     const missing = [!taxRegime && 'tax regime', !taxPostalCode && 'fiscal postal code'].filter(Boolean);
     warnings.push(
       `Created without ${missing.join(' and ')}: withholdings, provisional ISR and the payroll CFDI ` +
-        `read them. Set them with: mnemosine entity edit ${taxId} --tax-regime <code> --tax-postal-code <cp>`
+        `read them. Set them with: mnemosyne entity edit ${taxId} --tax-regime <code> --tax-postal-code <cp>`
     );
   }
 

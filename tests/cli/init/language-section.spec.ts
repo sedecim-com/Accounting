@@ -14,17 +14,17 @@ import { getLanguage, resetLanguage, setLanguage } from '../../../src/i18n/index
 // INIT'S FIRST STEP, «Language / Idioma» (MNE-001-470 · #653, part 3 of 3)
 //
 // The step offers the other language before anything else is asked. An answer
-// goes through `setUserLocale` into the person's own ~/.mnemosine/config.json,
+// goes through `setUserLocale` into the person's own ~/.mnemosyne/config.json,
 // never into a `.env` (an environment variable would outrank that file), and
 // the rest of the run follows it. Enter writes nothing. Every case runs in a
 // temporary HOME and working directory, with the locale variables removed:
-// vitest pins MNEMOSINE_LOCALE for the whole suite, and it would sit above
+// vitest pins MNEMOSYNE_LOCALE for the whole suite, and it would sit above
 // every rung these cases are about. Expected strings are written by hand.
 // ============================================================
 
 const REPO_ROOT = path.join(__dirname, '..', '..', '..');
 const TSX = path.join(REPO_ROOT, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(REPO_ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(REPO_ROOT, 'src', 'cli', 'mnemosyne.ts');
 
 const ENV = { ...process.env };
 let home: string;
@@ -33,8 +33,8 @@ let cwd: string;
 beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'init-lang-home-'));
   cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'init-lang-cwd-'));
-  delete process.env.MNEMOSINE_LOCALE;
-  delete process.env.MNEMOSINE_LANG;
+  delete process.env.MNEMOSYNE_LOCALE;
+  delete process.env.MNEMOSYNE_LANG;
 });
 
 afterEach(() => {
@@ -66,7 +66,7 @@ function section(): LanguageSection {
 
 /** Every `.env` either directory holds, so a case can prove none was written. */
 function envFiles(): string[] {
-  return [path.join(cwd, '.env'), path.join(home, '.mnemosine', '.env')].filter((f) => fs.existsSync(f));
+  return [path.join(cwd, '.env'), path.join(home, '.mnemosyne', '.env')].filter((f) => fs.existsSync(f));
 }
 
 describe('the status asks only while nothing chose a language', () => {
@@ -75,7 +75,7 @@ describe('the status asks only while nothing chose a language', () => {
   });
 
   it('is ok once the person saved a locale', async () => {
-    fs.mkdirSync(path.join(home, '.mnemosine'));
+    fs.mkdirSync(path.join(home, '.mnemosyne'));
     fs.writeFileSync(userConfigPath(home), JSON.stringify({ locale: 'en-US' }));
     expect(await section().status()).toBe('ok');
   });
@@ -100,7 +100,7 @@ describe('the title is one key, in the run language first and then the other', (
 
 describe('answering the step', () => {
   it('es writes locale: es-MX into that HOME, keeps the other keys, and the rest of the run is Spanish', async () => {
-    fs.mkdirSync(path.join(home, '.mnemosine'));
+    fs.mkdirSync(path.join(home, '.mnemosyne'));
     fs.writeFileSync(userConfigPath(home), JSON.stringify({ default_provider: 'anthropic' }));
     setLanguage('en');
     const ctx = makeCtx(['es']);
@@ -111,7 +111,7 @@ describe('answering the step', () => {
     expect(saved).toEqual({ default_provider: 'anthropic', locale: 'es-MX' });
     expect(getLanguage()).toBe('es');
     expect(ctx.lines.join('\n')).toContain(
-      '✔ Idioma fijado en español (es-MX) para el CLI y el agente, en ~/.mnemosine/config.json'
+      '✔ Idioma fijado en español (es-MX) para el CLI y el agente, en ~/.mnemosyne/config.json'
     );
     expect(envFiles()).toEqual([]);
   });
@@ -132,7 +132,7 @@ describe('answering the step', () => {
     expect(prompts).toEqual([`  Which language? / ¿Qué idioma? [es|en] (${language}): `]);
   });
 
-  it('Enter writes nothing, and no .env gains MNEMOSINE_LOCALE', async () => {
+  it('Enter writes nothing, and no .env gains MNEMOSYNE_LOCALE', async () => {
     // `askText` without a fallback answers Enter with null.
     const ctx = makeCtx([null]);
 
@@ -158,8 +158,8 @@ describe('answering the step', () => {
     expect(fs.existsSync(userConfigPath(home))).toBe(false);
   });
 
-  it('with MNEMOSINE_LOCALE set, it still writes the file and says the variable takes precedence', async () => {
-    process.env.MNEMOSINE_LOCALE = 'en-US';
+  it('with MNEMOSYNE_LOCALE set, it still writes the file and says the variable takes precedence', async () => {
+    process.env.MNEMOSYNE_LOCALE = 'en-US';
     setLanguage('en');
     const ctx = makeCtx(['es']);
 
@@ -168,7 +168,7 @@ describe('answering the step', () => {
     expect(JSON.parse(fs.readFileSync(userConfigPath(home), 'utf-8'))).toEqual({ locale: 'es-MX' });
     expect(getLanguage()).toBe('en');
     expect(ctx.lines.join('\n')).toContain(
-      'MNEMOSINE_LOCALE=en-US is set and takes precedence — unset it for this change to apply.'
+      'MNEMOSYNE_LOCALE=en-US is set and takes precedence — unset it for this change to apply.'
     );
   });
 
@@ -176,8 +176,8 @@ describe('answering the step', () => {
     await section().configure(makeCtx(['es']));
 
     const env = { ...ENV };
-    delete env.MNEMOSINE_LOCALE;
-    delete env.MNEMOSINE_LANG;
+    delete env.MNEMOSYNE_LOCALE;
+    delete env.MNEMOSYNE_LANG;
     const result = spawnSync(TSX, [CLI, '--help'], {
       encoding: 'utf-8',
       cwd,
@@ -186,6 +186,6 @@ describe('answering the step', () => {
       env: { ...env, HOME: home, DATABASE_URL: 'postgresql://127.0.0.1:1/unreachable', NO_COLOR: '1' },
     });
     expect(result.status).toBe(0);
-    expect(result.stdout.split('\n')[0]).toMatch(/^Uso: mnemosine /);
+    expect(result.stdout.split('\n')[0]).toMatch(/^Uso: mnemosyne /);
   }, 120_000);
 });

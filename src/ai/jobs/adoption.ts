@@ -8,9 +8,9 @@ import { z } from 'zod';
 // THE JOBS AN OPERATOR ADOPTED (MNE-001-453, #646)
 //
 // `jobs run-due` runs on the credential of whoever runs it. With
-// `jobs.run_due = adopted` in their own ~/.mnemosine/config.json, it runs only
+// `jobs.run_due = adopted` in their own ~/.mnemosyne/config.json, it runs only
 // the jobs they adopted. The list lives under THEIR home directory, the unit
-// that already owns the credential (~/.mnemosine/.env, the user config):
+// that already owns the credential (~/.mnemosyne/.env, the user config):
 // never in the database, never in a project file. It holds job ids, entity ids
 // and a date, nothing else, and no credential.
 //
@@ -37,6 +37,10 @@ export interface Adoption {
 }
 
 export function adoptionPath(home = os.homedir()): string {
+  return path.join(home, '.mnemosyne', 'adopted-jobs.json');
+}
+
+function legacyAdoptionPath(home = os.homedir()): string {
   return path.join(home, '.mnemosine', 'adopted-jobs.json');
 }
 
@@ -71,7 +75,10 @@ function save(file: string, content: AdoptionFile): void {
 }
 
 export function readAdoptions(home = os.homedir()): Adoption[] {
-  return Object.entries(load(adoptionPath(home)).adopted).map(([jobId, a]) => ({
+  const primary = adoptionPath(home);
+  const legacy = legacyAdoptionPath(home);
+  const file = fs.existsSync(primary) ? primary : fs.existsSync(legacy) ? legacy : primary;
+  return Object.entries(load(file).adopted).map(([jobId, a]) => ({
     jobId, entityId: a.entity_id, adoptedAt: a.adopted_at,
   }));
 }

@@ -23,7 +23,7 @@ const tie = (rows: RegisterTieRow[]): RegisterTie => ({
 describe('assetRegisterTieBox', () => {
   it('is a registered close code with its remedy, asset reconcile at the period end', () => {
     expect(CLOSE_CHECK_CODES).toContain('asset-register-delta');
-    expect(REMEDIO_DE['asset-register-delta']).toMatch(/^mnemosine asset reconcile --as-of <period end>/);
+    expect(REMEDIO_DE['asset-register-delta']).toMatch(/^mnemosyne asset reconcile --as-of <period end>/);
   });
 
   it('every account agreeing: green, a warning box, nothing to say', () => {

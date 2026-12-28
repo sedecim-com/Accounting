@@ -23,7 +23,7 @@ export type Locale = (typeof LOCALES)[number];
  *
  * `es` and `en` are in because they are already written in today's
  * configuration files (the schema's `language` key is `'en' | 'es'`) and in the
- * `MNEMOSINE_LANG` of shell profiles.
+ * `MNEMOSYNE_LANG` of shell profiles.
  *
  * `es-ES` and `pt-BR` are NOT, not even falling to their language. Whoever
  * writes `es-ES` also expects the Spanish format (thousands with a point, the
@@ -41,7 +41,7 @@ const CANONICAL_BY_TAG = new Map<string, Locale>([
  * The ONLY validation of a locale in the tree: the canonical spelling, or
  * `null` when the tag is not one this system speaks.
  *
- * That it is the only one matters: the schema of `mnemosine.config.json` leaves
+ * That it is the only one matters: the schema of `mnemosyne.config.json` leaves
  * `locale` a free string on purpose, so the alias table and the case folding
  * are not repeated there. Two tables drift apart.
  */

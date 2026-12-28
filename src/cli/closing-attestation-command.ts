@@ -19,7 +19,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine closing attestation record (MNE-001-869, #1068)
+// mnemosyne closing attestation record (MNE-001-869, #1068)
 //
 // A person signs one of the three attestations the seal of a fiscal year
 // waits for (box year-attestations-signed): going concern uncertainties (NIF A-2),

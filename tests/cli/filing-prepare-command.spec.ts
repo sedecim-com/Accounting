@@ -9,7 +9,7 @@ import { form940Lines, type Form940Data } from '../../src/services/payroll/usa/f
 import { describedIn, expectEveryKeyInFormat, expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
 // ============================================================
-// MNE-001-980 (#1084), part 1 · `mnemosine filing prepare --form 941`
+// MNE-001-980 (#1084), part 1 · `mnemosyne filing prepare --form 941`
 //
 // The flags become the quarter, or the first one that fails is refused by key
 // with exit 2 before any query; the leaf is a write the agent cannot call and
@@ -171,7 +171,7 @@ describe('form940Rows with Schedule A (MNE-001-981, part 2)', () => {
   });
 });
 
-describe('mnemosine filing prepare, help by key', () => {
+describe('mnemosyne filing prepare, help by key', () => {
   it('the lane finds no description without key in the family', () => {
     expect(unkeyedInFamilies(['filing'])).toEqual([]);
   });

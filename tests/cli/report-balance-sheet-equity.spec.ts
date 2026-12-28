@@ -73,7 +73,7 @@ async function balanceSheetWith(
   setLanguage(language);
 
   resetDeclarations();
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code: number | undefined;
   registerReportCommand(program, {
     palette: noColor,
@@ -90,7 +90,7 @@ async function balanceSheetWith(
   });
   try {
     await program.parseAsync([
-      'node', 'mnemosine', 'report', 'balance-sheet', 'show', '--entity', 'Demo', '--as-of', '2026-12-31', ...format,
+      'node', 'mnemosyne', 'report', 'balance-sheet', 'show', '--entity', 'Demo', '--as-of', '2026-12-31', ...format,
     ]);
   } finally {
     outSpy.mockRestore();

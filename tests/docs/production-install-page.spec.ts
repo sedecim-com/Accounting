@@ -30,14 +30,14 @@ const WIKI = path.join(ROOT, 'docs/wiki');
 const INSTALL = ['Production-install.md', 'Production-install.es.md'] as const;
 const UPGRADE = ['Production-upgrade.md', 'Production-upgrade.es.md'] as const;
 const PAGES = [...INSTALL, ...UPGRADE] as const;
-const BINARY = /\bdist\/cli\/mnemosine\.js\s+(.*)$/;
+const BINARY = /\bdist\/cli\/mnemosyne\.js\s+(.*)$/;
 
 const readRepo = (file: string): string => fs.readFileSync(path.join(ROOT, file), 'utf8');
 const readPage = (page: string): string => readRepo(`docs/wiki/${page}`);
 const blocks = (markdown: string): string[] => markdown.match(/^```[\s\S]*?^```$/gm) ?? [];
 const unique = (found: Iterable<string>): string[] => [...new Set(found)].sort();
 
-/** The commands of the built binary the page names, in a block or in a sentence, as `mnemosine …`. */
+/** The commands of the built binary the page names, in a block or in a sentence, as `mnemosyne …`. */
 function invocations(markdown: string): { at: number; line: string }[] {
   const sentences = markdown.split('\n').flatMap((text, n) =>
     [...text.matchAll(/`(node dist[^`]+)`/g)].map((m) => ({ at: n + 1, line: m[1] }))
@@ -45,7 +45,7 @@ function invocations(markdown: string): { at: number; line: string }[] {
   return [...fencedLines(markdown), ...sentences].flatMap(({ at, line }) => {
     const typed = BINARY.exec(line)?.[1];
     // The `)` that closes a $(command substitution) is the shell's, not an argument.
-    return typed ? [{ at, line: `mnemosine ${typed.replace(/\)"?\s*$/, '')}` }] : [];
+    return typed ? [{ at, line: `mnemosyne ${typed.replace(/\)"?\s*$/, '')}` }] : [];
   });
 }
 
@@ -154,10 +154,10 @@ describe.each(INSTALL)('docs/wiki/%s, the installation', (page) => {
   it('keeps the order an installation depends on', () => {
     expect(outOfOrder(page, [
       'git switch --detach', 'npm ci', 'npm run build', 'CREATE DATABASE', 'CREATE EXTENSION',
-      'scripts/provision-roles.sql', 'ENCRYPTION_KEY=', 'npm run migrate', 'mnemosine.js tenant create',
-      'mnemosine.js init', 'mnemosine.js doctor',
+      'scripts/provision-roles.sql', 'ENCRYPTION_KEY=', 'npm run migrate', 'mnemosyne.js tenant create',
+      'mnemosyne.js init', 'mnemosyne.js doctor',
       // The key first (MNE-001-654): without it no backup is made, the nightly one included.
-      'mnemosine.js vault key create', 'BACKUP_KEY_FILE=', 'mnemosine.js backup create', 'crontab -',
+      'mnemosyne.js vault key create', 'BACKUP_KEY_FILE=', 'mnemosyne.js backup create', 'crontab -',
     ])).toEqual([]);
   });
 });
@@ -165,13 +165,13 @@ describe.each(INSTALL)('docs/wiki/%s, the installation', (page) => {
 describe.each(UPGRADE)('docs/wiki/%s, the upgrade', (page) => {
   it('keeps the order an upgrade depends on, and then the order of going back', () => {
     expect(outOfOrder(page, [
-      'mnemosine.js backup create', 'mnemosine.js backup verify --restore', '| crontab -', 'pg_stat_activity',
-      'mnemosine.js backup create', 'mnemosine.js backup verify --restore',
-      'git switch --detach "$TAG"', 'npm ci', 'npm run build', 'mnemosine.js vault key create', 'BACKUP_KEY_FILE=',
-      'npm run migrate', 'mnemosine.js doctor', 'mnemosine.js backup create', 'mnemosine.js backup verify --restore',
+      'mnemosyne.js backup create', 'mnemosyne.js backup verify --restore', '| crontab -', 'pg_stat_activity',
+      'mnemosyne.js backup create', 'mnemosyne.js backup verify --restore',
+      'git switch --detach "$TAG"', 'npm ci', 'npm run build', 'mnemosyne.js vault key create', 'BACKUP_KEY_FILE=',
+      'npm run migrate', 'mnemosyne.js doctor', 'mnemosyne.js backup create', 'mnemosyne.js backup verify --restore',
       'crontab ~/',
-      'git switch --detach "$OLD_TAG"', 'npm ci', 'npm run build', 'mnemosine.js backup restore', 'REASSIGN OWNED',
-      'scripts/provision-roles.sql', 'RENAME TO', 'npm run migrate', 'mnemosine.js doctor',
+      'git switch --detach "$OLD_TAG"', 'npm ci', 'npm run build', 'mnemosyne.js backup restore', 'REASSIGN OWNED',
+      'scripts/provision-roles.sql', 'RENAME TO', 'npm run migrate', 'mnemosyne.js doctor',
     ])).toEqual([]);
   });
 
@@ -210,10 +210,10 @@ describe('the production pages as pairs', () => {
 
   it('catches a command and a variable that do not exist, so the guard is not vacuous', () => {
     const wrong = [
-      '```bash', 'ID=$(node dist/cli/mnemosine.js tenant list --quiet)', 'node dist/cli/mnemosine.js strongbox open',
-      'node dist/cli/mnemosine.js doctor --strict', 'cat > .env <<EOF', 'JWT_SECRETS=x', 'EOF',
+      '```bash', 'ID=$(node dist/cli/mnemosyne.js tenant list --quiet)', 'node dist/cli/mnemosyne.js strongbox open',
+      'node dist/cli/mnemosyne.js doctor --strict', 'cat > .env <<EOF', 'JWT_SECRETS=x', 'EOF',
       "PW=$(sed -n 's#^OWNER_URL=##p' .env)", 'echo "$PW" "$OLDTAG"', '```',
-      'Set `VAULT_KEYS`, not `ID`. Then `node dist/cli/mnemosine.js doctor --again`.',
+      'Set `VAULT_KEYS`, not `ID`. Then `node dist/cli/mnemosyne.js doctor --again`.',
     ].join('\n');
     expect(brokenCommands(wrong)).toEqual([
       expect.stringContaining('"strongbox" is not a subcommand'),

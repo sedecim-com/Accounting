@@ -30,7 +30,7 @@ import { confirmarCierre } from '../../src/cli/close-command.js';
 // EL IDIOMA SE FIJA EN ESPAÑOL, y no es comodidad: este archivo prueba la
 // GRAMÁTICA del «sí» —que `y` y `s` valen, que «salir» no— y la repregunta que
 // nombra lo que no entendió. Desde I7 esos mensajes salen del catálogo, y la
-// suite corre con MNEMOSINE_LOCALE=en-US para que los instrumentos midan la
+// suite corre con MNEMOSYNE_LOCALE=en-US para que los instrumentos midan la
 // fuente inglesa: sin fijarlo aquí, estas aserciones medirían la traducción
 // inglesa de una prueba sobre gramática española.
 beforeAll(() => setLanguage('es'));

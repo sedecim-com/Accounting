@@ -11,7 +11,7 @@ import {
 // W0 · the deployment entry exits with the CLI's contract codes.
 //
 // Two doors start the gateway: `node dist/gateway/main.js` in production and
-// `mnemosine web start` for operators. The same failure must exit with the
+// `mnemosyne web start` for operators. The same failure must exit with the
 // same code from both, or a job runner that retries on 8 retries one door and
 // gives up on the other. The CLI maps errors through exitCodeFor; main.ts may
 // not import src/cli, so it uses startupExitCode. This spec runs main.ts for

@@ -28,7 +28,7 @@ const reasonInEnglish = (reason: string | { key: string }): string =>
 // La segunda, peor: importar `auditProgram` desde el spec arrastra la suite
 // del spec, y sus pruebas llaman a `resetDeclarations()`. El registro de
 // riesgo se indexa por la IDENTIDAD del objeto `Command` y se puebla una sola
-// vez al importar `mnemosine.ts`, así que un reset lo deja vacío para el resto
+// vez al importar `mnemosyne.ts`, así que un reset lo deja vacío para el resto
 // del proceso: medido, el binario pasaba de 57 declaraciones a 1 y ninguna de
 // sus hojas resolvía riesgo. Cualquier prueba que lo importara auditaba un
 // programa sin declaraciones y sus comprobaciones pasaban en el vacío.

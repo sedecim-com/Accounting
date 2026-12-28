@@ -30,7 +30,7 @@ import { MissingProviderCredentialError } from '../../src/ai/providers/config.js
 import { registerJobsCommand } from '../../src/cli/jobs-command.js';
 import { writeApprovedEnv } from '../helpers/folder-env.js';
 
-// MNE-001-443: `mnemosine providers` and the `jobs run-due` tick print the
+// MNE-001-443: `mnemosyne providers` and the `jobs run-due` tick print the
 // same readiness answer as doctor and status. Invented values only; a helper
 // that would leave a marker file proves by its absence that it never ran.
 
@@ -46,7 +46,7 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'readiness-home-'));
   // The config reader finds the user file through os.homedir().
   homedir = vi.spyOn(os, 'homedir').mockReturnValue(home);
-  vi.stubEnv('MNEMOSINE_PROVIDER', '');
+  vi.stubEnv('MNEMOSYNE_PROVIDER', '');
 });
 afterEach(() => {
   homedir.mockRestore();
@@ -56,7 +56,7 @@ afterEach(() => {
 });
 
 function userConfig(cfg: unknown): string {
-  const file = path.join(home, '.mnemosine', 'config.json');
+  const file = path.join(home, '.mnemosyne', 'config.json');
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, JSON.stringify(cfg));
   return file;
@@ -65,7 +65,7 @@ function userConfig(cfg: unknown): string {
 const marker = () => path.join(cwd, 'helper-ran');
 const helperCmd = () => `touch ${marker()} && echo ${SECRET_CMD_PART} >&2 && false`;
 
-describe('providerLines — mnemosine providers', () => {
+describe('providerLines — mnemosyne providers', () => {
   it('names a helper with its file, and never runs it or prints its command', () => {
     userConfig({
       default_provider: 'vault',
@@ -73,7 +73,7 @@ describe('providerLines — mnemosine providers', () => {
     });
     const out = providerLines(plain, { cwd, home, env: {} }).join('\n');
     expect(out).toMatch(/^vault ← default$/m);
-    expect(out).toMatch(/vm · https:\/\/v\.example\.test\/v1 · tools · ✔ api_key_cmd in ~\/\.mnemosine\/config\.json$/m);
+    expect(out).toMatch(/vm · https:\/\/v\.example\.test\/v1 · tools · ✔ api_key_cmd in ~\/\.mnemosyne\/config\.json$/m);
     expect(out).not.toContain(SECRET_CMD_PART);
     expect(out).not.toContain('touch');
     expect(fs.existsSync(marker())).toBe(false);
@@ -96,7 +96,7 @@ describe('providerLines — mnemosine providers', () => {
   it('says when the folder\'s ./.env holds the key', () => {
     writeApprovedEnv(cwd, 'XAI_API_KEY=fake-folder-xai\n', home);
     const out = providerLines(plain, { cwd, home, env: { XAI_API_KEY: 'fake-folder-xai' } }).join('\n');
-    expect(out).toContain(`XAI_API_KEY set; ${path.join(cwd, '.env')} defines it, so that key serves everyone who runs mnemosine in that folder`);
+    expect(out).toContain(`XAI_API_KEY set; ${path.join(cwd, '.env')} defines it, so that key serves everyone who runs mnemosyne in that folder`);
     expect(out).not.toContain('fake-folder-xai');
   });
 });
@@ -108,7 +108,7 @@ describe('tickCredentialLine — jobs run-due', () => {
       providers: { vault: { type: 'openai-compatible', model: 'vm', base_url: 'https://v.example.test/v1', api_key_cmd: helperCmd() } },
     });
     const line = tickCredentialLine({ cwd, home, env: {} });
-    expect(line).toBe('provider vault · api_key_cmd in ~/.mnemosine/config.json · the credential of the user running this tick');
+    expect(line).toBe('provider vault · api_key_cmd in ~/.mnemosyne/config.json · the credential of the user running this tick');
     expect(line).not.toContain(SECRET_CMD_PART);
     expect(fs.existsSync(marker())).toBe(false);
   });
@@ -120,9 +120,9 @@ describe('tickCredentialLine — jobs run-due', () => {
 
   it('a default that does not exist, or a config that does not load, is said in a fixed line', () => {
     userConfig({ default_provider: 'ghost' });
-    expect(tickCredentialLine({ cwd, home, env: {} })).toBe('provider ghost does not exist (mnemosine doctor says more)');
-    fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), '{ not json');
-    expect(tickCredentialLine({ cwd, home, env: {} })).toBe('provider: the configuration does not load (mnemosine doctor says why)');
+    expect(tickCredentialLine({ cwd, home, env: {} })).toBe('provider ghost does not exist (mnemosyne doctor says more)');
+    fs.writeFileSync(path.join(cwd, 'mnemosyne.config.json'), '{ not json');
+    expect(tickCredentialLine({ cwd, home, env: {} })).toBe('provider: the configuration does not load (mnemosyne doctor says why)');
   });
 });
 
@@ -150,7 +150,7 @@ describe('jobs run-due prints the tick\'s credential line before the first job',
       log.mockRestore();
       cwdSpy.mockRestore();
     }
-    const line = order.findIndex((l) => l.startsWith('provider vault · api_key_cmd in ~/.mnemosine/config.json'));
+    const line = order.findIndex((l) => l.startsWith('provider vault · api_key_cmd in ~/.mnemosyne/config.json'));
     expect(line).toBeGreaterThanOrEqual(0);
     expect(line).toBeLessThan(order.indexOf('runDueJobs'));
     expect(order.join('\n')).not.toContain(SECRET_CMD_PART);
@@ -176,7 +176,7 @@ describe('/provider — says what is missing and keeps the session', () => {
     expect(r.switched).toBe(false);
     if (r.switched) return;
     expect(r.message).toBe(
-      'Provider anthropic has no credential: set ANTHROPIC_API_KEY in your shell or ~/.mnemosine/.env ' +
+      'Provider anthropic has no credential: set ANTHROPIC_API_KEY in your shell or ~/.mnemosyne/.env ' +
         '(get it at https://platform.claude.com/settings/keys). Or sign in with `ant auth login`, or set ' +
         'ANTHROPIC_AUTH_TOKEN. The session stays on ollama · llama3.'
     );
@@ -238,18 +238,18 @@ describe('the startup errors of chat and ask', () => {
   it('the SDK\'s «Could not resolve authentication method» names the profile, its variable, the link, the alternative and init', () => {
     const err = new Error('Could not resolve authentication method. Expected one of apiKey, authToken, credentials, config, or profile to be set.');
     expect(credentialErrorHint(err, undefined, { cwd, home, env: { HOME: home } })).toEqual([
-      'Provider anthropic has no credential: set ANTHROPIC_API_KEY in your shell or ~/.mnemosine/.env ' +
+      'Provider anthropic has no credential: set ANTHROPIC_API_KEY in your shell or ~/.mnemosyne/.env ' +
         '(get it at https://platform.claude.com/settings/keys). Or sign in with `ant auth login`, or set ANTHROPIC_AUTH_TOKEN.',
-      'To set it up: mnemosine init --section ai',
+      'To set it up: mnemosyne init --section ai',
     ]);
   });
 
   it('a MissingProviderCredentialError for the --provider profile names its variable and the helper alternative', () => {
     const err = new MissingProviderCredentialError('Provider "grok" requires the environment variable XAI_API_KEY');
     expect(credentialErrorHint(err, 'grok', { cwd, home, env: {} })).toEqual([
-      'Provider grok has no credential: set XAI_API_KEY in your shell or ~/.mnemosine/.env (get it at https://console.x.ai). ' +
-        'Or give the profile an api_key_cmd in ~/.mnemosine/config.json.',
-      'To set it up: mnemosine init --section ai',
+      'Provider grok has no credential: set XAI_API_KEY in your shell or ~/.mnemosyne/.env (get it at https://console.x.ai). ' +
+        'Or give the profile an api_key_cmd in ~/.mnemosyne/config.json.',
+      'To set it up: mnemosyne init --section ai',
     ]);
   });
 

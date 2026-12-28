@@ -34,7 +34,7 @@ let reviewer: string;
 
 const plain = { dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s };
 
-/** Runs `mnemosine pending ...` for real and returns what it printed, its errors and its exit code. */
+/** Runs `mnemosyne pending ...` for real and returns what it printed, its errors and its exit code. */
 async function pending(argv: string[]) {
   let exitCode: number | undefined;
   const errs: unknown[] = [];
@@ -44,7 +44,7 @@ async function pending(argv: string[]) {
     out.push(a.map(String).join(' '));
   };
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     p.exitOverride();
     registerPendingCommands(p, {
       color: plain,
@@ -58,7 +58,7 @@ async function pending(argv: string[]) {
       ask: async () => null,
     });
     const who = argv[0] === 'define' || argv[0] === 'dismiss' ? ['--user', reviewer] : [];
-    await p.parseAsync(['node', 'mnemosine', 'pending', ...argv, ...who]);
+    await p.parseAsync(['node', 'mnemosyne', 'pending', ...argv, ...who]);
   } finally {
     console.log = logOriginal;
   }

@@ -126,7 +126,7 @@ function everyNode(): Visit[] {
       walk(schema, `${route.metodo.toUpperCase()} ${route.ruta}`, nodes);
     }
   }
-  walk(configFileSchema, 'mnemosine.config.json', nodes);
+  walk(configFileSchema, 'mnemosyne.config.json', nodes);
   return nodes;
 }
 

@@ -163,11 +163,11 @@ describe('readEmployerRiskPremiums: one read per run, refused by key', () => {
     expect(err.details).toEqual({ registration: REGISTRATION, date: '2026-02-25' });
     expect(err.message).toMatch(/^Pay run run-9 was not calculated/);
     expect(err.message).toContain(`employer registration ${REGISTRATION} of EKU9003173C9 on 2026-02-25`);
-    expect(err.message).toContain('`mnemosine entity risk-premium add EKU9003173C9');
+    expect(err.message).toContain('`mnemosyne entity risk-premium add EKU9003173C9');
     expect(err.message).toMatch(/No paycheck was written\.$/);
     expect(err.localized('es')).toMatch(/^La corrida run-9 no se calculó/);
     expect(err.localized('es')).toContain(`registro patronal ${REGISTRATION} de EKU9003173C9 el 2026-02-25`);
-    expect(err.localized('es')).toContain('`mnemosine entity risk-premium add EKU9003173C9');
+    expect(err.localized('es')).toContain('`mnemosyne entity risk-premium add EKU9003173C9');
   });
 
   it('R9 · with no row at all, the first day of the period is the one named', async () => {
@@ -180,8 +180,8 @@ describe('readEmployerRiskPremiums: one read per run, refused by key', () => {
     const err = await refusal();
     expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.risk_premium_registration_missing');
     expect(err.details).toEqual({ missing: ['payroll.entity.imss_registration_missing'] });
-    expect(err.message).toContain('`mnemosine entity edit EKU9003173C9 --imss-registration <number>`');
-    expect(err.localized('es')).toContain('`mnemosine entity edit EKU9003173C9 --imss-registration <número>`');
+    expect(err.message).toContain('`mnemosyne entity edit EKU9003173C9 --imss-registration <number>`');
+    expect(err.localized('es')).toContain('`mnemosyne entity edit EKU9003173C9 --imss-registration <número>`');
   });
 });
 

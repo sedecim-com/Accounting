@@ -37,7 +37,7 @@ import type { AgentContext } from './context.js';
 // ============================================================
 // AI DRAFT SERVICE
 // The AI creates drafts (ai_drafts); a human approves them with
-// `mnemosine review`, which creates and posts the real journal
+// `mnemosyne review`, which creates and posts the real journal
 // entry via createJournalEntry (all engine validations apply).
 // ============================================================
 
@@ -723,7 +723,7 @@ async function unicoUsuarioActivo(tenantId: string): Promise<Reviewer> {
  * HUMANO, no la del modelo. Ver DraftCorrection.
  *
  * `newVendor` is a person's yes to registering the CFDI issuer (#318, PR1b).
- * Only the interactive `mnemosine review` passes it, after asking; the
+ * Only the interactive `mnemosyne review` passes it, after asking; the
  * threshold auto-post, the REST route and the onboarding never do, and the
  * policy path cannot reach this parameter at all.
  */
@@ -1046,7 +1046,7 @@ export function deriveDraftAmount(payload: DraftPayload): string | null {
 /**
  * Candidate kind for policy matching: the payload's own `kind` (or
  * legacy `entry_type`) when it is a non-empty string, otherwise
- * 'journal_entry'. This is what a `mnemosine approvals grant --kind`
+ * 'journal_entry'. This is what a `mnemosyne approvals grant --kind`
  * pattern matches against — so a '--kind payroll' policy can actually
  * match a payroll draft instead of being dead on arrival.
  */
@@ -1087,7 +1087,7 @@ export class NoMatchingApprovalPolicyError extends Error {
  * - MNE-001-1018: a draft one of the repository's engines produced (a
  *   year-end close, a correction, a pay run...) is refused before any
  *   policy is read, whatever its pattern or cap; only a person approves
- *   it in `mnemosine review` (onlyAPersonApproves).
+ *   it in `mnemosyne review` (onlyAPersonApproves).
  */
 export async function autoApproveDraftByPolicy(
   ctx: AgentContext,
@@ -1102,7 +1102,7 @@ export async function autoApproveDraftByPolicy(
   if (onlyAPersonApproves(draft.ai_model)) {
     throw new NoMatchingApprovalPolicyError(
       `Draft ${draftId} was produced by ${draft.ai_model}: no approval policy covers an engine's draft; ` +
-        'only a person approves it in mnemosine review'
+        'only a person approves it in mnemosyne review'
     );
   }
 

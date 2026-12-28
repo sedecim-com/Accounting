@@ -4,7 +4,7 @@
 #   scripts/smoke-dist.sh               build clean, then start what a firm installs
 #   scripts/smoke-dist.sh --files-only  judge the dist that is there: no build, no database
 #
-# CI runs the source through tsx and never builds. So dist/cli/mnemosine.js, the
+# CI runs the source through tsx and never builds. So dist/cli/mnemosyne.js, the
 # `bin` of package.json, and dist/index.js, the CMD of docker/Dockerfile, were
 # first executed on a firm's machine, and a data file that build:api forgot to
 # copy would have been found there. This script:
@@ -120,7 +120,7 @@ command -v psql >/dev/null || { echo "smoke-dist: psql is needed (the postgresql
 
 base=${ADMIN%%\?*}
 address=${base#*://}; address=${address##*@}; address=${address%%/*}
-DB_NAME=mnemosine_smoke_$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
+DB_NAME=mnemosyne_smoke_$(od -An -N4 -tx1 /dev/urandom | tr -d ' \n')
 OWN_URL="${base%/*}/$DB_NAME"
 APP_PW=${MNEMOSINE_APP_PASSWORD:-dev_app_pw}
 
@@ -148,9 +148,9 @@ esac
 
 # ── The program as an installation runs it ──
 mkdir -p "$SCRATCH/cwd" "$SCRATCH/home"
-MNEMOSINE="$ROOT/dist/cli/mnemosine.js"
+MNEMOSYNE="$ROOT/dist/cli/mnemosyne.js"
 # $@ = VAR=value... command. No .env of the checkout, no variable of the caller.
-installed() { (cd "$SCRATCH/cwd" && env -i PATH="$PATH" HOME="$SCRATCH/home" MNEMOSINE_PROVIDER=ollama "$@" </dev/null); }
+installed() { (cd "$SCRATCH/cwd" && env -i PATH="$PATH" HOME="$SCRATCH/home" MNEMOSYNE_PROVIDER=ollama "$@" </dev/null); }
 as_admin() { installed DATABASE_URL="$OWN_URL" "$@"; }
 as_app() { installed DATABASE_URL="postgresql://mnemosine_app@$address/$DB_NAME" PGPASSWORD="$APP_PW" "$@"; }
 
@@ -164,14 +164,14 @@ build_clean() {
 
 version_matches() {
   local want got
-  want=$(node -p "require('./package.json').version") && got=$(installed node "$MNEMOSINE" --version) || return 1
+  want=$(node -p "require('./package.json').version") && got=$(installed node "$MNEMOSYNE" --version) || return 1
   echo "package.json says $want, the binary says $got"
   [ "$got" = "$want" ]
 }
 
 help_lists_commands() {
   local help
-  help=$(installed node "$MNEMOSINE" --help) || return 1
+  help=$(installed node "$MNEMOSYNE" --help) || return 1
   grep -Eq '^  doctor( |$)' <<<"$help" && grep -Eq '^  account[| ]' <<<"$help"
 }
 
@@ -197,7 +197,7 @@ create_database() {
 # without src/, so the migrations it judges are the ones in dist (MNE-001-1223).
 first_run() {
   local said
-  said=$(as_app node "$MNEMOSINE" init --yes --entity 'Despacho de Humo' --rfc XAXX010101000 --country MX --currency MXN) \
+  said=$(as_app node "$MNEMOSYNE" init --yes --entity 'Despacho de Humo' --rfc XAXX010101000 --country MX --currency MXN) \
     || { echo "$said"; return 1; }
   echo "$said"
   ! grep -qF "$SCRATCH/cwd/src" <<<"$said" || { echo "init looked for the migrations in the working directory"; return 1; }
@@ -206,7 +206,7 @@ first_run() {
 # Exit 0 is not enough: a superuser connection passes with a warning, and the
 # point of the roles is that this one is subject to the policies.
 doctor_reports_no_failure() {
-  as_app node "$MNEMOSINE" doctor --json >"$SCRATCH/doctor.json"
+  as_app node "$MNEMOSYNE" doctor --json >"$SCRATCH/doctor.json"
   node -e '
     const report = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
     const level = Object.fromEntries(report.checks.map((check) => [check.id, check.level]));
@@ -224,7 +224,7 @@ doctor_reports_no_failure() {
 
 accounts_are_listed() {
   local count
-  count=$(as_app node "$MNEMOSINE" account list --quiet | wc -l) || return 1
+  count=$(as_app node "$MNEMOSYNE" account list --quiet | wc -l) || return 1
   echo "account list returned $count account(s)"
   [ "$count" -gt 0 ]
 }

@@ -1,6 +1,6 @@
 # Jurisdicciones
 
-mnemosine empieza por México y Estados Unidos y aspira a más países. Esta página dice qué significa eso **hoy** en el código y qué significa en el diseño; el documento rector completo es [`docs/jurisdicciones.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/jurisdicciones.md) y el inventario verificado de qué motor existe para cada país, [`motores-inventario.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
+mnemosyne empieza por México y Estados Unidos y aspira a más países. Esta página dice qué significa eso **hoy** en el código y qué significa en el diseño; el documento rector completo es [`docs/jurisdicciones.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/jurisdicciones.md) y el inventario verificado de qué motor existe para cada país, [`motores-inventario.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/motores-inventario.md).
 
 ## Dos clases de diferencia, dos sitios
 
@@ -9,7 +9,7 @@ Lo que varía entre países se configura en sitios distintos según **quién lo 
 | | Lo fija | Cambia por | Vive en |
 |---|---|---|---|
 | **La ley** — tasa de IVA, UMA, tope del Seguro Social, límite de efectivo deducible, tablas MACRS | el legislador, publicándolo | fecha de vigencia | una tabla con `effective_from/effective_to` y la URL oficial de la fuente |
-| **El criterio** — base de depreciación contable o fiscal, destino del resultado del ejercicio, severidad de un faltante al cierre | el contador, entre dos tratamientos legítimos | despacho o entidad | el panel de políticas (`mnemosine pending`) |
+| **El criterio** — base de depreciación contable o fiscal, destino del resultado del ejercicio, severidad de un faltante al cierre | el contador, entre dos tratamientos legítimos | despacho o entidad | el panel de políticas (`mnemosyne pending`) |
 
 Nadie decide la tasa de IVA y ninguna ley dice cómo deprecia un despacho. Meter una en el sitio de la otra es el error que el diseño prohíbe: **la ley no se decide y el criterio no se legisla**. Y una tercera clase —las constantes de la casa, como el prefijo `JE` del folio— se queda en código.
 
@@ -25,7 +25,7 @@ Nadie decide la tasa de IVA y ninguna ley dice cómo deprecia un despacho. Meter
 
 1. **Un solo conmutador que devuelve una jurisdicción**, no un booleano: `jurisdictionOf(entity)` → `{ fiscal: 'MX' | 'US', books: 'mx_nif' | 'us_gaap' | 'ifrs', legalCurrency }`. Las copias se borran.
 2. **Un paquete por jurisdicción** (`src/jurisdicciones/mx`, `/us`): estrato fiscal del catálogo, roles, reglas de calendario, ajustes del panel, parámetros legales sembrados con su fuente, motores fiscales, formatos de informe y el corpus que el agente abre. Añadir un país es añadir una carpeta.
-3. **El panel gana la dimensión.** Cada política puede declarar por jurisdicción si aplica, su default y su texto. La resolución pasa a ser *entidad > inquilino × jurisdicción > inquilino > default de la jurisdicción > default universal*, y `mnemosine pending --jurisdiction US` lista sólo lo que aplica. Ninguna clave existente cambia de nombre.
+3. **El panel gana la dimensión.** Cada política puede declarar por jurisdicción si aplica, su default y su texto. La resolución pasa a ser *entidad > inquilino × jurisdicción > inquilino > default de la jurisdicción > default universal*, y `mnemosyne pending --jurisdiction US` lista sólo lo que aplica. Ninguna clave existente cambia de nombre.
 4. **Una tabla de parámetros legales con vigencia**, no una fila por año: `parametros_legales(jurisdiction, clave, valor, effective_from, effective_to, fuente_url)`. Se lee por la fecha del hecho y, sin vigencia que la cubra, **lanza** — el fallo cerrado que hoy sólo tiene el ISR.
 5. **Catálogo y calendario por paquete**: nace `ESTRATO_FISCAL_US`; la 3300 «Resultado del Ejercicio» —la cuenta puente del cierre en dos pasos de la LGSM— se queda universal porque el cierre la busca por código, y es el default por jurisdicción quien decide si una entidad estadounidense la usa (no la usa: cierra directo a 3200); el mes de inicio del ejercicio se lee, México lo fuerza a enero (CFF 11) y Estados Unidos lo deja libre (IRC §441).
 

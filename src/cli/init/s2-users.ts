@@ -19,7 +19,7 @@ import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 import { ROLES, type RoleName } from '../../auth/roles.js';
 export { ROLES, type RoleName };
 
-// One rule for both doors: the wizard and `mnemosine user create` (#326).
+// One rule for both doors: the wizard and `mnemosyne user create` (#326).
 import { MIN_PASSWORD, BCRYPT_ROUNDS, validatePassword } from '../../services/user/user-service.js';
 import { ValidationError } from '../../utils/errors.js';
 
@@ -77,14 +77,14 @@ export class UsuariosSection implements SetupSection {
       return [{
         ...USERS, level: 'fail',
         detail: t('init.users.check.none'),
-        fix: 'mnemosine init --section users',
+        fix: 'mnemosyne init --section users',
       }];
     }
     if (owners === 0) {
       return [{
         ...USERS, level: 'warn',
         detail: t('init.users.check.no_owner', { count: n }),
-        fix: 'mnemosine init --section users',
+        fix: 'mnemosyne init --section users',
       }];
     }
     // Multiple active users force --user in the commands that attribute:
@@ -134,7 +134,7 @@ export class UsuariosSection implements SetupSection {
     const refused = passwordRefusal(password ?? '');
     if (password === null || refused !== null) {
       ctx.print(`  ${refused ?? ''} ${t('init.users.section_incomplete')}`);
-      const command = 'mnemosine user create --email <address> --role <name> --password-stdin';
+      const command = 'mnemosyne user create --email <address> --role <name> --password-stdin';
       ctx.print(`  ${t('init.users.without_terminal', { command })}`);
       return;
     }
@@ -156,19 +156,19 @@ export class UsuariosSection implements SetupSection {
   /**
    * The firm the new login belongs to, resolved the way `entity create` does
    * (resolveTenantForCreation): the tenant in effect (--tenant, else
-   * MNEMOSINE_TENANT) when it exists; the only one when there is one; and a
+   * MNEMOSYNE_TENANT) when it exists; the only one when there is one; and a
    * refusal naming them all when there are several. Guessing here would grant
    * one firm's staff access to another firm's books. Null means "stop".
    */
   private async tenantForNewUser(ctx: SectionContext): Promise<string | null> {
-    const named = currentTenant() ?? process.env.MNEMOSINE_TENANT ?? null;
+    const named = currentTenant() ?? process.env.MNEMOSYNE_TENANT ?? process.env.MNEMOSINE_TENANT ?? null;
     if (named) {
       const found = await query<{ id: string }>(
         `SELECT id FROM public.tenants WHERE id::text = $1`,
         [named]
       );
       if (found.rows.length === 0) {
-        ctx.print(`  ${t('init.users.tenant_missing', { tenant: named, command: 'mnemosine tenant list' })}`);
+        ctx.print(`  ${t('init.users.tenant_missing', { tenant: named, command: 'mnemosyne tenant list' })}`);
         return null;
       }
       return found.rows[0].id;

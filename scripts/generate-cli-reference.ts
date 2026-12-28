@@ -1,8 +1,8 @@
 /**
  * Generates src/ai/docs/cli-reference.md from the commander program itself.
  *
- * Walks the exported `program` object (src/cli/mnemosine.ts) and emits, for
- * every node, the help that `mnemosine <cmd> --help` REALLY prints — without
+ * Walks the exported `program` object (src/cli/mnemosyne.ts) and emits, for
+ * every node, the help that `mnemosyne <cmd> --help` REALLY prints — without
  * spawning one process per command and without parsing help text (both
  * failure modes of the earlier shell generator).
  *
@@ -11,14 +11,14 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Command, OutputConfiguration } from 'commander';
-// ═══ ESTE IMPORT VA ANTES QUE EL DE mnemosine.js, Y NO ES UN CAPRICHO DE ORDEN.
-// Su cuerpo fija MNEMOSINE_LOCALE=en-US, y el árbol de commander se construye
-// AL CARGAR mnemosine.js: reordenarlos hace que este guion escriba
+// ═══ ESTE IMPORT VA ANTES QUE EL DE mnemosyne.js, Y NO ES UN CAPRICHO DE ORDEN.
+// Su cuerpo fija MNEMOSYNE_LOCALE=en-US, y el árbol de commander se construye
+// AL CARGAR mnemosyne.js: reordenarlos hace que este guion escriba
 // `src/ai/docs/cli-reference.md` —un fichero versionado que lee el agente— en
 // el idioma de quien lo corrió. El porqué entero está en el archivo; el seguro
 // contra el reordenado es `assertEnglishHelp`, que se llama antes de escribir.
 import { assertEnglishHelp } from './english-locale.js';
-import { program } from '../src/cli/mnemosine.js';
+import { program } from '../src/cli/mnemosyne.js';
 
 /**
  * La cabecera del documento: lo que el agente lee ANTES de la primera pantalla
@@ -58,8 +58,8 @@ import { program } from '../src/cli/mnemosine.js';
  * · «`--tenant <uuid>` / `-t <uuid>` after a subcommand mean the same thing»
  *   es falso para la grafía corta, que sólo existe donde la hoja la declara:
  *
- *     mnemosine entities -t x        → error: unknown option '-t'   (código 2)
- *     mnemosine entities --tenant x  → The tenant must be a UUID;
+ *     mnemosyne entities -t x        → error: unknown option '-t'   (código 2)
+ *     mnemosyne entities --tenant x  → The tenant must be a UUID;
  *                                      --tenant carries "x"         (código 2)
  *
  *   La larga la atrapa la raíz en cualquier posición —`entities` no la
@@ -69,12 +69,12 @@ import { program } from '../src/cli/mnemosine.js';
  * · «one that does not exist exits 3 — it never returns an empty report
  *   instead» es falso salvo por la bandera. Mismo uuid inexistente, misma hoja:
  *
- *     mnemosine --tenant 9f1e2d3c-…-0c1d2e3f4a5b entity list  → código 3
- *     MNEMOSINE_TENANT=9f1e2d3c-…-0c1d2e3f4a5b \
- *       mnemosine entity list                                 → código 0,
+ *     mnemosyne --tenant 9f1e2d3c-…-0c1d2e3f4a5b entity list  → código 3
+ *     MNEMOSYNE_TENANT=9f1e2d3c-…-0c1d2e3f4a5b \
+ *       mnemosyne entity list                                 → código 0,
  *                                                               «No rows.»
  *
- *   El aviso sale por stderr y la orden SIGUE (mnemosine.ts, gancho preAction:
+ *   El aviso sale por stderr y la orden SIGUE (mnemosyne.ts, gancho preAction:
  *   `const duro = inquilino.origen === 'bandera'`), y con la config pasa lo
  *   mismo. Prometerle al agente que el informe vacío no puede ocurrir es
  *   prometerle justo lo que ocurre por el camino que el README empuja.
@@ -84,15 +84,15 @@ function buildHeader(): string {
 
 Regenerate with: \`npx tsx scripts/generate-cli-reference.ts\`.
 
-This is the EXACT surface of the \`mnemosine\` binary: quote commands and
+This is the EXACT surface of the \`mnemosyne\` binary: quote commands and
 flags verbatim when guiding a human — never invent a flag that is not
 listed here. When a flow needs several commands, give them in order.
 
 Notes for the agent:
 - The global option \`-T, --tenant <uuid>\` scopes EVERY command under
   row-level security. Precedence, highest first: this flag, then the
-  \`MNEMOSINE_TENANT\` environment variable, then the \`tenant\` key in a
-  config file (./mnemosine.config.json before ~/.mnemosine/config.json).
+  \`MNEMOSYNE_TENANT\` environment variable, then the \`tenant\` key in a
+  config file (./mnemosyne.config.json before ~/.mnemosyne/config.json).
 - It is listed only on the root help below, but the long spelling
   \`--tenant <uuid>\` is taken before AND after any subcommand. The short
   spelling is \`-T\` at the root and \`-t\` only on the subcommands whose own
@@ -103,12 +103,12 @@ Notes for the agent:
 - A well-formed tenant that does NOT exist exits 3 when it came from the
   FLAG and the command reads tenant-scoped data (\`whoami\`, \`providers\` and
   \`lang\`, among the few that read none, skip the check). When it came from
-  \`MNEMOSINE_TENANT\` or from a config file instead, the run only warns on
+  \`MNEMOSYNE_TENANT\` or from a config file instead, the run only warns on
   stderr and CONTINUES: it ends with an empty report and exit 0. So never
   report "no rows" as an empty ledger without reading stderr first.
 - With \`--json\` (or \`--format json\` / \`--format ndjson\`), a command that
   fails leaves stdout empty and writes ONE line of JSON as the last line of
-  stderr: \`{"schema": "mnemosine.error/1", "exit_code", "key", "params",
+  stderr: \`{"schema": "mnemosyne.error/1", "exit_code", "key", "params",
   "message", "remedy"}\`. \`exit_code\` is the code the process exits with;
   \`key\` and \`params\` are stable in every language (\`key\` is null when the
   error has none); \`message\` and \`remedy\` are for the person, in their
@@ -289,10 +289,10 @@ function section(cmd: Command, chain: string[], depth: number, out: string[]): v
 export function construirReferencia(raiz: Command): string {
   return conAnchoFijo(nodos(raiz), ANCHO_CANONICO, () => {
     const out: string[] = [buildHeader()];
-    out.push('## `mnemosine` (root)', '');
+    out.push('## `mnemosyne` (root)', '');
     out.push('```', ayudaCompleta(raiz).trimEnd(), '```', '');
     for (const cmd of raiz.commands) {
-      section(cmd, ['mnemosine'], 2, out);
+      section(cmd, ['mnemosyne'], 2, out);
     }
     return out.join('\n') + '\n';
   });

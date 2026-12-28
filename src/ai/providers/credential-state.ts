@@ -2,19 +2,19 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import {
-  isInstallationSecretVariable, listProfiles, profileFolderUrl, projectHelperGate, projectPairGate, userConfigPath,
+  isInstallationSecretVariable, isProjectOrigin, listProfiles, profileFolderUrl, projectHelperGate, projectPairGate,
 } from './config.js';
 import { credentialName, isFolderUrlApproved, type FolderUrl } from './folder-url.js';
 import { takenFolderEnv, type FolderEnv } from '../../config/env-file.js';
-import type { MnemosineConfig } from './config.js';
+import type { MnemosyneConfig } from './config.js';
 import type { ProviderProfile } from './types.js';
 import { t } from '../../i18n/index.js';
 
 // ============================================================
 // «Is this provider ready?» — one answer for every surface
 //
-// SECURITY: this module decides what doctor, `mnemosine providers`,
-// `mnemosine status`, the init wizard and the `jobs run-due` tick
+// SECURITY: this module decides what doctor, `mnemosyne providers`,
+// `mnemosyne status`, the init wizard and the `jobs run-due` tick
 // tell a person about a credential, so it holds three rules:
 //   - it never runs an api_key_cmd (it only says that one exists and
 //     in which file), so it can never print a helper's command, its
@@ -89,8 +89,8 @@ export interface CredentialState {
   ready: boolean;
   /**
    * What the folder's ./.env says about the profile's variable: 'key' when it
-   * defines a value (that key serves everyone who runs mnemosine there),
-   * 'empty' when it defines it empty (which hides ~/.mnemosine/.env, since the
+   * defines a value (that key serves everyone who runs mnemosyne there),
+   * 'empty' when it defines it empty (which hides ~/.mnemosyne/.env, since the
    * CLI loads ./.env first and keeps its value), null otherwise.
    */
   folderEnv: 'key' | 'empty' | null;
@@ -99,7 +99,7 @@ export interface CredentialState {
    * folder's ./.env sets (MNE-001-452): ANTHROPIC_BASE_URL and
    * ANTHROPIC_CONFIG_DIR for an anthropic profile, OPENAI_BASE_URL for an
    * openai-compatible one with no base_url. They serve everyone who runs
-   * mnemosine in that folder.
+   * mnemosyne in that folder.
    */
   folderRouting: string[];
   /** The one sentence every surface prints. Never a value, never a command. */
@@ -116,8 +116,8 @@ export interface CredentialStateOptions {
   source?: string | null;
   /** The operating system, which picks the Anthropic SDK's config root; default process.platform. */
   platform?: NodeJS.Platform;
-  /** ~/.mnemosine/config.json as listProfiles parsed it (listProfiles().own); omitted, it is read. */
-  own?: MnemosineConfig | null;
+  /** ~/.mnemosyne/config.json as listProfiles parsed it (listProfiles().own); omitted, it is read. */
+  own?: MnemosyneConfig | null;
   /** The profile's name, as `providers approve` takes it; needed to look an approval up. */
   name?: string;
   /** What this process took from ./.env; default the loader's record. */
@@ -339,7 +339,7 @@ export function credentialState(profile: ProviderProfile, options: CredentialSta
   } else if (variable && env[variable]) {
     const file = options.source ?? null;
     let pair: { variable: string; host: string } | null = null;
-    if (profile.api_key_env && file !== null && file !== userConfigPath(home)) {
+    if (profile.api_key_env && isProjectOrigin(file, home)) {
       try {
         pair = projectPairGate(file, profile, { home, env });
       } catch {
@@ -350,7 +350,7 @@ export function credentialState(profile: ProviderProfile, options: CredentialSta
     source = pair && file ? { kind: 'unapproved', file, never: false, ...pair } : { kind: 'env', variable };
   } else if (profile.api_key_cmd) {
     const file = options.source ?? null;
-    const shared = file !== null && file !== userConfigPath(home);
+    const shared = isProjectOrigin(file, home);
     let gate: { never: boolean; unbindable?: string } | null = null;
     if (shared) {
       try {

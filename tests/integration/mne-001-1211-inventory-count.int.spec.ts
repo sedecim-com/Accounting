@@ -18,7 +18,7 @@ import type { AgentContext } from '../../src/ai/context.js';
 // MNE-001-1211 (#1464, part 10 of 14) · THE DRAFTS OF THE PHYSICAL COUNT
 //
 // A count of an item at a date is compared with the units its movements hold
-// at that date. A difference waits as a draft in `mnemosine review`; nothing
+// at that date. A difference waits as a draft in `mnemosyne review`; nothing
 // posts and no movement is written until a person approves it (plan of #1464,
 // comment 7653987993, §4 «Count difference»; plan v2, comment 7654736663, §6).
 //
@@ -330,7 +330,7 @@ describe('the entry of an approved count', () => {
       expect(r).toMatchObject({ code: 'INVENTORY_COUNT_NOT_REVERSIBLE', key: 'error.INVENTORY_COUNT_NOT_REVERSIBLE' });
       for (const said of [r.en, r.es]) {
         expect(said).toContain(entryNumber);
-        expect(said).toContain('mnemosine inventory count record UNDO-1');
+        expect(said).toContain('mnemosyne inventory count record UNDO-1');
       }
       expect(await written()).toBe(before);
       expect(await cache(id)).toBe('145.0000 / 1595.00');
@@ -399,7 +399,7 @@ describe('the leaf', () => {
   it('inventory count record prints the draft and the VAT statement, or that the count matches', async () => {
     await caseA('CLI-1');
     const cli = async (...argv: string[]) => {
-      const program = new Command('mnemosine').exitOverride();
+      const program = new Command('mnemosyne').exitOverride();
       const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
       const same = (text: string) => text;
       registerInventoryCommand(program, {
@@ -410,7 +410,7 @@ describe('the leaf', () => {
       const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
       const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
       try {
-        await program.parseAsync(['node', 'mnemosine', 'inventory', 'count', 'record', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+        await program.parseAsync(['node', 'mnemosyne', 'inventory', 'count', 'record', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
       } finally {
         stdout.mockRestore();
         stderr.mockRestore();
@@ -428,7 +428,7 @@ describe('the leaf', () => {
     expect(short.exitCode).toBe(0);
     expect(short.out).toContain('55.00');
     expect(short.out).toContain('VAT');
-    expect(short.out).toContain('mnemosine review');
+    expect(short.out).toContain('mnemosyne review');
   }, 60_000);
 });
 

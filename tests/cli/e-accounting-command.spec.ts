@@ -314,7 +314,7 @@ describe('los recibos llevan siempre el sello ausente y lo que falta', () => {
 
   it('los pasos no mandan a ningún comando: `catalog file` no está construido', () => {
     const texto = PASOS_PARA_PRESENTAR.join(' ');
-    expect(texto).not.toMatch(/mnemosine/);
+    expect(texto).not.toMatch(/mnemosyne/);
     expect(texto).toMatch(/e\.firma/);
     expect(texto).toMatch(/Buzón Tributario/);
     expect(texto).toMatch(/acknowledgement of receipt/);
@@ -513,7 +513,7 @@ async function correr(argv: string[], extra: Partial<EAccountingCommandDeps> = {
     return true;
   }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerEAccountingCommand(p, {
       palette: plain,
       shutdown: (c: number) => {
@@ -524,7 +524,7 @@ async function correr(argv: string[], extra: Partial<EAccountingCommandDeps> = {
       },
       ...extra,
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     process.stdout.write = stdoutOriginal;
     process.stderr.write = stderrOriginal;
@@ -791,7 +791,7 @@ describe('balance generate · la balanza y sus banderas', () => {
     expect((r.errs[0] as OfficialXsdRefusal).localized('es')).toBe(
       'Este archivo no se validó contra el XSD del SAT (BalanzaComprobacion_1_3.xsd) porque xmllint no corrió ' +
         '(spawnSync xmllint ENOENT), así que no es entregable. Instala libxml2-utils (apt, apk) o libxml2 ' +
-        '(Homebrew), compruébalo con `mnemosine doctor` y vuelve a generar.'
+        '(Homebrew), compruébalo con `mnemosyne doctor` y vuelve a generar.'
     );
   });
 

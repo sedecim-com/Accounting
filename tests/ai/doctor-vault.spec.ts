@@ -97,7 +97,7 @@ describe('the backend', () => {
     const c = await checkVaultBackend(true);
     expect(c.level).toBe('fail');
     expect(c.detail).toMatch(detail);
-    expect(c.fix).toContain('mnemosine vault key create');
+    expect(c.fix).toContain('mnemosyne vault key create');
   });
 
   it('local-dev in development: ok, and it does not create its key', async () => {
@@ -128,7 +128,7 @@ describe('each refusal of the key is a fail that says why, in both languages', (
   it.each<[string, () => Record<string, string> | void, RegExp, RegExp]>([
     ['missing', () => fs.rmSync(keyFile), /does not exist/, /no existe/],
     ['permissions', () => fs.chmodSync(keyFile, 0o640), /chmod 600/, /Otros usuarios.*chmod 600/],
-    ['malformed', () => fs.writeFileSync(keyFile, 'x'), /not a Mnemosine vault key/, /no es una llave/],
+    ['malformed', () => fs.writeFileSync(keyFile, 'x'), /not a Mnemosyne vault key/, /no es una llave/],
     ['not a file', () => (fs.mkdirSync(other()), { VAULT_KEY_FILE: other() }), /not a regular file/, /no es un archivo regular/],
     ['relative path', () => ({ VAULT_KEY_FILE: 'vault.key' }), /must be absolute/, /deben ser rutas absolutas/],
     ['key in the data folder', () => ({ VAULT_DIR: path.dirname(keyFile) }), /outside VAULT_DIR/, /fuera de VAULT_DIR/],

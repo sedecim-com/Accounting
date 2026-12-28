@@ -57,15 +57,15 @@ async function es(argv: string[], answer?: boolean): Promise<string> {
   setLanguage('es');
   resetDeclarations();
   const spies = [process.stdout, process.stderr].map((st) => vi.spyOn(st, 'write').mockImplementation((c: unknown) => { out += String(c); return true; }));
-  const program = new Command('mnemosine').exitOverride();
-  const deps = { palette, home: '/tmp/mnemosine-tests-no-home', shutdown: () => undefined,
+  const program = new Command('mnemosyne').exitOverride();
+  const deps = { palette, home: '/tmp/mnemosyne-tests-no-home', shutdown: () => undefined,
     reportError: (e: unknown) => { out += (e as { localized: () => string }).localized(); },
     ...(answer === undefined ? {} : { confirm: async (q: string) => { out += q; return answer; } }) };
   isn.registerPayrollIsnCommands(program, deps);
   registerEmployeeCommand(program, deps);
   registerGarnishmentCommand(program, deps);
   registerPayRunCommand(program, deps as unknown as Parameters<typeof registerPayRunCommand>[1]);
-  await program.parseAsync(['node', 'mnemosine', ...argv]).catch(() => undefined);
+  await program.parseAsync(['node', 'mnemosyne', ...argv]).catch(() => undefined);
   for (const s of spies) s.mockRestore();
   return out.replace(/\s+/g, ' ');
 }
@@ -85,7 +85,7 @@ describe('under es-MX, the ISN guards and the capture preview speak Spanish', ()
     expect(said(() => isn.exigirMesDeNomina('2026-13'))).toBe('--period "2026-13": el mes va de 01 a 12.');
     expect(said(() => isn.exigirEstadosDePasivo([' ']))).toBe('--status no nombró nada. Disponibles: pending, deposited, late, waived.');
     expect((isn.traducirErrorDeCaptura({ code: '23505' }, 'JAL', '2026-01-01') as { localized: () => string }).localized())
-      .toContain('JAL ya tiene una tasa capturada con vigencia desde 2026-01-01. Una tasa no se edita a ciegas: mírala primero con `mnemosine isn rate list --state JAL -a`');
+      .toContain('JAL ya tiene una tasa capturada con vigencia desde 2026-01-01. Una tasa no se edita a ciegas: mírala primero con `mnemosyne isn rate list --state JAL -a`');
   });
   it('the preview: who it reaches, the keys in use, and the overlap, at the same column', () => {
     setLanguage('es');
@@ -124,7 +124,7 @@ describe('under es-MX, the isn and tax-deposit leaves speak Spanish', () => {
     db = { rates: [] };
     expect(await es(['isn', 'rate', 'list'])).toContain('No hay ninguna tasa de ISN capturada. La tabla nace vacía a propósito (migración 067)');
     db = { rates: [{ ...VIG, vigencia_desde: '2030-01-01' }] };
-    expect(await es(['isn', 'rate', 'list', '--as-of', '2026-01-01', '--state', 'JAL'])).toContain('<y> Nada rige el 2026-01-01 para JAL, aunque hay 1 vigencia capturada. Usa -a para verlas. </y> Captura una con: mnemosine isn rate set <STATE>');
+    expect(await es(['isn', 'rate', 'list', '--as-of', '2026-01-01', '--state', 'JAL'])).toContain('<y> Nada rige el 2026-01-01 para JAL, aunque hay 1 vigencia capturada. Usa -a para verlas. </y> Captura una con: mnemosyne isn rate set <STATE>');
     expect(await es(['isn', 'rate', 'list', '--limit', 'x'])).toContain('--limit tiene que ser un entero no negativo; llegó "x".');
     expect(await es(['isn', 'calculate'])).toContain('--run <payRunId> es obligatorio');
     db = { run: [] };
@@ -135,7 +135,7 @@ describe('under es-MX, the isn and tax-deposit leaves speak Spanish', () => {
       hallazgos: [{ codigo: 'isn_x', severidad: 'aviso', estado: null, mensaje: 'y' }], total: '300.0000' });
     const calc = await es(['isn', 'calculate', '--run', 'r1']);
     for (const s of ['ISN — corrida de nómina r1 2026-07-01 -> 2026-07-15 (approved) · pagada el 2026-07-16, el día que causa el impuesto',
-      'Contéstalo con `mnemosine pending define isn_estado_que_causa`.',
+      'Contéstalo con `mnemosyne pending define isn_estado_que_causa`.',
       'ISN calculado: 300.00 MXN en 1 estado 0 bloqueantes, 1 aviso. Un hallazgo bloqueante', 'Aquí no se acumuló nada.']) expect(calc).toContain(s);
   });
   it('tax-deposit list', async () => {

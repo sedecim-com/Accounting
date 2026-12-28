@@ -22,7 +22,7 @@ import {
 import type { Palette } from './palette.js';
 
 // ============================================================
-// mnemosine vendor-credit (its Spanish alias is set where it registers)
+// mnemosyne vendor-credit (its Spanish alias is set where it registers)
 //
 // A received credit note (a vendor's CFDI type E) is posted by the inbox
 // against the one bill it names (`postReceivedCreditNote`). This family is

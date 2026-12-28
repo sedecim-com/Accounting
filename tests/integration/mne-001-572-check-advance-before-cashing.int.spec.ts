@@ -173,9 +173,9 @@ async function receiptLeaf(b: Book, argv: string[]): Promise<{ row: Record<strin
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, { palette: plain, shutdown: () => undefined, reportError: (e: unknown) => { errors.push(e); } });
-    await program.parseAsync(['node', 'mnemosine', 'receipt', ...argv, '-e', b.f.entityId, '-t', b.f.tenantId, '--json', '-y']);
+    await program.parseAsync(['node', 'mnemosyne', 'receipt', ...argv, '-e', b.f.entityId, '-t', b.f.tenantId, '--json', '-y']);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;
@@ -205,7 +205,7 @@ describe('figures 1-6 · an advance by cheque is not applied to a PPD invoice be
     const refused = await apply(b, receipt.paymentId, inv.id, day(5, 31)).catch((e: unknown) => e);
     expect(refused).toMatchObject({ code: 'ADVANCE_BY_CHEQUE_NOT_CASHED' });
     const message = (refused as Error).message;
-    for (const part of [receipt.paymentNumber, inv.number, '160.00', `mnemosine bank check reconcile --receipt ${receipt.paymentNumber}`, 'cheque_advance_before_cashing']) {
+    for (const part of [receipt.paymentNumber, inv.number, '160.00', `mnemosyne bank check reconcile --receipt ${receipt.paymentNumber}`, 'cheque_advance_before_cashing']) {
       expect(message).toContain(part);
     }
     expect(await footprint(b, receipt.paymentId, inv.id)).toBe(before);
@@ -262,7 +262,7 @@ describe('figure 11 · a PUE invoice at another treatment', () => {
     const deferred = await apply(b, receipt.paymentId, inv.id, day(5, 31)).catch((e: unknown) => e);
     expect(deferred).toMatchObject({ code: 'ADVANCE_BY_CHEQUE_NOT_CASHED' });
     expect((deferred as Error).message).toContain('defer_to_cashing');
-    expect((deferred as Error).message).toContain(`mnemosine bank check reconcile --receipt ${receipt.paymentNumber}`);
+    expect((deferred as Error).message).toContain(`mnemosyne bank check reconcile --receipt ${receipt.paymentNumber}`);
     expect(await footprint(b, receipt.paymentId, inv.id)).toBe(before);
   }, 180_000);
 

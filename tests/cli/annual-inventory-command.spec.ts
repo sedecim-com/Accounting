@@ -4,14 +4,14 @@ import { riskOf } from '../../src/cli/kernel/risk.js';
 import { resetLanguage } from '../../src/i18n/index.js';
 import { expectSpanishHelp, node, unkeyedInFamilies } from './helpers/help-by-key.js';
 
-// MNE-001-884 (#1464) · `mnemosine annual inventory close`: born with keys,
+// MNE-001-884 (#1464) · `mnemosyne annual inventory close`: born with keys,
 // a write the agent cannot call, and every flag refused before any query.
 
 afterEach(() => resetLanguage());
 
 const OK = { year: '2026', counted: '0120000.5', source: ' count sheet 31 December ' };
 
-describe('mnemosine annual inventory close, help by key', () => {
+describe('mnemosyne annual inventory close, help by key', () => {
   it('no description without key, and its Spanish help', () => {
     expect(unkeyedInFamilies(['annual'])).toEqual([]);
     expectSpanishHelp('annual inventory close', 'help.annual.inventory.close.description');

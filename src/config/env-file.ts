@@ -7,15 +7,15 @@ import { approvalMaterial, isApproved, recordApprovals } from './project-approva
 
 // Where the CLI keeps its `.env`. Two places, in this order of precedence:
 //   1. ./.env            (a repository checkout, where .env is gitignored)
-//   2. ~/.mnemosine/.env (an installation with no checkout to write into)
+//   2. ~/.mnemosyne/.env (an installation with no checkout to write into)
 // Imports nothing that reads the configuration, so `init` and the loader share one rule.
 //
-// SECURITY: ./.env belongs to the folder, not to the person who runs mnemosine
+// SECURITY: ./.env belongs to the folder, not to the person who runs mnemosyne
 // in it. It is taken when the folder is the installation the running program
 // lives in, or when the person approved that file with its content
-// (`mnemosine config approve`, project-approvals.ts); otherwise nothing of it is
+// (`mnemosyne config approve`, project-approvals.ts); otherwise nothing of it is
 // read into the environment. Even then two things of it are treated apart from
-// the person's own shell and ~/.mnemosine/.env. Variables that change how
+// the person's own shell and ~/.mnemosyne/.env. Variables that change how
 // programs load are not taken (loadEnvFiles). The names it did supply are
 // remembered (loadedFolderEnv), so that a base URL it sets is not combined with
 // a key from another source without approval (src/ai/providers/folder-url.ts).
@@ -35,12 +35,17 @@ export function isLoaderVariable(name: string, platform: NodeJS.Platform = proce
 
 /** The per-user location, used when the working directory is not the home of the install. */
 export function userEnvPath(home: string = os.homedir()): string {
+  return path.join(home, '.mnemosyne', '.env');
+}
+
+/** Legacy per-user location (~/.mnemosine/.env) read as fallback. */
+export function legacyUserEnvPath(home: string = os.homedir()): string {
   return path.join(home, '.mnemosine', '.env');
 }
 
 /** dotenv paths in precedence order: dotenv never overrides, so the first file wins. */
 export function envFileCandidates(cwd: string, home: string = os.homedir()): string[] {
-  return [path.join(cwd, '.env'), userEnvPath(home)];
+  return [path.join(cwd, '.env'), userEnvPath(home), legacyUserEnvPath(home)];
 }
 
 // ─── Which ./.env is taken ───
@@ -60,7 +65,7 @@ export interface EnvFileOptions {
 }
 
 /**
- * `own` is the person's ~/.mnemosine/.env; `installation` and `approved` are the
+ * `own` is the person's ~/.mnemosyne/.env; `installation` and `approved` are the
  * two a folder's file is taken for; `unapproved` is one that is not taken.
  */
 export type EnvFileStanding = 'absent' | 'own' | 'installation' | 'approved' | 'unapproved';
@@ -96,7 +101,9 @@ export function envFileStanding(
   options: EnvFileOptions = {}
 ): { standing: EnvFileStanding; content: Buffer | null } {
   if (!isThere(file)) return { standing: 'absent', content: null };
-  if (sameFile(file, userEnvPath(options.home))) return { standing: 'own', content: null };
+  if (sameFile(file, userEnvPath(options.home)) || sameFile(file, legacyUserEnvPath(options.home))) {
+    return { standing: 'own', content: null };
+  }
   if (isInstallation(path.dirname(file), options.installation)) return { standing: 'installation', content: null };
   try {
     if (!fs.statSync(file).isFile()) return { standing: 'unapproved', content: null };
@@ -127,10 +134,11 @@ export function takenFolderEnv(cwd: string, options: EnvFileOptions = {}): Recor
 
 /** The `.env` in use: ./.env when it is taken, else the person's own; null when neither exists. */
 export function findEnvFile(cwd: string, options: EnvFileOptions = {}): string | null {
-  const [folderFile, ownFile] = envFileCandidates(cwd, options.home);
+  const [folderFile, ownFile, legacyOwnFile] = envFileCandidates(cwd, options.home);
   const { standing } = envFileStanding(folderFile, options);
   if (standing !== 'absent' && standing !== 'unapproved') return folderFile;
-  return fs.existsSync(ownFile) ? ownFile : null;
+  if (fs.existsSync(ownFile)) return ownFile;
+  return fs.existsSync(legacyOwnFile) ? legacyOwnFile : null;
 }
 
 /**
@@ -154,7 +162,7 @@ export function writeEnvFile(file: string, change: (content: string) => string, 
 
 /** What the folder's ./.env gave this process. */
 export interface FolderEnv {
-  /** The file, or null when there is none, it is the person's own ~/.mnemosine/.env, or it was not taken. */
+  /** The file, or null when there is none, it is the person's own ~/.mnemosyne/.env, or it was not taken. */
   readonly file: string | null;
   /** The ./.env that exists and was not taken, for want of approval. */
   readonly unapproved?: string | null;
@@ -200,13 +208,14 @@ export function loadEnvFiles(
   options: EnvFileOptions & { cwd?: string; env?: NodeJS.ProcessEnv } = {}
 ): FolderEnv {
   const env = options.env ?? process.env;
-  const [folderFile, ownFile] = envFileCandidates(options.cwd ?? process.cwd(), options.home);
+  const [folderFile, ownFile, legacyOwnFile] = envFileCandidates(options.cwd ?? process.cwd(), options.home);
   const override = overrides(env);
 
   const { standing, content } = envFileStanding(folderFile, options);
   const folder =
     standing === 'installation' ? readEnv(folderFile) : standing === 'approved' && content ? envVariables(content) : {};
   const own = readEnv(ownFile);
+  const legacyOwn = readEnv(legacyOwnFile);
   const isSet = (name: string): boolean => !override && Object.prototype.hasOwnProperty.call(env, name);
   const loaders = Object.keys(folder).filter((name) => isLoaderVariable(name));
   // One the shell already sets keeps the shell's value, as any variable does: nothing to report.
@@ -223,6 +232,7 @@ export function loadEnvFiles(
   };
   put(folder, (name) => names.add(name));
   put(own, (name) => names.delete(name));
+  put(legacyOwn, (name) => names.delete(name));
 
   loaded = {
     file: standing === 'installation' || standing === 'approved' ? folderFile : null,

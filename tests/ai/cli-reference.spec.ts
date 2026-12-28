@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import type { Command } from 'commander';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 
 /**
  * EL DOCUMENTO QUE EL AGENTE LEE COMO «LA SUPERFICIE EXACTA DEL BINARIO».
@@ -32,7 +32,7 @@ const DOC = fs.readFileSync(
 function hojas(cmd: Command, prefijo: string[] = []): string[] {
   const hijos = cmd.commands as Command[];
   const nombre = cmd.name();
-  const ruta = prefijo.length === 0 && nombre === 'mnemosine' ? [] : [...prefijo, nombre];
+  const ruta = prefijo.length === 0 && nombre === 'mnemosyne' ? [] : [...prefijo, nombre];
   if (hijos.length === 0) return ruta.length > 0 ? [ruta.join(' ')] : [];
   return hijos.flatMap((h) => hojas(h, ruta));
 }
@@ -99,7 +99,7 @@ describe('cli-reference.md describe el binario que se embarca', () => {
       'account', 'period', 'year', 'vendor', 'bill', 'customer', 'entity',
     ]) {
       expect(DOC, `la familia "${familia}" no aparece`).toMatch(
-        new RegExp(`\\bmnemosine ${familia}\\b`)
+        new RegExp(`\\bmnemosyne ${familia}\\b`)
       );
     }
   });

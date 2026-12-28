@@ -15,7 +15,7 @@ import { envolverDatosDeTerceros } from '../untrusted.js';
 // QUESTION TOOLS (questions + precedents)
 // ask_user: human-in-the-loop channel. In chat the question is
 // answered inline and stored as a precedent; with no human
-// available it stays 'pending' for `mnemosine question answer`.
+// available it stays 'pending' for `mnemosyne question answer`.
 // search_precedents: the firm's memory — already-resolved
 // criteria the agent must consult BEFORE asking. What it returns
 // is STORED text (questions drafted from CFDIs, answers typed by
@@ -63,7 +63,7 @@ const CONFLICT_NOTE =
   '(see `conflicts`). Do NOT pick one on your own and do NOT fall back on the most recent: say ' +
   'out loud that the firm holds two contradicting criteria, use ask_user so a human decides which ' +
   'one stands, and keep working on what does not depend on it. The human resolves it with ' +
-  '`mnemosine memory --conflicts`.';
+  '`mnemosyne memory --conflicts`.';
 
 export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
   const askUserTool = betaZodTool({
@@ -73,7 +73,7 @@ export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
       'treatment, unknown vendor/customer). BEFORE using it: search in search_precedents ' +
       'and in search_journal_entries — ask only if there is no precedent. In interactive mode you get ' +
       'the answer immediately; if the user is unavailable, the question is recorded for ' +
-      '`mnemosine question answer` and you must continue without inventing data (or make clear what was blocked). ' +
+      '`mnemosyne question answer` and you must continue without inventing data (or make clear what was blocked). ' +
       'The answer is stored as a precedent for the future.',
     inputSchema: z.object({
       question: boundedString({ min: 1, max: 1000 }).describe('The question, concrete and self-contained'),
@@ -147,7 +147,7 @@ export function buildQuestionTools(ctx: AgentContext, deps: ToolDeps) {
         question_id: id,
         note:
           'No immediate answer (the user declined to answer now or is unavailable); ' +
-          'the question was recorded for `mnemosine question answer`. ' +
+          'the question was recorded for `mnemosyne question answer`. ' +
           'Continue with what you can WITHOUT inventing data and state explicitly what was blocked.',
       });
     },

@@ -54,9 +54,9 @@ const CASES: readonly Case[] = [
   ['error.POLICY_VALUE_UNKNOWN.fiscal_reader',
     { policy: 'declaracion_redondeo_a_pesos', value: 'half_up', known: 'cada_renglon, solo_el_pago' },
     'La política declaracion_redondeo_a_pesos vale "half_up" y este lector sólo entiende cada_renglon, ' +
-      'solo_el_pago. Corrígela en mnemosine pending.',
+      'solo_el_pago. Corrígela en mnemosyne pending.',
     'The policy declaracion_redondeo_a_pesos is set to "half_up" and this reader only understands ' +
-      'cada_renglon, solo_el_pago. Correct it in mnemosine pending.'],
+      'cada_renglon, solo_el_pago. Correct it in mnemosyne pending.'],
   // iva-workpaper.ts
   ['error.VALIDATION_ERROR.iva_workpaper.prior_balance_amount', { value: '-5' },
     'El saldo a favor de periodos anteriores vale "-5": debe ser un importe de cero o más.',
@@ -178,9 +178,9 @@ describe('the three closed readers of the panel: one sentence, three codes', () 
       params: { policy, value: 'half_up', known },
     });
     expect(e.message).toBe(
-      `The policy ${policy} is set to "half_up" and this reader only understands ${known}. Correct it in mnemosine pending.`);
+      `The policy ${policy} is set to "half_up" and this reader only understands ${known}. Correct it in mnemosyne pending.`);
     expect(e.localized('es')).toBe(
-      `La política ${policy} vale "half_up" y este lector sólo entiende ${known}. Corrígela en mnemosine pending.`);
+      `La política ${policy} vale "half_up" y este lector sólo entiende ${known}. Corrígela en mnemosyne pending.`);
   });
 
   it('the rounding of the case table is the one readFilingRounding throws', async () => {

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Command } from 'commander';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { riskOf } from '../../src/cli/kernel/risk.js';
 import { t, type TranslationKey } from '../../src/i18n/index.js';
 

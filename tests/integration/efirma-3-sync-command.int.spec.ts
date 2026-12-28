@@ -180,7 +180,7 @@ describe('one entity', () => {
     expect(second.code).toBe(4);
     expect(second.out).toContain('verified 2 requests, loaded 1 package, asked for nothing');
     expect(second.out).toMatch(/⚠ Invoice INV-430 .*aaaaaaaa-4300-4000-8000-000000000001/);
-    expect(second.out).toContain(`mnemosine sat download create --since 2026-07-31 --until 2026-09-30 --direction issued --kind xml --entity ${x.entityId}`);
+    expect(second.out).toContain(`mnemosyne sat download create --since 2026-07-31 --until 2026-09-30 --direction issued --kind xml --entity ${x.entityId}`);
     expect(sim.requests.join('')).not.toContain('TipoSolicitud="CFDI"');
     expect(first.out + second.out).not.toContain(SIMULATED_TOKEN);
   });
@@ -189,7 +189,7 @@ describe('one entity', () => {
     const x = await firm('not run');
     const skipped = await sync(one(x));
     expect(skipped.code).toBe(7);
-    expect(skipped.out).toContain('mnemosine sat unattended approve');
+    expect(skipped.out).toContain('mnemosyne sat unattended approve');
     expect((await sync(one(x), { dryRun: true, live: false })).code).toBe(7);
 
     await approve(x);
@@ -295,10 +295,10 @@ describe('every entity of the firm', () => {
 describe('the binary', () => {
   const dead = 'http://127.0.0.1:9/';
   const cli = (tenantId: string, ...args: string[]) => {
-    const r = spawnSync('npx', ['tsx', path.join(ROOT, 'src/cli/mnemosine.ts'), 'sat', 'download', 'sync', ...args], {
+    const r = spawnSync('npx', ['tsx', path.join(ROOT, 'src/cli/mnemosyne.ts'), 'sat', 'download', 'sync', ...args], {
       cwd: ROOT, encoding: 'utf8', timeout: 120_000,
       env: {
-        ...process.env, MNEMOSINE_TENANT: tenantId, AUTH_OIDC_ISSUER: '',
+        ...process.env, MNEMOSYNE_TENANT: tenantId, AUTH_OIDC_ISSUER: '',
         SAT_DESCARGA_AUTH_URL: dead, SAT_DESCARGA_SOLICITA_URL: dead, SAT_DESCARGA_VERIFICA_URL: dead, SAT_DESCARGA_DESCARGA_URL: dead,
       },
     });

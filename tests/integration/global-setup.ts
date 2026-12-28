@@ -39,7 +39,7 @@ export async function setup(): Promise<void> {
         'o, en su defecto, MIGRATION_DATABASE_URL / DATABASE_URL.'
     );
   }
-  const nombre = `mnemosine_it_${crypto.randomBytes(4).toString('hex')}`;
+  const nombre = `mnemosyne_it_${crypto.randomBytes(4).toString('hex')}`;
   const admin = new pg.Client({ connectionString: urlConBase(BASE_URL, 'postgres') });
   await admin.connect();
   // MNE-001-753: born sorting text as CI's database does, not as this cluster

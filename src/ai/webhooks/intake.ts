@@ -9,7 +9,7 @@ import type { AgentContext } from '../context.js';
 //
 // Security model:
 //   - The raw token exists exactly once, in the HTTP response of
-//     `mnemosine webhooks create`. The database stores ONLY its
+//     `mnemosyne webhooks create`. The database stores ONLY its
 //     sha256 hash; verification recomputes the hash and compares
 //     with crypto.timingSafeEqual (constant time).
 //   - A delivery is idempotent by (token_id, document_key): the

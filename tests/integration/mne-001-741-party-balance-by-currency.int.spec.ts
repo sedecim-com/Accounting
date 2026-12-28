@@ -106,7 +106,7 @@ async function cli(family: 'customer' | 'vendor', argv: string[]): Promise<Ran> 
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     const deps = {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
@@ -115,7 +115,7 @@ async function cli(family: 'customer' | 'vendor', argv: string[]): Promise<Ran> 
     if (family === 'customer') registerCustomerCommand(program, deps);
     else registerVendorCommand(program, deps);
     try {
-      await program.parseAsync(['node', 'mnemosine', family, ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+      await program.parseAsync(['node', 'mnemosyne', family, ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
     } catch (e) {
       errors.push(e);
       exitCode = exitCodeFor(e);

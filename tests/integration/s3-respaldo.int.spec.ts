@@ -30,7 +30,7 @@ let mine: BackupKeyForTests;
 beforeAll(async () => {
   mine = useThrowawayBackupKey();
   f = await crearInquilino('S3 respaldo');
-  directorio = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-respaldo-'));
+  directorio = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-respaldo-'));
   // Un dato reconocible: si la restauración lo trae, el ciclo cerró de verdad.
   await query(
     `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)

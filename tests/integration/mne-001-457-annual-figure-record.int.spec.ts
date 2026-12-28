@@ -37,7 +37,7 @@ async function cli(argv: string[], who: Who): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
@@ -45,7 +45,7 @@ async function cli(argv: string[], who: Who): Promise<CliResult> {
     };
     registerAnnualFigureCommand(p, deps);
     registerFilingWorkpaperCommand(p, deps);
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', who.entity, '-t', who.tenant, '-u', who.user]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', who.entity, '-t', who.tenant, '-u', who.user]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;
@@ -108,7 +108,7 @@ describe('annual figure record --kind profit_coefficient', () => {
     const blocked = await cli(paper('2026-05'), me(a));
     expect(blocked.exitCode).toBe(4);
     expect(isrOf(blocked).blockedBy).toEqual(['ISR-WP-NO-COEFFICIENT']);
-    expect(blocked.err).toContain('`mnemosine annual figure record --kind profit_coefficient`');
+    expect(blocked.err).toContain('`mnemosyne annual figure record --kind profit_coefficient`');
 
     const captured = await cli(record({}, ['--json']), me(a));
     expect(captured.exitCode, captured.err).toBe(0);
@@ -127,7 +127,7 @@ describe('annual figure record --kind profit_coefficient', () => {
     const amendment = '2025 amended return, operation 000222';
     const amended = await cli(record({ value: '0.0900', 'filed-on': '2026-05-02', source: amendment }), me(a));
     expect(amended.exitCode, amended.err).toBe(0);
-    expect(amended.err).toMatch(/mnemosine filing workpaper generate/);
+    expect(amended.err).toMatch(/mnemosyne filing workpaper generate/);
     const june = await cli(paper('2026-06'), me(a));
     expect(isrOf(june).inputs.coefficient).toMatchObject({ value: '0.0900', sourceFiledOn: '2026-05-02', sourceDocument: amendment });
     const rows = await stored(a.entityId);
@@ -278,7 +278,7 @@ describe('annual figure record --kind pending_tax_losses — MNE-001-420', () =>
     const may = await cli(paper('2026-05'), who);
     expect(may.exitCode).toBe(4);
     expect(isrOf(may).blockedBy).toEqual(['ISR-WP-LOSSES-STALE']);
-    expect(may.err).toContain('`mnemosine annual figure record --kind pending_tax_losses --year 2025`');
+    expect(may.err).toContain('`mnemosyne annual figure record --kind pending_tax_losses --year 2025`');
   }, 120_000);
 
   it('losses updated through an earlier month are captured, and the paper blocks for the INPC it cannot read', async () => {

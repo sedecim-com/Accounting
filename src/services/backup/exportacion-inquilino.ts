@@ -145,8 +145,8 @@ export interface ManifiestoExportacion {
    * foránea que nadie resuelve todavía, y `account_balances` volvería a
    * calcularse con los disparadores del mayor. Llamar «respaldo» a esto sería
    * exactamente la mentira que este módulo existe para no contar. Para
-   * recuperación ante desastre: `mnemosine backup create` (instalación entera)
-   * y `mnemosine backup restore`.
+   * recuperación ante desastre: `mnemosyne backup create` (instalación entera)
+   * y `mnemosyne backup restore`.
    */
   restaurable: false;
   creado: string;

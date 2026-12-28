@@ -24,7 +24,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine rep
+// mnemosyne rep
 //
 // El complemento de pago desde la terminal: lo que ESPERA un REP (los
 // pagos sobre PPD sin comprobante — recibidos, con el IVA aparcado en

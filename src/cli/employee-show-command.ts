@@ -75,11 +75,11 @@ const EXAMPLES = `
 Examples:
   # One record by the number on the payslip; RFC, CURP and NSS show only
   # their last three characters.
-  mnemosine employee show E-0042
+  mnemosyne employee show E-0042
   # For a shared screen: identifiers, e-mail and phone are hidden entirely.
-  mnemosine employee show E-0042 --redacted
+  mnemosyne employee show E-0042 --redacted
   # The same record as JSON, by id, for a script.
-  mnemosine employee show 3b2f6f0e-1c1d-4f5e-9a0b-7d6c5e4f3a21 --json
+  mnemosyne employee show 3b2f6f0e-1c1d-4f5e-9a0b-7d6c5e4f3a21 --json
 `;
 
 export function registerEmployeeShow(family: Command, kit: EmployeeLeafKit): void {

@@ -15,6 +15,7 @@ dist/
 # siguiente respaldo puede llevar credenciales reales.
 .env.backup-*
 .env.*.local
+mnemosyne.config.json
 mnemosine.config.json
 
 # Material criptográfico real. Los certificados de tests/fixtures/certs son
@@ -41,6 +42,7 @@ mnemosine.config.json
 !tests/fixtures/certs/*.cer
 
 # Bóveda local de desarrollo (material cifrado de e.firma/CSD)
+.mnemosyne/
 .mnemosine/
 vault-local/
 

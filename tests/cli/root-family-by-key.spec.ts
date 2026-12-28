@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest';
 import type { Command } from 'commander';
-import { autoPostIgnoredWarning, freshRescueIntro, program, setupPrompt } from '../../src/cli/mnemosine.js';
+import { autoPostIgnoredWarning, freshRescueIntro, program, setupPrompt } from '../../src/cli/mnemosyne.js';
 import { riskOf } from '../../src/cli/kernel/risk.js';
 import { palette } from '../../src/cli/palette.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
@@ -49,14 +49,14 @@ describe('the first-run rescue offers the other language', () => {
     const lines = freshRescueIntro(['No database configured'], plain);
     expect(lines.slice(1)).toEqual([
       '  · No database configured',
-      'Para usar Mnemosine en español: mnemosine idioma es',
+      'Para usar Mnemosyne en español: mnemosyne idioma es',
     ]);
   });
 
   it('under Spanish: the gaps, then the English line', () => {
     setLanguage('es');
     const lines = freshRescueIntro([], plain);
-    expect(lines.at(-1)).toBe('To use Mnemosine in English: mnemosine lang en');
+    expect(lines.at(-1)).toBe('To use Mnemosyne in English: mnemosyne lang en');
   });
 });
 
@@ -65,11 +65,11 @@ describe('the auto-post warning is said in the user language', () => {
     setLanguage('en');
     const said = autoPostIgnoredWarning(plain);
     expect(said).toContain(
-      'Warning: the auto-post asked for by flag or by mnemosine.config.json is IGNORED: ' +
+      'Warning: the auto-post asked for by flag or by mnemosyne.config.json is IGNORED: ' +
         "the firm's panel does not authorize it."
     );
     expect(said).toContain(
-      '\n  Turning it on belongs to the panel (`mnemosine pending`), and it requires the shadow evidence. ' +
+      '\n  Turning it on belongs to the panel (`mnemosyne pending`), and it requires the shadow evidence. ' +
         'Turning it off can be local.'
     );
   });
@@ -78,9 +78,9 @@ describe('the auto-post warning is said in the user language', () => {
     setLanguage('es');
     const said = autoPostIgnoredWarning(plain);
     expect(said).toContain(
-      'Aviso: el auto-posteo pedido por bandera o por mnemosine.config.json se IGNORA: el panel del despacho no lo autoriza.'
+      'Aviso: el auto-posteo pedido por bandera o por mnemosyne.config.json se IGNORA: el panel del despacho no lo autoriza.'
     );
-    expect(said).toContain('\n  Encender es del panel (`mnemosine pending`), y exige la evidencia de sombra.');
+    expect(said).toContain('\n  Encender es del panel (`mnemosyne pending`), y exige la evidencia de sombra.');
   });
 });
 
@@ -117,7 +117,7 @@ describe('the risk notes of the root family are English in place', () => {
     } finally {
       process.stdout.write = write;
     }
-    expect(help).toContain('mnemosine ask "How much creditable VAT did I accrue in July"');
+    expect(help).toContain('mnemosyne ask "How much creditable VAT did I accrue in July"');
     expect(help).not.toMatch(/Cuanto IVA|Saldo de la cuenta/);
   });
 });

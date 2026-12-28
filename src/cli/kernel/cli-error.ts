@@ -65,7 +65,7 @@ export class CliError extends Error {
    *
    * `language` es para quien necesita un idioma CONCRETO sin mover el idioma
    * activo del proceso: hoy, las pruebas. Omitido, manda el activo, que es lo
-   * que hace `reportError` (src/cli/mnemosine.ts).
+   * que hace `reportError` (src/cli/mnemosyne.ts).
    */
   localized(language?: Language): string {
     return this.keyed ? renderKeyed(this.keyed, language) : this.message;

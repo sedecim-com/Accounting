@@ -16,7 +16,7 @@ import { t } from '../i18n/index.js';
 import { FLOOR_SOMBRA_ACUERDO, FLOOR_SOMBRA_DIAS, FLOOR_SOMBRA_VEREDICTOS } from '../ai/floor.js';
 
 // ============================================================
-// mnemosine ai
+// mnemosyne ai
 //
 // La familia de MÉTRICAS del agente — no de sus capacidades. Todo lo que
 // el agente hace ya vive en otras familias (drafts, review, questions,

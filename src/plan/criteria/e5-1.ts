@@ -245,7 +245,7 @@ export const E5_1: Criterio[] = [
       // cuyos `resetDeclarations()` vacían el registro de riesgo — así que
       // cualquier prueba que la importara auditaba un programa con cero
       // declaraciones y pasaba en el vacío.
-      const { program } = await import('../../cli/mnemosine.js');
+      const { program } = await import('../../cli/mnemosyne.js');
       const { auditarContraLineaBase, LINEA_BASE, DEUDA_DE_LLAVES } = await import(
         '../../cli/kernel/audit.js'
       );
@@ -461,7 +461,7 @@ export const E5_1: Criterio[] = [
       //     el literal en su sitio, la acusación podía dejar de emitirse y el
       //     criterio seguía verde. Aquí se corre el auditor sobre el binario
       //     de verdad y se CUENTAN las acusaciones.
-      const { program } = await import('../../cli/mnemosine.js');
+      const { program } = await import('../../cli/mnemosyne.js');
       const { auditProgram, esDeudaDeLlave, DEUDA_DE_LLAVES } = await import('../../cli/kernel/audit.js');
       const acusadas = auditProgram(program).filter(esDeudaDeLlave);
       if (acusadas.length === 0) {
@@ -562,7 +562,7 @@ export const E5_1: Criterio[] = [
       // regla R11 del auditor devolvía cero violaciones: no tenía sobre qué
       // correr. Un verde por no tener nada que mirar es el defecto que este
       // sprint persigue, y aquí estaba en el instrumento mismo.
-      const { program } = await import('../../cli/mnemosine.js');
+      const { program } = await import('../../cli/mnemosyne.js');
       const { riskOf } = await import('../../cli/kernel/risk.js');
       const { hojasDe } = await import('../../cli/kernel/riesgos-retrofit.js');
 
@@ -663,7 +663,7 @@ export const E5_1: Criterio[] = [
       if (!existe('src/ai/tools/superficie.ts')) {
         return falla('no existe la superficie nombrada: la desatendida vuelve a recibir todo por omisión');
       }
-      const cli = codigoDe('src/cli/mnemosine.ts');
+      const cli = codigoDe('src/cli/mnemosyne.ts');
       // La expresión admite el ternario de S0.6: con --live viaja la
       // superficie completa y sin ella la variante SANDBOX (misma lista menos
       // las dos lecturas externas). Lo que se afirma es que la opción
@@ -755,7 +755,7 @@ export const E5_1: Criterio[] = [
       // las opciones de sesión acepten un historial y que el camino de
       // --continue lo alimente desde getSessionMessages.
       const tipos = codigoDe('src/ai/providers/index.ts');
-      const cli = codigoDe('src/cli/mnemosine.ts');
+      const cli = codigoDe('src/cli/mnemosyne.ts');
       if (!/historial/.test(tipos)) {
         return falla(
           'CreateLlmSessionOptions no acepta historial: --continue anexa transcript pero el ' +
@@ -1087,7 +1087,7 @@ export const E5_1: Criterio[] = [
       if (!/declareRisk\(stats,\s*\{\s*risk:\s*'lectura',\s*agent:\s*true/.test(cmd)) {
         return falla('ai stats dejó de ser lectura abierta al agente: medirse a sí mismo es el único privilegio que debe tener');
       }
-      return /registerAiCommand\(program/.test(codigoDe('src/cli/mnemosine.ts'))
+      return /registerAiCommand\(program/.test(codigoDe('src/cli/mnemosyne.ts'))
         ? ok('ai stats registrado: buckets sobre ai_drafts, atribución por rastro y delta a la vista')
         : falla('registerAiCommand no está en el binario: la calibración existiría sin superficie');
     },
@@ -1128,7 +1128,7 @@ export const E5_1: Criterio[] = [
       if (!/duration_ms/.test(codigoDe('src/ai/usage-ledger.ts'))) {
         return falla('el ledger de uso dejó de persistir la duración que los runners miden');
       }
-      const cli = codigoDe('src/cli/mnemosine.ts');
+      const cli = codigoDe('src/cli/mnemosyne.ts');
       // El criterio afirma la CONDUCTA —que la corrida quede registrada—, no
       // el nombre de la función que la registra. Afirmaba
       // `registrarCorridaIngesta(ctx` y se puso rojo el día que A7·3 partió
@@ -1376,7 +1376,7 @@ export const E5_1: Criterio[] = [
       // Y el guardián mira el objeto que la pieza produce: el program
       // EMBARCADO, no un árbol inventado. Ésta es la lección entera.
       const spec = codigoDe('tests/cli/completion-command.spec.ts');
-      return /from '\.\.\/\.\.\/src\/cli\/mnemosine\.js'/.test(spec)
+      return /from '\.\.\/\.\.\/src\/cli\/mnemosyne\.js'/.test(spec)
         ? ok('el completado se genera del árbol embarcado, con escape global y sin reexpansión en el consumidor')
         : falla('la prueba del completado dejó de importar el program embarcado: volvería a certificar un árbol de juguete');
     },
@@ -1588,7 +1588,7 @@ export const E5_1: Criterio[] = [
 
       // 4. Y la hoja que llama un cron COMPONE su código en vez de fijarlo.
       //    `failed > 0 ? 1 : 0` no lo veía ningún censo de `shutdown(1)`.
-      const raiz = codigoDe('src/cli/mnemosine.ts');
+      const raiz = codigoDe('src/cli/mnemosyne.ts');
       if (/shutdown\(failed > 0 \? 1 : 0\)/.test(raiz)) {
         return falla('`outbox run` volvió a fijar su código a 1: el lote entero informa lo mismo tras un corte de red que tras una credencial revocada');
       }
@@ -1643,7 +1643,7 @@ export const E5_1: Criterio[] = [
       // Y la capa de Commander: sin exitOverride, un error de uso sale
       // por el process.exit() propio de Commander, con código 1 y sin
       // drenar las atestaciones ni cerrar el pool.
-      const raiz = codigoDe('src/cli/mnemosine.ts');
+      const raiz = codigoDe('src/cli/mnemosyne.ts');
       return /exitOverride/.test(raiz)
         ? ok(`ninguna hoja aplasta su código de salida (${archivos.length} archivos barridos) y Commander pasa por la puerta del kernel`)
         : falla('el program perdió exitOverride: los errores de uso saldrían con 1 y sin cerrar el pool');
@@ -1671,7 +1671,7 @@ export const E5_1: Criterio[] = [
     ],
     evaluar: () => {
       const arnes = codigoDe('scripts/eval-clasificador.ts');
-      const hoja = codigoDe('src/cli/mnemosine.ts');
+      const hoja = codigoDe('src/cli/mnemosyne.ts');
       // La MISMA constante en los dos sitios: el arnés no puede medir una
       // superficie que la hoja no embarca, ni al revés.
       if (!/herramientas: SUPERFICIE_INGESTA/.test(arnes)) {
@@ -1717,9 +1717,9 @@ export const E5_1: Criterio[] = [
     ],
     evaluar: () => {
       // Los DOS caminos, contados. Reparar uno y dejar el otro es la instancia,
-      // no la clase: `mnemosine init` clasifica por lotes igual que `ingest`.
+      // no la clase: `mnemosyne init` clasifica por lotes igual que `ingest`.
       const caminos = [
-        { rel: 'src/cli/mnemosine.ts', nombre: 'la hoja de ingest' },
+        { rel: 'src/cli/mnemosyne.ts', nombre: 'la hoja de ingest' },
         { rel: 'src/cli/init/s5-import.ts', nombre: 'el alta (init)' },
       ];
       for (const c of caminos) {
@@ -1748,14 +1748,14 @@ export const E5_1: Criterio[] = [
     paquete: 'E5.1',
     id: 'messages-cite-live-commands',
     enunciado:
-      'Ningún mensaje de src/ manda al contador a un `mnemosine <familia> <verbo>` que el binario no tiene',
+      'Ningún mensaje de src/ manda al contador a un `mnemosyne <familia> <verbo>` que el binario no tiene',
     mutantes: [
       {
         // The hint lives in the catalogue since MNE-001-733; the mutant follows it there.
         archivo: 'src/i18n/en.ts',
-        de: "'`mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending define {policy}`',",
+        de: "'`mnemosyne pending reopen {policy}` (if it was already defined) and then `mnemosyne pending define {policy}`',",
         // Split so the acceptance grep of #300 over src/ stays empty.
-        a: "'`mnemosine pending reopen {policy}` (if it was already defined) and then `mnemosine pending " + "resolve {policy}`',",
+        a: "'`mnemosyne pending reopen {policy}` (if it was already defined) and then `mnemosyne pending " + "resolve {policy}`',",
         porque:
           'el-verbo-muerto: `pending` nunca tuvo el verbo `resolve` y catorce mensajes mandaban ahí al contador en plena semana de cierre (#300)',
       },
@@ -1763,29 +1763,29 @@ export const E5_1: Criterio[] = [
         // The sweep's DEAD note lives in the catalogue since MNE-001-809; the mutant follows it there.
         archivo: 'src/i18n/en.ts',
         de: "and `POST /v1/webhooks/deliveries/<deliveryId>/retry`.',",
-        a: "and `mnemosine subscription delivery " + "list <subscriptionId>`.',",
+        a: "and `mnemosyne subscription delivery " + "list <subscriptionId>`.',",
         porque:
           'el-verbo-muerto bajo un menú vivo: `subscription delivery` existe y `list` no; el grep por familia no lo ve (#300)',
       },
       {
         // The orphan draft's refusal lives in the catalogue since MNE-001-825; the mutant follows it there.
         archivo: 'src/i18n/en.ts',
-        de: 'Reject it in `mnemosine review`',
-        a: 'Reject it with `mnemosine review ' + 'reject`',
+        de: 'Reject it in `mnemosyne review`',
+        a: 'Reject it with `mnemosyne review ' + 'reject`',
         porque:
           'el-verbo-muerto tras una hoja: `review` es interactivo y no declara argumentos, así que `reject` sólo puede ser un verbo que no tiene (#300)',
       },
       {
         // MNE-001-306 registered `inpc import`; the mutant now kills the verb under the live family.
         archivo: 'src/services/fiscal/inpc/inpc-service.ts',
-        de: "'Cargar la serie del INEGI/DOF: `mnemosine inpc import --file <archivo> --source <dof|inegi|manual>` es el comando '",
-        a: "'Cargar la serie del INEGI/DOF: `mnemosine inpc " + "load --file <archivo>` es el comando '",
+        de: "'Cargar la serie del INEGI/DOF: `mnemosyne inpc import --file <archivo> --source <dof|inegi|manual>` es el comando '",
+        a: "'Cargar la serie del INEGI/DOF: `mnemosyne inpc " + "load --file <archivo>` es el comando '",
         porque:
           'el-verbo-muerto bajo una familia viva: `inpc` existe y `load` no; el remedio mandaría a un comando que el binario no tiene (#300)',
       },
     ],
     evaluar: async () => {
-      const { program } = await import('../../cli/mnemosine.js');
+      const { program } = await import('../../cli/mnemosyne.js');
       const dead: string[] = [];
       let live = 0;
       for (const abs of fuentes('src')) {
@@ -1795,9 +1795,9 @@ export const E5_1: Criterio[] = [
       }
       // On an empty tree «no dead citation» is silence, not conformity: it
       // must have resolved real citations against the binary to say green.
-      if (live === 0) return falla('no encontré ninguna cita viva de `mnemosine` en src/: no hubo nada que comprobar');
+      if (live === 0) return falla('no encontré ninguna cita viva de `mnemosyne` en src/: no hubo nada que comprobar');
       return dead.length === 0
-        ? ok('cada `mnemosine <familia> <verbo>` citado en una cadena de src/ existe en el binario')
+        ? ok('cada `mnemosyne <familia> <verbo>` citado en una cadena de src/ existe en el binario')
         : falla(
             `${dead.length} mensaje(s) mandan a un comando que no existe — p. ej. ${dead.slice(0, 3).join(' · ')}`
           );
@@ -1806,7 +1806,7 @@ export const E5_1: Criterio[] = [
   {
     paquete: 'E5.1',
     id: 'shared-project-file-runs-and-sends-nothing-unapproved',
-    // MNE-001-452 (#645). A project's mnemosine.config.json is shared with
+    // MNE-001-452 (#645). A project's mnemosyne.config.json is shared with
     // whoever clones it. Six checks keep it from running a command, carrying a
     // credential or sending someone's key elsewhere without its reader's
     // consent; each mutant removes one. The behaviour itself is pinned by
@@ -1824,7 +1824,7 @@ export const E5_1: Criterio[] = [
         archivo: 'src/ai/providers/config.ts',
         de: '    if (isProjectOrigin(origin)) assertProjectHelperAllowed(name, origin, profile, own);\n',
         a: '',
-        porque: "helper-runs-unasked: anyone who runs mnemosine in the folder runs the project's command in a shell again",
+        porque: "helper-runs-unasked: anyone who runs mnemosyne in the folder runs the project's command in a shell again",
       },
       {
         archivo: 'src/ai/providers/config.ts',
@@ -1841,7 +1841,7 @@ export const E5_1: Criterio[] = [
       {
         archivo: 'src/ai/providers/config.ts',
         de: 'const beneath = source !== ownFile && fs.existsSync(ownFile) ? readConfigAt(ownFile, false) : null;',
-        a: 'const beneath: MnemosineConfig | null = null;',
+        a: 'const beneath: MnemosyneConfig | null = null;',
         porque: "own-profiles-hidden: a project file hides every profile of the reader's own file, their helpers included",
       },
       {
@@ -1876,7 +1876,7 @@ export const E5_1: Criterio[] = [
         ],
         [
           has(config, 'const beneath = source !== ownFile && fs.existsSync(ownFile) ? readConfigAt(ownFile, false) : null;') &&
-            has(config, 'const layers: Array<[MnemosineConfig, string | null]> = beneath ? [[beneath, ownFile]] : [];'),
+            has(config, 'const layers: Array<[MnemosyneConfig, string | null]> = beneath ? [[beneath, ownFile]] : [];'),
           "listProfiles no longer layers the reader's own profiles beneath the project file",
         ],
         [
@@ -1896,7 +1896,7 @@ export const E5_1: Criterio[] = [
 // ============================================================
 // DEAD VERBS IN MESSAGES (#300)
 //
-// A message that ends in «run `mnemosine X Y`» is the system telling the
+// A message that ends in «run `mnemosyne X Y`» is the system telling the
 // accountant what to do; if `X Y` is not in the binary, the one instruction
 // they got is false. The census is the live commander tree (names AND
 // aliases, since a Spanish alias is a legal invocation), the same one
@@ -1904,8 +1904,8 @@ export const E5_1: Criterio[] = [
 // because src/ cannot import scripts/.
 //
 // Only STRING LITERALS are read (comments may cite history), through the
-// seam so a mirror can reintroduce a dead verb. `mnemosine` is also a
-// word in prose («mnemosine does not transmit…»), so a first token that is
+// seam so a mirror can reintroduce a dead verb. `mnemosyne` is also a
+// word in prose («mnemosyne does not transmit…»), so a first token that is
 // no family counts only when the text is shaped like a command: inside
 // backticks, opening the literal (a doctor `fix:`), or followed by a flag or
 // a `<placeholder>`. A citation that says of itself «que (todavía) no existe»
@@ -1919,11 +1919,11 @@ export interface CliNode {
   registeredArguments: readonly unknown[];
 }
 
-const CITATION = /\bmnemosine((?: [a-z][a-z0-9_-]*)+)/g;
+const CITATION = /\bmnemosyne((?: [a-z][a-z0-9_-]*)+)/g;
 const DECLARED_ABSENT = /^`?,? (?:que (?:todavía )?no existe|which does not exist)/;
 
 /**
- * The `mnemosine …` citations in one file's string literals: how many the
+ * The `mnemosyne …` citations in one file's string literals: how many the
  * binary answers, and the ones it does not.
  */
 export function commandCitations(
@@ -1951,11 +1951,11 @@ export function commandCitations(
       // Past the last command there are only arguments, and a menu has none:
       // the extra word is a verb it lacks. A leaf that declares no argument
       // is judged the same way only when the text is command-shaped, since
-      // «mnemosine status for …» in prose is a sentence, not an invocation.
+      // «mnemosyne status for …» in prose is a sentence, not an invocation.
       const extra = depth > 0 && depth < tokens.length;
       const deadVerb =
         extra && (node.commands.length > 0 || (commandShaped && node.registeredArguments.length === 0));
-      if (unknownFamily || deadVerb) out.push(`mnemosine ${tokens.slice(0, depth + 1).join(' ')}`);
+      if (unknownFamily || deadVerb) out.push(`mnemosyne ${tokens.slice(0, depth + 1).join(' ')}`);
       else if (depth > 0) live++;
     }
   };

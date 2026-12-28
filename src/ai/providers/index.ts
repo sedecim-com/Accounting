@@ -1,6 +1,6 @@
 import type { AgentContext } from '../context.js';
 import { buildSystemBlocks } from '../system-prompt.js';
-import { MnemosineAgent } from '../agent.js';
+import { MnemosyneAgent } from '../agent.js';
 import { OpenAiCompatSession } from './openai-compat.js';
 import { createOpenAiClient } from './openai-client.js';
 import { createAnthropicClient } from './anthropic-client.js';
@@ -30,7 +30,7 @@ export type { LlmSession, ResolvedProfile, ProviderProfile, SessionCallbacks } f
 
 // ============================================================
 // SESSION FACTORY
-// anthropic → MnemosineAgent (native BetaToolRunner: adaptive
+// anthropic → MnemosyneAgent (native BetaToolRunner: adaptive
 //   thinking, prompt caching, thinking-block replay).
 // openai-compatible → OpenAiCompatSession (manual loop over
 //   Chat Completions: Hermes/Nous, Hermes Agent, Ollama, etc.).
@@ -58,7 +58,7 @@ export interface CreateLlmSessionOptions {
    * propiedad por accidente en la desatendida.
    */
   herramientas?: readonly string[];
-  /** A3 · presupuesto: directorio del mnemosine.config.json (default cwd). */
+  /** A3 · presupuesto: directorio del mnemosyne.config.json (default cwd). */
   cwd?: string;
   /** A3: aviso al 80% del presupuesto — el chat lo imprime; los jobs a stderr. */
   onBudgetWarning?: (status: BudgetStatus) => void;
@@ -116,16 +116,16 @@ export async function createLlmSession(
   // directorio (assertWithinBudget, arriba), y la sección `compaction` y la
   // ventana del perfil tienen que salir del MISMO archivo. Con dos directorios
   // distintos, un trabajo lanzado sobre otra carpeta leería el tope de gasto de
-  // un mnemosine.config.json y el umbral de compactación de otro.
+  // un mnemosyne.config.json y el umbral de compactación de otro.
   const compaction = opts.compaction ?? resolveCompactionConfig(opts.cwd);
 
   if (profile.apiKey) opts.onCredential?.(profile.apiKey);
   let session: LlmSession;
   if (profile.type === 'anthropic') {
-    // SECURITY: built in anthropic-client.ts, which `mnemosine status` probes
+    // SECURITY: built in anthropic-client.ts, which `mnemosyne status` probes
     // with too: the profile's key or the SDK's own sources, nothing else.
     const client = createAnthropicClient(profile);
-    session = new MnemosineAgent(client, ctx, systemBlocks, budgeted, profile.model, profile.name, {
+    session = new MnemosyneAgent(client, ctx, systemBlocks, budgeted, profile.model, profile.name, {
       compaction,
       cwd: opts.cwd,
       grounding: opts.grounding,

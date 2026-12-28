@@ -47,7 +47,7 @@ import {
 //          sales against inventory per item, and one recost row per corrected
 //          movement naming it;
 //        · in any other period, nothing posts into it: the item's difference
-//          waits as a draft in `mnemosine review`, dated in the first open
+//          waits as a draft in `mnemosyne review`, dated in the first open
 //          period on or after this write. A pending draft of the item is
 //          withdrawn first and the new one carries the whole difference; its
 //          recost rows are written when a person approves it

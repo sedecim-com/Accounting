@@ -9,7 +9,7 @@ import { loadMovements, lockItems, nextSeq, type InventoryScope, type StoredMove
 // MNE-001-1211 (#1464, part 10 of 14) · A PHYSICAL COUNT REACHES THE BOOKS
 // WHEN ITS DRAFT IS APPROVED, NOT WHEN IT IS RECORDED
 //
-// `inventory count record` (count-record.ts) leaves a draft in `mnemosine
+// `inventory count record` (count-record.ts) leaves a draft in `mnemosyne
 // review`; the item stays as it was. When a person approves it, draft-service
 // posts its entry and calls `settleApprovedCount` in the same transaction,
 // which writes the `count_adjustment` movement. This module holds what both

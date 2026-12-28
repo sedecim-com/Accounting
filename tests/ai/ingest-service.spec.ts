@@ -790,7 +790,7 @@ describe('ING-2 · #319 — without a model, and after its failure', () => {
     const r = await report;
     expect(r.results[0].detail).toMatch(/bill inbox list/);
     expect(r.results[1]).toMatchObject({ status: 'blocked', toCode: true });
-    expect(r.results[1].detail).toMatch(/mnemosine cfdi post UUID-2/);
+    expect(r.results[1].detail).toMatch(/mnemosyne cfdi post UUID-2/);
     expect(r.results[1].detail).toMatch(/cfdi list --direction emitido --type cfdi_ingreso --status pending/);
     expect(r.results[1].detail).not.toMatch(/bill inbox/);
     expect(r).toMatchObject({ toCode: 2, issuedToCode: 1 });
@@ -798,7 +798,7 @@ describe('ING-2 · #319 — without a model, and after its failure', () => {
     const summary = leftToCodeSummary(r)!;
     expect(summary).toMatch(/^2 left to code/);
     expect(summary).toMatch(/bill inbox edit/);
-    expect(summary).toMatch(/1 .*mnemosine cfdi post <uuid>/);
+    expect(summary).toMatch(/1 .*mnemosyne cfdi post <uuid>/);
     expect(leftToCodeSummary({ ...r, toCode: 1, issuedToCode: 1 })).not.toMatch(/bill inbox/);
     expect(leftToCodeSummary({ ...r, toCode: 0, issuedToCode: 0 })).toBeNull();
   });
@@ -910,7 +910,7 @@ describe('MNE-001-490 · #692 — a received credit note is not drafted', () => 
     expect(session.runTurn).toHaveBeenCalledTimes(1);
     expect(r.results[0]).toMatchObject({ status: 'blocked', toInbox: true });
     expect(r.results[0].toCode).toBeUndefined();
-    expect(r.results[0].detail).toMatch(/mnemosine bill inbox run/);
+    expect(r.results[0].detail).toMatch(/mnemosyne bill inbox run/);
     expect(r.results[0].detail).toMatch(/bill inbox list/);
     expect(r).toMatchObject({ toCode: 0, toInbox: 1 });
     expect(leftToCodeSummary(r)).toBeNull();
@@ -920,7 +920,7 @@ describe('MNE-001-490 · #692 — a received credit note is not drafted', () => 
     const { report } = run({ noModel: true, plan: [], files: ['/tmp/e.xml', '/tmp/b.xml'], uploads: [received(), makeUpload()] });
     const r = await report;
     expect(r.results[0]).toMatchObject({ status: 'blocked', toInbox: true });
-    expect(r.results[0].detail).toMatch(/mnemosine bill inbox run/);
+    expect(r.results[0].detail).toMatch(/mnemosyne bill inbox run/);
     expect(r.results[0].detail).not.toMatch(/no model provider/);
     expect(r).toMatchObject({ toCode: 1, toInbox: 1 });
   });
@@ -933,15 +933,15 @@ describe('MNE-001-490 · #692 — a received credit note is not drafted', () => 
     expect(session.runTurn).not.toHaveBeenCalled();
     expect(r.status).toBe('blocked');
     expect(r.toInbox).toBe(true);
-    expect(r.detail).toContain(`mnemosine cfdi post ${String(issued.xmlDocument.cfdi_uuid)}`);
+    expect(r.detail).toContain(`mnemosyne cfdi post ${String(issued.xmlDocument.cfdi_uuid)}`);
   });
 
   it('I4 · the dry run promises a received type E the inbox, not a draft', () => {
-    expect(previewRoute('E', 'received', CLOSED)).toMatch(/mnemosine bill inbox run/);
+    expect(previewRoute('E', 'received', CLOSED)).toMatch(/mnemosyne bill inbox run/);
     expect(previewRoute('E', 'received', OPEN)).not.toMatch(/AI classification/);
-    expect(previewRoute('E', 'issued', CLOSED)).toMatch(/mnemosine cfdi post/);
+    expect(previewRoute('E', 'issued', CLOSED)).toMatch(/mnemosyne cfdi post/);
     expect(previewRoute('I', 'issued', CLOSED)).toMatch(/sale draft/);
-    expect(previewRoute('I', 'received', CLOSED)).toMatch(/AI classification → draft for `mnemosine review`/);
+    expect(previewRoute('I', 'received', CLOSED)).toMatch(/AI classification → draft for `mnemosyne review`/);
     expect(previewRoute('I', 'received', OPEN)).toMatch(/auto-posted only if every gate passes/);
     expect(previewRoute('P', 'received', CLOSED)).toMatch(/^REP/);
   });

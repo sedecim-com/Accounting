@@ -2,13 +2,13 @@
 
 Un PAC —Proveedor Autorizado de Certificación— es quien timbra el CFDI ante el SAT: recibe el comprobante, le estampa el folio fiscal y lo reporta. Esta página es el mapa de conexión: qué hay en el código hoy, qué proveedores se investigaron y con qué evidencia, y en qué orden se planea construir.
 
-Lo que no es: una promesa. **Hoy mnemosine no timbra en producción con ningún PAC.** Hacerlo requerirá un contrato firmado con el proveedor, credenciales que este repositorio no trae, y una verificación manual de vigencia que ninguna fuente legible por máquina acredita (ver abajo). Lo que sí existe en materia fiscal —el espejo de CFDI, la consulta de estatus ante el SAT— está en [[Fiscal-mexicano]].
+Lo que no es: una promesa. **Hoy mnemosyne no timbra en producción con ningún PAC.** Hacerlo requerirá un contrato firmado con el proveedor, credenciales que este repositorio no trae, y una verificación manual de vigencia que ninguna fuente legible por máquina acredita (ver abajo). Lo que sí existe en materia fiscal —el espejo de CFDI, la consulta de estatus ante el SAT— está en [[Fiscal-mexicano]].
 
 ---
 
 ## La regla de custodia, primero
 
-El CSD —el certificado de sello digital del contribuyente, con su llave privada— vive en la bóveda y **no sale de ahí**. Al PAC solo viaja XML **ya sellado** por mnemosine. De esa regla se deriva todo lo demás de esta página:
+El CSD —el certificado de sello digital del contribuyente, con su llave privada— vive en la bóveda y **no sale de ahí**. Al PAC solo viaja XML **ya sellado** por mnemosyne. De esa regla se deriva todo lo demás de esta página:
 
 - Solo se consideran proveedores cuyo flujo **por omisión** acepte el XML pre-sellado. El que exige subir la llave `.key` con su contraseña queda fuera sin discusión: Facturama la pide «exclusivamente por este medio», por RFC emisor, sin alternativa — y además el PDF oficial del SAT confirma que ni siquiera es PAC ([guía de carga de CSD](https://apisandbox.facturama.mx/guias/api-multi/csds)).
 - Los métodos del proveedor que sellan por ti se declaran **prohibidos en el propio adaptador**. El de Sovos ya trae la lista `METODOS_PROHIBIDOS` ([`sovos-reachcore-adapter.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/integrations/mexico/pac/sovos-reachcore-adapter.ts), línea 66); el plan de fichas (abajo) codifica lo mismo por proveedor: `sign_stamp` de Finkok, los campos `certBase64`/`keyBase64` de Prodigia, etcétera.

@@ -81,7 +81,7 @@ const flat = (lines: Array<{ account_code: string; debit_amount: string | null; 
 
 /** The real leaf `bill void`, answering yes to its question: what it printed, its exit code and its refusals. */
 async function cli(...argv: string[]): Promise<{ out: string; exitCode?: number; errors: string[]; asked: string[] }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[], asked: [] as string[] };
   const id = (text: string) => text;
   registerBillCommand(program, {
@@ -93,7 +93,7 @@ async function cli(...argv: string[]): Promise<{ out: string; exitCode?: number;
   const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
   try {
-    await program.parseAsync(['node', 'mnemosine', 'bill', 'void', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', 'bill', 'void', ...argv, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     stdout.mockRestore();
     stderr.mockRestore();

@@ -266,7 +266,7 @@ describe('checkBatch — sólo desde staged, error por fila con su número', () 
     mockQuery.mockResolvedValueOnce({ rows: [fila(1, payloadValido()), fila(2, payloadValido())] });
     mockCheckDraft.mockRejectedValueOnce(new NotFoundError('Account', '9999'));
     mockCheckDraft.mockRejectedValueOnce(
-      new ValidationError('No open fiscal period covers 2026-08-20. Open it with `mnemosine period open`.')
+      new ValidationError('No open fiscal period covers 2026-08-20. Open it with `mnemosyne period open`.')
     );
     cliente.query.mockResolvedValueOnce({ rows: [lote('staged')] });
     cliente.query.mockResolvedValueOnce({ rows: [] });

@@ -16,12 +16,12 @@ import { CliError } from './cli-error.js';
 //
 // Precedence, one rule for the whole CLI:
 //   1. --entity <id|name>        explicit beats everything
-//   2. MNEMOSINE_ENTITY          for CI and scripts
+//   2. MNEMOSYNE_ENTITY          for CI and scripts
 //   3. the stored active entity  set by `entity use`
 //   4. the only entity there is  convenience for single-tenant setups
 //
 // The store is USER state, not project configuration: it lives in
-// ~/.mnemosine/state.json and never in mnemosine.config.json,
+// ~/.mnemosyne/state.json and never in mnemosyne.config.json,
 // which is project-scoped and may be committed. Which company a
 // bookkeeper is looking at right now is not a fact about the repo.
 //
@@ -57,11 +57,17 @@ function readCachedLanguage(raw: unknown): CachedEntityLanguage | undefined {
 }
 
 export function statePath(home = os.homedir()): string {
+  return path.join(home, '.mnemosyne', 'state.json');
+}
+
+function legacyStatePath(home = os.homedir()): string {
   return path.join(home, '.mnemosine', 'state.json');
 }
 
 export function readState(home = os.homedir()): CliState {
-  const file = statePath(home);
+  const primary = statePath(home);
+  const legacy = legacyStatePath(home);
+  const file = fs.existsSync(primary) ? primary : legacy;
   try {
     if (!fs.existsSync(file)) return {};
     const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'));
@@ -146,7 +152,7 @@ function dropEntityLanguage(home: string): void {
 
 /**
  * How this process decides its language again once it knows its entity. Only the
- * binary sets it (`mnemosine.ts`, under `require.main`): a test or a script that
+ * binary sets it (`mnemosyne.ts`, under `require.main`): a test or a script that
  * imports a command neither changes its language nor writes the person's state.
  */
 let decideAgain: ((entity: EntityLocale) => void) | null = null;
@@ -239,7 +245,7 @@ export async function resolveActiveEntity(
 
   if (opts.entity) return followResolved({ ctx: await resolveEntity(opts.entity), source: 'flag' }, home);
 
-  const fromEnv = process.env.MNEMOSINE_ENTITY?.trim();
+  const fromEnv = (process.env.MNEMOSYNE_ENTITY ?? process.env.MNEMOSINE_ENTITY)?.trim();
   if (fromEnv) return followResolved({ ctx: await resolveEntity(fromEnv), source: 'env' }, home);
 
   const stored = readState(home).entityId;

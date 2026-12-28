@@ -14,7 +14,7 @@ import { censusBenefitPayments, type BenefitPaymentFinding } from './benefit-pay
 //
 // The census names the pay-run entries that paid an accrued benefit to wages
 // while its provision held it. This turns its amounts, to the cent, into ONE
-// draft per entity for `mnemosine review`: DR each provision, CR wages. The
+// draft per entity for `mnemosyne review`: DR each provision, CR wages. The
 // system never posts it: a person reviews it and posts it there.
 //
 // NEVER TWICE, by what the books hold and not by a promise:
@@ -131,7 +131,7 @@ export async function readBenefitCorrectionPeriod(
     throw new AccountingError(
       'BENEFIT_CORRECTION_PERIOD_UNKNOWN',
       `The policy ${BENEFIT_CORRECTION_PERIOD_POLICY} is "${policy.value}" and this reader only knows ` +
-        `${KNOWN_PERIODS.join(', ')}. Correct it in mnemosine pending.`
+        `${KNOWN_PERIODS.join(', ')}. Correct it in mnemosyne pending.`
     );
   }
   return period;
@@ -268,7 +268,7 @@ export async function planBenefitCorrection(
 }
 
 /**
- * THE DOOR THAT WRITES: one draft for `mnemosine review`, never an entry.
+ * THE DOOR THAT WRITES: one draft for `mnemosyne review`, never an entry.
  * The lock on the entity's row serializes two requests; the second finds the
  * first's draft and is refused.
  */

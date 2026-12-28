@@ -7,7 +7,7 @@ import { approveProfileLines } from '../../src/cli/provider-readiness.js';
 import { resolveProfile } from '../../src/ai/providers/config.js';
 import { setLanguage, resetLanguage } from '../../src/i18n/index.js';
 
-// MNE-001-452 (#645): `mnemosine providers approve <profile>`. A temporary home
+// MNE-001-452 (#645): `mnemosyne providers approve <profile>`. A temporary home
 // and project folder; the helper is invented and leaves a marker when it runs.
 
 const plain = { dim: (s: string) => s };
@@ -20,7 +20,7 @@ beforeEach(() => {
   project = fs.mkdtempSync(path.join(os.tmpdir(), 'approve-project-'));
   marker = path.join(home, 'helper-ran');
   vi.spyOn(os, 'homedir').mockReturnValue(home);
-  vi.stubEnv('MNEMOSINE_PROVIDER', '');
+  vi.stubEnv('MNEMOSYNE_PROVIDER', '');
   setLanguage('en');
 });
 afterEach(() => {
@@ -32,7 +32,7 @@ afterEach(() => {
 });
 
 function writeProject(profile: Record<string, unknown>): string {
-  const file = path.join(project, 'mnemosine.config.json');
+  const file = path.join(project, 'mnemosyne.config.json');
   fs.writeFileSync(file, JSON.stringify({
     providers: { vault: { type: 'openai-compatible', model: 'm', base_url: 'https://v.example.test/v1', ...profile } },
   }));
@@ -55,10 +55,10 @@ describe('providers approve', () => {
 
   it('says that "never" still keeps it from running', () => {
     writeProject({ api_key_cmd: 'printf x' });
-    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify({ project_helpers: 'never' }));
+    fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), JSON.stringify({ project_helpers: 'never' }));
     expect(approveProfileLines('vault', plain, project)[2]).toBe(
-      '"project_helpers" is "never" in ~/.mnemosine/config.json, so it still does not run.'
+      '"project_helpers" is "never" in ~/.mnemosyne/config.json, so it still does not run.'
     );
   });
 
@@ -69,7 +69,7 @@ describe('providers approve', () => {
     ]);
     expect(approveProfileLines('ollama', plain, project)).toEqual(['ollama is a built-in profile: there is nothing to approve.']);
     expect(() => approveProfileLines('nadie', plain, project)).toThrow(/Provider "nadie" does not exist/);
-    expect(fs.existsSync(path.join(home, '.mnemosine', 'project-approvals.json'))).toBe(false);
+    expect(fs.existsSync(path.join(home, '.mnemosyne', 'project-approvals.json'))).toBe(false);
   });
 
   it('approves sending a variable to a host its provider does not document (MNE-001-452, part B)', () => {
@@ -80,7 +80,7 @@ describe('providers approve', () => {
   });
 
   it("a profile of the person's own file has nothing to approve", () => {
-    const userFile = path.join(home, '.mnemosine', 'config.json');
+    const userFile = path.join(home, '.mnemosyne', 'config.json');
     fs.mkdirSync(path.dirname(userFile), { recursive: true });
     fs.writeFileSync(userFile, JSON.stringify({
       providers: { vault: { type: 'openai-compatible', model: 'm', base_url: 'https://v.example.test/v1', api_key_cmd: 'printf x' } },

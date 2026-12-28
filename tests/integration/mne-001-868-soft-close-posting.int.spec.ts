@@ -81,7 +81,7 @@ describe('MNE-001-868 · March in soft close, under the default', () => {
     expect(r.message).toBe(
       'Periodo 3/2026 is in soft close and soft_close_posting is "adjustments_and_engines": only adjusting and closing ' +
         'entries and the entries an engine computes post into it, and this one is a standard entry. Reopen the period ' +
-        '(mnemosine period reopen "Periodo 3/2026" --reason ...) or post it as an adjusting entry (--type adjusting); nothing was posted.'
+        '(mnemosyne period reopen "Periodo 3/2026" --reason ...) or post it as an adjusting entry (--type adjusting); nothing was posted.'
     );
     expect(await postedInMarch(f)).toBe(before);
   });

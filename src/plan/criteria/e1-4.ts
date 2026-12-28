@@ -15,7 +15,7 @@ export const E1_4: Criterio[] = [
     enunciado: 'La depreciación mensual tiene por dónde invocarse, y la puerta llega al binario',
     mutantes: [
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: 'registerDepreciationCommand(program, { palette: c, shutdown, reportError });',
         a: '// registerDepreciationCommand fuera del binario',
         porque: 'la familia entera vuelve a estar verificada y no entregada: 76 pruebas verdes sobre un programa que sólo construye el spec, y una puerta que nadie puede empujar',
@@ -40,8 +40,8 @@ export const E1_4: Criterio[] = [
         return falla('runMonthlyDepreciation no tiene llamador: el motor existe y no hay puerta');
       }
       // 1 · ALCANZABLE: la puerta está registrada en el binario de verdad.
-      if (!/registerDepreciationCommand\(program/.test(codigoDe('src/cli/mnemosine.ts'))) {
-        return falla('registerDepreciationCommand no está en el binario: el llamador vive en un archivo que mnemosine.ts no carga');
+      if (!/registerDepreciationCommand\(program/.test(codigoDe('src/cli/mnemosyne.ts'))) {
+        return falla('registerDepreciationCommand no está en el binario: el llamador vive en un archivo que mnemosyne.ts no carga');
       }
       // 2 · EL ÍNDICE ES CALENDARIO, NO PROMEDIO. Dividir por 30,44 días
       // —la longitud MEDIA de un mes— hacía que marzo repitiera la fila de

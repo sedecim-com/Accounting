@@ -249,7 +249,7 @@ describe('an entity with no items', () => {
 
 describe('the leaves', () => {
   const cli = async (...argv: string[]) => {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
     const same = (text: string) => text;
     registerInvoiceCommand(program, {
@@ -260,7 +260,7 @@ describe('the leaves', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      await program.parseAsync(['node', 'mnemosine', 'invoice', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+      await program.parseAsync(['node', 'mnemosyne', 'invoice', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
     } finally {
       stdout.mockRestore();
       stderr.mockRestore();

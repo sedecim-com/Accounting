@@ -145,7 +145,7 @@ export interface ProviderProfile {
    * vaults (`op read`), keychains and a short-lived token from the person's
    * own login (`gcloud auth print-access-token`). A ChatGPT or Codex login
    * is not an API credential: OpenAI's public API does not accept it.
-   * Belongs in YOUR `~/.mnemosine/config.json`, where an OpenAI-compatible
+   * Belongs in YOUR `~/.mnemosyne/config.json`, where an OpenAI-compatible
    * profile renews it during the session; one in a project file runs once
    * per session (MNE-001-446).
    */
@@ -178,7 +178,7 @@ export interface ProviderProfile {
   /** Extra per-request headers (e.g. X-Hermes-Session-Key). */
   headers?: Record<string, string>;
   max_iterations?: number;
-  /** Note shown in `mnemosine providers`. */
+  /** Note shown in `mnemosyne providers`. */
   note?: string;
 }
 
@@ -188,7 +188,7 @@ export interface ResolvedProfile extends ProviderProfile {
   apiKey?: string;
   /**
    * SECURITY: present only for an openai-compatible profile whose credential
-   * came from an `api_key_cmd` in the person's own ~/.mnemosine/config.json.
+   * came from an `api_key_cmd` in the person's own ~/.mnemosyne/config.json.
    * The client hands it to the SDK as its async `apiKey`, so the helper is run
    * again every five minutes and after a 401 (MNE-001-446).
    */

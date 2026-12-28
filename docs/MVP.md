@@ -144,7 +144,7 @@ La revisión de los repos de `sedecim-com` ([`platform/harmony-review.md`](platf
 - la imagen y los workflows desplegables como los demás servicios ([#372](https://github.com/sedecim-com/Accounting/issues/372)), después del MVP desde el 2026-11-18;
 - `migrate` con candado ([#373](https://github.com/sedecim-com/Accounting/issues/373)), Ola 3.
 
-El despliegue mismo depende de la plataforma (Postgres gestionado, IAM y namespaces propios, `/mnemosine/` en el gateway) y no entra en la definición de terminado.
+El despliegue mismo depende de la plataforma (Postgres gestionado, IAM y namespaces propios, `/mnemosyne/` en el gateway) y no entra en la definición de terminado.
 
 ### Ola 3 · La liberación 1.0
 
@@ -305,7 +305,7 @@ scripts/verify.sh                 # ya con integración y con los criterios ▶
 
 - **El devcontainer** (`.devcontainer/`) fija el Node y el Postgres de CI y corre `scripts/setup.sh` al crearse.
 - **En Claude Code en la web**, el hook `SessionStart` (`.claude/hooks/session-start.sh`) corre `scripts/setup.sh --local-cluster`. Esa bandera arranca el Postgres del contenedor y le pone la contraseña de desarrollo: es sólo para contenedores desechables.
-- **En tu máquina**, `setup.sh` usa el Postgres que responda en `TEST_ADMIN_DATABASE_URL`. Si no responde ninguno y hay Docker, levanta el contenedor `mnemosine-postgres` con la versión de CI. Con otra versión mayor, avisa y sigue.
+- **En tu máquina**, `setup.sh` usa el Postgres que responda en `TEST_ADMIN_DATABASE_URL`. Si no responde ninguno y hay Docker, levanta el contenedor `mnemosyne-postgres` con la versión de CI. Con otra versión mayor, avisa y sigue.
 - **El `.env`** lo escribe sólo si no existe, y nunca reescribe uno tuyo. `scripts/verify.sh` lee de ahí las URLs de base, igual que los procesos Node.
 - **El orden del texto.** Las bases de la CI ordenan el texto con `en_US.utf8`: minúsculas antes que mayúsculas, y sin mirar los signos en la primera pasada. `setup.sh` y la suite de integración crean sus bases con ese orden (MNE-001-753):
   - si el Postgres local no trae ese locale, usan un sustituto de ICU y lo dicen en una línea; ordena igual salvo entre dos textos con las mismas letras y cifras que difieren en sus signos;
@@ -314,8 +314,8 @@ scripts/verify.sh                 # ya con integración y con los criterios ▶
 Lo que hace por dentro, por si hay que hacerlo a mano:
 
 ```bash
-createdb -h localhost -U postgres mnemosine_dev
-export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosine_dev
+createdb -h localhost -U postgres mnemosyne_dev
+export DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosyne_dev
 export MIGRATION_DATABASE_URL=$DATABASE_URL
 export TEST_ADMIN_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres
 psql "$MIGRATION_DATABASE_URL" -v app_pw=dev_app_pw -v owner_pw=dev_owner_pw -f scripts/provision-roles.sql   # sólo si faltan los roles, y antes de migrar

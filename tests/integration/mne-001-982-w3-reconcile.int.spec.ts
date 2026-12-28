@@ -102,7 +102,7 @@ async function refusalOf(p: Promise<unknown>): Promise<{ status: number; key: st
 async function leaf(args: string[]): Promise<void> {
   seen.out = ''; seen.err = ''; seen.exitCode = -1; seen.errors = [];
   const { registerW2ReconcileCommand } = await import('../../src/cli/w2-reconcile-command.js');
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const id = (text: string) => text;
   registerW2ReconcileCommand(program, {
     palette: { dim: id, bold: id, cyan: id, red: id, green: id, yellow: id } as never,
@@ -112,7 +112,7 @@ async function leaf(args: string[]): Promise<void> {
   const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
   const stderr = vi.spyOn(process.stderr, 'write').mockImplementation((chunk: unknown) => { seen.err += String(chunk); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', ...args, '--entity', f.entityId, '--tenant', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...args, '--entity', f.entityId, '--tenant', f.tenantId]);
   } finally {
     stdout.mockRestore();
     stderr.mockRestore();

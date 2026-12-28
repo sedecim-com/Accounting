@@ -27,7 +27,7 @@ import { registerSatCensus } from './sat-census-command.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// `mnemosine sat cred …` COMMANDS
+// `mnemosyne sat cred …` COMMANDS
 // Capture, status, audit and revocation of the e.firma.
 // The password is asked with echo off and is never printed.
 // What they print comes from the I8.7 block of the catalogue (MNE-001-600)
@@ -98,9 +98,9 @@ export function registerSatCommands(program: Command, deps: SatCommandDeps): voi
     `
 Examples:
   # Validate the e.firma locally, without asking for the passphrase or storing anything.
-  mnemosine sat cred add --cer firma.cer --key firma.key --dry-run
+  mnemosyne sat cred add --cer firma.cer --key firma.key --dry-run
   # Store it in the vault for the entity (asks for the passphrase and the typed consent).
-  mnemosine sat cred add --cer firma.cer --key firma.key --entity "Demo Corp" --live
+  mnemosyne sat cred add --cer firma.cer --key firma.key --entity "Demo Corp" --live
 `
   );
   declareRisk(add, {
@@ -223,7 +223,7 @@ Examples:
               unattended: row.unattended_access ? 'yes' : 'no',
               limit: String(row.max_daily_access),
             })}\n`) +
-            c.dim(`  ${t('fiscal_mx.sat.cred.add.audit_hint', { command: 'mnemosine sat cred audit' })}`) +
+            c.dim(`  ${t('fiscal_mx.sat.cred.add.audit_hint', { command: 'mnemosyne sat cred audit' })}`) +
             '\n'
         );
         await shutdown(0);
@@ -242,7 +242,7 @@ Examples:
         const ctx = await resolveEntity(opts.entity);
         const rows = await getCredentialStatus(ctx.entityId, ctx.tenantId);
         if (rows.length === 0) {
-          stdout.write(t('fiscal_mx.sat.cred.status.none', { command: 'mnemosine sat cred add' }) + '\n');
+          stdout.write(t('fiscal_mx.sat.cred.status.none', { command: 'mnemosyne sat cred add' }) + '\n');
         } else {
           const live = (await listGrants(entityScope(ctx.tenantId, ctx.entityId))).find((g) => g.live);
           for (const r of rows) {
@@ -268,7 +268,7 @@ Examples:
             if (r.status === 'active' && r.credential_type === 'efirma' && r.unattended_access) {
               const approval = live
                 ? grantLine(live)
-                : t('fiscal_mx.sat.cred.status.approval_none', { command: 'mnemosine sat unattended approve' });
+                : t('fiscal_mx.sat.cred.status.approval_none', { command: 'mnemosyne sat unattended approve' });
               stdout.write(c.dim(`  ${t('fiscal_mx.sat.cred.status.approval', { approval })}`) + '\n');
             }
           }
@@ -340,9 +340,9 @@ Examples:
     `
 Examples:
   # See what a revocation would do, without touching the vault.
-  mnemosine sat cred revoke --entity "Demo Corp" --reason "e.firma renewed" --dry-run
+  mnemosyne sat cred revoke --entity "Demo Corp" --reason "e.firma renewed" --dry-run
   # Revoke it and destroy the material (irreversible).
-  mnemosine sat cred revoke --entity "Demo Corp" --reason "e.firma renewed" --yes
+  mnemosyne sat cred revoke --entity "Demo Corp" --reason "e.firma renewed" --yes
 `
   );
   declareRisk(revoke, {

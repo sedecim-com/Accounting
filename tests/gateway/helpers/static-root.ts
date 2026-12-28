@@ -15,7 +15,7 @@ export interface StaticRoot {
 }
 
 export function createStaticRoot(contents: Record<string, string> = {}): StaticRoot {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-gateway-public-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-gateway-public-'));
   for (const [, file] of STATIC_ASSETS) {
     const full = path.join(dir, file);
     fs.mkdirSync(path.dirname(full), { recursive: true });

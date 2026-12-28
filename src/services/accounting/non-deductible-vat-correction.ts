@@ -40,7 +40,7 @@ import { APPLICATION_CREDIT_DATE } from '../sat/diot/hechos.js';
 // whether that month's IVA return is kept as filed: the complementary return
 // is named, never filed or proposed.
 //
-// THE CORRECTION is ONE draft PER BILL for `mnemosine review`, DR 1135 ·
+// THE CORRECTION is ONE draft PER BILL for `mnemosyne review`, DR 1135 ·
 // CR 1130, only when the panel key `non_deductible_vat_correction` says
 // `draft_correction` (the default `list_only` writes nothing). It is dated the
 // later of the reclassification and the last release; when that day's period
@@ -334,7 +334,7 @@ export async function planNonDeductibleVatCorrection(
 }
 
 /**
- * THE DOOR THAT WRITES: a draft per bill for `mnemosine review`, never an
+ * THE DOOR THAT WRITES: a draft per bill for `mnemosyne review`, never an
  * entry, and only under `draft_correction`. The lock on the entity's row
  * serializes two requests; the second finds the first's drafts pending.
  */

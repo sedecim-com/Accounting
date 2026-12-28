@@ -18,9 +18,9 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine filing post — MNE-001-915 (#308, #1321 part 1)
+// mnemosyne filing post — MNE-001-915 (#308, #1321 part 1)
 //
-// Proposes the month's IVA determination as ONE draft for `mnemosine review`
+// Proposes the month's IVA determination as ONE draft for `mnemosyne review`
 // (src/services/fiscal/iva-settlement.ts): the IVA charged settled against the
 // IVA creditable, the withholdings and the earlier balance credited, into IVA
 // payable or in favour. It posts nothing: a person approves the draft. The

@@ -314,7 +314,7 @@ async function runMigrations() {
 // ninguna aserción. En la máquina de quien desarrolla no se veía: había un
 // Postgres escuchando, así que `npm test` migraba su base sin decírselo.
 //
-// Es el mismo cerrojo que ya lleva mnemosine.ts: bajo CJS (tsx / node dist)
+// Es el mismo cerrojo que ya lleva mnemosyne.ts: bajo CJS (tsx / node dist)
 // require.main identifica al archivo que se invocó.
 // ============================================================
 if (typeof require !== 'undefined' && typeof module !== 'undefined' && require.main === module) {

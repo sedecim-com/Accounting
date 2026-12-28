@@ -23,7 +23,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine statement equity show (and its Spanish aliases)
+// mnemosyne statement equity show (and its Spanish aliases)
 //
 // The statement of changes in equity (MNE-001-871, #1067): the catalogue's
 // row of that name, which had no engine. The figures come from

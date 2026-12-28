@@ -221,7 +221,7 @@ export function construirOpenAPI(
   return {
     openapi: VERSION_OPENAPI,
     info: {
-      title: 'mnemosine — Accounting Core API',
+      title: 'mnemosyne — Accounting Core API',
       version: opciones.version ?? '1.0.0',
       description: DESCRIPCION,
     },

@@ -56,7 +56,7 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
     'La cuenta del cliente admite hasta 50 caracteres y el nombre de su banco extranjero hasta 150, los mismos límites del nodo de pago de la póliza.'],
   // recording a payment or a receipt
   ['error.PAYMENT_STATE_UNSUPPORTED', { state: 'completed', status: 'scheduled' },
-    "Un pago sólo puede registrarse como 'completed': mnemosine registra pagos que YA ocurrieron. El estado 'scheduled' pertenece a un programador de pagos que no existe, y un pago que no ha salido del banco no puede tocar el mayor."],
+    "Un pago sólo puede registrarse como 'completed': mnemosyne registra pagos que YA ocurrieron. El estado 'scheduled' pertenece a un programador de pagos que no existe, y un pago que no ha salido del banco no puede tocar el mayor."],
   ['error.VALIDATION_ERROR.payment.no_application', {},
     'Un pago sin aplicar a ningún documento no libera saldo ni acredita IVA: indica a qué se aplica.'],
   ['error.VALIDATION_ERROR.payment.advance_without_party', { side: 'proveedor' },
@@ -66,7 +66,7 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
   ['error.VALIDATION_ERROR.payment.document_repeated', { document: 'd-1' },
     'El documento d-1 aparece dos veces en el mismo pago. Súmalas en una sola aplicación: repetirlo restaría su saldo dos veces.'],
   ['error.VALIDATION_ERROR.payment.customer_discount_is_credit_note', {},
-    'Un descuento concedido a un cliente no es una línea del cobro: es una NOTA DE CRÉDITO, con su documento y su CFDI de egreso. Emítela con `mnemosine credit-note create --type descuento` y aplícala a la factura.'],
+    'Un descuento concedido a un cliente no es una línea del cobro: es una NOTA DE CRÉDITO, con su documento y su CFDI de egreso. Emítela con `mnemosyne credit-note create --type descuento` y aplícala a la factura.'],
   ['error.VALIDATION_ERROR.payment.applications_exceed_amount', { total: '600.00', amount: '500.00' },
     'Las aplicaciones suman 600.00 y el pago es de 500.00: no se puede aplicar más de lo que se pagó.'],
   ['error.VALIDATION_ERROR.payment.applications_mismatch', { total: '400.00', amount: '500.00', side: 'cliente' },
@@ -127,7 +127,7 @@ const SPANISH_AS_BEFORE: readonly Case[] = [
   ['error.VALIDATION_ERROR.payment.short_pay_reason_required', {},
     'Cerrar un gasto pagando de menos borra un pasivo que sí se debía: di por qué con --short-pay-reason. Sin motivo escrito, el auditor sólo ve un saldo que desapareció.'],
   ['error.VALIDATION_ERROR.payment.short_pay_forbidden', {},
-    'La política `pago_corto_residual` de este despacho está en "prohibir": ningún gasto se cierra pagando de menos. Pide al proveedor la nota de crédito y aplícala, o cambia la política con `mnemosine pending reopen pago_corto_residual` (si ya estaba definida) y luego `mnemosine pending define pago_corto_residual`.'],
+    'La política `pago_corto_residual` de este despacho está en "prohibir": ningún gasto se cierra pagando de menos. Pide al proveedor la nota de crédito y aplícala, o cambia la política con `mnemosyne pending reopen pago_corto_residual` (si ya estaba definida) y luego `mnemosyne pending define pago_corto_residual`.'],
 ];
 
 describe('MNE-001-480 · the Spanish twin prints what each site printed before', () => {
@@ -207,7 +207,7 @@ describe('MNE-001-480 · the sites throw by key, before touching the database', 
     expect(err).toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.payment.payer_bank_on_vendor_payment' } });
   });
 
-  it('a payment in a status mnemosine does not record is an AccountingError by key', async () => {
+  it('a payment in a status mnemosyne does not record is an AccountingError by key', async () => {
     const err = await caught(() =>
       recordVendorPayment(
         { entityId: 'e-1', paymentDate: '2026-08-14', paymentAmount: '100', paymentMethod: 'spei', status: 'scheduled', applications: [] } as never,

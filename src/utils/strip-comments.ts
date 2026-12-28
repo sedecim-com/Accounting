@@ -27,7 +27,7 @@ export function stripComments(source: string): string {
   // Recorrido con estado en vez de dos regex. Las regex se quedaron CIEGAS el
   // día que un ejemplo de ayuda citó un glob de shell: `./cfdi/julio/*.xml`
   // contiene `/*`, que abría un comentario de isBlock cerrado 94 499 bytes
-  // después — el 80 % de mnemosine.ts desaparecía del criterio y `plan:status`
+  // después — el 80 % de mnemosyne.ts desaparecía del criterio y `plan:status`
   // acusaba SIETE rojos falsos sobre familias que sí estaban en el binario. Un
   // instrumento que decide no puede cegarse con una cadena, así que las
   // cadenas se saltan en vez de mirarse.

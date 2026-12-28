@@ -109,7 +109,7 @@ describe('an application undone', () => {
     const march = await reconcile('2026-03-31');
     const applied = await refusal(voidCreditNote(f.entityId, note.id, { reason: REASON }, f.userId));
     expect(applied.key).toBe('credit_note.void.applied');
-    for (const text of [applied.en, applied.es]) expect(text).toContain(`mnemosine credit-note unapply ${note.credit_note_number}`);
+    for (const text of [applied.en, applied.es]) expect(text).toContain(`mnemosyne credit-note unapply ${note.credit_note_number}`);
 
     const count = await entryCount();
     expect(await undo(note.id, invoice.id, { dryRun: true })).toMatchObject({ dueAfter: '1160.00', dryRun: true });
@@ -194,7 +194,7 @@ describe('the leaf', () => {
   const same = (text: string) => text;
   const cli = async (...argv: string[]) => {
     const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerCreditNoteCommand(program, {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same } as never,
       shutdown: (code: number) => { seen.exitCode = code; },
@@ -203,7 +203,7 @@ describe('the leaf', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      await program.parseAsync(['node', 'mnemosine', 'credit-note', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+      await program.parseAsync(['node', 'mnemosyne', 'credit-note', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
     } finally {
       stdout.mockRestore();
       stderr.mockRestore();

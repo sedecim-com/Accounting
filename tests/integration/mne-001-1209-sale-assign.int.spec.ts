@@ -403,7 +403,7 @@ describe('the cost goes back by the doors of part 7', () => {
     expect(await cache(id)).toBe('85.0000 / 850.00');
 
     const alone = await refusal(reverseJournalEntry(first.costEntry!.id, f.userId, { reason: 'a mano' }));
-    expect(alone.en).toContain('mnemosine invoice void');
+    expect(alone.en).toContain('mnemosyne invoice void');
     const inForce = await refused(() => voidInvoice(sale.id, f.userId, { entityId: f.entityId, reason: 'CFDI vigente' }));
     expect(inForce.key).toBe('error.RESOURCE_ALREADY_EXISTS.invoice.void_cfdi_in_force');
 
@@ -432,7 +432,7 @@ describe('the cost goes back by the doors of part 7', () => {
 describe('the leaf', () => {
   const same = (text: string) => text;
   const cli = async (argv: string[], confirm?: (q: string) => Promise<boolean>) => {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
     registerInventoryCommand(program, {
       palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same } as never,
@@ -443,7 +443,7 @@ describe('the leaf', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      await program.parseAsync(['node', 'mnemosine', 'inventory', 'sale', 'assign', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', reviewer.email]);
+      await program.parseAsync(['node', 'mnemosyne', 'inventory', 'sale', 'assign', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', reviewer.email]);
     } finally {
       stdout.mockRestore();
       stderr.mockRestore();

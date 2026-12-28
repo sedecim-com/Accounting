@@ -15,7 +15,7 @@ import { validateAgainstOfficialXsd } from '../helpers/official-xsd.js';
 // docs/MVP.md §1 defines the MVP as nine steps a firm can run from the
 // terminal. This file is that definition made executable: one synthetic
 // company, December 2025, driven ONLY through the real binary
-// (`src/cli/mnemosine.ts` in a child process, the way an accountant types
+// (`src/cli/mnemosyne.ts` in a child process, the way an accountant types
 // it), without an AI provider, against the ephemeral database that
 // tests/integration/global-setup.ts creates and drops for every run.
 //
@@ -144,13 +144,13 @@ import { validateAgainstOfficialXsd } from '../helpers/official-xsd.js';
 // with no node and named, and the file is delivered.
 //
 // NO MODEL PROVIDER, AND THE FIRST TEST PROVES IT. In the child (`childEnv`)
-// the helper blanks MNEMOSINE_PROVIDER, every ANTHROPIC_* variable, the
+// the helper blanks MNEMOSYNE_PROVIDER, every ANTHROPIC_* variable, the
 // credential each built-in profile names (`api_key_env` of BUILTIN_PROFILES)
 // and the two switches that would let a .env override those blanks
 // (DOTENV_OVERRIDE, DOTENV_CONFIG_OVERRIDE), and it points HOME and
 // XDG_CONFIG_HOME at a throwaway directory. So none of these variables, in the
 // shell or in a .env of whoever runs the suite, can turn the manual path into
-// a model's. A mnemosine.config.json in the checkout can declare providers of
+// a model's. A mnemosyne.config.json in the checkout can declare providers of
 // its own (a key, an api_key_cmd, a default_provider) that no blank reaches,
 // so the first test fails when the child loads one; CI has none.
 //
@@ -160,7 +160,7 @@ import { validateAgainstOfficialXsd } from '../helpers/official-xsd.js';
 // ============================================================
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 /** One CLI invocation costs a tsx start-up (~5 s); a step runs several. */
 const STEP_TIMEOUT_MS = 240_000;
 
@@ -652,12 +652,12 @@ let workDir: string;
  * MNE-001-406's acceptance, and the credential each built-in profile names
  * (`api_key_env`), read from the profiles so that a provider added there is
  * kept out the day it lands. `childEnv` blanks them. A provider declared in a
- * mnemosine.config.json names its own variables, so the first test catches
+ * mnemosyne.config.json names its own variables, so the first test catches
  * that file instead.
  */
 const PROVIDER_ENV = [
   ...new Set([
-    'MNEMOSINE_PROVIDER',
+    'MNEMOSYNE_PROVIDER',
     'ANTHROPIC_API_KEY',
     'OPENAI_API_KEY',
     ...Object.values(BUILTIN_PROFILES).flatMap((p) => (p.api_key_env ? [p.api_key_env] : [])),
@@ -710,7 +710,7 @@ function childEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
     NO_COLOR: '1',
     // `ingest` would ask the SAT about synthetic UUIDs; unvalidated, a CFDI only warns.
     SAT_STATUS_MODE: 'off',
-    MNEMOSINE_LOCALE: 'en-US',
+    MNEMOSYNE_LOCALE: 'en-US',
     ...extra,
   };
   for (const name of Object.keys(env)) if (name.startsWith('ANTHROPIC_')) env[name] = '';
@@ -722,7 +722,7 @@ function childEnv(extra: Record<string, string> = {}): NodeJS.ProcessEnv {
 }
 
 /** The binary, as typed: `args`, then the flags of `scope`, with `extra` in its environment. */
-function mnemosine(args: string[], scope: Scope = 'entity', extra: Record<string, string> = {}): Run {
+function mnemosyne(args: string[], scope: Scope = 'entity', extra: Record<string, string> = {}): Run {
   const r = spawnSync('npx', ['tsx', CLI, ...args, ...contextOf(scope)], {
     cwd: ROOT,
     encoding: 'utf-8',
@@ -734,8 +734,8 @@ function mnemosine(args: string[], scope: Scope = 'entity', extra: Record<string
 
 /** Runs and demands exit 0, printing everything the CLI said when it is not. */
 function ok(args: string[], scope: Scope = 'entity', extra: Record<string, string> = {}): Run {
-  const r = mnemosine(args, scope, extra);
-  expect(r.status, `mnemosine ${args.join(' ')}\n${r.out}\n${r.err}`).toBe(0);
+  const r = mnemosyne(args, scope, extra);
+  expect(r.status, `mnemosyne ${args.join(' ')}\n${r.out}\n${r.err}`).toBe(0);
   return r;
 }
 
@@ -755,7 +755,7 @@ interface ErrorEnvelope { schema: string; exit_code: number; key: string | null;
 function errorOf(r: Run): ErrorEnvelope {
   const last = r.err.trimEnd().split('\n').pop() ?? '';
   const envelope = JSON.parse(last) as ErrorEnvelope;
-  expect(envelope.schema).toBe('mnemosine.error/1');
+  expect(envelope.schema).toBe('mnemosyne.error/1');
   expect(envelope.exit_code).toBe(r.status);
   return envelope;
 }
@@ -868,7 +868,7 @@ const lineOf = (rows: StatementRow[], pred: (r: StatementRow) => boolean): strin
   money(rows.find(pred)?.amount);
 
 beforeAll(() => {
-  workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-mvp-month-'));
+  workDir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-mvp-month-'));
 });
 
 afterAll(() => {
@@ -876,10 +876,10 @@ afterAll(() => {
 });
 
 describe('MVP month end to end: December 2025 of a synthetic SME, through the CLI only', () => {
-  it('runs with no model provider: no built-in provider credential, no MNEMOSINE_PROVIDER and no mnemosine.config.json reach the binary', () => {
+  it('runs with no model provider: no built-in provider credential, no MNEMOSYNE_PROVIDER and no mnemosyne.config.json reach the binary', () => {
     // A credential takes three roads into the child: the environment that runs
     // the suite, and the two .env files that one dotenv call loads, the
-    // checkout's ./.env and the ~/.mnemosine/.env of the child's HOME
+    // checkout's ./.env and the ~/.mnemosyne/.env of the child's HOME
     // (src/config/env-file.ts). Both files go through the same override rule,
     // so the test poisons the environment and the HOME file, each naming
     // another provider (the default printed says which one leaked), and leaves
@@ -895,18 +895,18 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
     ];
     const inherited: Record<string, string> = {
       ...Object.fromEntries(keys.map((name) => [name, `leaked-${name}`])),
-      MNEMOSINE_PROVIDER: 'ollama',
+      MNEMOSYNE_PROVIDER: 'ollama',
       ANTHROPIC_AUTH_TOKEN: 'leaked-token',
       XDG_CONFIG_HOME: '/nonexistent/leaked-config',
       DOTENV_OVERRIDE: 'true',
       DOTENV_CONFIG_OVERRIDE: 'true',
     };
     const saved = Object.fromEntries(Object.keys(inherited).map((name) => [name, process.env[name]]));
-    const childDotenv = path.join(workDir, '.mnemosine', '.env');
+    const childDotenv = path.join(workDir, '.mnemosyne', '.env');
     fs.mkdirSync(path.dirname(childDotenv), { recursive: true });
     fs.writeFileSync(
       childDotenv,
-      [...keys.map((name) => `${name}=leaked-from-dotenv\n`), 'MNEMOSINE_PROVIDER=hermes\n'].join('')
+      [...keys.map((name) => `${name}=leaked-from-dotenv\n`), 'MNEMOSYNE_PROVIDER=hermes\n'].join('')
     );
     Object.assign(process.env, inherited);
     try {
@@ -915,10 +915,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
         if (key) expect(listed, `${key} in:\n${listed}`).toContain(`✘ ${key} missing`);
       }
       expect(listed).not.toMatch(/^(ollama|hermes) ← default$/m);
-      // A mnemosine.config.json can declare providers, keys and a default that
+      // A mnemosyne.config.json can declare providers, keys and a default that
       // no blank reaches, so the child must load none: `providers` prints this
       // line only when it loads no config file.
-      expect(listed, `the child loaded a mnemosine.config.json:\n${listed}`).toContain('Using built-in profiles.');
+      expect(listed, `the child loaded a mnemosyne.config.json:\n${listed}`).toContain('Using built-in profiles.');
       // What `providers` cannot print: the Anthropic SDK's own credentials and
       // config directory, and a key that one call's environment tries to hand in.
       expect(childEnv().ANTHROPIC_AUTH_TOKEN).toBe('');
@@ -941,10 +941,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       expect(firm.subdomain).toBe(`mvp-${suffix}`);
       tenantId = firm.tenantId;
 
-      // The password travels in MNEMOSINE_USER_PASSWORD, never in argv, and
+      // The password travels in MNEMOSYNE_USER_PASSWORD, never in argv, and
       // never comes back out.
       const created = ok(['user', 'create', '--email', userEmail, '--role', 'owner', '--json'], 'tenant', {
-        MNEMOSINE_USER_PASSWORD: password,
+        MNEMOSYNE_USER_PASSWORD: password,
       });
       expect(rowsOf<{ email: string; role: string; tenantId: string }>(created)[0])
         .toMatchObject({ email: userEmail, role: 'owner', tenantId });
@@ -985,7 +985,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
           .replace('Rfc="XAXX010101000"', `Rfc="${COMPANY_RFC}"`)
       );
       const dry = ok(['ingest', xml, '--dry-run'], 'ingest');
-      expect(dry.out).toContain(`mnemosine ingest --dry-run · ${COMPANY_NAME} · 1 file(s)`);
+      expect(dry.out).toContain(`mnemosyne ingest --dry-run · ${COMPANY_NAME} · 1 file(s)`);
       expect(dry.out).toContain('ingest-scope.xml  would_process · received');
       expect(dry.out).toContain('dry-run: nothing was written');
     }, STEP_TIMEOUT_MS);
@@ -1054,7 +1054,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // is that the ledger is empty, and so are the open documents and their
       // parties, which the leaf also declares it writes.
       const short = OPEN_DOCUMENTS.map((d) => (d.cuenta === '2110' ? { ...d, importe: '2319.00' } : d));
-      const refused = mnemosine(load(subledger('subledger-one-peso-short.json', short)));
+      const refused = mnemosyne(load(subledger('subledger-one-peso-short.json', short)));
       expect(refused.status, refused.out + refused.err).toBe(4);
       const [stopped] = rowsOf<Record<string, unknown>>(refused);
       expect(stopped).toMatchObject({ escrito: false, asiento: null });
@@ -1167,7 +1167,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // No model: the company issued it, so it is a sale left to post by
       // hand, and the binary names the command that does it.
       const ingested = ok(['ingest', ppd, '-y'], 'ingest').out;
-      expect(ingested).toContain(`mnemosine cfdi post ${ISSUED_PPD_UUID}`);
+      expect(ingested).toContain(`mnemosyne cfdi post ${ISSUED_PPD_UUID}`);
       // MNE-001-025: never a bill. Its pre-registration waits in the inbox, as
       // every CFDI to code does, but `bill inbox run` would not post it.
       const bills = (): string[] =>
@@ -1237,7 +1237,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // The consultant is in no catalog: the inbox refuses to create a vendor
       // without --allow-new-vendor (exit 11, needs a human), and writes nothing.
       const entries = rowsOf(ok(['entry', 'list', '--all', '--json']));
-      const refused = mnemosine(['bill', 'inbox', 'run', row.id, '--yes']);
+      const refused = mnemosyne(['bill', 'inbox', 'run', row.id, '--yes']);
       expect(refused.status, refused.out + refused.err).toBe(11);
       expect(rowsOf(ok(['entry', 'list', '--all', '--json']))).toEqual(entries);
       expect(rowsOf<{ tax_id: string }>(ok(['vendor', 'list', '--json'])).map((v) => v.tax_id))
@@ -1286,7 +1286,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // MNE-001-030: the cleaner has no bills, so nothing suggests an account,
       // and the single gate refuses the uncoded line (exit 1). Coded by hand, it posts.
-      const uncoded = mnemosine(['bill', 'inbox', 'run', first, '--yes']);
+      const uncoded = mnemosyne(['bill', 'inbox', 'run', first, '--yes']);
       expect(uncoded.status, uncoded.out + uncoded.err).toBe(1);
       ok(['bill', 'inbox', 'edit', first, '--account', '6100']);
       ok(['bill', 'inbox', 'run', first, '--yes']);
@@ -1372,7 +1372,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       ok(['account', 'create', LODGING_TAX_ACCOUNT, 'Impuesto sobre Hospedaje', '--type', 'expense', '--parent', '6100']);
       // MNE-001-956: 6100 already carries December's expenses, so by default
       // (role_repoint_with_history = refuse) the role stays; the firm answers warn.
-      const refused = mnemosine(['account', 'role', 'set', 'impuestos_locales_gasto', LODGING_TAX_ACCOUNT]);
+      const refused = mnemosyne(['account', 'role', 'set', 'impuestos_locales_gasto', LODGING_TAX_ACCOUNT]);
       expect(refused.status).not.toBe(0);
       expect(refused.err).toContain('The role impuestos_locales_gasto points to 6100');
       ok(['pending', 'define', 'role_repoint_with_history', 'warn'], 'ingest');
@@ -1436,7 +1436,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // MNE-001-119: the month is not complete, so the command exits 4
       // (validation) and its rows are the two gaps, the one to fetch first.
-      const reconciled = mnemosine(['sat', 'download', 'reconcile', '--period', '2025-12', '--json']);
+      const reconciled = mnemosyne(['sat', 'download', 'reconcile', '--period', '2025-12', '--json']);
       expect(reconciled.status, reconciled.out + reconciled.err).toBe(4);
       expect(
         rowsOf<Record<string, string>>(reconciled)
@@ -1512,7 +1512,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // A pipe is not a terminal: the binary asks for --yes, aborts (exit 10,
       // the code of a declined confirmation) and writes nothing.
-      const refused = mnemosine(apply);
+      const refused = mnemosyne(apply);
       expect(refused.status, refused.out + refused.err).toBe(10);
       expect(refused.err).toContain('Re-run with --yes');
       expect(owed()).toBe('5800.00');
@@ -1600,13 +1600,13 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // 12,760 + 2,000 = 14,760 in the ledger against 12,760 of documents. The
       // command names the entry and, under --strict, exits 4.
-      const untied = mnemosine(arTie);
+      const untied = mnemosyne(arTie);
       expect(untied.status, untied.out + untied.err).toBe(4);
       const [delta] = rowsOf<ArTie>(untied);
       expect(delta).toMatchObject({ control_balance: '14760.00', subledger_net: '12760.00', delta: '2000.00', balanced: false });
       expect(delta.manual_entries.map((m) => m.entry_number)).toContain(stray.entry_number);
       // The close reads the same figure, and it blocks without --strict.
-      const blocked = mnemosine(closeCheck);
+      const blocked = mnemosyne(closeCheck);
       expect(blocked.status, blocked.out + blocked.err).toBe(4);
       expect(rowsOf<{ is_complete: boolean; severity: string; details: string }>(blocked)[0]).toMatchObject({
         is_complete: false,
@@ -1692,7 +1692,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const csv = path.join(workDir, 'bbva-2025-12.csv');
       fs.writeFileSync(csv, statementCsv('01'));
       const load = ['bank', 'statement', 'import', csv, '--account', BANK_ACCOUNT];
-      const bare = mnemosine([...load, '--json']);
+      const bare = mnemosyne([...load, '--json']);
       expect(bare.status, bare.out + bare.err).toBe(4);
       expect(bare.err).toContain('--closing-balance');
       expect(bankMovements()).toEqual([]);
@@ -1714,7 +1714,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // no session is opened.
       const open = (baseline: string): string[] =>
         ['bank', 'reconciliation', 'open', BANK_ACCOUNT, '--period', '2025-12', '--baseline', baseline, '--json'];
-      const refused = mnemosine(open(BOOKS_BEFORE_FEE));
+      const refused = mnemosyne(open(BOOKS_BEFORE_FEE));
       expect(refused.status, refused.out + refused.err).toBe(4);
       expect(errorOf(refused).message).toContain('50466.67 on 2025-11-30 and the books say 100000.00: they differ by 49533.33');
       expect(rowsOf(ok(['bank', 'reconciliation', 'list', '--json']))).toEqual([]);
@@ -1740,7 +1740,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // (exit 6, a conflict) and names where the movements already are.
       const csv = path.join(workDir, 'bbva-2025-12-16-al-31.csv');
       fs.writeFileSync(csv, statementCsv('16'));
-      const refused = mnemosine(
+      const refused = mnemosyne(
         ['bank', 'statement', 'import', csv, '--account', BANK_ACCOUNT, '--closing-balance', STATEMENT_CLOSING, '--json']
       );
       expect(refused.status, refused.out + refused.err).toBe(6);
@@ -1774,7 +1774,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // Two lines of the statement that nothing explains: the session does
       // not close (exit 4), and says what is missing.
       const close = ['bank', 'reconciliation', 'close', sessionId, '--yes', '--json'];
-      const early = mnemosine(close);
+      const early = mnemosyne(close);
       expect(early.status, early.out + early.err).toBe(4);
       const [unexplained] = rowsOf<SessionStatus & { closed: boolean }>(early);
       expect(unexplained).toMatchObject({ closed: false, status: 'in_progress', variance: '-348.00', unexplained_lines: 2 });
@@ -1804,7 +1804,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // IVA goes to the role of creditable IVA, 1130, by itself. Each comes
       // out with 11: a draft that waits for a person, with no entry.
       const adjust = (type: string, amount: string, item: string, ...account: string[]): Run =>
-        mnemosine(['bank', 'adjustment', 'create', sessionId, '--type', type, '--amount', `-${amount}`, '--item', item, ...account, '--json']);
+        mnemosyne(['bank', 'adjustment', 'create', sessionId, '--type', type, '--amount', `-${amount}`, '--item', item, ...account, '--json']);
       const noAccount = adjust('comision', BANK_FEE, fee);
       expect(noAccount.status, noAccount.out + noAccount.err).toBe(4);
       expect(noAccount.out + noAccount.err).toContain('comision_bancaria');
@@ -1866,7 +1866,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // Withdrawing a signature takes a reason: without one the command is
       // refused as misused (exit 2) and the session stays posted.
       const reopen = ['bank', 'reconciliation', 'reopen', sessionId, '--yes', '--json'];
-      const unexplained = mnemosine(reopen);
+      const unexplained = mnemosyne(reopen);
       expect(unexplained.status, unexplained.out + unexplained.err).toBe(2);
       expect(unexplained.out + unexplained.err).toContain('--reason');
 
@@ -2020,7 +2020,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
       // With no rate for Jalisco the approval would owe an ISN it cannot
       // compute: its rehearsal refuses, naming the state, and writes nothing.
-      const unrated = mnemosine(['pay-run', 'approve', payRunId, '--dry-run', '--json']);
+      const unrated = mnemosyne(['pay-run', 'approve', payRunId, '--dry-run', '--json']);
       expect(unrated.status, unrated.out + unrated.err).toBe(4);
       expect(rowsOf<{ findings: { code: string }[] }>(unrated)[0].findings.map((h) => h.code))
         .toContain('isn_sin_tasa_capturada');
@@ -2096,7 +2096,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // The computers were bought in step 3, on 12-01: 1220 holds their 36,000
       // and no asset is registered yet.
       // A finding, not a pass: warning weight, so only --strict makes it fail.
-      const flagged = mnemosine(['closing', 'check', '--period', 'December 2025',
+      const flagged = mnemosyne(['closing', 'check', '--period', 'December 2025',
         '--check', 'depreciation-posted', '--strict', '--json']);
       expect(flagged.status, flagged.out + flagged.err).toBe(4);
       expect(rowsOf<{ is_complete: boolean; details: string }>(flagged)[0]).toMatchObject({
@@ -2139,7 +2139,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       const decemberBefore = december();
       expect(ok(['close', '--period', yearEnd, '--yes']).out).toContain(`✔ ${yearEnd} is now soft_close`);
       // MNE-001-869: the seal waits for the three attestations a person signs.
-      const unsigned = mnemosine(['close', '--period', yearEnd, '--hard', '--yes', '--json']);
+      const unsigned = mnemosyne(['close', '--period', yearEnd, '--hard', '--yes', '--json']);
       // With --json, close prints its readiness on stdout and exits 1 when the period cannot close.
       expect(unsigned.status).toBe(1);
       const readiness = JSON.parse(unsigned.out) as { canClose: boolean; blockingIssues: string[] };
@@ -2288,7 +2288,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // exit 4, and no file.
       const chart = path.join(workDir, 'catalogo-2025-12.xml');
       const generate = ['e-accounting', 'catalog', 'generate', '--period', '2025-12', '-o', chart, '--json'];
-      const refused = mnemosine(generate);
+      const refused = mnemosyne(generate);
       expect(refused.status, refused.out + refused.err).toBe(4);
       // The receipt keeps the service's Spanish keys, read as printed.
       const [blocked] = rowsOf<Record<string, Record<string, string>[]>>(refused);
@@ -2359,7 +2359,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // reconciliation; and the two mirrors of its reopening). Under the
       // panel's default, `block`, every one of them stops the file: exit 4,
       // and nothing written.
-      const refused = mnemosine(generate);
+      const refused = mnemosyne(generate);
       expect(refused.status, refused.out + refused.err).toBe(4);
       expect(fs.existsSync(file)).toBe(false);
       const [blocked] = rowsOf<Receipt>(refused);
@@ -2416,7 +2416,7 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
       // their trace below. The answer governs only the money with no payment
       // behind it: the eleven payments still block.
       ok(['pending', 'define', 'anexo24_voucher_money_without_trace', 'warn'], 'ingest');
-      const stillBlocked = mnemosine(generate);
+      const stillBlocked = mnemosyne(generate);
       expect(stillBlocked.status, stillBlocked.out + stillBlocked.err).toBe(4);
       const [eleven] = rowsOf<Receipt>(stillBlocked);
       expect(untraced(eleven).filter((f) => f.severity === 'blocking').map((f) => f.voucher).sort())
@@ -2714,10 +2714,10 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
     it('the ISR working paper blocks until the 2024 return is captured, and then has the exact hand figures — MNE-001-420', () => {
       const paper = ['filing', 'workpaper', 'generate', '--period', '2025-12', '--form', 'isr', '--ptu-paid', '0', '--json'];
-      const blocked = mnemosine(paper);
+      const blocked = mnemosyne(paper);
       expect(blocked.status, blocked.err).toBe(4);
       expect(isrPaperOf(blocked).blockedBy).toEqual(['ISR-WP-NO-COEFFICIENT']);
-      expect(blocked.err).toContain('mnemosine annual figure record');
+      expect(blocked.err).toContain('mnemosyne annual figure record');
 
       // The 2024 return, invented: filed 2025-03-28 as operation 000777. The
       // losses are typed already updated through June, the target month of a

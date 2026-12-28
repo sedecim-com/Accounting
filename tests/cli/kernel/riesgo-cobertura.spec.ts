@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { Command } from 'commander';
-import { program } from '../../../src/cli/mnemosine.js';
+import { program } from '../../../src/cli/mnemosyne.js';
 import { riskOf, declareRisk, gateMutation } from '../../../src/cli/kernel/risk.js';
 import { hojasDe, RIESGOS_RETROFIT, declararPendientes } from '../../../src/cli/kernel/riesgos-retrofit.js';
 

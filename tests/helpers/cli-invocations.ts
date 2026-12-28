@@ -1,5 +1,5 @@
 import type { Command, Option } from 'commander';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { RETIRED_OPTION_PREFIX } from '../../src/cli/kernel/index.js';
 
 // ============================================================
@@ -53,7 +53,7 @@ const PLACEHOLDER = /^<.*>?$|^algo$/;
 /** Why the invocation does not parse against the tree, or null when it does. */
 export function problemWith(line: string): string | null {
   const tokens = tokenize(line);
-  const start = tokens.findIndex((t) => t === 'mnemosine');
+  const start = tokens.findIndex((t) => t === 'mnemosyne');
   let rest = tokens.slice(start + 1);
   if (rest[0] === '--') rest = rest.slice(1);
   const stop = rest.findIndex((t) => SHELL_STOP.has(t) || t.startsWith('#'));

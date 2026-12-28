@@ -268,7 +268,7 @@ describe('MNE-001-863 · the cent the fractions do not cancel, and a closed mont
     );
     const before = await query<{ n: string }>('SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1', [g.entityId]);
     expect(await refusal(draftSubcentAdjustment(scope(), g.userId))).toBe(
-      'fx_conversion_cent_difference is "smallest_line" and this reader only understands exchange_difference_line, largest_line. Fix it with mnemosine pending.'
+      'fx_conversion_cent_difference is "smallest_line" and this reader only understands exchange_difference_line, largest_line. Fix it with mnemosyne pending.'
     );
     const after = await query<{ n: string }>('SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1', [g.entityId]);
     expect(after.rows[0].n).toBe(before.rows[0].n);
@@ -320,8 +320,8 @@ describe('MNE-001-863 · the year-end close a fraction stopped (MNE-001-862 part
     expect((refusal as AccountingError).code).toBe('RESULTADO_SIN_BARRER');
     expect((refusal as AccountingError).messageKey?.key).toBe('error.RESULTADO_SIN_BARRER.subcent');
     for (const text of [(refusal as Error).message, (refusal as AccountingError).localized('es')]) {
-      expect(text).toContain('mnemosine ledger subcent list');
-      expect(text).toContain('mnemosine ledger subcent correct');
+      expect(text).toContain('mnemosyne ledger subcent list');
+      expect(text).toContain('mnemosyne ledger subcent correct');
     }
 
     expect((await censusSubcentBalances(h.entityId)).map((x) => [x.account_code, x.fraction])).toEqual([

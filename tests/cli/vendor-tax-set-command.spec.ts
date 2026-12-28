@@ -72,11 +72,11 @@ afterEach(() => {
 
 function program() {
   resetDeclarations();
-  const state: { code?: number; error?: Localized; cli: Command } = { cli: new Command('mnemosine').exitOverride() };
+  const state: { code?: number; error?: Localized; cli: Command } = { cli: new Command('mnemosyne').exitOverride() };
   state.cli.configureOutput({ writeErr: () => undefined });
   registerVendorCommand(state.cli, {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (c: number) => { state.code = c; },
     reportError: (e: unknown) => { state.error = e as Localized; },
   });
@@ -84,7 +84,7 @@ function program() {
 }
 async function run(argv: string[]) {
   const state = program();
-  await state.cli.parseAsync(['node', 'mnemosine', ...argv]);
+  await state.cli.parseAsync(['node', 'mnemosyne', ...argv]);
   return state;
 }
 const SET = ['vendor', 'tax', 'set', 'VND-0007', '--tax-id', 'tst010101aa1', '--reason', 'Tax status certificate of July'];
@@ -108,7 +108,7 @@ describe('vendor tax set', () => {
     const leaf = () => program().cli.commands[0].commands.find((c) => c.name() === 'tax')?.commands[0] as Command;
     leaf().outputHelp();
     expect(out).toContain('No bill, payment or entry is rewritten.');
-    expect(out).toContain('    mnemosine vendor tax set "Papeleria del Centro" --tax-id PCE180412TF4 --reason "Tax status certificate of July"\n');
+    expect(out).toContain('    mnemosyne vendor tax set "Papeleria del Centro" --tax-id PCE180412TF4 --reason "Tax status certificate of July"\n');
     out = '';
     setLanguage('es');
     leaf().outputHelp();

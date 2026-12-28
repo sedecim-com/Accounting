@@ -152,7 +152,7 @@ export const SERVICE_DATA_STRINGS: Readonly<Record<string, Readonly<Record<strin
       'stored: benefit_provision_schedules.calculation_metadata, the reason an auditor reads with the row, which keeps its language (MNE-001-733)',
   },
   'src/services/backup/backup-service.ts': {
-    'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, `mnemosine backup export --tenant <id>`.':
+    'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, `mnemosyne backup export --tenant <id>`.':
       BACKUP_MANIFEST,
     'La bóveda: su carpeta cifrada (VAULT_DIR) y su archivo de llave (VAULT_KEY_FILE), o el gestor de secretos. Sin ella, las credenciales guardadas no se pueden usar tras restaurar; `vault` nombra el backend y la llave que hacen falta. Copia la carpeta con cada respaldo y guarda la llave aparte.':
       BACKUP_MANIFEST,

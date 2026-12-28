@@ -40,8 +40,8 @@ afterEach(() => { resetLanguage(); });
 
 function build(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine').exitOverride();
-  const deps = { palette, home: '/tmp/mnemosine-tests-no-home', shutdown: () => undefined, reportError: (e: unknown) => { process.stderr.write((e as { localized: () => string }).localized()); } };
+  const program = new Command('mnemosyne').exitOverride();
+  const deps = { palette, home: '/tmp/mnemosyne-tests-no-home', shutdown: () => undefined, reportError: (e: unknown) => { process.stderr.write((e as { localized: () => string }).localized()); } };
   for (const register of [registerBankCommand, registerBillCommand, registerAssetCommand, registerPrepaidCommand, registerPaymentCommands]) register(program, deps as never);
   // `bank reconciling-item assign|correct` keep a dry-run branch no flag reaches yet: the spec adds the flag to read it.
   const items = program.commands.find((c) => c.name() === 'bank')?.commands.find((c) => c.name() === 'reconciling-item');
@@ -53,7 +53,7 @@ async function es(...argv: string[]): Promise<string> {
   setLanguage('es');
   let out = '';
   const spies = [process.stdout, process.stderr].map((st) => vi.spyOn(st, 'write').mockImplementation((c: unknown) => { out += String(c); return true; }));
-  await build().parseAsync(['node', 'mnemosine', ...argv]).catch(() => undefined);
+  await build().parseAsync(['node', 'mnemosyne', ...argv]).catch(() => undefined);
   for (const s of spies) s.mockRestore();
   return out.replace(/[ \t]+/g, ' ');
 }
@@ -108,7 +108,7 @@ describe('under es-MX, bank, bill rule, asset and prepaid speak Spanish', () => 
     m(pr.createProcessingRule).mockResolvedValue({ id: 'r1', rule_name: 'R', priority: 100 });
     const created = await rule(...when, ...then);
     expect(created).toContain('✔ regla R · prioridad 100 · r1');
-    expect(created).toContain('El próximo `mnemosine ingest` la aplica.');
+    expect(created).toContain('El próximo `mnemosyne ingest` la aplica.');
     expect(await es('bill', 'rule', 'list', '--type', 'nada')).toContain('--type es uno de account_mapping, cost_center_mapping');
     expect(await es('bill', 'rule', 'list', '--status', 'paused')).toContain('--status es active o inactive; llegó "paused".');
     m(as.sembrarCategoriasDeActivo).mockResolvedValue({ creadas: [], yaExistian: ['equipo'], sinCuentaDeActivo: ['Terrenos'], cuentasFaltantes: ['1290'] });

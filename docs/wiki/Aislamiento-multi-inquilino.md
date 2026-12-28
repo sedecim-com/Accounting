@@ -214,7 +214,7 @@ en el programa donde se puedan distinguir. De ahí sale un `NotFoundError`, que 
 **404**. Nunca 403.
 
 El porqué es que un 403 dice dos cosas: «existe» y «no es tuyo». La primera no
-debe salir del sistema, porque en mnemosine los identificadores **circulan**:
+debe salir del sistema, porque en mnemosyne los identificadores **circulan**:
 `/public/v1` devuelve identificadores de entidad sin autenticar, y las respuestas
 arrastran claves foráneas de recursos que nadie pidió. Frente a un id ya
 conocido, la pregunta de quien ataca no es «cuál» sino «sigue vivo», y un 403 se
@@ -330,9 +330,9 @@ tiene un trabajo llamado `aislamiento`, separado del de integración, con las UR
 repartidas entre tres roles:
 
 ```yaml
-DATABASE_URL: postgresql://mnemosine_app:ci_app_pw@localhost:5432/mnemosine_iso
-MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_iso
-SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/mnemosine_iso
+DATABASE_URL: postgresql://mnemosine_app:ci_app_pw@localhost:5432/mnemosyne_iso
+MIGRATION_DATABASE_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_iso
+SUPERUSER_URL: postgresql://postgres:postgres@localhost:5432/mnemosyne_iso
 ```
 
 La secuencia importa: **aprovisionar roles → migrar → sembrar → verificar**. Sin
@@ -393,7 +393,7 @@ Más sobre cómo corren las dos suites y qué exige cada una en
 
 | Síntoma | Causa más probable |
 | --- | --- |
-| Todo devuelve cero filas | no hay contexto de inquilino: `--tenant <uuid>` o `MNEMOSINE_TENANT` en la terminal; en el servidor, el token no trae inquilino |
+| Todo devuelve cero filas | no hay contexto de inquilino: `--tenant <uuid>` o `MNEMOSYNE_TENANT` en la terminal; en el servidor, el token no trae inquilino |
 | `permission denied for table legal_entities` al leer otra tabla | falta el `GRANT` de la columna `tenant_id` que necesita el predicado de la política, no la tabla que nombra el error |
 | El rol asume `mnemosine_verifier` y falla | el rol no existe: corre `scripts/provision-roles.sql` (el mensaje que culpa a la migración 042 está equivocado) |
 | Una vista materializada refresca vacía | su dueño no es `mnemosine_refresher` |

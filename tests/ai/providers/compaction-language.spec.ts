@@ -7,7 +7,7 @@ vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn() }));
 
 import type Anthropic from '@anthropic-ai/sdk';
 import type OpenAI from 'openai';
-import { MnemosineAgent } from '../../../src/ai/agent.js';
+import { MnemosyneAgent } from '../../../src/ai/agent.js';
 import type { AgentContext } from '../../../src/ai/context.js';
 import { OpenAiCompatSession } from '../../../src/ai/providers/openai-compat.js';
 
@@ -28,7 +28,7 @@ let empty: string;
 beforeEach(() => {
   empty = fs.mkdtempSync(path.join(os.tmpdir(), 'compaction-lang-'));
   vi.stubEnv('HOME', empty);
-  vi.stubEnv('MNEMOSINE_LANG', '');
+  vi.stubEnv('MNEMOSYNE_LANG', '');
   vi.spyOn(process, 'cwd').mockReturnValue(empty);
 });
 afterEach(() => {
@@ -62,7 +62,7 @@ async function anthropicInstruction(ctx: AgentContext): Promise<string> {
     params: { messages: [...params.messages, { role: 'assistant', content: final.content }] },
   });
   const client = { beta: { messages: { create, toolRunner } } } as unknown as Anthropic;
-  const agent = new MnemosineAgent(client, ctx, [], {}, 'm', 'anthropic', OPTIONS);
+  const agent = new MnemosyneAgent(client, ctx, [], {}, 'm', 'anthropic', OPTIONS);
   await agent.runTurn('one');
   await agent.runTurn('two');
   expect(await agent.compact()).not.toBeNull();
@@ -75,8 +75,8 @@ describe('the compaction summary is asked for in the language of the session', (
     { locale: 'en-US', ctx: MX, expected: 'Always respond in English.' },
     { locale: '', ctx: MX, expected: 'Always respond in Spanish.' },
     { locale: '', ctx: US, expected: 'Always respond in English.' },
-  ])('MNEMOSINE_LOCALE «$locale», entity $ctx.entityName: $expected', async ({ locale, ctx, expected }) => {
-    vi.stubEnv('MNEMOSINE_LOCALE', locale);
+  ])('MNEMOSYNE_LOCALE «$locale», entity $ctx.entityName: $expected', async ({ locale, ctx, expected }) => {
+    vi.stubEnv('MNEMOSYNE_LOCALE', locale);
     expect(await openAiInstruction(ctx)).toContain(expected);
     expect(await anthropicInstruction(ctx)).toContain(expected);
   });

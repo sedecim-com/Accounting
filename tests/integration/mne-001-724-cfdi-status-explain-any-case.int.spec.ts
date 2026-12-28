@@ -63,7 +63,7 @@ interface Envelope { rows: Array<Record<string, unknown>> }
 
 /** One `cfdi` command line in process: what it wrote to each stream, and what it reported, apart. */
 async function cli(fx: Fixture, ...argv: string[]): Promise<Said> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   const said: Said = { out: '', err: '' };
   const plain = (text: string) => text;
   const to = (stream: 'out' | 'err') => (chunk: unknown) => {
@@ -78,7 +78,7 @@ async function cli(fx: Fixture, ...argv: string[]): Promise<Said> {
     vi.spyOn(process.stdout, 'write').mockImplementation(to('out')),
     vi.spyOn(process.stderr, 'write').mockImplementation(to('err')),
   ];
-  await program.parseAsync(['node', 'mnemosine', 'cfdi', ...argv, '--entity', fx.entityId, '--tenant', fx.tenantId])
+  await program.parseAsync(['node', 'mnemosyne', 'cfdi', ...argv, '--entity', fx.entityId, '--tenant', fx.tenantId])
     .finally(() => streams.forEach((stream) => stream.mockRestore()));
   return said;
 }

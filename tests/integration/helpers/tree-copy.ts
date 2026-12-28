@@ -54,7 +54,7 @@ export function copyTree(tree: string): TreeCopy {
   if (listed.status !== 0) {
     throw new Error(`git ls-files failed in ${tree}: ${(listed.stderr ?? '').trim()}`);
   }
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-tree-copy-'));
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-tree-copy-'));
   for (const rel of listed.stdout.split('\0')) {
     if (rel === '') continue;
     const from = path.join(tree, rel);

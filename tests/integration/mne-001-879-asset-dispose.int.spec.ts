@@ -181,7 +181,7 @@ describe('asset dispose with no proceeds (default: through the previous month)',
 
 describe('through_disposal_month: the month of the disposal is depreciated first', () => {
   it('with July posted the loss is 10,187.50 lower: 71,312.50 accumulated, 417,687.50 of loss', async () => {
-    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'asset_disposal_month_depreciation', 'through_disposal_month', 'test@mnemosine');
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'asset_disposal_month_depreciation', 'through_disposal_month', 'test@mnemosyne');
     const d = await disposeAsset(f.entityId, assets.truck.asset_number, '2026-07-20', REASON, f.userId);
     expect(d).toMatchObject({ accumulated: '71312.50', book_value: '417687.50', through: '2026-07-31' });
     expect(await draftLines(d.draft_id)).toEqual(['1230 0.00/489000.00', '1290 71312.50/0.00', '6330 417687.50/0.00']);

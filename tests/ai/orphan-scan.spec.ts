@@ -104,8 +104,8 @@ describe('funciones exportadas', () => {
   });
 
   it('un glob dentro de una cadena NO abre un comentario que se trague al llamador', () => {
-    // EL FALSO POSITIVO MEDIDO. `src/cli/mnemosine.ts` documenta la ingesta con
-    // el ejemplo `mnemosine ingest ./cfdi/julio/*.xml`. Ese `/*` abría un
+    // EL FALSO POSITIVO MEDIDO. `src/cli/mnemosyne.ts` documenta la ingesta con
+    // el ejemplo `mnemosyne ingest ./cfdi/julio/*.xml`. Ese `/*` abría un
     // comentario de bloque que no cerraba hasta 171 líneas después, así que
     // `describeLastOption` —llamada dentro de ese tramo— se declaraba muerta.
     //
@@ -115,7 +115,7 @@ describe('funciones exportadas', () => {
     escribir('src/util.ts', 'export function describeLastOption() { return 1; }');
     escribir(
       'src/cli.ts',
-      "const ayuda = 'mnemosine ingest ./cfdi/julio/*.xml --auto-post';\n" +
+      "const ayuda = 'mnemosyne ingest ./cfdi/julio/*.xml --auto-post';\n" +
         'export function main() { return describeLastOption(); }\n' +
         '/* un comentario de verdad, mucho después */\n'
     );

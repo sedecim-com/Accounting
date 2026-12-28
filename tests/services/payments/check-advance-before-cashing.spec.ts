@@ -44,11 +44,11 @@ describe('cheque_advance_before_cashing', () => {
     const params = { receipt: 'PMT-2026-00001', invoice: 'INV-2026-00001', iva: '160.00', key: 'cheque_advance_before_cashing' };
     for (const lang of ['en', 'es'] as const) {
       const refused = t('receipt.apply.cheque_advance_not_cashed', params, lang);
-      expect(refused).toContain('mnemosine bank check reconcile --receipt PMT-2026-00001');
+      expect(refused).toContain('mnemosyne bank check reconcile --receipt PMT-2026-00001');
       expect(refused).toContain('cheque_advance_before_cashing');
       const deferral = t('receipt.apply.cheque_advance_deferral_ppd_only', params, lang);
       expect(deferral).toContain('defer_to_cashing');
-      expect(deferral).toContain('mnemosine bank check reconcile --receipt PMT-2026-00001');
+      expect(deferral).toContain('mnemosyne bank check reconcile --receipt PMT-2026-00001');
     }
   });
 });

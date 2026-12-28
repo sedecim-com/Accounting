@@ -150,7 +150,7 @@ describe('a month that prorates', () => {
     expect(stopped.settlement).toBeNull();
     const text = said(stopped, STOP)!;
     expect(text).toContain(`${old.invoice_number} (1)`);
-    expect(text).toContain('mnemosine invoice line set <factura> --line <n> --vat 0|exento|no_objeto --reason');
+    expect(text).toContain('mnemosyne invoice line set <factura> --line <n> --vat 0|exento|no_objeto --reason');
     // Counted at 0 %, 960.00; exempt, 640.00.
     expect(text).toContain('960.00');
     expect(text).toContain('640.00');
@@ -297,12 +297,12 @@ describe('stating the regime of an issued line', () => {
     const write = process.stdout.write.bind(process.stdout);
     process.stdout.write = ((c: string | Uint8Array) => { out += String(c); return true; }) as typeof process.stdout.write;
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       registerInvoiceCommand(p, {
         palette: { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same },
         shutdown: () => undefined, reportError: (e: unknown) => { errors.push((e as Error).message); },
       } as Parameters<typeof registerInvoiceCommand>[1]);
-      await p.parseAsync(['node', 'mnemosine', 'invoice', 'line', 'set', old.invoice_number, '--line', '1', '--vat', 'no_objeto',
+      await p.parseAsync(['node', 'mnemosyne', 'invoice', 'line', 'set', old.invoice_number, '--line', '1', '--vat', 'no_objeto',
         '--reason', 'Acto no objeto', '-e', f.entityId, '-t', f.tenantId, '-u', email]);
     } finally {
       process.stdout.write = write;

@@ -34,7 +34,7 @@ import { exigirPar, fijarTipo } from '../../src/services/fx/rate-service.js';
  * rol es `mnemosine_app`, que es el valor por omisión del módulo.
  */
 
-const ROL = 'mnemosine_export_probe';
+const ROL = 'mnemosyne_export_probe';
 const MARCADOR_A = 'C-EXPORT-A-TESTIGO';
 const MARCADOR_B = 'C-EXPORT-B-SECRETO-DE-B';
 const MARCADOR_HERMANA = 'C-EXPORT-A2-HERMANA';
@@ -86,7 +86,7 @@ beforeAll(async () => {
   await admin.query(`GRANT SELECT ON ALL TABLES IN SCHEMA public TO ${ROL}`);
   await admin.query(`GRANT EXECUTE ON ALL FUNCTIONS IN SCHEMA public TO ${ROL}`);
 
-  directorio = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-export-'));
+  directorio = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-export-'));
 }, 180_000);
 
 afterAll(async () => {

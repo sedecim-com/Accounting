@@ -1469,38 +1469,38 @@ export const E2_1: Criterio[] = [
       {
         archivo: 'src/ai/context.ts',
         de: '  const pedido = limpio(tenantFlag);',
-        a: '  const pedido = limpio(tenantFlag) ?? limpio(process.env.MNEMOSINE_TENANT);',
-        porque: 'EL DEFECTO DE #90: la ausencia de valor vuelve a ser una ORDEN de usar el entorno, así que cada hoja pisa con MNEMOSINE_TENANT el inquilino que la bandera acababa de fijar y la balanza del despacho A sale rotulada como la de B',
+        a: '  const pedido = limpio(tenantFlag) ?? limpio(process.env.MNEMOSYNE_TENANT);',
+        porque: 'EL DEFECTO DE #90: la ausencia de valor vuelve a ser una ORDEN de usar el entorno, así que cada hoja pisa con MNEMOSYNE_TENANT el inquilino que la bandera acababa de fijar y la balanza del despacho A sale rotulada como la de B',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: '  return deLaHoja ?? deLaRaiz;',
         a: '  return deLaRaiz ?? deLaHoja;',
         porque: 'vuelven las DOS reglas de precedencia contrarias: el gancho rotula y comprueba con el valor de la raíz mientras la consulta corre con el de la hoja, y el aviso nombra un despacho distinto del que sale en las filas',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: '  if (deLaHoja && deLaRaiz && deLaHoja !== deLaRaiz) {',
         a: '  if (false) {',
         porque: 'dos órdenes contrarias del operador (--tenant X y -t Y) vuelven a resolverse por dentro y en silencio, en vez de decirse',
       },
       {
-        archivo: 'src/cli/mnemosine.ts',
+        archivo: 'src/cli/mnemosyne.ts',
         de: '  if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name())) {',
         a: "  if (inquilino.origen === 'bandera' && inquilino.tenantId && !chatDbInitError) {",
-        porque: 'el escalón que el README y `mnemosine init` mandan usar —MNEMOSINE_TENANT— vuelve a quedar mudo: un .env que sobrevive a un re-seed devuelve el informe vacío con código 0',
+        porque: 'el escalón que el README y `mnemosyne init` mandan usar —MNEMOSYNE_TENANT— vuelve a quedar mudo: un .env que sobrevive a un re-seed devuelve el informe vacío con código 0',
       },
       {
         archivo: 'src/cli/init/s1-identity.ts',
-        de: '    const fijado = currentTenant() ?? process.env.MNEMOSINE_TENANT ?? null;',
-        a: '    const fijado = process.env.MNEMOSINE_TENANT || null;',
+        de: '    const fijado = currentTenant() ?? process.env.MNEMOSYNE_TENANT ?? process.env.MNEMOSINE_TENANT ?? null;',
+        a: '    const fijado = process.env.MNEMOSYNE_TENANT || null;',
         porque: 'el asistente vuelve a listar las sociedades del inquilino del .env aunque se pidiera otro con --tenant, y la comprobación de RLS de init informa del inquilino equivocado',
       },
     ],
     evaluar: () => {
       // #90. La bandera se aceptaba y se ignoraba, y no por no llegar: LLEGABA,
       // el gancho la aplicaba, y la hoja la PISABA. `bootstrapTenant` era
-      // `tenantFlag || process.env.MNEMOSINE_TENANT`, así que el `undefined` de
+      // `tenantFlag || process.env.MNEMOSYNE_TENANT`, así que el `undefined` de
       // las 81 llamadas no significaba «no me han dicho nada» sino que era una
       // ORDEN de usar el entorno.
       //
@@ -1510,7 +1510,7 @@ export const E2_1: Criterio[] = [
       // distingue mayúsculas) y viaja a la hoja. Por eso `-t` funcionaba
       // siempre y `--tenant` no funcionaba nunca.
       const ctx = codigoDe('src/ai/context.ts');
-      const cli = codigoDe('src/cli/mnemosine.ts');
+      const cli = codigoDe('src/cli/mnemosyne.ts');
 
       // 1. LA AUSENCIA DEJA DE SER UNA ORDEN. Un valor explícito manda; no
       //    haberlo recibido re-entra lo que la raíz ya resolvió.
@@ -1520,7 +1520,7 @@ export const E2_1: Criterio[] = [
       // sale del ARGUMENTO y de nada más. (bootstrapTenant sí lee el entorno
       // más abajo, pero sólo para poder decir cuál está ignorando.)
       if (!/const pedido = limpio\(tenantFlag\);/.test(ctx)) {
-        return falla('bootstrapTenant volvió a mezclar el entorno en lo que PIDE el llamador: cada hoja pisaría con MNEMOSINE_TENANT el inquilino que la bandera fijó, y la balanza del despacho A saldría rotulada como la de B (#90)');
+        return falla('bootstrapTenant volvió a mezclar el entorno en lo que PIDE el llamador: cada hoja pisaría con MNEMOSYNE_TENANT el inquilino que la bandera fijó, y la balanza del despacho A saldría rotulada como la de B (#90)');
       }
       if (!/export function bootstrapTenant/.test(ctx)) {
         return falla('bootstrapTenant desapareció: los 81 llamadores resolverían el inquilino cada uno por su cuenta');
@@ -1553,7 +1553,7 @@ export const E2_1: Criterio[] = [
       const inicio = iGuarda === -1 ? -1 : cli.lastIndexOf('\n', iGuarda) + 1;
       const guarda = inicio === -1 ? '' : cli.slice(inicio, cli.indexOf('\n', iGuarda));
       if (!/inquilino\.tenantId/.test(guarda) || /origen === 'bandera'/.test(guarda)) {
-        return falla('la comprobación de existencia volvió a mirar sólo la bandera: el escalón que el README y `mnemosine init` mandan usar quedaría mudo, y un .env que sobrevive a un re-seed devolvería el informe vacío con código 0 (#90)');
+        return falla('la comprobación de existencia volvió a mirar sólo la bandera: el escalón que el README y `mnemosyne init` mandan usar quedaría mudo, y un .env que sobrevive a un re-seed devolvería el informe vacío con código 0 (#90)');
       }
       // Con su exención declarada: los comandos que existen para ARREGLAR el
       // inquilino no pueden morir por él.
@@ -1566,11 +1566,11 @@ export const E2_1: Criterio[] = [
       const ident = codigoDe('src/cli/init/s1-identity.ts');
       const infra = codigoDe('src/cli/init/s0-infra.ts');
       const leeEntornoASecas =
-        /const fijado = process\.env\.MNEMOSINE_TENANT \|\| null/.test(ident) ||
-        /tenantId: process\.env\.MNEMOSINE_TENANT \|\| undefined/.test(ident) ||
-        /const tenant = process\.env\.MNEMOSINE_TENANT \?\?/.test(infra);
+        /const fijado = process\.env\.MNEMOSYNE_TENANT \|\| null/.test(ident) ||
+        /tenantId: process\.env\.MNEMOSYNE_TENANT \|\| undefined/.test(ident) ||
+        /const tenant = process\.env\.MNEMOSYNE_TENANT \?\?/.test(infra);
       return leeEntornoASecas
-        ? falla('init volvió a leer MNEMOSINE_TENANT por su cuenta: lista y CREA sociedades bajo el inquilino del .env aunque se pidiera otro, y su comprobación de RLS informa del inquilino equivocado')
+        ? falla('init volvió a leer MNEMOSYNE_TENANT por su cuenta: lista y CREA sociedades bajo el inquilino del .env aunque se pidiera otro, y su comprobación de RLS informa del inquilino equivocado')
         : ok('la bandera manda sobre el entorno, una sola regla de precedencia gobierna el gancho y la hoja, el inquilino inexistente falla venga de donde venga, y el asistente usa el inquilino efectivo');
     },
   },
@@ -1952,7 +1952,7 @@ export const E2_1: Criterio[] = [
       {
         archivo: 'src/gateway/server.ts',
         de: '  const fetchImpl = deps.fetchImpl ?? fetch;',
-        a: "  const fetchImpl = deps.fetchImpl ?? fetch;\n  const tenant = process.env['MNEMOSINE_TENANT'];",
+        a: "  const fetchImpl = deps.fetchImpl ?? fetch;\n  const tenant = process.env['MNEMOSYNE_TENANT'];",
         porque: 'a second read of the environment outside readGatewayConfig escapes both the key list and the env census',
       },
       {
@@ -1982,7 +1982,7 @@ export const E2_1: Criterio[] = [
       {
         archivo: 'src/gateway/server.ts',
         de: '  const fetchImpl = deps.fetchImpl ?? fetch;',
-        a: "  const fetchImpl = deps.fetchImpl ?? fetch;\n  const tenant = process['env']['MNEMOSINE_TENANT'];",
+        a: "  const fetchImpl = deps.fetchImpl ?? fetch;\n  const tenant = process['env']['MNEMOSYNE_TENANT'];",
         porque: "process['env'] reads the environment without the text process.env",
       },
       {
@@ -1994,7 +1994,7 @@ export const E2_1: Criterio[] = [
       {
         archivo: 'src/auth/oidc.ts',
         de: "import { createRemoteJWKSet, customFetch, jwtVerify, decodeProtectedHeader, type JWTPayload } from 'jose';",
-        a: "import { createRemoteJWKSet, customFetch, jwtVerify, decodeProtectedHeader, type JWTPayload } from 'jose';\nconst tenant = process.env.MNEMOSINE_TENANT;",
+        a: "import { createRemoteJWKSet, customFetch, jwtVerify, decodeProtectedHeader, type JWTPayload } from 'jose';\nconst tenant = process.env.MNEMOSYNE_TENANT;",
         porque: 'a borrowed module the gateway process loads reads the environment the gateway was built not to read',
       },
       {
@@ -2490,8 +2490,8 @@ export const E2_1: Criterio[] = [
       // Cookies.
       const cookies = required('src/gateway/cookies.ts');
       if (cookies) {
-        if (literal(cookies, 'SESSION_COOKIE') !== '__Host-mnemosine_session') findings.push('SESSION_COOKIE ya no es __Host-mnemosine_session');
-        if (literal(cookies, 'LOGIN_COOKIE') !== '__Host-mnemosine_login') findings.push('LOGIN_COOKIE ya no es __Host-mnemosine_login');
+        if (literal(cookies, 'SESSION_COOKIE') !== '__Host-mnemosyne_session') findings.push('SESSION_COOKIE ya no es __Host-mnemosyne_session');
+        if (literal(cookies, 'LOGIN_COOKIE') !== '__Host-mnemosyne_login') findings.push('LOGIN_COOKIE ya no es __Host-mnemosyne_login');
         if (literal(cookies, 'SESSION_COOKIE_ATTRIBUTES') !== 'HttpOnly; Secure; SameSite=Strict; Path=/') {
           findings.push('los atributos de la cookie de sesión ya no son exactamente HttpOnly; Secure; SameSite=Strict; Path=/');
         }
@@ -2553,7 +2553,7 @@ export const E2_1: Criterio[] = [
       // comparison or a refusal turned into next() keeps every name in place.
       const guards = required('src/gateway/request-guards.ts');
       if (guards) {
-        if (literal(guards, 'CSRF_HEADER') !== 'x-mnemosine-request') findings.push('la guarda CSRF ya no exige x-mnemosine-request: 1');
+        if (literal(guards, 'CSRF_HEADER') !== 'x-mnemosyne-request') findings.push('la guarda CSRF ya no exige x-mnemosyne-request: 1');
         const factory = soleFunction(guards, 'createCsrfGuard');
         const only = factory?.body?.statements.length === 1 ? factory.body.statements[0] : undefined;
         const returned = only && ts.isReturnStatement(only) ? only.expression : undefined;
@@ -2574,7 +2574,7 @@ export const E2_1: Criterio[] = [
           )
         ) {
           findings.push(
-            'la guarda CSRF ya no es exactamente: cabecera x-mnemosine-request, Sec-Fetch-Site same-origin cuando viene, y Origin exacto en los métodos que escriben, cada una con 403'
+            'la guarda CSRF ya no es exactamente: cabecera x-mnemosyne-request, Sec-Fetch-Site same-origin cuando viene, y Origin exacto en los métodos que escriben, cada una con 403'
           );
         }
 
@@ -2912,7 +2912,7 @@ export const E2_1: Criterio[] = [
       {
         archivo: 'src/gateway/app/view.ts',
         de: "import { text } from './messages.js';",
-        a: "import { text } from './messages.js';\nexport const sideRead = (): Promise<Response> => (globalThis as unknown as Record<string, (u: string, i: object) => Promise<Response>>)['fetch']('/v' + '1/accounts', { headers: { 'X-Mnemosine-Request': '1' } });",
+        a: "import { text } from './messages.js';\nexport const sideRead = (): Promise<Response> => (globalThis as unknown as Record<string, (u: string, i: object) => Promise<Response>>)['fetch']('/v' + '1/accounts', { headers: { 'X-Mnemosyne-Request': '1' } });",
         porque: 'fetch reached by a string key off the global object is the same second client, and a split path hides its /v1',
       },
       {

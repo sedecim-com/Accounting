@@ -155,7 +155,7 @@ export class BudgetGuard {
     const s = this.status;
     if (s.state === 'exceeded' && this.limits.onExceed === 'block') {
       throw new BudgetExceededError(
-        `${s.message ?? 'Presupuesto agotado'}. Sube el límite en mnemosine.config.json (budget) o espera la ventana siguiente.`
+        `${s.message ?? 'Presupuesto agotado'}. Sube el límite en mnemosyne.config.json (budget) o espera la ventana siguiente.`
       );
     }
   }

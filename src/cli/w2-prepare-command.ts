@@ -20,7 +20,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine w2 prepare — MNE-001-982 (#1084), part 1 of 2
+// mnemosyne w2 prepare — MNE-001-982 (#1084), part 1 of 2
 //
 // One worker's W-2 of a calendar year, box by box, from the approved and paid
 // US runs (w2-generator.ts), kept as the one W-2 of that worker and year until

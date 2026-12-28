@@ -80,7 +80,7 @@ class Stop extends Error {}
 const pass = (x: string) => x;
 function program() {
   const state: { exitCode?: number; errs: string[] } = { errs: [] };
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerSatCommands(cli, {
     color: { dim: pass, bold: pass, cyan: pass }, colorErr: { dim: pass, red: pass },
     shutdown: async (code: number) => { state.exitCode ??= code; throw new Stop(); },
@@ -94,7 +94,7 @@ function program() {
 }
 async function run(...argv: string[]) {
   const { cli, state } = program();
-  await cli.parseAsync(['node', 'mnemosine', 'sat', ...argv]).catch((e: unknown) => {
+  await cli.parseAsync(['node', 'mnemosyne', 'sat', ...argv]).catch((e: unknown) => {
     if (!(e instanceof Stop)) throw e;
   });
   return state;
@@ -186,7 +186,7 @@ describe('where an approval shows', () => {
   it('status says which approval is live, or how to give one, and only where it applies', async () => {
     s.status = [credential()];
     await run('cred', 'status');
-    expect(out).toContain('  unattended approval: none. A scheduled run cannot use it until a person approves with: mnemosine sat unattended approve\n');
+    expect(out).toContain('  unattended approval: none. A scheduled run cannot use it until a person approves with: mnemosyne sat unattended approve\n');
     s.grants = [{ ...GRANT, live: false }, GRANT];
     out = '';
     await run('cred', 'status');

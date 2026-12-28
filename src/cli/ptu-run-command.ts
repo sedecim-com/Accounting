@@ -18,7 +18,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine ptu run · ptu void — MNE-001-943 (#1419), part 2
+// mnemosyne ptu run · ptu void — MNE-001-943 (#1419), part 2
 //
 // `ptu run` calculates a run of type `bonus` from the distribution sheet that
 // `ptu allocate` shows; no amount is typed. The run is then approved, posted,

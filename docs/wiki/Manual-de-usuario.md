@@ -2,7 +2,7 @@
 
 Esta es la puerta del manual. Las otras dos páginas son recorridos completos: [[Manual-Primer-cliente]] lleva de la nada al primer asiento contabilizado, y [[Manual-El-dia-a-dia]] cubre el trabajo de todos los días. Esta página existe para que sepas cuál de las dos abrir, y para explicarte las cuatro cosas que hay que entender **antes** de teclear nada.
 
-Si lo que buscas es instalar el sistema —Node, PostgreSQL, el `.env`, las migraciones—, eso no está aquí: está en [[Puesta-en-marcha]]. Este manual empieza cuando `mnemosine doctor` ya te contesta.
+Si lo que buscas es instalar el sistema —Node, PostgreSQL, el `.env`, las migraciones—, eso no está aquí: está en [[Puesta-en-marcha]]. Este manual empieza cuando `mnemosyne doctor` ya te contesta.
 
 ---
 
@@ -14,13 +14,13 @@ Lo que **no** da por hecho es que sepas de terminales. No hace falta saber git, 
 
 Lo que sí necesitas antes de empezar:
 
-- Una terminal abierta en la carpeta donde está instalado mnemosine.
+- Una terminal abierta en la carpeta donde está instalado mnemosyne.
 - Que alguien haya hecho ya la instalación de [[Puesta-en-marcha]]: base de datos arriba, migraciones corridas, `.env` escrito.
 
 Compruébalo con una sola línea:
 
 ```bash
-npm run mnemosine -- doctor
+npm run mnemosyne -- doctor
 ```
 
 Si ninguna comprobación sale en rojo, estás listo. Si alguna sale en rojo, `doctor` te dice exactamente qué hacer y en qué orden; ese comando es el mejor del sistema y vale la pena aprendérselo. Volveremos a él cada vez que algo falle.
@@ -29,21 +29,21 @@ Si ninguna comprobación sale en rojo, estás listo. Si alguna sale en rojo, `do
 
 ## Cómo se teclea un comando
 
-mnemosine **no se instala como un comando del sistema**. Si escribes `mnemosine doctor` a secas, la terminal te va a contestar `command not found`. Esto importa, porque los propios mensajes del programa te van a decir cosas como «Run: `mnemosine init`» o «→ `mnemosine doctor`», y no se pueden teclear tal cual.
+mnemosyne **no se instala como un comando del sistema**. Si escribes `mnemosyne doctor` a secas, la terminal te va a contestar `command not found`. Esto importa, porque los propios mensajes del programa te van a decir cosas como «Run: `mnemosyne init`» o «→ `mnemosyne doctor`», y no se pueden teclear tal cual.
 
 La forma real de invocarlo es siempre ésta:
 
 ```bash
-npm run mnemosine -- <lo que diga el manual>
+npm run mnemosyne -- <lo que diga el manual>
 ```
 
 El `--` es obligatorio. Sin él, `npm` se queda con las banderas en vez de pasárselas al programa. Ejemplo completo, para que quede fijo:
 
 ```bash
-npm run mnemosine -- report trial-balance show --period 2026-08
+npm run mnemosyne -- report trial-balance show --period 2026-08
 ```
 
-**Regla de lectura para todo el manual:** cuando veas escrito `mnemosine algo`, tecleas `npm run mnemosine -- algo`. En los bloques de código ya está puesto de la forma correcta; puedes copiarlos sin pensar.
+**Regla de lectura para todo el manual:** cuando veas escrito `mnemosyne algo`, tecleas `npm run mnemosyne -- algo`. En los bloques de código ya está puesto de la forma correcta; puedes copiarlos sin pensar.
 
 ---
 
@@ -60,27 +60,27 @@ Son los dos niveles del sistema y se confunden con facilidad porque en español 
 Casi todo comando trabaja sobre **una** entidad. Por eso lo primero que se hace en una sesión de trabajo es fijar cuál:
 
 ```bash
-npm run mnemosine -- entity use ACO850101AB1
+npm run mnemosyne -- entity use ACO850101AB1
 ```
 
 A partir de ahí, todos los comandos operan sobre esa empresa hasta que la cambies. Para saber sobre cuál estás parado —y, lo que es mejor, **por qué**:
 
 ```bash
-npm run mnemosine -- entity show
+npm run mnemosyne -- entity show
 ```
 
 Te dice el nombre de la entidad y de dónde salió la selección: si la fijaste tú con `entity use`, si viene de una bandera, o si es la única activa. Es la primera cosa que hay que mirar cuando un número no cuadra: puede que estés en los libros del cliente equivocado.
 
-Y hay una tercera palabra que **no** significa ninguna de las dos: `mnemosine customer` (alias `cliente`) es el maestro de clientes de la entidad activa, es decir, los clientes de tu cliente, los de cuentas por cobrar. `mnemosine cliente listar` no lista las empresas del despacho.
+Y hay una tercera palabra que **no** significa ninguna de las dos: `mnemosyne customer` (alias `cliente`) es el maestro de clientes de la entidad activa, es decir, los clientes de tu cliente, los de cuentas por cobrar. `mnemosyne cliente listar` no lista las empresas del despacho.
 
 ### 2. Los comandos tienen alias en español
 
 Casi todo comando se puede teclear en español y funciona igual:
 
 ```bash
-npm run mnemosine -- poliza contabilizar P-0042
-npm run mnemosine -- reporte balanza ver --period 2026-08
-npm run mnemosine -- factura-proveedor aprobar F-1234
+npm run mnemosyne -- poliza contabilizar P-0042
+npm run mnemosyne -- reporte balanza ver --period 2026-08
+npm run mnemosyne -- factura-proveedor aprobar F-1234
 ```
 
 El vocabulario contable de los alias es el correcto: `balanza`, `mayor`, `auxiliar`, `resultados`, `póliza` (escrito `poliza`, sin acento), `ejercicio`, `contabilizar`, `antiguedad-cobrar`. Quien los escribió sabe contabilidad mexicana.
@@ -152,7 +152,7 @@ Y si prefieres ver el efecto antes de decidir, casi todos esos comandos aceptan 
 
 ### Quiero facturar y cobrar
 
-**[[Manual-El-dia-a-dia]] → «Facturar a un cliente» y «Registrar cobros y pagos»**. Con una advertencia que hay que leer antes: **mnemosine no timbra**. `mnemosine invoice issue` (alias `emitir`) contabiliza la factura en el mayor —cargo a clientes, abono a ingresos y al IVA— pero no la manda al PAC ni genera el CFDI. El timbrado se sigue haciendo en el portal de tu PAC, a mano. El alias español `emitir` es engañoso justamente por esto.
+**[[Manual-El-dia-a-dia]] → «Facturar a un cliente» y «Registrar cobros y pagos»**. Con una advertencia que hay que leer antes: **mnemosyne no timbra**. `mnemosyne invoice issue` (alias `emitir`) contabiliza la factura en el mayor —cargo a clientes, abono a ingresos y al IVA— pero no la manda al PAC ni genera el CFDI. El timbrado se sigue haciendo en el portal de tu PAC, a mano. El alias español `emitir` es engañoso justamente por esto.
 
 ### Quiero saber cómo va el mes
 
@@ -167,14 +167,14 @@ Y si prefieres ver el efecto antes de decidir, casi todos esos comandos aceptan 
 Una sola línea, siempre la misma:
 
 ```bash
-npm run mnemosine -- doctor
+npm run mnemosyne -- doctor
 ```
 
 Cuando la base de datos no responde, los demás comandos muestran el error de PostgreSQL y te mandan aquí:
 
 ```
 No se pudo llegar a la base al resolver la entidad activa (1ddac7ab-1f0d-42a2-8e21-6387fd1789bb): connect ECONNREFUSED 127.0.0.1:5432
-  → mnemosine doctor   (y revisa DATABASE_URL en .env)
+  → mnemosyne doctor   (y revisa DATABASE_URL en .env)
 La entidad fijada se conservó.
 ```
 
@@ -190,7 +190,7 @@ Un manual que promete un paso que no existe es peor que no tener manual. Ésta e
 
 | Lo que buscas | Estado hoy | Con qué se sustituye |
 |---|---|---|
-| Descarga masiva de CFDI probada contra el SAT real | `mnemosine sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
+| Descarga masiva de CFDI probada contra el SAT real | `mnemosyne sat download` existe y sólo se ha probado contra un simulador | Pedir un periodo corto y compararlo con el portal; o bajar el ZIP del portal e ingerirlo con `ingest --kind zip` |
 | Timbrar un CFDI | No existe | Timbrar en el portal del PAC. `invoice issue` sólo contabiliza |
 | Cancelar un CFDI ante el SAT | No existe | Cancelar en el PAC, después `cfdi status sync --live` e `invoice void <folio> --reason "CFDI cancelado, acuse ..."` |
 | Emitir el REP (complemento de pago) | No existe | Emitirlo en el PAC. `rep missing list` sí te dice cuáles faltan |

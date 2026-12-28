@@ -18,7 +18,7 @@ import type { ToolDeps } from './observer.js';
  * also lacks periods and balances.
  */
 export type EntityStage =
-  | 'no_catalog'          // 0 accounts: run mnemosine init (or onboard)
+  | 'no_catalog'          // 0 accounts: run mnemosyne init (or onboard)
   | 'no_fiscal_year'      // accounts but no postable periods AND nothing ever posted
   | 'no_opening_balance'  // structure ready, nothing posted yet
   | 'operating';          // has posted entries (even if every period is now closed)
@@ -54,21 +54,21 @@ export interface EntityStatus {
 const NEXT_STEP: Record<EntityStage, string> = {
   no_catalog:
     'The entity has no chart of accounts. If migrating from another system with an API (e.g. Contalink): ' +
-    '`mnemosine onboard --provider contalink --cutoff <YYYY-MM-DD> --dry-run` creates the accounts AND the ' +
-    'opening balance in one step. Otherwise `mnemosine init` (section identity is done; the human can also ' +
+    '`mnemosyne onboard --provider contalink --cutoff <YYYY-MM-DD> --dry-run` creates the accounts AND the ' +
+    'opening balance in one step. Otherwise `mnemosyne init` (section identity is done; the human can also ' +
     'seed accounts via the REST API) — or give me the trial balance and I will tell you which accounts to create.',
   no_fiscal_year:
     'There is a chart of accounts but no postable fiscal periods, so nothing can be posted. ' +
-    'Run `mnemosine init --section identity`: it creates the current fiscal year with 12 monthly periods.',
+    'Run `mnemosyne init --section identity`: it creates the current fiscal year with 12 monthly periods.',
   no_opening_balance:
     'Structure is ready (accounts + periods) but nothing has been posted. If migrating a Mexican entity: ' +
-    '`mnemosine opening-balance import <trial-balance.xml> --subledger <documents.json>` loads the opening ' +
-    'with its open invoices and bills; `mnemosine onboard --provider <x> --cutoff <date>` imports one with no ' +
+    '`mnemosyne opening-balance import <trial-balance.xml> --subledger <documents.json>` loads the opening ' +
+    'with its open invoices and bills; `mnemosyne onboard --provider <x> --cutoff <date>` imports one with no ' +
     'receivable or payable balance. I draft the opening entry by hand only when the closing trial balance has ' +
     'no receivable, payable or pending-IVA balance.',
   operating:
-    'The company is operating. Daily flow: `mnemosine ingest *.xml` for CFDIs, then `mnemosine review` ' +
-    'for my drafts, `mnemosine question answer` for my questions, `mnemosine close` at month end.',
+    'The company is operating. Daily flow: `mnemosyne ingest *.xml` for CFDIs, then `mnemosyne review` ' +
+    'for my drafts, `mnemosyne question answer` for my questions, `mnemosyne close` at month end.',
 };
 
 /**
@@ -83,14 +83,14 @@ function nextStep(stage: EntityStage, c: { periods: number; drafts: number }): s
   if (stage === 'no_opening_balance' && c.drafts > 0) {
     return (
       `Structure is ready and ${c.drafts} draft(s) are ALREADY pending review — most likely the ` +
-      'opening balance. Inspect them with list_drafts and have the human run `mnemosine review` to ' +
+      'opening balance. Inspect them with list_drafts and have the human run `mnemosyne review` to ' +
       'approve or reject. Do NOT run onboard or draft the opening balance again while one is pending.'
     );
   }
   if (stage === 'operating' && c.periods === 0) {
     return (
       'The company has posted history but NO postable fiscal periods (all closed). Nothing can be ' +
-      'posted until one exists: `mnemosine init --section identity` creates the current calendar year ' +
+      'posted until one exists: `mnemosyne init --section identity` creates the current calendar year ' +
       'if it is missing; if the current year exists but is fully closed, reopen a period or create ' +
       'the next fiscal year via the REST API.'
     );

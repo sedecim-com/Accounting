@@ -202,5 +202,5 @@ export async function generateIdseBatch(
 //
 // The draft this module generates is for a person to check the movements
 // against. File them yourself at idse.imss.gob.mx and keep the acuse IMSS
-// returns — that acuse, not anything mnemosine can produce, is the proof
+// returns — that acuse, not anything mnemosyne can produce, is the proof
 // the movement was filed.

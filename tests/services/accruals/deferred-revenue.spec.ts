@@ -102,7 +102,7 @@ describe('deferredRevenueCheck: the balance against the calendar', () => {
 
   it('nothing deferred is green, and the box has its remedy and its step', () => {
     expect(deferredRevenueCheck(review('avisar', 0), []).is_complete).toBe(true);
-    expect(REMEDIO_DE['deferred-revenue-recognized']).toMatch(/^mnemosine deferred-revenue run --period/);
+    expect(REMEDIO_DE['deferred-revenue-recognized']).toMatch(/^mnemosyne deferred-revenue run --period/);
     expect(CLOSING_STEPS.indexOf('recognize-deferred-revenue')).toBe(CLOSING_STEPS.indexOf('amortize-prepaids') + 1);
   });
 });

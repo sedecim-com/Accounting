@@ -16,7 +16,7 @@ efímera y se destruye al terminar) y la credencial del proveedor elegido.
 ## Lo que mide: la superficie de la INGESTA, no la del chat
 
 El arnés clasifica por el camino real (`ingestCfdiFiles`) y con la **misma
-lista de herramientas** que embarca la hoja de `mnemosine ingest`:
+lista de herramientas** que embarca la hoja de `mnemosyne ingest`:
 `SUPERFICIE_INGESTA` (`src/ai/tools/superficie.ts`), once herramientas,
 **importada y no copiada**.
 
@@ -115,7 +115,7 @@ Por eso cada perfil de fábrica declara su postura en
 | `instantanea` | id fechado del modelo, para no pedir un alias que el proveedor repunta cuando quiera; `null` = ninguna fijada |
 | `razon` | obligatoria. Una postura sin motivo es una opinión |
 
-Un perfil definido por el usuario en `mnemosine.config.json` no declara nada, y
+Un perfil definido por el usuario en `mnemosyne.config.json` no declara nada, y
 el arnés lo trata como «sin garantía de comparabilidad» en vez de suponerle la
 postura del perfil de fábrica que reemplaza.
 
@@ -183,14 +183,14 @@ tu helper o, para `anthropic`, tu `ant auth login`. Necesita un Postgres local
 npm run eval
 
 # Con otro perfil (openai, grok, gemini… o uno tuyo) y SU variable en tu shell
-# o en ~/.mnemosine/.env (OPENAI_API_KEY, XAI_API_KEY, GEMINI_API_KEY…)
+# o en ~/.mnemosyne/.env (OPENAI_API_KEY, XAI_API_KEY, GEMINI_API_KEY…)
 npm run eval -- --provider gemini
 npm run eval -- --provider openai --model <id> --casos <caso1>,<caso2>
 ```
 
 - **Sin credencial sale con `8`** («no pude medir») y el mensaje nombra la
   variable que falta. Antes salía con `1`, que decía «el repositorio está roto».
-- Con un perfil cuyo `api_key_cmd` está en tu `~/.mnemosine/config.json`, el
+- Con un perfil cuyo `api_key_cmd` está en tu `~/.mnemosyne/config.json`, el
   token se renueva durante la corrida (cada cinco minutos y tras un 401), y
   **cada token que el helper imprime, el primero y los renovados, entra al
   redactor antes de usarse**: ningún mensaje de error lo imprime entero. Un
@@ -208,7 +208,7 @@ corrido contra el proveedor que se embarca, porque hacerlo requiere una
 credencial del dueño.
 
 Lo que sí quedó verificado, ejecutándolo, es que el arnés funciona de punta a
-punta: carga el golden set, clasifica por el camino real de `mnemosine ingest`,
+punta: carga el golden set, clasifica por el camino real de `mnemosyne ingest`,
 puntúa por clase, escribe la bitácora y compara contra la corrida anterior. Se
 comprobó contra un modelo **local** (`ollama`, un modelo con herramientas), que
 es un camino honesto para ejercitar el instrumento y **no** una lectura del

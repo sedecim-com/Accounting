@@ -18,7 +18,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 // probe role, as rls-por-su-predicado and the 954 spec do.
 // ============================================================
 
-const PROBE = `mnemosine_1464_probe_${randomBytes(4).toString('hex')}`;
+const PROBE = `mnemosyne_1464_probe_${randomBytes(4).toString('hex')}`;
 
 let a: Fixture;
 let b: Fixture;

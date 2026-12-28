@@ -19,7 +19,7 @@ import type { ResolvedProfile } from './types.js';
 // Hard 10s timeout; probes never retry and never fail each other
 // (probeAll isolates per profile).
 //
-// REDACTION: probe results are built for `mnemosine status`,
+// REDACTION: probe results are built for `mnemosyne status`,
 // which is shareable in support tickets. detail must never carry
 // credentials — any occurrence of the profile's key is scrubbed
 // even if the endpoint echoes it back.

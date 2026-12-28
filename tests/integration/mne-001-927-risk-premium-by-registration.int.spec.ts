@@ -95,7 +95,7 @@ describe('the employer quota pays the work-risk premium of the registration (MNE
     const err = run.refusal as ValidationError;
     expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.risk_premium_registration_missing');
     expect(err.details).toEqual({ missing: ['payroll.entity.imss_registration_missing'] });
-    expect(err.message).toContain(`mnemosine entity edit ${taxId} --imss-registration <number>`);
+    expect(err.message).toContain(`mnemosyne entity edit ${taxId} --imss-registration <number>`);
     expect(run.paychecks).toEqual([]);
     expect(run.status).toBe('draft');
   });
@@ -107,7 +107,7 @@ describe('the employer quota pays the work-risk premium of the registration (MNE
     expect(err.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.risk_premium_missing');
     expect(err.details).toEqual({ registration: REGISTRATION, date: '2026-11-01' });
     expect(err.message).toContain(`employer registration ${REGISTRATION} of ${taxId} on 2026-11-01`);
-    expect(err.message).toContain(`mnemosine entity risk-premium add ${taxId}`);
+    expect(err.message).toContain(`mnemosyne entity risk-premium add ${taxId}`);
     expect(run.paychecks).toEqual([]); // develop: 2354.46, class I in silence
     expect(run.status).toBe('draft');
   });
@@ -191,14 +191,14 @@ describe('the employer quota pays the work-risk premium of the registration (MNE
       const write = process.stdout.write.bind(process.stdout);
       process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
       try {
-        const p = new Command('mnemosine');
+        const p = new Command('mnemosyne');
         registerEntityCommand(p, {
           palette: plain as never,
           shutdown: (c: number) => { code = c; },
           reportError: (e: unknown) => { err.push((e as Error).message); },
           home,
         });
-        await p.parseAsync(['node', 'mnemosine', 'entity', 'risk-premium', ...argv, '-t', f.tenantId]);
+        await p.parseAsync(['node', 'mnemosyne', 'entity', 'risk-premium', ...argv, '-t', f.tenantId]);
       } finally {
         process.stdout.write = write;
       }

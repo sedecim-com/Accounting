@@ -54,8 +54,8 @@ const profileEntry = (cmd: string) => ({
 });
 
 function writeUserConfig(cmd: string): void {
-  fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
-  fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify(profileEntry(cmd)));
+  fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), JSON.stringify(profileEntry(cmd)));
 }
 
 async function ask(client: ReturnType<typeof createOpenAiClient>): Promise<void> {
@@ -71,7 +71,7 @@ beforeEach(() => {
   statuses = [];
   written = [];
   vi.spyOn(os, 'homedir').mockReturnValue(home);
-  vi.stubEnv('MNEMOSINE_PROVIDER', '');
+  vi.stubEnv('MNEMOSYNE_PROVIDER', '');
   vi.stubEnv('OPENAI_BASE_URL', '');
   vi.stubGlobal(
     'fetch',
@@ -99,7 +99,7 @@ afterEach(() => {
   fs.rmSync(project, { recursive: true, force: true });
 });
 
-describe('a helper in your own ~/.mnemosine/config.json renews its token', () => {
+describe('a helper in your own ~/.mnemosyne/config.json renews its token', () => {
   it('runs once before the session, not again before five minutes, and again after', async () => {
     writeUserConfig(countingHelper());
     let now = 1_000_000;
@@ -154,7 +154,7 @@ describe('a helper anywhere else runs once per session, as before', () => {
     // A project api_key_cmd names its script directly (no shell forms): the same
     // counting helper, as a script of the project.
     fs.writeFileSync(path.join(project, 'count.sh'), countingHelper() + '\n');
-    fs.writeFileSync(path.join(project, 'mnemosine.config.json'), JSON.stringify(profileEntry('sh count.sh')));
+    fs.writeFileSync(path.join(project, 'mnemosyne.config.json'), JSON.stringify(profileEntry('sh count.sh')));
     expect(() => resolveProfile('vault', undefined, project)).toThrow(ProjectFileRefusalError);
     expect(runs()).toBe(0);
     approveProjectProfile('vault', project);
@@ -171,9 +171,9 @@ describe('a helper anywhere else runs once per session, as before', () => {
   });
 
   it('an anthropic profile with a helper still sends its output once, as an API key', () => {
-    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+    fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
     fs.writeFileSync(
-      path.join(home, '.mnemosine', 'config.json'),
+      path.join(home, '.mnemosyne', 'config.json'),
       JSON.stringify({ providers: { claude: { type: 'anthropic', model: 'm', api_key_cmd: countingHelper() } } })
     );
     const profile = resolveProfile('claude', undefined, project);
