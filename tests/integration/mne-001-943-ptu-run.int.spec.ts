@@ -460,6 +460,23 @@ describe('ptu run, a worker with less than three years of service', () => {
     expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
   });
 
+  it('an average that would leave out who was paid PTU with no position on file is refused, naming them, until it is recorded', async () => {
+    // STPS guide of 25 March 2022: «el promedio del PTU pagado por la empresa a los trabajadores según su categoría».
+    // M was a cashier too, which nobody recorded, and was paid 90,000.00 on 3 May of the three years.
+    await employee('M', '2020-01-01', null);
+    for (const y of [2023, 2024, 2025]) await pastRun(ymd(y, 5, 3), ymd(y, 5, 3), [['M', 'ptu', 90000]]);
+    const refused = await run();
+    expect(refused.exitCode).not.toBe(0);
+    expect(refused.err).toContain('N Worker N (60000.00 > 45000.00), whose position on 2026-06-30 is "Cajera"');
+    expect(refused.err).toContain(
+      'Paid PTU in those years with no position on file on the pay date: M Worker M. ' +
+      'An average would leave them out, so the ledger gives none until their position is recorded.');
+    // Stated, it pays; and once M's is recorded, by mistake as a guard, the cashiers' average is S's again, 55,000.00.
+    expect(rowOf(await run('--position-average', 'N=58000'))).toMatchObject({ employees: 1, gross: '58000.00' });
+    await setEmployeeFiscalData('M', { position: 'Vigilante', position_from: '2020-01-01' }, scope, { userId: f.userId });
+    expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
+  });
+
   it('the position that counts is the one held on the pay date of the run', async () => {
     // MNE-001-1375. STPS guide of 25 March 2022: «que ocupan en ese momento». N, a cashier by the employee file,
     // is a supervisor from 15 June 2026, and the run of June pays on the 30th.
@@ -471,7 +488,7 @@ describe('ptu run, a worker with less than three years of service', () => {
     const refused = await run();
     expect(refused.exitCode).not.toBe(0);
     expect(refused.err).toContain('N Worker N (60000.00 > 45000.00), whose position on 2026-06-30 is "Supervisora"');
-    expect(refused.err).toContain('Positions with PTU on file from 2023 to 2025: "cajera".');
+    expect(refused.err).toContain('Positions with PTU on file from 2023 to 2025: "cajera", "Vigilante".');
     // That nobody was paid PTU as a supervisor is the employer's to state: with 0 the run pays three months of salary.
     expect(rowOf(await run('--position-average', 'N=0'))).toMatchObject({ employees: 1, gross: '45000.00' });
     // A run paid on 31 May 2026, when N was still a cashier, pays the cashier's average and ties when it is approved.

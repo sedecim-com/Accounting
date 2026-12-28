@@ -294,6 +294,11 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     }
   };
 
+  /** Takes back every run that paid one worker, so that the cases after it keep their figures. */
+  const takeBack = async (number: string) => query(
+    `UPDATE pay_runs SET status = 'voided' WHERE tenant_id = $1 AND id IN (SELECT pay_run_id FROM paychecks WHERE employee_id = $2)`,
+    [f.tenantId, await idOf(number)]);
+
   it('without it, the sheet asks for the average, names the worker and the command that records the position', async () => {
     const { said, row } = await sheet();
     expect(row).toMatchObject({ share: '60000.00', position_average: null, cap: '45000.00', paid: '45000.00' });
@@ -336,6 +341,49 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     expect(await sheet()).toMatchObject({ asks: false, row: { position_average: '55000.00', cap: '55000.00', paid: '55000.00' } });
   });
 
+  it('an average that would leave out a worker paid PTU with no position on file is no figure: the sheet asks and names them', async () => {
+    // STPS guide of 25 March 2022: «el promedio del PTU pagado por la empresa a los trabajadores según su categoría».
+    // M was a cashier too, which nobody recorded, and was paid 90,000.00 on 5 May of the three years.
+    await cli('employee', 'create', '--file', record('M', person('M')), '--hire-date', '2020-01-01');
+    for (const y of [2023, 2024, 2025]) await pastRun(`${y}-05-05`, `${y}-05-05`, 'M', 'ptu', 90000);
+    const { asks, said, row } = await sheet();
+    // What S was paid averages 55,000.00, and that is not what the cashiers were paid.
+    expect(row).toMatchObject({ position_average: null, cap: '45000.00', paid: '45000.00' });
+    expect(asks).toBe(true);
+    expect(said).toContain(`N Worker N (60000.00 > 45000.00), whose position on ${today} is "cajera"`);
+    expect(said).toContain(
+      'Paid PTU in those years with no position on file on the pay date: M Worker M. ' +
+      'An average would leave them out, so the ledger gives none until their position is recorded.');
+    const read = await readPtuDistribution(entityScope(f.tenantId, f.entityId), { year: 2025, roles: new Map() });
+    const finding = read.findings.find((x) => x.code === 'PTU-POSITION-AVERAGE-MISSING');
+    expect(finding && textIn(finding.text, 'es')).toContain(
+      'Recibieron PTU en esos años sin puesto en el expediente a la fecha de pago: M Worker M. ' +
+      'Un promedio los dejaría fuera, así que el mayor no da ninguno hasta que se registre su puesto.');
+    // With M a cashier since the hire, the cashiers were paid (50,000 + 90,000) / 2, (55,000 + 90,000) / 2 and
+    // (60,000 + 90,000) / 2: 70,000, 72,500 and 75,000, on average 72,500.00, which cuts nothing off the 60,000.00.
+    await position('M', 'Cajera', '2020-01-01');
+    expect(await sheet()).toMatchObject({ asks: false, row: { position_average: '72500.00', cap: '72500.00', paid: '60000.00' } });
+    await takeBack('M');
+  });
+
+  it('a position on file only from a later day does not cover the PTU paid before it: that average is no figure either', async () => {
+    // P was paid 20,000.00, 20,000.00 and 90,000.00, and is an assistant by the file only from 1 June 2024. The year 2025
+    // alone would give the assistants 90,000.00, over the share of N, an assistant too: nothing cut, and nothing asked.
+    await cli('employee', 'create', '--file', record('P', person('P')), '--hire-date', '2020-01-01');
+    for (const [y, amount] of [[2023, 20000], [2024, 20000], [2025, 90000]]) await pastRun(`${y}-05-04`, `${y}-05-04`, 'P', 'ptu', amount);
+    await position('P', 'Auxiliar', '2024-06-01');
+    await position('N', 'Auxiliar', '2025-01-01');
+    const { asks, said, row } = await sheet();
+    expect(row).toMatchObject({ position_average: null, cap: '45000.00', paid: '45000.00' });
+    expect(asks).toBe(true);
+    expect(said).toContain('with no position on file on the pay date: P Worker P.');
+    // An assistant since the hire: (20,000 + 20,000 + 90,000) / 3 = 43,333.33, under three months of salary.
+    await position('P', 'Auxiliar', '2020-01-01');
+    expect(await sheet()).toMatchObject({ asks: false, row: { position_average: '43333.33', cap: '45000.00', paid: '45000.00' } });
+    await takeBack('P');
+    await position('N', 'cajera', '2025-01-01');
+  });
+
   it('the position that counts is the one held on the day the distribution is applied, not at the end of the year', async () => {
     // STPS guide of 25 March 2022: «que ocupan en ese momento». SCJN, AR 633/2023: «que actualmente ocupa la persona que se beneficiará».
     await position('N', 'Supervisora', '2026-02-01');
@@ -372,6 +420,9 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     expect(said).toContain(`N Worker N (60000.00 > 45000.00), whose position on ${today} is "Almacenista"`);
     expect(said).toContain(
       'Positions with PTU on file from 2023 to 2025: "Cajera", "Gerente". Paid PTU in those years with no position on file on the pay date: U Worker U.');
+    // With U's position on file nobody is left out, and the averages of the cases below are figures again.
+    await position('U', 'Vigilante', '2020-01-01');
+    expect((await sheet()).said).not.toContain('with no position on file on the pay date');
   });
 
   it('who left is read in the position held on the day of leaving', async () => {

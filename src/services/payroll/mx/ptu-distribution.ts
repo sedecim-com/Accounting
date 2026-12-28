@@ -64,7 +64,11 @@ import { PTU_EARNING } from './isr-exemption.js';
 //     A position that matches none that was paid PTU gives NO figure, and so
 //     does a ledger with no PTU at all: that nobody in a position was paid PTU
 //     is for the employer to state (`--position-average <number>=0`), never
-//     for the sheet to assume. The cap is the largest of the three figures.
+//     for the sheet to assume. Nor does the ledger give the average of ANY
+//     position while somebody was paid PTU in those years with no position on
+//     file that day: the guide averages the PTU paid to the workers of the
+//     category, and the figure would leave them out without a word. The cap is
+//     the largest of the three figures.
 //     When the cap cuts such a worker and the average is not stated, nor in a
 //     ledger that covers the three years, the sheet names them with the
 //     position the file gives them, the positions that do have PTU on file and
@@ -247,7 +251,7 @@ export interface PtuPositionsOnFile {
   held: ReadonlyMap<string, { position: string | null; on: string }>;
   /** The positions some worker was paid PTU in from Y-2 to Y, as recorded. */
   paid: readonly string[];
-  /** Who was paid PTU in those years with no position on file on the pay date. */
+  /** Who was paid PTU in those years with no position on file on the pay date: with one of them, no position has an average. */
   unplaced: readonly string[];
 }
 
@@ -260,7 +264,7 @@ function refuse(key: KeyedText['key'], params?: Record<string, string | number>)
  * without the average of their position: each with the share, the cap and the
  * position the file gives them on its day, then the positions that do have PTU
  * on file, so one written differently is seen at once, and who was paid PTU
- * with none on file.
+ * with none on file, whom an average would leave out.
  */
 export function positionAverageMissing(
   key: 'ptu.allocate.finding.position_average_missing' | 'error.VALIDATION_ERROR.ptu.run.position_average_missing',
@@ -389,6 +393,8 @@ export async function readPtuDistribution(
     // worker and, on average, to the workers of the position the worker holds
     // on the day the distribution is applied ($7), or held on leaving. `prior`,
     // the worker's own, adds up each whole year whatever the positions held in it.
+    // `by_position` is empty while some of that PTU has no position (''): no
+    // average that leaves somebody out is given.
     const { rows } = await client.query<{
       employee_id: string; employee_number: string; name: string; days: number; wages: string; prior: string[] | null;
       under_three: boolean; position_average: string | null; position: string | null; position_on: string;
@@ -423,7 +429,8 @@ export async function readPtuDistribution(
           GROUP BY employee_id
        ), by_position AS (
          SELECT position, ROUND(AVG(amount), 2)::text AS average
-           FROM (SELECT position, yr, AVG(amount) AS amount FROM ptu WHERE position <> '' GROUP BY 1, 2) y
+           FROM (SELECT position, yr, AVG(amount) AS amount FROM ptu GROUP BY 1, 2) y
+          WHERE NOT EXISTS (SELECT 1 FROM ptu WHERE position = '')
           GROUP BY position
        )
        SELECT e.id AS employee_id, e.employee_number,
