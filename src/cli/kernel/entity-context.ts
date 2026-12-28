@@ -64,10 +64,13 @@ function legacyStatePath(home = os.homedir()): string {
   return path.join(home, '.mnemosine', 'state.json');
 }
 
-export function readState(home = os.homedir()): CliState {
+function activeStatePath(home: string): string {
   const primary = statePath(home);
-  const legacy = legacyStatePath(home);
-  const file = fs.existsSync(primary) ? primary : legacy;
+  return fs.existsSync(primary) ? primary : legacyStatePath(home);
+}
+
+export function readState(home = os.homedir()): CliState {
+  const file = activeStatePath(home);
   try {
     if (!fs.existsSync(file)) return {};
     const parsed: unknown = JSON.parse(fs.readFileSync(file, 'utf-8'));
@@ -98,7 +101,7 @@ export function clearActiveEntity(home = os.homedir()): void {
   delete state.entityId;
   delete state.entityName;
   delete state.entityLanguage;
-  const file = statePath(home);
+  const file = activeStatePath(home);
   if (fs.existsSync(file)) {
     fs.writeFileSync(file, JSON.stringify(state, null, 2) + '\n', { mode: 0o600 });
   }

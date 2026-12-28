@@ -382,3 +382,19 @@ describe('the language of the entity in context, cached for the next command', (
     });
   });
 });
+
+describe('upgrade from the pre-rename state', () => {
+  beforeEach(() => {
+    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.mnemosine', 'state.json'), JSON.stringify({
+      entityId: 'e-1', entityName: 'Demo Corp MX',
+      entityLanguage: { entityId: 'e-1', entityName: 'Demo Corp MX', tag: 'en-US' },
+    }));
+  });
+
+  it('`entity unset` drops the selection and its language for the next process too', () => {
+    clearActiveEntity(home);
+    expect(readState(home)).toEqual({ entityId: undefined, entityName: undefined, entityLanguage: undefined });
+    expect(cachedEntityLocale(home)).toBeNull();
+  });
+});
