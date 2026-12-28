@@ -57,11 +57,22 @@ export function loadApiConfigFromStorage(
   defaults: ApiConfig,
 ): ApiConfig {
   if (!storage) return { ...defaults, token: '' };
+  const current = readAndScrubApiConfig(storage, API_CONFIG_STORAGE_KEY, defaults);
+  // Always scrub the old key, even when its preferences are not the ones in use.
+  const legacy = readAndScrubApiConfig(storage, 'mnemosine_api_config_v1', defaults);
+  return current ?? legacy ?? { ...defaults, token: '' };
+}
+
+function readAndScrubApiConfig(
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  key: string,
+  defaults: ApiConfig,
+): ApiConfig | undefined {
   try {
-    // NOTE: pre-rename key is still read so saved preferences survive.
-    const raw = storage.getItem(API_CONFIG_STORAGE_KEY) ?? storage.getItem('mnemosine_api_config_v1');
-    if (!raw) return { ...defaults, token: '' };
+    const raw = storage.getItem(key);
+    if (!raw) return undefined;
     const parsed = JSON.parse(raw) as Partial<ApiConfig> & { token?: unknown };
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
     const hydrated: ApiConfig = {
       mode: parsed.mode === 'live' ? 'live' : 'demo',
       baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : defaults.baseUrl,
@@ -71,15 +82,16 @@ export function loadApiConfigFromStorage(
       useGatewayCookie:
         typeof parsed.useGatewayCookie === 'boolean' ? parsed.useGatewayCookie : defaults.useGatewayCookie,
     };
-    if ('token' in parsed && parsed.token) {
-      const scrubbed = JSON.stringify(serializeApiConfigForStorage(hydrated));
-      storage.setItem(API_CONFIG_STORAGE_KEY, scrubbed);
-      // SECURITY: a token persisted under the pre-rename key must not survive there either.
-      if (storage.getItem('mnemosine_api_config_v1')) storage.setItem('mnemosine_api_config_v1', scrubbed);
+    if ('token' in parsed) {
+      try {
+        storage.setItem(key, JSON.stringify(serializeApiConfigForStorage(hydrated)));
+      } catch {
+        // Best effort when the browser denies writes: never hydrate the token.
+      }
     }
     return hydrated;
   } catch {
-    return { ...defaults, token: '' };
+    return undefined;
   }
 }
 

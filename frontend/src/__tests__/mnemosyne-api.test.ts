@@ -45,6 +45,32 @@ describe('mnemosyne-api authentication, storage hygiene, and gateway alignment',
     expect([...store.values()].join()).not.toContain('old-jwt');
   });
 
+  it.each([
+    ['already clean', JSON.stringify({ mode: 'live', language: 'es-MX' })],
+    ['still holding its own token', JSON.stringify({ mode: 'live', language: 'es-MX', token: 'new-jwt' })],
+    ['unreadable', '{ broken'],
+  ])('upgrade with both entries, the current one %s: the old one keeps no token', (_what, current) => {
+    const store = new Map<string, string>([
+      [API_CONFIG_STORAGE_KEY, current],
+      ['mnemosine_api_config_v1', JSON.stringify({ mode: 'demo', language: 'en-US', token: 'old-jwt' })],
+    ]);
+    const loaded = loadApiConfigFromStorage(
+      { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) },
+      baseConfig,
+    );
+    const legacy: unknown = JSON.parse(store.get('mnemosine_api_config_v1')!);
+    expect(legacy).toMatchObject({ mode: 'demo', language: 'en-US' });
+    expect(legacy).not.toHaveProperty('token');
+    if (current === '{ broken') {
+      expect(loaded).toMatchObject({ mode: 'demo', language: 'en-US', token: '' });
+    } else {
+      expect(loaded).toMatchObject({ mode: 'live', language: 'es-MX', token: '' });
+      const stored: unknown = JSON.parse(store.get(API_CONFIG_STORAGE_KEY)!);
+      expect(stored).toMatchObject({ mode: 'live', language: 'es-MX' });
+      expect(stored).not.toHaveProperty('token');
+    }
+  });
+
   it('scrubs legacy persisted tokens on load and resets token to empty string', () => {
     const store = new Map<string, string>();
     store.set(
