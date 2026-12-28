@@ -6,7 +6,7 @@ import { toCalendarDate } from '../../../utils/calendar-date.js';
 import { queryAccumulatedBalances } from '../../reporting/report-service.js';
 import type { ProvisionCharge } from '../common/benefit-payment.js';
 import { PTU_EARNING } from './isr-exemption.js';
-import { liveClose, positionAverageMissing, readPtuDistribution, type PtuDistributionSheet, type PtuRole } from './ptu-distribution.js';
+import { liveClose, positionAverageMissing, readPtuDistribution, type PtuRole } from './ptu-distribution.js';
 
 // ============================================================
 // THE PTU RUN: WHAT TIES IT TO ITS SHEET — MNE-001-943 (#1419), part 2
@@ -17,6 +17,8 @@ import { liveClose, positionAverageMissing, readPtuDistribution, type PtuDistrib
 // `calculation_details`, the year, the close entry and the roles the sheet was
 // read with. With them the sheet is read AGAIN when the run is approved and
 // when it is posted, and a run that no longer ties to it is refused by key.
+// A run already PAID is not: it cannot be calculated or voided any more, so
+// its entry records what it paid, whatever the sheet says since.
 //
 //   · WHO IS PAID: every worker the sheet gives a share, employed today or
 //     not. LFT art. 123 shares by the days worked in the YEAR, and no
@@ -261,17 +263,19 @@ export interface PtuRunFacts {
   positionAverages: Record<string, string>;
   /** The day the run pays: the day its sheet is applied. */
   payDate: string;
+  /** The run is marked as paid: its approval tied it to the sheet, and the money left. */
+  isPaid: boolean;
   workers: Array<{ employee_id: string; employee_number: string; paid: string }>;
 }
 
 export async function ptuRunFacts(client: pg.PoolClient, tenantId: string, payRunId: string): Promise<PtuRunFacts | null> {
   const { rows } = await client.query<{
-    entity_id: string; employee_id: string; employee_number: string; detail: PtuDetail; paid: string; pay_date: string;
+    entity_id: string; employee_id: string; employee_number: string; detail: PtuDetail; paid: string; pay_date: string; is_paid: boolean;
   }>(
     `SELECT e.entity_id, p.employee_id, e.employee_number, p.calculation_details -> $3 AS detail,
             (SELECT COALESCE(SUM(pe.amount), 0) FROM paycheck_earnings pe
               WHERE pe.paycheck_id = p.id AND pe.earning_type = $4)::text AS paid,
-            pp.pay_date::text AS pay_date
+            pp.pay_date::text AS pay_date, pr.status = 'paid' AS is_paid
        FROM paychecks p
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
@@ -287,6 +291,7 @@ export async function ptuRunFacts(client: pg.PoolClient, tenantId: string, payRu
     roles: rows[0].detail.roles,
     positionAverages: rows[0].detail.position_averages ?? {},
     payDate: rows[0].pay_date,
+    isPaid: rows[0].is_paid,
     workers: rows.map(({ employee_id, employee_number, paid }) => ({ employee_id, employee_number, paid })),
   };
 }
@@ -294,23 +299,21 @@ export async function ptuRunFacts(client: pg.PoolClient, tenantId: string, payRu
 /**
  * Reads the sheet of a PTU run again and refuses the run when a worker's
  * figure is no longer the sheet's, or when another run pays them the same
- * year. Null, and one statement, for any other run.
+ * year. A run marked as paid is not held against the sheet: nothing calculates
+ * or voids it again, and refused here the money that left would never reach the
+ * books, which RCFF art. 33 apartado B fr. I wants within five days. Null, and
+ * one statement, for any other run.
  */
 export async function requirePtuRunTies(
   client: pg.PoolClient,
   tenantId: string,
   payRunId: string
-): Promise<{ facts: PtuRunFacts; sheet: PtuDistributionSheet; others: OtherPtu[] } | null> {
+): Promise<{ facts: PtuRunFacts; others: OtherPtu[] } | null> {
   const facts = await ptuRunFacts(client, tenantId, payRunId);
   if (!facts) return null;
   const { scope, year } = facts;
   await lockPtuYear(client, scope.entityId, year);
-  const sheet = await readPtuDistribution(scope, {
-    year, roles: new Map(Object.entries(facts.roles)), positionAverages: new Map(Object.entries(facts.positionAverages)),
-    appliedOn: facts.payDate,
-  }, client);
   const others = await otherPtuOfYear(client, scope, year, payRunId);
-  const bySheet = new Map(sheet.workers.map((w) => [w.employee_id, w.paid]));
   const twice = facts.workers.filter((w) => others.some((o) => o.employee_id === w.employee_id));
   if (twice.length > 0) {
     throw new ConflictError({
@@ -318,6 +321,12 @@ export async function requirePtuRunTies(
       params: { run: payRunId, year, workers: twice.map((w) => w.employee_number).join(', ') },
     });
   }
+  if (facts.isPaid) return { facts, others };
+  const sheet = await readPtuDistribution(scope, {
+    year, roles: new Map(Object.entries(facts.roles)), positionAverages: new Map(Object.entries(facts.positionAverages)),
+    appliedOn: facts.payDate,
+  }, client);
+  const bySheet = new Map(sheet.workers.map((w) => [w.employee_id, w.paid]));
   const off = facts.workers.filter((w) => !new Decimal(w.paid).equals(bySheet.get(w.employee_id) ?? 0));
   if (off.length > 0) {
     throw new ConflictError({
@@ -328,7 +337,7 @@ export async function requirePtuRunTies(
       },
     });
   }
-  return { facts, sheet, others };
+  return { facts, others };
 }
 
 /**

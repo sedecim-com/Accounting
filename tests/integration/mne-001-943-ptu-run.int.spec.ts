@@ -497,4 +497,18 @@ describe('ptu run, a worker with less than three years of service', () => {
     expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
     await approvePayRun(runId, f.userId, scope);
   });
+
+  it('the entry of a run already paid records what it paid, whatever a position recorded afterwards makes of the sheet', async () => {
+    // M was a cashier, not a guard: the cashiers' average is 72,500.00 and the sheet of the run now gives N 60,000.00.
+    await setEmployeeFiscalData('M', { position: 'Cajera', position_from: '2020-01-01' }, scope, { userId: f.userId });
+    // Approved, the run is refused: it can be voided and calculated again.
+    await expect(previewPayRunEntry(runId, f.tenantId, f.entityId)).rejects.toThrow(
+      /no longer ties to the PTU sheet of 2025 \(paid ≠ sheet\): N 55000\.00 ≠ 60000\.00/);
+    await markPayRunPaid(runId, scope);
+    // Paid, it can be neither, and RCFF art. 33 B fr. I wants the operation in the books within five days.
+    expect((await cli(['ptu', 'void', runId, '--reason', 'test', '--yes'])).err).toContain('is paid: only a calculated or approved');
+    const { entry } = await postPayRunEntry(runId, f.userId, f.tenantId, f.entityId, 'direct_deposit');
+    expect(entry.lines.filter((l) => l.debit_amount !== null).map((l) => [l.account_code, l.debit_amount])).toEqual([['2205', '55000.00']]);
+    expect(await provision()).toBe('5000.00');
+  });
 });
