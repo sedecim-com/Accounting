@@ -3,12 +3,13 @@ import { z } from 'zod';
 import { urlString } from '../../../utils/zod-compat.js';
 import { requirePermission } from '../middleware/auth.js';
 import { asyncHandler, validateBody, type RouteRequest as Request } from '../middleware/async-handler.js';
-import { NotFoundError } from '../../../utils/errors.js';
+import { responseLanguage, responseLocale } from '../middleware/locale.js';
+import { NotFoundError, textIn } from '../../../utils/errors.js';
 import {
   createWebhook,
   deleteWebhook,
   listWebhooks,
-  dispatchEvent,
+  testWebhook,
   retryDelivery,
   getDeliveries,
   WEBHOOK_EVENTS,
@@ -67,12 +68,34 @@ router.delete('/:id', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'DEL
 }));
 
 // POST /v1/webhooks/:id/test
+// CONTRACT (MNE-001-1248, #1316): delivers a signed test.ping synchronously to
+// the named subscription of the caller's tenant and reports the HTTP status or
+// why delivery failed; an unknown, malformed, or cross-tenant id answers 404.
 router.post('/:id/test', declararRiesgoRuta({ riesgo: 'externo', escribe: 'nada en la base; ENTREGA a la URL del suscriptor' }), requirePermission('settings:manage'), asyncHandler(async (req: Request, res: Response) => {
-  await dispatchEvent(req.user!.tenant_id, 'test.ping', { message: 'Test webhook delivery' });
+  const outcome = await testWebhook(req.params.id, req.user!.tenant_id);
+  if (!outcome) throw new NotFoundError('Webhook', req.params.id);
+
+  const keyed = outcome.error !== null && typeof outcome.error !== 'string';
+  const language = responseLanguage(res);
+  if (keyed) {
+    res.setHeader('Content-Language', responseLocale(res));
+    res.vary('Accept-Language');
+  }
+  const error = outcome.error === null ? null : textIn(outcome.error, language);
 
   res.json({
-    data: { sent: true },
-    meta: { request_id: req.headers['x-request-id'], timestamp: new Date().toISOString(), version: 'v1' },
+    data: {
+      sent: outcome.sent,
+      delivery_id: outcome.delivery_id,
+      http_status_code: outcome.http_status_code,
+      error,
+    },
+    meta: {
+      request_id: req.headers['x-request-id'],
+      timestamp: new Date().toISOString(),
+      version: 'v1',
+      ...(keyed ? { language } : {}),
+    },
   });
 }));
 

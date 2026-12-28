@@ -120,6 +120,12 @@ provides:
     # `events`, to a published event name that no code sends, naming the ones that are sent
     # (payroll.run.calculated, payroll.run.approved, payroll.run.paid) in `details.sent`.
     # The enum does not change, and a subscription already stored keeps its events.
+    # CONTRACT (MNE-001-1248, #1316, compatible): POST /v1/webhooks/:id/test delivers a signed
+    # `test.ping` synchronously to the named subscription of the caller's tenant (without
+    # inserting into webhook_deliveries) and answers {sent, delivery_id, http_status_code,
+    # error}, where `sent` is true only on 2xx and `error` explains a 3xx/4xx/5xx, SSRF,
+    # timeout or network failure; an unknown, malformed or cross-tenant id answers 404
+    # RESOURCE_NOT_FOUND. It used to ignore `:id`, deliver nothing and always answer {sent: true}.
     # CONTRACT (breaking by refusal): a bearer token signed with JWT_SECRET (HS256) must carry
     # `iat` and `exp`, be no older than JWT_ACCESS_EXPIRATION (1h when unset) and name an
     # active user of its tenant; otherwise /v1 answers 401. AUTH_LOCAL_TOKENS=false refuses
