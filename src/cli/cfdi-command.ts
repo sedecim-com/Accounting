@@ -41,6 +41,7 @@ import {
   type Row,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
+import { maskIdentifier } from './employee-show-command.js';
 
 // ============================================================
 // mnemosine cfdi
@@ -56,6 +57,14 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 // PAC. `cfdi post` books a CFDI the entity issued to receivables, with no
 // model (MNE-001-418). Stamping and cancelling do not live here yet.
 // ============================================================
+
+/**
+ * The receiver of a payroll receipt is a person: the terminal prints their RFC
+ * as `employee show` does (docs/SCOPE.md; MNE-001-1438).
+ */
+const isPayrollReceipt = (doc: { document_type?: string }): boolean => doc.document_type === 'cfdi_nomina';
+const asPrinted = <T extends { document_type?: string; receptor_rfc: string }>(doc: T): T =>
+  isPayrollReceipt(doc) ? { ...doc, receptor_rfc: maskIdentifier(doc.receptor_rfc, false) } : doc;
 
 export interface CfdiCommandDeps {
   palette: Palette;
@@ -192,7 +201,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
         limit: opts.all ? undefined : (opts.limit ?? 50),
         offset: opts.offset,
       });
-      render(rows as unknown as Row[], { ...opts, total, idField: 'cfdi_uuid' });
+      render(rows.map(asPrinted) as unknown as Row[], { ...opts, total, idField: 'cfdi_uuid' });
     })
   );
 
@@ -215,6 +224,10 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       const ctx = await entityOf(opts);
       const doc = await getCfdiByUuid(ctx.entityId, uuid);
       if (opts.format === 'xml') {
+        // The exact bytes cannot be masked, so a payroll receipt goes to the file somebody asks for and never to the screen.
+        if (isPayrollReceipt(doc) && !opts.output) {
+          throw usageError({ key: 'cfdi.show.payroll_xml_to_file', params: { uuid: doc.cfdi_uuid } });
+        }
         // Los bytes EXACTOS como llegaron: para verificar sellos o
         // re-procesar afuera, cualquier re-serialización es una mentira.
         // Por `emit` y no por stdout: es un DATO, y con `-o` el archivo
@@ -223,7 +236,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
         emit(doc.xml_content, opts);
         return;
       }
-      const { xml_content, lineas, ...cabecera } = doc;
+      const { xml_content, lineas, ...cabecera } = asPrinted(doc);
 
       // DOS TABLAS PARA UN HUMANO, UN SOLO DOCUMENTO PARA UNA MÁQUINA (#90).
       //
@@ -394,7 +407,7 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       );
       const { dryRun } = gateMutation(post, opts as unknown as Record<string, unknown>);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const doc = await getCfdiByUuid(ctx.entityId, uuid);
+      const doc = asPrinted(await getCfdiByUuid(ctx.entityId, uuid));
       const revenueAccountId = opts.account ? (await resolveAccount(ctx.entityId, opts.account)).id : undefined;
       const method = doc.metodo_pago === 'PPD' ? 'PPD' : 'PUE';
 

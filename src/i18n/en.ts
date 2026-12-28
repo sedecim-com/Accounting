@@ -8929,6 +8929,8 @@ export const EN = {
 
   // MNE-001-226: cfdi (show, status show, status sync, explain) and rep (missing list, reconcile).
   /** Above the line items of `cfdi show`. */
+  'cfdi.show.payroll_xml_to_file':
+    "The XML of a payroll receipt carries a person''s identifiers whole, so it is not printed on the screen. Write it to a file: mnemosine cfdi show {uuid} --format xml --output receipt.xml",
   'fiscal_mx.cfdi.show.lines': '{count, plural, one {# line item:} other {# line items:}}',
   /** `cfdi status show` for a UUID the mirror does not have. */
   'fiscal_mx.cfdi.status.not_in_mirror': 'CFDI {uuid} is not in the mirror of this entity.',
