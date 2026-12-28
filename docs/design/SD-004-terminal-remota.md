@@ -158,7 +158,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
 
 **Una negativa del propio servidor** trae `errors[]` y no trae `data`. Así distingue la terminal un 409 del comando de uno de la llave.
 
-Lo que se imprime a distancia se aparta de la terminal en tres cosas y ninguna más: no lleva color; el orden entre la salida y los errores se pierde, porque vienen por separado; y un mensaje que nombra un archivo dice su nombre y no la ruta que se tecleó.
+Lo que se imprime a distancia se aparta de la terminal en cuatro cosas y ninguna más: no lleva color; el orden entre la salida y los errores se pierde, porque vienen por separado; un mensaje que nombra un archivo dice su nombre y no la ruta que se tecleó; y `entity list` no marca la entidad fijada con `entity use`, que es de cada máquina, y `entity show` dice siempre que la entidad se nombró, porque así se la pasa el servidor (S10).
 
 La terminal no confía en los nombres que vuelven: revisa cada parte con la misma regla (b) y sólo escribe en la ruta que la persona tecleó, o dentro de ella cuando es una carpeta.
 
@@ -516,8 +516,8 @@ Aprobar un borrador del agente (`draft approve`), rechazarlo o contestar una pre
 La entidad no se adivina nunca:
 
 1. Va en `x-entity-id`, por su `id`. Una que la persona no alcanza es un 403.
-2. Sin la cabecera, vale la única que la persona alcanza. Si alcanza varias, es un 400 que las nombra. No la necesita lo que no trabaja con una: `entities`, `portfolio`, la familia `entity` y cualquier comando con `--all-entities`.
-3. El servidor se la pasa al comando con `--entity=<id>`, su propia opción, y no con `MNEMOSINE_ENTITY`, que muchos comandos no leen. `memory teach`, `memory correct`, `memory retire` y `memory restore` la reciben también: la opción es de su grupo, y por eso el registro no la enseña en ellos. A `entities` y `portfolio` no se les pasa, porque no la tienen; con `--all-entities`, sólo si la petición la trajo.
+2. Sin la cabecera, vale la única que la persona alcanza. Si alcanza varias, es un 400 que las nombra. No la necesita lo que no trabaja con una: `entities`, `portfolio`, la familia `entity`, cualquier comando con `--all-entities` y los siete que leen o descargan cifras que usan todas: `legal-parameter list`, `inpc list`, `inpc check`, `isn rate list`, `fx rate list`, `fx rate show` y `fx rate download`.
+3. El servidor se la pasa al comando con `--entity=<id>`, su propia opción, y no con `MNEMOSINE_ENTITY`, que muchos comandos no leen. `memory teach`, `memory correct`, `memory retire` y `memory restore` la reciben también: la opción es de su grupo, y por eso el registro no la enseña en ellos. A `entities` y `portfolio` no se les pasa, porque no la tienen; con `--all-entities` y a los siete de la regla 2, sólo si la petición la trajo.
 4. **Un comando que alcanza más de una entidad** corre sólo si la persona las alcanza todas, las activas del despacho; si no, es un 403, que no dice cuál falta. Son:
    - `entities`, que las lista todas, y la familia `entity`;
    - `--all-entities`, en `bank account list`, `bank reconciliation list` y `tax-deposit list`;
@@ -525,7 +525,7 @@ La entidad no se adivina nunca:
    - las cifras que usan todas: `fx rate set`, `fx rate download`, `inpc import` e `isn rate set`. Leerlas pide sólo su permiso, porque no son datos de un cliente.
 5. `portfolio`, `audit list`, `audit show` y `filing list` leen lo que la persona alcanza y se limitan a eso: no necesitan la regla anterior.
 
-En la terminal, la entidad sale de `--entity` o de `MNEMOSINE_ENTITY`, por su `id`, su nombre o su RFC, igual que hoy. La que se fijó con `entity use` es de la base de esa máquina y no viaja. Una entidad recién creada no la alcanza nadie hasta que se le da a una persona, como en el alta (§8).
+En la terminal, la entidad sale de `--entity` o de `MNEMOSINE_ENTITY`, por su `id`, su nombre o su RFC, igual que hoy. La que se fijó con `entity use` es de la base de esa máquina y no viaja. Una entidad recién creada con `entity create` no la alcanza nadie hasta que se le da a una persona. Mientras tanto, los comandos de la regla 4 contestan 403 a todos, también a quien la creó: darla es el paso que sigue (S15).
 
 ### S11 · Los comandos que se quedan
 
@@ -593,6 +593,8 @@ Los renglones que escribe el propio comando llevan el mismo identificador de pet
 2. `mnemosine user create` en la máquina del servidor, con el mismo correo y su rol.
 3. Sus entidades. El comando que se las da todavía no existe, y tiene que entrar antes de la primera entrega (PRD-004 §7.3).
 4. En su máquina, la misma versión de mnemosine, `AUTH_OIDC_ISSUER`, `AUTH_OIDC_CLIENT_ID` y `AUTH_OIDC_AUDIENCE`, y `mnemosine login`.
+
+**Una entidad nueva repite el paso 3**, en cuanto `entity create` termina: se le da a cada persona que la trabaja y a quien corre los comandos que piden alcanzarlas todas (S10, regla 4).
 
 ### El orden de la compuerta de seguridad
 

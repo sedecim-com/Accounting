@@ -374,6 +374,19 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(part(SD, 'Flujo 3 · '), 'a file lost with its answer').toMatch(/`pay-run deposit generate`[^\n]*`--replace/);
   });
 
+  it('asks for no entity where the command uses none', () => {
+    const shared = ['legal-parameter list', 'inpc list', 'inpc check', 'isn rate list', 'fx rate list', 'fx rate show', 'fx rate download'];
+    expect(lacks(rule(choice('S10'), 2), shared.map((command) => `\`${command}\``))).toEqual([]);
+  });
+
+  it('says that nobody reaches a new entity until it is given', () => {
+    for (const id of ['S10', 'S15']) expect(choice(id), id).toContain('`entity create`');
+  });
+
+  it('names the two reads that do not answer the same bytes, in the design and in the requirement', () => {
+    for (const text of [choice('S4'), owed('RF-10')]) expect(lacks(text, ['`entity list`', '`entity show`'])).toEqual([]);
+  });
+
   it('names the two commands that change with the signature', () => {
     const [[, , signing]] = rows(section(SD, '1. '), /^C4$/);
     expect(passage(choice('S14'), '`audit list`')).toContain('MNE-001-707');
