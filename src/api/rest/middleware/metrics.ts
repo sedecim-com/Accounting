@@ -1,3 +1,4 @@
+import { createHash, timingSafeEqual } from 'node:crypto';
 import type { Request, Response, NextFunction, RequestHandler } from 'express';
 import client from 'prom-client';
 import { asyncHandler } from './async-handler.js';
@@ -83,10 +84,69 @@ export const metricsMiddleware: RequestHandler = (req: Request, res: Response, n
   next();
 };
 
+function sha256Bytes(value: string): Buffer {
+  return createHash('sha256').update(value, 'utf8').digest();
+}
+
+function bearerMatches(authorizationHeader: string | undefined, expectedToken: string): boolean {
+  if (!authorizationHeader?.startsWith('Bearer ')) return false;
+  const providedToken = authorizationHeader.slice(7).trim();
+  if (!providedToken) return false;
+  return timingSafeEqual(sha256Bytes(providedToken), sha256Bytes(expectedToken));
+}
+
 /**
- * Handler for GET /metrics. Exposes Prometheus text format. Should be mounted
- * BEFORE auth middleware so a scraper without a JWT can still poll it (or
- * gated by IP allowlist at the LB).
+ * SECURITY: Restricts access to GET /metrics so public deployments (such as
+ * Cloud Run with `--allow-unauthenticated`) never expose process and traffic
+ * metrics to anonymous internet callers.
+ *
+ * - `METRICS_ENABLED=false` disables `/metrics` unconditionally (404).
+ * - `METRICS_AUTH_TOKEN` enforces `Authorization: Bearer <token>` in constant time (401 on mismatch).
+ * - In `production` or Cloud Run (`K_SERVICE` set), `/metrics` fails closed (404)
+ *   unless `METRICS_AUTH_TOKEN` is configured or `METRICS_PUBLIC=true` is explicitly opted in
+ *   behind a private load-balancer IP allowlist.
+ */
+export function createMetricsAccessGuard(env: NodeJS.ProcessEnv = process.env): RequestHandler {
+  return (req: Request, res: Response, next: NextFunction): void => {
+    if (env.METRICS_ENABLED === 'false') {
+      res.status(404).json({
+        errors: [{ code: 'NOT_FOUND', message: 'Metrics endpoint is disabled' }],
+      });
+      return;
+    }
+
+    const configuredToken = env.METRICS_AUTH_TOKEN?.trim();
+    if (configuredToken) {
+      if (!bearerMatches(req.headers.authorization, configuredToken)) {
+        res.set('WWW-Authenticate', 'Bearer realm="metrics"');
+        res.status(401).json({
+          errors: [{ code: 'UNAUTHORIZED', message: 'Valid metrics bearer token required' }],
+        });
+        return;
+      }
+      next();
+      return;
+    }
+
+    const isRestrictedHost = env.NODE_ENV === 'production' || Boolean(env.K_SERVICE);
+    if (isRestrictedHost && env.METRICS_PUBLIC !== 'true') {
+      res.status(404).json({
+        errors: [{ code: 'NOT_FOUND', message: 'Metrics endpoint is not publicly exposed' }],
+      });
+      return;
+    }
+
+    next();
+  };
+}
+
+export const metricsAccessGuard: RequestHandler = (req, res, next) =>
+  createMetricsAccessGuard(process.env)(req, res, next);
+
+/**
+ * Handler for GET /metrics. Exposes Prometheus text format behind
+ * `metricsAccessGuard` so Cloud Run / production deployments fail closed
+ * unless explicitly authenticated or opted in behind a private LB allowlist.
  */
 export const metricsHandler: RequestHandler = asyncHandler(async (_req, res) => {
   res.set('Content-Type', client.register.contentType);
