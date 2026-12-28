@@ -391,14 +391,14 @@ export const ReportsPage: React.FC = () => {
               <Grid size={{ xs: 12, md: 7 }} sx={{ height: 280 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <BarChart data={filteredMonthly.length > 0 ? filteredMonthly : DEMO_MONTHLY_FINANCIALS}>
-                    <CartesianGrid strokeDasharray="3 3" opacity={0.35} />
-                    <XAxis dataKey="month" />
-                    <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={48} />
+                    <CartesianGrid strokeDasharray="3 3" stroke="rgba(145, 158, 171, 0.2)" vertical={false} />
+                    <XAxis dataKey="month" axisLine={false} tickLine={false} />
+                    <YAxis axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={48} />
                     <ChartTooltip formatter={(val: number) => formatMoney(val, activeEntity.currency)} />
                     <Legend />
-                    <Bar isAnimationActive={false} dataKey="ingresos" name="Ingresos" fill="#37684D" radius={[4, 4, 0, 0]} />
-                    <Bar isAnimationActive={false} dataKey="gastos" name="Gastos" fill="#A63D2F" radius={[4, 4, 0, 0]} />
-                    <Bar isAnimationActive={false} dataKey="utilidad" name="Utilidad" fill="#2C4E80" radius={[4, 4, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="ingresos" name="Ingresos" fill="#00A76F" radius={[6, 6, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="gastos" name="Gastos" fill="#FFAB00" radius={[6, 6, 0, 0]} />
+                    <Bar isAnimationActive={false} dataKey="utilidad" name="Utilidad" fill="#00B8D9" radius={[6, 6, 0, 0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </Grid>

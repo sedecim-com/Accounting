@@ -334,27 +334,28 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
         direction="row"
         alignItems="center"
         justifyContent={mini ? 'center' : 'space-between'}
-        sx={{ px: mini ? 1.5 : 2.25, py: 2, borderBottom: `1px solid ${theme.palette.divider}` }}
+        sx={{ px: mini ? 1.5 : 2.5, py: 2.25 }}
       >
         <Stack
           direction="row"
           alignItems="center"
-          spacing={1.25}
+          spacing={1.5}
           sx={{ cursor: 'pointer' }}
           onClick={() => navigate(activeProfile.homeRoute)}
         >
           <Box
             sx={{
-              width: 36,
-              height: 36,
-              borderRadius: 2,
+              width: 38,
+              height: 38,
+              borderRadius: '10px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              bgcolor: theme.palette.primary.main,
+              background: 'linear-gradient(135deg, #5BE49B 0%, #00A76F 55%, #007867 100%)',
+              boxShadow: `0 8px 16px 0 ${alpha('#00A76F', 0.24)}`,
               color: '#fff',
               fontWeight: 800,
-              fontSize: '1.05rem',
+              fontSize: '1.08rem',
               flexShrink: 0,
             }}
           >
@@ -362,56 +363,73 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
           </Box>
           {!mini && (
             <Box>
-              <Typography variant="subtitle1" sx={{ fontWeight: 800, lineHeight: 1.15 }}>
+              <Typography variant="subtitle1" sx={{ fontWeight: 800, lineHeight: 1.15, letterSpacing: '-0.01em' }}>
                 Mnemosine
               </Typography>
-              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.7rem' }}>
+              <Typography variant="caption" color="text.secondary" sx={{ fontSize: '0.71rem' }}>
                 sedecim-com/Accounting
               </Typography>
             </Box>
           )}
         </Stack>
         {isDesktop && !mini && (
-          <IconButton size="small" onClick={() => setCollapsed(true)} aria-label="Contraer menú">
-            <ChevronLeft size={18} />
+          <IconButton
+            size="small"
+            onClick={() => setCollapsed(true)}
+            aria-label="Contraer menú"
+            sx={{
+              border: `1px dashed ${alpha(theme.palette.grey[500], 0.28)}`,
+              width: 28,
+              height: 28,
+            }}
+          >
+            <ChevronLeft size={16} />
           </IconButton>
         )}
       </Stack>
 
       {isDesktop && mini && (
-        <Box sx={{ display: 'flex', justifyContent: 'center', pt: 1 }}>
-          <IconButton size="small" onClick={() => setCollapsed(false)} aria-label="Expandir menú">
-            <ChevronRight size={18} />
+        <Box sx={{ display: 'flex', justifyContent: 'center', pb: 1 }}>
+          <IconButton
+            size="small"
+            onClick={() => setCollapsed(false)}
+            aria-label="Expandir menú"
+            sx={{
+              border: `1px dashed ${alpha(theme.palette.grey[500], 0.28)}`,
+              width: 28,
+              height: 28,
+            }}
+          >
+            <ChevronRight size={16} />
           </IconButton>
         </Box>
       )}
 
       {/* Active Entity badge */}
       {!mini && (
-        <Box sx={{ px: 2, pt: 1.75, pb: 1.25 }}>
+        <Box sx={{ px: 2, pb: 1.75 }}>
           <Box
             sx={{
-              p: 1.25,
-              borderRadius: 2,
-              bgcolor: theme.palette.mode === 'light' ? '#F7F7F4' : alpha('#FFFFFF', 0.04),
-              border: `1px solid ${theme.palette.divider}`,
+              p: 1.5,
+              borderRadius: '12px',
+              bgcolor: alpha(theme.palette.grey[500], 0.08),
             }}
           >
             <Stack direction="row" alignItems="center" spacing={1.25}>
               <Avatar
                 sx={{
-                  width: 32,
-                  height: 32,
-                  bgcolor: alpha(theme.palette.primary.main, 0.14),
-                  color: theme.palette.primary.main,
-                  fontWeight: 700,
-                  fontSize: '0.76rem',
+                  width: 36,
+                  height: 36,
+                  bgcolor: alpha(theme.palette.primary.main, 0.16),
+                  color: 'primary.dark',
+                  fontWeight: 800,
+                  fontSize: '0.78rem',
                 }}
               >
                 {activeEntity.jurisdiction}
               </Avatar>
               <Box sx={{ minWidth: 0, flex: 1 }}>
-                <Typography variant="subtitle2" noWrap sx={{ fontSize: '0.79rem' }}>
+                <Typography variant="subtitle2" noWrap sx={{ fontSize: '0.82rem', fontWeight: 700 }}>
                   {activeEntity.name}
                 </Typography>
                 <Typography variant="caption" color="text.secondary" noWrap display="block">
@@ -437,20 +455,21 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
       )}
 
       {/* Navigation sections */}
-      <Box sx={{ flex: 1, overflowY: 'auto', px: mini ? 1 : 1.5, pb: 2 }}>
+      <Box sx={{ flex: 1, overflowY: 'auto', px: mini ? 1 : 2, pb: 2 }}>
         {sections.map((section) => (
-          <Box key={section.subheader} sx={{ mb: 1.25 }}>
+          <Box key={section.subheader} sx={{ mb: 1.75 }}>
             {!mini && (
               <Typography
                 variant="overline"
                 sx={{
                   px: 1.25,
-                  py: 0.5,
+                  pt: 0.75,
+                  pb: 0.5,
                   display: 'block',
                   color: 'text.disabled',
-                  fontSize: '0.67rem',
+                  fontSize: '0.6875rem',
                   fontWeight: 700,
-                  letterSpacing: '0.06em',
+                  letterSpacing: '0.07em',
                 }}
               >
                 {section.subheader}
@@ -467,24 +486,35 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                       setMobileOpen(false);
                     }}
                     sx={{
-                      borderRadius: 1.5,
-                      mb: 0.25,
-                      px: mini ? 1.25 : 1.25,
-                      py: 0.78,
+                      borderRadius: '8px',
+                      minHeight: 42,
+                      mb: 0.35,
+                      px: mini ? 1.25 : 1.5,
+                      py: 0.75,
                       justifyContent: mini ? 'center' : 'flex-start',
-                      color: active ? 'primary.main' : 'text.secondary',
-                      backgroundColor: active ? alpha(theme.palette.primary.main, 0.1) : 'transparent',
+                      color: active
+                        ? theme.palette.mode === 'light'
+                          ? theme.palette.primary.main
+                          : theme.palette.primary.light
+                        : 'text.secondary',
+                      backgroundColor: active
+                        ? alpha(theme.palette.primary.main, theme.palette.mode === 'light' ? 0.08 : 0.16)
+                        : 'transparent',
                       '&:hover': {
                         backgroundColor: active
-                          ? alpha(theme.palette.primary.main, 0.15)
+                          ? alpha(theme.palette.primary.main, theme.palette.mode === 'light' ? 0.14 : 0.22)
                           : alpha(theme.palette.grey[500], 0.08),
                       },
                     }}
                   >
                     <ListItemIcon
                       sx={{
-                        minWidth: mini ? 0 : 32,
-                        color: active ? 'primary.main' : 'text.secondary',
+                        minWidth: mini ? 0 : 34,
+                        color: active
+                          ? theme.palette.mode === 'light'
+                            ? theme.palette.primary.main
+                            : theme.palette.primary.light
+                          : 'text.secondary',
                         justifyContent: 'center',
                       }}
                     >
@@ -494,8 +524,8 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                       <ListItemText
                         primary={item.title}
                         primaryTypographyProps={{
-                          fontSize: '0.84rem',
-                          fontWeight: active ? 700 : 500,
+                          fontSize: '0.85rem',
+                          fontWeight: active ? 600 : 500,
                           noWrap: true,
                         }}
                       />
@@ -506,13 +536,18 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                         size="small"
                         className="mono-num"
                         sx={{
-                          height: 20,
-                          fontSize: '0.69rem',
+                          height: 22,
+                          borderRadius: '6px',
+                          fontSize: '0.7rem',
                           fontWeight: 700,
                           bgcolor: active
-                            ? alpha(theme.palette.primary.main, 0.18)
+                            ? alpha(theme.palette.primary.main, 0.16)
                             : alpha(theme.palette.grey[500], 0.12),
-                          color: active ? 'primary.main' : 'text.secondary',
+                          color: active
+                            ? theme.palette.mode === 'light'
+                              ? theme.palette.primary.dark
+                              : theme.palette.primary.light
+                            : 'text.secondary',
                         }}
                       />
                     )}
@@ -534,11 +569,11 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
 
       {/* Footer commit badge */}
       {!mini && (
-        <Box sx={{ px: 2, py: 1.5, borderTop: `1px solid ${theme.palette.divider}` }}>
+        <Box sx={{ px: 2.5, py: 1.5, borderTop: `1px dashed ${alpha(theme.palette.grey[500], 0.2)}` }}>
           <Stack direction="row" alignItems="center" justifyContent="space-between">
             <Stack direction="row" alignItems="center" spacing={0.75}>
               <Activity size={14} color={theme.palette.primary.main} />
-              <Typography variant="caption" color="text.secondary">
+              <Typography variant="caption" color="text.secondary" sx={{ fontWeight: 600 }}>
                 Vault & Repo
               </Typography>
             </Stack>
@@ -547,10 +582,12 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
               size="small"
               className="mono-num"
               sx={{
-                height: 20,
+                height: 22,
+                borderRadius: '6px',
                 fontSize: '0.7rem',
+                fontWeight: 700,
                 bgcolor: alpha(theme.palette.primary.main, 0.12),
-                color: 'primary.main',
+                color: theme.palette.mode === 'light' ? 'primary.dark' : 'primary.light',
               }}
             />
           </Stack>
@@ -570,8 +607,8 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
               sx: {
                 width: drawerWidth,
                 transition: 'width 180ms ease',
-                borderRight: `1px solid ${theme.palette.divider}`,
-                bgcolor: 'background.paper',
+                borderRight: `1px dashed ${alpha(theme.palette.grey[500], 0.2)}`,
+                bgcolor: 'background.default',
                 overflowX: 'hidden',
               },
             }}
@@ -596,13 +633,13 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
           position="sticky"
           elevation={0}
           sx={{
-            bgcolor: alpha(theme.palette.background.paper, 0.92),
+            bgcolor: alpha(theme.palette.background.default, 0.8),
             backdropFilter: 'blur(8px)',
             color: 'text.primary',
-            borderBottom: `1px solid ${theme.palette.divider}`,
+            borderBottom: `1px dashed ${alpha(theme.palette.grey[500], 0.16)}`,
           }}
         >
-          <Toolbar sx={{ minHeight: 64, px: { xs: 2, lg: 3.5 }, gap: 1.25 }}>
+          <Toolbar sx={{ minHeight: { xs: 64, lg: 72 }, px: { xs: 2, lg: 4 }, gap: 1.25 }}>
             {!isDesktop && (
               <IconButton onClick={() => setMobileOpen(true)} edge="start" aria-label="Abrir menú">
                 <Menu size={21} />
@@ -615,15 +652,19 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
               sx={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 1,
+                gap: 1.25,
                 px: 1.5,
-                py: 0.75,
-                borderRadius: 1.75,
+                py: 0.8,
+                borderRadius: '10px',
                 cursor: 'pointer',
-                bgcolor: theme.palette.mode === 'light' ? '#F7F7F4' : alpha('#FFFFFF', 0.05),
-                border: `1px solid ${theme.palette.divider}`,
+                bgcolor: alpha(theme.palette.grey[500], 0.08),
+                border: '1px solid transparent',
                 minWidth: { xs: 140, sm: 270, md: 340 },
-                '&:hover': { borderColor: theme.palette.primary.main },
+                transition: 'border-color 150ms ease, background-color 150ms ease',
+                '&:hover': {
+                  bgcolor: alpha(theme.palette.grey[500], 0.12),
+                  borderColor: alpha(theme.palette.grey[500], 0.24),
+                },
               }}
             >
               <Search size={16} color={theme.palette.text.secondary} />
@@ -631,13 +672,16 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 Buscar ficha MNE-FUN, guía, API o comando…
               </Typography>
               <Chip
-                label="Ctrl K"
+                label="⌘K"
                 size="small"
                 className="mono-num"
                 sx={{
-                  height: 20,
-                  fontSize: '0.67rem',
+                  height: 22,
+                  borderRadius: '6px',
+                  fontSize: '0.68rem',
                   fontWeight: 700,
+                  bgcolor: 'background.paper',
+                  boxShadow: `0 1px 2px ${alpha(theme.palette.grey[500], 0.2)}`,
                   display: { xs: 'none', sm: 'inline-flex' },
                 }}
               />
@@ -657,7 +701,7 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                   height: 36,
                   fontSize: '0.8rem',
                   fontWeight: 700,
-                  bgcolor: alpha(theme.palette.primary.main, 0.06),
+                  bgcolor: alpha(theme.palette.primary.main, 0.08),
                 }}
               >
                 {USER_PROFILES.map((p) => (
@@ -716,11 +760,12 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
                 size="small"
                 sx={{
                   cursor: activeProfile.hasCredentials ? 'pointer' : 'default',
+                  borderRadius: '8px',
                   fontWeight: 700,
                   bgcolor:
                     apiConfig.mode === 'demo'
-                      ? alpha(theme.palette.warning.main, 0.14)
-                      : alpha(theme.palette.success.main, 0.14),
+                      ? alpha(theme.palette.warning.main, 0.16)
+                      : alpha(theme.palette.success.main, 0.16),
                   color: apiConfig.mode === 'demo' ? 'warning.dark' : 'success.dark',
                   '& .MuiChip-icon': { color: 'inherit' },
                 }}
@@ -758,8 +803,8 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
             width: '100%',
             maxWidth: 1480,
             mx: 'auto',
-            px: { xs: 2, sm: 3, lg: 4 },
-            py: { xs: 2.5, lg: 3 },
+            px: { xs: 2, sm: 3, lg: 5 },
+            py: { xs: 2.5, lg: 3.5 },
           }}
         >
           {children}

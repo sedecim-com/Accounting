@@ -170,7 +170,7 @@ export const SettingsPage: React.FC = () => {
                   Cuando actualices tu vault de Obsidian o hagas pull de <code>sedecim-com/Accounting</code>, vuelve a
                   generar los catálogos estáticos ejecutando:
                 </Typography>
-                <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: '#1B2026', color: '#EEF2F6', fontFamily: '"JetBrains Mono", monospace', fontSize: '0.78rem' }}>
+                <Box sx={{ p: 1.75, borderRadius: '12px', bgcolor: '#1C252E', color: '#F4F6F8', fontFamily: '"JetBrains Mono", monospace', fontSize: '0.78rem' }}>
                   python3 scripts/compile_kb.py
                 </Box>
               </CardContent>

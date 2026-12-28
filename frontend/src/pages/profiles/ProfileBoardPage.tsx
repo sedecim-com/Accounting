@@ -297,14 +297,28 @@ export const ProfileBoardPage: React.FC = () => {
             <CardContent sx={{ height: 360, pt: 0 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={filteredMonthly.length > 0 ? filteredMonthly : DEMO_MONTHLY_FINANCIALS}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.35} />
-                  <XAxis dataKey="month" />
-                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={48} />
+                  <defs>
+                    <linearGradient id="boardRev" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#00A76F" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#00A76F" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="boardExp" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#FFAB00" stopOpacity={0.22} />
+                      <stop offset="95%" stopColor="#FFAB00" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="boardNet" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#00B8D9" stopOpacity={0.26} />
+                      <stop offset="95%" stopColor="#00B8D9" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(145, 158, 171, 0.2)" vertical={false} />
+                  <XAxis dataKey="month" axisLine={false} tickLine={false} />
+                  <YAxis axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={48} />
                   <ChartTooltip formatter={(val: number) => formatMoney(val, activeEntity.currency)} />
                   <Legend />
-                  <Area isAnimationActive={false} type="monotone" dataKey="ingresos" name="Ingresos" stroke="#37684D" fill="#37684D" fillOpacity={0.16} />
-                  <Area isAnimationActive={false} type="monotone" dataKey="gastos" name="Gastos" stroke="#A63D2F" fill="#A63D2F" fillOpacity={0.12} />
-                  <Area isAnimationActive={false} type="monotone" dataKey="utilidad" name="Utilidad" stroke="#2C4E80" fill="#2C4E80" fillOpacity={0.22} />
+                  <Area isAnimationActive={false} type="monotone" dataKey="ingresos" name="Ingresos" stroke="#00A76F" strokeWidth={2.5} fill="url(#boardRev)" />
+                  <Area isAnimationActive={false} type="monotone" dataKey="gastos" name="Gastos" stroke="#FFAB00" strokeWidth={2.2} fill="url(#boardExp)" />
+                  <Area isAnimationActive={false} type="monotone" dataKey="utilidad" name="Utilidad" stroke="#00B8D9" strokeWidth={2.5} fill="url(#boardNet)" />
                 </AreaChart>
               </ResponsiveContainer>
             </CardContent>

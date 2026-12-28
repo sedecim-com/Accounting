@@ -24,7 +24,7 @@ import { useApp } from '@/context/AppContext';
 import { SoftLabel } from '@/components/SoftLabel';
 
 const Mark: React.FC<{ ok: boolean; accent?: boolean }> = ({ ok, accent }) =>
-  ok ? <Check size={16} color={accent ? '#A63D2F' : '#37684D'} /> : <Minus size={14} color="#9BA6B2" />;
+  ok ? <Check size={16} color={accent ? '#FF5630' : '#00A76F'} /> : <Minus size={14} color="#919EAB" />;
 
 export const ProfilesHubPage: React.FC = () => {
   const navigate = useNavigate();
@@ -59,8 +59,13 @@ export const ProfilesHubPage: React.FC = () => {
                   height: '100%',
                   display: 'flex',
                   flexDirection: 'column',
-                  borderWidth: isCurrent ? 2 : 1,
-                  borderColor: isCurrent ? 'primary.main' : 'divider',
+                  transition: 'transform 160ms ease, box-shadow 160ms ease',
+                  ...(isCurrent && {
+                    boxShadow: '0 0 0 2px #00A76F, 0 12px 24px -4px rgba(0, 167, 111, 0.18)',
+                  }),
+                  '&:hover': {
+                    transform: 'translateY(-3px)',
+                  },
                 }}
               >
                 <CardContent sx={{ flex: 1 }}>

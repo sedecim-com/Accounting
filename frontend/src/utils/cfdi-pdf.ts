@@ -410,39 +410,40 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
     cmds.push(`${strokeRgb} RG 0.6 w ${x1} ${y1} m ${x2} ${y2} l S`);
   };
 
-  // Top Header Band (Mnemosine Navy #2C4E80)
-  rect(36, 706, 540, 56, '0.17 0.31 0.50');
+  // Top Header Band (Minimal Slate #1C252E + emerald accent bar #00A76F)
+  rect(36, 706, 540, 56, '0.11 0.15 0.18');
+  rect(36, 706, 540, 3.5, '0.00 0.65 0.44');
   text(48, 742, 'CFDI 4.0 — REPRESENTACION IMPRESA DE COMPROBANTE FISCAL DIGITAL', 11, 'F2', '1 1 1');
-  text(48, 725, `${model.emisorNombre.slice(0, 62)}  |  RFC: ${model.emisorRfc}`, 9, 'F1', '0.92 0.95 0.99');
-  text(48, 713, `Serie/Folio: ${model.serie}-${model.folio}   |   Tipo: ${model.tipoLabel}   |   Expedicion CP: ${model.lugarExpedicion}`, 8, 'F1', '0.85 0.90 0.96');
+  text(48, 725, `${model.emisorNombre.slice(0, 62)}  |  RFC: ${model.emisorRfc}`, 9, 'F1', '0.92 0.96 0.98');
+  text(48, 713, `Serie/Folio: ${model.serie}-${model.folio}   |   Tipo: ${model.tipoLabel}   |   Expedicion CP: ${model.lugarExpedicion}`, 8, 'F1', '0.78 0.85 0.88');
 
   // Folio Fiscal & Dates Box
-  rect(36, 650, 540, 48, '0.96 0.96 0.94', '0.82 0.84 0.86');
-  text(46, 684, 'FOLIO FISCAL (UUID):', 7.5, 'F2', '0.30 0.35 0.40');
-  text(142, 684, model.uuid, 8.5, 'F3', '0.11 0.13 0.15');
+  rect(36, 650, 540, 48, '0.96 0.97 0.98', '0.84 0.87 0.90');
+  text(46, 684, 'FOLIO FISCAL (UUID):', 7.5, 'F2', '0.39 0.45 0.51');
+  text(142, 684, model.uuid, 8.5, 'F3', '0.11 0.15 0.18');
   text(46, 670, `Fecha Emision: ${model.fecha}   |   Fecha Timbrado: ${model.fechaTimbrado}`, 8, 'F1');
-  text(46, 658, `No. Cert. Emisor: ${model.noCertificadoEmisor}   |   No. Cert. SAT: ${model.noCertificadoSat}`, 7.5, 'F3', '0.30 0.35 0.40');
+  text(46, 658, `No. Cert. Emisor: ${model.noCertificadoEmisor}   |   No. Cert. SAT: ${model.noCertificadoSat}`, 7.5, 'F3', '0.39 0.45 0.51');
 
   // Emisor & Receptor columns
-  rect(36, 576, 264, 66, '1 1 1', '0.82 0.84 0.86');
-  text(44, 630, 'EMISOR', 8, 'F2', '0.17 0.31 0.50');
+  rect(36, 576, 264, 66, '1 1 1', '0.84 0.87 0.90');
+  text(44, 630, 'EMISOR', 8, 'F2', '0.00 0.47 0.40');
   text(44, 617, model.emisorNombre.slice(0, 52), 8, 'F2');
   text(44, 604, `RFC: ${model.emisorRfc}`, 8, 'F3');
-  text(44, 591, `Regimen: ${model.emisorRegimen.slice(0, 45)}`, 7.5, 'F1', '0.30 0.35 0.40');
+  text(44, 591, `Regimen: ${model.emisorRegimen.slice(0, 45)}`, 7.5, 'F1', '0.39 0.45 0.51');
 
-  rect(312, 576, 264, 66, '1 1 1', '0.82 0.84 0.86');
-  text(320, 630, 'RECEPTOR', 8, 'F2', '0.17 0.31 0.50');
+  rect(312, 576, 264, 66, '1 1 1', '0.84 0.87 0.90');
+  text(320, 630, 'RECEPTOR', 8, 'F2', '0.00 0.47 0.40');
   text(320, 617, model.receptorNombre.slice(0, 52), 8, 'F2');
   text(320, 604, `RFC: ${model.receptorRfc}`, 8, 'F3');
-  text(320, 591, `Uso CFDI: ${model.receptorUsoCfdi.slice(0, 44)}`, 7.5, 'F1', '0.30 0.35 0.40');
+  text(320, 591, `Uso CFDI: ${model.receptorUsoCfdi.slice(0, 44)}`, 7.5, 'F1', '0.39 0.45 0.51');
 
   // Payment terms band
-  rect(36, 548, 540, 22, '0.94 0.94 0.92', '0.82 0.84 0.86');
+  rect(36, 548, 540, 22, '0.96 0.97 0.98', '0.84 0.87 0.90');
   text(44, 556, `Metodo de Pago: ${model.metodoPago}   |   Forma de Pago: ${model.formaPago.slice(0, 46)}   |   Moneda: ${model.moneda}`, 8, 'F2');
 
   // Conceptos Table Header
   let y = 524;
-  rect(36, y, 540, 18, '0.17 0.31 0.50');
+  rect(36, y, 540, 18, '0.11 0.15 0.18');
   text(42, y + 6, 'ClaveSAT', 7.5, 'F2', '1 1 1');
   text(94, y + 6, 'Cant.', 7.5, 'F2', '1 1 1');
   text(124, y + 6, 'Unidad', 7.5, 'F2', '1 1 1');
@@ -477,8 +478,8 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   text(388, y - 22, 'IVA (16%):', 8, 'F1');
   text(482, y - 22, moneyTxt(model.iva, model.moneda), 8, 'F3');
   line(386, y - 29, 570, y - 29, '0.60 0.65 0.70');
-  text(388, y - 42, 'TOTAL:', 9.5, 'F2', '0.17 0.31 0.50');
-  text(474, y - 42, moneyTxt(model.total, model.moneda), 9, 'F2', '0.17 0.31 0.50');
+  text(388, y - 42, 'TOTAL:', 9.5, 'F2', '0.00 0.47 0.40');
+  text(474, y - 42, moneyTxt(model.total, model.moneda), 9, 'F2', '0.00 0.47 0.40');
 
   // Vector QR Code + Digital Stamps section
   const qrTop = Math.min(y - 72, 330);
@@ -498,21 +499,21 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   text(36, qrTop - qrSize - 11, 'Verificacion SAT (QR)', 7, 'F1', '0.35 0.40 0.45');
 
   let sy = qrTop - 8;
-  text(146, sy, 'SELLO DIGITAL DEL CFDI:', 7.5, 'F2', '0.17 0.31 0.50');
+  text(146, sy, 'SELLO DIGITAL DEL CFDI:', 7.5, 'F2', '0.00 0.47 0.40');
   sy -= 10;
   wrapText(model.selloCfdi, 76).slice(0, 3).forEach((ln) => {
     text(146, sy, ln, 6.8, 'F3', '0.25 0.28 0.32');
     sy -= 8.5;
   });
   sy -= 4;
-  text(146, sy, 'SELLO DIGITAL DEL SAT:', 7.5, 'F2', '0.17 0.31 0.50');
+  text(146, sy, 'SELLO DIGITAL DEL SAT:', 7.5, 'F2', '0.00 0.47 0.40');
   sy -= 10;
   wrapText(model.selloSat, 76).slice(0, 3).forEach((ln) => {
     text(146, sy, ln, 6.8, 'F3', '0.25 0.28 0.32');
     sy -= 8.5;
   });
   sy -= 4;
-  text(146, sy, 'CADENA ORIGINAL DEL COMPLEMENTO DE CERTIFICACION DIGITAL DEL SAT:', 7.2, 'F2', '0.17 0.31 0.50');
+  text(146, sy, 'CADENA ORIGINAL DEL COMPLEMENTO DE CERTIFICACION DIGITAL DEL SAT:', 7.2, 'F2', '0.00 0.47 0.40');
   sy -= 10;
   wrapText(model.cadenaOriginal, 76).slice(0, 3).forEach((ln) => {
     text(146, sy, ln, 6.6, 'F3', '0.30 0.34 0.38');

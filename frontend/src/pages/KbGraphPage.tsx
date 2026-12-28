@@ -241,7 +241,7 @@ export const KbGraphPage: React.FC = () => {
               borderRadius: 2,
               border: 1,
               borderColor: 'divider',
-              bgcolor: theme.palette.mode === 'light' ? '#F7F7F4' : '#0E1318',
+              bgcolor: theme.palette.mode === 'light' ? '#F9FAFB' : '#141A21',
             }}
           >
             <svg viewBox="0 0 920 570" style={{ width: `${zoom * 100}%`, minHeight: 500, display: 'block' }}>

@@ -252,7 +252,7 @@ export const CliBuilderPage: React.FC = () => {
                     <FormControlLabel control={<Checkbox size="small" checked={dryRun} onChange={(e) => setDryRun(e.target.checked)} />} label="Marcha seca --dry-run" />
                   </Stack>
 
-                  <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#1B2026', color: '#EEF2F6' }}>
+                  <Box sx={{ p: 2, borderRadius: '12px', bgcolor: '#1C252E', color: '#F4F6F8' }}>
                     <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1 }}>
                       <Typography variant="caption" sx={{ color: '#9BA6B2' }}>Comando listo para terminal</Typography>
                       <Button

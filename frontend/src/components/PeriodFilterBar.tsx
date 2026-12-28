@@ -2,15 +2,16 @@ import React from 'react';
 import {
   Box,
   Button,
+  Card,
   Chip,
   MenuItem,
-  Paper,
   Stack,
   TextField,
   ToggleButton,
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import { Calendar, RotateCcw } from 'lucide-react';
 import {
   DEFAULT_PERIOD_FILTER,
@@ -41,13 +42,26 @@ export const PeriodFilterBar: React.FC<PeriodFilterBarProps> = ({
   };
 
   return (
-    <Paper variant="outlined" sx={{ p: 1.5, borderRadius: 2 }}>
+    <Card sx={{ p: 2, borderRadius: '14px' }}>
       <Stack spacing={1.25}>
         <Stack direction={{ xs: 'column', lg: 'row' }} spacing={1.5} alignItems={{ lg: 'center' }} justifyContent="space-between">
-          <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
-            <Calendar size={16} />
-            <Typography variant="subtitle2" sx={{ fontSize: '0.82rem' }}>
-              Filtro temporal:
+          <Stack direction="row" spacing={1.25} alignItems="center" flexWrap="wrap" useFlexGap>
+            <Box
+              sx={{
+                width: 30,
+                height: 30,
+                borderRadius: '8px',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                bgcolor: (t) => alpha(t.palette.primary.main, 0.12),
+                color: 'primary.main',
+              }}
+            >
+              <Calendar size={16} />
+            </Box>
+            <Typography variant="subtitle2" sx={{ fontSize: '0.84rem', fontWeight: 700 }}>
+              Filtro temporal
             </Typography>
             <ToggleButtonGroup
               size="small"
@@ -56,6 +70,15 @@ export const PeriodFilterBar: React.FC<PeriodFilterBarProps> = ({
               value={value.mode}
               onChange={handleMode}
               aria-label="Tipo de filtro de periodo"
+              sx={{
+                '& .MuiToggleButton-root': {
+                  textTransform: 'none',
+                  fontWeight: 600,
+                  fontSize: '0.78rem',
+                  px: 1.5,
+                  borderColor: 'divider',
+                },
+              }}
             >
               <ToggleButton value="all">Todo</ToggleButton>
               <ToggleButton value="year">Año</ToggleButton>
@@ -159,6 +182,6 @@ export const PeriodFilterBar: React.FC<PeriodFilterBarProps> = ({
           </Box>
         </Stack>
       </Stack>
-    </Paper>
+    </Card>
   );
 };

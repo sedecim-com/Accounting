@@ -307,7 +307,7 @@ export const AdminControlPage: React.FC = () => {
                         </Button>
                       </Stack>
                       {verifyOutput && (
-                        <Box sx={{ p: 1.5, borderRadius: 1.5, bgcolor: '#1B2026', color: '#EEF2F6', overflowX: 'auto' }}>
+                        <Box sx={{ p: 1.75, borderRadius: '12px', bgcolor: '#1C252E', color: '#F4F6F8', overflowX: 'auto' }}>
                           <pre style={{ margin: 0, fontSize: '0.76rem', fontFamily: '"JetBrains Mono", monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                             {verifyOutput}
                           </pre>

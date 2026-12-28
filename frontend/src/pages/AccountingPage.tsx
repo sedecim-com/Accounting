@@ -382,7 +382,7 @@ export const AccountingPage: React.FC = () => {
                         ))}
                         {closeStatus.checks.map((c) => (
                           <Stack key={c.code} direction="row" spacing={1} alignItems="center">
-                            <CheckCircle2 size={16} color="#37684D" />
+                            <CheckCircle2 size={16} color="#00A76F" />
                             <Typography variant="body2">{c.label}</Typography>
                           </Stack>
                         ))}

@@ -38,7 +38,7 @@ export const SoftLabel: React.FC<SoftLabelProps> = ({
         }
       : theme.palette[color];
 
-  let bg = alpha(paletteColor.main, isLight ? 0.14 : 0.22);
+  let bg = alpha(paletteColor.main, isLight ? 0.16 : 0.22);
   let fg = isLight ? paletteColor.dark : paletteColor.light;
   let border = 'none';
 
@@ -48,7 +48,7 @@ export const SoftLabel: React.FC<SoftLabelProps> = ({
   } else if (variant === 'outlined') {
     bg = 'transparent';
     fg = paletteColor.main;
-    border = `1px solid ${paletteColor.main}`;
+    border = `1px solid ${alpha(paletteColor.main, 0.48)}`;
   }
 
   return (
@@ -58,10 +58,10 @@ export const SoftLabel: React.FC<SoftLabelProps> = ({
         display: 'inline-flex',
         alignItems: 'center',
         gap: 0.6,
-        px: 1,
-        py: 0.3,
-        borderRadius: 1,
-        fontSize: '0.73rem',
+        px: 0.95,
+        py: 0.35,
+        borderRadius: '6px',
+        fontSize: '0.74rem',
         fontWeight: 700,
         lineHeight: 1.2,
         whiteSpace: 'nowrap',
@@ -129,31 +129,47 @@ export const StatWidgetCard: React.FC<StatWidgetCardProps> = ({
     <Card
       onClick={onClick}
       sx={{
-        p: 2.25,
+        p: 2.75,
         height: '100%',
         position: 'relative',
         overflow: 'hidden',
         cursor: onClick ? 'pointer' : 'default',
-        transition: 'transform 140ms ease, border-color 140ms ease',
-        '&:hover': onClick ? { transform: 'translateY(-2px)', borderColor: c.main } : undefined,
+        transition: 'transform 160ms ease, box-shadow 160ms ease',
+        '&::before': {
+          content: '""',
+          position: 'absolute',
+          top: -36,
+          right: -36,
+          width: 112,
+          height: 112,
+          borderRadius: '50%',
+          background: `radial-gradient(circle, ${alpha(c.main, 0.16)} 0%, ${alpha(c.main, 0)} 70%)`,
+          pointerEvents: 'none',
+        },
+        '&:hover': onClick
+          ? {
+              transform: 'translateY(-3px)',
+              boxShadow: `0 0 2px 0 ${alpha(c.main, 0.32)}, 0 16px 32px -6px ${alpha(c.main, 0.2)}`,
+            }
+          : undefined,
       }}
     >
-      <Stack spacing={1}>
+      <Stack spacing={1.25}>
         <Stack direction="row" alignItems="center" justifyContent="space-between" spacing={1}>
-          <Typography variant="subtitle2" color="text.secondary" sx={{ fontSize: '0.78rem', lineHeight: 1.3 }}>
+          <Typography variant="subtitle2" color="text.secondary" sx={{ fontSize: '0.82rem', fontWeight: 600, lineHeight: 1.3 }}>
             {title}
           </Typography>
           <Box
             sx={{
-              width: 34,
-              height: 34,
-              borderRadius: 1.75,
+              width: 42,
+              height: 42,
+              borderRadius: '12px',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
-              color: c.main,
-              bgcolor: alpha(c.main, 0.12),
+              color: theme.palette.mode === 'light' ? c.dark : c.light,
+              background: `linear-gradient(135deg, ${alpha(c.main, 0.2)} 0%, ${alpha(c.main, 0.06)} 100%)`,
             }}
           >
             {icon}
@@ -162,17 +178,17 @@ export const StatWidgetCard: React.FC<StatWidgetCardProps> = ({
         <Typography
           className="mono-num"
           sx={{
-            fontWeight: 700,
+            fontWeight: 800,
             fontSize: valueFontSize,
             lineHeight: 1.2,
-            letterSpacing: '-0.02em',
+            letterSpacing: '-0.025em',
             wordBreak: 'break-word',
           }}
         >
           {value}
         </Typography>
         {subtitle && (
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.4 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.45, fontSize: '0.76rem' }}>
             {subtitle}
           </Typography>
         )}
@@ -186,7 +202,8 @@ export const KnowledgeLinkButton: React.FC<{
   docId?: string;
   fichaId?: string;
   domainCode?: string;
-}> = ({ label = 'Guía en Obsidian', docId, fichaId, domainCode }) => {
+  sx?: object;
+}> = ({ label = 'Guía en Obsidian', docId, fichaId, domainCode, sx }) => {
   const navigate = useNavigate();
   const handleClick = () => {
     if (fichaId) navigate(`/conocimiento/ficha/${fichaId}`);
@@ -200,6 +217,7 @@ export const KnowledgeLinkButton: React.FC<{
       variant="outlined"
       startIcon={<BookOpen size={15} />}
       onClick={handleClick}
+      sx={sx}
     >
       {label}
     </Button>

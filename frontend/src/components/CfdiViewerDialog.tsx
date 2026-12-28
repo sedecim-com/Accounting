@@ -84,7 +84,14 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
         {tab === 0 && (
           <Stack spacing={2.25}>
             {/* Official Header Banner */}
-            <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#2C4E80', color: '#FFFFFF' }}>
+            <Box
+              sx={{
+                p: 2.25,
+                borderRadius: '12px',
+                background: 'linear-gradient(135deg, #141A21 0%, #1C252E 58%, #007867 100%)',
+                color: '#FFFFFF',
+              }}
+            >
               <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1}>
                 <Box>
                   <Typography variant="subtitle1" fontWeight={700} color="inherit">{model.emisorNombre}</Typography>
@@ -247,7 +254,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 Descargar .xml
               </Button>
             </Stack>
-            <Box sx={{ p: 2, borderRadius: 2, bgcolor: '#1B2026', color: '#EEF2F6', overflowX: 'auto' }}>
+            <Box sx={{ p: 2, borderRadius: '12px', bgcolor: '#1C252E', color: '#F4F6F8', overflowX: 'auto' }}>
               <pre style={{ margin: 0, fontSize: '0.76rem', fontFamily: '"JetBrains Mono", monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
                 {model.xmlRaw}
               </pre>

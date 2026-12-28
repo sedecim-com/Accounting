@@ -18,6 +18,7 @@ import {
   TableRow,
   Typography,
 } from '@mui/material';
+import { alpha } from '@mui/material/styles';
 import {
   Area,
   AreaChart,
@@ -59,35 +60,89 @@ export const PortfolioPage: React.FC = () => {
 
   return (
     <Stack spacing={3}>
-      <Stack
-        direction={{ xs: 'column', md: 'row' }}
-        justifyContent="space-between"
-        alignItems={{ xs: 'flex-start', md: 'center' }}
-        spacing={2}
+      {/* Minimal-style dark-emerald Welcome Hero Card */}
+      <Card
+        sx={{
+          p: { xs: 3, md: 3.5 },
+          borderRadius: '16px',
+          color: '#FFFFFF',
+          position: 'relative',
+          overflow: 'hidden',
+          background:
+            'linear-gradient(135deg, rgba(20, 26, 33, 0.96) 0%, rgba(28, 37, 46, 0.94) 52%, rgba(0, 120, 103, 0.92) 100%)',
+          boxShadow: `0 12px 24px -4px ${alpha('#141A21', 0.28)}`,
+          '&::after': {
+            content: '""',
+            position: 'absolute',
+            top: -80,
+            right: -60,
+            width: 280,
+            height: 280,
+            borderRadius: '50%',
+            background: 'radial-gradient(circle, rgba(91, 228, 155, 0.24) 0%, rgba(0, 167, 111, 0) 70%)',
+            pointerEvents: 'none',
+          },
+        }}
       >
-        <Box>
-          <Typography variant="h4">Cartera del despacho</Typography>
-          <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
-            Resumen multi-entidad equivalente a <code>GET /v1/portfolio</code> con acceso directo a operación y base Obsidian.
-          </Typography>
-        </Box>
-        <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
-          <KnowledgeLinkButton label="Mapa funcional" docId="mapa-funcional" />
-          <Button variant="outlined" size="small" startIcon={<Compass size={15} />} onClick={() => navigate('/conocimiento/fichas')}>
-            {kbIndex.stats.fichas} fichas MNE-FUN
-          </Button>
-          <Button variant="contained" size="small" startIcon={<Webhook size={15} />} onClick={() => navigate('/herramientas/api')}>
-            Explorador API ({kbIndex.stats.restOps})
-          </Button>
+        <Stack
+          direction={{ xs: 'column', md: 'row' }}
+          justifyContent="space-between"
+          alignItems={{ xs: 'flex-start', md: 'center' }}
+          spacing={2.5}
+          sx={{ position: 'relative', zIndex: 1 }}
+        >
+          <Box sx={{ maxWidth: 680 }}>
+            <Chip
+              label={`${activeEntity.jurisdiction} · ${activeEntity.gaap} · ${activeEntity.current_period?.name ?? 'Periodo activo'}`}
+              size="small"
+              sx={{
+                mb: 1.5,
+                bgcolor: 'rgba(0, 167, 111, 0.22)',
+                color: '#5BE49B',
+                fontWeight: 700,
+                borderRadius: '6px',
+              }}
+            />
+            <Typography variant="h4" sx={{ color: '#FFFFFF', mb: 0.75 }}>
+              Cartera del despacho · {activeEntity.name}
+            </Typography>
+            <Typography variant="body2" sx={{ color: 'rgba(255, 255, 255, 0.76)', lineHeight: 1.6 }}>
+              Resumen multi-entidad equivalente a <code style={{ color: '#5BE49B' }}>GET /v1/portfolio</code> con operación contable en 10 dominios, 6 perfiles SoD y base Obsidian en vivo.
+            </Typography>
+          </Box>
+          <Stack direction="row" spacing={1.25} flexWrap="wrap" useFlexGap>
+            <Button
+              variant="contained"
+              color="primary"
+              startIcon={<Webhook size={16} />}
+              onClick={() => navigate('/herramientas/api')}
+            >
+              Explorador API ({kbIndex.stats.restOps})
+            </Button>
+            <Button
+              variant="outlined"
+              startIcon={<Compass size={16} />}
+              onClick={() => navigate('/conocimiento/fichas')}
+              sx={{
+                color: '#FFFFFF',
+                borderColor: 'rgba(255,255,255,0.28)',
+                '&:hover': { borderColor: '#5BE49B', bgcolor: 'rgba(91, 228, 155, 0.08)' },
+              }}
+            >
+              {kbIndex.stats.fichas} fichas MNE-FUN
+            </Button>
+            <KnowledgeLinkButton
+              label="Mapa funcional"
+              docId="mapa-funcional"
+              sx={{
+                color: '#FFFFFF',
+                borderColor: 'rgba(255,255,255,0.28)',
+                '&:hover': { borderColor: '#5BE49B', bgcolor: 'rgba(91, 228, 155, 0.08)' },
+              }}
+            />
+          </Stack>
         </Stack>
-      </Stack>
-
-      <PeriodFilterBar
-        value={periodFilter}
-        onChange={setPeriodFilter}
-        resultCount={chartRows.length}
-        resultLabel="meses visibles"
-      />
+      </Card>
 
       <Grid container spacing={2.5}>
         <Grid size={{ xs: 12, sm: 6, lg: 3 }}>
@@ -156,13 +211,13 @@ export const PortfolioPage: React.FC = () => {
               subheader="Selecciona una entidad para operar sus libros o consultar su periodo vigente"
             />
             <TableContainer>
-              <Table size="small">
+              <Table size="small" sx={{ '& th, & td': { px: 1.75 } }}>
                 <TableHead>
                   <TableRow>
                     <TableCell>Entidad</TableCell>
                     <TableCell>Marco</TableCell>
                     <TableCell>Periodo actual</TableCell>
-                    <TableCell align="right">IA pendiente</TableCell>
+                    <TableCell align="right" sx={{ whiteSpace: 'nowrap' }}>IA pend.</TableCell>
                     <TableCell align="right">Acción</TableCell>
                   </TableRow>
                 </TableHead>
@@ -219,15 +274,25 @@ export const PortfolioPage: React.FC = () => {
               title="Evolución mensual (Demo)"
               subheader={`${activeEntity.name} · Ingresos vs gastos en ${activeEntity.currency}`}
             />
-            <CardContent sx={{ height: 270, pt: 0 }}>
+            <CardContent sx={{ height: 270, pt: 1 }}>
               <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartRows.length > 0 ? chartRows : DEMO_MONTHLY_FINANCIALS}>
-                  <CartesianGrid strokeDasharray="3 3" opacity={0.35} />
-                  <XAxis dataKey="month" />
-                  <YAxis tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={48} />
+                  <defs>
+                    <linearGradient id="mneRevGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#00A76F" stopOpacity={0.28} />
+                      <stop offset="95%" stopColor="#00A76F" stopOpacity={0.02} />
+                    </linearGradient>
+                    <linearGradient id="mneExpGrad" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="5%" stopColor="#FFAB00" stopOpacity={0.26} />
+                      <stop offset="95%" stopColor="#FFAB00" stopOpacity={0.02} />
+                    </linearGradient>
+                  </defs>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(145, 158, 171, 0.2)" vertical={false} />
+                  <XAxis dataKey="month" axisLine={false} tickLine={false} />
+                  <YAxis axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(v / 1000)}k`} width={48} />
                   <ChartTooltip formatter={(val: number) => formatMoney(val, activeEntity.currency)} />
-                  <Area isAnimationActive={false} type="monotone" dataKey="ingresos" name="Ingresos" stroke="#37684D" fill="#37684D" fillOpacity={0.18} />
-                  <Area isAnimationActive={false} type="monotone" dataKey="gastos" name="Gastos" stroke="#A63D2F" fill="#A63D2F" fillOpacity={0.14} />
+                  <Area isAnimationActive={false} type="monotone" dataKey="ingresos" name="Ingresos" stroke="#00A76F" strokeWidth={2.5} fill="url(#mneRevGrad)" />
+                  <Area isAnimationActive={false} type="monotone" dataKey="gastos" name="Gastos" stroke="#FFAB00" strokeWidth={2.5} fill="url(#mneExpGrad)" />
                 </AreaChart>
               </ResponsiveContainer>
             </CardContent>

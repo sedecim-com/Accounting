@@ -357,7 +357,7 @@ export const ApiExplorerPage: React.FC = () => {
                   </Stack>
 
                   {result && (
-                    <Box sx={{ p: 1.75, borderRadius: 2, bgcolor: '#1B2026', color: '#EEF2F6', overflowX: 'auto' }}>
+                    <Box sx={{ p: 2, borderRadius: '12px', bgcolor: '#1C252E', color: '#F4F6F8', overflowX: 'auto' }}>
                       <Stack direction="row" spacing={1} alignItems="center" sx={{ mb: 1 }}>
                         <Chip
                           label={`HTTP ${result.status}`}

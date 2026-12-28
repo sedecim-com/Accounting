@@ -82,9 +82,9 @@ export const KbCoveragePage: React.FC = () => {
         <CardContent sx={{ height: 310 }}>
           <ResponsiveContainer width="100%" height="100%">
             <BarChart data={chartData}>
-              <CartesianGrid strokeDasharray="3 3" opacity={0.35} />
-              <XAxis dataKey="dominio" />
-              <YAxis />
+              <CartesianGrid strokeDasharray="3 3" stroke="rgba(145, 158, 171, 0.2)" vertical={false} />
+              <XAxis dataKey="dominio" axisLine={false} tickLine={false} />
+              <YAxis axisLine={false} tickLine={false} />
               <ChartTooltip
                 labelFormatter={(code) => {
                   const found = chartData.find((d) => d.dominio === code);
@@ -92,9 +92,9 @@ export const KbCoveragePage: React.FC = () => {
                 }}
               />
               <Legend />
-              <Bar dataKey="fichas" name="Fichas MNE-FUN" fill="#2C4E80" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="cli" name="Comandos CLI" fill="#37684D" radius={[3, 3, 0, 0]} />
-              <Bar dataKey="rest" name="Operaciones REST" fill="#9A6B12" radius={[3, 3, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey="fichas" name="Fichas MNE-FUN" fill="#00A76F" radius={[5, 5, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey="cli" name="Comandos CLI" fill="#00B8D9" radius={[5, 5, 0, 0]} />
+              <Bar isAnimationActive={false} dataKey="rest" name="Operaciones REST" fill="#FFAB00" radius={[5, 5, 0, 0]} />
             </BarChart>
           </ResponsiveContainer>
         </CardContent>
