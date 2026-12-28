@@ -12,7 +12,12 @@ import type { CfdiFacts } from './cfdi-facts.js';
 // `legal_parameters` (migration 129) and are read on the CFDI date.
 //
 // WHICH CASE, FROM THE CFDI ITSELF: the receiver is a legal entity (a
-// 12-character RFC), the issuer an individual (13). Regime 606 is a lease.
+// 12-character RFC), the issuer an individual (13). Regime 606 is a lease, and
+// so is a CFDI whose every concept is the lease of real estate, whatever regime
+// it states (MNE-001-1397): LISR 116 and LIVA 1-A II a) ask who pays, who
+// collects and for what, never the regime. Two regimes keep their own rule:
+// RESICO (626), its 1.25 %, and a resident abroad (610), whose rent is LISR
+// 158's and is not computed here.
 // Regime 612 covers both business and professional activity, and only the
 // professional one is withheld on; the CFDI says which by declaring an ISR
 // withholding. A 612 invoice for professional services that declares none is
@@ -55,6 +60,8 @@ const LAND_FREIGHT_PREFIX = '781018';
 /** c_ClaveProdServ family of the lease of real estate. */
 const REAL_ESTATE_LEASE_PREFIX = '801315';
 const RESICO_REGIME = '626';
+/** Residents abroad with no permanent establishment: Title V of the LISR (art. 158), not art. 116. */
+const RESIDENT_ABROAD_REGIME = '610';
 
 const allConceptsIn = (f: CfdiFacts, prefixes: readonly string[]): boolean =>
   f.clavesProdServ.length > 0 && f.clavesProdServ.every((k) => prefixes.some((p) => k.startsWith(p)));
@@ -124,6 +131,7 @@ export function withholdingCaseOf(f: CfdiFacts): WithholdingCase | null {
   if (f.emisorRfc.length !== 13) return null;
   if (f.issuerRegime === RESICO_REGIME) return 'resico';
   if (f.issuerRegime === '606') return 'lease';
+  if (f.issuerRegime !== RESIDENT_ABROAD_REGIME && allConceptsIn(f, [REAL_ESTATE_LEASE_PREFIX])) return 'lease';
   if (f.issuerRegime === '612' && f.isrRetenido > 0) return 'professional_fees';
   return null;
 }
