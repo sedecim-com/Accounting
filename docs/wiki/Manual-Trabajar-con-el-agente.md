@@ -51,7 +51,7 @@ mnemosine chat
 |---|---|
 | `/help`, `/ayuda` | Ejemplos de qué preguntar |
 | `/pending [-v]` | El panel de decisiones sin salir del chat |
-| `/compact` | Resume los turnos viejos para liberar contexto |
+| `/compact` | Resume los turnos viejos para liberar contexto. Si el resumen vuelve vacío, cortado o rechazado, no se cambia nada y el chat lo dice |
 | `/provider <nombre>` | Cambia de modelo a media sesión (arranca conversación nueva) |
 | `/new`, `/nueva` | Reinicia la conversación |
 | `/exit`, `/salir` | Sale |

@@ -1,5 +1,7 @@
 import type { AgentLanguage } from './providers/config.js';
 import { LANGUAGE_LINE } from './session-language.js';
+import { AppError } from '../utils/errors.js';
+import type { TranslationKey } from '../i18n/index.js';
 
 // ============================================================
 // SAFE COMPACTION (items 11 + 12)
@@ -33,7 +35,10 @@ import { LANGUAGE_LINE } from './session-language.js';
 //    de la ventana del perfil, las ventanas de compactación se
 //    multiplican, y son los runners los que además acotan cuántas
 //    descargas corre una sesión (MAX_DESCARGAS_MEMORIA_POR_SESION
-//    en providers/config.ts, donde está la medición y el porqué).
+//    en providers/config.ts, donde está la medición y el porqué);
+//  - a summary that came back empty, cut or declined replaces
+//    nothing: the older turns stay and the person is told
+//    (UnusableSummaryError, MNE-001-1439).
 // ============================================================
 
 /** Rough chars-per-token used across the CLI (see prompt-size). */
@@ -358,10 +363,45 @@ export function buildSummarizationRequest(
   return { instruction: lines.join('\n'), sourceText };
 }
 
+/** Why a summary cannot take the place of the turns it was to shorten. */
+export type UnusableSummaryReason = 'empty' | 'cut' | 'declined';
+
+const UNUSABLE_SUMMARY = {
+  empty: 'compaction.summary.empty',
+  cut: 'compaction.summary.cut',
+  declined: 'compaction.summary.declined',
+} as const satisfies Record<UnusableSummaryReason, TranslationKey>;
+
+/**
+ * The model gave no summary to put in the place of the older turns, so nothing
+ * was replaced (MNE-001-1439). `/compact` reports it; the automatic path tells
+ * it through `onSummaryUnusable` and the turn goes on with the whole history.
+ */
+export class UnusableSummaryError extends AppError {
+  constructor(public readonly reason: UnusableSummaryReason) {
+    super(422, 'AI_SUMMARY_UNUSABLE', { key: UNUSABLE_SUMMARY[reason] });
+    this.name = 'UnusableSummaryError';
+  }
+}
+
+/** The automatic path: an unusable summary is told and the turn goes on; any other error is the turn's. */
+export async function compactOrKeep(
+  compact: () => Promise<unknown>,
+  onSummaryUnusable?: (err: UnusableSummaryError) => void
+): Promise<void> {
+  try {
+    await compact();
+  } catch (err) {
+    if (!(err instanceof UnusableSummaryError)) throw err;
+    onSummaryUnusable?.(err);
+  }
+}
+
 /**
  * Runs the summarization through the provided model call and applies the
  * deterministic identifier backstop. `complete` is provider-supplied
- * (Anthropic messages.create or an OpenAI chat completion) — no tools.
+ * (Anthropic messages.create or an OpenAI chat completion) — no tools — and
+ * throws when the provider cut or declined the answer.
  */
 export async function summarizeForCompaction(
   sourceText: string,
@@ -370,6 +410,8 @@ export async function summarizeForCompaction(
 ): Promise<string> {
   const request = buildSummarizationRequest(sourceText, opts);
   const summary = await complete(request.instruction, request.sourceText);
+  // Judged BEFORE the backstop: the identifiers it adds would make nothing look like a summary.
+  if (summary.trim() === '') throw new UnusableSummaryError('empty');
   return (opts.identifierPolicy ?? 'strict') === 'strict'
     ? ensureIdentifiersSurvive(summary, sourceText)
     : summary;

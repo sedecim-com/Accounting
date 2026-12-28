@@ -484,6 +484,7 @@ function makeCallbacks(askUser?: AskUserFn, onDraftCreated?: SessionCallbacks['o
     },
     askUser,
     onDraftCreated,
+    onSummaryUnusable: (err) => stderr.write(ce.dim(`  · ${err.localized()}\n`)),
   };
 }
 

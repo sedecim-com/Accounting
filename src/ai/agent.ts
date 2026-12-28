@@ -5,11 +5,13 @@ import type { LlmSession, TurnRecord, TurnToolUse, TurnUsage } from './providers
 import {
   anthropicView,
   buildFlushPrompt,
+  compactOrKeep,
   compactView,
   DEFAULT_KEEP_RECENT_TOKENS,
   estimateViewTokens,
   planCompaction,
   shouldFlush,
+  UnusableSummaryError,
   type CompactionConfig,
   type CompactionResult,
 } from './compaction.js';
@@ -49,6 +51,8 @@ export interface AgentCallbacks {
   onTurnComplete?: (record: TurnRecord) => void;
   /** Fires once per completed MODEL CALL with normalized token counts. */
   onUsage?: (usage: TurnUsage) => void;
+  /** The automatic summary was no use and the history stayed whole (compaction.ts). */
+  onSummaryUnusable?: (err: UnusableSummaryError) => void;
 }
 
 export interface AgentOptions {
@@ -69,9 +73,6 @@ export interface AgentOptions {
   /** Lista blanca de herramientas (tools/superficie.ts); sin ella, todas. */
   herramientas?: readonly string[];
 }
-
-/** max_tokens of the tool-less summarization call during compaction. */
-const SUMMARY_MAX_TOKENS = 4000;
 
 export class MnemosineAgent implements LlmSession {
   readonly label: string;
@@ -145,7 +146,7 @@ export class MnemosineAgent implements LlmSession {
     // and only when a threshold is configured (default off).
     const threshold = this.compactacion.thresholdTokens;
     if (threshold !== undefined && estimateViewTokens(anthropicView(this.messages)) > threshold) {
-      await this.compact(signal);
+      await compactOrKeep(() => this.compact(signal), this.callbacks.onSummaryUnusable);
     }
     this.grounding.beginTurn();
     const text = await this.runLoop(userInput, false, signal);
@@ -177,7 +178,8 @@ export class MnemosineAgent implements LlmSession {
    * Runs the memory-flush turn first (once per window), then replaces the
    * older slice of the in-flight view with one summary message. The full
    * transcript in Postgres is untouched. Returns null when there is
-   * nothing to compact.
+   * nothing to compact; throws UnusableSummaryError, with the view as it
+   * was, when the model gave no summary that can stand for it.
    */
   async compact(signal?: AbortSignal): Promise<CompactionResult | null> {
     // Nothing to drop → no flush turn either: burning a model round-trip
@@ -221,7 +223,7 @@ export class MnemosineAgent implements LlmSession {
     const response = await this.client.beta.messages.create(
       {
         model: this.model,
-        max_tokens: SUMMARY_MAX_TOKENS,
+        max_tokens: MAX_TOKENS, // what the model thinks counts toward it, as in a turn
         system: instruction,
         messages: [{ role: 'user', content: sourceText }],
       },
@@ -229,6 +231,9 @@ export class MnemosineAgent implements LlmSession {
     );
     const usage = response.usage;
     if (usage) this.emitUsage(usage, Date.now() - summarizeStart);
+    const stop = response.stop_reason;
+    if (stop === 'max_tokens' || stop === 'model_context_window_exceeded') throw new UnusableSummaryError('cut');
+    if (stop === 'refusal') throw new UnusableSummaryError('declined');
     return extractText(response);
   }
 

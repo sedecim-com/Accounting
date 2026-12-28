@@ -4,12 +4,14 @@ import { buildTools } from '../tools/index.js';
 import type { LlmSession, ResolvedProfile, SessionCallbacks, TurnToolUse } from './types.js';
 import {
   buildFlushPrompt,
+  compactOrKeep,
   compactView,
   DEFAULT_KEEP_RECENT_TOKENS,
   estimateViewTokens,
   openAiView,
   planCompaction,
   shouldFlush,
+  UnusableSummaryError,
   type CompactionConfig,
   type CompactionResult,
 } from '../compaction.js';
@@ -202,7 +204,7 @@ export class OpenAiCompatSession implements LlmSession {
     // and only when a threshold is configured (default off).
     const threshold = this.compactacion.thresholdTokens;
     if (threshold !== undefined && estimateViewTokens(openAiView(this.history)) > threshold) {
-      await this.compact(signal);
+      await compactOrKeep(() => this.compact(signal), this.callbacks.onSummaryUnusable);
     }
     this.grounding.beginTurn();
     const text = await this.runLoop(userInput, signal);
@@ -233,7 +235,8 @@ export class OpenAiCompatSession implements LlmSession {
    * turn first (once per window, through the STAGED tools only), then the
    * older slice of the in-flight history is replaced by one summary
    * message. The Postgres transcript is untouched. Returns null when
-   * there is nothing to compact.
+   * there is nothing to compact; throws UnusableSummaryError, with the
+   * history as it was, when the model gave no summary that can stand for it.
    */
   async compact(signal?: AbortSignal): Promise<CompactionResult | null> {
     // Nothing to drop → no flush turn either (a flush for a no-op
@@ -290,7 +293,10 @@ export class OpenAiCompatSession implements LlmSession {
       { signal }
     );
     if (response.usage) this.emitUsage(response.usage, Date.now() - summarizeStart);
-    return response.choices[0]?.message?.content ?? '';
+    const choice = response.choices[0];
+    if (choice?.finish_reason === 'length') throw new UnusableSummaryError('cut');
+    if (choice?.finish_reason === 'content_filter') throw new UnusableSummaryError('declined');
+    return choice?.message?.content ?? '';
   }
 
   private emitUsage(usage: OpenAI.Completions.CompletionUsage, durationMs?: number): void {

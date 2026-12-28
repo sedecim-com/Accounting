@@ -10505,6 +10505,9 @@ WHAT IS RECORDED
   'root.chat.compacted':
     'Compacted: summarized {dropped, plural, one {# older message} other {# older messages}} (~{dropTokens} tokens); kept ~{keepTokens} tokens intact.',
   'root.chat.nothing_to_compact': 'Nothing to compact.',
+  'compaction.summary.empty': 'Not compacted: the model returned an empty summary. The conversation stays whole.',
+  'compaction.summary.cut': 'Not compacted: the model reached its output limit before it finished the summary. The conversation stays whole.',
+  'compaction.summary.declined': 'Not compacted: the provider did not let the model write the summary. The conversation stays whole.',
   'root.chat.help': 'Ask about your accounting in natural language. Examples:\n' +
     '  How is the trial balance doing?\n' +
     '  Which customers owe me and since when?\n' +
