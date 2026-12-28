@@ -177,7 +177,7 @@ El informe cuenta `.ts` y `src/database/migrations/*.sql`. Fuera quedan (comando
 | `scripts/rol-auditor.sql` | 186 | 96 | 2 |
 | `.github/workflows/ci.yml` | 181 | 98 | 0 |
 | `src/database/rls-policies.sql` | 146 | 65 | 22 (mixto) |
-| `.github/workflows/witness-triage.yml` | 95 | 52 | 1 |
+| .github/workflows/witness-triage.yml *(workflow retirado)* | 95 | 52 | 1 |
 | `eslint.config.mjs` | 84 | 6 | 63 (inglés) |
 | `scripts/provision-roles.sql` | 60 | 36 | 0 |
 | `scripts/verify-isolation.sh` | 19 | 9 | 0 |

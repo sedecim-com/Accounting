@@ -5,19 +5,19 @@
 # - Todo PR que toque cualquiera de estas rutas exige además APPROVE de @vic2099.
 
 # Custodia de credenciales fiscales (e.firma/CSD) y la bóveda que las cifra.
-/src/services/fiscal-credentials/   @vic2099
-/src/services/vault/                @vic2099
+/src/services/fiscal-credentials/ @vic2099
+/src/services/vault/ @vic2099
 
 # Esquema, roles de BD y aislamiento entre inquilinos (RLS).
-/src/database/migrations/           @vic2099
-/src/database/rls-policies.sql      @vic2099
-/scripts/provision-roles.sql        @vic2099
+/src/database/migrations/ @vic2099
+/src/database/rls-policies.sql @vic2099
+/scripts/provision-roles.sql @vic2099
 
 # Límites inamovibles de seguridad del agente (sólo Math.min).
-/src/ai/floor.ts                    @vic2099
+/src/ai/floor.ts @vic2099
 
 # Puertas de CI, gobierno de agentes y propiedad de código.
-/.github/workflows/                 @vic2099
-/.github/CODEOWNERS                 @vic2099
-/docs/ROUTING.md                    @vic2099
-/AGENTS.md                          @vic2099
+/.github/workflows/ @vic2099
+/.github/CODEOWNERS @vic2099
+/docs/ROUTING.md @vic2099
+/AGENTS.md @vic2099
