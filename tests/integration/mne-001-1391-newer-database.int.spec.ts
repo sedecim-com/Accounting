@@ -59,7 +59,8 @@ function run(entry: string, ...args: string[]) {
     cwd: ROOT, encoding: 'utf8', timeout: 120_000,
     env: {
       ...process.env, DATABASE_URL: url, MIGRATION_DATABASE_URL: url, BACKUP_DATABASE_URL: url, PORT: '0', HOME: dir, NO_COLOR: '1',
-      MNEMOSINE_NO_BANNER: '1', MNEMOSINE_LOCALE: 'en-US', MNEMOSINE_LANG: undefined, MNEMOSINE_TENANT: undefined, MNEMOSINE_ENTITY: undefined,
+      MNEMOSINE_NO_BANNER: '1', MNEMOSINE_LOCALE: 'en-US', // Empty and not absent: an absent one is read again from the .env of the checkout.
+      MNEMOSINE_LANG: '', MNEMOSINE_TENANT: '', MNEMOSINE_ENTITY: '',
       STATEMENTS: log, NODE_OPTIONS: `--require ${path.join(dir, 'statements.cjs')}`,
     },
   });

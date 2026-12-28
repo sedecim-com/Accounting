@@ -1,4 +1,4 @@
-import { expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Command } from 'commander';
 
 // MNE-001-1391 (#329) · whom the terminal stops on a database a newer version migrated, and what the terminal and the
@@ -19,6 +19,10 @@ vi.mock('../../src/database/connection.js', async (original) => ({
 
 import { program, stopsOnANewerDatabase } from '../../src/cli/mnemosine.js';
 import { bootstrap } from '../../src/index.js';
+
+// A firm set in the shell or in the .env of the checkout adds statements of its own.
+beforeEach(() => { vi.stubEnv('MNEMOSINE_TENANT', ''); });
+afterEach(() => { vi.unstubAllEnvs(); });
 
 const cannotSay = [
   ['it has no table of migrations', '42P01'],
