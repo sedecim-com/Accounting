@@ -1,9 +1,9 @@
 import { expect, it, vi } from 'vitest';
 import type { Command } from 'commander';
 
-// MNE-001-1391 (#329) · whom the terminal stops on a database a newer version migrated, and what it does when the
-// database cannot say. The rule, the refusal, the API, the migrator and doctor are read against a real database in
-// tests/integration/mne-001-1391-newer-database.int.spec.ts.
+// MNE-001-1391 (#329) · whom the terminal stops on a database a newer version migrated, and what the terminal and the
+// API do when the database cannot say. The rule, the refusal, the migrator and doctor are read against a real database
+// in tests/integration/mne-001-1391-newer-database.int.spec.ts.
 
 const db = vi.hoisted(() => ({ error: undefined as Error | undefined, asked: [] as string[] }));
 vi.mock('../../src/database/connection.js', async (original) => ({
@@ -18,18 +18,27 @@ vi.mock('../../src/database/connection.js', async (original) => ({
 }));
 
 import { program, stopsOnANewerDatabase } from '../../src/cli/mnemosine.js';
+import { bootstrap } from '../../src/index.js';
 
-it.each([
+const cannotSay = [
   ['it has no table of migrations', '42P01'],
   ['its role cannot read it', '42501'],
   ['there is no connection', 'ECONNREFUSED'],
-])('when the database cannot say, a command goes on as before: %s', async (_what, code) => {
+];
+
+it.each(cannotSay)('when the database cannot say, a command goes on as before: %s', async (_what, code) => {
   Object.assign(db, { asked: [], error: Object.assign(new Error(code), { code }) });
   const exit = vi.spyOn(process, 'exit').mockImplementation((() => undefined) as never);
   await program.parseAsync(['node', 'mnemosine', 'entity', 'list']);
   expect(exit).toHaveBeenCalledExactlyOnceWith(0);
   exit.mockRestore();
   expect(db.asked).toEqual([expect.stringContaining('FROM public.migrations'), expect.stringContaining('FROM legal_entities')]);
+});
+
+it.each(cannotSay)('when the database cannot say, the API starts as before: %s', async (_what, code) => {
+  Object.assign(db, { asked: [], error: Object.assign(new Error(code), { code }) });
+  expect(typeof (await bootstrap()).listen).toBe('function');
+  expect(db.asked[0]).toContain('FROM public.migrations');
 });
 
 it('only these still work there: say what is wrong, take a copy and bring one back, and what never asks the database', () => {
