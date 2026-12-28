@@ -35,6 +35,7 @@ import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } fr
 
 export const CommercialPage: React.FC = () => {
   const {
+    apiConfig,
     activeEntity,
     invoices,
     bills,
@@ -213,7 +214,7 @@ export const CommercialPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9'))}
+                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
                           >
                             CFDI/PDF
                           </Button>
@@ -292,7 +293,7 @@ export const CommercialPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromVendorBill(b, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9'))}
+                            onClick={() => setViewerModel(fromVendorBill(b, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
                           >
                             CFDI/PDF
                           </Button>

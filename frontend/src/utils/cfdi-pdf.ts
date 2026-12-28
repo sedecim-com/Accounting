@@ -230,7 +230,12 @@ export function fromCfdiPreReg(
   return { ...base, xmlRaw: pre.xml_raw || (isLive ? '' : buildSynthesizedXml(base)) };
 }
 
-export function fromCustomerInvoice(inv: CustomerInvoice, entityName: string, entityRfc: string): CfdiVisualModel {
+export function fromCustomerInvoice(
+  inv: CustomerInvoice,
+  entityName: string,
+  entityRfc: string,
+  options?: { mode?: 'demo' | 'live' },
+): CfdiVisualModel {
   return fromCfdiPreReg(
     {
       id: inv.id,
@@ -267,10 +272,16 @@ export function fromCustomerInvoice(inv: CustomerInvoice, entityName: string, en
     },
     inv.customer_name,
     inv.customer_rfc || 'XAXX010101000',
+    options,
   );
 }
 
-export function fromVendorBill(bill: VendorBill, entityName: string, entityRfc: string): CfdiVisualModel {
+export function fromVendorBill(
+  bill: VendorBill,
+  entityName: string,
+  entityRfc: string,
+  options?: { mode?: 'demo' | 'live' },
+): CfdiVisualModel {
   return fromCfdiPreReg(
     {
       id: bill.id,
@@ -307,6 +318,7 @@ export function fromVendorBill(bill: VendorBill, entityName: string, entityRfc: 
     },
     entityName,
     entityRfc,
+    options,
   );
 }
 

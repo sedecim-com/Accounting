@@ -64,6 +64,10 @@ const PROVISTAS_POR_EL_ENTORNO = new Set([
   'XDG_CONFIG_HOME',
   'APPDATA', // Windows
   'USERPROFILE', // Windows
+  // Injected automatically by Google Cloud Run into every service revision;
+  // read by createMetricsAccessGuard (src/api/rest/middleware/metrics.ts) to
+  // fail closed on /metrics when running on a managed Cloud Run host.
+  'K_SERVICE',
 ]);
 
 /** Directorios que se recorren buscando lecturas del entorno. */

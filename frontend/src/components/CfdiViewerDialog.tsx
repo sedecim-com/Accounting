@@ -243,6 +243,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 size="small"
                 variant="outlined"
                 startIcon={<Copy size={14} />}
+                disabled={!model.xmlRaw}
                 onClick={() => {
                   navigator.clipboard?.writeText(model.xmlRaw);
                   notify('XML CFDI 4.0 copiado al portapapeles.');
@@ -250,13 +251,13 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
               >
                 Copiar XML
               </Button>
-              <Button size="small" variant="outlined" startIcon={<FileCode2 size={14} />} onClick={handleExportXml}>
+              <Button size="small" variant="outlined" startIcon={<FileCode2 size={14} />} disabled={!model.xmlRaw} onClick={handleExportXml}>
                 Descargar .xml
               </Button>
             </Stack>
             <Box sx={{ p: 2, borderRadius: '12px', bgcolor: '#1C252E', color: '#F4F6F8', overflowX: 'auto' }}>
               <pre style={{ margin: 0, fontSize: '0.76rem', fontFamily: '"JetBrains Mono", monospace', whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-                {model.xmlRaw}
+                {model.xmlRaw || 'Sin XML timbrado disponible para este comprobante en modo live.'}
               </pre>
             </Box>
           </Stack>
@@ -264,7 +265,7 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
       </DialogContent>
 
       <DialogActions sx={{ px: 3, py: 1.5, flexWrap: 'wrap', gap: 1 }}>
-        <Button size="small" variant="outlined" startIcon={<FileCode2 size={15} />} onClick={handleExportXml}>
+        <Button size="small" variant="outlined" startIcon={<FileCode2 size={15} />} disabled={!model.xmlRaw} onClick={handleExportXml}>
           Descargar XML
         </Button>
         <Button size="small" variant="outlined" startIcon={<Printer size={15} />} onClick={() => window.print()}>

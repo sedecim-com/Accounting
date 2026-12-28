@@ -46,6 +46,7 @@ const SAMPLE_CFDI_XML = `<cfdi:Comprobante Version="4.0" TipoDeComprobante="I" M
 export const FiscalCfdiPage: React.FC = () => {
   const navigate = useNavigate();
   const {
+    apiConfig,
     activeEntity,
     cfdiPreRegs,
     uploadCfdiXml,
@@ -193,7 +194,7 @@ export const FiscalCfdiPage: React.FC = () => {
                                 size="small"
                                 variant="outlined"
                                 startIcon={<Eye size={13} />}
-                                onClick={() => setViewerModel(fromCfdiPreReg(item, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9'))}
+                                onClick={() => setViewerModel(fromCfdiPreReg(item, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
                               >
                                 Ver CFDI
                               </Button>
@@ -203,7 +204,7 @@ export const FiscalCfdiPage: React.FC = () => {
                                 color="secondary"
                                 startIcon={<FileDown size={13} />}
                                 onClick={() => {
-                                  const f = downloadCfdiPdf(fromCfdiPreReg(item, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9'));
+                                  const f = downloadCfdiPdf(fromCfdiPreReg(item, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }));
                                   notify(`PDF generado: ${f}`);
                                 }}
                               >

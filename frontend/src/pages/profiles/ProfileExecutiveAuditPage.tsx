@@ -31,7 +31,7 @@ import { DEFAULT_PERIOD_FILTER, describePeriodFilter, matchesPeriodFilter, perio
 
 export const ProfileExecutiveAuditPage: React.FC = () => {
   const navigate = useNavigate();
-  const { activeEntity, trialBalance, journalEntries, cfdiPreRegs, invoices, bankLines, auditLog, anchors, notify } = useApp();
+  const { apiConfig, activeEntity, trialBalance, journalEntries, cfdiPreRegs, invoices, bankLines, auditLog, anchors, notify } = useApp();
   const [tab, setTab] = useState(0);
   const [query, setQuery] = useState('');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
@@ -286,7 +286,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9'))}
+                            onClick={() => setViewerModel(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
                           >
                             Ver
                           </Button>
@@ -295,7 +295,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             variant="contained"
                             startIcon={<FileDown size={13} />}
                             onClick={() => {
-                              const file = downloadCfdiPdf(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9'));
+                              const file = downloadCfdiPdf(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }));
                               notify(`PDF exportado: ${file}`);
                             }}
                           >
@@ -322,7 +322,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9'))}
+                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
                           >
                             Ver
                           </Button>
@@ -331,7 +331,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             variant="contained"
                             startIcon={<FileDown size={13} />}
                             onClick={() => {
-                              const file = downloadCfdiPdf(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9'));
+                              const file = downloadCfdiPdf(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }));
                               notify(`PDF exportado: ${file}`);
                             }}
                           >
