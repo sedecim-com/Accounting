@@ -21,3 +21,125 @@
 /.github/CODEOWNERS @vic2099
 /docs/ROUTING.md @vic2099
 /AGENTS.md @vic2099
+
+# Ledger, closing, money, tax, and rules that change the figures.
+/src/services/accounting/ @vic2099
+/src/services/accruals/ @vic2099
+/src/services/ap/ @vic2099
+/src/services/ar/ @vic2099
+/src/services/assets/ @vic2099
+/src/services/banking/ @vic2099
+/src/services/fiscal/ @vic2099
+/src/services/fx/ @vic2099
+/src/services/inventory/ @vic2099
+/src/services/jurisdiction/ @vic2099
+/src/services/payments/ @vic2099
+/src/services/payroll/ @vic2099
+/src/services/policy/ @vic2099
+/src/services/reporting/ @vic2099
+/src/services/sat/ @vic2099
+/src/services/sat-census/ @vic2099
+/src/services/xml-ingestion/ @vic2099
+/scripts/close-iva-proration.ts @vic2099
+/scripts/correct-benefit-payments.ts @vic2099
+/scripts/correct-discount-vat.ts @vic2099
+/scripts/correct-non-deductible-vat.ts @vic2099
+/scripts/correct-split-meal-vat.ts @vic2099
+/scripts/correct-vat-overcredit.ts @vic2099
+/scripts/reclasificar-iva-ppd.ts @vic2099
+/scripts/rellenar-roles-de-cuenta.ts @vic2099
+/scripts/resplit-straddling-liabilities.ts @vic2099
+
+# Personal data at collection, display, export, and logging boundaries.
+/src/services/entity/ @vic2099
+/src/services/backup/ @vic2099
+/src/services/portfolio/portfolio-service.ts @vic2099
+/scripts/entity-fiscal-identity-census.ts @vic2099
+/src/api/rest/routes/customers.ts @vic2099
+/src/api/rest/routes/vendors.ts @vic2099
+/src/api/rest/routes/payroll.ts @vic2099
+/src/api/rest/routes/xml-ingestion.ts @vic2099
+/src/api/rest/middleware/error-handler.ts @vic2099
+/src/utils/safe-error-log.ts @vic2099
+/src/cli/customer-command.ts @vic2099
+/src/cli/vendor-command.ts @vic2099
+/src/cli/employee-create-command.ts @vic2099
+/src/cli/employee-edit-command.ts @vic2099
+/src/cli/employee-show-command.ts @vic2099
+/src/cli/entity-command.ts @vic2099
+/src/cli/init/s1-identity.ts @vic2099
+/src/cli/w2-prepare-command.ts @vic2099
+/src/cli/payslip-command.ts @vic2099
+/src/cli/backup-command.ts @vic2099
+/src/cli/entry-support-command.ts @vic2099
+/src/cli/cfdi-command.ts @vic2099
+/src/cli/diot-command.ts @vic2099
+/src/cli/vendor-1099-command.ts @vic2099
+
+# Identity, authorization, tenant isolation, credential use, and audit trails.
+/src/auth/ @vic2099
+/src/config/ @vic2099
+/src/database/connection.ts @vic2099
+/src/database/rls-guard.ts @vic2099
+/src/database/scope.ts @vic2099
+/src/database/ssl.ts @vic2099
+/src/database/tunnel.ts @vic2099
+/src/services/tenant/ @vic2099
+/src/services/user/ @vic2099
+/src/services/audit/ @vic2099
+/src/services/sat-download/ @vic2099
+/src/services/integrations/accounting/ @vic2099
+/src/services/integrations/mexico/pac/ @vic2099
+/src/services/integrations/payments/ @vic2099
+/src/services/webhooks/ @vic2099
+/src/api/rest/middleware/auth.ts @vic2099
+/src/api/rest/middleware/tenant-context.ts @vic2099
+/src/api/rest/middleware/audit.ts @vic2099
+/src/api/rest/montajes.ts @vic2099
+/src/api/rest/risk.ts @vic2099
+/src/api/rest/trust-proxy.ts @vic2099
+/src/gateway/auth-routes.ts @vic2099
+/src/gateway/config.ts @vic2099
+/src/gateway/cookies.ts @vic2099
+/src/gateway/oidc-client.ts @vic2099
+/src/gateway/proxy.ts @vic2099
+/src/gateway/request-guards.ts @vic2099
+/src/gateway/routes.ts @vic2099
+/src/gateway/sealed-cookie.ts @vic2099
+/src/gateway/security-headers.ts @vic2099
+/src/gateway/server.ts @vic2099
+/src/gateway/session-store.ts @vic2099
+/src/ai/approval-policy.ts @vic2099
+/src/ai/draft-service.ts @vic2099
+/src/ai/external-service.ts @vic2099
+/src/ai/providers/config.ts @vic2099
+/src/ai/jobs/wake-gate.ts @vic2099
+/src/cli/approvals-command.ts @vic2099
+/src/cli/kernel/entity-context.ts @vic2099
+/src/cli/kernel/riesgos-retrofit.ts @vic2099
+/src/cli/kernel/risk.ts @vic2099
+/src/cli/sat-download-commands.ts @vic2099
+/src/cli/sat-unattended-command.ts @vic2099
+/src/cli/tenant-command.ts @vic2099
+/src/cli/user-command.ts @vic2099
+/src/cli/vault-command.ts @vic2099
+/src/utils/encryption.ts @vic2099
+/scripts/rol-auditor.sql @vic2099
+
+# Migration runner, recorded fingerprints, and published REST contract.
+/src/database/migrate.ts @vic2099
+/docs/migration-fingerprints.txt @vic2099
+/scripts/migration-fingerprints.ts @vic2099
+/tests/database/migration-fingerprints.spec.ts @vic2099
+/docs/openapi.json @vic2099
+/src/api/rest/openapi.ts @vic2099
+/src/api/rest/zod-a-json-schema.ts @vic2099
+
+# Exactly the sources/configuration whose push to develop triggers web deployment
+# (the workflow itself is covered above).
+/frontend/ @vic2099
+/docker/ @vic2099
+/.firebaserc @vic2099
+/firebase.json @vic2099
+/firebase.hosting-only.json @vic2099
+/scripts/select-firebase-config.sh @vic2099
