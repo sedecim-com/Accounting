@@ -53,7 +53,7 @@ vi.mock('../../src/ai/jobs/job-store.js', async (importOriginal) => {
 });
 
 import { registerJobsCommand } from '../../src/cli/jobs-command.js';
-import { adoptJob, adoptionPath, adoptedJobIds } from '../../src/ai/jobs/adoption.js';
+import { adoptJob, unadoptJob, adoptionPath, adoptedJobIds } from '../../src/ai/jobs/adoption.js';
 import { setLanguage, resetLanguage } from '../../src/i18n/index.js';
 import { setUserLocale, unsetUserLocale } from '../../src/ai/providers/config.js';
 import { describeLocale } from '../../src/i18n/locale.js';
@@ -333,5 +333,16 @@ describe('upgrade from the pre-rename home: the first change hides nothing', () 
     expect(describeLocale({ home: alice, cwd, env: {} }).kind).toBe('default');
     expect(JSON.parse(fs.readFileSync(current, 'utf-8'))).toEqual({ tenant: 'current' });
     expect(oldConfig()).toEqual({ tenant: OLD.tenant, jobs: OLD.jobs });
+  });
+
+  it('adopting B keeps A', async () => {
+    await as(alice, 'jobs', 'adopt', JOB_B);
+    expect([...adoptedJobIds('E1', alice)].sort()).toEqual([JOB_A, JOB_B]);
+  });
+
+  it('unadopting A is still in force when read again', async () => {
+    expect(unadoptJob(JOB_A, alice).removed).toBe(true);
+    expect([...adoptedJobIds('E1', alice)]).toEqual([]);
+    expect(await selected()).toEqual([]);
   });
 });

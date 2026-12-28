@@ -74,11 +74,15 @@ function save(file: string, content: AdoptionFile): void {
   }
 }
 
-export function readAdoptions(home = os.homedir()): Adoption[] {
+// Keep reading and updating the same file, including after an upgrade.
+function activeAdoptionPath(home: string): string {
   const primary = adoptionPath(home);
   const legacy = legacyAdoptionPath(home);
-  const file = fs.existsSync(primary) ? primary : fs.existsSync(legacy) ? legacy : primary;
-  return Object.entries(load(file).adopted).map(([jobId, a]) => ({
+  return fs.existsSync(primary) ? primary : fs.existsSync(legacy) ? legacy : primary;
+}
+
+export function readAdoptions(home = os.homedir()): Adoption[] {
+  return Object.entries(load(activeAdoptionPath(home)).adopted).map(([jobId, a]) => ({
     jobId, entityId: a.entity_id, adoptedAt: a.adopted_at,
   }));
 }
@@ -93,7 +97,7 @@ export function adoptJob(
   home = os.homedir(),
   now: Date = new Date()
 ): { file: string; already: boolean } {
-  const file = adoptionPath(home);
+  const file = activeAdoptionPath(home);
   const content = load(file);
   if (content.adopted[job.id]) return { file, already: true };
   content.adopted[job.id] = { entity_id: job.entityId, adopted_at: now.toISOString() };
@@ -102,7 +106,7 @@ export function adoptJob(
 }
 
 export function unadoptJob(jobId: string, home = os.homedir()): { file: string; removed: boolean } {
-  const file = adoptionPath(home);
+  const file = activeAdoptionPath(home);
   const content = load(file);
   if (!content.adopted[jobId]) return { file, removed: false };
   delete content.adopted[jobId];
