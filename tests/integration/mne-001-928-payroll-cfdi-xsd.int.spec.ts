@@ -349,33 +349,33 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
       expect(await stamp(w.paycheck)).toContain(' Puesto="Cajera"');
     }, 120_000);
 
-    // The audit trail keeps the whole body of a request under the employee it answers. `position_from` is no field of
-    // POST /v1/payroll/employees, which records the position from the hire date: what a body says of it is no record.
+    // The audit trail keeps the whole body of a request under the employee it names. POST /v1/payroll/employees/{id}/terminate
+    // takes the leaving and nothing else, and drops the rest: what its body says of a position is no record of one.
     it.each([
       ['a day', '2026-11-10', '12345678907'],
       ['a text that is no day', 'next month', '12345678908'],
     ])('a request is not a record of a position: its body names %s in position_from, and the receipt states the one recorded', async (_, from, nss) => {
       const number = `R-${nss.slice(-3)}`;
+      const w = await worker(number, nss);
+      await record(number, 'Cajera', '2025-01-06');
       const srv: Servidor = await levantar([['/v1/payroll', express.Router().use(auditLogMiddleware, payrollRouter)]], sesionDe(f));
       try {
-        const hired = await pedir(srv, 'POST', '/v1/payroll/employees', {
-          entity_id: f.entityId, employee_number: number, first_name: 'INGRID', last_name: 'XODAR', second_last_name: 'JIMENEZ',
-          country_code: 'MX', hire_date: '2025-01-06', rfc: 'XOJI740919U48', curp: 'XOJI740919MQTDMN01', nss, sbc: '400.0000',
-          tipo_contrato_sat: '01', tipo_regimen_sat: '02', riesgo_puesto: '02', work_state: 'QUE', postal_code: '76028',
-          pay_schedule_id: november.schedule, position: 'Cajera', position_from: from,
+        const leaving = () => pedir(srv, 'POST', `/v1/payroll/employees/${w.id}/terminate`, {
+          termination_date: '2026-12-15', termination_reason: 'Resignation', position: 'Gerente', position_from: from,
         });
-        expect(hired.status, JSON.stringify(hired.body)).toBe(201);
-        const { id } = hired.body.data as { id: string };
+        expect((await leaving()).status).toBe(200);
         // The row of the request is written after its answer.
         await vi.waitFor(async () => {
           const { rows } = await query(
-            `SELECT new_values->>'position_from' AS said FROM audit_log WHERE entity_type = 'employees' AND entity_id = $1 AND legal_entity_id IS NULL`, [id]
+            `SELECT new_values->>'position_from' AS said FROM audit_log WHERE entity_type = 'employees' AND entity_id = $1 AND legal_entity_id IS NULL`, [w.id]
           );
           expect(rows).toEqual([{ said: from }]);
         }, { timeout: 10_000 });
-        // Nor does it stop `employee edit --position`, which reads the days on the trail before it writes.
+        // Nor does it stop `employee edit --position` or the leaving given again, which read the days on the trail before they write.
         await record(number, 'Supervisora', '2026-12-01');
-        expect(await stamp(await paycheckOf(id, november.period))).toContain(' Puesto="Cajera"');
+        expect((await leaving()).status).toBe(200);
+        expect((await query('SELECT puesto FROM employees WHERE id = $1', [w.id])).rows[0]).toEqual({ puesto: 'Supervisora' });
+        expect(await stamp(w.paycheck)).toContain(' Puesto="Cajera"');
       } finally {
         await srv.cerrar();
       }

@@ -12838,6 +12838,8 @@ QUÉ QUEDA REGISTRADO
     '--position-from {value} es posterior a la fecha de baja del empleado ({left}): un puesto se ocupa mientras dura la relación de trabajo. No se escribió nada.',
   'error.VALIDATION_ERROR.employee.position_field':
     'El puesto de un empleado viaja en el campo "position"; "puesto" no es un campo de esta petición. No se escribió nada.',
+  'error.VALIDATION_ERROR.employee.position_from_field':
+    'El puesto de un alta se ocupa desde "hire_date"; "position_from" no es un campo de esta petición. Un puesto que empieza después se registra con `mnemosine employee edit <número> --position <texto> --position-from <fecha>`. No se escribió nada.',
   // ---- end of MNE-001-1375 ----
   // ---- decision review #1509 · employee edit --minimum-wage-zone; see en.ts ----
   'help.employee.edit.option.minimum_wage_zone':

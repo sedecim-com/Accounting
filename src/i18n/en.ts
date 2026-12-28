@@ -14119,6 +14119,9 @@ WHAT IS RECORDED
   /** POST /employees: a body that names the position as the column does was a 201 that dropped it. */
   'error.VALIDATION_ERROR.employee.position_field':
     'The position of an employee travels in the field "position"; "puesto" is not a field of this request. Nothing was written.',
+  /** POST /employees: a body that said since when was a 201 that recorded the position from the hire date. */
+  'error.VALIDATION_ERROR.employee.position_from_field':
+    'A hire holds its position from "hire_date"; "position_from" is not a field of this request. Record a position that begins later with `mnemosine employee edit <number> --position <text> --position-from <date>`. Nothing was written.',
   // ---- end of MNE-001-1375 ----
   // ---- decision review #1509 · employee edit --minimum-wage-zone ----
   'help.employee.edit.option.minimum_wage_zone':

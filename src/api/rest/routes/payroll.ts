@@ -165,7 +165,9 @@ const createEmployeeSchema = z.object({
   position: boundedString({ min: 1, max: 100 }).optional(),
 }).passthrough()
   // Every answer names it `position`. A body that names it as the column does passed and lost it (MNE-001-1375).
-  .refine((body) => !('puesto' in body), { path: ['puesto'], message: schemaMessage('error.VALIDATION_ERROR.employee.position_field') });
+  .refine((body) => !('puesto' in body), { path: ['puesto'], message: schemaMessage('error.VALIDATION_ERROR.employee.position_field') })
+  // A hire holds its position from `hire_date`. A body that said another day passed, and the position was recorded from the hire date.
+  .refine((body) => !('position_from' in body), { path: ['position_from'], message: schemaMessage('error.VALIDATION_ERROR.employee.position_from_field') });
 
 const compensationChangeSchema = z.object({
   effective_date: z.string().regex(/^\d{4}-\d{2}-\d{2}/),

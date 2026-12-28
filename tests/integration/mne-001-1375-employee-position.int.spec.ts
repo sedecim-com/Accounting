@@ -273,6 +273,23 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
       'Cuerpo de la petición inválido: puesto: El puesto de un empleado viaja en el campo "position"; "puesto" no es un campo de esta petición. No se escribió nada.');
     expect((await query(`SELECT 1 FROM employees WHERE tenant_id = $1 AND employee_number = 'Q'`, [f.tenantId])).rows).toEqual([]);
   });
+
+  it('REST refuses the day a position begins, which a hire does not take, instead of recording it from the hire date', async () => {
+    // It was a 201 that recorded «Gerente» from 2020-01-01, six years before the day the body names.
+    const body = { entity_id: f.entityId, hire_date: '2020-01-01', ...person('Z'), position: 'Gerente', position_from: '2026-03-01' };
+    const said = (r: { body: Record<string, unknown> }) => (r.body.errors as Array<{ message: string }>)[0].message;
+    const refused = await pedir(srv, 'POST', '/v1/payroll/employees', body);
+    expect(refused.status).toBe(422);
+    expect(said(refused)).toBe(
+      'Invalid request body: position_from: A hire holds its position from "hire_date"; "position_from" is not a field of this request. ' +
+      'Record a position that begins later with `mnemosine employee edit <number> --position <text> --position-from <date>`. Nothing was written.');
+    const inSpanish = await pedir(srv, 'POST', '/v1/payroll/employees', body, { 'accept-language': 'es' });
+    expect(inSpanish.status).toBe(422);
+    expect(said(inSpanish)).toBe(
+      'Cuerpo de la petición inválido: position_from: El puesto de un alta se ocupa desde "hire_date"; "position_from" no es un campo de esta petición. ' +
+      'Un puesto que empieza después se registra con `mnemosine employee edit <número> --position <texto> --position-from <fecha>`. No se escribió nada.');
+    expect((await query(`SELECT 1 FROM employees WHERE tenant_id = $1 AND employee_number = 'Z'`, [f.tenantId])).rows).toEqual([]);
+  });
 });
 
 describe('MNE-001-1375 · the PTU distribution takes it from the employee file', () => {
