@@ -198,6 +198,29 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     expect(await history('L')).toEqual([['update', null, 'Cajera', '2025-06-30']]);
   });
 
+  it('a position recorded to begin after the day the worker left never began: the file keeps the one held that day, and a correction replaces it', async () => {
+    /** The position on file, which the terminal and REST answer alike. */
+    const onFile = async () => {
+      const shown = rowOf(await cli('employee', 'show', 'G', '--json')).position;
+      const read = await pedir(srv, 'GET', `/v1/payroll/employees/${await idOf('G')}`);
+      expect(read.body.data).toMatchObject({ position: shown });
+      return shown;
+    };
+    // G, a cashier from the hire, was recorded as a manager from September before anyone recorded that G had left in June.
+    await cli('employee', 'create', '--file', record('G', person('G', { position: 'Cajera' })), '--hire-date', '2020-01-01');
+    await cli('employee', 'edit', 'G', '--position', 'Gerente', '--position-from', '2025-09-01');
+    expect(await onFile()).toBe('Gerente');
+    await terminateEmployee(await idOf('G'), '2025-06-30', 'Resignation', entityScope(f.tenantId, f.entityId));
+    expect(await onFile()).toBe('Cajera');
+    // What G did from March to the leaving is recorded afterwards: of the positions G held, it is the one that begins last.
+    expect((await cli('employee', 'edit', 'G', '--position', 'Supervisora', '--position-from', '2025-03-01')).err).toBe('');
+    expect(await onFile()).toBe('Supervisora');
+    // The trail keeps everything recorded, the manager who never was included.
+    expect(await history('G')).toEqual([
+      ['create', null, 'Cajera', '2020-01-01'], ['update', 'Cajera', 'Gerente', '2025-09-01'], ['update', 'Cajera', 'Supervisora', '2025-03-01'],
+    ]);
+  });
+
   it('refuses a position without its date, a date without it, a day the job did not exist or has not come, and a text the CFDI does not take', async () => {
     const today = await todayFor({ tenantId: f.tenantId, entityId: f.entityId });
     const cases: Array<[string[], string]> = [
@@ -466,5 +489,15 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     // 2025: 60,000.00 as a cashier + 6,000.00 as a manager = 66,000.00. (50,000 + 55,000 + 66,000) / 3 = 57,000.00.
     await pastRun('2025-12-31', '2025-12-31', 'S', 'salary', 1);
     expect((await sheet('S')).row).toMatchObject({ prior_average: '57000.00', position_average: null });
+  });
+
+  it('PTU paid to who had already left counts in the position held on leaving, not in one recorded to begin later', async () => {
+    // X left on 30 June 2025, a cashier, with «Gerente» recorded from September, and was paid 30,000.00 on 9 December.
+    await pastRun('2025-12-09', '2025-12-09', 'X', 'ptu', 30000);
+    // The managers' average is S's alone, 6,000.00.
+    await position('N', 'Gerente', '2026-05-01');
+    expect((await sheet('N')).row).toMatchObject({ position_average: '6000.00' });
+    // The cashiers': 50,000, 55,000 and (60,000 + 30,000) / 2 = 45,000, on average 50,000.00.
+    expect((await sheet('X')).row).toMatchObject({ position_average: '50000.00' });
   });
 });

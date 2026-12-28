@@ -501,12 +501,14 @@ export async function setEmployeeFiscalData(
       }
       // The column is the position on file today. A record that begins before one the
       // trail already keeps is history: it goes to the trail and leaves the column alone.
+      // One that begins after the leaving, recorded before the leaving was, never began.
       const { rows: later } = await client.query(
         `SELECT 1 FROM audit_log a
           WHERE a.tenant_id = $1 AND a.legal_entity_id = $2 AND a.entity_type = 'employees' AND a.entity_id = $3
             AND a.new_values ? 'position_from' AND (a.new_values->>'position_from')::date > $4::date
+            AND ($5::date IS NULL OR (a.new_values->>'position_from')::date <= $5::date)
           LIMIT 1`,
-        [scope.tenantId, before.entity_id, before.id, since]
+        [scope.tenantId, before.entity_id, before.id, since, left]
       );
       if (later.length === 0) changes.puesto = position;
     }
@@ -624,6 +626,10 @@ export async function updateSalary(
  * Mismo defecto y misma cura que `updateSalary`, y con más consecuencia: dar de
  * baja es lo que dispara el finiquito. Medido: la plantilla de la sociedad
  * hermana pasaba de `active` a `terminated` con un 200.
+ *
+ * The position on file becomes the one held on the day of leaving
+ * (MNE-001-1375), read from the trail: one recorded to begin after it never
+ * began. An employee with no position on the trail keeps the one of the column.
  */
 export async function terminateEmployee(
   employeeId: string,
@@ -632,10 +638,15 @@ export async function terminateEmployee(
   scope: Scope
 ): Promise<void> {
   const alcance = await condicionDeAlcance('employees', scope, 4);
+  const trail = positionTrail({
+    tenant: '$5', entity: '(SELECT w.entity_id FROM employees w WHERE w.id = $3 AND w.tenant_id = $5)', employee: '$3',
+  });
   const r = await query(
-    `UPDATE employees SET status = 'terminated', termination_date = $1, termination_reason = $2, updated_at = NOW()
-      WHERE id = $3 AND ${alcance.sql}`,
-    [terminationDate, reason, employeeId, alcance.valor]
+    `WITH held AS (${trail})
+     UPDATE employees e SET status = 'terminated', termination_date = $1, termination_reason = $2, updated_at = NOW(),
+            puesto = ${positionOn('$1::date')}
+      WHERE e.id = $3 AND ${alcance.sql}`,
+    [terminationDate, reason, employeeId, alcance.valor, scope.tenantId]
   );
   if (r.rowCount === 0) throw new NotFoundError('Employee', employeeId);
 }

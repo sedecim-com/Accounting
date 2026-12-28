@@ -57,12 +57,12 @@ import { PTU_EARNING } from './isr-exemption.js';
 //         payroll.md. That day is the pay date of the run when the sheet is
 //         read for one (`appliedOn`), the day of the reading otherwise, and the
 //         day of leaving for who left before it.
-//       - THE PTU PAID, in the position its worker held on each pay date: the
-//         rows are by worker, year and position, so a year paid in two
-//         positions counts in each. PTU given back (a negative line) is no PTU
-//         paid in the position held that day: it comes off the last PTU the
-//         worker was paid in the year before it. The worker's own average
-//         still adds up the whole year.
+//       - THE PTU PAID, in the position its worker held on each pay date, or on
+//         leaving when it was paid later: the rows are by worker, year and
+//         position, so a year paid in two positions counts in each. PTU given
+//         back (a negative line) is no PTU paid in the position held that day:
+//         it comes off the last PTU the worker was paid in the year before it.
+//         The worker's own average still adds up the whole year.
 //     A position that matches none that was paid PTU gives NO figure, and so
 //     does a ledger with no PTU at all: that nobody in a position was paid PTU
 //     is for the employer to state (`--position-average <number>=0`), never
@@ -323,16 +323,17 @@ const paidPtu = (earning: string): string =>
 
 /**
  * The body of `ptu`: the lines of `paid` (named by who declares it) by worker,
- * year and position held on the line's day, which it reads from `held`.
- * `position` is what two positions are compared by (case and outer blanks
- * apart, '' for none on file) and `label` one of its spellings as recorded.
+ * year and position held on the line's day, or on leaving for who left before
+ * it, read from `held`. `position` is what two positions are compared by (case
+ * and outer blanks apart, '' for none on file) and `label` one of its spellings
+ * as recorded.
  */
 const ptuByPosition = (paid: string): string =>
   `SELECT employee_id, yr, lower(label) AS position, MIN(label) AS label,
           MIN(employee_number) AS employee_number, MIN(name) AS name, SUM(amount) AS amount
      FROM (SELECT l.employee_id, l.yr, l.amount, e.employee_number,
                   concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
-                  COALESCE(btrim(${positionOn('l.day')}), '') AS label
+                  COALESCE(btrim(${positionOn('LEAST(e.termination_date, l.day)')}), '') AS label
              FROM ${paid} l JOIN employees e ON e.id = l.employee_id) x
     GROUP BY 1, 2, 3 HAVING SUM(amount) > 0`;
 
