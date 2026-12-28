@@ -366,6 +366,22 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     await takeBack('M');
   });
 
+  it('PTU given back lowers what was paid in the position it was paid in, whatever the one held when it is given back', async () => {
+    // K, a cashier, was paid 90,000.00 on 6 May of the three years: with S, 72,500.00 on average (the case above).
+    await cli('employee', 'create', '--file', record('K', person('K', { position: 'Cajera' })), '--hire-date', '2020-01-01');
+    for (const y of [2023, 2024, 2025]) await pastRun(`${y}-05-06`, `${y}-05-06`, 'K', 'ptu', 90000);
+    // «Encargada» from November, K gives back in December 6,000.00 of what K was paid in May as a cashier: 84,000.00.
+    // (70,000 + 72,500 + (60,000 + 84,000) / 2) / 3 = 71,500.00.
+    await position('K', 'Encargada', '2025-11-01');
+    await pastRun('2025-12-06', '2025-12-06', 'K', 'ptu', -6000);
+    expect((await sheet()).row).toMatchObject({ position_average: '71500.00' });
+    // Given back before any PTU of its year, it counts in the position of its own day: (55,000 + 87,000) / 2 = 71,000 in 2024.
+    // (70,000 + 71,000 + 72,000) / 3 = 71,000.00.
+    await pastRun('2024-01-10', '2024-01-10', 'K', 'ptu', -3000);
+    expect((await sheet()).row).toMatchObject({ position_average: '71000.00' });
+    await takeBack('K');
+  });
+
   it('a position on file only from a later day does not cover the PTU paid before it: that average is no figure either', async () => {
     // P was paid 20,000.00, 20,000.00 and 90,000.00, and is an assistant by the file only from 1 June 2024. The year 2025
     // alone would give the assistants 90,000.00, over the share of N, an assistant too: nothing cut, and nothing asked.

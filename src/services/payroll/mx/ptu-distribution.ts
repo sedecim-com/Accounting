@@ -59,8 +59,10 @@ import { PTU_EARNING } from './isr-exemption.js';
 //         day of leaving for who left before it.
 //       - THE PTU PAID, in the position its worker held on each pay date: the
 //         rows are by worker, year and position, so a year paid in two
-//         positions counts in each. The worker's own average still adds up the
-//         whole year.
+//         positions counts in each. PTU given back (a negative line) is no PTU
+//         paid in the position held that day: it comes off the last PTU the
+//         worker was paid in the year before it. The worker's own average
+//         still adds up the whole year.
 //     A position that matches none that was paid PTU gives NO figure, and so
 //     does a ledger with no PTU at all: that nobody in a position was paid PTU
 //     is for the employer to state (`--position-average <number>=0`), never
@@ -301,14 +303,17 @@ export function positionAverageMissing(
 const ENTITY_TRAIL = positionTrail({ tenant: '$2', entity: '$1' });
 
 /**
- * The body of `paid`: a line per PTU earning paid from Y-2 to Y. `label` is the
- * position its worker held on the pay date, as recorded ('' for none on file).
- * Reads `held`, $1 the entity, $2 the tenant, $3 and $4 the first and last day
- * of the year, and `earning`, the placeholder of the PTU earning.
+ * The body of `paid`: a line per PTU earning paid from Y-2 to Y, with the `day`
+ * whose position it counts in. That is its pay date; for PTU given back, a
+ * negative line, it is the last one of the year up to then on which the worker
+ * was paid some, whose PTU it comes off. Reads $1 the entity, $2 the tenant, $3
+ * and $4 the first and last day of the year, and `earning`, the placeholder of
+ * the PTU earning.
  */
 const paidPtu = (earning: string): string =>
-  `SELECT p.employee_id, e.employee_number, concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
-          EXTRACT(YEAR FROM pp.pay_date) AS yr, pe.amount, COALESCE(btrim(${positionOn('pp.pay_date')}), '') AS label
+  `SELECT p.employee_id, EXTRACT(YEAR FROM pp.pay_date) AS yr, pe.amount,
+          COALESCE(MAX(pp.pay_date) FILTER (WHERE pe.amount > 0)
+                     OVER (PARTITION BY p.employee_id, EXTRACT(YEAR FROM pp.pay_date) ORDER BY pp.pay_date), pp.pay_date) AS day
      FROM paychecks p
      JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2
      JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
@@ -318,14 +323,18 @@ const paidPtu = (earning: string): string =>
 
 /**
  * The body of `ptu`: the lines of `paid` (named by who declares it) by worker,
- * year and position held on the pay date. `position` is what two positions are
- * compared by (case and outer blanks apart, '' for none on file) and `label`
- * one of its spellings as recorded.
+ * year and position held on the line's day, which it reads from `held`.
+ * `position` is what two positions are compared by (case and outer blanks
+ * apart, '' for none on file) and `label` one of its spellings as recorded.
  */
 const ptuByPosition = (paid: string): string =>
   `SELECT employee_id, yr, lower(label) AS position, MIN(label) AS label,
           MIN(employee_number) AS employee_number, MIN(name) AS name, SUM(amount) AS amount
-     FROM ${paid} GROUP BY 1, 2, 3 HAVING SUM(amount) > 0`;
+     FROM (SELECT l.employee_id, l.yr, l.amount, e.employee_number,
+                  concat_ws(' ', e.first_name, e.last_name, e.second_last_name) AS name,
+                  COALESCE(btrim(${positionOn('l.day')}), '') AS label
+             FROM ${paid} l JOIN employees e ON e.id = l.employee_id) x
+    GROUP BY 1, 2, 3 HAVING SUM(amount) > 0`;
 
 /** The live `ptu close` entry of a year, as `ptu close` finds it. One statement. */
 export async function liveClose(
