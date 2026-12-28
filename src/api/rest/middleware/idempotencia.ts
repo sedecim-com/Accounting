@@ -84,10 +84,10 @@ export const LARGO_MAX_ALCANCE = 80;
 export const CABECERA_REPETIDO = 'Idempotency-Replayed';
 
 /**
- * Lo que se guarda en `idempotency_keys.resultado`: la respuesta entera,
- * no el cuerpo suelto. El código importa tanto como el cuerpo — un 201
- * repetido tiene que volver a contestar 201, y un 204 no puede volver
- * con un cuerpo que nunca tuvo.
+ * What `idempotency_keys.resultado` holds: the status code of the answer and
+ * what the route records of its body (`RecordedBody`), never the body alone.
+ * The code matters as much as the body: a repeated 201 has to answer 201
+ * again, and a 204 cannot come back with a body it never had.
  */
 type RespuestaGrabada = { estado: number; cuerpo?: unknown };
 
