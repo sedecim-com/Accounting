@@ -1263,7 +1263,7 @@ export const E0_0: Criterio[] = [
       },
       {
         archivo: 'src/ai/providers/config.ts',
-        de: 'const file = userConfigPath(home);',
+        de: 'const file = activeUserConfigPath(home);',
         a: "const file = path.join(process.cwd(), 'mnemosyne.config.json');",
         porque:
           'archivo-equivocado: la clave correcta en el archivo del proyecto, que es el escalón que `describeLocale` lee DESPUÉS del del usuario',

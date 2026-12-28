@@ -55,6 +55,8 @@ vi.mock('../../src/ai/jobs/job-store.js', async (importOriginal) => {
 import { registerJobsCommand } from '../../src/cli/jobs-command.js';
 import { adoptJob, adoptionPath, adoptedJobIds } from '../../src/ai/jobs/adoption.js';
 import { setLanguage, resetLanguage } from '../../src/i18n/index.js';
+import { setUserLocale, unsetUserLocale } from '../../src/ai/providers/config.js';
+import { describeLocale } from '../../src/i18n/locale.js';
 
 const plain = { dim: (s: string) => s, bold: (s: string) => s, cyan: (s: string) => s };
 
@@ -273,5 +275,63 @@ describe('no credential is stored with a job', () => {
     const raw = fs.readFileSync(adoptionPath(alice), 'utf-8');
     const stored = JSON.parse(raw) as { adopted: Record<string, object> };
     expect(Object.keys(stored.adopted[JOB_A]).sort()).toEqual(['adopted_at', 'entity_id']);
+  });
+});
+
+describe('upgrade from the pre-rename home: the first change hides nothing', () => {
+  const OLD = { tenant: 'firm-of-before', language: 'es', jobs: { run_due: 'adopted' } };
+  const oldFile = (name: string) => path.join(alice, '.mnemosine', name);
+  const oldConfig = () => JSON.parse(fs.readFileSync(oldFile('config.json'), 'utf-8')) as object;
+
+  /** The state the previous version left: its config and A adopted, both under ~/.mnemosine. */
+  beforeEach(() => {
+    fs.mkdirSync(path.join(alice, '.mnemosine'), { recursive: true });
+    fs.writeFileSync(oldFile('config.json'), JSON.stringify(OLD));
+    fs.writeFileSync(oldFile('adopted-jobs.json'), JSON.stringify({
+      adopted: { [JOB_A]: { entity_id: 'E1', adopted_at: '2026-11-23T10:00:00.000Z' } },
+    }));
+  });
+
+  async function selected(): Promise<string[]> {
+    const r = await as(alice, 'jobs', 'run-due', '--dry-run');
+    const text = r.out.join('\n');
+    return ['nightly-close-a', 'nightly-close-b'].filter((n) => new RegExp(`${n}\\s+close_verification`).test(text));
+  }
+
+  it('choosing and then removing the language keeps the other options and the dry-run selection', async () => {
+    const before = await selected();
+    expect(before).toEqual(['nightly-close-a']);
+
+    setUserLocale('en-US', alice);
+    expect(await selected()).toEqual(before);
+    expect(oldConfig()).toEqual({ ...OLD, locale: 'en-US' });
+
+    unsetUserLocale(alice);
+    expect(await selected()).toEqual(before);
+    expect(oldConfig()).toEqual({ tenant: OLD.tenant, jobs: OLD.jobs });
+  });
+
+  it('removing the language first takes it out of what the next process reads', () => {
+    expect(unsetUserLocale(alice).removed).toEqual(['language']);
+    expect(oldConfig()).toEqual({ tenant: OLD.tenant, jobs: OLD.jobs });
+    expect(describeLocale({ home: alice, cwd, env: {} }).kind).toBe('default');
+  });
+
+  it('removing a `locale` that only the old file holds stays removed', () => {
+    fs.writeFileSync(oldFile('config.json'), JSON.stringify({ locale: 'en-US' }));
+    expect(unsetUserLocale(alice).removed).toEqual(['locale']);
+    expect(describeLocale({ home: alice, cwd, env: {} }).kind).toBe('default');
+  });
+
+  it('removing the current locale does not revive the old locale when both files exist', () => {
+    const current = path.join(alice, '.mnemosyne', 'config.json');
+    fs.mkdirSync(path.dirname(current), { recursive: true });
+    fs.writeFileSync(current, JSON.stringify({ tenant: 'current', locale: 'es-MX' }));
+    fs.writeFileSync(oldFile('config.json'), JSON.stringify({ ...OLD, locale: 'en-US' }));
+    expect(describeLocale({ home: alice, cwd, env: {} }).locale).toBe('es-MX');
+    expect(unsetUserLocale(alice).removed).toEqual(['locale', 'language']);
+    expect(describeLocale({ home: alice, cwd, env: {} }).kind).toBe('default');
+    expect(JSON.parse(fs.readFileSync(current, 'utf-8'))).toEqual({ tenant: 'current' });
+    expect(oldConfig()).toEqual({ tenant: OLD.tenant, jobs: OLD.jobs });
   });
 });

@@ -2186,7 +2186,8 @@ function existingConfigIsUnusable(file: string): boolean {
 }
 
 export function setUserLocale(locale: Locale, home = os.homedir()): UserLocaleWrite {
-  const file = userConfigPath(home);
+  // A new file would hide the pre-rename user's other settings (e.g. jobs.run_due).
+  const file = activeUserConfigPath(home);
   // `~/.mnemosyne/` does not exist on a machine that has never written a
   // config, and `writeConfigPatch` would die of ENOENT on the directory rather
   // than on the file. That is precisely the machine this command has to serve:
@@ -2231,14 +2232,14 @@ export function setUserLocale(locale: Locale, home = os.homedir()): UserLocaleWr
 const USER_LANGUAGE_KEYS = ['locale', 'language'] as const;
 
 export interface UserLocaleRemoval {
-  /** The user file that was looked at, written or not. */
+  /** The first user file changed, or the active path when nothing changed. */
   readonly file: string;
-  /** The keys removed from it, in `USER_LANGUAGE_KEYS` order; empty when there was none. */
+  /** The keys removed, in `USER_LANGUAGE_KEYS` order; empty when there were none. */
   readonly removed: ReadonlyArray<(typeof USER_LANGUAGE_KEYS)[number]>;
 }
 
 /**
- * Remove the USER's own language choice from `~/.mnemosyne/config.json`, so
+ * Remove the USER's own language choice from both user config paths, so
  * the next rung of `describeLocale` decides again (MNE-001-469 · #653): the
  * folder's file, the language of the entity in context (#655), or the
  * default. It is the way back from `setUserLocale`.
@@ -2260,26 +2261,34 @@ export interface UserLocaleRemoval {
  * atomic step.
  */
 export function unsetUserLocale(home = os.homedir()): UserLocaleRemoval {
-  const file = userConfigPath(home);
-  if (!fs.existsSync(file)) return { file, removed: [] };
-  let existing: unknown;
-  try {
-    existing = JSON.parse(fs.readFileSync(file, 'utf-8'));
-  } catch {
-    existing = undefined;
-  }
-  if (!isPlainObject(existing)) {
-    throw new Error(
-      `The configuration in ${file} is not a valid JSON object, so it was left untouched. ` +
+  const removed = new Set<(typeof USER_LANGUAGE_KEYS)[number]>();
+  const updates: Array<{ file: string; rest: Record<string, unknown> }> = [];
+  // The locale reader can fall through to the old file even when both exist.
+  // Read both before writing so malformed state can't cause a partial unset.
+  for (const file of [userConfigPath(home), legacyUserConfigPath(home)]) {
+    if (!fs.existsSync(file)) continue;
+    let existing: unknown;
+    try {
+      existing = JSON.parse(fs.readFileSync(file, 'utf-8'));
+    } catch {
+      existing = undefined;
+    }
+    if (!isPlainObject(existing)) {
+      throw new Error(
+        `The configuration in ${file} is not a valid JSON object, so it was left untouched. ` +
         'Fix or move the file, then remove the language again.'
-    );
+      );
+    }
+    const keys = USER_LANGUAGE_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(existing, key));
+    if (keys.length === 0) continue;
+    for (const key of keys) {
+      delete existing[key];
+      removed.add(key);
+    }
+    updates.push({ file, rest: existing });
   }
-  const removed = USER_LANGUAGE_KEYS.filter((key) => Object.prototype.hasOwnProperty.call(existing, key));
-  if (removed.length === 0) return { file, removed };
-  const rest: Record<string, unknown> = { ...existing };
-  for (const key of removed) delete rest[key];
-  replaceConfigFile(file, rest);
-  return { file, removed };
+  for (const { file, rest } of updates) replaceConfigFile(file, rest);
+  return { file: updates[0]?.file ?? activeUserConfigPath(home), removed: USER_LANGUAGE_KEYS.filter((key) => removed.has(key)) };
 }
 
 // ─── Config writer (secret auto-routing) ───

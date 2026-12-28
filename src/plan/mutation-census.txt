@@ -896,7 +896,7 @@ anchor	src/plan/criteria/e0-0.ts	de: 'const OFFERED_TAGS = offeredTagsFor(DEFAUL
 anchor	src/plan/criteria/e0-0.ts	de: "`Every request negotiates a language from \\`Accept-Language\\` (${LOCALES.map((l) => `\\`${l}\\``).join(' or ')}; \\`${DEFAULT_LOCALE}\\` when `,",
 anchor	src/plan/criteria/e0-0.ts	de: 'const { file, quarantined } = setUserLocale(locale);',
 anchor	src/plan/criteria/e0-0.ts	de: 'return { file: writeConfigPatch({ locale }, undefined, file), quarantined: null };',
-anchor	src/plan/criteria/e0-0.ts	de: 'const file = userConfigPath(home);',
+anchor	src/plan/criteria/e0-0.ts	de: 'const file = activeUserConfigPath(home);',
 anchor	src/plan/criteria/e0-0.ts	de: 'const locale = normalizeLocale(language);',
 anchor	src/plan/criteria/e0-0.ts	de: ' if (existingConfigIsUnusable(file)) {',
 anchor	src/plan/criteria/e0-0.ts	de: " ...RLS_CONTEXT,\n level: 'ok',\n detail: t('init.infra.rls.no_tenant')",
