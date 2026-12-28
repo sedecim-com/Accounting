@@ -269,6 +269,7 @@ describe('MNE-001-969 · the production vault, by the CLI, with no AWS variable'
     fs.writeFileSync(notAKey, Buffer.concat(secrets), { mode: 0o600 });
     const put = (content: Buffer) => () => fs.writeFileSync(secretFile(), content);
 
+    // NOTE: src/services/vault/ (CODEOWNERS) was left out of the rename, so its messages keep the old name.
     // `logged`: the vault was built and a secret file was asked for, so withCredential leaves its error row.
     const cases: Array<{ why: string; env?: Env; before?: () => void; says: string; logged?: true }> = [
       { why: 'no backend', env: { VAULT_BACKEND: undefined }, says: 'VAULT_BACKEND is not configured' },
@@ -278,11 +279,11 @@ describe('MNE-001-969 · the production vault, by the CLI, with no AWS variable'
       { why: 'key readable by others', env: { VAULT_KEY_FILE: loose }, says: 'can be read or written by other users' },
       { why: 'key inside the vault folder', env: { VAULT_KEY_FILE: inside }, says: 'must live outside the vault data folder' },
       { why: 'key in the folder that holds the vault', env: { VAULT_KEY_FILE: above }, says: 'must live outside the vault data folder' },
-      { why: 'not a key', env: { VAULT_KEY_FILE: notAKey }, says: 'is not a Mnemosyne vault key' },
+      { why: 'not a key', env: { VAULT_KEY_FILE: notAKey }, says: 'is not a Mnemosine vault key' },
       { why: 'another key', env: { VAULT_KEY_FILE: other }, says: `needs key ${idA}`, logged: true },
       { why: 'altered file', before: put(altered), says: 'did not open', logged: true },
       { why: 'older file put back', before: put(older), says: 'is not the version the database names', logged: true },
-      { why: 'plain secret in its place', before: put(Buffer.concat(secrets)), says: 'is not a Mnemosyne vault file', logged: true },
+      { why: 'plain secret in its place', before: put(Buffer.concat(secrets)), says: 'is not a Mnemosine vault file', logged: true },
       { why: 'file gone', before: () => fs.rmSync(secretFile()), says: 'does not exist in the local vault', logged: true },
     ];
     const calls = sim.actions.length;

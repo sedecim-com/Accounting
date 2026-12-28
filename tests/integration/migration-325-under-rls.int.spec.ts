@@ -358,9 +358,10 @@ describe('with every key in a PUT /v1/admin/integrations/s3 row of a tenant, 325
     const systemUserOf = (tenant: string) => users.find((u) => u.tenant_id === tenant);
     expect(systemUserOf(TENANT_A)?.id).toBe(SYSTEM_USER_A);
     // Firms B and C had none: 325 created it the way ensureSystemUser does.
+    // NOTE: with the name from before the rename: an applied migration is never edited.
     for (const tenant of [TENANT_B, TENANT_C]) {
       expect(systemUserOf(tenant)).toMatchObject({
-        first_name: 'Mnemosyne', last_name: 'Setup', is_active: false, roles: ['system'],
+        first_name: 'Mnemosine', last_name: 'Setup', is_active: false, roles: ['system'],
       });
       expect(systemUserOf(tenant)?.password_hash).toMatch(/^[0-9a-f]{64}$/);
     }
