@@ -168,21 +168,12 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 
 ## Zonas sensibles, que requieren revisión humana
 
-- Las rutas con dueño reforzado de `.github/CODEOWNERS`:
-  - migraciones;
-  - `rls-policies.sql`;
-  - `src/ai/floor.ts`;
-  - `fiscal-credentials/` y `vault/`;
-  - los workflows.
-- `src/services/accounting/posting.ts` y el cierre (`period-close.ts`, `closing-conductor.ts`).
-- Los generadores de entregables al SAT y al IMSS (`src/services/sat/`, `src/services/payroll/mx/`).
-- El panel de políticas (`src/services/policy/`): cada clave nueva es una decisión contable del despacho.
-- El adaptador del agregador bancario (`src/services/integrations/`) y el consentimiento que lo habilita (enmienda del 12 dic 2026, decisión del dueño Q17).
+Las rutas con dueño reforzado están en [`.github/CODEOWNERS`](../.github/CODEOWNERS). La lista de riesgos reservados, el requisito de `APPROVE` y fusión manual del dueño, y la compuerta `FUSION-HUMANA` fuera de esas rutas se definen en [«Quién revisa»](ROUTING.md#quién-revisa).
 
 ## Operación
 
-- **Despliegue:** no hay un entorno de producción declarado en el repo. Hoy se instala en el equipo del despacho y se opera con el CLI ([`docs/wiki/Puesta-en-marcha.md`](wiki/Puesta-en-marcha.md)).
-- **Ramas:** `feature → develop → release → main`, con un tag en cada fusión a `main` ([ADR-0008](adr/0008-develop-release-branches.md), #333). El owner hizo de `develop` la rama por omisión el 2026-11-15, y una misma regla del repositorio protege `develop`, `release` y `main`: PR obligatorio sin aprobaciones requeridas, los cinco checks de CI en verde, y ni borrado ni `push --force`, salvo para los administradores de la organización, que pueden saltarla siempre (`gh api repos/sedecim-com/Accounting/rules/branches/develop` y `gh api repos/sedecim-com/Accounting/rulesets/8202428`). Al 2026-11-16 todavía no hay un primer corte: `release` está en `origin` y apunta, como `main`, a `711ad88` (#511); `main` no recibe nada desde entonces, y no hay tags (`git ls-remote --symref origin`). Ejecutar lo que queda no es una decisión abierta, es una acción del owner: ese primer corte, `release` desde `develop` y su fusión a `main` con un tag ([PRD-003](prd/PRD-003-producto-completo.md) §8). Lo que sí sigue abierto es cómo se concilian esas ramas con el despliegue de la plataforma (#372).
+- **Despliegue:** el CLI se instala en el despacho; `deploy-firebase.yml` despliega la consola web y puede desplegar la API a Cloud Run cuando un push a `develop` coincide con sus filtros (o por ejecución manual). Ver [`DEPLOY_FIREBASE.md`](DEPLOY_FIREBASE.md).
+- **Ramas:** `feature → develop → release → main`, con un tag en cada fusión a `main` ([ADR-0008](adr/0008-develop-release-branches.md), #333). Los checks y las revisiones que exige el ruleset se detallan en [`ROUTING.md`](ROUTING.md#quién-revisa).
 - **Salud:** `mnemosine doctor`, y en REST `/health` y `/ready`.
 - **Respaldo:** `mnemosine backup create|verify --restore|restore`. CI ensaya la restauración en cada corrida.
 - **Rollback de código:** revertir el PR. Para el esquema, una migración nueva; nunca se edita una aplicada.

@@ -117,11 +117,14 @@ bash scripts/verify-isolation.sh
    true`, `dismiss_stale_reviews_on_push: true`, resolución de hilos
    obligatoria, y ni borrado ni `push --force`. Únicamente `OrganizationAdmin`
    tiene exención de bypass (ningún bot —ni `sedecim-wright[bot]` ni
-   `sedecim-warden[bot]`— tiene bypass). Todo PR fuera de `.github/CODEOWNERS`
-   pasa con CI verde más **`warden/review`**; todo PR que toque una ruta
-   listada en `.github/CODEOWNERS` exige además `APPROVE` explícito de
-   `@vic2099`. El auto-merge (`--auto --squash`) sólo aplica en D1–D2/A1–A2
-   fuera de `CODEOWNERS` (`docs/ROUTING.md`, «Quién revisa»).
+   `sedecim-warden[bot]`— tiene bypass). A2 es el valor por omisión: los PRs
+   A1–A2 no críticos (incluidos D3) se cierran con auto-merge tras CI y
+   **`warden/review`**. Si el PR toca una ruta de `.github/CODEOWNERS`, afecta
+   un riesgo reservado o es D4, exige `APPROVE` explícito y fusión manual de
+   `@vic2099`. Fuera de las rutas reservadas, la review marca `FUSION-HUMANA`
+   y `warden/review` no se pone en verde antes del `APPROVE` del dueño sobre
+   ese HEAD y de verificar que el auto-merge está desactivado
+   ([`docs/ROUTING.md`](docs/ROUTING.md), «Quién revisa»).
 4. La CI y la revisión independiente deben estar en verde: los **9 checks
    requeridos de CI** (**Tipos**, **Pruebas unitarias**, **Integración contra
    Postgres**, **Aislamiento por inquilino**, **Estado del plan**, **Lint**,

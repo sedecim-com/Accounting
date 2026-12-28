@@ -71,6 +71,8 @@ Cuando el framework y la casa difieren, gana la regla que falla antes y más bar
 
 ## Consecuencias
 
+> Las reglas de ruteo que siguen describen la adopción original. La política vigente de autonomía, confirmación y fusión por riesgo está en [`ROUTING.md`](../ROUTING.md).
+
 - Una issue sólo pasa a `status:agent-ready` si cumple la Definition of Ready y es D1 o D2. Las D3 y D4 esperan un `/confirmar` humano.
   - Con A3 por omisión y el dinero en casi todo el motor, **la mayoría de la ruta al MVP es D3 con A3**: un agente propone el plan en la issue y un humano lo aprueba antes de implementar.
   - Es más lento por issue y más barato en re-trabajo, que es justo lo que el framework busca.

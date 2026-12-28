@@ -8,9 +8,10 @@ assignees: ''
 
 <!--
 Definition of Ready (docs/PROCESS.md §1 and docs/ROUTING.md). An issue moves to
-`status:agent-ready` only if it has EVERYTHING below, is D1–D2 and is not blocked;
-D3–D4 also need a human's `/confirmar`. If a new developer could not solve it
-without asking, neither can an agent.
+`status:agent-ready` only if it has EVERYTHING below and is not blocked. D3
+needs `/confirmar` from the owner or, if non-critical, the authorized coordinator.
+Reserved risks and D4 always need the owner's `/confirmar`. If a new developer
+could not solve it without asking, neither can an agent.
 -->
 
 ## Goal
