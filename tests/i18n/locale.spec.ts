@@ -164,6 +164,42 @@ describe('resolveLocale — la precedencia, escalón por escalón', () => {
     expect(decision.raw).toBe('en');
   });
 
+  it('falls back to legacy MNEMOSINE_LOCALE and MNEMOSINE_LANG when canonical vars are unset', () => {
+    const saved = {
+      canonical: process.env.MNEMOSYNE_LOCALE,
+      canonicalAlias: process.env.MNEMOSYNE_LANG,
+      legacy: process.env.MNEMOSINE_LOCALE,
+      legacyAlias: process.env.MNEMOSINE_LANG,
+    };
+    try {
+      delete process.env.MNEMOSYNE_LOCALE;
+      delete process.env.MNEMOSYNE_LANG;
+      delete process.env.MNEMOSINE_LOCALE;
+      process.env.MNEMOSINE_LANG = 'en-US';
+      expect(describeLocale({ ...base(), env: process.env })).toMatchObject({
+        locale: 'en-US',
+        kind: 'env',
+        label: 'MNEMOSINE_LANG',
+      });
+
+      process.env.MNEMOSINE_LOCALE = 'es-MX';
+      expect(describeLocale({ ...base(), env: process.env })).toMatchObject({
+        locale: 'es-MX',
+        kind: 'env',
+        label: 'MNEMOSINE_LOCALE',
+      });
+    } finally {
+      if (saved.canonical === undefined) delete process.env.MNEMOSYNE_LOCALE;
+      else process.env.MNEMOSYNE_LOCALE = saved.canonical;
+      if (saved.canonicalAlias === undefined) delete process.env.MNEMOSYNE_LANG;
+      else process.env.MNEMOSYNE_LANG = saved.canonicalAlias;
+      if (saved.legacy === undefined) delete process.env.MNEMOSINE_LOCALE;
+      else process.env.MNEMOSINE_LOCALE = saved.legacy;
+      if (saved.legacyAlias === undefined) delete process.env.MNEMOSINE_LANG;
+      else process.env.MNEMOSINE_LANG = saved.legacyAlias;
+    }
+  });
+
   it('treats an empty environment variable as unset, not as a locale named ""', () => {
     writeUserConfig({ locale: 'en-US' });
     expect(resolveLocale({ ...base(), env: { [LOCALE_ENV_VAR]: '' } })).toBe('en-US');

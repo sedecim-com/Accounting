@@ -215,7 +215,7 @@ export class IaSection implements SetupSection {
       this.reportTools(ctx, probe);
       if (!(await this.writeConfig(ctx, chosen, model))) return;
       ctx.print(`  ✔ ${t('init.ai.default_saved', { profile: chosen })}${model ? ` · ${model}` : ''}`);
-      const fromEnv = process.env.MNEMOSYNE_PROVIDER;
+      const fromEnv = process.env.MNEMOSYNE_PROVIDER || process.env.MNEMOSINE_PROVIDER;
       if (fromEnv && fromEnv !== chosen) {
         ctx.print(`  ! ${t('init.ai.env_wins', { value: fromEnv })}`);
         ctx.print(`    ${t('init.ai.env_wins_empty', { profile: chosen })}`);

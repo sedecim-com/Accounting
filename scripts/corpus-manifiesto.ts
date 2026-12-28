@@ -174,8 +174,13 @@ export function checkCoverage(m: Manifiesto): Gap[] {
     return gaps;
   }
   const topics = [...block[1].matchAll(/^ {2}'?([a-z0-9-]+)'?:/gm)].map((x) => `${x[1]}.md`);
+  const aliasBlock = source.match(/LEGACY_TOPIC_ALIASES\s*:\s*[^=]+=\s*\{([\s\S]*?)\n\};/);
+  const legacyAliases = aliasBlock
+    ? [...aliasBlock[1].matchAll(/^ {2}'?([a-z0-9-]+)'?:/gm)].map((x) => `${x[1]}.md`)
+    : [];
+  const reachableTopics = new Set([...topics, ...legacyAliases]);
   for (const f of onDisk) {
-    if (!topics.includes(f)) gaps.push({ manual: f, reason: 'no lo puede pedir el agente' });
+    if (!reachableTopics.has(f)) gaps.push({ manual: f, reason: 'no lo puede pedir el agente' });
   }
   for (const f of topics) {
     if (!onDisk.includes(f)) gaps.push({ manual: f, reason: 'lo pide el agente y no existe' });

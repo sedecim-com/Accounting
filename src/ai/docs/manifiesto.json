@@ -127,7 +127,8 @@
     "niif-grupos.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él",
     "niif-moneda-seguros-adopcion.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él",
     "niif-interpretaciones.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él",
-    "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
+    "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él",
+    "mnemosine.md": "stub de compatibilidad de 2 líneas que redirige a mnemosyne.md para citas históricas y el alias read_docs 'mnemosine'"
   },
   "hashes": {
     "src/services/accounting/posting.ts": "85f2b227a3f13e9300019ede6b69de8a5f4eb0e0",

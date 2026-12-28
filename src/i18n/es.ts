@@ -8197,8 +8197,8 @@ CUÁNTO DURA
 
 QUÉ QUEDA REGISTRADO
   · Quién la aprobó y cuándo, y cada uso de la e.firma, con esta aprobación. Lo lees con
-    "mnemosyne sat cred audit".
-  · La retiras cuando quieras con "mnemosyne sat unattended withdraw". Desde ese momento se
+    "mnemosine sat cred audit".
+  · La retiras cuando quieras con "mnemosine sat unattended withdraw". Desde ese momento se
     niega la siguiente llamada de la corrida al SAT.`,
   'fiscal_mx.sat.unattended.pick_one': 'Di por cuánto tiempo: --once o --always, una de las dos.',
   'fiscal_mx.sat.unattended.yes_approves_nothing':

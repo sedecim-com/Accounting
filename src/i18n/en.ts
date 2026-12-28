@@ -9089,8 +9089,8 @@ HOW LONG IT LASTS
 
 WHAT IS RECORDED
   · Who approved it and when, and each use of the e.firma, with this approval. You can read it with
-    "mnemosyne sat cred audit".
-  · You can withdraw it at any time with "mnemosyne sat unattended withdraw". The run's next
+    "mnemosine sat cred audit".
+  · You can withdraw it at any time with "mnemosine sat unattended withdraw". The run's next
     call to the SAT is then denied.`,
   /** Neither --once nor --always, or both. */
   'fiscal_mx.sat.unattended.pick_one': 'Say for how long: --once or --always, one of the two.',
