@@ -267,7 +267,7 @@ export function judgeSubject(subject: string): Verdict {
  */
 export function judgeCommit(record: CommitRecord, cutoffEpoch: number): Verdict {
   if (record.parents > 1) return { ok: true, skipped: 'merge', reason: 'ok', detail: 'merge commit' };
-  if (isBot(record)) return { ok: true, skipped: 'bot', reason: 'ok', detail: 'written by a bot' };
+  if (isBot(record)) return { ok: true, skipped: 'bot', reason: 'ok', detail: 'written by a dependency/infra bot' };
   if (/^Revert "[^"]*"$/.test(record.subject)) {
     return { ok: true, skipped: 'revert', reason: 'ok', detail: 'git quotes the reverted subject verbatim' };
   }
@@ -277,8 +277,28 @@ export function judgeCommit(record: CommitRecord, cutoffEpoch: number): Verdict 
   return judgeSubject(record.subject);
 }
 
+/**
+ * Only dependency and CI-infrastructure bots are exempt from the subject gate.
+ * Coding agents that open PRs under a GitHub App identity (such as
+ * `sedecim-wright[bot]`) are deliberately excluded from this allowlist so their
+ * commits and PR titles pass through the exact same English-subject gate as
+ * human contributors.
+ */
+const EXEMPT_BOTS: ReadonlySet<string> = new Set([
+  'dependabot[bot]',
+  'renovate[bot]',
+  'github-actions[bot]',
+]);
+
 function isBot(record: CommitRecord): boolean {
-  return /\[bot\]@/.test(record.authorEmail) || /\[bot\]$/.test(record.authorName);
+  const name = record.authorName.trim().toLowerCase();
+  if (EXEMPT_BOTS.has(name)) return true;
+  const email = record.authorEmail.trim().toLowerCase();
+  const at = email.indexOf('@');
+  const localPart = at === -1 ? email : email.slice(0, at);
+  const plus = localPart.indexOf('+');
+  const login = plus === -1 ? localPart : localPart.slice(plus + 1);
+  return EXEMPT_BOTS.has(login);
 }
 
 const UNIT = '\x1f';

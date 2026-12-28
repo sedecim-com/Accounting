@@ -6,10 +6,11 @@ Este documento describe el flujo real, no uno aspiracional. Si algo aquí no coi
 
 ```
 plan (issues + criterios ejecutables)
-  → un ejecutor toma UNA issue
+  → default orquesta en Kanban / un ejecutor toma UNA issue (status:agent-working)
   → implementa contra src/plan/criteria/<paquete>.ts (si cierra o reabre un paquete)
-  → PR contra develop, con los cinco checks de CI en verde
-  → auto-merge en cuanto pasan (sin revisión de otro vendor, ver §4)
+  → PR contra develop (o claude/next-1-1 para 1.1) con los 9 checks de CI en verde
+  → revisión independiente de sedecim-warden[bot] (status check requerido warden/review)
+  → auto-merge solo en D1–D2/A1–A2 fuera de CODEOWNERS; APPROVE y merge de @vic2099 en CODEOWNERS y D3–D4/A3
   → merge a develop
   → release se corta de develop y se fusiona a main con un tag (ADR-0008)
   → docs/HISTORY.md se actualiza si el PR cierra un sprint/hito
@@ -33,7 +34,7 @@ Si la issue proviene de un tramo ya redactado en la secuencia del plan (Vía A o
 
 Un PR = una issue = un tema. Un PR que arregla tres cosas no se puede revisar ni revertir (`CONTRIBUTING.md`). Rama con nombre propio, nunca `patch-1`.
 
-**Ramas** ([ADR-0008](adr/0008-develop-release-branches.md)): la rama de trabajo nace de `develop` y su PR va contra `develop`. `release` se corta de `develop` y se fusiona a `main` con un tag; `main` no recibe PRs de trabajo. La excepción es un arreglo urgente, que nace del último tag en `hotfix/*` y vuelve a `develop` el mismo día. En la transición, los PRs que ya estaban abiertos contra `main` terminan ahí; después `develop` se sincroniza desde `main` con una fusión, y todo lo nuevo va contra `develop`.
+**Ramas y coexistencia** ([ADR-0008](adr/0008-develop-release-branches.md)): la rama de trabajo nace de `develop` y su PR va contra `develop` (o contra `claude/next-1-1` mientras esté abierto el hito `1.1`). `release` se corta de `develop` y se fusiona a `main` con un tag; `main` no recibe PRs de trabajo. La excepción es un arreglo urgente, que nace del último tag en `hotfix/*` y vuelve a `develop` el mismo día. Para evitar colisiones entre herramientas, cada actor usa su prefijo propio (`wright/*` para Hermes `wright`, `claude/*` para Claude Code Desktop, `feat/*` / `fix/*` / `web/*` para Antigravity y trabajo manual web) y **dos herramientas nunca editan la misma rama simultáneamente**.
 
 Si el cambio cierra un paquete del tablero (`src/plan/criteria/<paquete>.ts`), el criterio (o el nuevo criterio que lo prueba) se añade a `--exigir` en `.github/workflows/ci.yml` **en el mismo commit**. Si lo reabre, se quita ahí mismo y se dice por qué en el cuerpo del PR — la reapertura viaja en el diff, a la vista, nunca en un comentario aparte.
 
@@ -50,13 +51,24 @@ npm run plan:status         # el estado del plan no se escribe: se pregunta
 npm run test:integration     # necesita Postgres real; corre en CI aparte (aislamiento por inquilino)
 ```
 
-CI exige en verde: **Tipos**, **Pruebas unitarias**, **Integración contra Postgres**, **Aislamiento por inquilino**, **Estado del plan**. Un rojo se arregla, no se explica en un comentario (`CONTRIBUTING.md`).
+CI y el ruleset `branch rules` (`id: 8202428`, que protege `develop`, `release`, `main`, `dev`, `uat`, `beta` y temporalmente `claude/next-1-1`) exigen en verde los **9 checks de CI** (**Tipos**, **Pruebas unitarias**, **Integración contra Postgres**, **Aislamiento por inquilino**, **Estado del plan**, **Lint**, **Commit subjects**, **Branch flow** y **Ensayo de restauración**) más el status check requerido **`warden/review`** emitido por `sedecim-warden[bot]` (App `6425894`), además de `require_code_owner_review: true` para las rutas listadas en `.github/CODEOWNERS`. Un rojo se arregla, no se explica en un comentario (`CONTRIBUTING.md`).
 
 **Los archivos del idioma se fusionan solos** (MNE-001-818, #311). Dos PRs que bajan el español de archivos distintos y corren `language:status -- --tighten` y `--write` ya no chocan en `docs/language-baseline.json`, `docs/language.md` ni `docs/language.es.md` con la fusión de tres vías de GitHub, sin driver ni configuración local: un carril contado por archivo no guarda total (su techo es la suma de sus suelos), el bloque publicado no imprime cifras que muevan esas corridas, y el `source_sha` de la gemela se calcula sin el bloque generado. Siguen chocando, y es a propósito, dos PRs que bajan el **mismo** archivo (o dos archivos vecinos en el desglose) y cualquier línea escrita a mano; `--check` sigue en rojo ante un bloque o un sello viejos.
 
-## 4. Sin review por otro vendor
+## 4. Revisión independiente con `sedecim-warden[bot]` y retiro de Witness
 
-Ya no hay revisión obligatoria de otro modelo o CLI: Witness (`witness-vic[bot]`) dejó de ser requisito el 2026-11-15, por decisión del dueño. La puerta es la CI: un PR con los cinco checks en verde se fusiona por auto-merge, sin aprobaciones. Ningún agente espera la etiqueta `witness:*` ni un dictamen de Witness para avanzar; donde A2 o A3 piden que el dueño revise el PR, eso sigue igual, salvo lo que el dueño delegó en el coordinador (`docs/ROUTING.md`, «Quién revisa»).
+Witness (`witness-vic[bot]`, App `4789054`, el workflow `witness-triage.yml` deshabilitado desde el 2026-11-16 y las etiquetas `witness:*`) queda **retirado definitivamente**. Ningún agente espera etiquetas `witness:*` ni un dictamen de Witness para avanzar.
+
+La separación de funciones en `Accounting` se apoya en dos GitHub Apps con identidades distintas y sin bypass:
+
+- **Implementación (`sedecim-wright[bot]`, App `6425867`, perfil `wright`):** abre PRs con etiqueta `agent-authored` (`contents: write`, `pull_requests: write`, `issues: write`, **sin `workflows: write`**, **sin `administration`**, **sin bypass**). Nunca aprueba ni fusiona su propio trabajo.
+- **Revisión independiente (`sedecim-warden[bot]`, App `6425894`, perfil `warden`):** estrictamente **solo lectura de código** (`contents: read`, `pull_requests: write`, `statuses: write`, `security_events: read`). Verifica diff completo, HEAD SHA exacto, CI verde, invariantes de `AGENTS.md` y contratos; emite review formal en GitHub (`APPROVE` / `REQUEST_CHANGES`) y publica el status check obligatorio **`warden/review`** (fijado a `integration_id: 6425894`).
+
+Reglas de fusión y rutas reservadas (`docs/ROUTING.md`, «Quién revisa»):
+
+- **Auto-merge acotado (política 1A):** sólo está permitido en PRs **D1–D2 / A1–A2** que **no toquen rutas de `.github/CODEOWNERS`**, una vez en verde los 9 checks de CI y `warden/review`.
+- **Revisión y fusión humana obligatoria:** todo PR que toque una ruta listada en `.github/CODEOWNERS` o sea **D3–D4 / A3** exige `APPROVE` explícito y fusión de `@vic2099` (`require_code_owner_review: true` + `dismiss_stale_reviews_on_push: true`).
+- **Migraciones bajo `CODEOWNERS` (política 2A):** toda migración en `/src/database/migrations/` —aditiva o destructiva— permanece en `.github/CODEOWNERS` y exige `APPROVE` de `@vic2099` en GitHub (superando la propuesta previa de delegación de migraciones aditivas de `#1281`).
 
 ## 5. Si el plan está mal: comentar y PARAR
 
@@ -68,7 +80,7 @@ Cuando un PR cierra el último ítem de un sprint (milestone), añade su fila a 
 
 ## 7. Estados de una issue, y la capacidad de quien revisa
 
-Una issue está en **un solo** estado, que es su etiqueta `status:*`. Mientras no haya orquestador (#332), los cambia quien hace la acción, y deja un comentario.
+Una issue está en **un solo** estado, que es su etiqueta `status:*`. En la operación con Hermes, **`default`** orquesta el tablero Kanban `mnemosine` (`default` → `wright` → `warden`) y refleja cada transición en las etiquetas `status:*` de GitHub Issues (con comentario `[claim]` al tomar `status:agent-working`), de modo que GitHub sea la fuente única de verdad compartida con Claude Code Desktop (`claude/*`) y Antigravity (`feat/*`). Si una issue tiene `status:agent-working` con actividad `< 24 h`, ninguna otra herramienta la toma.
 
 | Estado | Etiqueta | Quién la pone | Sale cuando |
 |---|---|---|---|
@@ -78,11 +90,11 @@ Una issue está en **un solo** estado, que es su etiqueta `status:*`. Mientras n
 | En trabajo | `status:agent-working` | Quien la toma. Es un candado: dos agentes no toman la misma | Abre el PR. Tras 24 h sin actividad, vuelve a Lista |
 | Revisión de plan | `status:plan-review` | El agente, en A2 y A3, con su plan escrito en la issue | Un humano comenta `/aprobar-plan` |
 | En revisión | `status:in-review` | Quien abre el PR con CI en verde | Se fusiona (`Closes #n` cierra la issue) o se piden cambios |
-| Cambios pedidos | `status:changes-requested` | Quien revisa | El autor responde cada comentario con un commit o una justificación |
+| Cambios pedidos | `status:changes-requested` | Quien revisa (`sedecim-warden[bot]` o `@vic2099`) | El autor responde cada comentario con un commit o una justificación |
 | Escalada | `status:escalated` | El agente, al agotar su tope o tras 3 fallas (`docs/ROUTING.md`) | Un humano decide en un día hábil |
 | Bloqueada | `status:blocked` | Cualquiera, nombrando lo que bloquea | Se cierra lo que bloqueaba |
 
-Mientras rija la delegación del dueño del 2026-11-16, los `/confirmar` y `/aprobar-plan` de esta tabla los comenta el coordinador en nombre del dueño, salvo en lo que toca una ruta crítica: ahí siguen siendo del dueño, y el comentario del coordinador dice qué no aprueba, como en #441 y #644. Cuáles son esas rutas y qué PR sigue esperando al dueño lo dice «Quién revisa» en [`docs/ROUTING.md`](ROUTING.md).
+Bajo la delegación del dueño del 2026-11-16 (`#644`) y el esquema de identidades separadas (`#1823`), `default` (con autorización trazada de Victor) o el coordinador autorizado pueden comentar `/confirmar` y `/aprobar-plan` fuera de rutas críticas; pero **ninguna ruta listada en `.github/CODEOWNERS`** —incluidas `/src/database/migrations/`, `/src/database/rls-policies.sql`, `/scripts/provision-roles.sql`, `/src/ai/floor.ts`, `/src/services/fiscal-credentials/`, `/src/services/vault/`, `/.github/workflows/`, `/.github/CODEOWNERS`, `/docs/ROUTING.md` y `/AGENTS.md`— queda delegada, y GitHub exige técnicamente `APPROVE` de `@vic2099` antes de fusionar. El detalle está en «Quién revisa» en [`docs/ROUTING.md`](ROUTING.md).
 
 **Capacidad de revisión.** Los agentes producen PRs más rápido de lo que una persona los revisa. Sin límite, la cola crece y los PRs acaban aprobándose sin leerse. Por eso:
 

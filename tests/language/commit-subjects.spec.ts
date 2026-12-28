@@ -200,15 +200,54 @@ describe('the exemptions are structural, never a string anyone can type', () => 
     expect(judgeCommit(commit({ subject, parents: 1 }), CUTOFF).ok).toBe(false);
   });
 
-  // Dependabot writes `Bump …`. The exemption is the AUTHOR'S IDENTITY and
-  // never the `^Bump ` text, because a text exemption is a bypass anyone can
-  // type: write `Bump` at the head and the rest of the subject is unjudged.
-  // Proven with a subject that is genuinely Spanish and still starts with it.
-  it('a bot is exempt by its identity, and a human writing the same subject is not', () => {
+  // Dependabot, Renovate and GitHub Actions write automated subjects. The
+  // exemption is an explicit allowlist of dependency/infra bot identities and
+  // never a generic `[bot]` wildcard or `^Bump ` text: coding agents such as
+  // `sedecim-wright[bot]` must pass through the exact same English-subject gate
+  // as humans.
+  it('exempts only dependency/infra bots by identity, never humans or coding-agent bots', () => {
     const subject = 'Bump el grupo de menores y parches a sus seis versiones nuevas';
-    const bot = { subject, authorEmail: '49699333+dependabot[bot]@users.noreply.github.com' };
-    expect(judgeCommit(commit(bot), CUTOFF).skipped).toBe('bot');
+    const dependabot = { subject, authorEmail: '49699333+dependabot[bot]@users.noreply.github.com' };
+    const renovate = { subject, authorName: 'renovate[bot]', authorEmail: '29139614+renovate[bot]@users.noreply.github.com' };
+    const actions = { subject, authorName: 'github-actions[bot]', authorEmail: '41898282+github-actions[bot]@users.noreply.github.com' };
+    expect(judgeCommit(commit(dependabot), CUTOFF).skipped).toBe('bot');
+    expect(judgeCommit(commit(renovate), CUTOFF).skipped).toBe('bot');
+    expect(judgeCommit(commit(actions), CUTOFF).skipped).toBe('bot');
     expect(judgeCommit(commit({ subject }), CUTOFF).reason).toBe('spanish-prose');
+  });
+
+  it('validates commits and PR titles authored by sedecim-wright[bot]', () => {
+    const wrightCommit = {
+      authorName: 'sedecim-wright[bot]',
+      authorEmail: '374495300+sedecim-wright[bot]@users.noreply.github.com',
+    };
+    const wrightPrTitle = {
+      sha: '',
+      parents: 0,
+      authorName: 'sedecim-wright[bot]',
+      authorEmail: 'sedecim-wright[bot]',
+    };
+
+    const spanish = judgeCommit(commit({ ...wrightCommit, subject: 'El trinquete absorbe los 41 del SUA' }), CUTOFF);
+    expect(spanish.skipped).toBe(false);
+    expect(spanish.ok).toBe(false);
+    expect(spanish.reason).toBe('spanish-prose');
+
+    const conventional = judgeCommit(
+      commit({ ...wrightPrTitle, subject: 'feat: align agent governance docs for wright and warden' }),
+      CUTOFF
+    );
+    expect(conventional.skipped).toBe(false);
+    expect(conventional.ok).toBe(false);
+    expect(conventional.reason).toBe('conventional-prefix');
+
+    const english = judgeCommit(
+      commit({ ...wrightCommit, subject: 'Align agent governance docs for wright and warden' }),
+      CUTOFF
+    );
+    expect(english.skipped).toBe(false);
+    expect(english.ok).toBe(true);
+    expect(english.reason).toBe('ok');
   });
 
   // And the ones dependabot ACTUALLY writes pass on their own merits anyway:
