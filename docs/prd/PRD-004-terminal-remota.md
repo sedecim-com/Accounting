@@ -67,7 +67,7 @@ Donde estos documentos dicen «la pasarela» a secas, hablan de la segunda.
 
 - **El contador que no está en la máquina del despacho.** Usa la misma terminal, desde la suya.
 - **Quien revisa y aprueba**, también a distancia.
-- **Un sistema que actúa por una persona**, con el token de ella: alcanza lo que ella alcanza y nada más. Cada ruta publica si está abierta a un agente, y la regla de que la IA propone y una persona dispone no cambia (RF-40 de PRD-003).
+- **Un sistema que actúa por una persona**, con el token de ella. Para el servidor es esa persona: alcanza lo que ella alcanza y nada más, y ella responde de lo que se firma con su token. La regla de que la IA propone y una persona dispone no cambia: cada ruta publica si está abierta a un agente, y antes de usar una que no lo está, al programa le toca preguntarle a la persona. Un agente con identidad propia, el de RF-40 de PRD-003, queda fuera de esta entrega.
 - **Quien administra la instalación.** Instala el servidor, lo enciende y da de alta a la gente. Trabaja en la máquina del servidor, y sus comandos no viajan.
 
 Los roles son los siete que ya existen, con los 28 permisos que ya existen (`src/auth/roles.ts`): este PRD no crea ninguno. Lo que alcanza cada rol está en el mapa de permisos de SD-004, que el dueño aprueba (RS-3).

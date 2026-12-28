@@ -116,6 +116,11 @@ describe('PRD-004 · what the remote terminal owes', () => {
     expect(bare(PRD)).toEqual(['7. Reutilización y dependencias de plataforma', '8. Supuestos, riesgos y preguntas abiertas']);
   });
 
+  it('leaves an agent with an identity of its own out of this delivery', () => {
+    const agent = passage(section(PRD, '3. '), 'RF-40');
+    expect(lacks(agent, ['identidad propia', 'fuera de esta entrega'])).toEqual([]);
+  });
+
   it('gives each requirement a number of its own, a priority and a case that can be run', () => {
     expect(FUNCTIONAL.length).toBeGreaterThan(0);
     expect(FUNCTIONAL.map(([id]) => id)).toEqual(numbered('RF', FUNCTIONAL.length));
