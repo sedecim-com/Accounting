@@ -248,7 +248,7 @@ export async function resolveActiveEntity(
 
   if (opts.entity) return followResolved({ ctx: await resolveEntity(opts.entity), source: 'flag' }, home);
 
-  const fromEnv = (process.env.MNEMOSYNE_ENTITY ?? process.env.MNEMOSINE_ENTITY)?.trim();
+  const fromEnv = process.env.MNEMOSYNE_ENTITY?.trim() || process.env.MNEMOSINE_ENTITY?.trim();
   if (fromEnv) return followResolved({ ctx: await resolveEntity(fromEnv), source: 'env' }, home);
 
   const stored = readState(home).entityId;

@@ -1492,7 +1492,7 @@ export const E2_1: Criterio[] = [
       },
       {
         archivo: 'src/cli/init/s1-identity.ts',
-        de: '    const fijado = currentTenant() ?? process.env.MNEMOSYNE_TENANT ?? process.env.MNEMOSINE_TENANT ?? null;',
+        de: '    const fijado = currentTenant() ?? tenantFromEnvironment() ?? null;',
         a: '    const fijado = process.env.MNEMOSYNE_TENANT || null;',
         porque: 'el asistente vuelve a listar las sociedades del inquilino del .env aunque se pidiera otro con --tenant, y la comprobación de RLS de init informa del inquilino equivocado',
       },

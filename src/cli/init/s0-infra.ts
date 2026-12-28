@@ -1,3 +1,4 @@
+import { tenantFromEnvironment } from '../../ai/context.js';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
@@ -188,10 +189,8 @@ export class InfraSection implements SetupSection {
     // inquilino equivocado.
     const tenant =
       currentTenant() ??
-      process.env.MNEMOSYNE_TENANT ??
-      process.env.MNEMOSINE_TENANT ??
-      readEnvVar(this.envPath, 'MNEMOSYNE_TENANT') ??
-      readEnvVar(this.envPath, 'MNEMOSINE_TENANT');
+      tenantFromEnvironment() ??
+      (readEnvVar(this.envPath, 'MNEMOSYNE_TENANT') || readEnvVar(this.envPath, 'MNEMOSINE_TENANT'));
     if (!tenant) {
       return {
         ...RLS_CONTEXT,

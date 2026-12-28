@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 vi.mock('../../src/database/connection.js', () => ({
   query: vi.fn(),
@@ -279,5 +279,30 @@ describe('el inquilino de la invocación', () => {
     // para siempre sin que nadie se entere.
     vi.mocked(query).mockRejectedValueOnce(new Error('syntax error at or near'));
     await expect(estadoDelInquilino('t1')).rejects.toThrow(/syntax error/);
+  });
+});
+
+describe('upgrade: MNEMOSYNE_TENANT empty in the template, MNEMOSINE_TENANT still set', () => {
+  beforeEach(() => { olvidarInquilinoDeLaSesion(); });
+  afterEach(() => { vi.unstubAllEnvs(); olvidarInquilinoDeLaSesion(); });
+
+  it.each([
+    ['empty new, old set', '', 'old', 'old'],
+    ['blank new, old set', '  ', 'old', 'old'],
+    ['both set: new wins', 'new', 'old', 'new'],
+    ['new alone', 'new', undefined, 'new'],
+    ['both empty: config', '', '', 'cfg'],
+  ])('%s', (_what, next, old, expected) => {
+    vi.stubEnv('MNEMOSYNE_TENANT', next);
+    vi.stubEnv('MNEMOSINE_TENANT', old);
+    expect(fijarInquilinoDeLaSesion(undefined, 'cfg').tenantId).toBe(expected);
+    expect(fijarInquilinoDeLaSesion('flag', 'cfg')).toMatchObject({ tenantId: 'flag', origen: 'bandera' });
+  });
+
+  it('a leaf flag still reports the old variable it sets aside', () => {
+    vi.stubEnv('MNEMOSYNE_TENANT', '');
+    vi.stubEnv('MNEMOSINE_TENANT', 'old');
+    bootstrapTenant('flag');
+    expect(inquilinoDeLaSesion()).toEqual({ tenantId: 'flag', origen: 'bandera', entornoIgnorado: 'old' });
   });
 });

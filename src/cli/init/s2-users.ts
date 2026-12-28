@@ -1,3 +1,4 @@
+import { tenantFromEnvironment } from '../../ai/context.js';
 import bcrypt from 'bcryptjs';
 import { query, currentTenant } from '../../database/connection.js';
 import type { CheckIdentity, CheckResult } from '../../ai/doctor-service.js';
@@ -161,7 +162,7 @@ export class UsuariosSection implements SetupSection {
    * one firm's staff access to another firm's books. Null means "stop".
    */
   private async tenantForNewUser(ctx: SectionContext): Promise<string | null> {
-    const named = currentTenant() ?? process.env.MNEMOSYNE_TENANT ?? process.env.MNEMOSINE_TENANT ?? null;
+    const named = currentTenant() ?? tenantFromEnvironment() ?? null;
     if (named) {
       const found = await query<{ id: string }>(
         `SELECT id FROM public.tenants WHERE id::text = $1`,

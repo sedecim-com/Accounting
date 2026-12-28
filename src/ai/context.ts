@@ -124,6 +124,11 @@ const limpio = (v?: string | null): string | undefined => {
   return t ? t : undefined;
 };
 
+/** Empty entries in the new .env template must not hide the older setting. */
+export function tenantFromEnvironment(): string | undefined {
+  return limpio(process.env.MNEMOSYNE_TENANT) ?? limpio(process.env.MNEMOSINE_TENANT);
+}
+
 /**
  * Fija el inquilino de la invocación. La llama el programa UNA vez, desde la
  * raíz, con el valor que el usuario tecleó (en cualquiera de las dos
@@ -133,7 +138,7 @@ export function fijarInquilinoDeLaSesion(
   bandera?: string,
   deConfig?: string
 ): InquilinoDeLaSesion {
-  const entorno = limpio(process.env.MNEMOSYNE_TENANT ?? process.env.MNEMOSINE_TENANT);
+  const entorno = tenantFromEnvironment();
   const flag = limpio(bandera);
   const cfg = limpio(deConfig);
   const resuelto: InquilinoDeLaSesion = flag
@@ -188,7 +193,7 @@ export function bootstrapTenant(tenantFlag?: string): void {
   const pedido = limpio(tenantFlag);
   if (pedido) {
     if (!sesion || sesion.tenantId !== pedido) {
-      const entorno = limpio(process.env.MNEMOSYNE_TENANT ?? process.env.MNEMOSINE_TENANT);
+      const entorno = tenantFromEnvironment();
       sesion = {
         tenantId: pedido,
         origen: 'bandera',

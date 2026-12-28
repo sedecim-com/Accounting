@@ -397,4 +397,22 @@ describe('upgrade from the pre-rename state', () => {
     expect(readState(home)).toEqual({ entityId: undefined, entityName: undefined, entityLanguage: undefined });
     expect(cachedEntityLocale(home)).toBeNull();
   });
+
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([
+    ['an empty new variable does not hide the old one', '', 'old-env', 'old-env'],
+    ['a blank new variable does not hide the old one', '  ', 'old-env', 'old-env'],
+    ['the new variable wins over the old one', 'new-env', 'old-env', 'new-env'],
+    ['the new variable alone', 'new-env', undefined, 'new-env'],
+    ['both empty leave the stored selection', '', '', 'e-1'],
+  ])('MNEMOSYNE_ENTITY / MNEMOSINE_ENTITY: %s', async (_what, next, old, expected) => {
+    vi.stubEnv('MNEMOSYNE_ENTITY', next);
+    vi.stubEnv('MNEMOSINE_ENTITY', old);
+    mockResolve.mockResolvedValue(CTX);
+    await resolveActiveEntity({}, { home });
+    expect(mockResolve).toHaveBeenLastCalledWith(expected);
+    await resolveActiveEntity({ entity: 'from-flag' }, { home });
+    expect(mockResolve).toHaveBeenLastCalledWith('from-flag');
+  });
 });

@@ -82,6 +82,7 @@ beforeEach(() => {
   tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'init-'));
   process.env.ENCRYPTION_KEY = 'a'.repeat(64);
   delete process.env.MNEMOSYNE_TENANT;
+  delete process.env.MNEMOSINE_TENANT;
   // Hermetic: a section that falls back to ~/.mnemosyne/.env must never touch the real home.
   process.env.HOME = tmp;
   // os.homedir() (the config files' reader and writer) stops following
@@ -373,6 +374,20 @@ describe('S1 · Identity', () => {
     expect(process.env.MNEMOSYNE_TENANT).toBe('tenant-xyz');
   });
 
+  it('upgrade: creates the entity under MNEMOSINE_TENANT when MNEMOSYNE_TENANT is empty', async () => {
+    process.env.MNEMOSYNE_TENANT = '';
+    process.env.MNEMOSINE_TENANT = 'tenant-de-antes';
+    mockQuery.mockImplementation((sql?: unknown) => {
+      const q = typeof sql === 'string' ? sql : '';
+      if (q.includes('SELECT id, name, tax_id, tenant_id')) return Promise.resolve({ rows: [] });
+      return Promise.resolve({ rows: [{ n: '12' }] });
+    });
+    await new IdentidadSection({ cwd: tmp }).configure(
+      makeCtx({ flags: { entity: 'Otra SA', country: 'MX', rfc: 'XAXX010101000' } })
+    );
+    expect(altaDeEntidad.mock.calls[0][0]).toMatchObject({ tenantId: 'tenant-de-antes' });
+  });
+
   it('does not create an entity if the name is missing', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
     const s = new IdentidadSection({ cwd: tmp });
@@ -511,6 +526,14 @@ describe('S2 · the tenant a new user joins', () => {
     const listing = mockQuery.mock.calls.find((c) => String(c[0]).includes('SELECT email, roles'));
     expect(String(listing![0])).toMatch(/tenant_id = \$1/);
     expect(listing![1]).toEqual(['t-new']);
+  });
+
+  it('upgrade: an empty MNEMOSYNE_TENANT does not hide MNEMOSINE_TENANT when adding a user', async () => {
+    tenantsAre(TWO);
+    process.env.MNEMOSYNE_TENANT = '';
+    process.env.MNEMOSINE_TENANT = 't-new';
+    await new UsuariosSection().configure(makeCtx(answers));
+    expect(inserts()[0][1][0]).toBe('t-new');
   });
 
   it('MNEMOSYNE_TENANT counts as naming the firm', async () => {
@@ -742,6 +765,14 @@ describe('S0 · RLS context', () => {
     expect(mockEnterTenant).toHaveBeenCalledWith('t-1');
     const call = mockQuery.mock.calls.find((c) => String(c[0]).includes('current_setting'));
     expect(String(call![0])).toContain('legal_entities'); // scoped table, not a bare SELECT 1
+  });
+
+  it('upgrade: the RLS check enters MNEMOSINE_TENANT when MNEMOSYNE_TENANT is empty', async () => {
+    process.env.MNEMOSYNE_TENANT = '';
+    process.env.MNEMOSINE_TENANT = 't-old';
+    mockDb(async () => ({ rows: [{ tenant: 't-old', entities: '2' }] }));
+    await new InfraSection({ cwd: tmp }).verify();
+    expect(mockEnterTenant).toHaveBeenCalledWith('t-old');
   });
 
   it('FAILS when the connection does not apply the tenant (queries would run unscoped)', async () => {

@@ -1,3 +1,4 @@
+import { tenantFromEnvironment } from '../../ai/context.js';
 import { query, enterTenant, currentTenant } from '../../database/connection.js';
 import { checkEntities } from '../../ai/doctor-service.js';
 import { ensureEntityAccounting } from '../../services/accounting/entity-accounting.js';
@@ -88,7 +89,7 @@ export class IdentidadSection implements SetupSection {
     // El inquilino EFECTIVO, no el del entorno (#90): el gancho ya resolvió la
     // precedencia, y filtrar este SELECT por el .env enseñaba las sociedades de
     // otro despacho cuando se había pedido `--tenant`.
-    const fijado = currentTenant() ?? process.env.MNEMOSYNE_TENANT ?? process.env.MNEMOSINE_TENANT ?? null;
+    const fijado = currentTenant() ?? tenantFromEnvironment() ?? null;
     const existing = await query<{ id: string; name: string; tax_id: string; tenant_id: string }>(
       `SELECT id, name, tax_id, tenant_id FROM legal_entities
         WHERE is_active AND ($1::uuid IS NULL OR tenant_id = $1::uuid)
@@ -171,7 +172,7 @@ export class IdentidadSection implements SetupSection {
       // el servicio decide, y con varios exige elegir en vez de adivinar.
       // Y la sociedad se CREA bajo el inquilino efectivo: crearla bajo el del
       // .env mientras se pidió otro es escribir en el despacho equivocado.
-      tenantId: currentTenant() ?? process.env.MNEMOSYNE_TENANT ?? process.env.MNEMOSINE_TENANT ?? undefined,
+      tenantId: currentTenant() ?? tenantFromEnvironment(),
     });
     return { tenantId: r.tenantId, entityId: r.entityId };
   }
