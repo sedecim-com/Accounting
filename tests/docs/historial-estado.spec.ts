@@ -64,6 +64,8 @@ describe('prOfCommit — a squash on the base branch whose subject lost its numb
   it('names the PR a listed squash carried, although its subject has no (#N)', () => {
     expect(prDe('PLACEHOLDER')).toBeNull();
     expect(prOfCommit(sha896, 'PLACEHOLDER')).toBe(896);
+    const sha1836 = '2c7bef29e9b761c7196fe9e33454fad5e08ef443';
+    expect(prOfCommit(sha1836, 'Fix CODEOWNERS reserved paths and retire disabled witness-triage workflow')).toBe(1836);
   });
 
   it('leaves any other commit without a number as a direct commit', () => {
