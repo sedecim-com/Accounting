@@ -33,7 +33,8 @@ import { PTU_EARNING } from './isr-exemption.js';
 //     the caller names them (`role`).
 //
 // READINGS, each the one LFT art. 18 picks when the text admits two (in doubt,
-// the reading more favourable to the worker prevails; quoted in payroll.md):
+// the reading more favourable to the worker prevails; quoted in payroll.md),
+// except the two of the position (MNE-001-1375), which say where they come from:
 //   · Days: the calendar days of each pay period in which the worker was paid
 //     salary by an approved or paid run, within the year and the employment.
 //     Art. 127 fr. IV counts leave for maternity or a work risk as service, and
@@ -58,12 +59,12 @@ import { PTU_EARNING } from './isr-exemption.js';
 //         read for one (`appliedOn`), the day of the reading otherwise, and the
 //         day of leaving for who left before it.
 //       - THE PTU PAID, in the position its worker held on each pay date, or on
-//         leaving when it was paid later: the rows are by worker, year and
-//         position, so a year paid in two positions counts in each. PTU given
-//         back (a negative line) is no PTU paid in the position held that day:
-//         it comes off the last PTU the worker was paid in the year before it,
-//         or the first after it when there was none. The worker's own average
-//         still adds up the whole year.
+//         leaving when it was paid later (neither text says which): the rows
+//         are by worker, year and position, so a year paid in two positions
+//         counts in each. PTU given back (a negative line) is no PTU paid in
+//         the position held that day: it comes off the last PTU the worker was
+//         paid in the year before it, or the first after it when there was
+//         none. The worker's own average still adds up the whole year.
 //     A position that matches none that was paid PTU gives NO figure, and so
 //     does a ledger with no PTU at all: that nobody in a position was paid PTU
 //     is for the employer to state (`--position-average <number>=0`), never
