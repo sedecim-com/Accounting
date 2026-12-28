@@ -374,6 +374,13 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(part(SD, 'Flujo 3 · '), 'a file lost with its answer').toMatch(/`pay-run deposit generate`[^\n]*`--replace/);
   });
 
+  it('names the two commands that change with the signature', () => {
+    const [[, , signing]] = rows(section(SD, '1. '), /^C4$/);
+    expect(passage(choice('S14'), '`audit list`')).toContain('MNE-001-707');
+    expect(passage(choice('S8'), '`entity create`')).toContain('MNE-001-707');
+    expect(lacks(signing, ['`src/cli/audit-command.ts`', '`src/cli/entity-command.ts`'])).toEqual([]);
+  });
+
   it('gives the process whole paths, and a language when nobody chose one', () => {
     const paths = ['DATABASE_SSL_CA', 'NODE_EXTRA_CA_CERTS', 'VAULT_DIR', 'VAULT_KEY_FILE'];
     expect(lacks(passage(choice('S6'), 'ruta completa'), paths.map((name) => `\`${name}\``))).toEqual([]);

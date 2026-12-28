@@ -41,7 +41,7 @@ La primera entrega vive entera en este repositorio. Ningún otro de Sedecim camb
 | C1 | El mapa de permisos: qué pide cada comando | `command-permissions.ts`, nuevo, en `src/cli/kernel/` | Un solo archivo, junto a las otras declaraciones de los comandos: el dueño lo lee entero, y un cambio de acceso es un renglón de su diff | MNE-001-704, 705 |
 | C2 | Las rutas, el sobre y el contrato publicado | La carpeta nueva `cli-gateway/`, en `src/api/rest/`; `src/api/rest/montajes.ts` y `src/api/rest/openapi.ts` | Es la API de este repositorio: la misma autenticación, el mismo sobre y el mismo contrato | MNE-001-703, 710 |
 | C3 | El ejecutor: arranca al hijo, le pone límites y recoge lo que dijo y lo que escogió (S13) | La carpeta `cli-gateway/` de C2; `src/services/policy/today.ts`, `src/ai/close-service.ts`, `src/cli/closing-command.ts` y `src/cli/bill-command.ts` | Sólo lo usan esas rutas; el día, el periodo y los documentos se escogen donde ya se escogen hoy | MNE-001-706 |
-| C4 | Quién firma, y el renglón de bitácora de cada corrida | `gateway-run.ts`, nuevo, en `src/auth/`; `src/auth/sujeto-activo.ts`, `src/ai/draft-service.ts` y `src/services/audit/audit-log.ts` | La regla de la firma ya vive ahí; una segunda copia se apartaría de ella | MNE-001-288, 707 |
+| C4 | Quién firma, y el renglón de bitácora de cada corrida | `gateway-run.ts`, nuevo, en `src/auth/`; `src/auth/sujeto-activo.ts`, `src/ai/draft-service.ts`, `src/services/audit/audit-log.ts`, `src/cli/audit-command.ts` y `src/cli/entity-command.ts` | La regla de la firma ya vive ahí; una segunda copia se apartaría de ella | MNE-001-288, 707 |
 | C5 | Los archivos de una corrida, en el servidor | La carpeta `cli-gateway/` de C2 | Nacen y se borran con la corrida | MNE-001-708 |
 | C6 | La llave de cada escritura | `src/api/rest/middleware/idempotencia.ts` y `src/api/rest/risk.ts` | Es la llave que `/v1` ya tiene, extendida a las rutas generadas | MNE-001-709 |
 | C7 | El perfil remoto de la terminal: con qué servidor habla, qué manda y qué imprime | La carpeta nueva `remote/`, en `src/cli/` | Es parte del mismo programa: la persona no instala nada más | MNE-001-711, 712 |
@@ -194,7 +194,7 @@ Todo es *expand*: nada publicado se renombra ni se retira, así que no hay un pa
 
 | Contrato que cambia | Cómo | Versión |
 |---|---|---|
-| `docs/command-manifest.json` | Cada comando gana `writes` y `permissions`, y la raíz gana `--remote` | El esquema sigue en 1, porque sólo se añaden campos |
+| `docs/command-manifest.json` | Cada comando gana `writes` y `permissions`; la raíz, `--remote`; y `audit list`, el filtro por petición (S14) | El esquema sigue en 1, porque sólo se añaden campos |
 | `docs/openapi.json` | De 191 a 543 operaciones: las 351 rutas y `GET /v1/cli`. Se publican aunque la pasarela esté apagada, y la descripción lo dice | Sigue en `v1` |
 | La llave en `/v1` | En las rutas generadas cubre también las escrituras que se deshacen (S12), y se puede preguntar por una respuesta sin correr nada (S13) | Las rutas escritas a mano no cambian |
 | La terminal | `--remote`, `MNEMOSINE_REMOTE` y la llave `remote` de la configuración de la persona; con un servidor nombrado, `--idempotency-key` en toda escritura (S12) | Sin ellas todo sigue igual |
@@ -448,7 +448,7 @@ Se comprueba dos veces:
 Con esto, ninguna de las tres tareas que tocan la identidad elige un modelo:
 
 - **MNE-001-703** monta las rutas detrás de la autenticación de `/v1` y no añade ninguna.
-- **MNE-001-707** le pasa al hijo el token de la petición, y el hijo lo comprueba. No mira ninguna sesión de la máquina del servidor, ni siquiera cuando el token no vale.
+- **MNE-001-707** le pasa al hijo el token de la petición, y el hijo lo comprueba. No mira ninguna sesión de la máquina del servidor, ni siquiera cuando el token no vale. `entity create` toma de ese mismo token el despacho y la firma: a distancia nadie teclea `--tenant`.
 - **MNE-001-712** manda el *access token* de `mnemosine login`.
 
 **(c) Cómo sabe el hijo quién es la persona.** Recibe el token y el identificador de la petición en dos variables de entorno, `MNEMOSINE_RUN_TOKEN` y `MNEMOSINE_RUN_REQUEST_ID`. Las lee una vez y las borra antes de hacer nada, para que no las herede ningún programa que él arranque. Nunca van en sus argumentos, que cualquier usuario de la máquina puede listar, ni en el registro. Recibe el token y no un nombre ni un correo, porque el token se puede comprobar.
@@ -567,7 +567,7 @@ Este diseño no cambia `src/services/vault/` ni `src/services/fiscal-credentials
 - los archivos, por nombre, tamaño y `sha256`, nunca su contenido;
 - el código de salida.
 
-Los renglones que escribe el propio comando llevan el mismo identificador de petición, así que `audit list` junta todo un acto. Las lecturas y los ensayos no dejan renglón, porque no escriben nada. Si el servidor cae de golpe, falta el de la corrida y quedan los del comando.
+Los renglones que escribe el propio comando llevan el mismo identificador de petición, así que `audit list` junta todo un acto: MNE-001-707 le da la columna de ese identificador y su filtro. Las lecturas y los ensayos no dejan renglón, porque no escriben nada. Si el servidor cae de golpe, falta el de la corrida y quedan los del comando.
 
 **Un renglón en el registro del servidor por cada corrida**, también de las lecturas: identificador, comando, código de salida y milisegundos. Nunca los argumentos, la salida, el token ni el entorno del hijo.
 
