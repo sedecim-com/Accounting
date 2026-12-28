@@ -190,6 +190,7 @@ describe('SD-004 · how the remote terminal is built', () => {
   const served = map.flatMap(([, , commands]) => names(commands));
   const local = staying.flatMap(([, , , commands]) => names(commands));
   const failing = part(SD, 'Qué pasa cuando algo falla');
+  const personal = part(SD, 'Datos personales');
 
   it('keeps the ten points of the template, in order, and its two annexes', () => {
     expect(headings(SD, '##')).toEqual([
@@ -399,6 +400,23 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(lacks(passage(choice('S6'), 'ruta completa'), paths.map((name) => `\`${name}\``))).toEqual([]);
     const [language] = rows(choice('S6'), /^De la pasarela$/).filter(([, variables]) => names(variables).includes('MNEMOSINE_LOCALE'));
     expect(language[2]).toContain('el de la entidad de la petición');
+  });
+
+  it('gives the stored answers a term, the same one in each place', () => {
+    const [, term] = /\b(\d+) días\b/.exec(rule(choice('S12'), 6)) ?? [];
+    expect(Number(term)).toBeGreaterThan(0);
+    for (const text of [choice('S16'), personal, owed('RNF-06')]) expect(text).toContain(`${term} días`);
+  });
+
+  it('cites who says which measures, and makes them steps before it is switched on', () => {
+    expect(lacks(personal, ['Reglamento', 'artículo 61', 'artículo 62', 'SSN', 'segundo factor', '4557', '5708'])).toEqual([]);
+    expect(lacks(choice('S15'), ['Antes de encenderla', 'análisis de riesgos', 'segundo factor'])).toEqual([]);
+  });
+
+  it('tells a write from a read in the trail, and the people of the firm from a system that somebody else runs', () => {
+    expect(passage(personal, 'artículo 19')).toMatch(/De una escritura[\s\S]*De una lectura/);
+    expect(lacks(passage(personal, 'otra empresa'), ['artículo 51', 'artículos 35 y 36'])).toEqual([]);
+    expect(owed('RNF-06'), 'the ending that leaves no row').toContain('salvo');
   });
 
   it('gives no output the name of an official document that it is not', () => {

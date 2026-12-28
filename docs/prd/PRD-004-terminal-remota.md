@@ -100,10 +100,10 @@ Cada criterio se escribe para que una prueba lo ejecute. «El servidor» es la A
 | RNF-03 | Los límites son conocidos y se dicen | 120 segundos por corrida, 20 MB de salida, 4 corridas a la vez y 50 archivos que sumen 7 MB por petición. Fuera de un límite, la respuesta dice cuál |
 | RNF-04 | Apagado mientras nadie lo encienda | 0 rutas `/v1/cli` en una instalación que no lo pidió. Encendido sin lo que necesita, el servidor no arranca y dice qué falta |
 | RNF-05 | El mismo idioma y las mismas palabras | En los 2 idiomas, `es-MX` y `en-US`, la negativa de un comando dice a distancia lo mismo que en la terminal |
-| RNF-06 | Rastro sin datos de más | 1 renglón en la bitácora por cada escritura que empieza, termine como termine; 0 argumentos y 0 salidas en el registro del servidor |
+| RNF-06 | Rastro sin datos de más | 1 renglón en la bitácora por cada escritura que empieza, termine como termine, salvo si el servidor cae de golpe; 0 argumentos y 0 salidas en el registro del servidor. Lo que imprimió una escritura se guarda 30 días bajo su llave; después queda sólo cómo terminó |
 | RNF-07 | Los siete invariantes de `AGENTS.md` no se negocian | 0 caminos nuevos para postear: el que escribe es el mismo comando. Ningún criterio del plan que hoy está en verde retrocede (`npm run plan:status -- --piso`) |
 
-RNF-01, RNF-02 y RNF-06 son además parte de las medidas de seguridad con las que el despacho cuida los datos personales que trata. La ley pide las medidas y no dice cuáles; SD-004 §6 cita el artículo.
+RNF-01, RNF-02 y RNF-06 son además parte de las medidas de seguridad con las que el despacho cuida los datos personales que trata. Son sólo la parte técnica: la ley pone un piso, y su Reglamento, las tareas que hace el despacho. SD-004 §6 cita los artículos, y S15 dice cuáles van antes de encender.
 
 ## 6. Dentro y fuera de alcance
 

@@ -43,7 +43,7 @@ La primera entrega vive entera en este repositorio. Ningún otro de Sedecim camb
 | C3 | El ejecutor: arranca al hijo, le pone límites y recoge lo que dijo y lo que escogió (S13) | La carpeta `cli-gateway/` de C2; `src/services/policy/today.ts`, `src/ai/close-service.ts`, `src/cli/closing-command.ts` y `src/cli/bill-command.ts` | Sólo lo usan esas rutas; el día, el periodo y los documentos se escogen donde ya se escogen hoy | MNE-001-706 |
 | C4 | Quién firma, y el renglón de bitácora de cada corrida | `gateway-run.ts`, nuevo, en `src/auth/`; `src/auth/sujeto-activo.ts`, `src/ai/draft-service.ts`, `src/services/audit/audit-log.ts`, `src/cli/audit-command.ts` y `src/cli/entity-command.ts` | La regla de la firma ya vive ahí; una segunda copia se apartaría de ella | MNE-001-288, 707 |
 | C5 | Los archivos de una corrida, en el servidor | La carpeta `cli-gateway/` de C2 | Nacen y se borran con la corrida | MNE-001-708 |
-| C6 | La llave de cada escritura | `src/api/rest/middleware/idempotencia.ts` y `src/api/rest/risk.ts` | Es la llave que `/v1` ya tiene, extendida a las rutas generadas | MNE-001-709 |
+| C6 | La llave de cada escritura, y cuánto tiempo se guarda lo que imprimió | `src/api/rest/middleware/idempotencia.ts`, `src/api/rest/risk.ts` y `src/index.ts` | Es la llave que `/v1` ya tiene, extendida a las rutas generadas | MNE-001-709 |
 | C7 | El perfil remoto de la terminal: con qué servidor habla, qué manda y qué imprime | La carpeta nueva `remote/`, en `src/cli/` | Es parte del mismo programa: la persona no instala nada más | MNE-001-711, 712 |
 | C8 | Los archivos y la confirmación, en la máquina de la persona | La carpeta `remote/` de C7 | Sólo la terminal ve los archivos y la pantalla de la persona | MNE-001-713 |
 | C9 | El diagnóstico cuando hay un servidor nombrado | `src/cli/doctor-command.ts`, `src/cli/status-command.ts` y `src/cli/mnemosine.ts` | Son los comandos que ya lo dan | MNE-001-714 |
@@ -213,14 +213,14 @@ Todo es *expand*: nada publicado se renombra ni se retira, así que no hay un pa
 
 **La primera entrega no trae migración ni tabla.** Usa dos tablas como están:
 
-- **`idempotency_keys`** (migración 039) guarda la respuesta de cada llave. Está aislada por despacho y tiene una fila por despacho, alcance y llave. El alcance es el método y la dirección de la ruta: el más largo mide 44 de los 80 caracteres que caben.
+- **`idempotency_keys`** (migración 039) guarda la respuesta de cada llave. Está aislada por despacho y tiene una fila por despacho, alcance y llave. El alcance es el método y la dirección de la ruta: el más largo mide 44 de los 80 caracteres que caben. Lo que una corrida imprimió se guarda 30 días. Después, el servidor lo cambia por su código de salida y el identificador de su petición; lo hace al arrancar y una vez al día, sólo en las filas de `/v1/cli` y también con la pasarela apagada. La fila se queda, y con ella la llave.
 - **`audit_log`**, que sólo admite añadir, gana un tipo de renglón, `cli_run` (S14). Su lista de acciones es cerrada, y el renglón usa `create`, que ya está en ella.
 
 Las llaves de las corridas en curso viven en la memoria del servidor, y los archivos, en la carpeta de la petición: nada de eso sobrevive al servidor.
 
 **Las corridas largas sí traen una tabla (1.2, MNE-001-715).** Será propia, en una migración nueva que el dueño aprueba en ese pull request. Cada fila es de su despacho, con el mismo aislamiento en la base que las demás, y de la persona que pidió la corrida. La petición se acepta con un 202 y un número. `GET /v1/cli/runs/:id` da el estado y, al terminar, el mismo sobre de S4 (MNE-001-716). Una corrida se puede cancelar. La de otro despacho o de otra persona contesta que no existe.
 
-No se guardan en la memoria, porque un reinicio las perdería y en el clúster hay más de un servidor. Tampoco en `idempotency_keys`, porque lo que se graba ahí es definitivo y una corrida cambia de estado. Cuánto tiempo se guarda un resultado y cuántas corridas caben a la vez lo fija el plan de MNE-001-715.
+No se guardan en la memoria, porque un reinicio las perdería y en el clúster hay más de un servidor. Tampoco en `idempotency_keys`, porque ahí se graba cómo terminó una corrida, y una larga cambia antes de estado. Cuánto tiempo se guarda un resultado y cuántas corridas caben a la vez lo fija el plan de MNE-001-715.
 
 ## 4. Flujos
 
@@ -386,7 +386,7 @@ Una sola regla para las 195 escrituras que corre el servidor:
 3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir el mismo comando, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, porque no cambian el acto. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
 4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con el código que sea. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
 5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 127 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
-6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho.
+6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho, y lo impreso, sólo 30 días (S16). Quien usa la misma llave más tarde recibe el código de salida y el aviso de que el texto ya no está, y no corre nada.
 7. **Un comando irreversible o externo pide `dryRun` o `yes`;** sin uno de los dos es un 400, y no arranca nada. No los piden las cuatro consultas de S13, los seis comandos sin `--live`, ni quien sólo pregunta por una respuesta.
 
 Un ensayo va sin llave. Si alguien usa la misma llave para el ensayo y para el acto, el acto recibe 409, porque son dos peticiones distintas: nunca recibe el texto del ensayo.
@@ -543,11 +543,15 @@ Son 47: 25 ya decididos y 22 propuestos. El Anexo B los nombra con su motivo. Co
 
 ### Datos personales
 
-Por la pasarela pasan datos de empleados, clientes y proveedores: RFC, CURP, NSS, sueldos y cuentas. La Ley Federal de Protección de Datos Personales en Posesión de los Particulares (DOF 20-03-2025, última reforma DOF 14-11-2025) no habla de pasarelas. Ésta es nuestra lectura:
+Por la pasarela pasan datos de empleados, clientes y proveedores: RFC, CURP, NSS, SSN, sueldos y cuentas. Ni la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (DOF 20-03-2025, última reforma DOF 14-11-2025) ni su Reglamento (DOF 21-12-2011) hablan de pasarelas. Ésta es nuestra lectura:
 
 - **En la máquina del despacho no hay una transferencia nueva.** El servidor y la base siguen siendo del despacho, y quien recibe los datos es su propia gente. La ley llama transferencia a la comunicación «realizada a persona distinta de la titular, del responsable o de la persona encargada del tratamiento» (artículo 2, fracción XX). Vale igual para los datos que el despacho trata por cuenta de un cliente, como persona encargada (fracción XII).
-- **La ley pide medidas y no dice cuáles.** El artículo 18 obliga al responsable a «establecer y mantener medidas de seguridad administrativas, técnicas y físicas» contra «el uso, acceso o tratamiento no autorizado». Las de esta entrega son HTTPS (S15), un permiso por comando y negación por omisión (S9), archivos que no sobreviven a su petición (S6) y un renglón en la bitácora por cada escritura (S14).
-- **La bitácora ayuda a cumplir el artículo 19:** si una vulneración afecta «de forma significativa los derechos patrimoniales o morales» de una persona, el responsable le informa «de forma inmediata». El renglón dice quién corrió qué, y con qué archivos.
+- **Si quien usa la pasarela es un sistema de otra empresa, antes hay que firmar.** Cuando trata los datos por cuenta del despacho, la relación consta en «cláusulas contractuales u otro instrumento jurídico» (Reglamento, artículo 51), y si los datos son de un cliente, él lo autoriza (artículo 54). Cuando los recibe para sí, es una transferencia: pide el aviso de privacidad y el consentimiento de la persona, salvo en los casos que la ley enumera (artículos 35 y 36 de la ley).
+- **La ley pone un piso, y su Reglamento, las tareas.** El artículo 18 obliga al responsable a «establecer y mantener medidas de seguridad administrativas, técnicas y físicas» contra «el uso, acceso o tratamiento no autorizado». No pueden ser menores que las que usa para su propia información, y se escogen según el riesgo, las consecuencias para las personas, lo sensible de los datos y el desarrollo tecnológico. El Reglamento pide, entre otras cosas, un inventario de los datos, un análisis de riesgos y una relación de las medidas (artículo 61), que se actualiza cuando un cambio en el tratamiento mueve el nivel de riesgo (artículo 62, fracción II). Abrir los datos a otras máquinas es uno de esos cambios: por eso es un paso antes de encender (S15).
+- **Esta entrega pone sólo la parte técnica:** HTTPS (S15), un permiso por comando y negación por omisión (S9), archivos que no sobreviven a su petición (S6) y un renglón en la bitácora por cada escritura (S14).
+- **Para los datos de personas en Estados Unidos hay una medida con nombre: el segundo factor**, algo más que la contraseña para entrar. La *Safeguards Rule* de la FTC cuenta como instituciones financieras a quienes llevan contabilidad e impuestos, sin importar su tamaño, y lo pide a todo el que entre a los datos de sus clientes, salvo que quien responde de la seguridad apruebe por escrito un control igual o más seguro (IRS, Publicaciones 4557 y 5708). Lo da el proveedor de identidad del despacho (S15).
+- **Lo que imprimió cada escritura se guarda 30 días** en la base del propio despacho, para que la llave lo repita (S12, S16). Puede traer datos personales. La ley pide suprimirlos cuando dejan de ser necesarios (artículo 10), y el Reglamento, escribir por cuánto tiempo se conservan (artículo 38). El número es nuestro: da un mes para mirar cómo terminó un acto.
+- **La bitácora ayuda a cumplir el artículo 19:** si una vulneración afecta «de forma significativa los derechos patrimoniales o morales» de una persona, el responsable le informa «de forma inmediata», y le dice qué datos fueron (Reglamento, artículo 65). De una escritura, el renglón dice quién corrió qué, y con qué archivos. De una lectura no hay renglón: el registro del servidor dice sólo quién, qué comando, para qué entidad y cuándo (S14).
 - **Quien interviene en el tratamiento guarda la confidencialidad**, y la obligación sigue «aun después de finalizar sus relaciones» (artículo 20). Los controles para que su gente la guarde los pone el despacho, no el programa.
 - **En el clúster es otra cosa.** Quien lo opere trataría los datos «por cuenta del responsable», que es la definición de persona encargada (artículo 2, fracción XII). Se resuelve con la 1.2, antes de encenderlo.
 
@@ -559,7 +563,7 @@ Este diseño no cambia `src/services/vault/` ni `src/services/fiscal-credentials
 
 ### S14 · El rastro
 
-**Un renglón en la bitácora por cada escritura que empieza**, termine como termine y aunque quien la pidió haya colgado. Lleva:
+**Un renglón en la bitácora por cada escritura que empieza**, termine como termine y aunque quien la pidió haya colgado, salvo si el servidor cae de golpe. Lleva:
 
 - `entity_type` `cli_run`, `entity_id` el identificador de la petición y `action` `create`;
 - la persona del token y la entidad legal, si la corrida tiene una;
@@ -567,9 +571,9 @@ Este diseño no cambia `src/services/vault/` ni `src/services/fiscal-credentials
 - los archivos, por nombre, tamaño y `sha256`, nunca su contenido;
 - el código de salida.
 
-Los renglones que escribe el propio comando llevan el mismo identificador de petición, así que `audit list` junta todo un acto: MNE-001-707 le da la columna de ese identificador y su filtro. Las lecturas y los ensayos no dejan renglón, porque no escriben nada. Si el servidor cae de golpe, falta el de la corrida y quedan los del comando.
+Los renglones que escribe el propio comando llevan el mismo identificador de petición, así que `audit list` junta todo un acto: MNE-001-707 le da la columna de ese identificador y su filtro. Las lecturas y los ensayos no dejan renglón, porque no escriben nada. Si el servidor cae de golpe, quedan los que el comando alcanzó a escribir.
 
-**Un renglón en el registro del servidor por cada corrida**, también de las lecturas: identificador, comando, código de salida y milisegundos. Nunca los argumentos, la salida, el token ni el entorno del hijo.
+**Un renglón en el registro del servidor por cada corrida**, también de las lecturas: identificador, persona, entidad, comando, código de salida y milisegundos. Nunca los argumentos, la salida, el token ni el entorno del hijo.
 
 **Las métricas** de la API ya cuentan por ruta, método y estado, y cada comando tiene su ruta: con ellas se ve cuál se usa, cuál falla y cuántas veces no hubo lugar. El tiempo de cada corrida está en el registro.
 
@@ -578,6 +582,7 @@ Los renglones que escribe el propio comando llevan el mismo identificador de pet
 ### S15 · El despliegue
 
 - **Apagada mientras nadie la encienda.** La enciende `CLI_GATEWAY_ENABLED=true` en el servidor, y ningún otro valor. Apagada, `/v1/cli` contesta 404, como cualquier dirección que no existe.
+- **Antes de encenderla**, el despacho pone al día su análisis de riesgos y su relación de medidas de seguridad. Si guarda datos de personas en Estados Unidos, activa además el segundo factor en su proveedor de identidad (§6).
 - **Encendida sin lo que necesita, el servidor no arranca y dice qué falta:**
   - un proveedor OIDC;
   - un solo despacho activo. `AUTH_OIDC_TENANT_ID` nombra uno (ADR-0007, punto 3), y las cifras de ley son de toda la instalación ([`docs/RUNBOOK.md`](../RUNBOOK.md)). Se vuelve a mirar antes de cada corrida;
@@ -658,7 +663,7 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | RNF-03 | C3, C5 |
 | RNF-04 | C11 |
 | RNF-05 | C3, C7 |
-| RNF-06 | C4 |
+| RNF-06 | C4, C6 |
 | RNF-07 | C3, C10 |
 
 Las decisiones del dueño (PRD-004 §8.1) y las dos propuestas (§8.2) están aquí:
