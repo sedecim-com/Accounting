@@ -3,9 +3,27 @@ import { query } from '../../database/connection.js';
 import { assertUrlDeWebhook, assertDestinoPublico } from './url-guard.js';
 import { hashWebhookSignature } from '../../utils/encryption.js';
 import { safeErrorLog } from '../../utils/safe-error-log.js';
-import { textIn, ValidationError } from '../../utils/errors.js';
+import { reasonOf, textIn, ValidationError, type KeyedText } from '../../utils/errors.js';
 import { politicaDe, veredicto, razonDeMuerte, retryConfigInicial } from './politica-reintento.js';
 import type { WebhookSubscription, WebhookDelivery } from '../../types/index.js';
+
+const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Event name sent by POST /v1/webhooks/:id/test; never part of WEBHOOK_EVENTS. */
+export const TEST_WEBHOOK_EVENT = 'test.ping';
+
+/** Timeout for background/retry webhook deliveries (ms). */
+const DELIVERY_TIMEOUT_MS = 30_000;
+
+/** Timeout for synchronous POST /v1/webhooks/:id/test probes (ms). */
+export const TEST_WEBHOOK_TIMEOUT_MS = 10_000;
+
+export interface WebhookTestResult {
+  sent: boolean;
+  delivery_id: string;
+  http_status_code: number | null;
+  error: string | KeyedText | null;
+}
 
 export const WEBHOOK_EVENTS = [
   'journal_entry.created', 'journal_entry.updated', 'journal_entry.posted', 'journal_entry.void',
@@ -163,19 +181,35 @@ async function responseExcerpt(response: Response): Promise<string> {
   return text;
 }
 
+interface WebhookAttemptOutcome {
+  delivered: boolean;
+  http_status_code: number | null;
+  error: string | KeyedText | null;
+}
+
+/** Extract a safe, diagnostic reason from an SSRF refusal, timeout, or fetch error. */
+function networkErrorReason(err: unknown): string | KeyedText {
+  const base = reasonOf(err);
+  if (typeof base !== 'string') return base;
+  const cause = err instanceof Error ? (err as Error & { cause?: unknown }).cause : undefined;
+  const code =
+    cause && typeof cause === 'object' && 'code' in cause && typeof (cause as { code?: unknown }).code === 'string'
+      ? (cause as { code: string }).code
+      : undefined;
+  return code && !base.includes(code) ? `${base} (${code})` : base;
+}
+
 /**
- * UN intento de entrega, con su firma y su registro del resultado.
- *
- * Deja de ser privada porque el barrido (`barrido-entregas.ts`) tiene que
- * reintentar exactamente esto —el mismo cuerpo, la misma cabecera de
- * identidad— y una segunda copia del envío sería una segunda política de
- * firma esperando a divergir.
+ * Execute one signed outbound webhook POST with SSRF guard, manual redirects,
+ * bounded timeout, and bounded error-body reading. Shared by `deliverWebhook`
+ * and `testWebhook` so signature, SSRF, and redirect policies cannot diverge.
  */
-export async function deliverWebhook(
+async function sendWebhookAttempt(
   deliveryId: string,
   subscription: WebhookSubscription,
-  payload: Record<string, unknown>
-): Promise<void> {
+  payload: Record<string, unknown>,
+  timeoutMs: number
+): Promise<WebhookAttemptOutcome> {
   const body = JSON.stringify(payload);
   const timestamp = Math.floor(Date.now() / 1000).toString();
   // R2: la firma cubre `timestamp.body` (formato t=...,v1=... estilo Stripe).
@@ -200,29 +234,118 @@ export async function deliverWebhook(
       body,
       // The address that was checked is the only one that receives the event.
       redirect: 'manual',
-      signal: AbortSignal.timeout(30000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
 
     if (response.ok) {
-      await query(
-        `UPDATE webhook_deliveries SET
-          status = 'success', http_status_code = $1, delivered_at = NOW(), attempt_count = attempt_count + 1
-         WHERE id = $2`,
-        [response.status, deliveryId]
-      );
-    } else if (response.status >= 300 && response.status < 400) {
-      // Stored text keeps one language, the one razonDeMuerte writes.
-      await markFailed(
-        deliveryId,
-        response.status,
-        textIn({ key: 'webhooks.delivery.redirect_not_followed', params: { status: response.status } }, 'es')
-      );
-    } else {
-      await markFailed(deliveryId, response.status, await responseExcerpt(response));
+      await response.body?.cancel().catch(() => undefined);
+      return { delivered: true, http_status_code: response.status, error: null };
     }
+    if (response.status >= 300 && response.status < 400) {
+      await response.body?.cancel().catch(() => undefined);
+      return {
+        delivered: false,
+        http_status_code: response.status,
+        error: { key: 'webhooks.delivery.redirect_not_followed', params: { status: response.status } },
+      };
+    }
+    return {
+      delivered: false,
+      http_status_code: response.status,
+      error: await responseExcerpt(response),
+    };
   } catch (err) {
-    await markFailed(deliveryId, null, (err as Error).message);
+    return {
+      delivered: false,
+      http_status_code: null,
+      error: networkErrorReason(err),
+    };
   }
+}
+
+/**
+ * UN intento de entrega, con su firma y su registro del resultado.
+ *
+ * Deja de ser privada porque el barrido (`barrido-entregas.ts`) tiene que
+ * reintentar exactamente esto —el mismo cuerpo, la misma cabecera de
+ * identidad— y una segunda copia del envío sería una segunda política de
+ * firma esperando a divergir.
+ */
+export async function deliverWebhook(
+  deliveryId: string,
+  subscription: WebhookSubscription,
+  payload: Record<string, unknown>
+): Promise<void> {
+  const outcome = await sendWebhookAttempt(deliveryId, subscription, payload, DELIVERY_TIMEOUT_MS);
+  if (outcome.delivered) {
+    await query(
+      `UPDATE webhook_deliveries SET
+        status = 'success', http_status_code = $1, delivered_at = NOW(), attempt_count = attempt_count + 1
+       WHERE id = $2`,
+      [outcome.http_status_code, deliveryId]
+    );
+    return;
+  }
+  // Stored text keeps one language, the one razonDeMuerte writes.
+  const message = outcome.error === null ? '' : textIn(outcome.error, 'es');
+  await markFailed(deliveryId, outcome.http_status_code, message);
+}
+
+/**
+ * Send a synchronous signed `test.ping` delivery to a single subscription
+ * owned by `tenantId`, without inserting a row into `webhook_deliveries`.
+ *
+ * SECURITY: scoped by `id = $1 AND tenant_id = $2` in SQL; a missing,
+ * malformed, or cross-tenant id returns `null` so the caller answers 404.
+ */
+export async function testWebhook(
+  webhookId: string,
+  tenantId: string,
+  options?: { timeoutMs?: number }
+): Promise<WebhookTestResult | null> {
+  if (!UUID_PATTERN.test(webhookId)) return null;
+
+  const result = await query<WebhookSubscription>(
+    `SELECT id, tenant_id, url, events, secret, is_active, retry_config, created_at, updated_at
+       FROM webhook_subscriptions
+      WHERE id = $1 AND tenant_id = $2`,
+    [webhookId, tenantId]
+  );
+  const subscription = result.rows[0];
+  if (!subscription) return null;
+
+  const deliveryId = uuidv4();
+  const payload = {
+    id: `whd_${deliveryId.substring(0, 8)}`,
+    event: TEST_WEBHOOK_EVENT,
+    timestamp: new Date().toISOString(),
+    data: { message: 'Test webhook delivery' },
+    tenant_id: tenantId,
+  };
+  const timeoutMs =
+    options?.timeoutMs !== undefined && Number.isFinite(options.timeoutMs) && options.timeoutMs > 0
+      ? Math.trunc(options.timeoutMs)
+      : TEST_WEBHOOK_TIMEOUT_MS;
+
+  const outcome = await sendWebhookAttempt(deliveryId, subscription, payload, timeoutMs);
+  if (outcome.delivered) {
+    return {
+      sent: true,
+      delivery_id: deliveryId,
+      http_status_code: outcome.http_status_code,
+      error: null,
+    };
+  }
+  const error =
+    outcome.error === null || outcome.error === ''
+      ? `HTTP ${outcome.http_status_code ?? 'error'}`
+      : outcome.error;
+  return {
+    sent: false,
+    delivery_id: deliveryId,
+    http_status_code: outcome.http_status_code,
+    error,
+  };
 }
 
 async function markFailed(

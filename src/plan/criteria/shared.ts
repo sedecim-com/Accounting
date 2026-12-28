@@ -906,6 +906,7 @@ interface RouteFinding {
  */
 export const TENANT_TABLE_ROUTES: Record<string, string> = {
   'webhooks.ts DELETE /:id': 'webhook_subscriptions',
+  'webhooks.ts POST /:id/test': 'webhook_subscriptions',
   'webhooks.ts GET /:id/deliveries': 'webhook_deliveries',
   'webhooks.ts POST /deliveries/:id/retry': 'webhook_deliveries',
   'integrations.ts PUT /:provider': 'integration_credentials',

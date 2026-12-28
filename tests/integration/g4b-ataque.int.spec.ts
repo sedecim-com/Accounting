@@ -246,26 +246,12 @@ describe('§2 el riesgo y la idempotencia que la especificación afirma', () => 
   });
 
   /**
-   * HALLAZGO — `x-escribe` de POST /v1/webhooks/:id/test dice
-   * «nada en la base; ENTREGA a la URL del suscriptor», y la ruta NO
-   * ENTREGA NADA A NADIE.
-   *
-   * El manejador (src/api/rest/routes/webhooks.ts:59) ignora `:id` por
-   * completo y llama a `dispatchEvent(tenant, 'test.ping', …)`, que
-   * selecciona suscripciones con `'test.ping' = ANY(events)`. `test.ping`
-   * NO está en WEBHOOK_EVENTS, y la ruta de alta rechaza cualquier evento
-   * que no esté en esa lista: ninguna suscripción puede llevarlo. Así que
-   * la consulta devuelve cero filas siempre, no se inserta ninguna entrega,
-   * no sale ninguna petición, y la respuesta es `{"sent": true}`.
-   *
-   * Se fija aquí la conducta REAL —no se aprueba— para que el día que
-   * alguien arregle la ruta esta prueba lo diga en vez de dejar el
-   * contrato mintiendo en la otra dirección. Cómo debe comportarse
-   * («entregar a la suscripción nombrada saltándose el filtro de eventos»
-   * o «retirar la ruta») es una decisión de diseño de la familia de
-   * salida, no de este verificador: queda nombrada en el informe.
+   * MNE-001-1248 (#1316): POST /v1/webhooks/:id/test delivers a signed test.ping
+   * to the named subscription of the caller's tenant without writing
+   * webhook_deliveries, reports failure honestly when delivery does not succeed,
+   * and answers 404 for unknown, malformed, or cross-tenant ids.
    */
-  it('la ruta de prueba contesta «sent: true» y no manda NADA (defecto fijado)', async () => {
+  it('POST /v1/webhooks/:id/test attempts real delivery and isolates across tenants', async () => {
     const wh = await withTenant(f.tenantId, () =>
       createWebhook(f.tenantId, 'https://ataque-test.invalid/hook', ['payroll.run.paid'])
     );
@@ -273,18 +259,31 @@ describe('§2 el riesgo y la idempotencia que la especificación afirma', () => 
 
     const r = await pedir(servidor, 'POST', `/v1/webhooks/${wh.id}/test`);
     expect(r.status).toBe(200);
-    expect((r.body.data as { sent: boolean }).sent).toBe(true);
-    expect(await contarEntregas(wh.id), 'cero entregas creadas').toBe(antes);
+    const data = r.body.data as {
+      sent: boolean;
+      delivery_id: string;
+      http_status_code: number | null;
+      error: string | null;
+    };
+    expect(data.sent).toBe(false);
+    expect(data.delivery_id).toMatch(/^[0-9a-f-]{36}$/i);
+    expect(data.http_status_code).toBeNull();
+    expect(data.error).toBeTruthy();
+    expect(await contarEntregas(wh.id), 'test delivery does not insert into webhook_deliveries').toBe(antes);
 
-    // Y ni siquiera comprueba que el webhook exista: un UUID inventado
-    // recibe el mismo «sent: true».
-    const fantasma = await pedir(servidor, 'POST', `/v1/webhooks/${uuidv4()}/test`);
-    expect(fantasma.status).toBe(200);
+    // Unknown UUID, malformed id, and another tenant's subscription all answer 404.
+    const unknown = await pedir(servidor, 'POST', `/v1/webhooks/${uuidv4()}/test`);
+    expect(unknown.status).toBe(404);
 
-    expect(
-      WEBHOOK_EVENTS as readonly string[],
-      'la causa: el evento que despacha no puede estar suscrito por nadie'
-    ).not.toContain('test.ping');
+    const malformed = await pedir(servidor, 'POST', '/v1/webhooks/not-a-uuid/test');
+    expect(malformed.status).toBe(404);
+
+    const otherTenant = await crearInquilino('Other G4b');
+    const otherWebhook = await withTenant(otherTenant.tenantId, () =>
+      createWebhook(otherTenant.tenantId, 'https://other-tenant.invalid/hook', ['payroll.run.paid'])
+    );
+    const crossTenant = await pedir(servidor, 'POST', `/v1/webhooks/${otherWebhook.id}/test`);
+    expect(crossTenant.status).toBe(404);
   });
 });
 
