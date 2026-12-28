@@ -16,6 +16,7 @@ import { draftPayRunEntry, postPayRunEntry, previewPayRunEntry } from '../../src
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
+import type { AppError } from '../../src/utils/errors.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { declarePayrollCfdiParties } from './helpers/payroll-cfdi-parties.js';
@@ -501,9 +502,20 @@ describe('ptu run, a worker with less than three years of service', () => {
   it('the entry of a run already paid records what it paid, whatever a position recorded afterwards makes of the sheet', async () => {
     // M was a cashier, not a guard: the cashiers' average is 72,500.00 and the sheet of the run now gives N 60,000.00.
     await setEmployeeFiscalData('M', { position: 'Cajera', position_from: '2020-01-01' }, scope, { userId: f.userId });
-    // Approved, the run is refused: it can be voided and calculated again.
-    await expect(previewPayRunEntry(runId, f.tenantId, f.entityId)).rejects.toThrow(
-      /no longer ties to the PTU sheet of 2025 \(paid ≠ sheet\): N 55000\.00 ≠ 60000\.00/);
+    // Approved, the run is refused: it can be voided and calculated again, or marked as paid when its money has left.
+    const refused = await previewPayRunEntry(runId, f.tenantId, f.entityId).then(() => null, (e: unknown) => e as AppError);
+    expect(refused?.localized('en')).toBe(
+      `Pay run ${runId} no longer ties to the PTU sheet of 2025 (paid ≠ sheet): N 55000.00 ≠ 60000.00. ` +
+      'If it is not approved, calculate it again with `mnemosine ptu run`. ' +
+      `If it is approved and its money has not left, void it first (\`mnemosine ptu void ${runId}\`). ` +
+      `If its money has already left, mark it as paid (\`POST /v1/payroll/pay-runs/${runId}/mark-paid\`): its entry then records what was paid. ` +
+      'Nothing was written.');
+    expect(refused?.localized('es')).toBe(
+      `La corrida ${runId} ya no cuadra con la hoja de PTU de 2025 (pagado ≠ hoja): N 55000.00 ≠ 60000.00. ` +
+      'Si no está aprobada, vuelve a calcularla con `mnemosine ptu run`. ' +
+      `Si está aprobada y su dinero no ha salido, anúlala primero (\`mnemosine ptu void ${runId}\`). ` +
+      `Si su dinero ya salió, márcala como pagada (\`POST /v1/payroll/pay-runs/${runId}/mark-paid\`): su póliza registra entonces lo pagado. ` +
+      'No se escribió nada.');
     await markPayRunPaid(runId, scope);
     // Paid, it can be neither, and RCFF art. 33 B fr. I wants the operation in the books within five days.
     expect((await cli(['ptu', 'void', runId, '--reason', 'test', '--yes'])).err).toContain('is paid: only a calculated or approved');

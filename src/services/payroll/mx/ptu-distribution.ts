@@ -64,7 +64,9 @@ import { PTU_EARNING } from './isr-exemption.js';
 //         counts in each. PTU given back (a negative line) is no PTU paid in
 //         the position held that day: it comes off the last PTU the worker was
 //         paid in the year before it, or the first after it when there was
-//         none. The worker's own average still adds up the whole year.
+//         none, up to what was paid in that position that year: a give-back
+//         larger than that leaves the rest off no other position. The
+//         worker's own average still adds up the whole year.
 //     A position that matches none that was paid PTU gives NO figure, and so
 //     does a ledger with no PTU at all: that nobody in a position was paid PTU
 //     is for the employer to state (`--position-average <number>=0`), never
