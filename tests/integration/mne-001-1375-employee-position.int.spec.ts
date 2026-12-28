@@ -415,8 +415,10 @@ describe('MNE-001-1375 · the PTU distribution takes it from the employee file',
     await position('K', 'Encargada', '2025-11-01');
     await pastRun('2025-12-06', '2025-12-06', 'K', 'ptu', -6000);
     expect((await sheet()).row).toMatchObject({ position_average: '71500.00' });
-    // Given back before any PTU of its year, it counts in the position of its own day: (55,000 + 87,000) / 2 = 71,000 in 2024.
-    // (70,000 + 71,000 + 72,000) / 3 = 71,000.00.
+    // Given back in January 2024, when K was an assistant for a month, 3,000.00 come off the first PTU of that year, of May:
+    // (55,000 + 87,000) / 2 = 71,000 in 2024, and (70,000 + 71,000 + 72,000) / 3 = 71,000.00.
+    await position('K', 'Auxiliar', '2024-01-01');
+    await position('K', 'Cajera', '2024-02-01');
     await pastRun('2024-01-10', '2024-01-10', 'K', 'ptu', -3000);
     expect((await sheet()).row).toMatchObject({ position_average: '71000.00' });
     await takeBack('K');

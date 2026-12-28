@@ -61,8 +61,9 @@ import { PTU_EARNING } from './isr-exemption.js';
 //         leaving when it was paid later: the rows are by worker, year and
 //         position, so a year paid in two positions counts in each. PTU given
 //         back (a negative line) is no PTU paid in the position held that day:
-//         it comes off the last PTU the worker was paid in the year before it.
-//         The worker's own average still adds up the whole year.
+//         it comes off the last PTU the worker was paid in the year before it,
+//         or the first after it when there was none. The worker's own average
+//         still adds up the whole year.
 //     A position that matches none that was paid PTU gives NO figure, and so
 //     does a ledger with no PTU at all: that nobody in a position was paid PTU
 //     is for the employer to state (`--position-average <number>=0`), never
@@ -306,20 +307,21 @@ const ENTITY_TRAIL = positionTrail({ tenant: '$2', entity: '$1' });
  * The body of `paid`: a line per PTU earning paid from Y-2 to Y, with the `day`
  * whose position it counts in. That is its pay date; for PTU given back, a
  * negative line, it is the last one of the year up to then on which the worker
- * was paid some, whose PTU it comes off. Reads $1 the entity, $2 the tenant, $3
- * and $4 the first and last day of the year, and `earning`, the placeholder of
- * the PTU earning.
+ * was paid some, or else the first after it, whose PTU it comes off. Reads $1
+ * the entity, $2 the tenant, $3 and $4 the first and last day of the year, and
+ * `earning`, the placeholder of the PTU earning.
  */
 const paidPtu = (earning: string): string =>
   `SELECT p.employee_id, EXTRACT(YEAR FROM pp.pay_date) AS yr, pe.amount,
-          COALESCE(MAX(pp.pay_date) FILTER (WHERE pe.amount > 0)
-                     OVER (PARTITION BY p.employee_id, EXTRACT(YEAR FROM pp.pay_date) ORDER BY pp.pay_date), pp.pay_date) AS day
+          COALESCE(MAX(pp.pay_date) FILTER (WHERE pe.amount > 0) OVER (same_year ORDER BY pp.pay_date),
+                   MIN(pp.pay_date) FILTER (WHERE pe.amount > 0) OVER same_year, pp.pay_date) AS day
      FROM paychecks p
      JOIN employees e ON e.id = p.employee_id AND e.entity_id = $1 AND e.tenant_id = $2
      JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = $2 AND pr.status IN ('approved', 'paid')
      JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = $2
      JOIN paycheck_earnings pe ON pe.paycheck_id = p.id AND pe.earning_type = ${earning}
-    WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN ($3::date - INTERVAL '2 years')::date AND $4::date`;
+    WHERE p.tenant_id = $2 AND pp.pay_date BETWEEN ($3::date - INTERVAL '2 years')::date AND $4::date
+   WINDOW same_year AS (PARTITION BY p.employee_id, EXTRACT(YEAR FROM pp.pay_date))`;
 
 /**
  * The body of `ptu`: the lines of `paid` (named by who declares it) by worker,
