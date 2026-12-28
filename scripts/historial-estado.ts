@@ -137,12 +137,15 @@ export function prDe(asunto: string): number | null {
  *
  * - `d1b08fee…`: PR #896 (MNE-001-448), squash-merged on 2026-11-23 with the
  *   placeholder subject «PLACEHOLDER» by the coordinator's mistake.
+ * - `2c7bef29…`: PR #1836 (the reserved paths of CODEOWNERS), squash-merged on
+ *   2026-12-28 with its title and no number.
  *
  * An entry is added only for a commit already on the base branch; a PR in
  * review fixes its own title instead.
  */
 export const SQUASH_WITHOUT_PR_NUMBER: ReadonlyMap<string, number> = new Map([
   ['d1b08fee202fbf2bf1e282ac75f1f996787364a1', 896],
+  ['2c7bef29e9b761c7196fe9e33454fad5e08ef443', 1836],
 ]);
 
 /** The PR a first-parent commit carried: its subject first, then the list above. */
