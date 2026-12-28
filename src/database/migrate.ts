@@ -3,6 +3,7 @@ import path from 'path';
 import pg from 'pg';
 import { config } from '../config/index.js';
 import { logOperatorError } from '../utils/safe-error-log.js';
+import { newerDatabaseText, newerMigrations } from './newer-database.js';
 
 // __dirname is available natively under CommonJS output (tsx/node)
 
@@ -117,7 +118,9 @@ export interface MigrationRunOptions {
 
 /**
  * Re-applies the hardening script; false when it failed. Called from the
- * finally of applyMigrations, never from inside its try.
+ * finally of applyMigrations, never from inside its try. The one run without it
+ * is the one a newer database refuses (MNE-001-1391): these are the policies of
+ * this copy, and they would be put over tables it does not know.
  *
  * El endurecimiento corre SIEMPRE — su comentario decía «ALWAYS» y vivía
  * dentro del try, así que un fallo a mitad de la corrida se lo saltaba:
@@ -195,6 +198,14 @@ export async function applyMigrations(
         executed_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
       )
     `);
+
+    // Inside the lock, because a newer version may be migrating at this moment.
+    const newer = await newerMigrations((sql, params) => client.query(sql, params), options.migrationsDir);
+    if (newer) {
+      console.error(newerDatabaseText(newer));
+      options = { ...options, hardeningPath: null };
+      return false;
+    }
 
     const { migrationsDir } = options;
     const files = fs.readdirSync(migrationsDir)
