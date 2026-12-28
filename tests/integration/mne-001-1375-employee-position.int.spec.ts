@@ -5,7 +5,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
 import express from 'express';
 import { v4 as uuidv4 } from 'uuid';
-import { closeDatabase, query } from '../../src/database/connection.js';
+import { closeDatabase, query, withTransaction } from '../../src/database/connection.js';
 import { registerEmployeeCommand } from '../../src/cli/employee-command.js';
 import { registerPtuCommand } from '../../src/cli/ptu-command.js';
 import payrollRouter from '../../src/api/rest/routes/payroll.js';
@@ -219,6 +219,31 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     expect(await history('G')).toEqual([
       ['create', null, 'Cajera', '2020-01-01'], ['update', 'Cajera', 'Gerente', '2025-09-01'], ['update', 'Cajera', 'Supervisora', '2025-03-01'],
     ]);
+  });
+
+  it('a leaving recorded while a position is being recorded waits for it, and puts on file the one held that day', async () => {
+    await cli('employee', 'create', '--file', record('W', person('W', { position: 'Cajera' })), '--hire-date', '2020-01-01');
+    const id = await idOf('W');
+    const scope = entityScope(f.tenantId, f.entityId);
+    /** Waits until `n` sessions of this database are held by a lock. */
+    const queued = async (n: number) => {
+      await expect.poll(async () => (await query(
+        `SELECT 1 FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`)).rows.length,
+      { timeout: 30_000, interval: 50 }).toBe(n);
+    };
+    let both!: Promise<unknown[]>;
+    // The row is held until the two writers queue on it, the position first and the leaving behind.
+    await withTransaction(async (client) => {
+      await client.query('SELECT 1 FROM employees WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [id, f.tenantId]);
+      const recorded = setEmployeeFiscalData('W', { position: 'Supervisora', position_from: '2026-03-01' }, scope, { userId: f.userId });
+      both = Promise.all([recorded]);
+      await queued(1);
+      both = Promise.all([recorded, terminateEmployee(id, '2026-03-31', 'Resignation', scope)]);
+      await queued(2);
+    });
+    await both;
+    expect(await history('W')).toEqual([['create', null, 'Cajera', '2020-01-01'], ['update', 'Cajera', 'Supervisora', '2026-03-01']]);
+    expect(rowOf(await cli('employee', 'show', 'W', '--json'))).toMatchObject({ position: 'Supervisora' });
   });
 
   it('refuses a position without its date, a date without it, a day the job did not exist or has not come, and a text the CFDI does not take', async () => {

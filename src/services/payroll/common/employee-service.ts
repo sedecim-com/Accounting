@@ -630,6 +630,8 @@ export async function updateSalary(
  * The position on file becomes the one held on the day of leaving
  * (MNE-001-1375), read from the trail: one recorded to begin after it never
  * began. An employee with no position on the trail keeps the one of the column.
+ * The row is locked before the trail is read, as `setEmployeeFiscalData` locks
+ * it before it writes there, so a position being recorded at that moment counts.
  */
 export async function terminateEmployee(
   employeeId: string,
@@ -638,17 +640,20 @@ export async function terminateEmployee(
   scope: Scope
 ): Promise<void> {
   const alcance = await condicionDeAlcance('employees', scope, 4);
-  const trail = positionTrail({
-    tenant: '$5', entity: '(SELECT w.entity_id FROM employees w WHERE w.id = $3 AND w.tenant_id = $5)', employee: '$3',
+  const trail = positionTrail({ tenant: '$5', entity: '$6', employee: '$3' });
+  await withTransaction(async (client) => {
+    const { entity_id: entityId } = await requireByIdInScope<{ entity_id: string }>(
+      'employees', employeeId, scope, { client, columns: 'entity_id', forUpdate: true });
+    // The trail is read by the next statement, which sees what the writer of a position committed while this one waited for the row.
+    const r = await client.query(
+      `WITH held AS (${trail})
+       UPDATE employees e SET status = 'terminated', termination_date = $1, termination_reason = $2, updated_at = NOW(),
+              puesto = ${positionOn('$1::date')}
+        WHERE e.id = $3 AND ${alcance.sql}`,
+      [terminationDate, reason, employeeId, alcance.valor, scope.tenantId, entityId]
+    );
+    if (r.rowCount === 0) throw new NotFoundError('Employee', employeeId);
   });
-  const r = await query(
-    `WITH held AS (${trail})
-     UPDATE employees e SET status = 'terminated', termination_date = $1, termination_reason = $2, updated_at = NOW(),
-            puesto = ${positionOn('$1::date')}
-      WHERE e.id = $3 AND ${alcance.sql}`,
-    [terminationDate, reason, employeeId, alcance.valor, scope.tenantId]
-  );
-  if (r.rowCount === 0) throw new NotFoundError('Employee', employeeId);
 }
 
 /** The employee a user is, for the routes that answer about whoever asks. */
