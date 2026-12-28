@@ -37,10 +37,32 @@ import {
   type FichaValidationRecord,
 } from '@/services/kb-service';
 import {
+  API_CONFIG_STORAGE_KEY,
   executeMnemosineRequest,
   generateIdempotencyKey,
+  loadApiConfigFromStorage,
+  serializeApiConfigForStorage,
   type ApiConfig,
 } from '@/services/mnemosine-api';
+import {
+  buildAutoMatchBankAccountPath,
+  buildCommitPeriodPayload,
+  buildCreateAccountPayload,
+  buildCreateBillPayload,
+  buildCreateCustomerPayload,
+  buildCreateEmployeePayload,
+  buildCreateInvoicePayload,
+  buildCreatePayRunPayload,
+  buildCreateProcessingRulePayload,
+  buildCreateVendorPayload,
+  buildPayrollFilingRequest,
+  buildPeriodCloseRequest,
+  buildRecordBillPaymentPayload,
+  buildRecordInvoicePaymentPayload,
+  buildUpdateAccountPayload,
+  buildVoidJournalEntryPayload,
+  isUuid,
+} from '@/services/mnemosine-contracts';
 import type {
   AccountItem,
   AdminIntegrationItem,
@@ -58,6 +80,7 @@ import type {
   InventoryItem,
   JournalEntry,
   OcrDocumentItem,
+  PayPeriodItem,
   PayrollRun,
   PeriodCloseStatus,
   PortfolioEntity,
@@ -98,9 +121,10 @@ interface AppContextValue {
   closeStatus: PeriodCloseStatus;
   resolveBlockerDemo: (code: string) => void;
   runPeriodClose: (mode: 'soft' | 'hard') => Promise<void>;
+  bankAccounts: AccountItem[];
   bankLines: BankStatementLine[];
   matchBankLine: (id: string, entryRef: string) => void;
-  autoMatchBankLines: () => Promise<void>;
+  autoMatchBankLines: (bankAccountId?: string) => Promise<void>;
   importBankLines: (lines: Omit<BankStatementLine, 'id'>[]) => void;
   customers: CustomerParty[];
   addCustomer: (c: Omit<CustomerParty, 'id'>) => Promise<void>;
@@ -127,10 +151,11 @@ interface AppContextValue {
   xmlBatches: XmlProcessingBatch[];
   executeXmlBatch: (id: string) => Promise<void>;
   payrollRuns: PayrollRun[];
+  payPeriods: PayPeriodItem[];
   employees: EmployeeRecord[];
   advancePayrollRun: (id: string) => Promise<void>;
   markPayrollPaid: (id: string) => Promise<void>;
-  createPayrollRun: (periodLabel: string, jurisdiction: 'MX' | 'US') => Promise<void>;
+  createPayrollRun: (periodLabel: string, jurisdiction: 'MX' | 'US', payPeriodId?: string) => Promise<void>;
   addEmployee: (emp: Omit<EmployeeRecord, 'id'>) => Promise<void>;
   terminateEmployee: (id: string) => Promise<void>;
   generatePayrollFiling: (filingType: string) => Promise<void>;
@@ -184,58 +209,88 @@ export const useApp = () => {
   return ctx;
 };
 
+const EMPTY_LIVE_ENTITY: PortfolioEntity = {
+  entity_id: '',
+  name: 'Sin entidad sincronizada (API en Vivo)',
+  jurisdiction: 'MX',
+  gaap: 'NIF',
+  currency: 'MXN',
+  is_active: true,
+  current_period: null,
+  ended_open_periods: 0,
+  pending_drafts: 0,
+  pending_questions: 0,
+};
+
+const EMPTY_LIVE_CLOSE_STATUS: PeriodCloseStatus = {
+  period_id: '',
+  period_name: 'Sin periodo fiscal sincronizado',
+  period_status: 'open',
+  can_close: false,
+  is_year_end: false,
+  blockers: [],
+  warnings: [],
+  checks: [],
+};
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [apiConfig, setApiConfig] = useState<ApiConfig>(() => {
-    try {
-      const saved = localStorage.getItem('mnemosine_api_config_v1');
-      if (saved) return JSON.parse(saved) as ApiConfig;
-    } catch {
-      // ignore
-    }
     const isRemoteHost =
       typeof window !== 'undefined' &&
       !['localhost', '127.0.0.1'].includes(window.location.hostname);
-    return {
+    const defaults: ApiConfig = {
       mode: 'demo',
       baseUrl: isRemoteHost ? '' : 'http://localhost:3000',
       token: '',
       entityId: DEMO_ENTITIES[0].entity_id,
       language: 'es-MX',
-      useGatewayCookie: false,
+      useGatewayCookie: true,
     };
+    return loadApiConfigFromStorage(typeof window !== 'undefined' ? window.localStorage : undefined, defaults);
   });
 
+  const isInitialLive = apiConfig.mode === 'live';
   const [liveSyncing, setLiveSyncing] = useState(false);
-  const [entities, setEntities] = useState<PortfolioEntity[]>(DEMO_ENTITIES);
-  const [accounts, setAccounts] = useState<AccountItem[]>(DEMO_ACCOUNTS);
-  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(DEMO_JOURNAL_ENTRIES);
+  const [entities, setEntities] = useState<PortfolioEntity[]>(() => (isInitialLive ? [] : DEMO_ENTITIES));
+  const [accounts, setAccounts] = useState<AccountItem[]>(() => (isInitialLive ? [] : DEMO_ACCOUNTS));
+  const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(() => (isInitialLive ? [] : DEMO_JOURNAL_ENTRIES));
   const [extraPostedEntries, setExtraPostedEntries] = useState<JournalEntry[]>([]);
-  const [closeStatus, setCloseStatus] = useState<PeriodCloseStatus>(DEMO_CLOSE_STATUS);
-  const [bankLines, setBankLines] = useState<BankStatementLine[]>(DEMO_BANK_LINES);
-  const [customers, setCustomers] = useState<CustomerParty[]>(DEMO_CUSTOMERS);
-  const [vendors, setVendors] = useState<VendorParty[]>(DEMO_VENDORS);
-  const [invoices, setInvoices] = useState<CustomerInvoice[]>(DEMO_INVOICES);
-  const [bills, setBills] = useState<VendorBill[]>(DEMO_BILLS);
-  const [cfdiPreRegs, setCfdiPreRegs] = useState<CfdiPreRegistration[]>(DEMO_CFDI_PRE);
-  const [xmlRules, setXmlRules] = useState<XmlProcessingRule[]>(DEMO_XML_RULES);
-  const [xmlBatches, setXmlBatches] = useState<XmlProcessingBatch[]>(DEMO_XML_BATCHES);
-  const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>(DEMO_PAYROLL_RUNS);
-  const [employees, setEmployees] = useState<EmployeeRecord[]>(DEMO_EMPLOYEES);
-  const [fixedAssets, setFixedAssets] = useState<FixedAssetItem[]>(DEMO_FIXED_ASSETS);
-  const [inventoryItems] = useState<InventoryItem[]>(DEMO_INVENTORY);
-  const [aiDrafts, setAiDrafts] = useState<AiDraftItem[]>(DEMO_AI_DRAFTS);
-  const [aiQuestions, setAiQuestions] = useState<AiQuestionItem[]>(DEMO_AI_QUESTIONS);
-  const [aiPrecedents, setAiPrecedents] = useState<AiPrecedentItem[]>(DEMO_AI_PRECEDENTS);
-  const [integrations, setIntegrations] = useState<AdminIntegrationItem[]>(DEMO_INTEGRATIONS);
-  const [webhooks, setWebhooks] = useState<WebhookSubscription[]>(DEMO_WEBHOOKS);
-  const [anchors, setAnchors] = useState<BlockchainAnchorItem[]>(DEMO_BLOCKCHAIN_ANCHORS);
+  const [liveTrialBalance, setLiveTrialBalance] = useState<TrialBalanceRow[]>([]);
+  const [closeStatus, setCloseStatus] = useState<PeriodCloseStatus>(() =>
+    isInitialLive ? EMPTY_LIVE_CLOSE_STATUS : DEMO_CLOSE_STATUS,
+  );
+  const [bankLines, setBankLines] = useState<BankStatementLine[]>(() => (isInitialLive ? [] : DEMO_BANK_LINES));
+  const [customers, setCustomers] = useState<CustomerParty[]>(() => (isInitialLive ? [] : DEMO_CUSTOMERS));
+  const [vendors, setVendors] = useState<VendorParty[]>(() => (isInitialLive ? [] : DEMO_VENDORS));
+  const [invoices, setInvoices] = useState<CustomerInvoice[]>(() => (isInitialLive ? [] : DEMO_INVOICES));
+  const [bills, setBills] = useState<VendorBill[]>(() => (isInitialLive ? [] : DEMO_BILLS));
+  const [cfdiPreRegs, setCfdiPreRegs] = useState<CfdiPreRegistration[]>(() => (isInitialLive ? [] : DEMO_CFDI_PRE));
+  const [xmlRules, setXmlRules] = useState<XmlProcessingRule[]>(() => (isInitialLive ? [] : DEMO_XML_RULES));
+  const [xmlBatches, setXmlBatches] = useState<XmlProcessingBatch[]>(() => (isInitialLive ? [] : DEMO_XML_BATCHES));
+  const [payrollRuns, setPayrollRuns] = useState<PayrollRun[]>(() => (isInitialLive ? [] : DEMO_PAYROLL_RUNS));
+  const [payPeriods, setPayPeriods] = useState<PayPeriodItem[]>([]);
+  const [employees, setEmployees] = useState<EmployeeRecord[]>(() => (isInitialLive ? [] : DEMO_EMPLOYEES));
+  const [fixedAssets, setFixedAssets] = useState<FixedAssetItem[]>(() => (isInitialLive ? [] : DEMO_FIXED_ASSETS));
+  const [inventoryItems, setInventoryItems] = useState<InventoryItem[]>(() => (isInitialLive ? [] : DEMO_INVENTORY));
+  const [aiDrafts, setAiDrafts] = useState<AiDraftItem[]>(() => (isInitialLive ? [] : DEMO_AI_DRAFTS));
+  const [aiQuestions, setAiQuestions] = useState<AiQuestionItem[]>(() => (isInitialLive ? [] : DEMO_AI_QUESTIONS));
+  const [aiPrecedents, setAiPrecedents] = useState<AiPrecedentItem[]>(() => (isInitialLive ? [] : DEMO_AI_PRECEDENTS));
+  const [integrations, setIntegrations] = useState<AdminIntegrationItem[]>(() => (isInitialLive ? [] : DEMO_INTEGRATIONS));
+  const [webhooks, setWebhooks] = useState<WebhookSubscription[]>(() => (isInitialLive ? [] : DEMO_WEBHOOKS));
+  const [anchors, setAnchors] = useState<BlockchainAnchorItem[]>(() => (isInitialLive ? [] : DEMO_BLOCKCHAIN_ANCHORS));
   const [activeProfileId, setActiveProfileIdState] = useState<UserProfileId>(() => {
-    const saved = localStorage.getItem('mnemosine_user_profile_v1') as UserProfileId | null;
-    return saved || 'completo';
+    try {
+      const saved = localStorage.getItem('mnemosine_user_profile_v1') as UserProfileId | null;
+      return saved || 'completo';
+    } catch {
+      return 'completo';
+    }
   });
-  const [ocrDocuments, setOcrDocuments] = useState<OcrDocumentItem[]>(DEMO_OCR_DOCUMENTS);
-  const [ruleProposals, setRuleProposals] = useState<RuleChangeProposal[]>(DEMO_RULE_PROPOSALS);
-  const [auditLog, setAuditLog] = useState<AuditDecisionLog[]>(DEMO_AUDIT_LOG);
+  const [ocrDocuments, setOcrDocuments] = useState<OcrDocumentItem[]>(() => (isInitialLive ? [] : DEMO_OCR_DOCUMENTS));
+  const [ruleProposals, setRuleProposals] = useState<RuleChangeProposal[]>(() =>
+    isInitialLive ? [] : DEMO_RULE_PROPOSALS,
+  );
+  const [auditLog, setAuditLog] = useState<AuditDecisionLog[]>(() => (isInitialLive ? [] : DEMO_AUDIT_LOG));
   const [validations, setValidations] = useState<Record<string, FichaValidationRecord>>(() => loadValidationOverrides());
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
   const [toast, setToast] = useState<ToastState>({ open: false, message: '', severity: 'info' });
@@ -244,13 +299,94 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setToast({ open: true, message, severity });
   }, []);
 
-  const updateApiConfig = useCallback((patch: Partial<ApiConfig>) => {
-    setApiConfig((prev) => {
-      const next = { ...prev, ...patch };
-      localStorage.setItem('mnemosine_api_config_v1', JSON.stringify(next));
-      return next;
-    });
+  const resetToLiveEmptyState = useCallback(() => {
+    setEntities([]);
+    setAccounts([]);
+    setJournalEntries([]);
+    setExtraPostedEntries([]);
+    setLiveTrialBalance([]);
+    setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
+    setBankLines([]);
+    setCustomers([]);
+    setVendors([]);
+    setInvoices([]);
+    setBills([]);
+    setCfdiPreRegs([]);
+    setXmlRules([]);
+    setXmlBatches([]);
+    setPayrollRuns([]);
+    setPayPeriods([]);
+    setEmployees([]);
+    setFixedAssets([]);
+    setInventoryItems([]);
+    setAiDrafts([]);
+    setAiQuestions([]);
+    setAiPrecedents([]);
+    setIntegrations([]);
+    setWebhooks([]);
+    setAnchors([]);
+    setOcrDocuments([]);
+    setRuleProposals([]);
+    setAuditLog([]);
   }, []);
+
+  const restoreDemoState = useCallback(() => {
+    setEntities(DEMO_ENTITIES);
+    setAccounts(DEMO_ACCOUNTS);
+    setJournalEntries(DEMO_JOURNAL_ENTRIES);
+    setExtraPostedEntries([]);
+    setLiveTrialBalance([]);
+    setCloseStatus(DEMO_CLOSE_STATUS);
+    setBankLines(DEMO_BANK_LINES);
+    setCustomers(DEMO_CUSTOMERS);
+    setVendors(DEMO_VENDORS);
+    setInvoices(DEMO_INVOICES);
+    setBills(DEMO_BILLS);
+    setCfdiPreRegs(DEMO_CFDI_PRE);
+    setXmlRules(DEMO_XML_RULES);
+    setXmlBatches(DEMO_XML_BATCHES);
+    setPayrollRuns(DEMO_PAYROLL_RUNS);
+    setPayPeriods([]);
+    setEmployees(DEMO_EMPLOYEES);
+    setFixedAssets(DEMO_FIXED_ASSETS);
+    setInventoryItems(DEMO_INVENTORY);
+    setAiDrafts(DEMO_AI_DRAFTS);
+    setAiQuestions(DEMO_AI_QUESTIONS);
+    setAiPrecedents(DEMO_AI_PRECEDENTS);
+    setIntegrations(DEMO_INTEGRATIONS);
+    setWebhooks(DEMO_WEBHOOKS);
+    setAnchors(DEMO_BLOCKCHAIN_ANCHORS);
+    setOcrDocuments(DEMO_OCR_DOCUMENTS);
+    setRuleProposals(DEMO_RULE_PROPOSALS);
+    setAuditLog(DEMO_AUDIT_LOG);
+  }, []);
+
+  const updateApiConfig = useCallback(
+    (patch: Partial<ApiConfig>) => {
+      setApiConfig((prev) => {
+        const next: ApiConfig = { ...prev, ...patch };
+        if (patch.mode === 'live' && prev.mode !== 'live') {
+          if (!isUuid(next.entityId)) {
+            next.entityId = '';
+          }
+          resetToLiveEmptyState();
+        } else if (patch.mode === 'demo' && prev.mode !== 'demo') {
+          if (!DEMO_ENTITIES.some((e) => e.entity_id === next.entityId)) {
+            next.entityId = DEMO_ENTITIES[0].entity_id;
+          }
+          restoreDemoState();
+        }
+        try {
+          // SECURITY: Never persist bearer token to localStorage.
+          localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify(serializeApiConfigForStorage(next)));
+        } catch {
+          // ignore storage quota errors
+        }
+        return next;
+      });
+    },
+    [resetToLiveEmptyState, restoreDemoState],
+  );
 
   const setActiveEntityId = useCallback(
     (id: string) => {
@@ -260,12 +396,29 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const activeEntity = useMemo(
-    () => entities.find((e) => e.entity_id === apiConfig.entityId) ?? entities[0],
+    () => entities.find((e) => e.entity_id === apiConfig.entityId) ?? entities[0] ?? EMPTY_LIVE_ENTITY,
     [entities, apiConfig.entityId],
   );
 
-  // Dynamically reflect newly posted entries / approved AI drafts into the Trial Balance
+  const bankAccounts = useMemo(
+    () =>
+      accounts.filter(
+        (a) =>
+          a.account_type === 'asset' &&
+          !a.is_header &&
+          (a.account_subtype === 'bank' ||
+            a.account_subtype === 'cash' ||
+            a.code.startsWith('1020') ||
+            /banco|bank/i.test(a.name)),
+      ),
+    [accounts],
+  );
+
+  // Dynamically reflect newly posted entries / approved AI drafts into the Trial Balance (demo only)
   const trialBalance = useMemo<TrialBalanceRow[]>(() => {
+    if (apiConfig.mode === 'live') {
+      return liveTrialBalance;
+    }
     const map = new Map<string, TrialBalanceRow>();
     for (const row of DEMO_TRIAL_BALANCE) {
       map.set(row.account_code, { ...row });
@@ -292,7 +445,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
     return Array.from(map.values()).sort((a, b) => a.account_code.localeCompare(b.account_code));
-  }, [extraPostedEntries, accounts]);
+  }, [apiConfig.mode, liveTrialBalance, extraPostedEntries, accounts]);
 
   const syncFromLiveApi = useCallback(async () => {
     if (apiConfig.mode !== 'live') {
@@ -301,29 +454,104 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     setLiveSyncing(true);
     try {
-      const [portRes, accRes, jeRes, draftsRes, qRes] = await Promise.all([
-        executeMnemosineRequest(apiConfig, 'GET', '/v1/portfolio', undefined, undefined, { includeEntityHeader: false }),
-        executeMnemosineRequest(apiConfig, 'GET', '/v1/accounts', undefined, { per_page: '100' }),
-        executeMnemosineRequest(apiConfig, 'GET', '/v1/journal-entries', undefined, { per_page: '50' }),
-        executeMnemosineRequest(apiConfig, 'GET', '/v1/ai/drafts'),
-        executeMnemosineRequest(apiConfig, 'GET', '/v1/ai/questions'),
-      ]);
-
+      let effectiveConfig = apiConfig;
       let synced = 0;
+
+      const portRes = await executeMnemosineRequest(apiConfig, 'GET', '/v1/portfolio', undefined, undefined, {
+        includeEntityHeader: false,
+      });
+      let liveEntities: PortfolioEntity[] = [];
       if (portRes.ok && Array.isArray((portRes.data as { data?: unknown })?.data)) {
-        const rows = (portRes.data as { data: PortfolioEntity[] }).data;
-        if (rows.length > 0) {
-          setEntities(rows);
-          synced++;
+        liveEntities = (portRes.data as { data: PortfolioEntity[] }).data;
+        setEntities(liveEntities);
+        synced++;
+        if (
+          liveEntities.length > 0 &&
+          (!effectiveConfig.entityId || !liveEntities.some((e) => e.entity_id === effectiveConfig.entityId))
+        ) {
+          effectiveConfig = { ...effectiveConfig, entityId: liveEntities[0].entity_id };
+          updateApiConfig({ entityId: liveEntities[0].entity_id });
         }
       }
+
+      const [
+        accRes,
+        jeRes,
+        periodsRes,
+        custRes,
+        vendRes,
+        invRes,
+        billRes,
+        preRes,
+        rulesRes,
+        empRes,
+        payPeriodsRes,
+        draftsRes,
+        qRes,
+        whRes,
+        intRes,
+        tbRes,
+      ] = await Promise.all([
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/accounts', undefined, { per_page: '100' }),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/journal-entries', undefined, { per_page: '50' }),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/fiscal-periods'),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/customers', undefined, { per_page: '100' }),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/vendors', undefined, { per_page: '100' }),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/invoices', undefined, { per_page: '100' }),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/bills', undefined, { per_page: '100' }),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/xml/pre-registrations'),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/xml/processing-rules'),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/payroll/employees'),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/payroll/pay-periods'),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/ai/drafts'),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/ai/questions'),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/webhooks', undefined, undefined, {
+          includeEntityHeader: false,
+        }),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/admin/integrations', undefined, undefined, {
+          includeEntityHeader: false,
+        }),
+        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/reports/trial-balance'),
+      ]);
+
       if (accRes.ok && Array.isArray((accRes.data as { data?: unknown })?.data)) {
         setAccounts((accRes.data as { data: AccountItem[] }).data);
         synced++;
       }
       if (jeRes.ok && Array.isArray((jeRes.data as { data?: unknown })?.data)) {
-        const rows = (jeRes.data as { data: JournalEntry[] }).data;
-        setJournalEntries(rows);
+        setJournalEntries((jeRes.data as { data: JournalEntry[] }).data);
+        synced++;
+      }
+      if (custRes.ok && Array.isArray((custRes.data as { data?: unknown })?.data)) {
+        setCustomers((custRes.data as { data: CustomerParty[] }).data);
+        synced++;
+      }
+      if (vendRes.ok && Array.isArray((vendRes.data as { data?: unknown })?.data)) {
+        setVendors((vendRes.data as { data: VendorParty[] }).data);
+        synced++;
+      }
+      if (invRes.ok && Array.isArray((invRes.data as { data?: unknown })?.data)) {
+        setInvoices((invRes.data as { data: CustomerInvoice[] }).data);
+        synced++;
+      }
+      if (billRes.ok && Array.isArray((billRes.data as { data?: unknown })?.data)) {
+        setBills((billRes.data as { data: VendorBill[] }).data);
+        synced++;
+      }
+      if (preRes.ok && Array.isArray((preRes.data as { data?: unknown })?.data)) {
+        setCfdiPreRegs((preRes.data as { data: CfdiPreRegistration[] }).data);
+        synced++;
+      }
+      if (rulesRes.ok && Array.isArray((rulesRes.data as { data?: unknown })?.data)) {
+        setXmlRules((rulesRes.data as { data: XmlProcessingRule[] }).data);
+        synced++;
+      }
+      if (empRes.ok && Array.isArray((empRes.data as { data?: unknown })?.data)) {
+        setEmployees((empRes.data as { data: EmployeeRecord[] }).data);
+        synced++;
+      }
+      if (payPeriodsRes.ok && Array.isArray((payPeriodsRes.data as { data?: unknown })?.data)) {
+        setPayPeriods((payPeriodsRes.data as { data: PayPeriodItem[] }).data);
         synced++;
       }
       if (draftsRes.ok && Array.isArray((draftsRes.data as { data?: unknown })?.data)) {
@@ -334,24 +562,71 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         setAiQuestions((qRes.data as { data: AiQuestionItem[] }).data);
         synced++;
       }
+      if (whRes.ok && Array.isArray((whRes.data as { data?: unknown })?.data)) {
+        setWebhooks((whRes.data as { data: WebhookSubscription[] }).data);
+        synced++;
+      }
+      if (intRes.ok && Array.isArray((intRes.data as { data?: unknown })?.data)) {
+        setIntegrations((intRes.data as { data: AdminIntegrationItem[] }).data);
+        synced++;
+      }
+      if (tbRes.ok && Array.isArray((tbRes.data as { data?: unknown })?.data)) {
+        setLiveTrialBalance((tbRes.data as { data: TrialBalanceRow[] }).data);
+        synced++;
+      }
+
+      // Sync real fiscal period close status instead of keeping demo period_id
+      const livePeriods =
+        periodsRes.ok && Array.isArray((periodsRes.data as { data?: unknown })?.data)
+          ? (periodsRes.data as { data: Array<{ id: string; name?: string; status?: string }> }).data
+          : [];
+      const activeLiveEnt = liveEntities.find((e) => e.entity_id === effectiveConfig.entityId) ?? liveEntities[0];
+      const targetPeriodId =
+        activeLiveEnt?.current_period?.id ??
+        livePeriods.find((p) => p.status === 'open')?.id ??
+        livePeriods[0]?.id;
+      if (isUuid(targetPeriodId)) {
+        const closeRes = await executeMnemosineRequest(
+          effectiveConfig,
+          'GET',
+          `/v1/fiscal-periods/${targetPeriodId}/close-status`,
+        );
+        if (closeRes.ok && (closeRes.data as { data?: PeriodCloseStatus })?.data) {
+          setCloseStatus((closeRes.data as { data: PeriodCloseStatus }).data);
+          synced++;
+        } else {
+          setCloseStatus({
+            ...EMPTY_LIVE_CLOSE_STATUS,
+            period_id: targetPeriodId,
+            period_name: activeLiveEnt?.current_period?.name ?? livePeriods[0]?.name ?? targetPeriodId,
+          });
+        }
+      } else {
+        setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
+      }
 
       if (synced > 0) {
         notify(`Sincronizado con Mnemosine API (${synced} módulos actualizados).`, 'success');
       } else {
-        notify(`No se pudo sincronizar con ${apiConfig.baseUrl}: ${portRes.error || accRes.error || 'verifica token y CORS'}`, 'error');
+        notify(
+          `No se pudo sincronizar con ${apiConfig.baseUrl || 'mismo origen'}: ${portRes.error || accRes.error || 'verifica sesión del Gateway / credenciales'}`,
+          'error',
+        );
       }
     } finally {
       setLiveSyncing(false);
     }
-  }, [apiConfig, notify]);
+  }, [apiConfig, notify, updateApiConfig]);
 
   const addAccount = useCallback(
     async (acc: Omit<AccountItem, 'id'>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/accounts', {
-          ...acc,
-          entity_id: apiConfig.entityId,
-        });
+        const built = buildCreateAccountPayload(apiConfig.entityId, acc);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/accounts', built.value);
         if (!res.ok) {
           notify(`Error API al crear cuenta: ${res.error}`, 'error');
           return;
@@ -493,15 +768,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const runPeriodClose = useCallback(
     async (mode: 'soft' | 'hard') => {
       if (apiConfig.mode === 'live') {
-        const endpoint =
-          mode === 'soft'
-            ? `/v1/fiscal-periods/${closeStatus.period_id}/soft-close`
-            : `/v1/fiscal-periods/${closeStatus.period_id}/hard-close`;
+        const built = buildPeriodCloseRequest(closeStatus.period_id, apiConfig.entityId, mode);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
         const res = await executeMnemosineRequest(
           apiConfig,
           'POST',
-          endpoint,
-          { entity_id: apiConfig.entityId },
+          built.value.path,
+          built.value.body,
           undefined,
           { idempotencyKey: generateIdempotencyKey() },
         );
@@ -817,7 +1093,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const updateAccount = useCallback(
     async (id: string, patch: Partial<AccountItem>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'PATCH', `/v1/accounts/${id}`, patch);
+        const payload = buildUpdateAccountPayload(patch);
+        const res = await executeMnemosineRequest(apiConfig, 'PATCH', `/v1/accounts/${id}`, payload);
         if (!res.ok) {
           notify(`Error API al editar cuenta: ${res.error}`, 'error');
           return;
@@ -852,7 +1129,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const voidJournalEntry = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/journal-entries/${id}/void`, {});
+        const res = await executeMnemosineRequest(
+          apiConfig,
+          'POST',
+          `/v1/journal-entries/${id}/void`,
+          buildVoidJournalEntryPayload(),
+        );
         if (!res.ok) {
           notify(`Error API al anular borrador: ${res.error}`, 'error');
           return;
@@ -864,36 +1146,50 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     [apiConfig, notify],
   );
 
-  const autoMatchBankLines = useCallback(async () => {
-    if (apiConfig.mode === 'live') {
-      const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/bank-accounts/default/auto-match', {});
-      if (!res.ok) {
-        notify(`Error API en auto-cotejo: ${res.error}`, 'error');
-        return;
-      }
-    }
-    let count = 0;
-    setBankLines((prev) =>
-      prev.map((l) => {
-        if (l.match_status === 'suggested') {
-          count++;
-          return { ...l, match_status: 'matched', confidence: 1 };
+  const autoMatchBankLines = useCallback(
+    async (bankAccountId?: string) => {
+      if (apiConfig.mode === 'live') {
+        const resolvedAccountId = bankAccountId ?? bankAccounts.find((a) => isUuid(a.id))?.id;
+        const built = buildAutoMatchBankAccountPath(resolvedAccountId);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
         }
-        return l;
-      }),
-    );
-    notify(
-      count > 0
-        ? `Auto-cotejo aplicado a ${count} movimiento(s) sugerido(s) (POST /v1/bank-accounts/:id/auto-match).`
-        : 'No había movimientos sugeridos pendientes de auto-cotejo.',
-      count > 0 ? 'success' : 'info',
-    );
-  }, [apiConfig, notify]);
+        const res = await executeMnemosineRequest(apiConfig, 'POST', built.value, {});
+        if (!res.ok) {
+          notify(`Error API en auto-cotejo: ${res.error}`, 'error');
+          return;
+        }
+      }
+      let count = 0;
+      setBankLines((prev) =>
+        prev.map((l) => {
+          if (l.match_status === 'suggested') {
+            count++;
+            return { ...l, match_status: 'matched', confidence: 1 };
+          }
+          return l;
+        }),
+      );
+      notify(
+        count > 0
+          ? `Auto-cotejo aplicado a ${count} movimiento(s) sugerido(s) (POST /v1/bank-accounts/:account_id/auto-match).`
+          : 'No había movimientos sugeridos pendientes de auto-cotejo.',
+        count > 0 ? 'success' : 'info',
+      );
+    },
+    [apiConfig, bankAccounts, notify],
+  );
 
   const addCustomer = useCallback(
     async (c: Omit<CustomerParty, 'id'>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/customers', c);
+        const built = buildCreateCustomerPayload(apiConfig.entityId, c);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/customers', built.value);
         if (!res.ok) {
           notify(`Error API al crear cliente: ${res.error}`, 'error');
           return;
@@ -908,7 +1204,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addVendor = useCallback(
     async (v: Omit<VendorParty, 'id'>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/vendors', v);
+        const built = buildCreateVendorPayload(apiConfig.entityId, v);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/vendors', built.value);
         if (!res.ok) {
           notify(`Error API al crear proveedor: ${res.error}`, 'error');
           return;
@@ -923,7 +1224,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addInvoice = useCallback(
     async (inv: Omit<CustomerInvoice, 'id' | 'invoice_number'>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/invoices', inv, undefined, {
+        const matchedCustomer = customers.find(
+          (c) => c.company_name.toLowerCase() === inv.customer_name.toLowerCase(),
+        );
+        const revenueAcc = accounts.find((a) => a.account_type === 'revenue' && !a.is_header && isUuid(a.id));
+        const built = buildCreateInvoicePayload(apiConfig.entityId, matchedCustomer?.id, revenueAcc?.id, inv);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/invoices', built.value, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -935,7 +1245,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setInvoices((prev) => [{ ...inv, id: `inv-${Date.now()}`, invoice_number: num }, ...prev]);
       notify(`Factura ${num} creada en borrador (POST /v1/invoices).`);
     },
-    [apiConfig, invoices.length, notify],
+    [accounts, apiConfig, customers, invoices.length, notify],
   );
 
   const recordInvoicePayment = useCallback(
@@ -945,7 +1255,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           apiConfig,
           'POST',
           `/v1/invoices/${id}/payments`,
-          { amount, payment_date: new Date().toISOString().slice(0, 10) },
+          buildRecordInvoicePaymentPayload(amount, new Date().toISOString().slice(0, 10)),
           undefined,
           { idempotencyKey: generateIdempotencyKey() },
         );
@@ -984,7 +1294,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addBill = useCallback(
     async (bill: Omit<VendorBill, 'id' | 'bill_number'>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/bills', bill, undefined, {
+        const matchedVendor = vendors.find((v) => v.company_name.toLowerCase() === bill.vendor_name.toLowerCase());
+        const expenseAcc = accounts.find((a) => a.account_type === 'expense' && !a.is_header && isUuid(a.id));
+        const built = buildCreateBillPayload(apiConfig.entityId, matchedVendor?.id, expenseAcc?.id, bill);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/bills', built.value, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -996,17 +1313,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       setBills((prev) => [{ ...bill, id: `bill-${Date.now()}`, bill_number: num }, ...prev]);
       notify(`Factura de proveedor ${num} registrada en borrador (POST /v1/bills).`);
     },
-    [apiConfig, bills.length, notify],
+    [accounts, apiConfig, bills.length, notify, vendors],
   );
 
   const recordBillPayment = useCallback(
     async (id: string, amount: number) => {
       if (apiConfig.mode === 'live') {
+        const targetBill = bills.find((b) => b.id === id);
+        const matchedVendor = targetBill
+          ? vendors.find((v) => v.company_name.toLowerCase() === targetBill.vendor_name.toLowerCase())
+          : undefined;
+        const built = buildRecordBillPaymentPayload(
+          apiConfig.entityId,
+          matchedVendor?.id,
+          id,
+          amount,
+          new Date().toISOString().slice(0, 10),
+        );
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
         const res = await executeMnemosineRequest(
           apiConfig,
           'POST',
           '/v1/bills/payments',
-          { bill_id: id, amount, payment_date: new Date().toISOString().slice(0, 10) },
+          built.value,
           undefined,
           { idempotencyKey: generateIdempotencyKey() },
         );
@@ -1024,7 +1356,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       );
       notify('Pago a proveedor aplicado y saldo CxP actualizado (POST /v1/bills/payments).');
     },
-    [apiConfig, notify],
+    [apiConfig, bills, notify, vendors],
   );
 
   const processCfdiPreReg = useCallback(
@@ -1089,7 +1421,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addXmlRule = useCallback(
     async (rule: Omit<XmlProcessingRule, 'id'>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/xml/processing-rules', rule);
+        const built = buildCreateProcessingRulePayload(apiConfig.entityId, rule);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/xml/processing-rules', built.value);
         if (!res.ok) {
           notify(`Error API al crear regla XML: ${res.error}`, 'error');
           return;
@@ -1148,12 +1485,19 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   );
 
   const createPayrollRun = useCallback(
-    async (periodLabel: string, jurisdiction: 'MX' | 'US') => {
+    async (periodLabel: string, jurisdiction: 'MX' | 'US', payPeriodId?: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/payroll/pay-runs', {
-          period_label: periodLabel,
-          jurisdiction,
+        const resolvedPayPeriodId = payPeriodId ?? payPeriods.find((p) => isUuid(p.id))?.id;
+        const built = buildCreatePayRunPayload({
+          payPeriodId: resolvedPayPeriodId,
+          runType: 'regular',
+          notes: periodLabel,
         });
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/payroll/pay-runs', built.value);
         if (!res.ok) {
           notify(`Error API al crear corrida: ${res.error}`, 'error');
           return;
@@ -1180,13 +1524,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ]);
       notify(`Corrida ${periodLabel} (${jurisdiction}) calculada y lista para aprobación (POST /v1/payroll/pay-runs).`);
     },
-    [apiConfig, employees, notify],
+    [apiConfig, employees, notify, payPeriods],
   );
 
   const addEmployee = useCallback(
     async (emp: Omit<EmployeeRecord, 'id'>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/payroll/employees', emp);
+        const built = buildCreateEmployeePayload(apiConfig.entityId, emp);
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/payroll/employees', built.value);
         if (!res.ok) {
           notify(`Error API al dar de alta colaborador: ${res.error}`, 'error');
           return;
@@ -1217,25 +1566,31 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const generatePayrollFiling = useCallback(
     async (filingType: string) => {
-      const endpointMap: Record<string, string> = {
-        SUA: '/v1/payroll/sua',
-        'IMSS-IDSE': '/v1/payroll/imss-idse/batch',
-        'Form-941': '/v1/payroll/form-941',
-        'Form-940': '/v1/payroll/form-940',
-        'W-2': '/v1/payroll/w2',
-        NACHA: '/v1/payroll/nacha',
-      };
-      const path = endpointMap[filingType] || '/v1/payroll/tax-filings';
+      const now = new Date();
+      const built = buildPayrollFilingRequest(filingType, {
+        entityId: apiConfig.entityId,
+        year: now.getUTCFullYear(),
+        month: now.getUTCMonth() + 1,
+        quarter: Math.floor(now.getUTCMonth() / 3) + 1,
+        employeeId: employees.find((e) => isUuid(e.id))?.id,
+        payRunId: payrollRuns.find((r) => isUuid(r.id))?.id,
+        entityName: activeEntity.name,
+      });
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', path, {});
+        if (!built.ok) {
+          notify(built.error, 'error');
+          return;
+        }
+        const res = await executeMnemosineRequest(apiConfig, 'POST', built.value.path, built.value.body);
         if (!res.ok) {
           notify(`Error API generando ${filingType}: ${res.error}`, 'error');
           return;
         }
       }
-      notify(`Archivo de presentación ${filingType} preparado (${path}). Revisa antes de carga manual.`);
+      const displayPath = built.ok ? built.value.path : '/v1/payroll/tax-filings';
+      notify(`Archivo de presentación ${filingType} preparado (${displayPath}). Revisa antes de carga manual.`);
     },
-    [apiConfig, notify],
+    [activeEntity.name, apiConfig, employees, notify, payrollRuns],
   );
 
   const addFixedAsset = useCallback(
@@ -1416,10 +1771,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const commitPeriodBlockchain = useCallback(async () => {
     if (apiConfig.mode === 'live') {
-      const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/admin/blockchain/commit-period', {
-        entity_id: apiConfig.entityId,
-        period_id: closeStatus.period_id,
-      });
+      const built = buildCommitPeriodPayload(apiConfig.entityId, closeStatus.period_id);
+      if (!built.ok) {
+        notify(built.error, 'error');
+        return;
+      }
+      const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/admin/blockchain/commit-period', built.value);
       if (!res.ok) {
         notify(`Error API al sellar periodo: ${res.error}`, 'error');
         return;
@@ -1630,6 +1987,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     closeStatus,
     resolveBlockerDemo,
     runPeriodClose,
+    bankAccounts,
     bankLines,
     matchBankLine,
     autoMatchBankLines,
@@ -1659,6 +2017,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     xmlBatches,
     executeXmlBatch,
     payrollRuns,
+    payPeriods,
     employees,
     advancePayrollRun,
     markPayrollPaid,

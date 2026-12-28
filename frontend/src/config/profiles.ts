@@ -177,3 +177,19 @@ export const USER_PROFILES: UserProfileSpec[] = [
 
 export const getProfileById = (id: UserProfileId): UserProfileSpec =>
   USER_PROFILES.find((p) => p.id === id) ?? USER_PROFILES[USER_PROFILES.length - 1];
+
+/**
+ * SECURITY: Checks whether `pathname` is permitted under the active UI workspace profile.
+ * An empty `allowedPaths` list (only `completo`) permits all routes.
+ * Note: Server-side RBAC/SoD in Mnemosine API (`requirePermission`, `assertEntityAccess`)
+ * remains the authoritative enforcement boundary in live mode.
+ */
+export function isPathAllowedForProfile(profile: UserProfileSpec, pathname: string): boolean {
+  if (profile.allowedPaths.length === 0) return true;
+  const normalized = pathname.replace(/\/+$/, '') || '/';
+  return profile.allowedPaths.some((allowed) => {
+    const cleanAllowed = allowed.replace(/\/+$/, '') || '/';
+    if (cleanAllowed === '/') return normalized === '/';
+    return normalized === cleanAllowed || normalized.startsWith(`${cleanAllowed}/`);
+  });
+}

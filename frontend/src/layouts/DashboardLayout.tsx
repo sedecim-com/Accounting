@@ -115,13 +115,6 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
   };
 
   useEffect(() => {
-    const matched = USER_PROFILES.find((p) => p.id !== 'completo' && location.pathname === p.homeRoute);
-    if (matched && matched.id !== activeProfileId) {
-      setActiveProfileId(matched.id);
-    }
-  }, [location.pathname, activeProfileId, setActiveProfileId]);
-
-  useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault();

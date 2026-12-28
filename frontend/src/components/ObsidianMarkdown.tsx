@@ -8,6 +8,11 @@ import Typography from '@mui/material/Typography';
 import { alpha, useTheme } from '@mui/material/styles';
 import { AlertTriangle, Info, Lightbulb, ShieldAlert } from 'lucide-react';
 import { resolveWikilinkTarget } from '@/services/kb-service';
+import {
+  isSafeExternalHref,
+  isSafeRelativeHref,
+  sanitizeMarkdownUrl,
+} from '@/utils/url-sanitizer';
 
 interface ObsidianMarkdownProps {
   markdown: string;
@@ -140,7 +145,7 @@ export const ObsidianMarkdown: React.FC<ObsidianMarkdownProps> = ({ markdown }) 
     >
       <ReactMarkdown
         remarkPlugins={[remarkGfm]}
-        urlTransform={(url) => url}
+        urlTransform={sanitizeMarkdownUrl}
         components={{
           h2: ({ children }) => <h2 id={slugHeading(extractText(children))}>{children}</h2>,
           h3: ({ children }) => <h3 id={slugHeading(extractText(children))}>{children}</h3>,
@@ -207,8 +212,13 @@ export const ObsidianMarkdown: React.FC<ObsidianMarkdownProps> = ({ markdown }) 
           },
           a: ({ href, children }) => {
             if (href && href.startsWith('obsidian-note://')) {
-              const target = decodeURIComponent(href.replace('obsidian-note://', ''));
-              const resolved = resolveWikilinkTarget(target);
+              let target: string;
+              try {
+                target = decodeURIComponent(href.replace('obsidian-note://', ''));
+              } catch {
+                target = '';
+              }
+              const resolved = target ? resolveWikilinkTarget(target) : null;
               if (resolved) {
                 return (
                   <Link
@@ -252,10 +262,24 @@ export const ObsidianMarkdown: React.FC<ObsidianMarkdownProps> = ({ markdown }) 
                 </Link>
               );
             }
+            if (isSafeRelativeHref(href)) {
+              return (
+                <Link href={href} underline="hover" color="primary.main">
+                  {children}
+                </Link>
+              );
+            }
+            if (isSafeExternalHref(href)) {
+              return (
+                <Link href={href} target="_blank" rel="noopener noreferrer" underline="hover" color="primary.main">
+                  {children}
+                </Link>
+              );
+            }
             return (
-              <Link href={href} target="_blank" rel="noopener noreferrer" underline="hover" color="primary.main">
+              <Box component="span" sx={{ color: 'text.secondary' }}>
                 {children}
-              </Link>
+              </Box>
             );
           },
         }}

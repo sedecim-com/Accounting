@@ -1,7 +1,8 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { AppThemeProvider } from '@/theme';
-import { AppProvider } from '@/context/AppContext';
+import { AppProvider, useApp } from '@/context/AppContext';
+import { isPathAllowedForProfile } from '@/config/profiles';
 import { DashboardLayout } from '@/layouts/DashboardLayout';
 import { PortfolioPage } from '@/pages/PortfolioPage';
 import { AccountingPage } from '@/pages/AccountingPage';
@@ -32,12 +33,22 @@ import { ProfileApproverPage } from '@/pages/profiles/ProfileApproverPage';
 import { ProfileExecutiveAuditPage } from '@/pages/profiles/ProfileExecutiveAuditPage';
 import { ProfileBoardPage } from '@/pages/profiles/ProfileBoardPage';
 
+const ProfileRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { activeProfile } = useApp();
+  const location = useLocation();
+  if (!isPathAllowedForProfile(activeProfile, location.pathname)) {
+    return <Navigate to={activeProfile.homeRoute} replace />;
+  }
+  return <>{children}</>;
+};
+
 export const App: React.FC = () => (
   <AppThemeProvider>
     <BrowserRouter>
       <AppProvider>
         <DashboardLayout>
-          <Routes>
+          <ProfileRouteGuard>
+            <Routes>
             <Route path="/" element={<PortfolioPage />} />
             <Route path="/contabilidad" element={<AccountingPage />} />
             <Route path="/bancos" element={<BankingPage />} />
@@ -71,7 +82,8 @@ export const App: React.FC = () => (
             <Route path="/perfil/consejo" element={<ProfileBoardPage />} />
 
             <Route path="*" element={<Navigate to="/" replace />} />
-          </Routes>
+            </Routes>
+          </ProfileRouteGuard>
         </DashboardLayout>
       </AppProvider>
     </BrowserRouter>

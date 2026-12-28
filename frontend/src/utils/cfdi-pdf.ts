@@ -31,6 +31,7 @@ export interface CfdiVisualModel {
   cadenaOriginal: string;
   satVerifyUrl: string;
   xmlRaw: string;
+  isSimulated: boolean;
 }
 
 const TIPO_MAP: Record<string, string> = {
@@ -68,7 +69,7 @@ export function amountToSpanishWords(amount: number, currency = 'MXN'): string {
     const rem = n % 100;
     const hStr = c > 0 ? hundreds[c] : '';
     if (rem === 0) return hStr;
-    let rStr = '';
+    let rStr: string;
     if (rem < 10) rStr = units[rem];
     else if (rem < 20) rStr = teens[rem - 10];
     else if (rem < 30 && rem > 20) rStr = `VEINTI${units[rem - 20]}`;
@@ -152,7 +153,12 @@ ${conceptosXml}
 </cfdi:Comprobante>`;
 }
 
-export function fromCfdiPreReg(pre: CfdiPreRegistration, entityName = 'Grupo Industrial Nómada S.A. de C.V.', entityRfc = 'GIN180422KQ9'): CfdiVisualModel {
+export function fromCfdiPreReg(
+  pre: CfdiPreRegistration,
+  entityName = 'Grupo Industrial Nómada S.A. de C.V.',
+  entityRfc = 'GIN180422KQ9',
+  options?: { mode?: 'demo' | 'live' },
+): CfdiVisualModel {
   const subtotal = pre.subtotal ?? (pre.tipo_comprobante === 'P' ? 0 : Number((pre.total / 1.16).toFixed(2)));
   const iva = pre.iva ?? (pre.tipo_comprobante === 'P' ? 0 : Number((pre.total - subtotal).toFixed(2)));
   const conceptos: CfdiConcepto[] =
@@ -171,15 +177,23 @@ export function fromCfdiPreReg(pre: CfdiPreRegistration, entityName = 'Grupo Ind
           },
         ];
 
-  const selloCfdi = pre.sello_cfdi || pseudoHash(`${pre.uuid}:cfd`, 128);
-  const selloSat = pre.sello_sat || pseudoHash(`${pre.uuid}:sat`, 128);
-  const fechaTimbrado = pre.fecha_timbrado || `${pre.fecha}T12:04:19`;
-  const noCertEmisor = pre.no_certificado_emisor || '00001000000509182736';
-  const noCertSat = pre.no_certificado_sat || '00001000000504465028';
+  const isLive = options?.mode === 'live';
+  const hasRealStamps = Boolean(pre.sello_cfdi && pre.sello_sat);
+  const isSimulated = !hasRealStamps;
+  // SECURITY: Never fabricate fake SAT digital stamps in live mode.
+  const selloCfdi = pre.sello_cfdi || (isLive ? 'SIN TIMBRE FISCAL (NO TIMBRADO)' : pseudoHash(`${pre.uuid}:cfd`, 128));
+  const selloSat = pre.sello_sat || (isLive ? 'SIN TIMBRE FISCAL (NO TIMBRADO)' : pseudoHash(`${pre.uuid}:sat`, 128));
+  const fechaTimbrado = pre.fecha_timbrado || (isLive ? 'PENDIENTE' : `${pre.fecha}T12:04:19`);
+  const noCertEmisor = pre.no_certificado_emisor || (isLive ? 'N/A' : '00001000000509182736');
+  const noCertSat = pre.no_certificado_sat || (isLive ? 'N/A' : '00001000000504465028');
   const recRfc = pre.receptor_rfc || entityRfc;
   const recNom = pre.receptor_nombre || entityName;
-  const satVerifyUrl = `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${pre.uuid}&re=${pre.emisor_rfc}&rr=${recRfc}&tt=${pre.total.toFixed(2)}&fe=${selloCfdi.slice(-8)}`;
-  const cadenaOriginal = `||1.1|${pre.uuid}|${fechaTimbrado}|SAT970701NN3|${selloCfdi}|${noCertSat}||`;
+  const satVerifyUrl = hasRealStamps
+    ? `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${pre.uuid}&re=${pre.emisor_rfc}&rr=${recRfc}&tt=${pre.total.toFixed(2)}&fe=${selloCfdi.slice(-8)}`
+    : `SIMULACION-NO-VALIDA-SAT:${pre.uuid}`;
+  const cadenaOriginal = hasRealStamps
+    ? `||1.1|${pre.uuid}|${fechaTimbrado}|SAT970701NN3|${selloCfdi}|${noCertSat}||`
+    : 'SIMULACION — SIN CADENA ORIGINAL DE TIMBRE FISCAL DIGITAL';
 
   const base: Omit<CfdiVisualModel, 'xmlRaw'> = {
     uuid: pre.uuid,
@@ -211,8 +225,9 @@ export function fromCfdiPreReg(pre: CfdiPreRegistration, entityName = 'Grupo Ind
     selloSat,
     cadenaOriginal,
     satVerifyUrl,
+    isSimulated,
   };
-  return { ...base, xmlRaw: pre.xml_raw || buildSynthesizedXml(base) };
+  return { ...base, xmlRaw: pre.xml_raw || (isLive ? '' : buildSynthesizedXml(base)) };
 }
 
 export function fromCustomerInvoice(inv: CustomerInvoice, entityName: string, entityRfc: string): CfdiVisualModel {
@@ -412,8 +427,17 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
 
   // Top Header Band (Minimal Slate #1C252E + emerald accent bar #00A76F)
   rect(36, 706, 540, 56, '0.11 0.15 0.18');
-  rect(36, 706, 540, 3.5, '0.00 0.65 0.44');
-  text(48, 742, 'CFDI 4.0 — REPRESENTACION IMPRESA DE COMPROBANTE FISCAL DIGITAL', 11, 'F2', '1 1 1');
+  rect(36, 706, 540, 3.5, model.isSimulated ? '0.85 0.35 0.08' : '0.00 0.65 0.44');
+  text(
+    48,
+    742,
+    model.isSimulated
+      ? 'SIMULACION / NO VALIDO FISCALMENTE — VISTA PREVIA CFDI 4.0'
+      : 'CFDI 4.0 — REPRESENTACION IMPRESA DE COMPROBANTE FISCAL DIGITAL',
+    11,
+    'F2',
+    '1 1 1',
+  );
   text(48, 725, `${model.emisorNombre.slice(0, 62)}  |  RFC: ${model.emisorRfc}`, 9, 'F1', '0.92 0.96 0.98');
   text(48, 713, `Serie/Folio: ${model.serie}-${model.folio}   |   Tipo: ${model.tipoLabel}   |   Expedicion CP: ${model.lugarExpedicion}`, 8, 'F1', '0.78 0.85 0.88');
 
@@ -496,7 +520,14 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
       }
     }
   }
-  text(36, qrTop - qrSize - 11, 'Verificacion SAT (QR)', 7, 'F1', '0.35 0.40 0.45');
+  text(
+    36,
+    qrTop - qrSize - 11,
+    model.isSimulated ? 'QR Simulado (No valido SAT)' : 'Verificacion SAT (QR)',
+    7,
+    'F1',
+    model.isSimulated ? '0.75 0.20 0.10' : '0.35 0.40 0.45',
+  );
 
   let sy = qrTop - 8;
   text(146, sy, 'SELLO DIGITAL DEL CFDI:', 7.5, 'F2', '0.00 0.47 0.40');

@@ -22,7 +22,7 @@ import {
   Tabs,
   Typography,
 } from '@mui/material';
-import { Copy, Download, FileCode2, FileDown, Printer, X } from 'lucide-react';
+import { Copy, FileCode2, FileDown, Printer, X } from 'lucide-react';
 import { SoftLabel, formatMoney } from '@/components/SoftLabel';
 import {
   buildQrMatrix,

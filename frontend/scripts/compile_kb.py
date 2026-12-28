@@ -6,22 +6,26 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
+DEFAULT_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 DEFAULT_VAULT_CANDIDATES = [
+    *(
+        [Path(os.environ["MNEMOSINE_VAULT_DIR"]).expanduser()]
+        if os.environ.get("MNEMOSINE_VAULT_DIR")
+        else []
+    ),
     Path.home() / "Documents" / "Mnemosine",
-    Path("/home/vm/.gemini/antigravity/brain/04e96564-f19d-4a1a-9646-b7fa9caf25ec/scratch/obsidian-mnemosine"),
 ]
 DEFAULT_OPENAPI_CANDIDATES = [
-    Path("/home/vm/.gemini/antigravity/brain/04e96564-f19d-4a1a-9646-b7fa9caf25ec/scratch/accounting-repo/docs/openapi.json"),
-    Path("/home/vm/Applications/source/mnemosine/docs/openapi.json"),
+    DEFAULT_REPO_ROOT / "docs" / "openapi.json",
 ]
 DEFAULT_CLI_CANDIDATES = [
-    Path("/home/vm/.gemini/antigravity/brain/04e96564-f19d-4a1a-9646-b7fa9caf25ec/scratch/accounting-repo/docs/command-manifest.json"),
-    Path("/home/vm/Applications/source/mnemosine/docs/command-manifest.json"),
+    DEFAULT_REPO_ROOT / "docs" / "command-manifest.json",
 ]
 
 DOMAINS = [

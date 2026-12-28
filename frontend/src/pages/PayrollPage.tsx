@@ -32,7 +32,9 @@ import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer'
 
 export const PayrollPage: React.FC = () => {
   const {
+    apiConfig,
     payrollRuns,
+    payPeriods,
     employees,
     advancePayrollRun,
     markPayrollPaid,
@@ -45,6 +47,7 @@ export const PayrollPage: React.FC = () => {
   const [tab, setTab] = useState(0);
   const [runOpen, setRunOpen] = useState(false);
   const [periodLabel, setPeriodLabel] = useState('2026-12 · Quincena 2');
+  const [selectedPayPeriodId, setSelectedPayPeriodId] = useState('');
   const [runJurisdiction, setRunJurisdiction] = useState<'MX' | 'US'>('MX');
 
   const [empOpen, setEmpOpen] = useState(false);
@@ -56,7 +59,7 @@ export const PayrollPage: React.FC = () => {
 
   const handleCreateRun = async () => {
     if (!periodLabel.trim()) return;
-    await createPayrollRun(periodLabel.trim(), runJurisdiction);
+    await createPayrollRun(periodLabel.trim(), runJurisdiction, selectedPayPeriodId || payPeriods[0]?.id);
     setRunOpen(false);
   };
 
@@ -251,7 +254,27 @@ export const PayrollPage: React.FC = () => {
         <DialogTitle>Nueva corrida de nómina</DialogTitle>
         <DialogContent>
           <Stack spacing={2} sx={{ mt: 1 }}>
-            <TextField label="Etiqueta del periodo" value={periodLabel} onChange={(e) => setPeriodLabel(e.target.value)} fullWidth />
+            {apiConfig.mode === 'live' && (
+              <TextField
+                select
+                label="Periodo de nómina (pay_period_id)"
+                value={selectedPayPeriodId || payPeriods[0]?.id || ''}
+                onChange={(e) => setSelectedPayPeriodId(e.target.value)}
+                helperText={
+                  payPeriods.length === 0
+                    ? 'Sincroniza /v1/payroll/pay-periods en Ajustes para seleccionar un UUID válido.'
+                    : 'UUID requerido por POST /v1/payroll/pay-runs.'
+                }
+                fullWidth
+              >
+                {payPeriods.map((pp) => (
+                  <MenuItem key={pp.id} value={pp.id}>
+                    {pp.period_start} → {pp.period_end} ({pp.id.slice(0, 8)}…)
+                  </MenuItem>
+                ))}
+              </TextField>
+            )}
+            <TextField label="Etiqueta / notas del periodo" value={periodLabel} onChange={(e) => setPeriodLabel(e.target.value)} fullWidth />
             <TextField select label="Jurisdicción" value={runJurisdiction} onChange={(e) => setRunJurisdiction(e.target.value as 'MX' | 'US')} fullWidth>
               <MenuItem value="MX">México (MXN · ISR Art. 96 / IMSS)</MenuItem>
               <MenuItem value="US">Estados Unidos (USD · Federal / FICA)</MenuItem>

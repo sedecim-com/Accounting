@@ -32,7 +32,8 @@ import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } fr
 
 export const BankingPage: React.FC = () => {
   const navigate = useNavigate();
-  const { activeEntity, bankLines, matchBankLine, autoMatchBankLines, importBankLines } = useApp();
+  const { apiConfig, activeEntity, bankAccounts, bankLines, matchBankLine, autoMatchBankLines, importBankLines } = useApp();
+  const [selectedBankAccountId, setSelectedBankAccountId] = useState('');
   const [importOpen, setImportOpen] = useState(false);
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
   const [desc, setDesc] = useState('');
@@ -109,7 +110,29 @@ export const BankingPage: React.FC = () => {
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           <KnowledgeLinkButton label="Guía 02" docId="guia-02-bancos-y-tesoreria" />
           <DomainCapabilitiesButton domainCode="02" />
-          <Button variant="outlined" size="small" startIcon={<Sparkles size={15} />} disabled={suggested === 0} onClick={autoMatchBankLines}>
+          {apiConfig.mode === 'live' && bankAccounts.length > 0 && (
+            <TextField
+              select
+              size="small"
+              label="Cuenta bancaria"
+              value={selectedBankAccountId || bankAccounts[0]?.id || ''}
+              onChange={(e) => setSelectedBankAccountId(e.target.value)}
+              sx={{ minWidth: 210 }}
+            >
+              {bankAccounts.map((ba) => (
+                <MenuItem key={ba.id} value={ba.id}>
+                  {ba.code} · {ba.name}
+                </MenuItem>
+              ))}
+            </TextField>
+          )}
+          <Button
+            variant="outlined"
+            size="small"
+            startIcon={<Sparkles size={15} />}
+            disabled={apiConfig.mode === 'demo' && suggested === 0}
+            onClick={() => autoMatchBankLines(selectedBankAccountId || bankAccounts[0]?.id)}
+          >
             Auto-cotejar ({suggested})
           </Button>
           <Button variant="contained" size="small" startIcon={<Upload size={15} />} onClick={() => setImportOpen(true)}>

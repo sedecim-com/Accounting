@@ -363,6 +363,15 @@ export interface CfdiPreRegistration {
   status: 'pending' | 'approved' | 'rejected';
 }
 
+export interface PayPeriodItem {
+  id: string;
+  pay_schedule_id?: string;
+  period_start: string;
+  period_end: string;
+  pay_date?: string;
+  status?: string;
+}
+
 export interface PayrollRun {
   id: string;
   period_label: string;

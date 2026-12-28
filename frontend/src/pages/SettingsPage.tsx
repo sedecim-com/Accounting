@@ -16,9 +16,9 @@ import {
   ToggleButtonGroup,
   Typography,
 } from '@mui/material';
-import { Activity, RefreshCw, Server } from 'lucide-react';
+import { Activity, LogIn, LogOut, RefreshCw, Server } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { pingMnemosineProbe } from '@/services/mnemosine-api';
+import { getGatewayLoginUrl, logoutGatewaySession, pingMnemosineProbe } from '@/services/mnemosine-api';
 import { kbIndex } from '@/services/kb-service';
 import { SoftLabel } from '@/components/SoftLabel';
 
@@ -27,7 +27,7 @@ export const SettingsPage: React.FC = () => {
   const [probeResult, setProbeResult] = useState<{ path: string; ok: boolean; status: number; detail: string; ms: number } | null>(null);
   const [probing, setProbing] = useState(false);
 
-  const testProbe = async (path: '/health' | '/live' | '/ready') => {
+  const testProbe = async (path: '/healthz' | '/health' | '/live' | '/ready') => {
     setProbing(true);
     try {
       const res = await pingMnemosineProbe(apiConfig.baseUrl, path);
@@ -36,6 +36,14 @@ export const SettingsPage: React.FC = () => {
     } finally {
       setProbing(false);
     }
+  };
+
+  const handleGatewayLogout = async () => {
+    const res = await logoutGatewaySession(apiConfig.baseUrl);
+    notify(
+      res.ok ? 'Sesión HttpOnly cerrada en el Web Gateway (/auth/logout).' : `No se pudo cerrar sesión: ${res.error}`,
+      res.ok ? 'success' : 'warning',
+    );
   };
 
   return (
@@ -110,20 +118,38 @@ export const SettingsPage: React.FC = () => {
                     <Checkbox
                       size="small"
                       checked={apiConfig.useGatewayCookie}
-                      onChange={(e) => updateApiConfig({ useGatewayCookie: e.target.checked })}
+                      onChange={(e) => updateApiConfig({ useGatewayCookie: e.target.checked, token: '' })}
                     />
                   }
-                  label="Usar sesión por cookie HttpOnly del Gateway (en lugar de Bearer JWT)"
+                  label="Usar sesión por cookie HttpOnly del Web Gateway BFF (recomendado: /auth/login + X-Mnemosine-Request)"
                 />
 
-                {!apiConfig.useGatewayCookie && (
+                {apiConfig.useGatewayCookie ? (
+                  <Alert severity="info" variant="outlined">
+                    El Web Gateway (<code>src/gateway/</code>) mantiene la sesión en cookie <code>HttpOnly; SameSite=Strict</code> sin exponer tokens a JavaScript y habilita lecturas seguras (<code>GET/HEAD</code>) en <code>/v1/**</code>.
+                    <Stack direction="row" spacing={1} sx={{ mt: 1 }}>
+                      <Button
+                        size="small"
+                        variant="outlined"
+                        startIcon={<LogIn size={14} />}
+                        component="a"
+                        href={getGatewayLoginUrl(apiConfig.baseUrl)}
+                      >
+                        Iniciar sesión OIDC (/auth/login)
+                      </Button>
+                      <Button size="small" variant="text" color="warning" startIcon={<LogOut size={14} />} onClick={handleGatewayLogout}>
+                        Cerrar sesión (/auth/logout)
+                      </Button>
+                    </Stack>
+                  </Alert>
+                ) : (
                   <TextField
                     size="small"
                     type="password"
-                    label="Token Bearer JWT (Authorization)"
+                    label="Token Bearer JWT temporal (solo en memoria)"
                     value={apiConfig.token}
                     onChange={(e) => updateApiConfig({ token: e.target.value })}
-                    helperText="Se guarda solo en localStorage de este navegador para tus pruebas locales."
+                    helperText="Por seguridad nunca se guarda en localStorage ni sessionStorage; se borra automáticamente al recargar la página."
                     fullWidth
                   />
                 )}
@@ -132,6 +158,7 @@ export const SettingsPage: React.FC = () => {
                   <Button variant="contained" startIcon={<RefreshCw size={15} />} disabled={liveSyncing} onClick={syncFromLiveApi}>
                     Sincronizar datos en vivo
                   </Button>
+                  <Button variant="outlined" size="small" disabled={probing} onClick={() => testProbe('/healthz')}>Probar /healthz</Button>
                   <Button variant="outlined" size="small" disabled={probing} onClick={() => testProbe('/health')}>Probar /health</Button>
                   <Button variant="outlined" size="small" disabled={probing} onClick={() => testProbe('/live')}>Probar /live</Button>
                   <Button variant="outlined" size="small" disabled={probing} onClick={() => testProbe('/ready')}>Probar /ready</Button>
