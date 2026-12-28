@@ -346,6 +346,7 @@ describe('SD-004 · how the remote terminal is built', () => {
     for (const id of ['S3', 'S12', 'S13']) expect(choice(id), id).toContain('`Idempotency-Replay-Only`');
     expect(lacks(choice('S13'), ['412', '401', '409', '502', '503', '`--idempotency-key <llave>`'])).toEqual([]);
     expect(passage(choice('S12'), '`--idempotency-key`'), 'every write takes a typed key').toContain('las 195 aceptan');
+    expect(rows(section(SD, '1. '), /^C8$/).join(' '), 'the piece of RF-05 on that side').toContain('una respuesta perdida');
     const lost = rows(failing, /^(La conexión se corta|La respuesta se pierde|El servidor (se apaga|cae))/);
     expect(lost).toHaveLength(4);
     for (const [what, , terminal] of lost) {
@@ -364,6 +365,7 @@ describe('SD-004 · how the remote terminal is built', () => {
     const calling = ['cfdi status sync', 'fx rate download', 'outbox run', 'sat download check', 'sat download create', 'sat package download'];
     expect(lacks(quiet, calling.map((command) => `\`${command}\``))).toEqual([]);
     expect(rule(choice('S12'), 7)).toContain('`--live`');
+    expect(owed('RF-07'), 'an act, and not each command of its class').toContain('(a) Dado un acto');
   });
 
   it('says where to look when the end of an act is not known, and who does not answer from its own record', () => {
@@ -411,6 +413,7 @@ describe('SD-004 · how the remote terminal is built', () => {
     const [, term] = /\b(\d+) días\b/.exec(rule(choice('S12'), 6)) ?? [];
     expect(Number(term)).toBeGreaterThan(0);
     for (const text of [choice('S16'), personal, owed('RNF-06')]) expect(text).toContain(`${term} días`);
+    expect(lacks(owed('RF-05'), ['sin los bytes', 'RNF-06']), 'what a repeated key brings back').toEqual([]);
   });
 
   it('cites who says which measures, and makes them steps before it is switched on', () => {
@@ -422,6 +425,7 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(passage(personal, 'artículo 19')).toMatch(/De una escritura[\s\S]*De una lectura/);
     expect(lacks(passage(personal, 'otra empresa'), ['artículo 51', 'artículos 35 y 36'])).toEqual([]);
     expect(owed('RNF-06'), 'the ending that leaves no row').toContain('salvo');
+    expect(rows(section(PRD, '2. '), /^Firma$/).join(' '), 'the metric is that target').toContain('RNF-06');
   });
 
   it('gives no output the name of an official document that it is not', () => {

@@ -45,7 +45,7 @@ La primera entrega vive entera en este repositorio. Ningún otro de Sedecim camb
 | C5 | Los archivos de una corrida, en el servidor | La carpeta `cli-gateway/` de C2 | Nacen y se borran con la corrida | MNE-001-708 |
 | C6 | La llave de cada escritura, y cuánto tiempo se guarda lo que imprimió | `src/api/rest/middleware/idempotencia.ts`, `src/api/rest/risk.ts` y `src/index.ts` | Es la llave que `/v1` ya tiene, extendida a las rutas generadas | MNE-001-709 |
 | C7 | El perfil remoto de la terminal: con qué servidor habla, qué manda y qué imprime | La carpeta nueva `remote/`, en `src/cli/` | Es parte del mismo programa: la persona no instala nada más | MNE-001-711, 712 |
-| C8 | Los archivos y la confirmación, en la máquina de la persona | La carpeta `remote/` de C7 | Sólo la terminal ve los archivos y la pantalla de la persona | MNE-001-713 |
+| C8 | Los archivos, la confirmación y la pregunta por una respuesta perdida, en la máquina de la persona | La carpeta `remote/` de C7 | Sólo la terminal ve los archivos y la pantalla de la persona | MNE-001-713 |
 | C9 | El diagnóstico cuando hay un servidor nombrado | `src/cli/doctor-command.ts`, `src/cli/status-command.ts` y `src/cli/mnemosine.ts` | Son los comandos que ya lo dan | MNE-001-714 |
 | C10 | La conformidad de las lecturas y el censo de paridad | `tests/`, y `rest-cli-parity.json`, nuevo, en `docs/` | Comparan las dos puertas y no son de ninguna | MNE-001-718, 719 |
 | C11 | El interruptor y el despliegue | `src/index.ts`, `src/config/index.ts`, `.env.example` y `docs/RUNBOOK.md` | Donde el servidor arranca y se configura | MNE-001-706 |
