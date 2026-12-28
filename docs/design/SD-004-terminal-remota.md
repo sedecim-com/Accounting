@@ -279,6 +279,8 @@ Lo demás del ensayo no es una promesa. Entre él y el acto otra persona puede c
 
 Cuatro opciones convierten un comando irreversible en una consulta: `close --check`, `close --list`, `close --json` y `draft approve --query`. Con una de ellas la petición va como una lectura, sin ensayo, pregunta ni llave.
 
+**Sin `--live` no se pregunta nada.** Seis comandos llaman a un servicio de fuera sólo cuando se teclea esa opción: `cfdi status sync`, `fx rate download`, `outbox run`, `sat download check`, `sat download create` y `sat package download`. Sin ella no llaman a nadie, así que van como se teclearon, sin ensayo ni pregunta. Y lo que S3 no deja viajar, como `outbox run --live` sin identificadores, se rechaza antes del ensayo y no después del sí.
+
 Dos comandos piden hoy escribir un nombre para confirmar: el del periodo en `close --hard` y el RFC en `sat cred revoke`. A distancia basta un sí, porque antes se vio el ensayo y el acto no puede caer en otro periodo.
 
 **Una respuesta perdida se pregunta; el acto no se repite solo.** Se pierde cuando la conexión se corta, o cuando contesta otro, como la página de un proxy. Entonces la terminal manda los mismos bytes con la misma llave y la cabecera `Idempotency-Replay-Only`, cada 2 segundos y durante 150 como mucho. Preguntar no arranca nada ni ocupa un lugar (S7). El servidor da la respuesta guardada; un 409, si la corrida sigue; o un 412, si no tiene ninguna.
@@ -383,7 +385,7 @@ Una sola regla para las 195 escrituras que corre el servidor:
 4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con el código que sea. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
 5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 127 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
 6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho.
-7. **Un comando irreversible o externo pide `dryRun` o `yes`;** sin uno de los dos es un 400, y no arranca nada. No los piden las cuatro consultas de S13, ni quien sólo pregunta por una respuesta.
+7. **Un comando irreversible o externo pide `dryRun` o `yes`;** sin uno de los dos es un 400, y no arranca nada. No los piden las cuatro consultas de S13, los seis comandos sin `--live`, ni quien sólo pregunta por una respuesta.
 
 Un ensayo va sin llave. Si alguien usa la misma llave para el ensayo y para el acto, el acto recibe 409, porque son dos peticiones distintas: nunca recibe el texto del ensayo.
 

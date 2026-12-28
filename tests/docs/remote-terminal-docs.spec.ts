@@ -353,6 +353,13 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(rows(failing, /^La respuesta se pierde/).join(' ')).toContain('con 0 o con 11');
   });
 
+  it('asks no question where no service outside is called', () => {
+    const quiet = passage(choice('S13'), '`--live`');
+    const calling = ['cfdi status sync', 'fx rate download', 'outbox run', 'sat download check', 'sat download create', 'sat package download'];
+    expect(lacks(quiet, calling.map((command) => `\`${command}\``))).toEqual([]);
+    expect(rule(choice('S12'), 7)).toContain('`--live`');
+  });
+
   it('says where to look when the end of an act is not known, and who does not answer from its own record', () => {
     const silent = [
       'bill inbox run', 'close', 'depreciation post', 'entry post', 'entry reverse', 'entry void', 'onboard',
