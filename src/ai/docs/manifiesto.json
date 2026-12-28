@@ -179,7 +179,7 @@
     "src/ai/onboarding-service.ts": "a34fd6b39fe398e3e44e6a953976148d7614da80",
     "src/services/reporting/cash-flow-service.ts": "760ac0a8280139b45d1f30f9d45cc051e8b5bf74",
     "src/services/reporting/cash-flow-reconcile.ts": "927f42763a2ef7a3f7ead8f98205c2b1c6de7678",
-    "src/index.ts": "bf1792ddc53b6f89ae555c44b9af45f3fcf571b3",
+    "src/index.ts": "3b988fad3055e90e3814c7b9e6880a47bd227c70",
     "src/ai/tools/report-tools.ts": "9236e93ed179b0e8564ac48311c867ec124ce402",
     "src/ai/tools/question-tools.ts": "e150b1464001cbcb83df3fbb3411e1d88a3d7d18",
     "src/ai/memory-service.ts": "c35c49ad01e94f5e0b732f6a49e472de4f5be3ba",

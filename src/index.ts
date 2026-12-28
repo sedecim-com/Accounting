@@ -15,7 +15,7 @@ import { errorHandler, routeNotFound } from './api/rest/middleware/error-handler
 import { emptyBodyAsObject } from './api/rest/middleware/async-handler.js';
 import { rateLimiter, preAuthRateLimiter } from './api/rest/middleware/rate-limiter.js';
 import { resolverTrustProxy } from './api/rest/trust-proxy.js';
-import { metricsMiddleware, metricsHandler } from './api/rest/middleware/metrics.js';
+import { metricsAccessGuard, metricsMiddleware, metricsHandler } from './api/rest/middleware/metrics.js';
 import { correlationIdMiddleware, enrichLogContextMiddleware } from './api/rest/middleware/correlation.js';
 import { negotiateLocale } from './api/rest/middleware/locale.js';
 import { logger } from './utils/logger.js';
@@ -135,10 +135,10 @@ export async function bootstrap(): Promise<Express> {
 
   app.use(morgan(config.env === 'production' ? 'combined' : 'dev'));
 
-  // Metrics — instrument every request, expose /metrics before auth so that
-  // Prometheus scrapers don't need a JWT (gate by IP allowlist at the LB).
+  // Metrics — instrument every request, and guard GET /metrics so public hosts
+  // (e.g. Cloud Run) fail closed unless METRICS_AUTH_TOKEN or METRICS_PUBLIC=true is set.
   app.use(metricsMiddleware);
-  app.get('/metrics', metricsHandler);
+  app.get('/metrics', preAuthRateLimiter, metricsAccessGuard, metricsHandler);
 
   // ─── Health probes (no auth) ───
   // /live  — process is up (does not touch dependencies). For k8s livenessProbe.

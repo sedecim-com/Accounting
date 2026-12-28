@@ -111,18 +111,24 @@ bash scripts/verify-isolation.sh
    `aud-7-bitacora`, no `patch-1`).
 2. Un PR por idea. Un PR que arregla tres cosas no se puede revisar ni revertir.
 3. PR contra `develop`: el flujo es `feature → develop → release → main`
-   (`docs/adr/0008-develop-release-branches.md`). Una misma regla de GitHub
-   protege `develop`, `release` y `main`: PR obligatorio, sin aprobaciones
-   requeridas, y ni borrado ni `push --force`; los administradores de la
-   organización pueden saltarla. La revisión humana que pide cada issue la
-   fija `docs/ROUTING.md` («Quién revisa»).
-4. La CI debe estar en verde: **Tipos**, **Pruebas unitarias**, **Integración
-   contra Postgres**, **Aislamiento por inquilino**, **Estado del plan** y
-   **Commit subjects**. Un rojo se arregla, no se explica en un comentario.
-   Cuáles de ellos *bloquean* el botón de fusionar lo decide la lista de
-   comprobaciones obligatorias del repositorio, un ajuste fuera del árbol: al
-   2026-11-16 nombra cinco, todos menos **Commit subjects**
-   (`docs/PROCESS.md` §3).
+   (`docs/adr/0008-develop-release-branches.md`). El ruleset `branch rules`
+   (`id: 8202428`) protege `develop`, `release`, `main`, `dev`, `uat`, `beta` y
+   temporalmente `claude/next-1-1`: PR obligatorio, `require_code_owner_review:
+   true`, `dismiss_stale_reviews_on_push: true`, resolución de hilos
+   obligatoria, y ni borrado ni `push --force`. Únicamente `OrganizationAdmin`
+   tiene exención de bypass (ningún bot —ni `sedecim-wright[bot]` ni
+   `sedecim-warden[bot]`— tiene bypass). Todo PR fuera de `.github/CODEOWNERS`
+   pasa con CI verde más **`warden/review`**; todo PR que toque una ruta
+   listada en `.github/CODEOWNERS` exige además `APPROVE` explícito de
+   `@vic2099`. El auto-merge (`--auto --squash`) sólo aplica en D1–D2/A1–A2
+   fuera de `CODEOWNERS` (`docs/ROUTING.md`, «Quién revisa»).
+4. La CI y la revisión independiente deben estar en verde: los **9 checks
+   requeridos de CI** (**Tipos**, **Pruebas unitarias**, **Integración contra
+   Postgres**, **Aislamiento por inquilino**, **Estado del plan**, **Lint**,
+   **Commit subjects**, **Branch flow** y **Ensayo de restauración**) más el
+   status check requerido **`warden/review`** emitido por `sedecim-warden[bot]`
+   (App `6425894`, `docs/PROCESS.md` §3). Un rojo se arregla, no se explica en
+   un comentario.
 5. Si el cambio cierra un paquete del plan, añádelo a la lista `--exigir` de
    `.github/workflows/ci.yml` **en el mismo commit que lo cierra**. Si reabre
    uno, quítalo de la lista ahí mismo y di por qué en el cuerpo: la reapertura

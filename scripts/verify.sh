@@ -34,7 +34,7 @@ for key in DATABASE_URL MIGRATION_DATABASE_URL TEST_ADMIN_DATABASE_URL; do
   [ -z "$value" ] || export "$key=$value"
 done
 
-GATES="typecheck typecheck-tests lint icu unit plan catalog corpus history openapi ux language repo-map manifest build integration restore isolation eval commit-subjects branch-flow"
+GATES="typecheck typecheck-tests lint icu unit plan catalog corpus history openapi ux language repo-map manifest build frontend-build integration restore isolation eval commit-subjects branch-flow"
 
 VERBOSE=0
 INTEGRATION=1
@@ -165,6 +165,14 @@ elif have_db_admin; then
   skip_gate build         "psql is not installed"
 else
   skip_gate build         "$(no_db_reason)"
+fi
+
+# ci: npm run build
+# (CI job «Frontend (web console)» runs this inside frontend/ after npm ci)
+if [ -d frontend/node_modules ]; then
+  run_gate frontend-build npm --prefix frontend run --silent build
+else
+  skip_gate frontend-build "frontend/node_modules is not installed (run npm ci in frontend/)"
 fi
 
 # ci: npm run test:integration -- --coverage

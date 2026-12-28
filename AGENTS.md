@@ -1,13 +1,13 @@
 # AGENTS.md — contrato para cualquier agente que trabaje en este repositorio
 
-Esto se aplica igual a Claude Code, Codex, Grok Build, o cualquier ejecutor barato de L1. No es estilo: son las condiciones bajo las que un cambio puede tocar el dinero de alguien sin romperlo. Ver también [CONTRIBUTING.md](CONTRIBUTING.md) (la versión humana de este mismo contrato) y [docs/SCOPE.md](docs/SCOPE.md), [docs/PROCESS.md](docs/PROCESS.md), [docs/ROUTING.md](docs/ROUTING.md).
+Esto se aplica igual a Hermes (`default` / `wright` / `warden`), Claude Code, Antigravity, Codex, Grok Build, o cualquier ejecutor de agente. No es estilo: son las condiciones bajo las que un cambio puede tocar el dinero de alguien sin romperlo. Ver también [CONTRIBUTING.md](CONTRIBUTING.md) (la versión humana de este mismo contrato) y [docs/SCOPE.md](docs/SCOPE.md), [docs/PROCESS.md](docs/PROCESS.md), [docs/ROUTING.md](docs/ROUTING.md).
 
 ## Antes de escribir una línea
 
 1. Lee la issue completa, **y su comentario de clasificación**:
    - su dificultad `difficulty:D*` decide tu modelo y tu presupuesto (`docs/ROUTING.md`);
    - su autonomía `autonomy:A*` decide si puedes implementar o sólo proponer;
-   - su `status:*` dice si puedes tomarla. Sólo `status:agent-ready` se toma; en D3 y D4, además, con `/confirmar` de un humano o del coordinador en nombre del dueño (`docs/ROUTING.md`, «Quién revisa»).
+   - su `status:*` dice si puedes tomarla. Sólo `status:agent-ready` se toma; en D3 y D4, además, con `/confirmar` del dueño (`@vic2099`) o, fuera de rutas críticas, de `default` con autorización trazada de Victor (`docs/ROUTING.md`, «Quién revisa»).
 2. Lee [`docs/REPO_MAP.md`](docs/REPO_MAP.md) antes de abrir archivos:
    - ubica el módulo, busca el símbolo con `rg` y lee rangos de líneas;
    - un archivo de la lista de «1 000 líneas o más» no se lee completo; `src/plan/criteria/e1-2.ts`, por ejemplo, pasa de 2 800.
@@ -40,15 +40,18 @@ Esto se aplica igual a Claude Code, Codex, Grok Build, o cualquier ejecutor bara
 
 ## Límites
 
-- **Sin aprobación humana explícita, no modificas:**
-  - migraciones ya aplicadas en `src/database/migrations/`: se añade una nueva, nunca se edita una vieja;
-  - `src/database/rls-policies.sql`, `src/ai/floor.ts`, `src/services/fiscal-credentials/`, `src/services/vault/`;
-  - `.github/workflows/` y `.github/CODEOWNERS`;
-  - `docs/ROUTING.md`, que fija tu propio modelo y presupuesto.
+- **Sin aprobación humana explícita (`APPROVE` de `@vic2099` en `.github/CODEOWNERS`), no modificas:**
+  - `src/database/migrations/`: toda migración —aditiva o destructiva— exige `APPROVE` de `@vic2099`, y nunca se edita una migración ya aplicada (siempre se añade una nueva);
+  - `src/database/rls-policies.sql`, `scripts/provision-roles.sql`, `src/ai/floor.ts`, `src/services/fiscal-credentials/`, `src/services/vault/`;
+  - `.github/workflows/` (además `sedecim-wright[bot]` carece de `workflows: write`) y `.github/CODEOWNERS`;
+  - `docs/ROUTING.md` y `AGENTS.md`, que fijan el gobierno, los modelos y el presupuesto de los agentes.
 - **No añades dependencias** sin justificarlo en el PR.
 - **Datos:** nunca reales. Sólo `tests/fixtures/` y generadores sintéticos.
 - **Ambigüedad:** si la issue es ambigua, pregunta en la issue y pon `status:needs-clarification`. No adivines (ver «Si el plan está mal»).
-- **Fusiones:** no fusionas PRs y no apruebas tu propio trabajo. La puerta es la CI, sin revisión obligatoria de otro modelo, y la revisión humana que piden `docs/ROUTING.md` o A2/A3 sigue en pie. La única excepción es el coordinador, dentro de la delegación del dueño (`docs/ROUTING.md`, «Quién revisa»), que ningún otro agente hereda.
+- **Identidades, revisión y fusiones:**
+  - **Implementación autónoma (`sedecim-wright[bot]`, App `6425867`):** abre PRs con etiqueta `agent-authored` en ramas `wright/*`, sin `workflows: write`, sin `administration` y sin bypass. Nunca aprueba ni fusiona su propio trabajo.
+  - **Revisión independiente (`sedecim-warden[bot]`, App `6425894`):** estrictamente solo lectura de código; audita diff, HEAD SHA, CI e invariantes, emite review formal en GitHub y publica el status check requerido **`warden/review`**.
+  - **Política de fusión (1A):** el auto-merge (`--auto --squash`) sólo aplica en PRs **D1–D2 / A1–A2 fuera de `.github/CODEOWNERS`** una vez verdes los 9 checks de CI y `warden/review`. Todo PR que toque cualquier ruta de `.github/CODEOWNERS` o sea **D3–D4 / A3** exige `APPROVE` explícito y fusión humana de `@vic2099` (`docs/ROUTING.md`, «Quién revisa»).
 
 ## Ciclo de trabajo, y cuidar los tokens
 
@@ -146,9 +149,12 @@ que **sólo encoge**, tramo a tramo.
 - Antes de auditar una rama, haz `git fetch`: un ref local desfasado miente sobre lo que ya se hizo.
 - Si trabajas en un árbol que otra sesión puede estar editando a la vez, verifica en un worktree del commit real, no en tu copia de trabajo.
 
-## Conflictos
+## Conflictos y coexistencia entre herramientas
 
-Se resuelven por fusión (`git merge`), nunca por `rebase` ni `push --force`. Dos sesiones de agente pueden estar trabajando sobre la misma rama a la vez — ver `docs/HISTORY.md`, Sprint 1 a 6, donde esto ocurrió literalmente y produjo commits `Fusionar main: ...` legítimos, no accidentes a limpiar.
+- **Resolución de conflictos:** se resuelven por fusión (`git merge`), nunca por `rebase` ni `push --force` (ver `docs/HISTORY.md`, Sprint 1 a 6, donde las fusiones de ramas concurrentes produjeron commits `Fusionar main: ...` legítimos, no accidentes a limpiar).
+- **Prefijos de rama por herramienta:** Hermes `wright` usa `wright/*`, Claude Code Desktop usa `claude/*` y Antigravity / trabajo manual web usa `feat/*` (`fix/*`, `web/*`).
+- **Nunca editar la misma rama simultáneamente:** dos herramientas o sesiones no editan ni empujan sobre la misma rama a la vez.
+- **Candado y handoff:** antes de tomar una issue, verifica `git fetch` y que no tenga `status:agent-working` activo (`< 24 h`) ni PR abierto; al reclamarla, marca `status:agent-working` con comentario `[claim]`. Cualquier relevo entre herramientas pasa por un bloque **Checkpoint** en la issue/PR con rama, último SHA y pasos pendientes.
 
 ## Si el plan está mal
 
