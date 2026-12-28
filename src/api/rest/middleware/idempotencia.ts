@@ -91,7 +91,12 @@ export const CABECERA_REPETIDO = 'Idempotency-Replayed';
  */
 type RespuestaGrabada = { estado: number; cuerpo?: unknown };
 
-/** What the record of the request keeps of an answer's body. The answer itself goes out whole. */
+/**
+ * What the record of the request keeps of an answer's body. The answer itself
+ * goes out whole. A repeated answer passes through it too, because a key can
+ * have been recorded before its route kept a summary: applied to a summary it
+ * must return the same summary.
+ */
 export type RecordedBody = (body: unknown) => unknown;
 
 /**
@@ -210,15 +215,15 @@ function llaveDe(req: Request): string | undefined {
   return clave;
 }
 
-/** Devuelve la respuesta grabada, con su código original. */
-function responderRepetido(res: Response, grabada: RespuestaGrabada): void {
+/** Devuelve la respuesta grabada, con su código original y lo que la ruta conserva de su cuerpo. */
+function responderRepetido(res: Response, grabada: RespuestaGrabada, recorded: RecordedBody): void {
   res.setHeader(CABECERA_REPETIDO, 'true');
   // Sin cuerpo grabado (un 204, p.ej.) no se inventa uno: `end()`.
   if (grabada.cuerpo === undefined) {
     res.status(grabada.estado).end();
     return;
   }
-  res.status(grabada.estado).json(grabada.cuerpo);
+  res.status(grabada.estado).json(recorded(grabada.cuerpo));
 }
 
 /** The guards of a route besides `requirePermission`, which carries its own mark. */
@@ -368,7 +373,7 @@ export function bajoLlaveDeIdempotencia(recorded: RecordedBody = (body) => body)
         if (acto.repetido) {
           // `fn` no llegó a correr: nada que soltar, y la respuesta es la
           // grabada.
-          responderRepetido(res, acto.resultado);
+          responderRepetido(res, acto.resultado, recorded);
           return;
         }
         // La llave ya está en la base. Ahora sale la respuesta.

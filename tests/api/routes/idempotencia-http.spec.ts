@@ -113,6 +113,7 @@ beforeAll(async () => {
       recorded: (body) => ({ summary: (body as { summary: string }).summary }),
     }),
     asyncHandler(async (_req: Request, res: Response) => {
+      corridas.files = (corridas.files ?? 0) + 1;
       res.json({ content: 'the whole file', summary: 'one line' });
     })
   );
@@ -370,5 +371,14 @@ describe('a route says what the record of the request keeps', () => {
     expect([...almacen.filas.values()].map((row) => row.resultado)).toEqual([{ estado: 200, cuerpo: { summary: 'one line' } }]);
     const second = await pedir('POST', '/v1/files', { cuerpo: {}, llave: 'F-1' });
     expect(second).toEqual({ status: 200, body: { summary: 'one line' }, repetida: true });
+  });
+
+  it('a key recorded with the whole answer gets the same summary, with its status code, and the act does not run again', async () => {
+    await pedir('POST', '/v1/files', { cuerpo: {}, llave: 'F-2' });
+    const [row] = almacen.filas.values();
+    row.resultado = { estado: 201, cuerpo: { content: 'the whole file', summary: 'one line' } };
+    const again = await pedir('POST', '/v1/files', { cuerpo: {}, llave: 'F-2' });
+    expect(again).toEqual({ status: 201, body: { summary: 'one line' }, repetida: true });
+    expect(corridas.files).toBe(1);
   });
 });

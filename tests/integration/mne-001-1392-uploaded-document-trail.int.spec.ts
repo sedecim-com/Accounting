@@ -100,8 +100,9 @@ async function approvedPaycheck(country: 'MX' | 'US'): Promise<{ run: string; pa
 }
 
 /**
- * One request sent twice with one key. The first answer is whole; the second
- * is the first without `file`, and so is what the record keeps. Returns the summary.
+ * One request sent three times with one key. The first answer is whole; the second
+ * is the first without `file`, and so is what the record keeps. The third finds a
+ * record of the whole answer and gets what the second got. Returns the summary.
  */
 async function repeated(route: string, body: unknown, file: string, holds: string): Promise<unknown> {
   const key = randomUUID();
@@ -113,6 +114,13 @@ async function repeated(route: string, body: unknown, file: string, holds: strin
   expect(second).toEqual({ ...first, body: { ...first.body, data: summary }, repetida: true });
   const { rows } = await query('SELECT resultado FROM idempotency_keys WHERE tenant_id = $1 AND clave = $2', [f.tenantId, key]);
   expect(rows).toEqual([{ resultado: { estado: 200, cuerpo: second.body } }]);
+  // A key whose record has the whole answer, as one from before the route kept a summary.
+  const recordedWhole = await query(
+    'UPDATE idempotency_keys SET resultado = $3 WHERE tenant_id = $1 AND clave = $2',
+    [f.tenantId, key, JSON.stringify({ estado: first.status, cuerpo: first.body })]
+  );
+  expect(recordedWhole.rowCount).toBe(1);
+  expect(await send(route, body, key)).toEqual(second);
   return summary;
 }
 
