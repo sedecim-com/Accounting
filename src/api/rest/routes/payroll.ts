@@ -301,7 +301,7 @@ router.post(
   })
 );
 
-router.post('/employees/:id/terminate', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'employees.termination_date/status; ninguna poliza' }), requirePermission('payroll:update'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+router.post('/employees/:id/terminate', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'employees.termination_date/status, and employees.puesto: the position held on that day; no journal entry' }), requirePermission('payroll:update'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { termination_date, termination_reason } = req.body;
   if (!termination_date) throw new ValidationError('termination_date required');
   await terminateEmployee(

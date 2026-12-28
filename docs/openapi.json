@@ -6799,7 +6799,7 @@
         "x-exige-marcha-seca": false,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": false,
-        "x-escribe": "employees.termination_date/status; ninguna poliza",
+        "x-escribe": "employees.termination_date/status, and employees.puesto: the position held on that day; no journal entry",
         "x-permisos-requeridos": [
           "payroll:update"
         ],
