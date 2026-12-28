@@ -424,7 +424,8 @@ router.get('/pay-runs/:id', requirePermission('payroll:read'), requireEntityAcce
 
 // ---------- MX CFDI payroll (Nomina complement) ----------
 // CONTRACT (MNE-001-1392): the record of the request keeps the summary, not the
-// receipt, so `xml` is only in the first answer to an Idempotency-Key.
+// document sent to the PAC, so `xml` is only in the first answer to an
+// Idempotency-Key. No answer carries the stamped one: keeping it is MNE-001-901.
 const receiptSummary = (body: unknown): unknown => {
   const { data: { xml: _file, ...summary }, ...rest } = body as { data: Record<string, unknown> };
   return { ...rest, data: summary };
