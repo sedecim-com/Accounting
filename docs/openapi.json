@@ -7267,7 +7267,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": false,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "direct_deposit_batches + paychecks.direct_deposit_batch_id; produce la instruccion de pago que el banco ejecuta",
+        "x-escribe": "direct_deposit_batches + paychecks.direct_deposit_batch_id; produce la instruccion de pago que el banco ejecuta. With an Idempotency-Key, data.content is only in the first answer: the record of the request keeps the summary, not the file",
         "x-alcance-idempotencia": "POST /v1/payroll/nacha",
         "x-permisos-requeridos": [
           "payroll:approve"
@@ -7822,7 +7822,7 @@
         "x-exige-marcha-seca": true,
         "x-exige-compuerta-en-vivo": true,
         "x-exige-llave-de-idempotencia": true,
-        "x-escribe": "TIMBRA el CFDI de nomina ante un PAC",
+        "x-escribe": "TIMBRA el CFDI de nomina ante un PAC. With an Idempotency-Key, data.xml is only in the first answer: the record of the request keeps the summary, not the file",
         "x-alcance-idempotencia": "POST /v1/payroll/paychecks/:id/cfdi-nomina",
         "x-permisos-requeridos": [
           "payroll:approve"

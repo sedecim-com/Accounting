@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { Request, Response, NextFunction } from 'express';
 import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../../database/connection.js';
@@ -73,7 +74,7 @@ function nameForms(name: string): { joined: string; words: string[] } {
 const INSIDE = [
   'secret', 'password', 'passwd', 'passphrase', 'contrasena', 'token',
   'api_key', 'private_key', 'access_key',
-  'clabe', 'curp', 'account_number', 'routing_number', 'card_number',
+  'clabe', 'curp', 'account_number', 'routing_number', 'card_number', 'infonavit_credit_number',
 ].map((stem) => nameForms(stem).joined);
 
 const AT_END = ['key', 'bank_account'].map((stem) => nameForms(stem).joined);
@@ -94,13 +95,24 @@ function isSensitive(name: string, payroll: boolean): boolean {
   );
 }
 
+// CONTRACT (MNE-001-1392): what the row keeps of an uploaded document is its hash, the one
+// `xml_documents.xml_hash` holds, and its size in bytes.
+const DOCUMENT = ['xml_content', 'xml_contents'].map((name) => nameForms(name).joined);
+
+function hashAndSize(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(hashAndSize);
+  if (typeof value !== 'string') return value;
+  return { sha256: createHash('sha256').update(value).digest('hex'), bytes: Buffer.byteLength(value) };
+}
+
 /** Copia el cuerpo con los campos sensibles sustituidos, a cualquier profundidad. */
 export function redactarSensibles(valor: unknown, { payroll = false } = {}): unknown {
   if (Array.isArray(valor)) return valor.map((v) => redactarSensibles(v, { payroll }));
   if (valor === null || typeof valor !== 'object') return valor;
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(valor as Record<string, unknown>)) {
-    out[k] = isSensitive(k, payroll) ? '[REDACTADO]' : redactarSensibles(v, { payroll });
+    const kept = DOCUMENT.includes(nameForms(k).joined) ? hashAndSize(v) : v;
+    out[k] = isSensitive(k, payroll) ? '[REDACTADO]' : redactarSensibles(kept, { payroll });
   }
   return out;
 }
