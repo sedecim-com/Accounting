@@ -42,6 +42,10 @@ function section(text: string, title: string): string {
   return parts.length === 1 ? parts[0] : '';
 }
 
+/** The headings with nothing of their own under them: another heading follows at once. */
+const bare = (text: string): string[] =>
+  [...`${text}\n## `.matchAll(/^#{2,3} (.+)\n\s*(?=#{2,3} )/gm)].map(([, title]) => title);
+
 const numbered = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `${prefix}-${String(i + 1).padStart(2, '0')}`);
 
@@ -73,6 +77,23 @@ describe('PRD-004 · what the remote terminal owes', () => {
       '8. Supuestos, riesgos y preguntas abiertas',
       '9. Aprobaciones',
     ]);
+  });
+
+  it('keeps the parts of each section, and none is empty', () => {
+    expect(headings(PRD, '###')).toEqual([
+      '1.1 Qué existe hoy',
+      '1.2 Cuántos comandos viajan',
+      '1.3 Tres cosas que se llaman «gateway»',
+      '6.1 Lo que una sola petición no puede llevar',
+      '7.1 Informe de contexto',
+      '7.2 El diseño que se recomienda',
+      '7.3 De qué depende',
+      '8.1 Decisiones del dueño, ya tomadas',
+      '8.2 Dos puntos que se aprueban con este documento',
+      '8.3 Supuestos',
+      '8.4 Riesgos',
+    ]);
+    expect(bare(PRD)).toEqual(['7. Reutilización y dependencias de plataforma', '8. Supuestos, riesgos y preguntas abiertas']);
   });
 
   it('gives each requirement a number of its own, a priority and a case that can be run', () => {
@@ -166,6 +187,26 @@ describe('SD-004 · how the remote terminal is built', () => {
       '10. Trazabilidad',
       'Anexo A. Qué permiso pide cada comando',
       'Anexo B. Los comandos que se quedan',
+    ]);
+  });
+
+  it('keeps the parts that carry no number, and none is empty', () => {
+    expect(headings(SD, '###').filter((title) => !/^(S\d+|Flujo \d) · /.test(title))).toEqual([
+      'Lo que cambia y lo que se consume',
+      'Qué pasa cuando algo falla',
+      'Datos personales',
+      'Lo que no se toca',
+      'El orden de la compuerta de seguridad',
+      'El clúster de Sedecim (1.2)',
+    ]);
+    expect(bare(SD)).toEqual([
+      '2. Contratos',
+      '3. Modelo de datos y migraciones',
+      '4. Flujos',
+      '5. Fallas',
+      '6. Seguridad y datos personales',
+      '7. Observabilidad',
+      '8. Despliegue',
     ]);
   });
 
