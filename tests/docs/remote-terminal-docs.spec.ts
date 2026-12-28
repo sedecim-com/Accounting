@@ -364,6 +364,15 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(rows(failing, /^La respuesta se pierde/).join(' ')).toContain('con 0 o con 11');
   });
 
+  it('never keeps an ending that a yes would change: there nothing was written', () => {
+    const same = rule(choice('S12'), 3);
+    expect(lacks(same, ['`yes` y `resolved` no cuentan']), 'the send with a yes is the same request').toEqual([]);
+    const never = ['Dos finales no se guardan nunca', 'el 10', 'el 6', '`resolved`', 'no se escribió nada', 'S13'];
+    expect(lacks(rule(choice('S12'), 4), never), 'S12 rule 4').toEqual([]);
+    expect(rows(failing, /^La conexión se corta/).join(' ')).toContain('salvo los dos que no se guardan (S12)');
+    expect(owed('RF-05')).toMatch(/\(b\)[^(]*salvo la que no hizo nada porque le faltaba un sí o porque ya no era lo confirmado/);
+  });
+
   it('asks no question where no service outside is called', () => {
     const quiet = passage(choice('S13'), '`--live`');
     const calling = ['cfdi status sync', 'fx rate download', 'outbox run', 'sat download check', 'sat download create', 'sat package download'];
