@@ -374,6 +374,13 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(part(SD, 'Flujo 3 · '), 'a file lost with its answer').toMatch(/`pay-run deposit generate`[^\n]*`--replace/);
   });
 
+  it('gives the process whole paths, and a language when nobody chose one', () => {
+    const paths = ['DATABASE_SSL_CA', 'NODE_EXTRA_CA_CERTS', 'VAULT_DIR', 'VAULT_KEY_FILE'];
+    expect(lacks(passage(choice('S6'), 'ruta completa'), paths.map((name) => `\`${name}\``))).toEqual([]);
+    const [language] = rows(choice('S6'), /^De la pasarela$/).filter(([, variables]) => names(variables).includes('MNEMOSINE_LOCALE'));
+    expect(language[2]).toContain('el de la entidad de la petición');
+  });
+
   it('gives no output the name of an official document that it is not', () => {
     for (const [file, text] of [[PRD_FILE, PRD], [SD_FILE, SD]]) expect(text, file).not.toMatch(/cédula del SUA/i);
   });

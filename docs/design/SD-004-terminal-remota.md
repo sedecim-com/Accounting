@@ -101,7 +101,7 @@ Lo que no es del comando va en cabeceras:
 | `x-entity-id` | El `id` de la entidad (S10) | Vale la única que la persona alcanza. Si son varias, 400, salvo en los comandos que no trabajan con una |
 | `Idempotency-Key` | La llave de una escritura (S12) | Corre sin llave. La terminal manda siempre una |
 | `Idempotency-Replay-Only` | Pregunta por la respuesta guardada bajo la llave, sin correr nada (S13) | Es un envío como cualquiera |
-| `Accept-Language` | El idioma que la persona eligió | El comando habla el de la entidad, como en la terminal |
+| `Accept-Language` | El idioma que la persona eligió | El comando habla el de la entidad de la petición y, sin entidad, el español de México, como en la terminal |
 | `X-Request-Id` | Un UUID que identifica la petición hasta la bitácora (MNE-001-288) | El servidor pone uno. También cambia el que no sea un UUID, y la respuesta dice cuál puso |
 
 El cuerpo entero no pasa de los 10 MB que la API ya acepta. Un texto no pasa de 100,000 bytes, los textos juntos no pasan de 1 MB y ninguno lleva el carácter NUL (S7).
@@ -252,15 +252,17 @@ Más adelante un comando puede correr dentro del servidor, detrás del mismo con
 |---|---|---|
 | Del servidor | `DATABASE_URL`, `DATABASE_PROVIDER`, `DATABASE_SSL_MODE`, `DATABASE_SSL_CA`, `DATABASE_CONNECT_TIMEOUT_MS`, `DATABASE_LOCK_TIMEOUT_MS`, `DATABASE_STATEMENT_TIMEOUT_MS` | Conectarse a la base |
 | Del servidor | `NODE_ENV`, `JWT_SECRET`, `ENCRYPTION_KEY` | En producción el programa no arranca sin ellas |
-| Del servidor | `VAULT_BACKEND`, `VAULT_DIR`, `VAULT_KEY_FILE`, `VAULT_PREFIX`, `VAULT_KMS_KEY_ID`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Abrir la bóveda. Las dos rutas de archivo van completas, porque el hijo trabaja en otra carpeta; por lo mismo, un perfil de AWS guardado en la carpeta personal no se lee |
+| Del servidor | `VAULT_BACKEND`, `VAULT_DIR`, `VAULT_KEY_FILE`, `VAULT_PREFIX`, `VAULT_KMS_KEY_ID`, `AWS_REGION`, `AWS_ACCESS_KEY_ID`, `AWS_SECRET_ACCESS_KEY`, `AWS_SESSION_TOKEN` | Abrir la bóveda |
 | Del servidor | `AUTH_OIDC_ISSUER`, `AUTH_OIDC_CLIENT_ID`, `AUTH_OIDC_AUDIENCE`, `AUTH_OIDC_PROVIDER` | Comprobar el token (S8) |
 | Del servidor | `SAT_CONSULTA_URL`, `SAT_STATUS_MODE`, `SAT_DESCARGA_AUTH_URL`, `SAT_DESCARGA_SOLICITA_URL`, `SAT_DESCARGA_VERIFICA_URL`, `SAT_DESCARGA_DESCARGA_URL`, `CONTALINK_BASE_URL`, `WEBHOOK_MAX_RETRIES`, `WEBHOOK_RETRY_INTERVAL` | Hablar con los servicios de fuera como lo hace el servidor |
 | Del servidor | `HOSTNAME`, `NODE_EXTRA_CA_CERTS`, `TZ`, `LANG`, `LC_ALL`, `PATH` | La máquina que se anota al usar la e.firma, los certificados del despacho, la hora, el orden alfabético y los programas que un comando llama |
-| De la pasarela | `MNEMOSINE_TENANT`, `MNEMOSINE_LOCALE`, `MNEMOSINE_NO_BANNER` | El despacho que fijó la autenticación; el idioma, sólo si la persona eligió uno; y sin letrero de bienvenida |
+| De la pasarela | `MNEMOSINE_TENANT`, `MNEMOSINE_LOCALE`, `MNEMOSINE_NO_BANNER` | El despacho que fijó la autenticación; el idioma que la persona eligió y, si no eligió, el de la entidad de la petición o, sin entidad, `es-MX`; y sin letrero de bienvenida |
 | De la pasarela | `MNEMOSINE_RUN_TOKEN`, `MNEMOSINE_RUN_REQUEST_ID`, `MNEMOSINE_RUN_RESOLVED` | Quién es la persona y cuál es la petición (c); y lo que ella confirmó, para compararlo (S13) |
 | De la pasarela | `HOME`, `TMPDIR` | La carpeta de la petición |
 | De la pasarela | `DATABASE_POOL_MIN`, `DATABASE_POOL_MAX` | Entre 0 y 5 conexiones por corrida (S7) |
 | Nunca entra | `MIGRATION_DATABASE_URL`, `BACKUP_DATABASE_URL`, `BACKUP_KEY_FILE`, `NODE_OPTIONS`, `AUTH_OIDC_WEB_CLIENT_ID`, `AUTH_OIDC_WEB_CLIENT_SECRET`, `DATABASE_SSH_HOST`, `MNEMOSINE_DEBUG_SQL`, `ANTHROPIC_API_KEY` | Nueve ejemplos: ningún comando los necesita a distancia |
+
+La variable que nombra un archivo o una carpeta entra con su ruta completa, porque el hijo trabaja en otra carpeta: `DATABASE_SSL_CA`, cuando no trae el certificado mismo, `NODE_EXTRA_CA_CERTS`, `VAULT_DIR` y `VAULT_KEY_FILE`. Si `VAULT_DIR` no está puesta, el servidor le pasa la carpeta que él usa. Por lo mismo, un perfil de AWS guardado en la carpeta personal no se lee.
 
 ### S13 · La confirmación, en la máquina de la persona
 
