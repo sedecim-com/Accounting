@@ -40,7 +40,7 @@ La primera entrega vive entera en este repositorio. Ningún otro de Sedecim camb
 |---|---|---|---|---|
 | C1 | El mapa de permisos: qué pide cada comando | `command-permissions.ts`, nuevo, en `src/cli/kernel/` | Un solo archivo, junto a las otras declaraciones de los comandos: el dueño lo lee entero, y un cambio de acceso es un renglón de su diff | MNE-001-704, 705 |
 | C2 | Las rutas, el sobre y el contrato publicado | La carpeta nueva `cli-gateway/`, en `src/api/rest/`; `src/api/rest/montajes.ts` y `src/api/rest/openapi.ts` | Es la API de este repositorio: la misma autenticación, el mismo sobre y el mismo contrato | MNE-001-703, 710 |
-| C3 | El ejecutor: arranca al hijo, le pone límites y recoge lo que dijo | La carpeta `cli-gateway/` de C2 | Sólo lo usan esas rutas | MNE-001-706 |
+| C3 | El ejecutor: arranca al hijo, le pone límites y recoge lo que dijo y lo que escogió (S13) | La carpeta `cli-gateway/` de C2; `src/services/policy/today.ts`, `src/ai/close-service.ts`, `src/cli/closing-command.ts` y `src/cli/bill-command.ts` | Sólo lo usan esas rutas; el día, el periodo y los documentos se escogen donde ya se escogen hoy | MNE-001-706 |
 | C4 | Quién firma, y el renglón de bitácora de cada corrida | `gateway-run.ts`, nuevo, en `src/auth/`; `src/auth/sujeto-activo.ts`, `src/ai/draft-service.ts` y `src/services/audit/audit-log.ts` | La regla de la firma ya vive ahí; una segunda copia se apartaría de ella | MNE-001-288, 707 |
 | C5 | Los archivos de una corrida, en el servidor | La carpeta `cli-gateway/` de C2 | Nacen y se borran con la corrida | MNE-001-708 |
 | C6 | La llave de cada escritura | `src/api/rest/middleware/idempotencia.ts` y `src/api/rest/risk.ts` | Es la llave que `/v1` ya tiene, extendida a las rutas generadas | MNE-001-709 |
@@ -91,6 +91,7 @@ La épica (#952) descartó una sola ruta con el comando en el cuerpo: con una po
 - **`args`** son los argumentos, en el orden de la línea de comandos.
 - **`options`** son las opciones, con el nombre que les da el manifiesto y como se teclearon: `true` para una bandera, texto para un valor y lista de textos para un valor repetido. `false` pide la forma `--no-` de la opción. Lo que no se tecleó no viaja, y el comando pone su valor de siempre.
 - **`files`** trae cada archivo: a qué parámetro pertenece, su nombre y sus bytes en base64.
+- **`resolved`** va sólo en el acto que sigue a una pregunta. Es lo que la corrida que se enseñó dijo haber escogido (S4), y el comando lo compara antes de escribir (S13). Si falta no se compara nada, como con `--yes`.
 
 Lo que no es del comando va en cabeceras:
 
@@ -140,6 +141,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
     "stderr": "",
     "files": [{ "name": "diot.txt", "size": 13, "sha256": "…", "content": "…" }],
     "result": null,
+    "resolved": {},
     "truncated": false
   },
   "meta": { "request_id": "…", "timestamp": "…", "version": "v1" }
@@ -150,6 +152,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
 - **`stdout` y `stderr`** son lo que el comando escribió, sin tocar.
 - **`files`** es lo que quedó en `out/`, con sus bytes en base64 y el nombre que se pidió. Sólo `sat package download` escribe una carpeta, y los suyos llevan dos partes: la carpeta y el archivo.
 - **`result`** es la salida estándar cuando es un solo documento JSON; si no, `null`.
+- **`resolved`** es lo que el comando escogió y nadie tecleó: el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). Si no escogió nada, viene vacío.
 - **`truncated`** es `true` cuando lo que volvía pasó de 20 MB. El texto se corta ahí. Un archivo nunca se corta: el que no cabe viene sin `content`. La terminal lo dice, y sale con 1 si el código era 0.
 
 **Una negativa del propio servidor** trae `errors[]` y no trae `data`. Así distingue la terminal un 409 del comando de uno de la llave.
@@ -227,6 +230,7 @@ El servidor corre cada comando como un proceso hijo: el programa ya compilado (`
 - **La llamada es una lista de palabras, nunca una línea de shell.** Van las palabras del comando; cada opción como `--opcion=valor`, una vez por valor, y una bandera, sola; luego `--`, y al final los argumentos. Lo que sigue a `--` nunca se lee como opción, aunque empiece con guion. Se probó con Commander, que es quien lee la línea.
 - **Cada petición tiene su carpeta**, vacía y privada del usuario del servidor (`0700`). Es la carpeta de trabajo del hijo y su `HOME`. El comando recibe rutas relativas a ella, siempre las mismas: una ruta que cambiara en cada intento haría distinto un reintento igual. La carpeta se borra termine como termine la corrida, y al arrancar el servidor se vacía lo que hubiera quedado.
 - **La entrada estándar va cerrada.** Una pregunta de sí o no termina con el código 10 y se hace en la máquina de la persona (S13).
+- **Lo que el comando escoge no se mezcla con lo que imprime:** lo deja en `resolved.json`, en la carpeta de la petición, y de ahí pasa a la respuesta.
 
 | Qué aísla | Cómo |
 |---|---|
@@ -252,7 +256,7 @@ Más adelante un comando puede correr dentro del servidor, detrás del mismo con
 | Del servidor | `SAT_CONSULTA_URL`, `SAT_STATUS_MODE`, `SAT_DESCARGA_AUTH_URL`, `SAT_DESCARGA_SOLICITA_URL`, `SAT_DESCARGA_VERIFICA_URL`, `SAT_DESCARGA_DESCARGA_URL`, `CONTALINK_BASE_URL`, `WEBHOOK_MAX_RETRIES`, `WEBHOOK_RETRY_INTERVAL` | Hablar con los servicios de fuera como lo hace el servidor |
 | Del servidor | `HOSTNAME`, `NODE_EXTRA_CA_CERTS`, `TZ`, `LANG`, `LC_ALL`, `PATH` | La máquina que se anota al usar la e.firma, los certificados del despacho, la hora, el orden alfabético y los programas que un comando llama |
 | De la pasarela | `MNEMOSINE_TENANT`, `MNEMOSINE_LOCALE`, `MNEMOSINE_NO_BANNER` | El despacho que fijó la autenticación; el idioma, sólo si la persona eligió uno; y sin letrero de bienvenida |
-| De la pasarela | `MNEMOSINE_RUN_TOKEN`, `MNEMOSINE_RUN_REQUEST_ID` | Quién es la persona y cuál es la petición (c) |
+| De la pasarela | `MNEMOSINE_RUN_TOKEN`, `MNEMOSINE_RUN_REQUEST_ID`, `MNEMOSINE_RUN_RESOLVED` | Quién es la persona y cuál es la petición (c); y lo que ella confirmó, para compararlo (S13) |
 | De la pasarela | `HOME`, `TMPDIR` | La carpeta de la petición |
 | De la pasarela | `DATABASE_POOL_MIN`, `DATABASE_POOL_MAX` | Entre 0 y 5 conexiones por corrida (S7) |
 | Nunca entra | `MIGRATION_DATABASE_URL`, `BACKUP_DATABASE_URL`, `BACKUP_KEY_FILE`, `NODE_OPTIONS`, `AUTH_OIDC_WEB_CLIENT_ID`, `AUTH_OIDC_WEB_CLIENT_SECRET`, `DATABASE_SSH_HOST`, `MNEMOSINE_DEBUG_SQL`, `ANTHROPIC_API_KEY` | Nueve ejemplos: ningún comando los necesita a distancia |
@@ -268,11 +272,13 @@ Un sí sólo puede darlo quien está delante de la pantalla, así que la pregunt
 
 Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run` y `--yes`. Las 130 escrituras que se deshacen tienen `--yes`, pero 67 no tienen `--dry-run`: por eso no empiezan con un ensayo.
 
-El ensayo no es una promesa. Entre él y el acto otra persona puede cambiar los libros; el acto lo revisa todo otra vez y puede negarse.
+**Se hace lo que se confirmó, o nada.** Un comando escoge a veces lo que nadie tecleó: el día, cuando falta la fecha; el periodo, en `close` y en `closing run`; y los documentos, en `bill inbox run --bulk`. La corrida que se enseñó, sea el ensayo o la que contestó 10, dice en `resolved` lo que escogió, y la terminal lo manda con el acto. El acto escoge de nuevo y lo compara antes de escribir nada; lo que escogió vale para toda esa corrida. Si ya no es lo mismo, porque pasó la medianoche o porque otra persona cerró el mes, no se hace: el comando dice qué cambió y sale con 6. Nunca trabaja con lo que llega: sólo lo compara.
+
+Lo demás del ensayo no es una promesa. Entre él y el acto otra persona puede cambiar los libros; el acto lo revisa todo otra vez y puede negarse.
 
 Cuatro opciones convierten un comando irreversible en una consulta: `close --check`, `close --list`, `close --json` y `draft approve --query`. Con una de ellas la petición va como una lectura, sin ensayo, pregunta ni llave.
 
-Dos comandos piden hoy escribir un nombre para confirmar: el del periodo en `close --hard` y el RFC en `sat cred revoke`. A distancia basta un sí, porque antes se vio el ensayo.
+Dos comandos piden hoy escribir un nombre para confirmar: el del periodo en `close --hard` y el RFC en `sat cred revoke`. A distancia basta un sí, porque antes se vio el ensayo y el acto no puede caer en otro periodo.
 
 **Si la respuesta se pierde**, porque la conexión se cortó o porque el servidor dice que la primera sigue en curso, la terminal manda los mismos bytes con la misma llave cada 2 segundos, durante 150 como mucho. Después sale con 8 y dice la llave y dónde mirar. Una lectura no se repite.
 
@@ -296,7 +302,7 @@ La suite de conformidad (C10) recorre este camino con las 156 lecturas y compara
 `mnemosine --remote https://conta.example.com entry post POL-1`
 
 1. La terminal manda el ensayo, sin llave, enseña lo que haría y pregunta (S13).
-2. Con un sí, manda el acto con `yes` y una llave nueva.
+2. Con un sí, manda el acto con `yes`, lo que el ensayo escogió y una llave nueva.
 3. El servidor busca la llave. Si ya tiene respuesta, la devuelve; si la corrida sigue, contesta 409; si no hay nada, corre.
 4. El hijo firma con la persona del token: es ella quien postea, en la póliza y en la bitácora.
 5. Al terminar, el servidor escribe el renglón de la corrida (S14), guarda la respuesta bajo la llave (S12) y contesta.
@@ -610,7 +616,7 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | RF-04 | C5, C8 |
 | RF-05 | C6 |
 | RF-06 | C7 |
-| RF-07 | C8 |
+| RF-07 | C3, C8 |
 | RF-08 | C7 |
 | RF-09 | C9 |
 | RF-10 | C10 |

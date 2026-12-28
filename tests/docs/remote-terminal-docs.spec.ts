@@ -12,9 +12,10 @@ import { EXIT_TO_STATUS } from '../../src/cli/kernel/index.js';
  * What is held here is the part a reader cannot see while reading: that each
  * document keeps its template, that a requirement can be tested and has the
  * piece that meets it, that a decision of the owner is written as decided and
- * with its place, and that a list has as many names as it says. No figure is
- * compared with the live program: each carries the commit it was measured at,
- * and a new command must not turn an approved document red.
+ * with its place, that a list has as many names as it says, and that a promise
+ * names what holds it up: the code, the field, the file or the article. No
+ * figure is compared with the live program: each carries the commit it was
+ * measured at, and a new command must not turn an approved document red.
  */
 
 const ROOT = path.resolve(__dirname, '..', '..');
@@ -46,6 +47,13 @@ function section(text: string, title: string): string {
 const bare = (text: string): string[] =>
   [...`${text}\n## `.matchAll(/^#{2,3} (.+)\n\s*(?=#{2,3} )/gm)].map(([, title]) => title);
 
+/** The paragraph or the bullet of `text` that carries `mark`. */
+const passage = (text: string, mark: string): string =>
+  text.split(/\n{2,}|\n(?=- )/).find((piece) => piece.includes(mark)) ?? '';
+
+/** What `text` lacks of `wanted`: nothing, when it says it all. */
+const lacks = (text: string, wanted: readonly string[]): string[] => wanted.filter((one) => !text.includes(one));
+
 const numbered = (prefix: string, count: number): string[] =>
   Array.from({ length: count }, (_, i) => `${prefix}-${String(i + 1).padStart(2, '0')}`);
 
@@ -63,6 +71,8 @@ const SD = read(SD_FILE);
 const README = read('docs/prd/README.md');
 const FUNCTIONAL = rows(section(PRD, '4. '), /^RF-\d+$/);
 const NON_FUNCTIONAL = rows(section(PRD, '5. '), /^RNF-\d+$/);
+/** The criterion of a functional requirement, or the target of the other kind. */
+const owed = (id: string): string => [...FUNCTIONAL, ...NON_FUNCTIONAL].find(([one]) => one === id)?.at(-1) ?? '';
 
 describe('PRD-004 · what the remote terminal owes', () => {
   it('keeps the nine headings of the template, in order', () => {
@@ -308,6 +318,14 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(paying.filter((command) => !asks.get(command)?.some((permission) => permission.startsWith('payroll:')))).toEqual([]);
     const accrued = rows(choice('S9'), /^`closing explain benefits-accrued`$/).map(([, adds]) => names(adds));
     expect(accrued).toEqual([['payroll:read']]);
+  });
+
+  it('does what the person confirmed, or nothing: what the command chose travels with the act', () => {
+    const promise = passage(choice('S13'), '`resolved`');
+    expect(lacks(promise, ['el día', 'el periodo', 'los documentos', 'sale con 6'])).toEqual([]);
+    for (const id of ['S3', 'S4']) expect(choice(id), `${id} has the field`).toContain('- **`resolved`**');
+    expect(choice('S6')).toContain('`MNEMOSINE_RUN_RESOLVED`');
+    expect(owed('RF-07')).toMatch(/\(c\)[^)]*\bsale con el código 6\b/);
   });
 
   it('gives no output the name of an official document that it is not', () => {
