@@ -43,9 +43,19 @@ function section(text: string, title: string): string {
   return parts.length === 1 ? parts[0] : '';
 }
 
+/** A part of a document: from the one heading that starts with `title` to the next heading, of any level. */
+function part(text: string, title: string): string {
+  const parts = text.split(/^(?=#{2,3} )/m).filter((piece) => piece.replace(/^#+ /, '').startsWith(title));
+  return parts.length === 1 ? parts[0] : '';
+}
+
 /** The headings with nothing of their own under them: another heading follows at once. */
 const bare = (text: string): string[] =>
   [...`${text}\n## `.matchAll(/^#{2,3} (.+)\n\s*(?=#{2,3} )/gm)].map(([, title]) => title);
+
+/** The numbered rule `n` of a part. */
+const rule = (text: string, n: number): string =>
+  text.split(/^(?=\d+\. )/m).find((piece) => piece.startsWith(`${n}. `)) ?? '';
 
 /** The paragraph or the bullet of `text` that carries `mark`. */
 const passage = (text: string, mark: string): string =>
@@ -171,10 +181,7 @@ describe('PRD-004 · what the remote terminal owes', () => {
 });
 
 /** What one choice of the design says: from its heading to the next one. */
-function choice(id: string): string {
-  const parts = SD.split(/^(?=#{2,3} )/m).filter((part) => part.startsWith(`### ${id} · `));
-  return parts.length === 1 ? parts[0] : '';
-}
+const choice = (id: string): string => part(SD, `${id} · `);
 
 describe('SD-004 · how the remote terminal is built', () => {
   const pieces = rows(section(SD, '1. '), /^C\d+$/).map(([id]) => id);
@@ -182,6 +189,7 @@ describe('SD-004 · how the remote terminal is built', () => {
   const staying = rows(section(SD, 'Anexo B'), /^(?!Por qué|-|\*\*).+/);
   const served = map.flatMap(([, , commands]) => names(commands));
   const local = staying.flatMap(([, , , commands]) => names(commands));
+  const failing = part(SD, 'Qué pasa cuando algo falla');
 
   it('keeps the ten points of the template, in order, and its two annexes', () => {
     expect(headings(SD, '##')).toEqual([
@@ -227,7 +235,7 @@ describe('SD-004 · how the remote terminal is built', () => {
     expect(index.map(([id]) => id)).toEqual([...choices, ...rules]);
     for (const [id, , where] of index) {
       if (id.startsWith('S')) {
-        const holders = SD.split(/^(?=## )/m).filter((part) => part.includes(`\n### ${id} · `));
+        const holders = SD.split(/^(?=## )/m).filter((piece) => piece.includes(`\n### ${id} · `));
         expect(holders, `${id} is defined once`).toHaveLength(1);
         expect(choice(id).length, `${id} says something`).toBeGreaterThan(200);
         expect(where, `the index places ${id}`).toContain(`§${/^## (\d+)\./.exec(holders[0])?.[1]}`);
@@ -326,6 +334,37 @@ describe('SD-004 · how the remote terminal is built', () => {
     for (const id of ['S3', 'S4']) expect(choice(id), `${id} has the field`).toContain('- **`resolved`**');
     expect(choice('S6')).toContain('`MNEMOSINE_RUN_RESOLVED`');
     expect(owed('RF-07')).toMatch(/\(c\)[^)]*\bsale con el código 6\b/);
+  });
+
+  it('asks for a lost answer, and never runs the act again on its own', () => {
+    for (const id of ['S3', 'S12', 'S13']) expect(choice(id), id).toContain('`Idempotency-Replay-Only`');
+    expect(lacks(choice('S13'), ['412', '401', '409', '502', '503', '`--idempotency-key <llave>`'])).toEqual([]);
+    expect(passage(choice('S12'), '`--idempotency-key`'), 'every write takes a typed key').toContain('las 195 aceptan');
+    const lost = rows(failing, /^(La conexión se corta|La respuesta se pierde|El servidor (se apaga|cae))/);
+    expect(lost).toHaveLength(4);
+    for (const [what, , terminal] of lost) {
+      expect(terminal, what).toContain('S13');
+      expect(terminal, what).not.toMatch(/^Repite|corren? otra vez/);
+    }
+  });
+
+  it('keeps under its key the answer of an act that waits for a person, as that of one that is done', () => {
+    expect(rule(choice('S12'), 4)).toContain('con 0 o con 11');
+    expect(rows(failing, /^La respuesta se pierde/).join(' ')).toContain('con 0 o con 11');
+  });
+
+  it('says where to look when the end of an act is not known, and who does not answer from its own record', () => {
+    const silent = [
+      'bill inbox run', 'close', 'depreciation post', 'entry post', 'entry reverse', 'entry void', 'onboard',
+      'pay-run deposit generate', 'period lock', 'period reopen',
+    ];
+    expect(lacks(failing, silent.map((command) => `\`${command}\``))).toEqual([]);
+    const sending = [choice('S7'), choice('S13'), failing].flatMap((text) => text.split('\n')).filter((line) => line.includes('`audit list`'));
+    for (const line of sending) {
+      expect(names(line).filter((name) => name !== 'audit list' && served.includes(name)), line).not.toEqual([]);
+    }
+    expect(choice('S7')).toMatch(/dónde mirar/);
+    expect(part(SD, 'Flujo 3 · '), 'a file lost with its answer').toMatch(/`pay-run deposit generate`[^\n]*`--replace/);
   });
 
   it('gives no output the name of an official document that it is not', () => {

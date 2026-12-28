@@ -20,7 +20,7 @@ El PRD dice qué se pide y por qué; este documento dice cómo se construye. Las
 | S10 | Para qué entidad corre | §6 |
 | S11 | Los comandos que se quedan | §6 |
 | S12 | La llave que impide repetir un acto | §5 |
-| S13 | La confirmación, en la máquina de la persona | §4 |
+| S13 | La confirmación, en la máquina de la persona, y la respuesta que se pierde | §4 |
 | S14 | El rastro | §7 |
 | S15 | El despliegue | §8 |
 | S16 | Los datos: ninguna migración en la primera entrega | §3 |
@@ -100,6 +100,7 @@ Lo que no es del comando va en cabeceras:
 | `Authorization` | El token de la persona (S8) | 401 |
 | `x-entity-id` | El `id` de la entidad (S10) | Vale la única que la persona alcanza. Si son varias, 400, salvo en los comandos que no trabajan con una |
 | `Idempotency-Key` | La llave de una escritura (S12) | Corre sin llave. La terminal manda siempre una |
+| `Idempotency-Replay-Only` | Pregunta por la respuesta guardada bajo la llave, sin correr nada (S13) | Es un envío como cualquiera |
 | `Accept-Language` | El idioma que la persona eligió | El comando habla el de la entidad, como en la terminal |
 | `X-Request-Id` | Un UUID que identifica la petición hasta la bitácora (MNE-001-288) | El servidor pone uno. También cambia el que no sea un UUID, y la respuesta dice cuál puso |
 
@@ -185,7 +186,7 @@ Los códigos del 2 al 9 salen de `EXIT_TO_STATUS` (`src/cli/kernel/index.ts`, MN
 
 El 11 no es un 202. Un estado de éxito diría que quedó hecho lo que todavía espera a una persona, y el 202 es el de una corrida larga, que se consulta después (S16): ésta ya terminó.
 
-Cuando la respuesta no trae `data`, la terminal saca su código de la tabla inversa, `STATUS_TO_EXIT`. Dos estados que esa tabla no tiene los lee ella: 413 es 4 y 429 es 8. Cualquier otro sale con 1.
+Cuando la respuesta no trae `data`, la terminal saca su código de la tabla inversa, `STATUS_TO_EXIT`. Tres estados que esa tabla no tiene los lee ella: 413 es 4, y 412 y 429 son 8. Cualquier otro sale con 1.
 
 ### Lo que cambia y lo que se consume
 
@@ -195,8 +196,8 @@ Todo es *expand*: nada publicado se renombra ni se retira, así que no hay un pa
 |---|---|---|
 | `docs/command-manifest.json` | Cada comando gana `writes` y `permissions`, y la raíz gana `--remote` | El esquema sigue en 1, porque sólo se añaden campos |
 | `docs/openapi.json` | De 191 a 543 operaciones: las 351 rutas y `GET /v1/cli`. Se publican aunque la pasarela esté apagada, y la descripción lo dice | Sigue en `v1` |
-| La llave en `/v1` | En las rutas generadas cubre también las escrituras que se deshacen (S12) | Las rutas escritas a mano no cambian |
-| La terminal | `--remote`, `MNEMOSINE_REMOTE` y la llave `remote` de la configuración de la persona | Sin ellas todo sigue igual |
+| La llave en `/v1` | En las rutas generadas cubre también las escrituras que se deshacen (S12), y se puede preguntar por una respuesta sin correr nada (S13) | Las rutas escritas a mano no cambian |
+| La terminal | `--remote`, `MNEMOSINE_REMOTE` y la llave `remote` de la configuración de la persona; con un servidor nombrado, `--idempotency-key` en toda escritura (S12) | Sin ellas todo sigue igual |
 | `catalog-info.yaml` | Un renglón `# CONTRACT` por cada cambio de MNE-001-709 y 710 | — |
 
 | Contrato que se consume | Para qué |
@@ -280,7 +281,16 @@ Cuatro opciones convierten un comando irreversible en una consulta: `close --che
 
 Dos comandos piden hoy escribir un nombre para confirmar: el del periodo en `close --hard` y el RFC en `sat cred revoke`. A distancia basta un sí, porque antes se vio el ensayo y el acto no puede caer en otro periodo.
 
-**Si la respuesta se pierde**, porque la conexión se cortó o porque el servidor dice que la primera sigue en curso, la terminal manda los mismos bytes con la misma llave cada 2 segundos, durante 150 como mucho. Después sale con 8 y dice la llave y dónde mirar. Una lectura no se repite.
+**Una respuesta perdida se pregunta; el acto no se repite solo.** Se pierde cuando la conexión se corta, o cuando contesta otro, como la página de un proxy. Entonces la terminal manda los mismos bytes con la misma llave y la cabecera `Idempotency-Replay-Only`, cada 2 segundos y durante 150 como mucho. Preguntar no arranca nada ni ocupa un lugar (S7). El servidor da la respuesta guardada; un 409, si la corrida sigue; o un 412, si no tiene ninguna.
+
+- **Con la respuesta**, la terminal la enseña y sale con su código.
+- **Con un 412, o cuando se acaba el tiempo**, no se sabe cómo terminó el acto. La terminal lo dice, da la llave y dónde mirar, y sale con 8.
+- **Con un 401**, porque la sesión venció mientras tanto, dice lo mismo, pide `mnemosine login` y sale con 7.
+- **Con cualquier otra cosa**, como un 409, un 502, un 503 u otro corte, sigue preguntando. Sólo la primera respuesta a un envío puede decir que no corrió nada.
+
+**Dónde mirar** es una lectura que enseñe el resultado, casi siempre de la misma familia, como `entry show` o `pay-schedule list`; quien puede leer la bitácora tiene además `audit list`. **Para seguir a mano** se teclea el mismo comando con `--idempotency-key <llave>`. Con una llave tecleada, la terminal pregunta primero: si hay respuesta, la enseña y no corre nada; si no, sigue como la primera vez.
+
+Si la conexión nunca se abrió, no se mandó nada, y la terminal lo dice. Las lecturas y los ensayos no se vuelven a pedir solos.
 
 ### Flujo 1 · Una lectura (RF-01, RF-02, RF-06, RF-10)
 
@@ -306,7 +316,7 @@ La suite de conformidad (C10) recorre este camino con las 156 lecturas y compara
 3. El servidor busca la llave. Si ya tiene respuesta, la devuelve; si la corrida sigue, contesta 409; si no hay nada, corre.
 4. El hijo firma con la persona del token: es ella quien postea, en la póliza y en la bitácora.
 5. Al terminar, el servidor escribe el renglón de la corrida (S14), guarda la respuesta bajo la llave (S12) y contesta.
-6. Si la respuesta se pierde, la terminal repite con la misma llave y recibe la misma respuesta. La póliza se posteó una vez.
+6. Si la respuesta se pierde, la terminal pregunta por ella con la misma llave y recibe la misma. La póliza se posteó una vez.
 
 ### Flujo 3 · Un comando con archivos (RF-04)
 
@@ -322,7 +332,11 @@ De vuelta, `diot export --period 2026-11 -o ./diot.txt`:
 2. El comando escribe en `out/diot.txt`, y el archivo vuelve con su tamaño y su `sha256`.
 3. La terminal lo escribe en la ruta que se tecleó, legible sólo para la persona. Lo escribe aparte y le pone su nombre al final, así que un corte no deja medio archivo.
 
-Una respuesta repetida bajo la llave trae el nombre, el tamaño y el `sha256`, sin los bytes. Si el archivo de la persona tiene esa huella, todo está bien; si no, la terminal lo dice y sale con 1.
+Una respuesta repetida bajo la llave trae el nombre, el tamaño y el `sha256`, sin los bytes. Si el archivo de la persona tiene esa huella, todo está bien; si no, la terminal lo dice, explica cómo recuperarlo y sale con 1:
+
+- **El archivo del banco**, el de `pay-run deposit generate`, se pide de nuevo con `--replace <lote>` y `--reason <motivo>`. Sin eso, los recibos del archivo perdido no entran en otro.
+- **Los demás archivos que arma un comando**, como un XML, una cédula o un paquete del SAT, salen al correrlo otra vez.
+- **Una tabla guardada con `-o`** enseña lo que ya está en la base: se saca de una lectura, sin repetir el acto.
 
 ### Flujo 4 · Un comando que no viaja (RF-08)
 
@@ -351,12 +365,12 @@ Una respuesta repetida bajo la llave trae el nombre, el tamaño y el `sha256`, s
 
 Son constantes con su razón escrita al lado, no configuración. La respuesta dice qué límite se pasó.
 
-**Quien cuelga no detiene la corrida:** media operación es peor que una respuesta que nadie lee. El final queda bajo la llave (S12). Ctrl-C en la máquina de la persona deja de esperar, y nada más: la terminal lo dice y sale con 130.
+**Quien cuelga no detiene la corrida:** media operación es peor que una respuesta que nadie lee. El final queda bajo la llave (S12). Ctrl-C en la máquina de la persona deja de esperar, y nada más: la terminal lo dice, da la llave y dónde mirar (S13), y sale con 130.
 
 **(g) Una escritura que el límite de tiempo detiene.** A los 120 segundos el servidor manda al hijo la misma señal que Ctrl-C. El programa deja lo que hacía, cierra la base y sale con 130; tarda hasta 8.5 segundos, así que a los 10 se le termina por la fuerza. Entonces:
 
 - **Decide la transacción del comando:** entra completa o no entra. La que ya se estaba confirmando puede alcanzar a entrar mientras el programa cierra. Un comando que trabaja por partes, como `bill inbox run`, que guarda documento por documento, puede dejar unas hechas y otras no.
-- **La respuesta dice que el final no se conoce.** Es un 504 con `data`, `exit_code` 130 y una última línea en `stderr` que dice que la detuvo el límite de tiempo y dónde mirar cómo quedó: `audit list` y el propio documento.
+- **La respuesta dice que el final no se conoce.** Es un 504 con `data`, `exit_code` 130 y una última línea en `stderr` que dice que la detuvo el límite de tiempo y dónde mirar cómo quedó (S13): para `bill inbox run`, por ejemplo, `bill inbox list`; y `audit list`, quien puede leer la bitácora.
 - **La llave hace seguro el reintento.** La misma petición con la misma llave recibe la misma respuesta y no corre nada. Quien ya miró y decide repetir el acto vuelve a teclear el comando, y ésa es una llave nueva.
 
 ### S12 · La llave que impide repetir un acto
@@ -365,17 +379,19 @@ Una sola regla para las 195 escrituras que corre el servidor:
 
 1. **Entra sólo por su cabecera.** Hasta 200 caracteres, letras, números y `_ . : @ + / = -`.
 2. **Toda escritura la acepta:** las 60 irreversibles, las 5 externas y las 130 que se deshacen. Las lecturas no la miran.
-3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir el mismo comando, el mismo cuerpo y la misma entidad. Antes de repetir una respuesta se vuelve a pedir el permiso.
-4. **Se guardan tres finales:** la corrida que terminó con 0; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con el código que sea. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
+3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir el mismo comando, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, porque no cambian el acto. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
+4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con el código que sea. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
 5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 127 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
 6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho.
-7. **Un comando irreversible o externo pide `dryRun` o `yes`;** sin uno de los dos es un 400, y no arranca nada. No los piden las cuatro consultas de S13.
+7. **Un comando irreversible o externo pide `dryRun` o `yes`;** sin uno de los dos es un 400, y no arranca nada. No los piden las cuatro consultas de S13, ni quien sólo pregunta por una respuesta.
 
 Un ensayo va sin llave. Si alguien usa la misma llave para el ensayo y para el acto, el acto recibe 409, porque son dos peticiones distintas: nunca recibe el texto del ensayo.
 
-La terminal pone una llave nueva en cada escritura, salvo que la persona teclee la suya con `--idempotency-key`. Las llaves en curso se llevan en la memoria del servidor, porque hay uno por instalación, y no se apartan en la base antes del acto: un servidor que cayera dejaría la llave ocupada y el reintento bloqueado.
+La terminal pone una llave nueva en cada escritura, salvo que la persona teclee la suya con `--idempotency-key`. Con un servidor nombrado, las 195 aceptan esa opción, también las 127 que en la terminal no la ofrecen. Las llaves en curso se llevan en la memoria del servidor, porque hay uno por instalación, y no se apartan en la base antes del acto: un servidor que cayera dejaría la llave ocupada y el reintento bloqueado.
 
 ### Qué pasa cuando algo falla
+
+La tabla habla de la primera respuesta a un envío. Mientras la terminal pregunta por una que se perdió valen las reglas de S13, y entonces ninguno de estos renglones quiere decir que no corrió nada.
 
 | Qué falla | Qué contesta el servidor | Qué hace la terminal |
 |---|---|---|
@@ -384,14 +400,22 @@ La terminal pone una llave nueva en cada escritura, salvo que la persona teclee 
 | La persona no tiene el permiso, no alcanza la entidad que nombró o no alcanza ninguna | 403 | Sale con 7 |
 | La persona alcanza varias entidades y no nombró una | 400, con sus nombres | Sale con 2 |
 | Una opción desconocida o un archivo mal nombrado | 422, que lo nombra | Sale con 4 |
-| No hay lugar | 503 | Sale con 8. No corrió nada: se puede repetir con la misma llave |
+| No hay lugar, o el servidor se está apagando | 503, que dice cuál de los dos | Sale con 8. No corrió nada: se puede repetir con la misma llave |
 | La corrida pasa de 120 segundos | 504 con `data` (g) | Sale con 130 |
-| La conexión se corta | La corrida sigue y su final queda bajo la llave | Repite con la misma llave (S13) |
-| La respuesta se pierde después de salir del servidor | Para él está entregada | Repite con la misma llave. Si la corrida terminó con 0, recibe la misma respuesta; si terminó con un error, corre otra vez |
-| El servidor se apaga | No toma más corridas (503), manda la señal a los hijos y guarda su final | Repite con la misma llave |
-| El servidor cae de golpe, o no logra guardar la respuesta | Al volver, no tiene la llave | Los 31 comandos que la honran contestan de su propio registro. Los demás corren otra vez: una póliza posteada no se postea dos veces, pero un alta se puede repetir, y se ve en `audit list` |
+| La conexión se corta | La corrida sigue y su final queda bajo la llave | Pregunta por la respuesta (S13) |
+| La respuesta se pierde después de salir del servidor | Para él está entregada. La tiene si la corrida terminó con 0 o con 11, o si no terminó por sí misma (S12) | Pregunta por la respuesta (S13). Con otro final recibe un 412: dice que el final no se conoce y dónde mirar |
+| El servidor se apaga a media corrida | Manda la señal al hijo y guarda su final | Pregunta por la respuesta (S13) |
+| El servidor cae de golpe, o no logra guardar la respuesta | Al volver, no tiene la llave | Pregunta por la respuesta y recibe un 412 (S13): dice que el final no se conoce y dónde mirar |
 | El servidor es de otra versión y no tiene el comando | 404 sin `data` | Sale con 3 y dice la versión del servidor |
-| Contesta otra cosa, como la página de un proxy | — | Sale con 8 y nombra la dirección |
+| Contesta otro, como la página de un proxy | — | Si mandó una escritura, pregunta por la respuesta (S13); si no, sale con 8. En los dos casos nombra la dirección |
+
+**Después de una caída, primero se mira y después se repite:** el acto pudo quedar hecho sin que el servidor lo sepa. Repetido a mano con la misma llave,
+
+- **21 de los 31 comandos que la honran** contestan de su propio registro, si alcanzaron a escribirlo;
+- **los otros diez** encuentran el acto hecho y lo dicen, o por eso se niegan: `bill inbox run`, `close`, `depreciation post`, `entry post`, `entry reverse`, `entry void`, `onboard`, `pay-run deposit generate`, `period lock` y `period reopen`;
+- **los demás** corren otra vez. Una póliza posteada no se postea dos veces, pero un alta sí se puede repetir.
+
+`close` y `closing run` se repiten con su periodo escrito: sin él trabajan el que sigue.
 
 No hay compensaciones automáticas. Lo que salió mal se deshace con el comando que lo deshace, como en la terminal.
 
@@ -602,6 +626,7 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | Un token propio de mnemosine | El dueño lo descartó (RS-2) |
 | Un servidor MCP | PRD-003 lo dejó fuera (D-07): basta el manifiesto de comandos |
 | Apartar la llave en la base antes del acto | Un proceso que cayera la dejaría ocupada y bloquearía el reintento |
+| Que la terminal repita sola un acto cuya respuesta se perdió | Un cierre caería en el mes que sigue y un alta quedaría dos veces, sin que nadie lo confirmara. La terminal pregunta, y repetir lo decide una persona (S13) |
 | Contestar 202 cuando un comando espera a una persona | Un estado de éxito diría que quedó hecho lo que todavía espera, y el 202 es el de las corridas largas (S5) |
 
 **La decisión** son las elecciones S1 a S16. No lleva un ADR: la primera entrega no sale de este repositorio, el punto 4 del [ADR-0002](../adr/0002-platform-coordination.md) pide para un desarrollo nuevo este PRD y este diseño, y la identidad en el clúster ya la decidió el ADR-0007.
@@ -614,7 +639,7 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | RF-02 | C1, C2 |
 | RF-03 | C4 |
 | RF-04 | C5, C8 |
-| RF-05 | C6 |
+| RF-05 | C6, C8 |
 | RF-06 | C7 |
 | RF-07 | C3, C8 |
 | RF-08 | C7 |
