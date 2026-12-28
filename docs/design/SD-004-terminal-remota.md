@@ -436,9 +436,9 @@ El mapa se hizo con estas reglas, en este orden:
 3. En las familias del mayor, lo que crea un asiento y lo deja posteado pide `:create` y `:post`; lo que postea o firma algo ya preparado, sólo `:post`; y lo que deja un borrador, sólo `:create`.
 4. Lo que deshace un documento pide su `:void`.
 5. Lo que actúa sobre clientes y proveedores pide los dos lados.
-6. Una opción que añade otro acto añade su permiso:
+6. Una opción, o un valor, que añade otro acto u otros datos añade su permiso:
 
-| Comando y opción | Permiso que añade |
+| Comando, con su opción o su valor | Permiso que añade |
 |---|---|
 | `bill inbox run`, con `--action process` o sin `--action` | `invoices:create` |
 | `bill inbox run --action approve` | `bills:approve` |
@@ -446,8 +446,9 @@ El mapa se hizo con estas reglas, en este orden:
 | `bill inbox run --action set-batch` | Ninguno |
 | `bill support add --reopen` | `periods:reopen` |
 | `opening-balance import --subledger` | `bills:create` e `invoices:create` |
+| `closing explain benefits-accrued` | `payroll:read` |
 
-El valor de `--action` se compara como lo lee el comando, y uno que no está en la tabla se rechaza.
+El valor de `--action` se compara como lo lee el comando, y uno que no está en la tabla se rechaza. El código de `closing explain` se compara igual, pero los demás no añaden nada: sólo `benefits-accrued` enseña lo que gana cada trabajador.
 
 7. No se crea ningún permiso. El mapa usa 26 de los 28 que existen (`src/auth/roles.ts`); `reports:export` y `users:manage` no los pide nadie. Cada usuario guarda una copia de la lista de su rol, así que uno nuevo se le negaría a todos menos al rol `owner` hasta convertir esas filas.
 
@@ -458,19 +459,19 @@ El mapa dice qué pide un comando. Quién lo tiene lo dicen los roles, y en el c
 | `owner` | 351 | Todo |
 | `admin` | 337 | Todo menos la bitácora (2) y cerrar o reabrir periodos (12) |
 | `contador` | 293 | Opera y aprueba, salvo lo que dice P-2 |
-| `controller` | 185 | El mayor, el cierre, los reportes y la bitácora. Nada de compras, ventas, nómina ni configuración, ni cambiar o archivar cuentas |
-| `auditor` | 139 | Lee lo mismo que `viewer`, y además la nómina (14) y la bitácora (2) |
-| `revisor` | 128 | Lee lo mismo que `viewer` y hace cinco actos: `bill approve`, `entry post`, `batch post`, `bank reconciliation approve` y `bank reconciliation post` |
-| `viewer` | 123 | Sólo lee, sin nómina, configuración, bitácora ni revisión del cierre |
+| `controller` | 184 | El mayor, el cierre, los reportes y la bitácora. Nada de compras, ventas, nómina ni configuración, ni cambiar o archivar cuentas |
+| `auditor` | 139 | Lee lo mismo que `viewer`, y además la nómina (15) y la bitácora (2) |
+| `revisor` | 127 | Lee lo mismo que `viewer` y hace cinco actos: `bill approve`, `entry post`, `batch post`, `bank reconciliation approve` y `bank reconciliation post` |
+| `viewer` | 122 | Sólo lee, sin nómina, configuración, bitácora ni revisión del cierre |
 
-La tabla cuenta comandos. Una opción puede quedar fuera aunque su comando esté dentro: a `admin` se le niega `bill support add --reopen`; a `controller`, `opening-balance import --subledger`; y a `contador`, `bill support add --reopen` y `bill inbox run --action reject`.
+La tabla cuenta comandos. Una opción puede quedar fuera aunque su comando esté dentro: a `admin` se le niega `bill support add --reopen`; a `controller`, `opening-balance import --subledger` y `closing explain benefits-accrued`; y a `contador`, `bill support add --reopen` y `bill inbox run --action reject`.
 
 Aprobar un borrador del agente (`draft approve`), rechazarlo o contestar una pregunta pide lo mismo que su ruta escrita a mano. Lo alcanzan `owner`, `admin`, `controller` y `contador`; `revisor`, no.
 
 **P-2, propuesta que el dueño aprueba o cambia: hasta dónde llega el rol `contador`.** Alcanza 293 comandos y no alcanza 58:
 
 - **Deshacer documentos (11):** `bill void`, `payment reverse`, `payment unapply`, `vendor-credit unapply`, `credit-note unapply`, `credit-note void`, `invoice delete`, `invoice void`, `receipt reverse`, `receipt unapply` y `entry void`.
-- **La nómina (13):** los 9 de `payroll:approve`, que la aprueban, la postean, generan sus pagos y la cédula del SUA (`imss sua export`) y preparan sus declaraciones; y los 4 de `payroll:update`, que cambian los datos de un empleado.
+- **La nómina (13):** los 9 de `payroll:approve`, que la aprueban, la postean, generan sus pagos y la cédula de cotejo de las cuotas (`imss sua export`) y preparan sus declaraciones; y los 4 de `payroll:update`, que cambian los datos de un empleado.
 - **La configuración (30):** los de `settings:manage`. Entre ellos están pedir descargas al SAT, sellar la contabilidad electrónica, correr `onboard` y `outbox run`, definir una política (`pending define`), y capturar tipos de cambio, el INPC y las tasas estatales.
 - **Otros (4):** `period reopen`, `account archive`, `audit list` y `audit show`.
 
@@ -638,7 +639,7 @@ Las decisiones del dueño (PRD-004 §8.1) y las dos propuestas (§8.2) están aq
 
 ## Anexo A. Qué permiso pide cada comando
 
-Los 351 comandos que corre el servidor, cada uno una vez. Con dos permisos, se piden los dos. Lo que añade una opción está en S9.
+Los 351 comandos que corre el servidor, cada uno una vez. Con dos permisos, se piden los dos. Lo que añade una opción o un valor está en S9.
 
 | Permiso | Comandos | Cuáles |
 |---|---|---|
@@ -665,11 +666,11 @@ Los 351 comandos que corre el servidor, cada uno una vez. Con dos permisos, se p
 | `bills:create` y `invoices:create` | 1 | `rep reconcile` |
 | `bills:approve` | 1 | `bill approve` |
 | `bills:void` | 4 | `bill void`, `payment reverse`, `payment unapply`, `vendor-credit unapply` |
-| `payroll:read` | 14 | `employee benefit-terms list`, `employee list`, `employee opening-ytd list`, `employee show`, `garnishment list`, `isn calculate`, `isn rate list`, `pay-period list`, `pay-schedule list`, `payslip list`, `payslip show`, `ptu allocate`, `tax-deposit list`, `w2 reconcile` |
+| `payroll:read` | 15 | `employee benefit-terms list`, `employee list`, `employee opening-ytd list`, `employee show`, `garnishment list`, `isn calculate`, `isn rate list`, `isr annual-adjustment calculate`, `pay-period list`, `pay-schedule list`, `payslip list`, `payslip show`, `ptu allocate`, `tax-deposit list`, `w2 reconcile` |
 | `payroll:create` | 9 | `employee create`, `garnishment record`, `pay-period create`, `pay-run calculate`, `pay-run create`, `pay-schedule create`, `ptu accrue`, `ptu close`, `ptu run` |
 | `payroll:update` | 4 | `employee benefit-terms set`, `employee edit`, `employee opening-ytd add`, `garnishment archive` |
 | `payroll:approve` | 9 | `filing prepare`, `imss sua export`, `pay-run approve`, `pay-run deposit generate`, `pay-run post`, `payroll accrue`, `ptu void`, `tax-deposit record`, `w2 prepare` |
-| `reports:read` | 22 | `annual income-tax show`, `cashflow generate`, `cashflow reconcile`, `closing pack verify`, `closing preview`, `diot check`, `diot export`, `diot generate`, `e-accounting balance check`, `filing list`, `filing workpaper generate`, `isr annual-adjustment calculate`, `obligation list`, `report aged-payable show`, `report aged-receivable show`, `report balance-sheet show`, `report general-ledger show`, `report income-statement show`, `report trial-balance show`, `report view show`, `statement equity show`, `tie-out check` |
+| `reports:read` | 21 | `annual income-tax show`, `cashflow generate`, `cashflow reconcile`, `closing pack verify`, `closing preview`, `diot check`, `diot export`, `diot generate`, `e-accounting balance check`, `filing list`, `filing workpaper generate`, `obligation list`, `report aged-payable show`, `report aged-receivable show`, `report balance-sheet show`, `report general-ledger show`, `report income-statement show`, `report trial-balance show`, `report view show`, `statement equity show`, `tie-out check` |
 | `settings:read` | 12 | `approvals list`, `jobs history`, `jobs list`, `outbox list`, `pending explain`, `pending show`, `sat cred audit`, `sat cred status`, `sat download list`, `sat download reconcile`, `sat download status`, `sat quota show` |
 | `settings:manage` | 30 | `approvals grant`, `approvals revoke`, `bill rule create`, `bill rule list`, `cfdi status sync`, `e-accounting balance seal`, `e-accounting catalog seal`, `entity archive`, `entity create`, `entity edit`, `entity restore`, `entity risk-premium add`, `fx rate download`, `fx rate set`, `inpc import`, `isn rate set`, `jobs disable`, `jobs enable`, `onboard`, `outbox run`, `pending define`, `pending dismiss`, `pending reopen`, `sat cred revoke`, `sat download check`, `sat download create`, `sat package download`, `webhooks deliveries`, `webhooks disable`, `webhooks list` |
 | `audit:read` | 2 | `audit list`, `audit show` |

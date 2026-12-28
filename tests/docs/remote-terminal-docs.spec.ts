@@ -1,7 +1,7 @@
 import * as fs from 'node:fs';
 import * as path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { PERMISSIONS } from '../../src/auth/roles.js';
+import { COMODIN, PERMISSIONS, ROLES, type RoleName } from '../../src/auth/roles.js';
 import { EXIT_TO_STATUS } from '../../src/cli/kernel/index.js';
 
 /**
@@ -277,6 +277,41 @@ describe('SD-004 · how the remote terminal is built', () => {
     const proposed = staying.filter(([, says]) => says === 'P-1').flatMap(([, , , commands]) => names(commands));
     const [open] = rows(section(PRD, '8. '), /^P-1$/);
     expect(open[1]).toContain(`Los ${proposed.length} comandos`);
+  });
+
+  it('counts for each role what the map lets it run, and what P-2 leaves out', () => {
+    const lacking = (role: RoleName, permissions: string[]): string[] => {
+      const own: readonly string[] = ROLES[role].permissions;
+      return own.includes(COMODIN) ? [] : permissions.filter((permission) => !own.includes(permission));
+    };
+    const asked = map.flatMap(([permissions, , commands]) => names(commands).map(() => names(permissions)));
+    const reach = (role: RoleName): number => asked.filter((permissions) => lacking(role, permissions).length === 0).length;
+    const roles = Object.keys(ROLES) as RoleName[];
+    const table = new Map(rows(choice('S9'), /^`\w+`$/).map(([role, count, words]) => [names(role)[0], { count, words }]));
+    expect([...table].map(([role, { count }]) => [role, Number(count)]).sort())
+      .toEqual(roles.map((role) => [role, reach(role)]).sort());
+    const asking = (permission: string): number => asked.filter((permissions) => permissions.includes(permission)).length;
+    expect(table.get('auditor')?.words).toContain(`la nómina (${asking('payroll:read')})`);
+
+    const kinds = [/:void$/, /^payroll:/, /^settings:/, /./];
+    const left = asked.map((permissions) => lacking('contador', permissions)).filter((permissions) => permissions.length > 0);
+    const kindOf = (permissions: string[]): number => kinds.findIndex((kind) => permissions.some((one) => kind.test(one)));
+    const parts = [...choice('S9').matchAll(/^- \*\*.+ \((\d+)\):\*\*/gm)].map(([, count]) => Number(count));
+    expect(parts).toEqual(kinds.map((_, i) => left.filter((permissions) => kindOf(permissions) === i).length));
+    expect(choice('S9')).toContain(`Alcanza ${reach('contador')} comandos y no alcanza ${left.length}:`);
+    expect(rows(section(PRD, '8. '), /^P-2$/)[0].join(' ')).toContain(`${reach('contador')} de los ${served.length}`);
+  });
+
+  it('asks a payroll permission of each command that prints pay for each worker', () => {
+    const asks = new Map(map.flatMap(([permissions, , commands]) => names(commands).map((command) => [command, names(permissions)])));
+    const paying = ['isn calculate', 'isr annual-adjustment calculate', 'payslip list', 'payslip show', 'ptu allocate', 'w2 reconcile'];
+    expect(paying.filter((command) => !asks.get(command)?.some((permission) => permission.startsWith('payroll:')))).toEqual([]);
+    const accrued = rows(choice('S9'), /^`closing explain benefits-accrued`$/).map(([, adds]) => names(adds));
+    expect(accrued).toEqual([['payroll:read']]);
+  });
+
+  it('gives no output the name of an official document that it is not', () => {
+    for (const [file, text] of [[PRD_FILE, PRD], [SD_FILE, SD]]) expect(text, file).not.toMatch(/cédula del SUA/i);
   });
 
   it('names one by one the variables that reach the process, each on one side', () => {
