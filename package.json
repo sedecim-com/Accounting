@@ -76,7 +76,7 @@
     "jsonwebtoken": "^9.0.2",
     "merkletreejs": "^0.6.0",
     "morgan": "^1.12.1",
-    "node-forge": "^1.4.3",
+    "node-forge": "^1.4.5",
     "openai": "^7.79.0",
     "pg": "^8.23.1",
     "prom-client": "^15.1.3",
