@@ -44,7 +44,7 @@ Se aplica lo que tiene lector hoy, se adapta lo que supone varios repos, y se di
 | 4.5 | Secretos, SAST, dependencias y SBOM | parcial + diferido | CodeQL y Dependabot existen; push protection y SBOM → [#338](https://github.com/sedecim-com/Accounting/issues/338) |
 | 4.6 | Umbrales (80 % código nuevo, complejidad ≤ 10) | **decisión** | Conviven con los trinquetes por archivo → [#339](https://github.com/sedecim-com/Accounting/issues/339) |
 | 5 | Definition of Ready, dificultad D1–D4 con puntaje, autonomía A1–A3 | **aplicado** | Plantilla de issue; `docs/ROUTING.md` con la rúbrica y el ruteo de modelos; las issues de la ruta al MVP reclasificadas (etiquetas `difficulty:*`, `autonomy:*`, `status:*`) |
-| 5 | A3 por defecto en repos con PII o funciones financieras reguladas | **aplicado** | Este repo tiene las dos cosas: A3 es el valor por omisión, y bajar de nivel se justifica |
+| 5 | A3 por defecto en repos con PII o funciones financieras reguladas | **aplicado al adoptar el marco** | En la etapa de pruebas, el valor vigente es A2; ver [`ROUTING.md`](../ROUTING.md) |
 | 6 | Plantilla de PR (cómo probar, humano y agente, riesgo y rollback, `agent-authored`) | **aplicado** | `.github/pull_request_template.md`, conservando los invariantes de la casa |
 | 6 | Título en Conventional Commits | **decisión** | Choca con el asunto narrativo con código de tramo, y con I22 (#165) → [#338](https://github.com/sedecim-com/Accounting/issues/338) |
 | 7 | Ramas `develop` y `release`, canal por RBAC | diferido | Sin producción no hay qué promover → [#333](https://github.com/sedecim-com/Accounting/issues/333) |
@@ -71,7 +71,7 @@ Cuando el framework y la casa difieren, gana la regla que falla antes y más bar
 
 ## Consecuencias
 
-> Las reglas de ruteo que siguen describen la adopción original. La política vigente de autonomía, confirmación y fusión por riesgo está en [`ROUTING.md`](../ROUTING.md).
+> Las reglas de ruteo que siguen describen la adopción original. La política vigente de autonomía, confirmación y fusión para la etapa de pruebas está en [`ROUTING.md`](../ROUTING.md).
 
 - Una issue sólo pasa a `status:agent-ready` si cumple la Definition of Ready y es D1 o D2. Las D3 y D4 esperan un `/confirmar` humano.
   - Con A3 por omisión y el dinero en casi todo el motor, **la mayoría de la ruta al MVP es D3 con A3**: un agente propone el plan en la issue y un humano lo aprueba antes de implementar.

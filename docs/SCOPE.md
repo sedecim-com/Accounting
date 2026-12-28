@@ -168,7 +168,7 @@ Las cinco que un cambio no debe romper jamás. Cada una tiene criterios en `src/
 
 ## Zonas sensibles, que requieren revisión humana
 
-Las rutas con dueño reforzado están en [`.github/CODEOWNERS`](../.github/CODEOWNERS). La lista de riesgos reservados, el requisito de `APPROVE` y fusión manual del dueño, y la compuerta `FUSION-HUMANA` fuera de esas rutas se definen en [«Quién revisa»](ROUTING.md#quién-revisa).
+En la etapa de pruebas, sólo las seis rutas de [`.github/CODEOWNERS`](../.github/CODEOWNERS) requieren `APPROVE` y fusión manual del dueño, con `FUSION-HUMANA` en la review. Ver [«Quién revisa»](ROUTING.md#quién-revisa) para las compuertas que aplican a todos los PRs.
 
 ## Operación
 

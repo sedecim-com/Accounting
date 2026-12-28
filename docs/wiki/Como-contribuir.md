@@ -16,18 +16,11 @@ puede tocar el dinero de alguien sin romperlo.
 - **Uno por idea.** Un PR que arregla tres cosas no se puede revisar ni revertir.
 - **Rama con nombre propio**: `fase-0-1-cli-y-cimientos`, `aud-7-bitacora`. No
   `patch-1`.
-- **Contra `develop`.** La regla de las ramas no pide aprobaciones: la puerta
-  son los cinco checks de CI, y la revisión humana que pide cada issue la fija
-  `docs/ROUTING.md` («Quién revisa»).
-- **[`CODEOWNERS`](https://github.com/sedecim-com/Accounting/blob/main/.github/CODEOWNERS)
-  nombra al dueño de cada archivo, y un PR que toca una ruta con dueño
-  reforzado espera su revisión y su fusión** (`docs/ROUTING.md`). Hay rutas con dueño
-  explícito, y no porque valgan más: porque su falla es **silenciosa** y su daño,
-  **retroactivo**. La custodia de credenciales fiscales y la bóveda que las
-  cifra; las migraciones y `rls-policies.sql`, porque una migración mal hecha se
-  aplica sola en cada despliegue y una política ausente no avisa; `src/ai/floor.ts`,
-  los límites que ninguna configuración puede levantar; y `.github/workflows/`,
-  porque quien edita la CI edita la puerta.
+- **Contra `develop`.** En la etapa de pruebas, CI y `warden/review` en verde
+  bastan para el auto-merge fuera de las seis rutas reservadas.
+- **[`CODEOWNERS`](../../.github/CODEOWNERS)** enumera las únicas seis rutas
+  que requieren aprobación y fusión manual de `@vic2099`. Ver
+  [«Quién revisa»](../ROUTING.md#quién-revisa).
 - La plantilla del PR pide tres cosas: **qué** cambia, **por qué** —el problema
   que existía antes; un PR sin porqué no se puede revisar, sólo leer— y **cómo se
   verificó**. Un hueco declarado ahí es información; uno callado es una sorpresa

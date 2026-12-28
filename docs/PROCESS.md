@@ -10,7 +10,7 @@ plan (issues + criterios ejecutables)
   → implementa contra src/plan/criteria/<paquete>.ts (si cierra o reabre un paquete)
   → PR contra develop (o claude/next-1-1 para 1.1) con los 9 checks de CI en verde
   → revisión independiente de sedecim-warden[bot] (status check requerido warden/review)
-  → auto-merge por omisión (incluido D3 no crítico); APPROVE y fusión manual de @vic2099 para riesgo reservado o D4
+  → auto-merge fuera de las seis rutas reservadas; APPROVE y fusión manual de @vic2099 si se toca alguna
   → merge a develop
   → release se corta de develop y se fusiona a main con un tag (ADR-0008)
   → docs/HISTORY.md se actualiza si el PR cierra un sprint/hito
@@ -66,9 +66,8 @@ La separación de funciones en `Accounting` se apoya en dos GitHub Apps con iden
 
 Reglas de fusión y rutas reservadas (`docs/ROUTING.md`, «Quién revisa»):
 
-- **Auto-merge por omisión (política 1A):** A2 es el valor por omisión. Los PRs A1–A2, incluidos D3 no críticos, se cierran con auto-merge tras los 9 checks de CI y `warden/review`, si no tocan rutas de `CODEOWNERS` ni afectan riesgos reservados.
-- **Aprobación y fusión humana:** un PR con riesgo reservado, con rutas de `CODEOWNERS` o D4 exige `APPROVE` explícito y fusión manual de `@vic2099`. Fuera de las rutas, `warden` escribe `FUSION-HUMANA` en la review y mantiene el status en `pending` hasta verificar la aprobación del dueño para ese HEAD y que no hay auto-merge activo.
-- **Migraciones bajo `CODEOWNERS` (política 2A):** toda migración en `/src/database/migrations/` —aditiva o destructiva— permanece en `.github/CODEOWNERS` y exige `APPROVE` de `@vic2099` en GitHub (superando la propuesta previa de delegación de migraciones aditivas de `#1281`).
+- **Etapa de pruebas:** A2 es el valor por omisión. Fuera de las seis rutas de `CODEOWNERS`, el PR se cierra con auto-merge tras los 9 checks de CI y `warden/review` en verde para ese HEAD, incluso si cambia migraciones, RLS, roles o `src/ai/floor.ts` o si es D3 o D4. No se edita una migración ya aplicada.
+- **Aprobación y fusión humana:** sólo al tocar alguna de las seis rutas, `warden` escribe `FUSION-HUMANA` en la review, y el PR requiere `APPROVE` explícito y fusión manual de `@vic2099`, sin auto-merge.
 
 ## 5. Si el plan está mal: comentar y PARAR
 
@@ -84,17 +83,17 @@ Una issue está en **un solo** estado, que es su etiqueta `status:*`. En la oper
 
 | Estado | Etiqueta | Quién la pone | Sale cuando |
 |---|---|---|---|
-| Triage | `status:triage` | Quien la abre (la plantilla la trae) | Cumple la DoR y está clasificada; D3 no crítico se confirma por el dueño o su coordinador autorizado; riesgo reservado y D4, sólo por el dueño |
+| Triage | `status:triage` | Quien la abre (la plantilla la trae) | Cumple la DoR y está clasificada; D3 fuera de las rutas reservadas se confirma por el dueño o su coordinador autorizado; una ruta reservada o D4, sólo por el dueño |
 | Aclaración | `status:needs-clarification` | Quien encuentra la pregunta, escrita en la issue con su destinatario | El dueño contesta en la issue |
 | Lista | `status:agent-ready` | Triage o quien confirma según el riesgo y la dificultad | Alguien la toma |
 | En trabajo | `status:agent-working` | Quien la toma. Es un candado: dos agentes no toman la misma | Abre el PR. Tras 24 h sin actividad, vuelve a Lista |
-| Revisión de plan | `status:plan-review` | El agente, en A2 y A3, con su plan escrito en la issue | El dueño o, en A2 no crítico y fuera de D4, el coordinador autorizado comenta `/aprobar-plan` |
+| Revisión de plan | `status:plan-review` | El agente, en A2 y A3, con su plan escrito en la issue | El dueño o, en A2 D1–D3 fuera de las rutas reservadas, el coordinador autorizado comenta `/aprobar-plan` |
 | En revisión | `status:in-review` | Quien abre el PR con CI en verde | Se fusiona (`Closes #n` cierra la issue) o se piden cambios |
 | Cambios pedidos | `status:changes-requested` | Quien revisa (`sedecim-warden[bot]` o `@vic2099`) | El autor responde cada comentario con un commit o una justificación |
 | Escalada | `status:escalated` | El agente, al agotar su tope o tras 3 fallas (`docs/ROUTING.md`) | Un humano decide en un día hábil |
 | Bloqueada | `status:blocked` | Cualquiera, nombrando lo que bloquea | Se cierra lo que bloqueaba |
 
-Bajo la delegación del dueño (`#644`), `default` (con autorización trazada de Victor) o el coordinador autorizado pueden comentar `/confirmar` y `/aprobar-plan` en D1–D3 no críticos. Ni D4 ni los riesgos reservados se delegan. GitHub exige el `APPROVE` de dueño de código para las rutas de `.github/CODEOWNERS`; `warden` aplica el bloqueo por riesgo fuera de ellas según «Quién revisa» en [`docs/ROUTING.md`](ROUTING.md).
+Bajo la delegación del dueño (`#644`), `default` (con autorización trazada de Victor) o el coordinador autorizado pueden comentar `/confirmar` y `/aprobar-plan` en D1–D3 fuera de las rutas reservadas. Esa autorización de implementación no es una aprobación del PR. Para la fusión rige «Quién revisa» en [`docs/ROUTING.md`](ROUTING.md).
 
 **Capacidad de revisión.** Los agentes producen PRs más rápido de lo que una persona los revisa. Sin límite, la cola crece y los PRs acaban aprobándose sin leerse. Por eso:
 
