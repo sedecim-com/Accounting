@@ -290,9 +290,9 @@ Dos comandos piden hoy escribir un nombre para confirmar: el del periodo en `clo
 - **Con la respuesta**, la terminal la enseña y sale con su código.
 - **Con un 412, o cuando se acaba el tiempo**, no se sabe cómo terminó el acto. La terminal lo dice, da la llave y dónde mirar, y sale con 8.
 - **Con un 401**, porque la sesión venció mientras tanto, dice lo mismo, pide `mnemosine login` y sale con 7.
-- **Con cualquier otra cosa**, como un 409, un 502, un 503 u otro corte, sigue preguntando. Sólo la primera respuesta a un envío puede decir que no corrió nada.
+- **Con cualquier otra cosa**, como el 409 de una corrida que sigue, un 502, un 503 u otro corte, sigue preguntando. Sólo la primera respuesta a un envío puede decir que no corrió nada.
 
-**Dónde mirar** es una lectura que enseñe el resultado, casi siempre de la misma familia, como `entry show` o `pay-schedule list`; quien puede leer la bitácora tiene además `audit list`. **Para seguir a mano** se teclea el mismo comando con `--idempotency-key <llave>`. Con una llave tecleada, la terminal pregunta primero: si hay respuesta, la enseña y no corre nada; si no, sigue como la primera vez.
+**Dónde mirar** es una lectura que enseñe el resultado, casi siempre de la misma familia, como `entry show` o `pay-schedule list`; quien puede leer la bitácora tiene además `audit list`. **Para seguir a mano** se teclea el mismo comando con `--idempotency-key <llave>`. Con una llave tecleada, la terminal pregunta primero: si hay respuesta, la enseña y no corre nada; si la llave es de otra petición del mismo comando, lo dice y sale con 6; si no hay nada, sigue como la primera vez.
 
 Si la conexión nunca se abrió, no se mandó nada, y la terminal lo dice. Las lecturas y los ensayos no se vuelven a pedir solos.
 
@@ -383,7 +383,7 @@ Una sola regla para las 195 escrituras que corre el servidor:
 
 1. **Entra sólo por su cabecera.** Hasta 200 caracteres, letras, números y `_ . : @ + / = -`.
 2. **Toda escritura la acepta:** las 60 irreversibles, las 5 externas y las 130 que se deshacen. Las lecturas no la miran.
-3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir el mismo comando, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, porque no cambian el acto. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
+3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
 4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con el código que sea. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
 5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 127 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
 6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho, y lo impreso, sólo 30 días (S16). Quien usa la misma llave más tarde recibe el código de salida y el aviso de que el texto ya no está, y no corre nada.

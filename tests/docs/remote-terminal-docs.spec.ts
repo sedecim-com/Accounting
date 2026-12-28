@@ -346,6 +346,10 @@ describe('SD-004 · how the remote terminal is built', () => {
     for (const id of ['S3', 'S12', 'S13']) expect(choice(id), id).toContain('`Idempotency-Replay-Only`');
     expect(lacks(choice('S13'), ['412', '401', '409', '502', '503', '`--idempotency-key <llave>`'])).toEqual([]);
     expect(passage(choice('S12'), '`--idempotency-key`'), 'every write takes a typed key').toContain('las 195 aceptan');
+    for (const text of [rule(choice('S12'), 3), passage(choice('S13'), '`--idempotency-key <llave>`')]) {
+      expect(text, 'a key belongs to its command').toContain('otra petición del mismo comando');
+    }
+    expect(lacks(owed('RF-05'), ['cuya respuesta guardó el servidor', 'lo decide una persona']), 'a crash leaves no key').toEqual([]);
     expect(rows(section(SD, '1. '), /^C8$/).join(' '), 'the piece of RF-05 on that side').toContain('una respuesta perdida');
     const lost = rows(failing, /^(La conexión se corta|La respuesta se pierde|El servidor (se apaga|cae))/);
     expect(lost).toHaveLength(4);
