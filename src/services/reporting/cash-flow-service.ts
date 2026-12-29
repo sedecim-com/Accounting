@@ -10,7 +10,7 @@ import { jurisdictionOf } from '../jurisdiction/jurisdiction.js';
 // se repite el literal— porque la lista se declara con esa promesa por escrito
 // («el conjunto crece aquí y en ningún otro sitio») y este archivo la estaba
 // incumpliendo con un `ar.role = 'banco'` a mano.
-import { ROLES_DE_EFECTIVO, SUBTIPOS_DE_EFECTIVO, type ViaDeEfectivo } from './cash-flow-reconcile.js';
+import { cashFlowRange, ROLES_DE_EFECTIVO, SUBTIPOS_DE_EFECTIVO, type ViaDeEfectivo } from './cash-flow-reconcile.js';
 import {
   LEDGER_SCALE,
   queryAssetDisposalMovements,
@@ -1112,6 +1112,7 @@ export async function getCashFlowStatement(
   entityId: string,
   opts: CashFlowOptions
 ): Promise<CashFlowStatement> {
+  const { startDate, endDate } = cashFlowRange(opts);
   const scale = opts.scale ?? LEDGER_SCALE;
   const policies = await politicasDeFlujo(entityId);
   const metodo = opts.metodo ?? policies.metodo;
@@ -1121,8 +1122,8 @@ export async function getCashFlowStatement(
   const cashAccountIds = cuentas.map((c) => c.id);
 
   const brutos = await queryMovimientosNoEfectivo(entityId, {
-    startDate: opts.startDate,
-    endDate: opts.endDate,
+    startDate,
+    endDate,
     cashAccountIds,
   });
 
@@ -1137,8 +1138,8 @@ export async function getCashFlowStatement(
     .map((m) => m.account_id);
 
   const lineasSinEfectivo = await queryOperacionesSinEfectivo(entityId, {
-    startDate: opts.startDate,
-    endDate: opts.endDate,
+    startDate,
+    endDate,
     cashAccountIds,
     inversionOFinanciamientoIds,
   });
@@ -1158,8 +1159,8 @@ export async function getCashFlowStatement(
   const disposals = brutos.some((m) => clasificarCuenta(m) === 'inversion')
     ? (
         await queryAssetDisposalMovements(entityId, {
-          startDate: opts.startDate,
-          endDate: opts.endDate,
+          startDate,
+          endDate,
           excludeAccountIds: cashAccountIds,
           producer: ASSET_DISPOSAL_PRODUCER,
         })
@@ -1169,8 +1170,8 @@ export async function getCashFlowStatement(
   // MNE-001-873 · what the closing revaluation and its mirror moved on cash:
   // the exchange-rate effect, which leaves operating for its own line.
   const cashRevaluation = await queryMovementFromSourceOnAccounts(entityId, {
-    startDate: opts.startDate,
-    endDate: opts.endDate,
+    startDate,
+    endDate,
     accountIds: cashAccountIds,
     sourceType: FX_REVALUATION_SOURCE,
   });
@@ -1183,7 +1184,7 @@ export async function getCashFlowStatement(
 
   const closing = await avisoDeCierreEnRango(
     entityId,
-    { sinceDate: opts.startDate, untilDate: opts.endDate },
+    { sinceDate: startDate, untilDate: endDate },
     // Always left out here, so the note says so under every answer of the key.
     'cash-flow'
   );
@@ -1225,8 +1226,8 @@ export async function getCashFlowStatement(
 
   return {
     entity_id: entityId,
-    start_date: opts.startDate,
-    end_date: opts.endDate,
+    start_date: startDate,
+    end_date: endDate,
     method: 'indirect',
     policies,
     ...flujo,

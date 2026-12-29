@@ -20,7 +20,7 @@ import {
   getCashFlowStatement,
   type MetodoDeFlujo,
 } from '../../../services/reporting/cash-flow-service.js';
-import { conciliarFlujoDeEfectivo, type FlujoDerivado } from '../../../services/reporting/cash-flow-reconcile.js';
+import { cashFlowRange, conciliarFlujoDeEfectivo, type FlujoDerivado } from '../../../services/reporting/cash-flow-reconcile.js';
 import { getComprehensiveIncome, type ComprehensiveIncome } from '../../../services/reporting/comprehensive-income.js';
 import { compareBasisOf, type CompareBasis } from '../../../services/reporting/comparative.js';
 import { toCsv, csvAttachment } from '../../../utils/csv.js';
@@ -467,7 +467,8 @@ async function cashOf(entityId: string, range: { startDate: string; endDate: str
 // it does not and the answer is to refuse it, this is a 422, where the terminal
 // exits with 4. A compared statement that does not tie says so in its own
 // `cash` and refuses nothing: it is not the one asked for.
-// A range that ends before it starts is a 422 too; it used to be an empty 200.
+// A range that ends before it starts is a 422 too, however its days are written
+// (`2026-7-31`); it used to be an empty 200. So is a date that is no day.
 // The document describes both by hand: CASH_FLOW_PATH in openapi.ts.
 router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, start_date, end_date, method } = req.query;
@@ -482,13 +483,17 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
     return { ...statement, cash: await cashOf(entityId, range, statement) };
   };
 
-  const range = { startDate: start_date as string, endDate: end_date as string };
+  // The one range the statement, the tie, the compared dates and the refusal use.
+  const range = cashFlowRange({ startDate: String(start_date), endDate: String(end_date) });
   const statement = await tied(range);
   const { cash } = statement;
   if (!cash.ties && cash.policy.value === 'bloquear') {
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.cash_flow.untied_blocked',
-      params: { statement: cash.statement_movement, ledger: cash.movement, difference: cash.difference },
+      params: {
+        statement: cash.statement_movement, ledger: cash.movement, difference: cash.difference,
+        entity: entityId, start: range.startDate, end: range.endDate,
+      },
     });
   }
   const compared = basis && (await comparedPeriodRange(entityId, basis, range));

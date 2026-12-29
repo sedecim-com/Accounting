@@ -313,6 +313,16 @@ describe('truncation is announced and the footing is not truncated with it', () 
     expect(code).toBe(0);
   });
 
+  it('trial balance: a range that ends before it starts is refused (2), not an empty balance that foots', async () => {
+    twoAccounts('100.00', true);
+    const range = (since: string, until: string) => ['report', 'trial-balance', 'show', '--entity', 'Demo', '--since', since, '--until', until];
+    const reversed = await runCli(range('2026-07-31', '2026-07-01'));
+    expect(reversed.code).toBe(2);
+    expect(reversed.err).not.toMatch(/\s+balanced/);
+    expect(reportService.getTrialBalance).not.toHaveBeenCalled();
+    expect((await runCli(range('2026-07-01', '2026-07-01'))).code).toBe(0);
+  });
+
   it('trial balance: --json keeps every amount a string and never a JSON number', async () => {
     vi.mocked(reportService.getTrialBalance).mockResolvedValue({
       entity_id: 'ent-1',

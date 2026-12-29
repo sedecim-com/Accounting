@@ -90,7 +90,7 @@ describe('under es-MX, cashflow and cashflow reconcile speak Spanish', () => {
   it('the residue under each answer of flujo_efectivo_descuadre, and a net that ties unclassified', async () => {
     m(rs.resolvePeriodRange).mockResolvedValue(range(true));
     m(cr.movimientoRealDeEfectivo).mockResolvedValue(cash('25000.0000'));
-    const untied = 'El estado no amarra con el efectivo: declara un neto de 28000.0000 y el efectivo y equivalentes se movieron 25000.0000 en el mayor. Residuo de 3000.0000, impreso arriba y sin absorberse en ningún renglón. Corre `mnemosine cashflow reconcile --show-candidates`.';
+    const untied = 'El estado no amarra con el efectivo: declara un neto de 28000.0000 y el efectivo y equivalentes se movieron 25000.0000 en el mayor. Residuo de 3000.0000, impreso arriba y sin absorberse en ningún renglón. Corre `mnemosine cashflow reconcile --entity e1 --since 2026-07-01 --until 2026-07-31 --show-candidates`.';
     const said = async (answer: string) => {
       m(cf.getCashFlowStatement).mockResolvedValue(statement({ policies: { metodo: 'indirecto', cuentasDeEfectivo: 'rol', descuadre: answer, sinClasificar: 'avisar' } }));
       return es('cashflow', 'generate', '--period', '2026-07');

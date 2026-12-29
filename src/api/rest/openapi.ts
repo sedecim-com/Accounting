@@ -603,7 +603,7 @@ function cashFlowResponses(): Record<string, unknown> {
         'cash of the ledger and the panel key `flujo_efectivo_descuadre` answers `bloquear` (the ' +
         'message names the two figures and the difference); an account that moved has no section ' +
         'and `flujo_efectivo_sin_clasificar` answers `bloquear`; `start_date` or `end_date` is ' +
-        'missing, or the range ends before it starts; the direct method was asked for.'
+        'missing or is no day of the calendar, or the range ends before it starts; the direct method was asked for.'
     ),
   };
 }

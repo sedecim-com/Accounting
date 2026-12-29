@@ -1,8 +1,14 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import { Router } from 'express';
 import {
-  acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearInquilino, sealYearWithoutAttestations, type Fixture,
+  acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearEntidadHermana, crearInquilino, sealYearWithoutAttestations, type Fixture,
 } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Respuesta } from './helpers/servidor.js';
+import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 import reportsRouter from '../../src/api/rest/routes/reports.js';
 import { closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { createAccount } from '../../src/services/accounting/account-service.js';
@@ -49,10 +55,10 @@ async function answer(f: Fixture, key: string, value: string): Promise<void> {
   await resolvePolicy(ctx, key, value, f.userId);
 }
 
-async function getCashFlow(f: Fixture, range: string): Promise<Respuesta> {
-  const s = await levantar([['/v1/reports', reportsRouter]], sesionDe(f));
+async function getCashFlow(f: Fixture, range: string, language = 'es-MX'): Promise<Respuesta> {
+  const s = await levantar([['/v1/reports', Router().use(negotiateLocale, reportsRouter)]], sesionDe(f));
   try {
-    return await pedir(s, 'GET', `/v1/reports/cash-flow?entity_id=${f.entityId}&${range}`);
+    return await pedir(s, 'GET', `/v1/reports/cash-flow?entity_id=${f.entityId}&${range}`, undefined, { 'accept-language': language });
   } finally {
     await s.cerrar();
   }
@@ -63,6 +69,8 @@ type Cash = Record<'opening_balance' | 'movement' | 'closing_balance' | 'stateme
   policy: { key: string; value: string; defined: boolean };
 };
 interface Statement {
+  start_date: string;
+  end_date: string;
   net_income: string;
   operating_activities: { total: string };
   investing_activities: { total: string };
@@ -71,6 +79,25 @@ interface Statement {
   closing?: { entries: number; included: boolean; note: string };
   cash: Cash;
 }
+
+/** One command typed in a shell, in the firm of `f` and with nothing else set: no entity pinned, no period. */
+function typed(f: Fixture, command: string): { status: number | null; out: string; err: string } {
+  const root = path.resolve(__dirname, '../..');
+  const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mne1301-'));
+  const [program, ...args] = command.split(' ');
+  expect(program).toBe('mnemosine');
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, NO_COLOR: '1', MNEMOSINE_TENANT: f.tenantId, MNEMOSINE_LOCALE: 'en-US' };
+  delete env.MNEMOSINE_ENTITY;
+  try {
+    const r = spawnSync(path.join(root, 'node_modules', '.bin', 'tsx'), [path.join(root, 'src/cli/mnemosine.ts'), ...args], {
+      cwd: home, encoding: 'utf-8', timeout: 240_000, env,
+    });
+    return { status: r.status, out: r.stdout, err: r.stderr };
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+}
+const messageOf = (r: Respuesta) => (r.body.errors as Array<{ message: string; field?: string }>)[0];
 const dataOf = (r: Respuesta) => r.body.data as Statement & { comparative?: { available: boolean; statement: Statement | null } };
 
 describe('a closed year of 50,000.00, under the three answers of informes_asientos_de_cierre', () => {
@@ -172,14 +199,58 @@ describe('300.00 paid to an account with no section', () => {
     expect(dataOf(august).comparative!.statement!.cash).toMatchObject(UNTIED);
   });
 
-  it('a range that ends before it starts is a 422; a day written without zeros is not taken for one', async () => {
+  it.each(['es-MX', 'en-US'])('bloquear, %s: the command the 422 prints runs as printed and reconciles the same range', async (language) => {
+    enterTenant(f.tenantId);
+    await answer(f, 'flujo_efectivo_descuadre', 'bloquear');
+    // A second company of the firm: without --entity the terminal would not know which.
+    await crearEntidadHermana(f, `Sister ${language}`);
+    const refused = await getCashFlow(f, 'start_date=2026-7-1&end_date=2026-7-31', language);
+    expect(refused.status).toBe(422);
+    const command = /`(mnemosine cashflow reconcile [^`]*)`/.exec(messageOf(refused).message)?.[1];
+    expect(command).toBe(`mnemosine cashflow reconcile --entity ${f.entityId} --since 2026-07-01 --until 2026-07-31 --show-candidates`);
+
+    const run = typed(f, command!);
+    // 4 is the verdict under `bloquear`; 2 would be the refusal for lack of a period.
+    expect(run.status, `${run.out}\n${run.err}`).toBe(4);
+    expect(run.err).toContain('2026-07-01 → 2026-07-31');
+    expect(run.err).toContain('declares a net of 0.0000 and cash and banks moved -300.0000 in the ledger. Residue of 300.0000');
+    expect(run.out).toContain('1998');
+  });
+
+  it.each([
+    ['2026-07-31', '2026-07-01'], ['2026-7-31', '2026-7-1'], ['2026-07-31', '2026-7-1'], ['2026-7-31', '2026-07-01'],
+  ])('%s to %s ends before it starts: 422, with the two days as the calendar writes them', async (start, end) => {
     enterTenant(f.tenantId);
     await answer(f, 'flujo_efectivo_descuadre', 'avisar');
-    const reversed = await getCashFlow(f, 'start_date=2026-07-31&end_date=2026-07-01');
+    const reversed = await getCashFlow(f, `start_date=${start}&end_date=${end}`);
     expect(reversed.status).toBe(422);
-    expect((reversed.body.errors as Array<{ message: string }>)[0].message).toBe('El periodo termina (2026-07-01) antes de empezar (2026-07-31).');
-    const unpadded = await getCashFlow(f, 'start_date=2026-7-1&end_date=2026-10-31');
+    expect(messageOf(reversed).message).toBe('El periodo termina (2026-07-01) antes de empezar (2026-07-31).');
+  });
+
+  it('2026-7-1 to 2026-10-31 is a 200, and the same document as with zeros, the compared statement included', async () => {
+    enterTenant(f.tenantId);
+    await answer(f, 'flujo_efectivo_descuadre', 'avisar');
+    const unpadded = await getCashFlow(f, 'start_date=2026-7-1&end_date=2026-10-31&compare=prior-period');
     expect(unpadded.status).toBe(200);
-    expect(dataOf(unpadded).cash).toMatchObject(UNTIED);
+    expect(dataOf(unpadded)).toMatchObject({ start_date: '2026-07-01', end_date: '2026-10-31', cash: UNTIED });
+    const padded = await getCashFlow(f, 'start_date=2026-07-01&end_date=2026-10-31&compare=prior-period');
+    expect(dataOf(unpadded)).toEqual(dataOf(padded));
+  });
+
+  it.each([
+    ['start_date=2026-2-30&end_date=2026-03-31', 'start_date', '2026-2-30'],
+    ['start_date=2026-07-01&end_date=2026-07-311', 'end_date', '2026-07-311'],
+    ['start_date=2026-07-01&start_date=2026-07-02&end_date=2026-07-31', 'start_date', '2026-07-01,2026-07-02'],
+  ])('%s: a 422 that names the date', async (range, field, value) => {
+    const r = await getCashFlow(f, range);
+    expect(r.status).toBe(422);
+    expect(messageOf(r)).toMatchObject({ field, message: `"${value}" no es un día del calendario. Escribe la fecha como AAAA-MM-DD.` });
+  });
+
+  it('the terminal refuses the reversed range too, where it used to print an empty statement that ties', () => {
+    const run = typed(f, `mnemosine cashflow generate --entity ${f.entityId} --since 2026-07-31 --until 2026-07-01`);
+    expect(run.status, `${run.out}\n${run.err}`).not.toBe(0);
+    expect(run.err).toContain('The period ends (2026-07-01) before it starts (2026-07-31).');
+    expect(run.out).not.toContain('Net change in cash');
   });
 });

@@ -269,8 +269,14 @@ provides:
     # `comparative.statement`. When it does not tie and the panel key flujo_efectivo_descuadre
     # answers `bloquear` it answers 422 VALIDATION_ERROR (key
     # `error.VALIDATION_ERROR.cash_flow.untied_blocked`), where it used to answer 200 without a
-    # word; `avisar`, the default, and `silencio` keep the 200. A range that ends before it starts
-    # is a 422 too; it used to be a 200 with no movements. Under informes_asientos_de_cierre =
+    # word; `avisar`, the default, and `silencio` keep the 200. The message prints the command that
+    # lists the entries, with the entity and the dates of the report. A range that ends before it
+    # starts is a 422 too, also when a day or a month comes without its zero (`2026-7-31`); it used
+    # to be a 200 with no movements. `start_date` and `end_date` are read as year-month-day, with or
+    # without zeros and with or without a time after them, and the body answers them as YYYY-MM-DD;
+    # any other form that Postgres happened to read (`20260701`, `2026/07/01`) is now a 422 (key
+    # `error.VALIDATION_ERROR.cash_flow.date_unreadable`), as is a day that does not exist, which was
+    # a 500. Under informes_asientos_de_cierre =
     # incluir_siempre_y_advertir `non_cash_transactions` no longer lists the closing entries and
     # `closing.included` is false; no figure of the sections moves, and the other two answers do
     # not change. The 200 and the 422 are in docs/openapi.json. Rollback: revert the commit;
@@ -655,7 +661,8 @@ provides:
     # differ by any amount, after the rows are out; it used to warn and exit 0, and to call a gap
     # of up to 0.01 balanced. No option keeps the exit 0. `--json` gains `totals` {total_debits,
     # total_credits, is_balanced}, of the whole balance and not of the page; no key moves and
-    # `schema` stays 1. With no date, `report balance-sheet show`, `report aged-receivable show`
+    # `schema` stays 1. A --since later than its --until exits 2; it used to print an empty balance,
+    # call it balanced and exit 0. With no date, `report balance-sheet show`, `report aged-receivable show`
     # and `report aged-payable show` are as of today in the entity's `zona_horaria`; it was the day
     # of the machine's clock, UTC on a server set to UTC. Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1301, #1521): under informes_asientos_de_cierre =
@@ -663,7 +670,9 @@ provides:
     # the transactions that moved no cash, and the tie `profit_cash_flow` of `tie-out check
     # --scope statements` over a closed year is `not_applicable` (reason
     # `closing_counted_in_income_statement`). It used to be `differs`, 0.00 against the year's
-    # profit, and to exit 4; now that row exits 4 only with --strict. Rollback: revert the commit.
+    # profit, and to exit 4; now that row exits 4 only with --strict. `cashflow generate` with a
+    # --since later than its --until fails as `cashflow reconcile` does; it used to print an empty
+    # statement that ties and exit 0. Rollback: revert the commit.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and

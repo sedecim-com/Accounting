@@ -499,6 +499,10 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
         filters.untilDate = range.end_date;
         scope = `${range.start_date} → ${range.end_date}`;
       } else if (opts.since || opts.until) {
+        // An empty range foots to zero and would read as balanced (MNE-001-1303).
+        if (opts.since && opts.until && opts.since > opts.until) {
+          throw usageError({ key: 'tie_out.range_reversed', params: { start: opts.since, end: opts.until } });
+        }
         filters.sinceDate = opts.since;
         filters.untilDate = opts.until;
         scope = t('report.scope.open_range', { start: opts.since ?? 'none', end: opts.until ?? 'none' });

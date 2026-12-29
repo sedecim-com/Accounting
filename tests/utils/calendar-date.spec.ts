@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { toCalendarDate } from '../../src/utils/calendar-date.js';
+import { readCalendarDate, toCalendarDate } from '../../src/utils/calendar-date.js';
 
 /**
  * The timezone is switched INSIDE each case and restored in `finally`, and the
@@ -23,6 +23,16 @@ const ZONES: Array<[string, number]> = [
   ['UTC', 0],
   ['Asia/Tokyo', -540],
 ];
+
+describe('readCalendarDate', () => {
+  it.each([
+    ['2026-07-01', '2026-07-01'], ['2026-7-1', '2026-07-01'], ['2026-7-31', '2026-07-31'], ['2026-10-5', '2026-10-05'],
+    [' 2026-7-1 ', '2026-07-01'], ['2026-07-31T23:30:00-06:00', '2026-07-31'], ['2028-2-29', '2028-02-29'],
+  ])('%s is %s', (text, day) => expect(readCalendarDate(text)).toBe(day));
+
+  it.each(['2026-2-29', '2026-13-1', '2026-0-1', '2026-07-311', '2026-07-31x', '2026-07-31Tx', '26-7-1', '7/1/2026', '20260701', 'today', ''])(
+    '"%s" is no day', (text) => expect(readCalendarDate(text)).toBeNull());
+});
 
 describe('toCalendarDate', () => {
   for (const [tz, offset] of ZONES) {

@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError, type KeyedText } from '../../utils/errors.js';
-import { isRealCalendarDate } from '../../utils/calendar-date.js';
+import { readCalendarDate } from '../../utils/calendar-date.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { isUnknownPolicyValue } from '../policy/policy-hint.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
@@ -496,6 +496,31 @@ export async function sospechososDelResiduo(
 }
 
 /**
+ * The range of a statement of cash flows, its two days written YYYY-MM-DD and
+ * in order. Every reader of the statement passes through here before it reads
+ * the ledger (MNE-001-1301): a range that ends before it starts holds no entry,
+ * so the statement built over it is empty and ties to cash.
+ */
+export function cashFlowRange(asked: { startDate: string; endDate: string }): { startDate: string; endDate: string } {
+  const day = (value: string, field: string): string => {
+    const read = readCalendarDate(value);
+    if (read === null) {
+      throw new ValidationError({ key: 'error.VALIDATION_ERROR.cash_flow.date_unreadable', params: { value } }, field);
+    }
+    return read;
+  };
+  const startDate = day(asked.startDate, 'start_date');
+  const endDate = day(asked.endDate, 'end_date');
+  if (startDate > endDate) {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.cash_flow.period_reversed',
+      params: { start: startDate, end: endDate },
+    });
+  }
+  return { startDate, endDate };
+}
+
+/**
  * LA CONCILIACIÓN. Contrasta el neto derivado contra la variación real y
  * nombra el residuo.
  *
@@ -514,19 +539,9 @@ export async function conciliarFlujoDeEfectivo(
   entityId: string,
   opts: OpcionesDeConciliacion
 ): Promise<Conciliacion> {
-  // Text order is calendar order only between two YYYY-MM-DD days. The API
-  // passes on what the query string says, and Postgres also reads `2026-1-1`.
-  if (isRealCalendarDate(opts.startDate) && isRealCalendarDate(opts.endDate) && opts.startDate > opts.endDate) {
-    throw new ValidationError({
-      key: 'error.VALIDATION_ERROR.cash_flow.period_reversed',
-      params: { start: opts.startDate, end: opts.endDate },
-    });
-  }
+  const { startDate, endDate } = cashFlowRange(opts);
 
-  const efectivo = await movimientoRealDeEfectivo(entityId, {
-    startDate: opts.startDate,
-    endDate: opts.endDate,
-  });
+  const efectivo = await movimientoRealDeEfectivo(entityId, { startDate, endDate });
 
   const derivado = cero(opts.derivado.operating_activities.total)
     .plus(cero(opts.derivado.investing_activities.total))
@@ -583,14 +598,17 @@ export async function conciliarFlujoDeEfectivo(
     hallazgos.warning = Math.max(hallazgos.warning, 1);
     avisos.push({
       key: 'report.cashflow_reconcile.notice.unclassified',
-      params: { count: String(opts.derivado.self_check?.candidates.length ?? 0) },
+      params: {
+        count: String(opts.derivado.self_check?.candidates.length ?? 0),
+        entity: entityId, start: startDate, end: endDate,
+      },
     });
   }
 
   const conciliacion: Conciliacion = {
     entity_id: entityId,
-    start_date: opts.startDate,
-    end_date: opts.endDate,
+    start_date: startDate,
+    end_date: endDate,
     method: opts.derivado.method ?? 'indirecto',
     efectivo,
     residuo: {
@@ -611,8 +629,8 @@ export async function conciliarFlujoDeEfectivo(
   // como si algo pasara con ellas.
   if (opts.candidatos && opts.candidatos > 0 && !cuadra) {
     const sospechosos = await sospechososDelResiduo(entityId, {
-      startDate: opts.startDate,
-      endDate: opts.endDate,
+      startDate,
+      endDate,
       cuentas: efectivo.cuentas.map((c) => c.account_id),
       limite: opts.candidatos,
     });

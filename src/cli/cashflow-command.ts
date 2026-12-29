@@ -465,7 +465,7 @@ Examples:
         note(t('report.cashflow.ties'));
         return ExitCode.OK;
       }
-      const frase = t('report.cashflow.untied', { net: estado.net_change_in_cash, movement: efectivo.variacion, residue: residuo.toFixed(4) });
+      const frase = t('report.cashflow.untied', { net: estado.net_change_in_cash, movement: efectivo.variacion, residue: residuo.toFixed(4), entity: ctx.entityId, start: startDate, end: endDate });
       const policy = { sentence: frase, policy: 'flujo_efectivo_descuadre', value: estado.policies.descuadre };
       switch (estado.policies.descuadre) {
         case 'bloquear':

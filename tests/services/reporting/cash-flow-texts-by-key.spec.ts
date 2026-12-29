@@ -72,6 +72,10 @@ const SITES: readonly Site[] = [
     invalid(() => ledger.movimientoRealDeEfectivo('e-1', { ...RANGE, criterio: 'subtipo' }))],
   ['a period that ends before it starts', () =>
     invalid(() => ledger.conciliarFlujoDeEfectivo('e-1', { startDate: '2026-02-01', endDate: '2026-01-01' } as never))],
+  ['a date that is no day of the calendar', () =>
+    invalid(() => getCashFlowStatement('e-1', { startDate: '2026-2-30', endDate: '2026-3-31' }))],
+  ['a statement whose period ends before it starts', () =>
+    invalid(() => getCashFlowStatement('e-1', { startDate: '2026-7-31', endDate: '2026-7-1' }))],
   ['a residue, named', notice('avisar', '28000')],
   ['a residue that blocks', notice('bloquear', '28000')],
   ['a residue the policy silences', notice('silencio', '28000')],

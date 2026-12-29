@@ -150,6 +150,19 @@ export function isRealCalendarDate(text: string): boolean {
   return m !== null && calendarDateOf(Number(m[1]), Number(m[2]), Number(m[3])) === text;
 }
 
+/**
+ * The day a caller of the API wrote, as 'YYYY-MM-DD', or null when it is no day
+ * of the calendar. Postgres reads `2026-7-1`, so a query string may carry it;
+ * as text it does not sort, and two such dates cannot be compared until they
+ * are written alike. A time after the day is cut, as `toCalendarDate` does.
+ */
+export function readCalendarDate(text: string): string | null {
+  const m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ]\d{2}:\d{2}.*)?$/.exec(text.trim());
+  if (!m) return null;
+  const day = formatParts(Number(m[1]), Number(m[2]), Number(m[3]));
+  return isRealCalendarDate(day) ? day : null;
+}
+
 /** A calendar date plus a whole number of days (negative goes back). */
 export function addCalendarDays(text: string, days: number): string {
   const [y, m, d] = toCalendarDate(text).split('-').map(Number);
