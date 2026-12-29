@@ -56,6 +56,7 @@ import {
   type PeriodCloseStatus,
 } from '../../../src/services/accounting/period-close.js';
 import { validateJournalEntry } from '../../../src/services/accounting/validation.js';
+import { explainCloseCheck } from '../../../src/services/accounting/close-explain.js';
 import { planMonthlyProvisions } from '../../../src/services/accruals/provisions-run.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
 import type { JournalEntry, JournalEntryLine } from '../../../src/types/index.js';
@@ -202,5 +203,36 @@ textsByKey('MNE-001-1226', '../../fixtures/accounting/close-texts-es.json', fres
 describe('MNE-001-1226 · what the close stores stays in Spanish', () => {
   it('a status nobody asks a language of is the Spanish one', async () => {
     expect(await status()).toEqual(await status('es'));
+  });
+});
+
+describe('MNE-001-1299 · the trial balance box asks for zero', () => {
+  /** A July whose balances add up to `debit` and `credit`: what the box and its explanation read. */
+  const adding = (debit: string, credit: string, diff: string): void =>
+    july([
+      ['ABS(SUM(COALESCE(debit_total', [{ diff }]],
+      ['ABS(COALESCE(SUM', [{ d: debit, c: credit, diff }]],
+      ['SELECT 1 AS ok', [{ ok: 1 }]],
+    ]);
+
+  it.each([
+    ['100.0000', '99.9900', '0.0100'],
+    ['100.0000', '99.9999', '0.0001'],
+  ])('%s against %s blocks and says the difference, in the box and in its explanation', async (debit, credit, diff) => {
+    adding(debit, credit, diff);
+    const read = await status('en');
+    expect(read.checklist.find((c) => c.codigo === 'trial-balance')).toMatchObject({
+      is_complete: false, severity: 'blocking', details: `Out of balance by ${diff}`,
+    });
+    expect(read.can_close).toBe(false);
+    expect(read.blocking_issues.filter((b) => b.includes(diff))).toHaveLength(1);
+    const explained = await explainCloseCheck('ent-1', 'p-7', 'trial-balance');
+    expect(explained).toMatchObject({ total: 1, renglones: [{ debit_total: debit, credit_total: credit, difference: diff }] });
+  });
+
+  it('equal sums pass, and there is nothing to explain', async () => {
+    adding('100.0000', '100.0000', '0.0000');
+    expect((await status('en')).checklist.find((c) => c.codigo === 'trial-balance')).toMatchObject({ is_complete: true });
+    expect(await explainCloseCheck('ent-1', 'p-7', 'trial-balance')).toMatchObject({ total: 0, renglones: [] });
   });
 });

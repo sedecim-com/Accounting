@@ -465,7 +465,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     );
     const fila = r.rows[0];
     const rows: RenglonOfensor[] =
-      Number(fila.diff) > 0.01 ? [{ debit_total: fila.d, credit_total: fila.c, difference: fila.diff }] : [];
+      !new Decimal(fila.diff).isZero() ? [{ debit_total: fila.d, credit_total: fila.c, difference: fila.diff }] : [];
     for (const s of await staleOpenings(entityId, periodId)) {
       rows.push({ account: s.code, carried_opening: s.carried, ledger_opening: s.ledger, difference: s.difference });
     }

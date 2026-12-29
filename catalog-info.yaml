@@ -419,6 +419,16 @@ provides:
     # each result adds group_id and reason; `unmatched` counts the lines of the call. Both
     # write the group, the seal of the book line and the audit row they used to leave out.
     # Rollback: revert the commit; nothing is migrated and stored matches do not change.
+    # CONTRACT (MNE-001-1299, breaking by refusal, #1530): the box `trial-balance` of
+    # GET /v1/fiscal-periods/:id/close-status, and of `closing preview`, `closing check`,
+    # `closing explain` and `close`, fails on any difference between the debits and credits of
+    # the period; it used to pass up to 0.01. POST /v1/fiscal-periods/:id/soft-close and
+    # /hard-close answer 422 CANNOT_CLOSE_PERIOD there. POST /v1/journal-entries/:id/post and
+    # `entry post` answer 422 VALIDATION_FAILED, and `entry check` a refusal, for a stored line
+    # in another currency whose amount is neither foreign x rate rounded at the functional
+    # currency's minor unit nor that product at four decimals (a line written before
+    # MNE-001-862); up to 0.01 off used to pass. No field, code or key changes; `expected` in
+    # that refusal is now the rounded product. Rollback: revert the commit; nothing is migrated.
   - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
     # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to
     # model id (MNE-001-441, #644); a name that is no built-in and no profile of the same

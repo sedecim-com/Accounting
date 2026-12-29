@@ -1710,6 +1710,9 @@ export async function getPeriodCloseStatus(
   // not reach leaves the month opening at the old figure, and ledger-integrity
   // stays green: its chain check only reads the links touching this period,
   // and a stale carry agrees with itself link by link.
+  //
+  // CONTRACT: ANY difference blocks (MNE-001-1299, CCom art. 33 E and 35): every
+  // posted entry foots exactly, so 0.0001 here is a fault and not a rounding.
   const trialBalance = await q<{ diff: string }>(
     `SELECT ABS(SUM(COALESCE(debit_total, 0)) - SUM(COALESCE(credit_total, 0))) as diff
      FROM account_balances
@@ -1719,7 +1722,7 @@ export async function getPeriodCloseStatus(
   const tbDiff = new Decimal(trialBalance.rows[0]?.diff || '0');
   const stale = await staleOpenings(entityId, periodId, q);
   const tbFindings = [
-    ...(tbDiff.greaterThan('0.01') ? [`Out of balance by ${tbDiff.toFixed(4)}`] : []),
+    ...(!tbDiff.isZero() ? [`Out of balance by ${tbDiff.toFixed(4)}`] : []),
     ...(stale.length > 0
       ? [
           `${stale.length} account(s) open at a figure the ledger does not give, ` +
@@ -1738,7 +1741,7 @@ export async function getPeriodCloseStatus(
     severity: 'blocking',
     details: tbFindings.length > 0 ? tbFindings.join('; ') : undefined,
   });
-  if (tbDiff.greaterThan('0.01')) {
+  if (!tbDiff.isZero()) {
     found('blocking', { key: 'accounting.close.finding.trial_balance_off', params: { amount: tbDiff.toFixed(4) } });
   }
   if (stale.length > 0) {
