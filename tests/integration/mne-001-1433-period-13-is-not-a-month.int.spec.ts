@@ -247,7 +247,7 @@ describe('the last month booked in period 13 by the earlier version', () => {
     }
   }, 240_000);
 
-  it.each([[12, 'December'], [13, 'period 13']] as const)('the checklist of period %i (%s) does not ask for it again', async (number) => {
+  it.each([[12, 'December'], [13, 'period 13']] as const)('the checklist of period %i (%s) does not ask for it again', async (number, _name) => {
     expect((await boxes(b, number)).found.map((x) => [x.codigo, x.is_complete])).toEqual(BOXES.map((code) => [code, true]));
   });
 

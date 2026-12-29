@@ -316,7 +316,7 @@ describe('the errors per asset of the run', () => {
 
   it('a row another run replaced', async () => {
     transaction({ deleted: 0 });
-    expect(await errorsOf({ assets: [row(1)], rowOfTheMonth: [{ id: 's-1', stands: false, is_posted: true }] })).toEqual({
+    expect(await errorsOf({ assets: [row(1)], rowOfTheMonth: [{ id: 's-1', stands: false, is_posted: true, own: true }] })).toEqual({
       en: ['Asset AF-2026-00001: its reversed or unposted row of Marzo 2026 was replaced by another run meanwhile: ' +
         'nothing was posted'],
       es: ['Activo AF-2026-00001: otra corrida sustituyó entretanto su renglón reversado o sin postear de Marzo 2026: ' +

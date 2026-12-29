@@ -80,10 +80,11 @@ interface Books {
 
 function books(b: Books = {}): void {
   const answers: ReadonlyArray<readonly [fragment: string, rows: Rows]> = [
+    // Before the periods: this query names them too (MNE-001-1433).
+    ['ran_in_period', b.schedules ?? []],
     ['FROM fiscal_periods', [{ ...PERIOD, ...b.period }]],
     ['FROM account_roles', (b.roles ?? []).map((role) => ({ role, account_id: `a-${role}` }))],
     ['FROM employees e', b.workers ?? []],
-    ['ran_in_period', b.schedules ?? []],
   ];
   const answer = (sql: string) => {
     const rows = answers.find(([fragment]) => sql.includes(fragment))?.[1] ?? [];

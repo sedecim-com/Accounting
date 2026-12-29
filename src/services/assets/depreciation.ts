@@ -817,8 +817,8 @@ export async function runMonthlyDepreciation(
       // CONTRACT (MNE-001-1433): a live row in the adjustment period that
       // closes this month stops it too. Only this period's own rows are
       // replaced.
-      const existente = await query<{ own: boolean; stands: boolean; is_posted: boolean }>(
-        `SELECT ds.fiscal_period_id = $2 AS own, NOT (${DEAD_ROW}) AS stands, ds.is_posted
+      const existente = await query<{ id: string; stands: boolean; is_posted: boolean; own: boolean }>(
+        `SELECT ds.id, NOT (${DEAD_ROW}) AS stands, ds.is_posted, ds.fiscal_period_id = $2 AS own
            FROM depreciation_schedules ds
            JOIN fixed_assets fa ON fa.id = ds.asset_id
           WHERE ds.asset_id = $1 AND ${holdsMonthSql('ds.fiscal_period_id', '$2')}
