@@ -161,12 +161,12 @@ const createEmployeeSchema = z.object({
   hourly_rate: z.union([z.string(), z.number()]).optional(),
   // MNE-001-377: the worker's own minimum-wage zone, when it is not the entity's.
   minimum_wage_zone: z.enum(MINIMUM_WAGE_ZONES).optional(),
-  // MNE-001-1375: the position held from `hire_date` on.
+  // CONTRACT (MNE-001-1375): the position held from `hire_date` on.
   position: boundedString({ min: 1, max: 100 }).optional(),
 }).passthrough()
-  // Every answer names it `position`. A body that names it as the column does passed and lost it (MNE-001-1375).
+  // CONTRACT: every answer names it `position`. A body that names it as the column does passed and lost it (MNE-001-1375).
   .refine((body) => !('puesto' in body), { path: ['puesto'], message: schemaMessage('error.VALIDATION_ERROR.employee.position_field') })
-  // A hire holds its position from `hire_date`. A body that said another day passed, and the position was recorded from the hire date.
+  // CONTRACT: a hire holds its position from `hire_date`. A body that said another day passed, and the position was recorded from the hire date.
   .refine((body) => !('position_from' in body), { path: ['position_from'], message: schemaMessage('error.VALIDATION_ERROR.employee.position_from_field') });
 
 const compensationChangeSchema = z.object({

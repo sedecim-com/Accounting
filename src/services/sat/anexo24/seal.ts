@@ -115,7 +115,7 @@ export interface SealRequest {
   year: number;
   /** 1–12, or 13 for the year-end balance. */
   month: number;
-  /** Without it, the balance generated last, normal or amended (MNE-001-1378). */
+  /** CONTRACT: without it, the balance generated last, normal or amended (MNE-001-1378). */
   envelopeType?: 'N' | 'C';
   /** Who asks; it is what the access log records. */
   actor: string;

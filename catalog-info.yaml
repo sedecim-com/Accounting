@@ -59,6 +59,16 @@ provides:
     # returns `seniority_premium_minimum_wage` {zone, daily_amount, declared_by, note}: the
     # minimum the LFT art. 486 cap was measured with (MNE-001-377, #196). Compatible: no
     # field is removed or renamed, and an entity with no declared zone computes as before.
+    # CONTRACT (MNE-001-1375, #1379): POST /v1/payroll/employees accepts an optional `position`,
+    # a text of 1 to 100 characters with no `|` once its spaces are single, held from
+    # `hire_date`; GET /v1/payroll/employees and /:id answer it under that name. Breaking by
+    # refusal: a body with `puesto` or `position_from` answers 422 VALIDATION_ERROR on that
+    # field, where the first was a 201 that dropped the datum. POST
+    # /v1/payroll/employees/:id/terminate leaves on file the position held on the leaving
+    # date. Rollback: revert the commit; no row was written differently.
+    # CONTRACT (MNE-001-1375): POST /v1/payroll/pay-runs/:id/approve and /post-to-gl of a PTU run not
+    # paid yet answer 409 when the sheet no longer has the average PTU of a payee's position
+    # (LFT art. 127 fr. VIII), even at the same amount; a run marked as paid is posted as before.
     # CONTRACT: POST /v1/payroll/employees/:id/opening-ytd {calendar_year, base, state?,
     # wages, source, reason} records a US worker's wages of a year paid before the system
     # (decision review #1515, table payroll_opening_ytd, migration 385), and GET lists them;
@@ -652,6 +662,9 @@ provides:
     # note and of each stamped payroll receipt of a pay run, with TipCamb next to Moneda when
     # the document has a rate; a voucher whose origin carries a CFDI the file does not declare
     # gets the warning `origin-cfdi-without-node` (#608, MNE-001-896).
+    # CONTRACT (MNE-001-1378): `e-accounting balance seal` with no --type seals the trial
+    # balance generated last, normal or amended, where it used to take the normal one always;
+    # the receipt says which in `tipo_envio` (N or C). --type N keeps the previous behaviour.
     # CONTRACT: under anexo24_niveles_a_presentar = hasta_subcuenta_primer_nivel the catalogue,
     # the trial balance and the accounts auxiliary declare each ledger account with its
     # first-level subaccounts, deeper levels rolled up into them (RMF 2026 rule 2.8.1.5
@@ -772,6 +785,11 @@ external:
     # (tdCFDI:t_Fecha): the calendar days pay_periods and employees store, whatever the
     # zone of the process (src/services/payroll/mx/cfdi-nomina-generator.ts, MNE-001-735,
     # #601). The hour of Fecha is still the literal 10:00:00, not the local time of issue.
+    # CONTRACT (MNE-001-1375): the Puesto of the payroll CFDI is the last position held in the
+    # period the receipt covers (its last day, or the leaving date when that comes first), as
+    # the SAT's filling guide of the complement asks; it used to be the one on file at the
+    # moment of stamping. A worker with no position on the trail keeps the one on file, and a
+    # receipt already stamped does not change. Rollback: revert the commit.
     # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
     # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,
     # | written ->.<8 hex digits of its SHA-256>-<pay date>, 40 characters at most (#1340,

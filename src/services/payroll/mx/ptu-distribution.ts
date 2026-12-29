@@ -273,9 +273,10 @@ function refuse(key: KeyedText['key'], params?: Record<string, string | number>)
  * with none on file, whom an average would leave out.
  */
 export function positionAverageMissing(
-  key: 'ptu.allocate.finding.position_average_missing' | 'error.VALIDATION_ERROR.ptu.run.position_average_missing',
+  key: 'ptu.allocate.finding.position_average_missing' | 'error.VALIDATION_ERROR.ptu.run.position_average_missing' | 'error.VALIDATION_ERROR.ptu.run.position_average_lost',
   sheet: Pick<PtuDistributionSheet, 'year' | 'positions_on_file'>,
-  workers: readonly PtuShare[]
+  workers: readonly PtuShare[],
+  run = ''
 ): KeyedText {
   const file = sheet.positions_on_file;
   const positions = (file?.paid ?? []).map((p) => `"${p}"`);
@@ -285,7 +286,7 @@ export function positionAverageMissing(
     params: {
       year: sheet.year, from: sheet.year - 2, to: sheet.year,
       paid_positions: positions.length, positions: positions.join(', '),
-      unplaced_workers: unplaced.length, unplaced: unplaced.join('; '),
+      unplaced_workers: unplaced.length, unplaced: unplaced.join('; '), run,
     },
     lists: { workers: { join: '; ', items: workers.map((w): KeyedText => {
       const held = file?.held.get(w.employee_id);

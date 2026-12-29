@@ -298,8 +298,9 @@ export async function ptuRunFacts(client: pg.PoolClient, tenantId: string, payRu
 
 /**
  * Reads the sheet of a PTU run again and refuses the run when a worker's
- * figure is no longer the sheet's, or when another run pays them the same
- * year. A run marked as paid is not held against the sheet: nothing calculates
+ * figure is no longer the sheet's, when the sheet no longer has the average of
+ * their position (the amount can be the same, and calculating it again would be
+ * refused), or when another run pays them the same year. A run marked as paid is not held against the sheet: nothing calculates
  * or voids it again, and refused here the money that left would never reach the
  * books, which RCFF art. 33 apartado B fr. I wants within five days. Null, and
  * one statement, for any other run.
@@ -336,6 +337,10 @@ export async function requirePtuRunTies(
         workers: off.map((w) => `${w.employee_number} ${new Decimal(w.paid).toFixed(2)} ≠ ${bySheet.get(w.employee_id) ?? '0.00'}`).join('; '),
       },
     });
+  }
+  const short = sheet.position_average_missing.filter((m) => facts.workers.some((w) => w.employee_id === m.employee_id));
+  if (short.length > 0) {
+    throw new ConflictError(positionAverageMissing('error.VALIDATION_ERROR.ptu.run.position_average_lost', sheet, short, payRunId));
   }
   return { facts, others };
 }

@@ -524,3 +524,60 @@ describe('ptu run, a worker with less than three years of service', () => {
     expect(await provision()).toBe('5000.00');
   });
 });
+
+// The average of N's position, 10,000.00, is under three months of salary, 45,000.00: the run pays the same with the
+// average and without it. What changes when the position is recorded again is whether the law's figure is there.
+describe('ptu run, a position average that is lost while the amount stays', () => {
+  let june: string;
+  const run = (id: string, ...extra: string[]) => ptuRun(id, extra, []);
+  const position = (text: string, from: string) =>
+    setEmployeeFiscalData('N', { position: text, position_from: from }, scope, { userId: f.userId });
+
+  beforeAll(async () => {
+    await company('MNE-001-1375 · average lost');
+    await employee('N', '2025-01-01', null);
+    await employee('A', '2020-01-01', null);
+    await pastRun('2023-01-01', '2023-01-01', [['A', 'salary', 1]]);
+    for (const y of [2023, 2024, 2025]) await pastRun(ymd(y, 5, 2), ymd(y, 5, 2), [['A', 'ptu', 10000]]);
+    await setEmployeeFiscalData('A', { position: 'Ayudante', position_from: '2020-01-01' }, scope, { userId: f.userId });
+    await position('Ayudante', '2025-01-01');
+    for (let m = 1; m <= 12; m++) {
+      await pastRun(ymd(2025, m, 1), ymd(2025, m, lastDay(2025, m)), [['N', 'salary', 500 * lastDay(2025, m)]]);
+    }
+    const closed = await proposePtuAtClose(scope, {
+      year: 2025, userId: f.userId,
+      figures: { accumulableIncome: '600000', authorizedDeductions: '0', nonDeductibleExemptPay: '0', source: 'Annual computation 2025' },
+    });
+    const { rows: [entry] } = await query<{ id: string }>(
+      'SELECT id FROM journal_entries WHERE entity_id = $1 AND entry_number = $2', [f.entityId, closed.entry?.number]);
+    await postJournalEntry(entry.id, f.userId);
+    june = await period('2026-06-01', '2026-06-30', '2026-06-30');
+  }, 180_000);
+
+  it('is refused at the approval, and pays when the average is declared', async () => {
+    const id = await bonusRun(june);
+    expect(rowOf(await run(id))).toMatchObject({ employees: 1, gross: '45000.00' });
+    await position('Supervisora', '2026-06-10');
+    const refused = await approvePayRun(id, f.userId, scope).then(() => null, (e: unknown) => e as AppError);
+    expect(refused?.localized('en')).toContain(`Pay run ${id} pays the PTU of 2025 cut by a cap that is now short of a figure the law counts: N Worker N (60000.00 > 45000.00), whose position on 2026-06-30 is "Supervisora"`);
+    expect(refused?.localized('es')).toContain(`La corrida ${id} paga la PTU de 2025 recortada por un tope al que ahora le falta una cifra`);
+    // Calculating it again is refused for the same reason; with the average declared, it is approved at the same amount.
+    expect((await run(id)).exitCode).not.toBe(0);
+    expect(rowOf(await run(id, '--position-average', 'N=0'))).toMatchObject({ employees: 1, gross: '45000.00' });
+    await approvePayRun(id, f.userId, scope);
+    await previewPayRunEntry(id, f.tenantId, f.entityId);
+    expect((await cli(['ptu', 'void', id, '--reason', 'test', '--yes'])).err).toContain('Run voided');
+  });
+
+  it('is refused at the posting of a run approved before; marked as paid, its entry records what it paid', async () => {
+    await position('Ayudante', '2026-06-20');
+    const id = await bonusRun(june);
+    expect(rowOf(await run(id))).toMatchObject({ employees: 1, gross: '45000.00' });
+    await approvePayRun(id, f.userId, scope);
+    await position('Supervisora', '2026-06-25');
+    await expect(postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'direct_deposit')).rejects.toThrow(/now short of a figure the law counts/);
+    await markPayRunPaid(id, scope);
+    const { entry } = await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'direct_deposit');
+    expect(entry.lines.filter((l) => l.debit_amount !== null).map((l) => [l.account_code, l.debit_amount])).toEqual([['2205', '45000.00']]);
+  });
+});

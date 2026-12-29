@@ -211,7 +211,7 @@ async function stampHoldingThePaycheck(
     run_type: PayRunType;
     pay_frequency: Exclude<PayFrequency, 'annual'>;
   }>(
-    // The position this reads is the LAST ONE HELD IN THE PERIOD the receipt covers, not the one on file
+    // CONTRACT: the position this reads is the LAST ONE HELD IN THE PERIOD the receipt covers, not the one on file
     // today (MNE-001-1375; the SAT's filling guide of the complement, quoted in payroll.md): the one the
     // trail gives on the last day of the period, or on the day of leaving for who left before it.
     `WITH held AS (

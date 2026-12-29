@@ -295,10 +295,11 @@ export function riskClassOf(value: string): string | null {
 }
 
 /** The name of a position, one space between words: 1 to 100 characters with no vertical bar, as the payroll CFDI takes it. */
-export function parseEmployeePosition(value: string): string {
-  const position = String(value).trim().replace(/\s+/g, ' ');
+export function parseEmployeePosition(value: unknown): string {
+  // `employee create --file` hands over whatever the JSON holds: an object would become "[object Object]", which passes the pattern.
+  const position = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
   if (!/^[^|]{1,100}$/u.test(position)) {
-    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.fiscal_datum_invalid', params: { field: 'position', value: String(value) } }, 'position');
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.fiscal_datum_invalid', params: { field: 'position', value: typeof value === 'string' ? value : JSON.stringify(value) } }, 'position');
   }
   return position;
 }

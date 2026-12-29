@@ -266,6 +266,15 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     expect(await history('N')).toEqual([]);
   });
 
+  it('a hire from a file takes a text for the position: any other JSON value is refused and writes nothing', async () => {
+    for (const position of [{ name: 'Cajera' }, ['Cajera'], 7, true]) {
+      const r = await cli('employee', 'create', '--file', record('X', person('X', { position })), '--hire-date', '2026-02-01');
+      expect(r.exitCode, JSON.stringify(position)).not.toBe(0);
+      expect(r.err).toContain(JSON.stringify(position));
+    }
+    expect((await query(`SELECT 1 FROM employees WHERE entity_id = $1 AND employee_number = 'X'`, [f.entityId])).rows).toEqual([]);
+  });
+
   it('REST registers it with the same history, and refuses what the terminal refuses', async () => {
     const post = (more: Record<string, unknown>) => pedir(srv, 'POST', '/v1/payroll/employees', {
       entity_id: f.entityId, hire_date: '2026-02-01', ...person('R'), ...more,
