@@ -128,7 +128,7 @@ describe('withholdings on an individual\'s fees and lease', () => {
     const before = await bills();
     await expect(post(silent)).rejects.toMatchObject({
       code: 'CFDI_REQUIERE_DECISION',
-      message: expect.stringMatching(/ISR 800\.00 and VAT 853\.33, but the CFDI declares ISR 0\.00 and VAT 0\.00/),
+      message: expect.stringMatching(/ISR 800\.00 and VAT 853\.33, but the CFDI declares ISR 0\.00 and VAT 0\.00/) as string,
     });
     expect(await bills()).toBe(before);
     expect(await roleBalance('isr_retenido_por_pagar')).toEqual({ code: '2141', balance: '1800.00' });
