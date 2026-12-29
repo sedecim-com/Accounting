@@ -49,7 +49,10 @@ const REASONS: Record<string, readonly string[]> = {
   'error.CFDI_REQUIERE_DECISION.received_foreign_paid_draft': ['`payment create`'],
   POLICY_VALUE_UNKNOWN: ['`mnemosine pending define <clave>`'],
   'error.POLICY_VALUE_UNKNOWN': ['`mnemosine pending define <clave>`'],
-  CFDI_RECONCILIATION_FAILED: ['`cfdi_tolerancia_cuadre`', '`mnemosine bill inbox run <id>`', 'IEPS'],
+  CFDI_RECONCILIATION_FAILED: [],
+  'error.CFDI_RECONCILIATION_FAILED.received': ['`cfdi_tolerancia_cuadre`', '`mnemosine bill inbox run <id>`', 'IEPS'],
+  // One line of the list that message carries, not a refusal of its own.
+  'error.CFDI_RECONCILIATION_FAILED.received_figure': [],
   BILL_LINES_DO_NOT_MATCH_CONCEPTS: ['`lineas_factura_desde = conceptos_cfdi`'],
   CFDI_ISSUED_BY_ENTITY: [REJECT_DRAFT],
   ProveedorNuevoSinAutorizar: ["`mnemosine vendor create '<razón social>' --tax-id <RFC>`", '`proveedor_desconocido_al_aprobar`'],
