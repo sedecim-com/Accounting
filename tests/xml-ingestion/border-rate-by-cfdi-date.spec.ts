@@ -24,11 +24,17 @@ import { seedLawReader } from '../helpers/seed-law-reader.js';
 
 type Row = { key: string; from: string; value: string | null; url: string; note?: string };
 const DIR = join(process.cwd(), 'src/database/migrations');
-/** The rows a migration inserts, found by its name: its number can change at merge time. */
-const rowsOf = (name: string): Row[] => [...readFileSync(join(DIR, readdirSync(DIR).filter((f) => f.endsWith(name))[0]), 'utf8').matchAll(/\('MX', '(vat\.border_rate\.\w+)', '([\d-]+)', (NULL|'[\d.]+'), 'rate',\s*'([^']+)',\s*'((?:[^']|'')*)'\)/g)]
+/** A migration's text, found by its name: its number can change at merge time. */
+const fileOf = (name: string): string => readFileSync(join(DIR, readdirSync(DIR).filter((f) => f.endsWith(name))[0]), 'utf8');
+const rowsOf = (name: string): Row[] => [...fileOf(name).matchAll(/\('MX', '(vat\.border_rate\.\w+)', '([\d-]+)', (NULL|'[\d.]+'), 'rate',\s*'([^']+)',\s*'((?:[^']|'')*)'\)/g)]
   .map((m) => ({ key: m[1], from: m[2], value: m[3] === 'NULL' ? null : m[3].slice(1, -1), url: m[4], note: m[5] }));
 const DECREED = rowsOf('_the_border_region_rate_is_dated_law.sql');
-const EXTENSION = rowsOf('_the_border_region_rate_runs_to_the_end_of_2027.sql');
+/** The extension writes the date, the missing value and the source once, for the region and note of each row it lists. */
+const EXTENSION = ((): Row[] => {
+  const insert = fileOf('_the_border_region_rate_runs_to_the_end_of_2027.sql').split(/^INSERT INTO legal_parameters/m)[1];
+  const [, from, url] = /SELECT 'MX', ends\.key, '([\d-]+)', NULL, 'rate',\s*'([^']+)'/.exec(insert)!;
+  return [...insert.matchAll(/\('(vat\.border_rate\.\w+)',\s*'((?:[^']|'')*)'\)/g)].map((m) => ({ key: m[1], from, value: null, url, note: m[2] }));
+})();
 const MIGRATED: Row[] = [...DECREED.filter((r) => r.value !== null), ...EXTENSION];
 const DOF_2025 = 'https://dof.gob.mx/nota_detalle.php?codigo=5777697&fecha=31/12/2025';
 const DOF_2026 = 'https://dof.gob.mx/nota_detalle.php?codigo=5809123&fecha=28/12/2026';
