@@ -9362,6 +9362,8 @@ QUÉ QUEDA REGISTRADO
     'Una versión más nueva de mnemosine migró esta base: tiene {count, plural, one {# migración} other {# migraciones}} que esta copia no conoce, la última {last}. Esta copia se detiene aquí y la deja como estaba.',
   'database.newer.way_out':
     'Actualiza esta copia a la versión que migró la base, o restaura el respaldo hecho antes de esa actualización: docs/wiki/Production-upgrade.es.md, «Volver».',
+  'error.MIGRATIONS_MISSING':
+    'Esta copia de mnemosine no tiene migraciones que pueda leer en {dir}, así que no puede saber si una versión más nueva migró la base, y se detiene aquí. Instálala o compílala de nuevo (npm run build), y comprueba que esta cuenta puede leer esa carpeta.',
   'root.entities.renamed': '`mnemosine entities` ahora es `mnemosine entity list`; el nombre anterior sigue funcionando.',
   'root.entities.none_active': 'No hay entidades activas en este inquilino.',
   'root.entities.none_visible': 'No hay entidades visibles. Si la base aplica aislamiento por inquilino, indica uno con --tenant <uuid> o MNEMOSINE_TENANT.',
@@ -14841,7 +14843,6 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'doctor.text_order.by_byte': 'dice {name} pero ordena el texto por bytes: la biblioteca C de su sistema no trae ese orden',
   'doctor.text_order.fix':
     'El orden queda fijo al crear la base, y doctor no cambia nada. Para tenerlo: CREATE DATABASE <nueva> {clause}, y pasar los datos ahí. Los pasos están en docs/RUNBOOK.md, «El orden del texto de la base».',
-  'doctor.migrations.unreadable': 'no se pudo leer {dir}',
   'doctor.migrations.unapplied': '{count} sin aplicar: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.newer': '{count} de una versión más nueva, la última {last}; las demás revisiones de la base no corrieron',
   'doctor.migrations.no_permission': 'este rol no puede leer public.migrations, así que nada dice si una versión más nueva migró la base',

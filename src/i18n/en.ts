@@ -10469,6 +10469,8 @@ WHAT IS RECORDED
     'A newer version of mnemosine migrated this database: it has {count, plural, one {# migration} other {# migrations}} this copy does not know, the last {last}. This copy stops here and leaves it as it was.',
   'database.newer.way_out':
     'Upgrade this copy to the version that migrated the database, or restore the backup made before that upgrade: docs/wiki/Production-upgrade.md, «Go back».',
+  'error.MIGRATIONS_MISSING':
+    'This copy of mnemosine has no migrations it can read in {dir}, so it cannot tell whether a newer version migrated the database, and it stops here. Install it or build it again (npm run build), and check that this account can read that folder.',
   'root.entities.renamed': '`mnemosine entities` is now `mnemosine entity list`; the old name still works.',
   'root.entities.none_active': 'No active entities in this tenant.',
   'root.entities.none_visible': 'No entities visible. If the database enforces tenant isolation, specify one with --tenant <uuid> or MNEMOSINE_TENANT.',
@@ -16117,7 +16119,6 @@ With --all-entities a skipped or busy entity is not a failure.`,
   /** `clause` is SQL, the same in every language. */
   'doctor.text_order.fix':
     'The order is fixed when a database is created, and doctor changes nothing. To have it: CREATE DATABASE <new> {clause}, and move the data there. The steps are in docs/RUNBOOK.md, «El orden del texto de la base».',
-  'doctor.migrations.unreadable': 'could not read {dir}',
   /** `list` is the first three file names; `truncated` is yes when there are more. */
   'doctor.migrations.unapplied': '{count} unapplied: {list}{truncated, select, yes {…} other {}}',
   'doctor.migrations.newer': '{count} of a newer version, the last {last}; the other checks of the database did not run',

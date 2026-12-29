@@ -1,6 +1,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { t, type Language } from '../i18n/index.js';
+import { AppError } from '../utils/errors.js';
 
 /** The migrations a newer version applied to the database: how many, and the file of the last one. */
 export interface NewerMigrations {
@@ -26,22 +27,45 @@ export function newerAmong(applied: readonly string[], own: readonly string[]): 
   return newer.length > 0 ? { count: newer.length, last: newer[newer.length - 1] } : null;
 }
 
+type Ask = (sql: string, params: unknown[]) => Promise<{ rows: { filename: string }[] }>;
+
+/**
+ * The migrations of this copy: the folder beside this module, in dev and in a build. A copy
+ * without them (a build that lost its SQL, a folder it cannot read) cannot compare itself
+ * with anything, and that is a broken copy, never a database it may work on.
+ */
+function ownMigrations(dir: string): string[] {
+  let own: string[] = [];
+  let cause: unknown;
+  try {
+    own = numbered(fs.readdirSync(dir).filter((f) => f.endsWith('.sql')));
+  } catch (err) {
+    cause = err;
+  }
+  if (own.length > 0) return own;
+  throw Object.assign(new AppError(500, 'MIGRATIONS_MISSING', { key: 'error.MIGRATIONS_MISSING', params: { dir } }), { cause });
+}
+
 /**
  * Asks the database, in one statement that brings only the files after the last one of
- * this copy. The folder is the one beside this module, in dev and in a build. An error
- * of the folder or of the database is thrown: what it means is for the caller to say.
+ * this copy. An error of the folder or of the database is thrown: this is the migrator's.
  */
-export async function newerMigrations(
-  ask: (sql: string, params: unknown[]) => Promise<{ rows: { filename: string }[] }>,
-  dir = path.join(__dirname, 'migrations')
-): Promise<NewerMigrations | null> {
-  const own = numbered(fs.readdirSync(dir).filter((f) => f.endsWith('.sql')));
-  if (own.length === 0) return null;
+export async function newerMigrations(ask: Ask, dir = path.join(__dirname, 'migrations')): Promise<NewerMigrations | null> {
+  const own = ownMigrations(dir);
   const { rows } = await ask(
     'SELECT filename FROM public.migrations WHERE left(filename, 3) COLLATE "C" > $1',
     [own[own.length - 1].slice(0, 3)]
   );
   return newerAmong(rows.map((r) => r.filename), own);
+}
+
+/**
+ * The same question for the terminal and the API, which go on as always when the database
+ * cannot say: no table of migrations, no permission, no connection. A copy without its own
+ * migrations is still thrown: that is not the database failing to answer.
+ */
+export function newerMigrationsIfItSays(ask: Ask, dir?: string): Promise<NewerMigrations | null> {
+  return newerMigrations((sql, params) => ask(sql, params).catch(() => ({ rows: [] })), dir);
 }
 
 /** The refusal as the API and the migrator print it, in the operator's language unless one is given. */

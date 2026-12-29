@@ -175,13 +175,15 @@ describe('MNE-001-813 · the details init prints in its infrastructure step', ()
     ]);
   });
 
-  it('migrations: unreadable folder, unapplied files, and the applied count with its plural', async () => {
+  it('migrations: a folder with none it can read, unapplied files, and the applied count with its plural', async () => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mne-813-'));
     try {
       const missing = path.join(dir, 'missing');
       const unreadable = await both(() => checkMigrations({ migrationsDir: missing }));
-      expect(unreadable.en.detail).toBe(`could not read ${missing}`);
-      expect(unreadable.es.detail).toBe(`no se pudo leer ${missing}`);
+      // MNE-001-1391: a copy without migrations is a broken copy, never one with nothing to apply.
+      expect(unreadable.en).toMatchObject({ level: 'fail', detail: expect.stringContaining(`no migrations it can read in ${missing}`) as string });
+      expect(unreadable.es).toMatchObject({ level: 'fail', detail: expect.stringContaining(`migraciones que pueda leer en ${missing}`) as string });
+      expect((await both(() => checkMigrations({ migrationsDir: dir }))).en).toMatchObject({ level: 'fail', detail: expect.stringContaining(dir) as string });
 
       for (const f of ['001_a.sql', '002_b.sql', '003_c.sql', '004_d.sql']) fs.writeFileSync(path.join(dir, f), '');
       answer(['FROM public.migrations', []]);

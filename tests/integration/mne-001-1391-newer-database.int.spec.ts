@@ -34,6 +34,9 @@ const MESSAGE =
 const REMEDY =
   'Upgrade this copy to the version that migrated the database, or restore the backup made before that upgrade: ' +
   'docs/wiki/Production-upgrade.md, «Go back».';
+/** A firm this database does not have, and the statement that looks one up. */
+const ABSENT = '00000000-0000-4000-8000-000000001391';
+const FIRM = /FROM tenants\s+WHERE id/;
 const SAID = `${MESSAGE}\n  → ${REMEDY}\n`;
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-1391-'));
@@ -52,7 +55,10 @@ async function ask(base: string, sql: string, values?: unknown[]): Promise<unkno
 const applied = (...files: string[]) => ask(DATABASE, 'INSERT INTO public.migrations (filename) SELECT unnest($1::text[])', [files]);
 
 /** Runs one of the three. `sent` is every statement it sent, in order. */
-function run(entry: string, ...args: string[]) {
+const run = (entry: string, ...args: string[]) => runWith({}, entry, ...args);
+
+/** The same with something more in its environment: a firm, or what the preload breaks. */
+function runWith(more: { MNEMOSINE_TENANT?: string; BREAK?: 'no file' | 'no folder' | 'the question' }, entry: string, ...args: string[]) {
   const [url, log] = [at(DATABASE), path.join(dir, 'sent.log')];
   fs.writeFileSync(log, '');
   const { status: code, stdout, stderr } = spawnSync(process.execPath, ['--import', 'tsx', entry, ...args], {
@@ -61,7 +67,7 @@ function run(entry: string, ...args: string[]) {
       ...process.env, DATABASE_URL: url, MIGRATION_DATABASE_URL: url, BACKUP_DATABASE_URL: url, PORT: '0', HOME: dir, NO_COLOR: '1',
       MNEMOSINE_NO_BANNER: '1', MNEMOSINE_LOCALE: 'en-US', // Empty and not absent: an absent one is read again from the .env of the checkout.
       MNEMOSINE_LANG: '', MNEMOSINE_TENANT: '', MNEMOSINE_ENTITY: '',
-      STATEMENTS: log, NODE_OPTIONS: `--require ${path.join(dir, 'statements.cjs')}`,
+      STATEMENTS: log, NODE_OPTIONS: `--require ${path.join(dir, 'statements.cjs')}`, ...more,
     },
   });
   return { code, stdout, stderr, sent: fs.readFileSync(log, 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l) as string) };
@@ -72,10 +78,20 @@ beforeAll(async () => {
   fs.writeFileSync(
     path.join(dir, 'statements.cjs'),
     `const { Client } = require(${JSON.stringify(require.resolve('pg'))});
+     const fs = require('node:fs');
      const send = Client.prototype.query;
      Client.prototype.query = function (first, ...rest) {
-       require('node:fs').appendFileSync(process.env.STATEMENTS, JSON.stringify(first.text ?? first) + '\\n');
+       fs.appendFileSync(process.env.STATEMENTS, JSON.stringify(first.text ?? first) + '\\n');
+       if (process.env.BREAK === 'the question' && typeof first === 'string' && first.includes('FROM public.migrations WHERE left')) {
+         first = first.replace('public.migrations', 'public.a_table_that_is_not_there');
+       }
        return send.call(this, first, ...rest);
+     };
+     const read = fs.readdirSync;
+     fs.readdirSync = function (folder, ...rest) {
+       if (!String(folder).endsWith('database/migrations')) return read.call(this, folder, ...rest);
+       if (process.env.BREAK === 'no file') return [];
+       return read.call(this, process.env.BREAK === 'no folder' ? folder + '-that-is-not-there' : folder, ...rest);
      };`
   );
   await ask('postgres', `CREATE DATABASE ${DATABASE}`);
@@ -142,16 +158,48 @@ describe('a database with two migrations above the last one of this copy', () =>
     expect([doctor.sent.length, doctor.sent[2]]).toEqual([3, 'SELECT filename FROM public.migrations']);
   }, 240_000);
 
-  it('a backup is made, listed, checked by restoring it, and restored: the documented way back', async () => {
-    expect(run(TERMINAL, 'backup', 'create', '--target', dir)).toMatchObject({ code: 0 });
+  it('a backup is made, listed, checked by restoring it, and restored: the documented way back, which looks up no firm first', async () => {
+    // A firm of the shell or of the .env that this database does not have: it was looked up, and warned about, before.
+    const way = (...args: string[]) => {
+      const r = runWith({ MNEMOSINE_TENANT: ABSENT }, TERMINAL, 'backup', ...args);
+      expect(r, args[0]).toMatchObject({ code: 0 });
+      expect(r.stderr, args[0]).not.toContain(ABSENT);
+      expect(r.sent.filter((s) => FIRM.test(s)), args[0]).toEqual([]);
+      return r;
+    };
+    way('create', '--target', dir);
     const file = path.join(dir, fs.readdirSync(dir).find((f) => f.endsWith('.dump')) as string);
-    const listed = run(TERMINAL, 'backup', 'list', '--target', dir, '--json');
-    expect(listed).toMatchObject({ code: 0 });
-    expect(listed.stdout).toContain(NEXT[1]);
-    expect(run(TERMINAL, 'backup', 'verify', '--restore', file)).toMatchObject({ code: 0 });
-    expect(run(TERMINAL, 'backup', 'restore', file, '--target', RESTORED, '--yes')).toMatchObject({ code: 0 });
+    expect(way('list', '--target', dir, '--json').stdout).toContain(NEXT[1]);
+    way('verify', '--restore', file);
+    way('restore', file, '--target', RESTORED, '--yes');
     expect(await ask(RESTORED, 'SELECT name FROM tenants')).toEqual([{ name: 'Firma Sintetica' }]);
-  }, 300_000);
+    // What each one checks by itself stays: a copy of the whole database is not of one firm.
+    for (const leaf of ['create', 'list']) {
+      expect(run(TERMINAL, 'backup', leaf, '--target', dir, '--tenant', ABSENT), leaf).toMatchObject({ code: 2, sent: [] });
+    }
+  }, 400_000);
+
+  it('providers approve, which is of this machine, reads nothing of the firm set in the environment', async () => {
+    const [{ id }] = (await ask(DATABASE, 'SELECT id FROM tenants')) as { id: string }[];
+    const without = run(TERMINAL, 'providers', 'approve', 'none');
+    for (const tenant of [id, ABSENT]) {
+      const r = runWith({ MNEMOSINE_TENANT: tenant }, TERMINAL, 'providers', 'approve', 'none');
+      expect({ ...r, sent: [] }).toEqual({ ...without, sent: [] });
+      // The role of the connection is all it asks, in a transaction that names the firm.
+      expect(r.sent.filter((s) => s.includes('FROM'))).toEqual([expect.stringContaining('FROM pg_roles')]);
+    }
+  }, 240_000);
+
+  it.each(['no file', 'no folder'] as const)('a copy with %s of migrations stops too, in the terminal and in the API, without asking', (BREAK) => {
+    const terminal = runWith({ BREAK }, TERMINAL, 'entity', 'list');
+    expect(terminal).toMatchObject({ stdout: '', sent: [] });
+    expect(terminal.code).toBeGreaterThan(0);
+    expect(terminal.stderr).toContain('has no migrations it can read in');
+    const api = runWith({ BREAK }, 'src/index.ts');
+    expect(api).toMatchObject({ code: 1, sent: [] });
+    expect(api.stdout + api.stderr).toContain('has no migrations it can read in');
+    expect(api.stdout).not.toContain('server_started');
+  }, 240_000);
 
   it('the API ends with code 1 before it listens: the key in its log, the way out on stderr', () => {
     const api = run('src/index.ts');
@@ -162,11 +210,26 @@ describe('a database with two migrations above the last one of this copy', () =>
     expect(api.stderr).toContain(SAID);
   }, 130_000);
 
+  const state = async () => [
+    await ask(DATABASE, 'SELECT * FROM pg_policies ORDER BY schemaname, tablename, policyname'),
+    await ask(DATABASE, 'SELECT filename FROM public.migrations ORDER BY id'),
+  ];
+
+  it.each([
+    ['no file', 'has no migrations it can read in'],
+    ['no folder', 'has no migrations it can read in'],
+    ['the question', '42P01'],
+  ] as const)('npm run migrate that cannot know it (%s) ends in red the same: no file, no policy, and the lock released', async (BREAK, said) => {
+    const before = await state();
+    const migrate = runWith({ BREAK }, MIGRATOR);
+    expect(await state()).toEqual(before);
+    expect(migrate).toMatchObject({ code: 1, stdout: '' });
+    expect(migrate.stderr).toContain(said);
+    expect(migrate.sent.at(-1)).toContain('pg_advisory_unlock');
+    expect(migrate.sent.join('\n')).not.toContain('CREATE POLICY');
+  }, 130_000);
+
   it('npm run migrate ends in red before any file and before the isolation policies: both stay as they were', async () => {
-    const state = async () => [
-      await ask(DATABASE, 'SELECT * FROM pg_policies ORDER BY schemaname, tablename, policyname'),
-      await ask(DATABASE, 'SELECT filename FROM public.migrations ORDER BY id'),
-    ];
     const before = await state();
     const migrate = run(MIGRATOR);
     expect(await state()).toEqual(before);

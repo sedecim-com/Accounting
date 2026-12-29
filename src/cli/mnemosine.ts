@@ -8,7 +8,7 @@ import { declararPendientes } from './kernel/riesgos-retrofit.js';
 import Anthropic from '@anthropic-ai/sdk';
 import OpenAI from 'openai';
 import { closeDatabase, currentTenant, initDatabase, query } from '../database/connection.js';
-import { newerMigrations } from '../database/newer-database.js';
+import { newerMigrationsIfItSays } from '../database/newer-database.js';
 import { config } from '../config/index.js';
 import { loginWithPkce, loginWithDeviceCode } from '../auth/login-flows.js';
 import { saveToken, loadToken, clearToken, isFresh, credentialsPath } from '../auth/token-store.js';
@@ -1329,9 +1329,10 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   }
 
   // Before anything of the firm is read. When the database cannot say (no table
-  // of migrations, no permission, no connection) the command goes on as always.
+  // of migrations, no permission, no connection) the command goes on as always;
+  // a copy without its own migrations stops.
   if (!chatDbInitError && stopsOnANewerDatabase(actionCommand)) {
-    const newer = await newerMigrations(query).catch(() => null);
+    const newer = await newerMigrationsIfItSays(query);
     if (newer) {
       throw blockedByState({
         key: 'database.newer.refused', params: { ...newer }, lines: [{ prefix: '  → ', key: 'database.newer.way_out' }],
@@ -1348,7 +1349,8 @@ program.hook('preAction', async (thisCommand, actionCommand) => {
   // mandan usar—. Dejar mudo ese escalón es dejar mudo el camino que el
   // producto empuja. Cuesta una lectura por clave primaria sobre una tabla sin
   // RLS, y sólo en los comandos que ya iban a abrir base.
-  if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name())) {
+  // What still works on a newer database looks up no firm in it (MNE-001-1391).
+  if (inquilino.tenantId && !chatDbInitError && !SIN_COMPROBAR_INQUILINO.has(actionCommand.name()) && stopsOnANewerDatabase(actionCommand)) {
     const estado = await estadoDelInquilino(inquilino.tenantId);
     // DURO PARA LO QUE SE TECLEÓ, RUIDOSO PARA LO QUE SE HEREDÓ.
     //
