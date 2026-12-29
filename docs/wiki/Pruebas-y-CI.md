@@ -44,7 +44,7 @@ Un detalle que sorprende al leer el setup: crea dos roles de **clúster** si no 
 export TEST_ADMIN_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres
 ```
 
-Más `DATABASE_URL` y `MIGRATION_DATABASE_URL` apuntando a tu Postgres. El detalle completo está en [`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/main/CONTRIBUTING.md) y en [[Puesta-en-marcha]].
+Más `DATABASE_URL` y `MIGRATION_DATABASE_URL` apuntando a tu Postgres. El detalle completo está en [`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/develop/CONTRIBUTING.md) y en [[Puesta-en-marcha]].
 
 ---
 
@@ -106,7 +106,7 @@ Dos apagados que solo aplican a `tests/` y que ilustran la disciplina: `no-unnec
 
 La tabla enumera los **nueve checks de CI** que el ruleset `branch rules`
 exige para fusionar, no todos los trabajos de
-[`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml).
+[`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/develop/.github/workflows/ci.yml).
 También exige **`warden/review`**, el check independiente que publica
 `sedecim-warden[bot]`, no un trabajo de ese workflow. Todos deben estar en
 verde para el HEAD exacto del PR.

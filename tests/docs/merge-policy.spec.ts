@@ -104,3 +104,43 @@ describe('experimental merge policy', () => {
       .toMatch(/Para fusionar.*nueve checks.*warden\/review.*\[\[Pruebas-y-CI\]\]/);
   });
 });
+
+// The wiki is published outside the repository, so it links by URL. Those URLs
+// must name the contribution branch: main still carries the previous policy.
+describe('governance links in the contribution wiki pages', () => {
+  const pages = ['docs/wiki/Como-contribuir.md', 'docs/wiki/Pruebas-y-CI.md'];
+  const governance = [
+    '.github/CODEOWNERS',
+    '.github/workflows/ci.yml',
+    'CONTRIBUTING.md',
+    'docs/ROUTING.md',
+  ];
+  const links = pages.flatMap((page) => [...read(page).matchAll(
+    /https:\/\/github\.com\/sedecim-com\/Accounting\/blob\/([^/\s)]+)\/([^\s)#]+)(?:#([^\s)]+))?/g,
+  )].map(([url, ref, path, anchor]) => ({ page, url, ref, path, anchor })))
+    .filter(({ path }) => governance.includes(path));
+  const slug = (heading: string): string => heading.toLowerCase()
+    .replace(/[^\p{L}\p{N} _-]/gu, '').replace(/ /g, '-');
+
+  it('points every governance link at develop, with a target and anchor that exist', () => {
+    expect([...new Set(links.map(({ path }) => path))].sort()).toEqual(governance);
+    for (const { page, url, ref, path, anchor } of links) {
+      expect(ref, `${page}: ${url}`).toBe('develop');
+      expect(statSync(resolve(path)).isFile(), url).toBe(true);
+      if (anchor) {
+        const headings = [...read(path).matchAll(/^#{1,6} (.+)$/gm)].map((m) => slug(m[1]));
+        expect(headings, url).toContain(decodeURIComponent(anchor));
+      }
+    }
+  });
+
+  // CODEOWNERS and ROUTING contents are asserted above on these same files.
+  it('links a workflow that declares all nine required checks', () => {
+    const targets = links.filter(({ path }) => path.endsWith('ci.yml'));
+    expect(targets.length).toBeGreaterThan(0);
+    for (const { path } of targets) {
+      const jobs = [...read(path).matchAll(/^ {4}name: (.+)$/gm)].map((m) => m[1].trim());
+      expect(jobs).toEqual(expect.arrayContaining(requiredCiChecks));
+    }
+  });
+});

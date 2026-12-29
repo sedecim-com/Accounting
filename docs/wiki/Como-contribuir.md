@@ -1,7 +1,7 @@
 # Cómo contribuir
 
 El flujo completo vive en
-[`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/main/CONTRIBUTING.md)
+[`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/develop/CONTRIBUTING.md)
 y no se copia aquí. Esta página cuenta **cómo se contribuye de verdad** —qué pide
 la CI, qué se revisa y por qué— y se detiene en las reglas que sorprenden a quien
 llega de otro repositorio, porque son las que hacen que un PR bien intencionado
@@ -22,11 +22,11 @@ credenciales reales, aunque el catálogo todavía diga `experimental`.
   tras los nueve checks de CI y `warden/review` en verde para el HEAD exacto,
   incluso en D3 o D4.
 - **Rutas reservadas.** Sólo si el diff toca una de las seis rutas de
-  [`CODEOWNERS`](https://github.com/sedecim-com/Accounting/blob/main/.github/CODEOWNERS),
+  [`CODEOWNERS`](https://github.com/sedecim-com/Accounting/blob/develop/.github/CODEOWNERS),
   `warden` marca `FUSION-HUMANA` y se exige `APPROVE` de `@vic2099` para ese HEAD
   y fusión manual por él, sin auto-merge, una vez que CI y `warden/review` estén
   en verde. La autorización para implementar y los invariantes siguen vigentes:
-  [«Quién revisa»](https://github.com/sedecim-com/Accounting/blob/main/docs/ROUTING.md#quién-revisa).
+  [«Quién revisa»](https://github.com/sedecim-com/Accounting/blob/develop/docs/ROUTING.md#quién-revisa).
 - La plantilla del PR pide tres cosas: **qué** cambia, **por qué** —el problema
   que existía antes; un PR sin porqué no se puede revisar, sólo leer— y **cómo se
   verificó**. Un hueco declarado ahí es información; uno callado es una sorpresa
@@ -137,7 +137,7 @@ cambia el comportamiento de alguien»— que lo vigila.
 
 No se negocian en un PR. Si tu cambio necesita romper uno, el PR **es** esa
 conversación, no el rodeo. Están enteros en
-[`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/main/CONTRIBUTING.md);
+[`CONTRIBUTING.md`](https://github.com/sedecim-com/Accounting/blob/develop/CONTRIBUTING.md);
 en corto:
 
 1. **La IA nunca escribe el mayor ni sistemas externos por su cuenta.** Propone
