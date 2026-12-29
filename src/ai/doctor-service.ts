@@ -158,8 +158,8 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
 
   checks.push(await checkDatabase());
   // Without a database the remaining checks mean nothing, and neither do they on
-  // one a newer version migrated, or on one this copy cannot compare itself with
-  // because it has no migrations: what they read may have changed (MNE-001-1391).
+  // one a newer version migrated, or on one this copy cannot compare itself with:
+  // what they read may have changed, or be closed to this role (MNE-001-1391).
   let readable = checks[0].level !== 'fail';
   if (readable) {
     checks.push(await checkTextOrder());
@@ -262,7 +262,7 @@ export async function checkTextOrder(): Promise<CheckResult> {
   };
 }
 
-/** `unread` when nothing else may be read: a newer version migrated the database, or this copy cannot tell. */
+/** `unread` when nothing else may be read: a newer version migrated the database, nobody did, or this copy cannot tell. */
 export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult & { unread?: true }> {
   // Anchored to this module, not to process.cwd(): running the CLI from
   // another directory used to report "missing migrations" that were applied.
@@ -279,16 +279,20 @@ export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult & {
 
   // A database nobody has migrated has no table to ask: none is applied. Only
   // that error means it (undefined_table), and a role that cannot read it is told
-  // so, because nothing else will; any other one is still thrown.
+  // so, because nothing else will; any other one is still thrown. In both cases
+  // the firm's tables are missing or closed too, and reading one would take the
+  // whole report away.
   let applied: string[] = [];
+  let migrated = true;
   try {
     applied = (await query<{ filename: string }>('SELECT filename FROM public.migrations')).rows.map((r) => r.filename);
   } catch (err) {
     const { code } = err as { code?: string };
     if (code === '42501') {
-      return { ...CHECK_IDENTITIES.migrations, level: 'fail', detail: t('doctor.migrations.no_permission'), fix: 'npm run migrate' };
+      return { ...CHECK_IDENTITIES.migrations, level: 'fail', detail: t('doctor.migrations.no_permission'), fix: 'npm run migrate', unread: true };
     }
     if (code !== '42P01') throw err;
+    migrated = false;
   }
   const appliedSet = new Set(applied);
   const missing = onDisk.filter((f) => !appliedSet.has(f));
@@ -306,7 +310,7 @@ export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult & {
       level: 'fail',
       detail: found.filter(Boolean).join(' · '),
       fix: newer ? t('database.newer.way_out') : 'npm run migrate',
-      ...(newer && { unread: true }),
+      ...((newer || !migrated) && { unread: true }),
     };
   }
   return { ...CHECK_IDENTITIES.migrations, level: 'ok', detail: t('doctor.migrations.ok', { count: appliedSet.size }) };

@@ -124,6 +124,19 @@ describe('runDoctor — database', () => {
 });
 
 describe('runDoctor — migrations', () => {
+  /** The report of a database whose tables are not read: the server, its order, the migrations, and the machine. */
+  const WITHOUT_THE_FIRM = [
+    'database-connection', 'database-text-collation', 'migrations-applied', 'default-provider-usable', 'encryption-key-strength',
+    'vault-backend-usable', 'global-contalink-key-unread', 'anexo24-xsd-validator-on-path',
+  ];
+  /** The version and the collation are answered; every table is refused, with `code`. */
+  const onlyTheServerAnswers = (code?: string) => {
+    mockDb();
+    const answers = mockQuery.getMockImplementation()!;
+    mockQuery.mockImplementation((sql: string) => (/version\(\)|current_database\(\)/.test(sql)
+      ? answers(sql) as unknown : Promise.reject(Object.assign(new Error(`asked: ${sql}`), { code }))));
+  };
+
   it.each([
     ['is empty', (at: string) => fs.mkdirSync(at)],
     ['cannot be read', () => undefined],
@@ -132,19 +145,26 @@ describe('runDoctor — migrations', () => {
     const migrationsDir = path.join(tmpDir, 'migrations');
     put(migrationsDir);
     // A newer version changed what the other checks read: any of their queries would take the report away.
-    mockDb();
-    const answers = mockQuery.getMockImplementation()!;
-    mockQuery.mockImplementation((sql: string) => (/version\(\)|current_database\(\)/.test(sql)
-      ? answers(sql) as unknown : Promise.reject(new Error(`asked: ${sql}`))));
+    onlyTheServerAnswers();
 
     const r = await runDoctor({ ...shared, migrationsDir, cwd: tmpDir });
     expect(find(r, 'Migrations')).toMatchObject({ level: 'fail', fix: 'npm run build', detail: expect.stringContaining(migrationsDir) as string });
     expect(find(r, 'Migrations')).not.toHaveProperty('unread');
-    expect(r.checks.map((c) => c.id)).toEqual([
-      'database-connection', 'database-text-collation', 'migrations-applied', 'default-provider-usable', 'encryption-key-strength',
-      'vault-backend-usable', 'global-contalink-key-unread', 'anexo24-xsd-validator-on-path',
-    ]);
+    expect(r.checks.map((c) => c.id)).toEqual(WITHOUT_THE_FIRM);
     expect(mockQuery).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['its role may read no table', '42501', 'this role cannot read public.migrations'],
+    ['nobody has migrated it', '42P01', '1 unapplied: 001_a.sql'],
+  ])('when the database answers and %s, the whole report still comes out', async (_what, code, detail) => {
+    onlyTheServerAnswers(code);
+    const r = await runDoctor({ ...shared, migrationsDir: tmpDir, cwd: tmpDir });
+    expect(find(r, 'Migrations')).toMatchObject({ level: 'fail', fix: 'npm run migrate', detail: expect.stringContaining(detail) as string });
+    expect(find(r, 'Migrations')).not.toHaveProperty('unread');
+    expect(r.checks.map((c) => c.id)).toEqual(WITHOUT_THE_FIRM);
+    expect(r.worst).toBe('fail');
+    expect(mockQuery).toHaveBeenCalledTimes(3);
   });
 
   it('detects unapplied migrations and gives the command', async () => {
