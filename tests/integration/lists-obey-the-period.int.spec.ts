@@ -3,6 +3,8 @@ import { v4 as uuidv4 } from 'uuid';
 import { Command } from 'commander';
 
 import { query, closeDatabase } from '../../src/database/connection.js';
+import { createJournalEntry } from '../../src/services/accounting/posting.js';
+import { JournalEntryType } from '../../src/types/index.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { registerReceiptCommand } from '../../src/cli/receipt-command.js';
 import { registerCreditNoteCommand } from '../../src/cli/credit-note-command.js';
@@ -75,10 +77,9 @@ beforeAll(async () => {
   );
   const code = Object.entries(f.cuentas).find(([, id]) => id === f.roles.banco)![0];
   uuidOf.bankCode = code;
-  const other = Object.values(f.cuentas).find((id) => id !== f.roles.banco)!;
 
   // One of each on the last day of July, at ten in the morning, and one in August.
-  for (const [name, date, month, amount] of [['JUL', '2026-07-31', 7, '1160.00'], ['AUG', '2026-08-01', 8, '2320.00']] as const) {
+  for (const [name, date, amount] of [['JUL', '2026-07-31', '1160.00'], ['AUG', '2026-08-01', '2320.00']] as const) {
     await query(
       `INSERT INTO customer_payments (id, entity_id, payment_number, customer_id, payment_amount, payment_method, payment_date, status, created_by)
        VALUES ($1, $2, $3, $4, $5, 'spei', $6, 'completed', $7)`,
@@ -95,18 +96,18 @@ beforeAll(async () => {
        VALUES ($1, $2, 'cfdi_ingreso', $3, '4.0', $4, 'CCC030303CC3', 'XAXX010101000', 1000, $5, 'MXN', '<x/>', $6, 'manual_upload')`,
       [uuidv4(), f.entityId, uuidOf[name], `${date} 10:00:00`, amount, uuidv4().replace(/-/g, '')]
     );
-    const entry = uuidv4();
-    await query(
-      `INSERT INTO journal_entries (id, entity_id, fiscal_period_id, entry_number, entry_date, entry_type, description, status, total_debits, total_credits, created_by)
-       VALUES ($1, $2, $3, $4, $5, 'standard', 'Prueba', 'draft', $6, $6, $7)`,
-      [entry, f.entityId, f.periodos[month], `JE-${name}`, date, amount, f.userId]
+    // Through the service: a posted entry typed into the table leaves no balance
+    // and no author, and `doctor` reads the ledger of every firm of the database.
+    const entry = await createJournalEntry(
+      f.entityId, new Date(date), JournalEntryType.STANDARD, 'Prueba',
+      [
+        { account_id: f.roles.banco, debit_amount: amount, credit_amount: null, description: 'Cobro' },
+        { account_id: f.roles.ingreso, debit_amount: null, credit_amount: amount, description: 'Venta' },
+      ],
+      f.userId,
+      { autoPost: true }
     );
-    await query(
-      `INSERT INTO journal_entry_lines (id, journal_entry_id, account_id, line_number, debit_amount, credit_amount)
-       VALUES ($1, $2, $3, 1, $5, NULL), ($6, $2, $4, 2, NULL, $5)`,
-      [uuidv4(), entry, f.roles.banco, other, amount, uuidv4()]
-    );
-    await query(`UPDATE journal_entries SET status = 'posted', posted_date = entry_date, posted_by = $2 WHERE id = $1`, [entry, f.userId]);
+    uuidOf[`JE-${name}`] = entry.entry_number;
   }
 }, 240_000);
 
@@ -116,7 +117,7 @@ const LISTS: Array<{ name: string; argv: () => string[]; field: string; july: ()
   { name: 'receipt list', argv: () => ['receipt', 'list'], field: 'payment_number', july: () => ['PMT-JUL'], both: () => ['PMT-AUG', 'PMT-JUL'] },
   { name: 'credit-note list', argv: () => ['credit-note', 'list'], field: 'credit_note_number', july: () => ['CN-JUL'], both: () => ['CN-AUG', 'CN-JUL'] },
   { name: 'cfdi list', argv: () => ['cfdi', 'list'], field: 'cfdi_uuid', july: () => [uuidOf.JUL], both: () => [uuidOf.AUG, uuidOf.JUL] },
-  { name: 'entry line list', argv: () => ['entry', 'line', 'list', uuidOf.bankCode], field: 'entry_number', july: () => ['JE-JUL'], both: () => ['JE-JUL', 'JE-AUG'] },
+  { name: 'entry line list', argv: () => ['entry', 'line', 'list', uuidOf.bankCode], field: 'entry_number', july: () => [uuidOf['JE-JUL']], both: () => [uuidOf['JE-JUL'], uuidOf['JE-AUG']] },
 ];
 
 describe.each(LISTS)('MNE-001-1436 · $name', ({ argv, field, july, both }) => {
