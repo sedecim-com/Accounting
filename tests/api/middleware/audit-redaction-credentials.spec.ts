@@ -94,7 +94,7 @@ describe('the audit trail and the integration credentials', () => {
       'secret_key', 'SECRET_KEY', 'Secret-Key', 'client_secret', 'private_key', 'PrivateKey',
       'aws_secret_access_key', 'aws_access_key_id', 'x-api-key', 'refresh_token', 'contraseña',
       'signingkey', 'keyFile', 'ssn_encrypted', 'employeeNss', 'bank_routing_number',
-      'bankAccountNumber', 'vendorClabe',
+      'bankAccountNumber', 'vendorClabe', 'infonavit_credit_number', 'infonavitCreditNumber',
     ];
     const written = redactarSensibles(Object.fromEntries(names.map((n) => [n, 'synthetic']))) as Record<string, unknown>;
     for (const n of names) expect(written[n], n).toBe(REDACTED);
@@ -109,6 +109,8 @@ describe('the audit trail and the integration credentials', () => {
       no_certificado_sat: '00001000000000000000',
       keywords: ['synthetic'],
       bank_account_id: '00000000-0000-4000-8000-000000000000',
+      infonavit_credit_type: 'pesos',
+      infonavit_credit_value: 100,
     };
     expect(redactarSensibles(body)).toEqual(body);
   });
