@@ -1,11 +1,14 @@
-import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
+import { describe, it, expect, beforeAll, beforeEach, afterAll, afterEach, vi } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { entityScope } from '../../src/database/scope.js';
-import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/tenant-fixture.js';
+import {
+  acceptSealOverUnsealedMonths, closeOverEarlierOpenPeriods, crearInquilino, crearEntidadHermana, sealYearWithoutAttestations,
+  type Fixture,
+} from './helpers/tenant-fixture.js';
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
-import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { todayForEntity } from '../../src/services/policy/today.js';
 import {
   BENEFIT_CORRECTION_PRODUCER,
@@ -21,7 +24,10 @@ import {
 } from '../../src/services/payroll/common/benefit-payment-census.js';
 import { runMonthlyProvisions } from '../../src/services/accruals/provisions-run.js';
 import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
-import { approveDraft, canonicalDraftHash, getDraft, resolveReviewer } from '../../src/ai/draft-service.js';
+import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
+import { reopenClosedPeriod } from '../../src/services/accounting/fiscal-calendar-service.js';
+import { approveDraft, canonicalDraftHash, createDraft, getDraft, rejectDraft, resolveReviewer } from '../../src/ai/draft-service.js';
+import { t } from '../../src/i18n/index.js';
 import { resolveEntity } from '../../src/ai/context.js';
 import { queryAccountBalance } from '../../src/services/reporting/report-service.js';
 
@@ -274,6 +280,11 @@ describe('the correcting draft of what the census names', () => {
       'SELECT id, status FROM ai_drafts WHERE entity_id = $1 AND ai_model = $2 ORDER BY created_at',
       [fix.f.entityId, BENEFIT_CORRECTION_PRODUCER]
     )).rows;
+  /** The refusal over a draft that waits, dated today in the open year 2026. */
+  const draftPending = async (draft: string) => ({
+    key: 'payroll.benefit_correction.draft_pending',
+    params: { draft, sealed: 'no', date: await todayForEntity(fix.f.entityId), year: 2026 },
+  });
   let asNamed: Awaited<ReturnType<typeof census>>;
   let draftId: string;
   let entryId: string;
@@ -315,13 +326,13 @@ describe('the correcting draft of what the census names', () => {
     expect([won.length, lost.length]).toEqual([1, 1]);
     draftId = (won[0] as PromiseFulfilledResult<{ draftId: string }>).value.draftId;
     expect(refusal((lost[0] as PromiseRejectedResult).reason).messageKey)
-      .toEqual({ key: 'payroll.benefit_correction.draft_pending', params: { draft: draftId } });
+      .toEqual(await draftPending(draftId));
     expect(await drafts()).toEqual([{ id: draftId, status: 'pending_review' }]);
   });
 
   it('a second request while the draft awaits review is refused by key, naming the draft that stands', async () => {
     expect((await refused(draftBenefitCorrection(scope(), { reason: 'again' }))).messageKey)
-      .toEqual({ key: 'payroll.benefit_correction.draft_pending', params: { draft: draftId } });
+      .toEqual(await draftPending(draftId));
     expect((await refused(planBenefitCorrection(scope()))).messageKey?.key).toBe('payroll.benefit_correction.draft_pending');
     expect(await drafts()).toHaveLength(1);
     // Nothing is posted by the system: the ledger still holds the 2,323.29.
@@ -342,7 +353,7 @@ describe('the correcting draft of what the census names', () => {
     expect((await census(fix)).findings).toEqual([]);
     expect((await refused(draftBenefitCorrection(scope(), { reason: 'a third time' }))).messageKey).toEqual({
       key: 'payroll.benefit_correction.nothing_left',
-      params: { closedYears: 0, hasPosted: 'yes', entry: entryId },
+      params: { closedYears: 0, closedEntries: '', hasPosted: 'yes', entry: entryId },
     });
     expect(await drafts()).toEqual([{ id: draftId, status: 'approved' }]);
   });
@@ -369,11 +380,11 @@ describe('the correcting draft of what the census names', () => {
     expect(await written(fix)).toBe(before);
   });
 
-  it('payments of a closed fiscal year are named and not drafted', async () => {
-    await query(`UPDATE fiscal_years SET status = 'closed' WHERE id = $1`, [fix.f.fiscalYearId]);
+  it('payments of a sealed fiscal year of twelve periods, whose last is December, are named and not drafted', async () => {
+    await query(`UPDATE fiscal_periods SET status = 'hard_close', hard_close_date = NOW() WHERE id = $1`, [fix.f.periodos[12]]);
     expect((await refused(planBenefitCorrection(scope()))).messageKey).toEqual({
       key: 'payroll.benefit_correction.nothing_left',
-      params: { closedYears: 2, hasPosted: 'yes', entry: entryId },
+      params: { closedYears: 2, closedEntries: asNamed.findings.map((x) => x.entryNumber).join(', '), hasPosted: 'yes', entry: entryId },
     });
   });
 });
@@ -451,8 +462,8 @@ describe('the notice of a vacation provision no pay run has consumed', () => {
 // Decision review #1502 · A CORRECTION OF AN EARLIER YEAR IS DATED IN THAT
 // YEAR. An error of the year in course is corrected in that year, against the
 // original accounts (NIF B-1, as the register of entries carries it). A
-// fiscal year is `closed` only once every period, 13 included, is sealed, so
-// from January to March the prior year is still open; dated today, its
+// fiscal year is closed once its last period is sealed (MNE-001-1300), so from
+// January to March, as a rule, the prior year is still open; dated today, its
 // correction would land in the new year and move the new year's wages.
 //
 // One worker at 500.00 a day (182,500.00 a year) and 15 days of aguinaldo:
@@ -561,4 +572,142 @@ describe('a correction of an earlier fiscal year still unsealed is dated in that
     expect([wagesBefore['2027'], wagesAfter['2027']]).toEqual([undefined, undefined]);
     expect(Number(wagesBefore['2026']) - Number(wagesAfter['2026'])).toBe(7500);
   }, 120_000);
+});
+
+// ============================================================
+// MNE-001-1300 (#1530) · A YEAR IS CLOSED WHEN ITS LAST PERIOD IS SEALED, NOT
+// WHEN ITS ROW SAYS SO. Under `year_seal_with_unsealed_months` =
+// accept_unsealed the hard close of period 13 sweeps 2026 into equity while
+// December is still open, and fiscal_years.status stays `open`. A correction
+// dated 31 December would then post after the sweep.
+//
+// One worker at 1,000.00 a day and 15 days of aguinaldo: the twelve closes of
+// 2026 accrue 15,000.00 to 2202. The run of 15 December
+// pays 10,000.00, booked whole to wages. Asked for on 10 February 2027.
+// ============================================================
+describe('a fiscal year is closed for the correction when its last period is sealed', () => {
+  let late: Company;
+  let period13: string;
+  let entryNumber: string;
+  let asBefore: Awaited<ReturnType<typeof planBenefitCorrection>>;
+  const scope = () => ({ tenantId: late.f.tenantId, entityId: late.f.entityId });
+  const refusalOf = (work: Promise<unknown>) =>
+    work.then(
+      () => { throw new Error('it was not refused'); },
+      (e: unknown) => (e as { messageKey?: { key: string; params: Record<string, unknown> } }).messageKey
+    );
+  const draftsOf = async () =>
+    (await query<{ id: string; status: string; payload: unknown }>(
+      'SELECT id, status, payload FROM ai_drafts WHERE entity_id = $1 AND ai_model = $2 ORDER BY created_at',
+      [late.f.entityId, BENEFIT_CORRECTION_PRODUCER]
+    )).rows;
+  const statusOf = async () =>
+    (await query<{ year: string; december: string; last: string }>(
+      `SELECT fy.status AS year, d.status AS december, p.status AS last FROM fiscal_years fy
+         JOIN fiscal_periods d ON d.id = $2 JOIN fiscal_periods p ON p.id = $3 WHERE fy.id = $1`,
+      [late.f.fiscalYearId, late.f.periodos[12], period13]
+    )).rows[0];
+  const seal = async (): Promise<void> => {
+    await softClosePeriod(period13, late.f.entityId, late.f.userId);
+    await hardClosePeriod(period13, late.f.entityId, late.f.userId, 'MNE-001-1300 spec');
+  };
+  const reviewer = async () => resolveReviewer(
+    late.f.tenantId, (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [late.f.userId])).rows[0].email
+  );
+  /** What a request answers once 2026 is sealed: the payment named, and nothing to draft. */
+  const named = () => ({
+    key: 'payroll.benefit_correction.nothing_left',
+    params: { closedYears: 1, closedEntries: entryNumber, hasPosted: 'no', entry: '' },
+  });
+
+  beforeAll(async () => {
+    late = await company(await crearEntidadHermana(fix.f, 'MNE-001-1300 · a year sealed over an open December'));
+    period13 = uuidv4();
+    await query(
+      `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name, start_date, end_date, period_type, status)
+       VALUES ($1, $2, $3, 13, 'Year-end adjustments 2026', '2026-12-31', '2026-12-31', 'adjustment', 'open')`,
+      [period13, late.f.fiscalYearId, late.f.entityId]
+    );
+    await acceptSealOverUnsealedMonths(late.f);
+    await sealYearWithoutAttestations(late.f);
+    await closeOverEarlierOpenPeriods(late.f);
+    await closeMonths(late, 1, 12);
+    const { entryId } = await bookedAsBeforeTheRule(late, '12', 10000, 'aguinaldo');
+    entryNumber = (await query<{ entry_number: string }>('SELECT entry_number FROM journal_entries WHERE id = $1', [entryId]))
+      .rows[0].entry_number;
+    // The run's payment also awaits a person, and December does not close over it.
+    const payment = await query<{ id: string }>(
+      `SELECT id FROM ai_drafts WHERE entity_id = $1 AND status = 'pending_review'`, [late.f.entityId]
+    );
+    expect(payment.rowCount).toBe(1);
+    await approveDraft(await resolveEntity(late.f.entityId), payment.rows[0].id, await reviewer(), 'MNE-001-1300 spec');
+  }, 300_000);
+
+  beforeEach(() => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2027-02-10T18:00:00Z'));
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('with period 13 open, the 10,000.00 enters a draft of 31 December 2026, as before', async () => {
+    expect((await census(late)).findings.map((x) => [x.entryNumber, x.month, x.expensedWhileHeld]))
+      .toEqual([[entryNumber, '2026-12', '10000.00']]);
+    asBefore = await planBenefitCorrection(scope());
+    expect([asBefore.fiscalYear, asBefore.payload.entry_date, asBefore.total, asBefore.leftOut])
+      .toEqual([2026, '2026-12-31', '10000.00', []]);
+  }, 120_000);
+
+  it('period 13 sealed over an open December: the payment is named as of a closed year and enters no draft', async () => {
+    await seal();
+    expect(await statusOf()).toEqual({ year: 'open', december: 'open', last: 'hard_close' });
+    const before = await written(late);
+    const said = await refusalOf(draftBenefitCorrection(scope(), { reason: 'MNE-001-1300 spec' }));
+    expect(said).toEqual(named());
+    expect(t('payroll.benefit_correction.nothing_left', said!.params as never, 'en')).toContain(`1 payment of a closed fiscal year, ${entryNumber},`);
+    expect(t('payroll.benefit_correction.nothing_left', said!.params as never, 'es')).toContain(`1 pago de un ejercicio cerrado, ${entryNumber},`);
+    expect(await written(late)).toBe(before);
+  }, 120_000);
+
+  it('a draft the rule of before wrote into that sealed year is left as it is, and named with its date and its year', async () => {
+    // What the request wrote before MNE-001-1300: the plan of an open year, over a year already sealed.
+    const { id } = await createDraft(scope(), {
+      payload: asBefore.payload, confidence: 1, reasoning: 'MNE-001-1300 spec', model: BENEFIT_CORRECTION_PRODUCER,
+    });
+    const before = await draftsOf();
+    expect(before.map((d) => [d.id, d.status])).toEqual([[id, 'pending_review']]);
+    const said = await refusalOf(draftBenefitCorrection(scope(), { reason: 'MNE-001-1300 spec' }));
+    expect(said).toEqual({
+      key: 'payroll.benefit_correction.draft_pending',
+      params: { draft: id, sealed: 'yes', date: '2026-12-31', year: 2026 },
+    });
+    expect(t('payroll.benefit_correction.draft_pending', said!.params as never, 'en'))
+      .toContain('It is dated 2026-12-31, in fiscal year 2026, which is already sealed');
+    expect(t('payroll.benefit_correction.draft_pending', said!.params as never, 'es'))
+      .toContain('Está fechado el 2026-12-31, en el ejercicio 2026, que ya está sellado');
+    expect(await draftsOf()).toEqual(before);
+
+    await rejectDraft(await resolveEntity(late.f.entityId), id, await reviewer(), 'MNE-001-1300 spec');
+    expect(await refusalOf(planBenefitCorrection(scope()))).toEqual(named());
+  }, 120_000);
+
+  it('period 13 reopened, the year is not sealed and the payment enters the draft again', async () => {
+    await reopenClosedPeriod(late.f.entityId, period13, late.f.userId, 'MNE-001-1300 spec');
+    const plan = await planBenefitCorrection(scope());
+    expect([plan.payload.entry_date, plan.total, plan.leftOut]).toEqual(['2026-12-31', '10000.00', []]);
+  }, 120_000);
+
+  it('with the key at its default and every month sealed: named, not drafted', async () => {
+    await reopenPolicy(scope(), 'year_seal_with_unsealed_months', late.f.userId);
+    await resolvePolicy(scope(), 'year_seal_with_unsealed_months', 'require_hard_close', late.f.userId, 'MNE-001-1300 spec');
+    for (let m = 1; m <= 12; m++) {
+      await softClosePeriod(late.f.periodos[m], late.f.entityId, late.f.userId);
+      await hardClosePeriod(late.f.periodos[m], late.f.entityId, late.f.userId);
+    }
+    await seal();
+    expect(await statusOf()).toEqual({ year: 'closed', december: 'hard_close', last: 'hard_close' });
+    expect(await refusalOf(planBenefitCorrection(scope()))).toEqual(named());
+  }, 240_000);
 });
