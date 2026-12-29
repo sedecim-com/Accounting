@@ -301,6 +301,26 @@ describe('what the system cannot know, and whose returns these are', () => {
     expect(m.e_accounting).toMatchObject({ applies: 'no', status: 'waived' });
     expect(m.isr_provisional).toMatchObject({ applies: 'yes', why: { params: { article: 'LISR art. 211' } } });
 
+    // Relieved of the DIOT, it files one of its own accord on 4 May: its day was 30 April.
+    await file({ obligation: 'diot', period: '2026-03', filedOn: '2026-05-04', acknowledgementNumber: 'OP-SYN-DIOT626' }, resico);
+    const { diot } = await month('2026-03', '2026-12-22', resico);
+    expect(diot).toMatchObject({ applies: 'no', status: 'filed', findings: [{ code: 'filed_late', fails: false, message: {
+      key: 'obligation.finding.filed_late_not_asked', params: { acknowledgement: 'OP-SYN-DIOT626', filed_on: '2026-05-04', due_on: '2026-04-30' },
+    } }] });
+
+    // The company of the books files the IEPS of February on 7 April and leaves 30.00 of 100.00 unpaid. It was due
+    // on Monday 23 March: the third working day after the 17th is a Friday, and a payment moves on (CFF art. 12).
+    // Nobody answered the panel, so "does not apply" is only its default and the late return fails.
+    await file({ obligation: 'ieps_monthly', period: '2026-02', filedOn: '2026-04-07', acknowledgementNumber: 'OP-SYN-IEPS02',
+      captureLine: 'LC-SYN-IEPS02', amountPayable: '100.00', amountPaid: '70.00', paidOn: '2026-04-07' });
+    expect(failing((await month('2026-02')).ieps_monthly)).toEqual(['filed_late', 'paid_short', 'paid_late']);
+    // Answered that it is no taxpayer of it, the date is told; what it left to pay still fails.
+    await resolvePolicy(entityScope(f.tenantId, f.entityId), 'tratamiento_ieps', 'costo', f.userId, 'test');
+    const { ieps_monthly: ieps } = await month('2026-02');
+    expect(ieps).toMatchObject({ applies: 'no', status: 'filed', due: { on: '2026-03-23' } });
+    expect(failing(ieps)).toEqual(['paid_short', 'paid_late']);
+    expect(notes(ieps)).toContain('filed_late');
+
     const rif = await month('2026-03', '2026-12-22', await company('#1321 · RIF', 'SYNA200315AB2', '621'));
     for (const o of [rif.diot, rif.e_accounting, rif.isr_provisional]) expect(o.applies).toBe('unknown');
 

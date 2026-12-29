@@ -1,5 +1,5 @@
 import type { Express, RequestHandler, Router } from 'express';
-import { bajoLlaveDeIdempotencia, LARGO_MAX_ALCANCE } from './middleware/idempotencia.js';
+import { bajoLlaveDeIdempotencia, LARGO_MAX_ALCANCE, type RecordedBody } from './middleware/idempotencia.js';
 
 // ============================================================
 // REGISTRO DE RIESGO DE RUTAS — el gemelo de cli/kernel/risk.ts
@@ -69,6 +69,11 @@ export interface DeclaracionRuta {
   soloBorrador?: boolean;
   /** Resumen legible de lo que escribe, para el rastro de auditoría. */
   escribe?: string;
+  /**
+   * What the record of an `Idempotency-Key` keeps of the answer; the whole
+   * body when absent. A repeated request answers what the record has.
+   */
+  recorded?: RecordedBody;
 }
 
 export interface RiesgoResueltoRuta extends DeclaracionRuta {
@@ -166,7 +171,7 @@ export function declararRiesgoRuta(decl: DeclaracionRuta): RequestHandler {
   // Sin cabecera `Idempotency-Key` el guardián cede el paso sin tocar la
   // base: el coste de esto en una petición que no la manda es una
   // comparación.
-  const guardia = resuelto.exigeLlaveDeIdempotencia ? bajoLlaveDeIdempotencia() : undefined;
+  const guardia = resuelto.exigeLlaveDeIdempotencia ? bajoLlaveDeIdempotencia(decl.recorded) : undefined;
   const marcador: ManejadorMarcado = (req, res, next) => {
     res.locals.riesgoDeLaRuta = resuelto;
     if (guardia) {
