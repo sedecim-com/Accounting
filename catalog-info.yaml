@@ -701,8 +701,9 @@ external:
     # month and the quota sheet read it instead of splitting it over all its days.
     # The findings of `pay-run approve` may carry the new code quotas_no_paycheck_charges: a
     # paycheck charged less because another one had charged, and none does now (POST
-    # /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of such a paycheck too, where it was silent;
-    # share_in_already_settled_month is no longer said of a run that charged nothing in the month.
+    # /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of
+    # such a paycheck too, where it was silent; share_in_already_settled_month is no longer
+    # said of a run that charged nothing in the month.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
     # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,
