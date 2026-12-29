@@ -10,9 +10,10 @@ import { NotFoundError, ValidationError, type ErrorMessageKey } from '../../util
 //
 // This is the only place that decides it, and it runs once, inside the
 // transaction and before anything is written: `recordCustomerPayment`,
-// `recordVendorPayment` and `refundCreditNote` call it, so the terminal and
-// the API cannot differ. The agent has no door that records money (E5.1). A
-// batch of payments, the day there is one, comes through the same functions.
+// `recordVendorPayment`, `refundCreditNote` and `refundVendorCredit` call it,
+// so the terminal and the API cannot differ. The agent has no door that records
+// money (E5.1). A batch of payments, the day there is one, comes through the
+// same functions.
 // ============================================================
 
 /** What the money moves: a bank account, the cash box or our credit card. */

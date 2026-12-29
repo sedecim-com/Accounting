@@ -17,6 +17,10 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 // and 2186), and that extinction is the payment that makes the other bill's
 // VAT creditable (LIVA arts. 1o.-B and 5o. fr. III).
 //
+// Or the vendor gives it back in money (MNE-001-1251, vendor-credit-refund.ts).
+// The refund's entry is its only record, so every reader of what a balance has
+// left goes through `creditLeftSql`, which subtracts the standing ones.
+//
 // NOTE: a row there and not a table of its own, as the customer's transferred
 // credit is a customer_payments row (339): the application, its undo, the
 // DIOT, the IVA paper and the dated aging read it with no second source.
@@ -25,14 +29,35 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 /** `vendor_payments.payment_method` of a balance a credit note left (415). It moved no money. */
 export const VENDOR_CREDIT_METHOD = 'vendor_credit';
 
-/** SQL: what the credit row `alias` still has to apply, live, or at the end of the day `asOf` (a SQL date). */
-function creditLeftSql(alias: string, asOf: string | null): string {
+/** `source_type` of the entry `vendor-credit refund record` posts; its `source_id` is the balance's row (MNE-001-1251). */
+export const VENDOR_CREDIT_REFUND_SOURCE = 'vendor_credit_refund';
+
+/**
+ * SQL: what the vendor gave back in money of the credit row `alias`: its refund
+ * entries, from their day until the day of their mirror. Read from the entries,
+ * which are the only record; with `asOf` null, the ones standing now.
+ */
+function creditRefundedSql(alias: string, asOf: string | null): string {
+  return `COALESCE((SELECT SUM(re.total_debits) FROM journal_entries re
+                      LEFT JOIN journal_entries rm ON rm.id = re.reversed_by_entry_id AND rm.status = 'posted'
+                     WHERE re.entity_id = ${alias}.entity_id AND re.source_type = '${VENDOR_CREDIT_REFUND_SOURCE}'
+                       AND re.source_id = ${alias}.id AND re.status = 'posted'
+                       AND ${asOf === null ? 'rm.id IS NULL' : `re.entry_date <= ${asOf} AND (rm.id IS NULL OR rm.entry_date > ${asOf})`}), 0)`;
+}
+
+/**
+ * SQL: what the vendor_payments row `alias` still has to apply, live, or at the
+ * end of the day `asOf` (a SQL date): its amount less what settles bills and,
+ * on a balance a note left, less what the vendor gave back in money.
+ */
+export function creditLeftSql(alias: string, asOf: string | null): string {
   const standing = asOf === null
     ? 'vc_pa.unapplied_at IS NULL'
     : `COALESCE(vc_pa.applied_on, ${alias}.payment_date) <= ${asOf}
          AND (vc_pa.unapplied_at IS NULL OR vc_pa.unapplied_at::date > ${asOf})`;
   return `(${alias}.payment_amount - COALESCE((SELECT SUM(vc_pa.amount_applied) FROM payment_applications vc_pa
-                                                WHERE vc_pa.payment_id = ${alias}.id AND ${standing}), 0))`;
+                                                WHERE vc_pa.payment_id = ${alias}.id AND ${standing}), 0)
+           - ${creditRefundedSql(alias, asOf)})`;
 }
 
 /** Records the balance the entry `journalEntryId` left with the vendor, on the entry's own client; its number. */
@@ -76,10 +101,39 @@ export async function vendorCreditOfEntry(entityId: string, journalEntryId: stri
   return rows[0] ?? null;
 }
 
-/** The live balance the note left on that paid bill, locked, with the bills it settles; null when it left none. */
+/** What a balance is in use for. Read it after its row is locked: `payment apply` and the refund lock the same row. */
+export interface VendorCreditUse {
+  /** What is left to apply or to give back. */
+  left: string;
+  /** The bills it settles, and the entries of the refunds standing. */
+  appliedTo: string[];
+  refundEntries: string[];
+  /** The last day it was taken off a bill or a refund of it was undone: before that day it was still in use. */
+  lastUndo: string | null;
+}
+
+export async function vendorCreditUse(client: pg.PoolClient, entityId: string, creditId: string): Promise<VendorCreditUse> {
+  const { rows: [use] } = await client.query<{ left: string; applied: string[] | null; refunds: string[] | null; last_undo: string | null }>(
+    `SELECT ${creditLeftSql('vp', null)}::text AS left, a.applied, r.refunds, GREATEST(a.last_undo, r.last_undo)::text AS last_undo
+       FROM vendor_payments vp
+      CROSS JOIN LATERAL (
+        SELECT array_agg(DISTINCT b.bill_number) FILTER (WHERE pa.unapplied_at IS NULL) AS applied, MAX(pa.unapplied_at)::date AS last_undo
+          FROM payment_applications pa JOIN bills b ON b.id = pa.bill_id AND b.entity_id = vp.entity_id
+         WHERE pa.payment_id = vp.id) a
+      CROSS JOIN LATERAL (
+        SELECT array_agg(e.entry_number ORDER BY e.entry_number COLLATE "C") FILTER (WHERE m.id IS NULL) AS refunds, MAX(m.entry_date) AS last_undo
+          FROM journal_entries e LEFT JOIN journal_entries m ON m.id = e.reversed_by_entry_id AND m.status = 'posted'
+         WHERE e.entity_id = vp.entity_id AND e.source_type = $3 AND e.source_id = vp.id AND e.status = 'posted') r
+      WHERE vp.id = $1 AND vp.entity_id = $2`,
+    [creditId, entityId, VENDOR_CREDIT_REFUND_SOURCE]
+  );
+  return { left: use.left, appliedTo: use.applied ?? [], refundEntries: use.refunds ?? [], lastUndo: use.last_undo };
+}
+
+/** The live balance the note left on that paid bill, locked, with what it is in use for; null when it left none. */
 export async function lockVendorCredit(
   client: pg.PoolClient, entityId: string, billId: string, note: string
-): Promise<{ id: string; number: string; amount: string; appliedTo: string[]; lastUndo: string | null } | null> {
+): Promise<({ id: string; number: string; amount: string } & VendorCreditUse) | null> {
   const { rows: [row] } = await client.query<{ id: string; number: string; amount: string }>(
     `SELECT id, payment_number AS number, payment_amount::numeric(19,2)::text AS amount
        FROM vendor_payments
@@ -87,15 +141,7 @@ export async function lockVendorCredit(
         AND status = 'completed' FOR UPDATE`,
     [entityId, VENDOR_CREDIT_METHOD, billId, note]
   );
-  if (!row) return null;
-  const { rows: [uses] } = await client.query<{ applied: string[] | null; last_undo: string | null }>(
-    `SELECT array_agg(DISTINCT b.bill_number) FILTER (WHERE pa.unapplied_at IS NULL) AS applied,
-            MAX(pa.unapplied_at)::date::text AS last_undo
-       FROM payment_applications pa JOIN bills b ON b.id = pa.bill_id AND b.entity_id = $2
-      WHERE pa.payment_id = $1`,
-    [row.id, entityId]
-  );
-  return { ...row, appliedTo: uses.applied ?? [], lastUndo: uses.last_undo };
+  return row ? { ...row, ...(await vendorCreditUse(client, entityId, row.id)) } : null;
 }
 
 /** Marks the balance reversed on `date`, with the note it came from. The caller holds the lock and posts the mirror. */

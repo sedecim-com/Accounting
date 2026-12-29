@@ -12,12 +12,13 @@ import { textIn } from '../../../utils/errors.js';
 
 /**
  * The sources that move a bank account and register no payment: the bank's own
- * charges and credits found when reconciling, and the refund of a credit note.
+ * charges and credits found when reconciling, and the refund of a credit note,
+ * given to a customer or received from a vendor.
  * An entry typed by a person has no source at all. Any other source keeps its
  * trace on its own record, or moves the money of many people at once (a pay
  * run), which one node cannot tell.
  */
-const SOURCES_WITHOUT_A_PAYMENT: readonly string[] = ['bank_fee', 'bank_interest', 'bank_reconciliation', 'credit_note_refund'];
+const SOURCES_WITHOUT_A_PAYMENT: readonly string[] = ['bank_fee', 'bank_interest', 'bank_reconciliation', 'credit_note_refund', 'vendor_credit_refund'];
 
 /** Whether an entry of this source can take a trace of its own. A reversal's mirror never does. */
 export function takesOwnTrace(sourceType: string | null, isReversal: boolean): boolean {

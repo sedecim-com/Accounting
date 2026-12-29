@@ -68,8 +68,8 @@ describe('the entries the command takes, and the line the finding prints', () =>
   const entry = (over = {}) => ({ entry_number: 'JE-2026-00012', source_type: null, is_reversal: false, ...over });
   const out = legs(line('A', { credit_amount: '5' }));
 
-  it('typed ones and the four sources that register no payment; never a mirror', () => {
-    for (const s of [null, 'bank_fee', 'bank_interest', 'bank_reconciliation', 'credit_note_refund']) {
+  it('typed ones and the five sources that register no payment; never a mirror', () => {
+    for (const s of [null, 'bank_fee', 'bank_interest', 'bank_reconciliation', 'credit_note_refund', 'vendor_credit_refund']) {
       expect(takesOwnTrace(s, false), String(s)).toBe(true);
       expect(takesOwnTrace(s, true), String(s)).toBe(false);
     }

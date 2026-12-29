@@ -2346,6 +2346,8 @@ Commands:
                                        on a bill: the mirror of its entry, and
                                        the bill owes what the note took, with
                                        its VAT
+  refund|reembolso                     The refunds of a balance in your favour:
+                                       the money the vendor gave back
   help [command]                       display help for command
 ```
 
@@ -2387,6 +2389,59 @@ Examples:
     mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --dry-run
   Undo it on the last day of September:
     mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --date 2026-09-30
+```
+
+### `mnemosine vendor-credit refund` (alias: reembolso)
+
+```
+Usage: mnemosine vendor-credit refund|reembolso [options] [command]
+
+The refunds of a balance in your favour: the money the vendor gave back
+
+Options:
+  -h, --help                           display help for command
+
+Commands:
+  record|registrar [options] <credit>  Record that the vendor gave back in money
+                                       the balance its credit note left: posts
+                                       bank against advances to vendors
+  help [command]                       display help for command
+```
+
+#### `mnemosine vendor-credit refund record` (alias: registrar)
+
+```
+Usage: mnemosine vendor-credit refund record|registrar [options] <credit>
+
+Record that the vendor gave back in money the balance its credit note left:
+posts bank against advances to vendors
+
+Arguments:
+  credit                   number of the balance (VCR-YYYY-NNNNN) or its id
+
+Options:
+  -e, --entity <idOrName>  legal entity to operate on (defaults to the active
+                           one)
+  -t, --tenant <id>        tenant (firm) whose data to scope to
+  -u, --user <email>       acting user, for attribution and permissions
+  --amount <amount>        amount given back; without it, all the balance has
+                           left
+  --date <date>            day the money came in (YYYY-MM-DD, default today);
+                           never before the note
+  --bank <account>         bank account it came into, by name or id; without it,
+                           the entity's only one; with several, it is refused
+  --dry-run                walks the real path and rolls it back at the end
+  --json                   JSON output
+  -y, --yes                skip the confirmation prompt
+  --idempotency-key <key>  client dedupe key, stored on success: a retry with
+                           the same key and payload returns the recorded result
+  -h, --help               display help for command
+
+It moves no money: it records a deposit already received. It leaves the VAT alone: the note already lowered the creditable VAT in its own month (LIVA art. 7). `entry reverse` on its entry undoes it, and the balance is available again from the day of the mirror.
+
+Examples:
+  mnemosine vendor-credit refund record VCR-2026-00001 --dry-run
+  mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05 --bank "Operativa BBVA"
 ```
 
 ## `mnemosine account` (alias: cuenta)

@@ -15089,7 +15089,9 @@ WHAT IS RECORDED
   'vendor_credit.unapply.credit_applied':
     'The note {note} left the balance {credit} with the vendor, and it settles {bills}. Take it off first with: mnemosine payment unapply {credit} --bill <bill>. Nothing was written.',
   'vendor_credit.unapply.before_credit_undo':
-    'The balance {credit} was taken off a bill on {since}: undoing its note on {date} would take the balance back before that. Nothing was written.',
+    'The balance {credit} was taken off a bill, or its refund in money undone, on {since}: undoing its note on {date} would take the balance back before that. Nothing was written.',
+  'vendor_credit.unapply.credit_refunded':
+    'The note {note} left the balance {credit} with the vendor, and the vendor gave it back in money ({entries}). Undo that refund first with: mnemosine entry reverse {entry} --reason "<why>". Nothing was written.',
   'vendor_credit.unapply.race': '{bill} changed while the note {note} was being undone; nothing was written.',
   /** `vendor-credit unapply`: the question, the receipt and the notices. Amounts are at the cent. */
   'ap.vendor_credit.unapply.confirm':
@@ -15102,7 +15104,34 @@ WHAT IS RECORDED
     '--idempotency-key was not needed: a note already undone is not undone again.',
   'ap.vendor_credit.unapply.post_again': 'If it was undone by mistake: mnemosine bill inbox run {id} --reason "<why>" posts the note again.',
   'ap.vendor_credit.unapply.dry_run': 'Dry run: nothing was written.',
+  // MNE-001-1251 (#1529): `vendor-credit refund record`, the money the vendor gave back.
+  'vendor_credit.refund.not_a_credit':
+    '{ref} is not a balance in your favour with a vendor in this entity: name it by its VCR number, the one `report aged-payable show` lists. Nothing was written.',
+  'vendor_credit.refund.nothing_left': '{credit} is {status} and has nothing left to give back. Nothing was written.',
+  'vendor_credit.refund.amount_invalid': 'The refund of {credit} is an amount above zero, with two decimals at most; got "{amount}". Nothing was written.',
+  'vendor_credit.refund.exceeds_left': '{credit} has {left} left and the refund is {amount}. Nothing was written.',
+  'vendor_credit.refund.date':
+    'The refund of {credit} is dated from {from}, the day of the note or of the last time it was taken off a bill or a refund of it undone, to {to}: {date} is outside. Nothing was written.',
+  'ap.vendor_credit.refund.confirm':
+    'Record that the vendor gave back {amount} {currency} of {credit} on {date}? The balance has {before} → {after} left. It posts an entry: bank against advances to vendors.',
+  'ap.vendor_credit.refund.idempotency_hit': '↩ Idempotency hit: the key "{key}" already recorded this refund ({entry}). Nothing was written again; this is the recorded result.',
+  'ap.vendor_credit.refund.result':
+    '{mode, select, dry_run {Would record the refund of {credit}} other {Refund of {credit} recorded as {entry}}} · {amount} {currency} on {date} · balance {before} → {after} left',
   'help.vendor_credit.description': 'Received credit notes (a vendor\'s CFDI type E) and their application to bills',
+  'help.vendor_credit.refund.description': 'The refunds of a balance in your favour: the money the vendor gave back',
+  'help.vendor_credit.refund.record.description':
+    'Record that the vendor gave back in money the balance its credit note left: posts bank against advances to vendors',
+  'help.vendor_credit.refund.record.argument.credit': 'number of the balance (VCR-YYYY-NNNNN) or its id',
+  'help.vendor_credit.refund.record.option.amount': 'amount given back; without it, all the balance has left',
+  'help.vendor_credit.refund.record.option.date': 'day the money came in (YYYY-MM-DD, default today); never before the note',
+  'help.vendor_credit.refund.record.option.bank':
+    "bank account it came into, by name or id; without it, the entity's only one; with several, it is refused",
+  'help.vendor_credit.refund.record.option.dry_run': 'walks the real path and rolls it back at the end',
+  'help.vendor_credit.refund.record.footer':
+    'It moves no money: it records a deposit already received. It leaves the VAT alone: the note already lowered the creditable VAT in its own month (LIVA art. 7). `entry reverse` on its entry undoes it, and the balance is available again from the day of the mirror.\n' +
+    '\nExamples:\n' +
+    '  mnemosine vendor-credit refund record VCR-2026-00001 --dry-run\n' +
+    '  mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05 --bank "Operativa BBVA"',
   'help.vendor_credit.unapply.description':
     'Undo a received credit note\'s application on a bill: the mirror of its entry, and the bill owes what the note took, with its VAT',
   'help.vendor_credit.unapply.argument.note': 'UUID of the received credit note (its CFDI)',

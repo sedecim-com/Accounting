@@ -21,7 +21,7 @@ import { PAYABLE, VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-cr
 // note took, guarded in the SQL, with an audit row. It cancels nothing before
 // the SAT. What the note gave back of a bill already paid is a balance with the
 // vendor (MNE-001-898, part 2): it is reversed with the note, and first taken
-// off every bill it settles.
+// off every bill it settles, and its refund in money undone.
 // ============================================================
 
 /** A bill a note may have lowered: what a note accepts, and `paid` once the note or a payment settled it. */
@@ -68,8 +68,8 @@ class UnapplyDryRunRollback extends Error {
  * UUID on that bill (a second run included, so a retry writes nothing); with
  * a bad date; on a bill of another status; and on a bill closed short since,
  * whose write-off no row stores (`writtenOffOf`), as `payment unapply` refuses it.
- * Refused too while the balance the note left settles another bill, and before
- * the day it was taken off the last one.
+ * Refused too while the balance the note left settles another bill or was given
+ * back in money (MNE-001-1251), and before the day the last of those was undone.
  */
 export async function unapplyReceivedCreditNote(
   entityId: string,
@@ -124,6 +124,12 @@ export async function unapplyReceivedCreditNote(
         throw new ConflictError({
           key: 'vendor_credit.unapply.credit_applied',
           params: { ...named, credit: credit.number, bills: credit.appliedTo.join(', ') },
+        });
+      }
+      if (credit && credit.refundEntries.length > 0) {
+        throw new ConflictError({
+          key: 'vendor_credit.unapply.credit_refunded',
+          params: { ...named, credit: credit.number, entries: credit.refundEntries.join(', '), entry: credit.refundEntries[0] },
         });
       }
       if (credit?.lastUndo && date < credit.lastUndo) {

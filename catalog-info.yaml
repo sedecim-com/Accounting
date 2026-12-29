@@ -673,6 +673,11 @@ provides:
     # `receipt trace record`. Those two replace that number only, and their --json gains
     # `replaced`, column to stored value ({} when nothing was replaced). No archived file
     # changes. Rollback: revert the commit; a number already corrected stays.
+    # CONTRACT (MNE-001-1251, #1529, compatible): the voucher of the money a vendor gave back of
+    # the balance its credit note left (`vendor-credit refund record`, source
+    # `vendor_credit_refund`) carries the CompNal of that note's CFDI, as the note's own voucher
+    # does, and takes its payment node from `entry trace record`. No other voucher changes and no
+    # archived file does. Rollback: revert the commit; a refund already posted stays an entry.
     # CONTRACT: `diot export --layout sat` writes the DIOT batch .txt the SAT portal
     # uploads: 54 pipe-separated fields per third party, whole pesos, UTF-8, CRLF between
     # records, per the SAT instructivo of January 2025 cited in

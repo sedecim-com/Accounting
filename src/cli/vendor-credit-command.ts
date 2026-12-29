@@ -2,10 +2,14 @@ import * as readline from 'node:readline/promises';
 import type { Command } from 'commander';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
-import { t } from '../i18n/index.js';
+import { getLanguage, t } from '../i18n/index.js';
 import { attestEntryAsync } from '../services/accounting/posting.js';
 import { resolveBill } from '../services/ap/bill-service.js';
+import { refundVendorCredit, type VendorCreditRefundResult } from '../services/ap/vendor-credit-refund.js';
 import { unapplyReceivedCreditNote } from '../services/ap/vendor-credit-unapply.js';
+import { resolverCuentaBancaria } from '../services/banking/bank-statement-service.js';
+import { cargaDelOperador, conLlave, hashDeCarga, mirarLlave } from '../services/idempotency/idempotency-store.js';
+import { textIn, type KeyedText } from '../utils/errors.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import {
   abortedByUser,
@@ -20,6 +24,7 @@ import {
   withContext,
 } from './kernel/index.js';
 import type { Palette } from './palette.js';
+import { sayOwnAccount } from './trace-completion-output.js';
 
 // ============================================================
 // mnemosine vendor-credit (its Spanish alias is set where it registers)
@@ -27,8 +32,11 @@ import type { Palette } from './palette.js';
 // A received credit note (a vendor's CFDI type E) is posted by the inbox
 // against the one bill it names (`postReceivedCreditNote`). This family is
 // the way back: `unapply` (MNE-001-1000, #1079) is the twin of `payment
-// unapply`, a new dated event with a reason. The other rows of the catalogue
-// (create, list, apply) are not built.
+// unapply`, a new dated event with a reason. `refund record` (MNE-001-1251,
+// #1529), the twin of `credit-note refund record`, attests the money a vendor
+// gave back of the balance its note left on a paid bill. Of the catalogue's
+// other rows, `payment apply` applies that balance and `report aged-payable
+// show` lists it; `create` is not built.
 // ============================================================
 
 export interface VendorCreditCommandDeps {
@@ -40,7 +48,7 @@ export interface VendorCreditCommandDeps {
   confirm?: (question: string) => Promise<boolean>;
 }
 
-interface UnapplyOpts {
+interface CommonOpts {
   entity?: string;
   tenant?: string;
   user?: string;
@@ -48,6 +56,9 @@ interface UnapplyOpts {
   yes?: boolean;
   dryRun?: boolean;
   idempotencyKey?: string;
+}
+
+interface UnapplyOpts extends CommonOpts {
   bill: string;
   reason: string;
   date?: string;
@@ -64,12 +75,12 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
     }
   };
 
-  const ask = async (question: string): Promise<void> => {
+  const ask = async (question: string, noTerminal: KeyedText): Promise<void> => {
     if (deps.confirm) {
       if (await deps.confirm(question)) return;
       throw abortedByUser();
     }
-    if (!process.stdin.isTTY) throw abortedByUser({ key: 'ap.vendor_credit.unapply.no_terminal' });
+    if (!process.stdin.isTTY) throw abortedByUser(noTerminal);
     const rl = readline.createInterface({ input: process.stdin, output: process.stderr });
     try {
       const verdict = await confirmarConReintento((p) => rl.question(p).catch(() => null), yesNoPrompt(question));
@@ -129,7 +140,7 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
           note: preview.note, bill: preview.billNumber, date: preview.mirror.date,
           amount: preview.amount, before: preview.dueBefore, after: preview.dueAfter,
           credit: preview.credit?.number ?? 'none', creditAmount: preview.credit?.amount ?? '0.00',
-        }));
+        }), { key: 'ap.vendor_credit.unapply.no_terminal' });
       }
 
       const result = dryRun ? preview : await act(false);
@@ -155,6 +166,77 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
       }
       if (dryRun) process.stderr.write(p.dim(`${t('ap.vendor_credit.unapply.dry_run')}\n`));
       if (opts.idempotencyKey) process.stderr.write(p.dim(`  ${t('ap.vendor_credit.unapply.key_not_needed')}\n`));
+    })
+  );
+
+  // ---- vendor-credit refund record (MNE-001-1251) ------------------
+  // `refund` qualifies `vendor-credit`, as it qualifies `credit-note`; `record` attests money that already came in.
+  const refundGroup = describeCommand(family.command('refund').alias('reembolso'), 'help.vendor_credit.refund.description');
+  const refund = describeCommand(refundGroup.command('record').alias('registrar'), 'help.vendor_credit.refund.record.description');
+  argumentByKey(refund, '<credit>', 'help.vendor_credit.refund.record.argument.credit');
+  withContext(refund);
+  optionByKey(refund, '--amount <amount>', 'help.vendor_credit.refund.record.option.amount');
+  optionByKey(refund, '--date <date>', 'help.vendor_credit.refund.record.option.date');
+  optionByKey(refund, '--bank <account>', 'help.vendor_credit.refund.record.option.bank');
+  optionByKey(refund, '--dry-run', 'help.vendor_credit.refund.record.option.dry_run');
+  optionByKey(refund, '--json', 'help.vendor_credit.unapply.option.json');
+  const scope = 'vendor-credit refund record';
+  declareRisk(refund, {
+    risk: 'irreversible',
+    agent: false,
+    llave: { scope },
+    remote: 'server',
+    writes: 'journal_entries (DR bank / CR advances to vendors, source vendor_credit_refund), audit_log',
+  });
+  refund.addHelpText('after', () => `\n${t('help.vendor_credit.refund.record.footer')}\n`);
+  refund.action((credit: string, opts: CommonOpts & { amount?: string; date?: string; bank?: string }) =>
+    run(async () => {
+      const { dryRun } = gateMutation(refund, opts as unknown as Record<string, unknown>);
+      const p = deps.palette;
+      bootstrapTenant(opts.tenant);
+      const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
+      const bankAccountId = opts.bank ? (await resolverCuentaBancaria(ctx.entityId, opts.bank)).id : null;
+      const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
+      const act = (rehearse: boolean, date?: string, account = bankAccountId) =>
+        refundVendorCredit(ctx.entityId, credit, { amount: opts.amount, date, bankAccountId: account }, reviewer.userId, { dryRun: rehearse });
+      const said = (r: VendorCreditRefundResult) => ({
+        credit: r.creditNumber, amount: r.amount, currency: r.currency, date: r.date, before: r.leftBefore, after: r.leftAfter,
+      });
+
+      // The key is looked at first, and hashes what was typed: a retry finds the balance with nothing left.
+      const key = {
+        scope, clave: opts.idempotencyKey,
+        payloadHash: hashDeCarga(credit, cargaDelOperador(opts as unknown as Record<string, unknown>)),
+      };
+      const hit = dryRun ? undefined : await mirarLlave<{ refund: VendorCreditRefundResult }>({ tenantId: ctx.tenantId }, key);
+      let result = hit?.refund;
+      let repeated = hit !== undefined;
+      if (!result) {
+        // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight, and its account.
+        const preview = await act(true, opts.date);
+        result = preview;
+        sayOwnAccount(preview, p);
+        if (!dryRun) {
+          const question = t('ap.vendor_credit.refund.confirm', said(preview));
+          if (!opts.yes) await ask(question, { key: 'ap.payment.confirm.no_terminal', params: { question } });
+          const done = await conLlave({ tenantId: ctx.tenantId, entityId: ctx.entityId }, key, async () => ({ refund: await act(false, preview.date, preview.bankAccount?.id ?? null) }));
+          result = done.resultado.refund;
+          repeated = done.repetido;
+        }
+      }
+      if (repeated) process.stderr.write(p.yellow(`${t('ap.vendor_credit.refund.idempotency_hit', { key: opts.idempotencyKey ?? '', entry: result.entryNumber })}\n`));
+
+      if (opts.json) {
+        render([{
+          credit_number: result.creditNumber, credit_note_uuid: result.note, refunded: result.amount, currency: result.currency, date: result.date,
+          journal_entry: dryRun ? null : result.entryNumber, left_before: result.leftBefore, left_after: result.leftAfter,
+          bank_account: result.bankAccount?.name ?? null, warnings: result.warnings.map((w) => textIn(w, getLanguage())), dry_run: dryRun,
+        }], { json: true });
+      } else {
+        const line = t('ap.vendor_credit.refund.result', { mode: dryRun ? 'dry_run' : 'done', entry: result.entryNumber, ...said(result) });
+        process.stdout.write(`${dryRun ? '' : `${p.green('✔')} `}${line}\n`);
+      }
+      if (dryRun) process.stderr.write(p.dim(`${t('ap.payment.dry_run')}\n`));
     })
   );
 }

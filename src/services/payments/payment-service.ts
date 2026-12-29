@@ -45,7 +45,7 @@ import { resolveOwnAccount, type OwnAccount } from './own-bank-account.js';
 import { NotFoundError, ValidationError, AccountingError, ErrorCodes, type ErrorMessageKey } from '../../utils/errors.js';
 import type { JournalEntry } from '../../types/index.js';
 import type { TranslationKey } from '../../i18n/index.js';
-import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
+import { VENDOR_CREDIT_METHOD, VENDOR_CREDIT_REFUND_SOURCE, creditLeftSql } from '../ap/vendor-credit-balance.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { billsDecidedByIngestion, cashLimitFinding, type CashDeductibilityFinding } from '../ap/cash-deductibility.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -3706,19 +3706,19 @@ async function pagoProveedorParaEscribir(
  * What is left of the payment to apply. Live applications only (105): an
  * unapplied row gave its cash back on account. The same filter lives in
  * postVendorPaymentEntry, or the remainder and the entry would stop talking
- * about the same payment.
+ * about the same payment. On a balance a credit note left, what the vendor gave
+ * back in money is not there to apply either (MNE-001-1251).
  */
 async function remanenteDeVendorPago(
   client: pg.PoolClient,
-  paymentId: string,
-  paymentAmount: string
+  entityId: string,
+  paymentId: string
 ): Promise<Decimal> {
-  const r = await client.query<{ aplicado: string }>(
-    `SELECT COALESCE(SUM(amount_applied), 0)::text AS aplicado
-       FROM payment_applications WHERE payment_id = $1 AND unapplied_at IS NULL`,
-    [paymentId]
+  const r = await client.query<{ remaining: string }>(
+    `SELECT ${creditLeftSql('vp', null)}::text AS remaining FROM vendor_payments vp WHERE vp.id = $1 AND vp.entity_id = $2`,
+    [paymentId, entityId]
   );
-  return new Decimal(paymentAmount).minus(r.rows[0]?.aplicado ?? '0');
+  return new Decimal(r.rows[0].remaining);
 }
 
 export interface OpcionesAplicacionProveedor extends OpcionesPago {
@@ -3834,7 +3834,7 @@ export async function applyVendorPayment(
     if (date < since) {
       throw new ValidationError({ key: 'payment.apply.date_before_last_event', params: { ...dated, since } }, 'date');
     }
-    const remanente = await remanenteDeVendorPago(client, paymentId, pago.payment_amount);
+    const remanente = await remanenteDeVendorPago(client, entityId, paymentId);
 
     // LA CUENTA DEL PAGO CORTO NO LA ELIGE ESTE CÓDIGO. A dónde va el saldo
     // que deja de deberse es criterio del despacho —menos costo, u otro
@@ -4110,14 +4110,18 @@ export async function applyVendorPayment(
 /**
  * The day of the payment's last posted event, or the payment's own day while
  * it has none. A cheque's cashing entry (`bank_check_clearing`, MNE-001-508)
- * is one of those events.
+ * is one of those events, and so is the refund in money of a balance a credit
+ * note left, with the day it was undone: until then the money was not there to
+ * apply (MNE-001-1251).
  */
 async function lastPostedEventOf(client: pg.PoolClient, entityId: string, vp: PagoProveedorVivo): Promise<string> {
   const last = await client.query<{ d: string | null }>(
-    `SELECT to_char(MAX(entry_date), 'YYYY-MM-DD') AS d FROM journal_entries
-      WHERE entity_id = $1 AND source_id = $2 AND status = 'posted'
-        AND source_type IN ('vendor_payment', 'vendor_application', 'vendor_unapplication', 'bank_check_clearing', $3)`,
-    [entityId, vp.id, DISCOUNT_VAT_CORRECTION_SOURCE]
+    `SELECT to_char(MAX(GREATEST(je.entry_date, undone.entry_date)), 'YYYY-MM-DD') AS d
+       FROM journal_entries je
+       LEFT JOIN journal_entries undone ON undone.id = je.reversed_by_entry_id AND undone.status = 'posted' AND je.source_type = $4
+      WHERE je.entity_id = $1 AND je.source_id = $2 AND je.status = 'posted'
+        AND je.source_type IN ('vendor_payment', 'vendor_application', 'vendor_unapplication', 'bank_check_clearing', $3, $4)`,
+    [entityId, vp.id, DISCOUNT_VAT_CORRECTION_SOURCE, VENDOR_CREDIT_REFUND_SOURCE]
   );
   return last.rows[0]?.d ?? toCalendarDate(vp.payment_date);
 }
@@ -4374,7 +4378,7 @@ export async function unapplyVendorPayment(
       },
       userId
     );
-    const remaining = await remanenteDeVendorPago(client, paymentId, vp.payment_amount);
+    const remaining = await remanenteDeVendorPago(client, entityId, paymentId);
 
     await registrarAuditoria(client, {
       tenantId,

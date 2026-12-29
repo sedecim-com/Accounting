@@ -13826,7 +13826,9 @@ QUÉ QUEDA REGISTRADO
   'vendor_credit.unapply.credit_applied':
     'La nota {note} dejó el saldo {credit} con el proveedor, y con él se pagó {bills}. Quítalo primero con: mnemosine payment unapply {credit} --bill <gasto>. No se escribió nada.',
   'vendor_credit.unapply.before_credit_undo':
-    'El saldo {credit} se quitó de un gasto el {since}: deshacer su nota con fecha {date} se llevaría el saldo antes de eso. No se escribió nada.',
+    'El saldo {credit} se quitó de un gasto, o se deshizo su devolución en dinero, el {since}: deshacer su nota con fecha {date} se llevaría el saldo antes de eso. No se escribió nada.',
+  'vendor_credit.unapply.credit_refunded':
+    'La nota {note} dejó el saldo {credit} con el proveedor, y el proveedor lo devolvió en dinero ({entries}). Deshaz primero esa devolución con: mnemosine entry reverse {entry} --reason "<por qué>". No se escribió nada.',
   'vendor_credit.unapply.race': '{bill} cambió mientras se deshacía la nota {note}; no se escribió nada.',
   'ap.vendor_credit.unapply.confirm':
     '¿Deshacer la nota de crédito recibida {note} sobre {bill}? Se contabiliza el espejo de su póliza con fecha {date} y el gasto vuelve a deber {amount}: {before} → {after}.{credit, select, none {} other { Se reversa el saldo {credit} de {creditAmount} con el proveedor.}} Esto no se puede deshacer.',
@@ -13838,7 +13840,34 @@ QUÉ QUEDA REGISTRADO
     'No hacía falta --idempotency-key: una nota ya deshecha no se deshace otra vez.',
   'ap.vendor_credit.unapply.post_again': 'Si se deshizo por error: mnemosine bill inbox run {id} --reason "<por qué>" vuelve a contabilizar la nota.',
   'ap.vendor_credit.unapply.dry_run': 'Ensayo: no se escribió nada.',
+  // MNE-001-1251 (#1529): `vendor-credit refund record`, the money the vendor gave back.
+  'vendor_credit.refund.not_a_credit':
+    '{ref} no es un saldo a favor con un proveedor en esta entidad: se nombra con su número VCR, el que lista `report aged-payable show`. No se escribió nada.',
+  'vendor_credit.refund.nothing_left': '{credit} está en {status} y no le queda nada por devolver. No se escribió nada.',
+  'vendor_credit.refund.amount_invalid': 'La devolución de {credit} es un importe mayor que cero y con dos decimales a lo más; llegó "{amount}". No se escribió nada.',
+  'vendor_credit.refund.exceeds_left': 'A {credit} le quedan {left} y la devolución es de {amount}. No se escribió nada.',
+  'vendor_credit.refund.date':
+    'La devolución de {credit} se fecha del {from}, el día de la nota o de la última vez que se quitó de un gasto o se deshizo una devolución, al {to}: {date} queda fuera. No se escribió nada.',
+  'ap.vendor_credit.refund.confirm':
+    '¿Registrar que el proveedor devolvió {amount} {currency} de {credit} el {date}? Al saldo le quedan {before} → {after}. Contabiliza una póliza: bancos contra anticipo a proveedores.',
+  'ap.vendor_credit.refund.idempotency_hit': '↩ Llave repetida: "{key}" ya registró esta devolución ({entry}). No se volvió a escribir nada; éste es el resultado registrado.',
+  'ap.vendor_credit.refund.result':
+    '{mode, select, dry_run {Se registraría la devolución de {credit}} other {Devolución de {credit} registrada como {entry}}} · {amount} {currency} el {date} · al saldo le quedan {before} → {after}',
   'help.vendor_credit.description': 'Notas de crédito recibidas (el CFDI tipo E de un proveedor) y su aplicación a los gastos',
+  'help.vendor_credit.refund.description': 'Las devoluciones de un saldo a favor: el dinero que regresó el proveedor',
+  'help.vendor_credit.refund.record.description':
+    'Registra que el proveedor devolvió en dinero el saldo que dejó su nota de crédito: contabiliza bancos contra anticipo a proveedores',
+  'help.vendor_credit.refund.record.argument.credit': 'número del saldo (VCR-AAAA-NNNNN) o su id',
+  'help.vendor_credit.refund.record.option.amount': 'importe devuelto; sin él, todo lo que le queda al saldo',
+  'help.vendor_credit.refund.record.option.date': 'día en que entró el dinero (AAAA-MM-DD, por omisión hoy); nunca antes de la nota',
+  'help.vendor_credit.refund.record.option.bank':
+    'cuenta bancaria a la que entró, por nombre o id; sin ella, la única de la entidad; con varias, se niega',
+  'help.vendor_credit.refund.record.option.dry_run': 'recorre el camino real y lo revierte al final',
+  'help.vendor_credit.refund.record.footer':
+    'No mueve dinero: registra un depósito que ya entró. No toca el IVA: la nota ya bajó el acreditable en su mes (LIVA art. 7o.). `entry reverse` sobre su póliza lo deshace, y el saldo vuelve a estar disponible desde el día del espejo.\n' +
+    '\nEjemplos:\n' +
+    '  mnemosine vendor-credit refund record VCR-2026-00001 --dry-run\n' +
+    '  mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05 --bank "Operativa BBVA"',
   'help.vendor_credit.unapply.description':
     'Deshace la aplicación de una nota de crédito recibida sobre un gasto: el espejo de su póliza, y el gasto vuelve a deber lo que la nota le bajó, con su IVA',
   'help.vendor_credit.unapply.argument.note': 'UUID de la nota de crédito recibida (su CFDI)',

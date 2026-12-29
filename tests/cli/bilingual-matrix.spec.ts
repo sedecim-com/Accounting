@@ -305,7 +305,9 @@ const SUBCOMMANDS: Record<string, Record<string, string>> = {
   // MNE-001-511: `cause` qualifies `receipt`, as `rate` qualifies `fx`.
   'receipt cause': { record: 'registrar' },
   'credit-note': { create: 'crear', show: 'ver', list: 'listar', issue: 'emitir', apply: 'aplicar', void: 'anular' },
-  'vendor-credit': { unapply: 'desaplicar' },
+  'vendor-credit': { unapply: 'desaplicar', refund: 'reembolso' },
+  // MNE-001-1251: `refund` qualifies `vendor-credit`, as `cause` qualifies `receipt`.
+  'vendor-credit refund': { record: 'registrar' },
   inventory: {
     item: 'articulo', opening: 'apertura', count: 'conteo', nrv: 'vnr', reconcile: 'conciliar',
     card: 'tarjeta', valuation: 'valuacion', 'cost-of-sales': 'costo-de-ventas',
@@ -481,7 +483,7 @@ describe('Spanish surface is complete', () => {
 
   // Every accounting family added on the kernel: one assertion, so a new family
   // only has to appear in SUBCOMMANDS to be held to the bilingual policy.
-  it.each(['entry', 'draft', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'inventory', 'inventory item', 'inventory opening', 'inventory count', 'inventory nrv', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual inventory', 'annual figure', 'annual income-tax', 'ptu', 'isr', 'isr annual-adjustment', 'filing', 'w2', 'vault', 'vault key', 'config', 'web', 'tenant', 'user'])(
+  it.each(['entry', 'draft', 'period', 'year', 'vendor', 'bill', 'customer', 'invoice', 'report', 'outbox', 'question', 'receipt', 'receipt cause', 'credit-note', 'vendor-credit', 'vendor-credit refund', 'inventory', 'inventory item', 'inventory opening', 'inventory count', 'inventory nrv', 'ar', 'backup', 'bank', 'prepaid', 'deferred-revenue', 'payroll', 'pay-run', 'pay-schedule', 'pay-period', 'garnishment', 'employee', 'payslip', 'imss sua', 'annual', 'annual inventory', 'annual figure', 'annual income-tax', 'ptu', 'isr', 'isr annual-adjustment', 'filing', 'w2', 'vault', 'vault key', 'config', 'web', 'tenant', 'user'])(
     '%s subcommands are bilingual',
     (family) => {
       const text = help(...family.split(' '));

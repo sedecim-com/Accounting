@@ -1,0 +1,136 @@
+import type pg from 'pg';
+import Decimal from 'decimal.js';
+import { withTransaction } from '../../database/connection.js';
+import { ConflictError, NotFoundError, ValidationError, type ErrorMessageKey } from '../../utils/errors.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
+import { attestEntryAsync } from '../accounting/posting.js';
+import { postVendorCreditRefundEntry } from '../accounting/ar-ap-posting.js';
+import { resolveOwnAccount } from '../payments/own-bank-account.js';
+import { registrarAuditoria } from '../audit/audit-log.js';
+import { todayFor } from '../policy/today.js';
+import { VENDOR_CREDIT_METHOD, vendorCreditUse } from './vendor-credit-balance.js';
+
+// ============================================================
+// A VENDOR GIVES BACK IN MONEY WHAT ITS CREDIT NOTE LEFT (MNE-001-1251, #1529)
+//
+// A received note on a bill already paid leaves a balance in the entity's
+// favour (vendor-credit-balance.ts). Applying it to another bill was the only
+// way out: a deposit from the vendor had to be typed as an entry that named no
+// balance, so the aging went on listing it and `payment apply` could spend it
+// a second time.
+//
+// The twin of `credit-note-refund.ts`, with the money coming in: DR the bank,
+// CR the advances to vendors, on the day of the deposit. THE ENTRY IS THE
+// RECORD: no second figure is stored, every reader subtracts the standing
+// refund entries (`creditLeftSql`), and `entry reverse` on the entry is the
+// whole undo, from the day of its mirror. No VAT moves: the note lowered the
+// creditable VAT in its own month (LIVA art. 7o., third paragraph).
+// ============================================================
+
+export interface VendorCreditRefundResult {
+  creditNumber: string;
+  /** The UUID of the note the balance came from. */
+  note: string;
+  currency: string;
+  amount: string;
+  date: string;
+  entryId: string;
+  entryNumber: string;
+  leftBefore: string;
+  leftAfter: string;
+  /** Our account the money reached; null when the entry moved the bank role's. */
+  bankAccount: { id: string; name: string } | null;
+  warnings: ErrorMessageKey[];
+  dryRun: boolean;
+}
+
+/** Carries the rehearsal's result out of the transaction it undoes. */
+class RefundDryRunRollback extends Error {
+  constructor(public readonly payload: VendorCreditRefundResult) {
+    super('dry-run');
+  }
+}
+
+/**
+ * Records the money the vendor gave back of the balance `ref` (its VCR number
+ * or its id), in one transaction with its entry and its audit row. Without
+ * `amount`, all it has left; without `date`, today in the entity's zone.
+ * Refused, writing nothing: what is not such a balance; one reversed or with
+ * nothing left; more than it has left; and a day before the note, before the
+ * balance was last taken off a bill or a refund of it undone, or in the future.
+ * A closed period refuses the entry. Without `bankAccountId`, the entity's only
+ * bank account, or a refusal naming them (`resolveOwnAccount`).
+ */
+export async function refundVendorCredit(
+  entityId: string,
+  ref: string,
+  args: { amount?: string; date?: string; bankAccountId?: string | null },
+  userId: string,
+  opts: { dryRun?: boolean } = {}
+): Promise<VendorCreditRefundResult> {
+  let tenantId = '';
+  const run = async (client: pg.PoolClient): Promise<VendorCreditRefundResult> => {
+    const { rows: [credit] } = await client.query<{
+      id: string; tenant_id: string; number: string; status: string; day: string; note: string; currency: string; functional: string;
+    }>(
+      `SELECT vp.id, le.tenant_id, vp.payment_number AS number, vp.status, vp.payment_date::text AS day, vp.credit_note_uuid AS note,
+              TRIM(vp.currency_code) AS currency, TRIM(le.functional_currency) AS functional
+         FROM vendor_payments vp JOIN legal_entities le ON le.id = vp.entity_id
+        WHERE vp.entity_id = $1 AND vp.payment_method = $2 AND (vp.payment_number = $3 OR vp.id::text = lower($3))
+          FOR UPDATE OF vp`,
+      [entityId, VENDOR_CREDIT_METHOD, ref.trim()]
+    );
+    if (!credit) throw new NotFoundError({ key: 'vendor_credit.refund.not_a_credit', params: { ref } });
+    tenantId = credit.tenant_id;
+    const named = { credit: credit.number };
+    // A second statement, after the lock: two refunds at once, or a refund and an application, read one after the other.
+    const use = await vendorCreditUse(client, entityId, credit.id);
+    const left = new Decimal(use.left);
+    if (credit.status !== 'completed' || !left.greaterThan(0)) {
+      throw new ConflictError({ key: 'vendor_credit.refund.nothing_left', params: { ...named, status: credit.status } });
+    }
+    const amount = new Decimal(args.amount ?? left);
+    if (!amount.isFinite() || !amount.greaterThan(0) || amount.decimalPlaces() > 2) {
+      throw new ValidationError({ key: 'vendor_credit.refund.amount_invalid', params: { ...named, amount: String(args.amount) } }, 'amount');
+    }
+    if (amount.greaterThan(left)) {
+      throw new ValidationError({
+        key: 'vendor_credit.refund.exceeds_left', params: { ...named, left: left.toFixed(2), amount: amount.toFixed(2) },
+      }, 'amount');
+    }
+    const today = await todayFor({ tenantId, entityId }, { client });
+    const date = args.date === undefined ? today : toCalendarDate(args.date);
+    const from = use.lastUndo !== null && use.lastUndo > credit.day ? use.lastUndo : credit.day;
+    if (date < from || date > today) {
+      throw new ValidationError({ key: 'vendor_credit.refund.date', params: { ...named, date, from, to: today } }, 'date');
+    }
+
+    const own = await resolveOwnAccount(client, {
+      entityId, direction: 'in', method: null, currency: credit.currency, functional: credit.functional, named: args.bankAccountId,
+    });
+    const entry = await postVendorCreditRefundEntry(client, {
+      id: credit.id, entity_id: entityId, number: credit.number, note: credit.note, currency: credit.currency,
+      amount: amount.toFixed(2), date, bank_account_id: own.account?.id ?? null,
+    }, userId);
+    const out: VendorCreditRefundResult = {
+      creditNumber: credit.number, note: credit.note, currency: credit.currency, amount: amount.toFixed(2), date,
+      entryId: entry.id, entryNumber: entry.entry_number, leftBefore: left.toFixed(2), leftAfter: left.minus(amount).toFixed(2),
+      bankAccount: own.account, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
+    };
+    await registrarAuditoria(client, {
+      tenantId, legalEntityId: entityId, userId, action: 'update', entityType: 'vendor_payments', entityId: credit.id,
+      oldValues: { left: out.leftBefore },
+      newValues: { evento: 'refund', payment_number: credit.number, amount: out.amount, date, entry: out.entryNumber, left: out.leftAfter, bank_account: own.account?.name ?? null },
+    });
+    if (opts.dryRun) throw new RefundDryRunRollback(out);
+    return out;
+  };
+  try {
+    const done = await withTransaction(run);
+    attestEntryAsync(tenantId, entityId, done.entryId);
+    return done;
+  } catch (err) {
+    if (err instanceof RefundDryRunRollback) return err.payload;
+    throw err;
+  }
+}

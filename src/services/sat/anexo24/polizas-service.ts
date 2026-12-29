@@ -8,6 +8,7 @@ import { getTrialBalance } from '../../reporting/report-service.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../../xml-ingestion/received-credit-note.js';
 import { PAY_RUN_PAYMENT_SOURCE } from '../../payroll/common/pay-run-entry-link.js';
 import { CREDIT_NOTE_REFUND_SOURCE } from '../../ar/customer-service.js';
+import { VENDOR_CREDIT_REFUND_SOURCE } from '../../ap/vendor-credit-balance.js';
 import { formatearImporte, naturDe } from './balanza-invariantes.js';
 import { closingPeriodOf, resolverPeriodoDeBalanza, type PeriodoDeBalanza } from './balanza-service.js';
 import { archivarArtefacto, hashDelXml, type ArtefactoArchivado } from './artefactos.js';
@@ -98,6 +99,7 @@ import {
 //                                    moves (settled-documents.ts)
 //   source_type 'pay_run_payment'  → the receipts of the run it pays
 //   source_type 'credit_note_refund' → the note's own CFDI
+//   source_type 'vendor_credit_refund' → the received note's own CFDI, as its entry's (MNE-001-1251)
 //
 // MNE-001-1284: every line the document moves carries its CFDI, the bank's
 // included, and not only the line of the control account
@@ -1058,8 +1060,11 @@ function rateAttribute(currency: string, rate: string | null): string | undefine
  * CFDI is never linked twice to one voucher.
  */
 export const SOURCES_WITH_OWN_CFDI: readonly string[] = [
-  'bill', 'invoice', 'credit_note', VENDOR_CREDIT_NOTE_SOURCE, 'pay_run', 'vendor_payment', 'customer_payment',
+  'bill', 'invoice', 'credit_note', VENDOR_CREDIT_NOTE_SOURCE, VENDOR_CREDIT_REFUND_SOURCE, 'pay_run', 'vendor_payment', 'customer_payment',
 ];
+
+/** The sources whose entry keeps the UUID of a received credit note in `reference`: the note's, and its refund's. */
+const RECEIVED_NOTE_SOURCES: readonly (string | null)[] = [VENDOR_CREDIT_NOTE_SOURCE, VENDOR_CREDIT_REFUND_SOURCE];
 
 /** The source types whose document carries the voucher's own CFDI. */
 type DocumentSource = 'bill' | 'invoice' | 'credit_note';
@@ -1325,7 +1330,7 @@ async function leer(entityId: string, opts: OpcionesDePolizas): Promise<Lectura>
     renglones.set(l.journal_entry_id, lista);
   }
   const noteUuids = filas.flatMap((f) =>
-    f.source_type === VENDOR_CREDIT_NOTE_SOURCE && f.reference !== null ? [f.reference.trim()] : []
+    RECEIVED_NOTE_SOURCES.includes(f.source_type) && f.reference !== null ? [f.reference.trim()] : []
   );
   const vendorPaymentIds = paymentIdsOf(filas, 'vendor');
   const receiptIds = paymentIdsOf(filas, 'customer');
@@ -1558,7 +1563,8 @@ function originSupport(f: FilaDePoliza, L: Lectura, sanear: Saneador): Soporte {
   // MNE-001-896 · The received note's UUID is on the entry itself, so it is a
   // CFDI of the origin even when its row is missing: then no node is made up
   // and `origin-cfdi-without-node` names it.
-  if (f.source_type === VENDOR_CREDIT_NOTE_SOURCE) {
+  // CONTRACT (MNE-001-1251): the voucher of its refund in money carries the same CFDI.
+  if (RECEIVED_NOTE_SOURCES.includes(f.source_type)) {
     const uuid = (f.reference ?? '').trim();
     if (uuid === '') return { comprobantes: [] };
     const note = L.receivedNotes.get(uuid.toUpperCase());
