@@ -84,12 +84,20 @@ export const LARGO_MAX_ALCANCE = 80;
 export const CABECERA_REPETIDO = 'Idempotency-Replayed';
 
 /**
- * Lo que se guarda en `idempotency_keys.resultado`: la respuesta entera,
- * no el cuerpo suelto. El código importa tanto como el cuerpo — un 201
- * repetido tiene que volver a contestar 201, y un 204 no puede volver
- * con un cuerpo que nunca tuvo.
+ * What `idempotency_keys.resultado` holds: the status code of the answer and
+ * what the route records of its body (`RecordedBody`), never the body alone.
+ * The code matters as much as the body: a repeated 201 has to answer 201
+ * again, and a 204 cannot come back with a body it never had.
  */
 type RespuestaGrabada = { estado: number; cuerpo?: unknown };
+
+/**
+ * What the record of the request keeps of an answer's body. The answer itself
+ * goes out whole. A repeated answer passes through it too, because a key can
+ * have been recorded before its route kept a summary: applied to a summary it
+ * must return the same summary.
+ */
+export type RecordedBody = (body: unknown) => unknown;
 
 /**
  * Rechazo interno para «hubo respuesta, pero no se graba»: el manejador ya
@@ -207,15 +215,15 @@ function llaveDe(req: Request): string | undefined {
   return clave;
 }
 
-/** Devuelve la respuesta grabada, con su código original. */
-function responderRepetido(res: Response, grabada: RespuestaGrabada): void {
+/** Devuelve la respuesta grabada, con su código original y lo que la ruta conserva de su cuerpo. */
+function responderRepetido(res: Response, grabada: RespuestaGrabada, recorded: RecordedBody): void {
   res.setHeader(CABECERA_REPETIDO, 'true');
   // Sin cuerpo grabado (un 204, p.ej.) no se inventa uno: `end()`.
   if (grabada.cuerpo === undefined) {
     res.status(grabada.estado).end();
     return;
   }
-  res.status(grabada.estado).json(grabada.cuerpo);
+  res.status(grabada.estado).json(recorded(grabada.cuerpo));
 }
 
 /** The guards of a route besides `requirePermission`, which carries its own mark. */
@@ -251,7 +259,7 @@ function runGuardsOfTheRoute(req: Request, res: Response): void {
  * `externo`. Ésa es la única razón por la que no puede olvidarse en una
  * ruta nueva — la clase es obligatoria, y la clase trae la llave.
  */
-export function bajoLlaveDeIdempotencia(): RequestHandler {
+export function bajoLlaveDeIdempotencia(recorded: RecordedBody = (body) => body): RequestHandler {
   return (req, res, next) => {
     let clave: string | undefined;
     try {
@@ -332,7 +340,7 @@ export function bajoLlaveDeIdempotencia(): RequestHandler {
               soltarEnd(...args);
             };
             if (res.statusCode >= 200 && res.statusCode < 300) {
-              resolve({ estado: res.statusCode, cuerpo: seCapturo ? capturado : undefined });
+              resolve({ estado: res.statusCode, cuerpo: seCapturo ? recorded(capturado) : undefined });
             } else {
               // El fallo no consuma la llave: el reintento tiene que poder
               // volver a intentarlo cuando se arregle lo que falló.
@@ -365,7 +373,7 @@ export function bajoLlaveDeIdempotencia(): RequestHandler {
         if (acto.repetido) {
           // `fn` no llegó a correr: nada que soltar, y la respuesta es la
           // grabada.
-          responderRepetido(res, acto.resultado);
+          responderRepetido(res, acto.resultado, recorded);
           return;
         }
         // La llave ya está en la base. Ahora sale la respuesta.

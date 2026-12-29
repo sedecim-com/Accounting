@@ -49,3 +49,20 @@ describe('redactarSensibles', () => {
     expect(cuerpo.nested.key).toBe('k');
   });
 });
+
+describe('what the row keeps of an uploaded document is its hash and its size (MNE-001-1392)', () => {
+  const XML = '<cfdi:Comprobante Nombre="Compañía de Prueba"/>';
+  // Read off `sha256sum` and `wc -c`: 49 bytes, 47 characters.
+  const KEPT = { sha256: '148bd14baf3f15e033f8e6f6aa26f5336f49e8c7f5dfa87f335f1e026d2a838d', bytes: 49 };
+
+  it('alone, in a batch and at any depth, whatever the spelling of the name', () => {
+    expect(redactarSensibles({ xml_content: XML, source: 'api' })).toEqual({ xml_content: KEPT, source: 'api' });
+    expect(redactarSensibles({ xml_contents: [XML, XML] })).toEqual({ xml_contents: [KEPT, KEPT] });
+    expect(redactarSensibles([{ batch: { xmlContent: XML } }])).toEqual([{ batch: { xmlContent: KEPT } }]);
+  });
+
+  it('what is not a text, and a name that is not one of the two, stay as they came', () => {
+    const body = { xml_contents: [null, 7, { note: 'ok' }], xml_content: null, xml_content_type: 'text/xml', xml: '<a/>', content: 'x' };
+    expect(JSON.stringify(redactarSensibles(body))).toBe(JSON.stringify(body));
+  });
+});
