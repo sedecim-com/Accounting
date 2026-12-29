@@ -286,7 +286,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
+                            onClick={() => setViewerModel(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
                           >
                             Ver
                           </Button>
@@ -295,7 +295,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             variant="contained"
                             startIcon={<FileDown size={13} />}
                             onClick={() => {
-                              const file = downloadCfdiPdf(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }));
+                              const file = downloadCfdiPdf(fromCfdiPreReg(c, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }));
                               notify(`PDF exportado: ${file}`);
                             }}
                           >
@@ -322,7 +322,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
+                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
                           >
                             Ver
                           </Button>
@@ -331,7 +331,7 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                             variant="contained"
                             startIcon={<FileDown size={13} />}
                             onClick={() => {
-                              const file = downloadCfdiPdf(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }));
+                              const file = downloadCfdiPdf(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }));
                               notify(`PDF exportado: ${file}`);
                             }}
                           >

@@ -35,6 +35,10 @@ export interface ApiExecutionResult {
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
+/** What the console answers to anything but a read of real data. */
+export const READ_ONLY_CONSOLE =
+  'La consola sólo consulta (GET/HEAD): con datos reales no guarda, no contabiliza y no timbra. Hazlo en la terminal con mnemosine.';
+
 /**
  * SECURITY: Strips bearer credentials before persisting non-secret UI preferences.
  */
@@ -228,8 +232,7 @@ export async function executeMnemosineRequest(
       method: normalizedMethod,
       headers: {},
       data: null,
-      error:
-        'La consola sólo consulta (GET/HEAD): con datos reales no guarda, no contabiliza y no timbra. Hazlo en la terminal con mnemosine.',
+      error: READ_ONLY_CONSOLE,
     };
   }
 

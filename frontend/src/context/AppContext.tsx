@@ -42,6 +42,7 @@ import {
   generateIdempotencyKey,
   loadApiConfigFromStorage,
   serializeApiConfigForStorage,
+  READ_ONLY_CONSOLE,
   type ApiConfig,
 } from '@/services/mnemosine-api';
 import {
@@ -298,6 +299,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const notify = useCallback((message: string, severity: ToastState['severity'] = 'success') => {
     setToast({ open: true, message, severity });
   }, []);
+
+  /**
+   * What never leaves this browser (assets, depreciation, OCR, rules, bank lines, a blocker marked as
+   * solved) is a simulation: beside real data it would read as done, so it only runs in the demo (MNE-001-1440).
+   */
+  const onlyInDemo = useCallback((): boolean => {
+    if (apiConfig.mode !== 'live') return true;
+    notify(READ_ONLY_CONSOLE, 'error');
+    return false;
+  }, [apiConfig.mode, notify]);
 
   const resetToLiveEmptyState = useCallback(() => {
     setEntities([]);
@@ -741,6 +752,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const resolveBlockerDemo = useCallback(
     (code: string) => {
+      if (!onlyInDemo()) return;
       setCloseStatus((prev) => {
         const target = prev.blockers.find((b) => b.code === code);
         if (!target) return prev;
@@ -762,7 +774,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
       notify('Bloqueo marcado como resuelto para evaluar el diagnóstico de cierre.', 'info');
     },
-    [notify],
+    [notify, onlyInDemo],
   );
 
   const runPeriodClose = useCallback(
@@ -807,21 +819,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const matchBankLine = useCallback(
     (id: string, entryRef: string) => {
+      if (!onlyInDemo()) return;
       setBankLines((prev) =>
         prev.map((l) => (l.id === id ? { ...l, match_status: 'matched', matched_entry: entryRef, confidence: 1 } : l)),
       );
       notify(`Movimiento bancario cotejado con ${entryRef} (MNE-FUN-073).`);
     },
-    [notify],
+    [notify, onlyInDemo],
   );
 
   const importBankLines = useCallback(
     (lines: Omit<BankStatementLine, 'id'>[]) => {
+      if (!onlyInDemo()) return;
       const created = lines.map((l, idx) => ({ ...l, id: `bnk-imp-${Date.now()}-${idx}` }));
       setBankLines((prev) => [...created, ...prev]);
       notify(`${created.length} movimiento(s) importados al staging bancario sin tocar el mayor (MNE-FUN-066).`, 'info');
     },
-    [notify],
+    [notify, onlyInDemo],
   );
 
   const postInvoice = useCallback(
@@ -1595,13 +1609,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const addFixedAsset = useCallback(
     (asset: Omit<FixedAssetItem, 'id'>) => {
+      if (!onlyInDemo()) return;
       setFixedAssets((prev) => [{ ...asset, id: `fa-${Date.now()}` }, ...prev]);
       notify(`Activo ${asset.asset_code} agregado en seguimiento (en producción usar CLI: mnemosine asset create).`);
     },
-    [notify],
+    [notify, onlyInDemo],
   );
 
   const runMonthlyDepreciation = useCallback(async () => {
+    if (!onlyInDemo()) return;
     const activeAssets = fixedAssets.filter((a) => a.status === 'active');
     const totalNif = Number(activeAssets.reduce((s, a) => s + a.monthly_dep_nif, 0).toFixed(2));
     if (totalNif <= 0) return;
@@ -1634,7 +1650,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setJournalEntries((prev) => [je, ...prev]);
     setExtraPostedEntries((prev) => [...prev, je]);
     notify(`Depreciación mensual aplicada y contabilizada como ${je.entry_number} (CLI: depreciation run / post).`);
-  }, [activeEntity.currency, fixedAssets, journalEntries.length, notify]);
+  }, [activeEntity.currency, fixedAssets, journalEntries.length, notify, onlyInDemo]);
 
   const dismissAiQuestion = useCallback(
     async (id: string) => {
@@ -1837,6 +1853,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const uploadOcrDocument = useCallback(
     (doc: Omit<OcrDocumentItem, 'id' | 'uploaded_at' | 'uploaded_by'>) => {
+      if (!onlyInDemo()) return;
       const now = new Date().toISOString().replace('T', ' ').slice(0, 16);
       const created: OcrDocumentItem = {
         ...doc,
@@ -1848,11 +1865,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       appendAudit('Perfil 3 · Ingesta PDF / OCR', 'Procesó documento con OCR', created.filename, 'submitted', `Regla aplicada: ${created.matched_rule_name}`);
       notify(`OCR completado para ${created.filename} (${Math.round(created.ocr_confidence * 100)}% confianza). Revisa y turna al Perfil 4.`);
     },
-    [appendAudit, notify],
+    [appendAudit, notify, onlyInDemo],
   );
 
   const submitOcrForApproval = useCallback(
     (id: string) => {
+      if (!onlyInDemo()) return;
       const target = ocrDocuments.find((d) => d.id === id);
       setOcrDocuments((prev) => prev.map((d) => (d.id === id ? { ...d, status: 'pending_approval' } : d)));
       if (target) {
@@ -1860,11 +1878,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
       notify('Documento OCR enviado a la bandeja de autorización del Perfil 4.', 'info');
     },
-    [appendAudit, notify, ocrDocuments],
+    [appendAudit, notify, ocrDocuments, onlyInDemo],
   );
 
   const reviewOcrDocument = useCallback(
     (id: string, decision: 'approved' | 'rejected', notes?: string) => {
+      if (!onlyInDemo()) return;
       const target = ocrDocuments.find((d) => d.id === id);
       if (!target) return;
       setOcrDocuments((prev) => prev.map((d) => (d.id === id ? { ...d, status: decision, reviewer_notes: notes } : d)));
@@ -1910,11 +1929,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify(`Documento OCR ${target.filename} rechazado y devuelto al Perfil 3.`, 'warning');
       }
     },
-    [appendAudit, journalEntries.length, notify, ocrDocuments],
+    [appendAudit, journalEntries.length, notify, ocrDocuments, onlyInDemo],
   );
 
   const proposeAutoRule = useCallback(
     (prop: Omit<RuleChangeProposal, 'id' | 'created_at' | 'proposed_by' | 'status'>) => {
+      if (!onlyInDemo()) return;
       const now = new Date().toISOString().replace('T', ' ').slice(0, 16);
       const created: RuleChangeProposal = {
         ...prop,
@@ -1927,11 +1947,12 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       appendAudit('Perfil 2 · Autoclasificación', 'Propuso regla de autoclasificación bulk', created.rule_name, 'submitted', `Patrón: ${created.match_pattern}`);
       notify(`Regla "${created.rule_name}" enviada al Perfil 4 para autorización.`);
     },
-    [appendAudit, notify],
+    [appendAudit, notify, onlyInDemo],
   );
 
   const reviewRuleProposal = useCallback(
     (id: string, decision: 'approved' | 'rejected', notes?: string) => {
+      if (!onlyInDemo()) return;
       const target = ruleProposals.find((r) => r.id === id);
       if (!target) return;
       setRuleProposals((prev) => prev.map((r) => (r.id === id ? { ...r, status: decision, reviewer_notes: notes } : r)));
@@ -1954,7 +1975,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify(`Regla "${target.rule_name}" rechazada y devuelta al Perfil 2.`, 'warning');
       }
     },
-    [appendAudit, notify, ruleProposals],
+    [appendAudit, notify, onlyInDemo, ruleProposals],
   );
 
   const setFichaValidation = useCallback(

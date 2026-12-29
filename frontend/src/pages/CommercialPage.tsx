@@ -214,7 +214,7 @@ export const CommercialPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
+                            onClick={() => setViewerModel(fromCustomerInvoice(inv, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
                           >
                             CFDI/PDF
                           </Button>
@@ -293,7 +293,7 @@ export const CommercialPage: React.FC = () => {
                             size="small"
                             variant="outlined"
                             startIcon={<Eye size={13} />}
-                            onClick={() => setViewerModel(fromVendorBill(b, activeEntity.name, activeEntity.rfc || 'GIN180422KQ9', { mode: apiConfig.mode }))}
+                            onClick={() => setViewerModel(fromVendorBill(b, activeEntity.name, activeEntity.rfc ?? '', { mode: apiConfig.mode }))}
                           >
                             CFDI/PDF
                           </Button>

@@ -251,3 +251,57 @@ describe('UI callers forward apiConfig.mode into cfdi-pdf builders', () => {
     expect(screen.getByRole('button', { name: /Descargar XML/i }).hasAttribute('disabled')).toBe(true);
   });
 });
+
+// MNE-001-1440: an entity without an RFC on file is shown, and printed, without one.
+describe('an entity without an RFC, with real data', { timeout: 30_000 }, () => {
+  const INVENTED = /GIN180422KQ9|XAXX010101000/;
+  const page = (node: React.ReactElement) => {
+    mockUseApp.mockReturnValue({ ...makeLiveAppState(), activeEntity: { ...sampleEntity, rfc: undefined } });
+    render(<MemoryRouter>{node}</MemoryRouter>);
+  };
+  const viewerShows = (given: string) => {
+    const text = screen.getByRole('dialog').textContent;
+    expect(text).toContain(given);
+    expect(text).not.toMatch(INVENTED);
+    fireEvent.click(screen.getByLabelText(/Cerrar visualizador CFDI/i));
+  };
+  const pdfHolds = async (button: HTMLElement, given: string) => {
+    const blobs: Blob[] = [];
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: (b: Blob) => (blobs.push(b), 'blob:x'), revokeObjectURL: () => undefined }));
+    fireEvent.click(button);
+    const text = await new Promise<string>((done) => {
+      const reader = new FileReader();
+      reader.onload = () => done(String(reader.result));
+      reader.readAsText(blobs[0], 'latin1');
+    });
+    vi.unstubAllGlobals();
+    expect(text).toContain(given);
+    expect(text).not.toMatch(INVENTED);
+  };
+
+  it('Fiscal: the view and the PDF of a pre-registration', async () => {
+    page(<FiscalCfdiPage />);
+    fireEvent.click(screen.getByRole('button', { name: /Ver CFDI/i }));
+    viewerShows('PRV190101AA1');
+    await pdfHolds(screen.getByRole('button', { name: /^PDF$/i }), 'PRV190101AA1');
+  });
+
+  it('Commercial: the view of an invoice and of a bill', () => {
+    page(<CommercialPage />);
+    fireEvent.click(screen.getByRole('button', { name: /CFDI\/PDF/i }));
+    viewerShows('CLI190202BB2');
+    fireEvent.click(screen.getByRole('tab', { name: /Facturas proveedores/i }));
+    fireEvent.click(screen.getByRole('button', { name: /CFDI\/PDF/i }));
+    viewerShows(sampleBill.vendor_rfc!);
+  });
+
+  it('Audit: the view and the PDF of both', async () => {
+    page(<ProfileExecutiveAuditPage />);
+    fireEvent.click(screen.getByRole('tab', { name: /CFDI y facturas/i }));
+    for (const [row, given] of ['PRV190101AA1', 'CLI190202BB2'].entries()) {
+      fireEvent.click(screen.getAllByRole('button', { name: /^Ver$/i })[row]);
+      viewerShows(given);
+      await pdfHolds(screen.getAllByRole('button', { name: /^PDF$/i })[row], given);
+    }
+  });
+});
