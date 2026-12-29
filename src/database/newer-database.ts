@@ -29,10 +29,12 @@ export function newerAmong(applied: readonly string[], own: readonly string[]): 
 
 type Ask = (sql: string, params: unknown[]) => Promise<{ rows: { filename: string }[] }>;
 
+/** Beside this module, in dev and in a build. */
+const MIGRATIONS = path.join(__dirname, 'migrations');
+
 /**
- * The migrations of this copy: the folder beside this module, in dev and in a build. A copy
- * without them (a build that lost its SQL, a folder it cannot read) cannot compare itself
- * with anything, and that is a broken copy, never a database it may work on.
+ * The migrations of this copy. One without them (a build that lost its SQL, a folder it cannot
+ * read) cannot compare itself with anything: it is a broken copy, never a database to work on.
  */
 function ownMigrations(dir: string): string[] {
   let own: string[] = [];
@@ -50,7 +52,7 @@ function ownMigrations(dir: string): string[] {
  * Asks the database, in one statement that brings only the files after the last one of
  * this copy. An error of the folder or of the database is thrown: this is the migrator's.
  */
-export async function newerMigrations(ask: Ask, dir = path.join(__dirname, 'migrations')): Promise<NewerMigrations | null> {
+export async function newerMigrations(ask: Ask, dir = MIGRATIONS): Promise<NewerMigrations | null> {
   const own = ownMigrations(dir);
   const { rows } = await ask(
     'SELECT filename FROM public.migrations WHERE left(filename, 3) COLLATE "C" > $1',
@@ -64,8 +66,9 @@ export async function newerMigrations(ask: Ask, dir = path.join(__dirname, 'migr
  * cannot say: no table of migrations, no permission, no connection. A copy without its own
  * migrations is still thrown: that is not the database failing to answer.
  */
-export function newerMigrationsIfItSays(ask: Ask, dir?: string): Promise<NewerMigrations | null> {
-  return newerMigrations((sql, params) => ask(sql, params).catch(() => ({ rows: [] })), dir);
+export async function newerMigrationsIfItSays(ask: Ask, dir = MIGRATIONS): Promise<NewerMigrations | null> {
+  ownMigrations(dir);
+  return newerMigrations(ask, dir).catch(() => null);
 }
 
 /** The refusal as the API and the migrator print it, in the operator's language unless one is given. */
