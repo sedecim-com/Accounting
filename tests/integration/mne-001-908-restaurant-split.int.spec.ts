@@ -61,8 +61,8 @@ async function tenant(name: string): Promise<{ f: Fixture; vendor: string }> {
 }
 
 /** Uploads the meal and runs it through `bill inbox run`'s service. */
-async function post(f: Fixture): Promise<{ id: string; entry: string; number: string }> {
-  const up = await service.processXMLUpload(f.entityId, mealXml(), 'api', f.userId);
+async function post(f: Fixture, xml = mealXml()): Promise<{ id: string; entry: string; number: string }> {
+  const up = await service.processXMLUpload(f.entityId, xml, 'api', f.userId);
   await query(
     `UPDATE pre_registrations SET status = 'ready', default_account_id = $3 WHERE id = $1 AND entity_id = $2`,
     [up.preRegistration.id, f.entityId, f.cuentas['6100']]
@@ -172,4 +172,23 @@ describe('paid in halves, the months add up to the meal', () => {
     expect(docOf(oct)).toMatchObject({ ivaPagado: '13.6000', nonCreditableVat: '146.4000' });
     expect(oct.hallazgos.filter((h) => h.documentId === halves.id).map((h) => h.codigo)).toEqual([NOT_CREDITABLE]);
   });
+});
+
+// MNE-001-1435 · The same meal invoiced on credit (PPD, FormaPago 99) and paid on 2026-09-05: the same four lines, and
+// the payment credits 27.20. Before, it posted 2,000.00 deductible and its payment credited the whole 320.00.
+describe('MNE-001-1435 · the meal invoiced on credit', () => {
+  it('splits like the PUE one, and its payment credits only the deductible share', async () => {
+    const { f, vendor } = await tenant('MNE-001-1435 restaurant meal on credit');
+    const meal = await post(f, mealXml().replace('FormaPago="04" MetodoPago="PUE"', 'FormaPago="99" MetodoPago="PPD"'));
+    expect(await linesOf(meal.entry)).toEqual(SPLIT);
+    const paid = await recordVendorPayment(
+      { entityId: f.entityId, counterpartyId: vendor, paymentAmount: '2320.00', paymentDate: '2026-09-05',
+        paymentMethod: 'credit_card', applications: [{ documentId: meal.id, amountApplied: '2320.00' }] },
+      f.userId
+    );
+    expect((await linesOf(paid.journalEntry!.id)).filter((l) => /^113[05] /.test(l))).toEqual(['1130 27.20/0.00', '1135 0.00/27.20']);
+    const diot = await construirDiot({ tenantId: f.tenantId, entityId: f.entityId, anio: 2026, mes: 9 });
+    expect(diot.renglones.flatMap((r) => r.documentos).find((d) => d.billId === meal.id))
+      .toMatchObject({ ivaPagado: '27.2000', nonCreditableVat: '292.8000' });
+  }, 120_000);
 });

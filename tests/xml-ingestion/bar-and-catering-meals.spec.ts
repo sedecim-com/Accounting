@@ -33,9 +33,9 @@ async function readRate(key: string, onDate: string): Promise<LegalParameterInFo
   };
 }
 
-interface Bill { keys: string[]; description?: string }
+interface Bill { keys: string[]; description?: string; onCredit?: true }
 
-/** A received PUE CFDI of 1,000.00 + 160.00 paid by card, one concept per key, the amount split evenly. */
+/** A received CFDI of 1,000.00 + 160.00, PUE paid by card or, on credit, PPD with FormaPago 99, one concept per key, the amount split evenly. */
 function xml(b: Bill): string {
   const each = 1000 / b.keys.length;
   const concept = (key: string) => `
@@ -45,7 +45,7 @@ function xml(b: Bill): string {
     </cfdi:Concepto>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
 <cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital"
-  Version="4.0" Serie="B" Folio="1" Fecha="2026-08-20T23:00:00" FormaPago="04" MetodoPago="PUE"
+  Version="4.0" Serie="B" Folio="1" Fecha="2026-08-20T23:00:00" ${b.onCredit ? 'FormaPago="99" MetodoPago="PPD"' : 'FormaPago="04" MetodoPago="PUE"'}
   TipoDeComprobante="I" Moneda="MXN" SubTotal="1000.00" Total="1160.00" LugarExpedicion="06600">
   <cfdi:Emisor Rfc="BAR010101AB1" Nombre="Bar Sintetico SA" RegimenFiscal="601"/>
   <cfdi:Receptor Rfc="XAXX010101000" Nombre="Demo Corp MX" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
@@ -165,5 +165,45 @@ describe('the answer of a person, per document, decides it', () => {
     expect(entry(c)).toEqual(WHOLE);
     expect(c.verdict).toBe('ready');
     expect(calls).toEqual([]);
+  });
+});
+
+// MNE-001-1435 · LISR art. 28 fr. XX and LIVA art. 5o. fr. I do not ask how the CFDI is to be paid: the same
+// food invoiced on credit gets the same two questions, and the same hand figures of the header.
+describe('MNE-001-1435 · food invoiced on credit (PPD) gets the questions of the PUE one', () => {
+  const PPD = 'ingreso_recibido_ppd';
+
+  it('a restaurant meal is split by default, and the rate is read on its date', async () => {
+    const c = await classify({ keys: ['90101501'], onCredit: true });
+    expect(c.case!.id).toBe(PPD);
+    expect(c.decisions.find((x) => x.id === 'consumo_restaurante')).toMatchObject({ severity: 'advisory', default: 'split_85' });
+    expect(entry(c)).toEqual(SPLIT);
+    expect(c.verdict).toBe('ready');
+    expect(calls).toEqual([`${RATE}@2026-08-20`]);
+  });
+
+  it('the firm\'s panel answer reaches it: no_deducible takes it whole to 6900, gasto keeps it whole', async () => {
+    const meal: Bill = { keys: ['90101501'], onCredit: true };
+    expect(entry(await classify(meal, { answers: { consumo_restaurante: 'no_deducible' } }))).toEqual(NOT_DEDUCTIBLE);
+    expect(entry(await classify(meal, { answers: { consumo_restaurante: 'gasto' } }))).toEqual(WHOLE);
+  });
+
+  it('a banquet, a cafeteria and a meal only its description names wait for a person, unsplit', async () => {
+    const foods: Bill[] = [{ keys: ['90101601'] }, { keys: ['90101700'] }, { keys: ['01010101'], description: 'Consumo de alimentos' }];
+    for (const food of foods) {
+      const c = await classify({ ...food, onCredit: true }, { answers: { consumo_restaurante: 'split_85' } });
+      expect(ids(c), food.keys[0]).toEqual(['food_service_kind']);
+      expect(entry(c), food.keys[0]).toEqual(WHOLE);
+      expect(c.verdict, food.keys[0]).toBe('needs_input');
+    }
+    expect(calls).toEqual([]);
+    const answered = await classify({ keys: ['90101601'], onCredit: true }, { answers: { food_service_kind: 'split_85' } });
+    expect(entry(answered)).toEqual(SPLIT);
+  });
+
+  it('a bar bill stays wholly non-deductible, with no question', async () => {
+    const c = await classify({ keys: ['90101502'], onCredit: true });
+    expect(entry(c)).toEqual(NOT_DEDUCTIBLE);
+    expect(ids(c)).toEqual([]);
   });
 });

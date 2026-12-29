@@ -231,7 +231,12 @@ export const CASES: CfdiCase[] = [
       { role: 'iva_retenido_por_pagar', side: 'credit', amount: A.ivaRetDue, description: 'VAT withheld from vendor', omitIfZero: true },
       { role: 'cxp', side: 'credit', amount: A.total, description: 'Vendor' },
     ],
-    decisions: ['gasto_vs_activo', 'gasto_vs_anticipado', 'cuenta_ambigua', 'ieps_acreditable', 'por_cuenta_terceros'],
+    // MNE-001-1435: the food questions are a PUE's too, since LISR art. 28 fr. XX does not ask how the CFDI is
+    // to be paid. The two of cash are not: a PPD states FormaPago 99, and what paid it comes with its payment.
+    decisions: [
+      'gasto_vs_activo', 'gasto_vs_anticipado', 'cuenta_ambigua',
+      'consumo_restaurante', 'food_service_kind', 'ieps_acreditable', 'por_cuenta_terceros',
+    ],
     notes:
       'Under PPD the VAT is credited when it is PAID (upon receiving the REP), not when the invoice ' +
       'arrives. Recording it as creditable VAT inflates the month\'s crediting and is an audit risk.',
