@@ -210,11 +210,19 @@ export function validate(backlog: Backlog, requirements: Set<string>, prdNumber:
       if (t.status === 'done' && target.status === 'open') {
         errors.push(`${t.id}: marked done but depends on ${dep}, still open`);
       }
-      // Waves are releases: release N ships when waves ≤ N are done, so a task
-      // that waits on a later wave would hold its release hostage to a later
-      // one. Decisions have no wave.
-      if (!isDecision(t) && !isDecision(target) && (target.wave ?? 0) > (t.wave ?? 0)) {
-        errors.push(`${t.id}: wave ${t.wave} cannot depend on ${dep}, of the later wave ${target.wave}`);
+    }
+
+    // Waves are releases: release N ships when waves ≤ N are done, so a task
+    // that waits on a later wave would hold its release hostage to a later
+    // one. A decision has no wave, so the wait is followed through it.
+    if (!isDecision(t)) {
+      for (const { task: target, via } of workBehind(t, byId)) {
+        if ((target.wave ?? 0) <= (t.wave ?? 0)) continue;
+        errors.push(
+          via.length === 0
+            ? `${t.id}: wave ${t.wave} cannot depend on ${target.id}, of the later wave ${target.wave}`
+            : `${t.id}: wave ${t.wave} cannot wait, through ${via.join(' and ')}, on ${target.id}, of the later wave ${target.wave}`,
+        );
       }
     }
   }
@@ -227,6 +235,26 @@ export function validate(backlog: Backlog, requirements: Set<string>, prdNumber:
   const cycle = findCycle(backlog.tasks);
   if (cycle) errors.push(`dependency cycle: ${cycle.join(' → ')}`);
   return errors;
+}
+
+/**
+ * The tasks `t` waits on directly or with only decisions in between, each once,
+ * with those decisions in order. A cycle ends the walk: `findCycle` names it.
+ */
+function workBehind(t: Task, byId: Map<string, Task>): { task: Task; via: string[] }[] {
+  const found: { task: Task; via: string[] }[] = [];
+  const seen = new Set([t.id]);
+  const walk = (from: Task, via: string[]): void => {
+    for (const dep of from.depends_on) {
+      const target = byId.get(dep);
+      if (!target || seen.has(dep)) continue;
+      seen.add(dep);
+      if (isDecision(target)) walk(target, [...via, dep]);
+      else found.push({ task: target, via });
+    }
+  };
+  walk(t, []);
+  return found;
 }
 
 function findCycle(tasks: Task[]): string[] | null {
@@ -309,16 +337,21 @@ export function schedule(backlog: Backlog): Map<string, number> {
  * 1 for a task nothing waits on, and one more than its longest dependent chain
  * otherwise. Without it, a lane at capacity picks by file order and can leave
  * the head of a long chain for later, which pushes the MVP a sprint per link.
+ *
+ * A decision is a link of the chain: it takes no room in a lane, but what waits
+ * on it lands in a later sprint. One with no work behind it counts 0, because
+ * no release waits for it.
  */
 export function chainLengths(tasks: Task[]): Map<string, number> {
-  const open = tasks.filter((t) => t.status === 'open' && !isDecision(t));
+  const open = tasks.filter((t) => t.status === 'open');
   const dependents = new Map<string, Task[]>(open.map((t) => [t.id, []]));
   for (const t of open) for (const d of t.depends_on) dependents.get(d)?.push(t);
   const length = new Map<string, number>();
   const visit = (t: Task): number => {
     const known = length.get(t.id);
     if (known !== undefined) return known;
-    const n = 1 + Math.max(0, ...dependents.get(t.id)!.map(visit));
+    const behind = Math.max(0, ...dependents.get(t.id)!.map(visit));
+    const n = isDecision(t) && behind === 0 ? 0 : 1 + behind;
     length.set(t.id, n);
     return n;
   };
@@ -382,7 +415,7 @@ export function render(backlog: Backlog, sprints: Map<string, number>): string {
   const done = backlog.tasks.filter((t) => t.status === 'done');
   const last = Math.max(first - 1, ...work.map((t) => sprints.get(t.id)!));
   const lastOf = (ts: Task[]): string => {
-    const pending = ts.filter((t) => t.status === 'open' && !isDecision(t));
+    const pending = ts.filter((t) => t.status === 'open');
     return pending.length === 0 ? 'hecho' : `S${Math.max(...pending.map((t) => sprints.get(t.id)!))}`;
   };
   const mvp = lastOf(work.filter((t) => t.priority === 'Must'));
