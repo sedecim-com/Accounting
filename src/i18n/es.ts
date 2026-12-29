@@ -200,6 +200,27 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.ALREADY_REVERSED': 'La póliza {entry} ya tiene reversión — revertirla otra vez corrompería los saldos',
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'La póliza {entry} es de un documento ({source}): reversarla o anularla sola regresaría el mayor con el documento intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosine {command}, que reversa esta póliza junto con él. No se escribió nada.',
+  // MNE-001-1047; see en.ts.
+  'error.ENTRY_LINE_RECONCILED':
+    'Esta póliza está conciliada con el banco: {seals}. Su espejo solo dejaría ese movimiento cotejado con una póliza que ya no está en pie. {undo} Si el movimiento sí ocurrió y el banco regresó el dinero en otro, repite con --keep-match (keep_match por REST): el cotejo se queda y el espejo espera a ese otro movimiento. Si lo único que está mal es la otra cuenta, muévela con una póliza de reclasificación. No se escribió nada.',
+  'error.ENTRY_LINE_RECONCILED.void':
+    'Esta póliza está conciliada con el banco: {seals}. Anularla dejaría ese movimiento cotejado con una póliza que ya no está en pie. {undo} Si el movimiento sí ocurrió y el banco regresó el dinero en otro, la póliza no se anula, se reversa: mnemosine entry reverse {entry} --keep-match. Si lo único que está mal es la otra cuenta, muévela con una póliza de reclasificación. No se escribió nada.',
+  'error.ENTRY_LINE_RECONCILED.batch':
+    'Hay pólizas de este lote conciliadas con el banco: {seals}. Sus espejos solos dejarían esos movimientos cotejados con pólizas que ya no están en pie. {undo} Si el movimiento sí ocurrió y el banco regresó el dinero en otro, reversa las pólizas una por una, ésas con mnemosine entry reverse <número> --keep-match: el lote ya no se reversa como unidad. No se escribió nada.',
+  'error.ENTRY_LINE_RECONCILED.restore':
+    'El dinero de esta baja está conciliado con el banco: {seals}. Deshacerla dejaría ese movimiento cotejado con una póliza que ya no está en pie. {undo} Si el movimiento sí ocurrió y el banco regresó el dinero en otro, repite con --keep-match: el cotejo se queda y el espejo espera a ese otro movimiento. No se escribió nada, y el activo sigue dado de baja.',
+  'accounting.reconciled_entry.movement':
+    '{entry}, en {account}, {count, plural, one {el movimiento} other {los movimientos}} {movements} ({session, select, none {cotejo {match}} other {conciliación {session}, {status}}})',
+  'accounting.reconciled_entry.seal':
+    '{entry}, en {account}, sellado sin un cotejo vivo{session, select, none {} other { (conciliación {session}, {status})}}',
+  'accounting.reconciled_entry.undo_match':
+    'Si la póliza está mal, deshaz primero su cotejo: mnemosine bank match unapply {match} --reason <código>.',
+  'accounting.reconciled_entry.undo_signed':
+    'Si la póliza está mal, su conciliación está firmada: reábrela con mnemosine bank reconciliation reopen {session} --reason "<por qué>", y luego deshaz el cotejo con mnemosine bank match unapply {match} --reason <código>.',
+  'accounting.reconciled_entry.undo_session_entry':
+    'La conciliación {session} contabilizó {entry}: mnemosine bank reconciliation reopen {session} --reason "<por qué>" la reversa junto con su cotejo.',
+  'accounting.reconciled_entry.undo_nothing':
+    'El renglón de {entry} no tiene cotejo que deshacer.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
@@ -3075,6 +3096,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'Deshace una baja aprobada: reversa su póliza y le devuelve al activo el estado que tenía, con su costo y su depreciación acumulada, en un solo paso',
   'help.asset.restore.option.date':
     'el día de la reversa (AAAA-MM-DD): no antes de la baja, no después de hoy; hoy si se omite',
+  'help.asset.restore.option.keep_match':
+    'el movimiento bancario cotejado con esta venta sí ocurrió, y otro regresa el dinero: deshace la baja y deja ese cotejo',
   'help.asset.restore.footer':
     'La póliza de una baja aprobada no se reversa sola (entry reverse la rechaza): aquí el activo vuelve al estado que tenía antes de la baja y la póliza se reversa, juntos. Se nombran los meses de su vida desde la baja que no tienen depreciación; la corrida mensual los vuelve a tomar. Un mes cerrado entre ellos, o el de la reversa, se rechaza y se nombra.\n' +
     '\nEjemplos:\n' +
@@ -14833,6 +14856,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Crea la póliza espejo, contabilizada y ligada a la original (NIF B-1: se corrige por reversa)',
   'help.entry.reverse.argument.number': 'la póliza CONTABILIZADA que se reversa',
   'help.entry.reverse.option.date': 'fecha de la póliza espejo (AAAA-MM-DD); por omisión, hoy',
+  'help.entry.reverse.option.keep_match':
+    'el movimiento bancario cotejado con esta póliza sí ocurrió, y otro regresa el dinero: la reversa y deja ese cotejo',
   'help.entry.void.description':
     'Anula una póliza: un borrador queda anulado y una contabilizada recibe su espejo ligado',
   'help.entry.void.argument.number': 'número o id de la póliza',

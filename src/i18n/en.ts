@@ -258,6 +258,27 @@ export const EN = {
   // MNE-001-952: a document's entry is corrected by its document. {source} is the entry's source_type.
   'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR':
     'Entry {entry} belongs to a document ({source}): reversing or voiding it alone would move the ledger back while the document stays as it was, still counted by the DIOT and the IVA paper. Correct it through the document with mnemosine {command}, which reverses this entry with it. Nothing was written.',
+  // MNE-001-1047: an entry with a reconciled bank line; `seals` and `undo` are lists of the `accounting.reconciled_entry` items.
+  'error.ENTRY_LINE_RECONCILED':
+    'This entry is reconciled with the bank: {seals}. Its mirror alone would leave that movement matched to an entry that no longer stands. {undo} If the movement did happen and the bank gave the money back in another one, repeat with --keep-match (keep_match over REST): the match stays and the mirror waits for that other movement. If only the other account is wrong, move it with a reclassification entry. Nothing was written.',
+  'error.ENTRY_LINE_RECONCILED.void':
+    'This entry is reconciled with the bank: {seals}. Voiding it would leave that movement matched to an entry that no longer stands. {undo} If the movement did happen and the bank gave the money back in another one, the entry is not void but reversed: mnemosine entry reverse {entry} --keep-match. If only the other account is wrong, move it with a reclassification entry. Nothing was written.',
+  'error.ENTRY_LINE_RECONCILED.batch':
+    'Entries of this batch are reconciled with the bank: {seals}. Its mirrors alone would leave those movements matched to entries that no longer stand. {undo} If the movement did happen and the bank gave the money back in another one, reverse the entries one by one, those with mnemosine entry reverse <number> --keep-match: the batch is then no longer reversed as one. Nothing was written.',
+  'error.ENTRY_LINE_RECONCILED.restore':
+    'The money of this disposal is reconciled with the bank: {seals}. Undoing it would leave that movement matched to an entry that no longer stands. {undo} If the movement did happen and the bank gave the money back in another one, repeat with --keep-match: the match stays and the mirror waits for that other movement. Nothing was written, and the asset is still disposed of.',
+  'accounting.reconciled_entry.movement':
+    '{entry}, in {account}, {count, plural, one {the movement} other {the movements}} {movements} ({session, select, none {match {match}} other {reconciliation {session}, {status}}})',
+  'accounting.reconciled_entry.seal':
+    '{entry}, in {account}, sealed with no live match{session, select, none {} other { (reconciliation {session}, {status})}}',
+  'accounting.reconciled_entry.undo_match':
+    'If the entry is wrong, undo its match first: mnemosine bank match unapply {match} --reason <code>.',
+  'accounting.reconciled_entry.undo_signed':
+    'If the entry is wrong, its reconciliation is signed: reopen it with mnemosine bank reconciliation reopen {session} --reason "<why>", and then undo the match with mnemosine bank match unapply {match} --reason <code>.',
+  'accounting.reconciled_entry.undo_session_entry':
+    'The reconciliation {session} posted {entry}: mnemosine bank reconciliation reopen {session} --reason "<why>" reverses it together with its match.',
+  'accounting.reconciled_entry.undo_nothing':
+    'The line of {entry} has no match to undo.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'Entry {entry} is a depreciation entry and its asset is not in this entity: the reversal was not posted',
   'error.ALREADY_VOID': 'Journal entry is already voided',
@@ -3418,6 +3439,8 @@ export const EN = {
     'Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step',
   'help.asset.restore.option.date':
     'the day the reversal is dated (YYYY-MM-DD): not before the disposal, not after today; today when omitted',
+  'help.asset.restore.option.keep_match':
+    'the bank movement matched to this sale did happen, and another one gives the money back: undo the disposal and leave that match',
   'help.asset.restore.footer':
     'The entry of an approved disposal is not reversed alone (entry reverse refuses it): here the asset goes back to the state it had before the disposal, and the entry is reversed, together. The months of its life since the disposal that have no depreciation are named; the monthly run takes them again. A closed month among them, or the reversal\'s own, is refused, named.\n' +
     '\nExamples:\n' +
@@ -16101,6 +16124,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'help.entry.reverse.description': 'Create the linked posted mirror of an entry (NIF B-1: correct by reversal)',
   'help.entry.reverse.argument.number': 'the POSTED entry to reverse',
   'help.entry.reverse.option.date': 'date of the mirror entry (YYYY-MM-DD); defaults to today',
+  'help.entry.reverse.option.keep_match':
+    'the bank movement matched to this entry did happen, and another one gives the money back: reverse it and leave that match',
   'help.entry.void.description': 'Annul an entry: a draft is marked void, a posted one gets its linked mirror',
   'help.entry.void.argument.number': 'entry number or id',
   'help.entry.void.option.date':

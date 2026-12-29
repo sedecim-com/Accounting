@@ -279,9 +279,12 @@ describe('postJournalEntry · a draft written before the cent rule', () => {
 
 describe('reverseJournalEntry · NIF B-1', () => {
   /** El espejo lo crea createJournalEntry, que corre sobre el MISMO cliente. */
-  function reglasReversa(original: JournalEntry, lineas = LINEAS_BD) {
+  function reglasReversa(original: JournalEntry, lineas = LINEAS_BD, extra: ReglaConsulta[] = []) {
     return clienteFalso([
       AUDITORIA,
+      ...extra,
+      // MNE-001-1047: the doors ask whether a bank line is reconciled; this one is not.
+      { cuando: /SELECT jel\.is_reconciled/, responde: { rows: [{ is_reconciled: false }] } },
       { cuando: /SELECT \* FROM journal_entries WHERE id = \$1 FOR UPDATE/, responde: { rows: [original] } },
       { cuando: /SELECT \* FROM journal_entry_lines WHERE journal_entry_id/, responde: { rows: lineas } },
       // R4: si el original trae líneas FX, el espejo pasa por la
@@ -537,6 +540,36 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(writtenDownItemOfEntry).not.toHaveBeenCalled();
   });
 
+  // MNE-001-1047 · RCFF art. 33 A-IV: the match of a reconciled bank line is undone first, or said to stand.
+  const RECONCILED: ReglaConsulta[] = [
+    { cuando: /SELECT jel\.is_reconciled/, responde: { rows: [{ is_reconciled: true }, { is_reconciled: false }] } },
+    { cuando: /AS posted_by_session/, responde: { rows: [{
+      entry: 'JE-2026-00007', account: 'Operativa', currency: 'MXN', seal: 'group-1', match: 'match-1', day: '2026-07-15',
+      amount: '-58.00', session: null, session_status: null, posted_by_session: false,
+    }] } },
+  ];
+
+  it.each([
+    ['reversed', 'error.ENTRY_LINE_RECONCILED', () => reverseJournalEntry(ID.asiento, ID.usuario)],
+    ['voided', 'error.ENTRY_LINE_RECONCILED.void', () => voidJournalEntry(ID.asiento, ID.usuario, 'Never happened')],
+  ])('MNE-001-1047 · an entry with a reconciled bank line is not %s: refused by key, and nothing is written', async (_how, key, door) => {
+    const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted' } as Partial<JournalEntry>), LINEAS_BD, RECONCILED));
+    await expect(door()).rejects.toMatchObject({ code: 'ENTRY_LINE_RECONCILED', statusCode: 422, messageKey: { key } });
+    expect(cf.coincidencias(/INSERT INTO|UPDATE journal_entries/)).toHaveLength(0);
+    const [lock] = cf.coincidencias(/SELECT jel\.is_reconciled/);
+    expect(lock.sql).toMatch(/FOR UPDATE OF jel$/);
+    expect(lock.params).toEqual([ID.entidad, 'tenant-1', [ID.asiento]]);
+  });
+
+  it('MNE-001-1047 · with keepMatch it posts, and the audit row of the original names the match that stays', async () => {
+    const cf = (arnes.actual = reglasReversa(asientoFalso({ status: 'posted' } as Partial<JournalEntry>), LINEAS_BD, RECONCILED));
+    await reverseJournalEntry(ID.asiento, ID.usuario, { keepMatch: true });
+    expect(cf.coincidencias(/UPDATE journal_entries SET reversed_by_entry_id/)).toHaveLength(1);
+    const notes = cf.coincidencias(/INSERT INTO audit_log/).map((q) => JSON.stringify(q.params)).filter((p) => p.includes('matches_kept'));
+    expect(notes).toHaveLength(1);
+    expect(notes[0]).toContain('match-1');
+  });
+
   // MNE-001-952 · NIF B-1: the reversal of a document's entry is the document's.
   it.each([
     ['invoice', 'invoice void'], ['bill', 'bill void'], ['customer_payment', 'receipt reverse'], ['vendor_payment', 'payment reverse'],
@@ -617,6 +650,12 @@ describe('voidJournalEntry · el estado void es solo para borradores', () => {
     const { reversal, followUps } = await voidJournalEntryInTx(inTx.client, ID.asiento, ID.usuario, 'CFDI cancelado');
     expect(followUps.map((f) => f.id)).toEqual(['pair-2']);
     expect(followNoteReversal.mock.calls).toEqual([[inTx.client, note, reversal, ID.usuario]]);
+  });
+
+  it('an entry that does not exist is the core\'s to report: no door asks anything of it', async () => {
+    const cf = (arnes.actual = clienteFalso([AUDITORIA, { cuando: /FOR UPDATE/, responde: { rows: [] } }]));
+    await expect(voidJournalEntry(ID.asiento, ID.usuario, 'capturado por error')).rejects.toMatchObject({ code: 'ENTRY_NOT_FOUND' });
+    expect(cf.coincidencias(/is_reconciled/)).toHaveLength(0);
   });
 
   it("MNE-001-952 · a bill's entry is refused by key, naming `bill void`, before the core runs: nothing is written", async () => {

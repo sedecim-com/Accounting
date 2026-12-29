@@ -1,6 +1,7 @@
 import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../utils/errors.js';
+import type { Queryable } from '../../utils/sequence.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { atMinorUnit } from '../fx/conversion.js';
 import { LIVE_ROW } from './depreciation.js';
@@ -231,7 +232,7 @@ export async function closeDisposedAsset(client: pg.PoolClient, d: ApprovedDispo
  * asset back its state first, in the same transaction, and then reverses it.
  */
 export async function disposedAssetOfEntry(
-  client: pg.PoolClient,
+  client: Queryable,
   entry: { id: string; entity_id: string; source_type?: string | null; source_id?: string | null }
 ): Promise<string | null> {
   const vat = entry.source_type === ASSET_SALE_VAT_SOURCE;

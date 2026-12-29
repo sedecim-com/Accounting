@@ -3521,6 +3521,9 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --date <date>            date of the mirror entry (YYYY-MM-DD); defaults to
                            today
+  --keep-match             the bank movement matched to this entry did happen,
+                           and another one gives the money back: reverse it and
+                           leave that match
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external
@@ -9044,6 +9047,7 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --date <date>                            the day the reversal is dated (YYYY-MM-DD): not before the disposal, not after today; today when omitted
+  --keep-match                             the bank movement matched to this sale did happen, and another one gives the money back: undo the disposal and leave that match
   --reason <text>                          justification recorded in the audit trail (required)
   -y, --yes                                skip the confirmation prompt
   --dry-run                                compute and show the full effect; write nothing and call nothing external

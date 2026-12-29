@@ -536,6 +536,8 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
   it('camino feliz: un espejo por póliza, UNA transacción, y el lote sigue posted', async () => {
     cliente.query.mockResolvedValueOnce({ rows: [lote('posted')] });
     cliente.query.mockResolvedValueOnce({ rows: [poliza(1), poliza(2)] });
+    // MNE-001-1047: none of their lines is reconciled.
+    cliente.query.mockResolvedValueOnce({ rows: [{ is_reconciled: false }] });
     mockReverse.mockResolvedValueOnce({ id: 'rev-1', entry_number: 'JE-2026-00011' });
     mockReverse.mockResolvedValueOnce({ id: 'rev-2', entry_number: 'JE-2026-00012' });
 
@@ -570,6 +572,8 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
   it('Decision review #1503: without --as-of every mirror takes the entity day, never the process clock', async () => {
     cliente.query.mockResolvedValueOnce({ rows: [lote('posted')] });
     cliente.query.mockResolvedValueOnce({ rows: [poliza(1), poliza(2)] });
+    // MNE-001-1047: none of their lines is reconciled.
+    cliente.query.mockResolvedValueOnce({ rows: [{ is_reconciled: false }] });
     mockReverse.mockResolvedValueOnce({ id: 'rev-1', entry_number: 'JE-2026-00011' });
     mockReverse.mockResolvedValueOnce({ id: 'rev-2', entry_number: 'JE-2026-00012' });
 
@@ -577,6 +581,22 @@ describe('reverseBatch — el lote se reversa como unidad', () => {
 
     expect(mockMirrorDay).toHaveBeenCalledWith(cliente, 'ent-1');
     expect(mockReverse.mock.calls.map((c: unknown[]) => c[4])).toEqual(['2026-08-30', '2026-08-30']);
+  });
+
+  it('MNE-001-1047: every entry with a reconciled bank line is named, and none is mirrored', async () => {
+    const seal = (n: number) => ({
+      entry: `JE-2026-0000${n}`, account: 'Operativa', currency: 'MXN', seal: `g-${n}`, match: `m-${n}`, day: '2026-07-15',
+      amount: '58.00', session: null, session_status: null, posted_by_session: false,
+    });
+    cliente.query.mockResolvedValueOnce({ rows: [lote('posted')] });
+    cliente.query.mockResolvedValueOnce({ rows: [poliza(1), poliza(2), poliza(3)] });
+    cliente.query.mockResolvedValueOnce({ rows: [{ is_reconciled: true }] });
+    cliente.query.mockResolvedValueOnce({ rows: [seal(1), seal(3)] });
+    const refused = reverseBatch(CTX, 'lote-1', 'u1', { reason: 'error' });
+    await expect(refused).rejects.toMatchObject({ code: 'ENTRY_LINE_RECONCILED', messageKey: { key: 'error.ENTRY_LINE_RECONCILED.batch' } });
+    await expect(refused).rejects.toThrow(/JE-2026-00001.*JE-2026-00003.*match unapply m-1.*match unapply m-3/);
+    await expect(refused).rejects.not.toThrow(/JE-2026-00002/);
+    expect(mockReverse).not.toHaveBeenCalled();
   });
 
   it('un lote posted sin pólizas en el mayor es una incoherencia, no una reversa vacía', async () => {

@@ -43,6 +43,7 @@ import {
   voidJournalEntry,
 } from '../services/accounting/posting.js';
 import { documentEntryRefusal } from '../services/accounting/document-entry-door.js';
+import { requireUnreconciledLines } from '../services/accounting/reconciled-entry-door.js';
 import type { Palette } from './palette.js';
 import {
   argumentByKey,
@@ -74,7 +75,8 @@ import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirma
 import { printEntryExplanation } from './explain-view.js';
 import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
-import { AppError, textIn } from '../utils/errors.js';
+import type { KeyedList } from './kernel/exit.js';
+import { AppError, textIn, type KeyedText } from '../utils/errors.js';
 import { registerEntryTraceRecord } from './entry-trace-command.js';
 import { getLanguage, t, type MessageParams, type TranslationKey } from '../i18n/index.js';
 
@@ -164,6 +166,8 @@ const BLOCKED_CODES = new Set([
   'CARRY_SOURCE_NOT_SEALED', 'CARRY_TARGET_SEALED',
   // MNE-001-952: a document's entry is corrected by its document's command.
   'DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
+  // MNE-001-1047: the match of its bank line is undone first, or said to stand.
+  'ENTRY_LINE_RECONCILED',
 ]);
 
 /**
@@ -194,6 +198,16 @@ async function refuseImporterUndo(
   await importedEntrySegregation(null, ctx.tenantId, target, userId);
 }
 
+/** The lists of a domain message whose items are all plain keys, as the holes of a `CliError`; any other stays as its English text. */
+function keyedLists(text: KeyedText): Record<string, KeyedList> {
+  const out: Record<string, KeyedList> = {};
+  for (const [name, { join, items }] of Object.entries(text.lists ?? {})) {
+    const keyed = items.filter((i): i is KeyedText => typeof i !== 'string' && i.lists === undefined);
+    if (keyed.length === items.length) out[name] = { join, items: keyed.map(({ key, params }) => ({ key, params })) };
+  }
+  return out;
+}
+
 export function translateDomainError(err: unknown): unknown {
   const code = (err as { code?: unknown } | null)?.code;
   const message = err instanceof Error ? err.message : String(err);
@@ -207,9 +221,10 @@ export function translateDomainError(err: unknown): unknown {
   // `CliError.localized()` render it in the active language, exactly as it does
   // for the kernel's own errors. An error written as prose still travels as the
   // prose it was written with.
+  // Its lists travel as lists (MNE-001-1047), so their items are read in that language too.
   const shown =
     err instanceof AppError && err.messageKey !== undefined
-      ? { key: err.messageKey.key, params: err.messageKey.params }
+      ? { key: err.messageKey.key, params: { ...err.messageKey.params, ...keyedLists(err.messageKey) } }
       : message;
   if (BLOCKED_CODES.has(code)) return blockedByState(shown, { code });
   if (code === 'ENTRY_NOT_FOUND') return notFound(shown, { code });
@@ -1090,6 +1105,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
   argumentByKey(reverse, '<number>', 'help.entry.reverse.argument.number');
   withContext(reverse);
   optionByKey(reverse, '--date <date>', 'help.entry.reverse.option.date');
+  optionByKey(reverse, '--keep-match', 'help.entry.reverse.option.keep_match');
   // declareRisk adds --reason for an undo verb, and gateMutation requires it.
   declareRisk(reverse, {
     risk: 'irreversible',
@@ -1097,7 +1113,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
     writes: 'a new posted journal_entry + account_balances',
   });
   reverse.addHelpText('after', EJEMPLOS.reverse);
-  reverse.action((number: string, opts: CommonOpts & { date?: string; idempotencyKey?: string }) =>
+  reverse.action((number: string, opts: CommonOpts & { date?: string; keepMatch?: boolean; idempotencyKey?: string }) =>
     run(async () => {
       const ctx = await entityOf(opts);
       announceTarget(opts, ctx);
@@ -1116,6 +1132,8 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         throw blockedByState({ key: 'ledger.entry.reverse.already_reversed', params: { number: target.entry_number } });
       }
       await refuseImporterUndo(ctx, target, opts.user);
+      // MNE-001-1047: likewise, over the pool; the service asks again under its locks.
+      await requireUnreconciledLines(null, ctx, [target], 'reverse', opts.keepMatch);
 
       const detail = await getJournalEntryDetail(ctx.entityId, target.entry_number);
       if (dryRun) {
@@ -1154,7 +1172,10 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
           clave: opts.idempotencyKey,
           // The mirror's date is part of the act: the same key with another
           // date is a different reversal, and must surface as a conflict.
-          payloadHash: hashDeCarga(target.id, 'reverse', opts.date),
+          // So is a match left in place; without it the hash is the one recorded before the option existed.
+          payloadHash: opts.keepMatch
+            ? hashDeCarga(target.id, 'reverse', opts.date, 'keep-match')
+            : hashDeCarga(target.id, 'reverse', opts.date),
         },
         async () => {
           const mirror = await reverseJournalEntry(target.id, reviewer.userId, {
@@ -1162,6 +1183,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
             // Local midnight: see createDraftEntry — a UTC midnight Date lands in
             // the DATE column as the previous day west of Greenwich.
             reversalDate: opts.date ? new Date(`${opts.date}T00:00:00`) : undefined,
+            keepMatch: opts.keepMatch,
           });
           return { entry_number: mirror.entry_number, reversal_of: target.entry_number };
         }
@@ -1213,6 +1235,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         throw blockedByState({ key: 'ledger.entry.void.already_reversed', params: { number: target.entry_number } });
       }
       await refuseImporterUndo(ctx, target, opts.user);
+      await requireUnreconciledLines(null, ctx, [target], 'void');
 
       const effect = posted
         ? t('ledger.entry.void.effect_posted', { number: target.entry_number })

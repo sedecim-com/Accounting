@@ -194,6 +194,7 @@ interface DisposeOpts extends CommonOpts {
 interface RestoreOpts extends CommonOpts {
   date?: string;
   reason: string;
+  keepMatch?: boolean;
   dryRun?: boolean;
   yes?: boolean;
   idempotencyKey?: string;
@@ -791,6 +792,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
   withContext(restore);
   withOutput(restore);
   optionByKey(restore, '--date <date>', 'help.asset.restore.option.date');
+  optionByKey(restore, '--keep-match', 'help.asset.restore.option.keep_match');
   optionByKey(restore, '--reason <text>', 'cli.flag.reason', { mandatory: true });
   declareRisk(restore, {
     risk: 'irreversible',
@@ -808,7 +810,7 @@ export function registerAssetCommand(program: Command, deps: AssetCommandDeps): 
       const date = opts.date === undefined ? undefined : exigirFecha('--date', opts.date);
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const act = (client?: PoolClient) => restoreDisposedAsset(ctx.entityId, reference, opts.reason, reviewer.userId, { date, client });
+      const act = (client?: PoolClient) => restoreDisposedAsset(ctx.entityId, reference, opts.reason, reviewer.userId, { date, keepMatch: opts.keepMatch, client });
       const preview = dryRun || !opts.yes ? await rehearse(act) : undefined;
       if (!dryRun && preview) {
         await confirmOrAbort(t('assets.asset.restore.question', {

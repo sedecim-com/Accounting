@@ -215,6 +215,14 @@ provides:
     # `error.SOD_QUIEN_CREA_NO_POSTEA.imported_entry` {entry, batch}, to whoever imported the
     # batch the entry came from (source_type import_batch), and write nothing; another user
     # undoes it. With the key off (its default) or on `alertar` both answer as before.
+    # CONTRACT (MNE-001-1047, breaking by refusal): POST /v1/journal-entries/:id/reverse and
+    # /:id/void answer 422 ENTRY_LINE_RECONCILED, keys `error.ENTRY_LINE_RECONCILED` and
+    # `error.ENTRY_LINE_RECONCILED.void` {entry, seals, undo}, for a posted entry with a
+    # reconciled bank line, and write nothing; before, both posted the mirror and left the
+    # match in place in silence. `keep_match: true` (new, optional) in the body of /reverse
+    # gives that back: the reversal posts, the match stays, and the audit row names it.
+    # /void has no such field. An entry with no reconciled line answers as before.
+    # Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
     # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
     # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,

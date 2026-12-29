@@ -8,6 +8,7 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 import {
   exigirSegregacion, createJournalEntry, mirrorDay, reverseWithinTransaction } from './posting.js';
 import { IMPORTER_OF_B } from './batch-entry-door.js';
+import { requireUnreconciledLines } from './reconciled-entry-door.js';
 import { declaredType } from './entry-import-service.js';
 import {
   checkDraftDocument,
@@ -953,6 +954,9 @@ export async function reverseBatch(
         params: { entries: numeros, count: yaReversadas.length },
       });
     }
+
+    // MNE-001-1047: and none with a reconciled bank line, all of them named before any is mirrored.
+    await requireUnreconciledLines(client, { tenantId: ctx.tenantId, entityId: ctx.entityId }, entradas.rows, 'batch');
 
     const espejos: EspejoDeLote[] = [];
     const attestations: Array<{ entityId: string; entryId: string }> = [];

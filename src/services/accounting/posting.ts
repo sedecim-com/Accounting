@@ -16,6 +16,7 @@ import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
 import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
 import { documentEntryRefusal } from './document-entry-door.js';
 import { importedBatchOf } from './batch-entry-door.js';
+import { requireUnreconciledLines, type KeptMatch } from './reconciled-entry-door.js';
 import { JournalEntryStatus } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -865,6 +866,12 @@ async function resolveTenantId(
   return lookup.rows[0]?.tenant_id;
 }
 
+/** What a door adds to the audit row of a reversal: its segregation note (MNE-001-1186) and the matches it left in place (MNE-001-1047). */
+export interface ReversalNotes {
+  sod?: string | null;
+  keptMatches?: KeptMatch[];
+}
+
 /**
  * Shared reversal core. Creates the posted mirror of a POSTED entry inside
  * the caller's transaction and links both directions. The caller must have
@@ -889,8 +896,8 @@ export async function reverseWithinTransaction(
   reversalDate: Date | string,
   /** The period the mirror is booked into; see createJournalEntry's option. */
   fiscalPeriodId?: string,
-  /** The segregation note of the act, kept in its audit row (MNE-001-1186). */
-  sodNote?: string | null
+  /** What the door says about the act, kept in its audit row. */
+  notes?: ReversalNotes
 ): Promise<JournalEntry> {
   if (entry.status !== JournalEntryStatus.POSTED) {
     throw new AccountingError(
@@ -1005,7 +1012,8 @@ export async function reverseWithinTransaction(
     newValues: {
       reversed_by_entry_id: reversal.id,
       reversal_entry_number: reversal.entry_number,
-      ...(sodNote ? { sod: sodNote } : {}),
+      ...(notes?.sod ? { sod: notes.sod } : {}),
+      ...(notes?.keptMatches?.length ? { matches_kept: notes.keptMatches } : {}),
     },
     reason: description,
   });
@@ -1020,11 +1028,13 @@ export async function reverseWithinTransaction(
  * refused by key, naming the document's command (MNE-001-952): the engines
  * reverse their own entries through reverseWithinTransaction instead. That of
  * an imported batch follows the batch's segregation of duties (MNE-001-1186).
+ * An entry with a reconciled bank line is refused by key too, unless
+ * `keepMatch` says its match stands (MNE-001-1047).
  */
 export async function reverseJournalEntry(
   entryId: string,
   userId: string,
-  options?: { reason?: string; reversalDate?: Date | string }
+  options?: { reason?: string; reversalDate?: Date | string; keepMatch?: boolean }
 ): Promise<JournalEntry> {
   const attest: { info: { tenantId: string; entityId: string; entryIds: string[] } | null } = {
     info: null,
@@ -1042,7 +1052,9 @@ export async function reverseJournalEntry(
     // MNE-001-952: a document's entry is reversed by its document, never alone.
     const refusal = documentEntryRefusal(entry);
     if (refusal) throw refusal;
-    const sodNote = await importedEntrySegregation(client, await tenantParaAuditoria(client, entry.entity_id), entry, userId);
+    const scope = { tenantId: await tenantParaAuditoria(client, entry.entity_id), entityId: entry.entity_id };
+    const sodNote = await importedEntrySegregation(client, scope.tenantId, entry, userId);
+    const keptMatches = await requireUnreconciledLines(client, scope, [entry], 'reverse', options?.keepMatch);
 
     const description = options?.reason
       ? `Reversal of ${entry.entry_number}: ${options.reason}`
@@ -1054,7 +1066,7 @@ export async function reverseJournalEntry(
       description,
       options?.reversalDate ?? (await mirrorDay(client, entry.entity_id)),
       undefined,
-      sodNote
+      { sod: sodNote, keptMatches }
     );
     const followUps = await reversalFollowUps(client, entry, created, userId);
 
@@ -1209,7 +1221,9 @@ export async function voidJournalEntryInTx(
  * The unitary void, its own transaction and attestation after commit. Like
  * reverseJournalEntry it refuses a document's entry by key, naming the
  * document's command (MNE-001-952), and asks an imported one's segregation of
- * duties (MNE-001-1186); the engines call voidJournalEntryInTx.
+ * duties (MNE-001-1186); the engines call voidJournalEntryInTx. A posted entry
+ * with a reconciled bank line is refused with no way round (MNE-001-1047): a
+ * void says the entry should never have been, so its match is undone first.
  */
 export async function voidJournalEntry(
   entryId: string,
@@ -1228,9 +1242,9 @@ export async function voidJournalEntry(
     const found = target.rows[0];
     const refusal = found ? documentEntryRefusal(found) : null;
     if (refusal) throw refusal;
-    const sodNote = found
-      ? await importedEntrySegregation(client, await tenantParaAuditoria(client, found.entity_id), found, userId)
-      : null;
+    const scope = found ? { tenantId: await tenantParaAuditoria(client, found.entity_id), entityId: found.entity_id } : null;
+    const sodNote = scope ? await importedEntrySegregation(client, scope.tenantId, found, userId) : null;
+    if (scope) await requireUnreconciledLines(client, scope, [found], 'void');
     const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason, options?.mirrorDate, sodNote);
     if (reversal) {
       const tenantId = await resolveTenantId(client, entry.entity_id);
