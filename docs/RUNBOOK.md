@@ -58,6 +58,8 @@ Es un archivo propio, distinto del de la bóveda (`VAULT_KEY_FILE`): perder o fi
 
 El mensaje dice cuántas migraciones son, la última y las dos salidas: actualizar esa copia, o volver al respaldo de antes. Se pregunta una vez, al empezar: lo que ya estaba corriendo no se detiene solo, así que detén todo antes de migrar. Una copia anterior a la 1.0.0 no sabe preguntarlo: después de actualizar, no abras ninguna.
 
+Una copia que no puede leer sus propias migraciones (un build que las perdió, una carpeta sin permiso) no puede compararse con la base, así que también se detiene, en la terminal, en la API y en `npm run migrate`, y el mensaje nombra la carpeta. Si lo que no contesta es la base, la terminal y la API siguen como siempre, y `npm run migrate` termina en rojo sin tocar las políticas.
+
 ## Liberar una versión
 
 **Una sola regla para el número:** la versión es la SemVer de `package.json`, `mnemosine --version` imprime ese número, y la etiqueta es el mismo número con una `v` delante (MNE-001-966).
