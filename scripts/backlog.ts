@@ -255,11 +255,11 @@ function findCycle(tasks: Task[]): string[] | null {
 
 /**
  * Suggested sprint per task: `first_open_sprint - 1` for done work (delivered),
- * `first_open_sprint` for open decisions, and for everything else the earliest
- * sprint after all its dependencies that still has room in the task's lane
- * (and in the sprint, when `capacity_per_sprint` is declared). One queue for
- * every wave: the wave only orders who goes first under contention. Assumes a
- * validated backlog.
+ * and for open work the earliest sprint after all its dependencies that still
+ * has room in the task's lane (and in the sprint, when `capacity_per_sprint` is
+ * declared). A decision waits for its dependencies too, and takes no room. One
+ * queue for every wave: the wave only orders who goes first under contention.
+ * Assumes a validated backlog.
  */
 export function schedule(backlog: Backlog): Map<string, number> {
   const first = backlog.schedule.first_open_sprint ?? 1;
@@ -270,7 +270,6 @@ export function schedule(backlog: Backlog): Map<string, number> {
 
   for (const t of backlog.tasks) {
     if (t.status === 'done') sprint.set(t.id, first - 1);
-    else if (isDecision(t)) sprint.set(t.id, first);
     else pending.push(t);
   }
 
@@ -279,8 +278,11 @@ export function schedule(backlog: Backlog): Map<string, number> {
   let queue = pending;
   for (let s = first; queue.length > 0; s++) {
     if (s > first + 500) throw new Error('scheduling did not converge: check the capacities');
-    const ready = queue
-      .filter((t) => t.depends_on.every((d) => (sprint.get(d) ?? Infinity) < s))
+    const unblocked = queue.filter((t) => t.depends_on.every((d) => (sprint.get(d) ?? Infinity) < s));
+    // A decision takes no builder: it goes as soon as what it waits on is in.
+    for (const t of unblocked.filter(isDecision)) sprint.set(t.id, s);
+    const ready = unblocked
+      .filter((t) => !isDecision(t))
       .sort(
         (a, b) =>
           (a.wave ?? 9) - (b.wave ?? 9) ||

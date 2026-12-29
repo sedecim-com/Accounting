@@ -75,6 +75,15 @@ describe('the published backlog', () => {
     const published = fs.readFileSync(path.join(ROOT, 'docs/backlog/PRD-001.md'), 'utf8');
     expect(published).toBe(render(real, schedule(real)));
   });
+
+  it('suggests every open dependency for an earlier sprint than whatever waits on it, decisions included', () => {
+    const sprint = schedule(real);
+    const open = new Set(real.tasks.filter((t) => t.status === 'open').map((t) => t.id));
+    const late = real.tasks
+      .filter((t) => open.has(t.id))
+      .flatMap((t) => t.depends_on.filter((d) => open.has(d) && sprint.get(d)! >= sprint.get(t.id)!).map((d) => `${t.id} waits on ${d}`));
+    expect(late).toEqual([]);
+  });
 });
 
 describe('what makes a task atomic', () => {
@@ -299,6 +308,17 @@ describe('the suggested sprint', () => {
     const s = schedule(backlog(tasks));
     expect(s.get('MNE-001-001')).toBe(1);
     expect(s.get('MNE-001-002')).toBe(2);
+  });
+
+  it('starts a decision after everything it waits on, and gives it no room of the sprint', () => {
+    const tasks = [
+      task('001'),
+      task('002', { type: 'decision', lane: 'DEC', owner: '@o', depends_on: ['MNE-001-001'] }),
+      task('003', { lane: 'B', depends_on: ['MNE-001-001'] }),
+      task('004', { depends_on: ['MNE-001-002'] }),
+    ];
+    const s = schedule(backlog(tasks, { perSprint: 1, perLane: 1 }));
+    expect(['001', '002', '003', '004'].map((id) => s.get(`MNE-001-${id}`))).toEqual([1, 2, 2, 3]);
   });
 
   it('keeps done work out of the plan', () => {
