@@ -10,6 +10,7 @@ import { drainAttestations, reverseJournalEntry } from '../../src/services/accou
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, markPayRunPaid } from '../../src/services/payroll/common/pay-run-service.js';
 import { draftPayRunEntry, postPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
+import { paidOverProvisionsIn } from '../../src/services/payroll/common/benefit-payment.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { emptyReading, loadCensus } from '../../src/services/sat-census/census.js';
 import { reconcileCensus } from '../../src/services/sat-census/reconcile.js';
@@ -41,7 +42,8 @@ const same = (x: string): string => x;
 const plain = { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same };
 
 interface CliResult { exitCode?: number; out: string; err: string; asked: string[] }
-async function cli(argv: string[], answer?: boolean, entityId = f.entityId): Promise<CliResult> {
+/** `answer`: what the person says, or what happens while they think and then what they say. */
+async function cli(argv: string[], answer?: boolean | ((asked: string[]) => Promise<boolean>), entityId = f.entityId): Promise<CliResult> {
   const r: CliResult = { out: '', err: '', asked: [] };
   const out = vi.spyOn(process.stdout, 'write').mockImplementation((c) => { r.out += String(c); return true; });
   const err = vi.spyOn(process.stderr, 'write').mockImplementation((c) => { r.err += String(c); return true; });
@@ -51,7 +53,7 @@ async function cli(argv: string[], answer?: boolean, entityId = f.entityId): Pro
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
-      ...(answer !== undefined && { confirm: async (q: string) => { r.asked.push(q); return answer; } }),
+      ...(answer !== undefined && { confirm: async (q: string) => { r.asked.push(q); return typeof answer === 'function' ? answer(r.asked) : answer; } }),
     });
     await p.parseAsync(['node', 'mnemosine', 'pay-run', ...argv, '-e', entityId, '-t', f.tenantId, '-u', email]);
   } finally {
@@ -270,6 +272,161 @@ describe('pay-run void', () => {
     expect(await balances()).toEqual([]);
   });
 
+  // An id is taken in capitals, in braces or without hyphens, and an earlier version kept it so in the reference.
+  it('a draft of the run is seen however its id was written: one stored in another case, and a run named in another', async () => {
+    const id = await fortnight('2026-01-02', '2026-01-14');
+    const written = { capitals: id.toUpperCase(), bare: id.replace(/-/g, ''), braces: `{${id}}` };
+    const { draftId, paymentDraftId } = await draftPayRunEntry(written.capitals, f.tenantId, f.entityId, 'check');
+    const drafts = [draftId, paymentDraftId!];
+    const references = async () => (await query<{ r: string }>(
+      `SELECT payload->>'reference' AS r FROM ai_drafts WHERE id = ANY($1::uuid[]) ORDER BY 1`, [drafts])).rows.map((x) => x.r).sort();
+    expect(await references()).toEqual([`pay-run-payment:${id}`, `pay-run:${id}`]);
+    const before = [await statusOf(id), ...(await taxes(id))];
+    const stored = (draft: string, reference: string) => query(
+      `UPDATE ai_drafts SET payload = jsonb_set(payload::jsonb, '{reference}', to_jsonb($2::text)) WHERE id = $1`, [draft, reference]);
+    for (const typed of [id, ...Object.values(written)]) {
+      for (const kept of Object.values(written)) {
+        await stored(drafts[0], `pay-run:${kept}`);
+        await stored(drafts[1], `pay-run-payment:${kept}`);
+        const refused = await cli(['void', typed, '--reason', 'test', '--yes']);
+        expect(refused.exitCode, refused.err).toBe(5);
+        for (const d of drafts) expect(refused.err).toContain(d);
+        // The run is not booked a second time beside them either.
+        await expect(postPayRunEntry(typed, f.userId, f.tenantId, f.entityId, 'check')).rejects.toThrow('awaiting `mnemosine review`');
+      }
+    }
+    // Either one alone is enough.
+    for (const only of drafts) {
+      await query(`UPDATE ai_drafts SET status = CASE WHEN id = $2 THEN 'pending_review' ELSE 'rejected' END WHERE id = ANY($1::uuid[])`, [drafts, only]);
+      await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.draft_open', params: { drafts: only } } });
+    }
+    expect([await statusOf(id), ...(await taxes(id))]).toEqual(before);
+
+    // Approved, their entries are found too, also when nothing but the reference ties them to the run.
+    await query(`UPDATE ai_drafts SET status = 'pending_review' WHERE id = ANY($1::uuid[])`, [drafts]);
+    const ctx = await resolveEntity(f.entityId);
+    const reviewer = await resolveReviewer(f.tenantId, email);
+    for (const d of drafts) await approveDraft(ctx, d, reviewer, 'test');
+    expect((await undo(id)).reversals).toHaveLength(2);
+    expect(await balances()).toEqual([]);
+
+    // Another run's draft does not stop this one.
+    const other = await fortnight('2026-01-17', '2026-01-30');
+    const theirs = await draftPayRunEntry(other, f.tenantId, f.entityId, 'check');
+    const free = await runIn((await query<{ p: string }>('SELECT pay_period_id AS p FROM pay_runs WHERE id = $1', [id])).rows[0].p);
+    await undo(free);
+    await query(`UPDATE ai_drafts SET status = 'rejected' WHERE id = ANY($1::uuid[])`, [[theirs.draftId, theirs.paymentDraftId]]);
+    await undo(other);
+  });
+
+  it('the draft of a run that pays a benefit is seen by the accrual of the month in any case', async () => {
+    const periodId = await period('2026-12-16', '2026-12-31');
+    const input = {
+      tenant_id: f.tenantId, pay_period_id: periodId, run_type: 'regular' as const, created_by: f.userId,
+      employee_inputs: [{ employee_id: worker[0], earnings: [
+        { earning_type: 'salary', amount: 5000, cfdi_clave_sat: '001' }, { earning_type: 'aguinaldo', amount: 1000, cfdi_clave_sat: '002' }] }],
+    };
+    const id = await createPayRun(input, scope);
+    await calculatePayRun(id, input, scope);
+    await approvePayRun(id, f.userId, scope);
+    const { draftId, paymentDraftId } = await draftPayRunEntry(id, f.tenantId, f.entityId, 'check');
+    await query(`UPDATE ai_drafts SET payload = jsonb_set(payload::jsonb, '{reference}', to_jsonb($2::text)) WHERE id = $1`, [draftId, `pay-run:${id.toUpperCase()}`]);
+    expect((await paidOverProvisionsIn({ tenantId: f.tenantId, entityId: f.entityId }, '2026-12-01', '2026-12-31')).pendingRuns).toEqual([id]);
+    await query(`UPDATE ai_drafts SET status = 'rejected' WHERE id = ANY($1::uuid[])`, [[draftId, paymentDraftId]]);
+    await undo(id);
+  });
+
+  // What the person confirms is what is written: a change between the question and the answer writes nothing.
+  describe('the run changes while the question waits', () => {
+    const live = async (id: string) => (await entriesOf(id)).filter((e) => !e.reversed).length;
+
+    it('it is posted meanwhile: its entries are not reversed, and the question is asked again with them', async () => {
+      const id = await fortnight('2026-02-02', '2026-02-14');
+      const owed = await taxes(id);
+      const no = await cli(['void', id, '--reason', 'Wrong wages'], async (asked) => {
+        if (asked.length > 1) return false;
+        await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+        return true;
+      });
+      expect(no.asked).toHaveLength(2);
+      expect(no.asked[0]).toContain('reverse no entry');
+      expect(no.asked[1]).toContain('reverse 2 posted entries');
+      expect(no.err).toContain('changed after it was shown');
+      expect(no.err).toContain('the run was not voided');
+      expect([await statusOf(id), await live(id), await taxes(id)]).toEqual(['approved', 2, owed]);
+
+      // One of them is reversed by hand meanwhile; confirmed again, what was shown the second time is done.
+      const yes = await cli(['void', id, '--reason', 'Wrong wages', '--json'], async (asked) => {
+        if (asked.length === 1) await reverseJournalEntry((await entriesOf(id))[0].id, f.userId, { reason: 'By hand' });
+        return true;
+      });
+      expect(yes.asked.map((q) => /reverse (\d) posted/.exec(q)?.[1])).toEqual(['2', '1']);
+      expect(rowOf(yes)).toMatchObject({ outcome: 'voided', entries_reversed: 1 });
+      expect(await balances()).toEqual([]);
+    });
+
+    it('its status, its net pay or its employees change meanwhile: nothing is written until it is confirmed again', async () => {
+      const fortnightId = await period('2026-02-17', '2026-02-27');
+      const id = await runIn(fortnightId, 'calculated');
+      const again = (employees: string[], wage: number) => calculatePayRun(id, {
+        tenant_id: f.tenantId, pay_period_id: fortnightId, run_type: 'regular', created_by: f.userId,
+        employee_inputs: employees.map((employee_id) => ({ employee_id, earnings: [{ earning_type: 'salary', amount: wage, cfdi_clave_sat: '001' }] })),
+      }, scope);
+      // The last two change who is paid and not how many; the net of the run stays the same.
+      for (const change of [
+        () => again(worker, 6000), () => again([worker[0]], 6000), () => again([worker[1]], 6000),
+        () => approvePayRun(id, f.userId, scope),
+      ]) {
+        const no = await cli(['void', id, '--reason', 'x'], async (asked) => { if (asked.length === 1) await change(); return asked.length === 1; });
+        expect(no.asked, no.err).toHaveLength(2);
+        expect(no.err).toContain('changed after it was shown');
+        expect(await statusOf(id)).not.toBe('voided');
+      }
+      // Nothing changes: it is asked once.
+      const yes = await cli(['void', id, '--reason', 'x'], true);
+      expect(yes.asked).toHaveLength(1);
+      expect(await statusOf(id)).toBe('voided');
+    });
+
+    it('it is paid meanwhile: refused as any paid run', async () => {
+      const id = await fortnight('2026-05-02', '2026-05-14');
+      const r = await cli(['void', id, '--reason', 'x'], async () => { await markPayRunPaid(id, scope); return true; });
+      expect(r.exitCode).toBe(5);
+      expect(r.err).toContain('is paid: the money already left');
+      expect(await statusOf(id)).toBe('paid');
+    });
+  });
+
+  // `paychecks` and `employees` can say two companies: a worker whose record moved to a sister company.
+  it('what is named is of this company only, when a worker or a calendar belongs to a sister one today', async () => {
+    const sister = await crearEntidadHermana(f, 'MNE-001-1099 · tied sister');
+    const id = await fortnight('2026-04-02', '2026-04-14');
+    const sistersSchedule = uuidv4();
+    await query(
+      `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+       VALUES ($1, $2, $3, 'Theirs', 'quincenal', 'MX', '2026-01-01', true)`, [sistersSchedule, f.tenantId, f.entityId]);
+    const later = await runIn(await period('2026-04-17', '2026-04-29'), 'calculated', [worker[1]]);
+    const theirs = await runIn(await period('2026-04-17', '2026-04-29', '2026-04-29', sistersSchedule), 'calculated', [worker[0]], 5000, 'bonus');
+    await query(
+      `INSERT INTO tax_form_filings (tenant_id, entity_id, form_type, tax_year, period, status, data)
+       VALUES ($1, $2, 'sua', 2026, '04', 'draft', '{}')`, [f.tenantId, f.entityId]);
+    const named = async () => { const r = await undo(id, { dryRun: true }); return { runs: r.laterRuns.map((o) => o.id).sort(), sua: r.suaMonths }; };
+    expect(await named()).toEqual({ runs: [later, theirs].sort(), sua: ['2026-04'] });
+    await query('UPDATE pay_schedules SET entity_id = $2 WHERE id = $1', [sistersSchedule, sister.entityId]);
+    expect(await named()).toEqual({ runs: [later], sua: ['2026-04'] });
+    const move = (employees: string[], entityId: string) => query('UPDATE employees SET entity_id = $2 WHERE id = ANY($1::uuid[])', [employees, entityId]);
+    await move([worker[1]], sister.entityId);
+    expect(await named()).toEqual({ runs: [], sua: ['2026-04'] });
+    await move(worker, sister.entityId);
+    expect(await named()).toEqual({ runs: [], sua: [] });
+    // Whoever its workers are of today, the run is voided whole.
+    expect((await undo(id, { dryRun: true })).workers).toBe(2);
+    await move(worker, f.entityId);
+    await query('UPDATE pay_schedules SET entity_id = $2 WHERE id = $1', [sistersSchedule, f.entityId]);
+    for (const run of [id, later, theirs]) await undo(run);
+    await query(`DELETE FROM tax_form_filings WHERE tenant_id = $1 AND form_type = 'sua'`, [f.tenantId]);
+  });
+
   it('refused, with nothing written: paid, stamped, in a deposit file, a tax no longer pending', async () => {
     const id = await fortnight('2026-03-16', '2026-03-31');
     const refused = async (words: string) => {
@@ -430,6 +587,51 @@ describe('the employer quotas booked once a month', () => {
     expect(r.err).toContain('imss_employer MX 2026-09');
     expect(await statusOf(id)).toBe('approved');
     expect(await taxes(null, '2026-09')).toEqual(before);
+  });
+
+  // The row keeps an amount and a status, not its runs: of two runs with the same quota, either one adds up.
+  it('a second run approved after the deposit of the first: neither is voided, and a run with no quota is', async () => {
+    const book = async () => ({ rows: await taxes(null, '2026-12'), balances: await balances() });
+    // Two runs of the same days, so the quota is the same to the cent; each pays one worker.
+    const otherSchedule = uuidv4();
+    await query(
+      `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+       VALUES ($1, $2, $3, 'Second', 'quincenal', 'MX', '2026-01-01', true)`, [otherSchedule, f.tenantId, f.entityId]);
+    const december = await period('2026-12-02', '2026-12-14');
+    const first = await runIn(december, 'approved', [worker[0]]);
+    await postPayRunEntry(first, f.userId, f.tenantId, f.entityId, 'check');
+    const paid = await taxes(null, '2026-12');
+    await query(
+      `UPDATE employer_tax_liabilities SET status = 'deposited' WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-12-01'`, [f.entityId]);
+    const second = await runIn(await period('2026-12-02', '2026-12-14', '2026-12-14', otherSchedule), 'approved', [worker[1]]);
+    const before = await book();
+    expect(before.rows).toEqual(paid.map((r) => r.replace('pending', 'deposited')));
+    const { rows: quotas } = await query<{ q: string }>(
+      `SELECT DISTINCT imss_employer::text || ' ' || infonavit_employer::text AS q FROM paychecks WHERE pay_run_id = ANY($1::uuid[])`, [[first, second]]);
+    expect(quotas).toHaveLength(1);
+    for (const id of [first, second]) {
+      const r = await cli(['void', id, '--reason', 'test', '--yes']);
+      expect(r.exitCode, r.err).toBe(5);
+      expect(r.err).toContain('does not say which runs it paid');
+      expect(r.err).toContain('imss_employer MX 2026-12');
+      expect(r.err).toContain('infonavit_employer MX 2026-12');
+      expect(await statusOf(id)).toBe('approved');
+      expect(await book()).toEqual(before);
+    }
+    // One of the two taxes no longer pending is enough, whatever its status is called.
+    for (const [tax, status] of [['imss_employer', 'late'], ['infonavit_employer', 'waived']]) {
+      await query(
+        `UPDATE employer_tax_liabilities SET status = CASE WHEN tax_type = $2 THEN $3 ELSE 'pending' END
+          WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-12-01'`, [f.entityId, tax, status]);
+      await expect(undo(first)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_not_pending' } });
+    }
+    // A run with no quota of the month was not in what was paid.
+    const bonus = await runIn(december, 'approved', [worker[0]], 1000, 'bonus');
+    expect((await undo(bonus)).quotas).toEqual([]);
+    expect(await statusOf(bonus)).toBe('voided');
+    await query(`UPDATE employer_tax_liabilities SET status = 'pending' WHERE entity_id = $1 AND period_start = '2026-12-01'`, [f.entityId]);
+    for (const id of [second, first]) await undo(id);
+    expect(await taxes(null, '2026-12')).toEqual([]);
   });
 
   it('a run with rows of its own is not added to the month as well, by an approval or by a void', async () => {

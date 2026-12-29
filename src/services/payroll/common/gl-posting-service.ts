@@ -16,6 +16,8 @@ import {
   linkPayRunEntry,
   payRunPaymentReference,
   payRunReference,
+  referenceKey,
+  referenceKeySql,
 } from './pay-run-entry-link.js';
 import { provisionChargesOfRun } from './benefit-payment.js';
 import { ptuChargeOfRun } from '../mx/ptu-run.js';
@@ -161,6 +163,7 @@ async function buildPayRunEntry(
   // terminals, a terminal and the API, a draft and a --post) serialize here,
   // so the second one sees the first one's entry or draft and refuses.
   const prResult = await client.query<{
+    id: string;
     tenant_id: string;
     status: string;
     journal_entry_id: string | null;
@@ -176,7 +179,7 @@ async function buildPayRunEntry(
     totals_er_taxes: string;
     totals_post: string;
   }>(
-    `SELECT pr.tenant_id, pr.status, pr.journal_entry_id, pr.pay_period_id, ps.entity_id, pr.tax_year_used,
+    `SELECT pr.id, pr.tenant_id, pr.status, pr.journal_entry_id, pr.pay_period_id, ps.entity_id, pr.tax_year_used,
             pp.pay_date, pp.period_end,
             pr.total_gross AS totals_gross,
             pr.total_pre_tax_deductions AS totals_pretax,
@@ -234,11 +237,11 @@ async function buildPayRunEntry(
   // The draft of its payment counts too (MNE-001-941): both are made together.
   const live = await client.query<{ id: string; status: string }>(
     `SELECT id, status FROM ai_drafts
-      WHERE tenant_id = $1 AND entity_id = $2 AND payload->>'reference' = ANY($3::text[])
+      WHERE tenant_id = $1 AND entity_id = $2 AND ${referenceKeySql("payload->>'reference'")} = ANY($3::text[])
         AND ai_model = $4 AND status IN ('pending_review', 'approved')
       ORDER BY created_at, id
       LIMIT 1`,
-    [tenantId, entityId, [payRunReference(payRunId), payRunPaymentReference(payRunId)], PAYROLL_DRAFT_PRODUCER]
+    [tenantId, entityId, [payRunReference(pr.id), payRunPaymentReference(pr.id)].map(referenceKey), PAYROLL_DRAFT_PRODUCER]
   );
   if (live.rows.length > 0) {
     const d = live.rows[0];
@@ -489,7 +492,8 @@ async function buildPayRunEntry(
       ? {
           entryDate: payDate,
           description: `Payment of payroll run ${payRunId.slice(0, 8)}`,
-          reference: payRunPaymentReference(payRunId),
+          // The id as the database writes it, not as it was typed (MNE-001-1099).
+          reference: payRunPaymentReference(pr.id),
           lines: [
             { account_id: accounts.wages_payable.id, account_code: accounts.wages_payable.code, debit_amount: net, credit_amount: null, description: 'Net pay payable, paid' },
             { account_id: accounts.cash_payroll.id, account_code: accounts.cash_payroll.code, debit_amount: null, credit_amount: net, description: 'Net pay disbursement' },
@@ -503,7 +507,7 @@ async function buildPayRunEntry(
     entityId: pr.entity_id,
     entryDate,
     description: `Payroll run ${payRunId.slice(0, 8)}`,
-    reference: payRunReference(payRunId),
+    reference: payRunReference(pr.id),
     lines,
     totalDebits: totalDebits.toFixed(2),
     totalCredits: totalCredits.toFixed(2),

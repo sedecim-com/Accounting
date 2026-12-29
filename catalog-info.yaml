@@ -643,6 +643,13 @@ provides:
     # more, and it no longer adds a run that holds rows of its own (approved while the key said
     # por_corrida), so `pay-run approve` may show a lower month than before: that run was counted
     # twice. The census against the books no longer reads the CFDI of a voided run as booked.
+    # Refusals of the void, all of exit code 5 and with nothing written: the month's row of
+    # quotas no longer pending when the run has a share of it, whatever its amount
+    # (payrun.void.month_not_pending); and what the question showed no longer true when it is
+    # answered (payrun.void.changed), after which `pay-run void` and `ptu void` ask again. What
+    # they list is of the company of the run only. A draft of the run counts however its id was
+    # written in the reference (capitals, braces, no hyphens), in the void and in `pay-run post`,
+    # which booked the run twice beside one written in another case.
     # Rollback: revert the commit; nothing is migrated, and a run already voided stays so.
     # CONTRACT (MNE-001-1245, compatible, #1416): of a PAID run that gave the employment subsidy
     # to a worker whose record today is not of wages, `pay-run void` refuses with the ISR missing

@@ -7,10 +7,12 @@ import { entityScope, type EntityScope } from '../database/scope.js';
 import { t } from '../i18n/index.js';
 import { calculatePayRun, getPayRun } from '../services/payroll/common/pay-run-service.js';
 import type { PtuRole } from '../services/payroll/mx/ptu-distribution.js';
+import type { VoidShown } from '../services/payroll/common/pay-run-void.js';
 import { voidPtuRun } from '../services/payroll/mx/ptu-void.js';
 import { ConflictError } from '../utils/errors.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import { payRunRow } from './pay-run-command.js';
+import { askThenVoid } from './pay-run-void-command.js';
 import type { PtuDeps } from './ptu-command.js';
 import {
   abortedByUser, argumentByKey, blockedByState, declareRisk, describeCommand, exitCodeFor, gateMutation, legible,
@@ -122,14 +124,16 @@ export function registerPtuRun(family: Command, deps: PtuDeps, parseSheet: Parse
   undo.action((id: string, opts: RunOpts, cmd: Command) => act(async () => {
     const { dryRun, reason } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
     const { scope, userId } = await writer(opts);
-    const go = (rehearse: boolean) => blockedOnConflict(() => voidPtuRun(scope, id, { userId, reason: reason ?? '', dryRun: rehearse }));
+    const go = (how: { dryRun?: boolean; shown?: VoidShown }) => voidPtuRun(scope, id, { userId, reason: reason ?? '', ...how });
     // The rehearsal is the real act, rolled back: what the service refuses is refused before anyone confirms.
-    let r = await go(true);
-    if (!dryRun) {
-      const said = { run: id, year: r.year, workers: r.workers, amount: r.amount, entries: r.reversals.length };
-      if (!opts.yes && !(await ask(deps, t('ptu.void.confirm', said)))) throw abortedByUser();
-      r = await go(false);
-    }
+    const r = await blockedOnConflict(() =>
+      dryRun || opts.yes
+        ? go({ dryRun })
+        : askThenVoid(go, async ({ year, workers, amount, shown }) => {
+            const said = { run: id, year, workers, amount, entries: shown.entries.length };
+            if (!(await ask(deps, t('ptu.void.confirm', said)))) throw abortedByUser();
+          })
+    );
     render([{ id, outcome: dryRun ? 'dry_run' : 'voided', ptu_year: r.year, employees: r.workers, ptu: r.amount, reversals: dryRun ? [] : r.reversals }],
       { ...opts, idField: 'id', numeric: ['ptu'] });
     if (legible(opts)) dim(t(dryRun ? 'ptu.void.dry_run' : 'ptu.void.done', { year: r.year }));

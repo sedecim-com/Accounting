@@ -11267,8 +11267,8 @@ QUÉ QUEDA REGISTRADO
   'help.pay_run.void.argument.id': 'corrida de nómina que se anula: en borrador, calculada o aprobada',
   'help.pay_run.void.footer':
     'Reversa la póliza de la corrida y la de su pago, retira sus impuestos patronales pendientes y deja la corrida anulada con su motivo. Si las ' +
-    'cuotas se apuntan una vez al mes, el mes se vuelve a sumar con las corridas que quedan. Para sacar a un trabajador de una corrida sin aprobar, vuelve a calcularla sin él.\n' +
-    'Se niega si la corrida está pagada, si un recibo tiene un CFDI de nómina vigente o va en un archivo de depósito, si su borrador espera en `mnemosine review`, o si uno de sus impuestos ya no está pendiente. De una corrida pagada que dio subsidio para el empleo fuera del régimen 02, dice cuánto ISR falta y de quién.\n' +
+    'cuotas se apuntan una vez al mes, el mes se vuelve a sumar con las corridas que quedan. Para sacar a un trabajador de una corrida sin aprobar, vuelve a calcularla sin él. Si la corrida cambia mientras contestas, no se escribe nada y se pregunta otra vez.\n' +
+    'Se niega si la corrida está pagada, si un recibo tiene un CFDI de nómina vigente o va en un archivo de depósito, si su borrador espera en `mnemosine review`, o si uno de sus impuestos, o el renglón del mes con las cuotas, ya no está pendiente. De una corrida pagada que dio subsidio para el empleo fuera del régimen 02, dice cuánto ISR falta y de quién.\n' +
     '\nEjemplos:\n' +
     '  Ver qué desharía, y luego hacerlo:\n' +
     '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
@@ -15724,6 +15724,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.void.confirm':
     '¿Anular la corrida {id} ({status}, {employees, plural, one {# empleado} other {# empleados}}, neto {net}) y reversar ' +
     '{entries, plural, =0 {ninguna póliza} one {# póliza posteada} other {# pólizas posteadas}}? Una corrida anulada no regresa.',
+  'payrun.void.changed':
+    'La corrida {run} cambió después de mostrarse: su estado, sus pagos o sus pólizas posteadas ya no son los que se confirmaron. No se escribió nada. Vuelve a verla y confirma otra vez.',
   'payrun.void.aborted': 'Sin cambios: la corrida no se anuló. Si no hay terminal donde contestar, pasa --yes.',
   'payrun.void.dry_run': 'Ensayo: la corrida {id} se anuló y se deshizo; no se escribió nada.',
   'payrun.void.done': 'Corrida {id} anulada. Su periodo admite una corrida nueva: `mnemosine pay-run create --period <id>`.',
@@ -15760,6 +15762,10 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.void.tax_not_pending':
     'La corrida {run} no se anula: estos impuestos suyos ya no están pendientes, y lo depositado no se reescribe: {rows}. Aclara el ' +
     'depósito con la autoridad y conserva la corrida; lo que todavía se le deba a un trabajador va en otra corrida del periodo. No se escribió nada.',
+  'payrun.void.month_not_pending':
+    'La corrida {run} no se anula: el renglón del mes con las cuotas patronales ya no está pendiente y no dice qué corridas pagó, así que ' +
+    'ésta puede estar en él: {rows}. Aclara el pago con la autoridad y conserva la corrida; lo que todavía se le deba a un trabajador va ' +
+    'en otra corrida del periodo. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} no es válido: usa uno de {allowed}. No se escribió nada.',
   'paycalendar.number_invalid': '{flag} {value} no es válido: usa un número entero de {min} a {max}.',

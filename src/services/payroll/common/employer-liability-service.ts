@@ -578,9 +578,14 @@ export interface QuotaOfMonth { taxType: string; month: string; was: string; now
  * caller has already set the run `voided` in the same transaction: each month
  * its period touches is recomputed from the runs that stay. No row is created.
  *
- * `settled` names the rows no longer pending whose amount still has the run in
- * it: a row that was paid is evidence and is not rewritten, so the caller
- * refuses the void.
+ * `settled` names the rows no longer pending of a tax the run has a share of,
+ * WHATEVER THEIR AMOUNT. Such a row keeps an amount, a status and at most the
+ * day of the payment: not its runs, nor when it was recorded. That what is left
+ * adds up to what was paid proves nothing: of two runs with the same quota, the
+ * second approved after the first was deposited, it holds for either one. So
+ * the row may have the run in it, it is not rewritten, and the caller refuses
+ * the void. A run with a row of its own is refused too: an earlier version
+ * added it to the month as well.
  */
 export async function takeOutOfMonthlyQuotas(
   client: pg.PoolClient,
@@ -608,8 +613,8 @@ export async function takeOutOfMonthlyQuotas(
     // The lock of the month first, as an approval takes it; then the rows, so
     // that a payment recorded meanwhile waits.
     await lockQuotasOfMonth(client, scope, monthStart);
-    const { rows: stored } = await client.query<{ tax_type: string; amount: string }>(
-      `SELECT tax_type, amount::text FROM employer_tax_liabilities
+    const { rows: stored } = await client.query<{ tax_type: string; amount: string; pending: boolean }>(
+      `SELECT tax_type, amount::text, status = 'pending' AS pending FROM employer_tax_liabilities
         WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id IS NULL AND jurisdiction = 'MX'
           AND tax_type = ANY($3::text[]) AND period_start = $4::date
         ORDER BY tax_type COLLATE "C" FOR UPDATE`,
@@ -617,12 +622,14 @@ export async function takeOutOfMonthlyQuotas(
     );
     if (stored.length === 0) continue;
     const month = monthStart.slice(0, 7);
+    for (const row of stored.filter((x) => !x.pending)) {
+      const own = shareInMonth(payslips, row.tax_type === 'imss_employer' ? 'imss' : 'infonavit', monthStart);
+      if (!own.isZero()) settled.push({ taxType: row.tax_type, month, amount: row.amount });
+    }
     for (const row of await bookQuotasOfMonth(client, scope, monthStart, false)) {
-      const was = stored.find((x) => x.tax_type === row.taxType)?.amount ?? row.importe;
-      if (row.accion === 'intacto') {
-        const own = shareInMonth(payslips, row.taxType === 'imss_employer' ? 'imss' : 'infonavit', monthStart);
-        if (!own.isZero() && !new Decimal(was).equals(row.importe)) settled.push({ taxType: row.taxType, month, amount: was });
-      } else if (row.accion === 'retirado' || !new Decimal(was).equals(row.importe)) {
+      if (row.accion === 'intacto') continue;
+      const was = stored.find((x) => x.tax_type === row.taxType && x.pending)?.amount ?? row.importe;
+      if (row.accion === 'retirado' || !new Decimal(was).equals(row.importe)) {
         changed.push({ taxType: row.taxType, month, was, now: row.accion === 'retirado' ? null : row.importe });
       }
     }

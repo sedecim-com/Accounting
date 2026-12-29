@@ -11474,8 +11474,8 @@ Options:
   --reason <text>                          justification recorded in the audit trail (required)
   -h, --help                               display help for command
 
-Reverses the entry of the run and its payment entry, takes its pending employer tax out, and leaves the run voided with its reason. With the quotas booked once a month, the month is added again from the runs that stay. To take one worker out of a run that is not approved, calculate it again without them.
-Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes is no longer pending. Of a paid run that gave the employment subsidy outside the regime 02, it says how much ISR is missing and of whom.
+Reverses the entry of the run and its payment entry, takes its pending employer tax out, and leaves the run voided with its reason. With the quotas booked once a month, the month is added again from the runs that stay. To take one worker out of a run that is not approved, calculate it again without them. If the run changes while you answer, nothing is written and it asks again.
+Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes, or the row of the month with the quotas, is no longer pending. Of a paid run that gave the employment subsidy outside the regime 02, it says how much ISR is missing and of whom.
 
 Examples:
   See what it would undo, then do it:

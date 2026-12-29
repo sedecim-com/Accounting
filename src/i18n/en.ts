@@ -12546,8 +12546,8 @@ WHAT IS RECORDED
   'help.pay_run.void.argument.id': 'pay run to void: a draft, calculated or approved one',
   'help.pay_run.void.footer':
     'Reverses the entry of the run and its payment entry, takes its pending employer tax out, and leaves the run voided with its reason. With the ' +
-    'quotas booked once a month, the month is added again from the runs that stay. To take one worker out of a run that is not approved, calculate it again without them.\n' +
-    'Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes is no longer pending. Of a paid run that gave the employment subsidy outside the regime 02, it says how much ISR is missing and of whom.\n' +
+    'quotas booked once a month, the month is added again from the runs that stay. To take one worker out of a run that is not approved, calculate it again without them. If the run changes while you answer, nothing is written and it asks again.\n' +
+    'Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes, or the row of the month with the quotas, is no longer pending. Of a paid run that gave the employment subsidy outside the regime 02, it says how much ISR is missing and of whom.\n' +
     '\nExamples:\n' +
     '  See what it would undo, then do it:\n' +
     '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
@@ -17067,6 +17067,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.void.confirm':
     'Void run {id} ({status}, {employees, plural, one {# employee} other {# employees}}, net pay {net}) and reverse ' +
     '{entries, plural, =0 {no entry} one {# posted entry} other {# posted entries}}? A voided run does not come back.',
+  'payrun.void.changed':
+    'Pay run {run} changed after it was shown: its status, its pay or its posted entries are no longer the ones confirmed. Nothing was written. Look at it again and confirm again.',
   'payrun.void.aborted': 'Nothing changed: the run was not voided. Without a terminal to answer on, pass --yes.',
   'payrun.void.dry_run': 'Dry run: run {id} was voided and rolled back; nothing was written.',
   'payrun.void.done': 'Run {id} voided. Its period takes a new run: `mnemosine pay-run create --period <id>`.',
@@ -17103,6 +17105,10 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.void.tax_not_pending':
     'Pay run {run} is not voided: these taxes of it are no longer pending, and what was deposited is not rewritten: {rows}. Settle the ' +
     'deposit with the authority and keep the run; what a worker is still owed goes in another run of the period. Nothing was written.',
+  'payrun.void.month_not_pending':
+    'Pay run {run} is not voided: the row of the month with the employer quotas is no longer pending, and it does not say which runs it ' +
+    'paid, so this one may be in it: {rows}. Settle the payment with the authority and keep the run; what a worker is still owed goes ' +
+    'in another run of the period. Nothing was written.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} is not valid: use one of {allowed}. Nothing was written.',
   'paycalendar.number_invalid': '{flag} {value} is not valid: use a whole number from {min} to {max}.',

@@ -1,8 +1,8 @@
 import type { Command } from 'commander';
 import { resolveReviewer } from '../ai/draft-service.js';
-import { getPayRun } from '../services/payroll/common/pay-run-service.js';
-import { voidPayRun, type PayRunVoided } from '../services/payroll/common/pay-run-void.js';
-import { t } from '../i18n/index.js';
+import { VOID_CHANGED, voidPayRun, type PayRunVoided, type VoidShown } from '../services/payroll/common/pay-run-void.js';
+import { getLanguage, t } from '../i18n/index.js';
+import { ConflictError } from '../utils/errors.js';
 import type { PayRunPostHelpers, PostOpts } from './pay-run-post-command.js';
 import {
   abortedByUser,
@@ -25,7 +25,9 @@ import {
 // every refusal live in pay-run-void.ts, the service `ptu void` calls too.
 //
 // The rehearsal is the real act rolled back, and it runs before the question:
-// what the service refuses is refused before anyone confirms.
+// what the service refuses is refused before anyone confirms. What the question
+// shows goes with the act: if the run changed meanwhile, nothing is written and
+// the question is asked again.
 // ============================================================
 
 /** What voiding did, or would do, as one printable row. */
@@ -43,6 +45,23 @@ export function voidedRow(id: string, r: PayRunVoided, dryRun: boolean): Row {
     sua_months: r.suaMonths,
     later_runs: r.laterRuns.map((o) => `${o.id} ${o.status} ${o.pay_date}`),
   };
+}
+
+/** Shows the run and voids that run, asking again while it changes under the question. `ptu void` uses it too. */
+export async function askThenVoid<T extends { shown: VoidShown }>(
+  act: (how: { dryRun?: boolean; shown?: VoidShown }) => Promise<T>,
+  confirm: (seen: T) => Promise<void>
+): Promise<T> {
+  for (;;) {
+    const seen = await act({ dryRun: true });
+    await confirm(seen);
+    try {
+      return await act({ shown: seen.shown });
+    } catch (err) {
+      if (!(err instanceof ConflictError) || err.messageKey?.key !== VOID_CHANGED) throw err;
+      process.stderr.write(`  ${err.localized(getLanguage())}\n`);
+    }
+  }
 }
 
 export function registerPayRunVoidCommand(payRun: Command, h: PayRunPostHelpers): void {
@@ -69,19 +88,16 @@ export function registerPayRunVoidCommand(payRun: Command, h: PayRunPostHelpers)
       const { dryRun, reason } = gateMutation(cmd, opts as unknown as Record<string, unknown>);
       const scope = await h.scopeForWrite(opts);
       const { userId } = await resolveReviewer(scope.tenantId, opts.user);
-      const before = await getPayRun(id, scope);
-      const act = (rehearse: boolean) =>
-        h.blockedOnConflict(() => voidPayRun(scope, id, { userId, reason: reason ?? '', dryRun: rehearse }));
-      let done = await act(true);
-      if (!dryRun) {
-        if (opts.yes !== true) {
-          const said = {
-            id, status: before.status, employees: done.workers, net: before.total_net_pay, entries: done.reversals.length,
-          };
-          if (!(await h.ask(t('payrun.void.confirm', said)))) throw abortedByUser({ key: 'payrun.void.aborted' });
-        }
-        done = await act(false);
-      }
+      const act = (how: { dryRun?: boolean; shown?: VoidShown }) =>
+        voidPayRun(scope, id, { userId, reason: reason ?? '', ...how });
+      const done = await h.blockedOnConflict(() =>
+        dryRun || opts.yes === true
+          ? act({ dryRun })
+          : askThenVoid(act, async ({ workers, shown }) => {
+              const said = { id, status: shown.status, employees: workers, net: shown.net, entries: shown.entries.length };
+              if (!(await h.ask(t('payrun.void.confirm', said)))) throw abortedByUser({ key: 'payrun.void.aborted' });
+            })
+      );
       render([voidedRow(id, done, dryRun)], { ...opts, idField: 'id' });
       if (!legible(opts)) return;
       const p = h.palette;

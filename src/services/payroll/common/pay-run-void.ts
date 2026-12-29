@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import Decimal from 'decimal.js';
 import type pg from 'pg';
 import { withTransaction } from '../../../database/connection.js';
@@ -13,7 +14,7 @@ import { alcanceDeCorrida } from './alcance-nomina.js';
 import { SUBORDINATE_CONTRACTS, WAGES_REGIME } from './employee-service.js';
 import { finDeMes, inicioDeMes, takeOutOfMonthlyQuotas, type QuotaOfMonth } from './employer-liability-service.js';
 import {
-  PAYROLL_DRAFT_PRODUCER, PAY_RUN_PAYMENT_SOURCE, payRunPaymentReference, payRunReference,
+  PAYROLL_DRAFT_PRODUCER, PAY_RUN_PAYMENT_SOURCE, payRunPaymentReference, payRunReference, referenceKey, referenceKeySql,
 } from './pay-run-entry-link.js';
 import type { PayRunStatus } from './pay-run-release.js';
 
@@ -34,6 +35,14 @@ import type { PayRunStatus } from './pay-run-release.js';
 // paid, a paycheck with a CFDI in force or in a deposit file, a draft in
 // `mnemosine review`, a tax row no longer pending. A second call finds the run
 // voided and is refused, so nothing is reversed twice.
+//
+// WHAT A PERSON CONFIRMS IS WHAT IS WRITTEN. The rehearsal returns what the
+// question shows (`shown`); the act reads it again under the lock of the run and
+// is refused, with nothing written, when any of it changed.
+//
+// What it names or lists is of the scope's company and firm, never of another
+// company a record is tied to. The guards (a CFDI in force, a deposit file)
+// and the count of employees look at every paycheck of the run.
 // ============================================================
 
 /** The states a run is voided from. A paid one is not: the money left. */
@@ -44,8 +53,23 @@ const VOIDABLE_PTU: readonly string[] = ['calculated', 'approved'] satisfies Pay
 /** A live run of the same workers that may have counted the voided one. */
 export interface LaterRun { id: string; status: 'calculated' | 'approved' | 'paid'; pay_date: string }
 
+/** What the question of a void shows, by identity: a count alone would not see one entry replaced by another. */
+export interface VoidShown {
+  status: string;
+  net: string;
+  /** Employee and net pay of each paycheck. */
+  employees: string[];
+  /** The ids of the entries it reverses. */
+  entries: string[];
+  ptu: { year: number; amount: string } | null;
+}
+
+/** The refusal of an act whose run is no longer what was shown. */
+export const VOID_CHANGED = 'payrun.void.changed' satisfies TranslationKey;
+
 export interface PayRunVoided {
   from: string;
+  shown: VoidShown;
   workers: number;
   /** The PTU year and amount, when `ptu run` calculated the run. */
   ptu: { year: number; amount: string } | null;
@@ -75,7 +99,7 @@ class Rehearsal extends Error {
 export async function voidPayRun(
   scope: EntityScope,
   payRunId: string,
-  act: { userId: string; reason: string; dryRun?: boolean; door?: Door }
+  act: { userId: string; reason: string; dryRun?: boolean; door?: Door; shown?: VoidShown }
 ): Promise<PayRunVoided> {
   let done: Awaited<ReturnType<typeof voidOn>>;
   try {
@@ -97,7 +121,7 @@ async function voidOn(
   client: pg.PoolClient,
   scope: EntityScope,
   payRunId: string,
-  { userId, reason, door = 'run' }: { userId: string; reason: string; door?: Door }
+  { userId, reason, door = 'run', shown }: { userId: string; reason: string; door?: Door; shown?: VoidShown }
 ): Promise<{ mirrors: string[]; result: PayRunVoided }> {
   const { tenantId, entityId } = scope;
   const inScope = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
@@ -110,16 +134,16 @@ async function voidOn(
   await client.query(`SELECT 1 FROM pay_runs WHERE id = $1 AND ${inScope.sql} FOR NO KEY UPDATE`, [payRunId, ...inScope.valores]);
   await client.query('SELECT 1 FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2 ORDER BY id FOR UPDATE', [payRunId, tenantId]);
   const { rows: [run] } = await client.query<{
-    status: PayRunStatus; journal_entry_id: string | null; period_start: string; period_end: string;
+    status: PayRunStatus; net: string; journal_entry_id: string | null; period_start: string; period_end: string;
   }>(
-    `SELECT status, journal_entry_id,
+    `SELECT status, total_net_pay::text AS net, journal_entry_id,
             (SELECT period_start::text FROM pay_periods WHERE id = pay_runs.pay_period_id) AS period_start,
             (SELECT period_end::text FROM pay_periods WHERE id = pay_runs.pay_period_id) AS period_end
        FROM pay_runs WHERE id = $1 AND ${inScope.sql} FOR UPDATE`,
     [payRunId, ...inScope.valores]
   );
   if (!run) throw new NotFoundError('Pay run', payRunId);
-  const facts = await ptuRunFacts(client, tenantId, payRunId);
+  const facts = await ptuRunFacts(client, tenantId, payRunId, entityId);
   if (door === 'ptu' && !facts) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.ptu.void.not_a_ptu_run', params: { run: payRunId } });
   }
@@ -127,12 +151,13 @@ async function voidOn(
   if (facts) await lockPtuYear(client, entityId, facts.year);
 
   if (!(door === 'ptu' ? VOIDABLE_PTU : VOIDABLE).includes(run.status)) {
-    const short = door === 'run' && run.status === 'paid' ? await subsidyOutsideRegime(client, tenantId, payRunId) : null;
+    const short = door === 'run' && run.status === 'paid' ? await subsidyOutsideRegime(client, scope, payRunId) : null;
     throw short ?? statusRefusal(door, payRunId, run.status);
   }
 
-  const { rows: [paychecks] } = await client.query<{ workers: number; stamped: number; in_file: number }>(
+  const { rows: [paychecks] } = await client.query<{ workers: number; pay: string[]; stamped: number; in_file: number }>(
     `SELECT COUNT(*)::int AS workers,
+            COALESCE(array_agg(employee_id::text || ' ' || net_pay::text ORDER BY employee_id, id), '{}') AS pay,
             COUNT(*) FILTER (WHERE NOT (cfdi_status IS NULL OR cfdi_status = ANY($3::text[])))::int AS stamped,
             COUNT(*) FILTER (WHERE direct_deposit_batch_id IS NOT NULL)::int AS in_file
        FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2`,
@@ -148,10 +173,10 @@ async function voidOn(
     throw new ConflictError({ key: 'payrun.void.in_deposit_file', params: { run: payRunId, count: paychecks.in_file } });
   }
 
-  const references = [payRunReference(payRunId), payRunPaymentReference(payRunId)];
+  const references = [payRunReference(payRunId), payRunPaymentReference(payRunId)].map(referenceKey);
   const { rows: drafts } = await client.query<{ id: string }>(
     `SELECT id FROM ai_drafts
-      WHERE tenant_id = $1 AND entity_id = $2 AND payload->>'reference' = ANY($3::text[])
+      WHERE tenant_id = $1 AND entity_id = $2 AND ${referenceKeySql("payload->>'reference'")} = ANY($3::text[])
         AND ai_model = $4 AND status = 'pending_review'
       ORDER BY created_at, id`,
     [tenantId, entityId, references, PAYROLL_DRAFT_PRODUCER]
@@ -161,6 +186,31 @@ async function voidOn(
       key: door === 'ptu' ? 'error.VALIDATION_ERROR.ptu.void.draft_open' : 'payrun.void.draft_open',
       params: { run: payRunId, drafts: drafts.map((d) => d.id).join(', ') },
     });
+  }
+
+  // By its source, by the link of the run, and by the draft a person approved
+  // before that link existed (MNE-001-069). An entry someone already reversed
+  // by hand has its mirror: it is left alone.
+  const { rows: entries } = await client.query<{ id: string }>(
+    `SELECT id FROM journal_entries
+      WHERE entity_id = $1 AND status = 'posted' AND reversed_by_entry_id IS NULL AND NOT is_reversal
+        AND ((source_type = ANY($2) AND source_id = $3)
+             OR id = $4
+             OR id IN (SELECT d.journal_entry_id FROM ai_drafts d
+                        WHERE d.tenant_id = $5 AND d.entity_id = $1 AND ${referenceKeySql("d.payload->>'reference'")} = ANY($6::text[])
+                          AND d.ai_model = $7 AND d.status = 'approved'))
+      ORDER BY source_type COLLATE "C", id`,
+    [entityId, ['pay_run', PAY_RUN_PAYMENT_SOURCE], payRunId, run.journal_entry_id, tenantId, references, PAYROLL_DRAFT_PRODUCER]
+  );
+
+  const ptu = facts
+    ? { year: facts.year, amount: facts.workers.reduce((s, w) => s.plus(w.paid), new Decimal(0)).toFixed(2) }
+    : null;
+  const now: VoidShown = {
+    status: run.status, net: run.net, employees: paychecks.pay, entries: entries.map((e) => e.id), ptu,
+  };
+  if (shown && !isDeepStrictEqual(shown, now)) {
+    throw new ConflictError({ key: VOID_CHANGED, params: { run: payRunId } });
   }
 
   const { rows: removed } = await client.query<{ jurisdiction: string }>(
@@ -178,20 +228,6 @@ async function voidOn(
   );
   if (settled.length > 0) throw taxRefusal(door, payRunId, settled.map((r) => r.tax));
 
-  // By its source, by the link of the run, and by the draft a person approved
-  // before that link existed (MNE-001-069). An entry someone already reversed
-  // by hand has its mirror: it is left alone.
-  const { rows: entries } = await client.query<{ id: string }>(
-    `SELECT id FROM journal_entries
-      WHERE entity_id = $1 AND status = 'posted' AND reversed_by_entry_id IS NULL AND NOT is_reversal
-        AND ((source_type = ANY($2) AND source_id = $3)
-             OR id = $4
-             OR id IN (SELECT d.journal_entry_id FROM ai_drafts d
-                        WHERE d.tenant_id = $5 AND d.entity_id = $1 AND d.payload->>'reference' = ANY($6::text[])
-                          AND d.ai_model = $7 AND d.status = 'approved'))
-      ORDER BY source_type COLLATE "C", id`,
-    [entityId, ['pay_run', PAY_RUN_PAYMENT_SOURCE], payRunId, run.journal_entry_id, tenantId, references, PAYROLL_DRAFT_PRODUCER]
-  );
   const mirrors: Array<{ id: string; number: string }> = [];
   for (const entry of entries) {
     const { reversal, followUps } = await voidJournalEntryInTx(client, entry.id, userId, reason);
@@ -211,13 +247,13 @@ async function voidOn(
     ? await takeOutOfMonthlyQuotas(client, scope, payRunId)
     : { changed: [], settled: [] };
   if (quotas.settled.length > 0) {
-    throw taxRefusal(door, payRunId, quotas.settled.map((q) => `${q.taxType} MX ${q.month} ${q.amount}`));
+    throw new ConflictError({
+      key: 'payrun.void.month_not_pending',
+      params: { run: payRunId, rows: quotas.settled.map((q) => `${q.taxType} MX ${q.month} ${q.amount}`).join('; ') },
+    });
   }
 
   const reversals = mirrors.map((m) => m.number);
-  const ptu = facts
-    ? { year: facts.year, amount: facts.workers.reduce((s, w) => s.plus(w.paid), new Decimal(0)).toFixed(2) }
-    : null;
   await registrarAuditoria(client, {
     tenantId, legalEntityId: entityId, userId, action: 'void', entityType: 'pay_runs', entityId: payRunId,
     oldValues: { status: run.status },
@@ -228,13 +264,14 @@ async function voidOn(
     mirrors: mirrors.map((m) => m.id),
     result: {
       from: run.status,
-      workers: facts ? facts.workers.length : paychecks.workers,
+      shown: now,
+      workers: paychecks.workers,
       ptu,
       reversals,
       taxRows: removed.length,
       quotas: quotas.changed,
       suaMonths: run.status === 'approved' ? await suaMonthsOf(client, scope, payRunId, run) : [],
-      laterRuns: await laterRunsOf(client, tenantId, payRunId, run.status === 'approved'),
+      laterRuns: await laterRunsOf(client, scope, payRunId, run.status === 'approved'),
       federalDatesKept: removed.some((r) => r.jurisdiction === 'US-FEDERAL') && (await hasFederalDeposits(client, scope)),
     },
   };
@@ -261,7 +298,7 @@ function statusRefusal(door: Door, run: string, status: PayRunStatus): ConflictE
  * contract it was calculated with, so they are the employee's of today, read
  * as the calculation reads them; the text says so.
  */
-async function subsidyOutsideRegime(client: pg.PoolClient, tenantId: string, payRunId: string): Promise<ConflictError | null> {
+async function subsidyOutsideRegime(client: pg.PoolClient, scope: EntityScope, payRunId: string): Promise<ConflictError | null> {
   const { rows } = await client.query<{
     worker: string; regime: string | null; contract: string | null; not_withheld: string; in_cash: string;
   }>(
@@ -269,10 +306,10 @@ async function subsidyOutsideRegime(client: pg.PoolClient, tenantId: string, pay
             LEAST(p.subsidio_empleo, p.isr_withheld)::text AS not_withheld,
             COALESCE(p.subsidio_entregado_efectivo, 0)::text AS in_cash
        FROM paychecks p
-       JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+       JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id AND e.entity_id = $3
       WHERE p.pay_run_id = $1 AND p.tenant_id = $2 AND p.subsidio_empleo > 0
       ORDER BY e.employee_number COLLATE "C"`,
-    [payRunId, tenantId]
+    [payRunId, scope.tenantId, scope.entityId]
   );
   const theirs = rows.filter((r) =>
     (r.regime?.trim() || WAGES_REGIME) !== WAGES_REGIME || !SUBORDINATE_CONTRACTS.test(r.contract?.trim() || '01')
@@ -304,8 +341,10 @@ async function suaMonthsOf(
        FROM tax_form_filings f
       WHERE f.tenant_id = $1 AND f.entity_id = $2 AND f.form_type = 'sua'
         AND f.tax_year || '-' || f.period BETWEEN $3 AND $4
-        AND EXISTS (SELECT 1 FROM paychecks p WHERE p.pay_run_id = $5 AND p.tenant_id = $1
-                     AND COALESCE(p.imss_employer, 0) + COALESCE(p.imss_employee, 0) + COALESCE(p.infonavit_employer, 0) > 0)
+        AND EXISTS (SELECT 1 FROM paychecks p
+                      JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id AND e.entity_id = $2
+                     WHERE p.pay_run_id = $5 AND p.tenant_id = $1
+                       AND COALESCE(p.imss_employer, 0) + COALESCE(p.imss_employee, 0) + COALESCE(p.infonavit_employer, 0) > 0)
       ORDER BY 1`,
     [scope.tenantId, scope.entityId, inicioDeMes(period.period_start).slice(0, 7), finDeMes(period.period_end).slice(0, 7), payRunId]
   );
@@ -325,19 +364,20 @@ async function suaMonthsOf(
  *    social-welfare-exemption.ts);
  *  · the same garnishment order, whatever the year.
  */
-async function laterRunsOf(client: pg.PoolClient, tenantId: string, payRunId: string, wasApproved: boolean): Promise<LaterRun[]> {
+async function laterRunsOf(client: pg.PoolClient, scope: EntityScope, payRunId: string, wasApproved: boolean): Promise<LaterRun[]> {
   const { rows } = await client.query<LaterRun>(
     `SELECT o.id, o.status, op.pay_date::text AS pay_date
        FROM pay_runs v
        JOIN pay_periods vp ON vp.id = v.pay_period_id AND vp.tenant_id = v.tenant_id
        JOIN pay_runs o ON o.tenant_id = v.tenant_id AND o.id <> v.id AND o.status IN ('calculated', 'approved', 'paid')
        JOIN pay_periods op ON op.id = o.pay_period_id AND op.tenant_id = o.tenant_id
+       JOIN pay_schedules os ON os.id = op.pay_schedule_id AND os.tenant_id = op.tenant_id AND os.entity_id = $4
       WHERE v.id = $1 AND v.tenant_id = $2
         AND EXISTS (
           SELECT 1
             FROM paychecks vc
             JOIN paychecks oc ON oc.pay_run_id = o.id AND oc.tenant_id = v.tenant_id AND oc.employee_id = vc.employee_id
-            JOIN employees e ON e.id = vc.employee_id AND e.tenant_id = v.tenant_id
+            JOIN employees e ON e.id = vc.employee_id AND e.tenant_id = v.tenant_id AND e.entity_id = $4
            WHERE vc.pay_run_id = v.id AND vc.tenant_id = v.tenant_id
              AND (o.pay_period_id = v.pay_period_id
                OR (e.country_code = 'MX' AND date_trunc('month', op.pay_date) = date_trunc('month', vp.pay_date)
@@ -351,7 +391,7 @@ async function laterRunsOf(client: pg.PoolClient, tenantId: string, payRunId: st
                                  JOIN paycheck_deductions od ON od.garnishment_id = vd.garnishment_id AND od.paycheck_id = oc.id
                                 WHERE vd.paycheck_id = vc.id))))
       ORDER BY op.pay_date, o.created_at, o.id`,
-    [payRunId, tenantId, wasApproved]
+    [payRunId, scope.tenantId, wasApproved, scope.entityId]
   );
   return rows;
 }

@@ -258,7 +258,10 @@ export interface PtuRunFacts {
   workers: Array<{ employee_id: string; employee_number: string; paid: string }>;
 }
 
-export async function ptuRunFacts(client: pg.PoolClient, tenantId: string, payRunId: string): Promise<PtuRunFacts | null> {
+/** With `entityId`, only the workers of that company (MNE-001-1099). */
+export async function ptuRunFacts(
+  client: pg.PoolClient, tenantId: string, payRunId: string, entityId: string | null = null
+): Promise<PtuRunFacts | null> {
   const { rows } = await client.query<{ entity_id: string; employee_id: string; employee_number: string; detail: PtuDetail; paid: string }>(
     `SELECT e.entity_id, p.employee_id, e.employee_number, p.calculation_details -> $3 AS detail,
             (SELECT COALESCE(SUM(pe.amount), 0) FROM paycheck_earnings pe
@@ -266,8 +269,9 @@ export async function ptuRunFacts(client: pg.PoolClient, tenantId: string, payRu
        FROM paychecks p
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
       WHERE p.pay_run_id = $1 AND p.tenant_id = $2 AND p.calculation_details ? $3
+        AND ($5::uuid IS NULL OR e.entity_id = $5)
       ORDER BY e.employee_number COLLATE "C"`,
-    [payRunId, tenantId, PTU_DETAIL, PTU_EARNING]
+    [payRunId, tenantId, PTU_DETAIL, PTU_EARNING, entityId]
   );
   if (rows.length === 0) return null;
   return {

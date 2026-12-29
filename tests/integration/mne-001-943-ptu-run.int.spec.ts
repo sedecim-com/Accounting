@@ -52,7 +52,7 @@ const same = (x: string): string => x;
 const plain = { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same };
 
 interface CliResult { exitCode?: number; out: string; err: string }
-async function cli(argv: string[], fx: Fixture = f): Promise<CliResult> {
+async function cli(argv: string[], fx: Fixture = f, confirm?: (question: string) => Promise<boolean>): Promise<CliResult> {
   const r: CliResult = { out: '', err: '' };
   const out = vi.spyOn(process.stdout, 'write').mockImplementation((c) => { r.out += String(c); return true; });
   const err = vi.spyOn(process.stderr, 'write').mockImplementation((c) => { r.err += String(c); return true; });
@@ -62,6 +62,7 @@ async function cli(argv: string[], fx: Fixture = f): Promise<CliResult> {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
+      ...(confirm && { confirm }),
     });
     await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
   } finally {
@@ -323,6 +324,19 @@ describe('ptu run, the PTU of 2025 paid from its sheet', () => {
     const rehearsal = await cli(['ptu', 'void', runs.second, '--dry-run', '--json']);
     expect(rowOf(rehearsal)).toMatchObject({ outcome: 'dry_run', employees: 1, ptu: '12007.06' });
     expect(await provision()).toBe('0.00');
+
+    // The pay changes while the question waits: nothing is written, and it is asked again.
+    const asked: string[] = [];
+    const net = (by: number) => query('UPDATE paychecks SET net_pay = net_pay + $2 WHERE pay_run_id = $1', [runs.second, by]);
+    const no = await cli(['ptu', 'void', runs.second, '--reason', 'x'], f, async (question) => {
+      asked.push(question);
+      if (asked.length === 1) await net(1);
+      return asked.length === 1;
+    });
+    expect(asked, no.err).toHaveLength(2);
+    expect(no.err).toContain('changed after it was shown');
+    expect(await provision()).toBe('0.00');
+    await net(-1);
 
     const done = await cli(['ptu', 'void', runs.second, '--reason', 'Paid from the wrong account', '--yes', '--json']);
     expect(done.err).toBe('');

@@ -10,7 +10,7 @@ import { approvePayRun, calculatePayRun, createPayRun, markPayRunPaid } from '..
 import { postPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
 import { voidPayRun } from '../../src/services/payroll/common/pay-run-void.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 
 // ============================================================
@@ -141,6 +141,18 @@ describe('MNE-001-1245 · an approved run that gave the subsidy to a retiree', (
       `UPDATE paychecks SET subsidio_entregado_efectivo = 91.02 WHERE pay_run_id = $1 AND tenant_id = $2
           AND employee_id = (SELECT id FROM employees WHERE tenant_id = $2 AND employee_number = 'MX-1245-B')`, [id, f.tenantId]);
     expect((await dryRun(id)).err).toContain('MX-1245-B 264.30; MX-1245-C 264.30; MX-1245-D 264.30. Of the total, 91.02 was subsidy handed over in cash.');
+
+    // A worker whose record is of a sister company today is not named to this one, nor is their cash.
+    const sister = await crearEntidadHermana(f, 'MNE-001-1245 · sister');
+    const move = (number: string, entityId: string) =>
+      query('UPDATE employees SET entity_id = $3 WHERE tenant_id = $1 AND employee_number = $2', [f.tenantId, number, entityId]);
+    await move('MX-1245-B', sister.entityId);
+    const ours = await dryRun(id);
+    expect(ours.exitCode).toBe(5);
+    expect(ours.err).toContain('Missing, by employee: MX-1245-C 264.30; MX-1245-D 264.30. What another');
+    expect(ours.err).not.toContain('MX-1245-B');
+    expect(ours.err).not.toContain('91.02');
+    await move('MX-1245-B', f.entityId);
 
     // Their record was the wrong one: nothing is missing, and a paid run is refused as any other.
     for (const n of ['B', 'C', 'D']) await record(`MX-1245-${n}`, '02');
