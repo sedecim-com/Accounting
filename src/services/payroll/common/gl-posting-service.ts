@@ -80,11 +80,13 @@ export function wagesRecognitionOf(value: string): WagesRecognition {
 
 /**
  * A reversed run entry still blocks the run: nothing clears the link or the
- * approved draft yet. The refusal says so, so the operator knows the next step.
+ * approved draft yet. A run that is not paid is voided and made again
+ * (MNE-001-1099). The refusal says both, so the operator knows the next step.
  */
 const REVERSED_ENTRY_NOTE =
-  'If that entry was reversed, the run cannot be booked again until its link is cleared, ' +
-  'which no command does yet (catalog row `pay-run reverse`, pending)';
+  'If that entry was reversed, the run is not booked again: while it is not paid, void it with ' +
+  '`mnemosine pay-run void` and make a new one; for a paid run no command clears the link yet ' +
+  '(catalog row `pay-run reverse`, pending)';
 
 interface MappedAccount {
   id: string;

@@ -13,6 +13,7 @@ import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { approvePayRun, calculatePayRun, createPayRun, markPayRunPaid } from '../../src/services/payroll/common/pay-run-service.js';
 import { draftPayRunEntry, postPayRunEntry, previewPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
 import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
+import { voidPayRun } from '../../src/services/payroll/common/pay-run-void.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -456,6 +457,15 @@ describe('ptu run, a worker with less than three years of service', () => {
     expect((await sheet()).row).toMatchObject({ position_average: '55000.00', prior_average: '0.00', cap: '55000.00', paid: '55000.00' });
     expect((await sheet('--position-average', 'N=58000')).row).toMatchObject({ position_average: '58000.00', paid: '58000.00' });
     runId = await bonusRun(await period('2026-06-01', '2026-06-30', '2026-06-30'));
+    expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
+  });
+
+  // MNE-001-1099: the act is one, and this door takes the lock of the PTU year too.
+  it('`pay-run void` voids a PTU run as well, and its worker can be paid again', async () => {
+    const done = await voidPayRun(scope, runId, { userId: f.userId, reason: 'Paid with the wrong average' });
+    expect(done).toMatchObject({ from: 'calculated', workers: 1, ptu: { year: 2025, amount: '55000.00' }, reversals: [] });
+    await expect(voidPayRun(scope, runId, { userId: f.userId, reason: 'again' })).rejects.toThrow('was already voided');
+    runId = await bonusRun(await period('2026-07-01', '2026-07-31', '2026-07-31'));
     expect(rowOf(await run())).toMatchObject({ employees: 1, gross: '55000.00' });
   });
 });

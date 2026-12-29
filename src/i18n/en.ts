@@ -12539,6 +12539,17 @@ WHAT IS RECORDED
   'help.pay_run.post.option.method':
     'how the net pay moves: direct_deposit, check or cash; required, never assumed: a terminal asks for it',
   'help.pay_run.post.option.post': 'post the entry to the ledger now instead of leaving a draft for review',
+  'help.pay_run.void.description':
+    'Void a run that is not paid, whole and with its reason: its entries are reversed and its period takes a new run; irreversible',
+  'help.pay_run.void.argument.id': 'pay run to void: a draft, calculated or approved one',
+  'help.pay_run.void.footer':
+    'Reverses the entry of the run and its payment entry, takes its pending employer tax out, and leaves the run voided with its reason. With the ' +
+    'quotas booked once a month, the month is added again from the runs that stay. To take one worker out of a run that is not approved, calculate it again without them.\n' +
+    'Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes is no longer pending.\n' +
+    '\nExamples:\n' +
+    '  See what it would undo, then do it:\n' +
+    '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
+    '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "Calculated with the wages of another month"',
   'help.pay_run.deposit.description': 'The US direct-deposit file of a run, the one a person delivers to the bank',
   'help.pay_run.deposit.generate.description':
     'Build the ACH (NACHA) file of an approved US run and name each paycheck it does not carry, with the reason; nothing is sent to the bank',
@@ -16999,7 +17010,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   // A period holds one regular run (MNE-001-659, #601).
   'payrun.create.regular_run_exists':
     'Pay period {period} already has a regular run, {run}, in status {status}: a period holds one regular run. ' +
-    'No run was created. That run is calculated again while it is not approved; a payment apart from the ' +
+    'No run was created. That run is calculated again while it is not approved, and one not yet paid is voided whole ' +
+    '(`mnemosine pay-run void {run}`), which frees the period; a payment apart from the ' +
     'regular one (a year-end bonus, a final settlement, an off-cycle payment) goes in a run of that type ' +
     '(bonus, final, off_cycle).',
   'payrun.calculate.file_required':
@@ -17042,12 +17054,46 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payroll.parameter.uma_monthly': 'Monthly UMA',
   'payrun.approve.confirm':
     'You are about to APPROVE run {id} ({employees, plural, one {# employee} other {# employees}}, ' +
-    'net pay {net}) and write its employer liability. Approval is not undone. Continue?',
+    'net pay {net}) and write its employer liability. An approved run is not calculated again. Continue?',
   'payrun.approve.aborted': 'Nothing changed: the run was not approved.',
   'payrun.approve.done': 'Run {id} approved · {status}',
   'payrun.approve.repeated': 'Run {id} was already approved under this key: the recorded result is shown · {status}',
   'payrun.approve.dry_run': 'Dry run: run {id} was approved and rolled back; it is still {status}.',
   'payrun.mark_paid.not_approved': 'Run {id} is {status}: only an approved run is marked paid. Nothing was written.',
+  // --- pay-run void (MNE-001-1099, #1416) ---
+  'payrun.void.key_not_needed': 'a voided run is refused the second time, so a retry changes nothing',
+  'payrun.void.confirm':
+    'Void run {id} ({status}, {employees, plural, one {# employee} other {# employees}}, net pay {net}) and reverse ' +
+    '{entries, plural, =0 {no entry} one {# posted entry} other {# posted entries}}? A voided run does not come back.',
+  'payrun.void.aborted': 'Nothing changed: the run was not voided. Without a terminal to answer on, pass --yes.',
+  'payrun.void.dry_run': 'Dry run: run {id} was voided and rolled back; nothing was written.',
+  'payrun.void.done': 'Run {id} voided. Its period takes a new run: `mnemosine pay-run create --period <id>`.',
+  'payrun.void.sua_generated':
+    'The SUA of {months} was already generated: its file still has the days of this run. Generate it again before it is filed; if it was, correct it with the IMSS.',
+  'payrun.void.later_calculated':
+    'These calculated runs pay the same workers and may have counted this one (yearly caps, subsidy of the month, same period): calculate them again: {runs}',
+  'payrun.void.later_approved':
+    'These approved or paid runs pay the same workers and may have counted this one; they keep their figures. Review them: {runs}',
+  'payrun.void.federal_dates_kept':
+    'The due dates of the federal deposits of the other runs are not calculated again: one this run brought forward stays on the earlier day, never on a later one.',
+  'payrun.void.paid':
+    'Pay run {run} is paid: the money already left, and it is not voided here. What a worker is still owed goes in another run ' +
+    'of the period (`mnemosine pay-run create --type correction`). Nothing was written.',
+  'payrun.void.already': 'Pay run {run} was already voided. Nothing was written.',
+  'payrun.void.calculating':
+    'Pay run {run} was left half calculated: finish it with `mnemosine pay-run calculate {run}` and then void it. Nothing was written.',
+  'payrun.void.stamped':
+    'Pay run {run} is not voided: {count, plural, one {# of its paychecks has} other {# of its paychecks have}} a payroll CFDI in ' +
+    'force, which would still state the pay before the SAT. The CFDI is cancelled first, and no command here cancels one of payroll ' +
+    'yet. Nothing was written.',
+  'payrun.void.in_deposit_file':
+    'Pay run {run} is not voided: {count, plural, one {# of its paychecks is} other {# of its paychecks are}} in a deposit file. If the ' +
+    'bank has the file, those workers are being paid. No command here takes a file back without putting another in its place. Nothing was written.',
+  'payrun.void.draft_open':
+    'Pay run {run} waits for review in {drafts}: reject each of those drafts in `mnemosine review` first. Nothing was written.',
+  'payrun.void.tax_not_pending':
+    'Pay run {run} is not voided: these taxes of it are no longer pending, and what was deposited is not rewritten: {rows}. Settle the ' +
+    'deposit with the authority and keep the run; what a worker is still owed goes in another run of the period. Nothing was written.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} is not valid: use one of {allowed}. Nothing was written.',
   'paycalendar.number_invalid': '{flag} {value} is not valid: use a whole number from {min} to {max}.',

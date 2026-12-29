@@ -107,7 +107,7 @@ const BOOKED_ROWS = `
       FROM paychecks pc
       JOIN pay_runs r ON r.id = pc.pay_run_id AND r.tenant_id = $2
       JOIN journal_entries je ON je.id = r.journal_entry_id AND je.entity_id = $1 AND je.status = 'posted'
-     WHERE pc.tenant_id = $2 AND pc.cfdi_uuid IS NOT NULL
+     WHERE pc.tenant_id = $2 AND pc.cfdi_uuid IS NOT NULL AND r.status <> 'voided'
 `;
 
 const SQL_CENSUS = `

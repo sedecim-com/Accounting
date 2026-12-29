@@ -1,0 +1,534 @@
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { Command } from 'commander';
+import { v4 as uuidv4 } from 'uuid';
+import { closeDatabase, query, withTransaction } from '../../src/database/connection.js';
+import { entityScope, type EntityScope } from '../../src/database/scope.js';
+import { resolveEntity } from '../../src/ai/context.js';
+import { approveDraft, resolveReviewer } from '../../src/ai/draft-service.js';
+import { registerPayRunCommand } from '../../src/cli/pay-run-command.js';
+import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import { approvePayRun, calculatePayRun, createPayRun, markPayRunPaid } from '../../src/services/payroll/common/pay-run-service.js';
+import { draftPayRunEntry, postPayRunEntry } from '../../src/services/payroll/common/gl-posting-service.js';
+import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-nomina-generator.js';
+import { emptyReading, loadCensus } from '../../src/services/sat-census/census.js';
+import { reconcileCensus } from '../../src/services/sat-census/reconcile.js';
+import { voidPayRun } from '../../src/services/payroll/common/pay-run-void.js';
+import { seedPayrollAccountMapping } from '../../src/services/payroll/common/payroll-account-mapping-seed.js';
+import { encrypt } from '../../src/utils/encryption.js';
+import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
+
+// ============================================================
+// MNE-001-1099 (#1416) · A PAY RUN NOT YET PAID IS VOIDED WHOLE
+//
+// Only `ptu void` wrote `voided`: any other run approved by mistake stayed in
+// the ledger, in the employer's quotas of the month and in the yearly caps.
+// `pay-run void` undoes it whole, and refuses, by key, what would leave
+// something outside.
+//
+// The quotas of the two workers are not worked by hand here: what is held is
+// that the month-end row equals the approved runs that stay, to the cent.
+// Synthetic data.
+// ============================================================
+
+let f: Fixture;
+let scope: EntityScope;
+let email: string;
+let schedule: string;
+const worker: string[] = [];
+const same = (x: string): string => x;
+const plain = { dim: same, bold: same, cyan: same, red: same, green: same, yellow: same };
+
+interface CliResult { exitCode?: number; out: string; err: string; asked: string[] }
+async function cli(argv: string[], answer?: boolean, entityId = f.entityId): Promise<CliResult> {
+  const r: CliResult = { out: '', err: '', asked: [] };
+  const out = vi.spyOn(process.stdout, 'write').mockImplementation((c) => { r.out += String(c); return true; });
+  const err = vi.spyOn(process.stderr, 'write').mockImplementation((c) => { r.err += String(c); return true; });
+  try {
+    const p = new Command('mnemosine');
+    registerPayRunCommand(p, {
+      palette: plain,
+      shutdown: (c: number) => { r.exitCode = c; },
+      reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
+      ...(answer !== undefined && { confirm: async (q: string) => { r.asked.push(q); return answer; } }),
+    });
+    await p.parseAsync(['node', 'mnemosine', 'pay-run', ...argv, '-e', entityId, '-t', f.tenantId, '-u', email]);
+  } finally {
+    out.mockRestore();
+    err.mockRestore();
+  }
+  return r;
+}
+const rowOf = (r: CliResult): Record<string, unknown> => (JSON.parse(r.out) as { rows: Array<Record<string, unknown>> }).rows[0];
+
+async function period(start: string, end: string, paid = end, scheduleId = schedule): Promise<string> {
+  const id = uuidv4();
+  await query(
+    `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
+     VALUES ($1, $2, $3, $4, $5, $6, 2026, 'draft')`,
+    [id, f.tenantId, scheduleId, start, end, paid]
+  );
+  return id;
+}
+
+type State = 'draft' | 'calculated' | 'approved';
+async function runIn(periodId: string, state: State = 'approved', employees = worker, wage = 5000, runType: 'regular' | 'bonus' = 'regular'): Promise<string> {
+  const input = {
+    tenant_id: f.tenantId, pay_period_id: periodId, run_type: runType, created_by: f.userId,
+    employee_inputs: employees.map((employee_id) => ({ employee_id, earnings: [{ earning_type: 'salary', amount: wage, cfdi_clave_sat: '001' }] })),
+  };
+  const id = await createPayRun(input, scope);
+  if (state === 'draft') return id;
+  await calculatePayRun(id, input, scope);
+  if (state === 'approved') await approvePayRun(id, f.userId, scope);
+  return id;
+}
+const fortnight = async (start: string, end: string, state: State = 'approved') => runIn(await period(start, end), state);
+
+const statusOf = async (id: string) =>
+  (await query<{ status: string }>('SELECT status FROM pay_runs WHERE id = $1 AND tenant_id = $2', [id, f.tenantId])).rows[0].status;
+const undo = (id: string, extra: { dryRun?: boolean } = {}) => voidPayRun(scope, id, { userId: f.userId, reason: 'Wrong wages', ...extra });
+
+/** The employer tax rows of a run, or the month-end rows of a month when `run` is null. */
+const taxes = async (run: string | null, month = ''): Promise<string[]> =>
+  (await query<{ row: string }>(
+    `SELECT concat_ws(' ', tax_type, period_start::text, amount::text, status) AS row FROM employer_tax_liabilities
+      WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id IS NOT DISTINCT FROM $3 AND ($4 = '' OR period_start::text LIKE $4 || '%')
+      ORDER BY tax_type COLLATE "C", period_start`,
+    [f.tenantId, f.entityId, run, month]
+  )).rows.map((r) => r.row);
+
+/** Until `n` transactions of this database wait for a lock that is not a month's. */
+const rowWaited = async (n = 1): Promise<void> => {
+  for (let i = 0; i < 200; i++) {
+    const { rows } = await query<{ n: number }>(
+      `SELECT COUNT(*)::int AS n FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'`);
+    if (rows[0].n >= n) return;
+    await new Promise((r) => setTimeout(r, 25));
+  }
+  throw new Error(`nobody waits (${n})`);
+};
+
+/** Every account of the entity with a posted balance different from zero. */
+const balances = async (): Promise<string[]> =>
+  (await query<{ row: string }>(
+    `SELECT a.code || ' ' || SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::numeric(19,2)::text AS row
+       FROM journal_entry_lines l JOIN journal_entries j ON j.id = l.journal_entry_id JOIN accounts a ON a.id = l.account_id
+      WHERE j.entity_id = $1 AND j.status = 'posted'
+      GROUP BY a.code HAVING SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)) <> 0 ORDER BY 1`,
+    [f.entityId]
+  )).rows.map((r) => r.row);
+
+const entriesOf = async (run: string) =>
+  (await query<{ id: string; source_type: string; reversed: boolean }>(
+    `SELECT id, source_type, reversed_by_entry_id IS NOT NULL AS reversed FROM journal_entries
+      WHERE entity_id = $1 AND source_id = $2 AND status = 'posted' AND NOT is_reversal ORDER BY source_type COLLATE "C"`,
+    [f.entityId, run]
+  )).rows;
+
+beforeAll(async () => {
+  f = await crearInquilino('MNE-001-1099 · void a pay run');
+  scope = entityScope(f.tenantId, f.entityId);
+  email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
+  await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  await loadClassOneRiskPremium(f.tenantId, f.entityId);
+  await seedPayrollAccountMapping(f.entityId, f.tenantId, 'MX', f.userId);
+  schedule = uuidv4();
+  await query(
+    `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+     VALUES ($1, $2, $3, 'Fortnightly', 'quincenal', 'MX', '2026-01-01', true)`,
+    [schedule, f.tenantId, f.entityId]
+  );
+  for (const number of ['V-1', 'V-2']) {
+    const id = uuidv4();
+    worker.push(id);
+    await query(
+      `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name, hire_date, status, country_code,
+         rfc, curp, nss, sbc, riesgo_puesto, tipo_regimen_sat, pay_schedule_id, salary_type, currency_code)
+       VALUES ($1, $2, $3, $4, 'Worker', $4, '2024-01-01', 'active', 'MX', 'XAXX010101000', 'XAXX010101HDFXXX01', '12345678901',
+         '500.0000', '01', '02', $5, 'salary', 'MXN')`,
+      [id, f.tenantId, f.entityId, number, schedule]
+    );
+  }
+}, 180_000);
+
+afterAll(async () => {
+  await drainAttestations();
+  await closeDatabase();
+});
+
+describe('pay-run void', () => {
+  it('a draft and a calculated run are voided, and the period takes a new regular run', async () => {
+    const january = await period('2026-01-01', '2026-01-15');
+    for (const state of ['draft', 'calculated'] as const) {
+      const id = await runIn(january, state);
+      const done = await undo(id);
+      expect(done).toMatchObject({ from: state, reversals: [], taxRows: 0, quotas: [], workers: state === 'draft' ? 0 : 2 });
+      expect(await statusOf(id)).toBe('voided');
+    }
+    const next = await runIn(january);
+    expect(await statusOf(next)).toBe('approved');
+    await undo(next);
+  });
+
+  it('an approved run with its two entries posted leaves nothing behind: ledger, taxes, status, reason and audit', async () => {
+    expect(await balances()).toEqual([]);
+    const id = await fortnight('2026-01-16', '2026-01-31');
+    await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+    expect((await entriesOf(id)).map((e) => e.source_type)).toEqual(['pay_run', 'pay_run_payment']);
+    expect(await balances()).not.toEqual([]);
+    const owed = await taxes(id);
+    expect(owed.length).toBeGreaterThan(0);
+
+    const rehearsal = await cli(['void', id, '--dry-run', '--json']);
+    expect(rehearsal.exitCode, rehearsal.err).toBe(0);
+    expect(rowOf(rehearsal)).toMatchObject({ id, outcome: 'dry_run', was: 'approved', employees: 2, entries_reversed: 2, reversals: [], tax_rows_removed: owed.length });
+    expect(await statusOf(id)).toBe('approved');
+    expect(await taxes(id)).toEqual(owed);
+
+    expect((await cli(['void', id, '--yes'])).exitCode).toBe(2); // no --reason
+    const no = await cli(['void', id, '--reason', 'Wrong wages'], false);
+    expect(no.err).toContain('the run was not voided');
+    expect(no.asked[0]).toContain('reverse 2 posted entries');
+    expect(await statusOf(id)).toBe('approved');
+
+    const done = await cli(['void', id, '--reason', 'Wrong wages', '--yes', '--json']);
+    expect(done.exitCode, done.err).toBe(0);
+    expect(rowOf(done).outcome).toBe('voided');
+    expect(rowOf(done).reversals).toHaveLength(2);
+    expect(await balances()).toEqual([]);
+    expect(await taxes(id)).toEqual([]);
+    const { rows: [run] } = await query(
+      'SELECT status, void_reason, voided_at IS NOT NULL AS dated FROM pay_runs WHERE id = $1 AND tenant_id = $2', [id, f.tenantId]);
+    expect(run).toEqual({ status: 'voided', void_reason: 'Wrong wages', dated: true });
+    const { rows: audit } = await query(
+      `SELECT old_values ->> 'status' AS was, new_values ->> 'status' AS now, reason FROM audit_log
+        WHERE tenant_id = $1 AND entity_type = 'pay_runs' AND entity_id = $2 AND action = 'void'`, [f.tenantId, id]);
+    expect(audit).toEqual([{ was: 'approved', now: 'voided', reason: 'Wrong wages' }]);
+
+    // A second call reverses nothing.
+    const again = await cli(['void', id, '--reason', 'again', '--yes']);
+    expect(again.exitCode).toBe(5);
+    expect(again.err).toContain('was already voided');
+    expect(await balances()).toEqual([]);
+  });
+
+  it('two calls at once: one voids, the other is refused, and each entry has one mirror', async () => {
+    const id = await fortnight('2026-02-01', '2026-02-15');
+    await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+    const both = await Promise.allSettled([undo(id), undo(id)]);
+    expect(both.map((r) => r.status).sort()).toEqual(['fulfilled', 'rejected']);
+    expect((both.find((r) => r.status === 'rejected') as PromiseRejectedResult).reason).toMatchObject({ messageKey: { key: 'payrun.void.already' } });
+    expect(await balances()).toEqual([]);
+  });
+
+  // The SAT census read a voided run as booked: its entry stays posted beside its mirror.
+  it('a receipt already cancelled does not stop it, and the census no longer says it is in the ledger', async () => {
+    const id = await fortnight('2026-05-01', '2026-05-15');
+    await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+    const uuid = uuidv4();
+    await query(
+      `UPDATE paychecks SET cfdi_status = 'cancelled', cfdi_uuid = $3 WHERE pay_run_id = $1 AND tenant_id = $2 AND employee_id = $4`,
+      [id, f.tenantId, uuid, worker[0]]);
+    await loadCensus(scope, { source: 'metadata', fileName: 'may.txt', sha256: '9'.repeat(64), loadedBy: null }, {
+      ...emptyReading(),
+      rows: [{
+        uuid, direction: 'issued', cfdiType: 'N', issuerRfc: 'XAXX010101000', receiverRfc: 'XAXX010101000',
+        issuedAt: '2026-05-15 10:00:00', amount: '5000.00', satStatus: 'cancelled', cancelledAt: '2026-05-16 10:00:00', source: 'metadata',
+      }],
+    });
+    const census = async () => {
+      const r = await reconcileCensus(scope, '2026-05-01', '2026-05-31', ['N']);
+      return { cancelledBooked: r.cancelledBooked.length, cancelledUnbooked: r.cancelledUnbooked };
+    };
+    expect(await census()).toEqual({ cancelledBooked: 1, cancelledUnbooked: 0 });
+    await undo(id);
+    expect(await census()).toEqual({ cancelledBooked: 0, cancelledUnbooked: 1 });
+  });
+
+  it('an entry already reversed by hand is left alone, and the other one is reversed', async () => {
+    const id = await fortnight('2026-02-16', '2026-02-28');
+    await postPayRunEntry(id, f.userId, f.tenantId, f.entityId, 'check');
+    const [entry] = await entriesOf(id);
+    await reverseJournalEntry(entry.id, f.userId, { reason: 'By hand' });
+    expect((await undo(id)).reversals).toHaveLength(1);
+    expect((await entriesOf(id)).every((e) => e.reversed)).toBe(true);
+    expect(await balances()).toEqual([]);
+  });
+
+  it('a draft waiting for review is refused, and once approved there its entries are reversed too', async () => {
+    const id = await fortnight('2026-03-01', '2026-03-15');
+    const { draftId, paymentDraftId } = await draftPayRunEntry(id, f.tenantId, f.entityId, 'check');
+    const waiting = await cli(['void', id, '--reason', 'test', '--yes']);
+    expect(waiting.exitCode).toBe(5);
+    for (const d of [draftId, paymentDraftId]) expect(waiting.err).toContain(d);
+    const ctx = await resolveEntity(f.entityId);
+    const reviewer = await resolveReviewer(f.tenantId, email);
+    for (const d of [draftId, paymentDraftId!]) await approveDraft(ctx, d, reviewer, 'test');
+    expect((await undo(id)).reversals).toHaveLength(2);
+    expect(await balances()).toEqual([]);
+  });
+
+  it('refused, with nothing written: paid, stamped, in a deposit file, a tax no longer pending', async () => {
+    const id = await fortnight('2026-03-16', '2026-03-31');
+    const refused = async (words: string) => {
+      const before = [await statusOf(id), ...(await taxes(id))];
+      const r = await cli(['void', id, '--reason', 'test', '--yes']);
+      expect(r.exitCode, r.err).toBe(5);
+      expect(r.err).toContain(words);
+      expect([await statusOf(id), ...(await taxes(id))]).toEqual(before);
+    };
+    await query(`UPDATE paychecks SET cfdi_status = 'stamped', cfdi_uuid = $3 WHERE pay_run_id = $1 AND tenant_id = $2 AND employee_id = $4`, [id, f.tenantId, uuidv4(), worker[0]]);
+    await refused('1 of its paychecks has a payroll CFDI in force');
+    await query(`UPDATE paychecks SET cfdi_status = 'cancelled' WHERE pay_run_id = $1 AND tenant_id = $2`, [id, f.tenantId]);
+
+    const batch = uuidv4();
+    await query(
+      `INSERT INTO direct_deposit_batches (id, tenant_id, pay_run_id, rail, status, total_amount, entry_count, effective_date)
+       VALUES ($1, $2, $3, 'ach_nacha', 'draft', 100, 2, '2026-03-31')`, [batch, f.tenantId, id]);
+    await query(`UPDATE paychecks SET direct_deposit_batch_id = $3 WHERE pay_run_id = $1 AND tenant_id = $2`, [id, f.tenantId, batch]);
+    await refused('2 of its paychecks are in a deposit file');
+    await query(`UPDATE paychecks SET direct_deposit_batch_id = NULL WHERE pay_run_id = $1 AND tenant_id = $2`, [id, f.tenantId]);
+
+    const setTax = (status: string) => query(
+      `UPDATE employer_tax_liabilities SET status = $3 WHERE pay_run_id = $1 AND tenant_id = $2 AND tax_type = 'imss_employer'`, [id, f.tenantId, status]);
+    await setTax('deposited');
+    await refused('these taxes of it are no longer pending');
+    await setTax('pending');
+
+    await query(`UPDATE pay_runs SET status = 'calculating' WHERE id = $1 AND tenant_id = $2`, [id, f.tenantId]);
+    await refused('was left half calculated');
+    await query(`UPDATE pay_runs SET status = 'approved' WHERE id = $1 AND tenant_id = $2`, [id, f.tenantId]);
+
+    await markPayRunPaid(id, scope);
+    await refused('is paid: the money already left');
+  });
+
+  // A calculation and a deposit file take the run, then its paychecks; a stamp, its paycheck and then the run.
+  it('the locks: no deadlock with a deposit file or a stamp under way, and a stamp that waited finds it voided', async () => {
+    const id = await fortnight('2026-12-01', '2026-12-15');
+    const first = (await query<{ id: string }>('SELECT id FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2 ORDER BY id', [id, f.tenantId])).rows[0].id;
+    let voiding: Promise<unknown> | undefined;
+    // A deposit file under way that ends up writing nothing on the paychecks.
+    await withTransaction(async (file) => {
+      await file.query('SELECT 1 FROM pay_runs WHERE id = $1 AND tenant_id = $2 FOR UPDATE', [id, f.tenantId]);
+      voiding = undo(id, { dryRun: true });
+      await rowWaited();
+      await file.query('UPDATE paychecks SET payment_method = payment_method WHERE pay_run_id = $1 AND tenant_id = $2', [id, f.tenantId]);
+    });
+    await expect(voiding).resolves.toMatchObject({ from: 'approved' });
+    // A stamp under way: the void waits for it and reads its result.
+    await withTransaction(async (stamp) => {
+      await stamp.query('SELECT 1 FROM paychecks WHERE id = $1 AND tenant_id = $2 FOR NO KEY UPDATE', [first, f.tenantId]);
+      voiding = undo(id);
+      voiding.catch(() => undefined);
+      await rowWaited();
+      await stamp.query('SELECT 1 FROM pay_runs WHERE id = $1 AND tenant_id = $2 FOR KEY SHARE', [id, f.tenantId]);
+      await stamp.query(`UPDATE paychecks SET cfdi_status = 'stamped', cfdi_uuid = $3 WHERE id = $1 AND tenant_id = $2`, [first, f.tenantId, uuidv4()]);
+    });
+    await expect(voiding).rejects.toMatchObject({ messageKey: { key: 'payrun.void.stamped' } });
+    await query(`UPDATE paychecks SET cfdi_status = 'cancelled' WHERE id = $1 AND tenant_id = $2`, [first, f.tenantId]);
+    // The real stamp, waiting for a void that holds the run and its paychecks: it is refused before the PAC.
+    let stamping: Promise<unknown> | undefined;
+    await withTransaction(async (ledger) => {
+      await ledger.query('LOCK TABLE audit_log IN SHARE ROW EXCLUSIVE MODE');
+      voiding = undo(id);
+      await rowWaited();
+      stamping = generateAndStampCfdiNomina(first, { tenantId: f.tenantId, userId: f.userId }, scope);
+      stamping.catch(() => undefined);
+      await rowWaited(2);
+    });
+    await voiding;
+    await expect(stamping).rejects.toMatchObject({ messageKey: { key: 'payrun.cfdi.run_not_approved', params: { status: 'voided' } } });
+  });
+
+  it('a run of a sister company or of another firm is not found, and stays as it was', async () => {
+    const id = await fortnight('2026-04-01', '2026-04-15');
+    const sister = await crearEntidadHermana(f, 'MNE-001-1099 · sister');
+    const other = await crearInquilino('MNE-001-1099 · another firm');
+    for (const s of [entityScope(f.tenantId, sister.entityId), entityScope(other.tenantId, other.entityId)]) {
+      await expect(voidPayRun(s, id, { userId: f.userId, reason: 'x' })).rejects.toMatchObject({ statusCode: 404 });
+    }
+    expect(await statusOf(id)).toBe('approved');
+    expect((await taxes(id)).length).toBeGreaterThan(0);
+    await undo(id);
+  });
+
+  it('names the runs of the same workers that may have counted it, and the month whose SUA was generated', async () => {
+    const first = await fortnight('2026-04-16', '2026-04-30');
+    // Another month, no yearly exemption used: it read nothing of the first one.
+    const may = await fortnight('2026-05-16', '2026-05-31', 'calculated');
+    const april = await runIn(await period('2026-04-20', '2026-04-20', '2026-04-30'), 'calculated', [worker[0]]);
+    await query(
+      `INSERT INTO tax_form_filings (tenant_id, entity_id, form_type, tax_year, period, status, data)
+       VALUES ($1, $2, 'sua', 2026, '04', 'draft', '{}'), ($1, $2, 'sua', 2026, '05', 'draft', '{}')`, [f.tenantId, f.entityId]);
+    const r = await cli(['void', first, '--dry-run', '--json']);
+    expect(rowOf(r)).toMatchObject({ sua_months: ['2026-04'], later_runs: [`${april} calculated 2026-04-30`] });
+    const said = await cli(['void', first, '--dry-run', '--format', 'table']);
+    expect(said.err).toContain('The SUA of 2026-04 was already generated');
+    expect(said.err).toContain(`calculate them again: ${april}`);
+    for (const id of [first, may, april]) await undo(id);
+    await query(`DELETE FROM tax_form_filings WHERE tenant_id = $1 AND form_type = 'sua'`, [f.tenantId]);
+  });
+});
+
+// `provision_cuotas_patronales` = mensual_al_cierre: the employer's quotas are
+// one row of the month, with no run, that adds every approved run of it.
+describe('the employer quotas booked once a month', () => {
+  const amount = (rows: string[], tax: string) => Number(rows.find((r) => r.startsWith(tax))?.split(' ')[2] ?? '0');
+
+  beforeAll(async () => {
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'provision_cuotas_patronales', 'mensual_al_cierre', f.userId, 'test');
+  });
+
+  it('void one of two and the row equals the other; void both and there is no row', async () => {
+    const first = await fortnight('2026-06-01', '2026-06-15');
+    const alone = await taxes(null, '2026-06');
+    expect(alone).toHaveLength(2);
+    const second = await fortnight('2026-06-16', '2026-06-30');
+    const both = await taxes(null, '2026-06');
+    expect(amount(both, 'imss_employer')).toBeGreaterThan(amount(alone, 'imss_employer'));
+
+    const r = await cli(['void', second, '--reason', 'Wrong wages', '--yes', '--json']);
+    expect((rowOf(r).month_quotas as string[]).length).toBe(2);
+    expect((rowOf(r).month_quotas as string[])[0]).toMatch(/^imss_employer 2026-06: \d+\.\d\d -> \d+\.\d\d$/);
+    expect(await taxes(null, '2026-06')).toEqual(alone);
+    await undo(first);
+    expect(await taxes(null, '2026-06')).toEqual([]);
+  });
+
+  it('a period across two months is taken out of both', async () => {
+    const stays = await fortnight('2026-07-01', '2026-07-15');
+    const july = await taxes(null, '2026-07');
+    const straddle = await fortnight('2026-07-20', '2026-08-05');
+    expect(await taxes(null, '2026-08')).toHaveLength(2);
+    expect(await taxes(null, '2026-07')).not.toEqual(july);
+    await undo(straddle);
+    expect(await taxes(null, '2026-07')).toEqual(july);
+    expect(await taxes(null, '2026-08')).toEqual([]);
+    await undo(stays);
+  });
+
+  it('a run that was never approved does not touch the row', async () => {
+    const stays = await fortnight('2026-08-01', '2026-08-15');
+    const august = await taxes(null, '2026-08');
+    const id = await fortnight('2026-08-16', '2026-08-31', 'calculated');
+    expect((await undo(id)).quotas).toEqual([]);
+    expect(await taxes(null, '2026-08')).toEqual(august);
+    await undo(stays);
+  });
+
+  it('refused while the row that has the run in it is no longer pending', async () => {
+    const id = await fortnight('2026-09-01', '2026-09-15');
+    await query(
+      `UPDATE employer_tax_liabilities SET status = 'deposited' WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-09-01' AND tax_type = 'imss_employer'`,
+      [f.entityId]);
+    const before = await taxes(null, '2026-09');
+    const r = await cli(['void', id, '--reason', 'test', '--yes']);
+    expect(r.exitCode).toBe(5);
+    expect(r.err).toContain('imss_employer MX 2026-09');
+    expect(await statusOf(id)).toBe('approved');
+    expect(await taxes(null, '2026-09')).toEqual(before);
+  });
+
+  it('a run with rows of its own is not added to the month as well, by an approval or by a void', async () => {
+    const answer = (value: string) => query(
+      `UPDATE policy_decisions SET resolved_value = $2 WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`, [f.tenantId, value]);
+    await answer('por_corrida');
+    const own = await fortnight('2026-10-01', '2026-10-15');
+    const ownRows = await taxes(own);
+    await answer('mensual_al_cierre');
+    const second = await fortnight('2026-10-16', '2026-10-31');
+    // What the month owes is the two runs, once each: the days are 15 and 16.
+    const month = await taxes(null, '2026-10');
+    expect(amount(month, 'imss_employer')).toBeLessThan(amount(ownRows, 'imss_employer') * 1.5);
+    await undo(second);
+    expect(await taxes(null, '2026-10')).toEqual([]);
+    expect(await taxes(own)).toEqual(ownRows);
+    expect((await undo(own)).quotas).toEqual([]);
+    expect(await taxes(own)).toEqual([]);
+  });
+
+  it('a run voided while another of the month is being approved: the month ends with the one that stays', async () => {
+    const a = await fortnight('2026-11-01', '2026-11-15');
+    const b = await fortnight('2026-11-16', '2026-11-30', 'calculated');
+    const waiting = async (n: number) => {
+      for (let i = 0; i < 200; i++) {
+        const { rows } = await query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted
+          AND database = (SELECT oid FROM pg_database WHERE datname = current_database())`);
+        if (rows[0].n >= n) return;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+      throw new Error(`nobody waits for the month (${n})`);
+    };
+    let voiding: Promise<unknown> | undefined;
+    let approving: Promise<unknown> | undefined;
+    // The month is held by a third transaction, so the void queues first and the approval after it.
+    await withTransaction(async (holder) => {
+      const key = [f.tenantId, f.entityId, 'imss_employer', 'MX', '2026-11-01'].join('|');
+      await holder.query('SELECT pg_advisory_xact_lock(hashtext($1)::bigint)', [key]);
+      voiding = undo(a);
+      await waiting(1);
+      approving = approvePayRun(b, f.userId, scope);
+      await waiting(2);
+    });
+    await Promise.all([voiding, approving]);
+    const together = await taxes(null, '2026-11');
+    // The month with `b` alone, recomputed with nobody beside it.
+    await undo(b);
+    expect(await taxes(null, '2026-11')).toEqual([]);
+    const again = await runIn((await query<{ p: string }>('SELECT pay_period_id AS p FROM pay_runs WHERE id = $1', [b])).rows[0].p);
+    expect(together).toEqual(await taxes(null, '2026-11'));
+    await undo(again);
+  });
+});
+
+// A US run: the yearly caps, whoever eats them. FUTA stops at 7,000.00 of the
+// year: with 6,000.00 in a run nobody approves, the next 2,000.00 had 1,000.00
+// of room, 6.00 at 0.6 %. Voided, the whole 2,000.00 is taxed: 12.00.
+describe('a calculated run nobody approves eats the caps of the year until it is voided', () => {
+  it('after the void the next run, calculated again, has the whole room', async () => {
+    const us = await crearInquilino('MNE-001-1099 · US caps', { pais: 'US' });
+    const usScope = entityScope(us.tenantId, us.entityId);
+    const [usSchedule, employee] = [uuidv4(), uuidv4()];
+    await query(
+      `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+       VALUES ($1, $2, $3, 'Monthly', 'monthly', 'US', '2026-01-01', true)`, [usSchedule, us.tenantId, us.entityId]);
+    await query(
+      `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name, hire_date, status, country_code,
+         ssn_encrypted, pay_schedule_id, salary_type, currency_code, w4_data, work_state)
+       VALUES ($1, $2, $3, 'US-1', 'Worker', 'One', '2024-01-01', 'active', 'US', $4, $5, 'salary', 'USD', '{"filing_status":"single"}'::jsonb, 'TX')`,
+      [employee, us.tenantId, us.entityId, encrypt('000-00-1099'), usSchedule]);
+    const month = async (m: string, end: string, amount: number, id?: string): Promise<{ id: string; futa: string }> => {
+      let periodId = '';
+      if (!id) {
+        periodId = uuidv4();
+        await query(
+          `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
+           VALUES ($1, $2, $3, $4, $5, $5, 2026, 'draft')`, [periodId, us.tenantId, usSchedule, `2026-${m}-01`, `2026-${m}-${end}`]);
+      }
+      const input = {
+        tenant_id: us.tenantId, pay_period_id: periodId, created_by: us.userId,
+        employee_inputs: [{ employee_id: employee, earnings: [{ earning_type: 'salary', amount }] }],
+      };
+      const runId = id ?? await createPayRun(input, usScope);
+      await calculatePayRun(runId, input, usScope);
+      const { rows } = await query<{ futa: string }>(`SELECT futa::numeric(14,2)::text AS futa FROM paychecks WHERE pay_run_id = $1`, [runId]);
+      return { id: runId, futa: rows[0].futa };
+    };
+    const june = await month('06', '30', 6000);
+    const july = await month('07', '31', 2000);
+    expect(july.futa).toBe('6.00');
+    const done = await voidPayRun(usScope, june.id, { userId: us.userId, reason: 'Nobody approves it' });
+    expect(done.laterRuns).toEqual([{ id: july.id, status: 'calculated', pay_date: '2026-07-31' }]);
+    expect((await month('07', '31', 2000, july.id)).futa).toBe('12.00');
+
+    // Approved, its own federal and state rows go with it.
+    await approvePayRun(july.id, us.userId, usScope);
+    const owed = async () => (await query('SELECT 1 FROM employer_tax_liabilities WHERE tenant_id = $1 AND pay_run_id = $2', [us.tenantId, july.id])).rowCount;
+    expect(await owed()).toBeGreaterThan(0);
+    expect((await voidPayRun(usScope, july.id, { userId: us.userId, reason: 'x' })).federalDatesKept).toBe(false);
+    expect(await owed()).toBe(0);
+  });
+});

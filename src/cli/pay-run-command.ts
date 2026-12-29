@@ -28,6 +28,7 @@ import type { Palette } from './palette.js';
 import type { AskText } from './payment-method-option.js';
 import { registerPayRunDepositCommand } from './pay-run-deposit-command.js';
 import { registerPayRunPostCommand } from './pay-run-post-command.js';
+import { registerPayRunVoidCommand } from './pay-run-void-command.js';
 import {
   ExitCode,
   abortedByUser,
@@ -543,4 +544,7 @@ export function registerPayRunCommand(program: Command, deps: PayRunCommandDeps)
 
   // ---- pay-run deposit generate (MNE-001-1348, its own file) ----------
   registerPayRunDepositCommand(payRun, helpers);
+
+  // ---- pay-run void (MNE-001-1099, its own file) ----------------------
+  registerPayRunVoidCommand(payRun, helpers);
 }

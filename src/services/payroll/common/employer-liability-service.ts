@@ -301,14 +301,27 @@ async function apuntarPorCorrida(
  * parcial no lo cubre. Se recalcula y se sobreescribe; el candado contra dos
  * cierres a la vez es un lock consultivo de la transacción, que vive en la
  * base y por tanto lo comparten todas las instancias de la app.
+ *
+ * The caller holds that lock (`bookQuotasOfMonth`). A pending row that becomes
+ * zero is deleted ('retirado'): no run of the month owes it any more
+ * (MNE-001-1099). `create` false writes no new row.
  */
 async function apuntarMensual(
   client: pg.PoolClient,
   f: FilaPasivo,
-  importeEsCero: boolean
-): Promise<AccionPasivo | null> {
-  const llave = [f.tenantId, f.entityId, f.taxType, f.jurisdiction, f.periodStart].join('|');
-  await client.query(`SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, [llave]);
+  importeEsCero: boolean,
+  create: boolean
+): Promise<AccionPasivo | 'retirado' | null> {
+  if (importeEsCero) {
+    const gone = await client.query(
+      `DELETE FROM employer_tax_liabilities
+        WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id IS NULL
+          AND tax_type = $3 AND jurisdiction = $4 AND period_start = $5::date
+          AND status = 'pending'`,
+      [f.tenantId, f.entityId, f.taxType, f.jurisdiction, f.periodStart]
+    );
+    if ((gone.rowCount ?? 0) > 0) return 'retirado';
+  }
 
   const upd = await client.query(
     `UPDATE employer_tax_liabilities
@@ -331,7 +344,7 @@ async function apuntarMensual(
     [f.tenantId, f.entityId, f.taxType, f.jurisdiction, f.periodStart]
   );
   if ((ya.rowCount ?? 0) > 0) return 'intacto';
-  if (importeEsCero) return null;
+  if (importeEsCero || !create) return null;
 
   await client.query(
     `INSERT INTO employer_tax_liabilities (
@@ -464,6 +477,157 @@ function aColumna(importe: string): string {
   return new Decimal(importe).toDecimalPlaces(ESCALA_COLUMNA, Decimal.ROUND_HALF_UP).toFixed(
     ESCALA_COLUMNA
   );
+}
+
+const MONTHLY_QUOTAS = ['imss_employer', 'infonavit_employer'] as const;
+
+/** The month-end rows of one month, held by this transaction. Taking it twice waits for nobody. */
+async function lockQuotasOfMonth(
+  client: pg.PoolClient, scope: { tenantId: string; entityId: string }, monthStart: string
+): Promise<void> {
+  for (const taxType of MONTHLY_QUOTAS) {
+    const key = [scope.tenantId, scope.entityId, taxType, 'MX', monthStart].join('|');
+    await client.query(`SELECT pg_advisory_xact_lock(hashtext($1)::bigint)`, [key]);
+  }
+}
+
+/** A payslip of the month, and whether its run already holds a row of its own for each tax. */
+type PayslipOfMonth = PayslipAmounts & { own_imss: boolean; own_infonavit: boolean };
+
+/**
+ * The month-end rows of one month, in the mode `mensual_al_cierre`.
+ *
+ * Each amount is RECOMPUTED from every approved payslip whose period touches
+ * the month, each one contributing the share of its contribution days that
+ * falls in the month. Recomputing instead of adding is what makes the
+ * operation idempotent without any index. An approval calls it, its own run
+ * already approved in the transaction, and so does the void of a run, its own
+ * already voided (`takeOutOfMonthlyQuotas`): what the month owes is written by
+ * one rule.
+ *
+ * THE LOCK COMES BEFORE THE READ (MNE-001-1099). Two approvals, or an approval
+ * and a void, of the same month take turns here, and the second one reads the
+ * payslips after the first one committed. Read before the lock, an approval
+ * that waited for a void wrote the voided run back into the month. Callers
+ * with several months go from the earliest to the latest.
+ *
+ * A RUN WITH A ROW OF ITS OWN IS LEFT OUT. Runs approved while the panel said
+ * `por_corrida` hold their own rows of the tax; adding them to the month too
+ * counts them twice.
+ */
+async function bookQuotasOfMonth(
+  client: pg.PoolClient,
+  { tenantId, entityId }: { tenantId: string; entityId: string },
+  monthStart: string,
+  create = true
+): Promise<Array<FilaPasivo & { accion: AccionPasivo | 'retirado' }>> {
+  await lockQuotasOfMonth(client, { tenantId, entityId }, monthStart);
+  const monthEnd = finDeMes(monthStart);
+  const delMes = await client.query<PayslipOfMonth>(
+    `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
+                p.calculation_details -> $5::text AS certified_leave,
+                pp.period_start::text AS period_start, pp.period_end::text AS period_end,
+                own.imss AS own_imss, own.infonavit AS own_infonavit
+           FROM paychecks p
+           JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
+           JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+           JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+           JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+          CROSS JOIN LATERAL (
+                 SELECT COALESCE(bool_or(l.tax_type = 'imss_employer'), false) AS imss,
+                        COALESCE(bool_or(l.tax_type = 'infonavit_employer'), false) AS infonavit
+                   FROM employer_tax_liabilities l
+                  WHERE l.tenant_id = $1 AND l.entity_id = $2 AND l.pay_run_id = pr.id) own
+          WHERE p.tenant_id = $1 AND e.country_code = 'MX'
+            -- LAS DOS ENTIDADES, la del calendario de la corrida y la del
+            -- trabajador, y por la misma razón que en el camino por corrida: si
+            -- sólo se acotara por el calendario, el recibo de un trabajador de la
+            -- entidad hermana entraría en ESTE pasivo mensual, y el aviso de
+            -- recibos_de_otra_entidad_en_la_corrida estaría diciendo que quedó
+            -- fuera mientras el renglón del mes lo lleva dentro.
+            AND ps.entity_id = $2 AND e.entity_id = $2
+            AND pr.status IN ('approved', 'paid')
+            AND pp.period_start <= $4::date AND pp.period_end >= $3::date`,
+    [tenantId, entityId, monthStart, monthEnd, CERTIFIED_LEAVE_DETAIL]
+  );
+  const rows: Array<FilaPasivo & { accion: AccionPasivo | 'retirado' }> = [];
+  for (const [taxType, column, frecuencia, limite] of [
+    ['imss_employer', 'imss', 'monthly', fechaLimiteDia17(monthEnd)],
+    ['infonavit_employer', 'infonavit', 'bimestral', fechaLimiteBimestral(monthEnd)],
+  ] as const) {
+    const counted = delMes.rows.filter((p) => !p[`own_${column}`]);
+    const importe = aColumna(shareInMonth(counted, column, monthStart).toFixed(2));
+    const fila: FilaPasivo = {
+      tenantId, entityId, payRunId: null, taxType, jurisdiction: 'MX',
+      periodStart: monthStart, periodEnd: monthEnd, importe,
+      fechaLimite: limite, frecuencia,
+    };
+    const accion = await apuntarMensual(client, fila, new Decimal(importe).isZero(), create);
+    if (accion) rows.push({ ...fila, accion });
+  }
+  return rows;
+}
+
+/** A month-end row the void of a run changed: `now` null when no run of the month owes it any more. */
+export interface QuotaOfMonth { taxType: string; month: string; was: string; now: string | null }
+
+/**
+ * Takes a run that was approved out of the month-end rows of the employer's
+ * quotas (MNE-001-1099). They have no `pay_run_id` and add every approved run
+ * of the month, so deleting the rows of the run leaves its quotas in them. The
+ * caller has already set the run `voided` in the same transaction: each month
+ * its period touches is recomputed from the runs that stay. No row is created.
+ *
+ * `settled` names the rows no longer pending whose amount still has the run in
+ * it: a row that was paid is evidence and is not rewritten, so the caller
+ * refuses the void.
+ */
+export async function takeOutOfMonthlyQuotas(
+  client: pg.PoolClient,
+  scope: { tenantId: string; entityId: string },
+  payRunId: string
+): Promise<{ changed: QuotaOfMonth[]; settled: Array<{ taxType: string; month: string; amount: string }> }> {
+  const { tenantId, entityId } = scope;
+  const { rows: payslips } = await client.query<PayslipAmounts>(
+    `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
+            p.calculation_details -> $4::text AS certified_leave,
+            pp.period_start::text AS period_start, pp.period_end::text AS period_end
+       FROM paychecks p
+       JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+       JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+      WHERE p.tenant_id = $1 AND p.pay_run_id = $2 AND e.entity_id = $3 AND e.country_code = 'MX'`,
+    [tenantId, payRunId, entityId, CERTIFIED_LEAVE_DETAIL]
+  );
+  const changed: QuotaOfMonth[] = [];
+  const settled: Array<{ taxType: string; month: string; amount: string }> = [];
+  if (payslips.length === 0) return { changed, settled };
+  for (const s of splitByContributionMonth(payslips[0].period_start, payslips[0].period_end, 0)) {
+    const monthStart = inicioDeMes(s.start);
+    // Only a month that has these rows: in the mode `por_corrida` there is none.
+    // The lock of the month first, as an approval takes it; then the rows, so
+    // that a payment recorded meanwhile waits.
+    await lockQuotasOfMonth(client, scope, monthStart);
+    const { rows: stored } = await client.query<{ tax_type: string; amount: string }>(
+      `SELECT tax_type, amount::text FROM employer_tax_liabilities
+        WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id IS NULL AND jurisdiction = 'MX'
+          AND tax_type = ANY($3::text[]) AND period_start = $4::date
+        ORDER BY tax_type COLLATE "C" FOR UPDATE`,
+      [tenantId, entityId, MONTHLY_QUOTAS, monthStart]
+    );
+    if (stored.length === 0) continue;
+    const month = monthStart.slice(0, 7);
+    for (const row of await bookQuotasOfMonth(client, scope, monthStart, false)) {
+      const was = stored.find((x) => x.tax_type === row.taxType)?.amount ?? row.importe;
+      if (row.accion === 'intacto') {
+        const own = shareInMonth(payslips, row.taxType === 'imss_employer' ? 'imss' : 'infonavit', monthStart);
+        if (!own.isZero() && !new Decimal(was).equals(row.importe)) settled.push({ taxType: row.taxType, month, amount: was });
+      } else if (row.accion === 'retirado' || !new Decimal(was).equals(row.importe)) {
+        changed.push({ taxType: row.taxType, month, was, now: row.accion === 'retirado' ? null : row.importe });
+      }
+    }
+  }
+  return { changed, settled };
 }
 
 // ------------------------------------------------------------
@@ -644,48 +808,9 @@ async function acumular(
       });
     }
 
-    // Each month's amount is RECOMPUTED from every approved payslip whose
-    // period touches the month —this run included, since it is already
-    // approved inside this transaction—, each one contributing the share of
-    // its contribution days that falls in the month. Recomputing instead of
-    // adding is what makes the operation idempotent without any index.
     for (const monthStart of months) {
-      const monthEnd = finDeMes(monthStart);
-      const delMes = await client.query<PayslipAmounts>(
-        `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
-                p.calculation_details -> $5::text AS certified_leave,
-                pp.period_start::text AS period_start, pp.period_end::text AS period_end
-           FROM paychecks p
-           JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
-           JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
-           JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
-           JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
-          WHERE p.tenant_id = $1 AND e.country_code = 'MX'
-            -- LAS DOS ENTIDADES, la del calendario de la corrida y la del
-            -- trabajador, y por la misma razón que en el camino por corrida: si
-            -- sólo se acotara por el calendario, el recibo de un trabajador de la
-            -- entidad hermana entraría en ESTE pasivo mensual, y el aviso de
-            -- recibos_de_otra_entidad_en_la_corrida estaría diciendo que quedó
-            -- fuera mientras el renglón del mes lo lleva dentro.
-            AND ps.entity_id = $2 AND e.entity_id = $2
-            AND pr.status IN ('approved', 'paid')
-            AND pp.period_start <= $4::date AND pp.period_end >= $3::date`,
-        [tenantId, entityId, monthStart, monthEnd, CERTIFIED_LEAVE_DETAIL]
-      );
-      const imssMes = aColumna(shareInMonth(delMes.rows, 'imss', monthStart).toFixed(2));
-      const infonavitMes = aColumna(shareInMonth(delMes.rows, 'infonavit', monthStart).toFixed(2));
-
-      for (const [taxType, importe, frecuencia, limite] of [
-        ['imss_employer', imssMes, 'monthly', fechaLimiteDia17(monthEnd)],
-        ['infonavit_employer', infonavitMes, 'bimestral', fechaLimiteBimestral(monthEnd)],
-      ] as const) {
-        const fila: FilaPasivo = {
-          tenantId, entityId, payRunId: null, taxType, jurisdiction: 'MX',
-          periodStart: monthStart, periodEnd: monthEnd, importe,
-          fechaLimite: limite, frecuencia,
-        };
-        const accion = await apuntarMensual(client, fila, new Decimal(importe).isZero());
-        if (accion) renglones.push({ ...fila, accion });
+      for (const { accion, ...fila } of await bookQuotasOfMonth(client, { tenantId, entityId }, monthStart)) {
+        if (accion !== 'retirado') renglones.push({ ...fila, accion });
       }
     }
   } else {

@@ -11260,6 +11260,17 @@ QUÉ QUEDA REGISTRADO
     'cómo sale el neto: direct_deposit, check o cash; obligatorio y nunca supuesto: en una terminal lo pregunta',
   'help.pay_run.post.option.post':
     'contabiliza la póliza en el mayor de inmediato, en lugar de dejarla en borrador para revisión',
+  'help.pay_run.void.description':
+    'Anula completa una corrida que no está pagada, con su motivo: sus pólizas se reversan y su periodo admite una corrida nueva; irreversible',
+  'help.pay_run.void.argument.id': 'corrida de nómina que se anula: en borrador, calculada o aprobada',
+  'help.pay_run.void.footer':
+    'Reversa la póliza de la corrida y la de su pago, retira sus impuestos patronales pendientes y deja la corrida anulada con su motivo. Si las ' +
+    'cuotas se apuntan una vez al mes, el mes se vuelve a sumar con las corridas que quedan. Para sacar a un trabajador de una corrida sin aprobar, vuelve a calcularla sin él.\n' +
+    'Se niega si la corrida está pagada, si un recibo tiene un CFDI de nómina vigente o va en un archivo de depósito, si su borrador espera en `mnemosine review`, o si uno de sus impuestos ya no está pendiente.\n' +
+    '\nEjemplos:\n' +
+    '  Ver qué desharía, y luego hacerlo:\n' +
+    '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
+    '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "Se calculó con los sueldos de otro mes"',
   'help.pay_run.deposit.description': 'El archivo de depósito directo de EE. UU. de una corrida, el que una persona entrega al banco',
   'help.pay_run.deposit.generate.description':
     'Arma el archivo ACH (NACHA) de una corrida aprobada de EE. UU. y nombra cada recibo que no lleva, con su razón; no se envía nada al banco',
@@ -15659,7 +15670,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.create.regular_run_exists':
     'El periodo de pago {period} ya tiene una corrida ordinaria, {run}, en estado {status}: un periodo lleva ' +
     'una sola corrida ordinaria (tipo regular). No se creó ninguna corrida. Esa corrida se vuelve a calcular ' +
-    'mientras no esté aprobada; un pago aparte del ordinario (un aguinaldo, un finiquito, un pago fuera de ' +
+    'mientras no esté aprobada, y una que no está pagada se anula completa (`mnemosine pay-run void {run}`), ' +
+    'lo que libera el periodo; un pago aparte del ordinario (un aguinaldo, un finiquito, un pago fuera de ' +
     'ciclo) va en una corrida de ese tipo (bonus, final, off_cycle).',
   'payrun.calculate.file_required':
     'Falta --file: los insumos del periodo (percepciones y deducciones) vienen de un archivo JSON.',
@@ -15699,12 +15711,46 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payroll.parameter.uma_monthly': 'UMA mensual',
   'payrun.approve.confirm':
     'Vas a APROBAR la corrida {id} ({employees, plural, one {# empleado} other {# empleados}}, ' +
-    'neto {net}) y a escribir su pasivo patronal. La aprobación no se deshace. ¿Continuar?',
+    'neto {net}) y a escribir su pasivo patronal. Una corrida aprobada no se vuelve a calcular. ¿Continuar?',
   'payrun.approve.aborted': 'Sin cambios: la corrida no se aprobó.',
   'payrun.approve.done': 'Corrida {id} aprobada · {status}',
   'payrun.approve.repeated': 'La corrida {id} ya se aprobó con esta llave: se muestra el resultado grabado · {status}',
   'payrun.approve.dry_run': 'Ensayo: la corrida {id} se aprobó y se deshizo; sigue en {status}.',
   'payrun.mark_paid.not_approved': 'La corrida {id} está en {status}: sólo una corrida aprobada se marca pagada. No se escribió nada.',
+  // --- pay-run void (MNE-001-1099, #1416) ---
+  'payrun.void.key_not_needed': 'una corrida anulada se niega la segunda vez, así que un reintento no cambia nada',
+  'payrun.void.confirm':
+    '¿Anular la corrida {id} ({status}, {employees, plural, one {# empleado} other {# empleados}}, neto {net}) y reversar ' +
+    '{entries, plural, =0 {ninguna póliza} one {# póliza posteada} other {# pólizas posteadas}}? Una corrida anulada no regresa.',
+  'payrun.void.aborted': 'Sin cambios: la corrida no se anuló. Si no hay terminal donde contestar, pasa --yes.',
+  'payrun.void.dry_run': 'Ensayo: la corrida {id} se anuló y se deshizo; no se escribió nada.',
+  'payrun.void.done': 'Corrida {id} anulada. Su periodo admite una corrida nueva: `mnemosine pay-run create --period <id>`.',
+  'payrun.void.sua_generated':
+    'El SUA de {months} ya se había generado: su archivo todavía lleva los días de esta corrida. Vuelve a generarlo antes de presentarlo; si ya se presentó, corrígelo ante el IMSS.',
+  'payrun.void.later_calculated':
+    'Estas corridas calculadas pagan a los mismos trabajadores y pueden haber contado ésta (topes del año, subsidio del mes, mismo periodo): vuelve a calcularlas: {runs}',
+  'payrun.void.later_approved':
+    'Estas corridas aprobadas o pagadas pagan a los mismos trabajadores y pueden haber contado ésta; conservan sus cifras. Revísalas: {runs}',
+  'payrun.void.federal_dates_kept':
+    'Las fechas de los depósitos federales de las otras corridas no se vuelven a calcular: una que esta corrida adelantó se queda en el día anterior, nunca en uno posterior.',
+  'payrun.void.paid':
+    'La corrida {run} está pagada: el dinero ya salió y aquí no se anula. Lo que todavía se le deba a un trabajador va en otra corrida ' +
+    'del periodo (`mnemosine pay-run create --type correction`). No se escribió nada.',
+  'payrun.void.already': 'La corrida {run} ya estaba anulada. No se escribió nada.',
+  'payrun.void.calculating':
+    'La corrida {run} se quedó a medio calcular: termínala con `mnemosine pay-run calculate {run}` y después anúlala. No se escribió nada.',
+  'payrun.void.stamped':
+    'La corrida {run} no se anula: {count, plural, one {# de sus recibos tiene} other {# de sus recibos tienen}} un CFDI de nómina ' +
+    'vigente, que seguiría declarando el pago ante el SAT. Primero se cancela el CFDI, y aquí todavía ningún comando cancela uno de ' +
+    'nómina. No se escribió nada.',
+  'payrun.void.in_deposit_file':
+    'La corrida {run} no se anula: {count, plural, one {# de sus recibos va} other {# de sus recibos van}} en un archivo de depósito. Si el ' +
+    'banco tiene el archivo, a esos trabajadores se les está pagando. Aquí ningún comando retira un archivo sin poner otro en su lugar. No se escribió nada.',
+  'payrun.void.draft_open':
+    'La corrida {run} espera revisión en {drafts}: rechaza primero cada uno de esos borradores en `mnemosine review`. No se escribió nada.',
+  'payrun.void.tax_not_pending':
+    'La corrida {run} no se anula: estos impuestos suyos ya no están pendientes, y lo depositado no se reescribe: {rows}. Aclara el ' +
+    'depósito con la autoridad y conserva la corrida; lo que todavía se le deba a un trabajador va en otra corrida del periodo. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} no es válido: usa uno de {allowed}. No se escribió nada.',
   'paycalendar.number_invalid': '{flag} {value} no es válido: usa un número entero de {min} a {max}.',
