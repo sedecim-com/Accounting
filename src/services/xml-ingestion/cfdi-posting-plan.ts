@@ -311,14 +311,22 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     i.plus(vatShares ? vatShares[k] : 0).plus(iepsShares ? iepsShares[k] : 0));
   // MNE-001-1435: a concept billed beside the meal keeps its whole amount.
   const shareLines = lineasGasto.length === 1 ? lineasGasto[0].shareLines : undefined;
-  let running = new Decimal(0);
-  const lineAmounts = conceptAmounts.map((amount, k) => {
-    if (!share || (shareLines && !shareLines.includes(opts.renglones[k].line_number))) return amount;
-    const before = running.times(share).toDecimalPlaces(2);
-    running = running.plus(amount);
-    return running.times(share).toDecimalPlaces(2).minus(before);
+  // A concept may state fractions of a cent and the ledger takes none: what is cut and what is whole are each
+  // rounded cumulatively, and the cent the two roundings leave goes on the largest line (`cuadra` bounds it).
+  const isCut = (k: number): boolean => share !== undefined && (!shareLines || shareLines.includes(opts.renglones[k].line_number));
+  const exact = conceptAmounts.map((amount, k) => (isCut(k) ? amount.times(share as string) : amount));
+  const sumaRenglones = exact.reduce((s, i) => s.plus(i), new Decimal(0));
+  const running = { cut: new Decimal(0), whole: new Decimal(0) };
+  const lineAmounts = exact.map((amount, k) => {
+    const part = isCut(k) ? 'cut' : 'whole';
+    const before = running[part].toDecimalPlaces(2);
+    running[part] = running[part].plus(amount);
+    return running[part].toDecimalPlaces(2).minus(before);
   });
-  const sumaRenglones = lineAmounts.reduce((s, i) => s.plus(i), new Decimal(0));
+  if (lineAmounts.length > 0) {
+    const largest = lineAmounts.reduce((at, amount, k) => (amount.greaterThan(lineAmounts[at]) ? k : at), 0);
+    lineAmounts[largest] = lineAmounts[largest].plus(importeGasto.minus(lineAmounts.reduce((s, i) => s.plus(i), new Decimal(0))));
+  }
 
   // The caller resolves an eligible suggestion into `account_id` before it asks (MNE-001-552): the
   // plan reads no accounts' eligibility, so a suggestion alone opens nothing here.
@@ -452,8 +460,9 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     }
   }
 
+  // A concept given away, or a meal that keeps no deductible share, has no amount to post, and a line of 0.00 is no line.
   return {
-    clasificacion, lineas, cuentasFaltantes, desglose, avisos, openedOffRoleAccount, movedToRoleAccount,
+    clasificacion, lineas: lineas.filter((l) => !new Decimal(l.debit_amount ?? l.credit_amount ?? 0).isZero()), cuentasFaltantes, desglose, avisos, openedOffRoleAccount, movedToRoleAccount,
     ...(revenueLinesMismatch ? { revenueLinesMismatch } : {}),
   };
 }

@@ -28,6 +28,8 @@ import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 const service = new PreRegistrationService();
 type Sold = [key: string, text: string, amount: number];
 const two = (n: number) => n.toFixed(2);
+/** An Importe as the file states it: with its fraction of a cent, when it has one. */
+const stated = (n: number) => (Number(n.toFixed(2)) === n ? n.toFixed(2) : n.toFixed(3));
 const stamp = (uuid: string, date: string) =>
   `<tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="${date}T12:05:00" RfcProvCertif="SAT970701NN3" SelloCFD="s" NoCertificadoSAT="30001" SelloSAT="s"/>`;
 const NAMESPACES = 'xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:pago20="http://www.sat.gob.mx/Pagos20" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0"';
@@ -35,11 +37,11 @@ const NAMESPACES = 'xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:pago20="http:
 let f: Fixture;
 let taxId: string;
 
-function invoice(uuid: string, rfc: string, sold: Sold[]): string {
-  const base = sold.reduce((s, c) => s + c[2], 0);
-  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" FormaPago="99" MetodoPago="PPD" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(base)}" Total="${two(base * 1.16)}" LugarExpedicion="06600">
+function invoice(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' = 'PPD'): string {
+  const base = Number(sold.reduce((s, c) => s + c[2], 0).toFixed(2));
+  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" ${method === 'PPD' ? 'FormaPago="99"' : 'FormaPago="04"'} MetodoPago="${method}" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(base)}" Total="${two(base * 1.16)}" LugarExpedicion="06600">
 <cfdi:Emisor Rfc="${rfc}" Nombre="Proveedor ${rfc}" RegimenFiscal="601"/><cfdi:Receptor Rfc="${taxId}" Nombre="Demo" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
-<cfdi:Conceptos>${sold.map(([key, text, amount]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${two(amount)}" Importe="${two(amount)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${two(amount)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${two(amount * 0.16)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
+<cfdi:Conceptos>${sold.map(([key, text, amount]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${stated(amount)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${(amount * 0.16).toFixed(4)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
 <cfdi:Impuestos TotalImpuestosTrasladados="${two(base * 0.16)}"/><cfdi:Complemento>${stamp(uuid, '2026-08-10')}</cfdi:Complemento></cfdi:Comprobante>`;
 }
 
@@ -51,8 +53,8 @@ function halfPaid(bill: string, installment: number, date: string, before: numbe
 <cfdi:Complemento><pago20:Pagos Version="2.0"><pago20:Totales MontoTotalPagos="6090.00"/><pago20:Pago FechaPago="${date}T12:00:00" FormaDePagoP="03" MonedaP="MXN" TipoCambioP="1" Monto="6090.00"><pago20:DoctoRelacionado IdDocumento="${bill}" MonedaDR="MXN" EquivalenciaDR="1" NumParcialidad="${installment}" ImpSaldoAnt="${two(before)}" ImpPagado="6090.00" ImpSaldoInsoluto="${two(before - 6090)}" ObjetoImpDR="02"><pago20:ImpuestosDR><pago20:TrasladosDR><pago20:TrasladoDR BaseDR="5250.00" ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="840.00"/></pago20:TrasladosDR></pago20:ImpuestosDR></pago20:DoctoRelacionado></pago20:Pago></pago20:Pagos>${stamp(uuidv4().toUpperCase(), date)}</cfdi:Complemento></cfdi:Comprobante>`;
 }
 
-async function upload(uuid: string, rfc: string, sold: Sold[]): Promise<string> {
-  const up = await service.processXMLUpload(f.entityId, invoice(uuid, rfc, sold), 'api', f.userId);
+async function upload(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' = 'PPD'): Promise<string> {
+  const up = await service.processXMLUpload(f.entityId, invoice(uuid, rfc, sold, method), 'api', f.userId);
   const id = String(up.preRegistration.id);
   await query(
     `UPDATE pre_registrations SET status = 'ready', default_account_id = $3 WHERE id = $1 AND entity_id = $2`,
@@ -120,5 +122,28 @@ describe('MNE-001-1435 · food_service_kind answered «gasto»', () => {
     await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
     await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer: 'gasto' }, f.userId);
     expect((await run(id)).lines).toEqual(['1135 640.00/0.00', '2110 0.00/4640.00', '5100 4000.00/0.00']);
+  }, 60_000);
+});
+
+// By hand, the panel answered no_deducible: the breakfast, 500.00 + 80.00 = 580.00, goes to 6900 and the lodging stays
+// whole. Before, its deductible share, 0.00, was planned as a line and the database refused the entry (23514).
+// Lodging 100.005 and breakfast 50.005 (174.01): 100.01 and 4.25 · 16.68 · 45.75 + 7.32 = 53.07.
+describe('MNE-001-1435 · posted in whole cents, and with no line of 0.00', () => {
+  const post = async (sold: Sold[], method: 'PPD' | 'PUE') => (await run(await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, method))).lines;
+
+  it('concepts that state fractions of a cent add up to the CFDI, PPD and PUE', async () => {
+    for (const method of ['PPD', 'PUE'] as const) {
+      expect(await post([['90111800', 'Hospedaje', 100.005], ['90101501', 'Desayuno', 50.005]], method), method)
+        .toEqual(['1135 16.68/0.00', '2110 0.00/174.01', '6100 100.01/0.00', '6100 4.25/0.00', '6900 53.07/0.00']);
+    }
+  }, 60_000);
+
+  // Last: the panel answers a key once.
+  it('the panel answered no_deducible takes the breakfast to 6900 and leaves the lodging, PPD and PUE', async () => {
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'politica_restaurantes', 'no_deducible', f.userId);
+    for (const method of ['PPD', 'PUE'] as const) {
+      expect(await post([['90111800', 'Hospedaje cinco noches', 10000], ['90101501', 'Desayuno', 500]], method), method)
+        .toEqual(['1135 1600.00/0.00', '2110 0.00/12180.00', '6100 10000.00/0.00', '6900 580.00/0.00']);
+    }
   }, 60_000);
 });

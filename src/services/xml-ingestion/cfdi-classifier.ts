@@ -668,6 +668,8 @@ export async function classifyParsed(
       .toNumber();
     const split = mealRate !== null && (t.role === 'gasto' || isReceivedVat(t));
     if (split) {
+      // At the cent before it is cut, so the shares of every amount add up to the CFDI.
+      amount = round2(amount);
       const meal = mealPart === null
         ? new Decimal(amount)
         : t.role !== 'gasto'
