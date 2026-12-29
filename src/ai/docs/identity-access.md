@@ -176,7 +176,9 @@ the e.firma. Each of those refusals names the command:
 - `mnemosine user access add <email> <entity...> --reason "<text>" --user <who
   gives it>`, or `--all-entities` for the active ones of today. An entity is
   named by id, tax id or part of its name; an archived one only by its id. One
-  that fits two, or none of the firm, is refused and nothing is written.
+  that fits two, or none of the firm, is refused and nothing is written. An id
+  already in the list in capitals, in braces or without hyphens is that same
+  entity: giving it again writes nothing, and `remove` takes every spelling away.
 - `mnemosine user access remove <email> <entity...> --reason "<text>" --user
   <who takes it>`. It holds from the next API request, and from the next command
   that asks for this access: the VAT destination of an account or a bill line, a

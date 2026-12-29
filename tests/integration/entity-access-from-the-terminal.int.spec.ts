@@ -59,6 +59,10 @@ const listOf = async (id: string): Promise<string[]> =>
   (await query<{ e: string[] }>('SELECT accessible_entities AS e FROM users WHERE id = $1', [id])).rows[0].e;
 const setList = (id: string, entities: string[]) =>
   query('UPDATE users SET accessible_entities = $2::jsonb WHERE id = $1', [id, JSON.stringify(entities)]);
+/** The spellings of an id that Postgres reads as the same UUID. */
+const spellings = (id: string): string[] => [
+  id, id.toUpperCase(), `{${id}}`, id.replaceAll('-', ''), `{${id.replaceAll('-', '').toUpperCase()}}`, id.replaceAll('-', '').replace(/(.{4})(?=.)/g, '$1-'),
+];
 const trail = async (id: string) =>
   (
     await query<{ user_id: string; action: string; old_values: unknown; new_values: unknown; reason: string }>(
@@ -187,6 +191,35 @@ describe('an administrator gives a person entities of the firm', () => {
     expect(await listOf(ana.id)).toEqual(both);
     expect(await trail(ana.id)).toEqual([]);
   });
+
+  it('however another tool spelled a stored id, giving the entity again writes nothing, and taking it away leaves no spelling of it', async () => {
+    const [a, b] = [spellings(alfa.entityId), spellings(beta.entityId)];
+    const { rows } = await query<{ n: number }>('SELECT COUNT(DISTINCT x::uuid)::int AS n FROM unnest($1::text[]) x', [a]);
+    expect(rows[0].n).toBe(1);
+    const orphan = `{${other.entityId.toUpperCase()}}`;
+    for (const stored of [...a.map((id) => [id]), [...a, ...b], [b[4], orphan, a[2], a[3]]]) {
+      await setList(ana.id, stored);
+      const written = (await trail(ana.id)).length;
+      const of = [...new Set(stored.map((id) => (a.includes(id) ? alfa.entityId : b.includes(id) ? beta.entityId : other.entityId)))];
+      expect((await showUser(alfa.tenantId, ana.email)).entities.map((e) => [e.id, e.name === null])).toEqual(of.map((id) => [id, id === other.entityId]));
+      expect(await change()).toMatchObject({ changed: false });
+      if (of.includes(beta.entityId)) expect(await change({ entities: 'all' })).toMatchObject({ changed: false });
+      expect(await listOf(ana.id)).toEqual(stored);
+      expect(await trail(ana.id)).toHaveLength(written);
+      await withTransaction((client) => assertEntityAdministrator(client, ana.id, alfa.entityId, '1130'));
+      expect((await request([alfa.entityId], alfa.entityId)).entityId).toBe(alfa.entityId);
+
+      const gone = await change({ action: 'remove', entities: ['Alfa'] });
+      expect(gone.entities.map((e) => e.id)).toEqual([alfa.entityId]);
+      expect(await listOf(ana.id)).toEqual(stored.filter((id) => !a.includes(id)));
+      expect((await trail(ana.id)).slice(written)).toMatchObject([{ old_values: { accessible_entities: stored }, new_values: { revoked: [{ id: alfa.entityId }] } }]);
+      expect((await request([alfa.entityId, beta.entityId], alfa.entityId)).error?.statusCode).toBe(403);
+      if (stored.includes(orphan)) {
+        await change({ action: 'remove', entities: [other.entityId] });
+        expect(await listOf(ana.id)).toEqual([b[4]]);
+      }
+    }
+  }, 60_000);
 
   it('two administrators at the same time lose nothing', async () => {
     for (let round = 0; round < 5; round++) {

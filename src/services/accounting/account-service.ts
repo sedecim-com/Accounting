@@ -4,6 +4,7 @@ import type pg from 'pg';
 import { breachOfEdge, breachMessage, coherenceCriterion } from './parent-child-coherence.js';
 import { query, withTransaction } from '../../database/connection.js';
 import { NotFoundError, ValidationError, ConflictError, ForbiddenError, textIn, type KeyedText } from '../../utils/errors.js';
+import { canonicalEntityId } from '../../utils/entity-id.js';
 import { hasPermission } from '../../auth/roles.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { logger } from '../../utils/logger.js';
@@ -653,7 +654,7 @@ export async function assertEntityAdministrator(
   if (!hasPermission(granted, 'settings:manage')) {
     throw new ForbiddenError({ key: refusal, params: { code } });
   }
-  if (!entities.some((id) => id.toLowerCase() === entityId.toLowerCase())) {
+  if (!entities.some((id) => canonicalEntityId(id) === canonicalEntityId(entityId))) {
     // CONTRACT: the text of this 403 (MNE-001-1403); its code and status are the same.
     throw new ForbiddenError({ key: 'error.FORBIDDEN.no_access_to_entity', params: { code, email: rows[0].email, entity: entityId } });
   }

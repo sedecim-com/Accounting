@@ -129,8 +129,8 @@ provides:
     # unaffected. Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1403, breaking by refusal): an HS256 token reaches only the entities it names
     # that its user can reach at that moment (`mnemosine user access add`, #1306). With either kind of
-    # token the case of an id does not matter, neither between its lists nor in what the request
-    # names: the id `user show` prints is accepted. A request that names no entity works on the first
+    # token the spelling of an id does not matter (capitals, braces, no hyphens), neither between its
+    # lists nor in what the request names: the id `user show` prints is accepted. A request that names no entity works on the first
     # one the token names, and answers 403 FORBIDDEN when its user cannot reach it: it never moves to
     # another. One that names a single entity, in x-entity-id, in the query string or in the body,
     # works on that one, on the routes that work on one entity: GET /v1/portfolio answers its whole

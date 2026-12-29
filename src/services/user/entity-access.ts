@@ -3,6 +3,7 @@ import { withTransaction } from '../../database/connection.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { hasPermission } from '../../auth/roles.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
+import { canonicalEntityId, spelledEntityId } from '../../utils/entity-id.js';
 
 // ============================================================
 // WHICH ENTITIES OF THE FIRM A PERSON CAN REACH (#1306 · MNE-001-1403)
@@ -20,12 +21,6 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 
 /** The permission that administers the logins of a firm. */
 const MANAGES_USERS = 'users:manage';
-
-/** The id a reference spells, as the database writes it, also in capitals, in braces or without hyphens; null for any other text. */
-function spelledId(ref: string): string | null {
-  const parts = /^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(ref.toLowerCase().replace(/[{}-]/g, ''));
-  return parts && parts.slice(1).join('-');
-}
 
 /** An entity of a person's list. `name` is null for an id that is no entity of the firm: the column has no foreign key. */
 export interface AccessibleEntity {
@@ -92,9 +87,14 @@ async function firmEntities(client: pg.PoolClient, tenantId: string): Promise<Ac
   return rows;
 }
 
-/** The stored ids as entities of the firm, in their order. */
+/**
+ * The stored ids as entities of the firm, in their order and each once: the list has no foreign key,
+ * so an id another tool wrote in capitals, in braces or without hyphens is the same entity.
+ */
 function describeEntities(ids: readonly string[], firm: readonly AccessibleEntity[]): AccessibleEntity[] {
-  return ids.map((id) => firm.find((e) => e.id === id.toLowerCase()) ?? { id, name: null, tax_id: null, is_active: false });
+  return [...new Set(ids.map((id) => canonicalEntityId(id)))].map(
+    (id) => firm.find((e) => e.id === id) ?? { id, name: null, tax_id: null, is_active: false }
+  );
 }
 
 /**
@@ -106,8 +106,8 @@ function describeEntities(ids: readonly string[], firm: readonly AccessibleEntit
  */
 function pickEntity(ref: string, action: 'add' | 'remove', firm: readonly AccessibleEntity[], held: readonly string[]): string {
   const wanted = ref.trim().toLowerCase();
-  const id = spelledId(wanted);
-  if (id !== null && (firm.some((e) => e.id === id) || (action === 'remove' && held.some((h) => h.toLowerCase() === id)))) return id;
+  const id = spelledEntityId(wanted);
+  if (id !== null && (firm.some((e) => e.id === id) || (action === 'remove' && held.some((h) => canonicalEntityId(h) === id)))) return id;
   const found = id !== null ? [] : firm.filter(
     (e) => wanted !== '' && (action === 'remove' || e.is_active) && (e.tax_id?.toLowerCase() === wanted || e.name?.toLowerCase().includes(wanted))
   );
@@ -189,11 +189,11 @@ export async function changeEntityAccess(change: EntityAccessChange): Promise<En
         ? change.entities.map((ref) => pickEntity(ref, action, firm, before))
         : action === 'add'
           ? everyActive
-          : before.map((id) => id.toLowerCase());
+          : before.map((id) => canonicalEntityId(id));
     const wanted = new Set(named);
-    // The list has no foreign key: an id another tool wrote in capitals is the same entity.
-    const held = new Set(before.map((id) => id.toLowerCase()));
-    const after = action === 'add' ? [...before, ...[...wanted].filter((id) => !held.has(id))] : before.filter((id) => !wanted.has(id.toLowerCase()));
+    // Of what is stored, however it is spelled: giving one it has writes nothing, taking it away leaves no other spelling of it.
+    const held = new Set(before.map((id) => canonicalEntityId(id)));
+    const after = action === 'add' ? [...before, ...[...wanted].filter((id) => !held.has(id))] : before.filter((id) => !wanted.has(canonicalEntityId(id)));
     const moved = action === 'add' ? after.slice(before.length) : before.filter((id) => !after.includes(id));
 
     const result: EntityAccessResult = {

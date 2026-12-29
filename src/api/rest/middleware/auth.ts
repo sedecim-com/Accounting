@@ -14,6 +14,7 @@ import {
   verifyIdpToken,
   type VerifiedIdentity,
 } from '../../../auth/oidc.js';
+import { canonicalEntityId } from '../../../utils/entity-id.js';
 import {
   activeUserEntities,
   resolveIdentity,
@@ -49,15 +50,6 @@ export const authenticate: RequestHandler = (req, res, next) => {
   );
 };
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-/**
- * An entity id as Postgres writes it. A UUID is one id in either case, and a
- * list kept in JSON holds the case it was written with, while every reader of
- * the firm (`user show` among them) answers the canonical one (MNE-001-1403).
- */
-const canonicalId = <T>(id: T): T | string => (typeof id === 'string' && UUID_RE.test(id) ? id.toLowerCase() : id);
-
 async function authenticateAsync(req: Request, _res: Response): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
@@ -68,7 +60,7 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
   const external = isAsymmetric(token);
   const payload = external ? await verifyExternal(token) : await verifyLocal(token);
   // Only this request reads them so: the token and the list of its user keep theirs.
-  payload.entities = payload.entities.map((id) => canonicalId(id));
+  payload.entities = payload.entities.map((id) => canonicalEntityId(id));
   // The default of a local token is the first entity it names, also when its
   // user can no longer reach it: the request is refused, never moved to another.
   const fallback = payload.entities[0];
@@ -140,7 +132,7 @@ function resolverEntidadActiva(
   }
 
   // Sin cabecera, o vacía: la entidad por omisión del token.
-  const pedida = canonicalId(cabecera?.trim() || fallback);
+  const pedida = canonicalEntityId(cabecera?.trim() || fallback);
   if (pedida !== undefined && !payload.entities.includes(pedida)) {
     // El mensaje no distingue entre «esa entidad no existe» y «existe y no es
     // tuya»: no hace falta, porque no se ha leído nada para saberlo.
@@ -206,8 +198,8 @@ async function reachableEntities(payload: JwtPayload): Promise<string[]> {
   if (granted.length === 0) throw new NoAccessError(payload.email ?? payload.user_id);
   if (named.length === 0) throw new ForbiddenError({ key: 'error.FORBIDDEN.token_names_no_entity' });
 
-  const now = new Set(granted.map((id) => id.toLowerCase()));
-  const reachable = named.filter((id) => now.has(String(id).toLowerCase()));
+  const now = new Set(granted.map((id) => canonicalEntityId(id)));
+  const reachable = named.filter((id) => now.has(String(canonicalEntityId(id))));
   if (reachable.length === 0) {
     throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: named.join(', ') } });
   }
@@ -359,7 +351,7 @@ interface NamedEntity {
 function namedIn(source: EntitySource, value: unknown): NamedEntity[] {
   return (Array.isArray(value) ? value : [value])
     .filter((v): v is string => typeof v === 'string' && v.length > 0)
-    .map((v) => ({ source, value: canonicalId(v) }));
+    .map((v) => ({ source, value: canonicalEntityId(v) }));
 }
 
 /** The sources a request named, each in `language`, joined with '; ' in every language. */
@@ -479,7 +471,7 @@ export function assertEntityAccess(
   // dice QUÉ puedes hacer, accessible_entities dice SOBRE QUÉ. Quitar el
   // comodín no deja a nadie fuera: un usuario sin entidades accesibles ni
   // siquiera puede iniciar sesión (auth/provisioning.ts).
-  if (!user.entities.some((id) => canonicalId(id) === canonicalId(entityId))) {
+  if (!user.entities.some((id) => canonicalEntityId(id) === canonicalEntityId(entityId))) {
     // CONTRACT: the text of this 403 (MNE-001-1403).
     throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: entityId } });
   }
