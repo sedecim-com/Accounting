@@ -90,6 +90,8 @@ export interface Classification {
   decisions: PendingDecision[];
   /** Roles without a configured account in the entity. */
   missingRoles: AccountRole[];
+  /** MNE-001-1435: the decisions answered non-deductible whose concepts come to 0.00: their answer is followed with no line. */
+  answeredOnNothing?: string[];
   /** Prior documents that must be linked (payments, credit notes). */
   linkage: Array<{ uuid: string; amount: number }>;
   warnings: string[];
@@ -419,6 +421,8 @@ export async function classifyParsed(
     feesPolicy === 'withhold_by_law' ? 'professional_fees' : undefined
   );
   const answers = opts.answers ?? {};
+  // The firm's answer, whether or not this CFDI differs from the law: the VAT withheld moves no ISR between accounts.
+  const recordedAsIssued = withholdingMismatchPolicyOf(answers.withholding_mismatch) === 'record_as_issued';
   let heldForReview: string | null = null;
   let mismatchQuestion: PendingDecision | null = null;
   if (law) {
@@ -658,9 +662,11 @@ export async function classifyParsed(
   const cuts = roleOverride === null || roleOverride === 'gasto'
     ? meals.flatMap(({ id, lines: of }) =>
         mealAnswer(id) === RESTAURANT_SPLIT
-          ? [{ share: lawFigure(lisr, 'restaurantRate').value, lines: of }]
-          : mealsApart.has(id) ? [{ share: '0', lines: of }] : [])
+          ? [{ id, share: lawFigure(lisr, 'restaurantRate').value, lines: of }]
+          : mealsApart.has(id) ? [{ id, share: '0', lines: of }] : [])
     : [];
+  // What the meal of each question takes out of the entry's lines.
+  const takenByMeal = new Map(cuts.map((cut) => [cut.id, new Decimal(0)]));
   const mealRates = [...new Set(cuts.map((c) => c.share))].join(' and ');
   // The non-deductible debit apart from the expense line: the split meal's, or the IVA under `vatApart`.
   let notDeductibleApart = new Decimal(0);
@@ -698,6 +704,7 @@ export async function classifyParsed(
               ? outside.vat
               : outside.net.plus(withItsVat ? outside.vat : 0).plus(withItsIeps ? outside.ieps : 0));
         whole = whole.minus(meal);
+        takenByMeal.set(cut.id, (takenByMeal.get(cut.id) as Decimal).plus(meal));
         keptOf.push(restaurantShare(meal, cut.share).toFixed(2));
         kept = kept.plus(keptOf[keptOf.length - 1]);
       }
@@ -719,7 +726,7 @@ export async function classifyParsed(
     // CONTRACT (MNE-001-1397): rent billed beside something else credits each account its own ISR, or the CFDI waits.
     const ofTheRest = mixedIsr && accountOn(mixedIsr.rest);
     if (mixedIsr && acct?.code !== ofTheRest?.code) {
-      const ofRent = isrOfRent(facts, mixedIsr, amount, facts.withholdingMismatch === 'record_as_issued');
+      const ofRent = isrOfRent(facts, mixedIsr, amount, recordedAsIssued);
       if (ofRent === null) {
         heldForReview ??= inseparableIsrFinding(mixedIsr, amount);
       } else if (ofRent < amount) {
@@ -754,7 +761,7 @@ export async function classifyParsed(
             ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
             : released ? released.description : t.description) +
         (withItsIeps ? '; its IEPS is cost (tratamiento_ieps, LIEPS art. 4)' : ''),
-      ...(split && t.role === 'gasto' ? { conceptShares: cuts.map((cut, k) => ({ ...cut, amount: keptOf[k] })) } : {}),
+      ...(split && t.role === 'gasto' ? { conceptShares: cuts.map(({ share, lines: of }, k) => ({ share, lines: of, amount: keptOf[k] })) } : {}),
       ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
       ...(withItsIeps ? { iepsInCost: iepsWithExpense.toFixed(2) } : {}),
     });
@@ -831,6 +838,9 @@ export async function classifyParsed(
     );
   }
 
+  // At the cent, as the entry is.
+  const answeredOnNothing = cuts.map((cut) => cut.id).filter((id) => mealsApart.has(id) && takenByMeal.get(id)?.toDecimalPlaces(2).isZero());
+
   const hasBlocking = pending.some((p) => p.severity === 'blocking');
   const verdict: Verdict =
     hasBlocking || missingRoles.length > 0 || !debits.equals(credits) || heldForReview !== null
@@ -851,6 +861,7 @@ export async function classifyParsed(
     lines,
     decisions: pending,
     missingRoles: [...new Set(missingRoles)],
+    ...(answeredOnNothing.length > 0 ? { answeredOnNothing } : {}),
     linkage: matched.requiresLinkage
       ? facts.docsRelacionados.length > 0
         ? facts.docsRelacionados.map((d) => ({ uuid: d.uuid, amount: d.impPagado }))

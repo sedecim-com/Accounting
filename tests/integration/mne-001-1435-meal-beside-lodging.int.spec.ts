@@ -73,24 +73,29 @@ async function run(id: string): Promise<{ bill: string; lines: string[] }> {
   const { rows } = await query<{ line: string }>(
     `SELECT a.code || ' ' || COALESCE(l.debit_amount, 0)::numeric(19,2) || '/' || COALESCE(l.credit_amount, 0)::numeric(19,2) AS line
        FROM bills b JOIN journal_entry_lines l ON l.journal_entry_id = b.journal_entry_id JOIN accounts a ON a.id = l.account_id
-      WHERE b.id = $1 AND b.entity_id = $2 ORDER BY a.code, l.debit_amount DESC`,
+      WHERE b.id = $1 AND b.entity_id = $2 ORDER BY a.code COLLATE "C", l.debit_amount DESC`,
     [bill, f.entityId]
   );
   return { bill, lines: rows.map((r) => r.line) };
 }
 
-beforeAll(async () => {
-  f = await crearInquilino('MNE-001-1435 meal beside a hotel night');
+/** The firm the cases of a block run on, with its two vendors and the panel answers given. */
+async function firm(name: string, panel: Record<string, string> = {}): Promise<void> {
+  f = await crearInquilino(name);
   taxId = (await query<{ tax_id: string }>(`SELECT tax_id FROM legal_entities WHERE id = $1`, [f.entityId])).rows[0].tax_id;
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
-  await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lleva_inventarios', 'periodico', f.userId);
+  for (const [key, value] of Object.entries({ lleva_inventarios: 'periodico', ...panel })) {
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, key, value, f.userId);
+  }
   for (const [rfc, merchandise] of [['HOT010101AB1', false], ['PET010101AB1', true]] as const) {
     await createVendor({
       entity_id: f.entityId, company_name: `Proveedor ${rfc}`, created_by: f.userId, tax_id: rfc, tax_id_type: 'rfc',
       currency_code: 'MXN', supplies_merchandise: merchandise,
     });
   }
-}, 300_000);
+}
+
+beforeAll(() => firm('MNE-001-1435 meal beside a hotel night'), 300_000);
 
 afterAll(async () => {
   await drainAttestations(2000);
@@ -196,9 +201,23 @@ describe('MNE-001-1435 · posted in whole cents, and with no line of 0.00', () =
     }
   }, 60_000);
 
-  // Last: the panel answers a key once.
-  it('the panel answered no_deducible takes the breakfast to 6900 and leaves the lodging, PPD and PUE', async () => {
-    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'politica_restaurantes', 'no_deducible', f.userId);
+  // Catering given away, 500.00 less 500.00, beside the room: nothing to move to 6900, and the answer is followed. A share of
+  // 0.00 between two breakfasts of 0.030 and 0.029 leaves no line on either.
+  it.each(['PPD', 'PUE'] as const)('%s: catering of 0.00 answered no_deducible is posted when it is processed again', async (method) => {
+    const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', [['90111800', 'Hospedaje', 1000], ['90101600', 'Banquete de cortesía', 500, 500]], method);
+    await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer: 'no_deducible' }, f.userId);
+    expect((await run(id)).lines).toEqual(['1135 160.00/0.00', '2110 0.00/1160.00', '6100 1000.00/0.00']);
+    expect((await post([['90111800', 'Hospedaje', 100.005], ['90101501', 'Café', 0.030], ['90101501', 'Té', 0.029]], method)).filter((l) => l.startsWith('6100')))
+      .toEqual(['6100 100.01/0.00']);
+  }, 60_000);
+});
+
+describe('MNE-001-1435 · a firm whose panel answered no_deducible for restaurant meals', () => {
+  const post = async (sold: Sold[], method: 'PPD' | 'PUE') => (await run(await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, method))).lines;
+  beforeAll(() => firm('MNE-001-1435 meals not deducted', { politica_restaurantes: 'no_deducible' }), 300_000);
+
+  it('takes the breakfast to 6900 and leaves the lodging, PPD and PUE', async () => {
     for (const method of ['PPD', 'PUE'] as const) {
       expect(await post([['90111800', 'Hospedaje cinco noches', 10000], ['90101501', 'Desayuno', 500]], method), method)
         .toEqual(['1135 1600.00/0.00', '2110 0.00/12180.00', '6100 10000.00/0.00', '6900 580.00/0.00']);

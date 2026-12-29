@@ -1006,6 +1006,7 @@ export class PreRegistrationService {
           lineRoles: new Set(plan.clasificacion.lines.map((l) => l.role)),
           openedOffRoleAccount: plan.openedOffRoleAccount ?? {},
           capitalizedNotDeductible: plan.capitalizedNotDeductible,
+          answeredOnNothing: plan.clasificacion.answeredOnNothing,
         })
       : null;
     await this.guardarClasificacion(preReg, plan, awaited !== null);

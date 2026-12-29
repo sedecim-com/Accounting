@@ -161,6 +161,29 @@ describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · the cent a cut leaves is
   });
 });
 
+// Lodging 100.005 and meals of 0.030 and 0.029, + 0.0048 + 0.00464 (SubTotal 100.06, VAT 16.01): the meals are 0.05 at
+// the cent of what the lodging leaves, whose share, 0.00425, is 0.00. Theirs, 0.00255 and 0.002465, run up to 0.005015,
+// which rounds to 0.01 on the second: that cent was taken back from the first, -0.01, and stayed on the second.
+describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · the cent a cut gives back comes out of the line that has it, %s', (method) => {
+  const ROOM: Concept = { key: LODGING, amount: '100.005' };
+  const [A, B]: Concept[] = [{ key: MEAL, amount: '0.030' }, { key: MEAL, amount: '0.029' }];
+  it.each([[[ROOM, A, B]], [[ROOM, B, A]], [[A, ROOM, B]], [[B, A, ROOM]]])('a share of 0.00 leaves no line on either meal, whatever the order', async (sold) => {
+    const p = await planOf(sold, {}, method);
+    expectSound(p);
+    expect(lines(p).filter((l) => l.startsWith('coded'))).toEqual([`coded-${sold.indexOf(ROOM) + 1} 100.0100/-`]);
+  });
+
+  it('1,000 CFDIs of two to five meals under 0.13 beside a room, split or refused: none has a line below 0.01', async () => {
+    let seed = 1858;
+    const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+    for (let run = 0; run < 1000; run++) {
+      const tiny = Array.from({ length: 2 + next(4) }, () => ({ key: next(3) === 0 ? CATERING : MEAL, amount: new Decimal(1 + next(1300)).div(10000).toString() }));
+      const cs: Concept[] = [...tiny.slice(1), { key: LODGING, amount: new Decimal(100000 + next(1000)).div(1000).toString() }, tiny[0]];
+      expectSound(await planOf(cs, { answers: { consumo_restaurante: 'split_85', food_service_kind: next(2) ? 'split_85' : 'no_deducible' } }, method), `run ${run} ${JSON.stringify(cs)}`);
+    }
+  }, 60_000);
+});
+
 // Answered «an expense, not an asset», a meal the firm deducts none of keeps nothing: 20,000.00 + 3,200.00 on 6900.
 // The answer named the plain expense, and with it the 20,000.00 went to 6100 and the 3,200.00 to 1135, creditable.
 describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · «an expense and not an asset» does not make a refused meal deductible, %s', (method) => {

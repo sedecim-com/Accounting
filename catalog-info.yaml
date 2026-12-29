@@ -332,7 +332,7 @@ provides:
     # 10,000.00 beside consulting 5,000.00: 1,000.00 and 500.00; it used to go whole to 2145, RESICO
     # included), and a CFDI that does not tell the two apart answers the same 422. Under
     # withholding_mismatch = record_as_issued the ISR its concepts declare on both stands as declared
-    # (900.00 and 100.00), whatever the law says of the rent. The ISR of a
+    # (900.00 and 100.00), whatever the law says of the rent and whatever VAT is withheld. The ISR of a
     # RESICO lease of movable goods goes to 2145, no longer to 2144. /bulk, `bill inbox run` and a
     # batch give the same refusal. Rollback: revert the commits; nothing is migrated.
     # CONTRACT (MNE-001-1435): the same doors split the restaurant meal of a PPD CFDI as they

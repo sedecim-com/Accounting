@@ -341,6 +341,26 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
       }
     });
 
+    // Two thirds of each concept's VAT, which is what the law asks: the CFDI differs in nothing, and the firm's answer is
+    // the same. The ISR went whole to the rent (900 and 100 are its 1,000.00 by law), or was held (1,050 and 100).
+    it.each([
+      [900, 100, [['2144', 900], ['2145', 100]]], [800, 200, [['2144', 800], ['2145', 200]]],
+      [1050, 100, [['2144', 1050], ['2145', 100]]],
+      [1000, 0, [['2144', 1000]]], [0, 1000, [['2144', 1000]]],
+    ] as Array<[number, number, Array<[string, number]>]>)('recorded as issued with the VAT of the law, %d of the rent and %d of the maintenance are booked the same', async (rent, other, booked) => {
+      for (const sold of [[['80131502', 10000, rent], ['80131801', 1000, other]], [['80131801', 1000, other], ['80131502', 10000, rent]]] as Line[][]) {
+        const c = await byConcept(billOf(sold, rent + other, 1173.34), { withholding_mismatch: 'record_as_issued' });
+        expect(c.verdict, c.reason).toBe('ready');
+        expect(withheld(c)).toEqual([...booked, ['2142', 1173.34]]);
+      }
+    });
+
+    it('without that answer, what the rent declares is the law\'s or the CFDI waits', async () => {
+      const over = await byConcept(billOf([['80131502', 10000, 1050], ['80131801', 1000, 100]], 1150, 1173.34));
+      expect(over.verdict).toBe('needs_input');
+      expect(isr(await byConcept(billOf([['80131502', 10000, 900], ['80131801', 1000, 100]], 1000, 1173.34)))).toEqual([['2144', 1000]]);
+    });
+
     it('recorded as issued, with the ISR on the CFDI alone, the law\'s 1,000.00 is the rent\'s', async () => {
       const c = await byConcept(billOf(MIXED, 1000, 0), { withholding_mismatch: 'record_as_issued' });
       expect(c.verdict, c.reason).toBe('ready');

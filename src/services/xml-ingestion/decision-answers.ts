@@ -89,6 +89,8 @@ export interface EntryToJudge {
   openedOffRoleAccount: Readonly<Record<string, string | undefined>>;
   /** MNE-001-1004: the firm's answer to `capitalized_purchase_not_deductible`, when it was read. */
   capitalizedNotDeductible?: string;
+  /** `Classification.answeredOnNothing`: the decisions answered about concepts that come to 0.00. */
+  answeredOnNothing?: readonly string[];
 }
 
 /** MNE-001-1004: the panel key for a purchase answered both capitalized and non-deductible. */
@@ -150,6 +152,8 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
  *
  * `not_followed`: no line of the classifier sits on the role the answer names.
  * The classifier moves only the expense line, so a case with none follows no answer.
+ * MNE-001-1435: an answer about concepts that come to 0.00 (`answeredOnNothing`, a meal
+ * discounted whole) moves nothing and names no line: it is followed.
  *
  * `off_role_account`: the classifier follows the answer, but the posting plan
  * opens that role into the document's lines and at least one is coded to an
@@ -179,7 +183,7 @@ export function answerWithoutEntry(answers: Record<string, string>, entry: Entry
   const asked = Object.entries(answers).flatMap(([decision, answer]) => {
     const options = getDecision(decision)?.options ?? [];
     const option = options.find((o) => o.value === answer);
-    if (!option?.role || option.keepsRoute) return [];
+    if (!option?.role || option.keepsRoute || entry.answeredOnNothing?.includes(decision)) return [];
     const follows = option.role === 'gasto' && !options.some((o) => o.role === 'gasto_no_deducible') ? ['gasto', 'gasto_no_deducible'] : [option.role];
     return [{ asked: { decision, answer, role: option.role }, follows }];
   });

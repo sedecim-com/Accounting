@@ -346,6 +346,29 @@ describe.each([['on credit (PPD)', true], ['paid at once (PUE)', false]])('MNE-0
   });
 });
 
+// The catering was given away, 500.00 less 500.00: the answer has nothing to move, the entry is the lodging's alone, and
+// the door read the missing 6900 as an answer the entry ignores.
+describe.each([['PPD', true], ['PUE', false]] as const)('MNE-001-1435 · an answer about a meal of 0.00 is followed with no line, %s', (_how, onCredit) => {
+  const judged = async (sold: Sold[], answers: Record<string, string>) => {
+    const c = await classifySold(sold, onCredit, { answers });
+    return { lines: entry(c), unmet: answerWithoutEntry(answers, { lineRoles: new Set(c.lines.map((l) => l.role)), openedOffRoleAccount: {}, answeredOnNothing: c.answeredOnNothing }) };
+  };
+  it('catering discounted whole beside a lodging: the lodging alone, and the answer is followed', async () => {
+    expect(await judged([LODGING, { ...BREAKFAST, key: '90101600', discount: 500 }], { food_service_kind: 'no_deducible' }))
+      .toEqual({ lines: ['gasto 10000.00/0.00', 'iva_pendiente_acreditar 1600.00/0.00', 'cxp 0.00/11600.00'], unmet: null });
+  });
+
+  it('a cent of it is a line of 6900, and any other answer the entry has no line for is still not followed', async () => {
+    const cent = await judged([LODGING, { ...BREAKFAST, key: '90101600', amount: 0.01 }], { food_service_kind: 'no_deducible' });
+    expect(cent.lines).toContain('gasto_no_deducible 0.01/0.00');
+    expect(cent.unmet).toBeNull();
+    const roles = new Set(['gasto', 'iva_pendiente_acreditar', 'cxp']);
+    expect(answerWithoutEntry({ food_service_kind: 'no_deducible' }, { lineRoles: roles, openedOffRoleAccount: {} })).toMatchObject({ why: 'not_followed' });
+    expect(answerWithoutEntry({ food_service_kind: 'no_deducible', combustible_efectivo: 'no_deducible' }, { lineRoles: roles, openedOffRoleAccount: {}, answeredOnNothing: ['food_service_kind'] }))
+      .toMatchObject({ decision: 'combustible_efectivo', why: 'not_followed' });
+  });
+});
+
 // A discount leaves the meal at its net: 500.00 less 100.00 is 400.00, of which 34.00 is deductible and 366.00 is not.
 describe('MNE-001-1435 · a question quotes the net amount its entry posts', () => {
   it.each([['PPD', true], ['PUE', false]])('%s: a meal of 500.00 less 100.00 announces 34.00 and 366.00, and posts them', async (_how, onCredit) => {

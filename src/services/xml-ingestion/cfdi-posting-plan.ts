@@ -313,7 +313,8 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     i.plus(vatShares ? vatShares[k] : 0).plus(iepsShares ? iepsShares[k] : 0));
   // A concept may state fractions of a cent and the ledger takes none: each cut and what is whole are each
   // rounded cumulatively, and the cent those roundings leave goes on the largest line of the same cut, or of what is
-  // whole (the check below bounds it): a meal that keeps nothing never takes the cent of the concepts beside it.
+  // whole (the check below bounds it): a meal that keeps nothing never takes the cent of the concepts beside it. A cent
+  // too many comes out of the largest line that has it, so none is left below zero.
   const cutOf = opts.renglones.map((r) => shares.findIndex((s) => s.lines === null || s.lines.includes(r.line_number)));
   const exact = conceptAmounts.map((amount, k) => (cutOf[k] < 0 ? amount : amount.times(shares[cutOf[k]].share)));
   const sumaRenglones = exact.reduce((s, i) => s.plus(i), new Decimal(0));
@@ -325,8 +326,13 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   });
   const settle = (carried: Decimal, among: number[]) => {
     if (among.length === 0) return;
-    const largest = among.reduce((at, k) => (exact[k].greaterThan(exact[at]) ? k : at));
-    lineAmounts[largest] = lineAmounts[largest].plus(carried.minus(among.reduce((s, k) => s.plus(lineAmounts[k]), new Decimal(0))));
+    const largestFirst = [...among].sort((a, b) => exact[b].comparedTo(exact[a]));
+    let left = carried.minus(among.reduce((s, k) => s.plus(lineAmounts[k]), new Decimal(0)));
+    for (const k of largestFirst) {
+      const taken = Decimal.max(left, lineAmounts[k].negated());
+      lineAmounts[k] = lineAmounts[k].plus(taken);
+      left = left.minus(taken);
+    }
   };
   const linesOf = (cut: number) => cutOf.flatMap((c, k) => (c === cut ? [k] : []));
   shares.forEach((share, cut) => settle(new Decimal(share.amount), linesOf(cut)));
