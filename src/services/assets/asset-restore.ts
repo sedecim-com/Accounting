@@ -10,7 +10,7 @@ import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
 import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
-import { LIVE_ROW } from './depreciation.js';
+import { LIVE_ROW, monthsOwed } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 import { ASSET_DISPOSAL_PRODUCER, ASSET_DISPOSAL_RESULT, ASSET_SALE_VAT_SOURCE, disposalReference } from './asset-disposal-link.js';
 
@@ -147,8 +147,8 @@ export async function restoreDisposedAsset(
     // From the disposal's month to the reversal's: which ones the run owes
     // again, and which one holds the reversal.
     const starts = scheduleStartSql('fa', (await libroQueRige(tenantId, entityId, client)).libro);
-    const months = await client.query<{ period_name: string; status: string; holds_reversal: boolean; owed: boolean }>(
-      `SELECT fp.period_name, fp.status,
+    const months = await client.query<{ id: string; start: string; period_name: string; status: string; holds_reversal: boolean; owed: boolean }>(
+      `SELECT fp.id, fp.start_date::text AS start, fp.period_name, fp.status,
               ($3::date BETWEEN fp.start_date AND fp.end_date) AS holds_reversal,
               (fp.end_date >= ${starts}
                AND fp.start_date < ${starts} + make_interval(months => fa.useful_life_months)
@@ -161,7 +161,8 @@ export async function restoreDisposedAsset(
         ORDER BY fp.start_date`,
       [id, entityId, day]
     );
-    const owed = before === 'active' ? months.rows.filter((m) => m.owed) : [];
+    // MNE-001-1433 · Not the ones it posts nothing for: they would ask for a closed month to be reopened.
+    const owed = before === 'active' ? await monthsOwed(tenantId, entityId, id, months.rows.filter((m) => m.owed), client) : [];
     const closed = months.rows.filter((m) => CLOSED.has(m.status) && (m.holds_reversal || owed.includes(m)));
     if (closed.length > 0) {
       refuse('restore_period_closed', { periods: closed.map((m) => `${m.period_name} (${m.status})`).join(', ') });

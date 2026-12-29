@@ -14,11 +14,14 @@ import { listJournalEntries } from '../../src/services/accounting/journal-entry-
 import { getPeriodCloseStatus, hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
+import { restoreDisposedAsset } from '../../src/services/assets/asset-restore.js';
+import { retireAsset, undoAssetRetirement } from '../../src/services/assets/asset-retire.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { planDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
 import { runMonthlyDepreciation } from '../../src/services/assets/depreciation.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
 import { textIn, type AppError } from '../../src/utils/errors.js';
+import { approveDraft } from '../../src/ai/draft-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
 
 // ============================================================
@@ -680,28 +683,162 @@ describe('December run again once its entry of period 13 was reversed', () => {
 });
 
 describe('a deferred revenue whose credit is of the last day of the year', () => {
-  it.each([['December', 12], ['period 13', 13]] as const)('credited in %s and recognized whole in period 13: both cuts tie', async (_name, credited) => {
+  // The contract keeps 13,000.00 before December's instalment and 12,000.00 after it, in both columns. The service of
+  // 1,000.00 is worked out by hand: [ledger, scheduled] at December and at period 13, where everything is in.
+  it.each([
+    ['December', 12, 'December', 12, ['12000.0000', '12000.0000']],
+    ['December', 12, 'period 13', 13, ['14000.0000', '14000.0000']],
+    // The recognition comes before its credit: December's ledger holds 1,000.00 of debit that no schedule backs.
+    ['period 13', 13, 'December', 12, ['11000.0000', '12000.0000']],
+    ['period 13', 13, 'period 13', 13, ['13000.0000', '13000.0000']],
+  ] as const)('credited in %s (%i) and recognized whole in %s (%i): what each cut says', async (_c, credited, _r, recognized, december) => {
     const b = await books('MX');
     const { f } = b;
     enterTenant(f.tenantId);
     const [balance, result] = [f.roles.ingreso_cobrado_por_anticipado, f.roles.ingreso];
     for (let month = 1; month <= 11; month++) await runMonth(b, month);
-    const post = (debit: string, credit: string, fiscalPeriodId: string, more: object = {}) =>
-      createJournalEntry(f.entityId, '2025-12-31', JournalEntryType.STANDARD, 'Year-end service', [
-        { account_id: debit, debit_amount: '1000.0000', credit_amount: null, description: 'x' },
-        { account_id: credit, debit_amount: null, credit_amount: '1000.0000', description: 'x' },
-      ], f.userId, { autoPost: true, fiscalPeriodId, ...more });
-    const origin = await post(f.roles.banco, balance, b.periods.get(credited)!);
+    const origin = await createJournalEntry(f.entityId, '2025-12-31', JournalEntryType.STANDARD, 'Year-end service', [
+      { account_id: f.roles.banco, debit_amount: '1000.0000', credit_amount: null, description: 'x' },
+      { account_id: balance, debit_amount: null, credit_amount: '1000.0000', description: 'x' },
+    ], f.userId, { autoPost: true, fiscalPeriodId: b.periods.get(credited)! });
     await b.schedule('deferred_revenue', 1000, '2025-12-01', '2025-12-31', balance, result, 'Year-end service');
     await query(`UPDATE prepaid_expenses SET source_journal_entry_id = $2 WHERE entity_id = $1 AND description = 'Year-end service'`, [f.entityId, origin.id]);
-    await runPeriod13AsBefore(b);
+    if (recognized === 12) await runMonth(b, 12);
+    else await runPeriod13AsBefore(b);
     enterTenant(f.tenantId);
-    // The contract keeps 13,000.00 at December and 12,000.00 at period 13; the service adds its 1,000.00 to December only when December holds it.
-    const expected = { 12: credited === 12 ? '14000.0000' : '13000.0000', 13: '12000.0000' };
-    for (const number of [12, 13] as const) {
+    for (const [number, [ledger, scheduled]] of [[12, december], [13, ['12000.0000', '12000.0000']]] as const) {
       const backing = await deferredRevenueBacking(f.entityId, { id: b.periods.get(number)!, end: '2025-12-31' });
-      expect(backing).toEqual([{ accountId: balance, ledger: expected[number], scheduled: expected[number] }]);
+      expect(backing, `cut at ${number}`).toEqual([{ accountId: balance, ledger, scheduled }]);
+      const ties = ledger === scheduled;
+      const { status, found } = await boxes(b, number);
+      expect(found[2], `box of ${number}`).toMatchObject({ is_complete: ties, ...(ties ? {} : { severity: 'warning' }) });
+      expect(status.warnings.filter((w) => w.includes('(-1000.0000 apart)'))).toHaveLength(ties ? 0 : 1);
+      const explained = await explainCloseCheck(f.entityId, b.periods.get(number)!, 'deferred-revenue-recognized');
+      expect(explained.renglones).toEqual(ties ? [] : [{ account_id: balance, ledger, scheduled }]);
     }
+  }, 240_000);
+});
+
+describe('period 13 with every instalment run and a liability apart from its schedules', () => {
+  it('the row of the liability names the month too, as the rows of the schedules do', async () => {
+    const b = await books('MX');
+    const { f } = b;
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    enterTenant(f.tenantId);
+    const balance = f.roles.ingreso_cobrado_por_anticipado;
+    // A credit of period 13 that no schedule recognizes.
+    await createJournalEntry(f.entityId, '2025-12-31', JournalEntryType.STANDARD, 'Collected ahead', [
+      { account_id: f.roles.banco, debit_amount: '500.0000', credit_amount: null, description: 'x' },
+      { account_id: balance, debit_amount: null, credit_amount: '500.0000', description: 'x' },
+    ], f.userId, { autoPost: true, fiscalPeriodId: b.periods.get(13)! });
+    const explained = await explainCloseCheck(f.entityId, b.periods.get(13)!, 'deferred-revenue-recognized');
+    expect([explained.total, explained.renglones]).toEqual([
+      1, [{ month: 'December 2025', account_id: balance, ledger: '12500.0000', scheduled: '12000.0000' }],
+    ]);
+    expect((await explainCloseCheck(f.entityId, b.periods.get(12)!, 'deferred-revenue-recognized')).total).toBe(0);
+  }, 120_000);
+});
+
+/** Another machine in the register of `b`, already on its books, of the class the press has. */
+async function machine(b: Books, name: string, cost: string, more: { salvage_value?: string; useful_life_months: number; from?: string }) {
+  const { from = '2025-12-01', ...rest } = more;
+  const category = await query<{ id: string }>('SELECT category_id AS id FROM fixed_assets WHERE entity_id = $1 LIMIT 1', [b.f.entityId]);
+  return crearActivo(b.f.entityId, {
+    asset_name: name, category_id: category.rows[0].id, acquisition_date: from, acquisition_cost: cost, contabilizacion: 'ya_contabilizado', ...rest,
+  }, b.f.userId);
+}
+
+/** What December and period 13 say of the depreciation: whether the box is complete, and the machines its explanation names. */
+async function depreciationAsked(b: Books): Promise<Array<{ complete: boolean; named: unknown[] }>> {
+  const said = [];
+  for (const number of [12, 13]) {
+    const { found } = await boxes(b, number);
+    const explained = await explainCloseCheck(b.f.entityId, b.periods.get(number)!, 'depreciation-posted');
+    expect(explained.total).toBe(explained.renglones.length);
+    said.push({ complete: found[0].is_complete, named: explained.renglones.map((r) => r.asset_name) });
+  }
+  return said;
+}
+const asked = (...named: string[]) => [12, 13].map(() => ({ complete: named.length === 0, named }));
+
+describe('a machine the run of December posts nothing for, under the answer that blocks', () => {
+  // Straight line over 60 months: 0.20 to depreciate gives 0.00 in the first month and 0.60 gives 0.01.
+  it.each([['119999.80', false], ['119999.40', true]] as const)('120,000.00 with a salvage value of %s: owed %s', async (salvage_value, owes) => {
+    const b = await books('MX');
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    await resolvePolicy({ tenantId: b.f.tenantId, entityId: b.f.entityId }, 'depreciacion_faltante_al_cierre', 'bloquear', b.f.userId);
+    await machine(b, 'Small one', '120000.0000', { salvage_value, useful_life_months: 60 });
+    expect((await planDeDepreciacion(b.f.entityId, b.periods.get(12)!)).renglones.map((r) => r.depreciacion)).toEqual(owes ? ['0.0100'] : []);
+    expect(await depreciationAsked(b)).toEqual(owes ? asked('Small one') : asked());
+    expect(await runMonthlyDepreciation(b.f.entityId, b.periods.get(12)!, b.f.userId)).toMatchObject({ processed: owes ? 1 : 0, errors: [] });
+    expect(await depreciationAsked(b)).toEqual(asked());
+    await softClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+    await hardClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+    expect((await boxes(b, 13)).status.blocking_issues.join(' ')).not.toContain('depreciation');
+  }, 240_000);
+
+  it('nor for one whose life ended in November', async () => {
+    const b = await books('MX');
+    await machine(b, 'Eleven months', '1100.0000', { useful_life_months: 11, from: '2025-01-01' });
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+    expect(await depreciationAsked(b)).toEqual(asked('Synthetic press'));
+    await runMonth(b, 12);
+    expect(await depreciationAsked(b)).toEqual(asked());
+  }, 240_000);
+
+  it('on the tax book the same machine owes 3,000.00, and one of 0.10 owes nothing', async () => {
+    const b = await books('MX');
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    const scope = { tenantId: b.f.tenantId, entityId: b.f.entityId };
+    await resolvePolicy(scope, 'base_depreciacion', 'tasa_lisr', b.f.userId);
+    // LISR art. 34 fr. VII: 30 % a year on the original investment, with no salvage value: 36,000.00 / 12. And 0.03 / 12 is 0.0025.
+    await machine(b, 'Small one', '120000.0000', { salvage_value: '119999.80', useful_life_months: 60 });
+    await machine(b, 'Ten cents', '0.1000', { useful_life_months: 60 });
+    expect((await planDeDepreciacion(b.f.entityId, b.periods.get(12)!)).renglones.map((r) => [r.asset_name, r.depreciacion])).toEqual([['Small one', '3000.0000']]);
+    expect(await depreciationAsked(b)).toEqual(asked('Small one'));
+    expect((await runMonthlyDepreciation(b.f.entityId, b.periods.get(12)!, b.f.userId)).errors).toEqual([]);
+    expect(await depreciationAsked(b)).toEqual(asked());
+  }, 240_000);
+
+  it('what the run cannot do is still asked for: by units of production, and with its data incomplete', async () => {
+    const b = await books('MX');
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    for (const [name, method] of [['By units', 'units_of_production'], ['No class', 'macrs']]) {
+      const { id } = await machine(b, name, '6000.0000', { useful_life_months: 60 });
+      await query('UPDATE fixed_assets SET depreciation_method = $2, book_depreciation_method = $2, macrs_class = NULL WHERE id = $1', [id, method]);
+    }
+    expect(await depreciationAsked(b)).toEqual(asked('By units', 'No class'));
+  }, 240_000);
+
+  it('it is disposed of, brought back and restored without asking for that month', async () => {
+    const b = await books('MX');
+    const { f } = b;
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    const scope = { tenantId: f.tenantId, entityId: f.entityId };
+    await resolvePolicy(scope, 'asset_disposal_month_depreciation', 'through_disposal_month', f.userId);
+    const { asset_number } = await machine(b, 'Small one', '120000.0000', { salvage_value: '119999.80', useful_life_months: 60 });
+    const control = await machine(b, 'A cent a month', '120000.0000', { salvage_value: '119999.40', useful_life_months: 60 });
+    const newYear = { now: new Date('2026-01-15T18:00:00Z') };
+    const january = 'Periodo 1/2026';
+
+    for (const [number, months] of [[asset_number, [january]], [control.asset_number, ['December 2025', january]]] as const) {
+      await retireAsset(f.entityId, number, '2025-12-01', 'Stopped', f.userId, newYear);
+      expect((await undoAssetRetirement(f.entityId, number, 'In use again', f.userId, newYear)).months).toEqual(months);
+    }
+
+    expect((await refusal(disposeAsset(f.entityId, control.asset_number, '2025-12-31', 'Scrapped', f.userId))).messageKey?.key)
+      .toBe('error.VALIDATION_ERROR.asset.dispose_month_unposted');
+    const disposal = await disposeAsset(f.entityId, asset_number, '2025-12-31', 'Scrapped', f.userId);
+    expect(disposal).toMatchObject({ accumulated: '0.00', book_value: '120000.00', unposted: [] });
+    const { rows } = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId]);
+    await approveDraft(
+      { ...scope, entityName: 'MNE-001-1433', currency: 'MXN', country: 'MX', accountingStandard: 'mx_nif', taxId: 'XAXX010101000' },
+      disposal.draft_id, { userId: f.userId, email: rows[0].email }
+    );
+    await closeWithoutAsking(b);
+    // December is closed and owes nothing: the reversal is January's, whose share is the first cent.
+    const restored = await restoreDisposedAsset(f.entityId, asset_number, 'It was found', f.userId, { ...newYear, date: '2026-01-15' });
+    expect(restored.owed).toEqual([january]);
   }, 240_000);
 });
 

@@ -943,7 +943,10 @@ export interface DeferredRevenueBacking {
  * Both leave out what a later period that shares the day holds: a December
  * whose entry sits in period 13 is not in December's ledger (MNE-001-1433).
  * The credit a schedule names as its origin is cut the same way: while the
- * ledger does not hold it, the schedule has nothing to back.
+ * ledger does not hold it, the schedule has nothing to back, and nothing
+ * recognized before it is backed either. That recognition stays apart in the
+ * box: credited in period 13 and recognized in December, December's ledger
+ * holds a debit no schedule explains.
  */
 export async function deferredRevenueBacking(
   entityId: string,
@@ -961,12 +964,12 @@ export async function deferredRevenueBacking(
          SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_entries je
                                    WHERE je.id = pe.source_journal_entry_id AND je.entity_id = pe.entity_id
                                      AND (je.entry_date > $2::date OR ${sharedDayOfAnotherPeriod('>')}))
-                     THEN 0 ELSE pe.total_amount END - COALESCE((
+                     THEN 0 ELSE pe.total_amount - COALESCE((
                   SELECT SUM(s.amortization_amount) FROM prepaid_amortization_schedules s
                    WHERE s.prepaid_expense_id = pe.id AND s.entity_id = pe.entity_id
                      AND s.amortization_date <= $2::date AND ${RENGLON_VIGENTE}
                      AND NOT EXISTS (SELECT 1 FROM journal_entries je
-                                      WHERE je.id = s.journal_entry_id AND ${sharedDayOfAnotherPeriod('>')})), 0) AS left_after
+                                      WHERE je.id = s.journal_entry_id AND ${sharedDayOfAnotherPeriod('>')})), 0) END AS left_after
            FROM prepaid_expenses pe
           WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.status <> 'cancelled'
             AND pe.prepaid_account_id = a.account_id

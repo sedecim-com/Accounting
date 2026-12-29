@@ -362,7 +362,7 @@ mnemosine close --period "Year-end adjustments 2026" --hard --reason "Cierre anu
 
 Cinco advertencias sobre el cierre anual:
 
-**La depreciación, los pagos anticipados y los ingresos diferidos se corren en diciembre, no en el periodo 13.** El 13 es el último día de diciembre, no otro mes: `depreciation run`, `prepaid run` y `deferred-revenue run` se niegan ahí antes de escribir y nombran su mes. El checklist del periodo 13 pregunta por ese mismo mes. Con diciembre en cierre duro y una cuota pendiente, la corrida de diciembre también se niega, igual en el ensayo: no la contabiliza en el periodo 13 aunque esté abierto. Si diciembre ya se cerró sin su corrida, reábrelo, córrela y vuelve a cerrarlo:
+**La depreciación, los pagos anticipados y los ingresos diferidos se corren en diciembre, no en el periodo 13.** El 13 es el último día de diciembre, no otro mes: `depreciation run`, `prepaid run` y `deferred-revenue run` se niegan ahí antes de escribir y nombran su mes. El checklist del periodo 13 pregunta por ese mismo mes. Un activo cuya cuota del mes redondea a 0.00, o cuya vida ya terminó, no debe nada: la corrida no lo contabiliza y ninguna casilla lo pide. Con diciembre en cierre duro y una cuota pendiente, la corrida de diciembre también se niega, igual en el ensayo: no la contabiliza en el periodo 13 aunque esté abierto. Si diciembre ya se cerró sin su corrida, reábrelo, córrela y vuelve a cerrarlo:
 
 ```bash
 mnemosine period reopen "December 2026" --force --reason "Faltaba la depreciación de diciembre"

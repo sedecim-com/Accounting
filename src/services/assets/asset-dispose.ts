@@ -14,7 +14,7 @@ import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
 import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
-import { LIVE_ROW } from './depreciation.js';
+import { LIVE_ROW, monthsOwed } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './asset-disposal-link.js';
 
@@ -286,9 +286,11 @@ export async function disposeAsset(
     // (or before the month of `through`, with none) are the opening's, as the
     // run reads them (`rowToPost`).
     // MNE-001-1354 · From the first month of the book the panel posts.
+    // MNE-001-1433 · Without the ones the run posts nothing for (`monthsOwed`):
+    // refused for one of those, the asset could never be disposed of in it.
     const starts = scheduleStartSql('fa', (await libroQueRige(tenantId, entityId, client)).libro);
-    const unposted = fa.status !== 'active' ? [] : (await client.query<{ end_date: string; period_name: string }>(
-      `SELECT fp.end_date::text AS end_date, fp.period_name
+    const withoutRow = fa.status !== 'active' ? [] : (await client.query<{ id: string; start: string; end_date: string; period_name: string }>(
+      `SELECT fp.id, fp.start_date::text AS start, fp.end_date::text AS end_date, fp.period_name
          FROM fiscal_periods fp
          JOIN fixed_assets fa ON fa.id = $1 AND fa.entity_id = fp.entity_id
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'
@@ -304,6 +306,7 @@ export async function disposeAsset(
         ORDER BY fp.start_date`,
       [fa.id, entityId, through]
     )).rows;
+    const unposted = await monthsOwed(tenantId, entityId, fa.id, withoutRow, client);
     if (key === 'through_disposal_month' && unposted.some((p) => p.end_date === through)) {
       refuse('dispose_month_unposted', { month: unposted[unposted.length - 1].period_name, date: day });
     }

@@ -22,9 +22,7 @@ import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './w
 import { censusRiskPremiumOfNextPeriod } from '../payroll/mx/risk-premium-of-next-period.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
-import { LIVE_ROW, inquilinoDeLaEntidad } from '../assets/depreciation.js';
-import { libroQueRige } from '../assets/asset-lookup.js';
-import { scheduleStartSql } from '../assets/tax-months.js';
+import { LIVE_ROW, assetsOwingNothing, inquilinoDeLaEntidad } from '../assets/depreciation.js';
 import { reconcileInventory } from '../inventory/reconcile.js';
 import { reconcileAssetRegister } from '../assets/asset-reconcile.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -376,10 +374,10 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     filas(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, limit]),
 
   // The same predicate the checklist box counts with (`LIVE_ROW`); land owes no month (MNE-001-887),
-  // nor does an asset before the schedule the panel posts starts (MNE-001-1354). Period 13 asks
-  // about its month, like the box, and its rows name it (MNE-001-1433).
+  // nor does an asset the run would post nothing for (`assetsOwingNothing`). Period 13 asks about
+  // its month, like the box, and its rows name it (MNE-001-1433).
   'depreciation-posted': async (entityId, periodId, limit) => {
-    const book = (await libroQueRige(await inquilinoDeLaEntidad(entityId), entityId)).libro;
+    const owingNothing = await assetsOwingNothing(await inquilinoDeLaEntidad(entityId), entityId, periodId);
     const found = await filas(
       `SELECT fa.asset_number, fa.asset_name,
               to_char(fa.acquisition_date, 'YYYY-MM-DD') AS acquisition_date,
@@ -391,10 +389,10 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
             SELECT 1 FROM depreciation_schedules ds
              WHERE ds.asset_id = fa.id AND ${LIVE_ROW}
                AND ${holdsMonthSql('ds.fiscal_period_id', '$2')})
-          AND ${scheduleStartSql('fa', book)} <= (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1)
-        ORDER BY fa.asset_number
+          AND fa.id <> ALL($4::uuid[])
+        ORDER BY fa.asset_number COLLATE "C"
         LIMIT $3`,
-      [entityId, periodId, limit]
+      [entityId, periodId, limit, owingNothing]
     );
     const month = await monthAskedAbout(entityId, periodId);
     return { ...found, renglones: found.renglones.map((r) => ({ ...month, ...r })) };
@@ -413,6 +411,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
 
   // MNE-001-299 · the same two reads the box makes: the schedules that owe
   // the period, then each liability whose balance is apart from its schedules.
+  // CONTRACT (MNE-001-1433): in period 13 every row carries its `month`, of either kind.
   'deferred-revenue-recognized': async (entityId, periodId, limit) => {
     const review = await revisionDeAmortizacionAlCierre(entityId, periodId, 'deferred_revenue');
     const end = await query<{ end: string }>(
@@ -427,7 +426,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     const month = await monthAskedAbout(entityId, periodId);
     const rows: RenglonOfensor[] = [
       ...review.pendientes.map((p) => ({ ...month, ...p })),
-      ...apart.map((b) => ({ account_id: b.accountId, ledger: b.ledger, scheduled: b.scheduled })),
+      ...apart.map((b) => ({ ...month, account_id: b.accountId, ledger: b.ledger, scheduled: b.scheduled })),
     ];
     return { total: rows.length, renglones: rows.slice(0, limit) };
   },

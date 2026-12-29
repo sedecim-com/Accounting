@@ -22,9 +22,8 @@ import {
   type RevisionDeCierre,
 } from '../accruals/prepaid-service.js';
 import {
-  LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion,
+  LIVE_ROW, NAMED_IN_NOTE, assetsOutOfUseNote, assetsOwingNothing, metodoDeLaBase, unitsOfProductionNote, type BaseDepreciacion,
 } from '../assets/depreciation.js';
-import { scheduleStartSql } from '../assets/tax-months.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import { reconcileAssetRegister, type RegisterTie } from '../assets/asset-reconcile.js';
 import { DEFAULT_FUNCTIONAL_CURRENCY, atMinorUnit, minorUnitDecimals } from '../fx/conversion.js';
@@ -1554,21 +1553,22 @@ export async function getPeriodCloseStatus(
   // CONTRACT (MNE-001-1433): period 13 asks about its month: December's row is what is
   // owed, and the run refuses period 13. A row booked in period 13 before
   // that refusal already holds the month, so either one counts, asked from
-  // December too (`holdsMonthSql`). An asset whose schedule starts after the
-  // month's last day owes it nothing.
+  // December too (`holdsMonthSql`). What the run would post nothing for (its
+  // schedule not started, its life over, a share of 0.00) is not missing:
+  // `assetsOwingNothing` asks the rule of the run itself, on the book the
+  // panel posts.
   const owingMonth = dueno.rows[0].period_type === 'regular' ? null : dueno.rows[0].month_name;
+  const owingNothing = await assetsOwingNothing(ctxPanel.tenantId, entityId, periodId, client);
   const undepreciatedAssets = await q<{
     total: string;
     registered: string;
     sin_depreciar: string;
-    before_tax_start: string;
     por_unidades: UnitsCandidate[];
     out_of_use: Array<{ asset_number: string; status: string }>;
   }>(
     `SELECT COUNT(*) FILTER (WHERE a.active) as total,
             COUNT(*) as registered,
             COUNT(*) FILTER (WHERE a.owes) as sin_depreciar,
-            COUNT(*) FILTER (WHERE a.owes AND a.before_tax_start) as before_tax_start,
             COALESCE(json_agg(json_build_object(
               'asset_number', a.asset_number, 'asset_name', a.asset_name,
               'depreciation_method', a.depreciation_method,
@@ -1586,19 +1586,15 @@ export async function getPeriodCloseStatus(
               fa.status = 'active' AND NOT fa.non_depreciable AND NOT EXISTS (
                 SELECT 1 FROM depreciation_schedules ds
                 WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', '$2')} AND ${LIVE_ROW}
-              ) AND ${scheduleStartSql('fa', 'book')} <= (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1) AS owes,
-              ${scheduleStartSql('fa', 'tax')} > (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1) AS before_tax_start
+              ) AND fa.id <> ALL($3::uuid[]) AS owes
          FROM fixed_assets fa
         WHERE fa.entity_id = $1
      ) a`,
-    [entityId, periodId]
+    [entityId, periodId, owingNothing]
   );
   const totalActivos = parseInt(undepreciatedAssets.rows[0].total, 10);
   const registeredAssets = parseInt(undepreciatedAssets.rows[0].registered, 10);
-  let undepCount = parseInt(undepreciatedAssets.rows[0].sin_depreciar, 10);
-  // MNE-001-1354 · When the panel posts the tax book, an asset owes nothing before the first month used whole.
-  const beforeTaxStart = Number(undepreciatedAssets.rows[0].before_tax_start ?? 0);
-  if (beforeTaxStart > 0 && (await getPolicy(ctxPanel, 'base_depreciacion')).value === 'tasa_lisr') undepCount -= beforeTaxStart;
+  const undepCount = parseInt(undepreciatedAssets.rows[0].sin_depreciar, 10);
   // Which of the two methods governs is the panel's answer, read only when
   // there is a candidate: a firm without such an asset pays no extra query.
   let byUnits = undepreciatedAssets.rows[0].por_unidades;

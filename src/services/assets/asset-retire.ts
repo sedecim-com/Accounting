@@ -7,7 +7,7 @@ import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
 import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
-import { LIVE_ROW } from './depreciation.js';
+import { LIVE_ROW, monthsOwed } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 
 // ============================================================
@@ -204,12 +204,12 @@ export async function undoAssetRetirement(
       );
     }
 
-    // The months of its life from the retirement to today with no live row.
+    // The months of its life from the retirement to today with no live row, that a run would post (MNE-001-1433).
     const tenantId = await tenantDe(client, entityId);
     const today = await todayFor({ tenantId, entityId }, { client, now: opts.now });
     const starts = scheduleStartSql('fa', (await libroQueRige(tenantId, entityId, client)).libro);
-    const unposted = await client.query<{ period_name: string }>(
-      `SELECT fp.period_name
+    const unposted = await client.query<{ id: string; start: string; period_name: string }>(
+      `SELECT fp.id, fp.start_date::text AS start, fp.period_name
          FROM fiscal_periods fp
          JOIN fixed_assets fa ON fa.id = $1 AND fa.entity_id = fp.entity_id
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'
@@ -222,6 +222,7 @@ export async function undoAssetRetirement(
         ORDER BY fp.start_date`,
       [current.id, entityId, effective, today]
     );
+    const owed = await monthsOwed(tenantId, entityId, current.id, unposted.rows, client);
 
     await changeState(client, tenantId, entityId, current, 'active', effective, reason, userId);
     return {
@@ -231,7 +232,7 @@ export async function undoAssetRetirement(
       from: 'inactive',
       to: 'active',
       effective,
-      months: unposted.rows.map((r) => r.period_name),
+      months: owed.map((r) => r.period_name),
     };
   };
   return opts.client ? run(opts.client) : withTransaction(run);
