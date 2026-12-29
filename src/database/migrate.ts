@@ -259,6 +259,8 @@ export async function applyMigrations(
     logOperatorError(error, 'Migration failed:');
     fallo = true;
   } finally {
+    // Cut before the question was answered, the policies did not run either.
+    if (fallo && !compatible) console.error(RUN_AGAIN);
     if (compatible && !(await applyHardening(client, options.hardeningPath))) {
       console.error(RUN_AGAIN);
       fallo = true;
