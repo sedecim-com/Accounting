@@ -276,6 +276,33 @@ describe('what is refused, with nothing written', () => {
     await nothingWritten();
   });
 
+  it('an id that is no entity of the firm is never looked for in the names, and stops the rest of the call', async () => {
+    const absent = randomUUID();
+    const spellings = [absent, absent.toUpperCase(), `{${absent}}`, absent.replaceAll('-', '')];
+    await query('UPDATE legal_entities SET name = $2 WHERE id = $1', [beta.entityId, `Beta ${spellings.join(' ')}`]);
+    try {
+      for (const action of ['add', 'remove'] as const) {
+        const held = action === 'add' ? [] : [alfa.entityId, beta.entityId];
+        await setList(ana.id, held);
+        for (const ref of spellings) {
+          for (const entities of [[ref], [alfa.entityId, ref]]) {
+            expect((await refusal(change({ action, entities }))).messageKey?.key).toBe(`user.access.entity_not_found_${action}`);
+          }
+        }
+        expect(await listOf(ana.id)).toEqual(held);
+      }
+      expect(await trail(ana.id)).toEqual([]);
+      // Controls: the id of an entity names it in any spelling, and an orphan of the list goes by its own.
+      await change({ action: 'remove', entities: [`{${beta.entityId.toUpperCase()}}`] });
+      expect(await listOf(ana.id)).toEqual([alfa.entityId]);
+      await setList(ana.id, [alfa.entityId, absent]);
+      await change({ action: 'remove', entities: [absent.replaceAll('-', '')] });
+      expect(await listOf(ana.id)).toEqual([alfa.entityId]);
+    } finally {
+      await query("UPDATE legal_entities SET name = 'Beta Servicios' WHERE id = $1", [beta.entityId]);
+    }
+  });
+
   it('a name that fits two entities, an empty one, a pattern and an archived entity', async () => {
     const twice = await refusal(change({ entities: ['Servicios'] }));
     expect(twice.messageKey?.key).toBe('user.access.entity_ambiguous');

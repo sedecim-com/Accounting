@@ -21,7 +21,11 @@ import { registrarAuditoria } from '../audit/audit-log.js';
 /** The permission that administers the logins of a firm. */
 const MANAGES_USERS = 'users:manage';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+/** The id a reference spells, as the database writes it, also in capitals, in braces or without hyphens; null for any other text. */
+function spelledId(ref: string): string | null {
+  const parts = /^([0-9a-f]{8})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{4})([0-9a-f]{12})$/.exec(ref.toLowerCase().replace(/[{}-]/g, ''));
+  return parts && parts.slice(1).join('-');
+}
 
 /** An entity of a person's list. `name` is null for an id that is no entity of the firm: the column has no foreign key. */
 export interface AccessibleEntity {
@@ -96,15 +100,15 @@ function describeEntities(ids: readonly string[], firm: readonly AccessibleEntit
 /**
  * The id one reference names, or a refusal: a guess here would open somebody
  * else's books. An exact id names an entity of the firm, archived or not, or,
- * to take it away, whatever the person's list holds. A tax id or a fragment of
- * the name is looked for among the active ones when it gives access.
+ * to take it away, whatever the person's list holds; one that is neither is
+ * refused, never looked for in the names. A tax id or a fragment of the name is
+ * looked for among the active ones when it gives access.
  */
 function pickEntity(ref: string, action: 'add' | 'remove', firm: readonly AccessibleEntity[], held: readonly string[]): string {
   const wanted = ref.trim().toLowerCase();
-  if (UUID_RE.test(wanted)) {
-    if (firm.some((e) => e.id === wanted) || (action === 'remove' && held.some((id) => id.toLowerCase() === wanted))) return wanted;
-  }
-  const found = firm.filter(
+  const id = spelledId(wanted);
+  if (id !== null && (firm.some((e) => e.id === id) || (action === 'remove' && held.some((h) => h.toLowerCase() === id)))) return id;
+  const found = id !== null ? [] : firm.filter(
     (e) => wanted !== '' && (action === 'remove' || e.is_active) && (e.tax_id?.toLowerCase() === wanted || e.name?.toLowerCase().includes(wanted))
   );
   if (found.length === 0) throw new NotFoundError({ key: `user.access.entity_not_found_${action}`, params: { ref } });

@@ -133,7 +133,8 @@ provides:
     # names: the id `user show` prints is accepted. A request that names no entity works on the first
     # one the token names, and answers 403 FORBIDDEN when its user cannot reach it: it never moves to
     # another. One that names a single entity, in x-entity-id, in the query string or in the body,
-    # works on that one. The header is judged first, on every route: one the token does not reach
+    # works on that one, on the routes that work on one entity: GET /v1/portfolio answers its whole
+    # set with a header the token reaches, and refuses the query string (422). The header is judged first, on every route: one the token does not reach
     # answers 403, whatever the query string or the body name. With a header it reaches, a different
     # entity in the query string or in the body answers 422 on the routes that check what a request
     # names (requireEntityAccess). So do two different ones without a header; when the first entity of
