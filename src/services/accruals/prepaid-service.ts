@@ -9,11 +9,13 @@ import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
   CONVENCIONES_AMORTIZACION,
   SMALLEST_POSTABLE,
+  amountToPost,
   calcularAmortizacion,
   esConvencionDeAmortizacion,
   type AmortizationResult,
   type ConvencionAmortizacion,
 } from './amortization-math.js';
+import { indiceDeCalendario, primerDiaDelMes } from '../assets/depreciation-math.js';
 import {
   queryAccountBalance,
   queryAccumulatedBalances,
@@ -712,10 +714,31 @@ export interface RevisionDeCierre {
   reaccion: string;
   reaccionDefinida: boolean;
   pendientes: AnticipoSinCorrer[];
+  /** Of the month too, but its share of it is under a cent: no entry posts it, so the month does not owe it (MNE-001-1433). */
+  nothingToPost: AnticipoSinCorrer[];
   /** true = el cierre no debe continuar hasta correr la amortización. */
   bloquea: boolean;
   /** By key for the prepaid expenses: whoever shows it renders it in the reader's language (`textIn`). */
   mensaje: string | KeyedText | null;
+}
+
+/**
+ * MNE-001-1433 · Whether the month takes an entry of this schedule: its row of the
+ * calendar, never more than is left, in whole cents, as the run posts it. 0.01 over
+ * three months posts nothing in the first two. A stored convention nobody knows
+ * stays owed: the run stops on it and says so.
+ */
+function postsInMonth(
+  s: Pick<PrepaidExpenseRow, 'total_amount' | 'remaining_amount' | 'coverage_start_date' | 'coverage_end_date' | 'amortization_convention'>,
+  monthStart: Date
+): boolean {
+  if (!esConvencionDeAmortizacion(s.amortization_convention)) return true;
+  const start = medianocheLocal(s.coverage_start_date);
+  const calendar = calcularAmortizacion({
+    importe: s.total_amount, inicio: start, fin: medianocheLocal(s.coverage_end_date), convencion: s.amortization_convention,
+  });
+  const row = calendar[indiceDeCalendario(primerDiaDelMes(start), monthStart)];
+  return row !== undefined && !amountToPost(row.amortization_amount, s.remaining_amount).isZero();
 }
 
 /**
@@ -775,8 +798,8 @@ export async function revisionDeAmortizacionAlCierre(
   //   · el filtro no puede ser `status = 'active'`. Revertir el ÚLTIMO mes de
   //     un anticipo ya marcado `fully_amortized` lo dejaba fuera de la
   //     consulta, y ese es justo el caso en que hay un mes sin devengar.
-  const r = await query<AnticipoSinCorrer>(
-    `SELECT pe.id, pe.description,
+  const r = await query<AnticipoSinCorrer & Parameters<typeof postsInMonth>[0]>(
+    `SELECT pe.id, pe.description, pe.total_amount, pe.coverage_start_date, pe.coverage_end_date, pe.amortization_convention,
             (pe.total_amount - ${DEVENGADO_VIGENTE})::text AS remaining_amount
        FROM prepaid_expenses pe
       WHERE pe.entity_id = $1
@@ -796,20 +819,28 @@ export async function revisionDeAmortizacionAlCierre(
     [entityId, p.start_date, p.end_date, fiscalPeriodId, kind]
   );
 
-  const bloquea = politica.value === 'bloquear' && r.rows.length > 0;
+  const monthStart = medianocheLocal(p.start_date);
+  const pending: AnticipoSinCorrer[] = [];
+  const nothingToPost: AnticipoSinCorrer[] = [];
+  for (const s of r.rows) {
+    (postsInMonth(s, monthStart) ? pending : nothingToPost).push({ id: s.id, description: s.description, remaining_amount: s.remaining_amount });
+  }
+
+  const bloquea = politica.value === 'bloquear' && pending.length > 0;
   const mensaje: RevisionDeCierre['mensaje'] =
-    r.rows.length === 0
+    pending.length === 0
       ? null
       : kind === 'deferred_revenue'
-        ? `${r.rows.length} deferred-revenue schedule(s) not recognized in ${p.period_name}: that month's ` +
+        ? `${pending.length} deferred-revenue schedule(s) not recognized in ${p.period_name}: that month's ` +
           'revenue is still in the liability. Run `deferred-revenue run` before closing.'
-        : { key: 'ap.prepaid.close.not_amortized', params: { count: r.rows.length, period: p.period_name } };
+        : { key: 'ap.prepaid.close.not_amortized', params: { count: pending.length, period: p.period_name } };
 
   return {
     periodo: p.period_name,
     reaccion: politica.value,
     reaccionDefinida: politica.defined,
-    pendientes: r.rows,
+    pendientes: pending,
+    nothingToPost,
     bloquea,
     mensaje,
   };
@@ -911,6 +942,8 @@ export interface DeferredRevenueBacking {
  * Two queries: the schedules' remainder, and one balance read over the set.
  * Both leave out what a later period that shares the day holds: a December
  * whose entry sits in period 13 is not in December's ledger (MNE-001-1433).
+ * The credit a schedule names as its origin is cut the same way: while the
+ * ledger does not hold it, the schedule has nothing to back.
  */
 export async function deferredRevenueBacking(
   entityId: string,
@@ -925,7 +958,10 @@ export async function deferredRevenueBacking(
              SELECT pe.prepaid_account_id FROM prepaid_expenses pe
               WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.status <> 'cancelled') a
        LEFT JOIN LATERAL (
-         SELECT pe.total_amount - COALESCE((
+         SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_entries je
+                                   WHERE je.id = pe.source_journal_entry_id AND je.entity_id = pe.entity_id
+                                     AND (je.entry_date > $2::date OR ${sharedDayOfAnotherPeriod('>')}))
+                     THEN 0 ELSE pe.total_amount END - COALESCE((
                   SELECT SUM(s.amortization_amount) FROM prepaid_amortization_schedules s
                    WHERE s.prepaid_expense_id = pe.id AND s.entity_id = pe.entity_id
                      AND s.amortization_date <= $2::date AND ${RENGLON_VIGENTE}

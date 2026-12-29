@@ -50,8 +50,10 @@ provides:
     # month's own boxes count as run a month that an earlier version booked in period 13, and
     # compare the deferred revenue schedules without what period 13 holds of that month; and
     # in any period `depreciation-posted` no longer counts an asset whose depreciation starts
-    # after it ends. No box is added or renamed. Rollback: revert the commit; nothing is
-    # migrated.
+    # after it ends. The two boxes of schedules no longer count one whose share of the month is
+    # under a cent, which no run posts, and a credit a schedule names as its origin counts from
+    # the period that holds it. No box is added or renamed. Rollback: revert the commit; nothing
+    # is migrated.
     # CONTRACT: POST /v1/payroll/pay-runs answers 409 RESOURCE_ALREADY_EXISTS when the period
     # already has a run of type `regular` that is not voided and the new one is regular too
     # (`run_type` omitted is regular); the message names the period, the run it has and its

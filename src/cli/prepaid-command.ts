@@ -1148,7 +1148,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       // porque hay pendientes sería negarse a arreglarlos—.
       const corrida = await periodoDeLaCorrida(ctx.entityId, periodo.id);
       const revision = await revisionDeAmortizacionAlCierre(ctx.entityId, periodo.id);
-      const pendientes = new Set(revision.pendientes.map((p) => p.id));
+      const pendientes = new Set([...revision.pendientes, ...revision.nothingToPost].map((p) => p.id));
       const vivos = await anticiposActivos(ctx.entityId);
       const candidatos = vivos.filter((a) => pendientes.has(a.id));
       const yaCorridos = vivos.length - candidatos.length;

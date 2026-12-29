@@ -7,6 +7,7 @@ import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { registerPrepaidCommand } from '../../src/cli/prepaid-command.js';
 import { closeOverEarlierOpenPeriods, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { runMonthlyAmortization, runMonthlyDeferredRevenue } from '../../src/services/accruals/amortization-run.js';
+import { deferredRevenueBacking } from '../../src/services/accruals/prepaid-service.js';
 import { explainCloseCheck } from '../../src/services/accounting/close-explain.js';
 import { createFiscalYear, reopenClosedPeriod, restorePeriodStatus } from '../../src/services/accounting/fiscal-calendar-service.js';
 import { listJournalEntries } from '../../src/services/accounting/journal-entry-service.js';
@@ -543,25 +544,37 @@ async function netDepreciation(b: Books): Promise<string> {
   return net.rows[0].net;
 }
 
-interface Shown { entry_number: string; status: string; source_id: string; total_debits: string; reversed_by: string }
+interface Shown { entry_number: string; entry_date: string; description: string; status: string; source_id: string; total_debits: string; reversed_by: string }
 
-/** The commands of the manual, as written there: the two lists, then the detail of each entry. */
-async function bothEntries(b: Books): Promise<Shown[]> {
+/** What the manual searches for: the run and the period, as every description of the engine begins. */
+const beginningOf = (run: string, period: string): string => `${run} ${period} -`;
+
+/** The commands of the manual, as written there: a list by that beginning, then the detail of each entry. */
+async function entriesOf(b: Books, source: string, text: string): Promise<Shown[]> {
+  const list = await cli(b, ['entry', 'list', text, '--source', source, '--all', '--json']);
   const shown: Shown[] = [];
-  for (const name of [YEAR_END, 'December 2025']) {
-    const list = await cli(b, ['entry', 'list', name, '--source', 'depreciation', '--all', '--json']);
-    const listed = (JSON.parse(list.out) as { rows: Shown[] }).rows;
-    expect(listed).toHaveLength(1);
-    expect(listed[0]).toMatchObject({ status: 'posted' });
-    expect(listed[0]).not.toHaveProperty('reversed_by');
-    const detail = await cli(b, ['entry', 'show', listed[0].entry_number, '--no-lines', '--json']);
+  for (const listed of (JSON.parse(list.out) as { rows: Shown[] }).rows) {
+    expect(listed).toMatchObject({ status: 'posted' });
+    expect(listed).not.toHaveProperty('reversed_by');
+    const detail = await cli(b, ['entry', 'show', listed.entry_number, '--no-lines', '--json']);
     shown.push((JSON.parse(detail.out) as { rows: Shown[] }).rows[0]);
   }
   return shown;
 }
+async function bothEntries(b: Books): Promise<Shown[]> {
+  const shown: Shown[] = [];
+  for (const period of [YEAR_END, 'December 2025']) {
+    const found = await entriesOf(b, 'depreciation', beginningOf('Monthly depreciation', period));
+    expect(found).toHaveLength(1);
+    shown.push(found[0]);
+  }
+  return shown;
+}
 
-/** The three checks of the manual before anything is reversed. */
-const isTwice = (a: Shown, c: Shown): boolean =>
+/** The checks of the manual before anything is reversed: `a` of the first list, `c` of the second. */
+const isTwice = (a: Shown, c: Shown, run = 'Monthly depreciation'): boolean =>
+  a.entry_number !== c.entry_number && a.entry_date === '2025-12-31' && c.entry_date === '2025-12-31' &&
+  a.description.startsWith(beginningOf(run, YEAR_END)) && c.description.startsWith(beginningOf(run, 'December 2025')) &&
   a.source_id !== '' && a.source_id === c.source_id && a.total_debits === c.total_debits && a.reversed_by === '' && c.reversed_by === '';
 
 describe('the last month booked twice by the earlier version, corrected as the month-end manual says', () => {
@@ -584,6 +597,30 @@ describe('the last month booked twice by the earlier version, corrected as the m
   }, 120_000);
 });
 
+describe('a schedule whose name says December, run in November and, once, in period 13', () => {
+  it('the search of the manual does not take November for December, and nothing is reversed', async () => {
+    const b = await books('MX');
+    const { f } = b;
+    const run = 'Prepaid amortization';
+    // 2,000.00 over November and December, 1,000.00 each; the second name even carries the whole text of the search.
+    const names = ['Coverage through December 2025', `${run} December 2025 - fleet`];
+    for (const name of names) await b.schedule('prepaid_expense', 2000, '2025-11-01', '2025-12-31', f.roles.gasto_anticipado, f.cuentas['6120'], name);
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+    await runPeriod13AsBefore(b);
+    enterTenant(f.tenantId);
+    // The two words alone bring November's entries of both.
+    const loose = (await entriesOf(b, 'prepaid_amortization', 'December 2025')).filter((e) => e.entry_date === '2025-11-30');
+    expect(loose.map((e) => e.description).sort()).toEqual(names.map((n) => `${run} November 2025 - ${n}`).sort());
+
+    const ofPeriod13 = await entriesOf(b, 'prepaid_amortization', beginningOf(run, YEAR_END));
+    const ofDecember = await entriesOf(b, 'prepaid_amortization', beginningOf(run, 'December 2025'));
+    expect(ofPeriod13).toHaveLength(3);
+    // The name with the whole text still brings its two entries; the date, the number and the beginning tell them apart.
+    expect(ofDecember.map((e) => e.entry_date).sort()).toEqual(['2025-11-30', '2025-12-31']);
+    for (const a of ofPeriod13) for (const c of ofDecember) expect(isTwice(a, c, run)).toBe(false);
+  }, 240_000);
+});
+
 describe('the last month in both lists of the manual, with December already reversed', () => {
   it('the detail shows the mirror the lists do not, and the entry of period 13 is the only charge left', async () => {
     const b = await books('MX');
@@ -600,6 +637,104 @@ describe('the last month in both lists of the manual, with December already reve
     expect(await netDepreciation(b)).toBe('24000.00');
   }, 120_000);
 });
+
+describe('December run again once its entry of period 13 was reversed', () => {
+  it('the book that is not posted keeps one instalment of the month, also when the run is repeated', async () => {
+    const b = await books('MX');
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+    await runPeriod13AsBefore(b);
+    const rows = async () => (await query<{ period: number; is_posted: boolean; stands: boolean }>(
+      `SELECT fp.period_number AS period, ds.is_posted, ds.is_posted AND je.reversed_by_entry_id IS NULL AS stands
+         FROM depreciation_schedules ds JOIN fixed_assets fa ON fa.id = ds.asset_id
+         JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id LEFT JOIN journal_entries je ON je.id = ds.journal_entry_id
+        WHERE fa.entity_id = $1 AND fp.period_number >= 12 ORDER BY fp.period_number, ds.is_posted`, [b.f.entityId]
+    )).rows.map((r) => [r.period, r.is_posted ? 'posted' : 'other book', r.stands]);
+    expect(await rows()).toEqual([[13, 'other book', false], [13, 'posted', true]]);
+    await reopenClosedPeriod(b.f.entityId, b.periods.get(12)!, b.f.userId, 'December goes to its month');
+    enterTenant(b.f.tenantId);
+    const [held] = (await listJournalEntries(b.f.entityId, { search: YEAR_END, sourceType: 'depreciation' })).rows;
+    const entries = async () => (await query<{ n: string }>('SELECT COUNT(*)::text AS n FROM journal_entries WHERE entity_id = $1 AND source_id = $2', [b.f.entityId, held.source_id])).rows[0].n;
+    await reverseJournalEntry(held.id, b.f.userId, { reason: 'It belongs to December', reversalDate: '2025-12-31' });
+    const before = Number(await entries());
+    for (let again = 0; again < 2; again++) {
+      expect((await runMonthlyDepreciation(b.f.entityId, b.periods.get(12)!, b.f.userId)).errors).toEqual([]);
+      // The reversed charge of period 13 stays as history; the unposted row is December's alone.
+      expect(await rows()).toEqual([[12, 'other book', false], [12, 'posted', true], [13, 'posted', false]]);
+    }
+    expect(Number(await entries())).toBe(before + 1);
+    expect(await netDepreciation(b)).toBe('24000.00');
+    await restorePeriodStatus(b.f.entityId, b.periods.get(12)!, 'hard_close', b.f.userId, 'The case is over');
+  }, 240_000);
+
+  it('held by both periods, the month still has one instalment of the book that is not posted', async () => {
+    const b = await books('MX');
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    await bookSecondDecember(b);
+    await runMonthlyDepreciation(b.f.entityId, b.periods.get(12)!, b.f.userId);
+    const { rows } = await query<{ period: number }>(
+      `SELECT fp.period_number AS period FROM depreciation_schedules ds JOIN fixed_assets fa ON fa.id = ds.asset_id
+         JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id WHERE fa.entity_id = $1 AND NOT ds.is_posted AND fp.period_number >= 12`, [b.f.entityId]
+    );
+    expect(rows).toEqual([{ period: 12 }]);
+  }, 120_000);
+});
+
+describe('a deferred revenue whose credit is of the last day of the year', () => {
+  it.each([['December', 12], ['period 13', 13]] as const)('credited in %s and recognized whole in period 13: both cuts tie', async (_name, credited) => {
+    const b = await books('MX');
+    const { f } = b;
+    enterTenant(f.tenantId);
+    const [balance, result] = [f.roles.ingreso_cobrado_por_anticipado, f.roles.ingreso];
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+    const post = (debit: string, credit: string, fiscalPeriodId: string, more: object = {}) =>
+      createJournalEntry(f.entityId, '2025-12-31', JournalEntryType.STANDARD, 'Year-end service', [
+        { account_id: debit, debit_amount: '1000.0000', credit_amount: null, description: 'x' },
+        { account_id: credit, debit_amount: null, credit_amount: '1000.0000', description: 'x' },
+      ], f.userId, { autoPost: true, fiscalPeriodId, ...more });
+    const origin = await post(f.roles.banco, balance, b.periods.get(credited)!);
+    await b.schedule('deferred_revenue', 1000, '2025-12-01', '2025-12-31', balance, result, 'Year-end service');
+    await query(`UPDATE prepaid_expenses SET source_journal_entry_id = $2 WHERE entity_id = $1 AND description = 'Year-end service'`, [f.entityId, origin.id]);
+    await runPeriod13AsBefore(b);
+    enterTenant(f.tenantId);
+    // The contract keeps 13,000.00 at December and 12,000.00 at period 13; the service adds its 1,000.00 to December only when December holds it.
+    const expected = { 12: credited === 12 ? '14000.0000' : '13000.0000', 13: '12000.0000' };
+    for (const number of [12, 13] as const) {
+      const backing = await deferredRevenueBacking(f.entityId, { id: b.periods.get(number)!, end: '2025-12-31' });
+      expect(backing).toEqual([{ accountId: balance, ledger: expected[number], scheduled: expected[number] }]);
+    }
+  }, 240_000);
+});
+
+describe('a schedule whose share of December is under a cent', () => {
+  // 0.01 over December, January and February: 0.00, 0.00 and 0.01. The control, 0.03: a cent each.
+  it.each([['0.01', false], ['0.03', true]] as const)('%s over three months from December: owed %s', async (total, owes) => {
+    const b = await books('MX');
+    const { f } = b;
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    for (const [kind, balance, result] of [
+      ['prepaid_expense', f.roles.gasto_anticipado, f.cuentas['6120']], ['deferred_revenue', f.roles.ingreso_cobrado_por_anticipado, f.roles.ingreso],
+    ] as const) await b.schedule(kind, Number(total), '2025-12-01', '2026-02-28', balance, result, 'Small one');
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'amortizacion_faltante_al_cierre', 'bloquear', f.userId);
+    for (const number of [12, 13]) {
+      const { found } = await boxes(b, number);
+      expect(found[1].is_complete).toBe(!owes);
+      expect(found[2].details ?? '').toEqual(owes ? expect.stringContaining('not recognized in December 2025') : expect.not.stringContaining('not recognized'));
+    }
+    await closeWithoutAsking(b);
+    const before = await heldByTheYearEnd(b);
+    for (const command of ['prepaid', 'deferred-revenue']) {
+      for (const how of ['--dry-run', '--yes']) {
+        expect((await cli(b, [command, 'run', '--period', 'December 2025', how])).codes, `${command} ${how}`).toEqual([owes ? 4 : 0]);
+      }
+    }
+    expect(await heldByTheYearEnd(b)).toEqual(before);
+  }, 240_000);
+});
+
+/** December out of reach of any entry, whatever its boxes ask for. */
+async function closeWithoutAsking(b: Books): Promise<void> {
+  await query(`UPDATE fiscal_periods SET status = 'hard_close' WHERE id = $1`, [b.periods.get(12)]);
+}
 
 describe('the last month soft-closed under an answer that takes no entry', () => {
   it('the rehearsal and the run of that month are refused in the same words', async () => {

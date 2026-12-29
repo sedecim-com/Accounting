@@ -361,6 +361,7 @@ describe('prepaidAmortizedCheck (MNE-001-129, #128)', () => {
     reaccion: reaction,
     reaccionDefinida: true,
     pendientes: rows,
+    nothingToPost: [],
     bloquea: reaction === 'bloquear' && rows.length > 0,
     mensaje: rows.length > 0 ? 'x' : null,
   });

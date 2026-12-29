@@ -25,6 +25,7 @@ import {
 } from './depreciation-math.js';
 import {
   holdsMonthSql,
+  monthIdSql,
   monthOfTheRun,
   monthRefusal,
   type PeriodoDeCorrida,
@@ -623,6 +624,12 @@ export interface UnpostedBook {
  * A row holding the same figures is left alone, so a run that finds them all
  * is a no-op.
  *
+ * MNE-001-1433 · ONE ROW A MONTH. December can be held by the adjustment
+ * period, by itself, or by both when an earlier version booked it twice: the
+ * row goes to December when December holds it, and the one the other of the two
+ * was left with goes. It never had an entry, so no history of the ledger goes
+ * with it.
+ *
  * One statement for the whole entity, scoped by entity in its joins. Its
  * UPDATE only touches a row that is still unposted: a posted row of the
  * other book is never rewritten.
@@ -643,13 +650,16 @@ async function writeUnpostedBook(
 
   // MNE-001-887 · Land has no schedule on either book.
   const assets = await query<FixedAsset>('SELECT * FROM fixed_assets WHERE entity_id = $1 AND NOT non_depreciable', [entityId]);
+  // DISTINCT ON: of the periods that hold one month, the month itself before the one that closes it.
   const months = await query<{ asset_id: string; period_id: string; start: string; of_the_run: boolean }>(
-    `SELECT ds.asset_id, fp.id AS period_id, fp.start_date::text AS start,
+    `SELECT DISTINCT ON (ds.asset_id, COALESCE(${monthIdSql('fp')}, fp.id))
+            ds.asset_id, fp.id AS period_id, fp.start_date::text AS start,
             ${holdsMonthSql('fp.id', '$3')} AS of_the_run
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
        JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id AND fp.entity_id = fa.entity_id
-      WHERE fa.entity_id = $1 AND ds.schedule_type = $2 AND ${LIVE_ROW}`,
+      WHERE fa.entity_id = $1 AND ds.schedule_type = $2 AND ${LIVE_ROW}
+      ORDER BY ds.asset_id, COALESCE(${monthIdSql('fp')}, fp.id), fp.period_number`,
     [entityId, governing, period.id]
   );
   // MNE-001-1433 · the month run may be held by the adjustment period: its other-book row goes there, once.
@@ -719,7 +729,14 @@ async function writeUnpostedBook(
   // of its period like a posted row. The figures of the month the ledger
   // holds are the posted book's; these are the other book's, from day one.
   const r = await query(
-    `INSERT INTO depreciation_schedules (
+    `WITH elsewhere AS (
+       DELETE FROM depreciation_schedules ds
+        USING unnest($4::text[], $5::text[]) AS w(asset_id, period_id), fixed_assets fa
+        WHERE ds.asset_id = w.asset_id::uuid AND fa.id = ds.asset_id AND fa.entity_id = $1
+          AND ds.schedule_type = $2 AND ds.is_posted = false AND ds.journal_entry_id IS NULL
+          AND ds.fiscal_period_id <> w.period_id::uuid AND ${holdsMonthSql('ds.fiscal_period_id', 'w.period_id::uuid')}
+     )
+     INSERT INTO depreciation_schedules (
        id, asset_id, fiscal_period_id, depreciation_date,
        depreciation_expense, accumulated_depreciation, book_value,
        schedule_type, is_posted, journal_entry_id, calculation_metadata
