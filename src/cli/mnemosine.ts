@@ -1653,7 +1653,7 @@ chatCommand
         if (failure) throw failure.err;
         if (opts.continue && !resumed) console.log(c.dim(`${t('root.chat.no_previous')}\n`));
         if (resumed) {
-          const { session: row, when, transcript } = resumed;
+          const { session: row, when, transcript, historial } = resumed;
           sessionId = row.id;
           // The session may resume under a different provider than the one
           // that created it: keep the audit row's provenance columns
@@ -1680,6 +1680,10 @@ chatCommand
           }
           if (tail.length > 0) {
             console.log(c.dim(`${t('root.chat.reminder')}\n`));
+          }
+          // Said before anything is sent: the person may leave, or type /new.
+          if (historial && running.name !== row.provider) {
+            console.log(c.yellow(`${t('root.chat.resumed_elsewhere', { before: row.provider, now: running.name })}\n`));
           }
         }
         if (!sessionId) {

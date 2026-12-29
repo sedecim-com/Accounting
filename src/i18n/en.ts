@@ -10809,6 +10809,8 @@ WHAT IS RECORDED
   'root.chat.you': 'you>',
   'root.chat.ai': 'ai>',
   'root.chat.reminder': '(only the last exchanges — with your first message, the model gets the earlier turns of this session that fit)',
+  'root.chat.resumed_elsewhere':
+    'This session was held with {before}; with your first message its earlier turns go to {now}. /new starts without them.',
   'root.chat.interrupted': 'Interrupted.',
   'root.chat.seed': 'Sending your first message: "{message}"',
   'root.chat.restarted': 'Conversation restarted.',

@@ -9676,6 +9676,8 @@ QUÉ QUEDA REGISTRADO
   'root.chat.you': 'tú>',
   'root.chat.ai': 'IA>',
   'root.chat.reminder': '(sólo los últimos intercambios: con tu primer mensaje, el modelo recibe los turnos anteriores de esta sesión que quepan)',
+  'root.chat.resumed_elsewhere':
+    'Esta sesión se tuvo con {before}; con tu primer mensaje, sus turnos anteriores van a {now}. Con /new empiezas sin ellos.',
   'root.chat.interrupted': 'Interrumpido.',
   'root.chat.seed': 'Se envía tu primer mensaje: "{message}"',
   'root.chat.restarted': 'Conversación reiniciada.',

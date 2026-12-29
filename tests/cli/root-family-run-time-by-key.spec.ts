@@ -230,6 +230,20 @@ describe('a chat that goes on with a session opens the model with its turns', ()
     expect(opened()).toBeUndefined();
   });
 
+  it('another provider answers now: one line says who gets the earlier turns, before the first message', async () => {
+    world.messages = [{ role: 'user', content: '¿Cuánto debemos?' }, { role: 'assistant', content: 'Son 19,720.00.' }];
+    world.resumed = stored;
+    expect(await es(run('chat', '--continue'))).not.toContain('Esta sesión se tuvo con');
+    world.resumed = { ...stored, provider: 'ollama' };
+    const out = await es(run('chat', '--continue'));
+    const line = 'Esta sesión se tuvo con ollama; con tu primer mensaje, sus turnos anteriores van a anthropic. Con /new empiezas sin ellos.';
+    expect(out.split(line)).toHaveLength(2);
+    expect(out.indexOf(line)).toBeLessThan(out.indexOf('Hasta luego.'));
+    // Nothing was said in it: nothing goes anywhere.
+    world.messages = [];
+    expect(await es(run('chat', '--continue'))).not.toContain('Esta sesión se tuvo con');
+  });
+
   it('--continue when the store cannot be read: the chat goes on, without the turns and unrecorded', async () => {
     world.resumed = stored;
     vi.mocked(getSessionMessages).mockRejectedValueOnce(new Error('relation ai_messages does not exist'));
