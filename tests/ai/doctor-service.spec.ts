@@ -88,6 +88,8 @@ beforeEach(() => {
   mockQuery.mockReset();
   mockWithTenant.mockClear();
   tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'doctor-'));
+  // A copy without a migration reads nothing else of the database (MNE-001-1391).
+  fs.writeFileSync(path.join(tmpDir, '001_a.sql'), '');
   delete process.env.MNEMOSINE_PROVIDER;
   process.env.ENCRYPTION_KEY = 'a'.repeat(64);
 });
@@ -122,6 +124,29 @@ describe('runDoctor — database', () => {
 });
 
 describe('runDoctor — migrations', () => {
+  it.each([
+    ['is empty', (at: string) => fs.mkdirSync(at)],
+    ['cannot be read', () => undefined],
+    ['has only SQL without a number', (at: string) => { fs.mkdirSync(at); fs.writeFileSync(path.join(at, 'loose.sql'), ''); }],
+  ])('when the folder of migrations %s, it says so and reads nothing of the firm', async (_what, put) => {
+    const migrationsDir = path.join(tmpDir, 'migrations');
+    put(migrationsDir);
+    // A newer version changed what the other checks read: any of their queries would take the report away.
+    mockDb();
+    const answers = mockQuery.getMockImplementation()!;
+    mockQuery.mockImplementation((sql: string) => (/version\(\)|current_database\(\)/.test(sql)
+      ? answers(sql) as unknown : Promise.reject(new Error(`asked: ${sql}`))));
+
+    const r = await runDoctor({ ...shared, migrationsDir, cwd: tmpDir });
+    expect(find(r, 'Migrations')).toMatchObject({ level: 'fail', fix: 'npm run build', detail: expect.stringContaining(migrationsDir) as string });
+    expect(find(r, 'Migrations')).not.toHaveProperty('unread');
+    expect(r.checks.map((c) => c.id)).toEqual([
+      'database-connection', 'database-text-collation', 'migrations-applied', 'default-provider-usable', 'encryption-key-strength',
+      'vault-backend-usable', 'global-contalink-key-unread', 'anexo24-xsd-validator-on-path',
+    ]);
+    expect(mockQuery).toHaveBeenCalledTimes(2);
+  });
+
   it('detects unapplied migrations and gives the command', async () => {
     fs.writeFileSync(path.join(tmpDir, '001_a.sql'), '');
     fs.writeFileSync(path.join(tmpDir, '002_b.sql'), '');

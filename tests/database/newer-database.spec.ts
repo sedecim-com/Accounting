@@ -1,3 +1,4 @@
+import fs from 'node:fs';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Command } from 'commander';
 
@@ -19,6 +20,7 @@ vi.mock('../../src/database/connection.js', async (original) => ({
 
 import { program, stopsOnANewerDatabase } from '../../src/cli/mnemosine.js';
 import { bootstrap } from '../../src/index.js';
+import { newerMigrationsIfItSays } from '../../src/database/newer-database.js';
 
 // A firm set in the shell or in the .env of the checkout adds statements of its own.
 beforeEach(() => { vi.stubEnv('MNEMOSINE_TENANT', ''); });
@@ -43,6 +45,23 @@ it.each(cannotSay)('when the database cannot say, the API starts as before: %s',
   Object.assign(db, { asked: [], error: Object.assign(new Error(code), { code }) });
   expect(typeof (await bootstrap()).listen).toBe('function');
   expect(db.asked[0]).toContain('FROM public.migrations');
+});
+
+it.each([
+  ['comes back empty', () => []],
+  ['fails', () => { throw Object.assign(new Error('EIO'), { code: 'EIO' }); }],
+])('the folder of migrations is read once: a second reading that %s hides no newer migration', async (_what, second) => {
+  const read = vi.spyOn(fs, 'readdirSync').mockImplementationOnce((() => ['428_ok.sql']) as never).mockImplementation(second as never);
+  try {
+    const ask = vi.fn(async () => ({ rows: [{ filename: '429_next.sql' }] }));
+    expect(await newerMigrationsIfItSays(ask)).toEqual({ count: 1, last: '429_next.sql' });
+    expect(ask).toHaveBeenCalledExactlyOnceWith(expect.stringContaining('public.migrations'), ['428']);
+    // The other way round it stops: a folder it cannot read is never the database failing to answer.
+    await expect(newerMigrationsIfItSays(ask)).rejects.toMatchObject({ code: 'MIGRATIONS_MISSING' });
+    expect(ask).toHaveBeenCalledOnce();
+  } finally {
+    read.mockRestore();
+  }
 });
 
 it('only these still work there: say what is wrong, take a copy and bring one back, and what never asks the database', () => {

@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { checkSoDViolations } from '../api/rest/middleware/auth.js';
 import { query, withTenant } from '../database/connection.js';
-import { newerAmong } from '../database/newer-database.js';
+import { newerAmong, ownMigrations } from '../database/newer-database.js';
 import {
   CI_COLLATION, CI_COLLATION_STAND_IN, COLLATION_COLUMNS, readCollation, type CollationRow,
 } from '../database/ci-collation.js';
@@ -158,13 +158,14 @@ export async function runDoctor(deps: DoctorDeps = {}): Promise<DoctorReport> {
 
   checks.push(await checkDatabase());
   // Without a database the remaining checks mean nothing, and neither do they on
-  // one a newer version migrated: what they read may have changed (MNE-001-1391).
+  // one a newer version migrated, or on one this copy cannot compare itself with
+  // because it has no migrations: what they read may have changed (MNE-001-1391).
   let readable = checks[0].level !== 'fail';
   if (readable) {
     checks.push(await checkTextOrder());
-    const { newer, ...migrations } = await checkMigrations(deps);
+    const { unread, ...migrations } = await checkMigrations(deps);
     checks.push(migrations);
-    readable = !newer;
+    readable = !unread;
   }
   if (readable) {
     checks.push(await checkEntities());
@@ -261,20 +262,19 @@ export async function checkTextOrder(): Promise<CheckResult> {
   };
 }
 
-/** `newer` when a newer version migrated the database. */
-export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult & { newer?: true }> {
+/** `unread` when nothing else may be read: a newer version migrated the database, or this copy cannot tell. */
+export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult & { unread?: true }> {
   // Anchored to this module, not to process.cwd(): running the CLI from
   // another directory used to report "missing migrations" that were applied.
   // __dirname is src/ai in dev and dist/ai in a build; both resolve correctly.
   const dir = deps.migrationsDir ?? path.join(__dirname, '../database/migrations');
-  let onDisk: string[] = [];
+  let onDisk: string[];
   try {
-    onDisk = fs.readdirSync(dir).filter((f) => f.endsWith('.sql'));
+    onDisk = ownMigrations(dir);
   } catch {
-    // Said below: a folder it cannot read and one without a migration are the same broken copy.
-  }
-  if (onDisk.length === 0) {
-    return { ...CHECK_IDENTITIES.migrations, level: 'fail', detail: t('error.MIGRATIONS_MISSING', { dir }), fix: 'npm run build' };
+    return {
+      ...CHECK_IDENTITIES.migrations, level: 'fail', detail: t('error.MIGRATIONS_MISSING', { dir }), fix: 'npm run build', unread: true,
+    };
   }
 
   // A database nobody has migrated has no table to ask: none is applied. Only
@@ -306,7 +306,7 @@ export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult & {
       level: 'fail',
       detail: found.filter(Boolean).join(' · '),
       fix: newer ? t('database.newer.way_out') : 'npm run migrate',
-      ...(newer && { newer: true }),
+      ...(newer && { unread: true }),
     };
   }
   return { ...CHECK_IDENTITIES.migrations, level: 'ok', detail: t('doctor.migrations.ok', { count: appliedSet.size }) };

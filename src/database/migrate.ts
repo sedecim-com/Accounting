@@ -3,7 +3,7 @@ import path from 'path';
 import pg from 'pg';
 import { config } from '../config/index.js';
 import { logOperatorError } from '../utils/safe-error-log.js';
-import { newerDatabaseText, newerMigrations } from './newer-database.js';
+import { newerDatabaseText, newerMigrations, ownMigrations } from './newer-database.js';
 
 // __dirname is available natively under CommonJS output (tsx/node)
 
@@ -203,17 +203,14 @@ export async function applyMigrations(
     `);
 
     // Inside the lock, because a newer version may be migrating at this moment.
-    const newer = await newerMigrations((sql, params) => client.query(sql, params), options.migrationsDir);
+    const { migrationsDir } = options;
+    const files = ownMigrations(migrationsDir);
+    const newer = await newerMigrations((sql, params) => client.query(sql, params), files);
     if (newer) {
       console.error(newerDatabaseText(newer));
       return false;
     }
     compatible = true;
-
-    const { migrationsDir } = options;
-    const files = fs.readdirSync(migrationsDir)
-      .filter((f) => f.endsWith('.sql'))
-      .sort();
 
     assertNumeracionUnica(files);
     assertNextIsMaxPlusOne(files);
