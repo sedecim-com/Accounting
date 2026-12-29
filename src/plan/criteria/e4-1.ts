@@ -2584,9 +2584,9 @@ export const E4_1: Criterio[] = [
           'the liability books the run in one month again, by its `period_end`, while the SUA file splits it by days',
       },
       {
-        archivo: 'src/services/payroll/common/employer-liability-service.ts',
-        de: "    const share = splitByContributionMonth(p.period_start, p.period_end, p[column] ?? '0').find(",
-        a: "    const share = [{ start: p.period_start, amount: new Decimal(p[column] ?? '0') }].find(",
+        archivo: 'src/services/payroll/mx/quota-days.ts',
+        de: '  const share = splitByContributionMonth(paycheck.period_start, paycheck.period_end, amount).find((s) => s.start.slice(0, 7) === month);',
+        a: '  const share = [{ start: paycheck.period_start, amount }].find((s) => s.start.slice(0, 7) === month);',
         porque:
           'each payslip stops being split: the month that holds the period start books the whole amount and the other month nothing',
       },
@@ -2601,8 +2601,9 @@ export const E4_1: Criterio[] = [
     evaluar: () => {
       const gen = 'src/services/payroll/mx/sua-generator.ts';
       const liab = 'src/services/payroll/common/employer-liability-service.ts';
+      const quotas = 'src/services/payroll/mx/quota-days.ts';
       const test = 'tests/payroll/mx/contribution-month-split.spec.ts';
-      for (const f of [gen, liab, test]) {
+      for (const f of [gen, liab, quotas, test]) {
         if (!existe(f)) return falla(`${f} is gone`);
       }
       const g = codigoDe(gen);
@@ -2616,7 +2617,11 @@ export const E4_1: Criterio[] = [
       if (!/const stretches = splitByContributionMonth\(c\.period_start, c\.period_end/.test(l)) {
         return falla('the liability no longer books one row per month the period touches');
       }
-      if (!/splitByContributionMonth\(p\.period_start, p\.period_end, p\[column\]/.test(l)) {
+      // The share of one payslip is `quotaInMonth` since MNE-001-1434: the liability adds it, payslip by payslip.
+      if (
+        !/sum\.plus\(quotaInMonth\(p, `\$\{column\}_employer`, monthStart/.test(l)
+        || !/splitByContributionMonth\(paycheck\.period_start, paycheck\.period_end, amount\)/.test(codigoDe(quotas))
+      ) {
         return falla('the liability no longer splits each payslip on its own, so it cannot tie out with the SUA file to the cent');
       }
       if (!/pp\.period_start <= \$4::date AND pp\.period_end >= \$3::date/.test(l)) {
