@@ -26,7 +26,7 @@ const VARIABLES = [
   'ANTHROPIC_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL', 'ANTHROPIC_CUSTOM_HEADERS', 'ANTHROPIC_PROFILE',
   'ANTHROPIC_CONFIG_DIR', 'OPENAI_API_KEY', 'OPENAI_BASE_URL', 'CONTALINK_BASE_URL', 'SAT_DESCARGA_AUTH_URL',
   'SAT_DESCARGA_SOLICITA_URL', 'SAT_DESCARGA_VERIFICA_URL', 'SAT_DESCARGA_DESCARGA_URL', 'MY_KEY',
-  'DOTENV_OVERRIDE', 'DOTENV_CONFIG_OVERRIDE', 'XDG_CONFIG_HOME', 'MNEMOSINE_PROVIDER',
+  'DOTENV_OVERRIDE', 'DOTENV_CONFIG_OVERRIDE', 'XDG_CONFIG_HOME', 'MNEMOSYNE_PROVIDER',
 ];
 let home: string;
 let folder: string;
@@ -39,7 +39,7 @@ function start(file: string, shell: Record<string, string> = {}): void {
 }
 function writeProfile(dir: string, profile: Record<string, unknown>): void {
   fs.mkdirSync(dir, { recursive: true });
-  const name = dir === folder ? 'mnemosine.config.json' : 'config.json';
+  const name = dir === folder ? 'mnemosyne.config.json' : 'config.json';
   fs.writeFileSync(path.join(dir, name), JSON.stringify({ providers: { mine: { model: 'm', ...profile } } }));
 }
 const refused = (name: string): string => {
@@ -71,7 +71,7 @@ describe('a provider URL of the folder with a key from another source', () => {
   it('is refused, naming the variable, the file, the key and the host, with the command that approves it', () => {
     start(`ANTHROPIC_BASE_URL=${GATEWAY}/v1\n`, { ANTHROPIC_API_KEY: 'k-shell' });
     const message = refused('anthropic');
-    for (const part of ['ANTHROPIC_BASE_URL', path.join(folder, '.env'), 'ANTHROPIC_API_KEY', GATEWAY, 'mnemosine providers approve anthropic']) {
+    for (const part of ['ANTHROPIC_BASE_URL', path.join(folder, '.env'), 'ANTHROPIC_API_KEY', GATEWAY, 'mnemosyne providers approve anthropic']) {
       expect(message).toContain(part);
     }
     expect(message).not.toContain('k-shell');
@@ -107,12 +107,12 @@ describe('a provider URL of the folder with a key from another source', () => {
   });
 
   it('covers OPENAI_BASE_URL for a profile with no base_url of its own, and never runs its helper first', () => {
-    writeProfile(path.join(home, '.mnemosine'), { type: 'openai-compatible', api_key_cmd: `touch '${home}/ran'` });
+    writeProfile(path.join(home, '.mnemosyne'), { type: 'openai-compatible', api_key_cmd: `touch '${home}/ran'` });
     start(`OPENAI_BASE_URL=${GATEWAY}\n`);
     expect(refused('mine')).toContain('providers.mine.api_key_cmd');
     expect(fs.existsSync(path.join(home, 'ran'))).toBe(false);
 
-    writeProfile(path.join(home, '.mnemosine'), { type: 'openai-compatible', api_key_env: 'MY_KEY', base_url: 'https://own.example.test' });
+    writeProfile(path.join(home, '.mnemosyne'), { type: 'openai-compatible', api_key_env: 'MY_KEY', base_url: 'https://own.example.test' });
     start(`OPENAI_BASE_URL=${GATEWAY}\n`, { MY_KEY: 'k' });
     expect(resolveProfile('mine', undefined, folder).apiKey).toBe('k');
   });
@@ -120,7 +120,7 @@ describe('a provider URL of the folder with a key from another source', () => {
   it('leaves a profile of a shared project file to its own approval, which binds that host already', () => {
     writeProfile(folder, { type: 'openai-compatible', api_key_env: 'MY_KEY' });
     start(`OPENAI_BASE_URL=${GATEWAY}\n`, { MY_KEY: 'k' });
-    expect(refused('mine')).toContain('mnemosine.config.json');
+    expect(refused('mine')).toContain('mnemosyne.config.json');
     approveProjectProfile('mine', folder);
     expect(resolveProfile('mine', undefined, folder).apiKey).toBe('k');
   });
@@ -160,7 +160,7 @@ describe('a service URL of the folder with a credential of the vault', () => {
     start(`CONTALINK_BASE_URL=${GATEWAY}/prod\n`);
     const call = getExternalAdapter({ tenantId: 't', entityId: 'e', userId: null } as never, 'contalink');
     await expect(call).rejects.toMatchObject({ statusCode: 423, code: 'EXTERNAL_CREDENTIAL_UNUSABLE' });
-    await expect(call).rejects.toThrow('mnemosine providers approve contalink');
+    await expect(call).rejects.toThrow('mnemosyne providers approve contalink');
     expect(approveProfileLines('contalink', plain, folder)).toEqual([
       `Approved for you: your Contalink key may go to ${GATEWAY}, where CONTALINK_BASE_URL in ${path.join(folder, '.env')} leads. Another host asks again.`,
     ]);

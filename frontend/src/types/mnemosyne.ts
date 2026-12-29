@@ -168,7 +168,7 @@ export interface PolicyCatalogEntry {
   scope: string;
 }
 
-// ─── Mnemosine Operational Domain Types (matching sedecim-com/Accounting REST API) ───
+// ─── Mnemosyne Operational Domain Types (matching sedecim-com/Accounting REST API) ───
 
 export interface PortfolioPeriod {
   id: string;

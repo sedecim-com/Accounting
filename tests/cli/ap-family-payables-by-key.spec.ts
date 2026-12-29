@@ -103,10 +103,10 @@ afterEach(() => {
 
 function program(confirm?: (q: string) => Promise<boolean>) {
   resetDeclarations();
-  const state: { code?: number; error?: Localized; cli: Command } = { cli: new Command('mnemosine').exitOverride() };
+  const state: { code?: number; error?: Localized; cli: Command } = { cli: new Command('mnemosyne').exitOverride() };
   const deps = {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: (c: number) => { state.code = c; },
     reportError: (e: unknown) => { state.error = e as Localized; },
     ...(confirm ? { confirm } : {}),
@@ -118,7 +118,7 @@ function program(confirm?: (q: string) => Promise<boolean>) {
 }
 async function run(argv: string[], confirm?: (q: string) => Promise<boolean>) {
   const state = program(confirm);
-  await state.cli.parseAsync(['node', 'mnemosine', ...argv, '-e', 'e1']);
+  await state.cli.parseAsync(['node', 'mnemosyne', ...argv, '-e', 'e1']);
   return state;
 }
 
@@ -483,7 +483,7 @@ describe('I8.8 · payment apply speaks by key', () => {
     expect(err).toContain('  Discount taken outside the terms on BILL-2026-00011: it is a negotiated deduction, not an agreed early-payment discount.\n');
     expect(err).toContain('  60.00 stopped being owed (short payment) → 7010 Otros ingresos\n');
     expect(err).toContain(
-      '  That account is the declared DEFAULT; nobody has decided it yet: `mnemosine pending --verbose` shows it and `mnemosine pending define pago_corto_residual` decides it.\n'
+      '  That account is the declared DEFAULT; nobody has decided it yet: `mnemosyne pending --verbose` shows it and `mnemosyne pending define pago_corto_residual` decides it.\n'
     );
     expect(err).toContain(
       '  8.28 of IVA left 1135 WITHOUT being credited: it was the tax on the part that was not paid, and under cash basis what is not paid is not credited.\n'

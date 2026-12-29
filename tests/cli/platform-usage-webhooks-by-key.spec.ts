@@ -30,7 +30,7 @@ afterEach(() => { resetLanguage(); });
 async function es(...argv: string[]): Promise<string> {
   setLanguage('es');
   resetDeclarations();
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let out = '';
   const deps = { palette, shutdown: async () => undefined as never,
     reportError: (e: unknown) => { const l = (e as { localized?: () => string }).localized; out += l ? l.call(e) : String(e); } };
@@ -40,7 +40,7 @@ async function es(...argv: string[]): Promise<string> {
   const w = (c: unknown) => { out += String(c); return true; };
   const spies = [vi.spyOn(process.stdout, 'write').mockImplementation(w), vi.spyOn(process.stderr, 'write').mockImplementation(w),
     vi.spyOn(console, 'log').mockImplementation((...a: unknown[]) => { out += `${a.join(' ')}\n`; })];
-  await program.parseAsync(['node', 'mnemosine', ...argv]).catch(() => undefined);
+  await program.parseAsync(['node', 'mnemosyne', ...argv]).catch(() => undefined);
   for (const s of spies) s.mockRestore();
   return out;
 }
@@ -75,7 +75,7 @@ describe('under es-MX, webhooks speaks Spanish', () => {
     expect(created).toContain('  Destino:     POST /v1/ai/webhooks/w1\n  Encabezado:  Authorization: Bearer raw-token');
     expect(created).toContain('GUARDA EL TOKEN AHORA. Se muestra sólo esta vez: la base de datos guarda sólo su hash y no se puede recuperar.');
     m(intake.listWebhookTokens).mockResolvedValue([]);
-    expect(await es('webhooks', 'list')).toContain('No hay tokens de webhook. Crea uno con `mnemosine webhooks create <name>`.');
+    expect(await es('webhooks', 'list')).toContain('No hay tokens de webhook. Crea uno con `mnemosyne webhooks create <name>`.');
     m(intake.listWebhookTokens).mockResolvedValue([{ name: 'w2', source_kind: 'generic', enabled: false, last_used_at: null }]);
     const list = await es('webhooks', 'list');
     expect(list).toContain(`  ${'NOMBRE'.padEnd(24)}${'ORIGEN'.padEnd(20)}${'ESTADO'.padEnd(10)}ÚLTIMO USO`);

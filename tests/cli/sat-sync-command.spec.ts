@@ -59,7 +59,7 @@ describe('sat download sync', () => {
     const text = help(leaf());
     expect(text.replace(/\s+/g, ' ')).toMatch(key);
     expect(text).toMatch(weekly);
-    expect(text).toContain('23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live');
+    expect(text).toContain('23 6,10 * * * MNEMOSYNE_TENANT=<tenant> mnemosyne sat download sync --all-entities --live');
     expect(text).toContain('--window 186 --live');
   });
 

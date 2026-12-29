@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import type { Command } from 'commander';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 
 // ============================================================
 // THE EXAMPLES OF --help, ONCE (#327, MNE-001-089)
@@ -39,7 +39,7 @@ function repeated(help: string): string[] {
   const lines = help
     .split('\n')
     .map((l) => l.trim())
-    .filter((l) => l === 'Examples:' || l.startsWith('mnemosine '));
+    .filter((l) => l === 'Examples:' || l.startsWith('mnemosyne '));
   return [...new Set(lines.filter((l, i) => lines.indexOf(l) !== i))];
 }
 
@@ -55,9 +55,9 @@ describe('--help prints its examples once', () => {
   });
 
   it('the harness sees a repetition when there is one', () => {
-    expect(repeated('Examples:\n  mnemosine a\nExamples:\n  mnemosine a\n')).toEqual([
+    expect(repeated('Examples:\n  mnemosyne a\nExamples:\n  mnemosyne a\n')).toEqual([
       'Examples:',
-      'mnemosine a',
+      'mnemosyne a',
     ]);
   });
 

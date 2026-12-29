@@ -145,7 +145,7 @@ export async function startHarness(
     logs,
     request,
     read: (path, cookie, headers = {}) =>
-      request('GET', path, { cookie, 'x-mnemosine-request': '1', 'sec-fetch-site': 'same-origin', ...headers }),
+      request('GET', path, { cookie, 'x-mnemosyne-request': '1', 'sec-fetch-site': 'same-origin', ...headers }),
 
     async signIn(existingCookie) {
       const login = await request('GET', '/auth/login', existingCookie ? { cookie: existingCookie } : {});

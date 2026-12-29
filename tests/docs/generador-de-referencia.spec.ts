@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { Command } from 'commander';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import * as fs from 'node:fs';
 import {
   DESTINO,
@@ -33,7 +33,7 @@ import {
 // ============================================================
 
 const RAIZ = path.join(__dirname, '..', '..');
-const CLI = path.join(RAIZ, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(RAIZ, 'src', 'cli', 'mnemosyne.ts');
 const ARBOL = nodos(program);
 
 /** La ayuda que imprime el binario de verdad. Con la salida en tubería, o sea a 80 columnas. */
@@ -90,7 +90,7 @@ describe('el generador de cli-reference emite la ayuda REAL', () => {
         'helpInformation(), que no emite el evento afterHelp donde vive addHelpText.'
     ).toBeGreaterThanOrEqual(100);
 
-    const invocaciones = doc.split('\n').filter((l) => l.trim().startsWith('mnemosine ')).length;
+    const invocaciones = doc.split('\n').filter((l) => l.trim().startsWith('mnemosyne ')).length;
     expect(invocaciones).toBeGreaterThanOrEqual(200);
   });
 
@@ -221,7 +221,7 @@ describe('el generador de cli-reference emite la ayuda REAL', () => {
     ).toBe(normal);
 
     // Y el juguete envuelve de verdad a 80: si no, lo de arriba pasaría solo
-    // con cualquier generador. (El encabezado de la raíz dice «mnemosine»
+    // con cualquier generador. (El encabezado de la raíz dice «mnemosyne»
     // porque `construirReferencia` lo trae fijo; aquí sólo importa el ancho.)
     const lineaMasLarga = Math.max(...normal.split('\n').map((l) => l.length));
     expect(lineaMasLarga).toBeLessThanOrEqual(80);
@@ -250,7 +250,7 @@ describe('el generador de cli-reference emite la ayuda REAL', () => {
 // a new leaf moves, so two leaves in different families merge clean.
 describe('the reference header does not move when a PR adds a leaf (MNE-001-1013)', () => {
   const toyTree = (withNewLeaf: boolean): Command => {
-    const root = new Command('mnemosine');
+    const root = new Command('mnemosyne');
     const family = root.command('family');
     family.command('old').option('-t, --tenant <id>', 'tenant');
     family.command('plain');
@@ -258,7 +258,7 @@ describe('the reference header does not move when a PR adds a leaf (MNE-001-1013
     root.command('other').command('leaf');
     return root;
   };
-  const header = (doc: string): string => doc.slice(0, doc.indexOf('## `mnemosine` (root)'));
+  const header = (doc: string): string => doc.slice(0, doc.indexOf('## `mnemosyne` (root)'));
 
   it('the same header with and without the new leaf', () => {
     const before = header(construirReferencia(toyTree(false)));
@@ -267,8 +267,8 @@ describe('the reference header does not move when a PR adds a leaf (MNE-001-1013
   });
 
   it('and the leaf still reaches the document, under its family', () => {
-    expect(construirReferencia(toyTree(true))).toContain('`mnemosine family new`');
-    expect(construirReferencia(toyTree(false))).not.toContain('`mnemosine family new`');
+    expect(construirReferencia(toyTree(true))).toContain('`mnemosyne family new`');
+    expect(construirReferencia(toyTree(false))).not.toContain('`mnemosyne family new`');
   });
 
   it('every subcommand that declares -t shows it in its own section, which is what the header now points to', () => {

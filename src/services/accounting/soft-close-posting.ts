@@ -72,7 +72,7 @@ export function softCloseVerdict(policyValue: string, entry: Postable): SoftClos
   if (policyValue !== 'adjustments_and_engines') {
     logger.warn(
       `The policy ${SOFT_CLOSE_POSTING_KEY} has the value "${policyValue}", which is none of its options. ` +
-        `Using "adjustments_and_engines", the conservative one. Check the panel: mnemosine pending define ${SOFT_CLOSE_POSTING_KEY}`
+        `Using "adjustments_and_engines", the conservative one. Check the panel: mnemosyne pending define ${SOFT_CLOSE_POSTING_KEY}`
     );
   }
   return ADJUSTMENT_TYPES.has(entry.entry_type) || isEngineEntry(entry) ? 'admit' : 'refuse';

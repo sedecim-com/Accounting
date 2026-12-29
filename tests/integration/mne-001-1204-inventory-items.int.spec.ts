@@ -253,7 +253,7 @@ describe('the leaves', () => {
   /** The real leaves under `inventory item`, as a person runs them: what they printed and their exit code. */
   async function cli(f: Fixture, ...argv: string[]): Promise<{ out: string; exitCode?: number; errors: string[] }> {
     const email = (await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId])).rows[0].email;
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     const seen = { out: '', exitCode: undefined as number | undefined, errors: [] as string[] };
     const id = (text: string) => text;
     registerInventoryCommand(program, {
@@ -264,7 +264,7 @@ describe('the leaves', () => {
     const stdout = vi.spyOn(process.stdout, 'write').mockImplementation((chunk: unknown) => { seen.out += String(chunk); return true; });
     const stderr = vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
     try {
-      await program.parseAsync(['node', 'mnemosine', 'inventory', 'item', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+      await program.parseAsync(['node', 'mnemosyne', 'inventory', 'item', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
     } finally {
       stdout.mockRestore();
       stderr.mockRestore();

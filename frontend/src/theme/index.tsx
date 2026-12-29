@@ -30,13 +30,14 @@ const SLATE_GREY = {
 
 export const AppThemeProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [mode, setMode] = useState<'light' | 'dark'>(() => {
-    return localStorage.getItem('mnemosine_theme_mode') === 'dark' ? 'dark' : 'light';
+    const saved = localStorage.getItem('mnemosyne_theme_mode') ?? localStorage.getItem('mnemosine_theme_mode');
+    return saved === 'dark' ? 'dark' : 'light';
   });
 
   const toggleMode = () => {
     setMode((prev) => {
       const next = prev === 'light' ? 'dark' : 'light';
-      localStorage.setItem('mnemosine_theme_mode', next);
+      localStorage.setItem('mnemosyne_theme_mode', next);
       return next;
     });
   };

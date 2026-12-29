@@ -53,17 +53,17 @@ afterEach(() => {
 
 function cli(): Command {
   resetDeclarations();
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerEntryCommand(program, {
     palette,
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
     shutdown: () => undefined,
     reportError: (e: unknown) => { throw e; },
     confirm: async (q: string) => { asked.push(q); return true; },
   } as never);
   return program;
 }
-const run = (argv: string[]) => cli().parseAsync(['node', 'mnemosine', ...argv, '-e', 'E1']);
+const run = (argv: string[]) => cli().parseAsync(['node', 'mnemosyne', ...argv, '-e', 'E1']);
 
 const linked = (over: Record<string, unknown> = {}) => ({
   entryNumber: 'JE-2026-00042', cfdiUuid: UUID, counterpartyRfc: 'CCC030303CC3', total: '1160.0000', currencyCode: 'MXN',

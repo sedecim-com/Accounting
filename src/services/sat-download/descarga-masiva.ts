@@ -151,7 +151,7 @@ async function activeRfc(ctx: SatAuthContext): Promise<string> {
       WHERE entity_id = $1 AND tenant_id = $2 AND credential_type = 'efirma' AND status = 'active'`,
     [ctx.entityId, ctx.tenantId]
   );
-  if (!r.rows[0]) throw new CredentialError('There is no active e.firma for this entity. Upload it with: mnemosine sat cred add');
+  if (!r.rows[0]) throw new CredentialError('There is no active e.firma for this entity. Upload it with: mnemosyne sat cred add');
   return r.rows[0].rfc;
 }
 

@@ -4,7 +4,7 @@ import { bajoLlaveDeIdempotencia, LARGO_MAX_ALCANCE } from './middleware/idempot
 // ============================================================
 // REGISTRO DE RIESGO DE RUTAS — el gemelo de cli/kernel/risk.ts
 //
-// El binario declara. Cada hoja de `mnemosine` dice de qué clase es
+// El binario declara. Cada hoja de `mnemosyne` dice de qué clase es
 // —lectura, escritura, irreversible, externo— y esa declaración decide,
 // entre otras cosas, si el agente puede invocarla. Un comando que
 // declare a la vez «irreversible» y «accesible al agente» no arranca:

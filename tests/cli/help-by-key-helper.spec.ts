@@ -15,7 +15,7 @@ import { keyFormat, unkeyedAt, unkeyedUnder } from './helpers/help-by-key.js';
 
 /** `bank` with `account` (and its `list`), a sibling `accounting` that shares the prefix, and `period`. */
 function tree(): Command {
-  const root = new Command('mnemosine');
+  const root = new Command('mnemosyne');
   const bank = root.command('bank').description('bank prose');
   const account = bank.command('account').description('account prose');
   account.command('list').description('list prose').option('--type <type>', 'type prose');

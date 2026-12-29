@@ -46,13 +46,13 @@ async function bank(argv: string[]): Promise<{ out: string; err: string; code: n
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerBankCommand(program, {
       palette: plain as never,
       shutdown: (c?: number) => { code = c ?? 0; },
       reportError: (e: unknown) => { err.push(String((e as Error).message)); },
     });
-    await program.parseAsync(['node', 'mnemosine', 'bank', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', 'bank', ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } finally {
     process.stdout.write = stdout;
     process.stderr.write = stderr;

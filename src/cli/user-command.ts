@@ -18,7 +18,7 @@ import {
 import { t } from '../i18n/index.js';
 
 // ============================================================
-// mnemosine user  (#326 · MNE-001-086)
+// mnemosyne user  (#326 · MNE-001-086)
 //
 // The logins of a firm, managed without a terminal. The wizard
 // (`init --section users`) reads the password with hidden echo, so a script
@@ -26,31 +26,32 @@ import { t } from '../i18n/index.js';
 //
 // SECURITY: there is no `--password <value>` and there never will be: argv is
 // visible to every local account in `ps` and lands in shell history. The
-// password comes from stdin (`--password-stdin`), from MNEMOSINE_USER_PASSWORD,
+// password comes from stdin (`--password-stdin`), from MNEMOSYNE_USER_PASSWORD,
 // or, on a real terminal, from a prompt with echo off. It is never printed.
 //
 // No leaf is the agent's: a login is an access decision, which is a person's.
 // ============================================================
 
 /** The variable a provisioning script sets instead of piping the password. */
-export const PASSWORD_ENV = 'MNEMOSINE_USER_PASSWORD';
+export const PASSWORD_ENV = 'MNEMOSYNE_USER_PASSWORD';
+const LEGACY_PASSWORD_ENV = 'MNEMOSINE_USER_PASSWORD';
 
 const EXAMPLES = {
   list: `
 Examples:
-  mnemosine user list
-  mnemosine user list --status archived --json
+  mnemosyne user list
+  mnemosyne user list --status archived --json
 `,
   create: `
 Examples:
   # From a script, the password piped on stdin: printf '%s' "$PASSWORD" | …
-  mnemosine user create --email ana@example.com --role contador --password-stdin
-  # Or with MNEMOSINE_USER_PASSWORD set in the environment.
-  mnemosine user create --email ana@example.com --role viewer
+  mnemosyne user create --email ana@example.com --role contador --password-stdin
+  # Or with MNEMOSYNE_USER_PASSWORD set in the environment.
+  mnemosyne user create --email ana@example.com --role viewer
 `,
   archive: `
 Examples:
-  mnemosine user archive ana@example.com --reason "left the firm"
+  mnemosyne user archive ana@example.com --reason "left the firm"
 `,
 };
 
@@ -84,9 +85,10 @@ export async function readAll(stream: NodeJS.ReadableStream): Promise<string> {
 export async function readPassword(opts: { passwordStdin?: boolean }, deps: UserCommandDeps): Promise<string> {
   const env = deps.env ?? process.env;
   const stdin = deps.stdin ?? process.stdin;
-  const fromEnv = env[PASSWORD_ENV];
+  const envKey = env[PASSWORD_ENV] !== undefined ? PASSWORD_ENV : env[LEGACY_PASSWORD_ENV] !== undefined ? LEGACY_PASSWORD_ENV : null;
+  const fromEnv = envKey ? env[envKey] : undefined;
   if (opts.passwordStdin && fromEnv !== undefined) {
-    throw usageError({ key: 'platform.user.password.two_sources', params: { variable: PASSWORD_ENV } });
+    throw usageError({ key: 'platform.user.password.two_sources', params: { variable: envKey ?? PASSWORD_ENV } });
   }
   if (opts.passwordStdin) {
     // On a terminal, reading stdin in cooked mode echoes every character
@@ -100,6 +102,7 @@ export async function readPassword(opts: { passwordStdin?: boolean }, deps: User
   if (fromEnv !== undefined) {
     // Not inherited by anything this process spawns afterwards.
     delete env[PASSWORD_ENV];
+    delete env[LEGACY_PASSWORD_ENV];
     return fromEnv;
   }
   if (stdin.isTTY) {

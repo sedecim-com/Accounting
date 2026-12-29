@@ -70,14 +70,14 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
     process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
     process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       registerEmployeeCommand(p, {
         palette: plain as never,
         shutdown: (c: number) => { exitCode = c; },
         reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
         home,
       });
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-t', f.tenantId, '-e', f.entityId]);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-t', f.tenantId, '-e', f.entityId]);
     } finally {
       process.stdout.write = write;
       process.stderr.write = writeErr;
@@ -165,7 +165,7 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
         'payroll.cfdi.party.employee_nss', 'payroll.cfdi.party.employee_risk_class', 'payroll.cfdi.party.employee_work_state',
       ],
     });
-    expect(err?.message).toContain('`mnemosine employee edit E-928 --risk-class <class>`');
+    expect(err?.message).toContain('`mnemosyne employee edit E-928 --risk-class <class>`');
     expect(pac).not.toHaveBeenCalled();
     const row = await query('SELECT cfdi_status, cfdi_uuid FROM paychecks WHERE id = $1', [wageEarner.paycheck]);
     expect(row.rows[0]).toEqual({ cfdi_status: null, cfdi_uuid: null });
@@ -219,7 +219,7 @@ describe('MNE-001-928 · the payroll CFDI of a paycheck in Postgres passes the S
     const err = await stamp(noWage.paycheck).then(() => null, (e: unknown) => e as ValidationError);
     expect(err?.messageKey?.key).toBe('error.VALIDATION_ERROR.payroll.cfdi_parties_missing');
     expect(err?.details).toEqual({ missing: ['payroll.cfdi.party.employee_sbc'] });
-    expect(err?.message).toContain('`mnemosine employee edit E-1029 --sbc <amount>`');
+    expect(err?.message).toContain('`mnemosyne employee edit E-1029 --sbc <amount>`');
     expect(pac).not.toHaveBeenCalled();
     const row = await query('SELECT cfdi_status, cfdi_uuid FROM paychecks WHERE id = $1', [noWage.paycheck]);
     expect(row.rows[0]).toEqual({ cfdi_status: null, cfdi_uuid: null });

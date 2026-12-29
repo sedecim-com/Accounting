@@ -60,7 +60,7 @@ async function checkFromTheTerminal(file: string): Promise<number | undefined> {
   const stdout = process.stdout.write.bind(process.stdout);
   process.stdout.write = (() => true) as typeof process.stdout.write;
   try {
-    const program = new Command('mnemosine').exitOverride();
+    const program = new Command('mnemosyne').exitOverride();
     registerAnexo24MigrationCommands(program, {
       palette: palette(process.stdout),
       shutdown: (code) => void exits.push(code),

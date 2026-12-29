@@ -69,7 +69,7 @@ async function cli(args: string[], confirm?: (q: string) => Promise<boolean>) {
   resetDeclarations();
   const codes: number[] = [];
   const errs: unknown[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerBackupCommand(program, {
     palette: PALETTE,
     shutdown: (c: number) => { codes.push(c); },
@@ -81,7 +81,7 @@ async function cli(args: string[], confirm?: (q: string) => Promise<boolean>) {
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => { err += String(c); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', 'backup', ...args]);
+    await program.parseAsync(['node', 'mnemosyne', 'backup', ...args]);
   } finally {
     outSpy.mockRestore();
     errSpy.mockRestore();
@@ -90,14 +90,14 @@ async function cli(args: string[], confirm?: (q: string) => Promise<boolean>) {
 }
 
 const MB = 1024 * 1024;
-const DUMP = '/var/backups/mnemosine-20261120.dump';
+const DUMP = '/var/backups/mnemosyne-20261120.dump';
 
 function dumpManifest(tenants: number) {
   return {
     formato: 2, encryption: { algorithm: 'AES-256-GCM (mnemosine-sealed-file:v1)', keyId: '0123456789abcdef' },
     creado: '2026-11-20T10:00:00Z', alcance: { tipo: 'instalacion-completa', inquilinos: tenants },
-    esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, base: 'mnemosine_dev',
-    archivo: 'mnemosine-20261120.dump', bytes: 12 * MB, sha256: 'abc', noIncluye: [],
+    esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, base: 'mnemosyne_dev',
+    archivo: 'mnemosyne-20261120.dump', bytes: 12 * MB, sha256: 'abc', noIncluye: [],
   };
 }
 
@@ -114,28 +114,28 @@ describe('I8.6 · backup create speaks by key', () => {
     const r = await cli(['create', '--tenant', 't1']);
     const e = r.errs[0] as CliError;
     expect(e.message).toContain('`backup create` dumps the WHOLE installation with pg_dump, which does not filter rows');
-    expect(e.message).toContain('For the archive of ONE firm: `mnemosine backup export --tenant <id>`');
+    expect(e.message).toContain('For the archive of ONE firm: `mnemosyne backup export --tenant <id>`');
     expect(e.localized('es')).toContain('`backup create` vuelca la instalación ENTERA con pg_dump');
   });
 
   it('says what the dump is, whose it is and what it leaves out', async () => {
     const r = await cli(['create']);
-    expect(r.out).toContain('✔ mnemosine-20261120.dump (12.0 MB · schema 335_x)\n');
-    expect(r.out).toContain('  manifest: mnemosine-20261120.dump.manifiesto.json\n');
+    expect(r.out).toContain('✔ mnemosyne-20261120.dump (12.0 MB · schema 335_x)\n');
+    expect(r.out).toContain('  manifest: mnemosyne-20261120.dump.manifiesto.json\n');
     // Before anything else (MNE-001-653): without that key there is no backup.
     expect(r.err.startsWith(
       '  It opens only with the key 0123456789abcdef. If you lose that key, you lose this backup: ' +
         'keep its copies off this machine and apart from the backups.\n'
     )).toBe(true);
     expect(r.err).toContain('  It holds the UNREDACTED data of 2 tenants: it is the whole installation, not one firm.\n');
-    expect(r.err).toContain('  For the archive of one only: `mnemosine backup export --tenant <id>`.\n');
+    expect(r.err).toContain('  For the archive of one only: `mnemosyne backup export --tenant <id>`.\n');
     expect(r.err).toContain('  And it does NOT include the cryptographic material:\n');
     expect(r.err).toContain(
       '  the vault (its folder and its key file, or the secrets manager) and ENCRYPTION_KEY live outside the database. ' +
         'After a restore, without the vault the stored credentials cannot be used, and without ENCRYPTION_KEY the bank ' +
         'data is unreadable. Copy the vault folder with each backup and keep both keys apart from it.\n'
     );
-    expect(r.err).toContain('  And an untested backup is not a backup: `mnemosine backup verify <file> --restore`.\n');
+    expect(r.err).toContain('  And an untested backup is not a backup: `mnemosyne backup verify <file> --restore`.\n');
   });
 
   it('the same, in Spanish and with one tenant', async () => {
@@ -145,7 +145,7 @@ describe('I8.6 · backup create speaks by key', () => {
     setLanguage('es');
     const r = await cli(['create']);
     expect(r.out).toContain('(12.0 MB · esquema 335_x)');
-    expect(r.out).toContain('  manifiesto: mnemosine-20261120.dump.manifiesto.json');
+    expect(r.out).toContain('  manifiesto: mnemosyne-20261120.dump.manifiesto.json');
     expect(r.err).toContain('Sólo se abre con la llave 0123456789abcdef. Si pierdes esa llave, pierdes este respaldo');
     expect(r.err).toContain('Contiene los datos SIN REDACTAR de 1 inquilino: es la instalación entera, no un despacho.');
   });
@@ -169,7 +169,7 @@ describe('I8.6 · backup export speaks by key', () => {
         formato: 2, tipo: 'exportacion-logica', restaurable: false, creado: '2026-11-20T10:00:00Z',
         encryption: { algorithm: 'AES-256-GCM (mnemosine-sealed-file:v1)', keyId: '0123456789abcdef' },
         alcance: { tipo: 'entidad', tenantId: 't1', entityId: 'e1' },
-        esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, base: 'mnemosine_dev',
+        esquema: { ultimaMigracion: '335_x', migracionesAplicadas: 335 }, base: 'mnemosyne_dev',
         archivo: 'demo-20261120.exportacion.ndjson', bytes: MB / 2, sha256: 'abc',
         leidoComo: { rol: 'mnemosine_app', sujetoARls: true, aislamiento: 'REPEATABLE READ' },
         tablas: [{ tabla: 'a', filas: 1, acotadaPor: 'entity_id' }, { tabla: 'b', filas: 0, acotadaPor: 'entity_id' }],
@@ -181,7 +181,7 @@ describe('I8.6 · backup export speaks by key', () => {
   it('an export with no tenant is a usage error, in both languages', async () => {
     const r = await cli(['export']);
     const e = r.errs[0] as CliError;
-    expect(e.message).toContain('There is no tenant to export. Name it with `--tenant <uuid>` or set MNEMOSINE_TENANT.');
+    expect(e.message).toContain('There is no tenant to export. Name it with `--tenant <uuid>` or set MNEMOSYNE_TENANT.');
     expect(e.localized('es')).toContain('No hay inquilino que exportar.');
   });
 
@@ -192,10 +192,10 @@ describe('I8.6 · backup export speaks by key', () => {
     expect(r.out).toContain('  read as mnemosine_app, subject to RLS, in a single REPEATABLE READ snapshot\n');
     expect(r.out).toContain('  manifest: demo-20261120.exportacion.ndjson.manifiesto.json\n');
     expect(r.err.startsWith(
-      '  It opens only with the key 0123456789abcdef, using `mnemosine backup decrypt`. If you lose that key, this file cannot be read.\n'
+      '  It opens only with the key 0123456789abcdef, using `mnemosyne backup decrypt`. If you lose that key, this file cannot be read.\n'
     )).toBe(true);
     expect(r.err).toContain('  This is an EXPORT, not a backup: there is no tested way back.\n');
-    expect(r.err).toContain('  For disaster recovery: `mnemosine backup create` + `backup restore`.\n');
+    expect(r.err).toContain('  For disaster recovery: `mnemosyne backup create` + `backup restore`.\n');
     expect(r.err).toContain('  3 scoped tables are left outside this scope; the manifest names them one by one.\n');
     expect(r.err).toContain("  It carries the firm's unredacted data, third-party RFCs included: treat it as such.\n");
   });
@@ -205,7 +205,7 @@ describe('I8.6 · backup export speaks by key', () => {
     const r = exportReport(exported(1), PALETTE);
     expect(r.out).toContain('(0.5 MB · 1 fila · 2 tablas)');
     expect(r.out).toContain('  alcance: entidad — Demo Hermana SA (entidad de Demo Respaldo SA)');
-    expect(r.err).toContain('Sólo se abre con la llave 0123456789abcdef, usando `mnemosine backup decrypt`.');
+    expect(r.err).toContain('Sólo se abre con la llave 0123456789abcdef, usando `mnemosyne backup decrypt`.');
     expect(r.err).toContain('1 tabla acotada queda fuera de este alcance;');
   });
 
@@ -583,7 +583,7 @@ describe('I8.6 · backup restore speaks by key', () => {
       '✔ restored into the database restored_db\n' +
         "  Text is stored and sorted as in the database it came from: ENCODING = 'UTF8' LOCALE = 'en_US.UTF-8'\n" +
         '  The previous database is still intact: pointing the application at the new one is a separate act.\n' +
-        '  Check it first: mnemosine backup verify x.dump --restore\n' +
+        '  Check it first: mnemosyne backup verify x.dump --restore\n' +
         '  restored_db is NOT READY TO USE yet. What is left, in this order, from the program folder; ' +
         'run psql as the PostgreSQL administrator (sudo -u postgres psql):\n' +
         '  1. Hand over to mnemosine_owner what backup_role created.\n' +
@@ -611,7 +611,7 @@ describe('I8.6 · backup restore speaks by key', () => {
 
   it('the check it recommends for a file with no seal carries the option it needs', async () => {
     vi.mocked(service.restaurarRespaldo).mockResolvedValue({ ...RESTORED, sealed: false });
-    expect((await cli([...RESTORE, '--yes'])).out).toContain('mnemosine backup verify x.dump --allow-unsealed --restore\n');
+    expect((await cli([...RESTORE, '--yes'])).out).toContain('mnemosyne backup verify x.dump --allow-unsealed --restore\n');
   });
 
   it('says what it could not compare, on stderr', async () => {
@@ -655,19 +655,19 @@ async function leaf(register: Register, args: string[]) {
   resetDeclarations();
   const codes: number[] = [];
   const errs: unknown[] = [];
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   register(program, {
     palette: PALETTE,
     shutdown: ((c: number) => { codes.push(c); }) as unknown as (code: number) => never,
     reportError: (e: unknown) => { errs.push(e); },
-    home: '/tmp/mnemosine-tests-no-home',
+    home: '/tmp/mnemosyne-tests-no-home',
   });
   let out = '';
   let err = '';
   const outSpy = vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
   const errSpy = vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => { err += String(c); return true; });
   try {
-    await program.parseAsync(['node', 'mnemosine', ...args]);
+    await program.parseAsync(['node', 'mnemosyne', ...args]);
   } catch (e) {
     // An option's own parser throws out of parseAsync, before the action.
     errs.push(e);
@@ -868,7 +868,7 @@ describe('I8.6 · jobs and webhook-sweep say what they write in English', () => 
 
   it('subscription delivery sweep declares its writes and why it needs no key', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerWebhookSweepCommand(program.command('subscription'), {
       palette: PALETTE, shutdown: (() => undefined) as never, reportError: () => undefined,
     });

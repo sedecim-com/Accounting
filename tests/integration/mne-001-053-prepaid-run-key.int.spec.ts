@@ -44,14 +44,14 @@ const plain = {
 /** Runs the real CLI leaf and returns its exit code; output goes wherever stdout/stderr point. */
 async function invoke(argv: string[], err: string[]): Promise<number | undefined> {
   let exitCode: number | undefined;
-  const p = new Command('mnemosine');
+  const p = new Command('mnemosyne');
   registerPrepaidCommand(p, {
     palette: plain,
     shutdown: (c: number) => { exitCode = c; },
     reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
   });
   try {
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y', '--json']);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId, '-y', '--json']);
   } catch (e) {
     err.push(`${(e as Error).message}\n`);
     exitCode = exitCodeFor(e);

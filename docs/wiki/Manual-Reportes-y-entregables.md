@@ -2,7 +2,7 @@
 
 Lo que un despacho le entrega a su cliente cada mes: la balanza, los estados financieros, los auxiliares de las cuentas que le interesan, la antigüedad de saldos y —cuando toca— los archivos para el SAT. Esta página dice **exactamente** qué sale hoy desde la terminal, en qué formato, y qué todavía no sale, para que nadie prometa un entregable que no existe.
 
-> Si al teclear `mnemosine` tu terminal responde «command not found», todo lo de esta página se escribe `npm run mnemosine -- <comando>`, con los dos guiones. Ver [[Puesta-en-marcha]].
+> Si al teclear `mnemosyne` tu terminal responde «command not found», todo lo de esta página se escribe `npm run mnemosyne -- <comando>`, con los dos guiones. Ver [[Puesta-en-marcha]].
 
 ---
 
@@ -41,26 +41,26 @@ Los formatos de salida de todos los que sí salen son los mismos seis: `table`, 
 Tres comprobaciones que cuestan segundos y evitan entregar un estado financiero equivocado.
 
 ```bash
-mnemosine entity use <RFC del cliente>     # trabaja en los libros correctos
-mnemosine entity show                      # y confirma cuáles son, y por qué
+mnemosyne entity use <RFC del cliente>     # trabaja en los libros correctos
+mnemosyne entity show                      # y confirma cuáles son, y por qué
 ```
 
 `entity show` dice además **de dónde salió** esa selección: si la nombraste en la línea, si viene de una variable de entorno, si la fijaste con `entity use`, o si es la única entidad activa. Trabajar en la contabilidad equivocada es el error más caro de un despacho, y esta línea lo previene.
 
 ```bash
-mnemosine ledger check --period 2026-08
+mnemosyne ledger check --period 2026-08
 ```
 
 Corre las verificaciones de integridad del mayor. **Sale con código 4 si encuentra algo**, y ese 4 significa «encontré problemas», no «no pude mirar»: si la base no responde, sale con otro código. La diferencia importa cuando esto vive en un guion.
 
 ```bash
-mnemosine report view show
+mnemosyne report view show
 ```
 
 Hay dos vistas materializadas de apoyo —balanza y resumen de saldos— que se refrescan cuando una póliza pasa a posteada. Una migración o una carga masiva las deja atrás. `view show` dice si cada una sigue de acuerdo con el mayor y por cuánto; si no, se reconstruyen:
 
 ```bash
-mnemosine report view sync
+mnemosyne report view sync
 ```
 
 Esa reconstrucción es de toda la instalación, no de una entidad, y toma candados: no la corras a media captura de otro compañero.
@@ -70,7 +70,7 @@ Esa reconstrucción es de toda la instalación, no de una entidad, y toma candad
 ## La balanza de comprobación
 
 ```bash
-mnemosine report trial-balance show --period 2026-08
+mnemosyne report trial-balance show --period 2026-08
 ```
 
 Columnas: código de cuenta, nombre, tipo, saldo inicial, cargos del periodo, abonos del periodo, cambio neto y saldo final.
@@ -94,7 +94,7 @@ Alternativas: `--as-of 2026-08-31` da el **acumulado** hasta esa fecha en vez de
 Dos banderas que un contador usa todos los meses:
 
 ```bash
-mnemosine report trial-balance show --period 2026-08 --level 4 --exclude-zero
+mnemosyne report trial-balance show --period 2026-08 --level 4 --exclude-zero
 ```
 
 `--level` acumula hasta ese nivel de cuenta —la balanza a cuarto nivel es lo que se entrega, no la de renglón por renglón—, y `--exclude-zero` omite las cuentas cuyo saldo final es exactamente cero.
@@ -111,7 +111,7 @@ Si la página se cortó, también te lo dice, con cuántas de cuántas filas vis
 ## El balance general
 
 ```bash
-mnemosine report balance-sheet show --as-of 2026-08-31
+mnemosyne report balance-sheet show --as-of 2026-08-31
 ```
 
 Activo, pasivo y capital a una fecha de corte, en signo natural. Los **subtotales viajan dentro de los datos**, no sólo en la pantalla: cada renglón trae una columna `line` que dice si es `account`, `subtotal` o `total`, además de la sección y la categoría. Eso significa que el CSV que exportas ya trae el estado armado con sus sumas, no una lista de cuentas que alguien tenga que subtotalizar en Excel.
@@ -123,7 +123,7 @@ Y una decisión que conviene conocer: **si el balance no cuadra, el comando fall
 ## El estado de resultados
 
 ```bash
-mnemosine report income-statement show --period 2026-08
+mnemosyne report income-statement show --period 2026-08
 ```
 
 Ingresos, gastos y utilidad del periodo, con la misma estructura de secciones y totales dentro de los datos.
@@ -135,8 +135,8 @@ Un estado de resultados cubre un periodo, así que **el comando exige uno**: sin
 ## El mayor
 
 ```bash
-mnemosine report general-ledger show --period 2026-08
-mnemosine report general-ledger show --account 1120 --period 2026-08
+mnemosyne report general-ledger show --period 2026-08
+mnemosyne report general-ledger show --account 1120 --period 2026-08
 ```
 
 Movimiento por movimiento: fecha, número de póliza, cuenta, nombre, número de renglón, cargo, abono y descripción. Si le pasas una cuenta que no existe, falla diciéndolo en vez de devolverte un mayor vacío.
@@ -150,7 +150,7 @@ Con `--as-of` el significado es el mismo que en la balanza: todo lo posteado has
 ## El auxiliar de una cuenta
 
 ```bash
-mnemosine ledger auxiliary show --account 1120 --period 2026-08
+mnemosyne ledger auxiliary show --account 1120 --period 2026-08
 ```
 
 Saldo inicial, cada movimiento, saldo final: **la forma XC que pide el SAT**. Las dos banderas son obligatorias, y el periodo acepta `2026-08`, el uuid o un fragmento inequívoco del nombre guardado —que se acuña en inglés—, igual que `account balance show --period` y `close --period` (#327). Las familias de `--period` están en [[Manual-El-cierre-de-mes]].
@@ -162,8 +162,8 @@ Al pie: cargos, abonos y saldo final. Si el saldo final guardado no coincide con
 Para el saldo de una cuenta descompuesto por periodo, con el estatus de cada uno:
 
 ```bash
-mnemosine ledger balance show --account 1120
-mnemosine account balance show 1120 --period 2026-08
+mnemosyne ledger balance show --account 1120
+mnemosyne account balance show 1120 --period 2026-08
 ```
 
 (`--dim`, el desglose por dimensión, está declarado pero todavía no existe: el comando te lo dice en lugar de ignorar la bandera.)
@@ -173,8 +173,8 @@ mnemosine account balance show 1120 --period 2026-08
 ## Antigüedad de saldos
 
 ```bash
-mnemosine report aged-receivable show
-mnemosine report aged-payable show
+mnemosyne report aged-receivable show
+mnemosyne report aged-payable show
 ```
 
 Facturas abiertas por cubeta de antigüedad, ordenadas por lo más vencido, con el saldo que sigue debiéndose. Las cubetas son `current`, `1-30`, `31-60`, `61-90` y `90+` días de vencido, y el pie da el total abierto y cuántos documentos son.
@@ -196,15 +196,15 @@ Todos los reportes comparten el mismo contrato de salida.
 ```
 
 ```bash
-mnemosine report trial-balance show --period 2026-08 --format csv -o balanza-2026-08.csv
-mnemosine report trial-balance show --fields          # ¿qué columnas hay?
-mnemosine report income-statement show --period 2026-08 --format md -o resultados.md
+mnemosyne report trial-balance show --period 2026-08 --format csv -o balanza-2026-08.csv
+mnemosyne report trial-balance show --fields          # ¿qué columnas hay?
+mnemosyne report income-statement show --period 2026-08 --format md -o resultados.md
 ```
 
 Y las pólizas completas, con sus renglones, sin tope de página, para auditoría o migración:
 
 ```bash
-mnemosine entry export --period 2026-08 --format csv -o polizas-2026-08.csv
+mnemosyne entry export --period 2026-08 --format csv -o polizas-2026-08.csv
 ```
 
 **Cinco cosas que hay que saber del archivo que sale:**
@@ -228,10 +228,10 @@ Aquí es donde hay que ser más preciso, porque es donde más fácil se promete 
 **El agrupador del Anexo 24**, que es el trabajo pesado del alta de un cliente:
 
 ```bash
-mnemosine account map import ./agrupador.csv --scheme sat-agrupador --dry-run
-mnemosine account map import ./agrupador.csv --scheme sat-agrupador
-mnemosine account map list --scheme sat-agrupador
-mnemosine account map check --scheme sat-agrupador --strict
+mnemosyne account map import ./agrupador.csv --scheme sat-agrupador --dry-run
+mnemosyne account map import ./agrupador.csv --scheme sat-agrupador
+mnemosyne account map list --scheme sat-agrupador
+mnemosyne account map check --scheme sat-agrupador --strict
 ```
 
 El archivo es `code,valor`, una cuenta por renglón, con coma o punto y coma. `map check` es la **compuerta de cobertura**: dice qué cuentas siguen sin mapear dentro del alcance que fija la política `agrupador_alcance_de_la_compuerta` —por omisión, las que se movieron en el periodo—, y con `--strict` sale con código 4 si falta alguna. `--level` ya no existe como recorte: el comando lo rechaza con código 2.
@@ -239,11 +239,11 @@ El archivo es `code,valor`, una cuenta por renglón, con coma o punto y coma. `m
 **El espejo de CFDI:**
 
 ```bash
-mnemosine cfdi list --direction recibido --since 2026-08-01 --until 2026-08-31
-mnemosine cfdi show <uuid>
-mnemosine cfdi show <uuid> --format xml     # los bytes exactos del comprobante
-mnemosine cfdi explain <uuid>               # por qué se registró así
-mnemosine cfdi status sync --live           # revalida el estatus ante el SAT
+mnemosyne cfdi list --direction recibido --since 2026-08-01 --until 2026-08-31
+mnemosyne cfdi show <uuid>
+mnemosyne cfdi show <uuid> --format xml     # los bytes exactos del comprobante
+mnemosyne cfdi explain <uuid>               # por qué se registró así
+mnemosyne cfdi status sync --live           # revalida el estatus ante el SAT
 ```
 
 **`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
@@ -253,25 +253,25 @@ El `--format xml` es el que entregas cuando alguien pide el comprobante original
 **Los complementos de pago:**
 
 ```bash
-mnemosine rep missing list --direction received
-mnemosine rep missing list --direction issued
-mnemosine rep reconcile
+mnemosyne rep missing list --direction received
+mnemosyne rep missing list --direction issued
+mnemosyne rep reconcile
 ```
 
 **La lista de bloqueadores de la DIOT** —proveedores sin RFC capturado, que no pueden aparecer en la declaración—:
 
 ```bash
-mnemosine vendor list --no-tax-id
+mnemosyne vendor list --no-tax-id
 ```
 
 **La contabilidad electrónica (Anexo 24)** —catálogo y balanza—. El XML sale **sin sello**. Sellarlo aquí, con `e-accounting catalog seal` y `e-accounting balance seal`, exige que la política `efirma_sellado_contabilidad_electronica` esté en `sellar_con_custodia` y la e.firma guardada; enviarlo por el Buzón Tributario es un acto tuyo, fuera del sistema.
 
 ```bash
-mnemosine e-accounting catalog generate --period 2026-08 --dry-run
-mnemosine e-accounting catalog generate --period 2026-08 -o catalogo-2026-08.xml --yes
-mnemosine e-accounting balance check --period 2026-08
-mnemosine e-accounting balance generate --period 2026-08 --dry-run
-mnemosine e-accounting balance generate --period 2026-08 -o AAA010101AAA202608BN.zip --yes
+mnemosyne e-accounting catalog generate --period 2026-08 --dry-run
+mnemosyne e-accounting catalog generate --period 2026-08 -o catalogo-2026-08.xml --yes
+mnemosyne e-accounting balance check --period 2026-08
+mnemosyne e-accounting balance generate --period 2026-08 --dry-run
+mnemosyne e-accounting balance generate --period 2026-08 -o AAA010101AAA202608BN.zip --yes
 ```
 
 Si la ruta de `-o` termina en `.zip`, el sistema escribe el ZIP que se sube al Buzón Tributario, con el XML dentro, y el recibo dice en `sat_zip_name` el nombre que pide el SAT: RFC, año, mes y la clave del archivo (CT catálogo, BN o BC balanza normal o complementaria, PL pólizas, XC y XF auxiliares), según la pregunta 5 de las preguntas frecuentes de contabilidad electrónica del SAT. Si el ZIP lleva otro nombre, se escribe igual y el sistema avisa cuál espera el SAT.
@@ -281,9 +281,9 @@ La balanza complementaria es `--type C --modified <fecha>`, y la de cierre del e
 **La DIOT**, armada desde lo efectivamente pagado, por tercero y por tasa:
 
 ```bash
-mnemosine diot generate --period 2026-08
-mnemosine diot check --period 2026-08 --strict
-mnemosine diot export --period 2026-08 -o diot-2026-08.txt
+mnemosyne diot generate --period 2026-08
+mnemosyne diot check --period 2026-08 --strict
+mnemosyne diot export --period 2026-08 -o diot-2026-08.txt
 ```
 
 `diot export` saca el papel de trabajo por tercero; con `--layout sat`, el archivo de carga masiva del SAT (ejercicios 2025 en adelante). La DIOT la captura o la sube una persona en el portal.
@@ -292,7 +292,7 @@ mnemosine diot export --period 2026-08 -o diot-2026-08.txt
 
 ### Lo que no hay
 
-- **Una descarga masiva probada contra el SAT real.** `mnemosine sat download` existe y sólo se ha probado contra un simulador. Antes de decirle a un cliente que sus CFDI están completos, corre `mnemosine sat download reconcile --period 2026-08`, que coteja la lista del SAT del mes contra lo contabilizado y sale con código 4 si algo falta, y compara esa lista con el portal. Ver [[Fiscal-mexicano]].
+- **Una descarga masiva probada contra el SAT real.** `mnemosyne sat download` existe y sólo se ha probado contra un simulador. Antes de decirle a un cliente que sus CFDI están completos, corre `mnemosyne sat download reconcile --period 2026-08`, que coteja la lista del SAT del mes contra lo contabilizado y sale con código 4 si algo falta, y compara esa lista con el portal. Ver [[Fiscal-mexicano]].
 
 ---
 
@@ -301,31 +301,31 @@ mnemosine diot export --period 2026-08 -o diot-2026-08.txt
 No existe un comando que arme los CSV del paquete. Existe la secuencia, y se deja escrita para copiarla. Lo que sí existe es el **expediente sellado** del cierre, `closing pack generate`: un JSON con las cifras del periodo que un tercero vuelve a correr contra los libros con `closing pack verify`; acompaña al paquete, no lo sustituye.
 
 ```bash
-mnemosine entity use ACO850101AB1
+mnemosyne entity use ACO850101AB1
 mkdir -p entregables/2026-08
 
 # 1. Que el mayor esté sano y las vistas al día
-mnemosine ledger check --period 2026-08
-mnemosine report view show
+mnemosyne ledger check --period 2026-08
+mnemosyne report view show
 
 # 2. Los estados
-mnemosine report trial-balance show --period 2026-08 --level 4 --exclude-zero \
+mnemosyne report trial-balance show --period 2026-08 --level 4 --exclude-zero \
   --format csv -o entregables/2026-08/balanza.csv
-mnemosine report balance-sheet show --as-of 2026-08-31 \
+mnemosyne report balance-sheet show --as-of 2026-08-31 \
   --format csv -o entregables/2026-08/balance.csv
-mnemosine report income-statement show --period 2026-08 \
+mnemosyne report income-statement show --period 2026-08 \
   --format csv -o entregables/2026-08/resultados.csv
 
 # 3. La cartera, a la fecha del corte
-mnemosine report aged-receivable show --as-of 2026-08-31 \
+mnemosyne report aged-receivable show --as-of 2026-08-31 \
   --format csv -o entregables/2026-08/antiguedad-cobrar.csv
-mnemosine report aged-payable show --as-of 2026-08-31 \
+mnemosyne report aged-payable show --as-of 2026-08-31 \
   --format csv -o entregables/2026-08/antiguedad-pagar.csv
 
 # 4. El soporte
-mnemosine entry export --period 2026-08 \
+mnemosyne entry export --period 2026-08 \
   --format csv -o entregables/2026-08/polizas.csv
-mnemosine ledger auxiliary show --account 1111 --period 2026-08 --all \
+mnemosyne ledger auxiliary show --account 1111 --period 2026-08 --all \
   --format csv -o entregables/2026-08/auxiliar-bancos.csv
 ```
 
@@ -334,10 +334,10 @@ Una nota sobre el orden: el paquete se arma **después** de cerrar el periodo, n
 Si el despacho lleva varios clientes, la lista de entidades se puede encadenar:
 
 ```bash
-mnemosine entity list -q
+mnemosyne entity list -q
 ```
 
-Devuelve un identificador por renglón, listo para un bucle. El tablero del navegador (`mnemosine web start`) muestra los pendientes de todos los clientes a la vez; cada reporte es de una entidad por invocación.
+Devuelve un identificador por renglón, listo para un bucle. El tablero del navegador (`mnemosyne web start`) muestra los pendientes de todos los clientes a la vez; cada reporte es de una entidad por invocación.
 
 ---
 
@@ -354,9 +354,9 @@ Para la entidad que lleva sus inventarios por artículo (`lleva_inventarios = pe
 Tres reportes leen esos movimientos, tal como se postearon:
 
 ```bash
-mnemosine inventory card show <artículo> --since 2026-03-01 --until 2026-03-31
-mnemosine inventory valuation show --as-of 2026-03-31
-mnemosine inventory cost-of-sales show --period 2026-03
+mnemosyne inventory card show <artículo> --since 2026-03-01 --until 2026-03-31
+mnemosyne inventory valuation show --as-of 2026-03-31
+mnemosyne inventory cost-of-sales show --period 2026-03
 ```
 
 **La tarjeta** lista cada movimiento con su documento, su póliza, su costo y la existencia que dejó. Un recosteo se imprime justo **bajo el movimiento que corrige**, aunque su fecha sea otra, y cuenta desde su propia fecha: por eso su saldo es el que tenían los libros ese día y no el del renglón de arriba.
@@ -368,8 +368,8 @@ mnemosine inventory cost-of-sales show --period 2026-03
 Un mes cerrado no cambia por lo que se aprueba después: la corrección sale en el mes de su póliza. Un recosteo que espera como borrador no está en ninguno de los tres, y `inventory reconcile` lo nombra. Antes de entregar, corre los dos:
 
 ```bash
-mnemosine inventory reconcile --as-of 2026-03-31
-mnemosine review
+mnemosyne inventory reconcile --as-of 2026-03-31
+mnemosyne review
 ```
 
 **Los límites, dichos en voz alta:**
@@ -379,7 +379,7 @@ mnemosine review
 - El gasto de una mercancía no se anula mientras un flete siga sobre su entrada. Se anula antes el del flete.
 - Una baja a valor neto de realización es por todo el artículo; no nombra un lote.
 - No hay almacenes: la existencia es una sola por artículo.
-- Una factura con unidades ya devueltas no se anula hasta anular la nota de crédito con `mnemosine credit-note void`, que reversa su póliza, vuelve a sacar las unidades y la saca de cuentas por cobrar. Una nota ya aplicada a una factura no se anula hasta deshacer su aplicación con `mnemosine credit-note unapply`.
+- Una factura con unidades ya devueltas no se anula hasta anular la nota de crédito con `mnemosyne credit-note void`, que reversa su póliza, vuelve a sacar las unidades y la saca de cuentas por cobrar. Una nota ya aplicada a una factura no se anula hasta deshacer su aplicación con `mnemosyne credit-note unapply`.
 
 Si la entidad no lleva artículos, los tres salen vacíos. Su inventario se ajusta una vez al año a un total contado, y ese ajuste no sale de estos comandos.
 

@@ -119,14 +119,14 @@ async function cli(argv: string[]): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerPayRunCommand(p, {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { errs.push(e); },
       confirm: async () => true,
     });
-    await p.parseAsync(['node', 'mnemosine', 'pay-run', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', 'pay-run', ...argv, '-e', f.entityId, '-t', f.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;

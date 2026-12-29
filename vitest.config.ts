@@ -14,10 +14,10 @@ export default defineConfig({
     // ============================================================
     // EL LOCALE DE LA SUITE SE FIJA AQUÍ, NO LO PONE QUIEN LA CORRE (I6)
     //
-    // The locale resolver takes, in order, `--locale` > MNEMOSINE_LOCALE >
+    // The locale resolver takes, in order, `--locale` > MNEMOSYNE_LOCALE >
     // the user's configuration > the folder's > the entity's language >
     // `DEFAULT_LOCALE`. The tests pass no flags, so without this line
-    // MNEMOSINE_LOCALE is whatever the profile of whoever runs them exports:
+    // MNEMOSYNE_LOCALE is whatever the profile of whoever runs them exports:
     // two machines that export different values run the same suite in two
     // languages, and the failure looks nothing like its cause.
     // The ugly case is not the red, it is the green: an assertion written
@@ -29,11 +29,11 @@ export default defineConfig({
     // pasaría en verde con el resolutor entero borrado. Con en-US, un aserto
     // que espere es-MX tiene que HABERLO PEDIDO.
     //
-    // MNEMOSINE_LANG no se fija: es el alias permanente del mismo dato y
+    // MNEMOSYNE_LANG no se fija: es el alias permanente del mismo dato y
     // ponerlas las dos aquí enterraría cuál de las dos manda.
     // ============================================================
     env: {
-      MNEMOSINE_LOCALE: 'en-US',
+      MNEMOSYNE_LOCALE: 'en-US',
     },
     coverage: {
       provider: 'v8',

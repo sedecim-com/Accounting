@@ -18,7 +18,7 @@ import {
 } from '@mui/material';
 import { Activity, LogIn, LogOut, RefreshCw, Server } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { getGatewayLoginUrl, logoutGatewaySession, pingMnemosineProbe } from '@/services/mnemosine-api';
+import { getGatewayLoginUrl, logoutGatewaySession, pingMnemosyneProbe } from '@/services/mnemosyne-api';
 import { kbIndex } from '@/services/kb-service';
 import { SoftLabel } from '@/components/SoftLabel';
 
@@ -30,7 +30,7 @@ export const SettingsPage: React.FC = () => {
   const testProbe = async (path: '/healthz' | '/health' | '/live' | '/ready') => {
     setProbing(true);
     try {
-      const res = await pingMnemosineProbe(apiConfig.baseUrl, path);
+      const res = await pingMnemosyneProbe(apiConfig.baseUrl, path);
       setProbeResult({ path, ok: res.ok, status: res.status, detail: res.detail, ms: res.durationMs });
       notify(res.ok ? `Sonda ${path} respondió HTTP ${res.status} (${res.durationMs} ms).` : `Sonda ${path} falló: ${res.detail}`, res.ok ? 'success' : 'error');
     } finally {
@@ -49,7 +49,7 @@ export const SettingsPage: React.FC = () => {
   return (
     <Stack spacing={3}>
       <Box>
-        <Typography variant="h4">Conexión a Mnemosine API y ajustes</Typography>
+        <Typography variant="h4">Conexión a Mnemosyne API y ajustes</Typography>
         <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
           Alterna entre el Modo Demo Sandbox (datos balanceados en memoria) y una instancia real de <code>sedecim-com/Accounting</code>.
         </Typography>
@@ -79,7 +79,7 @@ export const SettingsPage: React.FC = () => {
 
                 <TextField
                   size="small"
-                  label="Base URL del servidor Mnemosine"
+                  label="Base URL del servidor Mnemosyne"
                   value={apiConfig.baseUrl}
                   onChange={(e) => updateApiConfig({ baseUrl: e.target.value })}
                   helperText="En Firebase Hosting déjalo vacío para usar el rewrite automático /v1/** -> Cloud Run; en local usa http://localhost:3000."
@@ -121,7 +121,7 @@ export const SettingsPage: React.FC = () => {
                       onChange={(e) => updateApiConfig({ useGatewayCookie: e.target.checked, token: '' })}
                     />
                   }
-                  label="Usar sesión por cookie HttpOnly del Web Gateway BFF (recomendado: /auth/login + X-Mnemosine-Request)"
+                  label="Usar sesión por cookie HttpOnly del Web Gateway BFF (recomendado: /auth/login + X-Mnemosyne-Request)"
                 />
 
                 {apiConfig.useGatewayCookie ? (

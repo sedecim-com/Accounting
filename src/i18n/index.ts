@@ -8,7 +8,7 @@ import { choosePluralBranch, chooseSelectBranch } from './plural.js';
 //
 // ESTE ARCHIVO NO LEE EL ENTORNO, y es un criterio del tramo y no una
 // preferencia: la variable de idioma se leía en DOS sitios a la vez
-// —`src/ai/providers/config.ts:1132` y `src/cli/mnemosine.ts:2238`—, así que el
+// —`src/ai/providers/config.ts:1132` y `src/cli/mnemosyne.ts:2238`—, así que el
 // CLI y el agente podían resolver idiomas distintos en la misma corrida sin que
 // nada lo dijera. La issue exige UN SOLO LECTOR en todo `src/`, y ése es
 // `src/i18n/locale.ts`. Aquí no se toca `process` de ninguna clase, y la §7 de
@@ -161,7 +161,7 @@ function warnOnce(message: string): void {
  *
  * LO QUE CUESTA, MEDIDO EN ESTE ÁRBOL (20 000 llamadas, Node 22, macOS): 21 µs
  * por llamada sin archivos de configuración presentes y 14 µs con
- * `~/.mnemosine/config.json` presente — el caso caro es el ENOENT de un archivo
+ * `~/.mnemosyne/config.json` presente — el caso caro es el ENOENT de un archivo
  * que no está, no la lectura de uno que sí. Es coste por MENSAJE y no por celda:
  * el dinero de una tabla lo formatea `src/i18n/format.ts`, que no pasa por aquí.
  * Y cuando el arranque del CLI clave el idioma —eso es I7/I8, no este tramo— el

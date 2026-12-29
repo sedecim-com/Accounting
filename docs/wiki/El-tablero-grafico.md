@@ -2,7 +2,7 @@
 
 > **W0–W1 entró, y parte de esta página ya es historia.** Lo que existe hoy: un
 > **gateway** en `src/gateway/` (proceso aparte: `node dist/gateway/main.js`, o
-> `mnemosine web start` para el operador y el desarrollo) que sostiene la sesión
+> `mnemosyne web start` para el operador y el desarrollo) que sostiene la sesión
 > del navegador y **reenvía sólo lecturas** —GET y HEAD— a `/v1`; una **SPA de
 > TypeScript sin marco** con dos pantallas de lectura, la **cartera del
 > despacho** y la vista de una entidad; los **tokens de la casa** acuñados como
@@ -67,7 +67,7 @@ El tablero es el argumento más barato a favor de ambas, y por eso conviene prop
 
 ## Contra la capacidad huérfana
 
-Si el tramo entra, entra con su fila y su criterio, como todo en la casa: el comando `mnemosine web serve` con fila en el catálogo y el trinquete de [`docs/catalogo-minimos.json`](https://github.com/sedecim-com/Accounting/blob/main/docs/catalogo-minimos.json) subiendo en el mismo commit; y un criterio ejecutable en [`src/plan/criterios.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/plan/criterios.ts) con tres dientes: (a) `web/` no importa `src/database` ni `src/services` — un grep que falla si el tablero intenta volverse motor; (b) la tabla de rutas propias del gateway es exactamente las cuatro de plomería — cualquier ruta nueva rompe el criterio hasta declararse; (c) el cliente de la SPA se regenera del `openapi.json` de CI — el desfase contrato-cliente falla el build, no la demo. Así `npm run plan:status` puede responder por el tablero igual que responde por todo lo demás.
+Si el tramo entra, entra con su fila y su criterio, como todo en la casa: el comando `mnemosyne web serve` con fila en el catálogo y el trinquete de [`docs/catalogo-minimos.json`](https://github.com/sedecim-com/Accounting/blob/main/docs/catalogo-minimos.json) subiendo en el mismo commit; y un criterio ejecutable en [`src/plan/criterios.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/plan/criterios.ts) con tres dientes: (a) `web/` no importa `src/database` ni `src/services` — un grep que falla si el tablero intenta volverse motor; (b) la tabla de rutas propias del gateway es exactamente las cuatro de plomería — cualquier ruta nueva rompe el criterio hasta declararse; (c) el cliente de la SPA se regenera del `openapi.json` de CI — el desfase contrato-cliente falla el build, no la demo. Así `npm run plan:status` puede responder por el tablero igual que responde por todo lo demás.
 
 
 > **Refresco del 2026-09-06.** Esta página se escribió con la investigación del 2 de septiembre; cuatro días después se volvió a abrir cada liga y a leer el repo. El detalle está en [`practicas/conectores.md`](https://github.com/sedecim-com/Accounting/blob/main/docs/investigacion/2026-09-06-normas-y-motores/practicas/conectores.md). Lo que cambió:
@@ -90,7 +90,7 @@ Si el tramo entra, entra con su fila y su criterio, como todo en la casa: el com
 >   idioma, vitest, Docker y las compuertas del plan. Su entrada de producción
 >   no carga `dotenv`, ni `src/config`, ni `src/database`: un gateway
 >   comprometido no tiene la credencial del motor.
-> - **La hoja es `mnemosine web start`** (`web iniciar`), no `web serve`, porque
+> - **La hoja es `mnemosyne web start`** (`web iniciar`), no `web serve`, porque
 >   `start` ya es un verbo del registro.
 > - **Sin Vite, React, shadcn, TanStack, Recharts ni Orval.** La SPA es
 >   TypeScript sin marco, compilada por `tsconfig.web.json`, porque el metro del

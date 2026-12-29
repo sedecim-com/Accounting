@@ -1,5 +1,5 @@
-export const API_CONFIG_STORAGE_KEY = 'mnemosine_api_config_v1';
-export const GATEWAY_CSRF_HEADER = 'X-Mnemosine-Request';
+export const API_CONFIG_STORAGE_KEY = 'mnemosyne_api_config_v1';
+export const GATEWAY_CSRF_HEADER = 'X-Mnemosyne-Request';
 
 export interface ApiConfig {
   mode: 'demo' | 'live';
@@ -57,10 +57,22 @@ export function loadApiConfigFromStorage(
   defaults: ApiConfig,
 ): ApiConfig {
   if (!storage) return { ...defaults, token: '' };
+  const current = readAndScrubApiConfig(storage, API_CONFIG_STORAGE_KEY, defaults);
+  // Always scrub the old key, even when its preferences are not the ones in use.
+  const legacy = readAndScrubApiConfig(storage, 'mnemosine_api_config_v1', defaults);
+  return current ?? legacy ?? { ...defaults, token: '' };
+}
+
+function readAndScrubApiConfig(
+  storage: Pick<Storage, 'getItem' | 'setItem'>,
+  key: string,
+  defaults: ApiConfig,
+): ApiConfig | undefined {
   try {
-    const raw = storage.getItem(API_CONFIG_STORAGE_KEY);
-    if (!raw) return { ...defaults, token: '' };
+    const raw = storage.getItem(key);
+    if (!raw) return undefined;
     const parsed = JSON.parse(raw) as Partial<ApiConfig> & { token?: unknown };
+    if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) return undefined;
     const hydrated: ApiConfig = {
       mode: parsed.mode === 'live' ? 'live' : 'demo',
       baseUrl: typeof parsed.baseUrl === 'string' ? parsed.baseUrl : defaults.baseUrl,
@@ -70,12 +82,16 @@ export function loadApiConfigFromStorage(
       useGatewayCookie:
         typeof parsed.useGatewayCookie === 'boolean' ? parsed.useGatewayCookie : defaults.useGatewayCookie,
     };
-    if ('token' in parsed && parsed.token) {
-      storage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify(serializeApiConfigForStorage(hydrated)));
+    if ('token' in parsed) {
+      try {
+        storage.setItem(key, JSON.stringify(serializeApiConfigForStorage(hydrated)));
+      } catch {
+        // Best effort when the browser denies writes: never hydrate the token.
+      }
     }
     return hydrated;
   } catch {
-    return { ...defaults, token: '' };
+    return undefined;
   }
 }
 
@@ -115,7 +131,7 @@ export function buildHeaders(
     headers['X-Dry-Run'] = 'true';
   }
   if (config.useGatewayCookie) {
-    // CONTRACT: src/gateway/request-guards.ts requires X-Mnemosine-Request: 1 on all /v1 and /auth/logout calls.
+    // CONTRACT: src/gateway/request-guards.ts requires X-Mnemosyne-Request: 1 on all /v1 and /auth/logout calls.
     headers[GATEWAY_CSRF_HEADER] = '1';
   } else if (config.token.trim()) {
     headers.Authorization = `Bearer ${config.token.trim()}`;
@@ -167,7 +183,7 @@ export async function logoutGatewaySession(baseUrl: string): Promise<ApiExecutio
   }
 }
 
-export async function executeMnemosineRequest(
+export async function executeMnemosyneRequest(
   config: ApiConfig,
   method: string,
   path: string,
@@ -195,7 +211,7 @@ export async function executeMnemosineRequest(
       headers: {
         'content-type': 'application/json',
         'content-language': config.language,
-        'x-mnemosine-mode': 'demo-sandbox',
+        'x-mnemosyne-mode': 'demo-sandbox',
         ...(extra?.idempotencyKey ? { 'idempotency-key': extra.idempotencyKey } : {}),
         ...(extra?.dryRun ? { 'x-dry-run': 'true' } : {}),
       },
@@ -291,12 +307,12 @@ export async function executeMnemosineRequest(
       method: normalizedMethod,
       headers: {},
       data: null,
-      error: err instanceof Error ? err.message : 'Error de conexión con Mnemosine API',
+      error: err instanceof Error ? err.message : 'Error de conexión con Mnemosyne API',
     };
   }
 }
 
-export async function pingMnemosineProbe(
+export async function pingMnemosyneProbe(
   baseUrl: string,
   probePath: '/healthz' | '/health' | '/live' | '/ready' = '/healthz',
 ): Promise<{ ok: boolean; status: number; detail: string; durationMs: number }> {

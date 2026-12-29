@@ -7,13 +7,13 @@ import { z } from 'zod';
 // ============================================================
 // WHAT A PERSON APPROVED OF A SHARED PROJECT FILE (MNE-001-452, #645)
 //
-// A project's mnemosine.config.json is versioned and shared with whoever
-// clones it. What it asks this person's mnemosine to run, or where it asks to
+// A project's mnemosyne.config.json is versioned and shared with whoever
+// clones it. What it asks this person's mnemosyne to run, or where it asks to
 // send their key, is approved once by that person with
-// `mnemosine providers approve <profile>`, as `direnv allow` approves an
+// `mnemosyne providers approve <profile>`, as `direnv allow` approves an
 // .envrc, and recorded here, under THEIR home directory: never in the
 // project, never in the database. The folder's ./.env is approved the same way
-// with `mnemosine config approve` (src/config/env-file.ts), which is why this
+// with `mnemosyne config approve` (src/config/env-file.ts), which is why this
 // store lives in src/config and imports nothing of it.
 //
 // SECURITY: the store holds a key DERIVED from what was approved, never the
@@ -42,6 +42,10 @@ const fileSchema = z
 type ApprovalFile = z.infer<typeof fileSchema>;
 
 export function projectApprovalsPath(home = os.homedir()): string {
+  return path.join(home, '.mnemosyne', 'project-approvals.json');
+}
+
+function legacyProjectApprovalsPath(home = os.homedir()): string {
   return path.join(home, '.mnemosine', 'project-approvals.json');
 }
 
@@ -83,19 +87,30 @@ function load(file: string): ApprovalFile {
 
 export function isApproved(material: string, home = os.homedir()): boolean {
   const store = load(projectApprovalsPath(home));
-  if (!store.salt || Object.keys(store.approvals).length === 0) return false;
-  return Object.prototype.hasOwnProperty.call(store.approvals, deriveKey(material, store.salt));
+  if (store.salt && Object.keys(store.approvals).length > 0) {
+    if (Object.prototype.hasOwnProperty.call(store.approvals, deriveKey(material, store.salt))) return true;
+  }
+  const legacyPath = legacyProjectApprovalsPath(home);
+  if (!fs.existsSync(legacyPath)) return false;
+  const legacy = load(legacyPath);
+  if (!legacy.salt || Object.keys(legacy.approvals).length === 0) return false;
+  return Object.prototype.hasOwnProperty.call(legacy.approvals, deriveKey(material, legacy.salt));
 }
 
 /** isApproved for an async caller (a renewal): the derivation does not block the event loop. */
 export async function isApprovedAsync(material: string, home = os.homedir()): Promise<boolean> {
-  const store = load(projectApprovalsPath(home));
-  if (!store.salt || Object.keys(store.approvals).length === 0) return false;
-  const salt = Buffer.from(store.salt, 'hex');
-  const key = await new Promise<Buffer>((resolve, reject) =>
-    crypto.scrypt(material, salt, 32, SCRYPT_PARAMS, (err, derived) => (err ? reject(err) : resolve(derived)))
-  );
-  return Object.prototype.hasOwnProperty.call(store.approvals, key.toString('hex'));
+  const check = async (file: string): Promise<boolean> => {
+    const store = load(file);
+    if (!store.salt || Object.keys(store.approvals).length === 0) return false;
+    const salt = Buffer.from(store.salt, 'hex');
+    const key = await new Promise<Buffer>((resolve, reject) =>
+      crypto.scrypt(material, salt, 32, SCRYPT_PARAMS, (err, derived) => (err ? reject(err) : resolve(derived)))
+    );
+    return Object.prototype.hasOwnProperty.call(store.approvals, key.toString('hex'));
+  };
+  if (await check(projectApprovalsPath(home))) return true;
+  const legacyPath = legacyProjectApprovalsPath(home);
+  return fs.existsSync(legacyPath) ? check(legacyPath) : false;
 }
 
 /** Records the approvals, replacing the store atomically, 0600 in a 0700 directory. */

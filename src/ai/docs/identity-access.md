@@ -18,12 +18,12 @@ database returns ZERO rows — it never errors, it just sees nothing. Four table
 are excluded on purpose: `users` and `sessions` (the authentication path has to
 read them BEFORE it knows which tenant the caller belongs to), `tenants` (the
 root of the hierarchy) and `migrations`. Context is set per command with the
-global flag `-T, --tenant <uuid>` or the `MNEMOSINE_TENANT` env var; once an
+global flag `-T, --tenant <uuid>` or the `MNEMOSYNE_TENANT` env var; once an
 entity is resolved, its tenant becomes the context automatically.
 
 ## Symptoms → what to tell the human
 - **"No entities visible" / empty lists that should have data** → tenant
-  context is missing. Fix: pass `--tenant <uuid>` or set `MNEMOSINE_TENANT`.
+  context is missing. Fix: pass `--tenant <uuid>` or set `MNEMOSYNE_TENANT`.
   With a single-tenant install, suggest exporting it in `.env`.
 - **`permission denied for table …`** → the app role lost grants on a newly
   created table (happens if a migration ran under the wrong role). Fix: run
@@ -35,14 +35,14 @@ entity is resolved, its tenant becomes the context automatically.
   `mnemosine_app`.
 - **review asks for `--user`** → nobody is signed in and the tenant has more
   than one active user, so reviewer attribution cannot be guessed. Every
-  approval is an audit event (read it back with `mnemosine audit list`); ask
+  approval is an audit event (read it back with `mnemosyne audit list`); ask
   WHO is approving and pass `--user <email>`.
 - **`--user` rejected: "your session is X and --user says Y"** → the flag can
   RESTRICT but never SUBSTITUTE the authenticated subject. Naming yourself is
   accepted; naming anyone else is refused, because the fact would be attributed
   to someone who did not do it and the audit trail is append-only. To act as
   someone else, sign in as them.
-- **a write fails asking for `mnemosine login`** → this deployment configured a
+- **a write fails asking for `mnemosyne login`** → this deployment configured a
   provider (`AUTH_OIDC_ISSUER` + `AUTH_OIDC_AUDIENCE`, or `AUTH_OIDC_ISSUER` +
   `AUTH_OIDC_CLIENT_ID` with `AUTH_OIDC_PROVIDER=cognito`), so attribution requires
   a live session: `--user` on its own is a claim, not an identity. An expired
@@ -113,11 +113,11 @@ entity is resolved, its tenant becomes the context automatically.
   real cross-tenant read/write attempts).
 
 ## OIDC sign-in (CLI)
-`mnemosine login` opens the browser (PKCE, loopback redirect);
-`mnemosine login --device` prints a code to enter on another device (for SSH
-or headless servers). `mnemosine whoami` says which provider the stored
+`mnemosyne login` opens the browser (PKCE, loopback redirect);
+`mnemosyne login --device` prints a code to enter on another device (for SSH
+or headless servers). `mnemosyne whoami` says which provider the stored
 credential comes from and how long it is still valid — it does NOT print your
-email or subject; `mnemosine logout` clears it. Tokens live in the macOS
+email or subject; `mnemosyne logout` clears it. Tokens live in the macOS
 keychain (file with mode 0600 as fallback), never in config files. No refresh
 exchange is implemented: when the token expires, sign in again (the CLI's
 "renews itself" line is ahead of the code).
@@ -127,7 +127,7 @@ Configuration (in `.env`): `AUTH_OIDC_ISSUER`, `AUTH_OIDC_CLIENT_ID`,
 `/.well-known/openid-configuration`. Two more, which are NOT provider trivia:
 `AUTH_OIDC_PROVIDER` (default `oidc`) is the label identities are keyed under
 in the `identities` table — changing it after people have signed in orphans
-their links; `AUTH_OIDC_TENANT_ID` is the MNEMOSINE tenant uuid that everyone
+their links; `AUTH_OIDC_TENANT_ID` is the MNEMOSYNE tenant uuid that everyone
 arriving through this issuer belongs to (deployment configuration, never
 decided by the token) — it is NOT an Entra/Azure tenant id. Authentication
 counts as configured when ISSUER and AUDIENCE are both set: that is the switch
@@ -157,13 +157,13 @@ entities, zero roles and zero permissions. The API answers 403 "authenticated
 but has no access to any entity" until an administrator grants entities. That is
 by design, not an error: tell the human to ask their admin for access.
 
-The CLI does NOT provision. `mnemosine login` only stores the credential; if a
+The CLI does NOT provision. `mnemosyne login` only stores the credential; if a
 verified session has no user row in the tenant, the write fails with "your
 session is verified but does not correspond to any active user of this tenant"
 — an administrator has to create it there too.
 
 ## SAT credentials (Mexico)
-e.firma handling has its own commands: `mnemosine sat cred add | status |
+e.firma handling has its own commands: `mnemosyne sat cred add | status |
 audit | revoke` (consent is recorded per user, with its version; `audit` shows
 every use). Only the e.firma is supported: a CSD (digital seal) is rejected
 upfront, and there is no CIEC path at all.

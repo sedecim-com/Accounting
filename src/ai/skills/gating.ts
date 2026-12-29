@@ -18,7 +18,7 @@ export interface SkillRequires {
   bins: string[];
   /** Environment variables that must be present and non-empty. */
   env: string[];
-  /** Dot-paths that must be present in the loaded mnemosine config. */
+  /** Dot-paths that must be present in the loaded mnemosyne config. */
   config: string[];
 }
 
@@ -33,7 +33,7 @@ export interface GateResult {
 export interface GateEnvironment {
   /** Defaults to process.env. */
   env?: NodeJS.ProcessEnv;
-  /** The LOADED mnemosine config object; undefined = unavailable (config
+  /** The LOADED mnemosyne config object; undefined = unavailable (config
    *  requirements then gate the skill — fail closed). */
   config?: unknown;
   /** PATH override for bin lookups; defaults to env.PATH. */

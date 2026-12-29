@@ -117,7 +117,7 @@ const pass = (x: string) => x;
 
 function program(): { cli: Command; state: { exitCode?: number; errs: Array<Error & { localized: (l?: 'es') => string }> } } {
   const state: { exitCode?: number; errs: Array<Error & { localized: (l?: 'es') => string }> } = { errs: [] };
-  const cli = new Command('mnemosine').exitOverride();
+  const cli = new Command('mnemosyne').exitOverride();
   registerSatCommands(cli, {
     color: { dim: pass, bold: pass, cyan: pass },
     colorErr: { dim: pass, red: pass },
@@ -137,7 +137,7 @@ function program(): { cli: Command; state: { exitCode?: number; errs: Array<Erro
 }
 async function run(...argv: string[]) {
   const { cli, state } = program();
-  await cli.parseAsync(['node', 'mnemosine', 'sat', 'cred', ...argv]).catch((e: unknown) => {
+  await cli.parseAsync(['node', 'mnemosyne', 'sat', 'cred', ...argv]).catch((e: unknown) => {
     if (!(e instanceof Stop)) throw e;
   });
   return state;
@@ -284,7 +284,7 @@ describe('I8.7 · sat cred add speaks by key (MNE-001-600)', () => {
     expect(out).toBe(
       SUMMARY_EN + PASSWORD_EN + 'Key pair verified locally.\n\nINVENTED CONSENT TEXT\n\n' +
         '\n✔ e.firma registered for Demo Corp\n  custody: invented-backend\n' +
-        '  unattended use: allowed · limit: 12/24h\n  audit: mnemosine sat cred audit\n'
+        '  unattended use: allowed · limit: 12/24h\n  audit: mnemosyne sat cred audit\n'
     );
     setLanguage('es');
     out = '';
@@ -292,7 +292,7 @@ describe('I8.7 · sat cred add speaks by key (MNE-001-600)', () => {
     await run('add', '--cer', cer, '--key', key, '--live', '--no-unattended');
     expect(out).toContain(
       '\n✔ e.firma registrada para Demo Corp\n  custodia: invented-backend\n' +
-        '  uso desatendido: prohibido · límite: 12/24h\n  auditoría: mnemosine sat cred audit\n'
+        '  uso desatendido: prohibido · límite: 12/24h\n  auditoría: mnemosyne sat cred audit\n'
     );
     expect(out + err).not.toContain(PASSPHRASE);
   });
@@ -348,11 +348,11 @@ describe('I8.7 · sat cred add speaks by key (MNE-001-600)', () => {
 describe('I8.7 · sat cred status and audit speak by key (MNE-001-600)', () => {
   it('status with no credential', async () => {
     await run('status');
-    expect(out).toBe('No credentials registered. Add one with: mnemosine sat cred add\n\nVault: OK — invented vault\n');
+    expect(out).toBe('No credentials registered. Add one with: mnemosyne sat cred add\n\nVault: OK — invented vault\n');
     setLanguage('es');
     out = '';
     await run('status');
-    expect(out).toBe('No hay credenciales registradas. Agrega una con: mnemosine sat cred add\n\nBóveda: OK — invented vault\n');
+    expect(out).toBe('No hay credenciales registradas. Agrega una con: mnemosyne sat cred add\n\nBóveda: OK — invented vault\n');
   });
 
   it('status rows: expiry with an ICU plural, usage and the vault health', async () => {
@@ -366,7 +366,7 @@ describe('I8.7 · sat cred status and audit speak by key (MNE-001-600)', () => {
     expect(out).toBe(
       '✔ efirma TST010101AB1 · active (expires in 400 days)\n  serial S1 · custody vb\n' +
         '  unattended: yes · limit 10/24h · last use: 2026-10-01T12:00:00.000Z\n' +
-        '  unattended approval: none. A scheduled run cannot use it until a person approves with: mnemosine sat unattended approve\n' +
+        '  unattended approval: none. A scheduled run cannot use it until a person approves with: mnemosyne sat unattended approve\n' +
         '✔ efirma TST010101AB1 · active (expires in 1 day — renew at the SAT)\n  serial S2 · custody vb\n' +
         '  unattended: no · limit 5/24h · last use: never\n' +
         '✘ efirma TST010101AB1 · revoked (expired)\n  serial S3 · custody vb\n' +

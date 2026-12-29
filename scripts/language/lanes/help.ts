@@ -4,7 +4,7 @@
  *   npx tsx scripts/language/lanes/help.ts           one line per description: family, command, what
  *   npx tsx scripts/language/lanes/help.ts | wc -l   the lane's number
  *
- * `mnemosine <family> <leaf> --help` shows three kinds of description: the
+ * `mnemosyne <family> <leaf> --help` shows three kinds of description: the
  * command's, each option's and each positional argument's. Only the ones
  * registered by key (`describeCommand`, `optionByKey`, `argumentByKey` in
  * `src/cli/kernel/help.ts`) are rendered in the accountant's locale; every
@@ -30,7 +30,7 @@
  * payment, and #314 pays this debt one family per PR; a family is also what a
  * new command is born into, so a new family with unkeyed help shows up as
  * "0 → n, no entry in the baseline" exactly like a new file would. The root
- * program and its global options are the family `mnemosine`.
+ * program and its global options are the family `mnemosyne`.
  *
  * CLOSED AT 0 (MNE-001-405). MNE-001-428 keyed the last family, so the lane
  * has no baseline any more: `closed` makes `language:status --check` demand 0
@@ -41,11 +41,11 @@
 import '../../english-locale.js';
 import type { Command } from 'commander';
 import type { Lane, LaneMeter } from '../lane.js';
-import { program } from '../../../src/cli/mnemosine.js';
+import { program } from '../../../src/cli/mnemosyne.js';
 import { helpKeyOf } from '../../../src/cli/kernel/help.js';
 
 const EXAMPLE_COUNT = 8;
-const ROOT_FAMILY = 'mnemosine';
+const ROOT_FAMILY = 'mnemosyne';
 
 /**
  * What the ratchet tells the author of a CLI PR that trips this lane. The
@@ -57,7 +57,7 @@ export const HELP_PER_ENTRY_RULE =
   '(src/cli/kernel/help.ts, docs/language.md)';
 
 export interface UnkeyedDescription {
-  /** The top-level command it belongs to, or `mnemosine` for the root. */
+  /** The top-level command it belongs to, or `mnemosyne` for the root. */
   family: string;
   /** The command path without the binary, e.g. `period open`. */
   command: string;

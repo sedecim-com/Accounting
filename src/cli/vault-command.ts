@@ -25,11 +25,11 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 
 // ============================================================
-// mnemosine vault key create, rotate (the Spanish aliases are in the registration)
+// mnemosyne vault key create, rotate (the Spanish aliases are in the registration)
 // MNE-001-969, part 3 of the plan in comment 7211504979 on #1080.
 //
 // Two thin leaves over src/services/vault. They touch files of this
-// machine only, so mnemosine.ts opens no database for them
+// machine only, so mnemosyne.ts opens no database for them
 // (NO_DB_COMMAND_PATHS): the key is created before there is anything
 // to connect to, and a rotation runs with everything stopped.
 //

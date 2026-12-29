@@ -40,7 +40,7 @@ import { IVA_SETTLEMENT_PRODUCER, ivaSettlementReference } from './iva-settlemen
 // the return in force for the month was filed (`filing record`), and without
 // one it is refused. The period of that day must be open: nothing is reopened.
 //
-// THE DRAFT is ONE per entity and month for `mnemosine review`; the system
+// THE DRAFT is ONE per entity and month for `mnemosyne review`; the system
 // never posts it (owner rule of 21 Dec 2026: an entry an engine drafts always
 // needs a person to post it). Approved, its entry carries the source type the
 // paper leaves out of its tie-outs (iva-settlement-link.ts).
@@ -230,7 +230,7 @@ export async function planIvaSettlement(scope: Scope, month: string, client?: pg
 }
 
 /**
- * THE DOOR THAT WRITES: one draft for `mnemosine review`, never an entry. The
+ * THE DOOR THAT WRITES: one draft for `mnemosyne review`, never an entry. The
  * lock on the entity's row serializes two requests; the second finds the
  * first's draft and is refused.
  */

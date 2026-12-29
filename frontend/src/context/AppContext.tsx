@@ -38,12 +38,12 @@ import {
 } from '@/services/kb-service';
 import {
   API_CONFIG_STORAGE_KEY,
-  executeMnemosineRequest,
+  executeMnemosyneRequest,
   generateIdempotencyKey,
   loadApiConfigFromStorage,
   serializeApiConfigForStorage,
   type ApiConfig,
-} from '@/services/mnemosine-api';
+} from '@/services/mnemosyne-api';
 import {
   buildAutoMatchBankAccountPath,
   buildCommitPeriodPayload,
@@ -62,7 +62,7 @@ import {
   buildUpdateAccountPayload,
   buildVoidJournalEntryPayload,
   isUuid,
-} from '@/services/mnemosine-contracts';
+} from '@/services/mnemosyne-contracts';
 import type {
   AccountItem,
   AdminIntegrationItem,
@@ -91,7 +91,7 @@ import type {
   WebhookSubscription,
   XmlProcessingBatch,
   XmlProcessingRule,
-} from '@/types/mnemosine';
+} from '@/types/mnemosyne';
 
 interface ToastState {
   open: boolean;
@@ -280,7 +280,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [anchors, setAnchors] = useState<BlockchainAnchorItem[]>(() => (isInitialLive ? [] : DEMO_BLOCKCHAIN_ANCHORS));
   const [activeProfileId, setActiveProfileIdState] = useState<UserProfileId>(() => {
     try {
-      const saved = localStorage.getItem('mnemosine_user_profile_v1') as UserProfileId | null;
+      const saved = (localStorage.getItem('mnemosyne_user_profile_v1') ??
+        localStorage.getItem('mnemosine_user_profile_v1')) as UserProfileId | null;
       return saved || 'completo';
     } catch {
       return 'completo';
@@ -457,7 +458,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       let effectiveConfig = apiConfig;
       let synced = 0;
 
-      const portRes = await executeMnemosineRequest(apiConfig, 'GET', '/v1/portfolio', undefined, undefined, {
+      const portRes = await executeMnemosyneRequest(apiConfig, 'GET', '/v1/portfolio', undefined, undefined, {
         includeEntityHeader: false,
       });
       let liveEntities: PortfolioEntity[] = [];
@@ -492,26 +493,26 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         intRes,
         tbRes,
       ] = await Promise.all([
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/accounts', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/journal-entries', undefined, { per_page: '50' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/fiscal-periods'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/customers', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/vendors', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/invoices', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/bills', undefined, { per_page: '100' }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/xml/pre-registrations'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/xml/processing-rules'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/payroll/employees'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/payroll/pay-periods'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/ai/drafts'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/ai/questions'),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/webhooks', undefined, undefined, {
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/accounts', undefined, { per_page: '100' }),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/journal-entries', undefined, { per_page: '50' }),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/fiscal-periods'),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/customers', undefined, { per_page: '100' }),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/vendors', undefined, { per_page: '100' }),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/invoices', undefined, { per_page: '100' }),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/bills', undefined, { per_page: '100' }),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/xml/pre-registrations'),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/xml/processing-rules'),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/payroll/employees'),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/payroll/pay-periods'),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/ai/drafts'),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/ai/questions'),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/webhooks', undefined, undefined, {
           includeEntityHeader: false,
         }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/admin/integrations', undefined, undefined, {
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/admin/integrations', undefined, undefined, {
           includeEntityHeader: false,
         }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/reports/trial-balance'),
+        executeMnemosyneRequest(effectiveConfig, 'GET', '/v1/reports/trial-balance'),
       ]);
 
       if (accRes.ok && Array.isArray((accRes.data as { data?: unknown })?.data)) {
@@ -586,7 +587,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         livePeriods.find((p) => p.status === 'open')?.id ??
         livePeriods[0]?.id;
       if (isUuid(targetPeriodId)) {
-        const closeRes = await executeMnemosineRequest(
+        const closeRes = await executeMnemosyneRequest(
           effectiveConfig,
           'GET',
           `/v1/fiscal-periods/${targetPeriodId}/close-status`,
@@ -606,7 +607,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
 
       if (synced > 0) {
-        notify(`Sincronizado con Mnemosine API (${synced} módulos actualizados).`, 'success');
+        notify(`Sincronizado con Mnemosyne API (${synced} módulos actualizados).`, 'success');
       } else {
         notify(
           `No se pudo sincronizar con ${apiConfig.baseUrl || 'mismo origen'}: ${portRes.error || accRes.error || 'verifica sesión del Gateway / credenciales'}`,
@@ -626,7 +627,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/accounts', built.value);
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/accounts', built.value);
         if (!res.ok) {
           notify(`Error API al crear cuenta: ${res.error}`, 'error');
           return;
@@ -642,7 +643,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addJournalEntry = useCallback(
     async (entry: Omit<JournalEntry, 'id' | 'entry_number'>) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           '/v1/journal-entries',
@@ -684,7 +685,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const postJournalEntry = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/journal-entries/${id}/post`, undefined, undefined, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/journal-entries/${id}/post`, undefined, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -705,7 +706,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const reverseJournalEntry = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           `/v1/journal-entries/${id}/reverse`,
@@ -773,7 +774,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           built.value.path,
@@ -827,7 +828,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const postInvoice = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/invoices/${id}/send`, {}, undefined, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/invoices/${id}/send`, {}, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -844,7 +845,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const stampInvoiceCfdi = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/invoices/${id}/cfdi/stamp`, {}, undefined, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/invoices/${id}/cfdi/stamp`, {}, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -868,7 +869,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const approveBill = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/bills/${id}/approve`, {}, undefined, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/bills/${id}/approve`, {}, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -887,7 +888,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const uploadCfdiXml = useCallback(
     async (xmlText: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           '/v1/xml/upload',
@@ -938,7 +939,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           decision === 'approved'
             ? `/v1/xml/pre-registrations/${id}/approve`
             : `/v1/xml/pre-registrations/${id}/reject`;
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           endpoint,
@@ -969,7 +970,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           ? `/v1/payroll/pay-runs/${id}/approve`
           : `/v1/payroll/pay-runs/${id}/post-to-gl`;
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', nextEndpoint, {}, undefined, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', nextEndpoint, {}, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -998,7 +999,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (id: string, decision: 'approved' | 'rejected', reason?: string) => {
       if (apiConfig.mode === 'live') {
         const endpoint = decision === 'approved' ? `/v1/ai/drafts/${id}/approve` : `/v1/ai/drafts/${id}/reject`;
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           endpoint,
@@ -1047,7 +1048,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const answerAiQuestion = useCallback(
     async (id: string, answer: string, isPrecedent: boolean) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/ai/questions/${id}/answer`, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/ai/questions/${id}/answer`, {
           answer,
           is_precedent: isPrecedent,
         });
@@ -1094,7 +1095,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     async (id: string, patch: Partial<AccountItem>) => {
       if (apiConfig.mode === 'live') {
         const payload = buildUpdateAccountPayload(patch);
-        const res = await executeMnemosineRequest(apiConfig, 'PATCH', `/v1/accounts/${id}`, payload);
+        const res = await executeMnemosyneRequest(apiConfig, 'PATCH', `/v1/accounts/${id}`, payload);
         if (!res.ok) {
           notify(`Error API al editar cuenta: ${res.error}`, 'error');
           return;
@@ -1114,7 +1115,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         return;
       }
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'DELETE', `/v1/accounts/${id}`);
+        const res = await executeMnemosyneRequest(apiConfig, 'DELETE', `/v1/accounts/${id}`);
         if (!res.ok) {
           notify(`Error API al archivar cuenta: ${res.error}`, 'error');
           return;
@@ -1129,7 +1130,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const voidJournalEntry = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           `/v1/journal-entries/${id}/void`,
@@ -1155,7 +1156,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', built.value, {});
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', built.value, {});
         if (!res.ok) {
           notify(`Error API en auto-cotejo: ${res.error}`, 'error');
           return;
@@ -1189,7 +1190,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/customers', built.value);
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/customers', built.value);
         if (!res.ok) {
           notify(`Error API al crear cliente: ${res.error}`, 'error');
           return;
@@ -1209,7 +1210,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/vendors', built.value);
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/vendors', built.value);
         if (!res.ok) {
           notify(`Error API al crear proveedor: ${res.error}`, 'error');
           return;
@@ -1233,7 +1234,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/invoices', built.value, undefined, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/invoices', built.value, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -1251,7 +1252,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const recordInvoicePayment = useCallback(
     async (id: string, amount: number) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           `/v1/invoices/${id}/payments`,
@@ -1279,7 +1280,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const voidInvoice = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/invoices/${id}/void`, {});
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/invoices/${id}/void`, {});
         if (!res.ok) {
           notify(`Error API al anular factura: ${res.error}`, 'error');
           return;
@@ -1301,7 +1302,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/bills', built.value, undefined, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/bills', built.value, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -1334,7 +1335,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(
+        const res = await executeMnemosyneRequest(
           apiConfig,
           'POST',
           '/v1/bills/payments',
@@ -1364,7 +1365,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       const item = cfdiPreRegs.find((c) => c.id === id);
       if (!item) return;
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/xml/pre-registrations/${id}/process`, {}, undefined, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/xml/pre-registrations/${id}/process`, {}, undefined, {
           idempotencyKey: generateIdempotencyKey(),
         });
         if (!res.ok) {
@@ -1405,7 +1406,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
     if (apiConfig.mode === 'live') {
-      const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/xml/pre-registrations/bulk', {
+      const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/xml/pre-registrations/bulk', {
         action: 'approve',
         ids: pendingIds,
       });
@@ -1426,7 +1427,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/xml/processing-rules', built.value);
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/xml/processing-rules', built.value);
         if (!res.ok) {
           notify(`Error API al crear regla XML: ${res.error}`, 'error');
           return;
@@ -1441,7 +1442,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteXmlRule = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'DELETE', `/v1/xml/processing-rules/${id}`);
+        const res = await executeMnemosyneRequest(apiConfig, 'DELETE', `/v1/xml/processing-rules/${id}`);
         if (!res.ok) {
           notify(`Error API al eliminar regla: ${res.error}`, 'error');
           return;
@@ -1456,7 +1457,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const executeXmlBatch = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/xml/processing-batches/${id}/execute`, {});
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/xml/processing-batches/${id}/execute`, {});
         if (!res.ok) {
           notify(`Error API al ejecutar lote XML: ${res.error}`, 'error');
           return;
@@ -1473,7 +1474,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const markPayrollPaid = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/payroll/pay-runs/${id}/mark-paid`, {});
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/payroll/pay-runs/${id}/mark-paid`, {});
         if (!res.ok) {
           notify(`Error API al marcar pago: ${res.error}`, 'error');
           return;
@@ -1497,7 +1498,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/payroll/pay-runs', built.value);
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/payroll/pay-runs', built.value);
         if (!res.ok) {
           notify(`Error API al crear corrida: ${res.error}`, 'error');
           return;
@@ -1535,7 +1536,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/payroll/employees', built.value);
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/payroll/employees', built.value);
         if (!res.ok) {
           notify(`Error API al dar de alta colaborador: ${res.error}`, 'error');
           return;
@@ -1550,7 +1551,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const terminateEmployee = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/payroll/employees/${id}/terminate`, {
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/payroll/employees/${id}/terminate`, {
           termination_date: new Date().toISOString().slice(0, 10),
         });
         if (!res.ok) {
@@ -1581,7 +1582,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           notify(built.error, 'error');
           return;
         }
-        const res = await executeMnemosineRequest(apiConfig, 'POST', built.value.path, built.value.body);
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', built.value.path, built.value.body);
         if (!res.ok) {
           notify(`Error API generando ${filingType}: ${res.error}`, 'error');
           return;
@@ -1596,7 +1597,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addFixedAsset = useCallback(
     (asset: Omit<FixedAssetItem, 'id'>) => {
       setFixedAssets((prev) => [{ ...asset, id: `fa-${Date.now()}` }, ...prev]);
-      notify(`Activo ${asset.asset_code} agregado en seguimiento (en producción usar CLI: mnemosine asset create).`);
+      notify(`Activo ${asset.asset_code} agregado en seguimiento (en producción usar CLI: mnemosyne asset create).`);
     },
     [notify],
   );
@@ -1639,7 +1640,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const dismissAiQuestion = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/ai/questions/${id}/dismiss`, {});
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/ai/questions/${id}/dismiss`, {});
         if (!res.ok) {
           notify(`Error API al descartar aclaración: ${res.error}`, 'error');
           return;
@@ -1661,7 +1662,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const testIntegration = useCallback(
     async (provider: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/admin/integrations/${provider}/test`, {});
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/admin/integrations/${provider}/test`, {});
         if (!res.ok) {
           notify(`Prueba de ${provider} falló: ${res.error}`, 'error');
           return;
@@ -1679,7 +1680,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const addWebhook = useCallback(
     async (url: string, events: string[]) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/webhooks', { url, events });
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/webhooks', { url, events });
         if (!res.ok) {
           notify(`Error API al crear webhook: ${res.error}`, 'error');
           return;
@@ -1705,7 +1706,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const deleteWebhook = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'DELETE', `/v1/webhooks/${id}`);
+        const res = await executeMnemosyneRequest(apiConfig, 'DELETE', `/v1/webhooks/${id}`);
         if (!res.ok) {
           notify(`Error API al eliminar webhook: ${res.error}`, 'error');
           return;
@@ -1720,7 +1721,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const testWebhook = useCallback(
     async (id: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/webhooks/${id}/test`, {});
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/webhooks/${id}/test`, {});
         if (!res.ok) {
           notify(`Error al probar webhook: ${res.error}`, 'error');
           return;
@@ -1747,7 +1748,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const retryWebhookDelivery = useCallback(
     async (webhookId: string, deliveryId: string) => {
       if (apiConfig.mode === 'live') {
-        const res = await executeMnemosineRequest(apiConfig, 'POST', `/v1/webhooks/deliveries/${deliveryId}/retry`, {});
+        const res = await executeMnemosyneRequest(apiConfig, 'POST', `/v1/webhooks/deliveries/${deliveryId}/retry`, {});
         if (!res.ok) {
           notify(`Error al reintentar entrega: ${res.error}`, 'error');
           return;
@@ -1776,7 +1777,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify(built.error, 'error');
         return;
       }
-      const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/admin/blockchain/commit-period', built.value);
+      const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/admin/blockchain/commit-period', built.value);
       if (!res.ok) {
         notify(`Error API al sellar periodo: ${res.error}`, 'error');
         return;
@@ -1800,7 +1801,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const anchorBitcoinNow = useCallback(async () => {
     if (apiConfig.mode === 'live') {
-      const res = await executeMnemosineRequest(apiConfig, 'POST', '/v1/admin/blockchain/bitcoin/anchor-now', {
+      const res = await executeMnemosyneRequest(apiConfig, 'POST', '/v1/admin/blockchain/bitcoin/anchor-now', {
         entity_id: apiConfig.entityId,
       });
       if (!res.ok) {
@@ -1820,7 +1821,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const setActiveProfileId = useCallback(
     (id: UserProfileId) => {
       setActiveProfileIdState(id);
-      localStorage.setItem('mnemosine_user_profile_v1', id);
+      localStorage.setItem('mnemosyne_user_profile_v1', id);
       const spec = getProfileById(id);
       notify(`Interfaz optimizada para: ${spec.numberLabel} · ${spec.shortName}.`, 'info');
     },

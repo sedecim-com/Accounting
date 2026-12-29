@@ -1,4 +1,4 @@
-import type { CfdiConcepto, CfdiPreRegistration, CustomerInvoice, VendorBill } from '@/types/mnemosine';
+import type { CfdiConcepto, CfdiPreRegistration, CustomerInvoice, VendorBill } from '@/types/mnemosyne';
 
 export interface CfdiVisualModel {
   uuid: string;
@@ -565,7 +565,7 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
 
   // Footer
   line(36, 56, 576, 56);
-  text(36, 42, 'Este documento es una representacion impresa de un CFDI v4.0 generada desde Mnemosine (sedecim-com/Accounting).', 7.5, 'F1', '0.40 0.45 0.50');
+  text(36, 42, 'Este documento es una representacion impresa de un CFDI v4.0 generada desde Mnemosyne (sedecim-com/Accounting).', 7.5, 'F1', '0.40 0.45 0.50');
 
   const streamContent = cmds.join('\n');
   const encoder = new TextEncoder();

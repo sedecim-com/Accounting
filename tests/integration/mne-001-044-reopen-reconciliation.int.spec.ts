@@ -127,7 +127,7 @@ describe('MNE-001-044 · the fiscal period wins', () => {
     try {
       await expect(
         reopenSession(scope(), sessionId, { reason: 'wrong item' }, { userId: f.userId })
-      ).rejects.toThrow(/mnemosine period reopen "Periodo 8\/2026"/);
+      ).rejects.toThrow(/mnemosyne period reopen "Periodo 8\/2026"/);
     } finally {
       await query(`UPDATE fiscal_periods SET status = 'open' WHERE id = $1`, [f.periodos[8]]);
     }

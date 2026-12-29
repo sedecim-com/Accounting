@@ -275,14 +275,14 @@ async function correr(argv: string[], extra: Partial<ClosingCommandDeps> = {}) {
     return true;
   }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine').exitOverride();
+    const p = new Command('mnemosyne').exitOverride();
     registerClosingCommand(p, {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { errs.push(e); },
       ...extra,
     });
-    await p.parseAsync(['node', 'mnemosine', ...argv]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv]);
   } finally {
     process.stdout.write = stdoutOriginal;
     process.stderr.write = stderrOriginal;
@@ -408,7 +408,7 @@ describe('closing explain · la lente, no el veredicto', () => {
   const EXPLICACION = {
     codigo: 'bank-items-overdue',
     item: 'Reconciling items within their expected dates',
-    remedio: 'mnemosine bank reconciling-item assign <session> <item> --expected <YYYY-MM-DD>',
+    remedio: 'mnemosyne bank reconciling-item assign <session> <item> --expected <YYYY-MM-DD>',
     total: 3,
     renglones: [
       { id: 'RI-1', importe: '120.0000', fecha: '2026-08-02' },
@@ -425,7 +425,7 @@ describe('closing explain · la lente, no el veredicto', () => {
     // imprime un importe. La fila sigue siendo la misma —la base guarda cuatro
     // por precisión cambiaria—; lo que cambió es cómo se enseña.
     expect(r.out).toMatch(/RI-1\s+120\.00\b/);
-    expect(r.out).toMatch(/fix with: mnemosine bank reconciling-item assign/);
+    expect(r.out).toMatch(/fix with: mnemosyne bank reconciling-item assign/);
     expect(r.exitCode, 'el código del hallazgo lo da `closing check`; mirar sale 0').toBe(ExitCode.OK);
   });
 
@@ -433,7 +433,7 @@ describe('closing explain · la lente, no el veredicto', () => {
     mundo.periodos = [PERIODO];
     mundo.explicacion = { ...EXPLICACION, remedio: 'not this text', remedy_key: 'accounting.close.remedy.entries_posted' };
     const r = await correr(['closing', 'explain', 'entries-posted']);
-    expect(r.out).toContain('fix with: mnemosine entry post <entry_number>  (or mnemosine review for the ones pending approval)');
+    expect(r.out).toContain('fix with: mnemosyne entry post <entry_number>  (or mnemosyne review for the ones pending approval)');
   });
 
   it('limpio, lo dice en prosa en vez de una tabla vacía', async () => {
@@ -463,7 +463,7 @@ describe('closing explain · la lente, no el veredicto', () => {
     expect(rows.map((x) => x.fix_with)).toEqual([EXPLICACION.remedio, EXPLICACION.remedio]);
     const csv = await correr(['closing', 'explain', 'bank-items-overdue', '--format', 'csv']);
     expect(csv.out.split('\n')[0]).toMatch(/fix_with/);
-    expect(csv.out).toContain('mnemosine bank reconciling-item assign');
+    expect(csv.out).toContain('mnemosyne bank reconciling-item assign');
   });
 });
 
@@ -621,7 +621,7 @@ describe('A6 · la última línea dice lo que de verdad pasó', () => {
       runClosingLine({ ...base, status: 'failed', haltedAtStep: 'hard-close' }),
     ]) {
       expect(r).toMatch(/the period is soft-closed/);
-      expect(r).toContain('mnemosine close --period "July 2026" --hard');
+      expect(r).toContain('mnemosyne close --period "July 2026" --hard');
       expect(r).not.toMatch(/--resume/);
     }
   });

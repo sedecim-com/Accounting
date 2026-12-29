@@ -85,7 +85,7 @@ describe('draft_journal_entry tool', () => {
     const parsed = parseResultado(out as string);
     expect(parsed.draft_id).toBe('draft-1');
     expect(parsed.status).toBe('pending_review');
-    expect(parsed.message).toMatch(/mnemosine review/);
+    expect(parsed.message).toMatch(/mnemosyne review/);
 
     const [ctxArg, inputArg] = mockCreateDraft.mock.calls[0];
     expect(ctxArg.entityId).toBe(CTX.entityId);

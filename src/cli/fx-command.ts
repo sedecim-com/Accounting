@@ -40,7 +40,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine fx rate · cambio tipo   (R4, fase 1 del subgrupo Multimoneda)
+// mnemosyne fx rate · cambio tipo   (R4, fase 1 del subgrupo Multimoneda)
 //
 // Cuatro hojas del catálogo: list·listar, show·ver, set·fijar y
 // download·descargar. A rate belongs to the firm that recorded it (MNE-001-656):
@@ -126,7 +126,7 @@ function legible(opts: CommonOpts): boolean {
 
 /**
  * The entity whose firm reads, or null when none is active: a reading still
- * answers then, with the firm already set (`--tenant`, MNEMOSINE_TENANT) or,
+ * answers then, with the firm already set (`--tenant`, MNEMOSYNE_TENANT) or,
  * with none, with the shared rates alone.
  */
 async function readerOf(
@@ -186,38 +186,38 @@ const EJEMPLOS = {
 Examples:
   # Every USD/MXN rate stored for July 2026, whoever published it. The policy
   # column marks the source this firm actually converts with.
-  mnemosine fx rate list --pair USD/MXN --since 2026-07-01 --until 2026-07-31
+  mnemosyne fx rate list --pair USD/MXN --since 2026-07-01 --until 2026-07-31
   # Only what the DOF published, which is the rate art. 20 CFF gives legal effect to.
-  mnemosine fx rate list --pair USD/MXN --source dof --rate-type spot
+  mnemosyne fx rate list --pair USD/MXN --source dof --rate-type spot
 `,
   rateShow: `
 Examples:
   # The rate a document dated 2026-07-08 converts at. Resolution is direct, then
   # inverse, then crossed through USD, and it says out loud when it had to carry
   # a rate forward from an earlier day.
-  mnemosine fx rate show USD/MXN 2026-07-08
+  mnemosyne fx rate show USD/MXN 2026-07-08
   # Another rate type, as JSON for a script.
-  mnemosine fx rate show EUR/MXN 2026-07-08 --rate-type average --json
+  mnemosyne fx rate show EUR/MXN 2026-07-08 --rate-type average --json
 `,
   rateSet: `
 Examples:
   # The DOF rate for the day. A vendor bill in USD dated 2026-07-08 converts at
   # this number, so it has to exist BEFORE the expense is captured: without the
   # rate of the source the policy names, the conversion stops instead of guessing.
-  mnemosine fx rate set USD/MXN 2026-07-08 18.4231 --source dof
+  mnemosyne fx rate set USD/MXN 2026-07-08 18.4231 --source dof
   # The Banxico FIX of the SAME day, which is a different number and lives beside
   # it. --dry-run says what would be recorded and writes nothing.
-  mnemosine fx rate set USD/MXN 2026-07-08 18.3975 --source banco_mexico --dry-run
+  mnemosyne fx rate set USD/MXN 2026-07-08 18.3975 --source banco_mexico --dry-run
 `,
   rateDownload: `
 Examples:
   # What the download would fetch and where it would land. There is no connector
   # yet, so running it FAILS CLOSED instead of inventing a rate: today the honest
   # path is fx rate set with the number the publisher actually printed.
-  mnemosine fx rate download --source dof --as-of 2026-07-08 --dry-run
+  mnemosyne fx rate download --source dof --as-of 2026-07-08 --dry-run
   # A whole month of the Banxico FIX, which additionally needs a SIE token that
   # no credential store here governs yet.
-  mnemosine fx rate download --source banxico-fix --since 2026-07-01 --until 2026-07-31 --dry-run
+  mnemosyne fx rate download --source banxico-fix --since 2026-07-01 --until 2026-07-31 --dry-run
 `,
 } as const;
 

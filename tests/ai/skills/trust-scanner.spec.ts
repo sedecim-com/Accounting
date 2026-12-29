@@ -15,7 +15,7 @@ description: Month-end close checklist for the despacho
 # Month-end close
 
 1. Reconcile bank statements against the ledger.
-2. Run \`mnemosine close --entity <e>\` and review the drafts.
+2. Run \`mnemosyne close --entity <e>\` and review the drafts.
 3. Verify DIOT figures before filing.
 `;
 

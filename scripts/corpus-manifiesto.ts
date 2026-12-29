@@ -174,8 +174,13 @@ export function checkCoverage(m: Manifiesto): Gap[] {
     return gaps;
   }
   const topics = [...block[1].matchAll(/^ {2}'?([a-z0-9-]+)'?:/gm)].map((x) => `${x[1]}.md`);
+  const aliasBlock = source.match(/LEGACY_TOPIC_ALIASES\s*:\s*[^=]+=\s*\{([\s\S]*?)\n\};/);
+  const legacyAliases = aliasBlock
+    ? [...aliasBlock[1].matchAll(/^ {2}'?([a-z0-9-]+)'?:/gm)].map((x) => `${x[1]}.md`)
+    : [];
+  const reachableTopics = new Set([...topics, ...legacyAliases]);
   for (const f of onDisk) {
-    if (!topics.includes(f)) gaps.push({ manual: f, reason: 'no lo puede pedir el agente' });
+    if (!reachableTopics.has(f)) gaps.push({ manual: f, reason: 'no lo puede pedir el agente' });
   }
   for (const f of topics) {
     if (!onDisk.includes(f)) gaps.push({ manual: f, reason: 'lo pide el agente y no existe' });
@@ -189,7 +194,7 @@ export function checkCoverage(m: Manifiesto): Gap[] {
 //
 // read_docs serves a manual whole up to DOC_PART_MAX_CHARS and in parts above
 // it. Several PRs edit the same manual at once and none sees the sum until they
-// merge: on 1 December 2026 mnemosine.md went over twice in one afternoon, and
+// merge: on 1 December 2026 mnemosyne.md went over twice in one afternoon, and
 // the spec that turned red named neither the manual nor its size. Here both are
 // named, and a manual close to its page is said before it gets there.
 // ============================================================
@@ -307,7 +312,7 @@ function main(argv: string[]): number {
     process.stderr.write(
       `A manual no longer fits in one page of read_docs (${over.length}):\n\n` +
         over.map((line) => `  ${line}\n`).join('') +
-        '\nMove part of it to a topic of its own, as us-tax.md was taken out of mnemosine.md. If the agent\n' +
+        '\nMove part of it to a topic of its own, as us-tax.md was taken out of mnemosyne.md. If the agent\n' +
         'should read it in parts, add it to SERVED_IN_PARTS in scripts/corpus-manifiesto.ts.\n'
     );
     return 1;

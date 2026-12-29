@@ -1,6 +1,6 @@
 # El agente y sus límites
 
-La promesa de mnemosine cabe en una frase: **el modelo propone y una persona dispone**. Esta página explica dónde vive esa frase en el código, porque una promesa que sólo vive en el README es una intención, no una garantía.
+La promesa de mnemosyne cabe en una frase: **el modelo propone y una persona dispone**. Esta página explica dónde vive esa frase en el código, porque una promesa que sólo vive en el README es una intención, no una garantía.
 
 Empecemos por lo que el agente **no** puede hacer, que es la parte que importa:
 
@@ -20,8 +20,8 @@ Cuando el agente quiere escribir algo, la escritura ocurre en dos tiempos: prime
 
 | Cola | Tabla | Qué guarda | Quién la vacía |
 |---|---|---|---|
-| Asientos propuestos | `ai_drafts` | La propuesta completa de póliza en JSONB, con confianza, razonamiento y modelo | `mnemosine review` |
-| Efectos hacia el mundo | `ai_external_ops` | La operación contra el sistema contable externo del cliente | `mnemosine outbox run --live` |
+| Asientos propuestos | `ai_drafts` | La propuesta completa de póliza en JSONB, con confianza, razonamiento y modelo | `mnemosyne review` |
+| Efectos hacia el mundo | `ai_external_ops` | La operación contra el sistema contable externo del cliente | `mnemosyne outbox run --live` |
 
 La pregunta obvia es por qué no una sola tabla con una columna `tipo`. La respuesta es que **son dos ciclos de vida distintos y dos invariantes distintas**, y meterlas en una tabla obligaría a expresar cada invariante como un `CHECK` condicionado a la columna discriminadora — es decir, a confiar en una bandera.
 
@@ -54,7 +54,7 @@ Las políticas graduadas de aprobación ([`src/ai/approval-policy.ts`](https://g
 Para ver el tope efectivo ya recortado por el suelo en tu instalación:
 
 ```bash
-mnemosine status
+mnemosyne status
 ```
 
 ---
@@ -70,15 +70,15 @@ La propiedad de diseño importante está en `getPolicy`: **el sistema nunca se b
 Consultar y cambiar una política desde la terminal:
 
 ```bash
-mnemosine pending
+mnemosyne pending
 ```
 
 ```bash
-mnemosine pending --verbose
+mnemosyne pending --verbose
 ```
 
 ```bash
-mnemosine pending define umbral_capitalizacion_mxn 15000 --note "acuerdo con el cliente, junta de marzo"
+mnemosyne pending define umbral_capitalizacion_mxn 15000 --note "acuerdo con el cliente, junta de marzo"
 ```
 
 Sin valor, `define` pregunta de forma interactiva y muestra la pregunta, el impacto y las opciones numeradas. Se acepta un valor fuera del catálogo —los catálogos no cubren todo— pero se anota como tal para que no pase inadvertido. También hay `pending dismiss` (no aplica a este despacho) y `pending reopen` (la política cambió). El código está en [`pending-command.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/pending-command.ts) y [`policy-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/services/policy/policy-service.ts).
@@ -129,7 +129,7 @@ Cada valor sale con su fuente, y esa fuente acaba en `review_notes`: `auto-post 
 Para ver la evidencia acumulada antes de decidir:
 
 ```bash
-mnemosine ai stats
+mnemosyne ai stats
 ```
 
 Ese comando ([`ai-command.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/cli/ai-command.ts), [`stats-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/stats-service.ts)) da la aprobación **de una persona** por bucket de confianza y el **delta** entre lo que el modelo creyó y lo que la persona confirmó; lo que decidieron el umbral, una política o el sistema sale en su propia columna y no entra a la tasa. La tasa orienta, no abre la compuerta: lo que `on` exige es el historial de la sombra, que el comando imprime en su última línea, con los pisos, en cuanto hay veredictos. Un delta positivo grande es exceso de confianza. El destino de cada borrador no es una columna: se reconstruye del rastro de atribución que los tres caminos de aprobación dejan a propósito.
@@ -140,7 +140,7 @@ Ese comando ([`ai-command.ts`](https://github.com/sedecim-com/Accounting/blob/ma
 
 Hasta que existió [`src/ai/budget.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/budget.ts), una corrida desatendida no tenía más tope que el número máximo de iteraciones por turno: un trabajo en bucle podía gastar sin techo y nadie se enteraba hasta la factura.
 
-El presupuesto se declara en la sección `budget` de `mnemosine.config.json` (`daily_usd`, `monthly_usd`, `on_exceed`) porque es una decisión de **costo del operador**, no una bifurcación contable — por eso no va al panel. Y se aplica en el único punto donde nace toda sesión, `createLlmSession`, así que trabajos programados, ingesta, chat e `init` lo heredan sin código propio.
+El presupuesto se declara en la sección `budget` de `mnemosyne.config.json` (`daily_usd`, `monthly_usd`, `on_exceed`) porque es una decisión de **costo del operador**, no una bifurcación contable — por eso no va al panel. Y se aplica en el único punto donde nace toda sesión, `createLlmSession`, así que trabajos programados, ingesta, chat e `init` lo heredan sin código propio.
 
 Tres propiedades vale la pena conocer:
 
@@ -150,13 +150,13 @@ Tres propiedades vale la pena conocer:
 
 El `BudgetGuard` acumula el costo de cada llamada en memoria y revisa al **entrar a cada turno**, así que un cruce a mitad de sesión también corta sin volver a la base. Sin sección `budget` no se consulta gasto alguno: es opcional por diseño.
 
-Sin presupuesto declarado, el consumo se sigue midiendo y se consulta con `mnemosine usage`.
+Sin presupuesto declarado, el consumo se sigue midiendo y se consulta con `mnemosyne usage`.
 
 ---
 
 ## La superficie desatendida es una lista con nombres
 
-Una corrida programada (`mnemosine jobs run-due`) construía su sesión con **todas** las herramientas; la fábrica ni siquiera admitía un recorte. Eso no era una fuga —ninguna herramienta puede postear ni ejecutar hacia fuera— pero era una propiedad **por accidente**: la primera herramienta futura que escribiera algo entraría a lo desatendido sin que nadie lo decidiera.
+Una corrida programada (`mnemosyne jobs run-due`) construía su sesión con **todas** las herramientas; la fábrica ni siquiera admitía un recorte. Eso no era una fuga —ninguna herramienta puede postear ni ejecutar hacia fuera— pero era una propiedad **por accidente**: la primera herramienta futura que escribiera algo entraría a lo desatendido sin que nadie lo decidiera.
 
 [`src/ai/tools/superficie.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/tools/superficie.ts) lo convierte en propiedad por construcción. `SUPERFICIE_DESATENDIDA` nombra una por una las herramientas que recibe una sesión desatendida, agrupadas por lo que hacen:
 
@@ -198,7 +198,7 @@ Un agente sin vara de medir es una anécdota. La vara vive en tres piezas.
 
 **El corpus.** `tests/golden/cfdi/` guarda pares `caso.xml` + `caso.esperado.json`: el comprobante y el asiento que un contador competente registraría — o la declaración de que la respuesta correcta es **preguntar** (`resultado: pregunta`), o de que el archivo jamás debe llegar al modelo (`resultado: determinista`, los REP, que resuelve el motor de reglas). [`golden.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/eval/golden.ts) **valida el corpus al cargarlo**: un XML sin esperado, un esperado sin XML, un lado inválido o un asiento descuadrado rompen la carga. Un golden set con errores mide con una vara chueca, y eso es peor que no medir.
 
-**El arnés.** [`scripts/eval-clasificador.ts`](https://github.com/sedecim-com/Accounting/blob/main/scripts/eval-clasificador.ts) corre el corpus por el **mismo camino que `mnemosine ingest`** —`ingestCfdiFiles` con sus compuertas intactas— contra un proveedor **fijado**: sesión directa, sin cadena de respaldo, porque un eval que cambia de modelo a media corrida no mide nada, y con la fundamentación apagada como toda corrida desatendida. Nada se reimplementa: un arnés que reconstruyera las compuertas por su cuenta divergiría del producto. La base es efímera —se crea, se migra, se siembra, se destruye— así que el eval jamás ensucia una base real. El arnés tampoco es portador de secretos: compara por **huella** sha256 de la credencial en vez de guardarla, porque la primera versión hacía `split(llave)` y así el propio redactor entraba al camino de la salida.
+**El arnés.** [`scripts/eval-clasificador.ts`](https://github.com/sedecim-com/Accounting/blob/main/scripts/eval-clasificador.ts) corre el corpus por el **mismo camino que `mnemosyne ingest`** —`ingestCfdiFiles` con sus compuertas intactas— contra un proveedor **fijado**: sesión directa, sin cadena de respaldo, porque un eval que cambia de modelo a media corrida no mide nada, y con la fundamentación apagada como toda corrida desatendida. Nada se reimplementa: un arnés que reconstruyera las compuertas por su cuenta divergiría del producto. La base es efímera —se crea, se migra, se siembra, se destruye— así que el eval jamás ensucia una base real. El arnés tampoco es portador de secretos: compara por **huella** sha256 de la credencial en vez de guardarla, porque la primera versión hacía `split(llave)` y así el propio redactor entraba al camino de la salida.
 
 **La puntuación.** [`puntuacion.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/eval/puntuacion.ts) puntúa **por clase**, y el encabezado dice por qué: un solo número esconde exactamente lo que importa. Un modelo puede acertar todas las cuentas y no abstenerse jamás, o cuadrar montos con la cuenta equivocada. Las clases son:
 
@@ -233,7 +233,7 @@ Cada corrida se anexa a `docs/evals/clasificador.jsonl` y se compara contra la a
 
 Esta sección existe porque descubrir estos huecos leyendo el código sería peor que leerlos aquí.
 
-**No conduce el cierre de mes.** [`close-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/close-service.ts) sabe qué periodo toca cerrar y qué le falta —incluidas las colas de la IA: borradores esperando revisión (que el motor también bloquea desde la revisión #1500), preguntas sin contestar, operaciones externas encoladas— pero su único consumidor es `close-command.ts`. No hay herramienta de cierre en el conjunto que ve el modelo, y no puede haberla: `mnemosine close` está declarado `irreversible`, y `declareRisk` lanza al arrancar si un comando irreversible se marca como invocable por el agente. El agente puede decirte que el mes está listo; cerrarlo lo teclea una persona.
+**No conduce el cierre de mes.** [`close-service.ts`](https://github.com/sedecim-com/Accounting/blob/main/src/ai/close-service.ts) sabe qué periodo toca cerrar y qué le falta —incluidas las colas de la IA: borradores esperando revisión (que el motor también bloquea desde la revisión #1500), preguntas sin contestar, operaciones externas encoladas— pero su único consumidor es `close-command.ts`. No hay herramienta de cierre en el conjunto que ve el modelo, y no puede haberla: `mnemosyne close` está declarado `irreversible`, y `declareRisk` lanza al arrancar si un comando irreversible se marca como invocable por el agente. El agente puede decirte que el mes está listo; cerrarlo lo teclea una persona.
 
 **No aprende de las correcciones humanas.** Cuando rechazas un borrador, la razón se guarda en `ai_drafts.review_notes` y ahí se queda. El modelo puede ir a leerla —`list_drafts(status: 'rejected')` la devuelve, y el prompt del sistema le pide que lo haga— pero eso es una lectura opcional dentro de una conversación, no un ciclo de aprendizaje. Los **precedentes** que sí se consultan sistemáticamente (`search_precedents`) salen de `ai_questions`: preguntas que el agente hizo y una persona contestó. Un rechazo no se convierte en precedente. Corregir el mismo error dos veces no deja rastro distinto de corregirlo una.
 

@@ -51,7 +51,7 @@ describe.each(REGISTRIES)('%s names `asset retire` where it folds `retire`', (fi
 });
 
 describe('docs/cli-command-catalog.md · the `asset status set` row', () => {
-  const row = lineStarting(read('docs/cli-command-catalog.md'), '| `mnemosine asset status set ');
+  const row = lineStarting(read('docs/cli-command-catalog.md'), '| `mnemosyne asset status set ');
   const what = celdasDe(row)[2] ?? '';
 
   it('says which command writes `inactive` and `disposed`', () => {

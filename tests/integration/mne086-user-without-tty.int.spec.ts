@@ -21,7 +21,7 @@ import { ConflictError, NotFoundError, ValidationError } from '../../src/utils/e
  */
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 const SECRET = 'piped-secret-7f3a9c2e';
 const NOTICE = 'bypasses row level security';
 
@@ -39,14 +39,14 @@ afterAll(async () => {
   fs.rmSync(home, { recursive: true, force: true });
 });
 
-function mnemosine(args: string[], opts: { input?: string; env?: Record<string, string> } = {}) {
+function mnemosyne(args: string[], opts: { input?: string; env?: Record<string, string> } = {}) {
   const r = spawnSync('npx', ['tsx', CLI, ...args, '-t', f.tenantId], {
     cwd: ROOT,
     encoding: 'utf-8',
     timeout: 120_000,
     // A pipe, not a terminal: this is what a provisioning script has.
     input: opts.input ?? '',
-    env: { ...process.env, HOME: home, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US', ...opts.env },
+    env: { ...process.env, HOME: home, NO_COLOR: '1', MNEMOSYNE_LOCALE: 'en-US', ...opts.env },
   });
   return { status: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
 }
@@ -143,7 +143,7 @@ describe('the service', () => {
 
 describe('the binary, without a TTY', () => {
   it('user create reads the password from stdin, stores only its hash, and never prints it', () => {
-    const r = mnemosine(['user', 'create', '--email', 'piped@example.com', '--role', 'contador', '--password-stdin'], {
+    const r = mnemosyne(['user', 'create', '--email', 'piped@example.com', '--role', 'contador', '--password-stdin'], {
       input: `${SECRET}\n`,
     });
     expect(r.status, r.err).toBe(0);
@@ -158,27 +158,27 @@ describe('the binary, without a TTY', () => {
     });
   }, 120_000);
 
-  it('user create takes the password from MNEMOSINE_USER_PASSWORD', () => {
-    const r = mnemosine(['user', 'create', '--email', 'env@example.com', '--role', 'lector'], {
-      env: { MNEMOSINE_USER_PASSWORD: SECRET },
+  it('user create takes the password from MNEMOSYNE_USER_PASSWORD', () => {
+    const r = mnemosyne(['user', 'create', '--email', 'env@example.com', '--role', 'lector'], {
+      env: { MNEMOSYNE_USER_PASSWORD: SECRET },
     });
     expect(r.status, r.err).toBe(0);
     expect(r.out + r.err).not.toContain(SECRET);
   }, 120_000);
 
   it('without a source it refuses with usage, and a read says nothing about RLS', () => {
-    const refused = mnemosine(['user', 'create', '--email', 'none@example.com', '--role', 'viewer']);
+    const refused = mnemosyne(['user', 'create', '--email', 'none@example.com', '--role', 'viewer']);
     expect(refused.status).toBe(2);
     expect(refused.err).toContain('--password-stdin');
 
-    const listed = mnemosine(['user', 'list', '--json']);
+    const listed = mnemosyne(['user', 'list', '--json']);
     expect(listed.status, listed.err).toBe(0);
     expect(listed.out).toContain('piped@example.com');
     expect(listed.err).not.toContain(NOTICE);
   }, 240_000);
 
   it('user disable archives with the reason', () => {
-    const r = mnemosine(['user', 'disable', 'env@example.com', '--reason', 'left the firm']);
+    const r = mnemosyne(['user', 'disable', 'env@example.com', '--reason', 'left the firm']);
     expect(r.status, r.err).toBe(0);
     return query<{ is_active: boolean }>('SELECT is_active FROM users WHERE tenant_id = $1 AND email = $2', [f.tenantId, 'env@example.com'])
       .then((row) => expect(row.rows[0].is_active).toBe(false));

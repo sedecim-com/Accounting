@@ -24,7 +24,7 @@ import { loadFichaById, resolveWikilinkTarget } from '@/services/kb-service';
 import { useApp } from '@/context/AppContext';
 import { ObsidianMarkdown } from '@/components/ObsidianMarkdown';
 import { SoftLabel } from '@/components/SoftLabel';
-import type { FichaFull, ValidationStatus } from '@/types/mnemosine';
+import type { FichaFull, ValidationStatus } from '@/types/mnemosyne';
 
 export const KbFichaDetailPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
@@ -120,7 +120,7 @@ export const KbFichaDetailPage: React.FC = () => {
         <Grid size={{ xs: 12, lg: 4 }}>
           <Stack spacing={2}>
             <Card>
-              <CardHeader title="Ejecución en Mnemosine" subheader="Abre los canales vinculados a esta ficha" />
+              <CardHeader title="Ejecución en Mnemosyne" subheader="Abre los canales vinculados a esta ficha" />
               <CardContent sx={{ pt: 0 }}>
                 <Stack spacing={1.25}>
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>
@@ -136,7 +136,7 @@ export const KbFichaDetailPage: React.FC = () => {
                         variant="outlined"
                         startIcon={<Terminal size={14} />}
                         sx={{ justifyContent: 'flex-start', fontFamily: '"JetBrains Mono", monospace', fontSize: '0.76rem' }}
-                        onClick={() => navigate(`/herramientas/cli?cmd=${encodeURIComponent(cmd.replace(/^mnemosine\s+/, ''))}`)}
+                        onClick={() => navigate(`/herramientas/cli?cmd=${encodeURIComponent(cmd.replace(/^mnemos[iy]ne\s+/, ''))}`)}
                       >
                         {cmd}
                       </Button>

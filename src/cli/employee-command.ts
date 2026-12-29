@@ -17,7 +17,7 @@ import { registerEmployeeOpeningYtd } from './employee-opening-ytd-command.js';
 import { registerEmployeeBenefitTerms } from './employee-benefit-terms-command.js';
 
 // ============================================================
-// mnemosine employee · empleado
+// mnemosyne employee · empleado
 //
 // The payroll roll at the terminal, part 1 of 4 of #306 (MNE-001-066):
 //

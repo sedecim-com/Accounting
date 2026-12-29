@@ -8,7 +8,7 @@ import { FLAG_DICTIONARY } from '../../src/cli/kernel/flags.js';
 
 // ============================================================
 // La familia `fx`·`cambio` contra el reglamento, antes de que el
-// integrador la cablee en mnemosine.ts. Construir el programa basta:
+// integrador la cablee en mnemosyne.ts. Construir el programa basta:
 // declareRisk lanza al REGISTRAR, y auditProgram recorre el árbol
 // igual que se recorre el binario embarcado.
 //
@@ -39,7 +39,7 @@ const risks = new Map<string, ReturnType<typeof riskOf>>();
 const LEAVES = ['fx rate list', 'fx rate show', 'fx rate set', 'fx rate download'];
 
 beforeAll(() => {
-  program = new Command('mnemosine');
+  program = new Command('mnemosyne');
   registerFxCommand(program, deps);
   violations = auditProgram(program);
   for (const path of LEAVES) risks.set(path, riskOf(find(path)));

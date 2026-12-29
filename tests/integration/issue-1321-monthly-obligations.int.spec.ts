@@ -51,13 +51,13 @@ async function cli(argv: string[], fx: Fixture = f): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { r.out += String(c); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerObligationCommand(p, {
       palette: plain,
       shutdown: (c: number) => { r.exitCode = c; },
       reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
     });
-    await p.parseAsync(['node', 'mnemosine', 'obligation', 'list', ...argv, '-e', fx.entityId, '-t', fx.tenantId]);
+    await p.parseAsync(['node', 'mnemosyne', 'obligation', 'list', ...argv, '-e', fx.entityId, '-t', fx.tenantId]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;

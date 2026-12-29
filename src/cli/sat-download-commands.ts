@@ -29,7 +29,7 @@ import { runCensus } from './ingest-census.js';
 import type { SatCommandDeps } from './sat-commands.js';
 
 // ============================================================
-// `mnemosine sat download|package|quota …` (EFIRMA-2 2/2, #440, MNE-001-143)
+// `mnemosyne sat download|package|quota …` (EFIRMA-2 2/2, #440, MNE-001-143)
 //
 // The command surface of the Descarga Masiva engine. Two halves, split by the
 // catalog's rule (a): what uses the e.firma against the SAT (`create`,
@@ -84,36 +84,36 @@ const EXAMPLES = {
   create: `
 Examples:
   # What a metadata request for last August's received CFDI would do (metadata is not limited).
-  mnemosine sat download create --since 2026-08-01 --until 2026-08-31 --direction received --dry-run
+  mnemosyne sat download create --since 2026-08-01 --until 2026-08-31 --direction received --dry-run
   # Ask for the XML of the same period: spends one of its 2 lifetime requests.
-  mnemosine sat download create --since 2026-08-01 --until 2026-08-31 --direction received --kind xml --live --idempotency-key aug-received-xml
+  mnemosyne sat download create --since 2026-08-01 --until 2026-08-31 --direction received --kind xml --live --idempotency-key aug-received-xml
 `,
   check: `
 Examples:
   # Ask the SAT once, or wait up to 10 minutes for the packages to be ready.
-  mnemosine sat download check 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --live
-  mnemosine sat download check 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --wait --timeout 600 --live
+  mnemosyne sat download check 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --live
+  mnemosyne sat download check 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --wait --timeout 600 --live
 `,
   status: `
 Examples:
   # The last state we recorded; never calls the SAT.
-  mnemosine sat download status 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11
+  mnemosyne sat download status 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11
 `,
   list: `
 Examples:
   # Finished requests, as JSON.
-  mnemosine sat download list --status finished --format json
+  mnemosyne sat download list --status finished --format json
 `,
   packageDownload: `
 Examples:
   # See what would be downloaded, then archive the ZIPs and load them through the ingestion.
-  mnemosine sat package download 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --import --dry-run
-  mnemosine sat package download 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --import --live
+  mnemosyne sat package download 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --import --dry-run
+  mnemosyne sat package download 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --import --live
 `,
   quotaShow: `
 Examples:
   # Which periods of 2026 have no lifetime XML request left.
-  mnemosine sat quota show --since 2026-01-01 --until 2026-12-31
+  mnemosyne sat quota show --since 2026-01-01 --until 2026-12-31
 `,
 };
 
@@ -339,7 +339,7 @@ function writeOutput(dir: string, packageId: string, bytes: Buffer): string {
 /**
  * A package's bytes go through the ingestion of MNE-001-096: `runCensus` loads
  * the census (metadata, or the XML of the ZIP) and hands the ingestible XML
- * back; those then enter by the same path as `mnemosine ingest`, marked
+ * back; those then enter by the same path as `mnemosyne ingest`, marked
  * `sat_download` and deduplicated by UUID. No model is consulted: what the
  * firm's rules do not decide stays in the inbox to code.
  *
@@ -423,7 +423,7 @@ export async function runPackageDownload(
       }
       if (opts.import) {
         try {
-          tmp ??= fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-sat-download-'));
+          tmp ??= fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-sat-download-'));
           const file = path.join(tmp, `${safeName(packageId)}.zip`);
           fs.writeFileSync(file, kept.bytes);
           const r = await importPackage(ctx, reviewer, scope, row, file, io.log);

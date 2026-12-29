@@ -7,7 +7,7 @@ import { alcanceDeCorrida } from './alcance-nomina.js';
 // ONE PAY RUN, ONE LEDGER ENTRY, WHICHEVER ROAD IT TOOK (MNE-001-069, #306)
 //
 // A run's entry reaches the ledger either directly (`pay-run post --post`,
-// REST `post-to-gl`) or as a draft approved in `mnemosine review`. Both roads
+// REST `post-to-gl`) or as a draft approved in `mnemosyne review`. Both roads
 // must leave the same trace: entry_type PAYROLL, source `pay_run`/<run id>,
 // reference `pay-run:<run id>`, and `pay_runs.journal_entry_id` filled. What
 // both need to agree on lives here, so `draft-service` can close the link at

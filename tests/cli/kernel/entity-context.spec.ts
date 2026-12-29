@@ -37,17 +37,17 @@ beforeEach(() => {
   home = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemo-state-'));
   mockResolve.mockReset();
   mockList.mockReset();
-  delete process.env.MNEMOSINE_ENTITY;
+  delete process.env.MNEMOSYNE_ENTITY;
 });
 afterEach(() => {
   fs.rmSync(home, { recursive: true, force: true });
-  delete process.env.MNEMOSINE_ENTITY;
+  delete process.env.MNEMOSYNE_ENTITY;
 });
 
 describe('precedence: explicit beats stored beats the only one', () => {
   it('--entity wins over everything', async () => {
     writeState({ entityId: 'pinned' }, home);
-    process.env.MNEMOSINE_ENTITY = 'from-env';
+    process.env.MNEMOSYNE_ENTITY = 'from-env';
     mockResolve.mockResolvedValueOnce(CTX);
     const r = await resolveActiveEntity({ entity: 'explicit' }, { home });
     expect(r.source).toBe('flag');
@@ -56,7 +56,7 @@ describe('precedence: explicit beats stored beats the only one', () => {
 
   it('the environment beats the stored pin, for CI and scripts', async () => {
     writeState({ entityId: 'pinned' }, home);
-    process.env.MNEMOSINE_ENTITY = 'from-env';
+    process.env.MNEMOSYNE_ENTITY = 'from-env';
     mockResolve.mockResolvedValueOnce(CTX);
     const r = await resolveActiveEntity({}, { home });
     expect(r.source).toBe('env');
@@ -91,7 +91,7 @@ describe('a failed lookup must never destroy the pin — and each cause gets ITS
 
     expect(fallo).not.toBeNull();
     expect(fallo!.name).toBe('CliError');
-    expect(fallo!.message).toMatch(/mnemosine doctor/);
+    expect(fallo!.message).toMatch(/mnemosyne doctor/);
     expect(fallo!.message).toMatch(/DATABASE_URL/);
     // `entity use` necesita la base: sugerirlo aquí mandaría al usuario a
     // estrellarse con el mismo fallo otra vez.
@@ -325,7 +325,7 @@ describe('the language of the entity in context, cached for the next command', (
   });
 
   it('a home that cannot be written does not fail the command', async () => {
-    fs.writeFileSync(path.join(home, '.mnemosine'), 'a file where the directory goes');
+    fs.writeFileSync(path.join(home, '.mnemosyne'), 'a file where the directory goes');
     mockResolve.mockResolvedValueOnce(US);
     await expect(resolveActiveEntity({}, { home })).resolves.toMatchObject({ source: 'only' });
   });
@@ -380,5 +380,39 @@ describe('the language of the entity in context, cached for the next command', (
       mockList.mockRejectedValueOnce(new Error('connection terminated'));
       await expect(followCreatedEntity('e-us', home)).resolves.toBeUndefined();
     });
+  });
+});
+
+describe('upgrade from the pre-rename state', () => {
+  beforeEach(() => {
+    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.mnemosine', 'state.json'), JSON.stringify({
+      entityId: 'e-1', entityName: 'Demo Corp MX',
+      entityLanguage: { entityId: 'e-1', entityName: 'Demo Corp MX', tag: 'en-US' },
+    }));
+  });
+
+  it('`entity unset` drops the selection and its language for the next process too', () => {
+    clearActiveEntity(home);
+    expect(readState(home)).toEqual({ entityId: undefined, entityName: undefined, entityLanguage: undefined });
+    expect(cachedEntityLocale(home)).toBeNull();
+  });
+
+  afterEach(() => { vi.unstubAllEnvs(); });
+
+  it.each([
+    ['an empty new variable does not hide the old one', '', 'old-env', 'old-env'],
+    ['a blank new variable does not hide the old one', '  ', 'old-env', 'old-env'],
+    ['the new variable wins over the old one', 'new-env', 'old-env', 'new-env'],
+    ['the new variable alone', 'new-env', undefined, 'new-env'],
+    ['both empty leave the stored selection', '', '', 'e-1'],
+  ])('MNEMOSYNE_ENTITY / MNEMOSINE_ENTITY: %s', async (_what, next, old, expected) => {
+    vi.stubEnv('MNEMOSYNE_ENTITY', next);
+    vi.stubEnv('MNEMOSINE_ENTITY', old);
+    mockResolve.mockResolvedValue(CTX);
+    await resolveActiveEntity({}, { home });
+    expect(mockResolve).toHaveBeenLastCalledWith(expected);
+    await resolveActiveEntity({ entity: 'from-flag' }, { home });
+    expect(mockResolve).toHaveBeenLastCalledWith('from-flag');
   });
 });

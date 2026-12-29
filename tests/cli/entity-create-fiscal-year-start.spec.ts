@@ -29,7 +29,7 @@ async function run(language: 'en' | 'es', ...argv: string[]): Promise<{ code?: n
   resetDeclarations();
   let code: number | undefined;
   let out = '';
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   registerEntityCommand(program, {
     palette: palette as never,
     home: path.join(os.tmpdir(), 'mne-330-spec-home'),
@@ -39,7 +39,7 @@ async function run(language: 'en' | 'es', ...argv: string[]): Promise<{ code?: n
   const w = (c: unknown) => { out += String(c); return true; };
   const spies = [vi.spyOn(process.stdout, 'write').mockImplementation(w), vi.spyOn(process.stderr, 'write').mockImplementation(w)];
   try {
-    await program.parseAsync(['node', 'mnemosine', 'entity', 'create', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', 'entity', 'create', ...argv]);
   } finally {
     for (const s of spies) s.mockRestore();
   }
@@ -81,7 +81,7 @@ describe('entity create --fiscal-year-start', () => {
   it('its help is by key, en then es', async () => {
     setLanguage('en');
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerEntityCommand(program, { palette: palette as never, shutdown: () => undefined, reportError: () => undefined });
     const create = program.commands.find((c) => c.name() === 'entity')!.commands.find((c) => c.name() === 'create')!;
     const option = () => create.options.find((o) => o.long === '--fiscal-year-start')!;

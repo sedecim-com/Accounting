@@ -26,10 +26,10 @@ export default defineConfig({
     // which is the wrong order: the unit suite mocks `query` and this one runs
     // against a real Postgres, so it pays the most when two machines do not
     // run the same thing. The resolver takes, in order, `--locale` >
-    // MNEMOSINE_LOCALE (permanent alias MNEMOSINE_LANG) > the user's
+    // MNEMOSYNE_LOCALE (permanent alias MNEMOSYNE_LANG) > the user's
     // configuration > the folder's > the legacy `language` key > the entity's
     // language > `DEFAULT_LOCALE`. The tests pass no flags, so without this
-    // line MNEMOSINE_LOCALE is decided by the shell profile of whoever runs
+    // line MNEMOSYNE_LOCALE is decided by the shell profile of whoever runs
     // them. The ugly case is not the red: it is the local green that fails
     // only in CI, or vice versa.
     //
@@ -53,7 +53,7 @@ export default defineConfig({
     //
     // Y SE FIJA EN en-US POR LA MISMA RAZÓN QUE ALLÁ: es-MX es el último
     // escalón del resolutor, así que fijarlo aquí haría indistinguibles «el
-    // resolutor eligió» y «no eligió nadie». MNEMOSINE_LANG no se fija: es el
+    // resolutor eligió» y «no eligió nadie». MNEMOSYNE_LANG no se fija: es el
     // alias permanente del mismo dato, y ponerlas las dos enterraría cuál manda.
     //
     // REVERIFICADO EN I7, cuando el CLI empezó a rendirse por clave en dos
@@ -62,7 +62,7 @@ export default defineConfig({
     // nueva, así que se cuenta y no se cita—: cero importaciones de `src/i18n/`,
     // cero llamadas a `resolveLocale` / `describeLocale` / `languageOfLocale`,
     // y ningún hijo
-    // que lance `src/cli/mnemosine.ts` (los `spawnSync` de esta suite lanzan
+    // que lance `src/cli/mnemosyne.ts` (los `spawnSync` de esta suite lanzan
     // `src/plan/conducta.ts`, `src/plan/status.ts`, `scripts/mutantes.ts` y el
     // migrador). Sigue siendo un blindaje, no una reparación.
     //
@@ -70,11 +70,11 @@ export default defineConfig({
     // esta suite heredan esta variable, así que una comprobación de conducta
     // que quiera español tiene que pedirlo con `--locale es-MX`; puede, porque
     // la bandera es el escalón POR ENCIMA de la variable —`--locale` >
-    // MNEMOSINE_LOCALE— y no al revés. Un locale fijado aquí no le cierra la
+    // MNEMOSYNE_LOCALE— y no al revés. Un locale fijado aquí no le cierra la
     // puerta a nadie: sólo le quita el voto al perfil de shell.
     // ============================================================
     env: {
-      MNEMOSINE_LOCALE: 'en-US',
+      MNEMOSYNE_LOCALE: 'en-US',
     },
     // ============================================================
     // LA COBERTURA QUE ESTA SUITE SÍ MIDE (S4a)

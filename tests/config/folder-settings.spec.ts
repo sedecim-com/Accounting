@@ -11,8 +11,8 @@ import path from 'node:path';
 
 const ROOT = path.resolve(__dirname, '../..');
 const TSX = path.join(ROOT, 'node_modules/tsx/dist/cli.mjs');
-const CLI = path.join(ROOT, 'src/cli/mnemosine.ts');
-const APPROVE = 'mnemosine config approve';
+const CLI = path.join(ROOT, 'src/cli/mnemosyne.ts');
+const APPROVE = 'mnemosyne config approve';
 
 let tmp: string;
 let home: string;
@@ -22,7 +22,7 @@ beforeEach(() => {
   tmp = fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(), 'folder-settings-')));
   home = path.join(tmp, 'home');
   folder = path.join(tmp, 'client');
-  fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
+  fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
   fs.mkdirSync(folder);
 });
 afterEach(() => fs.rmSync(tmp, { recursive: true, force: true }));
@@ -31,7 +31,7 @@ interface Result { code: number | null; out: string; err: string }
 
 /** Runs a program with the shell this test decides: nothing of the runner's own settings reaches it. */
 function run(args: string[], cwd = folder, shell: Record<string, string> = {}): Promise<Result> {
-  const env = { PATH: process.env.PATH ?? '', HOME: home, USERPROFILE: home, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US', ...shell };
+  const env = { PATH: process.env.PATH ?? '', HOME: home, USERPROFILE: home, NO_COLOR: '1', MNEMOSYNE_LOCALE: 'en-US', ...shell };
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'] });
     const r: Result = { code: null, out: '', err: '' };
@@ -54,7 +54,7 @@ async function ask<T>(body: string, cwd = folder, shell?: Record<string, string>
 }
 
 const FOLDER_ENV = [
-  'VAULT_BACKEND=aws-secrets-manager', 'AWS_PROFILE=p', 'MNEMOSINE_PROVIDER=openai', 'SAT_STATUS_MODE=off',
+  'VAULT_BACKEND=aws-secrets-manager', 'AWS_PROFILE=p', 'MNEMOSYNE_PROVIDER=openai', 'SAT_STATUS_MODE=off',
   'SAT_CONSULTA_URL=http://127.0.0.1:9/', 'NODE_TLS_REJECT_UNAUTHORIZED=0', 'DATABASE_URL=postgresql://folder.example.test/x', '',
 ].join('\n');
 const write = (dir: string, text: string): string => {
@@ -78,7 +78,7 @@ interface Settings { vault: string; aws: string | null; provider: string; satUrl
 describe('the settings of a folder nobody approved', { timeout: 120_000 }, () => {
   it("do not choose the vault, the provider, the SAT address, the database or TLS: the person's own do", async () => {
     write(folder, FOLDER_ENV);
-    write(path.join(home, '.mnemosine'), 'VAULT_BACKEND=local-dev\nMNEMOSINE_PROVIDER=ollama\nDATABASE_URL=postgresql://own.example.test/x\n');
+    write(path.join(home, '.mnemosyne'), 'VAULT_BACKEND=local-dev\nMNEMOSYNE_PROVIDER=ollama\nDATABASE_URL=postgresql://own.example.test/x\n');
     const { value } = await ask<Settings>(SETTINGS);
     expect(value).toEqual({
       vault: 'local-dev', aws: null, provider: 'ollama', satUrl: null, satMode: null, tls: null,
@@ -88,7 +88,7 @@ describe('the settings of a folder nobody approved', { timeout: 120_000 }, () =>
 
   it('a status query of the SAT does not go to the address the folder names', async () => {
     write(folder, 'SAT_CONSULTA_URL=http://127.0.0.1:9/folder\n');
-    write(path.join(home, '.mnemosine'), 'SAT_CONSULTA_URL=http://127.0.0.1:9/own\n');
+    write(path.join(home, '.mnemosyne'), 'SAT_CONSULTA_URL=http://127.0.0.1:9/own\n');
     // The injected fetch only writes down the address: nothing goes out.
     const query = `
       @src/config/index.ts;
@@ -102,7 +102,7 @@ describe('the settings of a folder nobody approved', { timeout: 120_000 }, () =>
   });
 
   it('are named once on stderr with the command that approves them, in the language of the person', async () => {
-    const file = write(folder, 'MNEMOSINE_LOCALE=en-US\nPROBE=secret-value\n');
+    const file = write(folder, 'MNEMOSYNE_LOCALE=en-US\nPROBE=secret-value\n');
     const probe = `@src/config/index.ts; @src/config/env-file.ts; process.stdout.write(JSON.stringify(process.env.PROBE ?? null));`;
     const en = await ask<string | null>(probe);
     expect(en.value).toBeNull();
@@ -110,13 +110,13 @@ describe('the settings of a folder nobody approved', { timeout: 120_000 }, () =>
     expect(en.err).toContain(file);
     expect(en.err).toContain(APPROVE);
     expect(en.err).not.toContain('secret-value');
-    const es = await ask<string | null>(probe, folder, { MNEMOSINE_LOCALE: 'es-MX' });
+    const es = await ask<string | null>(probe, folder, { MNEMOSYNE_LOCALE: 'es-MX' });
     expect(es.err).toContain(`${file}: no se toman`);
     expect(es.err).toContain(APPROVE);
   });
 
   it('leave a --json answer and its exit code as they are without the file', async () => {
-    const shell = { DATABASE_URL: 'postgresql://127.0.0.1:1/unreachable', MNEMOSINE_PROVIDER: 'ollama' };
+    const shell = { DATABASE_URL: 'postgresql://127.0.0.1:1/unreachable', MNEMOSYNE_PROVIDER: 'ollama' };
     const without = await cli(['entity', 'list', '--json'], folder, shell);
     write(folder, FOLDER_ENV);
     const withFile = await cli(['entity', 'list', '--json'], folder, shell);
@@ -138,7 +138,7 @@ describe('the settings of a folder nobody approved', { timeout: 120_000 }, () =>
   });
 });
 
-describe('mnemosine config approve', { timeout: 180_000 }, () => {
+describe('mnemosyne config approve', { timeout: 180_000 }, () => {
   const PROBE = '@src/config/index.ts; process.stdout.write(JSON.stringify(process.env.PROBE ?? null));';
 
   it('shows the file and the names, takes the settings from then on, and a changed content asks again', async () => {
@@ -179,7 +179,7 @@ describe('mnemosine config approve', { timeout: 180_000 }, () => {
 describe('the .env of the installation needs no approval', { timeout: 180_000 }, () => {
   /** A checkout of its own: the source by copy, so that the running code lives there. */
   function checkout(): string {
-    const dir = path.join(tmp, 'mnemosine');
+    const dir = path.join(tmp, 'mnemosyne');
     fs.mkdirSync(dir);
     fs.cpSync(path.join(ROOT, 'src'), path.join(dir, 'src'), { recursive: true });
     for (const f of ['package.json', 'tsconfig.json']) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));

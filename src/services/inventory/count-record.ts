@@ -21,7 +21,7 @@ import { loadMovements, loadPeriods, lockItems, periodOf, type InventoryScope } 
 // movements hold at that date (count-link.ts says how, and by what norm).
 //
 //   · equal: nothing is written, and the answer says so;
-//   · different: ONE draft in `mnemosine review`, dated on the count. Shortage:
+//   · different: ONE draft in `mnemosyne review`, dated on the count. Shortage:
 //     Dr the inventory-adjustment role · Cr the item's inventory account;
 //     surplus, the reverse. No movement and no entry until a person approves.
 //   · an item sold by its lots (`item create --specific`) names the lot counted;

@@ -25,7 +25,7 @@ import type {
   OcrDocumentItem,
   RuleChangeProposal,
   WebhookSubscription,
-} from '@/types/mnemosine';
+} from '@/types/mnemosyne';
 
 export const DEMO_ENTITIES: PortfolioEntity[] = [
   {
@@ -562,7 +562,7 @@ export const DEMO_AI_DRAFTS: AiDraftItem[] = [
     source_ref: 'CFDI UUID F9210A44-6C11…',
     confidence: 0.96,
     status: 'pending_review',
-    reasoning: 'CFDI recibido con método PUE y claveProdServ 81112101. Al aprobar (puerta de cuatro ojos), Mnemosine contabiliza la póliza y crea el registro de CxP vinculado (#318).',
+    reasoning: 'CFDI recibido con método PUE y claveProdServ 81112101. Al aprobar (puerta de cuatro ojos), Mnemosyne contabiliza la póliza y crea el registro de CxP vinculado (#318).',
     will_post_on_approve: true,
     lines: [
       { account_code: '6015-01', account_name: 'Servicios Tecnológicos y Nube', debit: 12800, credit: 0 },
@@ -685,7 +685,7 @@ export const DEMO_INTEGRATIONS: AdminIntegrationItem[] = [
 export const DEMO_WEBHOOKS: WebhookSubscription[] = [
   {
     id: 'wh-erp-001',
-    url: 'https://erp.nomada.mx/hooks/mnemosine',
+    url: 'https://erp.nomada.mx/hooks/mnemosyne',
     events: ['journal_entry.posted', 'fiscal_period.closed', 'ai_draft.approved'],
     is_active: true,
     last_status: 200,

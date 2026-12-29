@@ -7,12 +7,12 @@ import { reopenRemedy } from '../../src/cli/period-command.js';
 describe('reopenRemedy', () => {
   it('tells a period reopened from hard_close to seal it again with --hard', () => {
     const out = reopenRemedy('June 2026', 'hard_close').join('\n');
-    expect(out).toMatch(/Close it again with: mnemosine close --period "June 2026"$/m);
-    expect(out).toMatch(/mnemosine close --period "June 2026" --hard$/m);
+    expect(out).toMatch(/Close it again with: mnemosyne close --period "June 2026"$/m);
+    expect(out).toMatch(/mnemosyne close --period "June 2026" --hard$/m);
   });
 
   it('does not push a period that was only soft closed into a hard close', () => {
     const out = reopenRemedy('June 2026', 'soft_close').join('\n');
-    expect(out).toBe('Close it again with: mnemosine close --period "June 2026"');
+    expect(out).toBe('Close it again with: mnemosyne close --period "June 2026"');
   });
 });

@@ -42,13 +42,13 @@ async function payment(argv: string[]): Promise<Record<string, unknown>> {
   process.stderr.write = (() => true) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerPaymentCommands(program, {
       palette: plain,
       shutdown: () => undefined,
       reportError: (e: unknown) => { errors.push(e); },
     });
-    await program.parseAsync(['node', 'mnemosine', 'payment', ...argv, '-e', mx.entityId, '-t', mx.tenantId, '-y', '--json']);
+    await program.parseAsync(['node', 'mnemosyne', 'payment', ...argv, '-e', mx.entityId, '-t', mx.tenantId, '-y', '--json']);
   } catch (e) {
     errors.push(e);
   } finally {

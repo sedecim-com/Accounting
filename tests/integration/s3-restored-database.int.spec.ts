@@ -72,7 +72,7 @@ let mine: BackupKeyForTests;
 
 beforeAll(async () => {
   mine = useThrowawayBackupKey();
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-restored-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-restored-'));
   await rows(at('postgres'), `CREATE ROLE ${ROLE} LOGIN CREATEDB BYPASSRLS PASSWORD 'p1218'`);
   await rows(at('postgres'), `GRANT pg_read_all_data TO ${ROLE}`);
   await rows(at('postgres'), `CREATE ROLE ${OWNER} NOLOGIN`);
@@ -123,7 +123,7 @@ describe('the restored database stores and sorts text as its source', () => {
     while (!done) {
       const r = await watch.query<CollationRow>(
         `SELECT ${COLLATION_COLUMNS}
-           FROM pg_database d WHERE datname LIKE 'mnemosine_verif_%' AND pg_get_userbyid(datdba) = $1`,
+           FROM pg_database d WHERE datname LIKE 'mnemosyne_verif_%' AND pg_get_userbyid(datdba) = $1`,
         [ROLE]
       );
       seen.push(...r.rows.map((x) => readCollation(x).name));

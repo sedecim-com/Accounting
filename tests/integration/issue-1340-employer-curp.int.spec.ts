@@ -56,7 +56,7 @@ describe('#1340 · the CURP of an employer that is a natural person', () => {
     process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
     process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       p.option('-t, --tenant <id>');
       registerEntityCommand(p, {
         palette: plain as never,
@@ -64,7 +64,7 @@ describe('#1340 · the CURP of an employer that is a natural person', () => {
         reportError: (e: unknown) => { err.push(`${(e as Error).message}\n`); },
         home,
       });
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-t', f.tenantId]);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-t', f.tenantId]);
     } finally {
       process.stdout.write = write;
       process.stderr.write = writeErr;
@@ -129,7 +129,7 @@ describe('#1340 · the CURP of an employer that is a natural person', () => {
   it('without it the stamp is refused, naming entity edit --file, and nothing is sent', async () => {
     const err = await stamp().then(() => null, (e: unknown) => e as ValidationError);
     expect(err?.details).toEqual({ missing: ['payroll.cfdi.party.entity_curp'] });
-    expect(err?.message).toContain('`mnemosine entity edit CACX7605101P8 --file <file>`');
+    expect(err?.message).toContain('`mnemosyne entity edit CACX7605101P8 --file <file>`');
     expect(pac).not.toHaveBeenCalled();
   }, 120_000);
 
@@ -177,7 +177,7 @@ describe('#1340 · the CURP of an employer that is a natural person', () => {
 
     const without = await cli(['entity', 'create', 'BERENICE XIMO QUEZADA', '--tax-id', 'XIQB891116QE4', ...make]);
     expect(without.exitCode, without.err).toBe(0);
-    expect(without.err).toContain('mnemosine entity edit XIQB891116QE4 --file <file>');
+    expect(without.err).toContain('mnemosyne entity edit XIQB891116QE4 --file <file>');
   }, 180_000);
 
   it('a legal person is not asked for it and cannot be given one; nothing is written', async () => {

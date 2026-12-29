@@ -12,7 +12,7 @@ import { queryTrialBalanceRows, totalTrialBalance, LEDGER_SCALE } from './report
 // 024). Every other way rows reach the ledger — a migration, a bulk load,
 // a status change that is not a posting, a restore — leaves the views
 // behind, and they go stale WITHOUT SAYING SO. Nothing in the product
-// reads them today, but `mnemosine doctor`, an external BI tool or a
+// reads them today, but `mnemosyne doctor`, an external BI tool or a
 // future report will, and a silently stale balance is worse than a
 // missing one.
 //

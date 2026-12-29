@@ -1033,7 +1033,7 @@ export function inventorySubledgerBox(r: InventoryReconciliation, policyValue: s
       : null,
     r.causes.length > 0 ? `from ${named(r.causes, (c) => `${c.cause}${c.reference ? ` ${c.reference}` : ''} ${c.date} ${c.amount}`)}` : null,
     recosts.length > 0
-      ? `${recosts.length} re-costing draft(s) not reviewed: ${named(recosts, (d) => `${d.item} ${d.amount} dated ${d.date}`)} (mnemosine review)`
+      ? `${recosts.length} re-costing draft(s) not reviewed: ${named(recosts, (d) => `${d.item} ${d.amount} dated ${d.date}`)} (mnemosyne review)`
       : null,
     r.uncosted.length > 0
       ? `${r.uncosted.length} sale(s) with no cost yet: ${named(r.uncosted, (s) => `${s.invoice ?? s.date} ${s.item} x ${s.quantity}`)}`
@@ -2614,7 +2614,7 @@ export function barrerCuentasDeResultados(
 function avisarValorDesconocido(clave: string, valor: string, elegido: string): void {
   logger.warn(
     `The policy ${clave} is set to "${valor}", which is none of its options. ` +
-      `Using "${elegido}", the conservative one. Check the panel: mnemosine pending define ${clave}`
+      `Using "${elegido}", the conservative one. Check the panel: mnemosyne pending define ${clave}`
   );
 }
 
@@ -2693,8 +2693,8 @@ export function severidadDeResultadoSinBarrer(valorDelPanel: string): 'bloquear'
     logger.warn(
       'The policy severidad_resultado_sin_barrer holds "tolerancia", an option the panel no longer offers: ' +
         'the closing tolerance it promised never existed. It reads as "bloquear_cierre", as it always did. ' +
-        'Answer it again: mnemosine pending reopen severidad_resultado_sin_barrer, then ' +
-        'mnemosine pending define severidad_resultado_sin_barrer'
+        'Answer it again: mnemosyne pending reopen severidad_resultado_sin_barrer, then ' +
+        'mnemosyne pending define severidad_resultado_sin_barrer'
     );
     return 'bloquear';
   }

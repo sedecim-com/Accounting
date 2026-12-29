@@ -114,8 +114,8 @@ NODE_ENV=development
 # The same roles and shape as the `plan` and `integration` jobs of CI.
 # Connected as a superuser, RLS filters nothing: tenant isolation is proven by
 # the «Aislamiento por inquilino» job, which connects as mnemosine_app.
-DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosine_dev
-MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosine_dev
+DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosyne_dev
+MIGRATION_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/mnemosyne_dev
 TEST_ADMIN_DATABASE_URL=postgresql://postgres:postgres@localhost:5432/postgres
 
 VAULT_BACKEND=local-dev
@@ -149,10 +149,10 @@ docker_available() { command -v docker >/dev/null && with_timeout docker info >/
 start_docker_postgres() {
   local port=$1 password=$2 image
   image="postgres:$(ci_pg_major)"
-  if docker container inspect mnemosine-postgres >/dev/null 2>&1; then
-    docker start mnemosine-postgres >/dev/null
+  if docker container inspect mnemosyne-postgres >/dev/null 2>&1; then
+    docker start mnemosyne-postgres >/dev/null
   else
-    docker run -d --quiet --name mnemosine-postgres -p "$port:5432" -e POSTGRES_PASSWORD="$password" "$image" >/dev/null
+    docker run -d --quiet --name mnemosyne-postgres -p "$port:5432" -e POSTGRES_PASSWORD="$password" "$image" >/dev/null
   fi
 }
 
@@ -178,8 +178,8 @@ step_postgres() {
       started="started the local cluster on port $port"
     elif [ "$LOCAL_CLUSTER" = 0 ] && docker_available; then
       start_docker_postgres "$port" "$(url_part password "$admin")" \
-        || fail postgres "docker could not start the mnemosine-postgres container"
-      started="started the mnemosine-postgres container"
+        || fail postgres "docker could not start the mnemosyne-postgres container"
+      started="started the mnemosyne-postgres container"
     else
       fail postgres "nothing answers at $(masked "$admin"). Open the devcontainer, start a Postgres $(ci_pg_major) yourself, or, in a disposable container, run scripts/setup.sh --local-cluster"
     fi

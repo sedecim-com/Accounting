@@ -447,7 +447,7 @@
           "mexico-cfdi",
           "payroll",
           "reports",
-          "mnemosine",
+          "mnemosyne",
           "us-tax",
           "playbooks",
           "system",
@@ -467,7 +467,8 @@
           "niif-grupos",
           "niif-moneda-seguros-adopcion",
           "niif-interpretaciones",
-          "niif-pymes-convergencia"
+          "niif-pymes-convergencia",
+          "mnemosine"
         ],
         "type": "string"
       }

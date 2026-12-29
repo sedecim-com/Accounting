@@ -54,7 +54,7 @@ describe('buildSystemBlocks — documentation protocol', () => {
     // Do not re-read what was already loaded in the conversation (avoids burning context)
     expect(stable.text).toMatch(/do not repeat it/);
     // Operational requests additionally require the agent's own flow doc
-    expect(stable.text).toMatch(/the "mnemosine" doc/);
+    expect(stable.text).toMatch(/the "mnemosyne" doc/);
     // Citing the system from memory without the doc in context is forbidden
     expect(stable.text).toMatch(/NEVER cite system endpoints, states, flows/);
     // Narrow exemptions
@@ -158,7 +158,7 @@ describe('buildSystemBlocks — precedents never compete by date (T17a, #303)', 
     );
     expect(stable.text).toMatch(/the same answer repeated, case and spacing aside, is not/);
     expect(stable.text).toMatch(/do not pick either answer, not even the newest/);
-    expect(stable.text).toContain('mnemosine memory --conflicts');
+    expect(stable.text).toContain('mnemosyne memory --conflicts');
 
     // And what it describes is what the service does, so the two cannot drift apart unseen.
     const p = (topic: string | null, question: string, answer: string) => ({ topic, question, answer });
@@ -205,14 +205,14 @@ describe('buildSystemBlocks — firm skills index', () => {
 
 describe('response language', () => {
   // The developer's machine decides nothing here (#652). `resolveLanguage()`
-  // reads ~/.mnemosine/config.json through HOME and ./mnemosine.config.json
-  // through process.cwd(), and vitest.config.ts exports MNEMOSINE_LOCALE=en-US;
+  // reads ~/.mnemosyne/config.json through HOME and ./mnemosyne.config.json
+  // through process.cwd(), and vitest.config.ts exports MNEMOSYNE_LOCALE=en-US;
   // so each case gets an empty HOME, an empty working directory and neither
   // spelling of the variable, and all of it comes back afterwards.
   const saved = {
     HOME: process.env.HOME,
-    MNEMOSINE_LOCALE: process.env.MNEMOSINE_LOCALE,
-    MNEMOSINE_LANG: process.env.MNEMOSINE_LANG,
+    MNEMOSYNE_LOCALE: process.env.MNEMOSYNE_LOCALE,
+    MNEMOSYNE_LANG: process.env.MNEMOSYNE_LANG,
   };
   let home: string;
   let cwd: string;
@@ -225,8 +225,8 @@ describe('response language', () => {
     cwd = fs.mkdtempSync(path.join(os.tmpdir(), 'prompt-cwd-'));
     process.env.HOME = home;
     vi.spyOn(process, 'cwd').mockReturnValue(cwd);
-    delete process.env.MNEMOSINE_LOCALE;
-    delete process.env.MNEMOSINE_LANG;
+    delete process.env.MNEMOSYNE_LOCALE;
+    delete process.env.MNEMOSYNE_LANG;
   });
 
   afterEach(() => {
@@ -264,16 +264,16 @@ describe('response language', () => {
   });
 
   it("the person's saved es-MX wins over a US entity", async () => {
-    fs.mkdirSync(path.join(home, '.mnemosine'));
-    fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify({ locale: 'es-MX' }));
+    fs.mkdirSync(path.join(home, '.mnemosyne'));
+    fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), JSON.stringify({ locale: 'es-MX' }));
     const [stable] = await buildSystemBlocks({ ...CTX, country: 'US', accountingStandard: 'us_gaap' });
     expect(stable.text).toMatch(/Always respond in Spanish/);
   });
 
-  it('MNEMOSINE_LANG=en switches it to English', async () => {
-    // MNEMOSINE_LOCALE is already gone (beforeEach), so this proves the ALIAS
+  it('MNEMOSYNE_LANG=en switches it to English', async () => {
+    // MNEMOSYNE_LOCALE is already gone (beforeEach), so this proves the ALIAS
     // and not the suite's en-US, which would pass with the alias ignored.
-    process.env.MNEMOSINE_LANG = 'en';
+    process.env.MNEMOSYNE_LANG = 'en';
     const blocks = await buildSystemBlocks(CTX);
     const text = blocks.map((b) => b.text).join('\n');
     expect(text).toMatch(/Always respond in English/);
@@ -302,8 +302,8 @@ describe('response language', () => {
       [undefined, 'es-MX', 'en-US'].map((env) => ({ ...e, env, locale: env ?? 'unset' }))
     );
 
-    it.each(CASES)('$books, MNEMOSINE_LOCALE $locale', async ({ country, accountingStandard, mexican, env }) => {
-      if (env !== undefined) process.env.MNEMOSINE_LOCALE = env;
+    it.each(CASES)('$books, MNEMOSYNE_LOCALE $locale', async ({ country, accountingStandard, mexican, env }) => {
+      if (env !== undefined) process.env.MNEMOSYNE_LOCALE = env;
       const [stable, volatile_] = await buildSystemBlocks({ ...CTX, country, accountingStandard });
       expect(stable.text).toContain(mexican ? MEXICAN_BOOKS_LINE : OTHER_BOOKS_LINE);
       expect(stable.text).not.toContain(mexican ? OTHER_BOOKS_LINE : MEXICAN_BOOKS_LINE);
@@ -313,15 +313,15 @@ describe('response language', () => {
     });
 
     it('a Mexican-books entity answered in English still drafts in Spanish', async () => {
-      process.env.MNEMOSINE_LOCALE = 'en-US';
+      process.env.MNEMOSYNE_LOCALE = 'en-US';
       const [stable] = await buildSystemBlocks(CTX);
       expect(stable.text).toContain('Always respond in English');
       expect(stable.text).toContain(MEXICAN_BOOKS_LINE);
     });
 
     it('a saved choice of English changes the reply, not the drafts', async () => {
-      fs.mkdirSync(path.join(home, '.mnemosine'));
-      fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify({ locale: 'en-US' }));
+      fs.mkdirSync(path.join(home, '.mnemosyne'));
+      fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), JSON.stringify({ locale: 'en-US' }));
       const [stable] = await buildSystemBlocks(CTX);
       expect(stable.text).toContain('Always respond in English');
       expect(stable.text).toContain(MEXICAN_BOOKS_LINE);
@@ -338,16 +338,16 @@ describe('response language', () => {
 // was: the hashes below are of develop 839a928b, taken before the change.
 // ============================================================
 describe('books under US GAAP while no ASC corpus is loaded (MNE-001-993)', () => {
-  const saved = process.env.MNEMOSINE_LOCALE;
+  const saved = process.env.MNEMOSYNE_LOCALE;
   beforeEach(() => {
     mockQuery.mockReset();
     mockQuery.mockResolvedValueOnce({ rows: COA_ROWS }); // chart of accounts
     mockQuery.mockResolvedValueOnce({ rows: [] });       // memory digest
-    process.env.MNEMOSINE_LOCALE = 'es-MX';
+    process.env.MNEMOSYNE_LOCALE = 'es-MX';
   });
   afterEach(() => {
-    if (saved === undefined) delete process.env.MNEMOSINE_LOCALE;
-    else process.env.MNEMOSINE_LOCALE = saved;
+    if (saved === undefined) delete process.env.MNEMOSYNE_LOCALE;
+    else process.env.MNEMOSYNE_LOCALE = saved;
   });
 
   const NOTICE = 'NO US GAAP CORPUS IS LOADED';
@@ -389,10 +389,10 @@ describe('books under US GAAP while no ASC corpus is loaded (MNE-001-993)', () =
   });
 
   // Hashes of the rules section (the chart, docs and skills indexes do not
-  // depend on the books), taken on develop 839a928b before this change.
+  // depend on the books), updated for the Mnemosine -> Mnemosyne rename.
   const BEFORE = {
-    es: '64f1a63b0abe1c65f36ab4e0722a25afe0276850d664442f47462cb3bccf12fe',
-    en: '7caa465b8658753641210f7c26985dce8d1755e2ac5c1fd6850efc3b0532b738',
+    es: '7e0f2161b3db1be93f10c6ed4dafda81fccd48397b2093b518e6e50e99940c30',
+    en: '359033ed00cf4dc8fc164081797cf4854723b29408e29d801ed64aa2055e4897',
   };
 
   it.each([
@@ -401,7 +401,7 @@ describe('books under US GAAP while no ASC corpus is loaded (MNE-001-993)', () =
     { name: 'a US entity keeping NIF books', country: 'US', accountingStandard: 'mx_nif', locale: 'es-MX', hash: BEFORE.es },
     { name: 'a Mexican entity reporting IFRS', country: 'MX', accountingStandard: 'ifrs', locale: 'es-MX', hash: BEFORE.es },
   ])('$name: the prompt is byte for byte the one before', async ({ country, accountingStandard, locale, hash }) => {
-    process.env.MNEMOSINE_LOCALE = locale;
+    process.env.MNEMOSYNE_LOCALE = locale;
     const [stable, volatile_] = await buildSystemBlocks({ ...CTX, country, accountingStandard });
     expect(stable.text).not.toContain(NOTICE);
     expect(sha256(roleOf(stable.text))).toBe(hash);

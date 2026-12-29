@@ -17,7 +17,7 @@ Lo que ya existe y hace la tesis pensable — todo verificable en el árbol:
 
 ## El libro delgado y las dimensiones
 
-El patrón de industria que le da forma al corte es el **thin GL**: el mayor guarda el mínimo — catálogo corto, cuentas resumen — y el detalle vive en subledgers, con drill-back del saldo agregado al documento original. La referencia verificada es [Dynamics 365 Finance](https://learn.microsoft.com/en-us/dynamics365/finance/general-ledger/ledger-subledger). Para mnemosine la lectura es directa: los niveles altos son el libro delgado que un tercero ve; el detalle del despacho es el subledger.
+El patrón de industria que le da forma al corte es el **thin GL**: el mayor guarda el mínimo — catálogo corto, cuentas resumen — y el detalle vive en subledgers, con drill-back del saldo agregado al documento original. La referencia verificada es [Dynamics 365 Finance](https://learn.microsoft.com/en-us/dynamics365/finance/general-ledger/ledger-subledger). Para mnemosyne la lectura es directa: los niveles altos son el libro delgado que un tercero ve; el detalle del despacho es el subledger.
 
 El complemento es la dimensión: en Dynamics la cuenta es `main account + valores de dimensión`, y [NetSuite](https://docs.oracle.com/en/cloud/saas/netsuite/ns-online-help/section_4732448748.html) resuelve lo mismo con segmentos. La regla: la subcuenta responde "¿de quién es este saldo ante terceros?" (estructura estable, pública en sus niveles altos); la dimensión responde "¿cómo lo rebano para adentro?" (analítica, volátil, privada siempre). Si el despacho explota subcuentas por cliente o proyecto, cada alta engorda el catálogo y acerca detalle privado a los niveles públicos.
 
@@ -31,13 +31,13 @@ Las limitaciones del esquema actual, dichas primero:
 
 El modelo REA (McCarthy, 1982, The Accounting Review; [síntesis](https://en.wikipedia.org/wiki/Resources,_Events,_Agents)) registra Recursos, Eventos y Agentes de la realidad económica; los cargos y abonos desaparecen como objetos persistidos y las cuentas se **derivan** de los documentos fuente. La misma tesis en clave de software es el event sourcing de [Fowler](https://martinfowler.com/eaaDev/EventSourcing.html), quien señala que los asientos contables son event sourcing avant la lettre.
 
-mnemosine ya vive esto a medias: el CFDI o el estado de cuenta es el evento, la clasificación con sus hechos y decisiones es la interpretación auditada, y el asiento es la proyección. La lente no pide adoptar REA; pide reconocer una consecuencia: **el asiento público de nivel alto es una proyección más del mismo evento**, igual de derivada que la privada. De ahí que la agregación pública sea vista y jamás tabla — lo derivado no se persiste, se calcula, y por eso no puede descuadrar.
+mnemosyne ya vive esto a medias: el CFDI o el estado de cuenta es el evento, la clasificación con sus hechos y decisiones es la interpretación auditada, y el asiento es la proyección. La lente no pide adoptar REA; pide reconocer una consecuencia: **el asiento público de nivel alto es una proyección más del mismo evento**, igual de derivada que la privada. De ahí que la agregación pública sea vista y jamás tabla — lo derivado no se persiste, se calcula, y por eso no puede descuadrar.
 
 ## Lo que sobrevive de la triple entrada — sin blockchain
 
 El paper de la triple entrada ([Grigg](https://iang.org/papers/triple_entry.html)) no menciona blockchain. Son Alice, Bob e Ivan, y un **recibo firmado** que contiene la instrucción y la confirmación, selladas con firma digital: "the receipt is the transaction". Lo que sobrevive es exactamente eso: evidencia compartida y firmada entre partes — sin cadena, sin minado, sin gas.
 
-Para mnemosine esto reencuadra el anclaje Bitcoin simulado que está en decisión de retiro: lo que el inversionista necesita no es un bloque, es **un recibo que el despacho no pueda reescribir y que él pueda re-verificar**. El `entry_hash` por asiento que la 041 ya protege, más una firma del servidor sobre la balanza agregada del periodo, ES un recibo de Grigg. La fila simulada de "anclaje" no aporta nada que ese recibo no dé — y fabrica lo que el recibo no fabricaría. La propuesta del tramo: retirar el anclaje simulado a favor del recibo firmado. La llave que firma se nombra por perfil (`api_key_env`/`api_key_cmd`), y jamás es la e.firma ni el CSD, que no salen de la bóveda.
+Para mnemosyne esto reencuadra el anclaje Bitcoin simulado que está en decisión de retiro: lo que el inversionista necesita no es un bloque, es **un recibo que el despacho no pueda reescribir y que él pueda re-verificar**. El `entry_hash` por asiento que la 041 ya protege, más una firma del servidor sobre la balanza agregada del periodo, ES un recibo de Grigg. La fila simulada de "anclaje" no aporta nada que ese recibo no dé — y fabrica lo que el recibo no fabricaría. La propuesta del tramo: retirar el anclaje simulado a favor del recibo firmado. La llave que firma se nombra por perfil (`api_key_env`/`api_key_cmd`), y jamás es la e.firma ni el CSD, que no salen de la bóveda.
 
 ## La arquitectura pública/privada, por fases — todas bloqueadas por G1
 
@@ -47,11 +47,11 @@ Para mnemosine esto reencuadra el anclaje Bitcoin simulado que está en decisió
 
 **X3 — divulgación a inversionistas (bloqueada por X2 y por el retiro del anclaje).** No una página pública: un paquete por inversionista al estilo data room — la balanza del periodo en [iXBRL](https://www.xbrl.org/the-standard/what/ixbrl/) (un solo documento legible por humano y por máquina, [spec 1.1](https://www.xbrl.org/Specification/inlineXBRL-part1/REC-2013-11-18/inlineXBRL-part1-REC-2013-11-18.html)) más PDF, con el recibo firmado adjunto, bajo acceso nominal con marca de agua y **bitácora inmutable de quién vio qué versión y cuándo** (práctica estándar de los [data rooms](https://www.intralinks.com/guides/leveraging-virtual-data-rooms)). El principio viene de [Regulation FD](https://www.law.cornell.edu/cfr/text/17/243.100): no aplica a la PyME mexicana, pero fija el diseño — la divulgación selectiva sin bitácora es el pecado, no la selectividad. Pregunta abierta declarada: la taxonomía iXBRL mexicana aplicable no quedó verificada en fuente oficial.
 
-El relato comercial que la lente habilita — y solo entonces — es el del [continuous accounting](https://www.blackline.com/ebooks/continuous-accounting/): el inversionista no ve un PDF trimestral, ve una balanza de niveles altos siempre al día y siempre cuadrada, porque el refresco sale del posteo y el cierre es continuo. mnemosine ya está estructuralmente ahí; lo que falta es que los números merezcan el escaparate. Por eso G1 va primero.
+El relato comercial que la lente habilita — y solo entonces — es el del [continuous accounting](https://www.blackline.com/ebooks/continuous-accounting/): el inversionista no ve un PDF trimestral, ve una balanza de niveles altos siempre al día y siempre cuadrada, porque el refresco sale del posteo y el cierre es continuo. mnemosyne ya está estructuralmente ahí; lo que falta es que los números merezcan el escaparate. Por eso G1 va primero.
 
 ## Lo que la industria confirma
 
-| Sistema / idea | Qué le toma mnemosine |
+| Sistema / idea | Qué le toma mnemosyne |
 |---|---|
 | [Modern Treasury Ledgers](https://docs.moderntreasury.com/ledgers/docs/ledgers-overview) ([guarantees](https://docs.moderntreasury.com/docs/ledgers-guarantees)) | Sus garantías — posteado inmutable salvo metadatos, archivo en vez de borrado — son el gemelo de la lista blanca de la 041 |
 | [TigerBeetle](https://docs.tigerbeetle.com/) ([debit-credit](https://docs.tigerbeetle.com/concepts/debit-credit/)) | Confirmación de que "corregir = asiento nuevo, jamás edición" es patrón de industria, elevado ahí a motor de almacenamiento |

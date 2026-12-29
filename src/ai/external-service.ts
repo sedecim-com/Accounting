@@ -24,7 +24,7 @@ import type { AgentContext } from './context.js';
 // - Deterministic diff of remote vs local trial balance (the AI
 //   interprets, the code compares).
 // - Outbox: writes to the external system stay pending and are
-//   executed by the human (mnemosine outbox) with an atomic claim.
+//   executed by the human (mnemosyne outbox) with an atomic claim.
 // ============================================================
 
 const DIFF_TOLERANCE = new Decimal('0.01');
@@ -377,7 +377,7 @@ export async function executeExternalOp(
     }
     // Guarded failure transition: only OUR 'executing' claim may become
     // 'failed'. If the guard misses, the row was concurrently recovered
-    // (mnemosine outbox) — the recovered status is left untouched; we
+    // (mnemosyne outbox) — the recovered status is left untouched; we
     // log and rethrow instead of clobbering it (never silent).
     const failed = await query(
       `UPDATE ai_external_ops SET status = 'failed', error = $1
@@ -402,7 +402,7 @@ export async function executeExternalOp(
 
   // Guarded terminal transition: only OUR 'executing' claim may become
   // 'executed'. If the guard misses, the row was concurrently recovered
-  // (mnemosine outbox reset it while the adapter call was in flight) —
+  // (mnemosyne outbox reset it while the adapter call was in flight) —
   // NEVER overwrite that recovery: log and throw so the operator
   // reconciles manually (the external write DID land).
   const done = await query(

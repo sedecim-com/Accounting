@@ -198,14 +198,14 @@ describe('a paycheck paid on 15 January 2027, one per area, to the cent', () => 
     process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
     process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
     try {
-      const program = new Command('mnemosine');
+      const program = new Command('mnemosyne');
       registerPayRunCommand(program, {
         palette: plain,
         shutdown: (c: number) => { exitCode = c; },
         reportError: (e: unknown) => { errs.push(e); },
         confirm: async () => true,
       });
-      await program.parseAsync(['node', 'mnemosine', 'pay-run', 'calculate', runId, '--file', file, '--json',
+      await program.parseAsync(['node', 'mnemosyne', 'pay-run', 'calculate', runId, '--file', file, '--json',
         '-e', f.entityId, '-t', f.tenantId, '-u', email]);
     } finally {
       process.stdout.write = write;

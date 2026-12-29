@@ -82,7 +82,7 @@ describe('the trial-balance box reads the beginnings the carry left', () => {
     expect(explained.renglones).toContainEqual({
       account: '1111', carried_opening: '100000.0000', ledger_opening: '97000.0000', difference: '3000.0000',
     });
-    expect(explained.remedio).toMatch(/^mnemosine close --period <period> --hard/);
+    expect(explained.remedio).toMatch(/^mnemosyne close --period <period> --hard/);
 
     // Sealing May carries the correction down to July, and the box is green again.
     await hardClosePeriod(f.periodos[5], f.entityId, f.userId, 'sealed after the correction');

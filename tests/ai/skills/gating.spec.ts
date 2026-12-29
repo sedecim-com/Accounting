@@ -14,7 +14,7 @@ import {
 const NO_REQUIRES: SkillRequires = { bins: [], env: [], config: [] };
 
 function tmpDirWithBin(bin: string): string {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-gating-'));
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-gating-'));
   fs.writeFileSync(path.join(dir, bin), '#!/bin/sh\n');
   return dir;
 }

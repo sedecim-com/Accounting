@@ -21,13 +21,13 @@ import { Copy, Play, ShieldAlert } from 'lucide-react';
 import { kbIndex, loadOpenApiCatalog } from '@/services/kb-service';
 import {
   buildHeaders,
-  executeMnemosineRequest,
+  executeMnemosyneRequest,
   generateIdempotencyKey,
   type ApiExecutionResult,
-} from '@/services/mnemosine-api';
+} from '@/services/mnemosyne-api';
 import { useApp } from '@/context/AppContext';
 import { MethodBadge, RiskBadge, SoftLabel } from '@/components/SoftLabel';
-import type { OpenApiOperation } from '@/types/mnemosine';
+import type { OpenApiOperation } from '@/types/mnemosyne';
 
 export const ApiExplorerPage: React.FC = () => {
   const navigate = useNavigate();
@@ -137,7 +137,7 @@ export const ApiExplorerPage: React.FC = () => {
         }
       }
 
-      const res = await executeMnemosineRequest(apiConfig, selected.method, resolvedPath, parsedBody, queryParams, {
+      const res = await executeMnemosyneRequest(apiConfig, selected.method, resolvedPath, parsedBody, queryParams, {
         dryRun,
         idempotencyKey: useIdemp && selected.method !== 'GET' ? generateIdempotencyKey() : undefined,
       });
@@ -172,7 +172,7 @@ export const ApiExplorerPage: React.FC = () => {
     }
     if (hasBody) parts.push(`  -d '${bodyText.replace(/'/g, "'\\''")}'`);
     navigator.clipboard?.writeText(parts.join(' \\\n'));
-    notify('Comando curl copiado al portapapeles (con cabeceras Mnemosine).');
+    notify('Comando curl copiado al portapapeles (con cabeceras Mnemosyne).');
   };
 
   return (

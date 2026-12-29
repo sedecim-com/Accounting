@@ -2,15 +2,15 @@
 
 Regenerate with: `npx tsx scripts/generate-cli-reference.ts`.
 
-This is the EXACT surface of the `mnemosine` binary: quote commands and
+This is the EXACT surface of the `mnemosyne` binary: quote commands and
 flags verbatim when guiding a human — never invent a flag that is not
 listed here. When a flow needs several commands, give them in order.
 
 Notes for the agent:
 - The global option `-T, --tenant <uuid>` scopes EVERY command under
   row-level security. Precedence, highest first: this flag, then the
-  `MNEMOSINE_TENANT` environment variable, then the `tenant` key in a
-  config file (./mnemosine.config.json before ~/.mnemosine/config.json).
+  `MNEMOSYNE_TENANT` environment variable, then the `tenant` key in a
+  config file (./mnemosyne.config.json before ~/.mnemosyne/config.json).
 - It is listed only on the root help below, but the long spelling
   `--tenant <uuid>` is taken before AND after any subcommand. The short
   spelling is `-T` at the root and `-t` only on the subcommands whose own
@@ -21,12 +21,12 @@ Notes for the agent:
 - A well-formed tenant that does NOT exist exits 3 when it came from the
   FLAG and the command reads tenant-scoped data (`whoami`, `providers` and
   `lang`, among the few that read none, skip the check). When it came from
-  `MNEMOSINE_TENANT` or from a config file instead, the run only warns on
+  `MNEMOSYNE_TENANT` or from a config file instead, the run only warns on
   stderr and CONTINUES: it ends with an empty report and exit 0. So never
   report "no rows" as an empty ledger without reading stderr first.
 - With `--json` (or `--format json` / `--format ndjson`), a command that
   fails leaves stdout empty and writes ONE line of JSON as the last line of
-  stderr: `{"schema": "mnemosine.error/1", "exit_code", "key", "params",
+  stderr: `{"schema": "mnemosyne.error/1", "exit_code", "key", "params",
   "message", "remedy"}`. `exit_code` is the code the process exits with;
   `key` and `params` are stable in every language (`key` is null when the
   error has none); `message` and `remedy` are for the person, in their
@@ -36,25 +36,25 @@ Notes for the agent:
 - Spanish aliases (shown as `name|alias`) are equivalent to the English
   names; use whichever matches the user's language.
 
-## `mnemosine` (root)
+## `mnemosyne` (root)
 
 ```
-Usage: mnemosine [options] [command]
+Usage: mnemosyne [options] [command]
 
 AI accounting assistant — converse with your accounting from the terminal
 
 Options:
   -V, --version                          output the version number
-  -T, --tenant <uuid>                    Tenant to operate on. Precedence: this flag > MNEMOSINE_TENANT > mnemosine.config.json. Scopes EVERY query via RLS
-  --locale <tag>                         Language and formatting of what is PRINTED (es-MX|en-US). Precedence: this flag > MNEMOSINE_LOCALE (MNEMOSINE_LANG is a permanent alias) > ~/.mnemosine/config.json > ./mnemosine.config.json > the language of the entity in context > es-MX. Never changes what is filed with an authority
+  -T, --tenant <uuid>                    Tenant to operate on. Precedence: this flag > MNEMOSYNE_TENANT > mnemosyne.config.json. Scopes EVERY query via RLS
+  --locale <tag>                         Language and formatting of what is PRINTED (es-MX|en-US). Precedence: this flag > MNEMOSYNE_LOCALE (MNEMOSYNE_LANG is a permanent alias) > ~/.mnemosyne/config.json > ./mnemosyne.config.json > the language of the entity in context > es-MX. Never changes what is filed with an authority
   -h, --help                             display help for command
 
 Commands:
-  entities|entidades                     Lists the active legal entities (deprecated: use `mnemosine entity list`)
-  providers|proveedores                  Lists the configured model providers (built-in + mnemosine.config.json)
+  entities|entidades                     Lists the active legal entities (deprecated: use `mnemosyne entity list`)
+  providers|proveedores                  Lists the configured model providers (built-in + mnemosyne.config.json)
   ask|pregunta [options] <question...>   Asks a single question and exits
   chat [options]                         Opens an interactive chat session (default)
-  sessions|sesiones [options]            Lists recent chat sessions (resume one with: mnemosine chat --resume <id>)
+  sessions|sesiones [options]            Lists recent chat sessions (resume one with: mnemosyne chat --resume <id>)
   drafts|borradores [options]            Lists the journal entry drafts created by the AI
   review|revisar [options]               Reviews pending drafts: approve (creates and posts the journal entry), correct then approve, or reject — a rejection can seed the criterion for next time
   ingest|ingesta [options] <files...>    Batch ingestion of CFDIs (XML): rules → AI classification → drafts (or auto-post by thresholds)
@@ -144,48 +144,48 @@ Commands:
   help [command]                         display help for command
 ```
 
-## `mnemosine entities` (alias: entidades)
+## `mnemosyne entities` (alias: entidades)
 
 ```
-Usage: mnemosine entities|entidades [options]
+Usage: mnemosyne entities|entidades [options]
 
-Lists the active legal entities (deprecated: use `mnemosine entity list`)
+Lists the active legal entities (deprecated: use `mnemosyne entity list`)
 
 Options:
   -h, --help  display help for command
 
 Examples:
   # The active legal entities of this tenant (`entity list` supersedes this).
-  mnemosine entities
+  mnemosyne entities
 ```
 
-## `mnemosine providers` (alias: proveedores)
+## `mnemosyne providers` (alias: proveedores)
 
 ```
-Usage: mnemosine providers|proveedores [options] [command]
+Usage: mnemosyne providers|proveedores [options] [command]
 
-Lists the configured model providers (built-in + mnemosine.config.json)
+Lists the configured model providers (built-in + mnemosyne.config.json)
 
 Options:
   -h, --help                           display help for command
 
 Commands:
   approve|aprobar [options] <profile>  Approves, for you alone, what a profile
-                                       of this folder's mnemosine.config.json
+                                       of this folder's mnemosyne.config.json
                                        runs or sends, or the host where its .env
                                        leads your key (as direnv allow)
 
 Examples:
   # Which model providers are configured, and whether their API key is present.
-  mnemosine providers
+  mnemosyne providers
 ```
 
-### `mnemosine providers approve` (alias: aprobar)
+### `mnemosyne providers approve` (alias: aprobar)
 
 ```
-Usage: mnemosine providers approve|aprobar [options] <profile>
+Usage: mnemosyne providers approve|aprobar [options] <profile>
 
-Approves, for you alone, what a profile of this folder's mnemosine.config.json
+Approves, for you alone, what a profile of this folder's mnemosyne.config.json
 runs or sends, or the host where its .env leads your key (as direnv allow)
 
 Arguments:
@@ -197,16 +197,16 @@ Options:
   -h, --help  display help for command
 
 Examples:
-  Read providers.vault.api_key_cmd in ./mnemosine.config.json first; then approve it for you:
-    mnemosine providers approve vault
+  Read providers.vault.api_key_cmd in ./mnemosyne.config.json first; then approve it for you:
+    mnemosyne providers approve vault
   ANTHROPIC_BASE_URL in ./.env leads to a host you trust with your own key:
-    mnemosine providers approve anthropic
+    mnemosyne providers approve anthropic
 ```
 
-## `mnemosine ask` (alias: pregunta)
+## `mnemosyne ask` (alias: pregunta)
 
 ```
-Usage: mnemosine ask|pregunta [options] <question...>
+Usage: mnemosyne ask|pregunta [options] <question...>
 
 Asks a single question and exits
 
@@ -215,54 +215,54 @@ Arguments:
 
 Options:
   -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
-  -p, --provider <name>    Model provider (see: mnemosine providers)
+  -p, --provider <name>    Model provider (see: mnemosyne providers)
   -m, --model <model>      Override the profile model
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
 Examples:
   # One question, one answer, no interactive session.
-  mnemosine ask "How much creditable VAT did I accrue in July"
+  mnemosyne ask "How much creditable VAT did I accrue in July"
   # Ask about one client, on a named provider.
-  mnemosine ask "Balance of account 1111 at the July close" --entity "Molinos del Bajio" --provider anthropic
+  mnemosyne ask "Balance of account 1111 at the July close" --entity "Molinos del Bajio" --provider anthropic
 ```
 
-## `mnemosine chat`
+## `mnemosyne chat`
 
 ```
-Usage: mnemosine chat [options]
+Usage: mnemosyne chat [options]
 
 Opens an interactive chat session (default)
 
 Options:
   -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
-  -p, --provider <name>    Model provider (see: mnemosine providers)
+  -p, --provider <name>    Model provider (see: mnemosyne providers)
   -m, --model <model>      Override the profile model
   --continue               Resume the latest session of this terminal/entity
                            (transcript continuity; the model context starts
                            fresh)
-  --resume <id>            Resume a specific session by id (see: mnemosine
+  --resume <id>            Resume a specific session by id (see: mnemosyne
                            sessions)
   --no-banner              Suppress the startup banner (also:
-                           MNEMOSINE_NO_BANNER=1)
+                           MNEMOSYNE_NO_BANNER=1)
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
 Examples:
   # Open a session against the entity you last worked on.
-  mnemosine chat
+  mnemosyne chat
   # Pick up the transcript of this terminal's last session.
-  mnemosine chat --continue
-  # Resume one session by id (list them with `mnemosine sessions`).
-  mnemosine chat --resume 6f1b0c2e-6d3a-4a8e-9a4c-2a3b4c5d6e7f
+  mnemosyne chat --continue
+  # Resume one session by id (list them with `mnemosyne sessions`).
+  mnemosyne chat --resume 6f1b0c2e-6d3a-4a8e-9a4c-2a3b4c5d6e7f
 ```
 
-## `mnemosine sessions` (alias: sesiones)
+## `mnemosyne sessions` (alias: sesiones)
 
 ```
-Usage: mnemosine sessions|sesiones [options]
+Usage: mnemosyne sessions|sesiones [options]
 
-Lists recent chat sessions (resume one with: mnemosine chat --resume <id>)
+Lists recent chat sessions (resume one with: mnemosyne chat --resume <id>)
 
 Options:
   -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
@@ -271,15 +271,15 @@ Options:
 
 Examples:
   # The most recent chat sessions of the active entity.
-  mnemosine sessions
+  mnemosyne sessions
   # The last five, for one client.
-  mnemosine sessions --entity "Molinos del Bajio" --limit 5
+  mnemosyne sessions --entity "Molinos del Bajio" --limit 5
 ```
 
-## `mnemosine drafts` (alias: borradores)
+## `mnemosyne drafts` (alias: borradores)
 
 ```
-Usage: mnemosine drafts|borradores [options]
+Usage: mnemosyne drafts|borradores [options]
 
 Lists the journal entry drafts created by the AI
 
@@ -290,15 +290,15 @@ Options:
 
 Examples:
   # Every draft the AI created that nobody has looked at yet.
-  mnemosine drafts --status pending_review
+  mnemosyne drafts --status pending_review
   # The rejected ones, for a named entity.
-  mnemosine drafts --status rejected --entity "Molinos del Bajio SA de CV"
+  mnemosyne drafts --status rejected --entity "Molinos del Bajio SA de CV"
 ```
 
-## `mnemosine review` (alias: revisar)
+## `mnemosyne review` (alias: revisar)
 
 ```
-Usage: mnemosine review|revisar [options]
+Usage: mnemosyne review|revisar [options]
 
 Reviews pending drafts: approve (creates and posts the journal entry), correct
 then approve, or reject — a rejection can seed the criterion for next time
@@ -316,17 +316,17 @@ Options:
 
 Examples:
   # Walk the pending drafts one by one; approving POSTS to the ledger.
-  mnemosine review
+  mnemosyne review
   # See what would be posted without moving a balance.
-  mnemosine review --dry-run
+  mnemosyne review --dry-run
   # Attribute the review to a named reviewer and skip the prompt.
-  mnemosine review --user contador@despacho.mx --yes
+  mnemosyne review --user contador@despacho.mx --yes
 ```
 
-## `mnemosine ingest` (alias: ingesta)
+## `mnemosyne ingest` (alias: ingesta)
 
 ```
-Usage: mnemosine ingest|ingesta [options] <files...>
+Usage: mnemosyne ingest|ingesta [options] <files...>
 
 Batch ingestion of CFDIs (XML): rules → AI classification → drafts (or auto-post
 by thresholds)
@@ -337,7 +337,7 @@ Arguments:
 
 Options:
   -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
-  -p, --provider <name>    Model provider (see: mnemosine providers)
+  -p, --provider <name>    Model provider (see: mnemosyne providers)
   -m, --model <model>      Override the profile model
   -u, --user <email>       User the ingestion is attributed to (default: sole
                            active user)
@@ -363,25 +363,25 @@ Options:
 
 Examples:
   # Read a month of received CFDIs; everything lands as a draft to review.
-  mnemosine ingest ./cfdi/julio/*.xml
+  mnemosyne ingest ./cfdi/julio/*.xml
   # See what it would classify, writing nothing and posting nothing.
-  mnemosine ingest ./cfdi/julio/PCE180412TF4_A4471.xml --dry-run
+  mnemosyne ingest ./cfdi/julio/PCE180412TF4_A4471.xml --dry-run
   # Turn auto-posting OFF for this run, even if the firm's panel allows it.
-  mnemosine ingest ./cfdi/julio/*.xml --no-auto-post --user contador@despacho.mx
+  mnemosyne ingest ./cfdi/julio/*.xml --no-auto-post --user contador@despacho.mx
   # Confirm the auto-posting the panel already authorized, with your own ceiling.
-  mnemosine ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.95 --max-amount 20000
+  mnemosyne ingest ./cfdi/julio/*.xml --auto-post --min-confidence 0.95 --max-amount 20000
   # Reprocess the CFDI whose processing failed (model down, no key) instead of «duplicate».
-  mnemosine ingest ./cfdi/julio/*.xml --retry
+  mnemosyne ingest ./cfdi/julio/*.xml --retry
   # Load the SAT census of the month from the portal's metadata file.
-  mnemosine ingest ./sat/julio-recibidos.txt --kind metadata
+  mnemosyne ingest ./sat/julio-recibidos.txt --kind metadata
   # Load the census from a SAT package of XML, and ingest each CFDI in it.
-  mnemosine ingest ./sat/julio-emitidos.zip --kind zip
+  mnemosyne ingest ./sat/julio-emitidos.zip --kind zip
 ```
 
-## `mnemosine lang` (alias: idioma)
+## `mnemosyne lang` (alias: idioma)
 
 ```
-Usage: mnemosine lang|idioma [options] [language]
+Usage: mnemosyne lang|idioma [options] [language]
 
 Shows or sets your language: the CLI and the agent's answers (Spanish command
 aliases always work)
@@ -391,24 +391,24 @@ Arguments:
               language in effect and what decided it
 
 Options:
-  --unset     remove the language saved in ~/.mnemosine/config.json, so the next
+  --unset     remove the language saved in ~/.mnemosyne/config.json, so the next
               source decides again
   -y, --yes   skip the confirmation prompt
   -h, --help  display help for command
 
 Examples:
   Which language the CLI and the agent use right now, and what decided it:
-    mnemosine lang
-  Use Spanish for both; it is saved in ~/.mnemosine/config.json:
-    mnemosine lang es
+    mnemosyne lang
+  Use Spanish for both; it is saved in ~/.mnemosyne/config.json:
+    mnemosyne lang es
   Remove that choice, so the next source decides again:
-    mnemosine lang --unset
+    mnemosyne lang --unset
 ```
 
-## `mnemosine onboard` (alias: alta)
+## `mnemosyne onboard` (alias: alta)
 
 ```
-Usage: mnemosine onboard|alta [options]
+Usage: mnemosyne onboard|alta [options]
 
 Imports a client's accounting from an external system (chart of accounts +
 opening balances)
@@ -425,7 +425,7 @@ Options:
   --balance-account <code>  Balancing account if the remote trial balance does
                             not sum to zero (e.g. 3200)
   --post                    Post the opening balance immediately (default: stays
-                            as a draft for mnemosine review)
+                            as a draft for mnemosyne review)
   --dry-run                 Only show the plan, without executing anything
   -y, --yes                 skip the confirmation prompt
   --idempotency-key <key>   client dedupe key, stored on success: a retry with
@@ -434,17 +434,17 @@ Options:
 
 Examples:
   # Plan the import from the client's current system, writing nothing.
-  mnemosine onboard --provider contalink --cutoff 2026-06-30 --dry-run
+  mnemosyne onboard --provider contalink --cutoff 2026-06-30 --dry-run
   # Bring in the chart and the opening balances; they wait as a draft.
-  mnemosine onboard --provider contalink --cutoff 2026-06-30 --entity "Molinos del Bajio"
+  mnemosyne onboard --provider contalink --cutoff 2026-06-30 --entity "Molinos del Bajio"
   # Post the opening entry now, balancing the remainder to prior-year results.
-  mnemosine onboard --provider contalink --cutoff 2026-06-30 --balance-account 3200 --post --yes
+  mnemosyne onboard --provider contalink --cutoff 2026-06-30 --balance-account 3200 --post --yes
 ```
 
-## `mnemosine outbox` (alias: envio, envios)
+## `mnemosyne outbox` (alias: envio, envios)
 
 ```
-Usage: mnemosine outbox|envio [options] [command]
+Usage: mnemosyne outbox|envio [options] [command]
 
 Operations queued for external accounting systems: list, review and execute
 
@@ -464,10 +464,10 @@ Commands:
                                   --live)
 ```
 
-### `mnemosine outbox list` (alias: listar)
+### `mnemosyne outbox list` (alias: listar)
 
 ```
-Usage: mnemosine outbox list|listar [options]
+Usage: mnemosyne outbox list|listar [options]
 
 List queued external operations (default: pending)
 
@@ -488,15 +488,15 @@ Options:
 
 Examples:
   # The operations queued for the client's external system.
-  mnemosine outbox list
+  mnemosyne outbox list
   # Everything that failed, as JSON to attach to a ticket.
-  mnemosine outbox list --status failed --json
+  mnemosyne outbox list --status failed --json
 ```
 
-### `mnemosine outbox run` (alias: ejecutar)
+### `mnemosyne outbox run` (alias: ejecutar)
 
 ```
-Usage: mnemosine outbox run|ejecutar [options] [id...]
+Usage: mnemosyne outbox run|ejecutar [options] [id...]
 
 Execute queued operations against the client's external system (the real effect
 requires --live)
@@ -520,15 +520,15 @@ Options:
 
 Examples:
   # Work the queue interactively; nothing reaches the client's system yet.
-  mnemosine outbox run --dry-run
+  mnemosyne outbox run --dry-run
   # Execute two operations FOR REAL against the client's system.
-  mnemosine outbox run 3f2a9c14-8b0e-4d55-9c31-77a0d2f4b8e6 8a1c5d90-2b47-4e6f-b0d3-91e2a7c4f5b6 --live --yes
+  mnemosyne outbox run 3f2a9c14-8b0e-4d55-9c31-77a0d2f4b8e6 8a1c5d90-2b47-4e6f-b0d3-91e2a7c4f5b6 --live --yes
 ```
 
-## `mnemosine question` (alias: duda, questions, dudas)
+## `mnemosyne question` (alias: duda, questions, dudas)
 
 ```
-Usage: mnemosine question|duda [options] [command]
+Usage: mnemosyne question|duda [options] [command]
 
 The agent's pending questions: list, answer (saved as a precedent) or dismiss
 
@@ -543,10 +543,10 @@ Commands:
   answer|responder [options] [id] [answer...]  Answer a question (the answer is saved as a precedent), or work the pending queue
 ```
 
-### `mnemosine question list` (alias: listar)
+### `mnemosyne question list` (alias: listar)
 
 ```
-Usage: mnemosine question list|listar [options]
+Usage: mnemosyne question list|listar [options]
 
 List the agent's questions (default: pending)
 
@@ -567,15 +567,15 @@ Options:
 
 Examples:
   # The questions the agent is waiting on.
-  mnemosine question list
+  mnemosyne question list
   # The ones already answered, as CSV for the file.
-  mnemosine question list --status answered --format csv
+  mnemosyne question list --status answered --format csv
 ```
 
-### `mnemosine question answer` (alias: responder)
+### `mnemosyne question answer` (alias: responder)
 
 ```
-Usage: mnemosine question answer|responder [options] [id] [answer...]
+Usage: mnemosyne question answer|responder [options] [id] [answer...]
 
 Answer a question (the answer is saved as a precedent), or work the pending
 queue
@@ -594,17 +594,17 @@ Options:
 
 Examples:
   # Work the pending queue one question at a time.
-  mnemosine question answer
+  mnemosyne question answer
   # Answer one by id; the answer is stored as a precedent.
-  mnemosine question answer 5d2e7a10-93cf-4b62-8a71-0c4e6f8b2d19 "Va a gastos: mantenimiento menor, no capitaliza"
+  mnemosyne question answer 5d2e7a10-93cf-4b62-8a71-0c4e6f8b2d19 "Va a gastos: mantenimiento menor, no capitaliza"
   # Pick option 2 of the ones the question offers.
-  mnemosine question answer 5d2e7a10-93cf-4b62-8a71-0c4e6f8b2d19 2
+  mnemosyne question answer 5d2e7a10-93cf-4b62-8a71-0c4e6f8b2d19 2
 ```
 
-## `mnemosine sat`
+## `mnemosyne sat`
 
 ```
-Usage: mnemosine sat [options] [command]
+Usage: mnemosyne sat [options] [command]
 
 SAT services (e.firma credentials and the CFDI bulk download)
 
@@ -622,10 +622,10 @@ Commands:
   help [command]          display help for command
 ```
 
-### `mnemosine sat cred`
+### `mnemosyne sat cred`
 
 ```
-Usage: mnemosine sat cred [options] [command]
+Usage: mnemosyne sat cred [options] [command]
 
 Fiscal credentials (e.firma)
 
@@ -643,10 +643,10 @@ Commands:
   help [command]             display help for command
 ```
 
-#### `mnemosine sat cred add` (alias: agregar)
+#### `mnemosyne sat cred add` (alias: agregar)
 
 ```
-Usage: mnemosine sat cred add|agregar [options]
+Usage: mnemosyne sat cred add|agregar [options]
 
 Registers the e.firma of an entity (validates locally; storing in the vault
 requires --live)
@@ -672,15 +672,15 @@ Options:
 
 Examples:
   # Validate the e.firma locally, without asking for the passphrase or storing anything.
-  mnemosine sat cred add --cer firma.cer --key firma.key --dry-run
+  mnemosyne sat cred add --cer firma.cer --key firma.key --dry-run
   # Store it in the vault for the entity (asks for the passphrase and the typed consent).
-  mnemosine sat cred add --cer firma.cer --key firma.key --entity "Demo Corp" --live
+  mnemosyne sat cred add --cer firma.cer --key firma.key --entity "Demo Corp" --live
 ```
 
-#### `mnemosine sat cred status` (alias: estado)
+#### `mnemosyne sat cred status` (alias: estado)
 
 ```
-Usage: mnemosine sat cred status|estado [options]
+Usage: mnemosyne sat cred status|estado [options]
 
 Shows the entity credentials and their validity
 
@@ -689,10 +689,10 @@ Options:
   -h, --help               display help for command
 ```
 
-#### `mnemosine sat cred audit` (alias: auditoria)
+#### `mnemosyne sat cred audit` (alias: auditoria)
 
 ```
-Usage: mnemosine sat cred audit|auditoria [options]
+Usage: mnemosyne sat cred audit|auditoria [options]
 
 Credential access history (who used it, when and what for)
 
@@ -702,10 +702,10 @@ Options:
   -h, --help               display help for command
 ```
 
-#### `mnemosine sat cred revoke` (alias: revocar)
+#### `mnemosyne sat cred revoke` (alias: revocar)
 
 ```
-Usage: mnemosine sat cred revoke|revocar [options]
+Usage: mnemosyne sat cred revoke|revocar [options]
 
 Revokes the credential and deletes the material from the vault (irreversible)
 
@@ -722,15 +722,15 @@ Options:
 
 Examples:
   # See what a revocation would do, without touching the vault.
-  mnemosine sat cred revoke --entity "Demo Corp" --reason "e.firma renewed" --dry-run
+  mnemosyne sat cred revoke --entity "Demo Corp" --reason "e.firma renewed" --dry-run
   # Revoke it and destroy the material (irreversible).
-  mnemosine sat cred revoke --entity "Demo Corp" --reason "e.firma renewed" --yes
+  mnemosyne sat cred revoke --entity "Demo Corp" --reason "e.firma renewed" --yes
 ```
 
-### `mnemosine sat download` (alias: descarga)
+### `mnemosyne sat download` (alias: descarga)
 
 ```
-Usage: mnemosine sat download|descarga [options] [command]
+Usage: mnemosyne sat download|descarga [options] [command]
 
 Bulk download of CFDI from the SAT, and the census against the books
 
@@ -763,10 +763,10 @@ Commands:
   help [command]                  display help for command
 ```
 
-#### `mnemosine sat download reconcile` (alias: conciliar)
+#### `mnemosyne sat download reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine sat download reconcile|conciliar [options]
+Usage: mnemosyne sat download reconcile|conciliar [options]
 
 Read the SAT census of a month against what is posted: what is still to fetch,
 what is fetched and not posted, what the SAT cancelled and the books still
@@ -788,15 +788,15 @@ Options:
 
 Examples:
   # What August's SAT census has that the books do not (exit 4 if the month is not complete).
-  mnemosine sat download reconcile --period 2026-08
+  mnemosyne sat download reconcile --period 2026-08
   # The same, as data, for a script.
-  mnemosine sat download reconcile --period 2026-08 --json
+  mnemosyne sat download reconcile --period 2026-08 --json
 ```
 
-#### `mnemosine sat download create` (alias: crear)
+#### `mnemosyne sat download create` (alias: crear)
 
 ```
-Usage: mnemosine sat download create|crear [options]
+Usage: mnemosyne sat download create|crear [options]
 
 Asks the SAT for a period's CFDI (refuses before calling when the lifetime XML
 limit is spent)
@@ -820,15 +820,15 @@ Options:
 
 Examples:
   # What a metadata request for last August's received CFDI would do (metadata is not limited).
-  mnemosine sat download create --since 2026-08-01 --until 2026-08-31 --direction received --dry-run
+  mnemosyne sat download create --since 2026-08-01 --until 2026-08-31 --direction received --dry-run
   # Ask for the XML of the same period: spends one of its 2 lifetime requests.
-  mnemosine sat download create --since 2026-08-01 --until 2026-08-31 --direction received --kind xml --live --idempotency-key aug-received-xml
+  mnemosyne sat download create --since 2026-08-01 --until 2026-08-31 --direction received --kind xml --live --idempotency-key aug-received-xml
 ```
 
-#### `mnemosine sat download check` (alias: verificar)
+#### `mnemosyne sat download check` (alias: verificar)
 
 ```
-Usage: mnemosine sat download check|verificar [options] <id>
+Usage: mnemosyne sat download check|verificar [options] <id>
 
 Asks the SAT for the state of a request and records it and its package ids (5004
 is success with zero rows)
@@ -858,14 +858,14 @@ Options:
 
 Examples:
   # Ask the SAT once, or wait up to 10 minutes for the packages to be ready.
-  mnemosine sat download check 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --live
-  mnemosine sat download check 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --wait --timeout 600 --live
+  mnemosyne sat download check 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --live
+  mnemosyne sat download check 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --wait --timeout 600 --live
 ```
 
-#### `mnemosine sat download status` (alias: estado)
+#### `mnemosyne sat download status` (alias: estado)
 
 ```
-Usage: mnemosine sat download status|estado [options] <id>
+Usage: mnemosyne sat download status|estado [options] <id>
 
 Last known state of a request, read from the local mirror (does not call the
 SAT)
@@ -882,13 +882,13 @@ Options:
 
 Examples:
   # The last state we recorded; never calls the SAT.
-  mnemosine sat download status 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11
+  mnemosyne sat download status 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11
 ```
 
-#### `mnemosine sat download list` (alias: listar)
+#### `mnemosyne sat download list` (alias: listar)
 
 ```
-Usage: mnemosine sat download list|listar [options]
+Usage: mnemosyne sat download list|listar [options]
 
 The entity's download requests with their state, CFDI count and packages
 
@@ -904,13 +904,13 @@ Options:
 
 Examples:
   # Finished requests, as JSON.
-  mnemosine sat download list --status finished --format json
+  mnemosyne sat download list --status finished --format json
 ```
 
-#### `mnemosine sat download sync` (alias: sincronizar)
+#### `mnemosyne sat download sync` (alias: sincronizar)
 
 ```
-Usage: mnemosine sat download sync|sincronizar [options]
+Usage: mnemosyne sat download sync|sincronizar [options]
 
 Brings the SAT metadata of the last days, marks what the SAT cancelled and
 counts what is missing. Metadata only: it never asks for XML. For cron
@@ -933,23 +933,23 @@ Options:
 
 Examples:
   See what each entity would collect and ask, with no call to the SAT:
-    mnemosine sat download sync --all-entities
+    mnemosyne sat download sync --all-entities
   In cron, every day. The run of 6:23 asks and the run of 10:23 collects:
-    23 6,10 * * * MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --live
+    23 6,10 * * * MNEMOSYNE_TENANT=<tenant> mnemosyne sat download sync --all-entities --live
   In cron, every Sunday, a window of 186 days: a CFDI issued before the daily window can be cancelled later:
-    23 3,7 * * 0 MNEMOSINE_TENANT=<tenant> mnemosine sat download sync --all-entities --window 186 --live
+    23 3,7 * * 0 MNEMOSYNE_TENANT=<tenant> mnemosyne sat download sync --all-entities --window 186 --live
 
-With nobody present, each entity needs an approval first: mnemosine sat unattended approve
+With nobody present, each entity needs an approval first: mnemosyne sat unattended approve
 --idempotency-key changes nothing: each window is asked for once and each package is loaded once,
 so a repeat only collects what the SAT finished since.
 Exit codes: 0 done, 4 a posted document carries a cancelled CFDI, 5 busy, 7 skipped or denied, 8 the SAT did not answer, 9 the SAT refused.
 With --all-entities a skipped or busy entity is not a failure.
 ```
 
-### `mnemosine sat unattended` (alias: desatendido)
+### `mnemosyne sat unattended` (alias: desatendido)
 
 ```
-Usage: mnemosine sat unattended|desatendido [options] [command]
+Usage: mnemosyne sat unattended|desatendido [options] [command]
 
 Approval for a scheduled run to use the e.firma with nobody present
 
@@ -966,10 +966,10 @@ Commands:
   help [command]                   display help for command
 ```
 
-#### `mnemosine sat unattended approve` (alias: aprobar)
+#### `mnemosyne sat unattended approve` (alias: aprobar)
 
 ```
-Usage: mnemosine sat unattended approve|aprobar [options]
+Usage: mnemosyne sat unattended approve|aprobar [options]
 
 Approves that a scheduled run asks the SAT for the list (metadata) of the CFDI
 with nobody present; a person at a terminal types the RFC
@@ -987,15 +987,15 @@ Options:
 
 Examples:
   Let the next scheduled run ask the SAT once; it lapses in 72 hours:
-    mnemosine sat unattended approve --entity "Demo Corp" --once
+    mnemosyne sat unattended approve --entity "Demo Corp" --once
   Let every scheduled run ask, until it is withdrawn or 12 months pass:
-    mnemosine sat unattended approve --entity "Demo Corp" --always
+    mnemosyne sat unattended approve --entity "Demo Corp" --always
 ```
 
-#### `mnemosine sat unattended withdraw` (alias: desautorizar)
+#### `mnemosyne sat unattended withdraw` (alias: desautorizar)
 
 ```
-Usage: mnemosine sat unattended withdraw|desautorizar [options]
+Usage: mnemosyne sat unattended withdraw|desautorizar [options]
 
 Withdraws the approval; the next call of a run to the SAT is denied
 
@@ -1008,13 +1008,13 @@ Options:
 
 Examples:
   From now on no scheduled run may use the e.firma of this entity:
-    mnemosine sat unattended withdraw --entity "Demo Corp" --reason "we download by hand"
+    mnemosyne sat unattended withdraw --entity "Demo Corp" --reason "we download by hand"
 ```
 
-### `mnemosine sat package` (alias: paquete)
+### `mnemosyne sat package` (alias: paquete)
 
 ```
-Usage: mnemosine sat package|paquete [options] [command]
+Usage: mnemosyne sat package|paquete [options] [command]
 
 Packages of a finished download request
 
@@ -1028,10 +1028,10 @@ Commands:
   help [command]                     display help for command
 ```
 
-#### `mnemosine sat package download` (alias: descargar)
+#### `mnemosyne sat package download` (alias: descargar)
 
 ```
-Usage: mnemosine sat package download|descargar [options] <id>
+Usage: mnemosyne sat package download|descargar [options] <id>
 
 Downloads the packages of a finished request, archives each ZIP by bytes, and
 with --import loads them
@@ -1058,14 +1058,14 @@ Options:
 
 Examples:
   # See what would be downloaded, then archive the ZIPs and load them through the ingestion.
-  mnemosine sat package download 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --import --dry-run
-  mnemosine sat package download 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --import --live
+  mnemosyne sat package download 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --import --dry-run
+  mnemosyne sat package download 3f6c1c52-0a9d-4c58-a6de-7b0f2f1f8a11 --import --live
 ```
 
-### `mnemosine sat quota` (alias: cuota)
+### `mnemosyne sat quota` (alias: cuota)
 
 ```
-Usage: mnemosine sat quota|cuota [options] [command]
+Usage: mnemosyne sat quota|cuota [options] [command]
 
 The SAT's lifetime limit on identical XML requests
 
@@ -1078,10 +1078,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine sat quota show` (alias: ver)
+#### `mnemosyne sat quota show` (alias: ver)
 
 ```
-Usage: mnemosine sat quota show|ver [options]
+Usage: mnemosyne sat quota show|ver [options]
 
 Which periods have their 2 lifetime XML requests spent and which have some left
 (reads the local counter)
@@ -1096,13 +1096,13 @@ Options:
 
 Examples:
   # Which periods of 2026 have no lifetime XML request left.
-  mnemosine sat quota show --since 2026-01-01 --until 2026-12-31
+  mnemosyne sat quota show --since 2026-01-01 --until 2026-12-31
 ```
 
-## `mnemosine pending` (alias: pendientes)
+## `mnemosyne pending` (alias: pendientes)
 
 ```
-Usage: mnemosine pending|pendientes [options] [command]
+Usage: mnemosyne pending|pendientes [options] [command]
 
 What you need to do: work to resolve and policy decisions to define
 
@@ -1120,15 +1120,15 @@ Commands:
   explain|explicar [options] <key>        Explains where the value of a decision comes from: the five links, what each holds, and which one answers
 ```
 
-### `mnemosine pending define` (alias: definir)
+### `mnemosyne pending define` (alias: definir)
 
 ```
-Usage: mnemosine pending define|definir [options] <key> [value]
+Usage: mnemosyne pending define|definir [options] <key> [value]
 
 Defines a pending decision (the value takes effect immediately)
 
 Arguments:
-  key                      Decision key (see: mnemosine pending)
+  key                      Decision key (see: mnemosyne pending)
   value                    Chosen value; if omitted, asked interactively
 
 Options:
@@ -1143,15 +1143,15 @@ Options:
 
 Examples:
   Answer a key for one entity:
-    mnemosine pending define zona_horaria America/Mexico_City --entity "Acme SA"
+    mnemosyne pending define zona_horaria America/Mexico_City --entity "Acme SA"
   Answer it for every United States entity of the tenant without an answer of its own:
-    mnemosine pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"
+    mnemosyne pending define destino_del_resultado_del_ejercicio directo_a_acumulados --jurisdiction US --entity "Delaware Inc"
 ```
 
-### `mnemosine pending dismiss` (alias: descartar)
+### `mnemosyne pending dismiss` (alias: descartar)
 
 ```
-Usage: mnemosine pending dismiss|descartar [options] <key>
+Usage: mnemosyne pending dismiss|descartar [options] <key>
 
 Marks a definition as not applicable (leaves the agenda)
 
@@ -1166,13 +1166,13 @@ Options:
 
 Examples:
   A question that does not apply to one entity:
-    mnemosine pending dismiss lleva_inventarios --entity "Acme SA" --note "Services only"
+    mnemosyne pending dismiss lleva_inventarios --entity "Acme SA" --note "Services only"
 ```
 
-### `mnemosine pending reopen` (alias: reabrir)
+### `mnemosyne pending reopen` (alias: reabrir)
 
 ```
-Usage: mnemosine pending reopen|reabrir [options] <key>
+Usage: mnemosyne pending reopen|reabrir [options] <key>
 
 Reopens an already resolved definition (the policy changed)
 
@@ -1186,19 +1186,19 @@ Options:
 
 Examples:
   The policy changed: ask the key again for one entity:
-    mnemosine pending reopen zona_horaria --entity "Acme SA"
+    mnemosyne pending reopen zona_horaria --entity "Acme SA"
 ```
 
-### `mnemosine pending explain` (alias: explicar)
+### `mnemosyne pending explain` (alias: explicar)
 
 ```
-Usage: mnemosine pending explain|explicar [options] <key>
+Usage: mnemosyne pending explain|explicar [options] <key>
 
 Explains where the value of a decision comes from: the five links, what each
 holds, and which one answers
 
 Arguments:
-  key                                      Decision key (see: mnemosine pending --all)
+  key                                      Decision key (see: mnemosyne pending --all)
 
 Options:
   -e, --entity <idOrName>                  Legal entity
@@ -1212,17 +1212,17 @@ Options:
 
 Examples:
   Where the value of a key comes from, for one entity:
-    mnemosine pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"
+    mnemosyne pending explain destino_del_resultado_del_ejercicio --entity "Delaware Inc"
   The same key, for the tenant answer of the United States:
-    mnemosine pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"
+    mnemosyne pending explain destino_del_resultado_del_ejercicio --jurisdiction US --entity "Delaware Inc"
   The five links as JSON, for a script:
-    mnemosine pending explain zona_horaria --json
+    mnemosyne pending explain zona_horaria --json
 ```
 
-## `mnemosine login` (alias: entrar)
+## `mnemosyne login` (alias: entrar)
 
 ```
-Usage: mnemosine login|entrar [options]
+Usage: mnemosyne login|entrar [options]
 
 Signs in with your identity provider (OIDC)
 
@@ -1233,15 +1233,15 @@ Options:
 
 Examples:
   # Sign in with a browser.
-  mnemosine login
+  mnemosyne login
   # On a server reached over SSH, with no browser to open.
-  mnemosine login --device
+  mnemosyne login --device
 ```
 
-## `mnemosine logout` (alias: salir)
+## `mnemosyne logout` (alias: salir)
 
 ```
-Usage: mnemosine logout|salir [options]
+Usage: mnemosyne logout|salir [options]
 
 Deletes the stored credential
 
@@ -1251,13 +1251,13 @@ Options:
 
 Examples:
   # Delete the credential stored on this machine.
-  mnemosine logout
+  mnemosyne logout
 ```
 
-## `mnemosine whoami` (alias: quien)
+## `mnemosyne whoami` (alias: quien)
 
 ```
-Usage: mnemosine whoami|quien [options]
+Usage: mnemosyne whoami|quien [options]
 
 Shows the active credential and its validity
 
@@ -1266,13 +1266,13 @@ Options:
 
 Examples:
   # Which credential is active, and how long it is good for.
-  mnemosine whoami
+  mnemosyne whoami
 ```
 
-## `mnemosine doctor`
+## `mnemosyne doctor`
 
 ```
-Usage: mnemosine doctor [options]
+Usage: mnemosyne doctor [options]
 
 Diagnoses system health: DB, migrations, provider, credentials, isolation
 
@@ -1281,10 +1281,10 @@ Options:
   -h, --help  display help for command
 ```
 
-## `mnemosine memory` (alias: memoria)
+## `mnemosyne memory` (alias: memoria)
 
 ```
-Usage: mnemosine memory|memoria [options] [command]
+Usage: mnemosyne memory|memoria [options] [command]
 
 Firm precedents: what the AI learned and you control
 
@@ -1304,10 +1304,10 @@ Commands:
   restore|restaura [options] <id>            Reactivates a retired precedent
 ```
 
-### `mnemosine memory teach` (alias: enseña, ensena)
+### `mnemosyne memory teach` (alias: enseña, ensena)
 
 ```
-Usage: mnemosine memory teach|enseña [options] <rule> <criterion>
+Usage: mnemosyne memory teach|enseña [options] <rule> <criterion>
 
 Seeds a firm criterion without waiting for the AI to ask
 
@@ -1322,10 +1322,10 @@ Options:
   -h, --help          display help for command
 ```
 
-### `mnemosine memory correct` (alias: corrige)
+### `mnemosyne memory correct` (alias: corrige)
 
 ```
-Usage: mnemosine memory correct|corrige [options] <id> <answer>
+Usage: mnemosyne memory correct|corrige [options] <id> <answer>
 
 Changes the answer of a precedent (the previous one stays in the history)
 
@@ -1339,10 +1339,10 @@ Options:
   -h, --help          display help for command
 ```
 
-### `mnemosine memory retire` (alias: retira, retirar)
+### `mnemosyne memory retire` (alias: retira, retirar)
 
 ```
-Usage: mnemosine memory retire|retira [options] <id>
+Usage: mnemosyne memory retire|retira [options] <id>
 
 The AI stops using this precedent (not deleted: the history remains)
 
@@ -1356,10 +1356,10 @@ Options:
   -h, --help          display help for command
 ```
 
-### `mnemosine memory restore` (alias: restaura)
+### `mnemosyne memory restore` (alias: restaura)
 
 ```
-Usage: mnemosine memory restore|restaura [options] <id>
+Usage: mnemosyne memory restore|restaura [options] <id>
 
 Reactivates a retired precedent
 
@@ -1371,10 +1371,10 @@ Options:
   -h, --help  display help for command
 ```
 
-## `mnemosine prompt-size` (alias: tamano-prompt)
+## `mnemosyne prompt-size` (alias: tamano-prompt)
 
 ```
-Usage: mnemosine prompt-size|tamano-prompt [options]
+Usage: mnemosyne prompt-size|tamano-prompt [options]
 
 Offline breakdown of the system prompt and tool schemas (no API calls)
 
@@ -1385,10 +1385,10 @@ Options:
   -h, --help               display help for command
 ```
 
-## `mnemosine compact` (alias: compactar)
+## `mnemosyne compact` (alias: compactar)
 
 ```
-Usage: mnemosine compact|compactar [options]
+Usage: mnemosyne compact|compactar [options]
 
 Dry-run compaction report for a session transcript (no API calls)
 
@@ -1402,10 +1402,10 @@ Options:
   -h, --help               display help for command
 ```
 
-## `mnemosine approvals` (alias: aprobaciones)
+## `mnemosyne approvals` (alias: aprobaciones)
 
 ```
-Usage: mnemosine approvals|aprobaciones [options] [command]
+Usage: mnemosyne approvals|aprobaciones [options] [command]
 
 Graduated approval policies for staged writes (once / session / always)
 
@@ -1420,10 +1420,10 @@ Commands:
   help [command]         display help for command
 ```
 
-### `mnemosine approvals list`
+### `mnemosyne approvals list`
 
 ```
-Usage: mnemosine approvals list [options]
+Usage: mnemosyne approvals list [options]
 
 List approval policies of the entity
 
@@ -1436,10 +1436,10 @@ Options:
   -h, --help               display help for command
 ```
 
-### `mnemosine approvals grant`
+### `mnemosyne approvals grant`
 
 ```
-Usage: mnemosine approvals grant [options]
+Usage: mnemosyne approvals grant [options]
 
 Grant a pattern-based approval policy (conservative matching; the floor always
 wins)
@@ -1464,10 +1464,10 @@ Options:
   -h, --help               display help for command
 ```
 
-### `mnemosine approvals revoke`
+### `mnemosyne approvals revoke`
 
 ```
-Usage: mnemosine approvals revoke [options] <id>
+Usage: mnemosyne approvals revoke [options] <id>
 
 Revoke an active approval policy
 
@@ -1479,10 +1479,10 @@ Options:
   -h, --help               display help for command
 ```
 
-## `mnemosine entity` (alias: entidad)
+## `mnemosyne entity` (alias: entidad)
 
 ```
-Usage: mnemosine entity|entidad [options] [command]
+Usage: mnemosyne entity|entidad [options] [command]
 
 Select and inspect the legal entity commands operate on
 
@@ -1502,10 +1502,10 @@ Commands:
   help [command]                          display help for command
 ```
 
-### `mnemosine entity list` (alias: listar)
+### `mnemosyne entity list` (alias: listar)
 
 ```
-Usage: mnemosine entity list|listar [options]
+Usage: mnemosyne entity list|listar [options]
 
 List the active legal entities
 
@@ -1526,13 +1526,13 @@ Options:
 
 Examples:
   # Every active company of the firm; the pinned one carries a *.
-  mnemosine entity list
+  mnemosyne entity list
 ```
 
-### `mnemosine entity show` (alias: ver)
+### `mnemosyne entity show` (alias: ver)
 
 ```
-Usage: mnemosine entity show|ver [options] [idOrName]
+Usage: mnemosyne entity show|ver [options] [idOrName]
 
 Show one entity — with no argument, the one commands would use, and why
 
@@ -1552,15 +1552,15 @@ Options:
 
 Examples:
   # The entity commands would use right now, and why that one.
-  mnemosine entity show
+  mnemosyne entity show
   # One company by RFC, with its tax regime and fiscal postal code.
-  mnemosine entity show GAL150623QK8 --json
+  mnemosyne entity show GAL150623QK8 --json
 ```
 
-### `mnemosine entity use` (alias: usar)
+### `mnemosyne entity use` (alias: usar)
 
 ```
-Usage: mnemosine entity use|usar [options] <idOrName>
+Usage: mnemosyne entity use|usar [options] <idOrName>
 
 Pin the entity that later commands operate on
 
@@ -1577,13 +1577,13 @@ Options:
 
 Examples:
   # Pin a company so later commands stop needing --entity.
-  mnemosine entity use GAL150623QK8
+  mnemosyne entity use GAL150623QK8
 ```
 
-### `mnemosine entity create` (alias: crear)
+### `mnemosyne entity create` (alias: crear)
 
 ```
-Usage: mnemosine entity create|crear [options] <name>
+Usage: mnemosyne entity create|crear [options] <name>
 
 Create a legal entity with its chart of accounts, roles and payroll mapping
 
@@ -1619,21 +1619,21 @@ Options:
 
 Examples:
   # A Mexican company with its c_RegimenFiscal and fiscal postal code.
-  mnemosine entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
+  mnemosyne entity create "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --tax-regime 601 --tax-postal-code 01000
   # A US company: the EIN, and the functional currency follows the country.
-  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
+  mnemosyne entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA
   # A US company whose fiscal year runs July to June (year create 2027: July 2026 to June 2027).
-  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
+  mnemosyne entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --fiscal-year-start 7
   # A US company whose firm reads Spanish; without --language it is its jurisdiction's, English.
-  mnemosine entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
+  mnemosyne entity create "Alameda Holdings Inc" --tax-id 12-3456789 --country USA --language es-MX
   # A natural person: the CURP from a file, {"curp": "…"}, so it never reaches shell history.
-  mnemosine entity create "Xochilt Casas Chávez" --tax-id CACX7605101P8 --tax-regime 612 --tax-postal-code 36257 --file curp.json
+  mnemosyne entity create "Xochilt Casas Chávez" --tax-id CACX7605101P8 --tax-regime 612 --tax-postal-code 36257 --file curp.json
 ```
 
-### `mnemosine entity edit` (alias: editar)
+### `mnemosyne entity edit` (alias: editar)
 
 ```
-Usage: mnemosine entity edit|editar [options] <idOrName>
+Usage: mnemosyne entity edit|editar [options] <idOrName>
 
 Set the tax regime, fiscal postal code, IMSS employer registration, CURP or
 minimum-wage zone of an entity
@@ -1675,21 +1675,21 @@ Options:
 
 Examples:
   # Declare the regime of an entity created without it.
-  mnemosine entity edit GAL150623QK8 --tax-regime 626 --reason "Tax status certificate 2026"
+  mnemosyne entity edit GAL150623QK8 --tax-regime 626 --reason "Tax status certificate 2026"
   # Correct the fiscal postal code only.
-  mnemosine entity edit GAL150623QK8 --tax-postal-code 64000
+  mnemosyne entity edit GAL150623QK8 --tax-postal-code 64000
   # The IMSS employer registration the payroll CFDI states.
-  mnemosine entity edit GAL150623QK8 --imss-registration Y5412345109
+  mnemosyne entity edit GAL150623QK8 --imss-registration Y5412345109
   # The language the company gives its users; auto goes back to its jurisdiction's.
-  mnemosine entity edit GAL150623QK8 --language en-US --reason "Foreign parent company"
+  mnemosyne entity edit GAL150623QK8 --language en-US --reason "Foreign parent company"
   # The CURP of an employer that is a natural person, from a file: {"curp": "…"}.
-  mnemosine entity edit CACX7605101P8 --file curp.json
+  mnemosyne entity edit CACX7605101P8 --file curp.json
 ```
 
-### `mnemosine entity risk-premium` (alias: prima-riesgo)
+### `mnemosyne entity risk-premium` (alias: prima-riesgo)
 
 ```
-Usage: mnemosine entity risk-premium|prima-riesgo [options] [command]
+Usage: mnemosyne entity risk-premium|prima-riesgo [options] [command]
 
 The work-risk premium of the entity's IMSS employer registration, with its
 window
@@ -1706,10 +1706,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-#### `mnemosine entity risk-premium add` (alias: agregar)
+#### `mnemosyne entity risk-premium add` (alias: agregar)
 
 ```
-Usage: mnemosine entity risk-premium add|agregar [options] <idOrName>
+Usage: mnemosyne entity risk-premium add|agregar [options] <idOrName>
 
 Load one work-risk premium of the registration: each contribution day of its
 window pays it
@@ -1741,15 +1741,15 @@ Options:
 
 Examples:
   The premium of the annual determination filed in February 2026, in force March 2026 to February 2027:
-    mnemosine entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Annual determination, February 2026"
+    mnemosyne entity risk-premium add EKU9003173C9 --kind annual_determination --premium 1.50000 --since 2026-03-01 --source "Annual determination, February 2026"
   The class mean of a new registration, until the February after its first full calendar year:
-    mnemosine entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Employer registration notice"
+    mnemosyne entity risk-premium add EKU9003173C9 --kind class_mean --class II --since 2026-11-10 --until 2028-02-29 --source "Employer registration notice"
 ```
 
-#### `mnemosine entity risk-premium list` (alias: listar)
+#### `mnemosyne entity risk-premium list` (alias: listar)
 
 ```
-Usage: mnemosine entity risk-premium list|listar [options] <idOrName>
+Usage: mnemosyne entity risk-premium list|listar [options] <idOrName>
 
 List the work-risk premiums loaded for the entity's registration, newest window
 first
@@ -1771,13 +1771,13 @@ Options:
 
 Examples:
   The premiums of the company and the window of each, as JSON:
-    mnemosine entity risk-premium list EKU9003173C9 --json
+    mnemosyne entity risk-premium list EKU9003173C9 --json
 ```
 
-### `mnemosine entity archive` (alias: archivar)
+### `mnemosyne entity archive` (alias: archivar)
 
 ```
-Usage: mnemosine entity archive|archivar [options] <idOrName>
+Usage: mnemosyne entity archive|archivar [options] <idOrName>
 
 Archive an entity (never deletes: its ledger has to survive)
 
@@ -1795,13 +1795,13 @@ Options:
 
 Examples:
   # Archive a company the firm no longer keeps; its ledger stays.
-  mnemosine entity archive GAL150623QK8 --reason "Engagement ended"
+  mnemosyne entity archive GAL150623QK8 --reason "Engagement ended"
 ```
 
-### `mnemosine entity restore` (alias: restaurar)
+### `mnemosyne entity restore` (alias: restaurar)
 
 ```
-Usage: mnemosine entity restore|restaurar [options] <idOrName>
+Usage: mnemosyne entity restore|restaurar [options] <idOrName>
 
 Put an archived entity back in service
 
@@ -1820,13 +1820,13 @@ Options:
 
 Examples:
   Bring back a company that was archived; its ledger is as it was left:
-    mnemosine entity restore GAL150623QK8 --reason "Engagement resumed"
+    mnemosyne entity restore GAL150623QK8 --reason "Engagement resumed"
 ```
 
-### `mnemosine entity unset` (alias: limpiar)
+### `mnemosyne entity unset` (alias: limpiar)
 
 ```
-Usage: mnemosine entity unset|limpiar [options]
+Usage: mnemosyne entity unset|limpiar [options]
 
 Clear the pinned entity; commands go back to requiring --entity
 
@@ -1836,13 +1836,13 @@ Options:
 
 Examples:
   # Go back to naming the company on every command.
-  mnemosine entity unset
+  mnemosyne entity unset
 ```
 
-## `mnemosine tenant` (alias: despacho)
+## `mnemosyne tenant` (alias: despacho)
 
 ```
-Usage: mnemosine tenant|despacho [options] [command]
+Usage: mnemosyne tenant|despacho [options] [command]
 
 Create and list the firms (tenants) of this installation
 
@@ -1857,10 +1857,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-### `mnemosine tenant list` (alias: listar)
+### `mnemosyne tenant list` (alias: listar)
 
 ```
-Usage: mnemosine tenant list|listar [options]
+Usage: mnemosyne tenant list|listar [options]
 
 List the tenants of this installation, archived ones included
 
@@ -1878,13 +1878,13 @@ Options:
 
 Examples:
   # Every firm of this installation; the one in session carries a *.
-  mnemosine tenant list
+  mnemosyne tenant list
 ```
 
-### `mnemosine tenant create` (alias: crear)
+### `mnemosyne tenant create` (alias: crear)
 
 ```
-Usage: mnemosine tenant create|crear [options] <name>
+Usage: mnemosyne tenant create|crear [options] <name>
 
 Create a tenant for a new firm, with its system account
 
@@ -1900,15 +1900,15 @@ Options:
 
 Examples:
   # A second firm on the same installation; its id goes to --tenant afterwards.
-  mnemosine tenant create "Despacho Alameda"
+  mnemosyne tenant create "Despacho Alameda"
   # Name the handle yourself when the derived one is taken.
-  mnemosine tenant create "Despacho Alameda" --subdomain alameda-norte --json
+  mnemosyne tenant create "Despacho Alameda" --subdomain alameda-norte --json
 ```
 
-## `mnemosine user` (alias: usuario)
+## `mnemosyne user` (alias: usuario)
 
 ```
-Usage: mnemosine user|usuario [options] [command]
+Usage: mnemosyne user|usuario [options] [command]
 
 Create, list and archive the logins of a firm, without a terminal
 
@@ -1926,10 +1926,10 @@ Commands:
   help [command]                      display help for command
 ```
 
-### `mnemosine user list` (alias: listar)
+### `mnemosyne user list` (alias: listar)
 
 ```
-Usage: mnemosine user list|listar [options]
+Usage: mnemosyne user list|listar [options]
 
 List the users of the firm, archived ones included
 
@@ -1947,14 +1947,14 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  mnemosine user list
-  mnemosine user list --status archived --json
+  mnemosyne user list
+  mnemosyne user list --status archived --json
 ```
 
-### `mnemosine user create` (alias: crear)
+### `mnemosyne user create` (alias: crear)
 
 ```
-Usage: mnemosine user create|crear [options]
+Usage: mnemosyne user create|crear [options]
 
 Create a user with one role of the catalog; the password comes from stdin, the
 environment or a hidden prompt
@@ -1971,15 +1971,15 @@ Options:
 
 Examples:
   # From a script, the password piped on stdin: printf '%s' "$PASSWORD" | …
-  mnemosine user create --email ana@example.com --role contador --password-stdin
-  # Or with MNEMOSINE_USER_PASSWORD set in the environment.
-  mnemosine user create --email ana@example.com --role viewer
+  mnemosyne user create --email ana@example.com --role contador --password-stdin
+  # Or with MNEMOSYNE_USER_PASSWORD set in the environment.
+  mnemosyne user create --email ana@example.com --role viewer
 ```
 
-### `mnemosine user archive` (alias: archivar, disable, desactivar)
+### `mnemosyne user archive` (alias: archivar, disable, desactivar)
 
 ```
-Usage: mnemosine user archive|archivar [options] <email>
+Usage: mnemosyne user archive|archivar [options] <email>
 
 Archive a user: it can no longer sign in, and nothing it did is erased
 
@@ -1993,13 +1993,13 @@ Options:
   -h, --help         display help for command
 
 Examples:
-  mnemosine user archive ana@example.com --reason "left the firm"
+  mnemosyne user archive ana@example.com --reason "left the firm"
 ```
 
-## `mnemosine payment` (alias: pago)
+## `mnemosyne payment` (alias: pago)
 
 ```
-Usage: mnemosine payment|pago [options] [command]
+Usage: mnemosyne payment|pago [options] [command]
 
 Vendor payments: record cash that already left the bank and settle the bill it
 pays
@@ -2016,10 +2016,10 @@ Commands:
   help [command]                          display help for command
 ```
 
-### `mnemosine payment create` (alias: crear)
+### `mnemosyne payment create` (alias: crear)
 
 ```
-Usage: mnemosine payment create|crear [options] <bill>
+Usage: mnemosyne payment create|crear [options] <bill>
 
 Record a payment made against a bill and recognize the IVA it was holding
 
@@ -2060,17 +2060,17 @@ Options:
 
 Examples:
   # Record a transfer that already left the bank, against one approved bill.
-  mnemosine payment create BILL-2026-00007 --amount 16820.00 --date 2026-07-31 --method spei
+  mnemosyne payment create BILL-2026-00007 --amount 16820.00 --date 2026-07-31 --method spei
   # Pay early and take the discount the terms allow: 820.00 of liability that no cash extinguishes.
-  mnemosine payment create BILL-2026-00007 --amount 16000.00 --discount 820.00 --memo "Pronto pago 2/10 Net 30"
+  mnemosyne payment create BILL-2026-00007 --amount 16000.00 --discount 820.00 --memo "Pronto pago 2/10 Net 30"
   # See the effect on the bill and on the ledger, writing nothing.
-  mnemosine payment create BILL-2026-00007 --amount 16820.00 --dry-run
+  mnemosyne payment create BILL-2026-00007 --amount 16820.00 --dry-run
 ```
 
-### `mnemosine payment apply` (alias: aplicar)
+### `mnemosyne payment apply` (alias: aplicar)
 
 ```
-Usage: mnemosine payment apply|aplicar [options] <payment>
+Usage: mnemosyne payment apply|aplicar [options] <payment>
 
 Apply an existing payment to specific bills: partial, with discount, or
 short-paid
@@ -2107,19 +2107,19 @@ Options:
 
 Examples:
   # Split one transfer across two open bills. --bill and --amount pair up IN ORDER.
-  mnemosine payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 12000.00 --bill BILL-2026-00011 --amount 8500.00
+  mnemosyne payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 12000.00 --bill BILL-2026-00011 --amount 8500.00
   # Apply less than the balance and leave the bill open for the rest.
-  mnemosine payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 9000.00 --mode partial
+  mnemosyne payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 9000.00 --mode partial
   # Close a bill short: what is unpaid stops being owed, so it needs a written reason.
-  mnemosine payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 15900.00 --mode residual --short-pay-reason "Nota de credito que el proveedor nunca emitio"
+  mnemosyne payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 15900.00 --mode residual --short-pay-reason "Nota de credito que el proveedor nunca emitio"
   # Dated: the entry, the application and the bill's last payment carry May 10, and so does the IVA it credits.
-  mnemosine payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 12000.00 --date 2026-05-10
+  mnemosyne payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 12000.00 --date 2026-05-10
 ```
 
-### `mnemosine payment unapply` (alias: desaplicar)
+### `mnemosyne payment unapply` (alias: desaplicar)
 
 ```
-Usage: mnemosine payment unapply|desaplicar [options] <payment>
+Usage: mnemosyne payment unapply|desaplicar [options] <payment>
 
 Unapply a payment from a bill as a NEW dated event: the bill is owed again, the
 cash goes back on account
@@ -2147,15 +2147,15 @@ Options:
 
 Examples:
   # A duplicated transfer landed on the wrong bill: undo it today, the bill is owed again.
-  mnemosine payment unapply VPMT-2026-00020 --bill BILL-2026-00007 --reason "Duplicate SPEI transfer"
+  mnemosyne payment unapply VPMT-2026-00020 --bill BILL-2026-00007 --reason "Duplicate SPEI transfer"
   # Date it inside the month still being closed, and look first.
-  mnemosine payment unapply VPMT-2026-00020 --bill BILL-2026-00007 --reason "Duplicate SPEI transfer" --date 2026-07-31 --dry-run
+  mnemosyne payment unapply VPMT-2026-00020 --bill BILL-2026-00007 --reason "Duplicate SPEI transfer" --date 2026-07-31 --dry-run
 ```
 
-### `mnemosine payment reverse` (alias: reversar)
+### `mnemosyne payment reverse` (alias: reversar)
 
 ```
-Usage: mnemosine payment reverse|reversar [options] <payment>
+Usage: mnemosyne payment reverse|reversar [options] <payment>
 
 Reverse a payment that came back: mirrors every entry it posted, dated; its
 bills are owed again
@@ -2181,14 +2181,14 @@ Options:
 
 Examples:
   # The duplicated transfer came back: look first, then undo the payment on the day it returned.
-  mnemosine payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31 --dry-run
-  mnemosine payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31
+  mnemosyne payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31 --dry-run
+  mnemosyne payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31
 ```
 
-### `mnemosine payment trace` (alias: rastro)
+### `mnemosyne payment trace` (alias: rastro)
 
 ```
-Usage: mnemosine payment trace|rastro [options] [command]
+Usage: mnemosyne payment trace|rastro [options] [command]
 
 The payment trace of a registered payment: its cheque, and the account and bank
 the money went to
@@ -2204,10 +2204,10 @@ Commands:
   help [command]                        display help for command
 ```
 
-#### `mnemosine payment trace record` (alias: registrar)
+#### `mnemosyne payment trace record` (alias: registrar)
 
 ```
-Usage: mnemosine payment trace record|registrar [options] <payment>
+Usage: mnemosyne payment trace record|registrar [options] <payment>
 
 Complete the empty trace fields of a registered payment from its evidence: only
 empty fields, audited, posts nothing
@@ -2240,18 +2240,18 @@ Options:
 
 Examples:
   # A SPEI recorded without its destination: complete it from the transfer receipt.
-  mnemosine payment trace record VPMT-2026-00001 --to-account 002180001122334455 --to-bank 002 --reason "SPEI receipt OP-0511"
+  mnemosyne payment trace record VPMT-2026-00001 --to-account 002180001122334455 --to-bank 002 --reason "SPEI receipt OP-0511"
   # A cheque recorded without its number: look first, then complete it from the stub.
-  mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --dry-run
-  mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --reason "Cheque stub on file"
+  mnemosyne payment trace record VPMT-2026-00002 --check-number 000123 --dry-run
+  mnemosyne payment trace record VPMT-2026-00002 --check-number 000123 --reason "Cheque stub on file"
   # Paid without --bank: link the account it went out of; it must post to the ledger account the entry moved.
-  mnemosine payment trace record VPMT-2026-00003 --bank "Operativa BBVA" --reason "November bank statement"
+  mnemosyne payment trace record VPMT-2026-00003 --bank "Operativa BBVA" --reason "November bank statement"
 ```
 
-## `mnemosine vendor-credit` (alias: nota-credito-proveedor)
+## `mnemosyne vendor-credit` (alias: nota-credito-proveedor)
 
 ```
-Usage: mnemosine vendor-credit|nota-credito-proveedor [options] [command]
+Usage: mnemosyne vendor-credit|nota-credito-proveedor [options] [command]
 
 Received credit notes (a vendor's CFDI type E) and their application to bills
 
@@ -2266,10 +2266,10 @@ Commands:
   help [command]                       display help for command
 ```
 
-### `mnemosine vendor-credit unapply` (alias: desaplicar)
+### `mnemosyne vendor-credit unapply` (alias: desaplicar)
 
 ```
-Usage: mnemosine vendor-credit unapply|desaplicar [options] <note>
+Usage: mnemosyne vendor-credit unapply|desaplicar [options] <note>
 
 Undo a received credit note's application on a bill: the mirror of its entry,
 and the bill owes what the note took, with its VAT
@@ -2300,15 +2300,15 @@ The mirror takes back every line of the note's entry: the cost, the VAT it took 
 
 Examples:
   See the mirror it would post, writing nothing:
-    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --dry-run
+    mnemosyne vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --dry-run
   Undo it on the last day of September:
-    mnemosine vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --date 2026-09-30
+    mnemosyne vendor-credit unapply 9F2C61B8-4E0A-4C5B-9D1E-2B7A3C4D5E6F --bill BILL-2026-00007 --reason "Note cancelled by the vendor" --date 2026-09-30
 ```
 
-## `mnemosine account` (alias: cuenta)
+## `mnemosyne account` (alias: cuenta)
 
 ```
-Usage: mnemosine account|cuenta [options] [command]
+Usage: mnemosyne account|cuenta [options] [command]
 
 Chart of accounts: inspect, create and retire accounts
 
@@ -2329,10 +2329,10 @@ Commands:
   help [command]                         display help for command
 ```
 
-### `mnemosine account list` (alias: listar)
+### `mnemosyne account list` (alias: listar)
 
 ```
-Usage: mnemosine account list|listar [options] [search]
+Usage: mnemosyne account list|listar [options] [search]
 
 List accounts, filtered by type, state, parent or free text
 
@@ -2359,17 +2359,17 @@ Options:
 
 Examples:
   # Every active expense account.
-  mnemosine account list --type expense
+  mnemosyne account list --type expense
   # The children of Caja y Bancos (1110), which is where bank accounts hang.
-  mnemosine account list --parent 1110
+  mnemosyne account list --parent 1110
   # Retired accounts only, as CSV.
-  mnemosine account list --inactive --format csv
+  mnemosyne account list --inactive --format csv
 ```
 
-### `mnemosine account show` (alias: ver)
+### `mnemosyne account show` (alias: ver)
 
 ```
-Usage: mnemosine account show|ver [options] <code>
+Usage: mnemosyne account show|ver [options] <code>
 
 Show one account with its parent, flags and lifetime activity
 
@@ -2390,15 +2390,15 @@ Options:
 
 Examples:
   # One account with its parent, its governance flags and its lifetime activity.
-  mnemosine account show 1130
+  mnemosyne account show 1130
   # Skip the balance lookup, which is the slow part.
-  mnemosine account show 1130 --no-balance
+  mnemosyne account show 1130 --no-balance
 ```
 
-### `mnemosine account create` (alias: crear)
+### `mnemosyne account create` (alias: crear)
 
 ```
-Usage: mnemosine account create|crear [options] <code> <name>
+Usage: mnemosyne account create|crear [options] <code> <name>
 
 Create an account
 
@@ -2427,15 +2427,15 @@ Options:
 
 Examples:
   # A new expense account hanging off Gastos de Administracion (6100).
-  mnemosine account create 6150 "Mantenimiento de oficina" --type expense --parent 6100
+  mnemosyne account create 6150 "Mantenimiento de oficina" --type expense --parent 6100
   # A grouping node: --header means it accepts no manual entries.
-  mnemosine account create 1250 "Activo Intangible" --type asset --parent 1200 --header
+  mnemosyne account create 1250 "Activo Intangible" --type asset --parent 1200 --header
 ```
 
-### `mnemosine account edit` (alias: editar)
+### `mnemosyne account edit` (alias: editar)
 
 ```
-Usage: mnemosine account edit|editar [options] <code>
+Usage: mnemosyne account edit|editar [options] <code>
 
 Change an account name, description, subtype or statement caption
 
@@ -2456,15 +2456,15 @@ Options:
 
 Examples:
   # Rename an account. Its code, its type and its normal balance do not change here.
-  mnemosine account edit 6150 --name "Mantenimiento y conservacion"
+  mnemosyne account edit 6150 --name "Mantenimiento y conservacion"
   # Move it to another financial-statement caption.
-  mnemosine account edit 6150 --fs-category operating_expenses --subtype operating_expense
+  mnemosyne account edit 6150 --fs-category operating_expenses --subtype operating_expense
 ```
 
-### `mnemosine account archive` (alias: archivar, deactivate, desactivar)
+### `mnemosyne account archive` (alias: archivar, deactivate, desactivar)
 
 ```
-Usage: mnemosine account archive|archivar [options] <code>
+Usage: mnemosyne account archive|archivar [options] <code>
 
 Retire an account from active use (never deletes; requires zero balance unless
 --force)
@@ -2486,15 +2486,15 @@ Options:
 
 Examples:
   # Retire an account. It is an undo verb, so --reason is required and audited.
-  mnemosine account archive 6150 --reason "Sustituida por 6151 en el catalogo del despacho"
+  mnemosyne account archive 6150 --reason "Sustituida por 6151 en el catalogo del despacho"
   # Run the checks and report first; --dry-run needs no reason because it writes nothing.
-  mnemosine account archive 6150 --dry-run
+  mnemosyne account archive 6150 --dry-run
 ```
 
-### `mnemosine account set` (alias: fijar)
+### `mnemosyne account set` (alias: fijar)
 
 ```
-Usage: mnemosine account set|fijar [options] <code> <pairs...>
+Usage: mnemosyne account set|fijar [options] <code> <pairs...>
 
 Set the governance flags of an account (who may post to it, and how)
 
@@ -2517,21 +2517,21 @@ Options:
 
 Examples:
   # Make receivables a control account whose detail lives in the subledger.
-  mnemosine account set 1120 control-account=true require-subsidiary=true
+  mnemosyne account set 1120 control-account=true require-subsidiary=true
   # Restrict the dollar bank account to USD, validating before writing.
-  mnemosine account set 1112 currency=USD --dry-run
+  mnemosyne account set 1112 currency=USD --dry-run
   # A dollar advance is not a monetary item: it keeps its historical rate at the close.
-  mnemosine account set 1150 monetary=false
+  mnemosyne account set 1150 monetary=false
   # The VAT paid on this expense serves only exempt acts: never credited (LIVA art. 5o. fr. V inc. b).
-  mnemosine account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
+  mnemosyne account set 6300 iva-credit=exempt_only --reason "Gasto exclusivo de la renta de casa habitacion"
   # Interest earned on bank deposits: on NIF books the cash-flow statement presents it in investing (NIF B-2).
-  mnemosine account set 4310 cash-flow-interest=received
+  mnemosyne account set 4310 cash-flow-interest=received
 ```
 
-### `mnemosine account balance` (alias: saldo)
+### `mnemosyne account balance` (alias: saldo)
 
 ```
-Usage: mnemosine account balance|saldo [options] [command]
+Usage: mnemosyne account balance|saldo [options] [command]
 
 Balances of one account, decomposed by fiscal period
 
@@ -2544,10 +2544,10 @@ Commands:
   help [command]             display help for command
 ```
 
-#### `mnemosine account balance show` (alias: ver)
+#### `mnemosyne account balance show` (alias: ver)
 
 ```
-Usage: mnemosine account balance show|ver [options] <code>
+Usage: mnemosyne account balance show|ver [options] <code>
 
 Beginning, debits, credits and ending by period, with the period status
 
@@ -2569,15 +2569,15 @@ Options:
 
 Examples:
   # The bank account period by period: beginning, debits, credits, ending.
-  mnemosine account balance show 1111
+  mnemosyne account balance show 1111
   # Only the period that contains a date.
-  mnemosine account balance show 1111 --as-of 2026-07-31
+  mnemosyne account balance show 1111 --as-of 2026-07-31
 ```
 
-### `mnemosine account role` (alias: rol)
+### `mnemosyne account role` (alias: rol)
 
 ```
-Usage: mnemosine account role|rol [options] [command]
+Usage: mnemosyne account role|rol [options] [command]
 
 Semantic account roles (cxc, banco, iva_acreditable…) that automatic posting
 reads
@@ -2599,10 +2599,10 @@ Commands:
   help [command]                     display help for command
 ```
 
-#### `mnemosine account role list` (alias: listar)
+#### `mnemosyne account role list` (alias: listar)
 
 ```
-Usage: mnemosine account role list|listar [options]
+Usage: mnemosyne account role list|listar [options]
 
 Each role and the account it points to, default and qualified variants
 
@@ -2625,15 +2625,15 @@ Options:
 
 Examples:
   # Every semantic role and the account automatic posting will use for it.
-  mnemosine account role list
+  mnemosyne account role list
   # Just the creditable-VAT role.
-  mnemosine account role list --role iva_acreditable
+  mnemosyne account role list --role iva_acreditable
 ```
 
-#### `mnemosine account role set` (alias: fijar)
+#### `mnemosyne account role set` (alias: fijar)
 
 ```
-Usage: mnemosine account role set|fijar [options] <role> <code>
+Usage: mnemosyne account role set|fijar [options] <role> <code>
 
 Repoint a role to another account, or create a qualified variant
 
@@ -2656,15 +2656,15 @@ Options:
 
 Examples:
   # Repoint the creditable-VAT role at another account.
-  mnemosine account role set iva_acreditable 1130 --note "Catalogo del despacho"
+  mnemosyne account role set iva_acreditable 1130 --note "Catalogo del despacho"
   # Validate the change without writing it.
-  mnemosine account role set banco 1111 --dry-run
+  mnemosyne account role set banco 1111 --dry-run
 ```
 
-#### `mnemosine account role seed` (alias: sembrar)
+#### `mnemosyne account role seed` (alias: sembrar)
 
 ```
-Usage: mnemosine account role seed|sembrar [options]
+Usage: mnemosyne account role seed|sembrar [options]
 
 Create the missing base accounts and map every unmapped role (never overwrites a
 manual choice)
@@ -2680,15 +2680,15 @@ Options:
 Examples:
   # Create the base accounts that are missing and map every UNMAPPED role.
   # It never overwrites a role someone pointed by hand.
-  mnemosine account role seed
+  mnemosyne account role seed
   # Do it on a named entity instead of the active one.
-  mnemosine account role seed --entity "Molinos del Bajio SA de CV"
+  mnemosyne account role seed --entity "Molinos del Bajio SA de CV"
 ```
 
-#### `mnemosine account role sync` (alias: sincronizar)
+#### `mnemosyne account role sync` (alias: sincronizar)
 
 ```
-Usage: mnemosine account role sync|sincronizar [options]
+Usage: mnemosyne account role sync|sincronizar [options]
 
 Point the withholding roles at the accounts withholding_accounts_layout chooses,
 creating the missing ones
@@ -2704,15 +2704,15 @@ Options:
 
 Examples:
   # What would move for the withholding layout the panel chose, without writing.
-  mnemosine account role sync --dry-run
+  mnemosyne account role sync --dry-run
   # Create the missing accounts and repoint the roles, audited.
-  mnemosine account role sync --entity "Molinos del Bajio SA de CV"
+  mnemosyne account role sync --entity "Molinos del Bajio SA de CV"
 ```
 
-### `mnemosine account map` (alias: mapeo)
+### `mnemosyne account map` (alias: mapeo)
 
 ```
-Usage: mnemosine account map|mapeo [options] [command]
+Usage: mnemosyne account map|mapeo [options] [command]
 
 Statutory mappings per account: SAT agrupador (Anexo 24), US tax line, IFRS
 
@@ -2730,10 +2730,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-#### `mnemosine account map set` (alias: fijar)
+#### `mnemosyne account map set` (alias: fijar)
 
 ```
-Usage: mnemosine account map set|fijar [options] <code>
+Usage: mnemosyne account map set|fijar [options] <code>
 
 Map the account to a statutory scheme value
 
@@ -2755,15 +2755,15 @@ Options:
 
 Examples:
   # Give the creditable-VAT account its SAT agrupador code (Anexo 24).
-  mnemosine account map set 1130 --scheme sat-agrupador --value 118.01
+  mnemosyne account map set 1130 --scheme sat-agrupador --value 118.01
   # Clear a mapping: an empty --value.
-  mnemosine account map set 1130 --scheme sat-agrupador --value ""
+  mnemosyne account map set 1130 --scheme sat-agrupador --value ""
 ```
 
-#### `mnemosine account map list` (alias: listar)
+#### `mnemosyne account map list` (alias: listar)
 
 ```
-Usage: mnemosine account map list|listar [options]
+Usage: mnemosyne account map list|listar [options]
 
 Every active account with its statutory mappings
 
@@ -2785,15 +2785,15 @@ Options:
 
 Examples:
   # Every active account with its statutory mappings.
-  mnemosine account map list
+  mnemosyne account map list
   # Only the SAT agrupador column, as CSV.
-  mnemosine account map list --scheme sat-agrupador --format csv
+  mnemosyne account map list --scheme sat-agrupador --format csv
 ```
 
-#### `mnemosine account map import` (alias: importar)
+#### `mnemosyne account map import` (alias: importar)
 
 ```
-Usage: mnemosine account map import|importar [options] <file>
+Usage: mnemosyne account map import|importar [options] <file>
 
 Bulk-load a statutory scheme from CSV — the heaviest setup task of a Mexican
 firm
@@ -2816,15 +2816,15 @@ Options:
 
 Examples:
   # Parse the CSV (one "code,value" per line) and resolve every account; write nothing.
-  mnemosine account map import ./agrupador.csv --scheme sat-agrupador --dry-run
+  mnemosyne account map import ./agrupador.csv --scheme sat-agrupador --dry-run
   # Load it for real, replay-safe: the same key and file return the first result.
-  mnemosine account map import ./agrupador.csv --scheme sat-agrupador --idempotency-key agrupador-2026
+  mnemosyne account map import ./agrupador.csv --scheme sat-agrupador --idempotency-key agrupador-2026
 ```
 
-#### `mnemosine account map check` (alias: verificar)
+#### `mnemosyne account map check` (alias: verificar)
 
 ```
-Usage: mnemosine account map check|verificar [options]
+Usage: mnemosyne account map check|verificar [options]
 
 Coverage gate before the Anexo 24 catalog XML: which accounts still lack a
 mapping
@@ -2846,15 +2846,15 @@ Options:
 
 Examples:
   # The coverage gate before any Anexo 24 catalog XML: what still lacks a code.
-  mnemosine account map check --scheme sat-agrupador
+  mnemosyne account map check --scheme sat-agrupador
   # Same, but exit 4 on any gap so CI can block on it.
-  mnemosine account map check --scheme sat-agrupador --strict
+  mnemosyne account map check --scheme sat-agrupador --strict
 ```
 
-### `mnemosine account restore` (alias: restaurar)
+### `mnemosyne account restore` (alias: restaurar)
 
 ```
-Usage: mnemosine account restore|restaurar [options] <code>
+Usage: mnemosyne account restore|restaurar [options] <code>
 
 Put a retired account back in service
 
@@ -2873,15 +2873,15 @@ Options:
 
 Examples:
   # Put a retired account back in service.
-  mnemosine account restore 6150
+  mnemosyne account restore 6150
   # Do it on a named entity instead of the active one.
-  mnemosine account restore 6150 --entity "Molinos del Bajio SA de CV"
+  mnemosyne account restore 6150 --entity "Molinos del Bajio SA de CV"
 ```
 
-## `mnemosine chart` (alias: catalogo)
+## `mnemosyne chart` (alias: catalogo)
 
 ```
-Usage: mnemosine chart|catalogo [options] [command]
+Usage: mnemosyne chart|catalogo [options] [command]
 
 Chart of accounts: bring a firm catalog in
 
@@ -2894,10 +2894,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-### `mnemosine chart import` (alias: importar)
+### `mnemosyne chart import` (alias: importar)
 
 ```
-Usage: mnemosine chart import|importar [options] <file>
+Usage: mnemosyne chart import|importar [options] <file>
 
 Import an Anexo 24 CatalogoCuentas XML, keeping the firm codes and hierarchy
 
@@ -2918,14 +2918,14 @@ Options:
 
 Examples:
   # See what would be created, writing nothing.
-  mnemosine chart import ./migration/catalogo.xml --entity "Sintetica SA" --dry-run
-  mnemosine chart import ./migration/catalogo.xml --entity "Sintetica SA" --yes
+  mnemosyne chart import ./migration/catalogo.xml --entity "Sintetica SA" --dry-run
+  mnemosyne chart import ./migration/catalogo.xml --entity "Sintetica SA" --yes
 ```
 
-## `mnemosine opening-balance` (alias: saldo-inicial)
+## `mnemosyne opening-balance` (alias: saldo-inicial)
 
 ```
-Usage: mnemosine opening-balance|saldo-inicial [options] [command]
+Usage: mnemosyne opening-balance|saldo-inicial [options] [command]
 
 Opening balances migrated from the Anexo 24 trial balance of the previous system
 
@@ -2944,10 +2944,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-### `mnemosine opening-balance import` (alias: importar)
+### `mnemosyne opening-balance import` (alias: importar)
 
 ```
-Usage: mnemosine opening-balance import|importar [options] <file>
+Usage: mnemosyne opening-balance import|importar [options] <file>
 
 Post the opening entry from an Anexo 24 BalanzaComprobacion XML, on its cutoff
 day, as the closing balance of the previous fiscal year, which is born sealed --
@@ -2973,18 +2973,18 @@ Options:
 
 Examples:
   # ALWAYS this one first: the opening is posted and the ledger cannot be undone.
-  mnemosine opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --dry-run
-  mnemosine opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --yes
+  mnemosyne opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --dry-run
+  mnemosyne opening-balance import ./migration/balanza-2025-12.xml --subledger ./migration/open-docs.json --yes
   # With the migration's catalog, its memorandum accounts (8xx) get no line in the entry, each one named.
-  mnemosine opening-balance import ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml --dry-run
+  mnemosyne opening-balance import ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml --dry-run
   # A dollar bank enters with its dollars too, so the closing revaluation sees the whole balance.
-  mnemosine opening-balance import ./migration/balanza-2025-12.xml --foreign-balances ./migration/dollars.json --dry-run
+  mnemosyne opening-balance import ./migration/balanza-2025-12.xml --foreign-balances ./migration/dollars.json --dry-run
 ```
 
-### `mnemosine opening-balance check` (alias: verificar)
+### `mnemosyne opening-balance check` (alias: verificar)
 
 ```
-Usage: mnemosine opening-balance check|verificar [options] <file>
+Usage: mnemosyne opening-balance check|verificar [options] <file>
 
 Compare the source trial balance against the ledger on the opening day, to the
 peso; exits 4 if they differ
@@ -3003,15 +3003,15 @@ Options:
 
 Examples:
   # Exits 0 when the ledger equals the source to the peso, 4 when it does not.
-  mnemosine opening-balance check ./migration/balanza-2025-12.xml
+  mnemosyne opening-balance check ./migration/balanza-2025-12.xml
   # With the migration's catalog, its memorandum accounts (8xx) stay out of the footing, each one named.
-  mnemosine opening-balance check ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml
+  mnemosyne opening-balance check ./migration/balanza-2025-12.xml --chart ./migration/catalogo.xml
 ```
 
-## `mnemosine entry` (alias: poliza, asiento)
+## `mnemosyne entry` (alias: poliza, asiento)
 
 ```
-Usage: mnemosine entry|poliza [options] [command]
+Usage: mnemosyne entry|poliza [options] [command]
 
 Journal entries: draft, inspect, validate, post, reverse and void
 
@@ -3036,10 +3036,10 @@ Commands:
   help [command]                            display help for command
 ```
 
-### `mnemosine entry list` (alias: listar)
+### `mnemosyne entry list` (alias: listar)
 
 ```
-Usage: mnemosine entry list|listar [options] [search]
+Usage: mnemosyne entry list|listar [options] [search]
 
 Search journal entries by text, account, date, amount, state, type or source
 
@@ -3073,15 +3073,15 @@ Options:
 
 Examples:
   # Every posted entry that touched payables (2110) in July 2026.
-  mnemosine entry list --period 2026-07 --account 2110 --status posted
+  mnemosyne entry list --period 2026-07 --account 2110 --status posted
   # July's bill postings over 50,000 MXN, as CSV for the auditor.
-  mnemosine entry list --source bill --period 2026-07 --min-amount 50000 --format csv
+  mnemosyne entry list --source bill --period 2026-07 --min-amount 50000 --format csv
 ```
 
-### `mnemosine entry show` (alias: ver)
+### `mnemosyne entry show` (alias: ver)
 
 ```
-Usage: mnemosine entry show|ver [options] <number>
+Usage: mnemosyne entry show|ver [options] <number>
 
 Show one entry with its lines, totals, period and linked reversal
 
@@ -3102,15 +3102,15 @@ Options:
 
 Examples:
   # The entry with its lines, totals and period.
-  mnemosine entry show JE-2026-00042
+  mnemosyne entry show JE-2026-00042
   # Header only, as JSON, for a script.
-  mnemosine entry show JE-2026-00042 --no-lines --json
+  mnemosyne entry show JE-2026-00042 --no-lines --json
 ```
 
-### `mnemosine entry create` (alias: crear)
+### `mnemosyne entry create` (alias: crear)
 
 ```
-Usage: mnemosine entry create|crear [options]
+Usage: mnemosyne entry create|crear [options]
 
 Create a journal entry — ALWAYS a draft; posting is a separate human step
 
@@ -3148,19 +3148,19 @@ Examples:
   # Accrue July office rent: 45,000.00 charged to 6120, owed on 2110.
   # Each --line is key=value pairs separated by ";" — account= is the CODE
   # from the chart of accounts, and the amount carries no thousands separator.
-  mnemosine entry create --date 2026-07-31 --type adjusting --description "Renta de oficina julio 2026" --line "account=6120;debit=45000.00" --line "account=2110;credit=45000.00"
+  mnemosyne entry create --date 2026-07-31 --type adjusting --description "Renta de oficina julio 2026" --line "account=6120;debit=45000.00" --line "account=2110;credit=45000.00"
   # Reclassify a misposted expense; cargo=/abono= are the same keys as debit=/credit=.
-  mnemosine entry create --type correction --description "Reclasificacion de energia electrica" --line "account=6130;cargo=8700.50;description=CFE julio" --line "account=6100;abono=8700.50;description=Sale de gastos de administracion"
+  mnemosyne entry create --type correction --description "Reclasificacion de energia electrica" --line "account=6130;cargo=8700.50;description=CFE julio" --line "account=6100;abono=8700.50;description=Sale de gastos de administracion"
   # See exactly what would be drafted, writing nothing.
-  mnemosine entry create --description "Honorarios cobrados en efectivo" --line "account=1110;debit=12000.00" --line "account=4200;credit=12000.00" --dry-run
+  mnemosyne entry create --description "Honorarios cobrados en efectivo" --line "account=1110;debit=12000.00" --line "account=4200;credit=12000.00" --dry-run
   # Shortcut, still accepted: <account>:<debit|credit>:<amount>[:description].
-  mnemosine entry create --description "Honorarios cobrados en efectivo" --line "1110:debit:12000.00" --line "4200:credit:12000.00" --dry-run
+  mnemosyne entry create --description "Honorarios cobrados en efectivo" --line "1110:debit:12000.00" --line "4200:credit:12000.00" --dry-run
 ```
 
-### `mnemosine entry check` (alias: verificar)
+### `mnemosyne entry check` (alias: verificar)
 
 ```
-Usage: mnemosine entry check|verificar [options]
+Usage: mnemosyne entry check|verificar [options]
 
 Run the seven NIF validation rules over an entry or a document; writes nothing
 
@@ -3180,15 +3180,15 @@ Options:
 
 Examples:
   # Run the seven NIF rules over a draft that already exists.
-  mnemosine entry check --entry JE-2026-00042
+  mnemosyne entry check --entry JE-2026-00042
   # Validate a document that has not been created yet; warnings block (exit 4).
-  mnemosine entry check --file ./polizas/ajuste-julio.json --strict
+  mnemosyne entry check --file ./polizas/ajuste-julio.json --strict
 ```
 
-### `mnemosine entry line` (alias: renglon)
+### `mnemosyne entry line` (alias: renglon)
 
 ```
-Usage: mnemosine entry line|renglon [options] [command]
+Usage: mnemosyne entry line|renglon [options] [command]
 
 Ledger lines: from an account balance down to the entries behind it
 
@@ -3201,10 +3201,10 @@ Commands:
   help [command]                display help for command
 ```
 
-#### `mnemosine entry line list` (alias: listar)
+#### `mnemosyne entry line list` (alias: listar)
 
 ```
-Usage: mnemosine entry line list|listar [options] <code>
+Usage: mnemosyne entry line list|listar [options] <code>
 
 Posted lines of one account, each with the entry it belongs to
 
@@ -3234,15 +3234,15 @@ Options:
 Examples:
   # Every posted line on the peso bank account during July 2026.
   # This leaf filters by DATE RANGE; --period is not the flag it reads.
-  mnemosine entry line list 1111 --since 2026-07-01 --until 2026-07-31
+  mnemosyne entry line list 1111 --since 2026-07-01 --until 2026-07-31
   # The receivables control account over a quarter, newest 50 rows.
-  mnemosine entry line list 1120 --since 2026-07-01 --until 2026-09-30 --limit 50
+  mnemosyne entry line list 1120 --since 2026-07-01 --until 2026-09-30 --limit 50
 ```
 
-### `mnemosine entry preview` (alias: previsualizar)
+### `mnemosyne entry preview` (alias: previsualizar)
 
 ```
-Usage: mnemosine entry preview|previsualizar [options] <number>
+Usage: mnemosyne entry preview|previsualizar [options] <number>
 
 The exact account_balances delta this entry would produce, without touching
 anything
@@ -3263,15 +3263,15 @@ Options:
 
 Examples:
   # The exact account_balances delta this draft would produce, before posting.
-  mnemosine entry preview JE-2026-00042
+  mnemosyne entry preview JE-2026-00042
   # The same, as JSON, to diff two candidate drafts in a script.
-  mnemosine entry preview JE-2026-00042 --json
+  mnemosyne entry preview JE-2026-00042 --json
 ```
 
-### `mnemosine entry edit` (alias: editar)
+### `mnemosyne entry edit` (alias: editar)
 
 ```
-Usage: mnemosine entry edit|editar [options] <number>
+Usage: mnemosyne entry edit|editar [options] <number>
 
 Edit a DRAFT entry: description, reference, note, date or full line replacement
 
@@ -3297,15 +3297,15 @@ Options:
 
 Examples:
   # Correct the description and the external reference of a draft.
-  mnemosine entry edit JE-2026-00042 --description "Renta de oficina julio 2026" --reference "Contrato ARR-2024-11"
+  mnemosyne entry edit JE-2026-00042 --description "Renta de oficina julio 2026" --reference "Contrato ARR-2024-11"
   # Replace ALL the lines: what you pass IS the entry, not an addition to it.
-  mnemosine entry edit JE-2026-00042 --line "account=6120;debit=46500.00" --line "account=2110;credit=46500.00"
+  mnemosyne entry edit JE-2026-00042 --line "account=6120;debit=46500.00" --line "account=2110;credit=46500.00"
 ```
 
-### `mnemosine entry export` (alias: exportar)
+### `mnemosyne entry export` (alias: exportar)
 
 ```
-Usage: mnemosine entry export|exportar [options]
+Usage: mnemosyne entry export|exportar [options]
 
 Entries WITH their lines, flat, for audit or migration — no page cap
 
@@ -3327,15 +3327,15 @@ Options:
 
 Examples:
   # Every entry of July 2026 with its lines, flat, for the auditor.
-  mnemosine entry export --period 2026-07 --format csv --output polizas-2026-07.csv
+  mnemosyne entry export --period 2026-07 --format csv --output polizas-2026-07.csv
   # A date range as NDJSON, one line per row, to pipe into another tool.
-  mnemosine entry export --since 2026-07-01 --until 2026-07-31 --format ndjson
+  mnemosyne entry export --since 2026-07-01 --until 2026-07-31 --format ndjson
 ```
 
-### `mnemosine entry import` (alias: importar)
+### `mnemosyne entry import` (alias: importar)
 
 ```
-Usage: mnemosine entry import|importar [options] <file>
+Usage: mnemosyne entry import|importar [options] <file>
 
 Stage a file of entries into a batch (returns a batch_id); NEVER touches the
 ledger
@@ -3359,15 +3359,15 @@ Options:
 
 Examples:
   # Read the file and report what it holds; stage nothing.
-  mnemosine entry import ./polizas-julio.csv --dry-run
+  mnemosyne entry import ./polizas-julio.csv --dry-run
   # Stage it into a batch. Replaying the same key and file returns that batch.
-  mnemosine entry import ./polizas-julio.csv --layout csv --idempotency-key cierre-julio-2026
+  mnemosyne entry import ./polizas-julio.csv --layout csv --idempotency-key cierre-julio-2026
 ```
 
-### `mnemosine entry post` (alias: contabilizar)
+### `mnemosyne entry post` (alias: contabilizar)
 
 ```
-Usage: mnemosine entry post|contabilizar [options] <number>
+Usage: mnemosyne entry post|contabilizar [options] <number>
 
 Post ONE entry to the ledger: validates the seven rules, then moves balances
 
@@ -3389,17 +3389,17 @@ Options:
 
 Examples:
   # Post one draft to the ledger, after the confirmation prompt.
-  mnemosine entry post JE-2026-00042
+  mnemosyne entry post JE-2026-00042
   # Validate and show the effect without moving a balance.
-  mnemosine entry post JE-2026-00042 --dry-run
+  mnemosyne entry post JE-2026-00042 --dry-run
   # Unattended, replay-safe: the same key returns the first run's result.
-  mnemosine entry post JE-2026-00042 --yes --idempotency-key cierre-julio-2026-je42
+  mnemosyne entry post JE-2026-00042 --yes --idempotency-key cierre-julio-2026-je42
 ```
 
-### `mnemosine entry reverse` (alias: reversar)
+### `mnemosyne entry reverse` (alias: reversar)
 
 ```
-Usage: mnemosine entry reverse|reversar [options] <number>
+Usage: mnemosyne entry reverse|reversar [options] <number>
 
 Create the linked posted mirror of an entry (NIF B-1: correct by reversal)
 
@@ -3423,15 +3423,15 @@ Options:
 
 Examples:
   # NIF B-1: correct a posted entry by its mirror, dated today. --reason is required.
-  mnemosine entry reverse JE-2026-00042 --reason "Cuenta de gasto equivocada"
+  mnemosyne entry reverse JE-2026-00042 --reason "Cuenta de gasto equivocada"
   # Date the mirror into the period being closed instead of today.
-  mnemosine entry reverse JE-2026-00042 --date 2026-07-31 --reason "Reclasificacion del cierre de julio"
+  mnemosyne entry reverse JE-2026-00042 --date 2026-07-31 --reason "Reclasificacion del cierre de julio"
 ```
 
-### `mnemosine entry void` (alias: anular)
+### `mnemosyne entry void` (alias: anular)
 
 ```
-Usage: mnemosine entry void|anular [options] <number>
+Usage: mnemosyne entry void|anular [options] <number>
 
 Annul an entry: a draft is marked void, a posted one gets its linked mirror
 
@@ -3455,17 +3455,17 @@ Options:
 
 Examples:
   # A DRAFT is simply marked void.
-  mnemosine entry void JE-2026-00043 --reason "Capturada por duplicado"
+  mnemosyne entry void JE-2026-00043 --reason "Capturada por duplicado"
   # A POSTED one gets its linked mirror instead; --dry-run says which of the two happens.
-  mnemosine entry void JE-2026-00042 --dry-run
+  mnemosyne entry void JE-2026-00042 --dry-run
   # The mirror takes the entity's today; --date gives it another day, as in entry reverse.
-  mnemosine entry void JE-2026-00042 --date 2026-01-31 --reason "Capturada por duplicado"
+  mnemosyne entry void JE-2026-00042 --date 2026-01-31 --reason "Capturada por duplicado"
 ```
 
-### `mnemosine entry trace` (alias: rastro)
+### `mnemosyne entry trace` (alias: rastro)
 
 ```
-Usage: mnemosine entry trace|rastro [options] [command]
+Usage: mnemosyne entry trace|rastro [options] [command]
 
 The payment trace of a typed bank entry: the transfer or cheque that moved its
 money
@@ -3480,10 +3480,10 @@ Commands:
   help [command]                      display help for command
 ```
 
-#### `mnemosine entry trace record` (alias: registrar)
+#### `mnemosyne entry trace record` (alias: registrar)
 
 ```
-Usage: mnemosine entry trace record|registrar [options] <entry>
+Usage: mnemosyne entry trace record|registrar [options] <entry>
 
 Record the trace of a posted entry typed with no payment behind it, from its
 evidence: once, audited, posting nothing
@@ -3519,15 +3519,15 @@ Options:
 
 Examples:
   A purchase paid by SPEI and typed as an entry: give it the transfer from its CEP.
-    mnemosine entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
+    mnemosyne entry trace record JE-2025-00012 --bank "Operativa BBVA" --method transfer --to-account 014180000000002228 --to-bank 014 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --reason "CEP of the SPEI"
   A check: its number; our bank account gives the issuing bank and the origin account.
-    mnemosine entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
+    mnemosyne entry trace record JE-2025-00013 --bank "Operativa BBVA" --method check --check-number 000123 --beneficiary "Equipos Sinteticos SA de CV" --beneficiary-rfc ESI010101AB1 --dry-run
 ```
 
-### `mnemosine entry support` (alias: soporte)
+### `mnemosyne entry support` (alias: soporte)
 
 ```
-Usage: mnemosine entry support|soporte [options] [command]
+Usage: mnemosyne entry support|soporte [options] [command]
 
 The vouchers of an entry: link a CFDI this entity holds, list the links and the
 hand entries with none
@@ -3544,10 +3544,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-#### `mnemosine entry support add` (alias: agregar)
+#### `mnemosyne entry support add` (alias: agregar)
 
 ```
-Usage: mnemosine entry support add|agregar [options] <entry>
+Usage: mnemosyne entry support add|agregar [options] <entry>
 
 Link a CFDI this entity holds to an entry, posted or not; the Anexo 24 journal
 file declares it as a CompNal
@@ -3561,7 +3561,7 @@ Options:
   -t, --tenant <id>        tenant (firm) whose data to scope to
   -u, --user <email>       acting user, for attribution and permissions
   --cfdi <uuid>            UUID of a CFDI this entity holds (ingest its XML
-                           first with `mnemosine ingest`)
+                           first with `mnemosyne ingest`)
   --json                   JSON output
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
@@ -3572,14 +3572,14 @@ Options:
 
 Examples:
   A hand entry for a vendor's invoice: look first, then link the CFDI the firm ingested:
-    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF --dry-run
-    mnemosine entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF
+    mnemosyne entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF --dry-run
+    mnemosyne entry support add JE-2026-00042 --cfdi 5FB2822E-396D-4725-8521-CDC4BDD20CCF
 ```
 
-#### `mnemosine entry support list` (alias: listar)
+#### `mnemosyne entry support list` (alias: listar)
 
 ```
-Usage: mnemosine entry support list|listar [options]
+Usage: mnemosyne entry support list|listar [options]
 
 The CFDI linked to the entries; with --missing, the posted hand entries with
 none linked
@@ -3601,15 +3601,15 @@ Options:
 
 Examples:
   The posted hand entries of March with no CFDI linked:
-    mnemosine entry support list --missing --period 2026-03
+    mnemosyne entry support list --missing --period 2026-03
   The CFDI linked to one entry:
-    mnemosine entry support list --entry JE-2026-00042
+    mnemosyne entry support list --entry JE-2026-00042
 ```
 
-## `mnemosine period` (alias: periodo)
+## `mnemosyne period` (alias: periodo)
 
 ```
-Usage: mnemosine period|periodo [options] [command]
+Usage: mnemosyne period|periodo [options] [command]
 
 Fiscal periods: what exists, what state it is in, opening a future one and
 locking a filed one
@@ -3631,10 +3631,10 @@ Commands:
   help [command]                   display help for command
 ```
 
-### `mnemosine period list` (alias: listar)
+### `mnemosyne period list` (alias: listar)
 
 ```
-Usage: mnemosine period list|listar [options]
+Usage: mnemosyne period list|listar [options]
 
 List every period with its state, dates and overdue mark
 
@@ -3656,15 +3656,15 @@ Options:
 
 Examples:
   # Every period of the entity with its state.
-  mnemosine period list
+  mnemosyne period list
   # One fiscal year only, as CSV.
-  mnemosine period list --year 2026 --format csv
+  mnemosyne period list --year 2026 --format csv
 ```
 
-### `mnemosine period show` (alias: ver)
+### `mnemosyne period show` (alias: ver)
 
 ```
-Usage: mnemosine period show|ver [options] <name>
+Usage: mnemosyne period show|ver [options] <name>
 
 Show a period: state, who closed it, the checklist it closed with, its entries
 
@@ -3684,15 +3684,15 @@ Options:
 
 Examples:
   # By the name the calendar minted.
-  mnemosine period show "July 2026"
+  mnemosyne period show "July 2026"
   # By year and month, which resolves to the same period.
-  mnemosine period show 2026-07
+  mnemosyne period show 2026-07
 ```
 
-### `mnemosine period open` (alias: abrir)
+### `mnemosyne period open` (alias: abrir)
 
 ```
-Usage: mnemosine period open|abrir [options] <name>
+Usage: mnemosyne period open|abrir [options] <name>
 
 Open a future period so work can be captured in it
 
@@ -3712,15 +3712,15 @@ Options:
 
 Examples:
   # Open a future period so work can be captured in it.
-  mnemosine period open "January 2027" --reason "Se anticipa la facturacion de enero"
+  mnemosyne period open "January 2027" --reason "Se anticipa la facturacion de enero"
   # See the transition without performing it.
-  mnemosine period open 2027-01 --dry-run
+  mnemosyne period open 2027-01 --dry-run
 ```
 
-### `mnemosine period reopen` (alias: reabrir)
+### `mnemosyne period reopen` (alias: reabrir)
 
 ```
-Usage: mnemosine period reopen|reabrir [options] <name>
+Usage: mnemosyne period reopen|reabrir [options] <name>
 
 Reopen a closed period so a correction can land in the month it belongs to
 
@@ -3746,22 +3746,22 @@ Options:
 Examples:
   # Reopen a soft-closed month so a correction lands in the month it belongs to.
   # --reason is required, and the audit trail keeps who, why and the previous state.
-  mnemosine period reopen "July 2026" --reason "Llego un CFDI de CFE con fecha de julio"
+  mnemosyne period reopen "July 2026" --reason "Llego un CFDI de CFE con fecha de julio"
   # See the transition first: nothing is written and nothing is recorded.
-  mnemosine period reopen 2026-07 --dry-run
+  mnemosyne period reopen 2026-07 --dry-run
   # A hard-closed month keeps its closing entries and its carry-forward when it
   # reopens, so it also takes --force. A 'locked' month never reopens, not even
   # with it: the information already left the system.
-  mnemosine period reopen "December 2026" --force --reason "Ajuste pedido por el auditor externo"
+  mnemosyne period reopen "December 2026" --force --reason "Ajuste pedido por el auditor externo"
   # Before it writes, it names each return recorded as filed, each Anexo 24 file
   # and the closing pack of the month; as JSON, for a script.
-  mnemosine period reopen 2026-10 --force --reason "CFDI de CFE de octubre" --dry-run --json
+  mnemosyne period reopen 2026-10 --force --reason "CFDI de CFE de octubre" --dry-run --json
 ```
 
-### `mnemosine period lock` (alias: bloquear)
+### `mnemosyne period lock` (alias: bloquear)
 
 ```
-Usage: mnemosine period lock|bloquear [options] <name>
+Usage: mnemosyne period lock|bloquear [options] <name>
 
 Lock a hard-closed period whose returns were filed: it never opens again
 
@@ -3784,15 +3784,15 @@ Options:
 
 Examples:
   Lock a hard-closed month once its returns are filed: it never opens again.
-    mnemosine period lock 2026-10 --reason "IVA e ISR de octubre presentados el 17 de noviembre"
+    mnemosyne period lock 2026-10 --reason "IVA e ISR de octubre presentados el 17 de noviembre"
   See the transition first: nothing is written and nothing is recorded.
-    mnemosine period lock 2026-10 --dry-run
+    mnemosyne period lock 2026-10 --dry-run
 ```
 
-## `mnemosine year` (alias: ejercicio)
+## `mnemosyne year` (alias: ejercicio)
 
 ```
-Usage: mnemosine year|ejercicio [options] [command]
+Usage: mnemosyne year|ejercicio [options] [command]
 
 Fiscal years: the calendar an entity keeps its books in
 
@@ -3811,10 +3811,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-### `mnemosine year list` (alias: listar)
+### `mnemosyne year list` (alias: listar)
 
 ```
-Usage: mnemosine year list|listar [options]
+Usage: mnemosyne year list|listar [options]
 
 List the fiscal years of the entity with their state and close progress
 
@@ -3835,15 +3835,15 @@ Options:
 
 Examples:
   # Every fiscal year with its state and close progress.
-  mnemosine year list
+  mnemosyne year list
   # As JSON, for a script.
-  mnemosine year list --json
+  mnemosyne year list --json
 ```
 
-### `mnemosine year show` (alias: ver)
+### `mnemosyne year show` (alias: ver)
 
 ```
-Usage: mnemosine year show|ver [options] <year>
+Usage: mnemosyne year show|ver [options] <year>
 
 Show a fiscal year with each of its periods and their states
 
@@ -3863,15 +3863,15 @@ Options:
 
 Examples:
   # One fiscal year with each of its twelve periods and their states.
-  mnemosine year show 2026
+  mnemosyne year show 2026
   # The same as CSV.
-  mnemosine year show 2026 --format csv
+  mnemosyne year show 2026 --format csv
 ```
 
-### `mnemosine year create` (alias: crear)
+### `mnemosyne year create` (alias: crear)
 
 ```
-Usage: mnemosine year create|crear [options] <year>
+Usage: mnemosyne year create|crear [options] <year>
 
 Create a fiscal year: its twelve monthly periods and the year-end adjustment
 period (13)
@@ -3893,15 +3893,15 @@ Options:
 
 Examples:
   # Create a fiscal year: twelve monthly periods and the year-end adjustment period (13).
-  mnemosine year create 2027
+  mnemosyne year create 2027
   # See the calendar it would create, writing nothing.
-  mnemosine year create 2027 --dry-run
+  mnemosyne year create 2027 --dry-run
 ```
 
-### `mnemosine year carry-forward` (alias: arrastre)
+### `mnemosyne year carry-forward` (alias: arrastre)
 
 ```
-Usage: mnemosine year carry-forward|arrastre [options] [command]
+Usage: mnemosyne year carry-forward|arrastre [options] [command]
 
 The carry-forward of balances into a fiscal year
 
@@ -3916,10 +3916,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-#### `mnemosine year carry-forward run` (alias: ejecutar)
+#### `mnemosyne year carry-forward run` (alias: ejecutar)
 
 ```
-Usage: mnemosine year carry-forward run|ejecutar [options] <year>
+Usage: mnemosyne year carry-forward run|ejecutar [options] <year>
 
 Carry the closing balances of the sealed year before it into the first period of
 a fiscal year that was created without them; a second run changes nothing
@@ -3941,15 +3941,15 @@ Options:
 
 Examples:
   2027 was sealed before 2028 existed, and January 2028 opens at zero; see what would be corrected:
-    mnemosine year carry-forward run 2028 --dry-run
+    mnemosyne year carry-forward run 2028 --dry-run
   Correct it. No entry is created or edited, and running it again changes nothing:
-    mnemosine year carry-forward run 2028
+    mnemosyne year carry-forward run 2028
 ```
 
-## `mnemosine vendor` (alias: proveedor)
+## `mnemosyne vendor` (alias: proveedor)
 
 ```
-Usage: mnemosine vendor|proveedor [options] [command]
+Usage: mnemosyne vendor|proveedor [options] [command]
 
 Vendor master: who we owe money to, on what terms, under which tax id
 
@@ -3974,10 +3974,10 @@ Commands:
   help [command]                  display help for command
 ```
 
-### `mnemosine vendor list` (alias: listar)
+### `mnemosyne vendor list` (alias: listar)
 
 ```
-Usage: mnemosine vendor list|listar [options] [search]
+Usage: mnemosyne vendor list|listar [options] [search]
 
 List vendors, filtered by state, 1099 flag or a missing tax id
 
@@ -4004,15 +4004,15 @@ Options:
 
 Examples:
   # Vendors with no tax id on file — the DIOT and 1099 blockers.
-  mnemosine vendor list --no-tax-id
+  mnemosyne vendor list --no-tax-id
   # Archived vendors, as CSV.
-  mnemosine vendor list --inactive --format csv
+  mnemosyne vendor list --inactive --format csv
 ```
 
-### `mnemosine vendor show` (alias: ver)
+### `mnemosyne vendor show` (alias: ver)
 
 ```
-Usage: mnemosine vendor show|ver [options] <vendor>
+Usage: mnemosyne vendor show|ver [options] <vendor>
 
 Show one vendor: identity, terms, currency and flags
 
@@ -4033,15 +4033,15 @@ Options:
 
 Examples:
   # Show the identity, the terms, the currency and the flags of a vendor.
-  mnemosine vendor show "Papeleria del Centro"
+  mnemosyne vendor show "Papeleria del Centro"
   # Add the activity section to what it shows.
-  mnemosine vendor show "Papeleria del Centro" --include activity
+  mnemosyne vendor show "Papeleria del Centro" --include activity
 ```
 
-### `mnemosine vendor create` (alias: crear)
+### `mnemosyne vendor create` (alias: crear)
 
 ```
-Usage: mnemosine vendor create|crear [options] <name>
+Usage: mnemosyne vendor create|crear [options] <name>
 
 Register a vendor with its tax id, terms, currency and default expense account
 
@@ -4074,17 +4074,17 @@ Options:
 
 Examples:
   # A Mexican vendor, with its RFC, terms and default expense account.
-  mnemosine vendor create "Papeleria del Centro SA de CV" --tax-id PCE180412TF4 --terms "Net 30" --currency MXN --default-account 6100
+  mnemosyne vendor create "Papeleria del Centro SA de CV" --tax-id PCE180412TF4 --terms "Net 30" --currency MXN --default-account 6100
   # A US vendor flagged for an information return.
-  mnemosine vendor create "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --currency USD --1099
+  mnemosyne vendor create "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --currency USD --1099
   # A foreign supplier of a Mexican entity, declared in the DIOT as type 05.
-  mnemosine vendor create "Northwind Supplies LLC" --diot-party-type 05 --diot-operation-type 07 --foreign-tax-id 12-3456789 --country USA
+  mnemosyne vendor create "Northwind Supplies LLC" --diot-party-type 05 --diot-operation-type 07 --foreign-tax-id 12-3456789 --country USA
 ```
 
-### `mnemosine vendor edit` (alias: editar)
+### `mnemosyne vendor edit` (alias: editar)
 
 ```
-Usage: mnemosine vendor edit|editar [options] <vendor>
+Usage: mnemosyne vendor edit|editar [options] <vendor>
 
 Change the non-banking details of a vendor and its DIOT identity (the tax id is
 `vendor tax set`), leaving an audit row
@@ -4114,17 +4114,17 @@ Options:
 
 Examples:
   # Contact data, with the reason that lands in the audit row.
-  mnemosine vendor edit "Papeleria del Centro" --email cobranza@papeleriadelcentro.mx --reason "Aviso de cambio del proveedor"
+  mnemosyne vendor edit "Papeleria del Centro" --email cobranza@papeleriadelcentro.mx --reason "Aviso de cambio del proveedor"
   # Change who to talk to and how to reach them.
-  mnemosine vendor edit "Papeleria del Centro" --contact "Laura Zepeda" --phone "5555123344"
+  mnemosyne vendor edit "Papeleria del Centro" --contact "Laura Zepeda" --phone "5555123344"
   # The DIOT identity of a foreign supplier resident in a jurisdiction the catalogue lists as ZZZ.
-  mnemosine vendor edit "Offshore Supplies Ltd" --diot-party-type 05 --diot-operation-type 03 --foreign-tax-id 998877 --country ZZZ --other-jurisdiction "Isla Sintetica"
+  mnemosyne vendor edit "Offshore Supplies Ltd" --diot-party-type 05 --diot-operation-type 03 --foreign-tax-id 998877 --country ZZZ --other-jurisdiction "Isla Sintetica"
 ```
 
-### `mnemosine vendor terms` (alias: terminos)
+### `mnemosyne vendor terms` (alias: terminos)
 
 ```
-Usage: mnemosine vendor terms|terminos [options] [command]
+Usage: mnemosyne vendor terms|terminos [options] [command]
 
 Payment terms
 
@@ -4137,10 +4137,10 @@ Commands:
   help [command]                display help for command
 ```
 
-#### `mnemosine vendor terms set` (alias: fijar)
+#### `mnemosyne vendor terms set` (alias: fijar)
 
 ```
-Usage: mnemosine vendor terms set|fijar [options] <vendor>
+Usage: mnemosyne vendor terms set|fijar [options] <vendor>
 
 Set payment terms and settlement currency, validated so a due date can be
 computed
@@ -4161,15 +4161,15 @@ Options:
 
 Examples:
   # Early-payment terms a due date can actually be computed from.
-  mnemosine vendor terms set "Papeleria del Centro" --terms "2/10 Net 30" --reason "Renegociacion de julio"
+  mnemosyne vendor terms set "Papeleria del Centro" --terms "2/10 Net 30" --reason "Renegociacion de julio"
   # Settle in dollars from now on.
-  mnemosine vendor terms set "Northwind Supplies LLC" --terms "Net 45" --currency USD --reason "Contrato 2026"
+  mnemosyne vendor terms set "Northwind Supplies LLC" --terms "Net 45" --currency USD --reason "Contrato 2026"
 ```
 
-### `mnemosine vendor tax` (alias: fiscal)
+### `mnemosyne vendor tax` (alias: fiscal)
 
 ```
-Usage: mnemosine vendor tax|fiscal [options] [command]
+Usage: mnemosyne vendor tax|fiscal [options] [command]
 
 The tax id a vendor is identified by
 
@@ -4183,10 +4183,10 @@ Commands:
   help [command]                display help for command
 ```
 
-#### `mnemosine vendor tax set` (alias: fijar)
+#### `mnemosyne vendor tax set` (alias: fijar)
 
 ```
-Usage: mnemosine vendor tax set|fijar [options] <vendor>
+Usage: mnemosyne vendor tax set|fijar [options] <vendor>
 
 Correct the tax id of a vendor, with the reason and an audit row that keeps the
 old and the new value; no posted document is rewritten
@@ -4215,15 +4215,15 @@ It is refused when the tax id is malformed or when another vendor of the entity 
 
 Examples:
   A vendor captured without RFC, which the DIOT reports as DIOT-SIN-RFC:
-    mnemosine vendor tax set "Papeleria del Centro" --tax-id PCE180412TF4 --reason "Tax status certificate of July"
+    mnemosyne vendor tax set "Papeleria del Centro" --tax-id PCE180412TF4 --reason "Tax status certificate of July"
   A US vendor of a Mexican entity, saying which rule applies, as JSON:
-    mnemosine vendor tax set "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --reason "W-9 received" --json
+    mnemosyne vendor tax set "Northwind Supplies LLC" --tax-id 47-1234567 --tax-id-type ein --reason "W-9 received" --json
 ```
 
-### `mnemosine vendor w9`
+### `mnemosyne vendor w9`
 
 ```
-Usage: mnemosine vendor w9 [options] [command]
+Usage: mnemosyne vendor w9 [options] [command]
 
 The Form W-9 a US payee gives its payer
 
@@ -4239,10 +4239,10 @@ Commands:
   help [command]                       display help for command
 ```
 
-#### `mnemosine vendor w9 record` (alias: registrar)
+#### `mnemosyne vendor w9 record` (alias: registrar)
 
 ```
-Usage: mnemosine vendor w9 record|registrar [options] <vendor>
+Usage: mnemosyne vendor w9 record|registrar [options] <vendor>
 
 Record the W-9 of a vendor of a US entity: the TIN by its type, the date
 received, the line 3a classification and the line 4 exempt payee code; an SSN or
@@ -4277,15 +4277,15 @@ A new W-9 replaces the previous one; the audit row keeps both by their last four
 
 Examples:
   An independent contractor who gave her SSN, typed at the hidden prompt:
-    mnemosine vendor w9 record "Contractor D" --tin-type ssn --received-on 2026-11-02 --classification individual_sole_proprietor
+    mnemosyne vendor w9 record "Contractor D" --tin-type ssn --received-on 2026-11-02 --classification individual_sole_proprietor
   From a script, the TIN piped from a variable, never from argv:
-    printf '%s' "$TIN" | mnemosine vendor w9 record VND-0004 --tin-type ein --received-on 2026-01-10 --classification llc_p --json
+    printf '%s' "$TIN" | mnemosyne vendor w9 record VND-0004 --tin-type ein --received-on 2026-01-10 --classification llc_p --json
 ```
 
-### `mnemosine vendor 1099`
+### `mnemosyne vendor 1099`
 
 ```
-Usage: mnemosine vendor 1099 [options] [command]
+Usage: mnemosyne vendor 1099 [options] [command]
 
 The Form 1099-NEC of a US payer: generate the year, list it, mark it filed
 
@@ -4299,10 +4299,10 @@ Commands:
   help [command]                                   display help for command
 ```
 
-#### `mnemosine vendor 1099 generate` (alias: generar)
+#### `mnemosyne vendor 1099 generate` (alias: generar)
 
 ```
-Usage: mnemosine vendor 1099 generate|generar [options]
+Usage: mnemosyne vendor 1099 generate|generar [options]
 
 Compute box 1a of every 1099 vendor paid at or above the threshold in force and
 keep one form per vendor; a form already filed is never rewritten
@@ -4325,15 +4325,15 @@ Generating again updates drafts and ready forms, removes those of vendors that n
 
 Examples:
   The forms of 2026:
-    mnemosine vendor 1099 generate --year 2026 --entity "Synthetic Works Inc"
+    mnemosyne vendor 1099 generate --year 2026 --entity "Synthetic Works Inc"
   The same, with what was locked, withdrawn and left out, as JSON:
-    mnemosine vendor 1099 generate --year 2026 --json
+    mnemosyne vendor 1099 generate --year 2026 --json
 ```
 
-#### `mnemosine vendor 1099 list` (alias: listar)
+#### `mnemosyne vendor 1099 list` (alias: listar)
 
 ```
-Usage: mnemosine vendor 1099 list|listar [options]
+Usage: mnemosyne vendor 1099 list|listar [options]
 
 List the 1099-NEC forms of a year: box 1a, the masked TIN, the status, and when
 each was filed
@@ -4355,15 +4355,15 @@ Each TIN shows only its last four digits. A draft lacks a valid TIN; record the 
 
 Examples:
   The forms of 2026:
-    mnemosine vendor 1099 list --year 2026
+    mnemosyne vendor 1099 list --year 2026
   The first ten, as JSON:
-    mnemosine vendor 1099 list --year 2026 --limit 10 --json
+    mnemosyne vendor 1099 list --year 2026 --limit 10 --json
 ```
 
-#### `mnemosine vendor 1099 mark-filed` (alias: marcar-presentado)
+#### `mnemosyne vendor 1099 mark-filed` (alias: marcar-presentado)
 
 ```
-Usage: mnemosine vendor 1099 mark-filed|marcar-presentado [options] [vendor]
+Usage: mnemosyne vendor 1099 mark-filed|marcar-presentado [options] [vendor]
 
 Record that a person filed the ready 1099-NEC of a vendor, or of every ready
 vendor, with the IRS: the date and the receipt id; nothing is transmitted
@@ -4393,15 +4393,15 @@ Only a ready form is marked: a draft has no valid TIN. A filed form is not gener
 
 Examples:
   One vendor, filed through IRIS:
-    mnemosine vendor 1099 mark-filed "Contractor D" --year 2026 --filed-on 2027-01-20 --receipt-id 1099-SYN-0001
+    mnemosyne vendor 1099 mark-filed "Contractor D" --year 2026 --filed-on 2027-01-20 --receipt-id 1099-SYN-0001
   Every ready form of the year, filed on paper:
-    mnemosine vendor 1099 mark-filed --all-ready --year 2026 --filed-on 2027-01-28 --reason "Mailed to the IRS"
+    mnemosyne vendor 1099 mark-filed --all-ready --year 2026 --filed-on 2027-01-28 --reason "Mailed to the IRS"
 ```
 
-## `mnemosine bill` (alias: factura-proveedor)
+## `mnemosyne bill` (alias: factura-proveedor)
 
 ```
-Usage: mnemosine bill|factura-proveedor [options] [command]
+Usage: mnemosyne bill|factura-proveedor [options] [command]
 
 Vendor bills: capture, code, inspect and approve what we owe
 
@@ -4432,10 +4432,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-### `mnemosine bill list` (alias: listar)
+### `mnemosyne bill list` (alias: listar)
 
 ```
-Usage: mnemosine bill list|listar [options] [search]
+Usage: mnemosyne bill list|listar [options] [search]
 
 List vendor bills by vendor, state, document date, posting date or due date
 
@@ -4467,15 +4467,15 @@ Options:
 
 Examples:
   # Everything still owed to one vendor.
-  mnemosine bill list --vendor "Papeleria del Centro" --open
+  mnemosyne bill list --vendor "Papeleria del Centro" --open
   # What falls due on or before the 15th and is already approved.
-  mnemosine bill list --due-before 2026-07-15 --status approved --limit 20
+  mnemosyne bill list --due-before 2026-07-15 --status approved --limit 20
 ```
 
-### `mnemosine bill show` (alias: ver)
+### `mnemosyne bill show` (alias: ver)
 
 ```
-Usage: mnemosine bill show|ver [options] <bill>
+Usage: mnemosyne bill show|ver [options] <bill>
 
 Show one bill with its lines, its journal entry and its source CFDI
 
@@ -4498,15 +4498,15 @@ Options:
 
 Examples:
   # The bill with its lines and their account coding.
-  mnemosine bill show BILL-2026-00007
+  mnemosyne bill show BILL-2026-00007
   # Add the journal entry the approval produced and the CFDI it came from.
-  mnemosine bill show BILL-2026-00007 --journal --cfdi
+  mnemosyne bill show BILL-2026-00007 --journal --cfdi
 ```
 
-### `mnemosine bill create` (alias: crear)
+### `mnemosyne bill create` (alias: crear)
 
 ```
-Usage: mnemosine bill create|crear [options] [vendor]
+Usage: mnemosyne bill create|crear [options] [vendor]
 
 Capture a vendor bill with its lines and their account coding
 
@@ -4558,15 +4558,15 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
 Examples:
   # One line, coded to administrative expense, with 2,000.00 of IVA.
   # Inside --line the pairs are separated by ";", as in invoice and entry.
-  mnemosine bill create "Papeleria del Centro" --vendor-invoice-number A-4471 --bill-date 2026-07-08 --line "account=6100;qty=1;price=12500.00;tax-amount=2000.00;description=Papeleria de oficina"
+  mnemosyne bill create "Papeleria del Centro" --vendor-invoice-number A-4471 --bill-date 2026-07-08 --line "account=6100;qty=1;price=12500.00;tax-amount=2000.00;description=Papeleria de oficina"
   # Two lines, one of them capital equipment; the due date comes from the vendor terms.
-  mnemosine bill create --vendor "Papeleria del Centro" --description "Compras de julio" --line "account=6100;price=8600.00;tax-amount=1376.00" --line "account=1220;qty=2;price=15900.00;tax-amount=5088.00"
+  mnemosyne bill create --vendor "Papeleria del Centro" --description "Compras de julio" --line "account=6100;price=8600.00;tax-amount=1376.00" --line "account=1220;qty=2;price=15900.00;tax-amount=5088.00"
 ```
 
-### `mnemosine bill line` (alias: linea)
+### `mnemosyne bill line` (alias: linea)
 
 ```
-Usage: mnemosine bill line|linea [options] [command]
+Usage: mnemosyne bill line|linea [options] [command]
 
 Line coding
 
@@ -4580,10 +4580,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine bill line set` (alias: fijar)
+#### `mnemosyne bill line set` (alias: fijar)
 
 ```
-Usage: mnemosine bill line set|fijar [options] <bill>
+Usage: mnemosyne bill line set|fijar [options] <bill>
 
 Re-code one line of a bill that has not been approved yet, or state its VAT
 destination on any live bill
@@ -4615,19 +4615,19 @@ Options:
 
 Examples:
   # Re-code line 2 to utilities; only a bill that is not approved yet accepts this.
-  mnemosine bill line set BILL-2026-00007 --line 2 --account 6130
+  mnemosyne bill line set BILL-2026-00007 --line 2 --account 6130
   # Re-code it and fix its text in the same call.
-  mnemosine bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
+  mnemosyne bill line set BILL-2026-00007 --line 2 --account 6130 --description "Energia electrica de la bodega"
   # The freight of line 1 belongs to the goods line 2 of another bill received.
-  mnemosine bill line set BILL-2026-00009 --line 1 --account 1140 --landed BILL-2026-00007:2
+  mnemosyne bill line set BILL-2026-00009 --line 1 --account 1140 --landed BILL-2026-00007:2
   # This line serves only exempt acts, whatever its account says: its VAT is not credited (any live bill).
-  mnemosine bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
+  mnemosyne bill line set BILL-2026-00007 --line 1 --iva-credit exempt_only --reason "Renta de la casa habitacion"
 ```
 
-### `mnemosine bill approve` (alias: aprobar)
+### `mnemosyne bill approve` (alias: aprobar)
 
 ```
-Usage: mnemosine bill approve|aprobar [options] <bill>
+Usage: mnemosyne bill approve|aprobar [options] <bill>
 
 Approve a bill and recognize the liability in the ledger (DR expense + IVA / CR
 payables)
@@ -4650,15 +4650,15 @@ Options:
 
 Examples:
   # Recognize the liability in the ledger: DR expense + IVA / CR payables.
-  mnemosine bill approve BILL-2026-00007
+  mnemosyne bill approve BILL-2026-00007
   # Show the entry it would post, writing nothing.
-  mnemosine bill approve BILL-2026-00007 --dry-run
+  mnemosyne bill approve BILL-2026-00007 --dry-run
 ```
 
-### `mnemosine bill void` (alias: anular)
+### `mnemosyne bill void` (alias: anular)
 
 ```
-Usage: mnemosine bill void|anular [options] <bill>
+Usage: mnemosyne bill void|anular [options] <bill>
 
 Void a bill: a draft just goes to void; an approved one that is owed whole also
 gets the mirror of its entry. Refused with a payment or a credit note applied
@@ -4685,15 +4685,15 @@ It is refused with a payment applied (undo it first with `payment unapply`), wit
 
 Examples:
   The vendor cancelled the CFDI: show the mirror it would post, writing nothing:
-    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor" --dry-run
+    mnemosyne bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor" --dry-run
   Void it: the mirror, the bill at void with nothing due, and the audit row:
-    mnemosine bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor"
+    mnemosyne bill void BILL-2026-00007 --reason "CFDI cancelled by the vendor"
 ```
 
-### `mnemosine bill support` (alias: soporte)
+### `mnemosyne bill support` (alias: soporte)
 
 ```
-Usage: mnemosine bill support|soporte [options] [command]
+Usage: mnemosyne bill support|soporte [options] [command]
 
 The CFDI, customs document or foreign receipt that supports the VAT of a bill
 
@@ -4707,10 +4707,10 @@ Commands:
   help [command]                display help for command
 ```
 
-#### `mnemosine bill support add` (alias: agregar)
+#### `mnemosyne bill support add` (alias: agregar)
 
 ```
-Usage: mnemosine bill support add|agregar [options] <bill>
+Usage: mnemosyne bill support add|agregar [options] <bill>
 
 Give a bill captured by hand the CFDI, customs document or foreign receipt its
 VAT waits for, and credit that VAT in the month it was paid
@@ -4750,15 +4750,15 @@ The VAT of a customs document or a foreign receipt is compared in the currency o
 With no document it reads the bill again, for after that key changes.
 
 Examples:
-  mnemosine bill support add BILL-2026-00012 --cfdi 6F9619FF-8B86-4D01-B42D-00CF4FC964FF --entity "ACME"
-  mnemosine bill support add BILL-2026-00013 --customs-number "26 47 3987 6001234" --customs-date 2026-07-08 --customs-vat 160.00 --entity "ACME"
-  mnemosine bill support add BILL-2026-00014 --foreign-receipt INV-0042 --receipt-date 2026-07-10 --receipt-vat 160.00 --entity "ACME"
+  mnemosyne bill support add BILL-2026-00012 --cfdi 6F9619FF-8B86-4D01-B42D-00CF4FC964FF --entity "ACME"
+  mnemosyne bill support add BILL-2026-00013 --customs-number "26 47 3987 6001234" --customs-date 2026-07-08 --customs-vat 160.00 --entity "ACME"
+  mnemosyne bill support add BILL-2026-00014 --foreign-receipt INV-0042 --receipt-date 2026-07-10 --receipt-vat 160.00 --entity "ACME"
 ```
 
-### `mnemosine bill inbox` (alias: bandeja)
+### `mnemosyne bill inbox` (alias: bandeja)
 
 ```
-Usage: mnemosine bill inbox|bandeja [options] [command]
+Usage: mnemosyne bill inbox|bandeja [options] [command]
 
 CFDI inbox: pre-registrations waiting to become vendor bills
 
@@ -4773,10 +4773,10 @@ Commands:
   help [command]                                      display help for command
 ```
 
-#### `mnemosine bill inbox list` (alias: listar)
+#### `mnemosyne bill inbox list` (alias: listar)
 
 ```
-Usage: mnemosine bill inbox list|listar [options]
+Usage: mnemosyne bill inbox list|listar [options]
 
 The CFDI queue: what arrived, whose it is, and what is holding it up
 
@@ -4800,15 +4800,15 @@ Options:
 
 Examples:
   # What arrived as CFDI and is ready to become a bill.
-  mnemosine bill inbox list --status ready
+  mnemosyne bill inbox list --status ready
   # Only what is held waiting for a prior approval, for one vendor.
-  mnemosine bill inbox list --requires-approval --vendor "Papeleria del Centro"
+  mnemosyne bill inbox list --requires-approval --vendor "Papeleria del Centro"
 ```
 
-#### `mnemosine bill inbox edit` (alias: editar)
+#### `mnemosyne bill inbox edit` (alias: editar)
 
 ```
-Usage: mnemosine bill inbox edit|editar [options] <id>
+Usage: mnemosyne bill inbox edit|editar [options] <id>
 
 Code a pre-registration by hand: the account (and cost center) of a line, or its
 default account
@@ -4831,15 +4831,15 @@ Options:
 
 Examples:
   # Code line 1 of a CFDI the model never classified, then post it with `bill inbox run`.
-  mnemosine bill inbox edit 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --line 1 --account 6130
+  mnemosyne bill inbox edit 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --line 1 --account 6130
   # One account for every line that has none of its own.
-  mnemosine bill inbox edit 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --account 6130
+  mnemosyne bill inbox edit 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --account 6130
 ```
 
-#### `mnemosine bill inbox answer` (alias: responder)
+#### `mnemosyne bill inbox answer` (alias: responder)
 
 ```
-Usage: mnemosine bill inbox answer|responder [options] <id> <decision> <value>
+Usage: mnemosyne bill inbox answer|responder [options] <id> <decision> <value>
 
 Answer, for one held CFDI, a decision its run waits on; `bill inbox run` then
 posts it
@@ -4861,15 +4861,15 @@ Options:
 
 Examples:
   Held for «Requires a decision: efectivo_no_deducible»: the cash payment form of this CFDI is wrong. `bill inbox run` posts it next:
-    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto
+    mnemosyne bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 efectivo_no_deducible gasto
   A purchase over the capitalization threshold that is a period expense. `cfdi explain` shows the options and the answer:
-    mnemosine bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto
+    mnemosyne bill inbox answer 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 gasto_vs_activo gasto
 ```
 
-#### `mnemosine bill inbox run` (alias: ejecutar)
+#### `mnemosyne bill inbox run` (alias: ejecutar)
 
 ```
-Usage: mnemosine bill inbox run|ejecutar [options] [id]
+Usage: mnemosyne bill inbox run|ejecutar [options] [id]
 
 Turn pre-registrations into vendor bills, or approve, reject and schedule them
 in bulk
@@ -4896,17 +4896,17 @@ Options:
 
 Examples:
   # Turn one pre-registration into a vendor bill.
-  mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90
+  mnemosyne bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90
   # Approve in bulk what --query selects, after seeing the whole effect first.
-  mnemosine bill inbox run --bulk --query "status=ready,mode=batch" --action approve --dry-run
+  mnemosyne bill inbox run --bulk --query "status=ready,mode=batch" --action approve --dry-run
   # Reject one, with the reason that lands in the audit trail.
-  mnemosine bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --action reject --reason "CFDI de otro contribuyente"
+  mnemosyne bill inbox run 6f2b0d24-9b8a-4c1e-8f4d-2a7c1e5b3d90 --action reject --reason "CFDI de otro contribuyente"
 ```
 
-### `mnemosine bill rule` (alias: regla)
+### `mnemosyne bill rule` (alias: regla)
 
 ```
-Usage: mnemosine bill rule|regla [options] [command]
+Usage: mnemosyne bill rule|regla [options] [command]
 
 Firm processing rules: what codes an incoming CFDI with no model involved
 
@@ -4921,10 +4921,10 @@ Commands:
   help [command]          display help for command
 ```
 
-#### `mnemosine bill rule create` (alias: crear)
+#### `mnemosyne bill rule create` (alias: crear)
 
 ```
-Usage: mnemosine bill rule create|crear [options]
+Usage: mnemosyne bill rule create|crear [options]
 
 Create a processing rule (conditions → actions) that the next ingest applies
 
@@ -4952,15 +4952,15 @@ Options:
 
 Examples:
   # Every CFDI from this vendor goes to 6100 and posts on ingest, with no model.
-  mnemosine bill rule create --name "Consultoria SIN" --when "emisor_rfc equals SIN060101AB1" --then set_account=6100 --then set_processing_mode=auto
+  mnemosyne bill rule create --name "Consultoria SIN" --when "emisor_rfc equals SIN060101AB1" --then set_account=6100 --then set_processing_mode=auto
   # Code it, but hold it for an approval above 50 000.
-  mnemosine bill rule create --name "Consultoria alta" --when "emisor_rfc equals SIN060101AB1" --when "total_amount greater_than 50000" --then set_account=6100 --then require_approval=true
+  mnemosyne bill rule create --name "Consultoria alta" --when "emisor_rfc equals SIN060101AB1" --when "total_amount greater_than 50000" --then set_account=6100 --then require_approval=true
 ```
 
-#### `mnemosine bill rule list` (alias: listar)
+#### `mnemosyne bill rule list` (alias: listar)
 
 ```
-Usage: mnemosine bill rule list|listar [options]
+Usage: mnemosyne bill rule list|listar [options]
 
 List the processing rules in evaluation order, with how often each one fired
 
@@ -4982,14 +4982,14 @@ Options:
 
 Examples:
   # The rules in the order the engine evaluates them, and how often each fired.
-  mnemosine bill rule list
-  mnemosine bill rule list --type account_mapping --json
+  mnemosyne bill rule list
+  mnemosyne bill rule list --type account_mapping --json
 ```
 
-## `mnemosine customer` (alias: cliente)
+## `mnemosyne customer` (alias: cliente)
 
 ```
-Usage: mnemosine customer|cliente [options] [command]
+Usage: mnemosyne customer|cliente [options] [command]
 
 Customers: the AR master file, with the balance each one owes
 
@@ -5013,10 +5013,10 @@ Commands:
   help [command]                     display help for command
 ```
 
-### `mnemosine customer list` (alias: listar)
+### `mnemosyne customer list` (alias: listar)
 
 ```
-Usage: mnemosine customer list|listar [options] [query]
+Usage: mnemosyne customer list|listar [options] [query]
 
 List customers with terms, credit state and the balance they owe
 
@@ -5043,15 +5043,15 @@ Options:
 
 Examples:
   # Customers with something past due.
-  mnemosine customer list --overdue
+  mnemosyne customer list --overdue
   # Those owing more than 100,000, as CSV.
-  mnemosine customer list --balance-gt 100000 --format csv
+  mnemosyne customer list --balance-gt 100000 --format csv
 ```
 
-### `mnemosine customer show` (alias: ver)
+### `mnemosyne customer show` (alias: ver)
 
 ```
-Usage: mnemosine customer show|ver [options] <ref>
+Usage: mnemosyne customer show|ver [options] <ref>
 
 Show one customer: profile, tax id, credit, balance and open documents
 
@@ -5076,15 +5076,15 @@ Options:
 
 Examples:
   # Profile, tax id, credit, balance and open documents.
-  mnemosine customer show "Grupo Alameda"
+  mnemosyne customer show "Grupo Alameda"
   # The balance as it stood at the close date. A date RANGE belongs to invoice list.
-  mnemosine customer show "Grupo Alameda" --as-of 2026-07-31
+  mnemosyne customer show "Grupo Alameda" --as-of 2026-07-31
 ```
 
-### `mnemosine customer create` (alias: crear)
+### `mnemosyne customer create` (alias: crear)
 
 ```
-Usage: mnemosine customer create|crear [options]
+Usage: mnemosyne customer create|crear [options]
 
 Register a customer with its tax id, payment terms and currency
 
@@ -5109,15 +5109,15 @@ Options:
 
 Examples:
   # A company: RFC of a persona moral (3 letters), terms and billing currency.
-  mnemosine customer create --name "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --terms "Net 30" --currency MXN --email cobranza@grupoalameda.mx
+  mnemosyne customer create --name "Grupo Alameda SA de CV" --tax-id GAL150623QK8 --terms "Net 30" --currency MXN --email cobranza@grupoalameda.mx
   # An individual: given and family name, and a persona fisica RFC (4 letters).
-  mnemosine customer create --first-name "Maria" --last-name "Robledo Cruz" --tax-id ROCM850214J78 --tax-id-type rfc
+  mnemosyne customer create --first-name "Maria" --last-name "Robledo Cruz" --tax-id ROCM850214J78 --tax-id-type rfc
 ```
 
-### `mnemosine customer edit` (alias: editar)
+### `mnemosyne customer edit` (alias: editar)
 
 ```
-Usage: mnemosine customer edit|editar [options] <ref>
+Usage: mnemosyne customer edit|editar [options] <ref>
 
 Change commercial and contact data; never the tax profile or credit
 
@@ -5142,15 +5142,15 @@ Options:
 
 Examples:
   # Commercial and contact data. The tax profile is NOT edited here.
-  mnemosine customer edit "Grupo Alameda" --email pagos@grupoalameda.mx --terms "Net 45" --reason "2026 commercial agreement"
+  mnemosyne customer edit "Grupo Alameda" --email pagos@grupoalameda.mx --terms "Net 45" --reason "2026 commercial agreement"
   # Leave a note on the customer file.
-  mnemosine customer edit "Grupo Alameda" --notes "Requires a purchase order on every invoice"
+  mnemosyne customer edit "Grupo Alameda" --notes "Requires a purchase order on every invoice"
 ```
 
-### `mnemosine customer archive` (alias: archivar)
+### `mnemosyne customer archive` (alias: archivar)
 
 ```
-Usage: mnemosine customer archive|archivar [options] <ref>
+Usage: mnemosyne customer archive|archivar [options] <ref>
 
 Deactivate a customer; refused while they still owe something
 
@@ -5170,15 +5170,15 @@ Options:
 
 Examples:
   # Deactivate a customer. It is an undo verb, so --reason is required.
-  mnemosine customer archive "Grupo Alameda" --reason "Customer inactive since 2025"
+  mnemosyne customer archive "Grupo Alameda" --reason "Customer inactive since 2025"
   # Archive one that still shows a balance: --force overrides the check, never the reason.
-  mnemosine customer archive "Grupo Alameda" --force --reason "Uncollectible balance already written off"
+  mnemosyne customer archive "Grupo Alameda" --force --reason "Uncollectible balance already written off"
 ```
 
-### `mnemosine customer restore` (alias: restaurar)
+### `mnemosyne customer restore` (alias: restaurar)
 
 ```
-Usage: mnemosine customer restore|restaurar [options] <ref>
+Usage: mnemosyne customer restore|restaurar [options] <ref>
 
 Put an archived customer back in service
 
@@ -5196,15 +5196,15 @@ Options:
 
 Examples:
   # Put an archived customer back in service.
-  mnemosine customer restore "Grupo Alameda"
+  mnemosyne customer restore "Grupo Alameda"
   # With the justification that lands in the audit trail.
-  mnemosine customer restore "Grupo Alameda" --reason "Reactivated with the 2026 contract"
+  mnemosyne customer restore "Grupo Alameda" --reason "Reactivated with the 2026 contract"
 ```
 
-### `mnemosine customer tax` (alias: fiscal)
+### `mnemosyne customer tax` (alias: fiscal)
 
 ```
-Usage: mnemosine customer tax|fiscal [options] [command]
+Usage: mnemosyne customer tax|fiscal [options] [command]
 
 The fiscal profile CFDI 4.0 stamps against: RFC, regime, postal code, UsoCFDI
 
@@ -5221,10 +5221,10 @@ Commands:
   help [command]             display help for command
 ```
 
-#### `mnemosine customer tax show` (alias: ver)
+#### `mnemosyne customer tax show` (alias: ver)
 
 ```
-Usage: mnemosine customer tax show|ver [options] <ref>
+Usage: mnemosyne customer tax show|ver [options] <ref>
 
 Show the fiscal profile and what is missing before this customer can be stamped
 
@@ -5244,15 +5244,15 @@ Options:
 
 Examples:
   # The fiscal profile, and what is missing before this customer can be stamped.
-  mnemosine customer tax show "Grupo Alameda"
+  mnemosyne customer tax show "Grupo Alameda"
   # As JSON, for a pre-billing gate.
-  mnemosine customer tax show "Grupo Alameda" --json
+  mnemosyne customer tax show "Grupo Alameda" --json
 ```
 
-#### `mnemosine customer tax set` (alias: fijar)
+#### `mnemosyne customer tax set` (alias: fijar)
 
 ```
-Usage: mnemosine customer tax set|fijar [options] <ref>
+Usage: mnemosyne customer tax set|fijar [options] <ref>
 
 Set RFC, regime, postal code or UsoCFDI, validated against the SAT catalogs
 before writing
@@ -5277,15 +5277,15 @@ Options:
 
 Examples:
   # The four fields CFDI 4.0 stamps against, validated against the SAT catalogs.
-  mnemosine customer tax set "Grupo Alameda" --rfc GAL150623QK8 --tax-regime 601 --postal-code 06600 --uso-cfdi G03 --reason "Tax status certificate of July"
+  mnemosyne customer tax set "Grupo Alameda" --rfc GAL150623QK8 --tax-regime 601 --postal-code 06600 --uso-cfdi G03 --reason "Tax status certificate of July"
   # Only the default UsoCFDI.
-  mnemosine customer tax set "Grupo Alameda" --uso-cfdi G01 --reason "Customer request"
+  mnemosyne customer tax set "Grupo Alameda" --uso-cfdi G01 --reason "Customer request"
 ```
 
-#### `mnemosine customer tax list` (alias: listar)
+#### `mnemosyne customer tax list` (alias: listar)
 
 ```
-Usage: mnemosine customer tax list|listar [options]
+Usage: mnemosyne customer tax list|listar [options]
 
 The pre-billing control: customers whose fiscal profile is incomplete or
 malformed
@@ -5308,15 +5308,15 @@ Options:
 
 Examples:
   # The whole pre-billing control, as CSV.
-  mnemosine customer tax list --format csv
+  mnemosyne customer tax list --format csv
   # Only the customers that could NOT be stamped today.
-  mnemosine customer tax list --missing
+  mnemosyne customer tax list --missing
 ```
 
-## `mnemosine invoice` (alias: factura)
+## `mnemosyne invoice` (alias: factura)
 
 ```
-Usage: mnemosine invoice|factura [options] [command]
+Usage: mnemosyne invoice|factura [options] [command]
 
 Customer invoices: draft, inspect, issue to the ledger and void (never stamped
 here)
@@ -5348,10 +5348,10 @@ Commands:
   help [command]                   display help for command
 ```
 
-### `mnemosine invoice list` (alias: listar)
+### `mnemosyne invoice list` (alias: listar)
 
 ```
-Usage: mnemosine invoice list|listar [options] [search]
+Usage: mnemosyne invoice list|listar [options] [search]
 
 List invoices by customer, state, period or days past due
 
@@ -5382,15 +5382,15 @@ Options:
 
 Examples:
   # Open invoices of one customer that are at least 30 days past due.
-  mnemosine invoice list --customer "Grupo Alameda" --overdue-days 30
+  mnemosyne invoice list --customer "Grupo Alameda" --overdue-days 30
   # Everything sent in July 2026, as CSV.
-  mnemosine invoice list --period 2026-07 --status sent --format csv
+  mnemosyne invoice list --period 2026-07 --status sent --format csv
 ```
 
-### `mnemosine invoice show` (alias: ver)
+### `mnemosyne invoice show` (alias: ver)
 
 ```
-Usage: mnemosine invoice show|ver [options] <ref>
+Usage: mnemosyne invoice show|ver [options] <ref>
 
 Show one invoice with its lines, the cash applied and its ledger entry
 
@@ -5410,15 +5410,15 @@ Options:
 
 Examples:
   # The invoice with its lines, the cash applied and its ledger entry.
-  mnemosine invoice show INV-2026-00042
+  mnemosyne invoice show INV-2026-00042
   # As JSON, for a script that reads amount_due.
-  mnemosine invoice show INV-2026-00042 --json
+  mnemosyne invoice show INV-2026-00042 --json
 ```
 
-### `mnemosine invoice create` (alias: crear)
+### `mnemosyne invoice create` (alias: crear)
 
 ```
-Usage: mnemosine invoice create|crear [options]
+Usage: mnemosyne invoice create|crear [options]
 
 Create a DRAFT invoice from scratch: a local document, neither posted nor
 stamped
@@ -5467,18 +5467,18 @@ Keys accepted in --line (key=value pairs separated by ";"; "_" and "-" are the s
 Examples:
   # One service line at 16% IVA. Inside --line the pairs are separated by
   # SEMICOLONS, and tax-rate= is a RATE in percent — 16 means 16%, not 16 pesos.
-  mnemosine invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
+  mnemosyne invoice create --customer "Grupo Alameda" --date 2026-07-15 --line "account=4200;qty=1;price=85000.00;tax-rate=16;description=Servicios contables julio"
   # Goods and services on one document, against the customer's purchase order.
-  mnemosine invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
+  mnemosyne invoice create --customer "Grupo Alameda" --po-number OC-2026-118 --line "account=4100;qty=10;price=1250.00;tax-rate=16" --line "account=4200;qty=1;price=32000.00;tax-rate=16"
   # On Mexican books every line says its VAT. With no rate to give, vat= says why:
   # vat=0 (taxed at 0%), vat=exento (exempt) or vat=no_objeto (not subject to VAT).
-  mnemosine invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
+  mnemosyne invoice create --customer "Grupo Alameda" --line "account=4200;price=18000.00;vat=exento;description=Renta de casa habitacion"
 ```
 
-### `mnemosine invoice issue` (alias: emitir)
+### `mnemosyne invoice issue` (alias: emitir)
 
 ```
-Usage: mnemosine invoice issue|emitir [options] <ref>
+Usage: mnemosyne invoice issue|emitir [options] <ref>
 
 Issue an invoice: post DR receivable / CR revenue / CR VAT. Does not stamp or
 send
@@ -5501,15 +5501,15 @@ Options:
 
 Examples:
   # Post DR receivable / CR revenue / CR IVA. It does not stamp and does not send.
-  mnemosine invoice issue INV-2026-00042
+  mnemosyne invoice issue INV-2026-00042
   # See the entry it would post, writing nothing.
-  mnemosine invoice issue INV-2026-00042 --dry-run
+  mnemosyne invoice issue INV-2026-00042 --dry-run
 ```
 
-### `mnemosine invoice void` (alias: anular)
+### `mnemosyne invoice void` (alias: anular)
 
 ```
-Usage: mnemosine invoice void|anular [options] <ref>
+Usage: mnemosyne invoice void|anular [options] <ref>
 
 Void a local invoice and reverse its ledger entry and that of its cost of sales;
 refuses one whose CFDI is not recorded cancelled or with cash applied
@@ -5533,15 +5533,15 @@ Options:
 
 Examples:
   # Void a local invoice and reverse its ledger entry. --reason is required.
-  mnemosine invoice void INV-2026-00042 --reason "Emitida al cliente equivocado"
+  mnemosyne invoice void INV-2026-00042 --reason "Emitida al cliente equivocado"
   # See what would be reversed before deciding.
-  mnemosine invoice void INV-2026-00042 --dry-run
+  mnemosyne invoice void INV-2026-00042 --dry-run
 ```
 
-### `mnemosine invoice edit` (alias: editar)
+### `mnemosyne invoice edit` (alias: editar)
 
 ```
-Usage: mnemosine invoice edit|editar [options] <ref>
+Usage: mnemosyne invoice edit|editar [options] <ref>
 
 Edit a DRAFT invoice: dates, memo or its lines (issued ones are voided or
 credited, never edited)
@@ -5568,15 +5568,15 @@ Options:
 
 Examples:
   # Move the due date of a DRAFT and correct its memo.
-  mnemosine invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
+  mnemosyne invoice edit INV-2026-00043 --due-date 2026-08-30 --memo "Vence a 45 dias por convenio"
   # Replace ALL the lines of the draft: what you pass IS the invoice.
-  mnemosine invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
+  mnemosyne invoice edit INV-2026-00043 --line "account=4200;qty=1;price=92000.00;tax-rate=16"
 ```
 
-### `mnemosine invoice line` (alias: linea)
+### `mnemosyne invoice line` (alias: linea)
 
 ```
-Usage: mnemosine invoice line|linea [options] [command]
+Usage: mnemosyne invoice line|linea [options] [command]
 
 The lines of an issued invoice
 
@@ -5590,10 +5590,10 @@ Commands:
   help [command]             display help for command
 ```
 
-#### `mnemosine invoice line set` (alias: fijar)
+#### `mnemosyne invoice line set` (alias: fijar)
 
 ```
-Usage: mnemosine invoice line set|fijar [options] <ref>
+Usage: mnemosyne invoice line set|fijar [options] <ref>
 
 Say the VAT regime of a line with no VAT, on an invoice already issued: neither
 its amounts nor its entry change
@@ -5615,13 +5615,13 @@ Options:
 
 Examples:
   A sale with no VAT, typed before the lines said their regime, was the rent of a house:
-    mnemosine invoice line set INV-2026-00043 --line 1 --vat exento --reason "House rent"
+    mnemosyne invoice line set INV-2026-00043 --line 1 --vat exento --reason "House rent"
 ```
 
-### `mnemosine invoice delete` (alias: eliminar)
+### `mnemosyne invoice delete` (alias: eliminar)
 
 ```
-Usage: mnemosine invoice delete|eliminar [options] <ref>
+Usage: mnemosyne invoice delete|eliminar [options] <ref>
 
 Delete a DRAFT that never touched the ledger; its folio stays as a documented
 gap
@@ -5645,15 +5645,15 @@ Options:
 
 Examples:
   # Delete a DRAFT that never reached the ledger; the folio stays as an explained gap.
-  mnemosine invoice delete INV-2026-00043 --reason "Capturada por duplicado"
+  mnemosyne invoice delete INV-2026-00043 --reason "Capturada por duplicado"
   # See the gap it would leave, writing nothing.
-  mnemosine invoice delete INV-2026-00043 --dry-run
+  mnemosyne invoice delete INV-2026-00043 --dry-run
 ```
 
-### `mnemosine invoice series` (alias: serie)
+### `mnemosyne invoice series` (alias: serie)
 
 ```
-Usage: mnemosine invoice series|serie [options] [command]
+Usage: mnemosyne invoice series|serie [options] [command]
 
 Folio series: the counters this entity draws document numbers from
 
@@ -5669,10 +5669,10 @@ Commands:
   help [command]             display help for command
 ```
 
-#### `mnemosine invoice series list` (alias: listar)
+#### `mnemosyne invoice series list` (alias: listar)
 
 ```
-Usage: mnemosine invoice series list|listar [options]
+Usage: mnemosyne invoice series list|listar [options]
 
 List the folio counters, the last number issued and the next one
 
@@ -5693,15 +5693,15 @@ Options:
 
 Examples:
   # Each folio counter, the last number issued and the next one.
-  mnemosine invoice series list
+  mnemosyne invoice series list
   # The same, as JSON, for the numbering audit.
-  mnemosine invoice series list --json
+  mnemosyne invoice series list --json
 ```
 
-#### `mnemosine invoice series check` (alias: verificar)
+#### `mnemosyne invoice series check` (alias: verificar)
 
 ```
-Usage: mnemosine invoice series check|verificar [options]
+Usage: mnemosyne invoice series check|verificar [options]
 
 Report gaps in the invoice folio series; a gap with an audit trail is explained,
 one without is a finding
@@ -5721,15 +5721,15 @@ Options:
 
 Examples:
   # Report the gaps in the folio series; an explained gap is not a finding.
-  mnemosine invoice series check
+  mnemosyne invoice series check
   # Only fiscal 2026, and fail (exit 4) even when every gap is explained.
-  mnemosine invoice series check --year 2026 --strict
+  mnemosyne invoice series check --year 2026 --strict
 ```
 
-## `mnemosine receipt` (alias: cobro)
+## `mnemosyne receipt` (alias: cobro)
 
 ```
-Usage: mnemosine receipt|cobro [options] [command]
+Usage: mnemosyne receipt|cobro [options] [command]
 
 Customer collections: record cash, apply on-account balance, unapply, and
 reverse bounced checks
@@ -5773,10 +5773,10 @@ Commands:
   help [command]                        display help for command
 ```
 
-### `mnemosine receipt record` (alias: registrar)
+### `mnemosyne receipt record` (alias: registrar)
 
 ```
-Usage: mnemosine receipt record|registrar [options] [invoice]
+Usage: mnemosyne receipt record|registrar [options] [invoice]
 
 Record cash received: against an invoice, releasing the IVA it was holding, or
 with no invoice as a customer advance
@@ -5835,19 +5835,19 @@ Options:
 
 Examples:
   # Cash received against one invoice; this releases the PPD IVA it was holding.
-  mnemosine receipt record INV-2026-00042 --amount 98600.00 --date 2026-07-31 --method spei --reference "SPEI 0123456789"
+  mnemosyne receipt record INV-2026-00042 --amount 98600.00 --date 2026-07-31 --method spei --reference "SPEI 0123456789"
   # Take more than the invoice owes; the excess stays on account as an advance and causes its IVA today, at the invoice's rate.
-  mnemosine receipt record INV-2026-00042 --amount 120000.00 --on-account
+  mnemosyne receipt record INV-2026-00042 --amount 120000.00 --on-account
   # See the entry it would post, writing nothing.
-  mnemosine receipt record INV-2026-00042 --amount 98600.00 --dry-run
+  mnemosyne receipt record INV-2026-00042 --amount 98600.00 --dry-run
   # An advance with no invoice yet: 1,000.00 stays in customer advances and its 160.00 of IVA is caused today.
-  mnemosine receipt record --customer "Grupo Alameda" --amount 1160.00 --tax-rate 16
+  mnemosyne receipt record --customer "Grupo Alameda" --amount 1160.00 --tax-rate 16
 ```
 
-### `mnemosine receipt show` (alias: ver)
+### `mnemosyne receipt show` (alias: ver)
 
 ```
-Usage: mnemosine receipt show|ver [options] <ref>
+Usage: mnemosyne receipt show|ver [options] <ref>
 
 Show one collection: its applications (live and history), REP status and ledger
 entry
@@ -5868,15 +5868,15 @@ Options:
 
 Examples:
   # One collection: its applications, live and historic, its REP and its entry.
-  mnemosine receipt show PMT-2026-00042
+  mnemosyne receipt show PMT-2026-00042
   # As JSON, for a script that reads the unapplied remainder.
-  mnemosine receipt show PMT-2026-00042 --json
+  mnemosyne receipt show PMT-2026-00042 --json
 ```
 
-### `mnemosine receipt list` (alias: listar)
+### `mnemosyne receipt list` (alias: listar)
 
 ```
-Usage: mnemosine receipt list|listar [options]
+Usage: mnemosyne receipt list|listar [options]
 
 List collections by customer, date, application state or missing REP
 
@@ -5905,15 +5905,15 @@ Options:
 
 Examples:
   # Collections from one customer during July 2026.
-  mnemosine receipt list --customer "Grupo Alameda" --since 2026-07-01 --until 2026-07-31
+  mnemosyne receipt list --customer "Grupo Alameda" --since 2026-07-01 --until 2026-07-31
   # Cash still sitting on account, and completed collections with no REP linked.
-  mnemosine receipt list --unapplied --needs-rep
+  mnemosyne receipt list --unapplied --needs-rep
 ```
 
-### `mnemosine receipt apply` (alias: aplicar)
+### `mnemosyne receipt apply` (alias: aplicar)
 
 ```
-Usage: mnemosine receipt apply|aplicar [options] <ref>
+Usage: mnemosyne receipt apply|aplicar [options] <ref>
 
 Apply the on-account balance of a collection to invoices: releases PPD IVA, and
 an advance cancels the IVA it caused instead of causing it again. It covers
@@ -5949,19 +5949,19 @@ Options:
 
 Examples:
   # Apply an on-account balance to two invoices, each amount after the colon.
-  mnemosine receipt apply PMT-2026-00042 --invoice "INV-2026-00042:2500.00" --invoice "INV-2026-00051:1800.00"
+  mnemosyne receipt apply PMT-2026-00042 --invoice "INV-2026-00042:2500.00" --invoice "INV-2026-00051:1800.00"
   # A single invoice, with the amount as its own flag.
-  mnemosine receipt apply PMT-2026-00042 --invoice INV-2026-00042 --amount 2500.00
+  mnemosyne receipt apply PMT-2026-00042 --invoice INV-2026-00042 --amount 2500.00
   # The customer paid 9533.33 on fees of 10000 + VAT: it withheld 10 % ISR and 2/3 of the VAT.
-  mnemosine receipt apply PMT-2026-00042 --invoice INV-2026-00042:9533.33 --withholding isr:1000 --withholding iva:1066.67
+  mnemosyne receipt apply PMT-2026-00042 --invoice INV-2026-00042:9533.33 --withholding isr:1000 --withholding iva:1066.67
   # Dated: the entry, the allocation and the invoice's last payment carry May 20, and so does the IVA it causes.
-  mnemosine receipt apply PMT-2026-00042 --invoice INV-2026-00042:2500.00 --date 2026-05-20
+  mnemosyne receipt apply PMT-2026-00042 --invoice INV-2026-00042:2500.00 --date 2026-05-20
 ```
 
-### `mnemosine receipt unapply` (alias: desaplicar)
+### `mnemosyne receipt unapply` (alias: desaplicar)
 
 ```
-Usage: mnemosine receipt unapply|desaplicar [options] <ref>
+Usage: mnemosyne receipt unapply|desaplicar [options] <ref>
 
 Unapply a collection from an invoice as a NEW event: reopens it and puts the
 cash back on account
@@ -5990,17 +5990,17 @@ Options:
 
 Examples:
   # A NEW event, not an erasure: it reopens the invoice, and the cash goes back on account with the PPD IVA it caused.
-  mnemosine receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Aplicada a la factura equivocada"
+  mnemosyne receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Aplicada a la factura equivocada"
   # See what would be reopened before doing it.
-  mnemosine receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Revision del cobro de julio" --dry-run
+  mnemosyne receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Revision del cobro de julio" --dry-run
   # Dated: the mirror and the closed allocation carry May 25.
-  mnemosine receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Aplicada a la factura equivocada" --date 2026-05-25
+  mnemosyne receipt unapply PMT-2026-00042 --invoice INV-2026-00042 --reason "Aplicada a la factura equivocada" --date 2026-05-25
 ```
 
-### `mnemosine receipt reverse` (alias: reversar)
+### `mnemosyne receipt reverse` (alias: reversar)
 
 ```
-Usage: mnemosine receipt reverse|reversar [options] <ref>
+Usage: mnemosyne receipt reverse|reversar [options] <ref>
 
 Reverse a collection whose money did not stay, saying why: mirrors every entry,
 reopens invoices, re-parks IVA
@@ -6034,17 +6034,17 @@ Options:
 
 Examples:
   # A chargeback: the money arrived and the bank took it back.
-  mnemosine receipt reverse PMT-2026-00042 --cause taken_back --reason "Contracargo 4853"
+  mnemosyne receipt reverse PMT-2026-00042 --cause taken_back --reason "Contracargo 4853"
   # A cheque returned unpaid: with no --cause a cheque takes not_collected.
-  mnemosine receipt reverse PMT-2026-00042 --reason "Devuelto por fondos insuficientes"
+  mnemosyne receipt reverse PMT-2026-00042 --reason "Devuelto por fondos insuficientes"
   # See the mirror it would post, writing nothing.
-  mnemosine receipt reverse PMT-2026-00042 --dry-run
+  mnemosyne receipt reverse PMT-2026-00042 --dry-run
 ```
 
-### `mnemosine receipt cause` (alias: causa)
+### `mnemosyne receipt cause` (alias: causa)
 
 ```
-Usage: mnemosine receipt cause|causa [options] [command]
+Usage: mnemosyne receipt cause|causa [options] [command]
 
 The cause of a reversed collection: what happened to its money
 
@@ -6058,10 +6058,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-#### `mnemosine receipt cause record` (alias: registrar)
+#### `mnemosyne receipt cause record` (alias: registrar)
 
 ```
-Usage: mnemosine receipt cause record|registrar [options] <ref>
+Usage: mnemosyne receipt cause record|registrar [options] <ref>
 
 State the cause of a collection that was reversed with none: written once,
 audited, posts nothing
@@ -6088,15 +6088,15 @@ Options:
 
 Examples:
   # A direct debit reversed with no cause turned out to be a dispute after it was paid.
-  mnemosine receipt cause record PMT-2026-00042 --cause taken_back --reason "Disputed by the payer on June 9"
+  mnemosyne receipt cause record PMT-2026-00042 --cause taken_back --reason "Disputed by the payer on June 9"
   # See what would be written, writing nothing.
-  mnemosine receipt cause record PMT-2026-00042 --cause not_collected --dry-run
+  mnemosyne receipt cause record PMT-2026-00042 --cause not_collected --dry-run
 ```
 
-### `mnemosine receipt allocation` (alias: aplicacion)
+### `mnemosyne receipt allocation` (alias: aplicacion)
 
 ```
-Usage: mnemosine receipt allocation|aplicacion [options] [command]
+Usage: mnemosyne receipt allocation|aplicacion [options] [command]
 
 A receipt's allocations to its invoices
 
@@ -6111,10 +6111,10 @@ Commands:
   help [command]                display help for command
 ```
 
-#### `mnemosine receipt allocation close` (alias: cerrar)
+#### `mnemosyne receipt allocation close` (alias: cerrar)
 
 ```
-Usage: mnemosine receipt allocation close|cerrar [options] <ref>
+Usage: mnemosyne receipt allocation close|cerrar [options] <ref>
 
 Close the live allocation a reversed collection still has on an invoice (ar
 check: orphan-application): dated at the reversal, audited, posts nothing
@@ -6139,15 +6139,15 @@ Options:
 
 Examples:
   ar check named PMT-2026-00042 (reversed) → INV-2026-00051 116.00 under orphan-application; see what would be closed:
-    mnemosine receipt allocation close PMT-2026-00042 --invoice INV-2026-00051 --reason "Left live by its reversal" --dry-run
+    mnemosyne receipt allocation close PMT-2026-00042 --invoice INV-2026-00051 --reason "Left live by its reversal" --dry-run
   Close it; the reversal already reopened the invoice, so nothing posts:
-    mnemosine receipt allocation close PMT-2026-00042 --invoice INV-2026-00051 --reason "Left live by its reversal"
+    mnemosyne receipt allocation close PMT-2026-00042 --invoice INV-2026-00051 --reason "Left live by its reversal"
 ```
 
-### `mnemosine receipt trace` (alias: rastro)
+### `mnemosyne receipt trace` (alias: rastro)
 
 ```
-Usage: mnemosine receipt trace|rastro [options] [command]
+Usage: mnemosyne receipt trace|rastro [options] [command]
 
 The payment trace of a registered receipt: the customer's bank and account, its
 cheque, and our bank account
@@ -6163,10 +6163,10 @@ Commands:
   help [command]                        display help for command
 ```
 
-#### `mnemosine receipt trace record` (alias: registrar)
+#### `mnemosyne receipt trace record` (alias: registrar)
 
 ```
-Usage: mnemosine receipt trace record|registrar [options] <receipt>
+Usage: mnemosyne receipt trace record|registrar [options] <receipt>
 
 Complete the empty trace fields of a registered receipt from its evidence: only
 empty fields, audited, posts nothing
@@ -6202,15 +6202,15 @@ Options:
 
 Examples:
   # A SPEI recorded without --bank or the customer's bank: complete it from the CEP.
-  mnemosine receipt trace record PMT-2026-00001 --bank "Operativa BBVA" --payer-bank 002 --payer-account 002180009876543210 --reason "CEP of the transfer"
+  mnemosyne receipt trace record PMT-2026-00001 --bank "Operativa BBVA" --payer-bank 002 --payer-account 002180009876543210 --reason "CEP of the transfer"
   # A customer cheque recorded without its number: look first, then complete it from the deposit slip.
-  mnemosine receipt trace record PMT-2026-00002 --check-number 4501 --payer-bank 072 --payer-account 1234567890 --dry-run
+  mnemosyne receipt trace record PMT-2026-00002 --check-number 4501 --payer-bank 072 --payer-account 1234567890 --dry-run
 ```
 
-### `mnemosine receipt transfer` (alias: traspaso)
+### `mnemosyne receipt transfer` (alias: traspaso)
 
 ```
-Usage: mnemosine receipt transfer|traspaso [options] [command]
+Usage: mnemosyne receipt transfer|traspaso [options] [command]
 
 A transfer of a customer's cash on account to another customer
 
@@ -6225,10 +6225,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-#### `mnemosine receipt transfer record` (alias: registrar)
+#### `mnemosyne receipt transfer record` (alias: registrar)
 
 ```
-Usage: mnemosine receipt transfer record|registrar [options] <ref>
+Usage: mnemosyne receipt transfer record|registrar [options] <ref>
 
 Transfer a customer's cash on account to another customer, as agreed: audited,
 posts DR/CR customer advances, no bank, revenue or IVA
@@ -6260,15 +6260,15 @@ Options:
 
 Examples:
   # The two customers and the entity agreed that PMT-2026-00042's cash on account is now Grupo Alameda's: look first.
-  mnemosine receipt transfer record PMT-2026-00042 --customer "Grupo Alameda" --amount 1160.00 --date 2026-06-15 --reason "Convenio del 15 de junio" --dry-run
+  mnemosyne receipt transfer record PMT-2026-00042 --customer "Grupo Alameda" --amount 1160.00 --date 2026-06-15 --reason "Convenio del 15 de junio" --dry-run
   # Then record it: DR/CR customer advances on June 15, no bank, revenue or IVA.
-  mnemosine receipt transfer record PMT-2026-00042 --customer "Grupo Alameda" --amount 1160.00 --date 2026-06-15 --reason "Convenio del 15 de junio" --yes
+  mnemosyne receipt transfer record PMT-2026-00042 --customer "Grupo Alameda" --amount 1160.00 --date 2026-06-15 --reason "Convenio del 15 de junio" --yes
 ```
 
-## `mnemosine credit-note` (alias: nota-credito)
+## `mnemosyne credit-note` (alias: nota-credito)
 
 ```
-Usage: mnemosine credit-note|nota-credito [options] [command]
+Usage: mnemosyne credit-note|nota-credito [options] [command]
 
 Credit notes: returns, discounts and corrections against the receivable (never
 stamped here)
@@ -6304,10 +6304,10 @@ Commands:
   help [command]                      display help for command
 ```
 
-### `mnemosine credit-note create` (alias: crear)
+### `mnemosyne credit-note create` (alias: crear)
 
 ```
-Usage: mnemosine credit-note create|crear [options]
+Usage: mnemosyne credit-note create|crear [options]
 
 Create a DRAFT credit note, linked to its invoice (fiscal tie) or standalone
 with an explicit customer
@@ -6342,17 +6342,17 @@ Options:
 
 Examples:
   # A return tied to its invoice: with no --tax it takes the invoice's IVA proportion (5000.00 at 16 % -> 800.00).
-  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
+  mnemosyne credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --memo "Devolucion de 4 piezas"
   # The same return of merchandise: 4 units of line 1 go back to inventory when the note is issued.
-  mnemosine credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --return 1=4
+  mnemosyne credit-note create --type devolucion --invoice INV-2026-00042 --amount 5000.00 --return 1=4
   # A discount when the original invoice is not in the system, only its CFDI.
-  mnemosine credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
+  mnemosyne credit-note create --type descuento --customer "Grupo Alameda" --amount 2500.00 --tax 400.00 --relates-to 3F2504E0-4F89-11D3-9A0C-0305E82C3301
 ```
 
-### `mnemosine credit-note show` (alias: ver)
+### `mnemosyne credit-note show` (alias: ver)
 
 ```
-Usage: mnemosine credit-note show|ver [options] <ref>
+Usage: mnemosyne credit-note show|ver [options] <ref>
 
 Show one credit note with its applications, available balance and ledger entry
 
@@ -6372,15 +6372,15 @@ Options:
 
 Examples:
   # One note with its applications, its available balance and its ledger entry.
-  mnemosine credit-note show CN-2026-00007
+  mnemosyne credit-note show CN-2026-00007
   # As JSON, for a script that reads the balance left to apply.
-  mnemosine credit-note show CN-2026-00007 --json
+  mnemosyne credit-note show CN-2026-00007 --json
 ```
 
-### `mnemosine credit-note list` (alias: listar)
+### `mnemosyne credit-note list` (alias: listar)
 
 ```
-Usage: mnemosine credit-note list|listar [options]
+Usage: mnemosyne credit-note list|listar [options]
 
 List credit notes by customer, type, state or unapplied balance
 
@@ -6409,15 +6409,15 @@ Options:
 
 Examples:
   # Issued notes with credit left to apply — the live customer credit.
-  mnemosine credit-note list --open
+  mnemosyne credit-note list --open
   # Returns only, for one customer.
-  mnemosine credit-note list --type devolucion --customer "Grupo Alameda"
+  mnemosyne credit-note list --type devolucion --customer "Grupo Alameda"
 ```
 
-### `mnemosine credit-note issue` (alias: emitir)
+### `mnemosyne credit-note issue` (alias: emitir)
 
 ```
-Usage: mnemosine credit-note issue|emitir [options] <ref>
+Usage: mnemosyne credit-note issue|emitir [options] <ref>
 
 Issue the note: post DR returns + DR VAT / CR receivable, and bring back the
 units it returns at their cost. Does not stamp
@@ -6440,15 +6440,15 @@ Options:
 
 Examples:
   # Post DR returns + DR IVA / CR receivable. It does not stamp.
-  mnemosine credit-note issue CN-2026-00007
+  mnemosyne credit-note issue CN-2026-00007
   # See the entry it would post, writing nothing.
-  mnemosine credit-note issue CN-2026-00007 --dry-run
+  mnemosyne credit-note issue CN-2026-00007 --dry-run
 ```
 
-### `mnemosine credit-note apply` (alias: aplicar)
+### `mnemosyne credit-note apply` (alias: aplicar)
 
 ```
-Usage: mnemosine credit-note apply|aplicar [options] <ref>
+Usage: mnemosyne credit-note apply|aplicar [options] <ref>
 
 Apply an issued note to invoices; what is not applied stays as customer credit
 
@@ -6475,17 +6475,17 @@ Options:
 
 Examples:
   # Apply an issued note to one invoice; what is left stays as customer credit.
-  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
+  mnemosyne credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00"
   # Two invoices at once, run for real and rolled back, to check the arithmetic.
-  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
+  mnemosyne credit-note apply CN-2026-00007 --invoice "INV-2026-00042:3000.00" --invoice "INV-2026-00051:2800.00" --dry-run
   # Settled with the customer on 5 August and captured later: the invoice owes less from that day.
-  mnemosine credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00" --date 2026-08-05
+  mnemosyne credit-note apply CN-2026-00007 --invoice "INV-2026-00042:5800.00" --date 2026-08-05
 ```
 
-### `mnemosine credit-note unapply` (alias: desaplicar)
+### `mnemosyne credit-note unapply` (alias: desaplicar)
 
 ```
-Usage: mnemosine credit-note unapply|desaplicar [options] <ref>
+Usage: mnemosyne credit-note unapply|desaplicar [options] <ref>
 
 Undo the application of a note to an invoice: the invoice owes it again and the
 note has it available. Posts no entry, because applying it posted none
@@ -6515,15 +6515,15 @@ The whole of what the note has on that invoice is undone; apply it again for ano
 
 Examples:
   See both balances it would leave, writing nothing:
-    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --dry-run
+    mnemosyne credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --dry-run
   Undo it on the last day of July, still open:
-    mnemosine credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --date 2026-07-31
+    mnemosyne credit-note unapply CN-2026-00007 --invoice INV-2026-00042 --reason "Applied to the wrong invoice" --date 2026-07-31
 ```
 
-### `mnemosine credit-note refund` (alias: reembolso)
+### `mnemosyne credit-note refund` (alias: reembolso)
 
 ```
-Usage: mnemosine credit-note refund|reembolso [options] [command]
+Usage: mnemosyne credit-note refund|reembolso [options] [command]
 
 The refunds of a note: the money given back to the customer
 
@@ -6537,10 +6537,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-#### `mnemosine credit-note refund record` (alias: registrar)
+#### `mnemosyne credit-note refund record` (alias: registrar)
 
 ```
-Usage: mnemosine credit-note refund record|registrar [options] <ref>
+Usage: mnemosyne credit-note refund record|registrar [options] <ref>
 
 Record the money of a note given back to the customer: posts receivable against
 bank, and the IVA paper deducts the note in that month
@@ -6568,14 +6568,14 @@ Options:
 It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names.
 
 Examples:
-  mnemosine credit-note refund record CN-2026-00007 --dry-run
-  mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"
+  mnemosyne credit-note refund record CN-2026-00007 --dry-run
+  mnemosyne credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"
 ```
 
-### `mnemosine credit-note void` (alias: anular)
+### `mnemosyne credit-note void` (alias: anular)
 
 ```
-Usage: mnemosine credit-note void|anular [options] <ref>
+Usage: mnemosyne credit-note void|anular [options] <ref>
 
 Void a note with nothing applied: reverse its entry and its VAT, take back out
 the units it returned, and leave it void. Refuses one whose CFDI is not recorded
@@ -6605,15 +6605,15 @@ A note applied to an invoice is refused until `credit-note unapply` undoes it, a
 
 Examples:
   See the mirror it would post, writing nothing:
-    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --dry-run
+    mnemosyne credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --dry-run
   Void it with the mirror dated on the last day of July, still open:
-    mnemosine credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --date 2026-07-31
+    mnemosyne credit-note void CN-2026-00007 --reason "Issued to the wrong customer" --date 2026-07-31
 ```
 
-## `mnemosine ar` (alias: cxc)
+## `mnemosyne ar` (alias: cxc)
 
 ```
-Usage: mnemosine ar|cxc [options] [command]
+Usage: mnemosyne ar|cxc [options] [command]
 
 Receivables controls: reconcile the subledger against the control account, run
 named diagnostics
@@ -6630,10 +6630,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-### `mnemosine ar reconcile` (alias: conciliar)
+### `mnemosyne ar reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine ar reconcile|conciliar [options]
+Usage: mnemosyne ar reconcile|conciliar [options]
 
 Subledger (open invoices − unapplied credit notes) vs the cxc control account,
 naming manual entries
@@ -6653,17 +6653,17 @@ Options:
 
 Examples:
   # The subledger against the cxc control account, naming the manual entries.
-  mnemosine ar reconcile
+  mnemosyne ar reconcile
   # Exit 4 on any delta, however small, so CI can block on it.
-  mnemosine ar reconcile --strict
+  mnemosyne ar reconcile --strict
   # Both sides at the end of March: the ledger cut there, and what each invoice owed then.
-  mnemosine ar reconcile --as-of 2026-03-31
+  mnemosyne ar reconcile --as-of 2026-03-31
 ```
 
-### `mnemosine ar check` (alias: verificar)
+### `mnemosyne ar check` (alias: verificar)
 
 ```
-Usage: mnemosine ar check|verificar [options]
+Usage: mnemosyne ar check|verificar [options]
 
 Named receivables diagnostics; `--check` with no value lists them, `--check a,b`
 selects
@@ -6683,15 +6683,15 @@ Options:
 
 Examples:
   # List the diagnostics this battery can run, and run none of them.
-  mnemosine ar check --check
+  mnemosyne ar check --check
   # Run two of them, failing on warnings too.
-  mnemosine ar check --check duplicate-invoice,stale-unapplied-cash --strict
+  mnemosyne ar check --check duplicate-invoice,stale-unapplied-cash --strict
 ```
 
-## `mnemosine ap` (alias: cxp)
+## `mnemosyne ap` (alias: cxp)
 
 ```
-Usage: mnemosine ap|cxp [options] [command]
+Usage: mnemosyne ap|cxp [options] [command]
 
 Payables controls: reconcile the vendor subledger against the control account,
 and run the named checks
@@ -6707,10 +6707,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-### `mnemosine ap reconcile` (alias: conciliar)
+### `mnemosyne ap reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine ap reconcile|conciliar [options]
+Usage: mnemosyne ap reconcile|conciliar [options]
 
 Vendor subledger (open bills) vs the cxp control account, naming the reconciling
 items
@@ -6731,17 +6731,17 @@ Options:
 
 Examples:
   # The vendor subledger against the cxp control account, as of today.
-  mnemosine ap reconcile
+  mnemosyne ap reconcile
   # At the close date, spelling out every reconciling item in prose.
-  mnemosine ap reconcile --as-of 2026-07-31 --explain
+  mnemosyne ap reconcile --as-of 2026-07-31 --explain
   # Exit 4 on any delta, for CI.
-  mnemosine ap reconcile --as-of 2026-07-31 --strict
+  mnemosyne ap reconcile --as-of 2026-07-31 --strict
 ```
 
-### `mnemosine ap check` (alias: verificar)
+### `mnemosyne ap check` (alias: verificar)
 
 ```
-Usage: mnemosine ap check|verificar [options]
+Usage: mnemosyne ap check|verificar [options]
 
 Named payables checks; `--check` with no value lists them, `--check a,b` selects
 
@@ -6760,17 +6760,17 @@ Options:
 
 Examples:
   # Every named payables check, for the active entity.
-  mnemosine ap check
+  mnemosyne ap check
   # The names of the checks, without touching the database.
-  mnemosine ap check --check
+  mnemosyne ap check --check
   # One check, exit 4 on its warning too, for CI.
-  mnemosine ap check --check cancelled-cfdi-open --strict
+  mnemosyne ap check --check cancelled-cfdi-open --strict
 ```
 
-## `mnemosine bank` (alias: banco)
+## `mnemosyne bank` (alias: banco)
 
 ```
-Usage: mnemosine bank|banco [options] [command]
+Usage: mnemosyne bank|banco [options] [command]
 
 Bank accounts and bank statements: master data and imported statements
 
@@ -6792,10 +6792,10 @@ Commands:
   help [command]                          display help for command
 ```
 
-### `mnemosine bank account` (alias: cuenta)
+### `mnemosyne bank account` (alias: cuenta)
 
 ```
-Usage: mnemosine bank account|cuenta [options] [command]
+Usage: mnemosyne bank account|cuenta [options] [command]
 
 Bank accounts as master data: identifiers, currency and the 1:1 GL mapping
 
@@ -6820,10 +6820,10 @@ Commands:
   help [command]                   display help for command
 ```
 
-#### `mnemosine bank account create` (alias: crear)
+#### `mnemosyne bank account create` (alias: crear)
 
 ```
-Usage: mnemosine bank account create|crear [options] <name>
+Usage: mnemosyne bank account create|crear [options] <name>
 
 Register a bank account, validating the CLABE check digit, the ABA routing
 checksum, the currency against the GL account and the 1:1 mapping
@@ -6857,7 +6857,7 @@ Options:
 Examples:
   # The peso operating account, mapped 1:1 to the cash account of the chart.
   # The CLABE is 18 digits and its check digit is verified before anything is written.
-  mnemosine bank account create "BBVA Operativa MXN" --bank "BBVA Mexico" --gl-account 1111 --currency MXN --clabe 012180001234567899
+  mnemosyne bank account create "BBVA Operativa MXN" --bank "BBVA Mexico" --gl-account 1111 --currency MXN --clabe 012180001234567899
   # A second peso account on its own GL account. --currency is re-checked
   # against the GL account, so a mismatch is refused and never converted.
   # HEADS UP, measured: the chart seeds 1112 "Banco Nacional - USD" with NO
@@ -6867,19 +6867,19 @@ Examples:
   # and is then REFUSED. Until the seed gives that account its own currency, no
   # dollar account is written here: a copyable example that does not run is
   # worse than no example at all.
-  mnemosine bank account create "Santander Operativa MXN" --bank "Santander Mexico" --gl-account 1115 --currency MXN --clabe 014180011223344558
+  mnemosyne bank account create "Santander Operativa MXN" --bank "Santander Mexico" --gl-account 1115 --currency MXN --clabe 014180011223344558
   # A company card is a LIABILITY and maps to a liability account. --dry-run
   # runs the real insert, unique 1:1 index included, and rolls it back.
-  mnemosine bank account create "Banorte Empresarial" --bank "Banorte" --gl-account 2110 --currency MXN --type credit-card --dry-run
+  mnemosyne bank account create "Banorte Empresarial" --bank "Banorte" --gl-account 2110 --currency MXN --type credit-card --dry-run
   # An account at a bank not resident in Mexico: its account number, no CLABE
   # and no SAT code, and the mark with the reason the audit trail keeps.
-  mnemosine bank account create "First Example Operativa" --bank "First Example Bank, N.A." --gl-account 1115 --currency MXN --account-number 000123456789 --foreign-bank --reason "Account opened in New York" --dry-run
+  mnemosyne bank account create "First Example Operativa" --bank "First Example Bank, N.A." --gl-account 1115 --currency MXN --account-number 000123456789 --foreign-bank --reason "Account opened in New York" --dry-run
 ```
 
-#### `mnemosine bank account list` (alias: listar)
+#### `mnemosyne bank account list` (alias: listar)
 
 ```
-Usage: mnemosine bank account list|listar [options] [query]
+Usage: mnemosyne bank account list|listar [options] [query]
 
 List the accounts with currency, type, GL account, book balance and the last
 approved reconciliation
@@ -6907,17 +6907,17 @@ Options:
 
 Examples:
   # Every account of the active entity, with its GL mapping and both balances.
-  mnemosine bank account list
+  mnemosyne bank account list
   # Only the dollar ones, as JSON.
-  mnemosine bank account list --currency USD --json
+  mnemosyne bank account list --currency USD --json
   # Every entity of the firm at once; the tenant bound stays inside the SQL.
-  mnemosine bank account list --all-entities --format csv
+  mnemosyne bank account list --all-entities --format csv
 ```
 
-#### `mnemosine bank account show` (alias: ver)
+#### `mnemosyne bank account show` (alias: ver)
 
 ```
-Usage: mnemosine bank account show|ver [options] <account>
+Usage: mnemosyne bank account show|ver [options] <account>
 
 Show one account: masked identifiers, SAT bank key, book vs bank balance and the
 reconciliation anchor
@@ -6939,15 +6939,15 @@ Options:
 
 Examples:
   # One account: masked identifiers, SAT bank key and the reconciliation anchor.
-  mnemosine bank account show "BBVA Operativa MXN"
+  mnemosyne bank account show "BBVA Operativa MXN"
   # For a screen somebody else can see: not even the last four digits.
-  mnemosine bank account show "BBVA Operativa MXN" --redacted
+  mnemosyne bank account show "BBVA Operativa MXN" --redacted
 ```
 
-#### `mnemosine bank account edit` (alias: editar)
+#### `mnemosyne bank account edit` (alias: editar)
 
 ```
-Usage: mnemosine bank account edit|editar [options] <account>
+Usage: mnemosyne bank account edit|editar [options] <account>
 
 Change master data, recording the before and after field by field
 
@@ -6980,23 +6980,23 @@ Options:
 
 Examples:
   # Rename it and record the branch: nothing sensitive changes here.
-  mnemosine bank account edit "BBVA Operativa MXN" --name "BBVA Operativa Principal" --branch "Polanco"
+  mnemosyne bank account edit "BBVA Operativa MXN" --name "BBVA Operativa Principal" --branch "Polanco"
   # The CLABE is the identifier the money leaves by, so --reason is required,
   # the before and after land MASKED in the append-only audit trail, and it
   # asks before writing. -y skips the question, never the reason.
-  mnemosine bank account edit "BBVA Operativa MXN" --clabe 012180001234567899 --reason "Cambio de CLABE notificado por el banco el 2026-07-01"
+  mnemosyne bank account edit "BBVA Operativa MXN" --clabe 012180001234567899 --reason "Cambio de CLABE notificado por el banco el 2026-07-01"
   # An empty value CLEARS the field; omitting the flag leaves it alone.
-  mnemosine bank account edit "Santander Operativa MXN" --swift ""
+  mnemosyne bank account edit "Santander Operativa MXN" --swift ""
   # The bank is not resident in Mexico: its vouchers declare c_Banco 999 and the
   # bank name. Only a person sets the mark, always with --reason, and an
   # account at a foreign bank keeps no SAT code and no CLABE.
-  mnemosine bank account edit "First Example USD" --sat-bank-code "" --foreign-bank --reason "Account opened in New York"
+  mnemosyne bank account edit "First Example USD" --sat-bank-code "" --foreign-bank --reason "Account opened in New York"
 ```
 
-#### `mnemosine bank account set` (alias: fijar)
+#### `mnemosyne bank account set` (alias: fijar)
 
 ```
-Usage: mnemosine bank account set|fijar [options] <account>
+Usage: mnemosyne bank account set|fijar [options] <account>
 
 Write the 1:1 GL mapping, refusing the change when the old account has posted
 entries
@@ -7022,16 +7022,16 @@ Options:
 Examples:
   # Point the account at the GL account it really is; refused when the old one
   # already carries posted entries.
-  mnemosine bank account set "BBVA Operativa MXN" --gl-account 1111
+  mnemosyne bank account set "BBVA Operativa MXN" --gl-account 1111
   # Remap over an account that DOES have posted entries: --force, and --force
   # is what makes --reason mandatory.
-  mnemosine bank account set "Santander Operativa MXN" --gl-account 1115 --force --reason "El mayor quedo mal asignado en la migracion de abril"
+  mnemosyne bank account set "Santander Operativa MXN" --gl-account 1115 --force --reason "El mayor quedo mal asignado en la migracion de abril"
 ```
 
-### `mnemosine bank statement` (alias: estado-cuenta)
+### `mnemosyne bank statement` (alias: estado-cuenta)
 
 ```
-Usage: mnemosine bank statement|estado-cuenta [options] [command]
+Usage: mnemosyne bank statement|estado-cuenta [options] [command]
 
 Bank statements as documents: import, inspect and check their integrity
 
@@ -7053,10 +7053,10 @@ Commands:
   help [command]                       display help for command
 ```
 
-#### `mnemosine bank statement import` (alias: importar)
+#### `mnemosyne bank statement import` (alias: importar)
 
 ```
-Usage: mnemosine bank statement import|importar [options] <file...>
+Usage: mnemosyne bank statement import|importar [options] <file...>
 
 Parse, normalize and stage a bank statement, deduplicating by native id or
 content hash; posts NOTHING to the ledger
@@ -7082,18 +7082,18 @@ Examples:
   # A CAMT.053 the bank publishes: the format is sniffed and both balances come
   # inside it. Re-importing the same file adds nothing, because the dedupe is by
   # the content hash a trigger computes and not by an id the bank may not publish.
-  mnemosine bank statement import ./extractos/bbva-2026-07.xml --account "BBVA Operativa MXN"
+  mnemosyne bank statement import ./extractos/bbva-2026-07.xml --account "BBVA Operativa MXN"
   # A CSV carries no closing balance: assert it. If the file does carry one and
   # they differ the import is refused, which is what catches a truncated download.
-  mnemosine bank statement import ./extractos/santander-2026-07.csv --account "Santander Operativa MXN" --format csv --profile santander-mx --closing-balance 184320.55
+  mnemosyne bank statement import ./extractos/santander-2026-07.csv --account "Santander Operativa MXN" --format csv --profile santander-mx --closing-balance 184320.55
   # A whole folder, parsed and run through the seven checks, writing nothing.
-  mnemosine bank statement import ./extractos/julio/bbva-01.csv --dir ./extractos/julio --account "BBVA Operativa MXN" --dry-run
+  mnemosyne bank statement import ./extractos/julio/bbva-01.csv --dir ./extractos/julio --account "BBVA Operativa MXN" --dry-run
 ```
 
-#### `mnemosine bank statement list` (alias: listar)
+#### `mnemosyne bank statement list` (alias: listar)
 
 ```
-Usage: mnemosine bank statement list|listar [options]
+Usage: mnemosyne bank statement list|listar [options]
 
 List imported statements by account and period, with opening and closing
 balance, line count and the balance chain
@@ -7118,15 +7118,15 @@ Options:
 
 Examples:
   # Every statement imported for one account, with opening and closing balance.
-  mnemosine bank statement list --account "BBVA Operativa MXN"
+  mnemosyne bank statement list --account "BBVA Operativa MXN"
   # The third quarter across every account, as CSV for the audit file.
-  mnemosine bank statement list --since 2026-07-01 --until 2026-09-30 --format csv
+  mnemosyne bank statement list --since 2026-07-01 --until 2026-09-30 --format csv
 ```
 
-#### `mnemosine bank statement show` (alias: ver)
+#### `mnemosyne bank statement show` (alias: ver)
 
 ```
-Usage: mnemosine bank statement show|ver [options] <id>
+Usage: mnemosyne bank statement show|ver [options] <id>
 
 Show one statement: electronic sequence number, date range, hash of the original
 file and the profile applied
@@ -7149,15 +7149,15 @@ Options:
 
 Examples:
   # The document: sequence number, date range, hash of the file and the profile used.
-  mnemosine bank statement show 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510
+  mnemosyne bank statement show 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510
   # With its lines, capped so a four-thousand-line statement does not fill the screen.
-  mnemosine bank statement show 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510 --lines --limit 200
+  mnemosyne bank statement show 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510 --lines --limit 200
 ```
 
-#### `mnemosine bank statement check` (alias: verificar)
+#### `mnemosyne bank statement check` (alias: verificar)
 
 ```
-Usage: mnemosine bank statement check|verificar [options] [id]
+Usage: mnemosyne bank statement check|verificar [options] [id]
 
 Run the seven integrity checks and EXIT 4 naming which one broke
 
@@ -7182,17 +7182,17 @@ Options:
 
 Examples:
   # Bare --check lists the seven checks and touches no database.
-  mnemosine bank statement check --check
+  mnemosyne bank statement check --check
   # The latest statement of every account; exit 4 NAMES the check that broke.
-  mnemosine bank statement check
+  mnemosyne bank statement check
   # One statement, balance chain only, with warnings blocking as well.
-  mnemosine bank statement check 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510 --check cadena-de-saldos --strict
+  mnemosyne bank statement check 9d3f1c26-5a4b-4f77-9c1e-2b7d84a6e510 --check cadena-de-saldos --strict
 ```
 
-### `mnemosine bank transaction` (alias: movimiento)
+### `mnemosyne bank transaction` (alias: movimiento)
 
 ```
-Usage: mnemosine bank transaction|movimiento [options] [command]
+Usage: mnemosyne bank transaction|movimiento [options] [command]
 
 Bank transactions: what the bank says happened, before anyone explains it
 
@@ -7206,10 +7206,10 @@ Commands:
   help [command]                          display help for command
 ```
 
-#### `mnemosine bank transaction list` (alias: listar)
+#### `mnemosyne bank transaction list` (alias: listar)
 
 ```
-Usage: mnemosine bank transaction list|listar [options] [query]
+Usage: mnemosyne bank transaction list|listar [options] [query]
 
 List bank transactions filtered by account, date range, direction, amount, text,
 type and match state
@@ -7240,18 +7240,18 @@ Options:
 
 Examples:
   # What the bank says happened in July and nobody has explained yet.
-  mnemosine bank transaction list --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --unmatched
+  mnemosyne bank transaction list --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --unmatched
   # hledger-style terms in one quoted argument: a bare word searches the
   # description, amt: compares the amount. Money out, over 10,000.
-  mnemosine bank transaction list "desc:CFE amt:>10000" --direction out --account "BBVA Operativa MXN"
+  mnemosyne bank transaction list "desc:CFE amt:>10000" --direction out --account "BBVA Operativa MXN"
   # Only what the BANK classified as a fee, which is its nature and not its direction.
-  mnemosine bank transaction list --type fee --account "BBVA Operativa MXN" --json
+  mnemosyne bank transaction list --type fee --account "BBVA Operativa MXN" --json
 ```
 
-#### `mnemosine bank transaction show` (alias: ver)
+#### `mnemosyne bank transaction show` (alias: ver)
 
 ```
-Usage: mnemosine bank transaction show|ver [options] <id>
+Usage: mnemosyne bank transaction show|ver [options] <id>
 
 Show one transaction: the normalized line, the statement it came from and the
 live matches that explain it
@@ -7273,16 +7273,16 @@ Options:
 
 Examples:
   # One movement, the statement it came from and the live matches that explain it.
-  mnemosine bank transaction show 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
+  mnemosyne bank transaction show 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
   # With raw_data exactly as the bank published it: it can carry the
   # counterparty in the clear, so it is opt-in.
-  mnemosine bank transaction show 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --raw
+  mnemosyne bank transaction show 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --raw
 ```
 
-#### `mnemosine bank transaction reclassify` (alias: reclasificar)
+#### `mnemosyne bank transaction reclassify` (alias: reclasificar)
 
 ```
-Usage: mnemosine bank transaction reclassify|reclasificar [options] <id>
+Usage: mnemosyne bank transaction reclassify|reclasificar [options] <id>
 
 Correct what kind of line a bank transaction is (fee, interest, debit, credit,
 adjustment); refused when the sign disagrees, the line is matched, or a treasury
@@ -7304,15 +7304,15 @@ Options:
 
 Examples:
   # A commission the importer did not recognize, so `bank fee post` sees it.
-  mnemosine bank transaction reclassify 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --type fee --reason "Monthly account fee"
+  mnemosyne bank transaction reclassify 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --type fee --reason "Monthly account fee"
   # Check what would happen without writing.
-  mnemosine bank transaction reclassify 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --type debit --dry-run
+  mnemosyne bank transaction reclassify 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --type debit --dry-run
 ```
 
-### `mnemosine bank book-item` (alias: partida-libros)
+### `mnemosyne bank book-item` (alias: partida-libros)
 
 ```
-Usage: mnemosine bank book-item|partida-libros [options] [command]
+Usage: mnemosyne bank book-item|partida-libros [options] [command]
 
 The other side: posted journal lines against the bank GL account, still unsealed
 
@@ -7326,10 +7326,10 @@ Commands:
   help [command]                   display help for command
 ```
 
-#### `mnemosine bank book-item list` (alias: listar)
+#### `mnemosyne bank book-item list` (alias: listar)
 
 ```
-Usage: mnemosine bank book-item list|listar [options] <account>
+Usage: mnemosyne bank book-item list|listar [options] <account>
 
 List posted journal lines against the bank GL account that are still unsealed,
 oldest first, with their age
@@ -7358,15 +7358,15 @@ Options:
 Examples:
   # What the books say went through the bank and the bank has not shown yet,
   # oldest first. The argument is the BANK account, not its GL code.
-  mnemosine bank book-item list "BBVA Operativa MXN"
+  mnemosyne bank book-item list "BBVA Operativa MXN"
   # Only what has been waiting more than 30 days: the outstanding-check candidates.
-  mnemosine bank book-item list "BBVA Operativa MXN" --over-days 30 --format csv
+  mnemosyne bank book-item list "BBVA Operativa MXN" --over-days 30 --format csv
 ```
 
-### `mnemosine bank match` (alias: cotejo)
+### `mnemosyne bank match` (alias: cotejo)
 
 ```
-Usage: mnemosine bank match|cotejo [options] [command]
+Usage: mnemosyne bank match|cotejo [options] [command]
 
 Matching a bank transaction to what the books already say about it
 
@@ -7382,10 +7382,10 @@ Commands:
   help [command]                           display help for command
 ```
 
-#### `mnemosine bank match preview` (alias: previsualizar)
+#### `mnemosyne bank match preview` (alias: previsualizar)
 
 ```
-Usage: mnemosine bank match preview|previsualizar [options] [tx-id]
+Usage: mnemosyne bank match preview|previsualizar [options] [tx-id]
 
 Show what the engine would propose, with the score broken into its signals and
 every gate’s verdict, WITHOUT applying anything
@@ -7414,16 +7414,16 @@ Options:
 Examples:
   # What the engine would propose for one movement, signal by signal and gate
   # by gate, applying nothing.
-  mnemosine bank match preview 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
+  mnemosyne bank match preview 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
   # Sweep July with the SAME gates run would use. Write them identically or the
   # preview stops predicting what the write will do.
-  mnemosine bank match preview --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --min-confidence 0.9 --max-amount 50000
+  mnemosyne bank match preview --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --min-confidence 0.9 --max-amount 50000
 ```
 
-#### `mnemosine bank match run` (alias: ejecutar)
+#### `mnemosyne bank match run` (alias: ejecutar)
 
 ```
-Usage: mnemosine bank match run|ejecutar [options]
+Usage: mnemosyne bank match run|ejecutar [options]
 
 Run the engine over one account and period, applying ONLY what clears the
 confidence threshold, the amount floor, an open period and an exact-amount hard
@@ -7454,17 +7454,17 @@ Options:
 Examples:
   # Apply only what clears every gate. A proposal decided by description
   # similarity alone is never applied, however high it scores.
-  mnemosine bank match run --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --min-confidence 0.9
+  mnemosyne bank match run --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --min-confidence 0.9
   # The same run, rolled back, to read what it would seal before sealing it.
-  mnemosine bank match run --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --dry-run
+  mnemosyne bank match run --account "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --dry-run
   # Tie the matches to the open session so the arithmetic of the month counts them.
-  mnemosine bank match run --account "BBVA Operativa MXN" --session 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --max-amount 25000
+  mnemosyne bank match run --account "BBVA Operativa MXN" --session 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --max-amount 25000
 ```
 
-#### `mnemosine bank match apply` (alias: aplicar)
+#### `mnemosyne bank match apply` (alias: aplicar)
 
 ```
-Usage: mnemosine bank match apply|aplicar [options] [id...]
+Usage: mnemosyne bank match apply|aplicar [options] [id...]
 
 Apply the engine’s proposal for the named transactions in ONE transaction,
 idempotently, linked to the session
@@ -7487,18 +7487,18 @@ Options:
 
 Examples:
   # Apply the engine proposal for two movements, in ONE database transaction.
-  mnemosine bank match apply 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 7a1d09f4-6b28-4c31-8e05-9f42d7c1a63b
+  mnemosyne bank match apply 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 7a1d09f4-6b28-4c31-8e05-9f42d7c1a63b
   # The whole effect, rolled back.
-  mnemosine bank match apply 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --dry-run
+  mnemosyne bank match apply 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --dry-run
   # Ids from a file: --stdin eats standard input, so no TTY is left to ask on
   # and the confirmation has to be given by name with -y.
-  mnemosine bank match apply --stdin -y < movimientos-julio.txt
+  mnemosyne bank match apply --stdin -y < movimientos-julio.txt
 ```
 
-#### `mnemosine bank match create` (alias: crear)
+#### `mnemosyne bank match create` (alias: crear)
 
 ```
-Usage: mnemosine bank match create|crear [options]
+Usage: mnemosyne bank match create|crear [options]
 
 Build an explicit match group of N bank transactions against M book items plus
 adjustments, requiring Σbank = Σbooks + Σadjustments
@@ -7530,16 +7530,16 @@ Options:
 Examples:
   # One deposit that settles two invoices. The group is refused unless
   # the bank side, the book side and the adjustments add up to each other.
-  mnemosine bank match create --account "BBVA Operativa MXN" --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --book-item invoice:2e6c94b1-7d05-4f83-a219-64bd8c30f7a5,invoice:3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
+  mnemosyne bank match create --account "BBVA Operativa MXN" --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4 --book-item invoice:2e6c94b1-7d05-4f83-a219-64bd8c30f7a5,invoice:3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
   # A short payment: the wire fee the bank kept is DECLARED as an adjustment and
   # written off. Declaring it is not posting it: no journal entry is created here.
-  mnemosine bank match create --account "BBVA Operativa MXN" --transaction 7a1d09f4-6b28-4c31-8e05-9f42d7c1a63b --book-item 2e6c94b1-7d05-4f83-a219-64bd8c30f7a5 --adjust "comision por transferencia=-35.00" --residual write-off --write-off-account 6310
+  mnemosyne bank match create --account "BBVA Operativa MXN" --transaction 7a1d09f4-6b28-4c31-8e05-9f42d7c1a63b --book-item 2e6c94b1-7d05-4f83-a219-64bd8c30f7a5 --adjust "comision por transferencia=-35.00" --residual write-off --write-off-account 6310
 ```
 
-#### `mnemosine bank match unapply` (alias: desaplicar)
+#### `mnemosyne bank match unapply` (alias: desaplicar)
 
 ```
-Usage: mnemosine bank match unapply|desaplicar [options] <match-id>
+Usage: mnemosyne bank match unapply|desaplicar [options] <match-id>
 
 Undo a match with a typed reason, releasing the book-item seal; refuses if the
 session is already approved or posted, and touches no posted journal entry
@@ -7564,15 +7564,15 @@ Options:
 Examples:
   # Undo a match with its typed reason: the whole group goes with it and the
   # book-item seal is released. It refuses once the session is approved or posted.
-  mnemosine bank match unapply 1f8b47c9-90d2-4e35-b6a1-c73f025d8e91 --reason cotejo-erroneo
+  mnemosyne bank match unapply 1f8b47c9-90d2-4e35-b6a1-c73f025d8e91 --reason cotejo-erroneo
   # A movement the bank published twice, without the confirmation prompt.
-  mnemosine bank match unapply 1f8b47c9-90d2-4e35-b6a1-c73f025d8e91 --reason duplicado -y
+  mnemosyne bank match unapply 1f8b47c9-90d2-4e35-b6a1-c73f025d8e91 --reason duplicado -y
 ```
 
-### `mnemosine bank reconciliation` (alias: conciliacion)
+### `mnemosyne bank reconciliation` (alias: conciliacion)
 
 ```
-Usage: mnemosine bank reconciliation|conciliacion [options] [command]
+Usage: mnemosyne bank reconciliation|conciliacion [options] [command]
 
 The reconciliation session: the two-sided arithmetic that makes `balanced` mean
 something
@@ -7593,10 +7593,10 @@ Commands:
   help [command]                         display help for command
 ```
 
-#### `mnemosine bank reconciliation run` (alias: ejecutar)
+#### `mnemosyne bank reconciliation run` (alias: ejecutar)
 
 ```
-Usage: mnemosine bank reconciliation run|ejecutar [options] <account>
+Usage: mnemosyne bank reconciliation run|ejecutar [options] <account>
 
 Guided monthly pass over one account: statement, matching engine, session and
 reconciling items; it ALWAYS stops before approve and post, and prints what is
@@ -7629,17 +7629,17 @@ Examples:
   # The guided monthly pass over one account: statement, matching engine,
   # session and reconciling items. It ALWAYS stops before approve and post,
   # and prints what is still missing.
-  mnemosine bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --file ./extractos/bbva-2026-07.xml
+  mnemosyne bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --file ./extractos/bbva-2026-07.xml
   # Stop after the matching step to look before anything is opened, and roll back.
-  mnemosine bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --stop-at cotejo --dry-run
+  mnemosyne bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --stop-at cotejo --dry-run
   # Continue the session already open for the period instead of refusing.
-  mnemosine bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --resume --min-confidence 0.9
+  mnemosyne bank reconciliation run "BBVA Operativa MXN" --period 2026-07 --resume --min-confidence 0.9
 ```
 
-#### `mnemosine bank reconciliation open` (alias: abrir)
+#### `mnemosyne bank reconciliation open` (alias: abrir)
 
 ```
-Usage: mnemosine bank reconciliation open|abrir [options] <account>
+Usage: mnemosyne bank reconciliation open|abrir [options] <account>
 
 Open the period session, asserting the opening balance equals the previous
 session closing and refusing date gaps and overlaps
@@ -7674,19 +7674,19 @@ Options:
 Examples:
   # Open July: the opening balance must equal the previous session closing, and
   # a gap or an overlap of dates is refused.
-  mnemosine bank reconciliation open "BBVA Operativa MXN" --period 2026-07
+  mnemosyne bank reconciliation open "BBVA Operativa MXN" --period 2026-07
   # Assert the closing balance you were given: it is COMPARED against the
   # statement, never substituted for it.
-  mnemosine bank reconciliation open "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --closing-balance 1284730.18
+  mnemosyne bank reconciliation open "BBVA Operativa MXN" --since 2026-07-01 --until 2026-07-31 --closing-balance 1284730.18
   # The account's FIRST session, from the migrated opening: only July is left to
   # explain. Refused, with the difference, if the books at June 30 disagree.
-  mnemosine bank reconciliation open "BBVA Operativa MXN" --period 2026-07 --baseline 260000.00 --dry-run
+  mnemosyne bank reconciliation open "BBVA Operativa MXN" --period 2026-07 --baseline 260000.00 --dry-run
 ```
 
-#### `mnemosine bank reconciliation list` (alias: listar)
+#### `mnemosyne bank reconciliation list` (alias: listar)
 
 ```
-Usage: mnemosine bank reconciliation list|listar [options]
+Usage: mnemosyne bank reconciliation list|listar [options]
 
 List sessions by account, state and period, with the FROZEN variance and how
 many items are still open
@@ -7713,16 +7713,16 @@ Options:
 
 Examples:
   # The sessions of one account with their FROZEN variance and open items.
-  mnemosine bank reconciliation list --account "BBVA Operativa MXN"
+  mnemosyne bank reconciliation list --account "BBVA Operativa MXN"
   # The quarter, still open ones only. An EMPTY variance column means nobody
   # computed the arithmetic; it is never printed as a zero.
-  mnemosine bank reconciliation list --since 2026-07-01 --until 2026-09-30 --status in_progress --format csv
+  mnemosyne bank reconciliation list --since 2026-07-01 --until 2026-09-30 --status in_progress --format csv
 ```
 
-#### `mnemosine bank reconciliation status` (alias: estado)
+#### `mnemosyne bank reconciliation status` (alias: estado)
 
 ```
-Usage: mnemosine bank reconciliation status|estado [options] [session]
+Usage: mnemosyne bank reconciliation status|estado [options] [session]
 
 Recompute the variance LIVE and print the two-sided breakdown: bank balance, its
 items one by one, adjusted; books balance, its items, adjusted; and the
@@ -7747,15 +7747,15 @@ Options:
 Examples:
   # Recompute the variance LIVE and print both sides item by item. The frozen
   # column is shown apart and labelled: it is never the answer.
-  mnemosine bank reconciliation status --account "BBVA Operativa MXN"
+  mnemosyne bank reconciliation status --account "BBVA Operativa MXN"
   # One session by id, as JSON, with the residual a close could absorb.
-  mnemosine bank reconciliation status 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --tolerance 0.50 --json
+  mnemosyne bank reconciliation status 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --tolerance 0.50 --json
 ```
 
-#### `mnemosine bank reconciliation close` (alias: cerrar)
+#### `mnemosyne bank reconciliation close` (alias: cerrar)
 
 ```
-Usage: mnemosine bank reconciliation close|cerrar [options] <session>
+Usage: mnemosyne bank reconciliation close|cerrar [options] <session>
 
 Recompute the whole arithmetic and move the session to `balanced` ONLY if the
 variance is exactly zero (or within the policy tolerance) and every item is
@@ -7782,19 +7782,19 @@ Examples:
   # really balances. balanced is what the period-close checklist reads as the
   # evidence that this account was verified against the bank: it is not a word
   # that gets written, it is one that gets earned.
-  mnemosine bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
+  mnemosyne bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Read the arithmetic and roll it back, before answering the question it asks.
-  mnemosine bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
+  mnemosyne bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
   # Absorb a residual of half a peso, only where the tolerance policy admits
   # one. The tolerance is stored with the session, so the signature later reads
   # the tolerance it was closed with and not today's.
-  mnemosine bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --tolerance 0.50 --note "Diferencia de redondeo del extracto"
+  mnemosyne bank reconciliation close 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --tolerance 0.50 --note "Diferencia de redondeo del extracto"
 ```
 
-#### `mnemosine bank reconciliation approve` (alias: aprobar)
+#### `mnemosyne bank reconciliation approve` (alias: aprobar)
 
 ```
-Usage: mnemosine bank reconciliation approve|aprobar [options] <session>
+Usage: mnemosyne bank reconciliation approve|aprobar [options] <session>
 
 Sign the session, requiring that the approver is not the preparer, and freeze an
 immutable snapshot with a hash of its members and its balances
@@ -7820,15 +7820,15 @@ Options:
 Examples:
   # Sign the balanced session: the approver may not be the preparer, and the
   # snapshot freezes with a hash of its members and its balances.
-  mnemosine bank reconciliation approve 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "Revisada contra el estado de cuenta de julio"
+  mnemosyne bank reconciliation approve 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "Revisada contra el estado de cuenta de julio"
   # A signature is not withdrawn: read what would be frozen before freezing it.
-  mnemosine bank reconciliation approve 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
+  mnemosyne bank reconciliation approve 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
 ```
 
-#### `mnemosine bank reconciliation reopen` (alias: reabrir)
+#### `mnemosyne bank reconciliation reopen` (alias: reabrir)
 
 ```
-Usage: mnemosine bank reconciliation reopen|reabrir [options] <session>
+Usage: mnemosyne bank reconciliation reopen|reabrir [options] <session>
 
 Reopen an approved or posted session to in_progress, withdrawing its signature
 (kept in the audit trail) and reversing the entries a post booked; refused under
@@ -7854,19 +7854,19 @@ Options:
 Examples:
   # Take a signed session back to in_progress to correct a wrong item or match.
   # The signature leaves the session but not the audit trail, which keeps its hash.
-  mnemosine bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "El cargo del 20 era un error de libros"
+  mnemosyne bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "El cargo del 20 era un error de libros"
   # See which signature would be withdrawn, writing nothing. On a posted session
   # it also names each adjustment entry it would reverse (never delete).
-  mnemosine bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
+  mnemosyne bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
   # A closed fiscal period wins: the refusal names the `period reopen` to run
   # first, and --force as well when the month is hard-closed.
-  mnemosine bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "Cotejo equivocado en julio" --yes
+  mnemosyne bank reconciliation reopen 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --reason "Cotejo equivocado en julio" --yes
 ```
 
-#### `mnemosine bank reconciliation post` (alias: contabilizar)
+#### `mnemosyne bank reconciliation post` (alias: contabilizar)
 
 ```
-Usage: mnemosine bank reconciliation post|contabilizar [options] <session>
+Usage: mnemosyne bank reconciliation post|contabilizar [options] <session>
 
 Post the approved adjustment entries and seal the session’s book lines as
 reconciled, blocking their edit, their void and their date change
@@ -7892,19 +7892,19 @@ Examples:
   # Post the adjustment entries the signature froze and seal the book lines
   # they produced. `bank reconciliation reopen` reverses what this posts;
   # `bank fee post` and `bank interest post` book entries of their own.
-  mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
+  mnemosyne bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Rehearsed: the real act runs and is rolled back, so what it prints is the
   # entry that would exist and not a description of it.
-  mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
+  mnemosyne bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --dry-run
   # A retry with the same key and the same payload returns the RECORDED result
   # instead of posting a second time.
-  mnemosine bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --idempotency-key conciliacion-bbva-2026-07
+  mnemosyne bank reconciliation post 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --idempotency-key conciliacion-bbva-2026-07
 ```
 
-#### `mnemosine bank reconciliation generate` (alias: generar)
+#### `mnemosyne bank reconciliation generate` (alias: generar)
 
 ```
-Usage: mnemosine bank reconciliation generate|generar [options] <session>
+Usage: mnemosyne bank reconciliation generate|generar [options] <session>
 
 Produce the two-sided bank reconciliation statement for the audit file: json for
 the whole document, md/csv/tsv for the line-by-line statement, plain text to
@@ -7926,17 +7926,17 @@ Options:
 
 Examples:
   # The two-sided reconciliation statement for the audit file, as text to print.
-  mnemosine bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
+  mnemosyne bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # The whole document as json. There is no pdf and no xlsx: this leaf refuses
   # them by name instead of writing a file that would sit in an audit file
   # pretending to be one.
-  mnemosine bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --json --output conciliacion-bbva-2026-07.json
+  mnemosyne bank reconciliation generate 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --json --output conciliacion-bbva-2026-07.json
 ```
 
-### `mnemosine bank reconciling-item` (alias: partida-conciliatoria)
+### `mnemosyne bank reconciling-item` (alias: partida-conciliatoria)
 
 ```
-Usage: mnemosine bank reconciling-item|partida-conciliatoria [options] [command]
+Usage: mnemosyne bank reconciling-item|partida-conciliatoria [options] [command]
 
 Reconciling items as rows: what explains the difference, with age, owner, due
 date and escalation
@@ -7951,10 +7951,10 @@ Commands:
   help [command]                               display help for command
 ```
 
-#### `mnemosine bank reconciling-item list` (alias: listar)
+#### `mnemosyne bank reconciling-item list` (alias: listar)
 
 ```
-Usage: mnemosine bank reconciling-item list|listar [options] <session>
+Usage: mnemosyne bank reconciling-item list|listar [options] <session>
 
 List the typed reconciling items of a session — outstanding checks, deposits in
 transit, bank charges, errors — with age, owner, expected settlement date and
@@ -7982,15 +7982,15 @@ Options:
 
 Examples:
   # Everything that explains the difference, with age, owner and escalation.
-  mnemosine bank reconciling-item list 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
+  mnemosyne bank reconciling-item list 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7
   # Outstanding checks that have been waiting more than 30 days.
-  mnemosine bank reconciling-item list 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type cheque-en-circulacion --over-days 30
+  mnemosyne bank reconciling-item list 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type cheque-en-circulacion --over-days 30
 ```
 
-#### `mnemosine bank reconciling-item assign` (alias: asignar)
+#### `mnemosyne bank reconciling-item assign` (alias: asignar)
 
 ```
-Usage: mnemosine bank reconciling-item assign|asignar [options] <session> <item>
+Usage: mnemosyne bank reconciling-item assign|asignar [options] <session> <item>
 
 Give a reconciling item an owner, an expected settlement date and notes
 
@@ -8017,15 +8017,15 @@ Examples:
   # Give it an owner and the date it is expected to settle. close refuses to
   # sign while a single item has no expected date, and nothing invents one:
   # neither the statement nor the ledger knows when a check will be cashed.
-  mnemosine bank reconciling-item assign 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --owner "Tesoreria" --expected 2026-08-15
+  mnemosyne bank reconciling-item assign 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --owner "Tesoreria" --expected 2026-08-15
   # Mark one that already went past its date, with the note that goes with it.
-  mnemosine bank reconciling-item assign 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --escalation vencido --note "Segundo aviso al proveedor"
+  mnemosyne bank reconciling-item assign 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --escalation vencido --note "Segundo aviso al proveedor"
 ```
 
-#### `mnemosine bank reconciling-item correct` (alias: corregir)
+#### `mnemosyne bank reconciling-item correct` (alias: corregir)
 
 ```
-Usage: mnemosine bank reconciling-item correct|corregir [options] <session> <item>
+Usage: mnemosyne bank reconciling-item correct|corregir [options] <session> <item>
 
 Say what a reconciling item really was, when the automatic proposal got it wrong
 
@@ -8051,15 +8051,15 @@ Options:
 Examples:
   # The automatic classification proposes by SIGN, and a sign cannot tell a
   # bank charge from a bank ERROR. That is what decides who gets billed.
-  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco --reason "El banco cobro una comision que habia condonado"
+  mnemosyne bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-del-banco --reason "El banco cobro una comision que habia condonado"
   # Moving it to the other side needs its new contribution, signed.
-  mnemosine bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-de-libros --amount "-1250.00"
+  mnemosyne bank reconciling-item correct 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c --type error-de-libros --amount "-1250.00"
 ```
 
-### `mnemosine bank adjustment` (alias: ajuste)
+### `mnemosyne bank adjustment` (alias: ajuste)
 
 ```
-Usage: mnemosine bank adjustment|ajuste [options] [command]
+Usage: mnemosyne bank adjustment|ajuste [options] [command]
 
 The fees, VAT, interest and withholdings a reconciliation uncovers, created as
 DRAFTS
@@ -8070,18 +8070,18 @@ Options:
 Commands:
   create|crear [options] <session>  Create the fee, VAT, interest, ISR
                                     withholding or error correction found in the
-                                    session AS A DRAFT waiting for `mnemosine
+                                    session AS A DRAFT waiting for `mnemosyne
                                     review`; it never posts anything itself
   help [command]                    display help for command
 ```
 
-#### `mnemosine bank adjustment create` (alias: crear)
+#### `mnemosyne bank adjustment create` (alias: crear)
 
 ```
-Usage: mnemosine bank adjustment create|crear [options] <session>
+Usage: mnemosyne bank adjustment create|crear [options] <session>
 
 Create the fee, VAT, interest, ISR withholding or error correction found in the
-session AS A DRAFT waiting for `mnemosine review`; it never posts anything
+session AS A DRAFT waiting for `mnemosyne review`; it never posts anything
 itself
 
 Arguments:
@@ -8104,19 +8104,19 @@ Examples:
   # The fee the reconciliation uncovered, created AS A DRAFT for review: this
   # leaf posts nothing and exits 11 because it is waiting for a person.
   # --amount is SIGNED by its effect on the bank account, so a charge is negative.
-  mnemosine bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type comision --amount "-348.00" --gl-account 6310
+  mnemosyne bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type comision --amount "-348.00" --gl-account 6310
   # The interest the statement credited: 4310 and not 4300, so the only income
   # line a treasurer reads does not get mixed with the occasional.
-  mnemosine bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type interes --amount 1275.40 --gl-account 4310
+  mnemosyne bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type interes --amount 1275.40 --gl-account 4310
   # The ISR the bank withheld on that interest is a SEPARATE adjustment, it
   # LEAVES the account, and it needs no account: its role is already seeded.
-  mnemosine bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type isr-retenido --amount "-15.94" --item 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
+  mnemosyne bank adjustment create 6b2a5f80-3c14-4d92-a7e6-5081bc93f2d7 --type isr-retenido --amount "-15.94" --item 3d91e7a5-24bf-4c68-9013-8ad5f6207e4c
 ```
 
-### `mnemosine bank fee` (alias: comision)
+### `mnemosyne bank fee` (alias: comision)
 
 ```
-Usage: mnemosine bank fee|comision [options] [command]
+Usage: mnemosyne bank fee|comision [options] [command]
 
 Bank fees as an accounting act: the charge as an expense and its VAT moved to
 creditable in the month of the charge
@@ -8129,10 +8129,10 @@ Commands:
   help [command]                         display help for command
 ```
 
-#### `mnemosine bank fee post` (alias: contabilizar)
+#### `mnemosyne bank fee post` (alias: contabilizar)
 
 ```
-Usage: mnemosine bank fee post|contabilizar [options] <account>
+Usage: mnemosyne bank fee post|contabilizar [options] <account>
 
 Post the period’s bank fees from the statement, one entry per charge, and move
 their VAT from pending-creditable to creditable
@@ -8166,17 +8166,17 @@ Examples:
   # moves its VAT to creditable. --iva-rate is the VAT the charge already
   # carries INSIDE it, as a fraction, and it has no default: a rate written
   # into the code is a tax decision nobody takes and nobody sees.
-  mnemosine bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0.16
+  mnemosyne bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0.16
   # An exempt fee: 0 is a legitimate answer, and it has to be typed.
-  mnemosine bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0
+  mnemosyne bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0
   # Leave the unusually large charges for human eyes, and rehearse first.
-  mnemosine bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0.16 --max-amount 5000 --dry-run
+  mnemosyne bank fee post "BBVA Operativa MXN" --period 2026-07 --iva-rate 0.16 --max-amount 5000 --dry-run
 ```
 
-### `mnemosine bank interest` (alias: interes)
+### `mnemosyne bank interest` (alias: interes)
 
 ```
-Usage: mnemosine bank interest|interes [options] [command]
+Usage: mnemosyne bank interest|interes [options] [command]
 
 Interest earned on bank balances: income at its GROSS amount and the tax the
 bank withheld as a prepayment in the entity’s favour
@@ -8189,10 +8189,10 @@ Commands:
   help [command]                         display help for command
 ```
 
-#### `mnemosine bank interest post` (alias: contabilizar)
+#### `mnemosyne bank interest post` (alias: contabilizar)
 
 ```
-Usage: mnemosine bank interest post|contabilizar [options] <account>
+Usage: mnemosyne bank interest post|contabilizar [options] <account>
 
 Post the period’s interest as income and the ISR the bank withheld as a
 provisional payment in the entity’s favour, never as an expense
@@ -8228,17 +8228,17 @@ Examples:
   # --withheld is the ISR withheld that the bank's CFDI states: the bank
   # withholds on the capital (LISR art. 54), so it is read, never computed
   # from the interest. 7,583.33 credited + 750.00 withheld = 8,333.33 income.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 750.00
+  mnemosyne bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 750.00
   # A month in which the bank withheld nothing, rehearsed first.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 0 --dry-run
+  mnemosyne bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld 0 --dry-run
   # Several credits in the month: the CFDI's withholding of each one, by id.
-  mnemosine bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld <id-1>=500.00 --withheld <id-2>=250.00
+  mnemosyne bank interest post "BBVA Operativa MXN" --period 2026-07 --withheld <id-1>=500.00 --withheld <id-2>=250.00
 ```
 
-### `mnemosine bank check` (alias: cheque)
+### `mnemosyne bank check` (alias: cheque)
 
 ```
-Usage: mnemosine bank check|cheque [options] [command]
+Usage: mnemosyne bank check|cheque [options] [command]
 
 Paper checks as a fiscal fact: when the bank actually paid one, which under the
 VAT law is when the payment counts
@@ -8256,10 +8256,10 @@ Commands:
   help [command]                      display help for command
 ```
 
-#### `mnemosine bank check reconcile` (alias: conciliar)
+#### `mnemosyne bank check reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine bank check reconcile|conciliar [options] [id]
+Usage: mnemosyne bank check reconcile|conciliar [options] [id]
 
 Prove the check against the bank movement that cleared it and post its VAT IN
 THE MONTH IT CLEARED: from pending to creditable for a vendor payment, from
@@ -8297,21 +8297,21 @@ Examples:
   # payment counts when the bank actually paid, so the reclassification posts IN
   # THE MONTH IT CLEARED: a check signed in January and cashed in March belongs
   # to March, and to March's return.
-  mnemosine bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38
+  mnemosyne bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38
   # Name the movement by hand when several charges of the account could be it.
-  mnemosine bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38 --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
+  mnemosyne bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38 --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
   # Assert the clearing date: it is CONTRASTED against the movement and never
   # imposed on it. The bank dates the clearing.
-  mnemosine bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38 --as-of 2026-03-10 --dry-run
+  mnemosyne bank check reconcile 8f27d3e6-1a94-4b50-9c83-fe6120a75d38 --as-of 2026-03-10 --dry-run
   # A customer's cheque: its receipt held the VAT in 2125, and the bank credit
   # that cashed it moves it to 2120 on the credit's date.
-  mnemosine bank check reconcile --receipt PMT-2026-00042 --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
+  mnemosyne bank check reconcile --receipt PMT-2026-00042 --transaction 4c8e21b7-0f53-4a19-9d62-71ea3c05b8d4
 ```
 
-## `mnemosine asset` (alias: activo)
+## `mnemosyne asset` (alias: activo)
 
 ```
-Usage: mnemosine asset|activo [options] [command]
+Usage: mnemosyne asset|activo [options] [command]
 
 Fixed asset register: the ledger of what the company owns and depreciates
 
@@ -8322,7 +8322,7 @@ Commands:
   create|crear [options] <name>          Register a fixed asset with its class, dates, cost and accounts — writes no journal entry
   edit|editar [options] <asset>          Correct an asset that has no depreciation posted yet: cost, salvage, life, methods, dates and accounts, with an audit row — writes no journal entry
   retire|retirar [options] <asset>       Retire an asset that must not depreciate any more: the monthly run stops taking it; --undo brings it back — writes no journal entry
-  dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosine review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
+  dispose|dar-de-baja [options] <asset>  Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in mnemosyne review that cancels its cost and accumulated depreciation and books the result, a loss with no proceeds, a gain or a loss on a sale
   restore|restaurar [options] <asset>    Undo an approved disposal: reverses its entry and gives the asset back the state it had, cost and accumulated depreciation included, in one step
   sale|venta                             The sale of a disposed asset and the CFDI issued for it
   list|listar [options]                  The asset register: cost, accumulated depreciation (opening and posted) and book value, per asset
@@ -8334,10 +8334,10 @@ Commands:
   help [command]                         display help for command
 ```
 
-### `mnemosine asset create` (alias: crear)
+### `mnemosyne asset create` (alias: crear)
 
 ```
-Usage: mnemosine asset create|crear [options] <name>
+Usage: mnemosyne asset create|crear [options] <name>
 
 Register a fixed asset with its class, dates, cost and accounts — writes no
 journal entry
@@ -8386,24 +8386,24 @@ Examples:
   # Rehearse the REAL path and undo it: the three accounts get resolved against
   # this entity's chart, the folio series is checked and the panel policies are
   # read, then the transaction is rolled back. Nothing is left behind.
-  mnemosine asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" --cost 489000.00 --acquired 2026-07-08 --capitalized yes --dry-run
+  mnemosyne asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" --cost 489000.00 --acquired 2026-07-08 --capitalized yes --dry-run
   # The cost is ALREADY charged to the asset account, because the CFDI was
   # capitalised: --capitalized yes, and the entry it sits in when it is known.
   # No journal entry is written here — a second one would double the asset.
-  mnemosine asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" --cost 489000.00 --acquired 2026-07-08 --capitalized yes --source-entry 3c9a71e8-52d4-4f0b-9c17-8ab6d2540f31 --serial 3N6AD33A9SK812004
+  mnemosyne asset create "Camioneta Nissan NP300 2026" --category "Equipo de Transporte" --cost 489000.00 --acquired 2026-07-08 --capitalized yes --source-entry 3c9a71e8-52d4-4f0b-9c17-8ab6d2540f31 --serial 3N6AD33A9SK812004
   # Not in the ledger yet: the register takes the asset and says in yellow the
   # exact amount still to be posted, because the credit side (bank, payables or
   # capital) is not something the register can guess.
-  mnemosine asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
+  mnemosyne asset create "Servidor Dell PowerEdge T360" --category "Equipo de Cómputo" --cost 62500.00 --acquired 2026-07-15 --capitalized no --life-years 4 --salvage 6250.00
   # Bought before this system: its opening balance already carries 72,000.00 of
   # accumulated depreciation. Recorded, not posted; the run depreciates the rest.
-  mnemosine asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
+  mnemosyne asset create "Torno CNC" --category "Maquinaria y Equipo" --cost 240000.00 --acquired 2024-01-15 --capitalized yes --opening-accumulated 72000.00
 ```
 
-### `mnemosine asset edit` (alias: editar)
+### `mnemosyne asset edit` (alias: editar)
 
 ```
-Usage: mnemosine asset edit|editar [options] <asset>
+Usage: mnemosyne asset edit|editar [options] <asset>
 
 Correct an asset that has no depreciation posted yet: cost, salvage, life,
 methods, dates and accounts, with an audit row — writes no journal entry
@@ -8441,15 +8441,15 @@ It is refused once a month of depreciation is posted for the asset: reverse thos
 
 Examples:
   A cost typed with one zero too many; see the change first, writing nothing:
-    mnemosine asset edit AF-2026-00007 --cost 489000.00 --reason "Cost mistyped; the invoice says 489,000.00" --dry-run
+    mnemosyne asset edit AF-2026-00007 --cost 489000.00 --reason "Cost mistyped; the invoice says 489,000.00" --dry-run
   An asset registered by units of production, which the monthly run skips:
-    mnemosine asset edit AF-2025-00003 --method straight_line --reason "No production capture; straight line over its life"
+    mnemosyne asset edit AF-2025-00003 --method straight_line --reason "No production capture; straight line over its life"
 ```
 
-### `mnemosine asset retire` (alias: retirar)
+### `mnemosyne asset retire` (alias: retirar)
 
 ```
-Usage: mnemosine asset retire|retirar [options] <asset>
+Usage: mnemosyne asset retire|retirar [options] <asset>
 
 Retire an asset that must not depreciate any more: the monthly run stops taking
 it; --undo brings it back — writes no journal entry
@@ -8477,18 +8477,18 @@ Months already posted stand: a retirement never changes or reverses them. To tak
 
 Examples:
   A truck out of service since the 20th; see the effect first, writing nothing:
-    mnemosine asset retire AF-2026-00007 --effective 2026-08-20 --reason "Engine seized; kept for parts" --dry-run
+    mnemosyne asset retire AF-2026-00007 --effective 2026-08-20 --reason "Engine seized; kept for parts" --dry-run
   Back in service: the run takes it again, and the months skipped are named, not posted:
-    mnemosine asset retire AF-2026-00007 --undo --reason "Engine rebuilt"
+    mnemosyne asset retire AF-2026-00007 --undo --reason "Engine rebuilt"
 ```
 
-### `mnemosine asset dispose` (alias: dar-de-baja)
+### `mnemosyne asset dispose` (alias: dar-de-baja)
 
 ```
-Usage: mnemosine asset dispose|dar-de-baja [options] <asset>
+Usage: mnemosyne asset dispose|dar-de-baja [options] <asset>
 
 Take an asset off the books, scrapped, donated, lost or sold: leaves a draft in
-mnemosine review that cancels its cost and accumulated depreciation and books
+mnemosyne review that cancels its cost and accumulated depreciation and books
 the result, a loss with no proceeds, a gain or a loss on a sale
 
 Arguments:
@@ -8513,23 +8513,23 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company's sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked: once the sale is approved, with asset sale apply. The fiscal gain is in neither.
+Nothing is posted: the draft waits in mnemosyne review, and when a person approves it the asset is disposed of and the monthly run stops taking it. Which months are depreciated first is the panel key asset_disposal_month_depreciation. `asset retire` only takes an asset out of use and keeps it on the books; a retired asset can still be disposed of here; an approved disposal is undone with `asset restore`, a sale included. A sale charges its proceeds, without VAT, to the account given, and books what they exceed or fall short of the book value as a gain (utilidad_venta_activo) or a loss (perdida_baja_activo). With --cfdi-uuid the price and the VAT come from the CFDI the entity issued for the sale: the draft charges the total received, credits the VAT to iva_trasladado and takes the CFDI, so cfdi post will not book it as a second sale. With --proceeds the VAT is not in the entry, and on Mexican books the sale declares its treatment with --vat-treatment: a company's sale of a used asset is taxed (LIVA art. 9o. fr. IV), so only exempt_land (the land, fr. I) and exempt_housing (a building used as a dwelling, fr. II) go without VAT, and cfdi_to_follow leaves the sale named in the IVA workpaper of its month, its VAT pending, until its CFDI is linked: once the sale is approved, with asset sale apply. The fiscal gain is in neither.
 
 Examples:
   A van written off after an accident; see the draft first, writing nothing:
-    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run
+    mnemosyne asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance" --dry-run
   Then leave it for review:
-    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"
+    mnemosyne asset dispose AF-2026-00007 --date 2026-07-20 --reason "Total loss in an accident; no insurance"
   A van sold for 400,000.00 before VAT, paid into the bank account 1111:
-    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --vat-treatment cfdi_to_follow --reason "Sold to a dealer"
+    mnemosyne asset dispose AF-2026-00007 --date 2026-07-20 --proceeds 400000.00 --proceeds-account 1111 --vat-treatment cfdi_to_follow --reason "Sold to a dealer"
   The same sale with the CFDI the entity issued for it, which brings its VAT:
-    mnemosine asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Sold to a dealer"
+    mnemosyne asset dispose AF-2026-00007 --date 2026-07-20 --cfdi-uuid <uuid> --proceeds-account 1111 --reason "Sold to a dealer"
 ```
 
-### `mnemosine asset restore` (alias: restaurar)
+### `mnemosyne asset restore` (alias: restaurar)
 
 ```
-Usage: mnemosine asset restore|restaurar [options] <asset>
+Usage: mnemosyne asset restore|restaurar [options] <asset>
 
 Undo an approved disposal: reverses its entry and gives the asset back the state
 it had, cost and accumulated depreciation included, in one step
@@ -8557,15 +8557,15 @@ The entry of an approved disposal is not reversed alone (entry reverse refuses i
 
 Examples:
   See the reversal first, writing nothing:
-    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair" --dry-run
+    mnemosyne asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair" --dry-run
   Then undo it:
-    mnemosine asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"
+    mnemosyne asset restore AF-2026-00007 --date 2026-07-10 --reason "The insurer paid the repair"
 ```
 
-### `mnemosine asset sale` (alias: venta)
+### `mnemosyne asset sale` (alias: venta)
 
 ```
-Usage: mnemosine asset sale|venta [options] [command]
+Usage: mnemosyne asset sale|venta [options] [command]
 
 The sale of a disposed asset and the CFDI issued for it
 
@@ -8580,10 +8580,10 @@ Commands:
   help [command]                   display help for command
 ```
 
-#### `mnemosine asset sale apply` (alias: aplicar)
+#### `mnemosyne asset sale apply` (alias: aplicar)
 
 ```
-Usage: mnemosine asset sale apply|aplicar [options] <asset>
+Usage: mnemosyne asset sale apply|aplicar [options] <asset>
 
 Link the CFDI of a sale approved before it came: posts its VAT on the day of the
 sale and closes the CFDI as that sale, so cfdi post does not book it twice
@@ -8611,15 +8611,15 @@ For a sale approved with --proceeds before its CFDI was issued (on Mexican books
 
 Examples:
   See it first, writing nothing:
-    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued" --dry-run
+    mnemosyne asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued" --dry-run
   Then link it:
-    mnemosine asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"
+    mnemosyne asset sale apply AF-2026-00007 --cfdi-uuid 6B3A0C1D-2E4F-4A5B-8C6D-7E8F9A0B1C2D --reason "The invoice of the sale was issued"
 ```
 
-### `mnemosine asset list` (alias: listar)
+### `mnemosyne asset list` (alias: listar)
 
 ```
-Usage: mnemosine asset list|listar [options]
+Usage: mnemosyne asset list|listar [options]
 
 The asset register: cost, accumulated depreciation (opening and posted) and book
 value, per asset
@@ -8641,15 +8641,15 @@ The accumulated depreciation is the opening one the asset entered with plus its 
 
 Examples:
   The assets in use:
-    mnemosine asset list --status active
+    mnemosyne asset list --status active
   As a file:
-    mnemosine asset list --format csv -o activos.csv
+    mnemosyne asset list --format csv -o activos.csv
 ```
 
-### `mnemosine asset show` (alias: ver)
+### `mnemosyne asset show` (alias: ver)
 
 ```
-Usage: mnemosine asset show|ver [options] <asset>
+Usage: mnemosyne asset show|ver [options] <asset>
 
 One asset: its cost, its accumulated depreciation (the opening one and what this
 system posted) and its book value
@@ -8671,14 +8671,14 @@ Options:
 The accumulated depreciation is the opening one the asset entered with plus its live rows, what the ledger holds; the book value is the cost less both. Nothing is written.
 
 Examples:
-  mnemosine asset show AF-2026-00007
-  mnemosine asset show AF-2026-00007 --json
+  mnemosyne asset show AF-2026-00007
+  mnemosyne asset show AF-2026-00007 --json
 ```
 
-### `mnemosine asset reconcile` (alias: conciliar)
+### `mnemosyne asset reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine asset reconcile|conciliar [options]
+Usage: mnemosyne asset reconcile|conciliar [options]
 
 The asset register against its control accounts at a date: per asset account and
 accumulated depreciation account, the register, the ledger and the difference
@@ -8699,15 +8699,15 @@ The register at the date holds the assets acquired by then and not disposed of b
 
 Examples:
   At the end of the year:
-    mnemosine asset reconcile --as-of 2026-12-31
+    mnemosyne asset reconcile --as-of 2026-12-31
   As a file for the working papers:
-    mnemosine asset reconcile --as-of 2026-12-31 --format csv -o activos-conciliacion.csv
+    mnemosyne asset reconcile --as-of 2026-12-31 --format csv -o activos-conciliacion.csv
 ```
 
-### `mnemosine asset book` (alias: libro)
+### `mnemosyne asset book` (alias: libro)
 
 ```
-Usage: mnemosine asset book|libro [options] [command]
+Usage: mnemosyne asset book|libro [options] [command]
 
 The two depreciation books: the one the panel posts and the one kept beside it
 unposted
@@ -8722,10 +8722,10 @@ Commands:
   help [command]           display help for command
 ```
 
-#### `mnemosine asset book diff` (alias: comparar)
+#### `mnemosyne asset book diff` (alias: comparar)
 
 ```
-Usage: mnemosine asset book diff|comparar [options]
+Usage: mnemosyne asset book diff|comparar [options]
 
 Per asset, the book and the tax depreciation through a date, and the temporary
 difference between them (tax − book)
@@ -8746,15 +8746,15 @@ The book the panel posts (base_depreciacion) is read from its live rows, what th
 
 Examples:
   The year, per asset:
-    mnemosine asset book diff --as-of 2026-12-31
+    mnemosyne asset book diff --as-of 2026-12-31
   As a file for the deferred-tax working paper:
-    mnemosine asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv
+    mnemosyne asset book diff --as-of 2026-12-31 --format csv -o diferencias-2026.csv
 ```
 
-### `mnemosine asset tax-schedule` (alias: cedula-fiscal)
+### `mnemosyne asset tax-schedule` (alias: cedula-fiscal)
 
 ```
-Usage: mnemosine asset tax-schedule|cedula-fiscal [options] [command]
+Usage: mnemosyne asset tax-schedule|cedula-fiscal [options] [command]
 
 The tax schedule of the investments: what the year deducts, updated by the INPC
 (LISR art. 31)
@@ -8769,10 +8769,10 @@ Commands:
   help [command]             display help for command
 ```
 
-#### `mnemosine asset tax-schedule export` (alias: exportar)
+#### `mnemosyne asset tax-schedule export` (alias: exportar)
 
 ```
-Usage: mnemosine asset tax-schedule export|exportar [options]
+Usage: mnemosyne asset tax-schedule export|exportar [options]
 
 Per asset, the tax calendar's deduction of the year, the INPC factor and the
 updated deduction (LISR art. 31)
@@ -8787,22 +8787,22 @@ Options:
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
   --year <yyyy>                            the calendar year of the deduction (YYYY)
-  --base <base>                            the INPC base to read (as mnemosine inpc list prints it), when a month is loaded on more than one
+  --base <base>                            the INPC base to read (as mnemosyne inpc list prints it), when a month is loaded on more than one
   -h, --help                               display help for command
 
 The deduction is what the tax calendar holds for the months of the year, posted or not; a month used in part is not deducted. An asset registered before that rule keeps its months and is named with both figures. The factor divides the INPC of the last month of the first half of the period of use in the year by the INPC of the month of acquisition, at four decimals; one below 1 is shown and 1 is applied (CFF art. 17-A). One acquired in the only month it was used has nothing to update: factor 1. An asset with a month not run, or an INPC that is missing or on another base is named, left out of the total, and makes the command exit with 4. What a sold or retired asset still had to deduct is not here. Nothing is posted or written.
 
 Examples:
   The year, per asset:
-    mnemosine asset tax-schedule export --year 2026
+    mnemosyne asset tax-schedule export --year 2026
   As a file for the annual return:
-    mnemosine asset tax-schedule export --year 2026 --format csv -o deduccion-2026.csv
+    mnemosyne asset tax-schedule export --year 2026 --format csv -o deduccion-2026.csv
 ```
 
-### `mnemosine asset category` (alias: categoria)
+### `mnemosyne asset category` (alias: categoria)
 
 ```
-Usage: mnemosine asset category|categoria [options] [command]
+Usage: mnemosyne asset category|categoria [options] [command]
 
 Asset classes: useful life, LISR rate and the three default accounts
 
@@ -8822,10 +8822,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-#### `mnemosine asset category seed` (alias: sembrar)
+#### `mnemosyne asset category seed` (alias: sembrar)
 
 ```
-Usage: mnemosine asset category seed|sembrar [options]
+Usage: mnemosyne asset category seed|sembrar [options]
 
 Create the missing asset classes of the entity's law: LISR art. 34/35 maximum
 rates for Mexican books, MACRS classes of IRS Pub. 946 Table B-1 for a United
@@ -8846,13 +8846,13 @@ Options:
 Examples:
   # An entity created before the seeding existed: give it the six classes.
   # Running it again creates nothing and overwrites no class you adjusted.
-  mnemosine asset category seed --entity "Comercializadora del Bajío"
+  mnemosyne asset category seed --entity "Comercializadora del Bajío"
 ```
 
-#### `mnemosine asset category create` (alias: crear)
+#### `mnemosyne asset category create` (alias: crear)
 
 ```
-Usage: mnemosine asset category create|crear [options] <name>
+Usage: mnemosyne asset category create|crear [options] <name>
 
 Create an asset class the seed does not have (an intangible, an improvement, the
 machinery of your activity): its useful life and its three accounts; the monthly
@@ -8887,13 +8887,13 @@ The class writes no journal entry. Its assets are registered with asset create -
 
 Examples:
   A software licence amortised over 36 months:
-    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150
+    mnemosyne asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150
   The same class at the LISR art. 33 fr. III maximum (15 %), rehearsed:
-    mnemosine asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run
+    mnemosyne asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150 --lisr-rate deferred_expenses --dry-run
   The machinery of a mine, at the maximum rate of its activity (LISR art. 35 fr. VIII):
-    mnemosine asset category create "Maquinaria de mina" --life-months 120 --asset-account 1260 --accum-account 1290 --expense-account 6140 --lisr-rate machinery_mining_and_road_transport
+    mnemosyne asset category create "Maquinaria de mina" --life-months 120 --asset-account 1260 --accum-account 1290 --expense-account 6140 --lisr-rate machinery_mining_and_road_transport
   Land, which is not depreciated:
-    mnemosine asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140
+    mnemosyne asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140
 
 Fractions --lisr-rate takes. Each maximum rate is read from the law in force:
   Art. 33, deferred expenses and charges:
@@ -8944,10 +8944,10 @@ Fractions --lisr-rate takes. Each maximum rate is read from the law in force:
     machinery_other                           fr. XIV: any other activity; the class the seed gives machinery
 ```
 
-## `mnemosine inventory` (alias: inventario)
+## `mnemosyne inventory` (alias: inventario)
 
 ```
-Usage: mnemosine inventory|inventario [options] [command]
+Usage: mnemosyne inventory|inventario [options] [command]
 
 The inventory cost engine: items of merchandise, their cost and the cost of
 sales
@@ -8977,10 +8977,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-### `mnemosine inventory item` (alias: articulo)
+### `mnemosyne inventory item` (alias: articulo)
 
 ```
-Usage: mnemosine inventory item|articulo [options] [command]
+Usage: mnemosyne inventory item|articulo [options] [command]
 
 The item master: the merchandise an entity buys and sells
 
@@ -8999,10 +8999,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-#### `mnemosine inventory item create` (alias: crear)
+#### `mnemosyne inventory item create` (alias: crear)
 
 ```
-Usage: mnemosine inventory item create|crear [options] <code>
+Usage: mnemosyne inventory item create|crear [options] <code>
 
 Create an item of merchandise, with the formula of inventory_cost_formula and
 its accounts from the roles
@@ -9031,15 +9031,15 @@ Options:
 The entity must answer lleva_inventarios = perpetuos. The item takes the formula inventory_cost_formula gives when it is created (weighted_average or fifo; LIFO is refused) and keeps it; with --specific, for goods that are not interchangeable, it takes specific identification instead, each receipt opens a lot and each sale names the lot it sells; its inventory, cost-of-sales and revenue accounts are those of the roles inventario, costo_ventas and ingreso. Nothing is posted: the item is born with no units and no value.
 
 Examples:
-  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"
-  mnemosine inventory item create SODA-600 --name "Cola soda 600 ml" --json
-  mnemosine inventory item create SEDAN-26 --name "Sedan 2026" --specific --entity "Acme SA"
+  mnemosyne inventory item create SODA-600 --name "Cola soda 600 ml" --entity "Acme SA"
+  mnemosyne inventory item create SODA-600 --name "Cola soda 600 ml" --json
+  mnemosyne inventory item create SEDAN-26 --name "Sedan 2026" --specific --entity "Acme SA"
 ```
 
-#### `mnemosine inventory item list` (alias: listar)
+#### `mnemosyne inventory item list` (alias: listar)
 
 ```
-Usage: mnemosine inventory item list|listar [options]
+Usage: mnemosyne inventory item list|listar [options]
 
 List the items of the entity with their formula, units, value and accounts
 
@@ -9059,14 +9059,14 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  mnemosine inventory item list --entity "Acme SA"
-  mnemosine inventory item list --status inactive --json
+  mnemosyne inventory item list --entity "Acme SA"
+  mnemosyne inventory item list --status inactive --json
 ```
 
-#### `mnemosine inventory item show` (alias: ver)
+#### `mnemosyne inventory item show` (alias: ver)
 
 ```
-Usage: mnemosine inventory item show|ver [options] <code>
+Usage: mnemosyne inventory item show|ver [options] <code>
 
 Show one item: its formula, units, value, average unit cost and accounts, and
 its lots when it is sold by them
@@ -9088,14 +9088,14 @@ Options:
 An item created with --specific also lists its lots: the number a sale names each by, the bill and the text of the line it came from, and what is left of it.
 
 Examples:
-  mnemosine inventory item show SODA-600 --entity "Acme SA"
-  mnemosine inventory item show SODA-600 --json
+  mnemosyne inventory item show SODA-600 --entity "Acme SA"
+  mnemosyne inventory item show SODA-600 --json
 ```
 
-### `mnemosine inventory opening` (alias: apertura)
+### `mnemosyne inventory opening` (alias: apertura)
 
 ```
-Usage: mnemosine inventory opening|apertura [options] [command]
+Usage: mnemosyne inventory opening|apertura [options] [command]
 
 The opening of an item: the units it holds when the entity adopts the engine, at
 their cost
@@ -9110,10 +9110,10 @@ Commands:
   help [command]                     display help for command
 ```
 
-#### `mnemosine inventory opening record` (alias: registrar)
+#### `mnemosyne inventory opening record` (alias: registrar)
 
 ```
-Usage: mnemosine inventory opening record|registrar [options] <code>
+Usage: mnemosyne inventory opening record|registrar [options] <code>
 
 Load the units an item holds when the entity adopts the engine, at their cost;
 nothing is posted
@@ -9138,14 +9138,14 @@ Options:
 Once per item, before its first movement. The value is already in the inventory account from the opening balance, so no entry is posted; the opening is the first movement every later cost replays from.
 
 Examples:
-  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"
-  mnemosine inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json
+  mnemosyne inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "count of 28 Feb" --entity "Acme SA"
+  mnemosyne inventory opening record SODA-600 --quantity 100 --value 1000.00 --as-of 2026-03-01 --source "opening balance" --json
 ```
 
-### `mnemosine inventory receipt` (alias: recepcion)
+### `mnemosyne inventory receipt` (alias: recepcion)
 
 ```
-Usage: mnemosine inventory receipt|recepcion [options] [command]
+Usage: mnemosyne inventory receipt|recepcion [options] [command]
 
 Receipts into inventory: the purchases of an item, from the bills that
 recognised them
@@ -9160,10 +9160,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine inventory receipt record` (alias: registrar)
+#### `mnemosyne inventory receipt record` (alias: registrar)
 
 ```
-Usage: mnemosine inventory receipt record|registrar [options]
+Usage: mnemosyne inventory receipt record|registrar [options]
 
 Receive into inventory a line of a posted bill that went to the item's inventory
 account; nothing is posted for it
@@ -9183,17 +9183,17 @@ Options:
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
-For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosine review for a closed one. bill void takes the receipt back.
+For a bill already posted whose line went to the item's inventory account without naming the item, as a CFDI of the inbox answered as inventory. A bill created with item= on its line is received when it is approved. The receipt is dated on the bill's entry and valued at what the line posted. If it covers units sold on negative stock, the cost of those sales is corrected: an entry in an open period, a draft in mnemosyne review for a closed one. bill void takes the receipt back.
 
 Examples:
-  mnemosine inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity "Acme SA"
-  mnemosine inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json
+  mnemosyne inventory receipt record --bill BILL-2026-00012 --line 1 --item SODA-600 --entity "Acme SA"
+  mnemosyne inventory receipt record --bill BILL-2026-00012 --line 2 --item SODA-600 --quantity 24 --json
 ```
 
-### `mnemosine inventory sale` (alias: venta)
+### `mnemosyne inventory sale` (alias: venta)
 
 ```
-Usage: mnemosine inventory sale|venta [options] [command]
+Usage: mnemosyne inventory sale|venta [options] [command]
 
 Sales of items whose CFDI was issued outside the system
 
@@ -9206,10 +9206,10 @@ Commands:
   help [command]            display help for command
 ```
 
-#### `mnemosine inventory sale assign` (alias: asignar)
+#### `mnemosyne inventory sale assign` (alias: asignar)
 
 ```
-Usage: mnemosine inventory sale assign|asignar [options]
+Usage: mnemosyne inventory sale assign|asignar [options]
 
 Say which item a line of an issued CFDI sold, and post its cost of sales on the
 date of the sale
@@ -9239,18 +9239,18 @@ Options:
                            state it writes; accepted and ignored
   -h, --help               display help for command
 
-For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosine review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.
+For a sale issued outside this system and registered with cfdi post; one invoiced here is costed by invoice issue. The sale is dated on the invoice, whose period must be open, and costed by the formula of the item; a second entry debits cost of sales and credits inventory. If the item has later sales, their cost is corrected: an entry in an open period, a draft in mnemosyne review for a closed one. A line is assigned once. invoice void, once the CFDI is cancelled, takes the cost back, and credit-note create --return brings units back.
 
 Examples:
-  mnemosine inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"
-  mnemosine inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json
-  mnemosine inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run
+  mnemosyne inventory sale assign --invoice INV-2026-00031 --line 1 --item SODA-600 --unit H87 --dry-run --entity "Acme SA"
+  mnemosyne inventory sale assign --invoice INV-2026-00031 --line 2 --item SODA-600 --unit H87 --quantity 24 --yes --json
+  mnemosyne inventory sale assign --invoice INV-2026-00032 --line 1 --item SEDAN-26 --unit H87 --lot 2 --dry-run
 ```
 
-### `mnemosine inventory count` (alias: conteo)
+### `mnemosyne inventory count` (alias: conteo)
 
 ```
-Usage: mnemosine inventory count|conteo [options] [command]
+Usage: mnemosyne inventory count|conteo [options] [command]
 
 The physical count of an item against its books
 
@@ -9264,10 +9264,10 @@ Commands:
   help [command]                     display help for command
 ```
 
-#### `mnemosine inventory count record` (alias: registrar)
+#### `mnemosyne inventory count record` (alias: registrar)
 
 ```
-Usage: mnemosine inventory count record|registrar [options] <code>
+Usage: mnemosyne inventory count record|registrar [options] <code>
 
 Record the units counted of an item at a date; a difference with the books waits
 as a draft for a person to approve
@@ -9291,18 +9291,18 @@ Options:
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
-The count is compared with the units the movements of the item hold at that date. If they match, nothing is written. A shortage is proposed as shrinkage, at what the sale of those units would cost by the formula of the item; a surplus at its current unit cost. Both go against the account of the ajuste_inventario role. An item created with --specific is counted lot by lot: --lot names the lot, a shortage leaves that lot at its own cost, and a surplus of a lot is refused, because no other unit gives it a cost. The VAT (IVA) of a shortage is not computed in release 1.0, and the draft says so. Approving the draft in mnemosine review posts the entry and moves the units together; it is refused if the item moved after the count was recorded.
+The count is compared with the units the movements of the item hold at that date. If they match, nothing is written. A shortage is proposed as shrinkage, at what the sale of those units would cost by the formula of the item; a surplus at its current unit cost. Both go against the account of the ajuste_inventario role. An item created with --specific is counted lot by lot: --lot names the lot, a shortage leaves that lot at its own cost, and a surplus of a lot is refused, because no other unit gives it a cost. The VAT (IVA) of a shortage is not computed in release 1.0, and the draft says so. Approving the draft in mnemosyne review posts the entry and moves the units together; it is refused if the item moved after the count was recorded.
 
 Examples:
-  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --entity "Acme SA"
-  mnemosine inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --json
-  mnemosine inventory count record SEDAN-26 --lot 2 --counted 0 --as-of 2026-03-31 --source "yard sheet 3"
+  mnemosyne inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --entity "Acme SA"
+  mnemosyne inventory count record SODA-600 --counted 145 --as-of 2026-03-31 --source "count sheet 7" --json
+  mnemosyne inventory count record SEDAN-26 --lot 2 --counted 0 --as-of 2026-03-31 --source "yard sheet 3"
 ```
 
-### `mnemosine inventory nrv` (alias: vnr)
+### `mnemosyne inventory nrv` (alias: vnr)
 
 ```
-Usage: mnemosine inventory nrv|vnr [options] [command]
+Usage: mnemosyne inventory nrv|vnr [options] [command]
 
 The net realizable value of an item against its cost
 
@@ -9317,10 +9317,10 @@ Commands:
   help [command]                     display help for command
 ```
 
-#### `mnemosine inventory nrv record` (alias: registrar)
+#### `mnemosyne inventory nrv record` (alias: registrar)
 
 ```
-Usage: mnemosine inventory nrv record|registrar [options] <code>
+Usage: mnemosyne inventory nrv record|registrar [options] <code>
 
 Record the net realizable value of the units held of an item at a date; a
 write-down or its recovery waits as a draft for a person to approve
@@ -9344,17 +9344,17 @@ Options:
   -y, --yes                skip the confirmation prompt
   -h, --help               display help for command
 
-The net realizable value is the estimated selling price less the costs to finish and sell; a person captures it, it is never estimated here. If it is below the cost of the units held at that date, the difference is proposed as a write-down on the account of the ajuste_inventario role, credited as inventory_nrv_writedown_credit answers: the allowance (allowance, by default) or the inventory of the item (direct). A later figure that needs less proposes the recovery, never more than what was written down. An item created with --specific takes one figure for all the lots it holds: add up, lot by lot, the lower of its cost and its net realizable value, so that a lot worth more than its cost does not hide the loss of another. Nothing is posted until a person approves the draft in mnemosine review, and a period with that draft pending does not close.
+The net realizable value is the estimated selling price less the costs to finish and sell; a person captures it, it is never estimated here. If it is below the cost of the units held at that date, the difference is proposed as a write-down on the account of the ajuste_inventario role, credited as inventory_nrv_writedown_credit answers: the allowance (allowance, by default) or the inventory of the item (direct). A later figure that needs less proposes the recovery, never more than what was written down. An item created with --specific takes one figure for all the lots it holds: add up, lot by lot, the lower of its cost and its net realizable value, so that a lot worth more than its cost does not hide the loss of another. Nothing is posted until a person approves the draft in mnemosyne review, and a period with that draft pending does not close.
 
 Examples:
-  mnemosine inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "March price list" --entity "Acme SA"
-  mnemosine inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "April price list" --json
+  mnemosyne inventory nrv record SODA-600 --nrv 1450.00 --as-of 2026-03-31 --source "March price list" --entity "Acme SA"
+  mnemosyne inventory nrv record SODA-600 --nrv 1560.00 --as-of 2026-04-30 --source "April price list" --json
 ```
 
-### `mnemosine inventory reconcile` (alias: conciliar)
+### `mnemosyne inventory reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine inventory reconcile|conciliar [options]
+Usage: mnemosyne inventory reconcile|conciliar [options]
 
 Compare the inventory accounts with the value of the movements of the items at a
 date, and name what explains the difference
@@ -9377,14 +9377,14 @@ Control: what the ledger holds on the inventory accounts of the items (1140). Su
 Who it is for: an entity with lleva_inventarios = perpetuos and at least one item, whose cost leaves with each sale and whose units are counted item by item (inventory count record). The yearly adjustment of 1140 to one counted total is `annual inventory close` and is for the others: under perpetuos with no item, the purchases stay on 1140 with no cost until that adjustment; under periodico or directo, they are cost from the start and the adjustment takes what is left back to 1140.
 
 Examples:
-  mnemosine inventory reconcile --as-of 2026-03-31 --entity "Acme SA"
-  mnemosine inventory reconcile --as-of 2026-03-31 --strict --json
+  mnemosyne inventory reconcile --as-of 2026-03-31 --entity "Acme SA"
+  mnemosyne inventory reconcile --as-of 2026-03-31 --strict --json
 ```
 
-### `mnemosine inventory card` (alias: tarjeta)
+### `mnemosyne inventory card` (alias: tarjeta)
 
 ```
-Usage: mnemosine inventory card|tarjeta [options] [command]
+Usage: mnemosyne inventory card|tarjeta [options] [command]
 
 The card of an item: every movement with its document, its cost and what was
 held after it
@@ -9398,10 +9398,10 @@ Commands:
   help [command]             display help for command
 ```
 
-#### `mnemosine inventory card show` (alias: ver)
+#### `mnemosyne inventory card show` (alias: ver)
 
 ```
-Usage: mnemosine inventory card show|ver [options] <code>
+Usage: mnemosyne inventory card show|ver [options] <code>
 
 Show the movements of an item, each re-costing under the movement it corrects
 
@@ -9424,14 +9424,14 @@ Options:
 Each row is a movement with its number, date, document, entry, units, cost and what the item held after it, as it was posted. A cost that a later document changed is never rewritten: the difference is a row of its own (recost), printed under the movement it corrects, whose number is in `corrects`. It counts from its own date, which is the first open period when the one of the movement was closed, so what was held after each row is what the books held that day. With --since or --until, a movement outside those dates is printed with no balance when a re-costing inside them corrects it. A re-costing that waits as a draft is not here until a person approves it: inventory reconcile names it.
 
 Examples:
-  mnemosine inventory card show SODA --entity "Acme SA"
-  mnemosine inventory card show SODA --since 2026-03-01 --until 2026-03-31 --format csv -o soda-2026-03.csv
+  mnemosyne inventory card show SODA --entity "Acme SA"
+  mnemosyne inventory card show SODA --since 2026-03-01 --until 2026-03-31 --format csv -o soda-2026-03.csv
 ```
 
-### `mnemosine inventory valuation` (alias: valuacion)
+### `mnemosyne inventory valuation` (alias: valuacion)
 
 ```
-Usage: mnemosine inventory valuation|valuacion [options] [command]
+Usage: mnemosyne inventory valuation|valuacion [options] [command]
 
 What the items held are worth at a date
 
@@ -9444,10 +9444,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine inventory valuation show` (alias: ver)
+#### `mnemosyne inventory valuation show` (alias: ver)
 
 ```
-Usage: mnemosine inventory valuation show|ver [options]
+Usage: mnemosyne inventory valuation show|ver [options]
 
 Value the inventory at the end of a day, item by item: cost, allowance and net,
 against the ledger
@@ -9467,14 +9467,14 @@ Options:
 Cost: the sum of the movements dated by that day, which is what the inventory account (1140) carries for the item. Allowance: the write-downs to net realizable value a person approved by then, on their own account (1149); one credited to the inventory itself (inventory_nrv_writedown_credit = direct) is already in the cost. Net: what is left. Units sold before their purchase show below zero until it arrives. An item with nothing held and nothing written down is left out. The totals and both accounts are compared below the table; inventory reconcile explains a difference.
 
 Examples:
-  mnemosine inventory valuation show --as-of 2026-03-31 --entity "Acme SA"
-  mnemosine inventory valuation show --as-of 2026-03-31 --format csv -o inventory-2026-03.csv
+  mnemosyne inventory valuation show --as-of 2026-03-31 --entity "Acme SA"
+  mnemosyne inventory valuation show --as-of 2026-03-31 --format csv -o inventory-2026-03.csv
 ```
 
-### `mnemosine inventory cost-of-sales` (alias: costo-de-ventas)
+### `mnemosyne inventory cost-of-sales` (alias: costo-de-ventas)
 
 ```
-Usage: mnemosine inventory cost-of-sales|costo-de-ventas [options] [command]
+Usage: mnemosyne inventory cost-of-sales|costo-de-ventas [options] [command]
 
 The cost of what was sold, by item and period
 
@@ -9487,10 +9487,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine inventory cost-of-sales show` (alias: ver)
+#### `mnemosyne inventory cost-of-sales show` (alias: ver)
 
 ```
-Usage: mnemosine inventory cost-of-sales show|ver [options]
+Usage: mnemosyne inventory cost-of-sales show|ver [options]
 
 Show the cost of sales of a period by item: sold, returned, voided and re-costed
 
@@ -9509,14 +9509,14 @@ Options:
 One row per item and fiscal period, over the movements dated in it: what was sold, less what credit notes returned and voided invoices took back, plus what later documents corrected. A correction counts in the period of its entry: that of the sale while it was open, or the first open one after it. The total is what the engine posted to the cost-of-sales account of the items (5100). That account may hold more: a shortage found by a count and a write-down are not a cost of sales here, though they go to 5100 unless the role ajuste_inventario says otherwise, and neither is an entry posted by hand.
 
 Examples:
-  mnemosine inventory cost-of-sales show --period 2026-03 --entity "Acme SA"
-  mnemosine inventory cost-of-sales show --period 2026-01..2026-03 --format csv -o cost-of-sales-q1.csv
+  mnemosyne inventory cost-of-sales show --period 2026-03 --entity "Acme SA"
+  mnemosyne inventory cost-of-sales show --period 2026-01..2026-03 --format csv -o cost-of-sales-q1.csv
 ```
 
-## `mnemosine depreciation` (alias: depreciacion)
+## `mnemosyne depreciation` (alias: depreciacion)
 
 ```
-Usage: mnemosine depreciation|depreciacion [options] [command]
+Usage: mnemosyne depreciation|depreciacion [options] [command]
 
 The monthly depreciation run: compute it, look at it, then post it
 
@@ -9531,10 +9531,10 @@ Commands:
   help [command]               display help for command
 ```
 
-### `mnemosine depreciation run` (alias: ejecutar)
+### `mnemosyne depreciation run` (alias: ejecutar)
 
 ```
-Usage: mnemosine depreciation run|ejecutar [options]
+Usage: mnemosyne depreciation run|ejecutar [options]
 
 Compute the period run and show it asset by asset — writes nothing, posts
 nothing
@@ -9558,19 +9558,19 @@ Examples:
   # August, asset by asset: what each one charges this month, and which ones are
   # left out and why. This leaf writes nothing and posts nothing — the whole leaf
   # is the rehearsal, which is why it carries no --dry-run.
-  mnemosine depreciation run --period 2026-08
+  mnemosyne depreciation run --period 2026-08
   # The same month as JSON. THIS is the approved plan that depreciation post
   # --file compares against, so it is left per asset (the default --by).
-  mnemosine depreciation run --period 2026-08 --format json -o plan-depreciacion-2026-08.json
+  mnemosyne depreciation run --period 2026-08 --format json -o plan-depreciacion-2026-08.json
   # Summarised by asset class, and with the missing-asset warning turned into a
   # blocker: --strict can only tighten, never loosen.
-  mnemosine depreciation run --period 2026-08 --by class --strict
+  mnemosyne depreciation run --period 2026-08 --by class --strict
 ```
 
-### `mnemosine depreciation post` (alias: contabilizar)
+### `mnemosyne depreciation post` (alias: contabilizar)
 
 ```
-Usage: mnemosine depreciation post|contabilizar [options]
+Usage: mnemosyne depreciation post|contabilizar [options]
 
 Post the period run to the ledger — one journal entry per asset, irreversible
 
@@ -9595,20 +9595,20 @@ Examples:
   # What would land in the ledger: ONE journal entry per asset (DR 6140 expense /
   # CR 1290 accumulated), with the total in front. Run this first — a month
   # posted twice cannot be edited away, only reversed, entry by entry.
-  mnemosine depreciation post --period 2026-08 --dry-run
+  mnemosyne depreciation post --period 2026-08 --dry-run
   # Post it, declaring the book you believe you are on. --book has to agree with
   # `base_depreciacion` on the panel; it does not override it.
-  mnemosine depreciation post --period 2026-08 --book book
+  mnemosyne depreciation post --period 2026-08 --book book
   # Unattended and against the plan that was approved: if an asset moved since
   # then, it refuses and names the asset and both amounts. The same key replayed
   # returns the recorded result instead of posting again.
-  mnemosine depreciation post --period 2026-08 --file plan-depreciacion-2026-08.json --yes --idempotency-key depreciacion-2026-08
+  mnemosyne depreciation post --period 2026-08 --file plan-depreciacion-2026-08.json --yes --idempotency-key depreciacion-2026-08
 ```
 
-## `mnemosine batch` (alias: lote)
+## `mnemosyne batch` (alias: lote)
 
 ```
-Usage: mnemosine batch|lote [options] [command]
+Usage: mnemosyne batch|lote [options] [command]
 
 Staged entry batches: list, inspect, check, post transactionally and reverse as
 a unit
@@ -9634,10 +9634,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-### `mnemosine batch list` (alias: listar)
+### `mnemosyne batch list` (alias: listar)
 
 ```
-Usage: mnemosine batch list|listar [options]
+Usage: mnemosyne batch list|listar [options]
 
 List batches with their state, row counts, posted entries and content hash
 
@@ -9664,16 +9664,16 @@ Options:
 
 Examples:
   # Everything entry import left staged and nobody has applied yet.
-  mnemosine batch list --status staged
+  mnemosyne batch list --status staged
   # What was prepared since the first of July. This family filters by WHEN THE
   # BATCH WAS PREPARED: --since only; there is no upper bound and no date basis.
-  mnemosine batch list --since 2026-07-01 --kind import --limit 20
+  mnemosyne batch list --since 2026-07-01 --kind import --limit 20
 ```
 
-### `mnemosine batch show` (alias: ver)
+### `mnemosyne batch show` (alias: ver)
 
 ```
-Usage: mnemosine batch show|ver [options] <id>
+Usage: mnemosyne batch show|ver [options] <id>
 
 One batch in full: rows with their generated entries, stored parse errors by
 category, and the file hash
@@ -9695,15 +9695,15 @@ Options:
 
 Examples:
   # One batch in full: every row, the entry each one produced, and the file hash.
-  mnemosine batch show 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13
+  mnemosyne batch show 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13
   # Only the rows the parser rejected, as CSV, to send back to whoever built the file.
-  mnemosine batch show 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --errors-only --format csv
+  mnemosyne batch show 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --errors-only --format csv
 ```
 
-### `mnemosine batch check` (alias: verificar)
+### `mnemosyne batch check` (alias: verificar)
 
 ```
-Usage: mnemosine batch check|verificar [options] <id>
+Usage: mnemosyne batch check|verificar [options] <id>
 
 Run the posting validations over every row and report each finding; exits 4 when
 any blocks
@@ -9726,19 +9726,19 @@ Options:
 
 Examples:
   # Run the whole battery over every row. Exit 4 means it found something.
-  mnemosine batch check 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13
+  mnemosyne batch check 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13
   # Narrow the REPORT to two of the five finding categories. The battery still
   # runs whole, and a blocking finding left outside the filter still counts
   # towards the exit code (it says so on stderr).
-  mnemosine batch check 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --check cuenta,periodo
+  mnemosyne batch check 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --check cuenta,periodo
   # Warnings block too, for a scripted gate before the close.
-  mnemosine batch check 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --strict
+  mnemosyne batch check 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --strict
 ```
 
-### `mnemosine batch post` (alias: contabilizar)
+### `mnemosyne batch post` (alias: contabilizar)
 
 ```
-Usage: mnemosine batch post|contabilizar [options] <id>
+Usage: mnemosyne batch post|contabilizar [options] <id>
 
 Post the whole batch in one transaction; --partial applies the valid rows and
 leaves the rest staged
@@ -9764,19 +9764,19 @@ Options:
 Examples:
   # See the whole effect first: every entry the batch would post, with its total.
   # Do this before the real one — the ledger has no UPDATE and no DELETE.
-  mnemosine batch post 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --dry-run
+  mnemosyne batch post 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --dry-run
   # Apply the batch in ONE transaction: all the rows or none of them. A batch
   # that has not passed check is refused.
-  mnemosine batch post 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13
+  mnemosyne batch post 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13
   # Apply what is valid and leave the invalid rows staged, unattended. Replaying
   # the same key returns the recorded result instead of posting a second time.
-  mnemosine batch post 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --partial --yes --idempotency-key lote-julio-2026
+  mnemosyne batch post 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --partial --yes --idempotency-key lote-julio-2026
 ```
 
-### `mnemosine batch reverse` (alias: reversar)
+### `mnemosyne batch reverse` (alias: reversar)
 
 ```
-Usage: mnemosine batch reverse|reversar [options] <id>
+Usage: mnemosyne batch reverse|reversar [options] <id>
 
 Mirror every entry the batch posted, as one unit in one transaction — import
 errors are batch-shaped, not entry-shaped
@@ -9803,18 +9803,18 @@ Options:
 Examples:
   # Mirror every entry the batch posted, as the unit it always was. --reason is
   # required: an import error is batch-shaped, not entry-shaped.
-  mnemosine batch reverse 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --reason "El archivo traia el mes equivocado"
+  mnemosyne batch reverse 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --reason "El archivo traia el mes equivocado"
   # Which entries would be mirrored, without keeping anything. One entry already
   # reversed by hand stops the whole thing, naming its folio.
-  mnemosine batch reverse 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --dry-run
+  mnemosyne batch reverse 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --dry-run
   # Date every mirror into the month being closed instead of today.
-  mnemosine batch reverse 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --as-of 2026-07-31 --reason "Reversa del lote de julio"
+  mnemosyne batch reverse 8f14c2a6-3b57-4d90-9e21-5c7ab0d64e13 --as-of 2026-07-31 --reason "Reversa del lote de julio"
 ```
 
-## `mnemosine closing` (alias: cierre-proceso)
+## `mnemosyne closing` (alias: cierre-proceso)
 
 ```
-Usage: mnemosine closing|cierre-proceso [options] [command]
+Usage: mnemosyne closing|cierre-proceso [options] [command]
 
 The close as a process: conduct it, read it, and hand over the dossier that
 proves it
@@ -9833,10 +9833,10 @@ Commands:
   help [command]                            display help for command
 ```
 
-### `mnemosine closing preview` (alias: previsualizar)
+### `mnemosyne closing preview` (alias: previsualizar)
 
 ```
-Usage: mnemosine closing preview|previsualizar [options] [period]
+Usage: mnemosyne closing preview|previsualizar [options] [period]
 
 Read-only twin of closing start: says whether the period can enter close and
 what is missing
@@ -9858,18 +9858,18 @@ Options:
 
 Examples:
   # Can the oldest open period enter close, and what is missing?
-  mnemosine closing preview
+  mnemosyne closing preview
   # A named month. Blocking items come from the engine AND from the AI queues:
   # a draft dated inside the period stops the close like a red checkbox does.
-  mnemosine closing preview 2026-07
+  mnemosyne closing preview 2026-07
   # Warnings block too, for a scripted gate: exit 4 where it would have been 0.
-  mnemosine closing preview 2026-07 --strict
+  mnemosyne closing preview 2026-07 --strict
 ```
 
-### `mnemosine closing check` (alias: verificar)
+### `mnemosyne closing check` (alias: verificar)
 
 ```
-Usage: mnemosine closing check|verificar [options]
+Usage: mnemosyne closing check|verificar [options]
 
 Run the close verification catalog, or only the named checks; bare --check lists
 the names
@@ -9890,18 +9890,18 @@ Options:
 
 Examples:
   # The whole catalog over the oldest open period.
-  mnemosine closing check
+  mnemosyne closing check
   # What can be verified at all, without touching the database.
-  mnemosine closing check --check
+  mnemosyne closing check --check
   # Two checks only, on a named month. Filtered, the verdict is about WHAT WAS
   # ASKED and nothing else; unfiltered it also weighs the AI blockers.
-  mnemosine closing check --period 2026-07 --check trial-balance,ledger-integrity
+  mnemosyne closing check --period 2026-07 --check trial-balance,ledger-integrity
 ```
 
-### `mnemosine closing explain` (alias: explicar)
+### `mnemosyne closing explain` (alias: explicar)
 
 ```
-Usage: mnemosine closing explain|explicar [options] <code>
+Usage: mnemosyne closing explain|explicar [options] <code>
 
 Print the offending rows of one check (ids, amounts, dates) and the exact
 command that fixes it
@@ -9924,18 +9924,18 @@ Options:
 
 Examples:
   # The rows keeping one check red, and the exact command that clears them.
-  mnemosine closing explain entries-posted
+  mnemosyne closing explain entries-posted
   # Bank lines nobody explained, on a named month, ten rows at most.
-  mnemosine closing explain bank-lines-unexplained --period 2026-07 -n 10
+  mnemosyne closing explain bank-lines-unexplained --period 2026-07 -n 10
   # The offenders as CSV, which is the annex an auditor asks for. The real total
   # travels with the rows, so the --limit cut never passes in silence.
-  mnemosine closing explain depreciation-posted --format csv -o cierre-julio-depreciacion.csv
+  mnemosyne closing explain depreciation-posted --format csv -o cierre-julio-depreciacion.csv
 ```
 
-### `mnemosine closing run` (alias: ejecutar)
+### `mnemosyne closing run` (alias: ejecutar)
 
 ```
-Usage: mnemosine closing run|ejecutar [options] [period]
+Usage: mnemosyne closing run|ejecutar [options] [period]
 
 Conduct the close: accrue, amortize, depreciate, revalue foreign balances,
 verify the checklist, soft-close and hard-close, in that order
@@ -9962,24 +9962,24 @@ Options:
 Examples:
   # ALWAYS this one first: it says what is pending WITHOUT writing, and it
   # really evaluates the checklist -- the one step that can be asked for free.
-  mnemosine closing run --dry-run
+  mnemosyne closing run --dry-run
   # Conduct the whole month. Four of its steps post to the ledger.
-  mnemosine closing run 2026-07 --entity "Acme SA de CV" --yes
+  mnemosyne closing run 2026-07 --entity "Acme SA de CV" --yes
   # Do the month but leave the period open: --stop-at stops BEFORE the step.
-  mnemosine closing run --stop-at soft-close --yes
+  mnemosyne closing run --stop-at soft-close --yes
   # Soft-close it and leave the irreversible seal to a person.
-  mnemosine closing run --stop-at hard-close --yes
+  mnemosyne closing run --stop-at hard-close --yes
   # Continue a run somebody left halted. Without --resume it refuses, on
   # purpose: continuing another person's run in silence is how "I ran it"
   # stops being a claim anybody can stand behind. Every step runs again; the
   # engines post only what is still missing.
-  mnemosine closing run --resume --yes
+  mnemosyne closing run --resume --yes
 ```
 
-### `mnemosine closing fx` (alias: cambio)
+### `mnemosyne closing fx` (alias: cambio)
 
 ```
-Usage: mnemosine closing fx|cambio [options] [command]
+Usage: mnemosyne closing fx|cambio [options] [command]
 
 Foreign currency at the close
 
@@ -9996,10 +9996,10 @@ Commands:
   help [command]                       display help for command
 ```
 
-#### `mnemosine closing fx revalue` (alias: revaluar)
+#### `mnemosyne closing fx revalue` (alias: revaluar)
 
 ```
-Usage: mnemosine closing fx revalue|revaluar [options] <period>
+Usage: mnemosyne closing fx revalue|revaluar [options] <period>
 
 Revalue the foreign-currency receivables, payables, banks and accounts marked
 monetary at the closing rate, and reverse it on day 1 of the next period. It
@@ -10024,15 +10024,15 @@ Options:
 
 Examples:
   # What August's revaluation would post, at the rate of August 31st, writing nothing.
-  mnemosine closing fx revalue 2026-08 --dry-run
+  mnemosyne closing fx revalue 2026-08 --dry-run
   # Post it: one adjusting entry on August 31st and its mirror on September 1st.
-  mnemosine closing fx revalue 2026-08 --yes
+  mnemosyne closing fx revalue 2026-08 --yes
 ```
 
-### `mnemosine closing attestation` (alias: atestacion)
+### `mnemosyne closing attestation` (alias: atestacion)
 
 ```
-Usage: mnemosine closing attestation|atestacion [options] [command]
+Usage: mnemosyne closing attestation|atestacion [options] [command]
 
 The attestations a person signs before the fiscal year is sealed
 
@@ -10044,10 +10044,10 @@ Commands:
   help [command]                            display help for command
 ```
 
-#### `mnemosine closing attestation record` (alias: registrar)
+#### `mnemosyne closing attestation record` (alias: registrar)
 
 ```
-Usage: mnemosine closing attestation record|registrar [options] <kind> <year>
+Usage: mnemosyne closing attestation record|registrar [options] <kind> <year>
 
 Sign an attestation the seal of the fiscal year waits for: going_concern (NIF
 A-2, going concern uncertainties), subsequent_events (NIF B-13) or
@@ -10072,14 +10072,14 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  mnemosine closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."
-  mnemosine closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."
+  mnemosyne closing attestation record going_concern 2026 --text "No material uncertainty about going concern for the next 12 months."
+  mnemosyne closing attestation record inflationary_environment 2026 --text "Cumulative INPC inflation of 2024-2026 verified: non-inflationary environment."
 ```
 
-### `mnemosine closing pack` (alias: paquete)
+### `mnemosyne closing pack` (alias: paquete)
 
 ```
-Usage: mnemosine closing pack|paquete [options] [command]
+Usage: mnemosyne closing pack|paquete [options] [command]
 
 The dossier of a close: generate it, and verify that its figures still reproduce
 
@@ -10095,10 +10095,10 @@ Commands:
   help [command]                       display help for command
 ```
 
-#### `mnemosine closing pack generate` (alias: generar)
+#### `mnemosyne closing pack generate` (alias: generar)
 
 ```
-Usage: mnemosine closing pack generate|generar [options] [period]
+Usage: mnemosyne closing pack generate|generar [options] [period]
 
 Seal the period figures into a dossier a third party can re-run
 
@@ -10119,16 +10119,16 @@ Options:
 
 Examples:
   # Seal the month just closed, and write the file the third party gets.
-  mnemosine closing pack generate "July 2026" -o cierre-julio.json
+  mnemosyne closing pack generate "July 2026" -o cierre-julio.json
   # Without -o the receipt carries the whole document, for a machine that
   # would rather pipe it than write it. Quote the jq filter: zsh globs [0].
-  mnemosine closing pack generate 2026-07 --json | jq '.rows[0].document' > cierre-julio.json
+  mnemosyne closing pack generate 2026-07 --json | jq '.rows[0].document' > cierre-julio.json
 ```
 
-#### `mnemosine closing pack verify` (alias: comprobar)
+#### `mnemosyne closing pack verify` (alias: comprobar)
 
 ```
-Usage: mnemosine closing pack verify|comprobar [options] <file>
+Usage: mnemosyne closing pack verify|comprobar [options] <file>
 
 Re-run a dossier against the books: was it issued here, do its figures still
 reproduce, and exactly what moved
@@ -10150,17 +10150,17 @@ Options:
 
 Examples:
   # The acceptance test of A6: the third party re-runs the dossier.
-  mnemosine closing pack verify cierre-julio.json --entity "Acme SA de CV"
+  mnemosyne closing pack verify cierre-julio.json --entity "Acme SA de CV"
   # One row per field that differs, as CSV -- the annex an auditor asks for.
-  mnemosine closing pack verify cierre-julio.json --format csv -o deriva.csv
+  mnemosyne closing pack verify cierre-julio.json --format csv -o deriva.csv
   # A renamed entity or account is a warning, not a moved figure; make it fail too.
-  mnemosine closing pack verify cierre-julio.json --strict
+  mnemosyne closing pack verify cierre-julio.json --strict
 ```
 
-## `mnemosine fx` (alias: cambio)
+## `mnemosyne fx` (alias: cambio)
 
 ```
-Usage: mnemosine fx|cambio [options] [command]
+Usage: mnemosyne fx|cambio [options] [command]
 
 Exchange rates: the origin every foreign-currency amount converts from
 
@@ -10172,10 +10172,10 @@ Commands:
   help [command]  display help for command
 ```
 
-### `mnemosine fx rate` (alias: tipo)
+### `mnemosyne fx rate` (alias: tipo)
 
 ```
-Usage: mnemosine fx rate|tipo [options] [command]
+Usage: mnemosyne fx rate|tipo [options] [command]
 
 Published exchange rates by pair, date, type and source
 
@@ -10190,10 +10190,10 @@ Commands:
   help [command]                            display help for command
 ```
 
-#### `mnemosine fx rate list` (alias: listar)
+#### `mnemosyne fx rate list` (alias: listar)
 
 ```
-Usage: mnemosine fx rate list|listar [options]
+Usage: mnemosyne fx rate list|listar [options]
 
 List the exchange rates your firm reads, by pair, date, type and source
 
@@ -10220,15 +10220,15 @@ Options:
 Examples:
   # Every USD/MXN rate stored for July 2026, whoever published it. The policy
   # column marks the source this firm actually converts with.
-  mnemosine fx rate list --pair USD/MXN --since 2026-07-01 --until 2026-07-31
+  mnemosyne fx rate list --pair USD/MXN --since 2026-07-01 --until 2026-07-31
   # Only what the DOF published, which is the rate art. 20 CFF gives legal effect to.
-  mnemosine fx rate list --pair USD/MXN --source dof --rate-type spot
+  mnemosyne fx rate list --pair USD/MXN --source dof --rate-type spot
 ```
 
-#### `mnemosine fx rate show` (alias: ver)
+#### `mnemosyne fx rate show` (alias: ver)
 
 ```
-Usage: mnemosine fx rate show|ver [options] <pair> <date>
+Usage: mnemosyne fx rate show|ver [options] <pair> <date>
 
 Resolve the applicable rate: direct, then inverse, then crossed through USD
 
@@ -10253,15 +10253,15 @@ Examples:
   # The rate a document dated 2026-07-08 converts at. Resolution is direct, then
   # inverse, then crossed through USD, and it says out loud when it had to carry
   # a rate forward from an earlier day.
-  mnemosine fx rate show USD/MXN 2026-07-08
+  mnemosyne fx rate show USD/MXN 2026-07-08
   # Another rate type, as JSON for a script.
-  mnemosine fx rate show EUR/MXN 2026-07-08 --rate-type average --json
+  mnemosyne fx rate show EUR/MXN 2026-07-08 --rate-type average --json
 ```
 
-#### `mnemosine fx rate set` (alias: fijar)
+#### `mnemosyne fx rate set` (alias: fijar)
 
 ```
-Usage: mnemosine fx rate set|fijar [options] <pair> <date> <rate>
+Usage: mnemosyne fx rate set|fijar [options] <pair> <date> <rate>
 
 Record an exchange rate for your firm, naming its source
 
@@ -10285,16 +10285,16 @@ Examples:
   # The DOF rate for the day. A vendor bill in USD dated 2026-07-08 converts at
   # this number, so it has to exist BEFORE the expense is captured: without the
   # rate of the source the policy names, the conversion stops instead of guessing.
-  mnemosine fx rate set USD/MXN 2026-07-08 18.4231 --source dof
+  mnemosyne fx rate set USD/MXN 2026-07-08 18.4231 --source dof
   # The Banxico FIX of the SAME day, which is a different number and lives beside
   # it. --dry-run says what would be recorded and writes nothing.
-  mnemosine fx rate set USD/MXN 2026-07-08 18.3975 --source banco_mexico --dry-run
+  mnemosyne fx rate set USD/MXN 2026-07-08 18.3975 --source banco_mexico --dry-run
 ```
 
-#### `mnemosine fx rate download` (alias: descargar)
+#### `mnemosyne fx rate download` (alias: descargar)
 
 ```
-Usage: mnemosine fx rate download|descargar [options]
+Usage: mnemosyne fx rate download|descargar [options]
 
 Download the DOF or Banxico FIX rate, stored per source (they differ on the same
 day)
@@ -10324,16 +10324,16 @@ Examples:
   # What the download would fetch and where it would land. There is no connector
   # yet, so running it FAILS CLOSED instead of inventing a rate: today the honest
   # path is fx rate set with the number the publisher actually printed.
-  mnemosine fx rate download --source dof --as-of 2026-07-08 --dry-run
+  mnemosyne fx rate download --source dof --as-of 2026-07-08 --dry-run
   # A whole month of the Banxico FIX, which additionally needs a SIE token that
   # no credential store here governs yet.
-  mnemosine fx rate download --source banxico-fix --since 2026-07-01 --until 2026-07-31 --dry-run
+  mnemosyne fx rate download --source banxico-fix --since 2026-07-01 --until 2026-07-31 --dry-run
 ```
 
-## `mnemosine prepaid` (alias: pago-anticipado)
+## `mnemosyne prepaid` (alias: pago-anticipado)
 
 ```
-Usage: mnemosine prepaid|pago-anticipado [options] [command]
+Usage: mnemosyne prepaid|pago-anticipado [options] [command]
 
 Prepaid expenses: the schedule that takes them out of 1160, month by month
 
@@ -10351,16 +10351,16 @@ Commands:
   run|ejecutar [options]                Post the month accrual — one adjusting
                                         entry per schedule, irreversible
   cancel|cancelar [options] <id>        End a prepaid schedule early: leaves a
-                                        draft in mnemosine review that takes
+                                        draft in mnemosyne review that takes
                                         what the ledger still holds of it out of
                                         prepaid expenses
   help [command]                        display help for command
 ```
 
-### `mnemosine prepaid create` (alias: crear)
+### `mnemosyne prepaid create` (alias: crear)
 
 ```
-Usage: mnemosine prepaid create|crear [options] <description>
+Usage: mnemosyne prepaid create|crear [options] <description>
 
 Register the amortisation schedule of a charge already sitting in prepaid
 expenses — posts nothing
@@ -10398,16 +10398,16 @@ Options:
 Examples:
   # An annual insurance premium already charged to prepaid expenses: the schedule
   # says how it becomes expense, month by month. Nothing posts here.
-  mnemosine prepaid create "Seguro de flotilla 2026-2027" --amount 84000.00 --start 2026-08-01 --end 2027-07-31 --origin cfdi
+  mnemosyne prepaid create "Seguro de flotilla 2026-2027" --amount 84000.00 --start 2026-08-01 --end 2027-07-31 --origin cfdi
   # A balance the client arrives with, mid-coverage. --origin has NO default on
   # purpose: where the charge came from changes what a reviewer has to check.
-  mnemosine prepaid create "Renta anticipada de bodega" --amount 36000.00 --start 2026-01-01 --end 2026-12-31 --origin saldo_preexistente --note "Saldo migrado de CONTPAQi, cedula de abril"
+  mnemosyne prepaid create "Renta anticipada de bodega" --amount 36000.00 --start 2026-01-01 --end 2026-12-31 --origin saldo_preexistente --note "Saldo migrado de CONTPAQi, cedula de abril"
 ```
 
-### `mnemosine prepaid list` (alias: listar)
+### `mnemosyne prepaid list` (alias: listar)
 
 ```
-Usage: mnemosine prepaid list|listar [options]
+Usage: mnemosyne prepaid list|listar [options]
 
 Live schedules with their remaining balance and how many periods are left
 
@@ -10428,15 +10428,15 @@ Options:
 
 Examples:
   # What is still amortising, with what is left and how many periods remain.
-  mnemosine prepaid list
+  mnemosyne prepaid list
   # Only what was open on a given date — the view a working paper needs.
-  mnemosine prepaid list --as-of 2026-07-31 --limit 50
+  mnemosyne prepaid list --as-of 2026-07-31 --limit 50
 ```
 
-### `mnemosine prepaid show` (alias: ver)
+### `mnemosyne prepaid show` (alias: ver)
 
 ```
-Usage: mnemosine prepaid show|ver [options] <idOrDescription>
+Usage: mnemosyne prepaid show|ver [options] <idOrDescription>
 
 One schedule with its period-by-period table
 
@@ -10456,15 +10456,15 @@ Options:
 
 Examples:
   # The full period-by-period table of one schedule.
-  mnemosine prepaid show "Seguro de flotilla"
+  mnemosyne prepaid show "Seguro de flotilla"
   # By id when the description is ambiguous; the table is the same.
-  mnemosine prepaid show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
+  mnemosyne prepaid show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
 ```
 
-### `mnemosine prepaid run` (alias: ejecutar)
+### `mnemosyne prepaid run` (alias: ejecutar)
 
 ```
-Usage: mnemosine prepaid run|ejecutar [options]
+Usage: mnemosyne prepaid run|ejecutar [options]
 
 Post the month accrual — one adjusting entry per schedule, irreversible
 
@@ -10486,18 +10486,18 @@ Options:
 Examples:
   # ALWAYS this one first: the month accrual is irreversible, and --dry-run
   # computes and shows every entry it would post, writing nothing.
-  mnemosine prepaid run --period 2026-08 --dry-run
+  mnemosyne prepaid run --period 2026-08 --dry-run
   # The real run, with a key: a retry after a dropped connection returns the
   # recorded result instead of accruing the month twice.
-  mnemosine prepaid run --period 2026-08 --yes --idempotency-key devengo-2026-08
+  mnemosyne prepaid run --period 2026-08 --yes --idempotency-key devengo-2026-08
 ```
 
-### `mnemosine prepaid cancel` (alias: cancelar)
+### `mnemosyne prepaid cancel` (alias: cancelar)
 
 ```
-Usage: mnemosine prepaid cancel|cancelar [options] <id>
+Usage: mnemosyne prepaid cancel|cancelar [options] <id>
 
-End a prepaid schedule early: leaves a draft in mnemosine review that takes what
+End a prepaid schedule early: leaves a draft in mnemosyne review that takes what
 the ledger still holds of it out of prepaid expenses
 
 Arguments:
@@ -10519,19 +10519,19 @@ Options:
   --reason <text>                          justification recorded in the audit trail (required)
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the ledger still holds of the schedule: its total less the months already run, at the cent. A month run after the month of the cancellation is refused, naming its entry: reverse it first. The norm as the corpus carries it: a prepaid is an asset taken to results as it accrues (NIF C-5); the corpus has no paragraph on a contract ended early.
+Nothing is posted: the draft waits in mnemosyne review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the ledger still holds of the schedule: its total less the months already run, at the cent. A month run after the month of the cancellation is refused, naming its entry: reverse it first. The norm as the corpus carries it: a prepaid is an asset taken to results as it accrues (NIF C-5); the corpus has no paragraph on a contract ended early.
 
 Examples:
   An insurance cancelled on 30 April with no refund; see the draft first, writing nothing:
-    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, no refund" --dry-run
+    mnemosyne prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, no refund" --dry-run
   The insurer refunds the rest to the bank:
-    mnemosine prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, premium refunded" --refund-account 1111
+    mnemosyne prepaid cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-04-30 --reason "Policy cancelled, premium refunded" --refund-account 1111
 ```
 
-## `mnemosine deferred-revenue` (alias: ingreso-diferido)
+## `mnemosyne deferred-revenue` (alias: ingreso-diferido)
 
 ```
-Usage: mnemosine deferred-revenue|ingreso-diferido [options] [command]
+Usage: mnemosyne deferred-revenue|ingreso-diferido [options] [command]
 
 Revenue collected in advance: the schedule that turns the contract liability
 (2158) into revenue, month by month
@@ -10546,17 +10546,17 @@ Commands:
   run|ejecutar [options]                Recognize the month — one adjusting
                                         entry per schedule, irreversible
   cancel|cancelar [options] <id>        End a deferred-revenue schedule early:
-                                        leaves a draft in mnemosine review that
+                                        leaves a draft in mnemosyne review that
                                         takes what the contract liability still
                                         holds of it to revenue or back to the
                                         customer
   help [command]                        display help for command
 ```
 
-### `mnemosine deferred-revenue create` (alias: crear)
+### `mnemosyne deferred-revenue create` (alias: crear)
 
 ```
-Usage: mnemosine deferred-revenue create|crear [options] <description>
+Usage: mnemosyne deferred-revenue create|crear [options] <description>
 
 Adopt a credit already on the contract liability and register its recognition
 schedule; posts nothing
@@ -10585,15 +10585,15 @@ Options:
 
 Examples:
   An annual support contract already credited to 2158; nothing posts here. First what it would register:
-    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual --dry-run
+    mnemosyne deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual --dry-run
   Then the schedule itself:
-    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual
+    mnemosyne deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual
 ```
 
-### `mnemosine deferred-revenue run` (alias: ejecutar)
+### `mnemosyne deferred-revenue run` (alias: ejecutar)
 
 ```
-Usage: mnemosine deferred-revenue run|ejecutar [options]
+Usage: mnemosyne deferred-revenue run|ejecutar [options]
 
 Recognize the month — one adjusting entry per schedule, irreversible
 
@@ -10614,17 +10614,17 @@ Options:
 
 Examples:
   First the dry run: the schedules that owe the month, posting nothing:
-    mnemosine deferred-revenue run --period 2026-04 --dry-run
+    mnemosyne deferred-revenue run --period 2026-04 --dry-run
   Then the month itself:
-    mnemosine deferred-revenue run --period 2026-04 --yes
+    mnemosyne deferred-revenue run --period 2026-04 --yes
 ```
 
-### `mnemosine deferred-revenue cancel` (alias: cancelar)
+### `mnemosyne deferred-revenue cancel` (alias: cancelar)
 
 ```
-Usage: mnemosine deferred-revenue cancel|cancelar [options] <id>
+Usage: mnemosyne deferred-revenue cancel|cancelar [options] <id>
 
-End a deferred-revenue schedule early: leaves a draft in mnemosine review that
+End a deferred-revenue schedule early: leaves a draft in mnemosyne review that
 takes what the contract liability still holds of it to revenue or back to the
 customer
 
@@ -10648,19 +10648,19 @@ Options:
   --reason <text>                          justification recorded in the audit trail (required)
   -h, --help                               display help for command
 
-Nothing is posted: the draft waits in mnemosine review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the contract liability still holds of the schedule: its total less the months already recognized, at the cent. Whether it is returned or recognized is asked every time: it is a fact of the contract, not a policy of the entity. No credit note is issued here. The norm as the corpus carries it: revenue collected before the service is rendered is a contract liability (NIF D-1); the corpus has no paragraph on a contract ended early.
+Nothing is posted: the draft waits in mnemosyne review, and the schedule keeps running until a person approves it; then it is cancelled and the monthly run skips it. The remainder is what the contract liability still holds of the schedule: its total less the months already recognized, at the cent. Whether it is returned or recognized is asked every time: it is a fact of the contract, not a policy of the entity. No credit note is issued here. The norm as the corpus carries it: revenue collected before the service is rendered is a contract liability (NIF D-1); the corpus has no paragraph on a contract ended early.
 
 Examples:
   A support contract ended on 30 June whose rest is kept as revenue; see the draft first:
-    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder recognize --reason "Customer ended the contract; no refund due" --dry-run
+    mnemosyne deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder recognize --reason "Customer ended the contract; no refund due" --dry-run
   The rest is paid back to the customer from the bank:
-    mnemosine deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder return --refund-account 1111 --reason "Contract rescinded, refund agreed"
+    mnemosyne deferred-revenue cancel 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --date 2026-06-30 --remainder return --refund-account 1111 --reason "Contract rescinded, refund agreed"
 ```
 
-## `mnemosine payroll` (alias: nomina)
+## `mnemosyne payroll` (alias: nomina)
 
 ```
-Usage: mnemosine payroll|nomina [options] [command]
+Usage: mnemosyne payroll|nomina [options] [command]
 
 Payroll accounting: the benefit liability that is born on the day worked
 
@@ -10674,10 +10674,10 @@ Commands:
   help [command]             display help for command
 ```
 
-### `mnemosine payroll accrue` (alias: devengar)
+### `mnemosyne payroll accrue` (alias: devengar)
 
 ```
-Usage: mnemosine payroll accrue|devengar [options]
+Usage: mnemosyne payroll accrue|devengar [options]
 
 Post the month benefit accrual -- aguinaldo, vacation and vacation premium, one
 adjusting entry, irreversible
@@ -10701,16 +10701,16 @@ Examples:
   # ALWAYS this one first: the accrual is irreversible, and --dry-run shows the
   # whole schedule -- who accrues, how many days, how much per benefit -- and
   # the entry it would post, writing nothing.
-  mnemosine payroll accrue --period 2026-03 --dry-run
+  mnemosyne payroll accrue --period 2026-03 --dry-run
   # The real run, with a key: a retry after a dropped connection returns the
   # recorded result instead of accruing the month twice.
-  mnemosine payroll accrue --period 2026-03 --yes --idempotency-key devengo-2026-03
+  mnemosyne payroll accrue --period 2026-03 --yes --idempotency-key devengo-2026-03
 ```
 
-## `mnemosine pay-run` (alias: corrida)
+## `mnemosyne pay-run` (alias: corrida)
 
 ```
-Usage: mnemosine pay-run|corrida [options] [command]
+Usage: mnemosyne pay-run|corrida [options] [command]
 
 Payroll runs of a pay period: create, calculate gross to net, approve, post the
 entry
@@ -10730,15 +10730,15 @@ Commands:
                                      totals and writing the employer liability;
                                      irreversible
   post|contabilizar [options] <id>   Build the payroll entry of an approved run
-                                     and leave it as a draft for `mnemosine
+                                     and leave it as a draft for `mnemosyne
                                      review`; --post posts it directly
   help [command]                     display help for command
 ```
 
-### `mnemosine pay-run create` (alias: crear)
+### `mnemosyne pay-run create` (alias: crear)
 
 ```
-Usage: mnemosine pay-run create|crear [options]
+Usage: mnemosyne pay-run create|crear [options]
 
 Create a draft run over a pay period; the tax year is fixed from the period, and
 a period holds one regular run
@@ -10759,15 +10759,15 @@ Options:
 
 Examples:
   # A regular run over a pay period of the active entity.
-  mnemosine pay-run create --period 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17
+  mnemosyne pay-run create --period 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17
   # A year-end bonus run over the same period.
-  mnemosine pay-run create --period 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17 --type bonus --json
+  mnemosyne pay-run create --period 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17 --type bonus --json
 ```
 
-### `mnemosine pay-run calculate` (alias: calcular)
+### `mnemosyne pay-run calculate` (alias: calcular)
 
 ```
-Usage: mnemosine pay-run calculate|calcular [options] <id>
+Usage: mnemosyne pay-run calculate|calcular [options] <id>
 
 Calculate gross to net for each employee in the inputs file and total the run; a
 run that is not approved can be calculated again, which rebuilds its paychecks
@@ -10791,7 +10791,7 @@ Options:
 Examples:
   # Gross to net for every employee in the file: [{"employee_id": "…",
   # "earnings": [{"earning_type": "salary", "amount": 7500}]}, …]
-  mnemosine pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
+  mnemosyne pay-run calculate 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --file quincena-2026-07-1.json
   # In that file, overtime paid double is one line of "earnings" for each week,
   # with its hours and the first day of that week. The labour limit is of each
   # week (9 hours in 2026 and 2027); without "overtime_week" the hours pass only
@@ -10813,10 +10813,10 @@ Examples:
   #  "disability_indemnity_due_by": "collective_contract"
 ```
 
-### `mnemosine pay-run approve` (alias: aprobar)
+### `mnemosyne pay-run approve` (alias: aprobar)
 
 ```
-Usage: mnemosine pay-run approve|aprobar [options] <id>
+Usage: mnemosyne pay-run approve|aprobar [options] <id>
 
 Approve a calculated run, sealing its totals and writing the employer liability;
 irreversible
@@ -10841,18 +10841,18 @@ Options:
 Examples:
   # ALWAYS this one first: the real approval, rolled back. It shows the employer
   # liability the approval would write and any blocking finding.
-  mnemosine pay-run approve 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+  mnemosyne pay-run approve 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
   # The approval, with a key: a retry returns the recorded result.
-  mnemosine pay-run approve 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --yes --idempotency-key corrida-2026-07-1
+  mnemosyne pay-run approve 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --yes --idempotency-key corrida-2026-07-1
 ```
 
-### `mnemosine pay-run post` (alias: contabilizar)
+### `mnemosyne pay-run post` (alias: contabilizar)
 
 ```
-Usage: mnemosine pay-run post|contabilizar [options] <id>
+Usage: mnemosyne pay-run post|contabilizar [options] <id>
 
 Build the payroll entry of an approved run and leave it as a draft for
-`mnemosine review`; --post posts it directly
+`mnemosyne review`; --post posts it directly
 
 Arguments:
   id                                       approved pay run whose entry is built
@@ -10874,17 +10874,17 @@ Options:
 
 Examples:
   # ALWAYS this one first: the entry the run would book, and whether it balances.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
-  # The entry as a draft; a person approves it in `mnemosine review`.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+  mnemosyne pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+  # The entry as a draft; a person approves it in `mnemosyne review`.
+  mnemosyne pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
   # The escape: post it directly, with a key so a retry does not post twice.
-  mnemosine pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --post --yes --idempotency-key poliza-2026-07-1
+  mnemosyne pay-run post 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --post --yes --idempotency-key poliza-2026-07-1
 ```
 
-## `mnemosine pay-schedule` (alias: calendario-nomina)
+## `mnemosyne pay-schedule` (alias: calendario-nomina)
 
 ```
-Usage: mnemosine pay-schedule|calendario-nomina [options] [command]
+Usage: mnemosyne pay-schedule|calendario-nomina [options] [command]
 
 Pay schedules of the entity: the frequency and dates its pay periods follow
 
@@ -10899,10 +10899,10 @@ Commands:
   help [command]          display help for command
 ```
 
-### `mnemosine pay-schedule create` (alias: crear)
+### `mnemosyne pay-schedule create` (alias: crear)
 
 ```
-Usage: mnemosine pay-schedule create|crear [options]
+Usage: mnemosyne pay-schedule create|crear [options]
 
 Create a pay schedule with its frequency, first period start and pay day rule
 
@@ -10925,13 +10925,13 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  mnemosine pay-schedule create --name Quincenal --frequency quincenal --country MX --first-start 2026-07-01 --dry-run
+  mnemosyne pay-schedule create --name Quincenal --frequency quincenal --country MX --first-start 2026-07-01 --dry-run
 ```
 
-### `mnemosine pay-schedule list` (alias: listar)
+### `mnemosyne pay-schedule list` (alias: listar)
 
 ```
-Usage: mnemosine pay-schedule list|listar [options]
+Usage: mnemosyne pay-schedule list|listar [options]
 
 List the pay schedules of the entity with their frequency and employees
 
@@ -10949,13 +10949,13 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  mnemosine pay-schedule list --all --json
+  mnemosyne pay-schedule list --all --json
 ```
 
-## `mnemosine pay-period` (alias: periodo-nomina)
+## `mnemosyne pay-period` (alias: periodo-nomina)
 
 ```
-Usage: mnemosine pay-period|periodo-nomina [options] [command]
+Usage: mnemosyne pay-period|periodo-nomina [options] [command]
 
 Pay periods of the entity: create the next ones of a schedule, list them
 
@@ -10970,10 +10970,10 @@ Commands:
   help [command]          display help for command
 ```
 
-### `mnemosine pay-period create` (alias: crear)
+### `mnemosyne pay-period create` (alias: crear)
 
 ```
-Usage: mnemosine pay-period create|crear [options]
+Usage: mnemosyne pay-period create|crear [options]
 
 Create the next periods of a schedule, after its last one; a period already
 there is not written again
@@ -10994,13 +10994,13 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  mnemosine pay-period create --schedule 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17 --count 2 --dry-run
+  mnemosyne pay-period create --schedule 3f0c2a1e-5b7d-4c89-a1e2-6d4f8b9c0a17 --count 2 --dry-run
 ```
 
-### `mnemosine pay-period list` (alias: listar)
+### `mnemosyne pay-period list` (alias: listar)
 
 ```
-Usage: mnemosine pay-period list|listar [options]
+Usage: mnemosyne pay-period list|listar [options]
 
 List the pay periods of the entity with status, pay date and tax year
 
@@ -11019,13 +11019,13 @@ Options:
   -h, --help                               display help for command
 
 Examples:
-  mnemosine pay-period list --year 2026 --status draft --json
+  mnemosyne pay-period list --year 2026 --status draft --json
 ```
 
-## `mnemosine e-accounting` (alias: contabilidad-electronica)
+## `mnemosyne e-accounting` (alias: contabilidad-electronica)
 
 ```
-Usage: mnemosine e-accounting|contabilidad-electronica [options] [command]
+Usage: mnemosyne e-accounting|contabilidad-electronica [options] [command]
 
 Mexican e-accounting (Anexo 24): build the XML the SAT expects, and check it
 
@@ -11043,10 +11043,10 @@ Commands:
   help [command]      display help for command
 ```
 
-### `mnemosine e-accounting catalog` (alias: catalogo)
+### `mnemosyne e-accounting catalog` (alias: catalogo)
 
 ```
-Usage: mnemosine e-accounting catalog|catalogo [options] [command]
+Usage: mnemosyne e-accounting catalog|catalogo [options] [command]
 
 The chart of accounts as the SAT wants it: CtaCatalogo 1.3
 
@@ -11063,10 +11063,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine e-accounting catalog generate` (alias: generar)
+#### `mnemosyne e-accounting catalog generate` (alias: generar)
 
 ```
-Usage: mnemosine e-accounting catalog generate|generar [options]
+Usage: mnemosyne e-accounting catalog generate|generar [options]
 
 Build and archive the CtaCatalogo 1.3 XML (NumCta, Desc, SubCtaDe, Nivel, Natur,
 CodAgrup) with its hash
@@ -11095,15 +11095,15 @@ through the Buzón Tributario in the SAT portal is always yours.
 Examples:
   # See the verdict before anything is archived: it builds the CtaCatalogo and
   # names the accounts that would block it, writing nothing.
-  mnemosine e-accounting catalog generate --period 2026-07 --dry-run
+  mnemosyne e-accounting catalog generate --period 2026-07 --dry-run
   # The real run, with a copy of the XML next to the archived one.
-  mnemosine e-accounting catalog generate --period 2026-07 -o catalogo-2026-07.xml --yes
+  mnemosyne e-accounting catalog generate --period 2026-07 -o catalogo-2026-07.xml --yes
 ```
 
-#### `mnemosine e-accounting catalog seal` (alias: sellar)
+#### `mnemosyne e-accounting catalog seal` (alias: sellar)
 
 ```
-Usage: mnemosine e-accounting catalog seal|sellar [options]
+Usage: mnemosyne e-accounting catalog seal|sellar [options]
 
 Seal the archived CtaCatalogo of a month with the entity e.firma (only under
 sellar_con_custodia); files nothing
@@ -11124,13 +11124,13 @@ Options:
 Examples:
   # Seal the catalog you generated and reviewed for July, and keep a copy of it.
   # Only under efirma_sellado_contabilidad_electronica = sellar_con_custodia.
-  mnemosine e-accounting catalog seal --period 2026-07 -o catalogo-2026-07-sellado.xml
+  mnemosyne e-accounting catalog seal --period 2026-07 -o catalogo-2026-07-sellado.xml
 ```
 
-### `mnemosine e-accounting balance` (alias: balanza)
+### `mnemosyne e-accounting balance` (alias: balanza)
 
 ```
-Usage: mnemosine e-accounting balance|balanza [options] [command]
+Usage: mnemosyne e-accounting balance|balanza [options] [command]
 
 The trial balance the SAT expects: BCE 1.3, normal, amended or year-end
 
@@ -11150,10 +11150,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine e-accounting balance generate` (alias: generar)
+#### `mnemosyne e-accounting balance generate` (alias: generar)
 
 ```
-Usage: mnemosine e-accounting balance generate|generar [options]
+Usage: mnemosyne e-accounting balance generate|generar [options]
 
 Build and archive the period's trial balance XML (SaldoIni, Debe, Haber,
 SaldoFin) with its hash
@@ -11184,19 +11184,19 @@ through the Buzón Tributario in the SAT portal is always yours.
 
 Examples:
   # The monthly balance, shown and checked before it is archived.
-  mnemosine e-accounting balance generate --period 2026-07 --dry-run
+  mnemosyne e-accounting balance generate --period 2026-07 --dry-run
   # An amended filing: type C needs the date the balance was modified. Without
   # --type it is N, or C when the month already has a sealed normal balance.
-  mnemosine e-accounting balance generate --period 2026-07 --type C --modified 2026-09-15 --yes
+  mnemosyne e-accounting balance generate --period 2026-07 --type C --modified 2026-09-15 --yes
   # The year-end balance, filed as month 13. With --closing the period names the
   # FISCAL YEAR: it declares the closing adjustments, not December again.
-  mnemosine e-accounting balance generate --period 2026 --closing --yes
+  mnemosyne e-accounting balance generate --period 2026 --closing --yes
 ```
 
-#### `mnemosine e-accounting balance check` (alias: verificar)
+#### `mnemosyne e-accounting balance check` (alias: verificar)
 
 ```
-Usage: mnemosine e-accounting balance check|verificar [options]
+Usage: mnemosyne e-accounting balance check|verificar [options]
 
 Run the invariants the SAT re-runs: SaldoIni + Debe − Haber = SaldoFin honouring
 Natur, every account in the catalog, and the SAT XSD over the file balance
@@ -11221,15 +11221,15 @@ Options:
 
 Examples:
   # Re-run what the authority re-runs over the month, before you seal anything.
-  mnemosine e-accounting balance check --period 2026-07
+  mnemosyne e-accounting balance check --period 2026-07
   # The year-end balance, with warnings made blocking so cron stops on them (exit 4).
-  mnemosine e-accounting balance check --period 2026 --closing --strict
+  mnemosyne e-accounting balance check --period 2026 --closing --strict
 ```
 
-#### `mnemosine e-accounting balance seal` (alias: sellar)
+#### `mnemosyne e-accounting balance seal` (alias: sellar)
 
 ```
-Usage: mnemosine e-accounting balance seal|sellar [options]
+Usage: mnemosyne e-accounting balance seal|sellar [options]
 
 Seal the archived trial balance of a period with the entity e.firma (only under
 sellar_con_custodia); files nothing
@@ -11251,15 +11251,15 @@ Options:
 
 Examples:
   # Seal the archived July balance. Nothing is filed: upload it in the SAT portal.
-  mnemosine e-accounting balance seal --period 2026-07
+  mnemosyne e-accounting balance seal --period 2026-07
   # The year-end balance (month 13) of fiscal year 2026.
-  mnemosine e-accounting balance seal --period 2026 --closing
+  mnemosyne e-accounting balance seal --period 2026 --closing
 ```
 
-### `mnemosine e-accounting voucher` (alias: poliza)
+### `mnemosyne e-accounting voucher` (alias: poliza)
 
 ```
-Usage: mnemosine e-accounting voucher|poliza [options] [command]
+Usage: mnemosyne e-accounting voucher|poliza [options] [command]
 
 The period vouchers the SAT asks for on request: PolizasPeriodo 1.3
 
@@ -11273,10 +11273,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine e-accounting voucher generate` (alias: generar)
+#### `mnemosyne e-accounting voucher generate` (alias: generar)
 
 ```
-Usage: mnemosine e-accounting voucher generate|generar [options]
+Usage: mnemosyne e-accounting voucher generate|generar [options]
 
 Build and archive the period vouchers XML with the evidence node of each line
 (CompNal, Cheque, Transferencia, OtrMetodoPago) and its hash
@@ -11309,17 +11309,17 @@ through the Buzón Tributario in the SAT portal is always yours.
 
 Examples:
   # See the verdict first: which vouchers lack a payment trace, nothing archived.
-  mnemosine e-accounting voucher generate --period 2026-07 --request-type AF --order-number ABC1234567/26 --dry-run
+  mnemosyne e-accounting voucher generate --period 2026-07 --request-type AF --order-number ABC1234567/26 --dry-run
   # A refund request: DE and CO carry the procedure number, not an order number.
-  mnemosine e-accounting voucher generate --period 2026-07 --request-type DE --procedure-number DE202600000009 -o polizas-2026-07.xml --yes
+  mnemosyne e-accounting voucher generate --period 2026-07 --request-type DE --procedure-number DE202600000009 -o polizas-2026-07.xml --yes
   # December also carries the vouchers of the year-end period: these files have no month 13.
-  mnemosine e-accounting voucher generate --period 2026-12 --request-type AF --order-number ABC1234567/26 --dry-run
+  mnemosyne e-accounting voucher generate --period 2026-12 --request-type AF --order-number ABC1234567/26 --dry-run
 ```
 
-### `mnemosine e-accounting subledger` (alias: auxiliar)
+### `mnemosyne e-accounting subledger` (alias: auxiliar)
 
 ```
-Usage: mnemosine e-accounting subledger|auxiliar [options] [command]
+Usage: mnemosyne e-accounting subledger|auxiliar [options] [command]
 
 The auxiliaries the SAT asks for on request: voucher folios or accounts
 
@@ -11334,10 +11334,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine e-accounting subledger generate` (alias: generar)
+#### `mnemosyne e-accounting subledger generate` (alias: generar)
 
 ```
-Usage: mnemosine e-accounting subledger generate|generar [options]
+Usage: mnemosyne e-accounting subledger generate|generar [options]
 
 Build and archive the voucher-folio auxiliary (AuxiliarFolios 1.3) or the
 account and sub-account auxiliary (AuxiliarCtas 1.3) with its hash
@@ -11370,17 +11370,17 @@ through the Buzón Tributario in the SAT portal is always yours.
 
 Examples:
   # The voucher-folio auxiliary for an audit order, shown before it is archived.
-  mnemosine e-accounting subledger generate --period 2026-07 --kind folios --request-type AF --order-number ABC1234567/26 --dry-run
+  mnemosyne e-accounting subledger generate --period 2026-07 --kind folios --request-type AF --order-number ABC1234567/26 --dry-run
   # The account and sub-account auxiliary for an offset request, written to disk.
-  mnemosine e-accounting subledger generate --period 2026-07 --kind accounts --request-type CO --procedure-number CO202600000011 -o auxiliar-2026-07.xml --yes
+  mnemosyne e-accounting subledger generate --period 2026-07 --kind accounts --request-type CO --procedure-number CO202600000011 -o auxiliar-2026-07.xml --yes
   # December also carries the vouchers of the year-end period: these files have no month 13.
-  mnemosine e-accounting subledger generate --period 2026-12 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
+  mnemosyne e-accounting subledger generate --period 2026-12 --kind accounts --request-type AF --order-number ABC1234567/26 --dry-run
 ```
 
-## `mnemosine diot`
+## `mnemosyne diot`
 
 ```
-Usage: mnemosine diot [options] [command]
+Usage: mnemosyne diot [options] [command]
 
 Mexican DIOT: build the month from paid transactions, check it, and export the
 working paper
@@ -11399,10 +11399,10 @@ Commands:
   help [command]              display help for command
 ```
 
-### `mnemosine diot generate` (alias: generar)
+### `mnemosyne diot generate` (alias: generar)
 
 ```
-Usage: mnemosine diot generate|generar [options]
+Usage: mnemosyne diot generate|generar [options]
 
 Build the month's DIOT from paid transactions, broken down by third party and by
 rate
@@ -11427,15 +11427,15 @@ the batch file (SAT layout for fiscal years 2025 onward) for a person to upload.
 
 Examples:
   # The month, with its breakdown by third party and by rate. Writes nothing.
-  mnemosine diot generate --period 2026-07
+  mnemosyne diot generate --period 2026-07
   # Only the findings that would stop the filing, as JSON for a script.
-  mnemosine diot generate --period 2026-07 --json
+  mnemosyne diot generate --period 2026-07 --json
 ```
 
-### `mnemosine diot check` (alias: verificar)
+### `mnemosyne diot check` (alias: verificar)
 
 ```
-Usage: mnemosine diot check|verificar [options]
+Usage: mnemosyne diot check|verificar [options]
 
 Run the DIOT invariants by name: the paid fact, the rate breakdown, the exempt
 base, the third party and its operation type
@@ -11457,7 +11457,7 @@ Options:
 What this does NOT check, and where it is done:
 the cross-check the SAT itself runs, the DIOT total against the VAT return of the
 same month. The month's IVA is computed by
-`mnemosine filing workpaper generate --form iva --period <YYYY-MM>`: its creditable side
+`mnemosyne filing workpaper generate --form iva --period <YYYY-MM>`: its creditable side
 reads the same paid facts this DIOT is built from, and it ties each side to the
 month's movement of its account. What IS proven here: the DIOT is built from the two
 ledger events that move creditable VAT, so its total is the movement of that account
@@ -11467,15 +11467,15 @@ by construction.
 Examples:
   # The invariant the SAT cross-checks by itself: the creditable VAT declared
   # here against what the ledger says was actually paid that month.
-  mnemosine diot check --period 2026-07
+  mnemosyne diot check --period 2026-07
   # Exit 4 if anything blocks, so a pipeline can stop on it.
-  mnemosine diot check --period 2026-07 --strict
+  mnemosyne diot check --period 2026-07 --strict
 ```
 
-### `mnemosine diot export` (alias: exportar)
+### `mnemosyne diot export` (alias: exportar)
 
 ```
-Usage: mnemosine diot export|exportar [options]
+Usage: mnemosyne diot export|exportar [options]
 
 Emit the DIOT file, byte-stable for diffing: the working paper, or the SAT batch
 file to upload
@@ -11502,15 +11502,15 @@ the batch file (SAT layout for fiscal years 2025 onward) for a person to upload.
 
 Examples:
   # The working paper, to review before anything is filed.
-  mnemosine diot export --period 2026-07 -o diot-2026-07.txt
+  mnemosyne diot export --period 2026-07 -o diot-2026-07.txt
   # The batch file to upload in the SAT portal (it is not filed by this command).
-  mnemosine diot export --period 2026-07 --layout sat -o diot-sat-2026-07.txt
+  mnemosyne diot export --period 2026-07 --layout sat -o diot-sat-2026-07.txt
 ```
 
-## `mnemosine filing` (alias: declaracion)
+## `mnemosyne filing` (alias: declaracion)
 
 ```
-Usage: mnemosine filing|declaracion [options] [command]
+Usage: mnemosyne filing|declaracion [options] [command]
 
 Tax returns of the entity: the working papers behind them, and the record of
 those filed
@@ -11539,10 +11539,10 @@ Commands:
   help [command]               display help for command
 ```
 
-### `mnemosine filing workpaper` (alias: papel-trabajo)
+### `mnemosyne filing workpaper` (alias: papel-trabajo)
 
 ```
-Usage: mnemosine filing workpaper|papel-trabajo [options] [command]
+Usage: mnemosyne filing workpaper|papel-trabajo [options] [command]
 
 The auditable working paper of the month, line by line
 
@@ -11556,10 +11556,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine filing workpaper generate` (alias: generar)
+#### `mnemosyne filing workpaper generate` (alias: generar)
 
 ```
-Usage: mnemosine filing workpaper generate|generar [options]
+Usage: mnemosyne filing workpaper generate|generar [options]
 
 Generate the month workpaper: IVA and provisional ISR, cents and pesos, with the
 entries behind each line
@@ -11587,23 +11587,23 @@ This computes the paper. It does NOT file anything: a person reviews it and decl
 
 Examples:
   The month IVA and ISR with their two columns and the entries behind each line, in a year that paid no PTU:
-    mnemosine filing workpaper generate --period 2026-05 --ptu-paid 0
+    mnemosyne filing workpaper generate --period 2026-05 --ptu-paid 0
   Only the IVA, the whole paper (with the entries) as JSON to a file:
-    mnemosine filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json
+    mnemosyne filing workpaper generate --period 2026-05 --form iva --json -o papel-2026-05.json
   The ISR with the PTU paid in the year; the payments already made come from the returns recorded with `filing record --form isr`:
-    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000
+    mnemosyne filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000
   The ISR with the payments already made a person gives instead:
-    mnemosine filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40 --prior-provisional-reason "payments filed before the system"
+    mnemosyne filing workpaper generate --period 2026-05 --form isr --ptu-paid 24000 --prior-provisional 15000.40 --prior-provisional-reason "payments filed before the system"
   The IVA with a prior balance a person gives instead of the one the filed returns give:
-    mnemosine filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "return filed before the system"
+    mnemosyne filing workpaper generate --period 2026-05 --form iva --prior-balance 3000 --prior-balance-reason "return filed before the system"
   The IVA of May crediting what was withheld to vendors in April, remitted with the return of that acuse:
-    mnemosine filing workpaper generate --period 2026-05 --form iva --withheld-vat-remitted 2026-04:100200300
+    mnemosyne filing workpaper generate --period 2026-05 --form iva --withheld-vat-remitted 2026-04:100200300
 ```
 
-### `mnemosine filing record` (alias: registrar)
+### `mnemosyne filing record` (alias: registrar)
 
 ```
-Usage: mnemosine filing record|registrar [options]
+Usage: mnemosyne filing record|registrar [options]
 
 Record a monthly return already filed in the SAT portal (IVA, provisional ISR,
 withholdings, IEPS, DIOT or electronic accounting): its acuse, what it left
@@ -11635,23 +11635,23 @@ Options:
   -h, --help                               display help for command
 
 This records a return a person already filed. It sends nothing to the SAT, and a recorded return is never edited: each filed return is a new row.
-An amended return («complementaria») is recorded with `mnemosine filing correct`.
+An amended return («complementaria») is recorded with `mnemosyne filing correct`.
 
 Examples:
   See the row the July return would leave, with its balance in favour, writing nothing:
-    mnemosine filing record --form iva --period 2026-07 --filed-on 2026-08-14 --acuse OP-0701 --in-favor 5000.00 --dry-run
+    mnemosyne filing record --form iva --period 2026-07 --filed-on 2026-08-14 --acuse OP-0701 --in-favor 5000.00 --dry-run
   August: 8,000.00 of IVA less 3,000.00 credited from July, 5,000.00 payable and paid the next day:
-    mnemosine filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json
+    mnemosyne filing record --form iva --period 2026-08 --filed-on 2026-09-15 --acuse OP-0801 --capture-line LC-0801 --payable 5000.00 --paid 5000.00 --paid-on 2026-09-16 --credit OP-0701:3000.00 --json
   January's provisional ISR, 12,000.00 payable and paid that day; the workpaper of February takes it as a payment already made (LISR art. 14 fr. III):
-    mnemosine filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17
+    mnemosyne filing record --form isr --period 2026-01 --filed-on 2026-02-17 --acuse OP-ISR-0101 --capture-line LC-ISR-0101 --payable 12000.00 --paid 12000.00 --paid-on 2026-02-17
   March's withholdings, 2,067.00 remitted that day: 1,067.00 of IVA withheld to vendors and 1,000.00 of ISR:
-    mnemosine filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17
+    mnemosyne filing record --form withholdings --period 2026-03 --filed-on 2026-04-17 --acuse OP-RET-0301 --capture-line LC-RET-0301 --payable 2067.00 --withheld-vat 1067.00 --paid 2067.00 --paid-on 2026-04-17
 ```
 
-### `mnemosine filing correct` (alias: corregir)
+### `mnemosyne filing correct` (alias: corregir)
 
 ```
-Usage: mnemosine filing correct|corregir [options]
+Usage: mnemosyne filing correct|corregir [options]
 
 Record an amended monthly return («complementaria») already filed in the SAT
 portal, linked to the return it replaces; both are kept
@@ -11689,15 +11689,15 @@ It is refused when it leaves less in favour than later months already credited: 
 
 Examples:
   See the row an amended July return would leave, with 4,200.00 in favour where 5,000.00 were declared, writing nothing:
-    mnemosine filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
+    mnemosyne filing correct --form iva --period 2026-07 --replaces OP-0701 --filed-on 2026-09-10 --acuse OP-0702 --in-favor 4200.00 --dry-run
   Amend August: 8,500.00 of IVA less the same 3,000.00 credited from July, 5,500.00 payable, and the 500.00 of difference paid that day:
-    mnemosine filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
+    mnemosyne filing correct --form iva --period 2026-08 --replaces OP-0801 --filed-on 2026-10-02 --acuse OP-0802 --capture-line LC-0802 --payable 5500.00 --paid 500.00 --paid-on 2026-10-02 --credit OP-0701:3000.00 --json
 ```
 
-### `mnemosine filing post` (alias: contabilizar)
+### `mnemosyne filing post` (alias: contabilizar)
 
 ```
-Usage: mnemosine filing post|contabilizar [options]
+Usage: mnemosyne filing post|contabilizar [options]
 
 Propose the month's IVA determination entry as a draft for review: the IVA
 charged settled against the IVA creditable, into IVA payable or in favour
@@ -11717,22 +11717,22 @@ Options:
   -y, --yes                                skip the confirmation prompt
   -h, --help                               display help for command
 
-This reads the month's IVA workpaper and writes one draft for `mnemosine review`; it posts nothing, and a person approves it.
+This reads the month's IVA workpaper and writes one draft for `mnemosyne review`; it posts nothing, and a person approves it.
 Each line of the paper's settlement goes to its role at the cent: the IVA charged out of iva_trasladado, the IVA credited out of iva_acreditable, the IVA customers withheld out of iva_retenido_a_favor, the earlier balance credited out of iva_a_favor, and the result into iva_por_pagar or iva_a_favor.
 The panel key tax_settlement_entry_date dates it: the last day of the month (month_end, the default) or the day its return was filed (filing_date). The IVA workpaper leaves the posted entry out of its tie-outs.
 It is refused while the paper has a blocking finding, while a draft of the month awaits review, and when one is posted and not reversed.
 
 Examples:
   See the entry March's determination would propose, writing nothing:
-    mnemosine filing post --form iva --period 2026-03 --dry-run
+    mnemosyne filing post --form iva --period 2026-03 --dry-run
   Propose it for review:
-    mnemosine filing post --form iva --period 2026-03 --json
+    mnemosyne filing post --form iva --period 2026-03 --json
 ```
 
-### `mnemosine filing prepare` (alias: preparar)
+### `mnemosyne filing prepare` (alias: preparar)
 
 ```
-Usage: mnemosine filing prepare|preparar [options]
+Usage: mnemosyne filing prepare|preparar [options]
 
 Prepare a US employer return line by line from the approved pay runs, kept as
 the one filing of its quarter or year until it is filed
@@ -11760,17 +11760,17 @@ Nothing is sent to the IRS.
 
 Examples:
   Prepare the 941 of the third quarter of 2026:
-    mnemosine filing prepare --form 941 --quarter 2026-Q3
+    mnemosyne filing prepare --form 941 --quarter 2026-Q3
   The same, with every line and finding as JSON:
-    mnemosine filing prepare --form 941 --quarter 2026-Q3 --json
+    mnemosyne filing prepare --form 941 --quarter 2026-Q3 --json
   Prepare the 940 of 2026:
-    mnemosine filing prepare --form 940 --year 2026
+    mnemosyne filing prepare --form 940 --year 2026
 ```
 
-## `mnemosine obligation` (alias: obligacion)
+## `mnemosyne obligation` (alias: obligacion)
 
 ```
-Usage: mnemosine obligation|obligacion [options] [command]
+Usage: mnemosyne obligation|obligacion [options] [command]
 
 The entity's obligations with the tax authority: what is due, and what was filed
 
@@ -11785,10 +11785,10 @@ Commands:
   help [command]         display help for command
 ```
 
-### `mnemosine obligation list` (alias: listar)
+### `mnemosyne obligation list` (alias: listar)
 
 ```
-Usage: mnemosine obligation list|listar [options]
+Usage: mnemosyne obligation list|listar [options]
 
 List the monthly returns to the SAT for one month: which apply, when each is
 due, the acknowledgement that satisfies it, and whether it was filed in time,
@@ -11812,19 +11812,19 @@ Options:
 
 Examples:
   What March asks for, and how it was filed:
-    mnemosine obligation list --period 2026-03
+    mnemosyne obligation list --period 2026-03
   In a script, fail when something is missing or does not match:
-    mnemosine obligation list --period 2026-03 --check --json
+    mnemosyne obligation list --period 2026-03 --check --json
   From May the ISR paper asks for the PTU paid in the year (0 if none):
-    mnemosine obligation list --period 2026-06 --ptu-paid 0
+    mnemosyne obligation list --period 2026-06 --ptu-paid 0
 
 It reads the returns a person recorded with `filing record`. It files nothing and asks the SAT nothing.
 ```
 
-## `mnemosine w2`
+## `mnemosyne w2`
 
 ```
-Usage: mnemosine w2 [options] [command]
+Usage: mnemosyne w2 [options] [command]
 
 The W-2 of each US worker: the annual wage and tax statement, prepared here and
 filed by a person
@@ -11842,10 +11842,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-### `mnemosine w2 prepare` (alias: preparar)
+### `mnemosyne w2 prepare` (alias: preparar)
 
 ```
-Usage: mnemosine w2 prepare|preparar [options]
+Usage: mnemosyne w2 prepare|preparar [options]
 
 Prepare one worker's W-2 of a year box by box from the approved pay runs, kept
 as the one W-2 of that worker and year until it is filed
@@ -11869,15 +11869,15 @@ Box a prints the SSN masked, as XXX-XX and its last four digits, in --json too. 
 
 Examples:
   Prepare the 2026 W-2 of the worker numbered E-0042:
-    mnemosine w2 prepare --employee E-0042 --year 2026
+    mnemosyne w2 prepare --employee E-0042 --year 2026
   The same, with every box as JSON:
-    mnemosine w2 prepare --employee E-0042 --year 2026 --json
+    mnemosyne w2 prepare --employee E-0042 --year 2026 --json
 ```
 
-### `mnemosine w2 reconcile` (alias: conciliar)
+### `mnemosyne w2 reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine w2 reconcile|conciliar [options]
+Usage: mnemosyne w2 reconcile|conciliar [options]
 
 Reconcile the W-3 of a year, the total of its W-2s, against the four Forms 941
 prepared for that year, line by line; read only
@@ -11898,15 +11898,15 @@ Each line puts a W-3 box beside the four Forms 941 of the year and prints the di
 
 Examples:
   Reconcile the 2026 W-3 with the four Forms 941 of 2026:
-    mnemosine w2 reconcile --year 2026
+    mnemosyne w2 reconcile --year 2026
   The same, as JSON:
-    mnemosine w2 reconcile --year 2026 --json
+    mnemosyne w2 reconcile --year 2026 --json
 ```
 
-## `mnemosine annual` (alias: anual)
+## `mnemosyne annual` (alias: anual)
 
 ```
-Usage: mnemosine annual|anual [options] [command]
+Usage: mnemosyne annual|anual [options] [command]
 
 The year of the entity: the figures read off its filed annual return, and its
 income tax and its counted inventory proposed at close
@@ -11923,10 +11923,10 @@ Commands:
   help [command]        display help for command
 ```
 
-### `mnemosine annual figure` (alias: cifra)
+### `mnemosyne annual figure` (alias: cifra)
 
 ```
-Usage: mnemosine annual figure|cifra [options] [command]
+Usage: mnemosyne annual figure|cifra [options] [command]
 
 Figures of a filed annual return that the provisional payments need
 
@@ -11939,10 +11939,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine annual figure record` (alias: registrar)
+#### `mnemosyne annual figure record` (alias: registrar)
 
 ```
-Usage: mnemosine annual figure record|registrar [options]
+Usage: mnemosyne annual figure record|registrar [options]
 
 Record a figure of a filed annual return, with that return as its source and who
 captured it
@@ -11971,22 +11971,22 @@ A return that gave no coefficient (a tax loss) is captured with --kind no_profit
 
 Examples:
   See the row the profit coefficient of the 2025 return would leave, writing nothing:
-    mnemosine annual figure record --kind profit_coefficient --value 0.0875 --year 2025 --filed-on 2026-03-20 --source "operation 000111" --dry-run
+    mnemosyne annual figure record --kind profit_coefficient --value 0.0875 --year 2025 --filed-on 2026-03-20 --source "operation 000111" --dry-run
   Its amendment, filed later: a new capture that takes over, and the earlier one stays:
-    mnemosine annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operation 000222" --json
+    mnemosyne annual figure record --kind profit_coefficient --value 0.0900 --year 2025 --filed-on 2026-05-02 --source "operation 000222" --json
   The pending tax losses of that return, updated through December 2025; zero is captured too:
-    mnemosine annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"
+    mnemosyne annual figure record --kind pending_tax_losses --value 30000.00 --updated-through 2025-12 --year 2025 --filed-on 2026-03-20 --source "operation 000111"
   The accumulable income and the authorized deductions of the 2026 return, which the 2027 payments of a company above 50 million pesos need (LISR art. 78-D, decree of DOF 13-11-2026):
-    mnemosine annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"
-    mnemosine annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"
+    mnemosyne annual figure record --kind accumulable_income --value 60000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"
+    mnemosyne annual figure record --kind authorized_deductions --value 57000000.00 --year 2026 --filed-on 2027-02-10 --source "operation 000333"
   The 2026 return gave no coefficient, so the 2027 payments use the 2025 one:
-    mnemosine annual figure record --kind no_profit_coefficient --year 2026 --filed-on 2027-02-10 --source "operation 000333"
+    mnemosyne annual figure record --kind no_profit_coefficient --year 2026 --filed-on 2027-02-10 --source "operation 000333"
 ```
 
-### `mnemosine annual income-tax` (alias: isr)
+### `mnemosyne annual income-tax` (alias: isr)
 
 ```
-Usage: mnemosine annual income-tax|isr [options] [command]
+Usage: mnemosyne annual income-tax|isr [options] [command]
 
 The income tax of the year (LISR art. 9, NIF D-4)
 
@@ -11999,10 +11999,10 @@ Commands:
   help [command]          display help for command
 ```
 
-#### `mnemosine annual income-tax close` (alias: cerrar)
+#### `mnemosyne annual income-tax close` (alias: cerrar)
 
 ```
-Usage: mnemosine annual income-tax close|cerrar [options]
+Usage: mnemosyne annual income-tax close|cerrar [options]
 
 Propose the current income tax of the year as a draft for review, from the
 fiscal result with its source
@@ -12025,18 +12025,18 @@ Options:
   -h, --help                               display help for command
 
 The current tax is the fiscal result at the rate in force on 31 December (LISR art. 9). The draft books it less what the year already charged to the income tax expense, against the tax payable.
-Nothing is posted: a person approves the draft in `mnemosine review`, and its entry lands in the year-end adjustment period (13).
+Nothing is posted: a person approves the draft in `mnemosyne review`, and its entry lands in the year-end adjustment period (13).
 The deferred tax of the temporary differences (NIF D-4) is not proposed yet.
 
 Examples:
   See the income tax of 2026 without writing anything:
-    mnemosine annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run
+    mnemosyne annual income-tax close --year 2026 --taxable-result 710000 --provisional-payments 150000 --source "annual computation 2026" --dry-run
 ```
 
-### `mnemosine annual inventory` (alias: inventario)
+### `mnemosyne annual inventory` (alias: inventario)
 
 ```
-Usage: mnemosine annual inventory|inventario [options] [command]
+Usage: mnemosyne annual inventory|inventario [options] [command]
 
 The inventory of the year, for an entity that does not keep it by item (NIF C-4)
 
@@ -12050,10 +12050,10 @@ Commands:
   help [command]          display help for command
 ```
 
-#### `mnemosine annual inventory close` (alias: cerrar)
+#### `mnemosyne annual inventory close` (alias: cerrar)
 
 ```
-Usage: mnemosine annual inventory close|cerrar [options]
+Usage: mnemosyne annual inventory close|cerrar [options]
 
 Propose the year-end adjustment to the counted inventory as a draft for review,
 from the count with its source
@@ -12075,18 +12075,18 @@ Options:
   -h, --help                               display help for command
 
 The draft takes the inventory account (role inventario, 1140) to the count against cost of sales (role costo_ventas, 5100): below the books it is cost, above them it is inventory, and equal to them there is no draft.
-Nothing is posted: a person approves the draft in `mnemosine review`, and its entry lands in the year-end adjustment period (13). The approval is refused if the inventory account changed after the draft.
+Nothing is posted: a person approves the draft in `mnemosyne review`, and its entry lands in the year-end adjustment period (13). The approval is refused if the inventory account changed after the draft.
 The panel key inventory_period_end_method turns it off (no_adjustment). An entity whose items have movements is refused: it counts each item with `inventory count record`.
 
 Examples:
   See the adjustment of 2026 without writing anything:
-    mnemosine annual inventory close --year 2026 --counted 120000 --source "count sheet of 31 December 2026" --dry-run
+    mnemosyne annual inventory close --year 2026 --counted 120000 --source "count sheet of 31 December 2026" --dry-run
 ```
 
-## `mnemosine ptu`
+## `mnemosyne ptu`
 
 ```
-Usage: mnemosine ptu [options] [command]
+Usage: mnemosyne ptu [options] [command]
 
 The workers' share in profits (PTU, LFT art. 117-131)
 
@@ -12111,10 +12111,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-### `mnemosine ptu close` (alias: cerrar)
+### `mnemosyne ptu close` (alias: cerrar)
 
 ```
-Usage: mnemosine ptu close|cerrar [options]
+Usage: mnemosyne ptu close|cerrar [options]
 
 Propose the PTU of the year as a draft entry in period 13, from the three
 figures of LISR art. 9 with their source
@@ -12140,21 +12140,21 @@ Options:
   -h, --help                               display help for command
 
 The base is accumulable income less authorized deductions less the non-deductible exempt pay; neither the PTU paid nor the pending losses are subtracted (LISR art. 9).
-The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosine entry post`.
-A monthly accrual of `mnemosine ptu accrue` counts once posted, a reversed one does not, and the close refuses while one of the year is still unposted.
+The draft books the PTU less what the year already credited to the PTU provision, and posts nothing: review it and run `mnemosyne entry post`.
+A monthly accrual of `mnemosyne ptu accrue` counts once posted, a reversed one does not, and the close refuses while one of the year is still unposted.
 The PTU is gross of the per-worker caps of LFT art. 127 fr. VIII unless --capped-amount gives the figure after them, with its source in --cap-source; the panel key ptu_provision_cap can require it.
 
 Examples:
   See the PTU of 2026 without writing anything:
-    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run
+    mnemosyne ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --dry-run
   Draft it with the figure capped by the distribution:
-    mnemosine ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --capped-amount 80000.00 --cap-source "PTU distribution sheet 2026"
+    mnemosyne ptu close --year 2026 --accumulable-income 5000000 --authorized-deductions 3800000 --non-deductible-exempt-pay 94000 --source "annual computation 2026" --capped-amount 80000.00 --cap-source "PTU distribution sheet 2026"
 ```
 
-### `mnemosine ptu allocate` (alias: prorratear)
+### `mnemosyne ptu allocate` (alias: prorratear)
 
 ```
-Usage: mnemosine ptu allocate|prorratear [options]
+Usage: mnemosyne ptu allocate|prorratear [options]
 
 Split the PTU of the year among the workers by days and wages, with the caps of
 LFT art. 127; writes nothing
@@ -12181,19 +12181,19 @@ The last row is the sheet: the PTU, what is distributed and what is left. Give t
 
 Examples:
   The split of 2026, with the general manager out and two eventual workers:
-    mnemosine ptu allocate --year 2026 --excluded E001 --eventual E014,E015
+    mnemosyne ptu allocate --year 2026 --excluded E001 --eventual E014,E015
 ```
 
-### `mnemosine ptu run` (alias: ejecutar)
+### `mnemosyne ptu run` (alias: ejecutar)
 
 ```
-Usage: mnemosine ptu run|ejecutar [options] <pay-run>
+Usage: mnemosyne ptu run|ejecutar [options] <pay-run>
 
 Calculate a bonus pay run that pays each worker their PTU of the year, as `ptu
 allocate` splits it
 
 Arguments:
-  pay-run                                  id of the unapproved run of type bonus that pays the PTU (`mnemosine pay-run create --type bonus`)
+  pay-run                                  id of the unapproved run of type bonus that pays the PTU (`mnemosyne pay-run create --type bonus`)
 
 Options:
   -e, --entity <idOrName>                  legal entity to operate on (defaults to the active one)
@@ -12219,13 +12219,13 @@ A worker is paid the PTU of a year once. Run it again and it recalculates; appro
 
 Examples:
   The PTU of 2025, with the general manager out and one former worker who has not collected:
-    mnemosine ptu run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --year 2025 --excluded E001 --unclaimed E014
+    mnemosyne ptu run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --year 2025 --excluded E001 --unclaimed E014
 ```
 
-### `mnemosine ptu void` (alias: anular)
+### `mnemosyne ptu void` (alias: anular)
 
 ```
-Usage: mnemosine ptu void|anular [options] <pay-run>
+Usage: mnemosyne ptu void|anular [options] <pay-run>
 
 Void an unpaid PTU run: its entries are reversed and the PTU provision comes
 back
@@ -12249,18 +12249,18 @@ Options:
   -h, --help                               display help for command
 
 Reverses the run's entry and its payment entry, removes its pending state payroll tax and leaves the run voided with its reason. The workers can then be paid by another `ptu run`.
-Refused when the run is paid, when a paycheck has a live CFDI or is in a deposit file, when its draft waits in `mnemosine review`, or when its state tax was deposited.
+Refused when the run is paid, when a paycheck has a live CFDI or is in a deposit file, when its draft waits in `mnemosyne review`, or when its state tax was deposited.
 
 Examples:
   See what it would undo, then do it:
-    mnemosine ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
-    mnemosine ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "The sheet left a worker out"
+    mnemosyne ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run
+    mnemosyne ptu void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --reason "The sheet left a worker out"
 ```
 
-### `mnemosine ptu accrue` (alias: devengar)
+### `mnemosyne ptu accrue` (alias: devengar)
 
 ```
-Usage: mnemosine ptu accrue|devengar [options]
+Usage: mnemosyne ptu accrue|devengar [options]
 
 Draft one month of the PTU: 1/12 of the firm's estimate of the year's PTU, when
 the panel key provision_ptu_mensual is si
@@ -12281,20 +12281,20 @@ Options:
   -h, --help                               display help for command
 
 The estimate is the firm's, as the panel key provision_ptu_mensual says: nothing here computes it. With the key at no (its default) the command refuses.
-The draft charges the PTU expense (role ptu_gasto) and credits the PTU provision (role provision_ptu), dated the last day of the month, and posts nothing: review it and run `mnemosine entry post`.
-One draft per month: the same estimate again finds it, another is refused until it is voided or reversed. At close, `mnemosine ptu close` books the PTU of the year less what the posted months provisioned.
+The draft charges the PTU expense (role ptu_gasto) and credits the PTU provision (role provision_ptu), dated the last day of the month, and posts nothing: review it and run `mnemosyne entry post`.
+One draft per month: the same estimate again finds it, another is refused until it is voided or reversed. At close, `mnemosyne ptu close` books the PTU of the year less what the posted months provisioned.
 
 Examples:
   See the twelfth of an estimate of 96,000.00 without writing anything:
-    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run
+    mnemosyne ptu accrue --period 2026-03 --estimated-ptu 96000 --dry-run
   Draft it:
-    mnemosine ptu accrue --period 2026-03 --estimated-ptu 96000
+    mnemosyne ptu accrue --period 2026-03 --estimated-ptu 96000
 ```
 
-## `mnemosine legal-parameter` (alias: parametro-legal)
+## `mnemosyne legal-parameter` (alias: parametro-legal)
 
 ```
-Usage: mnemosine legal-parameter|parametro-legal [options] [command]
+Usage: mnemosyne legal-parameter|parametro-legal [options] [command]
 
 The figures of the law, each with the date it starts to rule and its official
 source
@@ -12310,10 +12310,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-### `mnemosine legal-parameter list` (alias: listar)
+### `mnemosyne legal-parameter list` (alias: listar)
 
 ```
-Usage: mnemosine legal-parameter list|listar [options]
+Usage: mnemosyne legal-parameter list|listar [options]
 
 List the figures of the law with their validity and their source
 
@@ -12336,15 +12336,15 @@ A figure rules from its effective_from until the day before the next row of its 
 
 Examples:
   The Mexican figures in force today:
-    mnemosine legal-parameter list --jurisdiction MX --as-of 2026-12-01
+    mnemosyne legal-parameter list --jurisdiction MX --as-of 2026-12-01
   The whole history of the Social Security wage base, as JSON:
-    mnemosine legal-parameter list --jurisdiction US --key ss.wage_base --json
+    mnemosyne legal-parameter list --jurisdiction US --key ss.wage_base --json
 ```
 
-### `mnemosine legal-parameter import` (alias: importar)
+### `mnemosyne legal-parameter import` (alias: importar)
 
 ```
-Usage: mnemosine legal-parameter import|importar [options] <file>
+Usage: mnemosyne legal-parameter import|importar [options] <file>
 
 Load figures of the law from a JSON file, with the official source they come
 from
@@ -12372,15 +12372,15 @@ Each row: jurisdiction (MX or US), key, effective_from (YYYY-MM-DD), value, unit
 
 Examples:
   Check a file without writing anything:
-    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000 --dry-run
+    mnemosyne legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000 --dry-run
   Load it:
-    mnemosine legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000
+    mnemosyne legal-parameter import law-2027.json --source https://www.dof.gob.mx/nota_detalle.php?codigo=0000000
 ```
 
-## `mnemosine inpc`
+## `mnemosyne inpc`
 
 ```
-Usage: mnemosine inpc [options] [command]
+Usage: mnemosyne inpc [options] [command]
 
 The INPC series (consumer price index) that updates losses, investments and
 balances by inflation, with its base and source
@@ -12399,10 +12399,10 @@ Commands:
   help [command]             display help for command
 ```
 
-### `mnemosine inpc import` (alias: importar)
+### `mnemosyne inpc import` (alias: importar)
 
 ```
-Usage: mnemosine inpc import|importar [options]
+Usage: mnemosyne inpc import|importar [options]
 
 Load INPC months from a CSV file you supply, with their base and source; a month
 already loaded is skipped
@@ -12428,15 +12428,15 @@ A month and base already loaded with the same value is skipped. One loaded with 
 
 Examples:
   Check a file without writing anything:
-    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100" --dry-run
+    mnemosyne inpc import --file inpc.csv --source dof --base "2018-Jul2=100" --dry-run
   Load it:
-    mnemosine inpc import --file inpc.csv --source dof --base "2018-Jul2=100"
+    mnemosyne inpc import --file inpc.csv --source dof --base "2018-Jul2=100"
 ```
 
-### `mnemosine inpc list` (alias: listar)
+### `mnemosyne inpc list` (alias: listar)
 
 ```
-Usage: mnemosine inpc list|listar [options]
+Usage: mnemosyne inpc list|listar [options]
 
 List the INPC months loaded, with their base, source and publication date
 
@@ -12457,15 +12457,15 @@ Options:
 
 Examples:
   The months of 2026:
-    mnemosine inpc list --since 2026-01 --until 2026-12
+    mnemosyne inpc list --since 2026-01 --until 2026-12
   The whole series as JSON:
-    mnemosine inpc list --json
+    mnemosyne inpc list --json
 ```
 
-### `mnemosine inpc check` (alias: verificar)
+### `mnemosyne inpc check` (alias: verificar)
 
 ```
-Usage: mnemosine inpc check|verificar [options]
+Usage: mnemosyne inpc check|verificar [options]
 
 Find the INPC months missing up to a month; a missing month is a blocking
 finding
@@ -12490,15 +12490,15 @@ Exit 4 when a month is missing, or with --strict when a month is loaded in more 
 
 Examples:
   Is the series complete for the provisional payment of August 2026 (losses updated to June)?
-    mnemosine inpc check --since 2025-12 --until 2026-06
+    mnemosyne inpc check --since 2025-12 --until 2026-06
   Only the missing months, as JSON:
-    mnemosine inpc check --until 2026-12 --check inpc-months-missing --json
+    mnemosyne inpc check --until 2026-12 --check inpc-months-missing --json
 ```
 
-## `mnemosine isn`
+## `mnemosyne isn`
 
 ```
-Usage: mnemosine isn [options] [command]
+Usage: mnemosyne isn [options] [command]
 
 Mexican state payroll tax: capture the state rates with their grounds, and see
 what a pay run owes
@@ -12514,10 +12514,10 @@ Commands:
   help [command]                display help for command
 ```
 
-### `mnemosine isn rate` (alias: tasa)
+### `mnemosyne isn rate` (alias: tasa)
 
 ```
-Usage: mnemosine isn rate|tasa [options] [command]
+Usage: mnemosyne isn rate|tasa [options] [command]
 
 State ISN rates, by state and by vigencia
 
@@ -12532,10 +12532,10 @@ Commands:
   help [command]                      display help for command
 ```
 
-#### `mnemosine isn rate set` (alias: fijar)
+#### `mnemosyne isn rate set` (alias: fijar)
 
 ```
-Usage: mnemosine isn rate set|fijar [options] <state> <rate>
+Usage: mnemosyne isn rate set|fijar [options] <state> <rate>
 
 Capture one state rate with its vigencia and the law behind it
 
@@ -12563,17 +12563,17 @@ Options:
 
 Examples:
   # Capture Jalisco at 3%, effective from the day the reform took effect.
-  mnemosine isn rate set JAL 3% --effective-from 2026-01-01 --legal-basis "Ley de Hacienda de Jalisco art. 41, POE 2025-12-15"
+  mnemosyne isn rate set JAL 3% --effective-from 2026-01-01 --legal-basis "Ley de Hacienda de Jalisco art. 41, POE 2025-12-15"
   # Close a rate the state replaced, then capture the new one.
-  mnemosine isn rate set JAL 0.03 --effective-from 2025-01-01 --superseded-on 2026-01-01 --legal-basis "Jalisco art. 41 (2025)"
+  mnemosyne isn rate set JAL 0.03 --effective-from 2025-01-01 --superseded-on 2026-01-01 --legal-basis "Jalisco art. 41 (2025)"
   # See exactly what would be written, and who it reaches, without writing.
-  mnemosine isn rate set NLE 3% --effective-from 2026-01-01 --legal-basis "..." --dry-run
+  mnemosyne isn rate set NLE 3% --effective-from 2026-01-01 --legal-basis "..." --dry-run
 ```
 
-#### `mnemosine isn rate list` (alias: listar)
+#### `mnemosyne isn rate list` (alias: listar)
 
 ```
-Usage: mnemosine isn rate list|listar [options]
+Usage: mnemosyne isn rate list|listar [options]
 
 The captured state rates, with the one in force on a given date marked
 
@@ -12595,17 +12595,17 @@ Options:
 
 Examples:
   # What is in force today, state by state.
-  mnemosine isn rate list
+  mnemosyne isn rate list
   # Every vigencia ever captured for one state, history included.
-  mnemosine isn rate list --state JAL --all
+  mnemosyne isn rate list --state JAL --all
   # What was in force on the day a pay period closed.
-  mnemosine isn rate list --as-of 2026-03-31 --json
+  mnemosyne isn rate list --as-of 2026-03-31 --json
 ```
 
-### `mnemosine isn calculate` (alias: calcular)
+### `mnemosyne isn calculate` (alias: calcular)
 
 ```
-Usage: mnemosine isn calculate|calcular [options]
+Usage: mnemosyne isn calculate|calcular [options]
 
 One pay run's ISN, one row per state, naming every rate that is missing instead
 of computing zero
@@ -12626,15 +12626,15 @@ Options:
 
 Examples:
   # The ISN of one pay run, state by state, with whatever is missing named.
-  mnemosine isn calculate --run 5f1c8e3a-0000-4000-8000-000000000001
+  mnemosyne isn calculate --run 5f1c8e3a-0000-4000-8000-000000000001
   # Only one state, for the paper that goes to that state.
-  mnemosine isn calculate --run 5f1c8e3a-0000-4000-8000-000000000001 --state JAL
+  mnemosyne isn calculate --run 5f1c8e3a-0000-4000-8000-000000000001 --state JAL
 ```
 
-## `mnemosine tax-deposit` (alias: entero)
+## `mnemosyne tax-deposit` (alias: entero)
 
 ```
-Usage: mnemosine tax-deposit|entero [options] [command]
+Usage: mnemosyne tax-deposit|entero [options] [command]
 
 Employer tax liabilities: what is owed, to whom, and by when
 
@@ -12651,10 +12651,10 @@ Commands:
   help [command]                   display help for command
 ```
 
-### `mnemosine tax-deposit list` (alias: listar)
+### `mnemosyne tax-deposit list` (alias: listar)
 
 ```
-Usage: mnemosine tax-deposit list|listar [options]
+Usage: mnemosyne tax-deposit list|listar [options]
 
 Accrued employer liabilities with their due date and status, soonest due first
 
@@ -12678,17 +12678,17 @@ Options:
 
 Examples:
   # What the employer still owes, soonest due first.
-  mnemosine tax-deposit list
+  mnemosyne tax-deposit list
   # One month, everything in it, including what is already deposited.
-  mnemosine tax-deposit list --period 2026-07 --all
+  mnemosyne tax-deposit list --period 2026-07 --all
   # Anything falling due before the 17th, as JSON for a reminder job.
-  mnemosine tax-deposit list --until 2026-08-17 --json
+  mnemosyne tax-deposit list --until 2026-08-17 --json
 ```
 
-### `mnemosine tax-deposit record` (alias: registrar)
+### `mnemosyne tax-deposit record` (alias: registrar)
 
 ```
-Usage: mnemosine tax-deposit record|registrar [options] <id>
+Usage: mnemosyne tax-deposit record|registrar [options] <id>
 
 Record that a US employer tax row was deposited: mark it deposited with its
 trace and day, and post Dr its payroll payable, Cr the payroll bank
@@ -12716,15 +12716,15 @@ The entry debits the payable the pay run credited (FIT and FICA for the 941 row,
 
 Examples:
   The 941 deposit of a payday, made through EFTPS on 5 August:
-    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05
+    mnemosyne tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05
   See the entry first, without writing anything:
-    mnemosine tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run
+    mnemosyne tax-deposit record 5f1c8e3a-0000-4000-8000-000000000979 --reference 270805-SYN-0001 --date 2026-08-05 --dry-run
 ```
 
-## `mnemosine garnishment` (alias: embargo)
+## `mnemosyne garnishment` (alias: embargo)
 
 ```
-Usage: mnemosine garnishment|embargo [options] [command]
+Usage: mnemosyne garnishment|embargo [options] [command]
 
 Court-ordered wage withholding: file an order, see the cascade, stop it
 
@@ -12738,10 +12738,10 @@ Commands:
   help [command]                         display help for command
 ```
 
-### `mnemosine garnishment record` (alias: registrar)
+### `mnemosyne garnishment record` (alias: registrar)
 
 ```
-Usage: mnemosine garnishment record|registrar [options] <employee>
+Usage: mnemosyne garnishment record|registrar [options] <employee>
 
 File a court order already dictated, with its basis, its authority and its caps
 
@@ -12778,24 +12778,24 @@ Examples:
   # A support order at 25 % of DISPOSABLE earnings. Both cap answers are
   # required and neither has a default: unanswered, the CCPA ceiling silently
   # becomes 60 % of disposable earnings instead of 50 %.
-  mnemosine garnishment record E-1042 --type child_support --percent-disposable 25 --supports-second-family yes --arrears-12wk no --court "Travis County District Court" --case 2026-DF-004417 --payee "Texas SDU" --start 2026-08-01
+  mnemosyne garnishment record E-1042 --type child_support --percent-disposable 25 --supports-second-family yes --arrears-12wk no --court "Travis County District Court" --case 2026-DF-004417 --payee "Texas SDU" --start 2026-08-01
   # A federal levy. It takes no amount flag — what it withholds is disposable
   # earnings minus the Pub 1494 exemption — and it refuses to be filed without
   # that exemption, because the absent figure is read as zero.
-  mnemosine garnishment record E-1042 --type tax_levy_federal --exempt-amount 462.50 --court "IRS ACS" --case "LEVY-668-W" --start 2026-08-01
+  mnemosyne garnishment record E-1042 --type tax_levy_federal --exempt-amount 462.50 --court "IRS ACS" --case "LEVY-668-W" --start 2026-08-01
   # Rehearse the real path and undo it: same refusals, same boundary, and it
   # prints the cascade the order would be joining. Nothing is written.
-  mnemosine garnishment record E-1042 --type creditor --percent-disposable 15 --court "JP Precinct 3" --start 2026-08-01 --dry-run
+  mnemosyne garnishment record E-1042 --type creditor --percent-disposable 15 --court "JP Precinct 3" --start 2026-08-01 --dry-run
   # A Mexican maintenance order at 20 % of the perceptions less the ISR and the
   # IMSS («previas deducciones de ley»); --percent-gross is the total of the
   # perceptions, --amount a fixed amount per pay period. It takes no CCPA flag.
-  mnemosine garnishment record MX-0007 --type pension_alimenticia --percent-disposable 20 --court "Juzgado Primero de lo Familiar" --case 1234/2026 --start 2026-10-01
+  mnemosyne garnishment record MX-0007 --type pension_alimenticia --percent-disposable 20 --court "Juzgado Primero de lo Familiar" --case 1234/2026 --start 2026-10-01
 ```
 
-### `mnemosine garnishment list` (alias: listar)
+### `mnemosyne garnishment list` (alias: listar)
 
 ```
-Usage: mnemosine garnishment list|listar [options] [employee]
+Usage: mnemosyne garnishment list|listar [options] [employee]
 
 List orders in the sequence money is taken: statutory rank, then priority, then
 date
@@ -12822,17 +12822,17 @@ Options:
 Examples:
   # Every live order of the entity, in the sequence money is actually taken:
   # statutory rank first, then priority, then start date.
-  mnemosine garnishment list
+  mnemosyne garnishment list
   # One worker, history included, so an archived order is visible too.
-  mnemosine garnishment list E-1042 --all
+  mnemosyne garnishment list E-1042 --all
   # Just the levies, as JSON for a reconciliation script.
-  mnemosine garnishment list --type tax_levy_federal --json
+  mnemosyne garnishment list --type tax_levy_federal --json
 ```
 
-### `mnemosine garnishment archive` (alias: archivar)
+### `mnemosyne garnishment archive` (alias: archivar)
 
 ```
-Usage: mnemosine garnishment archive|archivar [options] <id>
+Usage: mnemosyne garnishment archive|archivar [options] <id>
 
 Stop the withholding by clearing is_active, keeping the order and its history
 
@@ -12856,17 +12856,17 @@ Options:
 Examples:
   # Stop the withholding. This clears is_active, which is the only thing the
   # engine filters on; --reason is required because archiving is an undo.
-  mnemosine garnishment archive 7c1f0c6e-8b44-4a51-9a0a-2f1d9d0a51b3 --reason "order revoked, court notice 2026-09-12"
+  mnemosyne garnishment archive 7c1f0c6e-8b44-4a51-9a0a-2f1d9d0a51b3 --reason "order revoked, court notice 2026-09-12"
   # Same halt, recording the date the court set it aside. --as-of writes
   # end_date for the record: on its own it would stop nothing, because no
   # query in the system decides anything off that column.
-  mnemosine garnishment archive 7c1f0c6e-8b44-4a51-9a0a-2f1d9d0a51b3 --as-of 2026-09-12 --reason "balance satisfied"
+  mnemosyne garnishment archive 7c1f0c6e-8b44-4a51-9a0a-2f1d9d0a51b3 --as-of 2026-09-12 --reason "balance satisfied"
 ```
 
-## `mnemosine employee` (alias: empleado)
+## `mnemosyne employee` (alias: empleado)
 
 ```
-Usage: mnemosine employee|empleado [options] [command]
+Usage: mnemosyne employee|empleado [options] [command]
 
 The payroll roll: register an employee, see one record, list the roll, correct a
 postal code
@@ -12897,10 +12897,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-### `mnemosine employee create` (alias: crear)
+### `mnemosyne employee create` (alias: crear)
 
 ```
-Usage: mnemosine employee create|crear [options]
+Usage: mnemosyne employee create|crear [options]
 
 Register one employee from a JSON file with their tax identifiers
 
@@ -12926,17 +12926,17 @@ Examples:
   #   {"employee_number":"E-0042","first_name":"Ana","last_name":"Ruiz",
   #    "rfc":"RUAA900101AB1","curp":"RUAA900101MDFZNN09","nss":"12345678901",
   #    "sbc":450.25,"salary_type":"salary","annual_salary":180000}
-  mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01
+  mnemosyne employee create --file ana.json --country MX --hire-date 2026-10-01
   # Rehearse it: the real writer runs and is rolled back. Nothing is saved.
-  mnemosine employee create --file ana.json --country MX --hire-date 2026-10-01 --dry-run
+  mnemosyne employee create --file ana.json --country MX --hire-date 2026-10-01 --dry-run
   # Join a pay schedule of this same entity (another entity's is refused).
-  mnemosine employee create --file ana.json --pay-schedule 0b7e2c9a-5d41-4f3e-8a6b-1c2d3e4f5a6b
+  mnemosyne employee create --file ana.json --pay-schedule 0b7e2c9a-5d41-4f3e-8a6b-1c2d3e4f5a6b
 ```
 
-### `mnemosine employee show` (alias: ver)
+### `mnemosyne employee show` (alias: ver)
 
 ```
-Usage: mnemosine employee show|ver [options] <employee>
+Usage: mnemosyne employee show|ver [options] <employee>
 
 Show one employee record with tax identifiers masked
 
@@ -12958,17 +12958,17 @@ Options:
 Examples:
   # One record by the number on the payslip; RFC, CURP and NSS show only
   # their last three characters.
-  mnemosine employee show E-0042
+  mnemosyne employee show E-0042
   # For a shared screen: identifiers, e-mail and phone are hidden entirely.
-  mnemosine employee show E-0042 --redacted
+  mnemosyne employee show E-0042 --redacted
   # The same record as JSON, by id, for a script.
-  mnemosine employee show 3b2f6f0e-1c1d-4f5e-9a0b-7d6c5e4f3a21 --json
+  mnemosyne employee show 3b2f6f0e-1c1d-4f5e-9a0b-7d6c5e4f3a21 --json
 ```
 
-### `mnemosine employee list` (alias: listar)
+### `mnemosyne employee list` (alias: listar)
 
 ```
-Usage: mnemosine employee list|listar [options]
+Usage: mnemosyne employee list|listar [options]
 
 List the employees of the entity, active by default, with no tax identifiers
 
@@ -12990,17 +12990,17 @@ Options:
 
 Examples:
   # Active employees of the entity in use.
-  mnemosine employee list
+  mnemosyne employee list
   # Everyone, terminated included, as JSON.
-  mnemosine employee list --all --json
+  mnemosyne employee list --all --json
   # Only the Mexican roll, numbers only, to pipe into employee show.
-  mnemosine employee list --country MX -q
+  mnemosyne employee list --country MX -q
 ```
 
-### `mnemosine employee edit` (alias: editar)
+### `mnemosyne employee edit` (alias: editar)
 
 ```
-Usage: mnemosine employee edit|editar [options] <employee>
+Usage: mnemosyne employee edit|editar [options] <employee>
 
 Correct what the payroll CFDI states of one employee: fiscal postal code, risk
 class, work state, integrated daily wage, SAT contract and regime, employee
@@ -13035,23 +13035,23 @@ Options:
 
 Examples:
   The postal code on the employee's tax status certificate:
-    mnemosine employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
+    mnemosyne employee edit E-0042 --postal-code 76028 --reason "Tax status certificate of November"
   The risk class and the state where the employee works:
-    mnemosine employee edit E-0042 --risk-class 2 --work-state QUE
+    mnemosyne employee edit E-0042 --risk-class 2 --work-state QUE
   A worker of a border entity who works in the general zone:
-    mnemosine employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"
+    mnemosyne employee edit E-0042 --minimum-wage-zone general --reason "Works at the Querétaro plant"
   An asimilado recorded with the regime of a wage earner:
-    mnemosine employee edit E-0042 --sat-contract 09 --sat-regime 09
+    mnemosyne employee edit E-0042 --sat-contract 09 --sat-regime 09
   RFC, CURP and NSS from a file, a JSON object with "rfc", "curp" and "nss", so they never reach shell history:
-    mnemosine employee edit E-0042 --file ana-ids.json
+    mnemosyne employee edit E-0042 --file ana-ids.json
   A US employee's new Form W-4, a JSON object with its fields, such as "form_year" and "filing_status":
-    mnemosine employee edit US-0007 --w4 w4-2026.json --reason "New W-4 furnished on 1 August"
+    mnemosyne employee edit US-0007 --w4 w4-2026.json --reason "New W-4 furnished on 1 August"
 ```
 
-### `mnemosine employee opening-ytd` (alias: acumulado-inicial)
+### `mnemosyne employee opening-ytd` (alias: acumulado-inicial)
 
 ```
-Usage: mnemosine employee opening-ytd|acumulado-inicial [options] [command]
+Usage: mnemosyne employee opening-ytd|acumulado-inicial [options] [command]
 
 Wages a US worker was paid in a year before payroll ran here, which count toward
 the yearly caps
@@ -13069,10 +13069,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-#### `mnemosine employee opening-ytd add` (alias: agregar)
+#### `mnemosyne employee opening-ytd add` (alias: agregar)
 
 ```
-Usage: mnemosine employee opening-ytd add|agregar [options] <employee>
+Usage: mnemosyne employee opening-ytd add|agregar [options] <employee>
 
 Record the wages of a year paid before the system for one base, with its source;
 a correction is another add
@@ -13102,15 +13102,15 @@ Every pay run of that year adds the figure to what the system paid before it: So
 
 Examples:
   FUTA wages of 2026 paid through the previous provider:
-    mnemosine employee opening-ytd add US-0007 --year 2026 --base futa --wages 7000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"
+    mnemosyne employee opening-ytd add US-0007 --year 2026 --base futa --wages 7000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"
   Texas SUTA wages of the same months:
-    mnemosine employee opening-ytd add US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"
+    mnemosyne employee opening-ytd add US-0007 --year 2026 --base suta --state TX --wages 9000.00 --source "Previous provider YTD register, 30 Jun 2026" --reason "Payroll moved here on 1 July"
 ```
 
-#### `mnemosine employee opening-ytd list` (alias: listar)
+#### `mnemosyne employee opening-ytd list` (alias: listar)
 
 ```
-Usage: mnemosine employee opening-ytd list|listar [options] <employee>
+Usage: mnemosyne employee opening-ytd list|listar [options] <employee>
 
 List the wages paid before the system recorded for a worker, every correction
 included; read only
@@ -13134,15 +13134,15 @@ Each row is one figure as recorded, with its source and reason; for the same yea
 
 Examples:
   The figures of the worker numbered US-0007:
-    mnemosine employee opening-ytd list US-0007
+    mnemosyne employee opening-ytd list US-0007
   The same, as JSON:
-    mnemosine employee opening-ytd list US-0007 --json
+    mnemosyne employee opening-ytd list US-0007 --json
 ```
 
-### `mnemosine employee benefit-terms` (alias: prestaciones)
+### `mnemosyne employee benefit-terms` (alias: prestaciones)
 
 ```
-Usage: mnemosine employee benefit-terms|prestaciones [options] [command]
+Usage: mnemosyne employee benefit-terms|prestaciones [options] [command]
 
 A worker's own aguinaldo days, vacation premium and extra vacation days, dated,
 over the entity's answers
@@ -13159,10 +13159,10 @@ Commands:
   help [command]                    display help for command
 ```
 
-#### `mnemosine employee benefit-terms set` (alias: fijar)
+#### `mnemosyne employee benefit-terms set` (alias: fijar)
 
 ```
-Usage: mnemosine employee benefit-terms set|fijar [options] <employee>
+Usage: mnemosyne employee benefit-terms set|fijar [options] <employee>
 
 Declare from a date whether the worker inherits the entity's benefits or has
 their own; only the entity's administrator
@@ -13192,15 +13192,15 @@ The settlement and the monthly benefit accrual read the terms in force on the da
 
 Examples:
   A contract that grants 30 days of aguinaldo from 1 January 2026:
-    mnemosine employee benefit-terms set E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Individual contract, clause 7"
+    mnemosyne employee benefit-terms set E-0042 --terms employee_override --effective-from 2026-01-01 --year-end-bonus-days 30 --source "Individual contract, clause 7"
   Back to the entity's answers from 1 January 2027:
-    mnemosine employee benefit-terms set E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Addendum of 15 Dec 2026"
+    mnemosyne employee benefit-terms set E-0042 --terms inherit_entity --effective-from 2027-01-01 --source "Addendum of 15 Dec 2026"
 ```
 
-#### `mnemosine employee benefit-terms list` (alias: listar)
+#### `mnemosyne employee benefit-terms list` (alias: listar)
 
 ```
-Usage: mnemosine employee benefit-terms list|listar [options] <employee>
+Usage: mnemosyne employee benefit-terms list|listar [options] <employee>
 
 List a worker's declared benefit terms, the latest date first; read only
 
@@ -13223,15 +13223,15 @@ Each row is one declaration as recorded, with its source. The one in force on a 
 
 Examples:
   The terms of the worker numbered E-0042:
-    mnemosine employee benefit-terms list E-0042
+    mnemosyne employee benefit-terms list E-0042
   The same, as JSON:
-    mnemosine employee benefit-terms list E-0042 --json
+    mnemosyne employee benefit-terms list E-0042 --json
 ```
 
-## `mnemosine payslip` (alias: recibo)
+## `mnemosyne payslip` (alias: recibo)
 
 ```
-Usage: mnemosine payslip|recibo [options] [command]
+Usage: mnemosyne payslip|recibo [options] [command]
 
 Paychecks of a pay run: list them, show one with its lines
 
@@ -13246,10 +13246,10 @@ Commands:
   help [command]           display help for command
 ```
 
-### `mnemosine payslip list` (alias: listar)
+### `mnemosyne payslip list` (alias: listar)
 
 ```
-Usage: mnemosine payslip list|listar [options]
+Usage: mnemosyne payslip list|listar [options]
 
 List the paychecks of a run with gross, net and stamp status; no tax identifiers
 
@@ -13271,17 +13271,17 @@ Options:
 
 Examples:
   # The paychecks of a run, by employee number; no tax identifier is printed.
-  mnemosine payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
+  mnemosyne payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d
   # Only the paychecks whose CFDI is still to stamp, twenty at a time.
-  mnemosine payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --status pending -n 20
+  mnemosyne payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --status pending -n 20
   # As JSON, to pick the id of one paycheck.
-  mnemosine payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --json
+  mnemosyne payslip list --run 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --json
 ```
 
-### `mnemosine payslip show` (alias: ver)
+### `mnemosyne payslip show` (alias: ver)
 
 ```
-Usage: mnemosine payslip show|ver [options] <id>
+Usage: mnemosyne payslip show|ver [options] <id>
 
 Show one paycheck: totals from gross to net and every earning, deduction and tax
 line
@@ -13303,15 +13303,15 @@ Options:
 
 Examples:
   # One paycheck: the totals, then every earning, deduction and tax line.
-  mnemosine payslip show 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b
+  mnemosyne payslip show 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b
   # For a shared screen: RFC, CURP and NSS hidden entirely.
-  mnemosine payslip show 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b --redacted
+  mnemosyne payslip show 5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b --redacted
 ```
 
-## `mnemosine imss`
+## `mnemosyne imss`
 
 ```
-Usage: mnemosine imss [options] [command]
+Usage: mnemosyne imss [options] [command]
 
 IMSS obligations of the employer: the monthly quota reconciliation sheet
 
@@ -13325,10 +13325,10 @@ Commands:
   help [command]  display help for command
 ```
 
-### `mnemosine imss sua`
+### `mnemosyne imss sua`
 
 ```
-Usage: mnemosine imss sua [options] [command]
+Usage: mnemosyne imss sua [options] [command]
 
 The reconciliation sheet of a month's IMSS and INFONAVIT quotas against the
 employer liability. The SUA does not import this file
@@ -13345,10 +13345,10 @@ Commands:
   help [command]             display help for command
 ```
 
-#### `mnemosine imss sua export` (alias: exportar)
+#### `mnemosyne imss sua export` (alias: exportar)
 
 ```
-Usage: mnemosine imss sua export|exportar [options]
+Usage: mnemosyne imss sua export|exportar [options]
 
 Build the reconciliation sheet of a month's IMSS and INFONAVIT quotas from the
 approved paychecks, checked against the employer liability. The SUA does not
@@ -13370,19 +13370,19 @@ Options:
 
 Examples:
   # The July reconciliation sheet, written to a file. The SUA does not import it.
-  mnemosine imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt
+  mnemosyne imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt
   # Without -o the file goes to stdout, byte for byte, so it can be diffed.
-  mnemosine imss sua export --period 2026-07 > cotejo_cuotas_2026-07.txt
+  mnemosyne imss sua export --period 2026-07 > cotejo_cuotas_2026-07.txt
   # What was exported, as JSON, for a script.
-  mnemosine imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt --json
+  mnemosyne imss sua export --period 2026-07 -o cotejo_cuotas_2026-07.txt --json
   # Build and check the month without writing the file or recording it.
-  mnemosine imss sua export --period 2026-07 --dry-run
+  mnemosyne imss sua export --period 2026-07 --dry-run
 ```
 
-## `mnemosine cashflow` (alias: flujo)
+## `mnemosyne cashflow` (alias: flujo)
 
 ```
-Usage: mnemosine cashflow|flujo [options] [command]
+Usage: mnemosyne cashflow|flujo [options] [command]
 
 Statement of cash flows (NIF B-2 / ASC 230): build it, and tie it to real cash
 
@@ -13399,10 +13399,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-### `mnemosine cashflow generate` (alias: generar)
+### `mnemosyne cashflow generate` (alias: generar)
 
 ```
-Usage: mnemosine cashflow generate|generar [options]
+Usage: mnemosyne cashflow generate|generar [options]
 
 Build the statement of cash flows for a period, with the tie-out to real cash
 
@@ -13428,16 +13428,16 @@ Options:
 Examples:
   # The statement for a closed month, with its tie-out to real cash. The method
   # comes from the `flujo_efectivo_metodo` policy unless you override it.
-  mnemosine cashflow generate --period 2026-07
+  mnemosyne cashflow generate --period 2026-07
   # The direct method when the firm answered the panel the other way, or when a
   # working paper needs both presentations side by side.
-  mnemosine cashflow generate --period 2026-07 --method direct --format csv -o flujo-julio.csv
+  mnemosyne cashflow generate --period 2026-07 --method direct --format csv -o flujo-julio.csv
 ```
 
-### `mnemosine cashflow reconcile` (alias: conciliar)
+### `mnemosyne cashflow reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine cashflow reconcile|conciliar [options]
+Usage: mnemosyne cashflow reconcile|conciliar [options]
 
 Reconcile the derived statement of cash flows against the real movement of cash
 and equivalents, and print the residue instead of absorbing it
@@ -13463,16 +13463,16 @@ Options:
 Examples:
   # Tie the derived statement against the real movement of cash: the residue is
   # PRINTED, never absorbed, because a statement that always ties proves nothing.
-  mnemosine cashflow reconcile --period 2026-07
+  mnemosyne cashflow reconcile --period 2026-07
   # When there IS a residue: the journal lines that most likely explain it —
   # suspects, not a verdict — and --strict to make CI stop on it (exit 4).
-  mnemosine cashflow reconcile --period 2026-07 --show-candidates --strict
+  mnemosyne cashflow reconcile --period 2026-07 --show-candidates --strict
 ```
 
-## `mnemosine statement` (alias: estado-financiero)
+## `mnemosyne statement` (alias: estado-financiero)
 
 ```
-Usage: mnemosine statement|estado-financiero [options] [command]
+Usage: mnemosyne statement|estado-financiero [options] [command]
 
 The financial statements that are not a report of their own yet: the statement
 of changes in equity
@@ -13486,10 +13486,10 @@ Commands:
   help [command]  display help for command
 ```
 
-### `mnemosine statement equity` (alias: capital)
+### `mnemosyne statement equity` (alias: capital)
 
 ```
-Usage: mnemosine statement equity|capital [options] [command]
+Usage: mnemosyne statement equity|capital [options] [command]
 
 Statement of changes in equity, by component, tied to the balance sheet
 
@@ -13505,10 +13505,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine statement equity show` (alias: ver)
+#### `mnemosyne statement equity show` (alias: ver)
 
 ```
-Usage: mnemosine statement equity show|ver [options]
+Usage: mnemosyne statement equity show|ver [options]
 
 Print the changes in equity of a period: contributed capital, reserves,
 accumulated results, result of the year and ORI, from the opening to the closing
@@ -13532,15 +13532,15 @@ Options:
 
 Examples:
   The changes in equity of the fiscal year, tied to the balance sheet:
-    mnemosine statement equity show --period FY2026
+    mnemosyne statement equity show --period FY2026
   One half of the year, as CSV for the working paper:
-    mnemosine statement equity show --since 2026-07-01 --until 2026-12-31 --format csv
+    mnemosyne statement equity show --since 2026-07-01 --until 2026-12-31 --format csv
 ```
 
-## `mnemosine tie-out` (alias: amarre)
+## `mnemosyne tie-out` (alias: amarre)
 
 ```
-Usage: mnemosine tie-out|amarre [options] [command]
+Usage: mnemosyne tie-out|amarre [options] [command]
 
 Ties between figures that have to be the same: the financial statements against
 each other
@@ -13558,10 +13558,10 @@ Commands:
   help [command]             display help for command
 ```
 
-### `mnemosine tie-out check` (alias: verificar)
+### `mnemosyne tie-out check` (alias: verificar)
 
 ```
-Usage: mnemosine tie-out check|verificar [options]
+Usage: mnemosyne tie-out check|verificar [options]
 
 Compare the figures the financial statements share, each with its two amounts
 and their difference: the profit in the income statement, the balance sheet and
@@ -13588,15 +13588,15 @@ Options:
 
 Examples:
   Every tie between the statements of the fiscal year:
-    mnemosine tie-out check --scope statements --period FY2026
+    mnemosyne tie-out check --scope statements --period FY2026
   One month, and exit 4 as well when a tie does not apply:
-    mnemosine tie-out check --scope statements --period 2026-07 --strict
+    mnemosyne tie-out check --scope statements --period 2026-07 --strict
 ```
 
-## `mnemosine audit` (alias: auditoria)
+## `mnemosyne audit` (alias: auditoria)
 
 ```
-Usage: mnemosine audit|auditoria [options] [command]
+Usage: mnemosyne audit|auditoria [options] [command]
 
 Read the audit trail: who changed what, when, and from which value
 
@@ -13611,10 +13611,10 @@ Commands:
   help [command]           display help for command
 ```
 
-### `mnemosine audit list` (alias: listar)
+### `mnemosyne audit list` (alias: listar)
 
 ```
-Usage: mnemosine audit list|listar [options]
+Usage: mnemosyne audit list|listar [options]
 
 Audit trail of mutations: who, when, which object, and which fields changed
 
@@ -13639,15 +13639,15 @@ Options:
 
 Examples:
   # Who touched the ledger last week, newest first.
-  mnemosine audit list --object ledger --since 2026-07-01 --until 2026-07-31
+  mnemosyne audit list --object ledger --since 2026-07-01 --until 2026-07-31
   # Only what the agent posted, which is the question a reviewer asks first.
-  mnemosine audit list --actor agent --action post --limit 20
+  mnemosyne audit list --actor agent --action post --limit 20
 ```
 
-### `mnemosine audit show` (alias: ver)
+### `mnemosyne audit show` (alias: ver)
 
 ```
-Usage: mnemosine audit show|ver [options] <id>
+Usage: mnemosyne audit show|ver [options] <id>
 
 One audit entry in full: the value before, the value after, and the reason
 
@@ -13667,15 +13667,15 @@ Options:
 
 Examples:
   # One entry in full: the value before, the value after and the reason.
-  mnemosine audit show 3f2504e0-4f89-11d3-9a0c-0305e82c3301
+  mnemosyne audit show 3f2504e0-4f89-11d3-9a0c-0305e82c3301
   # The same row as JSON, to diff it against another environment.
-  mnemosine audit show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
+  mnemosyne audit show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json
 ```
 
-## `mnemosine subscription` (alias: suscripcion)
+## `mnemosyne subscription` (alias: suscripcion)
 
 ```
-Usage: mnemosine subscription|suscripcion [options] [command]
+Usage: mnemosyne subscription|suscripcion [options] [command]
 
 Outbound event subscriptions: who we notify, and what we could not deliver
 
@@ -13687,10 +13687,10 @@ Commands:
   help [command]    display help for command
 ```
 
-### `mnemosine subscription delivery` (alias: entrega)
+### `mnemosyne subscription delivery` (alias: entrega)
 
 ```
-Usage: mnemosine subscription delivery|entrega [options] [command]
+Usage: mnemosyne subscription delivery|entrega [options] [command]
 
 Outbound delivery log and retries
 
@@ -13705,17 +13705,17 @@ Commands:
   help [command]          display help for command
 ```
 
-#### `mnemosine subscription delivery sweep` (alias: barrer)
+#### `mnemosyne subscription delivery sweep` (alias: barrer)
 
 ```
-Usage: mnemosine subscription delivery sweep|barrer [options]
+Usage: mnemosyne subscription delivery sweep|barrer [options]
 
 Retry every outbound delivery whose retry time has passed, with exponential
 backoff; deliveries that exhaust their attempts are declared dead and reported
 (call this from cron)
 
 Options:
-  -t, --tenant <id>        Tenant to sweep (defaults to MNEMOSINE_TENANT)
+  -t, --tenant <id>        Tenant to sweep (defaults to MNEMOSYNE_TENANT)
   --all-tenants            Sweep every active tenant, each under its own tenant
                            context
   -n, --limit <n>          Max deliveries per tenant in this pass (default:
@@ -13732,17 +13732,17 @@ Options:
 
 Examples:
   # The rehearsal: it reports what it WOULD retry and posts to nobody.
-  mnemosine subscription delivery sweep --all-tenants --dry-run
+  mnemosyne subscription delivery sweep --all-tenants --dry-run
   # The line that goes in the crontab, every five minutes.
-  mnemosine subscription delivery sweep --all-tenants --live --yes --json
+  mnemosyne subscription delivery sweep --all-tenants --live --yes --json
   # One firm only, with a smaller batch per pass.
-  mnemosine subscription delivery sweep --tenant 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --limit 50 --live -y
+  mnemosyne subscription delivery sweep --tenant 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --limit 50 --live -y
 ```
 
-## `mnemosine backup` (alias: respaldo)
+## `mnemosyne backup` (alias: respaldo)
 
 ```
-Usage: mnemosine backup|respaldo [options] [command]
+Usage: mnemosyne backup|respaldo [options] [command]
 
 Logical backups of the whole installation (create, list, verify by rehearsing
 the restore, restore) and per-tenant logical exports (export)
@@ -13775,28 +13775,28 @@ Commands:
   help [command]                      display help for command
 ```
 
-### `mnemosine backup create` (alias: crear)
+### `mnemosyne backup create` (alias: crear)
 
 ```
-Usage: mnemosine backup create|crear [options]
+Usage: mnemosyne backup create|crear [options]
 
 Take a logical dump of the WHOLE installation, sealed with the key in
 BACKUP_KEY_FILE, with its schema-version manifest
 
 Options:
   -t, --tenant <id>        NOT here: this dump is not scoped. A per-tenant
-                           archive is `mnemosine backup export --tenant <id>`
-  -e, --entity <idOrName>  NOT here: a per-entity archive is `mnemosine backup
+                           archive is `mnemosyne backup export --tenant <id>`
+  -e, --entity <idOrName>  NOT here: a per-entity archive is `mnemosyne backup
                            export --entity <idOrName>`
   --target <dir>           directory to write into (default: ./respaldos)
   --json                   JSON output
   -h, --help               display help for command
 ```
 
-### `mnemosine backup export` (alias: exportar)
+### `mnemosyne backup export` (alias: exportar)
 
 ```
-Usage: mnemosine backup export|exportar [options]
+Usage: mnemosyne backup export|exportar [options]
 
 Logical EXPORT of ONE tenant (or one entity): consistent, scoped by the
 database's own RLS, with a manifest. NOT a restorable backup. Sealed with the
@@ -13804,17 +13804,17 @@ key in BACKUP_KEY_FILE
 
 Options:
   -t, --tenant <id>        tenant (firm) to export (defaults to --tenant /
-                           MNEMOSINE_TENANT)
+                           MNEMOSYNE_TENANT)
   -e, --entity <idOrName>  narrow it further to one legal entity of that tenant
   --target <dir>           directory to write into (default: ./respaldos)
   --json                   JSON output
   -h, --help               display help for command
 ```
 
-### `mnemosine backup decrypt` (alias: descifrar)
+### `mnemosyne backup decrypt` (alias: descifrar)
 
 ```
-Usage: mnemosine backup decrypt|descifrar [options] <file>
+Usage: mnemosyne backup decrypt|descifrar [options] <file>
 
 Open an export with the key in BACKUP_KEY_FILE and write its content to a new
 file; it does not open backups, which are restored
@@ -13830,13 +13830,13 @@ Options:
   -h, --help           display help for command
 
 Example:
-  $ mnemosine backup decrypt ./exports/firm.sealed --output ./firm.ndjson
+  $ mnemosyne backup decrypt ./exports/firm.sealed --output ./firm.ndjson
 ```
 
-### `mnemosine backup list` (alias: listar)
+### `mnemosyne backup list` (alias: listar)
 
 ```
-Usage: mnemosine backup list|listar [options]
+Usage: mnemosyne backup list|listar [options]
 
 List known backups and exports with their date, scope, size, schema version and
 whether their hash still matches
@@ -13858,10 +13858,10 @@ Options:
   -h, --help                               display help for command
 ```
 
-### `mnemosine backup verify` (alias: comprobar)
+### `mnemosyne backup verify` (alias: comprobar)
 
 ```
-Usage: mnemosine backup verify|comprobar [options] <file>
+Usage: mnemosyne backup verify|comprobar [options] <file>
 
 Verify a backup against its manifest; with --restore, rehearse the restore and
 run the ledger checks
@@ -13884,10 +13884,10 @@ Options:
   -h, --help                               display help for command
 ```
 
-### `mnemosine backup restore` (alias: restaurar)
+### `mnemosyne backup restore` (alias: restaurar)
 
 ```
-Usage: mnemosine backup restore|restaurar [options] <file>
+Usage: mnemosyne backup restore|restaurar [options] <file>
 
 Restore a backup into a NEW database; never over an existing one
 
@@ -13911,10 +13911,10 @@ Options:
   -h, --help               display help for command
 ```
 
-## `mnemosine vault` (alias: boveda)
+## `mnemosyne vault` (alias: boveda)
 
 ```
-Usage: mnemosine vault|boveda [options] [command]
+Usage: mnemosyne vault|boveda [options] [command]
 
 The vault of secrets on this machine: the e.firma and the API keys, encrypted
 
@@ -13926,10 +13926,10 @@ Commands:
   help [command]  display help for command
 ```
 
-### `mnemosine vault key` (alias: llave)
+### `mnemosyne vault key` (alias: llave)
 
 ```
-Usage: mnemosine vault key|llave [options] [command]
+Usage: mnemosyne vault key|llave [options] [command]
 
 The key file that opens the local-file vault
 
@@ -13945,10 +13945,10 @@ Commands:
   help [command]          display help for command
 ```
 
-#### `mnemosine vault key create` (alias: crear)
+#### `mnemosyne vault key create` (alias: crear)
 
 ```
-Usage: mnemosine vault key create|crear [options]
+Usage: mnemosyne vault key create|crear [options]
 
 Create a new random key file for the local-file vault; it never overwrites a
 file and prints only the key id
@@ -13960,22 +13960,22 @@ Options:
   -h, --help           display help for command
 
 Examples:
-  mnemosine vault key create --output /etc/mnemosine/vault.key
+  mnemosyne vault key create --output /etc/mnemosyne/vault.key
 
 Keep two offline copies of the key file, never beside the backups. A lost key cannot be recovered.
 ```
 
-#### `mnemosine vault key rotate` (alias: rotar)
+#### `mnemosyne vault key rotate` (alias: rotar)
 
 ```
-Usage: mnemosine vault key rotate|rotar [options]
+Usage: mnemosyne vault key rotate|rotar [options]
 
 Encrypt every secret of the local-file vault again under a new key; run it with
 the API and the jobs stopped
 
 Options:
   --new-key-file <file>    the new key file, an absolute path; create it first
-                           with `mnemosine vault key create`
+                           with `mnemosyne vault key create`
   -y, --yes                skip the confirmation prompt
   --dry-run                compute and show the full effect; write nothing and
                            call nothing external
@@ -13984,17 +13984,17 @@ Options:
   -h, --help               display help for command
 
 Examples:
-  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key --dry-run
-  mnemosine vault key rotate --new-key-file /etc/mnemosine/vault-2.key
+  mnemosyne vault key rotate --new-key-file /etc/mnemosyne/vault-2.key --dry-run
+  mnemosyne vault key rotate --new-key-file /etc/mnemosyne/vault-2.key
 
 VAULT_KEY_FILE names the current key until the rotation ends; then point it to the new one.
 If it is interrupted, run the same command again: it goes on where it stopped.
 ```
 
-## `mnemosine config` (alias: configuracion)
+## `mnemosyne config` (alias: configuracion)
 
 ```
-Usage: mnemosine config|configuracion [options] [command]
+Usage: mnemosyne config|configuracion [options] [command]
 
 The settings of the folder you work in
 
@@ -14007,10 +14007,10 @@ Commands:
   help [command]             display help for command
 ```
 
-### `mnemosine config approve` (alias: aprobar)
+### `mnemosyne config approve` (alias: aprobar)
 
 ```
-Usage: mnemosine config approve|aprobar [options]
+Usage: mnemosyne config approve|aprobar [options]
 
 Approve, for you alone, the .env of this folder, so that its settings are taken
 (as direnv allow)
@@ -14021,19 +14021,19 @@ Options:
 
 It shows the path of the file and the names of the variables it sets, never a value, and asks.
 The approval is for that file with that content: when it changes, it asks again. The .env of the
-folder where mnemosine is installed, and your own ~/.mnemosine/.env, need no approval.
-Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosine/project-approvals.json.
+folder where mnemosyne is installed, and your own ~/.mnemosyne/.env, need no approval.
+Without a terminal it needs --yes. To withdraw every approval, delete ~/.mnemosyne/project-approvals.json.
 Examples:
   See what the .env of this folder sets, and approve it:
-    mnemosine config approve
+    mnemosyne config approve
   The same for a scheduled job, with the account that runs it and once you have read the file:
-    mnemosine config approve --yes
+    mnemosyne config approve --yes
 ```
 
-## `mnemosine report` (alias: reporte)
+## `mnemosyne report` (alias: reporte)
 
 ```
-Usage: mnemosine report|reporte [options] [command]
+Usage: mnemosyne report|reporte [options] [command]
 
 Financial statements, trial balance, general ledger and ageing
 
@@ -14053,10 +14053,10 @@ Commands:
   help [command]                     display help for command
 ```
 
-### `mnemosine report trial-balance` (alias: balanza)
+### `mnemosyne report trial-balance` (alias: balanza)
 
 ```
-Usage: mnemosine report trial-balance|balanza [options] [command]
+Usage: mnemosyne report trial-balance|balanza [options] [command]
 
 Trial balance
 
@@ -14069,10 +14069,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine report trial-balance show` (alias: ver)
+#### `mnemosyne report trial-balance show` (alias: ver)
 
 ```
-Usage: mnemosine report trial-balance show|ver [options]
+Usage: mnemosyne report trial-balance show|ver [options]
 
 Debits, credits and ending balance by account, with the footing
 
@@ -14100,17 +14100,17 @@ Options:
 
 Examples:
   # The activity of July 2026, by account, with the footing.
-  mnemosine report trial-balance show --period 2026-07
+  mnemosyne report trial-balance show --period 2026-07
   # Cumulative to a cutoff date, rolled up to two levels, zero balances omitted.
-  mnemosine report trial-balance show --as-of 2026-07-31 --level 2 --exclude-zero
+  mnemosyne report trial-balance show --as-of 2026-07-31 --level 2 --exclude-zero
   # The same figures as CSV, to hand over with the close.
-  mnemosine report trial-balance show --period 2026-07 --format csv --output balanza-2026-07.csv
+  mnemosyne report trial-balance show --period 2026-07 --format csv --output balanza-2026-07.csv
 ```
 
-### `mnemosine report balance-sheet` (alias: balance)
+### `mnemosyne report balance-sheet` (alias: balance)
 
 ```
-Usage: mnemosine report balance-sheet|balance [options] [command]
+Usage: mnemosyne report balance-sheet|balance [options] [command]
 
 Balance sheet
 
@@ -14123,10 +14123,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine report balance-sheet show` (alias: ver)
+#### `mnemosyne report balance-sheet show` (alias: ver)
 
 ```
-Usage: mnemosine report balance-sheet show|ver [options]
+Usage: mnemosyne report balance-sheet show|ver [options]
 
 Assets, liabilities and equity at a cutoff date, in natural sign
 
@@ -14153,15 +14153,15 @@ Options:
 
 Examples:
   # Assets, liabilities and equity at the cutoff date, in natural sign.
-  mnemosine report balance-sheet show --as-of 2026-07-31
+  mnemosyne report balance-sheet show --as-of 2026-07-31
   # At the end of a fiscal period, as JSON.
-  mnemosine report balance-sheet show --period 2026-07 --json
+  mnemosyne report balance-sheet show --period 2026-07 --json
 ```
 
-### `mnemosine report income-statement` (alias: resultados)
+### `mnemosyne report income-statement` (alias: resultados)
 
 ```
-Usage: mnemosine report income-statement|resultados [options] [command]
+Usage: mnemosyne report income-statement|resultados [options] [command]
 
 Income statement
 
@@ -14174,10 +14174,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine report income-statement show` (alias: ver)
+#### `mnemosyne report income-statement show` (alias: ver)
 
 ```
-Usage: mnemosine report income-statement show|ver [options]
+Usage: mnemosyne report income-statement show|ver [options]
 
 Revenue, expenses and net income for a period; with NIF books, also the
 comprehensive income
@@ -14205,15 +14205,15 @@ Options:
 
 Examples:
   # Revenue, expenses and net income for one month (with NIF books, the comprehensive income too).
-  mnemosine report income-statement show --period 2026-07
+  mnemosyne report income-statement show --period 2026-07
   # The first half of the year, as markdown for the board pack.
-  mnemosine report income-statement show --since 2026-01-01 --until 2026-06-30 --format md
+  mnemosyne report income-statement show --since 2026-01-01 --until 2026-06-30 --format md
 ```
 
-### `mnemosine report general-ledger` (alias: mayor)
+### `mnemosyne report general-ledger` (alias: mayor)
 
 ```
-Usage: mnemosine report general-ledger|mayor [options] [command]
+Usage: mnemosyne report general-ledger|mayor [options] [command]
 
 General ledger detail
 
@@ -14226,10 +14226,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine report general-ledger show` (alias: ver)
+#### `mnemosyne report general-ledger show` (alias: ver)
 
 ```
-Usage: mnemosine report general-ledger show|ver [options]
+Usage: mnemosyne report general-ledger show|ver [options]
 
 Posted movements line by line, filterable by account and date
 
@@ -14256,15 +14256,15 @@ Options:
 
 Examples:
   # Every posted movement of the peso bank account during July 2026.
-  mnemosine report general-ledger show --account 1111 --period 2026-07
+  mnemosyne report general-ledger show --account 1111 --period 2026-07
   # The receivables control account over a date range, as CSV.
-  mnemosine report general-ledger show --account 1120 --since 2026-07-01 --until 2026-07-31 --format csv
+  mnemosyne report general-ledger show --account 1120 --since 2026-07-01 --until 2026-07-31 --format csv
 ```
 
-### `mnemosine report aged-receivable` (alias: antiguedad-cobrar)
+### `mnemosyne report aged-receivable` (alias: antiguedad-cobrar)
 
 ```
-Usage: mnemosine report aged-receivable|antiguedad-cobrar [options] [command]
+Usage: mnemosyne report aged-receivable|antiguedad-cobrar [options] [command]
 
 Aged receivables
 
@@ -14277,10 +14277,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine report aged-receivable show` (alias: ver)
+#### `mnemosyne report aged-receivable show` (alias: ver)
 
 ```
-Usage: mnemosine report aged-receivable show|ver [options]
+Usage: mnemosyne report aged-receivable show|ver [options]
 
 Open customer invoices by age bucket, with the amount still due
 
@@ -14306,15 +14306,15 @@ Options:
 
 Examples:
   # What customers owe, bucketed by age, as of today.
-  mnemosine report aged-receivable show
+  mnemosyne report aged-receivable show
   # As of the close date, as CSV for the AR working paper.
-  mnemosine report aged-receivable show --as-of 2026-07-31 --format csv
+  mnemosyne report aged-receivable show --as-of 2026-07-31 --format csv
 ```
 
-### `mnemosine report aged-payable` (alias: antiguedad-pagar)
+### `mnemosyne report aged-payable` (alias: antiguedad-pagar)
 
 ```
-Usage: mnemosine report aged-payable|antiguedad-pagar [options] [command]
+Usage: mnemosyne report aged-payable|antiguedad-pagar [options] [command]
 
 Aged payables
 
@@ -14326,10 +14326,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine report aged-payable show` (alias: ver)
+#### `mnemosyne report aged-payable show` (alias: ver)
 
 ```
-Usage: mnemosine report aged-payable show|ver [options]
+Usage: mnemosyne report aged-payable show|ver [options]
 
 Open vendor bills by age bucket, with the amount still due
 
@@ -14355,15 +14355,15 @@ Options:
 
 Examples:
   # What we owe vendors, bucketed by age, as of today.
-  mnemosine report aged-payable show
+  mnemosyne report aged-payable show
   # As of the close date, as CSV for the AP working paper.
-  mnemosine report aged-payable show --as-of 2026-07-31 --format csv
+  mnemosyne report aged-payable show --as-of 2026-07-31 --format csv
 ```
 
-### `mnemosine report view` (alias: vista)
+### `mnemosyne report view` (alias: vista)
 
 ```
-Usage: mnemosine report view|vista [options] [command]
+Usage: mnemosyne report view|vista [options] [command]
 
 The reporting materialized views (mv_trial_balance, mv_account_balance_summary)
 
@@ -14378,10 +14378,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine report view show` (alias: ver)
+#### `mnemosyne report view show` (alias: ver)
 
 ```
-Usage: mnemosine report view show|ver [options]
+Usage: mnemosyne report view show|ver [options]
 
 Whether each reporting view still agrees with the ledger, and by how much
 
@@ -14402,15 +14402,15 @@ Options:
 
 Examples:
   # Whether each reporting view still agrees with the ledger, and by how much.
-  mnemosine report view show
+  mnemosyne report view show
   # As JSON, to gate a pipeline on the drift.
-  mnemosine report view show --json
+  mnemosyne report view show --json
 ```
 
-#### `mnemosine report view sync` (alias: sincronizar)
+#### `mnemosyne report view sync` (alias: sincronizar)
 
 ```
-Usage: mnemosine report view sync|sincronizar [options]
+Usage: mnemosyne report view sync|sincronizar [options]
 
 Rebuild the reporting materialized views from the ledger (firm-wide)
 
@@ -14430,15 +14430,15 @@ Options:
 
 Examples:
   # Rebuild every reporting view from the ledger. It is firm-wide, not per entity.
-  mnemosine report view sync
+  mnemosyne report view sync
   # Only the trial balance view, with an exclusive lock — needed the first time.
-  mnemosine report view sync --view mv_trial_balance --no-concurrently
+  mnemosyne report view sync --view mv_trial_balance --no-concurrently
 ```
 
-## `mnemosine ledger` (alias: mayor)
+## `mnemosyne ledger` (alias: mayor)
 
 ```
-Usage: mnemosine ledger|mayor [options] [command]
+Usage: mnemosyne ledger|mayor [options] [command]
 
 The general ledger itself: integrity checks, stale drafts, auxiliaries and
 balances
@@ -14460,10 +14460,10 @@ Commands:
   help [command]              display help for command
 ```
 
-### `mnemosine ledger check` (alias: verificar)
+### `mnemosyne ledger check` (alias: verificar)
 
 ```
-Usage: mnemosine ledger check|verificar [options]
+Usage: mnemosyne ledger check|verificar [options]
 
 Named ledger checks; with no flag runs the blocking ones and exits 4 on findings
 
@@ -14484,17 +14484,17 @@ Options:
 
 Examples:
   # The blocking checks; exit 4 if anything is found.
-  mnemosine ledger check
+  mnemosyne ledger check
   # One named check, scoped to a single account and period.
-  mnemosine ledger check --check balance --account 1120 --period 2026-07
+  mnemosyne ledger check --check balance --account 1120 --period 2026-07
   # Every check, with warnings blocking too.
-  mnemosine ledger check --check balance,audit-trail,continuity,year-sweep --strict
+  mnemosyne ledger check --check balance,audit-trail,continuity,year-sweep --strict
 ```
 
-### `mnemosine ledger stale-draft` (alias: borrador-viejo)
+### `mnemosyne ledger stale-draft` (alias: borrador-viejo)
 
 ```
-Usage: mnemosine ledger stale-draft|borrador-viejo [options] [command]
+Usage: mnemosyne ledger stale-draft|borrador-viejo [options] [command]
 
 Draft journal entries that have sat unposted too long
 
@@ -14507,10 +14507,10 @@ Commands:
   help [command]         display help for command
 ```
 
-#### `mnemosine ledger stale-draft list` (alias: listar)
+#### `mnemosyne ledger stale-draft list` (alias: listar)
 
 ```
-Usage: mnemosine ledger stale-draft list|listar [options]
+Usage: mnemosyne ledger stale-draft list|listar [options]
 
 Drafts older than N days — the number-one blocker of every close checklist
 
@@ -14533,15 +14533,15 @@ Options:
 
 Examples:
   # Drafts sitting unposted for more than 30 days.
-  mnemosine ledger stale-draft list
+  mnemosyne ledger stale-draft list
   # Older than a week and dated into one period, as CSV.
-  mnemosine ledger stale-draft list --days 7 --period 2026-07 --format csv
+  mnemosyne ledger stale-draft list --days 7 --period 2026-07 --format csv
 ```
 
-### `mnemosine ledger subcent` (alias: subcentavo)
+### `mnemosyne ledger subcent` (alias: subcentavo)
 
 ```
-Usage: mnemosine ledger subcent|subcentavo [options] [command]
+Usage: mnemosyne ledger subcent|subcentavo [options] [command]
 
 Balances posted with a fraction of a cent: the census, and the adjusting draft
 
@@ -14560,10 +14560,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine ledger subcent list` (alias: listar)
+#### `mnemosyne ledger subcent list` (alias: listar)
 
 ```
-Usage: mnemosine ledger subcent list|listar [options]
+Usage: mnemosyne ledger subcent list|listar [options]
 
 Each account whose balance holds a fraction of a cent, with the fraction and the
 months whose rounded trial balance does not square, and each parent account
@@ -14586,15 +14586,15 @@ Options:
 
 Examples:
   Every account whose balance holds a fraction of a cent, and the months that no longer square:
-    mnemosine ledger subcent list
+    mnemosyne ledger subcent list
   The same census for a script:
-    mnemosine ledger subcent list --json
+    mnemosyne ledger subcent list --json
 ```
 
-#### `mnemosine ledger subcent correct` (alias: corregir)
+#### `mnemosyne ledger subcent correct` (alias: corregir)
 
 ```
-Usage: mnemosine ledger subcent correct|corregir [options]
+Usage: mnemosyne ledger subcent correct|corregir [options]
 
 Leaves ONE adjusting draft, a line per account, in the first period that still
 admits entries; a person posts it with entry post
@@ -14613,13 +14613,13 @@ Options:
 
 Examples:
   One adjusting draft for what the census names; a person then reviews it and posts it with entry post:
-    mnemosine ledger subcent correct
+    mnemosyne ledger subcent correct
 ```
 
-### `mnemosine ledger auxiliary` (alias: auxiliar)
+### `mnemosyne ledger auxiliary` (alias: auxiliar)
 
 ```
-Usage: mnemosine ledger auxiliary|auxiliar [options] [command]
+Usage: mnemosyne ledger auxiliary|auxiliar [options] [command]
 
 Account auxiliary: beginning balance, movements, ending — the SAT XC shape
 
@@ -14632,10 +14632,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine ledger auxiliary show` (alias: ver)
+#### `mnemosyne ledger auxiliary show` (alias: ver)
 
 ```
-Usage: mnemosine ledger auxiliary show|ver [options]
+Usage: mnemosyne ledger auxiliary show|ver [options]
 
 One account, one period: beginning → every movement → ending
 
@@ -14658,15 +14658,15 @@ Options:
 
 Examples:
   # One account, one period: beginning balance, every movement, ending balance.
-  mnemosine ledger auxiliary show --account 1120 --period 2026-07
+  mnemosyne ledger auxiliary show --account 1120 --period 2026-07
   # The payables account in the same shape, as CSV for the auditor.
-  mnemosine ledger auxiliary show --account 2110 --period 2026-07 --format csv
+  mnemosyne ledger auxiliary show --account 2110 --period 2026-07 --format csv
 ```
 
-### `mnemosine ledger balance` (alias: saldo)
+### `mnemosyne ledger balance` (alias: saldo)
 
 ```
-Usage: mnemosine ledger balance|saldo [options] [command]
+Usage: mnemosyne ledger balance|saldo [options] [command]
 
 One account balance decomposed by period, with the period status
 
@@ -14679,10 +14679,10 @@ Commands:
   help [command]      display help for command
 ```
 
-#### `mnemosine ledger balance show` (alias: ver)
+#### `mnemosyne ledger balance show` (alias: ver)
 
 ```
-Usage: mnemosine ledger balance show|ver [options]
+Usage: mnemosyne ledger balance show|ver [options]
 
 Beginning, debits, credits and ending per period for one account
 
@@ -14703,15 +14703,15 @@ Options:
 
 Examples:
   # One account decomposed by period, with each period's status.
-  mnemosine ledger balance show --account 1111
+  mnemosyne ledger balance show --account 1111
   # Only the period that contains a date.
-  mnemosine ledger balance show --account 1111 --as-of 2026-07-31
+  mnemosyne ledger balance show --account 1111 --as-of 2026-07-31
 ```
 
-## `mnemosine cfdi`
+## `mnemosyne cfdi`
 
 ```
-Usage: mnemosine cfdi [options] [command]
+Usage: mnemosyne cfdi [options] [command]
 
 The CFDI mirror: list, inspect, SAT status, the classifier trail, and posting an
 issued CFDI
@@ -14735,10 +14735,10 @@ Commands:
   help [command]                      display help for command
 ```
 
-### `mnemosine cfdi list` (alias: listar)
+### `mnemosyne cfdi list` (alias: listar)
 
 ```
-Usage: mnemosine cfdi list|listar [options]
+Usage: mnemosyne cfdi list|listar [options]
 
 The mirror, filtered by direction, type, status and date
 
@@ -14766,15 +14766,15 @@ Options:
 
 Examples:
   # Everything this entity issued during July 2026.
-  mnemosine cfdi list --direction emitido --since 2026-07-01 --until 2026-07-31
+  mnemosyne cfdi list --direction emitido --since 2026-07-01 --until 2026-07-31
   # Received payment receipts (REP) only, as CSV.
-  mnemosine cfdi list --direction recibido --type cfdi_pago --format csv
+  mnemosyne cfdi list --direction recibido --type cfdi_pago --format csv
 ```
 
-### `mnemosine cfdi show` (alias: ver)
+### `mnemosyne cfdi show` (alias: ver)
 
 ```
-Usage: mnemosine cfdi show|ver [options] <uuid>
+Usage: mnemosyne cfdi show|ver [options] <uuid>
 
 One CFDI: header, lines, taxes and SAT status; --format xml prints the exact
 bytes
@@ -14795,15 +14795,15 @@ Options:
 
 Examples:
   # Header, lines, taxes and the SAT status held in the mirror.
-  mnemosine cfdi show 3F2504E0-4F89-11D3-9A0C-0305E82C3301
+  mnemosyne cfdi show 3F2504E0-4F89-11D3-9A0C-0305E82C3301
   # The exact bytes as they arrived, to verify the seal outside this system.
-  mnemosine cfdi show 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --format xml
+  mnemosyne cfdi show 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --format xml
 ```
 
-### `mnemosine cfdi status` (alias: estatus)
+### `mnemosyne cfdi status` (alias: estatus)
 
 ```
-Usage: mnemosine cfdi status|estatus [options] [command]
+Usage: mnemosyne cfdi status|estatus [options] [command]
 
 SAT status of the mirror (public ConsultaCFDIService; no e.firma involved)
 
@@ -14818,10 +14818,10 @@ Commands:
   help [command]              display help for command
 ```
 
-#### `mnemosine cfdi status show` (alias: ver)
+#### `mnemosyne cfdi status show` (alias: ver)
 
 ```
-Usage: mnemosine cfdi status show|ver [options] <uuid>
+Usage: mnemosyne cfdi status show|ver [options] <uuid>
 
 Estado, EsCancelable and EstatusCancelacion as the SAT last answered
 
@@ -14842,15 +14842,15 @@ Options:
 
 Examples:
   # What the SAT last answered about this CFDI, from the cache.
-  mnemosine cfdi status show 3F2504E0-4F89-11D3-9A0C-0305E82C3301
+  mnemosyne cfdi status show 3F2504E0-4F89-11D3-9A0C-0305E82C3301
   # Ask the SAT now and update the cache with the answer.
-  mnemosine cfdi status show 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --refresh
+  mnemosyne cfdi status show 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --refresh
 ```
 
-#### `mnemosine cfdi status sync` (alias: sincronizar)
+#### `mnemosyne cfdi status sync` (alias: sincronizar)
 
 ```
-Usage: mnemosine cfdi status sync|sincronizar [options]
+Usage: mnemosyne cfdi status sync|sincronizar [options]
 
 Re-check the whole mirror against the SAT: stale or never-consulted first
 
@@ -14873,15 +14873,15 @@ Options:
 
 Examples:
   # Which CFDIs would be consulted, calling nothing at all.
-  mnemosine cfdi status sync --dry-run
+  mnemosyne cfdi status sync --dry-run
   # Really consult the SAT for the 50 stalest; --live is what leaves the sandbox.
-  mnemosine cfdi status sync --limit 50 --stale-hours 24 --live --yes
+  mnemosyne cfdi status sync --limit 50 --stale-hours 24 --live --yes
 ```
 
-### `mnemosine cfdi explain` (alias: explicar)
+### `mnemosyne cfdi explain` (alias: explicar)
 
 ```
-Usage: mnemosine cfdi explain|explicar [options] <uuid>
+Usage: mnemosyne cfdi explain|explicar [options] <uuid>
 
 WHY it was recorded the way it was: case, facts and decisions the classifier
 left
@@ -14902,15 +14902,15 @@ Options:
 
 Examples:
   # Why the classifier recorded it the way it did: case, facts and decisions.
-  mnemosine cfdi explain 3F2504E0-4F89-11D3-9A0C-0305E82C3301
+  mnemosyne cfdi explain 3F2504E0-4F89-11D3-9A0C-0305E82C3301
   # The same, as JSON, to attach to the working paper.
-  mnemosine cfdi explain 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --json
+  mnemosyne cfdi explain 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --json
 ```
 
-### `mnemosine cfdi post` (alias: contabilizar)
+### `mnemosyne cfdi post` (alias: contabilizar)
 
 ```
-Usage: mnemosine cfdi post|contabilizar [options] <uuid>
+Usage: mnemosyne cfdi post|contabilizar [options] <uuid>
 
 Post a CFDI this entity issued to receivables: the customer invoice with its
 UUID, and its entry
@@ -14938,15 +14938,15 @@ Options:
 
 Examples:
   # The invoice and the entry it would write, writing nothing.
-  mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --dry-run
+  mnemosyne cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --dry-run
   # Post it, with 4200 as the revenue account of every concept not coded on its own.
-  mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --account 4200 --yes
+  mnemosyne cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --account 4200 --yes
 ```
 
-## `mnemosine rep`
+## `mnemosyne rep`
 
 ```
-Usage: mnemosine rep [options] [command]
+Usage: mnemosyne rep [options] [command]
 
 Payment receipts (REP): what is missing one, and the parked ones to retry
 
@@ -14961,10 +14961,10 @@ Commands:
   help [command]                 display help for command
 ```
 
-### `mnemosine rep missing` (alias: faltante)
+### `mnemosyne rep missing` (alias: faltante)
 
 ```
-Usage: mnemosine rep missing|faltante [options] [command]
+Usage: mnemosyne rep missing|faltante [options] [command]
 
 Payments and collections whose REP has not arrived or been issued
 
@@ -14978,10 +14978,10 @@ Commands:
   help [command]         display help for command
 ```
 
-#### `mnemosine rep missing list` (alias: listar)
+#### `mnemosyne rep missing list` (alias: listar)
 
 ```
-Usage: mnemosine rep missing list|listar [options]
+Usage: mnemosyne rep missing list|listar [options]
 
 received: paid PPD bills without the supplier REP (the REP supports the VAT
 credit); issued: our collections without a REP
@@ -15004,10 +15004,10 @@ Options:
   -h, --help                               display help for command
 ```
 
-### `mnemosine rep reconcile` (alias: conciliar)
+### `mnemosyne rep reconcile` (alias: conciliar)
 
 ```
-Usage: mnemosine rep reconcile|conciliar [options]
+Usage: mnemosyne rep reconcile|conciliar [options]
 
 Retry the parked REPs (needs_review): safe to repeat, resolved nodes are skipped
 
@@ -15022,10 +15022,10 @@ Options:
   -h, --help               display help for command
 ```
 
-## `mnemosine ai` (alias: ia)
+## `mnemosyne ai` (alias: ia)
 
 ```
-Usage: mnemosine ai|ia [options] [command]
+Usage: mnemosyne ai|ia [options] [command]
 
 Metrics and calibration of the accounting agent
 
@@ -15038,10 +15038,10 @@ Commands:
   help [command]                display help for command
 ```
 
-### `mnemosine ai stats` (alias: estadisticas)
+### `mnemosyne ai stats` (alias: estadisticas)
 
 ```
-Usage: mnemosine ai stats|estadisticas [options]
+Usage: mnemosyne ai stats|estadisticas [options]
 
 Approval by confidence bucket, confidence-vs-reality delta, cost and events
 
@@ -15057,10 +15057,10 @@ Options:
   -h, --help                               display help for command
 ```
 
-## `mnemosine usage` (alias: uso)
+## `mnemosyne usage` (alias: uso)
 
 ```
-Usage: mnemosine usage|uso [options]
+Usage: mnemosyne usage|uso [options]
 
 Token usage and estimated cost from the local ledger (no API calls)
 
@@ -15074,10 +15074,10 @@ Options:
   -h, --help               display help for command
 ```
 
-## `mnemosine status` (alias: estado)
+## `mnemosyne status` (alias: estado)
 
 ```
-Usage: mnemosine status|estado [options]
+Usage: mnemosyne status|estado [options]
 
 Health snapshot: config, live provider probes, database and RLS (redacted,
 shareable)
@@ -15092,10 +15092,10 @@ Options:
   -h, --help         display help for command
 ```
 
-## `mnemosine jobs` (alias: tareas)
+## `mnemosyne jobs` (alias: tareas)
 
 ```
-Usage: mnemosine jobs|tareas [options] [command]
+Usage: mnemosyne jobs|tareas [options] [command]
 
 Persisted scheduled agent tasks (all output is reviewable drafts, never direct
 writes)
@@ -15107,7 +15107,7 @@ Commands:
   list [options]                        List the scheduled jobs of this entity
   create [options]                      Create a scheduled job
   adopt|adoptar [options] [jobId]       Adopt a job: with jobs.run_due set to
-                                        "adopted" in ~/.mnemosine/config.json,
+                                        "adopted" in ~/.mnemosyne/config.json,
                                         jobs run-due runs only the jobs you
                                         adopted
   unadopt|desadoptar [options] <jobId>  Stop adopting a job: with jobs.run_due
@@ -15124,10 +15124,10 @@ Commands:
   help [command]                        display help for command
 ```
 
-### `mnemosine jobs list`
+### `mnemosyne jobs list`
 
 ```
-Usage: mnemosine jobs list [options]
+Usage: mnemosyne jobs list [options]
 
 List the scheduled jobs of this entity
 
@@ -15137,10 +15137,10 @@ Options:
   -h, --help               display help for command
 ```
 
-### `mnemosine jobs create`
+### `mnemosyne jobs create`
 
 ```
-Usage: mnemosine jobs create [options]
+Usage: mnemosyne jobs create [options]
 
 Create a scheduled job
 
@@ -15159,15 +15159,15 @@ Options:
 
 Examples:
   # A nightly close check at 02:00; it is adopted for you as it is created.
-  mnemosine jobs create --name nightly-close --kind close_verification --schedule "0 2 * * *"
+  mnemosyne jobs create --name nightly-close --kind close_verification --schedule "0 2 * * *"
 ```
 
-### `mnemosine jobs adopt` (alias: adoptar)
+### `mnemosyne jobs adopt` (alias: adoptar)
 
 ```
-Usage: mnemosine jobs adopt|adoptar [options] [jobId]
+Usage: mnemosyne jobs adopt|adoptar [options] [jobId]
 
-Adopt a job: with jobs.run_due set to "adopted" in ~/.mnemosine/config.json,
+Adopt a job: with jobs.run_due set to "adopted" in ~/.mnemosyne/config.json,
 jobs run-due runs only the jobs you adopted
 
 Arguments:
@@ -15184,16 +15184,16 @@ Options:
 
 Examples:
   # Adopt a job of this entity: with "jobs": { "run_due": "adopted" } in
-  # ~/.mnemosine/config.json, your jobs run-due runs only the jobs you adopted.
-  mnemosine jobs adopt 00000000-0000-4000-8000-000000000001
+  # ~/.mnemosyne/config.json, your jobs run-due runs only the jobs you adopted.
+  mnemosyne jobs adopt 00000000-0000-4000-8000-000000000001
   # The jobs you adopted here, and the value of jobs.run_due.
-  mnemosine jobs adopt --list
+  mnemosyne jobs adopt --list
 ```
 
-### `mnemosine jobs unadopt` (alias: desadoptar)
+### `mnemosyne jobs unadopt` (alias: desadoptar)
 
 ```
-Usage: mnemosine jobs unadopt|desadoptar [options] <jobId>
+Usage: mnemosyne jobs unadopt|desadoptar [options] <jobId>
 
 Stop adopting a job: with jobs.run_due set to "adopted", jobs run-due no longer
 runs it
@@ -15210,13 +15210,13 @@ Options:
 
 Examples:
   # Stop adopting a job: with jobs.run_due set to "adopted", your tick no longer runs it.
-  mnemosine jobs unadopt 00000000-0000-4000-8000-000000000001
+  mnemosyne jobs unadopt 00000000-0000-4000-8000-000000000001
 ```
 
-### `mnemosine jobs enable`
+### `mnemosyne jobs enable`
 
 ```
-Usage: mnemosine jobs enable [options] <jobId>
+Usage: mnemosyne jobs enable [options] <jobId>
 
 Enable a job (resets its failure counter and recomputes the next run)
 
@@ -15231,13 +15231,13 @@ Options:
 
 Examples:
   # Re-enable a job its failure limit disabled.
-  mnemosine jobs enable 00000000-0000-4000-8000-000000000001
+  mnemosyne jobs enable 00000000-0000-4000-8000-000000000001
 ```
 
-### `mnemosine jobs disable`
+### `mnemosyne jobs disable`
 
 ```
-Usage: mnemosine jobs disable [options] <jobId>
+Usage: mnemosyne jobs disable [options] <jobId>
 
 Disable a job (it stays configured; runs stop)
 
@@ -15252,13 +15252,13 @@ Options:
 
 Examples:
   # Stop a job's runs and keep its configuration.
-  mnemosine jobs disable 00000000-0000-4000-8000-000000000001
+  mnemosyne jobs disable 00000000-0000-4000-8000-000000000001
 ```
 
-### `mnemosine jobs run-due`
+### `mnemosyne jobs run-due`
 
 ```
-Usage: mnemosine jobs run-due [options]
+Usage: mnemosyne jobs run-due [options]
 
 Tick entry point: claim and run every due job (call this from cron/launchd;
 --live enables the external reads)
@@ -15277,17 +15277,17 @@ Options:
 
 Examples:
   # What this tick would run, and skip, claiming nothing.
-  mnemosine jobs run-due --dry-run
+  mnemosyne jobs run-due --dry-run
   # The tick for cron/launchd, with the reads against the client's external system.
-  mnemosine jobs run-due --live
-Which due jobs it runs on your credential is jobs.run_due in ~/.mnemosine/config.json:
+  mnemosyne jobs run-due --live
+Which due jobs it runs on your credential is jobs.run_due in ~/.mnemosyne/config.json:
 "adopted" (only the jobs you adopted) or "all" (every due job of the entity).
 ```
 
-### `mnemosine jobs history`
+### `mnemosyne jobs history`
 
 ```
-Usage: mnemosine jobs history [options]
+Usage: mnemosyne jobs history [options]
 
 Execution log (most recent first)
 
@@ -15299,10 +15299,10 @@ Options:
   -h, --help               display help for command
 ```
 
-## `mnemosine skills` (alias: habilidades)
+## `mnemosyne skills` (alias: habilidades)
 
 ```
-Usage: mnemosine skills|habilidades [options] [command]
+Usage: mnemosyne skills|habilidades [options] [command]
 
 Firm skills: list, review staged changes, view content
 
@@ -15317,10 +15317,10 @@ Commands:
   help [command]    display help for command
 ```
 
-### `mnemosine skills list`
+### `mnemosyne skills list`
 
 ```
-Usage: mnemosine skills list [options]
+Usage: mnemosyne skills list [options]
 
 Visible skills and how many staged changes await review
 
@@ -15331,10 +15331,10 @@ Options:
   -h, --help               display help for command
 ```
 
-### `mnemosine skills drafts`
+### `mnemosyne skills drafts`
 
 ```
-Usage: mnemosine skills drafts [options]
+Usage: mnemosyne skills drafts [options]
 
 Review staged skill changes: diff + trust-scan report, approve or reject
 
@@ -15351,10 +15351,10 @@ Options:
   -h, --help               display help for command
 ```
 
-### `mnemosine skills view`
+### `mnemosyne skills view`
 
 ```
-Usage: mnemosine skills view [options] <name>
+Usage: mnemosyne skills view [options] <name>
 
 Print one skill's SKILL.md
 
@@ -15365,10 +15365,10 @@ Options:
   -h, --help  display help for command
 ```
 
-## `mnemosine webhooks` (alias: ganchos)
+## `mnemosyne webhooks` (alias: ganchos)
 
 ```
-Usage: mnemosine webhooks|ganchos [options] [command]
+Usage: mnemosyne webhooks|ganchos [options] [command]
 
 Inbound webhook tokens: a delivery that carries one is recorded and nothing else
 happens (no agent is woken)
@@ -15388,10 +15388,10 @@ Commands:
   help [command]                       display help for command
 ```
 
-### `mnemosine webhooks create` (alias: crear)
+### `mnemosyne webhooks create` (alias: crear)
 
 ```
-Usage: mnemosine webhooks create|crear [options] <name>
+Usage: mnemosyne webhooks create|crear [options] <name>
 
 Create a webhook token (the raw token is shown ONCE and never stored)
 
@@ -15404,10 +15404,10 @@ Options:
   -h, --help               display help for command
 ```
 
-### `mnemosine webhooks list` (alias: listar)
+### `mnemosyne webhooks list` (alias: listar)
 
 ```
-Usage: mnemosine webhooks list|listar [options]
+Usage: mnemosyne webhooks list|listar [options]
 
 List webhook tokens (names and usage — never token values)
 
@@ -15418,10 +15418,10 @@ Options:
   -h, --help               display help for command
 ```
 
-### `mnemosine webhooks disable` (alias: desactivar)
+### `mnemosyne webhooks disable` (alias: desactivar)
 
 ```
-Usage: mnemosine webhooks disable|desactivar [options] <name>
+Usage: mnemosyne webhooks disable|desactivar [options] <name>
 
 Disable a webhook token (deliveries with it start failing with 401)
 
@@ -15432,10 +15432,10 @@ Options:
   -h, --help               display help for command
 ```
 
-### `mnemosine webhooks deliveries` (alias: entregas)
+### `mnemosyne webhooks deliveries` (alias: entregas)
 
 ```
-Usage: mnemosine webhooks deliveries|entregas [options]
+Usage: mnemosyne webhooks deliveries|entregas [options]
 
 Recent inbound deliveries: status, drafts created and suspicion flags
 
@@ -15447,10 +15447,10 @@ Options:
   -h, --help               display help for command
 ```
 
-## `mnemosine init` (alias: configurar)
+## `mnemosyne init` (alias: configurar)
 
 ```
-Usage: mnemosine init|configurar [options]
+Usage: mnemosyne init|configurar [options]
 
 Guided setup: infrastructure, entity, users, AI provider, and your books
 
@@ -15469,14 +15469,14 @@ Options:
   -u, --user <email>     Email of the user to create
   -h, --help             display help for command
 
-.env: ./.env wins over ~/.mnemosine/.env. With neither, init asks (default ./.env in a checkout,
-~/.mnemosine/.env elsewhere); without a terminal it applies the same rule.
+.env: ./.env wins over ~/.mnemosyne/.env. With neither, init asks (default ./.env in a checkout,
+~/.mnemosyne/.env elsewhere); without a terminal it applies the same rule.
 ```
 
-## `mnemosine close` (alias: cierre)
+## `mnemosyne close` (alias: cierre)
 
 ```
-Usage: mnemosine close|cierre [options]
+Usage: mnemosyne close|cierre [options]
 
 Month-end close: checks what is missing and closes the period
 
@@ -15502,23 +15502,23 @@ Options:
 
 Examples:
   # What is still missing before the oldest open period can be closed.
-  mnemosine close --check
+  mnemosyne close --check
   # The periods that can be closed right now, and nothing else.
-  mnemosine close --list
+  mnemosyne close --list
   # Soft-close one month.
-  mnemosine close --period 2026-07 --reason "Cierre mensual de julio"
+  mnemosyne close --period 2026-07 --reason "Cierre mensual de julio"
   # Hard-close a month. It is irreversible: see it first.
-  mnemosine close --period 2026-11 --hard --reason "Cierre definitivo de noviembre" --dry-run
+  mnemosyne close --period 2026-11 --hard --reason "Cierre definitivo de noviembre" --dry-run
   # The annual close is the hard close of the year-end adjustments period (13):
   # it posts the closing entries. 2026-12 is refused because December shares
   # it, so name period 13 by its full name or its id.
-  mnemosine close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
+  mnemosyne close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
 ```
 
-## `mnemosine web`
+## `mnemosyne web`
 
 ```
-Usage: mnemosine web [options] [command]
+Usage: mnemosyne web [options] [command]
 
 The browser board: a read-only gateway in front of the API
 
@@ -15532,10 +15532,10 @@ Commands:
   help [command]           display help for command
 ```
 
-### `mnemosine web start` (alias: iniciar)
+### `mnemosyne web start` (alias: iniciar)
 
 ```
-Usage: mnemosine web start|iniciar [options]
+Usage: mnemosyne web start|iniciar [options]
 
 Starts the web gateway, which holds the browser session and relays reads to /v1;
 runs until Ctrl+C (production runs node dist/gateway/main.js instead)
@@ -15554,16 +15554,16 @@ Options:
 
 Examples:
   # Serve the board with the GATEWAY_* and AUTH_OIDC_* settings of this environment.
-  mnemosine web start
+  mnemosyne web start
   # Another port, relaying to an API that runs on this machine. The browser
   # has to reach the gateway at its public origin, so that moves too.
-  mnemosine web start --port 8081 --public-origin http://localhost:8081 --api-url http://127.0.0.1:3000
+  mnemosyne web start --port 8081 --public-origin http://localhost:8081 --api-url http://127.0.0.1:3000
 ```
 
-## `mnemosine completion` (alias: completado)
+## `mnemosyne completion` (alias: completado)
 
 ```
-Usage: mnemosine completion|completado [options] [shell]
+Usage: mnemosyne completion|completado [options] [shell]
 
 Print a shell completion script (bash, zsh) on stdout
 
@@ -15574,8 +15574,8 @@ Options:
   -h, --help  display help for command
 
 Examples:
-  mnemosine completion bash > /usr/local/etc/bash_completion.d/mnemosine
-  mnemosine completion zsh > "${fpath[1]}/_mnemosine"
+  mnemosyne completion bash > /usr/local/etc/bash_completion.d/mnemosyne
+  mnemosyne completion zsh > "${fpath[1]}/_mnemosyne"
 
 The script is generated from the installed command tree, so it covers
 the Spanish aliases too. Regenerate it after every upgrade.

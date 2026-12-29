@@ -28,7 +28,7 @@ let raw: Buffer;
 let key: VaultKey;
 
 beforeEach(() => {
-  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-sealed-'));
+  dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-sealed-'));
   raw = crypto.randomBytes(32);
   key = new VaultKey(Buffer.from(raw));
 });

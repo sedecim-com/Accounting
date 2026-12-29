@@ -10,10 +10,12 @@
   },
   "main": "dist/index.js",
   "bin": {
+    "mnemosyne": "dist/cli/mnemosyne.js",
     "mnemosine": "dist/cli/mnemosine.js"
   },
   "scripts": {
     "dev": "tsx watch src/index.ts",
+    "mnemosyne": "tsx src/cli/mnemosyne.ts",
     "mnemosine": "tsx src/cli/mnemosine.ts",
     "build": "rm -rf dist && npm run build:web && npm run build:api",
     "build:web": "tsc -p tsconfig.web.json && node -e \"require('node:fs').cpSync('src/gateway/public', 'dist/gateway/public', { recursive: true })\"",

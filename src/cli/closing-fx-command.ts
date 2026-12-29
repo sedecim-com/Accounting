@@ -22,7 +22,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine closing fx revalue · cierre-proceso cambio revaluar (#305)
+// mnemosyne closing fx revalue · cierre-proceso cambio revaluar (#305)
 //
 // The closing revaluation of foreign balances (NIF B-15), over
 // `revalueForeignBalances`. IRREVERSIBLE and human-only: it posts an adjusting
@@ -55,9 +55,9 @@ interface Opts {
 const EXAMPLES = `
 Examples:
   # What August's revaluation would post, at the rate of August 31st, writing nothing.
-  mnemosine closing fx revalue 2026-08 --dry-run
+  mnemosyne closing fx revalue 2026-08 --dry-run
   # Post it: one adjusting entry on August 31st and its mirror on September 1st.
-  mnemosine closing fx revalue 2026-08 --yes
+  mnemosyne closing fx revalue 2026-08 --yes
 `;
 
 export function revaluationRows(run: RevaluationRun): Row[] {

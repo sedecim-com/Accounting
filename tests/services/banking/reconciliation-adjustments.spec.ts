@@ -421,7 +421,7 @@ describe('crearAjuste · lo que escribe', () => {
       })
     ).rejects.toThrow(NotFoundError);
     // Ni la fila, ni el borrador: se rechaza ANTES de crearlo, así que no queda
-    // un pendiente huérfano en `mnemosine review`.
+    // un pendiente huérfano en `mnemosyne review`.
     expect(insertDelAjuste()).toBeUndefined();
     expect(mockCrearBorrador).not.toHaveBeenCalled();
   });

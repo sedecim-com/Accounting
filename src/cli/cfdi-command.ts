@@ -43,7 +43,7 @@ import {
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 
 // ============================================================
-// mnemosine cfdi
+// mnemosyne cfdi
 //
 // El ESPEJO desde la terminal: los CFDI tal como llegaron, con su
 // dirección (emitido/recibido/ajeno derivada contra el RFC de la
@@ -108,44 +108,44 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Everything this entity issued during July 2026.
-  mnemosine cfdi list --direction emitido --since 2026-07-01 --until 2026-07-31
+  mnemosyne cfdi list --direction emitido --since 2026-07-01 --until 2026-07-31
   # Received payment receipts (REP) only, as CSV.
-  mnemosine cfdi list --direction recibido --type cfdi_pago --format csv
+  mnemosyne cfdi list --direction recibido --type cfdi_pago --format csv
 `,
   show: `
 Examples:
   # Header, lines, taxes and the SAT status held in the mirror.
-  mnemosine cfdi show 3F2504E0-4F89-11D3-9A0C-0305E82C3301
+  mnemosyne cfdi show 3F2504E0-4F89-11D3-9A0C-0305E82C3301
   # The exact bytes as they arrived, to verify the seal outside this system.
-  mnemosine cfdi show 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --format xml
+  mnemosyne cfdi show 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --format xml
 `,
   statusShow: `
 Examples:
   # What the SAT last answered about this CFDI, from the cache.
-  mnemosine cfdi status show 3F2504E0-4F89-11D3-9A0C-0305E82C3301
+  mnemosyne cfdi status show 3F2504E0-4F89-11D3-9A0C-0305E82C3301
   # Ask the SAT now and update the cache with the answer.
-  mnemosine cfdi status show 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --refresh
+  mnemosyne cfdi status show 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --refresh
 `,
   statusSync: `
 Examples:
   # Which CFDIs would be consulted, calling nothing at all.
-  mnemosine cfdi status sync --dry-run
+  mnemosyne cfdi status sync --dry-run
   # Really consult the SAT for the 50 stalest; --live is what leaves the sandbox.
-  mnemosine cfdi status sync --limit 50 --stale-hours 24 --live --yes
+  mnemosyne cfdi status sync --limit 50 --stale-hours 24 --live --yes
 `,
   post: `
 Examples:
   # The invoice and the entry it would write, writing nothing.
-  mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --dry-run
+  mnemosyne cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --dry-run
   # Post it, with 4200 as the revenue account of every concept not coded on its own.
-  mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --account 4200 --yes
+  mnemosyne cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --account 4200 --yes
 `,
   explain: `
 Examples:
   # Why the classifier recorded it the way it did: case, facts and decisions.
-  mnemosine cfdi explain 3F2504E0-4F89-11D3-9A0C-0305E82C3301
+  mnemosyne cfdi explain 3F2504E0-4F89-11D3-9A0C-0305E82C3301
   # The same, as JSON, to attach to the working paper.
-  mnemosine cfdi explain 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --json
+  mnemosyne cfdi explain 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --json
 `,
 } as const;
 

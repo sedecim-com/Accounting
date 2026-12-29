@@ -143,7 +143,7 @@ afterEach(() => {
 });
 
 function program(confirm?: (q: string) => Promise<boolean>) {
-  const state: { code?: number; error?: Localized; cli: Command } = { cli: new Command('mnemosine').exitOverride() };
+  const state: { code?: number; error?: Localized; cli: Command } = { cli: new Command('mnemosyne').exitOverride() };
   registerPrepaidCommand(state.cli, {
     palette,
     shutdown: (c: number) => { state.code = c; },
@@ -154,7 +154,7 @@ function program(confirm?: (q: string) => Promise<boolean>) {
 }
 async function run(argv: string[], confirm?: (q: string) => Promise<boolean>) {
   const state = program(confirm);
-  await state.cli.parseAsync(['node', 'mnemosine', 'prepaid', ...argv, '-e', 'e1']);
+  await state.cli.parseAsync(['node', 'mnemosyne', 'prepaid', ...argv, '-e', 'e1']);
   return state;
 }
 
@@ -220,9 +220,9 @@ describe('I8.8 · prepaid flag errors speak by key', () => {
 
   it('ap.prepaid.show.not_found and ambiguous', () => {
     const none = thrown(() => elegirAnticipo([POLICY], 'license'));
-    expect(none.message).toBe('No live schedule matches "license" in this entity. `mnemosine prepaid list -a` lists them all.');
+    expect(none.message).toBe('No live schedule matches "license" in this entity. `mnemosyne prepaid list -a` lists them all.');
     expect(none.localized('es')).toBe(
-      'No hay ningún calendario vivo que case con "license" en esta entidad. `mnemosine prepaid list -a` los enumera todos.'
+      'No hay ningún calendario vivo que case con "license" en esta entidad. `mnemosyne prepaid list -a` los enumera todos.'
     );
     const two = thrown(() => elegirAnticipo([POLICY, { ...POLICY, id: 'p3' }], 'insurance'));
     expect(two.message).toBe(
@@ -435,7 +435,7 @@ describe('I8.8 · prepaid create speaks by key', () => {
   it('ap.prepaid.create.done, singular and plural', async () => {
     await run([...BASE, '--origin', 'manual']);
     expect(err).toContain(
-      '✔ Schedule of 2 rows created. The ledger was not touched: the charge was already there. It is accrued with `mnemosine prepaid run --period <month>`.\n'
+      '✔ Schedule of 2 rows created. The ledger was not touched: the charge was already there. It is accrued with `mnemosyne prepaid run --period <month>`.\n'
     );
     setLanguage('es');
     err = '';

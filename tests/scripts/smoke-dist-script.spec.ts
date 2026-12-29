@@ -37,7 +37,7 @@ function scratchRepo(files: string[]): string {
   }
   fs.writeFileSync(
     path.join(dir, 'package.json'),
-    JSON.stringify({ version: '9.9.9', main: 'dist/index.js', bin: { mnemosine: 'dist/cli/mnemosine.js' } }),
+    JSON.stringify({ version: '9.9.9', main: 'dist/index.js', bin: { mnemosyne: 'dist/cli/mnemosyne.js' } }),
   );
   for (const rel of files) {
     fs.mkdirSync(path.dirname(path.join(dir, rel)), { recursive: true });
@@ -56,7 +56,7 @@ function smoke(dir: string, args: string[]) {
   return { status: r.status, out: r.stdout + r.stderr };
 }
 
-const BUILT = ['dist/index.js', 'dist/cli/mnemosine.js'];
+const BUILT = ['dist/index.js', 'dist/cli/mnemosyne.js'];
 const inSrc = (rels: string[]): string[] => rels.map((rel) => `src/${rel}`);
 const inDist = (rels: string[]): string[] => rels.map((rel) => `dist/${rel}`);
 
@@ -89,7 +89,7 @@ describe('scripts/smoke-dist.sh --files-only', () => {
     const dir = scratchRepo([...inSrc(DATA), ...inDist(DATA), 'dist/index.js']);
     const r = smoke(dir, ['--files-only']);
     expect(r.status).toBe(1);
-    expect(r.out).toContain('dist/cli/mnemosine.js');
+    expect(r.out).toContain('dist/cli/mnemosyne.js');
   });
 
   it('does not ask for what only a checkout reads', () => {
@@ -114,7 +114,7 @@ describe('scripts/smoke-dist.sh and its database', () => {
 
   it('creates a database of its own and never names one of the .env', () => {
     const script = read('scripts/smoke-dist.sh');
-    expect(script).toMatch(/^DB_NAME=mnemosine_smoke_\$\(/m);
+    expect(script).toMatch(/^DB_NAME=mnemosyne_smoke_\$\(/m);
     expect(script).not.toMatch(/dotenv_value (DATABASE_URL|MIGRATION_DATABASE_URL)/);
     expect(script).toContain('trap cleanup EXIT');
   });

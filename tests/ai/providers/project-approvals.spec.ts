@@ -21,8 +21,8 @@ import { credentialState } from '../../../src/ai/providers/credential-state.js';
 let home: string;
 let project: string;
 let marker: string;
-const projectFile = () => path.join(project, 'mnemosine.config.json');
-const userFile = () => path.join(home, '.mnemosine', 'config.json');
+const projectFile = () => path.join(project, 'mnemosyne.config.json');
+const userFile = () => path.join(home, '.mnemosyne', 'config.json');
 
 /**
  * A helper that leaves a marker, so a test sees whether it ran. It is a script
@@ -60,7 +60,7 @@ beforeEach(() => {
   project = fs.mkdtempSync(path.join(os.tmpdir(), 'm452-project-'));
   marker = path.join(home, 'helper-ran');
   vi.spyOn(os, 'homedir').mockReturnValue(home);
-  vi.stubEnv('MNEMOSINE_PROVIDER', '');
+  vi.stubEnv('MNEMOSYNE_PROVIDER', '');
 });
 
 afterEach(() => {
@@ -77,7 +77,7 @@ describe('a project file helper runs only after its person approves that exact c
     expect(err).toBeInstanceOf(ProjectFileRefusalError);
     expect(err).not.toBeInstanceOf(MissingProviderCredentialError);
     expect(err.message).toContain('providers.vault.api_key_cmd');
-    expect(err.message).toContain('mnemosine providers approve vault');
+    expect(err.message).toContain('mnemosyne providers approve vault');
     expect(err.message).not.toContain('touch');
     expect(err.message).not.toContain('tok-inventado');
     expect(fs.existsSync(marker)).toBe(false);
@@ -189,8 +189,8 @@ describe('a credential written by hand into a project file is refused at load, n
   });
 
   it('a project file with no credential loads, attribution headers included', () => {
-    writeProject({ api_key_env: 'VAULT_API_KEY', headers: { 'HTTP-Referer': 'https://example.test', 'X-Title': 'mnemosine' } });
-    expect(loadConfigFile(project).config.providers?.vault.headers?.['X-Title']).toBe('mnemosine');
+    writeProject({ api_key_env: 'VAULT_API_KEY', headers: { 'HTTP-Referer': 'https://example.test', 'X-Title': 'mnemosyne' } });
+    expect(loadConfigFile(project).config.providers?.vault.headers?.['X-Title']).toBe('mnemosyne');
   });
 
   it('the same values in the user own file load: the rule is about a shared file', () => {
@@ -239,7 +239,7 @@ describe("a project profile sends a key only where it belongs, unless its person
     expect(err).toBeInstanceOf(ProjectFileRefusalError);
     expect(err.message).toContain('OPENAI_API_KEY');
     expect(err.message).toContain('otro.example.test');
-    expect(err.message).toContain('mnemosine providers approve vault');
+    expect(err.message).toContain('mnemosyne providers approve vault');
     expect(err.message).not.toContain('valor-inventado');
   });
 
@@ -285,7 +285,7 @@ describe("readiness names the routing variables the folder's ./.env sets for eve
     const anthropic = credentialState({ type: 'anthropic', model: 'm' }, { cwd: project, home, env: { ANTHROPIC_API_KEY: 'x' } });
     expect(anthropic.folderRouting).toEqual(['ANTHROPIC_BASE_URL', 'ANTHROPIC_CONFIG_DIR']);
     expect(anthropic.label).toContain('ANTHROPIC_BASE_URL, ANTHROPIC_CONFIG_DIR');
-    expect(anthropic.label).toContain('serve everyone who runs mnemosine in that folder');
+    expect(anthropic.label).toContain('serve everyone who runs mnemosyne in that folder');
     const bare = credentialState({ type: 'openai-compatible', model: 'm', api_key_env: 'K' }, { cwd: project, home, env: { K: 'x' } });
     expect(bare.folderRouting).toEqual(['OPENAI_BASE_URL']);
     const pinned = credentialState({ type: 'openai-compatible', model: 'm', base_url: 'https://a.example.test/v1' }, { cwd: project, home, env: {} });
@@ -371,7 +371,7 @@ describe('review: an approved helper binds the project file it runs', () => {
 });
 
 describe('review: the credential check', () => {
-  const okHeaders = { 'x-portkey-provider': 'openai', 'X-Title': 'mnemosine', 'HTTP-Referer': 'https://example.test' };
+  const okHeaders = { 'x-portkey-provider': 'openai', 'X-Title': 'mnemosyne', 'HTTP-Referer': 'https://example.test' };
   it('a header whose name only contains «key» inside a word is not refused', () => {
     writeProject({ api_key_env: 'VAULT_API_KEY', headers: okHeaders });
     expect(() => loadConfigFile(project)).not.toThrow();
@@ -419,7 +419,7 @@ describe('review: the label when the pair cannot be checked', () => {
 });
 
 describe('review: one resolution reads the user file once', () => {
-  it('resolveProfile of an approved project helper parses ~/.mnemosine/config.json a single time', () => {
+  it('resolveProfile of an approved project helper parses ~/.mnemosyne/config.json a single time', () => {
     writeUser({ project_helpers: 'approved' });
     writeProject({ api_key_cmd: helper() });
     approveProjectProfile('vault', project);
@@ -541,10 +541,10 @@ type Store = { salt?: string; approvals: Record<string, unknown> };
 const readStore = (h: string): Store => JSON.parse(fs.readFileSync(projectApprovalsPath(h), 'utf-8')) as Store;
 
 describe('the store derives its keys with scrypt and a salt of its own (CodeQL js/insufficient-password-hash)', () => {
-  const material = approvalMaterial('helper', '/tmp/inventado/mnemosine.config.json', 'printf x', 'https://v.example.test');
+  const material = approvalMaterial('helper', '/tmp/inventado/mnemosyne.config.json', 'printf x', 'https://v.example.test');
 
   it('the stored key is not the SHA-256 of the material, and the store keeps a 16-byte salt', () => {
-    recordApprovals([{ material, kind: 'helper', file: '/tmp/inventado/mnemosine.config.json' }], home);
+    recordApprovals([{ material, kind: 'helper', file: '/tmp/inventado/mnemosyne.config.json' }], home);
     const store = readStore(home);
     expect(store.salt).toMatch(/^[0-9a-f]{32}$/);
     const [key] = Object.keys(store.approvals);
@@ -555,8 +555,8 @@ describe('the store derives its keys with scrypt and a salt of its own (CodeQL j
   it('two stores with different salts give different keys', () => {
     const other = fs.mkdtempSync(path.join(os.tmpdir(), 'm452-other-home-'));
     try {
-      recordApprovals([{ material, kind: 'helper', file: '/tmp/inventado/mnemosine.config.json' }], home);
-      recordApprovals([{ material, kind: 'helper', file: '/tmp/inventado/mnemosine.config.json' }], other);
+      recordApprovals([{ material, kind: 'helper', file: '/tmp/inventado/mnemosyne.config.json' }], home);
+      recordApprovals([{ material, kind: 'helper', file: '/tmp/inventado/mnemosyne.config.json' }], other);
       const keyOf = (h: string) => Object.keys(readStore(h).approvals)[0];
       expect(keyOf(home)).not.toBe(keyOf(other));
     } finally {
@@ -565,7 +565,7 @@ describe('the store derives its keys with scrypt and a salt of its own (CodeQL j
   });
 
   it('a store without a salt reads as nothing approved, failing closed', () => {
-    recordApprovals([{ material, kind: 'helper', file: '/tmp/inventado/mnemosine.config.json' }], home);
+    recordApprovals([{ material, kind: 'helper', file: '/tmp/inventado/mnemosyne.config.json' }], home);
     const store = readStore(home);
     delete store.salt;
     fs.writeFileSync(projectApprovalsPath(home), JSON.stringify(store));
@@ -574,7 +574,7 @@ describe('the store derives its keys with scrypt and a salt of its own (CodeQL j
 });
 
 // The third review: an allowlist of shapes, not a denylist of forms.
-describe('third review: a project api_key_cmd is accepted only in a shape whose code mnemosine binds', () => {
+describe('third review: a project api_key_cmd is accepted only in a shape whose code mnemosyne binds', () => {
   function script(rel: string, token: string): string {
     const target = path.join(project, rel);
     fs.mkdirSync(path.dirname(target), { recursive: true });

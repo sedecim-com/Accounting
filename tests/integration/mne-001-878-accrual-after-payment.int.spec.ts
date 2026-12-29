@@ -119,7 +119,7 @@ async function payOnThe15th(c: Company, bonus: number | Earning[]): Promise<{ en
 
 /**
  * The run of 15 December through review: drafted, then approved by a person
- * who corrects the draft's lines first (`mnemosine review`, correct and approve).
+ * who corrects the draft's lines first (`mnemosyne review`, correct and approve).
  */
 async function payThroughReview(
   c: Company,

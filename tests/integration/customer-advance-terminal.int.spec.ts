@@ -39,14 +39,14 @@ async function receipt(argv: string[]): Promise<{ exitCode?: number; out: string
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     registerReceiptCommand(program, {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
       reportError: (e: unknown) => { errors.push(e); err.push(`${(e as Error).message}\n`); },
     });
     try {
-      await program.parseAsync(['node', 'mnemosine', 'receipt', ...argv, '-e', f.entityId, '-t', f.tenantId,
+      await program.parseAsync(['node', 'mnemosyne', 'receipt', ...argv, '-e', f.entityId, '-t', f.tenantId,
         ...(argv[0] === 'record' ? ['-y'] : [])]);
     } catch (e) {
       errors.push(e);

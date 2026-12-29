@@ -5,7 +5,7 @@ import type { Interface } from 'node:readline/promises';
 // ============================================================
 // D1 — TECLEAR «si» EN LA COLA DE PREGUNTAS PLANTABA UN PRECEDENTE FIRME.
 //
-// `mnemosine question answer` ofrecía «[answer / option number / s=skip /
+// `mnemosyne question answer` ofrecía «[answer / option number / s=skip /
 // d=dismiss / q=quit]» y lo NO reconocido no repreguntaba: se tomaba como LA
 // RESPUESTA. Y una respuesta ahí no es una respuesta cualquiera —
 // answerQuestion la graba con is_precedent = true y el digest la mete en el
@@ -35,7 +35,7 @@ const guion = vi.hoisted(() => ({
 }));
 
 /**
- * readline doblado. `ask()` (mnemosine.ts) registra `once('close')` ANTES de
+ * readline doblado. `ask()` (mnemosyne.ts) registra `once('close')` ANTES de
  * llamar a `question`, así que agotar el guion se simula emitiendo 'close':
  * es lo que hace una stdin que se acaba, y el bucle debe leerlo como EOF y
  * nunca como una respuesta.
@@ -118,7 +118,7 @@ vi.mock('../../src/ai/draft-service.js', async (importOriginal) => {
   return { ...real, resolveReviewer: vi.fn() };
 });
 
-import { program, makeAskUser } from '../../src/cli/mnemosine.js';
+import { program, makeAskUser } from '../../src/cli/mnemosyne.js';
 import {
   listQuestions,
   answerQuestion,
@@ -211,7 +211,7 @@ async function correr(
     }) as never),
   ];
   try {
-    await program.parseAsync(['node', 'mnemosine', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv]);
   } catch (err) {
     if (!(err instanceof SalidaSimulada)) throw err;
   } finally {

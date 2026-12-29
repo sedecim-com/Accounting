@@ -3,9 +3,9 @@ import path from 'node:path';
 import { createOpenAiClient } from '../../ai/providers/openai-client.js';
 import Anthropic from '@anthropic-ai/sdk';
 import {
-  BUILTIN_PROFILES, listProfiles, loadConfigFile, resolveProfile, userConfigPath, ventanaDe, writeConfigPatch,
+  BUILTIN_PROFILES, legacyUserConfigPath, listProfiles, loadConfigFile, resolveProfile, userConfigPath, ventanaDe, writeConfigPatch,
 } from '../../ai/providers/config.js';
-import type { MnemosineConfig } from '../../ai/providers/config.js';
+import type { MnemosyneConfig } from '../../ai/providers/config.js';
 import { checkModelProvider } from '../../ai/doctor-service.js';
 import { credentialState, isLoopbackUrl, KEY_URLS } from '../../ai/providers/credential-state.js';
 import { isTrialEndpoint, trialTermsLines } from '../../ai/providers/trial-endpoint.js';
@@ -63,7 +63,7 @@ export function categorizeProbeError(detail: string): ProbeErrorCategory {
 
 export interface IaDeps {
   cwd?: string;
-  /** Home directory for ~/.mnemosine/.env; default os.homedir(). */
+  /** Home directory for ~/.mnemosyne/.env; default os.homedir(). */
   home?: string;
   /** Injectable: in tests no model is ever called. `model` is the one about to be saved. */
   probe?: (profileName: string, model?: string) => Promise<ProbeResult>;
@@ -127,7 +127,7 @@ export class IaSection implements SetupSection {
 
       // State of each profile: what is ready to use NOW (env may have
       // gained keys on a previous iteration). The same answer doctor and
-      // `mnemosine providers` give; it never runs a helper.
+      // `mnemosyne providers` give; it never runs a helper.
       const rows = Object.entries(profiles).map(([name, p]) => {
         const state = credentialState(p, { cwd: this.cwd, home: this.deps.home, name, source: origins[name] });
         return { name, profile: p, state, ready: state.ready, local: isLoopbackUrl(p.base_url) };
@@ -215,7 +215,7 @@ export class IaSection implements SetupSection {
       this.reportTools(ctx, probe);
       if (!(await this.writeConfig(ctx, chosen, model))) return;
       ctx.print(`  ✔ ${t('init.ai.default_saved', { profile: chosen })}${model ? ` · ${model}` : ''}`);
-      const fromEnv = process.env.MNEMOSINE_PROVIDER;
+      const fromEnv = process.env.MNEMOSYNE_PROVIDER || process.env.MNEMOSINE_PROVIDER;
       if (fromEnv && fromEnv !== chosen) {
         ctx.print(`  ! ${t('init.ai.env_wins', { value: fromEnv })}`);
         ctx.print(`    ${t('init.ai.env_wins_empty', { profile: chosen })}`);
@@ -242,8 +242,8 @@ export class IaSection implements SetupSection {
 
   /**
    * SECURITY: a key typed at the prompt is the person's own, so it goes to
-   * ~/.mnemosine/.env (0600, directory 0700) and never to the folder's ./.env,
-   * which serves everyone who runs mnemosine in that folder. The CLI loads
+   * ~/.mnemosyne/.env (0600, directory 0700) and never to the folder's ./.env,
+   * which serves everyone who runs mnemosyne in that folder. The CLI loads
    * ./.env first and keeps its value even when empty, so an empty definition
    * there (as copied from .env.example) would hide the key: it is removed. A
    * non-empty one is left alone, and the person is told it wins there. A
@@ -301,21 +301,26 @@ export class IaSection implements SetupSection {
   /**
    * Writes the default and the model to the config file that wins here, as
    * setLanguage does, with two differences. When no file exists it creates
-   * ~/.mnemosine/config.json, never a project file, because a project file
+   * ~/.mnemosyne/config.json, never a project file, because a project file
    * hides every user's own file in that folder. When the file that wins is a
    * project file it says who reads it and asks first (default No, which --yes
    * keeps); on No it writes the user file. A built-in gets `models.<name>`, so
    * it keeps its declared window and posture; a profile of the target file gets
    * its own `model` changed; nothing is ever copied from one file to another.
+   * A user file still under the pre-rename name is the user's own file, not a
+   * project one: the first save starts the new file as a copy of it (mode
+   * included), so its options stay in effect, and leaves the original as is.
    * Routed through writeConfigPatch, so the strict-schema and no-secrets gates
    * apply. Returns false when nothing was written.
    */
   private async writeConfig(ctx: SectionContext, provider: string, model?: string): Promise<boolean> {
     // The reader (loadConfigFile) finds the user file through os.homedir(); so does this.
     const userFile = userConfigPath();
+    const legacyFile = legacyUserConfigPath();
+    const inherited = !fs.existsSync(userFile) && fs.existsSync(legacyFile) ? legacyFile : null;
     const { source } = loadConfigFile(this.cwd);
     let target = userFile;
-    if (source !== null && source !== userFile) {
+    if (source !== null && source !== userFile && source !== inherited) {
       ctx.print(`  ! ${t('init.ai.project_readers', { cwd: this.cwd, path: source })}`);
       if (await ctx.confirm(`  ${t('init.ai.save_there', { path: userFile })}`, false)) {
         target = source;
@@ -324,8 +329,8 @@ export class IaSection implements SetupSection {
       }
     }
 
-    const existing: MnemosineConfig =
-      target === source ? loadConfigFile(this.cwd).config : this.readUserConfig(userFile);
+    const existing: MnemosyneConfig =
+      target === source ? loadConfigFile(this.cwd).config : this.readUserConfig(inherited ?? userFile);
     const inTarget = Object.prototype.hasOwnProperty.call(existing.providers ?? {}, provider);
     if (!inTarget && !Object.prototype.hasOwnProperty.call(BUILTIN_PROFILES, provider)) {
       ctx.print(`  ✘ ${t('init.ai.not_copied', { profile: provider, source: String(source), target })}`);
@@ -335,7 +340,15 @@ export class IaSection implements SetupSection {
     const patch: Record<string, unknown> = { default_provider: provider };
     if (model) patch[inTarget ? 'providers' : 'models'] = { [provider]: inTarget ? { model } : model };
     if (target === userFile) fs.mkdirSync(path.dirname(userFile), { recursive: true, mode: 0o700 });
-    writeConfigPatch(patch, this.cwd, target);
+    const seed = target === userFile ? inherited : null;
+    if (seed) fs.copyFileSync(seed, userFile, fs.constants.COPYFILE_EXCL);
+    try {
+      writeConfigPatch(patch, this.cwd, target);
+    } catch (err) {
+      // A refused write must not leave a bare copy behind.
+      if (seed) fs.rmSync(userFile, { force: true });
+      throw err;
+    }
     ctx.print(`  ✔ ${t('init.ai.saved_to', { path: target })}`);
 
     // Only built-ins declare a window, and they declare it for their own model.
@@ -350,9 +363,9 @@ export class IaSection implements SetupSection {
   }
 
   /** The user file's content, or {} when it does not exist yet. */
-  private readUserConfig(file: string): MnemosineConfig {
+  private readUserConfig(file: string): MnemosyneConfig {
     if (!fs.existsSync(file)) return {};
-    return JSON.parse(fs.readFileSync(file, 'utf-8')) as MnemosineConfig;
+    return JSON.parse(fs.readFileSync(file, 'utf-8')) as MnemosyneConfig;
   }
 }
 

@@ -37,7 +37,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine deferred-revenue, with its Spanish alias (MNE-001-299, #111)
+// mnemosyne deferred-revenue, with its Spanish alias (MNE-001-299, #111)
 //
 // Revenue billed or collected before the service is rendered is a contract
 // liability (NIF D-1), and this family gives it the calendar `prepaid` gives a

@@ -3,7 +3,7 @@ import { t } from '../i18n/index.js';
 
 // ============================================================
 // BANNER
-// Mnemosine's visual identity: a half-block wordmark with a
+// Mnemosyne's visual identity: a half-block wordmark with a
 // Greek-meander motif (Mnemosyne, titaness of memory) on the
 // left, and a Hermes-style informative column on the right —
 // entity, provider, response language, pending work.
@@ -25,14 +25,14 @@ export interface BannerInfo {
   pending?: { drafts: number; questions: number; ops: number };
 }
 
-// Small-block font, 2 rows. Glyph widths: M5 N4 E3 M5 O3 S2 I1 N4 E3
-// + 8 separators = 38 columns. Renders crisply in default macOS Terminal
+// Small-block font, 2 rows. Glyph widths: M5 N4 E3 M5 O3 S2 Y3 N4 E3
+// + 8 separators = 40 columns. Renders crisply in default macOS Terminal
 // (all glyphs are single-width BMP block elements).
 const WORDMARK: readonly string[] = [
-  '█▀▄▀█ █▄ █ █▀▀ █▀▄▀█ █▀█ █▀ █ █▄ █ █▀▀',
-  '█ ▀ █ █ ▀█ ██▄ █ ▀ █ █▄█ ▄█ █ █ ▀█ ██▄',
+  '█▀▄▀█ █▄ █ █▀▀ █▀▄▀█ █▀█ █▀ ▀▄▀ █▄ █ █▀▀',
+  '█ ▀ █ █ ▀█ ██▄ █ ▀ █ █▄█ ▄█  █  █ ▀█ ██▄',
 ];
-const WORDMARK_WIDTH = 38;
+const WORDMARK_WIDTH = 40;
 const LEFT_COLUMN_WIDTH = WORDMARK_WIDTH + 3; // wordmark + gap to the right column
 
 /** Clip plain text to `max` visible columns, ellipsized. */
@@ -102,13 +102,13 @@ function renderWide(info: BannerInfo, columns: number, c: Palette): string[] {
 }
 
 function renderCompact(info: BannerInfo, columns: number, c: Palette): string[] {
-  const head = `mnemosine ${displayVersion(info.version)}`;
+  const head = `mnemosyne ${displayVersion(info.version)}`;
   const tagline = t('banner.tagline');
   const withTagline = `${head} — ${tagline}`;
   const first =
     withTagline.length <= columns
-      ? `${c.bold('mnemosine')} ${displayVersion(info.version)} — ${c.dim(tagline)}`
-      : `${c.bold('mnemosine')} ${clip(displayVersion(info.version), columns - 10)}`;
+      ? `${c.bold('mnemosyne')} ${displayVersion(info.version)} — ${c.dim(tagline)}`
+      : `${c.bold('mnemosyne')} ${clip(displayVersion(info.version), columns - 10)}`;
 
   const lines = [first];
   const detail = [entityText(info), info.providerLabel]

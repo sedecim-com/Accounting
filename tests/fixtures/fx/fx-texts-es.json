@@ -22,7 +22,7 @@
   "a rate of zero": "El tipo de cambio \"0\" debe ser un número positivo.",
   "a rate with eleven decimals": "El tipo de cambio \"18.50000000001\" trae más de 10 decimales; la columna es DECIMAL(19,10).",
   "a rate already published": "Ya hay un tipo USD/MXN de la fuente dof (spot) para 2026-09-03. Un tipo publicado no se pisa; si es un error, el camino con rastro es fx rate correct (fase 3).",
-  "a pair two sources published": "Hay más de un tipo USD/MXN publicado para 2026-09-03: dof, fix. No elijo por ti cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea primero, que cambia solo. Pide uno con --source <dof|fix>, o fija la política fuente_tipo_cambio con mnemosine pending.",
-  "a policy this reader does not know": "La política fuente_tipo_cambio vale \"bce\" y este lector solo entiende dof, fix_banxico, manual, fed. Corrige la política en mnemosine pending.",
+  "a pair two sources published": "Hay más de un tipo USD/MXN publicado para 2026-09-03: dof, fix. No elijo por ti cuál vale —eso es criterio fiscal— y tampoco quiero contestarte el que la base lea primero, que cambia solo. Pide uno con --source <dof|fix>, o fija la política fuente_tipo_cambio con mnemosyne pending.",
+  "a policy this reader does not know": "La política fuente_tipo_cambio vale \"bce\" y este lector solo entiende dof, fix_banxico, manual, fed. Corrige la política en mnemosyne pending.",
   "a day the source of the policy did not publish": "No hay tipo USD/MXN de la fuente dof para 2026-09-03, y la política fuente_tipo_cambio de este despacho dice dof. No uso el de otra fuente ni el de otra fecha: sería elegir criterio fiscal por ti. Captúralo con fx rate set USD/MXN 2026-09-03 <tasa> --source dof, o cambia la política."
 }

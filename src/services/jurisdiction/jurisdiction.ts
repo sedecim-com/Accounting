@@ -483,7 +483,7 @@ export function entityLocaleOf(
   if (e.language !== null && e.language !== undefined) {
     // Only a write outside the service gets here: presentation is not a reason to fail.
     (options.onWarning ?? console.warn)(
-      `[mnemosine] the entity's stored language "${e.language}" is not supported (use ${LOCALES.join('|')}); ` +
+      `[mnemosyne] the entity's stored language "${e.language}" is not supported (use ${LOCALES.join('|')}); ` +
         `reading its jurisdiction's.`
     );
   }

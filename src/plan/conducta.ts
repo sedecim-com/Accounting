@@ -812,7 +812,7 @@ async function runStatementTies(
   since: string,
   until: string
 ): Promise<{ code: number; ties: Record<string, Record<string, string>> }> {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   let code = -1;
   let out = '';
   app.tieOut.registerTieOutCommand(program, {
@@ -2811,18 +2811,18 @@ export function correrConducta(id: string): Resultado {
   // `require.main`, y se cierra en el MISMO sitio que él: en el lado que
   // arranca el trabajo, no en cada llamador que deba acordarse.
   //
-  // La puerta tiene picaporte: con MNEMOSINE_CONDUCTA_EN_PRUEBAS=1 una prueba
+  // La puerta tiene picaporte: con MNEMOSYNE_CONDUCTA_EN_PRUEBAS=1 una prueba
   // que SÍ quiera el escenario completo lo pide por su nombre. El arnés de
   // espejos no lo necesita —lanza el hijo él mismo— y la conducta de verdad se
   // mide donde se tiene que medir: en `plan:status`.
-  if (process.env.VITEST && !process.env.MNEMOSINE_CONDUCTA_EN_PRUEBAS) {
+  if (process.env.VITEST && !process.env.MNEMOSYNE_CONDUCTA_EN_PRUEBAS && !process.env.MNEMOSINE_CONDUCTA_EN_PRUEBAS) {
     return {
       estado: 'no-evaluable',
       detalle:
         'dentro de vitest no se monta la base efímera: el proyecto unitario declara ser rápido y ' +
         'sin base, y montarla aquí haría que `npm test` migrara una base sin decírselo. La ' +
         'conducta se mide en `npm run plan:status` y sus espejos en ' +
-        'tests/integration/plan-conducta-mutacion.int.spec.ts; para forzarla, MNEMOSINE_CONDUCTA_EN_PRUEBAS=1.',
+        'tests/integration/plan-conducta-mutacion.int.spec.ts; para forzarla, MNEMOSYNE_CONDUCTA_EN_PRUEBAS=1.',
     };
   }
   if (!corrida) corrida = invocarHijo();
@@ -2842,7 +2842,7 @@ export function correrConducta(id: string): Resultado {
 }
 
 function invocarHijo(): Veredicto {
-  const salida = path.join(os.tmpdir(), `mnemosine-conducta-${crypto.randomBytes(6).toString('hex')}.json`);
+  const salida = path.join(os.tmpdir(), `mnemosyne-conducta-${crypto.randomBytes(6).toString('hex')}.json`);
   const guion = path.join(RAIZ, 'src', 'plan', 'conducta.ts');
   if (!fs.existsSync(guion)) {
     return { motivo: `no existe ${path.relative(RAIZ, guion)}: el escenario no se puede lanzar` };
@@ -2891,7 +2891,7 @@ function urlConBase(url: string, base: string): string {
 }
 
 /** Prefijo de las bases desechables: sirve para reconocer y barrer huérfanas. */
-const PREFIJO = 'mnemosine_plan_ej_';
+const PREFIJO = 'mnemosyne_plan_ej_';
 
 /**
  * Cuánto tiene que llevar muerta una base para considerarla huérfana.
@@ -2920,7 +2920,7 @@ const nombreEfimero = (): string =>
 
 /** Milisegundos desde que nació la base, o null si el nombre no lo dice. */
 function nacimientoDe(datname: string): number | null {
-  const marca = /^mnemosine_plan_ej_([0-9a-z]+)_[0-9a-f]+$/.exec(datname)?.[1];
+  const marca = /^mnemosyne_plan_ej_([0-9a-z]+)_[0-9a-f]+$/.exec(datname)?.[1];
   if (marca === undefined) return null;
   const ms = parseInt(marca, 36);
   return Number.isFinite(ms) && ms > 0 ? ms : null;

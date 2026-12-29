@@ -131,7 +131,7 @@ async function correr(...argv: string[]): Promise<Corrida> {
   });
   setLanguage('es');
   try {
-    await program.parseAsync(['node', 'mnemosine', 'account', ...argv]);
+    await program.parseAsync(['node', 'mnemosyne', 'account', ...argv]);
   } finally {
     resetLanguage();
     spyOut.mockRestore();

@@ -9,7 +9,7 @@ import type { RangoDelMes } from '../sat/diot/index.js';
 //
 // `filing post --form iva` proposes the entry that settles the month's IVA
 // charged against the IVA creditable (iva-settlement.ts), and a person posts
-// it from `mnemosine review`. What the proposal and `draft-service` must
+// it from `mnemosyne review`. What the proposal and `draft-service` must
 // agree on lives here, so the approval does not import the service that
 // imports it (as income-tax-provision-link.ts does for the year's ISR).
 //

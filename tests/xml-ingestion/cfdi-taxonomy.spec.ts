@@ -744,7 +744,7 @@ describe('integrity', () => {
     expect(c.decisions).toMatchObject([{ id: 'received_substitutes_live_bill', severity: 'blocking', options: [] }]);
     expect(c.decisions[0].question).toBe(
       'This invoice substitutes (TipoRelacion 04) CFDI 0B0B0B0B-0000-4000-8000-000000000999, which is bill BILL-000007, still posted: ' +
-        'posting it would record the purchase twice. Void that bill first (`mnemosine bill void BILL-000007 --reason <text>`) and run this CFDI again.'
+        'posting it would record the purchase twice. Void that bill first (`mnemosyne bill void BILL-000007 --reason <text>`) and run this CFDI again.'
     );
     const free = await classify({ relacion: node });
     expect(free).toMatchObject({ verdict: 'ready', decisions: [] });

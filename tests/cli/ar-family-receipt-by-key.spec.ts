@@ -51,15 +51,15 @@ async function es(argv: string[], confirm = false): Promise<string> {
   setLanguage('es');
   resetDeclarations();
   for (const stream of [process.stdout, process.stderr]) vi.spyOn(stream, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
-  const cli = new Command('mnemosine').exitOverride();
-  const deps = { palette, home: '/tmp/mnemosine-tests-no-home', shutdown: () => undefined,
+  const cli = new Command('mnemosyne').exitOverride();
+  const deps = { palette, home: '/tmp/mnemosyne-tests-no-home', shutdown: () => undefined,
     reportError: (e: unknown) => { out += (e as { localized: () => string }).localized(); },
     ...(confirm ? { confirm: async (q: string) => { out += q; return true; } } : {}) };
   for (const register of [registerReceiptCommand, registerCreditNoteCommand, registerCustomerCommand]) register(cli, deps);
   // --format defaults to 'table', which sends `credit-note show` and `customer tax show` down their machine branch (MNE-001-676).
   const clear = (c: Command): void => { if (c.getOptionValue('format') === 'table') c.setOptionValue('format', undefined); c.commands.forEach(clear); };
   clear(cli);
-  await cli.parseAsync(['node', 'mnemosine', ...argv, '-e', 'e1']);
+  await cli.parseAsync(['node', 'mnemosyne', ...argv, '-e', 'e1']);
   return out.replace(/\s+/g, ' ');
 }
 

@@ -23,7 +23,7 @@ import {
 // ============================================================
 
 function programaConCashflow(): Command {
-  const program = new Command('mnemosine');
+  const program = new Command('mnemosyne');
   const cashflow = program
     .command('cashflow')
     .alias('flujo')

@@ -358,7 +358,7 @@ export const E0_2: Criterio[] = [
     // por comentario de bloque. Lo que se comían no era prosa: era código.
     //
     // El detector de código muerto conservaba su propia copia de esas regex, y
-    // por eso acusaba a `describeLastOption` —llamada en mnemosine.ts dentro de
+    // por eso acusaba a `describeLastOption` —llamada en mnemosyne.ts dentro de
     // las 171 líneas que el falso comentario engullía— de «exportada y no
     // referenciada en ninguna parte». Medido con el escáner viejo contra el
     // nuevo, se equivocaba en las DOS direcciones a la vez:
@@ -384,8 +384,8 @@ export const E0_2: Criterio[] = [
       },
       {
         archivo: 'tests/ai/orphan-scan.spec.ts',
-        de: "const ayuda = 'mnemosine ingest ./cfdi/julio/*.xml --auto-post';",
-        a: "const ayuda = 'mnemosine ingest ./cfdi/julio/todo.xml --auto-post';",
+        de: "const ayuda = 'mnemosyne ingest ./cfdi/julio/*.xml --auto-post';",
+        a: "const ayuda = 'mnemosyne ingest ./cfdi/julio/todo.xml --auto-post';",
         porque: 'la reproducción deja de llevar el glob: sin el `/*` dentro de la cadena, la prueba pasa con la regex ingenua puesta',
       },
     ],

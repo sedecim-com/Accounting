@@ -1296,7 +1296,7 @@ export class PreRegistrationService {
       const why =
         `${key} is ${line.amount} ${line.currency} and the entity's exchange-rate source ` +
         `has no ${line.currency}/${measuredIn} rate for this CFDI's date, so I ask instead of comparing: ` +
-        'load it with `mnemosine fx rate set`.';
+        'load it with `mnemosyne fx rate set`.';
       plan.avisos.push(why);
       if (plan.clasificacion.decisions.some((d) => d.id === decision)) {
         plan.clasificacion.reason = `${plan.clasificacion.reason} (${why})`;
@@ -1904,7 +1904,7 @@ export class PreRegistrationService {
       // No trail is written here, so the message is the only place that says how to answer.
       const commands = decisions
         .filter((d) => d.severity === 'blocking' && getPolicySpec(d.topic))
-        .map((d) => `mnemosine pending define ${d.topic}${d.id === 'periodo_cerrado' ? ' periodo_actual' : ''}`);
+        .map((d) => `mnemosyne pending define ${d.topic}${d.id === 'periodo_cerrado' ? ' periodo_actual' : ''}`);
       throw new AccountingError('CFDI_REQUIERE_DECISION', {
         key: 'error.ISSUED_CFDI_HELD',
         params: { uuid, commands: commands.join(' · ') || 'none' },
@@ -2619,7 +2619,7 @@ export async function registrarFacturaDeBorradorAprobado(
     userId: string;
     /**
      * The issuer RFC a person agreed to register, answering yes in
-     * `mnemosine review`. Only the interactive review sets it; every
+     * `mnemosyne review`. Only the interactive review sets it; every
      * unattended door leaves it out, so for them 'preguntar' is 'rechazar'.
      */
     newVendorTaxId?: string;
@@ -2827,7 +2827,7 @@ export async function registrarFacturaDeBorradorAprobado(
         `it with \`${vendorCreateCommand(name, rfc)}\` and approve again; the draft stays pending and ` +
         'nothing was posted.',
       'vendor_id',
-      // Tells `mnemosine review` it may offer the registration: only when the
+      // Tells `mnemosyne review` it may offer the registration: only when the
       // firm chose 'preguntar'. The offer names the RFC the yes is bound to.
       { suggested_vendor: suggested, register_on_approval: unknownVendor === 'preguntar' }
     );
@@ -2887,7 +2887,7 @@ export async function registrarFacturaDeBorradorAprobado(
  */
 export function vendorCreateCommand(name: string, rfc: string): string {
   const q = (raw: string) => `'${raw.replace(/'/g, "'\\''")}'`;
-  return `mnemosine vendor create ${q(name)} --tax-id ${q(rfc)}`;
+  return `mnemosyne vendor create ${q(name)} --tax-id ${q(rfc)}`;
 }
 
 /** Whether the RFC a person agreed to register is the issuer of this pre-registration. */
@@ -2898,7 +2898,7 @@ function consentsTo(taxId: string | undefined, preReg: Record<string, unknown>):
 }
 
 /**
- * The vendor `mnemosine review` may offer to register after a refused
+ * The vendor `mnemosyne review` may offer to register after a refused
  * approval: only when the refusal says the firm chose 'preguntar'. Null for
  * any other error, and for 'rechazar'.
  */

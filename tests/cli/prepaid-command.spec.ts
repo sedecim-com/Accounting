@@ -27,7 +27,7 @@ import type { PrepaidExpenseRow } from '../../src/services/accruals/prepaid-serv
 
 // ============================================================
 // D1a · las cuatro hojas de `prepaid` contra el reglamento, antes de
-// que el integrador las enchufe en mnemosine.ts. Construir el
+// que el integrador las enchufe en mnemosyne.ts. Construir el
 // programa basta: `declareRisk` revienta en tiempo de REGISTRO y
 // `auditProgram` recorre el árbol igual que el binario embarcado.
 //
@@ -52,11 +52,11 @@ let program: Command;
 let violations: ReturnType<typeof auditProgram>;
 const risks = new Map<string, ReturnType<typeof riskOf>>();
 
-// MNE-001-888 added `cancel`, which leaves a draft for `mnemosine review`.
+// MNE-001-888 added `cancel`, which leaves a draft for `mnemosyne review`.
 const LEAVES = ['prepaid create', 'prepaid list', 'prepaid show', 'prepaid run', 'prepaid cancel'];
 
 beforeAll(() => {
-  program = new Command('mnemosine');
+  program = new Command('mnemosyne');
   registerPrepaidCommand(program, deps);
   violations = auditProgram(program);
   for (const path of LEAVES) risks.set(path, riskOf(find(path)));

@@ -55,7 +55,7 @@ async function cli(argv: string[], entityId = f.entityId): Promise<CliResult> {
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     const deps = {
       palette: plain,
       shutdown: (c: number) => { exitCode = c; },
@@ -65,7 +65,7 @@ async function cli(argv: string[], entityId = f.entityId): Promise<CliResult> {
     registerPayRunCommand(p, { ...deps, confirm: async () => true });
     registerPayslipCommand(p, deps);
     registerImssCommand(p, deps);
-    await p.parseAsync(['node', 'mnemosine', ...argv, '-e', entityId, '-t', f.tenantId, '-u', email]);
+    await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', entityId, '-t', f.tenantId, '-u', email]);
   } finally {
     process.stdout.write = write;
     process.stderr.write = writeErr;

@@ -175,11 +175,11 @@ async function terminal(argv: string[], f: Fixture = mx): Promise<string> {
   process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
   try {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     const deps = { palette: plain as never, shutdown: () => undefined, reportError: (e: unknown) => { throw e; } };
     registerBankCommand(program, deps);
     registerReceiptCommand(program, deps);
-    await program.parseAsync(['node', 'mnemosine', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await program.parseAsync(['node', 'mnemosyne', ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } finally {
     process.stdout.write = stdout;
   }

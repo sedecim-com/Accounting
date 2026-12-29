@@ -41,11 +41,11 @@ interface ListOpts extends EmployeeCommonOpts {
 const EXAMPLES = `
 Examples:
   # Active employees of the entity in use.
-  mnemosine employee list
+  mnemosyne employee list
   # Everyone, terminated included, as JSON.
-  mnemosine employee list --all --json
+  mnemosyne employee list --all --json
   # Only the Mexican roll, numbers only, to pipe into employee show.
-  mnemosine employee list --country MX -q
+  mnemosyne employee list --country MX -q
 `;
 
 /** The status filter: none given means active, and `--all` means any. */

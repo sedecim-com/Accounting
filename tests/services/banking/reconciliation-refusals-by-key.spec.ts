@@ -170,9 +170,9 @@ describe('reconciliation-adjustments.ts: bank adjustment create', () => {
     await expectKeyed(create('isr-retenido', '-24'), ValidationError,
       'error.VALIDATION_ERROR.bank_adjustment.role_unmapped', { type: 'isr-retenido', role: 'isr_retenido_a_favor' },
       'Adjustment "isr-retenido" relies on account role "isr_retenido_a_favor", which this entity has not mapped. Map ' +
-        'it with `mnemosine account role set isr_retenido_a_favor <account>` or give the account here.',
+        'it with `mnemosyne account role set isr_retenido_a_favor <account>` or give the account here.',
       'El ajuste "isr-retenido" se apoya en el rol contable "isr_retenido_a_favor", que esta entidad no tiene ' +
-        'mapeado. Apúntalo con `mnemosine account role set isr_retenido_a_favor <cuenta>` o indica la cuenta aquí.');
+        'mapeado. Apúntalo con `mnemosyne account role set isr_retenido_a_favor <cuenta>` o indica la cuenta aquí.');
   });
 
   it('the session, the bank GL account, the counterparty and the context', async () => {
@@ -225,10 +225,10 @@ describe('reconciliation-adjustments.ts: bank adjustment create', () => {
       'error.RESOURCE_ALREADY_EXISTS.bank_adjustment.row_not_recorded',
       { draft: 'draft-825', session: SES, reason: 'insert or update violates foreign key constraint' },
       `Draft draft-825 was created but the adjustment could not be recorded in session ${SES}: insert or update ` +
-        'violates foreign key constraint. Reject it in `mnemosine review` (option [r]eject) so it does not stay ' +
+        'violates foreign key constraint. Reject it in `mnemosyne review` (option [r]eject) so it does not stay ' +
         'pending with no owner.',
       `El borrador draft-825 se creó pero el ajuste no pudo registrarse en la sesión ${SES}: insert or update ` +
-        'violates foreign key constraint. Recházalo en `mnemosine review` (opción [r]eject) para que no quede ' +
+        'violates foreign key constraint. Recházalo en `mnemosyne review` (opción [r]eject) para que no quede ' +
         'pendiente sin dueño.');
   });
 

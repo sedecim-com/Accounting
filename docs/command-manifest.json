@@ -1,6 +1,6 @@
 {
   "schema": 1,
-  "binary": "mnemosine",
+  "binary": "mnemosyne",
   "exit_codes": [
     {"code":0,"name":"OK"},
     {"code":1,"name":"FAILURE"},

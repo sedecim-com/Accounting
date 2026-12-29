@@ -79,7 +79,7 @@ async function run(argv: string[]) {
     return true;
   }) as typeof process.stderr.write;
   try {
-    const p = new Command('mnemosine');
+    const p = new Command('mnemosyne');
     registerEAccountingCommand(p, {
       palette: plain,
       shutdown: (c: number) => {
@@ -89,7 +89,7 @@ async function run(argv: string[]) {
         errs.push(e);
       },
     });
-    await p.parseAsync(['node', 'mnemosine', 'e-accounting', ...argv, '-e', f.entityId, '-t', f.tenantId]);
+    await p.parseAsync(['node', 'mnemosyne', 'e-accounting', ...argv, '-e', f.entityId, '-t', f.tenantId]);
   } finally {
     process.stdout.write = stdoutOriginal;
     process.stderr.write = stderrOriginal;

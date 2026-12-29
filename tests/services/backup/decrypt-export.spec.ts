@@ -23,7 +23,7 @@ let mine: BackupKeyForTests;
 const content = crypto.randomBytes(2_500_000);
 
 beforeEach(() => {
-  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-decrypt-'));
+  root = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-decrypt-'));
   exports = path.join(root, 'exports');
   fs.mkdirSync(exports);
   output = path.join(root, 'out.ndjson');
@@ -57,7 +57,7 @@ describe('what is refused, with no output', () => {
   };
 
   it('a backup, which is restored', async () => {
-    await refused(await sealed('backup'), /is a backup of the whole installation.*mnemosine backup restore/);
+    await refused(await sealed('backup'), /is a backup of the whole installation.*mnemosyne backup restore/);
   });
 
   it('a file with one byte changed in its last block', async () => {
@@ -118,5 +118,5 @@ it('an output that is a link to nowhere is not followed', async () => {
 });
 
 it('an export is not taken for a backup by restore and verify --restore', async () => {
-  await expect(PgArchive.open(await sealed(), false)).rejects.toThrow(/is an export of one firm, not a backup.*mnemosine backup decrypt/);
+  await expect(PgArchive.open(await sealed(), false)).rejects.toThrow(/is an export of one firm, not a backup.*mnemosyne backup decrypt/);
 });

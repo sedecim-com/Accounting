@@ -44,7 +44,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine diot — LA DECLARACIÓN QUE SE CAPTURA, NO LA QUE SE ENVÍA
+// mnemosyne diot — LA DECLARACIÓN QUE SE CAPTURA, NO LA QUE SE ENVÍA
 //
 // TRES HOJAS DE LAS CUATRO FILAS DE FASE 1 DEL CATÁLOGO
 // (docs/cli-command-catalog.md 2040-2043):
@@ -708,24 +708,24 @@ export function registerDiotCommand(program: Command, deps: DiotCommandDeps): vo
     generate: `
 Examples:
   # The month, with its breakdown by third party and by rate. Writes nothing.
-  mnemosine diot generate --period 2026-07
+  mnemosyne diot generate --period 2026-07
   # Only the findings that would stop the filing, as JSON for a script.
-  mnemosine diot generate --period 2026-07 --json
+  mnemosyne diot generate --period 2026-07 --json
 `,
     check: `
 Examples:
   # The invariant the SAT cross-checks by itself: the creditable VAT declared
   # here against what the ledger says was actually paid that month.
-  mnemosine diot check --period 2026-07
+  mnemosyne diot check --period 2026-07
   # Exit 4 if anything blocks, so a pipeline can stop on it.
-  mnemosine diot check --period 2026-07 --strict
+  mnemosyne diot check --period 2026-07 --strict
 `,
     export: `
 Examples:
   # The working paper, to review before anything is filed.
-  mnemosine diot export --period 2026-07 -o diot-2026-07.txt
+  mnemosyne diot export --period 2026-07 -o diot-2026-07.txt
   # The batch file to upload in the SAT portal (it is not filed by this command).
-  mnemosine diot export --period 2026-07 --layout sat -o diot-sat-2026-07.txt
+  mnemosyne diot export --period 2026-07 --layout sat -o diot-sat-2026-07.txt
 `,
   };
 
@@ -919,7 +919,7 @@ Examples:
                 params: {
                   // The 501 is a key (MNE-001-726): its `message` is English, so read it in the session's language.
                   message: e.localized(),
-                  command: `mnemosine diot export --period ${String(anio)}-${String(mes).padStart(2, '0')} --layout working-paper`,
+                  command: `mnemosyne diot export --period ${String(anio)}-${String(mes).padStart(2, '0')} --layout working-paper`,
                 },
               },
               e.details

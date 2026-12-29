@@ -15,7 +15,7 @@ import {
   buildRecordInvoicePaymentPayload,
   buildUpdateAccountPayload,
   buildVoidJournalEntryPayload,
-} from '@/services/mnemosine-contracts';
+} from '@/services/mnemosyne-contracts';
 
 const ENTITY_UUID = '11111111-1111-4111-8111-111111111111';
 const ACCOUNT_UUID = '22222222-2222-4222-8222-222222222222';
@@ -23,7 +23,7 @@ const PERIOD_UUID = '33333333-3333-4333-8333-333333333333';
 const PARTY_UUID = '44444444-4444-4444-8444-444444444444';
 const BILL_UUID = '55555555-5555-4555-8555-555555555555';
 
-describe('mnemosine-contracts OpenAPI alignment', () => {
+describe('mnemosyne-contracts OpenAPI alignment', () => {
   it('rejects literal "default" in bank auto-match and accepts real UUIDs', () => {
     expect(buildAutoMatchBankAccountPath('default').ok).toBe(false);
     expect(buildAutoMatchBankAccountPath('').ok).toBe(false);

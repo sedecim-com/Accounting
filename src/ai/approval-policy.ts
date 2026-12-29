@@ -19,10 +19,10 @@ import type { AgentContext } from './context.js';
 // Amounts are combined ONLY via Math.min (stricter wins).
 //
 // MNE-001-1018 · WHAT NO POLICY COVERS. A draft that one of
-// Mnemosine's own engines produced (a year-end close, a correction,
+// Mnemosyne's own engines produced (a year-end close, a correction,
 // a pay run, an opening balance...) is never authorized by a
 // policy, whatever its pattern or cap: only a person approves it in
-// `mnemosine review`. Those engines draft instead of posting
+// `mnemosyne review`. Those engines draft instead of posting
 // precisely to get a person's yes; the policy path exists for the
 // AI ingest's discretionary gates (A3), not for them. The producer
 // is the draft's `ai_drafts.ai_model` (NOT NULL), and a draft
@@ -140,7 +140,7 @@ export interface GrantApprovalInput {
   scope: ApprovalScope;
   pattern: ApprovalPattern;
   mode: ApprovalMode;
-  /** Who granted it (email) — the audit trail for `mnemosine approvals`. */
+  /** Who granted it (email) — the audit trail for `mnemosyne approvals`. */
   grantedBy: string;
   /** Required for mode 'session': the granting session's id. */
   sessionId?: string;

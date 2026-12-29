@@ -50,15 +50,15 @@ const ENGLISH_AS_BEFORE_AND_SPANISH: readonly Row[] = [
     "2026-03 está 'open', no 'future'. Sólo se abre un periodo futuro; reabrir un periodo cerrado es otra operación, que queda auditada."],
   // fx-revaluation.ts
   ['error.FX_POLITICA_DESCONOCIDA.policy', { policy: 'closing_exchange_rate_source', value: 'bce', known: 'dof, banxico' },
-    'closing_exchange_rate_source is "bce" and this reader only understands dof, banxico. Fix it with mnemosine pending.',
-    'La política closing_exchange_rate_source vale "bce" y este lector solo entiende dof, banxico. Corrige la política en mnemosine pending.'],
+    'closing_exchange_rate_source is "bce" and this reader only understands dof, banxico. Fix it with mnemosyne pending.',
+    'La política closing_exchange_rate_source vale "bce" y este lector solo entiende dof, banxico. Corrige la política en mnemosyne pending.'],
   ['error.MISSING_ROLE_ACCOUNT.fx_revaluation', { role: 'fx_gain' },
     'No account is mapped to the role "fx_gain" in this entity.',
     'No hay cuenta mapeada al rol "fx_gain" en esta entidad.'],
   // ieps-cash-basis.ts
   ['error.MISSING_ROLE_ACCOUNT.ieps', { role: 'ieps_due', event: 'collection' },
-    'No account is mapped to the role "ieps_due" on this entity, and an invoice parked IEPS that this collection causes (LIEPS art. 10). Map it with: mnemosine account map set (or check with: mnemosine doctor)',
-    'No hay cuenta mapeada al rol "ieps_due" en esta entidad, y una factura aparcó IEPS que se causa con este cobro (LIEPS art. 10). Mapea la cuenta con: mnemosine account map set (o revisa con: mnemosine doctor)'],
+    'No account is mapped to the role "ieps_due" on this entity, and an invoice parked IEPS that this collection causes (LIEPS art. 10). Map it with: mnemosyne account map set (or check with: mnemosyne doctor)',
+    'No hay cuenta mapeada al rol "ieps_due" en esta entidad, y una factura aparcó IEPS que se causa con este cobro (LIEPS art. 10). Mapea la cuenta con: mnemosyne account map set (o revisa con: mnemosyne doctor)'],
   // iva-cash-basis.ts
   ['error.IVA_ROLE_UNRESOLVED.same_role', { role: 'iva_acreditable' },
     'The CFDI taxonomy sends the VAT of a received PPD to iva_acreditable: a payment would have nowhere to release it from. Check CASES in src/services/xml-ingestion/cfdi-taxonomy.ts.',

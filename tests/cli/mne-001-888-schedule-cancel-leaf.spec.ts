@@ -23,7 +23,7 @@ const reported: unknown[] = [];
 const codes: number[] = [];
 
 beforeAll(() => {
-  program = new Command('mnemosine').exitOverride();
+  program = new Command('mnemosyne').exitOverride();
   const deps = {
     palette,
     shutdown: (code: number) => {

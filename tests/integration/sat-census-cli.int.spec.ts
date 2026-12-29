@@ -9,7 +9,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { drainAttestations } from '../../src/services/accounting/posting.js';
 import { makeZip } from '../sat-census/make-zip.js';
 
-// MNE-001-096 (#312): `mnemosine ingest --kind zip|metadata`, driven as the
+// MNE-001-096 (#312): `mnemosyne ingest --kind zip|metadata`, driven as the
 // accountant types it (the CLI in a child process). What only the wiring of
 // the `ingest` leaf proves: the metadata loads the census and stops; the ZIP
 // loads the census AND its XML go through the one ingestion (xml_documents),
@@ -17,7 +17,7 @@ import { makeZip } from '../sat-census/make-zip.js';
 // a wrong --kind is a usage error raised before anything is read.
 
 const ROOT = path.resolve(__dirname, '..', '..');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 const ENTITY_RFC = 'XAXX010101000';
 const HEADER =
   'Uuid~RfcEmisor~NombreEmisor~RfcReceptor~NombreReceptor~RfcPac~FechaEmision~FechaCertificacionSat~Monto~EfectoComprobante~Estatus~FechaCancelacion';
@@ -32,12 +32,12 @@ let work: string;
 
 interface Run { status: number | null; out: string }
 
-function mnemosine(args: string[]): Run {
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: work, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US', MNEMOSINE_TENANT: f.tenantId };
+function mnemosyne(args: string[]): Run {
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: work, NO_COLOR: '1', MNEMOSYNE_LOCALE: 'en-US', MNEMOSYNE_TENANT: f.tenantId };
   // No model credential: the ingestion runs its deterministic layer only.
   delete env.ANTHROPIC_API_KEY;
   delete env.OPENAI_API_KEY;
-  delete env.MNEMOSINE_PROVIDER;
+  delete env.MNEMOSYNE_PROVIDER;
   const r = spawnSync('npx', ['tsx', CLI, 'ingest', ...args, '-e', f.entityId, '-u', email, '-y'], {
     cwd: ROOT, encoding: 'utf-8', timeout: 240_000, env,
   });
@@ -59,7 +59,7 @@ const documentsOf = async (uuids: string[]): Promise<number> =>
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-096 census from the terminal');
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
-  work = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosine-census-cli-'));
+  work = fs.mkdtempSync(path.join(os.tmpdir(), 'mnemosyne-census-cli-'));
 });
 
 afterAll(async () => {
@@ -67,7 +67,7 @@ afterAll(async () => {
   await closeDatabase();
 });
 
-describe('mnemosine ingest --kind metadata|zip', () => {
+describe('mnemosyne ingest --kind metadata|zip', () => {
   it('loads the metadata as the census and stops, with exit 1 when a line does not read', async () => {
     const [u1, u2] = [randomUUID(), randomUUID()];
     const file = path.join(work, 'agosto-recibidos.txt');
@@ -77,7 +77,7 @@ describe('mnemosine ingest --kind metadata|zip', () => {
       `${u2}~${ENTITY_RFC}~Receptor~SIN060101AB1~Emisor SA~SAT970701NN3~2026-08-16 10:00:00~2026-08-16 10:05:00~500.00~N~1~`,
       `${randomUUID()}~short`,
     ].join('\r\n'));
-    const r = mnemosine([file, '--kind', 'metadata']);
+    const r = mnemosyne([file, '--kind', 'metadata']);
     expect(r.status, r.out).toBe(1);
     expect(r.out).toContain('Census loaded from agosto-recibidos.txt: 2 new, 0 already known.');
     expect((await censusOf()).map((x) => [x.uuid, x.cfdi_type])).toEqual([[u1, 'I'], [u2, 'N']]);
@@ -94,13 +94,13 @@ describe('mnemosine ingest --kind metadata|zip', () => {
     ]));
 
     // The dry run hands the package's XML to the preview, and loads nothing.
-    const dry = mnemosine([zip, '--kind', 'zip', '--dry-run']);
+    const dry = mnemosyne([zip, '--kind', 'zip', '--dry-run']);
     expect(dry.status, dry.out).toBe(1);
     expect(dry.out).toMatch(/1-A\.xml\s+would_process/);
     expect(await documentsOf([invoice])).toBe(0);
 
     // A broken entry is exit 1, and the rest still loads and ingests.
-    const first = mnemosine([zip, '--kind', 'zip']);
+    const first = mnemosyne([zip, '--kind', 'zip']);
     expect(first.status, first.out).toBe(1);
     expect(first.out).toContain('Census loaded from agosto-emitidos.zip: 2 new, 0 already known.');
     expect(first.out).toContain('1 file(s)');
@@ -109,7 +109,7 @@ describe('mnemosine ingest --kind metadata|zip', () => {
     expect(await documentsOf([payroll])).toBe(0);
     expect((await censusOf()).filter((x) => x.source === 'xml').map((x) => x.uuid).sort()).toEqual([invoice, payroll].sort());
 
-    const second = mnemosine([zip, '--kind', 'zip']);
+    const second = mnemosyne([zip, '--kind', 'zip']);
     expect(second.status, second.out).toBe(1);
     expect(second.out).toContain('0 new, 2 already known');
     expect(second.out).toMatch(/duplicate/i);
@@ -118,9 +118,9 @@ describe('mnemosine ingest --kind metadata|zip', () => {
 
   it('refuses a wrong --kind, and ingestion flags with --kind metadata, as usage errors', () => {
     const file = path.join(work, 'agosto-recibidos.txt');
-    const kind = mnemosine([file, '--kind', 'csv']);
+    const kind = mnemosyne([file, '--kind', 'csv']);
     expect(kind.status, kind.out).toBe(2);
-    const flags = mnemosine([file, '--kind', 'metadata', '--auto-post']);
+    const flags = mnemosyne([file, '--kind', 'metadata', '--auto-post']);
     expect(flags.status, flags.out).toBe(2);
     expect(flags.out).toContain('--auto-post');
   }, 600_000);

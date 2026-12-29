@@ -43,7 +43,7 @@ import { t } from '../i18n/index.js';
 import { FOREIGN_BANK_CODE } from '../services/sat/anexo24/official-enumerations.js';
 
 // ============================================================
-// mnemosine payment
+// mnemosyne payment
 //
 // El dinero que sale (`payment`, a proveedores), sobre
 // services/payments/payment-service.ts — el mismo camino que toma la API.
@@ -60,7 +60,7 @@ import { FOREIGN_BANK_CODE } from '../services/sat/anexo24/official-enumerations
 // LOS NOMBRES SALEN DEL CATÁLOGO, no de la comodidad: `payment create` y
 // `receipt record` son las filas que docs/cli-command-catalog.md ya tenía
 // reservadas, y sus verbos están en la lista cerrada del núcleo. Se evitó a
-// propósito llamarlo `pay` o `collect`: mnemosine no paga ni cobra nada —no
+// propósito llamarlo `pay` o `collect`: mnemosyne no paga ni cobra nada —no
 // tiene conexión con ningún banco—, registra que alguien lo hizo. El endpoint
 // que decía programar pagos se retiró justamente por prometer un acto que no
 // ejecutaba.
@@ -134,35 +134,35 @@ const EJEMPLOS = {
   create: `
 Examples:
   # Record a transfer that already left the bank, against one approved bill.
-  mnemosine payment create BILL-2026-00007 --amount 16820.00 --date 2026-07-31 --method spei
+  mnemosyne payment create BILL-2026-00007 --amount 16820.00 --date 2026-07-31 --method spei
   # Pay early and take the discount the terms allow: 820.00 of liability that no cash extinguishes.
-  mnemosine payment create BILL-2026-00007 --amount 16000.00 --discount 820.00 --memo "Pronto pago 2/10 Net 30"
+  mnemosyne payment create BILL-2026-00007 --amount 16000.00 --discount 820.00 --memo "Pronto pago 2/10 Net 30"
   # See the effect on the bill and on the ledger, writing nothing.
-  mnemosine payment create BILL-2026-00007 --amount 16820.00 --dry-run
+  mnemosyne payment create BILL-2026-00007 --amount 16820.00 --dry-run
 `,
   apply: `
 Examples:
   # Split one transfer across two open bills. --bill and --amount pair up IN ORDER.
-  mnemosine payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 12000.00 --bill BILL-2026-00011 --amount 8500.00
+  mnemosyne payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 12000.00 --bill BILL-2026-00011 --amount 8500.00
   # Apply less than the balance and leave the bill open for the rest.
-  mnemosine payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 9000.00 --mode partial
+  mnemosyne payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 9000.00 --mode partial
   # Close a bill short: what is unpaid stops being owed, so it needs a written reason.
-  mnemosine payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 15900.00 --mode residual --short-pay-reason "Nota de credito que el proveedor nunca emitio"
+  mnemosyne payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 15900.00 --mode residual --short-pay-reason "Nota de credito que el proveedor nunca emitio"
   # Dated: the entry, the application and the bill's last payment carry May 10, and so does the IVA it credits.
-  mnemosine payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 12000.00 --date 2026-05-10
+  mnemosyne payment apply VPMT-2026-00019 --bill BILL-2026-00007 --amount 12000.00 --date 2026-05-10
 `,
   unapply: `
 Examples:
   # A duplicated transfer landed on the wrong bill: undo it today, the bill is owed again.
-  mnemosine payment unapply VPMT-2026-00020 --bill BILL-2026-00007 --reason "Duplicate SPEI transfer"
+  mnemosyne payment unapply VPMT-2026-00020 --bill BILL-2026-00007 --reason "Duplicate SPEI transfer"
   # Date it inside the month still being closed, and look first.
-  mnemosine payment unapply VPMT-2026-00020 --bill BILL-2026-00007 --reason "Duplicate SPEI transfer" --date 2026-07-31 --dry-run
+  mnemosyne payment unapply VPMT-2026-00020 --bill BILL-2026-00007 --reason "Duplicate SPEI transfer" --date 2026-07-31 --dry-run
 `,
   reverse: `
 Examples:
   # The duplicated transfer came back: look first, then undo the payment on the day it returned.
-  mnemosine payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31 --dry-run
-  mnemosine payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31
+  mnemosyne payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31 --dry-run
+  mnemosyne payment reverse VPMT-2026-00020 --reason "Duplicate SPEI transfer returned" --date 2026-07-31
 `,
 } as const;
 
@@ -676,12 +676,12 @@ export function registerPaymentCommands(program: Command, deps: PaymentCommandDe
 const TRACE_RECORD_EXAMPLES = `
 Examples:
   # A SPEI recorded without its destination: complete it from the transfer receipt.
-  mnemosine payment trace record VPMT-2026-00001 --to-account 002180001122334455 --to-bank 002 --reason "SPEI receipt OP-0511"
+  mnemosyne payment trace record VPMT-2026-00001 --to-account 002180001122334455 --to-bank 002 --reason "SPEI receipt OP-0511"
   # A cheque recorded without its number: look first, then complete it from the stub.
-  mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --dry-run
-  mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --reason "Cheque stub on file"
+  mnemosyne payment trace record VPMT-2026-00002 --check-number 000123 --dry-run
+  mnemosyne payment trace record VPMT-2026-00002 --check-number 000123 --reason "Cheque stub on file"
   # Paid without --bank: link the account it went out of; it must post to the ledger account the entry moved.
-  mnemosine payment trace record VPMT-2026-00003 --bank "Operativa BBVA" --reason "November bank statement"
+  mnemosyne payment trace record VPMT-2026-00003 --bank "Operativa BBVA" --reason "November bank statement"
 `;
 
 interface TraceOpts extends CommonOpts {

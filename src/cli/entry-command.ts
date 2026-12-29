@@ -83,7 +83,7 @@ interface Question {
 }
 
 // ============================================================
-// mnemosine entry · poliza
+// mnemosyne entry · poliza
 // The double-entry cycle from the terminal: draft, inspect, validate,
 // and — only ever by an explicit human act — post, reverse or void.
 //
@@ -311,97 +311,97 @@ const EJEMPLOS = {
   list: `
 Examples:
   # Every posted entry that touched payables (2110) in July 2026.
-  mnemosine entry list --period 2026-07 --account 2110 --status posted
+  mnemosyne entry list --period 2026-07 --account 2110 --status posted
   # July's bill postings over 50,000 MXN, as CSV for the auditor.
-  mnemosine entry list --source bill --period 2026-07 --min-amount 50000 --format csv
+  mnemosyne entry list --source bill --period 2026-07 --min-amount 50000 --format csv
 `,
   show: `
 Examples:
   # The entry with its lines, totals and period.
-  mnemosine entry show JE-2026-00042
+  mnemosyne entry show JE-2026-00042
   # Header only, as JSON, for a script.
-  mnemosine entry show JE-2026-00042 --no-lines --json
+  mnemosyne entry show JE-2026-00042 --no-lines --json
 `,
   create: `
 Examples:
   # Accrue July office rent: 45,000.00 charged to 6120, owed on 2110.
   # Each --line is key=value pairs separated by ";" — account= is the CODE
   # from the chart of accounts, and the amount carries no thousands separator.
-  mnemosine entry create --date 2026-07-31 --type adjusting --description "Renta de oficina julio 2026" --line "account=6120;debit=45000.00" --line "account=2110;credit=45000.00"
+  mnemosyne entry create --date 2026-07-31 --type adjusting --description "Renta de oficina julio 2026" --line "account=6120;debit=45000.00" --line "account=2110;credit=45000.00"
   # Reclassify a misposted expense; cargo=/abono= are the same keys as debit=/credit=.
-  mnemosine entry create --type correction --description "Reclasificacion de energia electrica" --line "account=6130;cargo=8700.50;description=CFE julio" --line "account=6100;abono=8700.50;description=Sale de gastos de administracion"
+  mnemosyne entry create --type correction --description "Reclasificacion de energia electrica" --line "account=6130;cargo=8700.50;description=CFE julio" --line "account=6100;abono=8700.50;description=Sale de gastos de administracion"
   # See exactly what would be drafted, writing nothing.
-  mnemosine entry create --description "Honorarios cobrados en efectivo" --line "account=1110;debit=12000.00" --line "account=4200;credit=12000.00" --dry-run
+  mnemosyne entry create --description "Honorarios cobrados en efectivo" --line "account=1110;debit=12000.00" --line "account=4200;credit=12000.00" --dry-run
   # Shortcut, still accepted: <account>:<debit|credit>:<amount>[:description].
-  mnemosine entry create --description "Honorarios cobrados en efectivo" --line "1110:debit:12000.00" --line "4200:credit:12000.00" --dry-run
+  mnemosyne entry create --description "Honorarios cobrados en efectivo" --line "1110:debit:12000.00" --line "4200:credit:12000.00" --dry-run
 `,
   check: `
 Examples:
   # Run the seven NIF rules over a draft that already exists.
-  mnemosine entry check --entry JE-2026-00042
+  mnemosyne entry check --entry JE-2026-00042
   # Validate a document that has not been created yet; warnings block (exit 4).
-  mnemosine entry check --file ./polizas/ajuste-julio.json --strict
+  mnemosyne entry check --file ./polizas/ajuste-julio.json --strict
 `,
   lineList: `
 Examples:
   # Every posted line on the peso bank account during July 2026.
   # This leaf filters by DATE RANGE; --period is not the flag it reads.
-  mnemosine entry line list 1111 --since 2026-07-01 --until 2026-07-31
+  mnemosyne entry line list 1111 --since 2026-07-01 --until 2026-07-31
   # The receivables control account over a quarter, newest 50 rows.
-  mnemosine entry line list 1120 --since 2026-07-01 --until 2026-09-30 --limit 50
+  mnemosyne entry line list 1120 --since 2026-07-01 --until 2026-09-30 --limit 50
 `,
   preview: `
 Examples:
   # The exact account_balances delta this draft would produce, before posting.
-  mnemosine entry preview JE-2026-00042
+  mnemosyne entry preview JE-2026-00042
   # The same, as JSON, to diff two candidate drafts in a script.
-  mnemosine entry preview JE-2026-00042 --json
+  mnemosyne entry preview JE-2026-00042 --json
 `,
   edit: `
 Examples:
   # Correct the description and the external reference of a draft.
-  mnemosine entry edit JE-2026-00042 --description "Renta de oficina julio 2026" --reference "Contrato ARR-2024-11"
+  mnemosyne entry edit JE-2026-00042 --description "Renta de oficina julio 2026" --reference "Contrato ARR-2024-11"
   # Replace ALL the lines: what you pass IS the entry, not an addition to it.
-  mnemosine entry edit JE-2026-00042 --line "account=6120;debit=46500.00" --line "account=2110;credit=46500.00"
+  mnemosyne entry edit JE-2026-00042 --line "account=6120;debit=46500.00" --line "account=2110;credit=46500.00"
 `,
   export: `
 Examples:
   # Every entry of July 2026 with its lines, flat, for the auditor.
-  mnemosine entry export --period 2026-07 --format csv --output polizas-2026-07.csv
+  mnemosyne entry export --period 2026-07 --format csv --output polizas-2026-07.csv
   # A date range as NDJSON, one line per row, to pipe into another tool.
-  mnemosine entry export --since 2026-07-01 --until 2026-07-31 --format ndjson
+  mnemosyne entry export --since 2026-07-01 --until 2026-07-31 --format ndjson
 `,
   import: `
 Examples:
   # Read the file and report what it holds; stage nothing.
-  mnemosine entry import ./polizas-julio.csv --dry-run
+  mnemosyne entry import ./polizas-julio.csv --dry-run
   # Stage it into a batch. Replaying the same key and file returns that batch.
-  mnemosine entry import ./polizas-julio.csv --layout csv --idempotency-key cierre-julio-2026
+  mnemosyne entry import ./polizas-julio.csv --layout csv --idempotency-key cierre-julio-2026
 `,
   post: `
 Examples:
   # Post one draft to the ledger, after the confirmation prompt.
-  mnemosine entry post JE-2026-00042
+  mnemosyne entry post JE-2026-00042
   # Validate and show the effect without moving a balance.
-  mnemosine entry post JE-2026-00042 --dry-run
+  mnemosyne entry post JE-2026-00042 --dry-run
   # Unattended, replay-safe: the same key returns the first run's result.
-  mnemosine entry post JE-2026-00042 --yes --idempotency-key cierre-julio-2026-je42
+  mnemosyne entry post JE-2026-00042 --yes --idempotency-key cierre-julio-2026-je42
 `,
   reverse: `
 Examples:
   # NIF B-1: correct a posted entry by its mirror, dated today. --reason is required.
-  mnemosine entry reverse JE-2026-00042 --reason "Cuenta de gasto equivocada"
+  mnemosyne entry reverse JE-2026-00042 --reason "Cuenta de gasto equivocada"
   # Date the mirror into the period being closed instead of today.
-  mnemosine entry reverse JE-2026-00042 --date 2026-07-31 --reason "Reclasificacion del cierre de julio"
+  mnemosyne entry reverse JE-2026-00042 --date 2026-07-31 --reason "Reclasificacion del cierre de julio"
 `,
   void: `
 Examples:
   # A DRAFT is simply marked void.
-  mnemosine entry void JE-2026-00043 --reason "Capturada por duplicado"
+  mnemosyne entry void JE-2026-00043 --reason "Capturada por duplicado"
   # A POSTED one gets its linked mirror instead; --dry-run says which of the two happens.
-  mnemosine entry void JE-2026-00042 --dry-run
+  mnemosyne entry void JE-2026-00042 --dry-run
   # The mirror takes the entity's today; --date gives it another day, as in entry reverse.
-  mnemosine entry void JE-2026-00042 --date 2026-01-31 --reason "Capturada por duplicado"
+  mnemosyne entry void JE-2026-00042 --date 2026-01-31 --reason "Capturada por duplicado"
 `,
 } as const;
 

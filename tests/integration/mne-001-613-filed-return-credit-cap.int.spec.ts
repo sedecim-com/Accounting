@@ -222,13 +222,13 @@ describe('filing record says the refusal with exit 4, also in a rehearsal', () =
     process.stdout.write = (() => true) as typeof process.stdout.write;
     process.stderr.write = ((c: string | Uint8Array) => { r.err += String(c); return true; }) as typeof process.stderr.write;
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       registerFilingRecordCommand(p, {
         palette: plain,
         shutdown: (c: number) => { r.exitCode = c; },
         reportError: (e: unknown) => { r.err += `${(e as Error).message}\n`; },
       });
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-e', fx.entityId, '-t', fx.tenantId, '-u', email]);
     } finally {
       process.stdout.write = write;
       process.stderr.write = writeErr;

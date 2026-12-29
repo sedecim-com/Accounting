@@ -116,7 +116,7 @@ async function satMapping(on: Fixture, key: string, accountId: string): Promise<
 }
 
 async function cli(...argv: string[]): Promise<{ exitCode?: number; errors: string[] }> {
-  const program = new Command('mnemosine').exitOverride();
+  const program = new Command('mnemosyne').exitOverride();
   let exitCode: number | undefined;
   const errors: string[] = [];
   const id = (s: string) => s;
@@ -130,7 +130,7 @@ async function cli(...argv: string[]): Promise<{ exitCode?: number; errors: stri
   registerVendorCommand(program, deps);
   // The sister entity brings a second user to the tenant, so the reviewer is named.
   const email = (await query<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId])).rows[0].email;
-  await program.parseAsync(['node', 'mnemosine', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
+  await program.parseAsync(['node', 'mnemosyne', ...argv, '--entity', f.entityId, '--tenant', f.tenantId, '--user', email]);
   return { exitCode, errors };
 }
 

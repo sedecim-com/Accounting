@@ -27,7 +27,7 @@ const SPANISH = t(KEY, {}, 'es');
 afterEach(() => resetLanguage());
 
 function rootWithChrome(): Command {
-  const root = new Command('mnemosine');
+  const root = new Command('mnemosyne');
   installHelpChrome(root);
   return root;
 }

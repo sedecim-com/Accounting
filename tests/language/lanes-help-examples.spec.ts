@@ -32,29 +32,29 @@ describe('examplesBlocks: what is counted', () => {
       '  show: `', //                                                    2  ← block 1
       'Examples:',
       '  # Show the period that is open now.',
-      '  mnemosine period show 2026-01',
+      '  mnemosyne period show 2026-01',
       '`,',
       '};',
-      "cmd.addHelpText('after', ['', 'Examples:', '  mnemosine completion bash'].join('\\n'));", // 8 ← block 2
-      "cmd.addHelpText('after', '\\nExamples:\\n' + '  mnemosine bill list --open\\n');", // 9 ← block 3 (once)
+      "cmd.addHelpText('after', ['', 'Examples:', '  mnemosyne completion bash'].join('\\n'));", // 8 ← block 2
+      "cmd.addHelpText('after', '\\nExamples:\\n' + '  mnemosyne bill list --open\\n');", // 9 ← block 3 (once)
       'cmd.addHelpText(', //                                             10
       "  'after',",
       '  `\\nExamples:\\n  ${program.name()} report trial-balance --period ${period}\\n`', // 12 ← block 4
       ');',
       'const EJEMPLOS = `', //                                           14 ← block 5
       'Ejemplos:',
-      '  mnemosine cuenta lista',
+      '  mnemosyne cuenta lista',
       '`;',
     ].join('\n');
     expect(lines(code)).toEqual([2, 8, 9, 12, 14]);
   });
 
   it('reports the file, the line and the block text with its header', () => {
-    const [hit] = examplesBlocks("x.addHelpText('after', '\\nExamples:\\n  mnemosine ledger show');", 'src/cli/ledger-command.ts');
+    const [hit] = examplesBlocks("x.addHelpText('after', '\\nExamples:\\n  mnemosyne ledger show');", 'src/cli/ledger-command.ts');
     expect(hit).toEqual({
       file: 'src/cli/ledger-command.ts',
       line: 1,
-      text: '\nExamples:\n  mnemosine ledger show',
+      text: '\nExamples:\n  mnemosyne ledger show',
     });
   });
 });
@@ -67,7 +67,7 @@ describe('examplesBlocks: what is not counted', () => {
       "cmd.addHelpText('after', t('help.annual.figure.record.footer'));",
       '// Examples:',
       '/* Examples:',
-      '   mnemosine bank list */',
+      '   mnemosyne bank list */',
       "console.log(c.dim('Ask about your accounting in natural language. Examples:'));",
       "cmd.description('Show examples of a statement line');",
       "console.log('No examples were found for this command.');",

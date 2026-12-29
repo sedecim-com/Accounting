@@ -177,7 +177,7 @@ footer p+p{margin-top:8px}
 
 <header>
   <div class="env">
-    <p class="ojal">Plan del catálogo de comandos · mnemosine</p>
+    <p class="ojal">Plan del catálogo de comandos · mnemosyne</p>
     <h1>Doce sprints<br>o sesenta</h1>
     <p class="veredicto">El catálogo pide 1&nbsp;623 comandos. Cerrarlos todos son <em>seis veces el código que hoy existe</em>. Este plan compromete los 377 que permiten llevar los libros, y deja el resto como respaldo.</p>
   </div>
@@ -374,7 +374,7 @@ function pintar(){
   lista.innerHTML = rs.slice(0, tope).map(r => `
     <div class="fila">
       <span class="st" title="${r.s === '✅' ? 'el motor existe' : r.s === '🟡' ? 'el motor existe a medias' : 'el motor no existe'}">${r.s}</span>
-      <span class="cmd">mnemosine ${esc(r.c)}${r.e ? `<span class="es">${esc(r.e)}</span>` : ''}</span>
+      <span class="cmd">mnemosyne ${esc(r.c)}${r.e ? `<span class="es">${esc(r.e)}</span>` : ''}</span>
       <span class="q">${esc(r.q)}</span>
       <span class="tags">${r.v ? '<span class="tag viva">viva</span>' : ''}${r.f === '1' ? '<span class="tag f1">fase 1</span>' : ''}<span class="tag">${esc(r.r)}</span><span class="tag" title="${r.a === '✓' ? 'la IA puede invocarlo' : 'exige un humano'}">IA ${esc(r.a)}</span></span>
     </div>`).join('');

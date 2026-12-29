@@ -37,13 +37,13 @@ function mk(program: Command, path: string): Command {
 
 describe('auditProgram — the rules it enforces', () => {
   it('accepts a command built from the kernel', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     withReadFlags(mk(program, 'account list'));
     expect(auditProgram(program)).toEqual([]);
   });
 
   it('rejects a verb outside the closed list', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     withReadFlags(mk(program, 'account fetch'));
     const v = auditProgram(program);
     expect(v).toHaveLength(1);
@@ -52,57 +52,57 @@ describe('auditProgram — the rules it enforces', () => {
   });
 
   it('rejects a plural noun', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     withReadFlags(mk(program, 'accounts list'));
     expect(auditProgram(program).some((x) => x.rule === 'R2 singular nouns')).toBe(true);
   });
 
   it('tolerates the plurals the repo already shipped', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     withReadFlags(mk(program, 'drafts list'));
     expect(auditProgram(program).some((x) => x.rule === 'R2 singular nouns')).toBe(false);
   });
 
   it('reads the registry abbreviations as acronyms, not plurals', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     withReadFlags(mk(program, 'imss movement list'));
     expect(auditProgram(program).some((x) => x.rule === 'R2 singular nouns')).toBe(false);
   });
 
   it('rejects a banned spelling', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     mk(program, 'entry post').option('--dryrun', 'nope');
     expect(auditProgram(program).some((x) => x.rule === 'R6 banned spelling')).toBe(true);
   });
 
   it('rejects -f, which reads as both --file and --force', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     mk(program, 'entry post').option('-f, --force', 'nope');
     expect(auditProgram(program).some((x) => x.rule === 'R6 -f is reserved')).toBe(true);
   });
 
   it('rejects a dictionary flag that drifted to another short form', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     mk(program, 'entry list').option('-l, --limit <n>', 'wrong short');
     expect(auditProgram(program).some((x) => x.rule === 'R6 short flag')).toBe(true);
   });
 
   it('requires a list command to be pageable and formattable', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     mk(program, 'entry list');
     const rules = auditProgram(program).filter((x) => x.rule === 'list contract').map((x) => x.detail);
     expect(rules).toEqual(['missing --limit', 'missing --format']);
   });
 
   it('requires depth to stay within three tokens', () => {
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     withReadFlags(mk(program, 'sat download request list'));
     expect(auditProgram(program).some((x) => x.rule === 'R1 depth')).toBe(true);
   });
 
   it('requires an irreversible command to carry its safety flags', () => {
     resetDeclarations();
-    const program = new Command('mnemosine');
+    const program = new Command('mnemosyne');
     const cmd = mk(program, 'entry post');
     declareRisk(cmd, { risk: 'irreversible' });
     // Simulate a hand-rolled command that lost one of its required flags.

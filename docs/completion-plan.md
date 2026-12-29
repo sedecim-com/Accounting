@@ -1,4 +1,4 @@
-# Plan para terminar mnemosine
+# Plan para terminar mnemosyne
 
 > Cómo llevar el sistema de 52 comandos a un producto que un despacho mexicano pueda usar
 > con clientes reales. Derivado de siete análisis del código, dos revisiones adversariales
@@ -71,7 +71,7 @@ Cada comando que no esté en el camino de una compuerta es candidato a no constr
 ### La decisión de alcance que domina el calendario
 
 **La emisión de CFDI queda fuera del alcance de la versión 1.** El cliente sigue timbrando en el
-portal de su PAC o en CONTPAQi; mnemosine ingiere el XML y es el **libro de registro**, no un
+portal de su PAC o en CONTPAQi; mnemosyne ingiere el XML y es el **libro de registro**, no un
 sistema de facturación.
 
 Esto no es una concesión, es *la* palanca: convierte una puerta de 6 a 9 meses (sello → cadena
@@ -250,7 +250,7 @@ el escáner extendido ya encuentra mecánicamente. 941/940/W-2 como *preparar y 
 Depreciación de doble libro. 1099/W-9.
 
 > **Pregunta de cierre:** ¿un contador real cerró un mes real de un cliente real de punta a punta en
-> mnemosine, y presentó a partir de sus salidas, sin abrir otra herramienta para nada de lo que el
+> mnemosyne, y presentó a partir de sus salidas, sin abrir otra herramienta para nada de lo que el
 > sistema dice hacer?
 
 ### Fase 5 — Profundidad y amplitud
@@ -281,7 +281,7 @@ un directorio de pruebas y un rango de renglones del catálogo. Puede **leer** l
 nunca una edición.
 
 **Archivos de dueño único, siempre serializados, jamás asignados a un agente de familia:**
-`src/database/migrations/*`, `src/cli/kernel/*`, `src/cli/mnemosine.ts`, `posting.ts`,
+`src/database/migrations/*`, `src/cli/kernel/*`, `src/cli/mnemosyne.ts`, `posting.ts`,
 `ar-ap-posting.ts`, `rls-policies.sql`, `config/index.ts`, `package.json`, `ci.yml`.
 
 ### Correr un carril de esquema
@@ -371,12 +371,12 @@ en su lugar. Una frontera no declarada se re-litiga en cada sesión y en cada ll
 
 | Fuera de alcance | Qué hace el usuario en su lugar |
 |---|---|
-| **Ejecución de nómina de EUA** | Gusto/ADP/Rippling; mnemosine importa la póliza y concilia el depósito |
-| Transmisión IRS MeF / IRIS / SSA BSO | El humano sube en el portal; mnemosine produce el archivo validado y la lista de verificación |
-| Determinación de tasas de impuesto local | Avalara/TaxJar; mnemosine solo detecta nexo |
+| **Ejecución de nómina de EUA** | Gusto/ADP/Rippling; mnemosyne importa la póliza y concilia el depósito |
+| Transmisión IRS MeF / IRIS / SSA BSO | El humano sube en el portal; mnemosyne produce el archivo validado y la lista de verificación |
+| Determinación de tasas de impuesto local | Avalara/TaxJar; mnemosyne solo detecta nexo |
 | Arrendamientos ASC 842 | Cédula calculada afuera, cargada con `entry recurring` |
 | ASC 606 como motor | Cédula de ingresos diferidos con liberación lineal o por hito |
-| ASC 740 completo | Papel de trabajo del CPA; mnemosine aporta balanza y diferencias libro-fiscal |
+| ASC 740 completo | Papel de trabajo del CPA; mnemosyne aporta balanza y diferencias libro-fiscal |
 | Órdenes de compra y cotejo a tres bandas, pedidos de venta, gastos de empleados | Las herramientas del cliente; las facturas llegan como CFDI |
 | Consolidación con participación no controladora, método de participación, CTA | Exportación de hoja combinatoria |
 | XBRL y notas de revelación | El software del auditor |
@@ -449,7 +449,7 @@ trabajo y que sirven para dimensionar la tercera.
 
 El estado real —comandos, pruebas, líneas, reparto del catálogo— se genera, no se escribe. Mientras
 `npm run plan:status` no exista, la fuente es `npx vitest run`, `npm run test:integration` y
-`mnemosine doctor`, y cualquier cifra en un documento es una fotografía vencida.
+`mnemosyne doctor`, y cualquier cifra en un documento es una fotografía vencida.
 
 La aritmética de alcance que sí importa no es de comandos sino de decisión: dimensionar el catálogo
 completo da del orden de 780 semanas-sesión; dimensionar **un libro que cierra** da entre 90 y 110.
@@ -462,7 +462,7 @@ La diferencia compra funcionalidad que este cliente no va a usar.
 | **Amplitud antes que profundidad** | Un sprint cuya salida son muchos comandos `list`/`show` y **cero migraciones**. El 45% de los comandos sin construir son de lectura, lo que se lee como "esto es fácil": casi todos leen una tabla que no existe |
 | **Cimientos para siempre** | Las Fases 0–3 llevan presupuesto duro; al agotarse **se corta alcance, no se extiende el plazo**. Tipo de cambio, dimensiones y el cargador de saldos iniciales son separables de la Fase 2; tenancy, el almacén de saldos y el modo de posteo no lo son |
 | **El catálogo se vuelve el objetivo** | Alguien reporta avance como "X de 1 622". La métrica correcta es cuántas de las seis compuertas pasan |
-| **Colisión entre agentes** | Dos agentes tocan `mnemosine.ts` o una migración en el mismo lote. Se previene con el carril de esquema y el registro append-only |
+| **Colisión entre agentes** | Dos agentes tocan `mnemosyne.ts` o una migración en el mismo lote. Se previene con el carril de esquema y el registro append-only |
 | **Deriva catálogo↔código** | Un renglón se justifica citando un archivo que ya cambió. Se previene con una prueba de correspondencia |
 | **Falsa confianza en la suite** | "1 751 pruebas verdes" mientras 54 de 105 archivos mockean la base. Verde restringe aritmética, no restringe el esquema, la frontera de tenant ni el camino de posteo |
 

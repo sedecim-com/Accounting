@@ -6,10 +6,10 @@
 > extensibility, safety/HITL, config UX, channels/ops, observability/cost),
 > extracting 46 concrete practices with mechanisms and sources.
 > Full findings: [research-harness-practices.json](research-harness-practices.json).
-> Every practice below is rated for mnemosine specifically — an accounting
+> Every practice below is rated for mnemosyne specifically — an accounting
 > agent where auditability and human review are non-negotiable.
 
-## What mnemosine already does that matches their best practices
+## What mnemosyne already does that matches their best practices
 - Staged writes with human review (drafts/outbox) ≈ Hermes `write_approval` / OpenClaw `propose` mode — we are ahead here.
 - Layered prompt with cache breakpoints (stable→volatile) ≈ Hermes tiered prompt.
 - Progressive-disclosure docs (`read_docs`) ≈ skills-list pattern.
@@ -23,7 +23,7 @@
    Hermes: SQLite + FTS5; OpenClaw: SQLite + JSONL archive. For us every
    conversation becomes audit evidence: WHY the agent proposed each draft.
    Full transcript is never deleted; only the model's view changes.
-2. **Session resume**: `mnemosine --continue` (most recent, terminal-aware
+2. **Session resume**: `mnemosyne --continue` (most recent, terminal-aware
    breadcrumb like Hermes) and `--resume <id>`. Cheap once (1) exists.
 3. **Curated tenant memory as a frozen snapshot** with hard token budgets
    (Hermes: MEMORY.md ≤ ~800 tokens frozen at session start — never mutates
@@ -34,7 +34,7 @@
    `tool_output.max_bytes`, prune tool results >8K chars when history >48K
    tokens). Deterministic, invents nothing, protects audit — do this BEFORE
    any LLM compaction.
-5. **`mnemosine prompt-size`** (offline): fixed-budget breakdown per component
+5. **`mnemosyne prompt-size`** (offline): fixed-budget breakdown per component
    (20 tool schemas, docs index, memory, profile) and which layer is cached.
    Detects regressions (a tool schema that got fat).
 6. **SecretRef + secret auto-routing in config** (OpenClaw `{source:'env'|'exec',
@@ -74,7 +74,7 @@
     recurring payroll entries of this tenant under $X), persisted per tenant
     (RLS) with id + lastUsedAt. Rule to copy verbatim: effective policy is
     ALWAYS the strictest of config vs stored approvals; the floor (9) wins.
-14. **Usage ledger + `mnemosine usage`**: one row per turn (tenant, session,
+14. **Usage ledger + `mnemosyne usage`**: one row per turn (tenant, session,
     provider, model, tokens by type, cost from a local price table);
     normalizes Anthropic vs OpenAI-compat usage fields; optional per-turn
     footer. Also: attribute the MODEL on every draft (silent failover to a
@@ -125,7 +125,7 @@
   UNDER the unbreakable floor (9).
 - **Autonomous memory consolidation** (background /learn auto): precedent
   changes always go through staged review — priority baja as researched.
-- **Exposing mnemosine as an OpenAI-compatible API** and **messaging-channel
+- **Exposing mnemosyne as an OpenAI-compatible API** and **messaging-channel
   intake (WhatsApp/Telegram)**: valuable later; deferred until webhooks (22)
   + pairing/allowlist patterns land. Marked baja by research for now.
 - **Sentinel-value secret ciphertext** (OpenClaw oc-sent-v2): overkill for a

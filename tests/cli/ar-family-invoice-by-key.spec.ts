@@ -55,8 +55,8 @@ async function es(argv: string[], confirm = false): Promise<string> {
   out = '';
   setLanguage('es');
   resetDeclarations();
-  const cli = new Command('mnemosine').exitOverride();
-  const deps = { palette, home: '/tmp/mnemosine-tests-no-home', shutdown: () => undefined,
+  const cli = new Command('mnemosyne').exitOverride();
+  const deps = { palette, home: '/tmp/mnemosyne-tests-no-home', shutdown: () => undefined,
     reportError: (e: unknown) => { out += (e as { localized: () => string }).localized(); },
     ...(confirm ? { confirm: async (q: string) => { out += q; return true; } } : {}) };
   registerInvoiceCommand(cli, deps);
@@ -64,7 +64,7 @@ async function es(argv: string[], confirm = false): Promise<string> {
   // --format defaults to 'table', which sends `ar` and `series check` down their machine branch; the prose needs it unset.
   const clear = (c: Command): void => { if (c.getOptionValue('format') === 'table') c.setOptionValue('format', undefined); c.commands.forEach(clear); };
   clear(cli);
-  await cli.parseAsync(['node', 'mnemosine', ...argv, '-e', 'e1']);
+  await cli.parseAsync(['node', 'mnemosyne', ...argv, '-e', 'e1']);
   return out.replace(/\s+/g, ' ');
 }
 

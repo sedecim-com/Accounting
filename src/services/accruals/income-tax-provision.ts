@@ -31,7 +31,7 @@ import { INCOME_TAX_DRAFT_PRODUCER, incomeTaxProvisionReference } from './income
 // at that figure this says so, because the payments sit in another account
 // and a person nets them.
 //
-// The result is ONE DRAFT for `mnemosine review`, never an entry: a person
+// The result is ONE DRAFT for `mnemosyne review`, never an entry: a person
 // approves it there, and the approval books it in period 13 as an adjusting
 // entry (income-tax-provision-link.ts). The figures, their source and the
 // rate row travel in the draft's payload as `calculation_metadata`. Never

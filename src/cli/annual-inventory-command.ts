@@ -19,12 +19,12 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine annual inventory close — MNE-001-884
+// mnemosyne annual inventory close — MNE-001-884
 // (#1464)
 //
 // The accountant types the inventory counted at year end, at cost, with its
 // source; the leaf proposes the adjustment that takes the inventory account
-// to it as a draft for `mnemosine review`
+// to it as a draft for `mnemosyne review`
 // (src/services/inventory/year-end-count.ts) and posts nothing. It sits in
 // `annual`, beside `annual income-tax close`, and not in `inventory`: that
 // family is the cost engine's, which keeps the inventory by item, and this

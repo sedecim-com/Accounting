@@ -1,7 +1,7 @@
 import type { Command } from 'commander';
 import { describe, expect, it } from 'vitest';
 import { riskOf } from '../../src/cli/kernel/risk.js';
-import { program } from '../../src/cli/mnemosine.js';
+import { program } from '../../src/cli/mnemosyne.js';
 import { VERIFY_COMMANDS } from '../../src/gateway/app/view.js';
 
 // ============================================================
@@ -23,7 +23,7 @@ import { VERIFY_COMMANDS } from '../../src/gateway/app/view.js';
 const ENTITY = '3f1c2b7a-9d4e-4c1b-8a2f-5e6d7c8b9a01';
 
 function resolveLeaf(tokens: string[]): { leaf: Command; rest: string[] } {
-  expect(tokens[0]).toBe('mnemosine');
+  expect(tokens[0]).toBe('mnemosyne');
   let node: Command = program;
   let i = 1;
   while (i < tokens.length && !tokens[i].startsWith('-')) {

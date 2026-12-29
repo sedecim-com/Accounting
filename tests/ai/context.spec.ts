@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, type Mock } from 'vitest';
+import { describe, it, expect, vi, beforeEach, afterEach, type Mock } from 'vitest';
 
 vi.mock('../../src/database/connection.js', () => ({
   query: vi.fn(),
@@ -135,21 +135,21 @@ describe('isolation: the tenant context is set automatically', () => {
   });
 
   it('bootstrapTenant prefers the flag over the environment variable', () => {
-    process.env.MNEMOSINE_TENANT = 'from-env';
+    process.env.MNEMOSYNE_TENANT = 'from-env';
     bootstrapTenant('from-flag');
     expect(mockEnterTenant).toHaveBeenCalledWith('from-flag');
-    delete process.env.MNEMOSINE_TENANT;
+    delete process.env.MNEMOSYNE_TENANT;
   });
 
   it('bootstrapTenant uses the environment variable when there is no flag', () => {
-    process.env.MNEMOSINE_TENANT = 'from-env';
+    process.env.MNEMOSYNE_TENANT = 'from-env';
     bootstrapTenant(undefined);
     expect(mockEnterTenant).toHaveBeenCalledWith('from-env');
-    delete process.env.MNEMOSINE_TENANT;
+    delete process.env.MNEMOSYNE_TENANT;
   });
 
   it('with neither flag nor env it sets nothing: resolveEntity will do it', () => {
-    delete process.env.MNEMOSINE_TENANT;
+    delete process.env.MNEMOSYNE_TENANT;
     bootstrapTenant(undefined);
     expect(mockEnterTenant).not.toHaveBeenCalled();
   });
@@ -159,7 +159,7 @@ describe('isolation: the tenant context is set automatically', () => {
 // LA FRONTERA DE INQUILINO, DEL LADO DE LA BIBLIOTECA
 //
 // Cada prueba de este bloque es una medición hecha sobre el binario antes de
-// existir el arreglo. La de abajo es la que importa: `mnemosine entity list
+// existir el arreglo. La de abajo es la que importa: `mnemosyne entity list
 // --tenant <ceros>` devolvía las TRES entidades del inquilino del .env,
 // código 0 y sin un aviso. Se pidió el despacho B y salió la balanza del A.
 // ============================================================
@@ -168,11 +168,11 @@ describe('el inquilino de la invocación', () => {
     mockQuery.mockReset();
     mockEnterTenant.mockReset();
     olvidarInquilinoDeLaSesion();
-    delete process.env.MNEMOSINE_TENANT;
+    delete process.env.MNEMOSYNE_TENANT;
   });
 
   it('la ausencia de bandera NO degrada lo que la raíz decidió', () => {
-    process.env.MNEMOSINE_TENANT = 'del-entorno';
+    process.env.MNEMOSYNE_TENANT = 'del-entorno';
     fijarInquilinoDeLaSesion('de-la-bandera');
     mockEnterTenant.mockReset();
 
@@ -191,7 +191,7 @@ describe('el inquilino de la invocación', () => {
   });
 
   it('ochenta y una llamadas seguidas sin bandera siguen sin degradarlo', () => {
-    process.env.MNEMOSINE_TENANT = 'del-entorno';
+    process.env.MNEMOSYNE_TENANT = 'del-entorno';
     fijarInquilinoDeLaSesion('de-la-bandera');
     mockEnterTenant.mockReset();
     for (let i = 0; i < 81; i++) bootstrapTenant(undefined);
@@ -200,7 +200,7 @@ describe('el inquilino de la invocación', () => {
   });
 
   it('la precedencia publicada, entera: bandera > entorno > config', () => {
-    process.env.MNEMOSINE_TENANT = 'del-entorno';
+    process.env.MNEMOSYNE_TENANT = 'del-entorno';
     expect(fijarInquilinoDeLaSesion('de-la-bandera', 'de-config')).toMatchObject({
       tenantId: 'de-la-bandera', origen: 'bandera',
     });
@@ -209,7 +209,7 @@ describe('el inquilino de la invocación', () => {
       tenantId: 'del-entorno', origen: 'entorno',
     });
     olvidarInquilinoDeLaSesion();
-    delete process.env.MNEMOSINE_TENANT;
+    delete process.env.MNEMOSYNE_TENANT;
     expect(fijarInquilinoDeLaSesion(undefined, 'de-config')).toMatchObject({
       tenantId: 'de-config', origen: 'config',
     });
@@ -226,7 +226,7 @@ describe('el inquilino de la invocación', () => {
   });
 
   it('una cadena vacía o de espacios no es un inquilino', () => {
-    process.env.MNEMOSINE_TENANT = 'del-entorno';
+    process.env.MNEMOSYNE_TENANT = 'del-entorno';
     expect(fijarInquilinoDeLaSesion('   ')).toMatchObject({
       tenantId: 'del-entorno', origen: 'entorno',
     });
@@ -279,5 +279,30 @@ describe('el inquilino de la invocación', () => {
     // para siempre sin que nadie se entere.
     vi.mocked(query).mockRejectedValueOnce(new Error('syntax error at or near'));
     await expect(estadoDelInquilino('t1')).rejects.toThrow(/syntax error/);
+  });
+});
+
+describe('upgrade: MNEMOSYNE_TENANT empty in the template, MNEMOSINE_TENANT still set', () => {
+  beforeEach(() => { olvidarInquilinoDeLaSesion(); });
+  afterEach(() => { vi.unstubAllEnvs(); olvidarInquilinoDeLaSesion(); });
+
+  it.each([
+    ['empty new, old set', '', 'old', 'old'],
+    ['blank new, old set', '  ', 'old', 'old'],
+    ['both set: new wins', 'new', 'old', 'new'],
+    ['new alone', 'new', undefined, 'new'],
+    ['both empty: config', '', '', 'cfg'],
+  ])('%s', (_what, next, old, expected) => {
+    vi.stubEnv('MNEMOSYNE_TENANT', next);
+    vi.stubEnv('MNEMOSINE_TENANT', old);
+    expect(fijarInquilinoDeLaSesion(undefined, 'cfg').tenantId).toBe(expected);
+    expect(fijarInquilinoDeLaSesion('flag', 'cfg')).toMatchObject({ tenantId: 'flag', origen: 'bandera' });
+  });
+
+  it('a leaf flag still reports the old variable it sets aside', () => {
+    vi.stubEnv('MNEMOSYNE_TENANT', '');
+    vi.stubEnv('MNEMOSINE_TENANT', 'old');
+    bootstrapTenant('flag');
+    expect(inquilinoDeLaSesion()).toEqual({ tenantId: 'flag', origen: 'bandera', entornoIgnorado: 'old' });
   });
 });

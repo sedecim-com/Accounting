@@ -46,7 +46,7 @@ export const DB_PROVIDERS: Record<string, DbProviderPreset> = {
     ca: 'sistema',
     caveats: [
       'El rol por defecto (neon_superuser) tiene BYPASSRLS: si la app conecta con él, ' +
-        'las políticas quedan inertes. Crea mnemosine_app aparte y confírmalo con `mnemosine doctor`.',
+        'las políticas quedan inertes. Crea mnemosine_app aparte y confírmalo con `mnemosyne doctor`.',
       'El endpoint agrupado (-pooler) usa PgBouncer en modo transacción — compatible con ' +
         'esta app, que no depende de estado de sesión. MIGRATION_DATABASE_URL no: npm run migrate ' +
         'toma un advisory lock de sesión, así que las migraciones van por el endpoint directo.',

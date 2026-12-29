@@ -9,7 +9,7 @@ import { DEVENGADO_VIGENTE, type PrepaidKind } from './prepaid-service.js';
 // MNE-001-888 (#111) · A SCHEDULE ENDS WHEN ITS CANCELLATION IS APPROVED,
 // NOT WHEN IT IS PROPOSED.
 //
-// `prepaid cancel` and `deferred-revenue cancel` leave a draft in `mnemosine
+// `prepaid cancel` and `deferred-revenue cancel` leave a draft in `mnemosyne
 // review` for what the ledger still holds of the schedule; the schedule keeps
 // running as it was. When a person approves that draft, `draft-service` posts
 // its entry and calls `closeCancelledSchedule` in the same transaction, as it

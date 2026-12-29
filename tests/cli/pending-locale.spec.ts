@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest';
 
 // ============================================================
-// `mnemosine pending --locale es-MX` COMES OUT ENTIRELY IN SPANISH
+// `mnemosyne pending --locale es-MX` COMES OUT ENTIRELY IN SPANISH
 // (I10 · #152, MNE-001-091)
 //
 // Part 1/2 put the six fields and every option label of the 58 policies in
@@ -113,7 +113,7 @@ describe('the listing paints the catalog in the active language', () => {
 describe('the work board and the prompts follow the language', () => {
   const board = {
     totalWork: 2,
-    items: [{ kind: 'draft' as const, count: 2, summary: t('pending.board.draft', { count: 2 }, 'es'), command: 'mnemosine review' }],
+    items: [{ kind: 'draft' as const, count: 2, summary: t('pending.board.draft', { count: 2 }, 'es'), command: 'mnemosyne review' }],
   };
 
   it('es: header, plural and empty board', () => {

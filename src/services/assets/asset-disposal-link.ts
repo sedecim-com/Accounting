@@ -9,7 +9,7 @@ import { LIVE_ROW } from './depreciation.js';
 // MNE-001-879 (#1069) · AN ASSET LEAVES THE REGISTER WHEN ITS DISPOSAL IS
 // APPROVED, NOT WHEN IT IS PROPOSED.
 //
-// `asset dispose` leaves a draft in `mnemosine review`; the asset stays as it
+// `asset dispose` leaves a draft in `mnemosyne review`; the asset stays as it
 // was. When a person approves that draft, `draft-service` posts its entry and
 // calls `closeDisposedAsset` in the same transaction, as it links a pay run's
 // entry (MNE-001-069). This module holds what both sides agree on, so the

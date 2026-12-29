@@ -59,7 +59,7 @@ export interface OrphanReport {
 // habían cegado al tablero antes de que criterios.ts las desechara: un ejemplo
 // de ayuda con el glob `./cfdi/julio/*.xml` abre un `/*` que no cierra hasta
 // 171 líneas después, así que `describeLastOption` —llamada en
-// `mnemosine.ts`— se declaraba MUERTA. Un detector de código muerto que acusa
+// `mnemosyne.ts`— se declaraba MUERTA. Un detector de código muerto que acusa
 // en falso es peor que ninguno: lo que propone es borrar código vivo.
 
 /** Quita las líneas de import/re-export: mencionar no es usar. */
@@ -153,7 +153,7 @@ export function scanOrphans(raiz: string): OrphanReport {
   }
   // ONE PASS OVER THE BODIES, NOT ONE PER EXPORT (#293). This used to build
   // two regexes per export and run them over every body: 1 355 exports times
-  // ~900 files, ~16 s, the whole cost of `mnemosine doctor` on this repository
+  // ~900 files, ~16 s, the whole cost of `mnemosyne doctor` on this repository
   // and the reason its test hook had been raised to 90 s. The counts are the
   // same ones: `\bsym\b` matches exactly the maximal runs of word characters
   // equal to `sym`, which is what `/\w+/g` enumerates, and the declaration

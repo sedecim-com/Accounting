@@ -91,20 +91,20 @@ describe('under es-MX the init family prints Spanish', () => {
     }];
     await runInitWizard({ yes: true }, { palette: PLAIN });
     const text = out.join('\n');
-    expect(text).toContain('Configuración de Mnemosine');
+    expect(text).toContain('Configuración de Mnemosyne');
     expect(text).toContain('  Modo no interactivo: uso los valores por omisión y las banderas.');
     expect(text).toContain('X  [◐ incompleta]');
     expect(text).toContain('  Omitida. Aparecerá como pendiente en init --status.');
     expect(text).toContain('Verificación final');
-    expect(text).toContain('  mnemosine chat      conversa con tu contabilidad');
-    expect(text).not.toMatch(/Mnemosine setup|Final verification|Ready\. Try:/);
+    expect(text).toContain('  mnemosyne chat      conversa con tu contabilidad');
+    expect(text).not.toMatch(/Mnemosyne setup|Final verification|Ready\. Try:/);
   });
 
   it('the infrastructure step without a database', async () => {
     setLanguage('es');
     const c = ctx({ yes: true });
     await new InfraSection({ cwd: tmp, home: tmp }).configure(c);
-    expect(c.lines).toContain(`  Se creó un ${path.join(tmp, '.mnemosine', '.env')} vacío`);
+    expect(c.lines).toContain(`  Se creó un ${path.join(tmp, '.mnemosyne', '.env')} vacío`);
     expect(c.lines).toContain('  Arranca PostgreSQL y vuelve a correr: docker compose up -d postgres');
     expect(new InfraSection().title).toBe('Infraestructura (base de datos, migraciones, cifrado)');
   });

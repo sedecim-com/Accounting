@@ -158,7 +158,7 @@ router.patch(
 
 // DELETE /v1/accounts/:id — soft delete; refuses when the account has history.
 // Baja LOGICA, no borrado: por eso es escritura y no irreversible. Mismo
-// criterio que `mnemosine customer archive`, que tambien mueve is_active.
+// criterio que `mnemosyne customer archive`, que tambien mueve is_active.
 router.delete(
   '/:id',
   declararRiesgoRuta({ riesgo: 'escritura', escribe: 'accounts.is_active — baja logica reversible; se niega si la cuenta tiene historia' }),

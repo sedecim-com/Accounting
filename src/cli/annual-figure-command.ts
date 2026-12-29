@@ -23,7 +23,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine annual figure record · anual cifra registrar — MNE-001-457,
+// mnemosyne annual figure record · anual cifra registrar — MNE-001-457,
 // MNE-001-420 (#622)
 //
 // The accountant attests a figure read off an annual return ALREADY FILED:

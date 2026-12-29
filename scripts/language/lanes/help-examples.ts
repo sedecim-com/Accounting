@@ -28,7 +28,7 @@
  * in the catalog), so it is not counted, with no list of exceptions to keep.
  *
  * WHAT IS NOT A BLOCK: a comment (the walk reads the syntax tree, not lines);
- * a sentence that only ends in "Examples:" (`mnemosine ai`'s run-time hint,
+ * a sentence that only ends in "Examples:" (`mnemosyne ai`'s run-time hint,
  * which `cli-user-strings-without-key` already counts); and any other help
  * text, which `help-descriptions-without-key` or nobody counts.
  *

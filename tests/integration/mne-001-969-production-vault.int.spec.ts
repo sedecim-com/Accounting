@@ -30,7 +30,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 const ROOT = path.resolve(__dirname, '..', '..');
 const TSX = path.join(ROOT, 'node_modules', '.bin', 'tsx');
-const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosyne.ts');
 const RFC = 'VAU010101AB1';
 const LONG = 900_000;
 
@@ -75,7 +75,7 @@ async function cli(args: string[], over: Env = {}, answers: Array<[RegExp, strin
   const env: NodeJS.ProcessEnv = { ...process.env };
   for (const k of Object.keys(env)) if (/^(AWS|VAULT|PAC|npm)_|_API_KEY$/i.test(k)) delete env[k];
   Object.assign(env, {
-    HOME: home, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US', MNEMOSINE_TENANT: f.tenantId,
+    HOME: home, NO_COLOR: '1', MNEMOSYNE_LOCALE: 'en-US', MNEMOSYNE_TENANT: f.tenantId,
     JWT_SECRET: crypto.randomBytes(32).toString('hex'), ENCRYPTION_KEY: crypto.randomBytes(32).toString('hex'),
     SAT_DESCARGA_AUTH_URL: sim.url, SAT_DESCARGA_SOLICITA_URL: `${sim.base}/Solicita`,
     SAT_DESCARGA_VERIFICA_URL: `${sim.base}/Verifica`, SAT_DESCARGA_DESCARGA_URL: `${sim.base}/Descarga`,
@@ -98,7 +98,7 @@ async function cli(args: string[], over: Env = {}, answers: Array<[RegExp, strin
     child.on('error', reject);
     child.on('close', resolve);
   });
-  see(`mnemosine ${args.slice(0, 3).join(' ')}`, text);
+  see(`mnemosyne ${args.slice(0, 3).join(' ')}`, text);
   return { code, text };
 }
 
@@ -269,6 +269,7 @@ describe('MNE-001-969 · the production vault, by the CLI, with no AWS variable'
     fs.writeFileSync(notAKey, Buffer.concat(secrets), { mode: 0o600 });
     const put = (content: Buffer) => () => fs.writeFileSync(secretFile(), content);
 
+    // NOTE: src/services/vault/ (CODEOWNERS) was left out of the rename, so its messages keep the old name.
     // `logged`: the vault was built and a secret file was asked for, so withCredential leaves its error row.
     const cases: Array<{ why: string; env?: Env; before?: () => void; says: string; logged?: true }> = [
       { why: 'no backend', env: { VAULT_BACKEND: undefined }, says: 'VAULT_BACKEND is not configured' },

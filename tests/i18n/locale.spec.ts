@@ -21,9 +21,9 @@ import type { EntityLocale, Locale, LocaleSourceKind, ResolveLocaleOptions } fro
 // EL RESOLUTOR DE LOCALE (I6 · issue #148)
 //
 // TODA prueba de aquí pasa `argv`, `env`, `cwd` y `home` explícitos. No es
-// ceremonia: `vitest.config.ts` exporta MNEMOSINE_LOCALE=en-US a la suite
+// ceremonia: `vitest.config.ts` exporta MNEMOSYNE_LOCALE=en-US a la suite
 // entera, y el `process.env` del que corre las pruebas puede traer un
-// MNEMOSINE_LANG de su perfil. Una prueba de precedencia que dejara caer un
+// MNEMOSYNE_LANG de su perfil. Una prueba de precedencia que dejara caer un
 // escalón al entorno real mediría la máquina, no el resolutor — y el modo de
 // fallo feo no es el rojo, es el verde en la máquina equivocada.
 // ============================================================
@@ -32,7 +32,7 @@ let home: string;
 let cwd: string;
 let warnings: string[];
 
-const NO_ARGV: readonly string[] = ['/usr/bin/node', '/opt/mnemosine/cli.js'];
+const NO_ARGV: readonly string[] = ['/usr/bin/node', '/opt/mnemosyne/cli.js'];
 
 function base() {
   return {
@@ -45,12 +45,12 @@ function base() {
 }
 
 function writeUserConfig(config: unknown): void {
-  fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
-  fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), JSON.stringify(config));
+  fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
+  fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), JSON.stringify(config));
 }
 
 function writeProjectConfig(config: unknown): void {
-  fs.writeFileSync(path.join(cwd, 'mnemosine.config.json'), JSON.stringify(config));
+  fs.writeFileSync(path.join(cwd, 'mnemosyne.config.json'), JSON.stringify(config));
 }
 
 beforeEach(() => {
@@ -73,7 +73,7 @@ describe('normalizeLocale — el único juez de una etiqueta de locale', () => {
   });
 
   it('is insensitive to case and surrounding blanks', () => {
-    // `MNEMOSINE_LANG=EN ` en un perfil de shell es un caso real: la conducta
+    // `MNEMOSYNE_LANG=EN ` en un perfil de shell es un caso real: la conducta
     // previa a I6 hacía trim().toLowerCase() y no se pierde al mudarse aquí.
     expect(normalizeLocale(' ES-mx ')).toBe('es-MX');
     expect(normalizeLocale('EN')).toBe('en-US');
@@ -131,7 +131,7 @@ describe('resolveLocale — la precedencia, escalón por escalón', () => {
   });
 
   it('does not steal a --locale that comes after the end-of-options marker', () => {
-    // `mnemosine chat -- --locale en-US` pasa esas palabras como ARGUMENTO.
+    // `mnemosyne chat -- --locale en-US` pasa esas palabras como ARGUMENTO.
     // Leerlas como bandera cambiaría el idioma por citar un texto.
     expect(
       resolveLocale({ ...base(), argv: [...NO_ARGV, 'chat', '--', '--locale', 'en-US'] })
@@ -147,7 +147,7 @@ describe('resolveLocale — la precedencia, escalón por escalón', () => {
     expect(warnings).toEqual([]);
   });
 
-  it('MNEMOSINE_LOCALE wins over its permanent alias MNEMOSINE_LANG', () => {
+  it('MNEMOSYNE_LOCALE wins over its permanent alias MNEMOSYNE_LANG', () => {
     const decision = describeLocale({
       ...base(),
       env: { [LOCALE_ENV_VAR]: 'en-US', [LOCALE_ENV_VAR_ALIAS]: 'es-MX' },
@@ -156,12 +156,48 @@ describe('resolveLocale — la precedencia, escalón por escalón', () => {
     expect(decision.label).toBe(LOCALE_ENV_VAR);
   });
 
-  it('honours MNEMOSINE_LANG on its own — a permanent alias, not a deprecation', () => {
+  it('honours MNEMOSYNE_LANG on its own — a permanent alias, not a deprecation', () => {
     // D10: está escrito en perfiles de shell y en imágenes que hoy funcionan.
     const decision = describeLocale({ ...base(), env: { [LOCALE_ENV_VAR_ALIAS]: 'en' } });
     expect(decision.locale).toBe('en-US');
     expect(decision.kind).toBe('env');
     expect(decision.raw).toBe('en');
+  });
+
+  it('falls back to legacy MNEMOSINE_LOCALE and MNEMOSINE_LANG when canonical vars are unset', () => {
+    const saved = {
+      canonical: process.env.MNEMOSYNE_LOCALE,
+      canonicalAlias: process.env.MNEMOSYNE_LANG,
+      legacy: process.env.MNEMOSINE_LOCALE,
+      legacyAlias: process.env.MNEMOSINE_LANG,
+    };
+    try {
+      delete process.env.MNEMOSYNE_LOCALE;
+      delete process.env.MNEMOSYNE_LANG;
+      delete process.env.MNEMOSINE_LOCALE;
+      process.env.MNEMOSINE_LANG = 'en-US';
+      expect(describeLocale({ ...base(), env: process.env })).toMatchObject({
+        locale: 'en-US',
+        kind: 'env',
+        label: 'MNEMOSINE_LANG',
+      });
+
+      process.env.MNEMOSINE_LOCALE = 'es-MX';
+      expect(describeLocale({ ...base(), env: process.env })).toMatchObject({
+        locale: 'es-MX',
+        kind: 'env',
+        label: 'MNEMOSINE_LOCALE',
+      });
+    } finally {
+      if (saved.canonical === undefined) delete process.env.MNEMOSYNE_LOCALE;
+      else process.env.MNEMOSYNE_LOCALE = saved.canonical;
+      if (saved.canonicalAlias === undefined) delete process.env.MNEMOSYNE_LANG;
+      else process.env.MNEMOSYNE_LANG = saved.canonicalAlias;
+      if (saved.legacy === undefined) delete process.env.MNEMOSINE_LOCALE;
+      else process.env.MNEMOSINE_LOCALE = saved.legacy;
+      if (saved.legacyAlias === undefined) delete process.env.MNEMOSINE_LANG;
+      else process.env.MNEMOSINE_LANG = saved.legacyAlias;
+    }
   });
 
   it('treats an empty environment variable as unset, not as a locale named ""', () => {
@@ -178,7 +214,7 @@ describe('resolveLocale — la precedencia, escalón por escalón', () => {
 
   it('the USER config beats the PROJECT config — the opposite of every other key', () => {
     // El inquilino y el proveedor son del repositorio; el idioma es del humano.
-    // Un mnemosine.config.json comiteado por el despacho no puede obligar a leer
+    // Un mnemosyne.config.json comiteado por el despacho no puede obligar a leer
     // en español al contador que se configuró el suyo en inglés (regla 5).
     writeUserConfig({ locale: 'en-US' });
     writeProjectConfig({ locale: 'es-MX' });
@@ -262,8 +298,8 @@ describe('resolveLocale — lo inservible avisa y cae al escalón siguiente', ()
     // Morir al imprimir un número porque el JSON del usuario tiene una coma de
     // más sería un modo de fallo nuevo peor que el defecto. La validación
     // estricta, con cuarentena, sigue estando en loadConfigFile.
-    fs.mkdirSync(path.join(home, '.mnemosine'), { recursive: true });
-    fs.writeFileSync(path.join(home, '.mnemosine', 'config.json'), '{ "locale": ');
+    fs.mkdirSync(path.join(home, '.mnemosyne'), { recursive: true });
+    fs.writeFileSync(path.join(home, '.mnemosyne', 'config.json'), '{ "locale": ');
     writeProjectConfig({ locale: 'en-US' });
 
     const decision = describeLocale(base());
@@ -301,8 +337,8 @@ interface Arrangement {
 }
 type Slot = keyof Arrangement;
 
-const userFile = (): string => path.join(home, '.mnemosine', 'config.json');
-const folderFile = (): string => path.join(cwd, 'mnemosine.config.json');
+const userFile = (): string => path.join(home, '.mnemosyne', 'config.json');
+const folderFile = (): string => path.join(cwd, 'mnemosyne.config.json');
 
 /** Writes the files an arrangement names and returns the resolver's options. */
 function arrange(a: Arrangement): ResolveLocaleOptions {

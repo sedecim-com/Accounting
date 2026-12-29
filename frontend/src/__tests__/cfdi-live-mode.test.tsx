@@ -12,7 +12,7 @@ import type {
   CustomerInvoice,
   PortfolioEntity,
   VendorBill,
-} from '@/types/mnemosine';
+} from '@/types/mnemosyne';
 
 const mockUseApp = vi.fn();
 

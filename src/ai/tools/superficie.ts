@@ -70,7 +70,7 @@ export const SUPERFICIE_DESATENDIDA: readonly string[] = [
  * del kernel para efectos externos, y aquí significa exactamente eso: sin la
  * bandera, los trabajos corren completos sobre los datos propios y el brazo
  * externo no viaja — un cron que concilia contra Contalink lo dice explícito
- * en su línea: `mnemosine jobs run-due --live`.
+ * en su línea: `mnemosyne jobs run-due --live`.
  */
 export const SUPERFICIE_DESATENDIDA_SANDBOX: readonly string[] = SUPERFICIE_DESATENDIDA.filter(
   (n) => n !== 'external_pull' && n !== 'external_diff_trial_balance'
@@ -79,7 +79,7 @@ export const SUPERFICIE_DESATENDIDA_SANDBOX: readonly string[] = SUPERFICIE_DESA
 // ============================================================
 // LA SUPERFICIE DE LA INGESTA, NOMBRADA APARTE (A7·3).
 //
-// La hoja de `mnemosine ingest` construía su sesión por su cuenta y no le
+// La hoja de `mnemosyne ingest` construía su sesión por su cuenta y no le
 // pasaba lista: recibía TODAS las herramientas porque nadie se lo impidió —
 // la misma propiedad por accidente que la desatendida ya cerró arriba, en el
 // camino que MÁS importa, porque la ingesta es el único que puede POSTEAR al

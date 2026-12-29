@@ -42,7 +42,7 @@ import {
 } from './kernel/index.js';
 
 // ============================================================
-// mnemosine payroll · nomina
+// mnemosyne payroll · nomina
 //
 // LA PUERTA DEL DEVENGO DE PRESTACIONES. El motor de la NIF D-3 —aguinaldo
 // (LFT 87), vacaciones (76) y prima vacacional (80), devengados por día
@@ -262,10 +262,10 @@ Examples:
   # ALWAYS this one first: the accrual is irreversible, and --dry-run shows the
   # whole schedule -- who accrues, how many days, how much per benefit -- and
   # the entry it would post, writing nothing.
-  mnemosine payroll accrue --period 2026-03 --dry-run
+  mnemosyne payroll accrue --period 2026-03 --dry-run
   # The real run, with a key: a retry after a dropped connection returns the
   # recorded result instead of accruing the month twice.
-  mnemosine payroll accrue --period 2026-03 --yes --idempotency-key devengo-2026-03
+  mnemosyne payroll accrue --period 2026-03 --yes --idempotency-key devengo-2026-03
 `,
 };
 /** Lo que `conLlave` graba de una corrida de devengo. */
@@ -582,7 +582,7 @@ export function registerPayrollCommand(program: Command, deps: PayrollCommandDep
         //
         // El ensayo existe para que un guion pueda mirar antes de postear, y un
         // guion mira el CÓDIGO DE SALIDA: la advertencia de una ficha rota va a
-        // stderr, que es justo lo que un `if mnemosine … --dry-run; then` no
+        // stderr, que es justo lo que un `if mnemosyne … --dry-run; then` no
         // lee. Devolver 0 aquí decía «todo en orden» de un mes en el que la
         // corrida iba a salir 4 —lo comprobado: con un trabajador 'terminated'
         // sin fecha de baja, ensayo 0 y corrida 4—, y la promesa de esta hoja

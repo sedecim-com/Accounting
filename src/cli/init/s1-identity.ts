@@ -1,3 +1,4 @@
+import { tenantFromEnvironment } from '../../ai/context.js';
 import { query, enterTenant, currentTenant } from '../../database/connection.js';
 import { checkEntities } from '../../ai/doctor-service.js';
 import { ensureEntityAccounting } from '../../services/accounting/entity-accounting.js';
@@ -11,7 +12,7 @@ import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 
 // ============================================================
 // S1 · IDENTITY: tenant, organization, legal entity and fiscal year
-// Sets MNEMOSINE_TENANT in .env so that RLS scopes from
+// Sets MNEMOSYNE_TENANT in .env so that RLS scopes from
 // startup, not after the first query.
 // ============================================================
 
@@ -37,7 +38,7 @@ export const FISCAL_YEAR: CheckIdentity = {
 
 export interface IdentidadDeps {
   cwd?: string;
-  /** Home directory for ~/.mnemosine/.env; default os.homedir(). */
+  /** Home directory for ~/.mnemosyne/.env; default os.homedir(). */
   home?: string;
 }
 
@@ -73,7 +74,7 @@ export class IdentidadSection implements SetupSection {
             ...FISCAL_YEAR,
             level: 'fail',
             detail: t('init.identity.check.no_open_periods'),
-            fix: 'mnemosine init --section identity',
+            fix: 'mnemosyne init --section identity',
           }
         : { ...FISCAL_YEAR, level: 'ok', detail: t('init.identity.check.periods_available', { count: open }) }
     );
@@ -88,7 +89,7 @@ export class IdentidadSection implements SetupSection {
     // El inquilino EFECTIVO, no el del entorno (#90): el gancho ya resolvió la
     // precedencia, y filtrar este SELECT por el .env enseñaba las sociedades de
     // otro despacho cuando se había pedido `--tenant`.
-    const fijado = currentTenant() ?? process.env.MNEMOSINE_TENANT ?? null;
+    const fijado = currentTenant() ?? tenantFromEnvironment() ?? null;
     const existing = await query<{ id: string; name: string; tax_id: string; tenant_id: string }>(
       `SELECT id, name, tax_id, tenant_id FROM legal_entities
         WHERE is_active AND ($1::uuid IS NULL OR tenant_id = $1::uuid)
@@ -138,8 +139,8 @@ export class IdentidadSection implements SetupSection {
   private async persistTenant(tenantId: string, ctx: SectionContext): Promise<void> {
     const options = { home: this.deps.home };
     const envPath = await resolveEnvTarget(ctx, this.deps.cwd ?? process.cwd(), options);
-    upsertEnvVar(envPath, 'MNEMOSINE_TENANT', tenantId, ctx.print, options);
-    process.env.MNEMOSINE_TENANT = tenantId;
+    upsertEnvVar(envPath, 'MNEMOSYNE_TENANT', tenantId, ctx.print, options);
+    process.env.MNEMOSYNE_TENANT = tenantId;
     enterTenant(tenantId);
     ctx.print(`  ✔ ${t('init.identity.tenant_pinned', { path: envPath })}`);
   }
@@ -171,7 +172,7 @@ export class IdentidadSection implements SetupSection {
       // el servicio decide, y con varios exige elegir en vez de adivinar.
       // Y la sociedad se CREA bajo el inquilino efectivo: crearla bajo el del
       // .env mientras se pidió otro es escribir en el despacho equivocado.
-      tenantId: currentTenant() ?? process.env.MNEMOSINE_TENANT ?? undefined,
+      tenantId: currentTenant() ?? tenantFromEnvironment(),
     });
     return { tenantId: r.tenantId, entityId: r.entityId };
   }
@@ -180,7 +181,7 @@ export class IdentidadSection implements SetupSection {
    * Chart of accounts + account_roles. Without this an entity cannot post a
    * single invoice: postInvoiceEntry and friends resolve their accounts
    * through account_roles, and nothing used to populate that table — the
-   * error message even claimed `mnemosine init` did.
+   * error message even claimed `mnemosyne init` did.
    *
    * 'auto': a brand-new entity gets the full base chart; one that arrived
    * through onboarding keeps its own and only gets its roles mapped.
@@ -210,7 +211,7 @@ export class IdentidadSection implements SetupSection {
       for (const u of r.unmapped.slice(0, 6)) {
         ctx.print(`      ${t('init.identity.expected_code', { role: u.role, code: u.code })}`);
       }
-      ctx.print(`      ${t('init.identity.map_with', { command: 'mnemosine doctor' })}`);
+      ctx.print(`      ${t('init.identity.map_with', { command: 'mnemosyne doctor' })}`);
     }
   }
 
@@ -219,7 +220,7 @@ export class IdentidadSection implements SetupSection {
    * «Current» is the entity's: a year starting in July is named by the year
    * it ends in, so in December 2026 it is 2027 (MNE-001-330).
    * The calendar itself now lives in services/accounting/fiscal-calendar-service.ts,
-   * so `mnemosine year create` builds exactly the same one for any other year
+   * so `mnemosyne year create` builds exactly the same one for any other year
    * instead of the wizard being the only way to get a calendar.
    */
   private async ensureFiscalYear(entityId: string, ctx: SectionContext): Promise<void> {
@@ -232,7 +233,7 @@ export class IdentidadSection implements SetupSection {
       // ensureFiscalYear will not fill it in (the INSERT would collide on
       // UNIQUE(entity_id, year_number)); saying "already has periods" here
       // would tick a checkbox for a calendar that does not exist.
-      ctx.print(`  ! ${t('init.identity.year_empty', { year, command: 'mnemosine year create' })}`);
+      ctx.print(`  ! ${t('init.identity.year_empty', { year, command: 'mnemosyne year create' })}`);
     } else {
       ctx.print(`  ✔ ${t('init.identity.year_has', { year, count: result.periods })}`);
     }

@@ -211,7 +211,7 @@ beforeAll(async () => {
   // Firm A has the system user ensureSystemUser creates; firms B and C have none yet.
   await verifier.query(
     `INSERT INTO users (id, tenant_id, email, password_hash, first_name, last_name, is_active, roles)
-     VALUES ($1, $2, $3, $4, 'Mnemosine', 'Setup', false, '["system"]')`,
+     VALUES ($1, $2, $3, $4, 'Mnemosyne', 'Setup', false, '["system"]')`,
     [SYSTEM_USER_A, TENANT_A, SYSTEM_USER_EMAIL, randomBytes(32).toString('hex')]
   );
   s3Puts = [
@@ -358,6 +358,7 @@ describe('with every key in a PUT /v1/admin/integrations/s3 row of a tenant, 325
     const systemUserOf = (tenant: string) => users.find((u) => u.tenant_id === tenant);
     expect(systemUserOf(TENANT_A)?.id).toBe(SYSTEM_USER_A);
     // Firms B and C had none: 325 created it the way ensureSystemUser does.
+    // NOTE: with the name from before the rename: an applied migration is never edited.
     for (const tenant of [TENANT_B, TENANT_C]) {
       expect(systemUserOf(tenant)).toMatchObject({
         first_name: 'Mnemosine', last_name: 'Setup', is_active: false, roles: ['system'],

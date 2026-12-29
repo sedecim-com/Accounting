@@ -55,7 +55,7 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
     process.stdout.write = ((c: string | Uint8Array) => { out.push(String(c)); return true; }) as typeof process.stdout.write;
     process.stderr.write = ((c: string | Uint8Array) => { err.push(String(c)); return true; }) as typeof process.stderr.write;
     try {
-      const p = new Command('mnemosine');
+      const p = new Command('mnemosyne');
       const deps = {
         palette: plain as never,
         shutdown: (c: number) => { exitCode = c; },
@@ -64,7 +64,7 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
       };
       if (register === 'entity') registerEntityCommand(p, deps);
       else registerEmployeeCommand(p, deps);
-      await p.parseAsync(['node', 'mnemosine', ...argv, '-t', f.tenantId]);
+      await p.parseAsync(['node', 'mnemosyne', ...argv, '-t', f.tenantId]);
     } finally {
       process.stdout.write = write;
       process.stderr.write = writeErr;
@@ -132,8 +132,8 @@ describe('MNE-001-278 · the payroll CFDI reads its parties from the entity and 
         'payroll.entity.imss_registration_missing', 'payroll.cfdi.party.employee_postal_code',
       ],
     });
-    expect(err?.message).toContain('`mnemosine entity edit XAXX010101000 --imss-registration <number>`');
-    expect(err?.message).toContain('`mnemosine employee edit E-278 --postal-code <cp>`');
+    expect(err?.message).toContain('`mnemosyne entity edit XAXX010101000 --imss-registration <number>`');
+    expect(err?.message).toContain('`mnemosyne employee edit E-278 --postal-code <cp>`');
     expect(pac).not.toHaveBeenCalled();
     const row = await query<{ cfdi_status: string | null; cfdi_uuid: string | null }>(
       'SELECT cfdi_status, cfdi_uuid FROM paychecks WHERE id = $1', [paycheckId]

@@ -103,7 +103,7 @@ export async function readOldAgeBandEdge(
     throw new AccountingError(
       'IMSS_OLD_AGE_BAND_EDGE_UNKNOWN',
       `The policy ${OLD_AGE_BAND_EDGE_POLICY} is "${policy.value}" and this reader only knows ` +
-        `${KNOWN_EDGES.join(', ')}. Correct it in mnemosine pending.`
+        `${KNOWN_EDGES.join(', ')}. Correct it in mnemosyne pending.`
     );
   }
   return value;
@@ -156,7 +156,7 @@ export async function readOldAgeMinimumWageArea(
     throw new AccountingError(
       'IMSS_OLD_AGE_MINIMUM_WAGE_AREA_UNKNOWN',
       `The policy ${OLD_AGE_MINIMUM_WAGE_AREA_POLICY} is "${policy.value}" and this reader only knows ` +
-        `${KNOWN_AREA_RULES.join(', ')}. Correct it in mnemosine pending.`
+        `${KNOWN_AREA_RULES.join(', ')}. Correct it in mnemosyne pending.`
     );
   }
   if (rule === 'general_zone') return { zone: 'general', rule, declared: true };

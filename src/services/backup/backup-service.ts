@@ -116,7 +116,7 @@ export interface Manifiesto {
 const NO_INCLUYE = [
   'ESTE VOLCADO NO ESTÁ ACOTADO A NINGÚN INQUILINO: lleva los datos SIN REDACTAR de todos los ' +
     'que haya en la instalación (ver `alcance.inquilinos`). Para el archivo de UN despacho, ' +
-    '`mnemosine backup export --tenant <id>`.',
+    '`mnemosyne backup export --tenant <id>`.',
   'La bóveda: su carpeta cifrada (VAULT_DIR) y su archivo de llave (VAULT_KEY_FILE), o el gestor ' +
     'de secretos. Sin ella, las credenciales guardadas no se pueden usar tras restaurar; `vault` nombra ' +
     'el backend y la llave que hacen falta. Copia la carpeta con cada respaldo y guarda la llave aparte.',
@@ -483,7 +483,7 @@ const TEXT_OPTION =
  */
 async function textOptionsOf(archive: PgArchive): Promise<string> {
   // A file pg_restore cannot read is reported by the restore itself, below.
-  const listed = await archive.restore(['--create', '--schema=mnemosine_none', '--file=-'], process.env);
+  const listed = await archive.restore(['--create', '--schema=mnemosyne_none', '--file=-'], process.env);
   const script = listed.code === 0 ? listed.stdout : '';
   const statement = /^CREATE DATABASE .* WITH TEMPLATE = template0 (.*);$/m.exec(script)?.[1] ?? '';
   return (statement.match(TEXT_OPTION) ?? []).join(' ');
@@ -619,7 +619,7 @@ async function verifyArchive(archive: PgArchive): Promise<ResultadoVerificacion>
     integro = m.sha256 === (await sha256De(archive.file));
   }
 
-  const efimera = `mnemosine_verif_${crypto.randomBytes(4).toString('hex')}`;
+  const efimera = `mnemosyne_verif_${crypto.randomBytes(4).toString('hex')}`;
   const raiz = new pg.Client({ connectionString: urlConBase(url, 'postgres') });
   await raiz.connect();
   /** Why it did not restore; null when it did. */
@@ -786,7 +786,7 @@ export function restoreNextSteps(database: string, role: string, bootstrap: bool
     },
     { step: 'env', run: null, variables: ['DATABASE_URL', 'MIGRATION_DATABASE_URL'] },
     { step: 'isolation', run: 'npm run migrate' },
-    { step: 'doctor', run: 'mnemosine doctor' },
+    { step: 'doctor', run: 'mnemosyne doctor' },
   ];
 }
 

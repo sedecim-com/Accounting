@@ -56,7 +56,7 @@ export const KbMapPage: React.FC = () => {
     <Stack spacing={3}>
       <Stack direction={{ xs: 'column', md: 'row' }} justifyContent="space-between" alignItems={{ md: 'center' }} spacing={2}>
         <Box>
-          <Typography variant="h4">Mapa funcional de Mnemosine (Obsidian)</Typography>
+          <Typography variant="h4">Mapa funcional de Mnemosyne (Obsidian)</Typography>
           <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
             Réplica interactiva del vault Obsidian sincronizada con <code>{kbIndex.repository}</code> @ <code>{kbIndex.commit.slice(0, 7)}</code>.
           </Typography>

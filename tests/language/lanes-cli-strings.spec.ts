@@ -84,7 +84,7 @@ describe('englishUserStrings: what is not counted', () => {
       '  show: `',
       'Examples:',
       '  # Show the period that is open now.',
-      '  mnemosine period show 2026-01',
+      '  mnemosyne period show 2026-01',
       '`,',
       '};',
       "function footer(): string { return 'Read the manual for all of the details.'; }",
@@ -132,7 +132,7 @@ describe('NOT_USER_TEXT: the English that no user reads', () => {
       '}',
       "function other(): string { return 'No reason'; }",
     ].join('\n');
-    expect(texts(code, 'src/cli/mnemosine.ts')).toEqual(['This is a message for the person.', 'No reason']);
+    expect(texts(code, 'src/cli/mnemosyne.ts')).toEqual(['This is a message for the person.', 'No reason']);
   });
 
   it('leaves out the reason for needing no key, and counts the one for not honoring it, which the user reads', () => {

@@ -65,7 +65,7 @@ function knownAnswer<T extends string>(answer: { value: unknown }, key: string, 
   if (!value) {
     throw new AccountingError(
       'SOCIAL_WELFARE_POLICY_UNKNOWN',
-      `The policy ${key} is "${String(answer.value)}" and this reader only knows ${known.join(', ')}. Fix it in mnemosine pending.`
+      `The policy ${key} is "${String(answer.value)}" and this reader only knows ${known.join(', ')}. Fix it in mnemosyne pending.`
     );
   }
   return value;

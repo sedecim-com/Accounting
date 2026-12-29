@@ -59,7 +59,7 @@ import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './a
 // manual of the corpus; the corpus has no disposal paragraph of NIF C-6.
 // A retired asset can be disposed of; a disposed one, neither.
 //
-// NOTHING CHANGES UNTIL A PERSON APPROVES. The draft goes to `mnemosine
+// NOTHING CHANGES UNTIL A PERSON APPROVES. The draft goes to `mnemosyne
 // review`; the asset is left `disposed` by the approval, in the same
 // transaction as its entry (asset-disposal-link.ts), and the run then skips it.
 //

@@ -22,7 +22,7 @@ describe('under es-MX, status speaks Spanish', () => {
     const report: StatusReport = {
       config: { source: null, provider: 'primary', model: 'm1', language: 'es', thresholds: { autoPost: true, minConfidence: 0.9, maxAmount: 5000, floorCap: 50000 } },
       database: { ok: false, detail: 'skipped: database unreachable' },
-      rls: { active: false, detail: 'no tenant context (set --tenant or MNEMOSINE_TENANT to scope by RLS)' },
+      rls: { active: false, detail: 'no tenant context (set --tenant or MNEMOSYNE_TENANT to scope by RLS)' },
       providers: [
         { name: 'primary', type: 'openai-compatible', model: 'm1', keyEnv: 'K', keySet: false, credential: 'K', skipped: 'api_key_cmd failed to produce a credential' },
         { name: 'third', type: 'openai-compatible', model: 'm3', keyEnv: 'K', keySet: true, credential: 'K', probe: { name: 'third', ok: false, category: 'auth', detail: 'HTTP 401' } as never },
@@ -36,7 +36,7 @@ describe('under es-MX, status speaks Spanish', () => {
     expect(out).toContain(`  ${'archivo de configuración'.padEnd(27)}(ninguno: valores integrados)`);
     expect(out).toContain(`  ${'registro automático'.padEnd(27)}sí  confianza mínima 0.9  monto máximo 5000 (tope del piso 50000)`);
     expect(out).toContain(`  ${'conexión'.padEnd(27)}FALLA  omitido: base de datos inaccesible`);
-    expect(out).toContain(`  ${'alcance RLS del despacho'.padEnd(27)}inactivo  sin contexto de despacho (define --tenant o MNEMOSINE_TENANT para acotar por RLS)`);
+    expect(out).toContain(`  ${'alcance RLS del despacho'.padEnd(27)}inactivo  sin contexto de despacho (define --tenant o MNEMOSYNE_TENANT para acotar por RLS)`);
     expect(out).toContain('Proveedores\n');
     expect(out).toContain('prueba omitida (api_key_cmd no produjo una credencial)');
     expect(out).toContain('prueba FALLÓ [auth] HTTP 401');

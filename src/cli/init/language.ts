@@ -12,8 +12,8 @@ import type { SectionContext, SectionStatus, SetupSection } from './section.js';
 // INIT'S FIRST STEP: «Language / Idioma» (MNE-001-470 · issue #653)
 //
 // Before anything else is asked, init offers the language the CLI and the
-// agent speak. The answer goes where `mnemosine lang` writes it, through
-// `setUserLocale` into the person's own ~/.mnemosine/config.json, and never
+// agent speak. The answer goes where `mnemosyne lang` writes it, through
+// `setUserLocale` into the person's own ~/.mnemosyne/config.json, and never
 // into a `.env`: an environment variable outranks that file, and `lang` would
 // then warn that it takes precedence. Enter (and `--yes`, and a run without a
 // terminal) keeps the language in effect and writes nothing.
