@@ -1739,6 +1739,14 @@ export const EN = {
   // cfdi-posting-plan.ts
   'error.CFDI_REQUIERE_DECISION.missing_accounts':
     'The entity has no account for: {missing}. Seed the books with: mnemosine init --section identity',
+  /**
+   * The approval of a received draft whose entry does not carry the CFDI's figures. `figures` is a list of
+   * the key below; `other` is what the CFDI's own total leaves outside them, or `none` within the tolerance.
+   */
+  'error.CFDI_RECONCILIATION_FAILED.received':
+    'The approved entry does not match CFDI {uuid}: {figures}. Tolerance per figure: {tolerance} (cfdi_tolerancia_cuadre). Nothing was posted. {other, select, none {Correct the draft (e in `mnemosine review`) and approve again.} other {The CFDI\'s own total leaves {other} outside these figures, as IEPS or a local tax (lodging) does. If the draft can be brought within the tolerance, correct it (e in `mnemosine review`) and approve again; if not, reject it there and record the CFDI with `mnemosine bill inbox run {id}`.}}',
+  'error.CFDI_RECONCILIATION_FAILED.received_figure':
+    '{figure, select, total_paid {total (credit to bank, paid PUE)} total_owed {total (credit to accounts payable)} vat {transferred VAT} withheld {withholdings (ISR + VAT, same account)} isr_withheld {ISR withheld} vat_withheld {VAT withheld} other {subtotal minus discount (non-tax debits)}} is {entry} in the entry and {cfdi} in the CFDI (difference {difference}){counted, select, paid {, counted in iva_acreditable, as the entry pays the PUE} owed {, counted in iva_pendiente_acreditar, where it waits until paid} other {}}',
   'error.CFDI_REQUIERE_DECISION.unbalanced': 'The proposed entry does not balance: debits {debits} vs credits {credits}.',
   // cfdi-query-service.ts
   // cfdi-parser.ts: what a CFDI must hold to come in. {character} is the character's code, U+001B.
@@ -1953,7 +1961,7 @@ export const EN = {
   'payroll.finiquito.seniority_premium.not_calculated':
     'NOT CALCULATED: the minimum wage of the zone is missing, and the cap of art. 486 hangs on it. {days} days of seniority premium are owed and are NOT in this total',
   'payroll.finiquito.indemnity.not_included':
-    'NOT INCLUDED: this total carries no indemnity, and this version does not calculate it. {reason, select, despido {In an unjustified dismissal the worker chooses between being reinstated and three months of wages (LFT art. 48). An employer released from reinstating by art. 49 owes the indemnity of art. 50 instead, which already has those three months in it: they are not counted twice.} other {A worker who leaves for a cause of art. 51 is owed the indemnity of art. 50 (LFT art. 52): twenty days of wages for each year of service in a contract of indefinite term, plus three months of wages.}}',
+    'NOT INCLUDED: this total carries no indemnity, and this version does not calculate it. {reason, select, despido {In an unjustified dismissal the worker chooses between being reinstated and three months of wages (LFT art. 48). An employer released from reinstating by art. 49 owes the indemnity of art. 50 instead, which already has those three months in it: they are not counted twice.} other {Whether one is owed is for you to check: a worker who leaves within thirty days of a cause of art. 51 is entitled to the indemnity of art. 50 (LFT art. 52), and this version checks neither the cause nor the term.}}',
   'payroll.finiquito.seniority_premium.calculated':
     '{days} days × {base} (LFT art. 162 fr. I, base capped by art. 486 with a minimum wage of {minimumWage})',
 

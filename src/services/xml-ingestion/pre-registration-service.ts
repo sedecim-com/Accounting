@@ -2718,17 +2718,20 @@ export async function registrarFacturaDeBorradorAprobado(
   const vatRole = !(await entityUsesCashBasisIva(client, entityId))
     ? null
     : paid ? 'iva_acreditable' : 'iva_pendiente_acreditar';
-  const figures: Array<{ figure: string; entry: Decimal; cfdi: Decimal; note?: string }> = [
+  // `figure` stays in English in the error's details; `name` is the figure of the catalog.
+  const figures: Array<{ figure: string; name: string; entry: Decimal; cfdi: Decimal; counted?: 'paid' | 'owed' }> = [
     {
+      name: paid ? 'total_paid' : 'total_owed',
       figure: paid ? 'total (credit to bank, paid PUE)' : 'total (credit to accounts payable)',
       entry: paid ? net(bank, 'credit') : toAp,
       cfdi: money(preReg.x_total),
     },
     {
+      name: 'vat',
       figure: 'transferred VAT',
       entry: net(vatRole ? accountsOf(vatRole) : vat, 'debit'),
       cfdi: sumTax(summary.traslados, '002'),
-      ...(vatRole ? { note: `counted in ${vatRole}${paid ? ', as the entry pays the PUE' : ', where it waits until paid'}` } : {}),
+      ...(vatRole ? { counted: paid ? 'paid' as const : 'owed' as const } : {}),
     },
   ];
   // NOTE: the 'single' withholding layout (MNE-001-147) and entities seeded
@@ -2737,17 +2740,19 @@ export async function registrarFacturaDeBorradorAprobado(
   // the lease and fees ISR accounts of 'by_concept' are checked together.
   if ([...isrWithheld].some((id) => vatWithheld.has(id))) {
     figures.push({
+      name: 'withheld',
       figure: 'withholdings (ISR + VAT, same account)',
       entry: net(new Set([...isrWithheld, ...vatWithheld]), 'credit'),
       cfdi: sumTax(summary.retenciones, '001').plus(sumTax(summary.retenciones, '002')),
     });
   } else {
     figures.push(
-      { figure: 'ISR withheld', entry: net(isrWithheld, 'credit'), cfdi: sumTax(summary.retenciones, '001') },
-      { figure: 'VAT withheld', entry: net(vatWithheld, 'credit'), cfdi: sumTax(summary.retenciones, '002') }
+      { name: 'isr_withheld', figure: 'ISR withheld', entry: net(isrWithheld, 'credit'), cfdi: sumTax(summary.retenciones, '001') },
+      { name: 'vat_withheld', figure: 'VAT withheld', entry: net(vatWithheld, 'credit'), cfdi: sumTax(summary.retenciones, '002') }
     );
   }
   figures.push({
+    name: 'expenses',
     figure: 'subtotal minus discount (non-tax debits)',
     entry: expenses.reduce((s, l) => s.plus(l.dr), new Decimal(0)),
     cfdi: money(preReg.x_subtotal).minus(money(preReg.x_descuento)),
@@ -2760,16 +2765,22 @@ export async function registrarFacturaDeBorradorAprobado(
     const other = money(preReg.x_total)
       .plus(sumTax(summary.retenciones, '001')).plus(sumTax(summary.retenciones, '002'))
       .minus(money(preReg.x_subtotal)).plus(money(preReg.x_descuento)).minus(sumTax(summary.traslados, '002'));
-    const remedy = other.abs().gt(tolerance)
-      ? `The CFDI's own total leaves ${other.toFixed(2)} outside these figures, as IEPS or a local tax (lodging) does. If the draft can be brought within the tolerance, correct it (e in \`mnemosine review\`) and approve again; if not, reject it there and record the CFDI with \`mnemosine bill inbox run ${preReg.id}\`.`
-      : 'Correct the draft (e in `mnemosine review`) and approve again.';
     throw new AccountingError(
       'CFDI_RECONCILIATION_FAILED',
-      `The approved entry does not match CFDI ${uuid}: ` +
-        mismatches
-          .map((c) => `${c.figure} is ${c.entry.toFixed(2)} in the entry and ${c.cfdi.toFixed(2)} in the CFDI (difference ${c.entry.minus(c.cfdi).toFixed(2)})${c.note ? `, ${c.note}` : ''}`)
-          .join('; ') +
-        `. Tolerance per figure: ${tolerance.toFixed(2)} (cfdi_tolerancia_cuadre). Nothing was posted. ${remedy}`,
+      {
+        key: 'error.CFDI_RECONCILIATION_FAILED.received',
+        params: {
+          uuid, id: preReg.id as string, tolerance: tolerance.toFixed(2),
+          other: other.abs().gt(tolerance) ? other.toFixed(2) : 'none',
+        },
+        lists: { figures: { join: '; ', items: mismatches.map((c) => ({
+          key: 'error.CFDI_RECONCILIATION_FAILED.received_figure' as const,
+          params: {
+            figure: c.name, entry: c.entry.toFixed(2), cfdi: c.cfdi.toFixed(2),
+            difference: c.entry.minus(c.cfdi).toFixed(2), counted: c.counted ?? 'no',
+          },
+        })) } },
+      },
       { cfdi_uuid: uuid, figures: mismatches.map((c) => c.figure) }
     );
   }

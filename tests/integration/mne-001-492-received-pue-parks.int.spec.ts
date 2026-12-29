@@ -18,6 +18,7 @@ import { PreRegistrationService, registrarFacturaDeBorradorAprobado, type Approv
 import { approveBill } from '../../src/services/ap/bill-service.js';
 import { buildIvaWorkpaper, type IvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 import { conciliarCheque } from '../../src/services/banking/treasury-posting.js';
+import type { AppError } from '../../src/utils/errors.js';
 
 // ============================================================
 // MNE-001-492 (#693, part 2/3), PR 1 · THE READERS OF A PARKED PUE
@@ -375,6 +376,11 @@ describe('PR 2 · a received PUE posted by any door', () => {
     expect(refused.message).toMatch(/leaves 80\.00 outside these figures.*`mnemosine review`.*`mnemosine bill inbox run [0-9a-f-]{36}`/);
     const plain = (await approveDraft([{ account_code: '6100', debit: 1240 }, { account_code: '2110', credit: 1240 }])) as Error;
     expect(plain.message).toMatch(/Correct the draft \(e in `mnemosine review`\)/);
+    // The same, whole, to a reader in Spanish: figures, code of the command and all.
+    const spanish = (e: Error) => (e as AppError).localized('es');
+    expect(spanish(refused)).toMatch(/^La póliza aprobada no cuadra con el CFDI .*: 1080\.00 en la póliza y 1000\.00 en el CFDI \(diferencia 80\.00\).*deja 80\.00 fuera de estas cifras.*recházalo ahí.*`mnemosine bill inbox run [0-9a-f-]{36}`/);
+    expect(spanish(plain)).toMatch(/el IVA trasladado: 0\.00 en la póliza y 160\.00 en el CFDI \(diferencia -160\.00\), contado en iva_pendiente_acreditar.*Corrige el borrador \(e en `mnemosine review`\) y vuelve a aprobarlo\.$/);
+    for (const e of [refused, plain]) expect(spanish(e)).not.toMatch(/ in the | the entry|Nothing was/);
 
     // 0.02 apart is above the tolerance of one figure and still fits, a cent in each of two.
     const cents = () => withIeps('0.25', '0.02', '160.02', '1160.02');

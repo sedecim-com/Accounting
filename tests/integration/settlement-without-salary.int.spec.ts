@@ -103,5 +103,11 @@ describe('Decision review #1502 — POST /finiquito refuses an employee with no 
     expect(en.indemnity_note).toMatch(/^NOT INCLUDED: this total carries no indemnity.*chooses between.*LFT art\. 48.*art\. 50 instead.*not counted twice/);
     expect(es.indemnity_note).toMatch(/^NO INCLUIDA: este total no lleva indemnización.*elige entre.*LFT art\. 48.*en su lugar.*art\. 50.*no se cuentan dos veces/);
     expect(left.indemnity_note).toBeNull();
+
+    // Art. 52 gives thirty days from the cause, and the request states neither: it is not said that one is owed.
+    const [quitEn, quitEs] = [await ask('rescision_por_el_trabajador', 'en'), await ask('rescision_por_el_trabajador', 'es-MX')];
+    expect(quitEn.indemnity_note).toMatch(/^NOT INCLUDED: this total carries no indemnity.*Whether one is owed is for you to check.*within thirty days.*LFT art\. 52.*neither the cause nor the term/);
+    expect(quitEs.indemnity_note).toMatch(/^NO INCLUIDA: este total no lleva indemnización.*Si se debe o no, compruébalo tú.*treinta días.*LFT art\. 52.*ni la causa ni el plazo/);
+    expect(quitEn.total).toBe(en.total);
   }, 120_000);
 });

@@ -1548,6 +1548,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El comprobante es de {issuer} para {receiver} y la entidad es {entity}: no es parte de la operación. Revisa si se subió a la entidad equivocada.',
   'error.CFDI_REQUIERE_DECISION.missing_accounts':
     'La entidad no tiene cuenta para: {missing}. Siembra la contabilidad con: mnemosine init --section identity',
+  'error.CFDI_RECONCILIATION_FAILED.received':
+    'La póliza aprobada no cuadra con el CFDI {uuid}: {figures}. Tolerancia por cifra: {tolerance} (cfdi_tolerancia_cuadre). No se contabilizó nada. {other, select, none {Corrige el borrador (e en `mnemosine review`) y vuelve a aprobarlo.} other {El propio total del CFDI deja {other} fuera de estas cifras, como hacen el IEPS o un impuesto local (hospedaje). Si el borrador puede quedar dentro de la tolerancia, corrígelo (e en `mnemosine review`) y vuelve a aprobarlo; si no, recházalo ahí y registra el CFDI con `mnemosine bill inbox run {id}`.}}',
+  'error.CFDI_RECONCILIATION_FAILED.received_figure':
+    '{figure, select, total_paid {el total (abono a bancos, PUE pagada)} total_owed {el total (abono a proveedores)} vat {el IVA trasladado} withheld {las retenciones (ISR + IVA, misma cuenta)} isr_withheld {el ISR retenido} vat_withheld {el IVA retenido} other {el subtotal menos el descuento (cargos que no son impuestos)}}: {entry} en la póliza y {cfdi} en el CFDI (diferencia {difference}){counted, select, paid {, contado en iva_acreditable, porque la póliza paga la PUE} owed {, contado en iva_pendiente_acreditar, donde espera hasta que se pague} other {}}',
   'error.CFDI_REQUIERE_DECISION.unbalanced': 'El asiento propuesto no cuadra: cargos {debits} vs abonos {credits}.',
   'error.VALIDATION_ERROR.cfdi.forbidden_character':
     'CFDI inválido: el archivo trae el carácter {character}, que XML no permite. Pide el archivo otra vez a quien lo emitió.',
@@ -1725,7 +1729,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finiquito.seniority_premium.not_calculated':
     'SIN CALCULAR: faltó el salario mínimo de la zona, del que cuelga el tope del art. 486. Se deben {days} días de prima de antigüedad y NO están en este total',
   'payroll.finiquito.indemnity.not_included':
-    'NO INCLUIDA: este total no lleva indemnización, y esta versión no la calcula. {reason, select, despido {En un despido injustificado el trabajador elige entre que lo reinstalen y tres meses de salario (LFT art. 48). El patrón que el art. 49 exime de reinstalar debe, en su lugar, la indemnización del art. 50, que ya trae esos tres meses: no se cuentan dos veces.} other {Quien se separa por una causa del art. 51 tiene derecho a la indemnización del art. 50 (LFT art. 52): veinte días de salario por cada año de servicios en una relación por tiempo indeterminado, más tres meses de salario.}}',
+    'NO INCLUIDA: este total no lleva indemnización, y esta versión no la calcula. {reason, select, despido {En un despido injustificado el trabajador elige entre que lo reinstalen y tres meses de salario (LFT art. 48). El patrón que el art. 49 exime de reinstalar debe, en su lugar, la indemnización del art. 50, que ya trae esos tres meses: no se cuentan dos veces.} other {Si se debe o no, compruébalo tú: quien se separa dentro de los treinta días siguientes a una causa del art. 51 tiene derecho a la indemnización del art. 50 (LFT art. 52), y esta versión no comprueba ni la causa ni el plazo.}}',
   'payroll.finiquito.seniority_premium.calculated':
     '{days} días × {base} (LFT art. 162 fr. I, base topada por el 486 con un mínimo de {minimumWage})',
   // ---- MNE-001-822 · I9 by folder, part 7c: the SUA cross-check and the data gaps of src/services/payroll; see en.ts ----

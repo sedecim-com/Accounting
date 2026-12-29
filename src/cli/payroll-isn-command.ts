@@ -124,9 +124,9 @@ import { findingText } from '../i18n/payroll-finding-text.js';
 //
 // LA SEXTA · LA CAPTURA COMPRUEBA SI ESA CLAVE LA USA ALGUIEN, Y ES LA
 // COMPROBACIÓN MÁS ÚTIL DE LA HOJA. `mx_isn_tasas_estatales.estado` es
-// VARCHAR(3) —la clave c_Estado del SAT, «JAL»— y `employees.work_state` es
-// VARCHAR(2), porque nació para los estados de EE. UU. Una tasa capturada como
-// «JAL» NO PUEDE casar nunca contra un `work_state` de dos caracteres: el
+// VARCHAR(3) —la clave c_Estado del SAT, «JAL»— y `employees.work_state` también,
+// desde la 068; pero en él caben además las claves de dos letras de EE. UU. Una
+// tasa capturada como «JAL» no casa contra un `work_state` que dice «JA»: el
 // motor no da error, da el hallazgo `isn_sin_tasa_capturada` sobre una tasa que
 // está capturada. Así que antes de escribir se lee la plantilla real y se dice
 // cuántos trabajadores llevan esa clave y cuáles llevan otra. Es lo que
