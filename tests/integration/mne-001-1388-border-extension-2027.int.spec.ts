@@ -83,7 +83,7 @@ describe('the migration that extends the border decrees to the end of 2027', () 
     ['an author and the note of 376', { author: randomUUID() }],
   ])('a repeal that cites the decree of 376, with %s, stays in both regions, and the new end does not say it replaced it', async (_what, mine) => {
     await db.query(LOAD_376());
-    const loaded = { [NORTH]: await noteOf(NORTH, '2027-01-01'), [SOUTH]: await noteOf(SOUTH, '2027-01-01') };
+    const loaded: Record<string, string> = { [NORTH]: await noteOf(NORTH, '2027-01-01'), [SOUTH]: await noteOf(SOUTH, '2027-01-01') };
     await db.query(`DELETE FROM legal_parameters WHERE key IN ($1, $2) AND effective_from = '2027-01-01'`, [NORTH, SOUTH]);
     for (const key of [NORTH, SOUTH]) {
       await insert(key, '2027-01-01', null, DOF_2025, 'note' in mine ? mine.note : loaded[key], 'author' in mine ? mine.author : null);
