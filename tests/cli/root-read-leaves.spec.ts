@@ -33,7 +33,7 @@ vi.mock('../../src/ai/context.js', async (o) => ({ ...(await o<Record<string, un
   bootstrapTenant: () => undefined, listEntities: vi.fn(async () => world.entities), estadoDelInquilino: vi.fn(async () => 'activo'),
   resolveEntity: vi.fn(async () => ({ tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA', taxId: 'ESI010101AA1', currency: 'MXN', country: 'MX' })) }));
 vi.mock('../../src/ai/session-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
-  listSessions: vi.fn(async (_c: unknown, limit = 20) => world.sessions.slice(0, limit)),
+  listSessions: vi.fn(async (_c: unknown, limit: number = 20) => world.sessions.slice(0, limit)),
   getSession: vi.fn(async () => world.session), latestSession: vi.fn(async () => world.session), getSessionMessages: vi.fn(async () => world.messages) }));
 vi.mock('../../src/ai/draft-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
   listDrafts: vi.fn(async (_c: unknown, status?: string) => world.drafts.filter((d) => status === undefined || d.status === status)) }));

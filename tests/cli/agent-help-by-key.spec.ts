@@ -237,6 +237,8 @@ describe('the setup and session families, help by key (#314, MNE-001-243)', () =
     expect(injected).toEqual([
       'cli.flag.entity',
       'cli.flag.json',
+      'cli.flag.json',
+      'cli.flag.json',
       'cli.flag.reason',
       'cli.flag.dry_run',
       'cli.flag.yes',
