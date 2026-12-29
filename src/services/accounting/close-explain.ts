@@ -2,7 +2,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { NotFoundError, ValidationError, textIn } from '../../utils/errors.js';
 import { runLedgerChecks } from './ledger-checks.js';
-import { monthIdSql } from './periodo-de-corrida.js';
+import { holdsMonthSql, monthIdSql } from './periodo-de-corrida.js';
 import {
   CLOSE_CHECK_CODES,
   CLOSE_CHECK_ITEMS,
@@ -174,6 +174,18 @@ async function filas(
  * MNE-001-957 · The month the two engine boxes look at: its tenant and last
  * day, or null where the checklist has no such box (period 13, a sealed one).
  */
+/** MNE-001-1433 · the month a period that is not one stands for, for the rows of its monthly boxes. Empty on a month. */
+async function monthAskedAbout(entityId: string, periodId: string): Promise<{ month?: string }> {
+  const r = await query<{ month: string }>(
+    `SELECT m.period_name AS month
+       FROM fiscal_periods fp
+       JOIN fiscal_periods m ON m.id = ${monthIdSql('fp')} AND m.entity_id = fp.entity_id
+      WHERE fp.id = $2 AND fp.entity_id = $1 AND fp.period_type <> 'regular'`,
+    [entityId, periodId]
+  );
+  return r.rows[0] ? { month: r.rows[0].month } : {};
+}
+
 async function engineMonth(entityId: string, periodId: string): Promise<{ tenantId: string; end: string } | null> {
   const r = await query<{ tenant_id: string; end_date: string }>(
     `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date
@@ -364,11 +376,11 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     filas(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, limit]),
 
   // The same predicate the checklist box counts with (`LIVE_ROW`); land owes no month (MNE-001-887),
-  // nor does an asset before its tax schedule starts when the panel posts it (MNE-001-1354). Period 13 asks
-  // about its month, like the box (MNE-001-1433).
+  // nor does an asset before the schedule the panel posts starts (MNE-001-1354). Period 13 asks
+  // about its month, like the box, and its rows name it (MNE-001-1433).
   'depreciation-posted': async (entityId, periodId, limit) => {
     const book = (await libroQueRige(await inquilinoDeLaEntidad(entityId), entityId)).libro;
-    return filas(
+    const found = await filas(
       `SELECT fa.asset_number, fa.asset_name,
               to_char(fa.acquisition_date, 'YYYY-MM-DD') AS acquisition_date,
               fa.acquisition_cost::text AS acquisition_cost,
@@ -378,21 +390,24 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
           AND NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
              WHERE ds.asset_id = fa.id AND ${LIVE_ROW}
-               AND ds.fiscal_period_id IN ($2, (SELECT ${monthIdSql('fp')} FROM fiscal_periods fp WHERE fp.id = $2 AND fp.entity_id = $1)))
-          AND ($4 = 'book' OR ${scheduleStartSql('fa', 'tax')} <= (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1))
+               AND ${holdsMonthSql('ds.fiscal_period_id', '$2')})
+          AND ${scheduleStartSql('fa', book)} <= (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1)
         ORDER BY fa.asset_number
         LIMIT $3`,
-      [entityId, periodId, limit, book]
+      [entityId, periodId, limit]
     );
+    const month = await monthAskedAbout(entityId, periodId);
+    return { ...found, renglones: found.renglones.map((r) => ({ ...month, ...r })) };
   },
 
   // The same review the checklist box reads (`prepaidAmortizedCheck`), so
   // the list and the count cannot drift apart.
   'prepaid-amortized': async (entityId, periodId, limit) => {
     const review = await revisionDeAmortizacionAlCierre(entityId, periodId);
+    const month = await monthAskedAbout(entityId, periodId);
     return {
       total: review.pendientes.length,
-      renglones: review.pendientes.slice(0, limit).map((p) => ({ ...p })),
+      renglones: review.pendientes.slice(0, limit).map((p) => ({ ...month, ...p })),
     };
   },
 
@@ -409,8 +424,9 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
           (b) => !new Decimal(b.ledger).equals(b.scheduled)
         )
       : [];
+    const month = await monthAskedAbout(entityId, periodId);
     const rows: RenglonOfensor[] = [
-      ...review.pendientes.map((p) => ({ ...p })),
+      ...review.pendientes.map((p) => ({ ...month, ...p })),
       ...apart.map((b) => ({ account_id: b.accountId, ledger: b.ledger, scheduled: b.scheduled })),
     ];
     return { total: rows.length, renglones: rows.slice(0, limit) };

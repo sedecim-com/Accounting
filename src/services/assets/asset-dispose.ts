@@ -13,6 +13,7 @@ import type { CFDIParsed } from '../xml-ingestion/cfdi-parser.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
+import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
 import { LIVE_ROW } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 import { ASSET_DISPOSAL_PRODUCER, disposalFigures, disposalReference } from './asset-disposal-link.js';
@@ -299,7 +300,7 @@ export async function disposeAsset(
                   WHERE ds.asset_id = fa.id AND ${LIVE_ROW}),
                 date_trunc('month', $3::date)::date))
           AND NOT EXISTS (SELECT 1 FROM depreciation_schedules ds
-                           WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = fp.id AND ${LIVE_ROW})
+                           WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', 'fp.id')} AND ${LIVE_ROW})
         ORDER BY fp.start_date`,
       [fa.id, entityId, through]
     )).rows;

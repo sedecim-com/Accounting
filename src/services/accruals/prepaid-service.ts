@@ -3,7 +3,7 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query, currentTenant, withTransaction } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { monthIdSql } from '../accounting/periodo-de-corrida.js';
+import { holdsMonthSql, monthIdSql } from '../accounting/periodo-de-corrida.js';
 import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
@@ -786,12 +786,12 @@ export async function revisionDeAmortizacionAlCierre(
         AND NOT EXISTS (
               SELECT 1 FROM prepaid_amortization_schedules s
                WHERE s.prepaid_expense_id = pe.id
-                 AND s.fiscal_period_id IN ($4, $6)
+                 AND ${holdsMonthSql('s.fiscal_period_id', '$4')}
                  AND s.entity_id = $1
                  AND ${RENGLON_VIGENTE}
             )
       ORDER BY pe.coverage_start_date ASC`,
-    [entityId, p.start_date, p.end_date, fiscalPeriodId, kind, p.id]
+    [entityId, p.start_date, p.end_date, fiscalPeriodId, kind]
   );
 
   const bloquea = politica.value === 'bloquear' && r.rows.length > 0;
@@ -864,7 +864,7 @@ export async function anticiposPorDevengar(
             (${DEVENGADO_VIGENTE})::text AS posted_to_date,
             EXISTS (
               SELECT 1 FROM prepaid_amortization_schedules s
-               WHERE s.prepaid_expense_id = pe.id AND s.fiscal_period_id = $3
+               WHERE s.prepaid_expense_id = pe.id AND ${holdsMonthSql('s.fiscal_period_id', '$3')}
                  AND s.entity_id = pe.entity_id AND ${RENGLON_VIGENTE}
             ) AS ran_in_period
        FROM prepaid_expenses pe

@@ -4,7 +4,7 @@ import { getPolicy } from '../policy/policy-service.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { createJournalEntry, attestEntryAsync, reverseWithinTransaction } from './posting.js';
 import { runLedgerChecks } from './ledger-checks.js';
-import { monthIdSql } from './periodo-de-corrida.js';
+import { holdsMonthSql, monthIdSql } from './periodo-de-corrida.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { FIXED_ASSET_ACCOUNT_SQL } from '../xml-ingestion/expense-line-account.js';
 import { checkMappingCoverageDetallada } from './account-service.js';
@@ -1206,7 +1206,7 @@ export async function getPeriodCloseStatus(
   // por pertenencia, como toda la serie TEN. La misma consulta resuelve el
   // inquilino, que varias casillas leen del panel de políticas (línea de
   // banco sin explicar, REP) y todas comparten.
-  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string; month_id: string; month_name: string }>(
+  const dueno = await q<{ tenant_id: string; start_date: string; end_date: string; status: string; period_type: string; closes_year: boolean; jurisdiction: string; month_name: string }>(
     // `closes_year`: the definition the seal uses to decide that it sweeps,
     // the highest period_number of the fiscal year (MNE-001-661).
     `SELECT le.tenant_id, ${sqlFiscalJurisdiction('le')} AS jurisdiction, to_char(fp.start_date, 'YYYY-MM-DD') AS start_date,
@@ -1214,7 +1214,7 @@ export async function getPeriodCloseStatus(
             NOT EXISTS (SELECT 1 FROM fiscal_periods later
                          WHERE later.entity_id = fp.entity_id AND later.fiscal_year_id = fp.fiscal_year_id
                            AND later.period_number > fp.period_number) AS closes_year,
-            owes.id AS month_id, owes.period_name AS month_name
+            owes.period_name AS month_name
        FROM fiscal_periods fp
        JOIN legal_entities le ON le.id = fp.entity_id
        JOIN fiscal_periods owes ON owes.id = COALESCE(${monthIdSql('fp')}, fp.id) AND owes.entity_id = fp.entity_id
@@ -1553,7 +1553,9 @@ export async function getPeriodCloseStatus(
   //
   // CONTRACT (MNE-001-1433): period 13 asks about its month: December's row is what is
   // owed, and the run refuses period 13. A row booked in period 13 before
-  // that refusal already holds the month, so either one counts.
+  // that refusal already holds the month, so either one counts, asked from
+  // December too (`holdsMonthSql`). An asset whose schedule starts after the
+  // month's last day owes it nothing.
   const owingMonth = dueno.rows[0].period_type === 'regular' ? null : dueno.rows[0].month_name;
   const undepreciatedAssets = await q<{
     total: string;
@@ -1583,13 +1585,13 @@ export async function getPeriodCloseStatus(
               fa.status,
               fa.status = 'active' AND NOT fa.non_depreciable AND NOT EXISTS (
                 SELECT 1 FROM depreciation_schedules ds
-                WHERE ds.asset_id = fa.id AND ds.fiscal_period_id IN ($2, $3) AND ${LIVE_ROW}
-              ) AS owes,
+                WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', '$2')} AND ${LIVE_ROW}
+              ) AND ${scheduleStartSql('fa', 'book')} <= (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1) AS owes,
               ${scheduleStartSql('fa', 'tax')} > (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1) AS before_tax_start
          FROM fixed_assets fa
         WHERE fa.entity_id = $1
      ) a`,
-    [entityId, periodId, dueno.rows[0].month_id]
+    [entityId, periodId]
   );
   const totalActivos = parseInt(undepreciatedAssets.rows[0].total, 10);
   const registeredAssets = parseInt(undepreciatedAssets.rows[0].registered, 10);

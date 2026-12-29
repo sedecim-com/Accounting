@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
 import { ValidationError, reasonOf, type ErrorMessageKey, type KeyedText } from '../../utils/errors.js';
 import { DepreciationMethod } from '../../types/index.js';
 import type { FixedAsset } from '../../types/index.js';
@@ -278,12 +279,13 @@ export async function planDeDepreciacion(
   // whose entry was reversed is owed again, and the plan must say so.
   // MNE-001-885 · and the unposted row, of either book: the run writes the
   // other base's row without posting it, and replaces one of its own book.
-  // What stops the month is a LIVE row, the same predicate as the run.
+  // What stops the month is a LIVE row, the same predicate as the run, in the
+  // month or in the adjustment period that closes it (MNE-001-1433).
   const corridos = await query<{ asset_id: string; schedule_type: string; is_posted: boolean }>(
     `SELECT ds.asset_id, ds.schedule_type, ds.is_posted
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
-      WHERE ds.fiscal_period_id = $1 AND fa.entity_id = $2
+      WHERE ${holdsMonthSql('ds.fiscal_period_id', '$1')} AND fa.entity_id = $2
         AND ${LIVE_ROW}`,
     [periodo.id, entityId]
   );

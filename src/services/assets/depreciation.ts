@@ -24,6 +24,7 @@ import {
   type PostedMonth,
 } from './depreciation-math.js';
 import {
+  holdsMonthSql,
   monthOfTheRun,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
@@ -632,14 +633,17 @@ async function writeUnpostedBook(
 
   // MNE-001-887 · Land has no schedule on either book.
   const assets = await query<FixedAsset>('SELECT * FROM fixed_assets WHERE entity_id = $1 AND NOT non_depreciable', [entityId]);
-  const months = await query<{ asset_id: string; period_id: string; start: string }>(
-    `SELECT ds.asset_id, fp.id AS period_id, fp.start_date::text AS start
+  const months = await query<{ asset_id: string; period_id: string; start: string; of_the_run: boolean }>(
+    `SELECT ds.asset_id, fp.id AS period_id, fp.start_date::text AS start,
+            ${holdsMonthSql('fp.id', '$3')} AS of_the_run
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id
        JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id AND fp.entity_id = fa.entity_id
       WHERE fa.entity_id = $1 AND ds.schedule_type = $2 AND ${LIVE_ROW}`,
-    [entityId, governing]
+    [entityId, governing, period.id]
   );
+  // MNE-001-1433 · the month run may be held by the adjustment period: its other-book row goes there, once.
+  const held = new Set(months.rows.filter((m) => m.of_the_run).map((m) => m.asset_id));
   const monthsOf = new Map<string, Map<string, Date>>();
   for (const m of months.rows) {
     monthsOf.set(m.asset_id, (monthsOf.get(m.asset_id) ?? new Map<string, Date>()).set(m.period_id, medianocheLocal(m.start)));
@@ -652,7 +656,7 @@ async function writeUnpostedBook(
   const metas: string[] = [];
   for (const asset of assets.rows) {
     const toWrite = new Map(monthsOf.get(asset.id) ?? []);
-    if (asset.status === AssetStatus.ACTIVE) toWrite.set(period.id, period.inicio);
+    if (asset.status === AssetStatus.ACTIVE && !held.has(asset.id)) toWrite.set(period.id, period.inicio);
     if (toWrite.size === 0) continue;
     // Not for an asset the run refuses or skips: locked on the other book, or
     // by units of production on either one (nothing captures its production).
@@ -809,17 +813,21 @@ export async function runMonthlyDepreciation(
       // MNE-001-885 · Nor does an unposted row of this book: it is the one a
       // run wrote while the panel said the other base, and it charged
       // nothing. It is replaced by the posted row, like a dead one.
-      const existente = await query<{ id: string; stands: boolean; is_posted: boolean }>(
-        `SELECT ds.id, NOT (${DEAD_ROW}) AS stands, ds.is_posted
+      //
+      // CONTRACT (MNE-001-1433): a live row in the adjustment period that
+      // closes this month stops it too. Only this period's own rows are
+      // replaced.
+      const existente = await query<{ own: boolean; stands: boolean; is_posted: boolean }>(
+        `SELECT ds.fiscal_period_id = $2 AS own, NOT (${DEAD_ROW}) AS stands, ds.is_posted
            FROM depreciation_schedules ds
            JOIN fixed_assets fa ON fa.id = ds.asset_id
-          WHERE ds.asset_id = $1 AND ds.fiscal_period_id = $2
+          WHERE ds.asset_id = $1 AND ${holdsMonthSql('ds.fiscal_period_id', '$2')}
             AND fa.entity_id = $4
             AND (ds.is_posted = true OR ds.schedule_type = $3)`,
         [asset.id, periodo.id, tipoDeCalendario, entityId]
       );
       if (existente.rows.some((r) => r.stands && r.is_posted)) continue;
-      const replacesRow = existente.rows.length > 0;
+      const replacesRow = existente.rows.some((r) => r.own);
 
       const lock = basisLock(booksOf(posted.get(asset.id)), tipoDeCalendario);
       if (lock !== null) {

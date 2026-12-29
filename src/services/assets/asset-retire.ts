@@ -6,6 +6,7 @@ import { todayFor } from '../policy/today.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
+import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
 import { LIVE_ROW } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 
@@ -217,7 +218,7 @@ export async function undoAssetRetirement(
           AND fp.start_date < ${starts} + make_interval(months => fa.useful_life_months)
           AND NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
-             WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = fp.id AND ${LIVE_ROW})
+             WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', 'fp.id')} AND ${LIVE_ROW})
         ORDER BY fp.start_date`,
       [current.id, entityId, effective, today]
     );

@@ -9,6 +9,7 @@ import { todayFor } from '../policy/today.js';
 import { assetKey } from './asset-edit.js';
 import { exigirFecha } from './asset-service.js';
 import { libroQueRige } from './asset-lookup.js';
+import { holdsMonthSql } from '../accounting/periodo-de-corrida.js';
 import { LIVE_ROW } from './depreciation.js';
 import { scheduleStartSql } from './tax-months.js';
 import { ASSET_DISPOSAL_PRODUCER, ASSET_DISPOSAL_RESULT, ASSET_SALE_VAT_SOURCE, disposalReference } from './asset-disposal-link.js';
@@ -152,7 +153,7 @@ export async function restoreDisposedAsset(
               (fp.end_date >= ${starts}
                AND fp.start_date < ${starts} + make_interval(months => fa.useful_life_months)
                AND NOT EXISTS (SELECT 1 FROM depreciation_schedules ds
-                                WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = fp.id AND ${LIVE_ROW})) AS owed
+                                WHERE ds.asset_id = fa.id AND ${holdsMonthSql('ds.fiscal_period_id', 'fp.id')} AND ${LIVE_ROW})) AS owed
          FROM fiscal_periods fp
          JOIN fixed_assets fa ON fa.id = $1 AND fa.entity_id = fp.entity_id
         WHERE fp.entity_id = $2 AND fp.period_type = 'regular'

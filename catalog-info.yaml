@@ -46,9 +46,11 @@ provides:
     # `prepaid-amortized` and `deferred-revenue-recognized` of the year-end adjustment period
     # (13) in GET /v1/fiscal-periods/:id/close-status, and in soft-close and hard-close, ask
     # about the year's last month and name it. They used to ask for a run of period 13 itself,
-    # which posts December twice, so they read incomplete with December already run. No box is
-    # added or renamed and a month's answer does not change. Rollback: revert the commit;
-    # nothing is migrated.
+    # which posts December twice, so they read incomplete with December already run. The last
+    # month's own boxes count as run a month that an earlier version booked in period 13, and
+    # in any period `depreciation-posted` no longer counts an asset whose depreciation starts
+    # after it ends. No box is added or renamed. Rollback: revert the commit; nothing is
+    # migrated.
     # CONTRACT: POST /v1/payroll/pay-runs answers 409 RESOURCE_ALREADY_EXISTS when the period
     # already has a run of type `regular` that is not voided and the new one is regular too
     # (`run_type` omitted is regular); the message names the period, the run it has and its
@@ -539,9 +541,11 @@ provides:
     # is new. A payment before 2027 is unchanged. Rollback: revert; the table stays, unread.
     # CONTRACT (MNE-001-1433, breaking by refusal): `depreciation run`, `depreciation post`,
     # `prepaid run` and `deferred-revenue run` refuse with VALIDATION_ERROR, before writing and
-    # in the dry run too, a period that is not a month, and name the month that owes. On period
-    # 13 they used to post that month a second time. Nothing posted before is touched. Rollback:
-    # revert the commit; nothing is migrated.
+    # in the dry run too, a period that is not a month, and name its month. On period 13 they
+    # used to post that month a second time. The runs of that month skip what period 13 already
+    # holds, which they used to post again. `closing explain` of the three boxes gains a `month`
+    # field in period 13 only. Nothing posted before is touched. Rollback: revert the commit;
+    # nothing is migrated.
     # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances
     # = add (the default) the ISR section of `filing workpaper generate` adds to nominal_income
     # the net credit of the year to anticipo_clientes of the receipts recorded with an IVA

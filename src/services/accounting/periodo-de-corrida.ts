@@ -131,6 +131,19 @@ export const monthIdSql = (fp: string): string =>
      ORDER BY m.period_number DESC LIMIT 1)`;
 
 /**
+ * MNE-001-1433 · SQL: `stored`, the period of a schedule row, holds the month
+ * that `asked` stands for. It is that period, its month, or an adjustment
+ * period of the same year that closes the same month: an earlier version
+ * booked December in period 13, and that December is run whichever of the two
+ * is asked about. The boxes, the plan and the brakes of the runs share it.
+ */
+export const holdsMonthSql = (stored: string, asked: string): string =>
+  `${stored} IN (SELECT held.id FROM fiscal_periods held
+     JOIN fiscal_periods asked ON asked.id = ${asked}
+      AND asked.entity_id = held.entity_id AND asked.fiscal_year_id = held.fiscal_year_id
+    WHERE held.id = asked.id OR ${monthIdSql('held')} = ${monthIdSql('asked')})`;
+
+/**
  * CONTRACT (MNE-001-1433): THE PERIOD OF A RUN THAT POSTS A MONTH, OR ITS REFUSAL.
  *
  * Depreciation, prepaid amortization and deferred revenue index their calendar
