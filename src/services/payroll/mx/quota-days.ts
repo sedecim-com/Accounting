@@ -1,9 +1,11 @@
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
 import { daysBetween } from '../../../utils/calendar-date.js';
+import type { Queryable } from '../../../utils/sequence.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from './disability-leave.js';
-import { IMSS_WORKER_QUOTA_ABSORBED } from './employment-subsidy.js';
+import { CONTRIBUTIONS_ELSEWHERE_DETAIL, IMSS_WORKER_QUOTA_ABSORBED } from './employment-subsidy.js';
+import { PTU_EARNING } from './isr-exemption.js';
 
 // ============================================================
 // MX · THE DAYS OF A PERIOD THAT OWE IMSS AND INFONAVIT (#329, MNE-001-1434)
@@ -32,6 +34,11 @@ import { IMSS_WORKER_QUOTA_ABSORBED } from './employment-subsidy.js';
 // and both readers take that before any split. The certified leave of
 // `disability-leave.ts` cannot say it: its months weigh the whole period's
 // IMSS, and here they are amounts of one paycheck, INFONAVIT and credit too.
+//
+// A PAYCHECK THAT CHARGED LESS BECAUSE ANOTHER HAD CHARGED leans on a run that
+// can still be calculated again without that worker. What each calculation
+// found is therefore asked again when either run is approved
+// (`leaningPaychecks`), and never read from what it stored.
 // ============================================================
 
 /** Its key in `paychecks.calculation_details`. Persisted: never rename it or its fields. */
@@ -60,8 +67,9 @@ export type QuotaMonth = { month: string } & Record<QuotaPart, string>;
 
 /** A paycheck's quotas with all that says which month they are of. */
 export interface ChargedQuotas extends Record<QuotaPart, Decimal.Value> {
-  period_start: string;
-  period_end: string;
+  /** The days they were charged for: null when it charged none. */
+  period_start: string | null;
+  period_end: string | null;
   certified_leave: CertifiedLeaveDetail | null;
   quota_months: QuotaMonth[] | null;
 }
@@ -90,28 +98,109 @@ export function quotaDaysOf(period: { start: string; end: string }, { hired, ter
 }
 
 /**
- * Whether a paycheck of another run charged quotas for `lastDay`: it is one of
- * the days that paycheck stored, not only of its pay period. Without one, the
- * last days of the employment owe quotas nobody charged.
+ * Whether a paycheck of another run charged quotas for `day`: it is one of the
+ * days that paycheck stored, not only of its pay period. Every argument is SQL.
+ */
+function dayChargedSql(of: { tenant: string; entity: string; employee: string; run: string; day: string }): string {
+  return `EXISTS (
+    SELECT 1
+      FROM (SELECT ${quotaRangeColumns('q', 'qpp.period_start', 'qpp.period_end')}
+              FROM paychecks q
+              JOIN pay_runs qr ON qr.id = q.pay_run_id AND qr.tenant_id = q.tenant_id
+              JOIN pay_periods qpp ON qpp.id = qr.pay_period_id AND qpp.tenant_id = qr.tenant_id
+              JOIN pay_schedules qps ON qps.id = qpp.pay_schedule_id AND qps.tenant_id = qpp.tenant_id
+             WHERE q.tenant_id = ${of.tenant} AND qps.entity_id = ${of.entity} AND q.employee_id = ${of.employee} AND qr.id <> ${of.run}
+               AND qr.status IN ('calculated', 'approved', 'paid') AND q.imss_employer > 0) charged
+     WHERE ${of.day}::date BETWEEN charged.period_start::date AND charged.period_end::date)`;
+}
+
+/**
+ * Whether a paycheck of another run charged the last day of an employment.
+ * Without one, its last days owe quotas nobody charged.
  * Scope: tenant and entity in the SQL; the employee, resolved by the caller. One statement.
  */
 export async function lastDayWasCharged(ctx: {
   tenantId: string; entityId: string; employeeId: string; payRunId: string; lastDay: string;
 }): Promise<boolean> {
-  const r = await query(
-    `SELECT 1
-       FROM (SELECT ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}
-               FROM paychecks p
-               JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
-               JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
-               JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
-              WHERE p.tenant_id = $1 AND ps.entity_id = $5 AND p.employee_id = $2 AND pr.id <> $3
-                AND pr.status IN ('calculated', 'approved', 'paid') AND p.imss_employer > 0) charged
-      WHERE $4::date BETWEEN charged.period_start::date AND charged.period_end::date
-      LIMIT 1`,
+  const r = await query<{ charged: boolean }>(
+    `SELECT ${dayChargedSql({ tenant: '$1', entity: '$5', employee: '$2', run: '$3', day: '$4' })} AS charged`,
     [ctx.tenantId, ctx.employeeId, ctx.payRunId, ctx.lastDay, ctx.entityId]
   );
-  return r.rows.length > 0;
+  return r.rows[0].charged;
+}
+
+/** A paycheck that charged no quota, or less, because of another one. */
+export interface LeaningPaycheck {
+  employee: string;
+  /** What it leaned on: another paycheck of its `period`, or whichever charged the `last_day` of the employment. */
+  on: 'period' | 'last_day';
+  /** Its pay period and, when it leaned on that day, the termination date recorded now. */
+  period_start: string;
+  period_end: string;
+  terminated: string | null;
+  /** It is of the run being approved, and not of one approved before. */
+  own: boolean;
+  /** Its calculation found the other paycheck. */
+  found: boolean;
+  /** The other paycheck still charges. */
+  covered: boolean;
+}
+
+/**
+ * The paychecks of a run that lean on another run's, and those of the runs
+ * approved before it that may lean on this one: it pays their period, or the
+ * days their worker left on. Each with whether it is still covered, asked now.
+ *
+ * Of its period, the cover is gone when fewer paychecks than it found charge
+ * less than it found: only less is a corrected SBC or date, whose run charged
+ * what the period owes, and only fewer is one that charged nothing. A paycheck
+ * of PTU alone charges no quota of its own, so it leans on nobody.
+ * Scope: tenant and entity in the SQL. One statement, on the approval's transaction.
+ */
+export async function leaningPaychecks(client: Queryable, ctx: { tenantId: string; entityId: string; payRunId: string }): Promise<LeaningPaycheck[]> {
+  const amounts = ['imss_employee', 'imss_employer', 'infonavit_employer', 'infonavit_credit'];
+  const r = await client.query<LeaningPaycheck>(
+    `WITH leaning AS (
+       SELECT p.employee_id, e.employee_number AS employee, e.termination_date, pr.id AS run_id, pr.pay_period_id,
+              pp.period_start, pp.period_end, pr.id = $3 AS own,
+              p.calculation_details -> $4::text AS elsewhere,
+              (p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},last_day_charged}')::boolean AS last_day_found
+         FROM pay_runs this
+         JOIN pay_periods tp ON tp.id = this.pay_period_id AND tp.tenant_id = this.tenant_id
+         JOIN pay_runs pr ON pr.tenant_id = this.tenant_id AND (pr.id = this.id OR pr.status IN ('approved', 'paid'))
+         JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+         JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+         JOIN paychecks p ON p.pay_run_id = pr.id AND p.tenant_id = pr.tenant_id
+         JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+        WHERE this.id = $3 AND this.tenant_id = $1 AND ps.entity_id = $2 AND e.entity_id = $2 AND e.country_code = 'MX'
+          AND (pr.id = this.id OR pr.pay_period_id = this.pay_period_id OR e.termination_date BETWEEN tp.period_start AND tp.period_end)
+          AND (p.calculation_details ? $4::text OR p.calculation_details #> '{${QUOTA_DAYS_DETAIL},last_day_charged}' IS NOT NULL)
+          AND EXISTS (SELECT 1 FROM paycheck_earnings pe WHERE pe.paycheck_id = p.id AND pe.earning_type <> $5)
+     )
+     SELECT * FROM (
+     SELECT l.employee, 'last_day' AS "on", l.period_start::text, l.period_end::text, l.termination_date::text AS terminated,
+            l.own, l.last_day_found AS found,
+            ${dayChargedSql({ tenant: '$1', entity: '$2', employee: 'l.employee_id', run: 'l.run_id', day: 'l.termination_date' })} AS covered
+       FROM leaning l
+      WHERE l.last_day_found IS NOT NULL
+     UNION ALL
+     SELECT l.employee, 'period', l.period_start::text, l.period_end::text, NULL, l.own, true,
+            now.paychecks >= (l.elsewhere ->> 'paychecks')::int
+              OR now.amount >= ${amounts.map((a) => `(l.elsewhere ->> '${a}')::numeric`).join(' + ')}
+       FROM leaning l
+       CROSS JOIN LATERAL (
+         SELECT COUNT(*) AS paychecks,
+                COALESCE(SUM(q.imss_employee + q.imss_employer + q.infonavit_employer + q.infonavit_withheld), 0) AS amount
+           FROM paychecks q
+           JOIN pay_runs qr ON qr.id = q.pay_run_id AND qr.tenant_id = q.tenant_id
+          WHERE q.tenant_id = $1 AND q.employee_id = l.employee_id AND qr.pay_period_id = l.pay_period_id
+            AND qr.id <> l.run_id AND qr.status IN ('calculated', 'approved', 'paid')
+       ) now
+      WHERE l.elsewhere IS NOT NULL) found_then
+      ORDER BY employee COLLATE "C", period_start COLLATE "C", "on" COLLATE "C"`,
+    [ctx.tenantId, ctx.entityId, ctx.payRunId, CONTRIBUTIONS_ELSEWHERE_DETAIL, PTU_EARNING]
+  );
+  return r.rows;
 }
 
 /** What a paycheck stored it charged in `month`, or null when it stored no months: then its days split it. */
@@ -119,13 +208,14 @@ export function storedQuotaInMonth(months: QuotaMonth[] | null | undefined, part
   return months ? new Decimal(months.find((m) => m.month === month)?.[part] ?? 0) : null;
 }
 
-/** Whether stored months say the paycheck charged nothing in `month`, to either side. */
-export function chargedNothingIn(months: QuotaMonth[], month: string): boolean {
-  return QUOTA_PARTS.every((part) => storedQuotaInMonth(months, part, month)?.isZero());
-}
-
-/** The part of a paycheck that is of `month`, by the rule the liability and the quota sheet read it with. */
-function quotaInMonth(paycheck: ChargedQuotas, part: QuotaPart, month: string): Decimal {
+/**
+ * The part of a paycheck that is of `month`: its own days split it, unless it
+ * stored its months. The IMSS of a certified leave is split by what each month
+ * owes, since those days cost only retirement; INFONAVIT keeps them. The quota
+ * sheet reads the same rule, so the two tie out to the cent (#231).
+ */
+export function quotaInMonth(paycheck: ChargedQuotas, part: QuotaPart, month: string): Decimal {
+  if (!paycheck.period_start || !paycheck.period_end) return new Decimal(0);
   const stored = storedQuotaInMonth(paycheck.quota_months, part, month);
   if (stored) return stored;
   const amount = new Decimal(paycheck[part]);
@@ -137,26 +227,33 @@ function quotaInMonth(paycheck: ChargedQuotas, part: QuotaPart, month: string): 
   return share?.amount ?? new Decimal(0);
 }
 
+/** Whether a paycheck charged nothing in `month`, to either side. */
+export function chargedNothingIn(paycheck: ChargedQuotas, month: string): boolean {
+  return QUOTA_PARTS.every((part) => quotaInMonth(paycheck, part, month).isZero());
+}
+
 /**
  * What a paycheck charged in each month of its period when the others charged
  * over other days, or null when its days split it: the period is of one month,
- * it charged nothing, or every other paycheck charged the same days.
+ * it charged nothing, or every other paycheck charged the same days by them. One
+ * over the same days that stored its months did not: it charged what a third
+ * left, and what remains is the rest of each month.
  *
  * Of each side, a month takes what the whole period owes in it (`due`, split as
  * one paycheck of the period would be) less what the others charged for it. A
  * month they charged beyond that takes nothing, never less than zero, and what
  * they charged in excess comes out of the last months: `own` is always the sum.
  */
-export function quotaMonthsLeft(due: ChargedQuotas, others: readonly ChargedQuotas[], own: Record<QuotaPart, Decimal.Value>): QuotaMonth[] | null {
+export function quotaMonthsLeft(due: ChargedQuotas & { period_start: string; period_end: string }, others: readonly ChargedQuotas[], own: Record<QuotaPart, Decimal.Value>): QuotaMonth[] | null {
   // The worker's quota is compared as one, whoever bears it in each paycheck.
   const worker = (of: (part: QuotaPart) => Decimal.Value) => new Decimal(of('imss_employee')).plus(of('imss_absorbed'));
   const employer = (of: (part: QuotaPart) => Decimal.Value) => new Decimal(of('imss_employer')).minus(of('imss_absorbed'));
   const housing = (of: (part: QuotaPart) => Decimal.Value) => new Decimal(of('infonavit_employer'));
   const credit = (of: (part: QuotaPart) => Decimal.Value) => new Decimal(of('infonavit_credit'));
 
-  const sameDays = (o: ChargedQuotas) => o.period_start === due.period_start && o.period_end === due.period_end;
+  const splitAlike = (o: ChargedQuotas) => !o.quota_months && o.period_start === due.period_start && o.period_end === due.period_end;
   const months = splitByContributionMonth(due.period_start, due.period_end, 0).map((s) => s.start.slice(0, 7));
-  if (months.length < 2 || others.every(sameDays)) return null;
+  if (months.length < 2 || others.every(splitAlike)) return null;
 
   const left = (side: typeof worker): Decimal[] => {
     let rest = side((part) => own[part]);
@@ -189,10 +286,7 @@ export async function otherQuotasOfPeriod(ctx: {
   tenantId: string; entityId: string; employeeId: string; payRunId: string; payPeriodId: string;
 }): Promise<ChargedQuotas[]> {
   const r = await query<ChargedQuotas>(
-    `SELECT p.imss_employee, p.imss_employer, COALESCE(p.calculation_details ->> $6::text, '0') AS imss_absorbed,
-            p.infonavit_employer, p.infonavit_withheld AS infonavit_credit,
-            p.calculation_details -> $7::text AS certified_leave, ${quotaMonthsColumn('p')},
-            ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}
+    `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}
        FROM paychecks p
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
        JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
@@ -200,7 +294,7 @@ export async function otherQuotasOfPeriod(ctx: {
       WHERE p.tenant_id = $1 AND ps.entity_id = $2 AND p.employee_id = $3 AND pr.id <> $4 AND pp.id = $5
         AND pr.status IN ('calculated', 'approved', 'paid')
         AND (p.imss_employee > 0 OR p.imss_employer > 0 OR p.infonavit_employer > 0 OR p.infonavit_withheld > 0)`,
-    [ctx.tenantId, ctx.entityId, ctx.employeeId, ctx.payRunId, ctx.payPeriodId, IMSS_WORKER_QUOTA_ABSORBED, CERTIFIED_LEAVE_DETAIL]
+    [ctx.tenantId, ctx.entityId, ctx.employeeId, ctx.payRunId, ctx.payPeriodId]
   );
   return r.rows;
 }
@@ -254,4 +348,15 @@ export function quotaRangeColumns(paycheck: string, periodStart: string, periodE
           THEN ${paycheck}.calculation_details #>> '{${QUOTA_DAYS_DETAIL},${field}}'
           ELSE ${whole}::text END AS period_${field}`;
   return `${column('start', periodStart)}, ${column('end', periodEnd)}`;
+}
+
+/** The columns of a paycheck as `ChargedQuotas`. Null amounts are zero. */
+export function chargedQuotasColumns(paycheck: string, periodStart: string, periodEnd: string): string {
+  const amount = (column: string, as = column) => `COALESCE(${paycheck}.${column}, 0)::text AS ${as}`;
+  return [
+    amount('imss_employee'), amount('imss_employer'), amount('infonavit_employer'), amount('infonavit_withheld', 'infonavit_credit'),
+    `COALESCE(${paycheck}.calculation_details ->> '${IMSS_WORKER_QUOTA_ABSORBED}', '0') AS imss_absorbed`,
+    `${paycheck}.calculation_details -> '${CERTIFIED_LEAVE_DETAIL}' AS certified_leave`,
+    quotaMonthsColumn(paycheck), quotaRangeColumns(paycheck, periodStart, periodEnd),
+  ].join(', ');
 }

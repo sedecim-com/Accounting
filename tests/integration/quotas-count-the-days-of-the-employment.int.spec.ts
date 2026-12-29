@@ -137,6 +137,19 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
     return { month, liability: rows[0], sheet: await sheetLine(month, nss) };
   }));
 
+  /** The run calculated again with these workers, each paid the same salary: the paychecks it had go. */
+  async function recalculated(runId: string, periodId: string, employees: string[], earnings: Line[] = [salary(5000)]) {
+    const input = inputOf(periodId, employees[0], earnings);
+    input.employee_inputs = employees.map((employee_id) => ({ employee_id, earnings: earnings as never, deductions: [] }));
+    const { warnings } = await calculatePayRun(runId, input, scope());
+    return warnings.filter((w) => 'reason' in w);
+  }
+
+  /** The findings of an approval, each with the workers it names. */
+  const approvedWith = async (runId: string) => Object.fromEntries((await approvePayRun(runId, f.userId, scope())).hallazgos.map(
+    (h) => [h.codigo, (h.lists?.rows ?? []).map((r) => [r.key.split('.').pop(), r.params?.employee])]
+  ));
+
   /** One run of the period and, with `corrected`, a second one once the termination date was corrected to that day. */
   async function runsOf(
     [start, end]: [string, string], first: string, corrected: string | null, more: { sbc?: string; earnings?: Line[] } = {}
@@ -351,6 +364,35 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
     });
   });
 
+  const leaveOfTwoDays: Line = {
+    earning_type: 'disability', amount: 500, cfdi_clave_sat: '014', days: 2, disability_type: '02',
+    disability_from: '2026-09-29', disability_imss_certified: true,
+  };
+  it.each<[string, { sbc?: string; earnings?: Line[] }, 'first' | 'second']>([
+    ['approved in their order', {}, 'first'],
+    ['the second approved before', {}, 'second'],
+    ['to the cent', { sbc: '524.65' }, 'first'],
+    ['with a leave the IMSS certified', { earnings: [leaveOfTwoDays] }, 'second'],
+  ])('the first run calculated again after the second, over the same days: the split of one run, %s', async (_name, more, before) => {
+    const week: [string, string] = ['2026-09-28', '2026-10-04'];
+    const once = await runsOf(week, '2026-10-03', null, more);
+    const period = await newPeriod(...week, 'weekly');
+    const employee = await newEmployee('2025-01-06', { left: '2026-09-30', sbc: more.sbc ?? '500', credit: '2000' });
+    const nss = nssOf(hired);
+    const pay = [salary(5000), ...(more.earnings ?? [])];
+    const first = await calculated(inputOf(period, employee, pay));
+    await left(employee, '2026-10-03');
+    const second = await calculated(inputOf(period, employee, [salary(2000)], 'off_cycle'));
+    await recalculated(first.runId, period, [employee], pay);
+    const ids = before === 'first' ? [first.runId, second.runId] : [second.runId, first.runId];
+    for (const id of ids) expect(await approvedWith(id)).toEqual({});
+    expect(await byMonth(ids, nss, [9, 10])).toEqual(await byMonth(once.ids, once.nss, [9, 10]));
+    if (!more.sbc && !more.earnings) {
+      expect((await charged(first.runId)).quota_days).toMatchObject({ months: [{ month: '2026-09', infonavit_employer: '75.00' }, { month: '2026-10', infonavit_employer: '0.00' }] });
+      expect((await charged(second.runId)).quota_days).toMatchObject({ months: [{ month: '2026-09', infonavit_employer: '0.00' }, { month: '2026-10', infonavit_employer: '75.00' }] });
+    }
+  });
+
   it('a second run of the period with the same days stores no months: today\'s split', async () => {
     const period = await newPeriod('2026-09-28', '2026-10-04', 'weekly');
     const employee = await newEmployee('2025-01-06', { left: '2026-10-03', sbc: '500' });
@@ -373,7 +415,8 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       expect(ids).toHaveLength(2);
       const { rows } = await query(
         `SELECT to_char(period_start, 'YYYY-MM') AS period, tax_type, amount::numeric(14,2)::text AS amount FROM employer_tax_liabilities
-          WHERE tenant_id = $1 AND pay_run_id IS NULL AND tax_type IN ('imss_employer', 'infonavit_employer') ORDER BY 1, 2`,
+          WHERE tenant_id = $1 AND pay_run_id IS NULL AND tax_type IN ('imss_employer', 'infonavit_employer') 
+          ORDER BY to_char(period_start, 'YYYY-MM') COLLATE "C", tax_type COLLATE "C"`,
         [f.tenantId]
       );
       expect(rows).toEqual([
@@ -402,6 +445,113 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
     const other = await calculated(inputOf(await newPeriod(...week, 'weekly'), await newEmployee(), [salary(5000)]));
     expect(await settled(other.runId)).toContain('share_in_already_settled_month');
     await query(`DELETE FROM tax_form_filings WHERE tenant_id = $1 AND form_type = 'sua'`, [f.tenantId]);
+  });
+
+  it('a paycheck with no day or no quota in a month already settled does not ask for its complementary filing', async () => {
+    const week: [string, string] = ['2026-09-28', '2026-10-04'];
+    await generateSuaFile(f.tenantId, f.entityId, 2026, 9);
+    try {
+      const codes = async (employee: string, earnings: Line[] = [salary(5000)]) =>
+        Object.keys(await approvedWith((await calculated(inputOf(await newPeriod(...week, 'weekly'), employee, earnings))).runId));
+      const joined = await newEmployee('2026-10-01', { credit: '2000' });
+      expect(await codes(joined)).toEqual([]);
+      // No day of the period: only the zero is said, never the month.
+      expect(await codes(await newEmployee('2026-10-05'))).toEqual(['imss_patronal_en_cero']);
+      // Controls: a hire on the last day of September, and a run where one of two workers adds to it.
+      expect(await codes(await newEmployee('2026-09-30'))).toEqual(['share_in_already_settled_month']);
+      const period = await newPeriod(...week, 'weekly');
+      const both = await calculated(inputOf(period, await newEmployee('2026-10-01'), [salary(5000)]));
+      await recalculated(both.runId, period, [await newEmployee('2026-10-01'), await newEmployee()]);
+      expect(await approvedWith(both.runId)).toEqual({ share_in_already_settled_month: [] });
+    } finally {
+      await query(`DELETE FROM tax_form_filings WHERE tenant_id = $1 AND form_type = 'sua'`, [f.tenantId]);
+    }
+  });
+
+  describe('the paycheck another one leaned on is gone when one of the two is approved', () => {
+    // A run that covers the days nobody charges says so while they are owed: each case has its own two weeks.
+    let day = Date.UTC(2026, 7, 3);
+    const nextWeek = (): [string, string] => {
+      const of = (ms: number) => new Date(ms).toISOString().slice(0, 10);
+      day += 7 * 86_400_000;
+      return [of(day - 7 * 86_400_000), of(day - 86_400_000)];
+    };
+    const LOST = 'quotas_no_paycheck_charges';
+    /** A run of the week that charged the last day of a worker, and the settlement of the week after. */
+    const settledLater = async (companions = 0) => {
+      const [[start, end], later] = [nextWeek(), nextWeek()];
+      const [period, next] = [await newPeriod(start, end, 'weekly'), await newPeriod(...later, 'weekly')];
+      const employee = await newEmployee('2025-01-06', { left: end });
+      const number = `Q-${hired}`;
+      const other = await newEmployee();
+      const run = await calculated(inputOf(period, employee, [salary(5000)]));
+      const settlement = await calculated(inputOf(next, employee, [salary(3000)]));
+      if (companions > 0) await recalculated(settlement.runId, next, [employee, await newEmployee()]);
+      expect((await charged(run.runId)).employer).not.toBe('0.00');
+      return { period, employee, number, other, run: run.runId, settlement: settlement.runId };
+    };
+
+    it('the settlement says the last day nobody charges, alone and beside a worker who does contribute', async () => {
+      const alone = await settledLater();
+      await recalculated(alone.run, alone.period, [alone.other]);
+      expect(await approvedWith(alone.settlement)).toEqual({ [LOST]: [['last_day', alone.number]], imss_patronal_en_cero: [] });
+      const beside = await settledLater(1);
+      await recalculated(beside.run, beside.period, [beside.other]);
+      expect(await approvedWith(beside.settlement)).toEqual({ [LOST]: [['last_day', beside.number]] });
+    });
+
+    it('control: the run calculated again with the worker still charges it, and nothing is said', async () => {
+      const kept = await settledLater();
+      await recalculated(kept.run, kept.period, [kept.other, kept.employee]);
+      expect(await approvedWith(kept.settlement)).toEqual({});
+      expect(await approvedWith(kept.run)).toEqual({});
+    });
+
+    it('the settlement approved first: the run that no longer pays the worker says it at its own approval', async () => {
+      const { period, employee, number, other, run, settlement } = await settledLater();
+      expect(await approvedWith(settlement)).toEqual({});
+      await recalculated(run, period, [other]);
+      expect(await approvedWith(run)).toEqual({ [LOST]: [['last_day', number]] });
+      // Paid again in a run of those days, nobody is named any more.
+      await calculated(inputOf(period, employee, [salary(100)], 'off_cycle'));
+      const later = await calculated(inputOf(period, await newEmployee(), [salary(5000)], 'off_cycle'));
+      expect(await approvedWith(later.runId)).toEqual({});
+    });
+
+    it('a last day charged after the settlement was calculated is charged: its zero is not said', async () => {
+      const [[start, end], later] = [nextWeek(), nextWeek()];
+      const [period, next] = [await newPeriod(start, end, 'weekly'), await newPeriod(...later, 'weekly')];
+      const employee = await newEmployee('2025-01-06', { left: end });
+      const settlement = await calculated(inputOf(next, employee, [salary(3000)]));
+      expect((await charged(settlement.runId)).quota_days).toMatchObject({ last_day_charged: false });
+      await calculated(inputOf(period, employee, [salary(5000)]));
+      expect(await approvedWith(settlement.runId)).toEqual({});
+    });
+
+    it('a second paycheck of the period that left out what the first charged says it too, whichever is approved first', async () => {
+      const pair = async () => {
+        const period = await newPeriod(...nextWeek(), 'weekly');
+        const employee = await newEmployee('2025-01-06', { credit: '2000' });
+        const number = `Q-${hired}`;
+        const first = await calculated(inputOf(period, employee, [salary(5000)]));
+        const bonus = await calculated(inputOf(period, employee, [salary(2000)], 'off_cycle'));
+        expect((await charged(bonus.runId)).employer).toBe('0.00');
+        return { period, employee, number, other: await newEmployee(), first: first.runId, bonus: bonus.runId };
+      };
+      const a = await pair();
+      await recalculated(a.first, a.period, [a.other]);
+      expect(await approvedWith(a.bonus)).toEqual({ [LOST]: [['period', a.number]], imss_patronal_en_cero: [] });
+      const b = await pair();
+      expect(await approvedWith(b.bonus)).toEqual({});
+      await recalculated(b.first, b.period, [b.other]);
+      expect(await approvedWith(b.first)).toEqual({ [LOST]: [['period', b.number]] });
+      // Controls: the worker is still in the first run, also with a lower SBC, which makes the period owe less.
+      const kept = await pair();
+      await query(`UPDATE employees SET sbc = 450 WHERE id = $1 AND tenant_id = $2`, [kept.employee, f.tenantId]);
+      await recalculated(kept.first, kept.period, [kept.employee]);
+      expect(await approvedWith(kept.bonus)).toEqual({});
+      expect(await approvedWith(kept.first)).toEqual({});
+    });
   });
 
   it('a last day inside the period of a paycheck that did not charge it is owed: the settlement and its approval say so', async () => {

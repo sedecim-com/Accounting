@@ -16,7 +16,7 @@ type Amounts = Record<(typeof PARTS)[number], Decimal.Value>;
 const amounts = (days: number): Amounts => ({
   imss_employee: 10 * days, imss_employer: 90 * days, imss_absorbed: 0, infonavit_employer: 25 * days, infonavit_credit: 60 * days,
 });
-const paycheck = (from: string, to: string, a: Amounts, more: Partial<ChargedQuotas> = {}): ChargedQuotas => ({
+const paycheck = (from: string, to: string, a: Amounts, more: Pick<Partial<ChargedQuotas>, 'certified_leave' | 'quota_months'> = {}) => ({
   ...a, period_start: from, period_end: to, certified_leave: null, quota_months: null, ...more,
 });
 const sum = (months: QuotaMonth[], part: (typeof PARTS)[number]) =>
@@ -31,8 +31,29 @@ describe('MNE-001-1434 · what a second paycheck of the period charged in each m
       { month: '2026-09', imss_employee: '0.00', imss_employer: '0.00', imss_absorbed: '0.00', infonavit_employer: '0.00', infonavit_credit: '0.00' },
       { month: '2026-10', imss_employee: '30.00', imss_employer: '270.00', imss_absorbed: '0.00', infonavit_employer: '75.00', infonavit_credit: '180.00' },
     ]);
-    expect(chargedNothingIn(months, '2026-09')).toBe(true);
-    expect(chargedNothingIn(months, '2026-10')).toBe(false);
+  });
+
+  it('a third share reads the months of one over its same days: each month takes what is left of it', () => {
+    // The first run charged to 30 September, the second the rest to 3 October; the first is calculated again to 3 October.
+    const second = paycheck('2026-09-28', '2026-10-03', amounts(3), {
+      quota_months: quotaMonthsLeft(paycheck('2026-09-28', '2026-10-03', amounts(6)), [paycheck('2026-09-28', '2026-09-30', amounts(3))], amounts(3)),
+    });
+    const again = quotaMonthsLeft(paycheck('2026-09-28', '2026-10-03', amounts(6)), [second], amounts(3))!;
+    expect(again.map((m) => PARTS.map((part) => m[part]))).toEqual([
+      ['30.00', '270.00', '0.00', '75.00', '180.00'], ['0.00', '0.00', '0.00', '0.00', '0.00'],
+    ]);
+  });
+
+  it('whether a paycheck charged anything in a month: by its months, by its days, and with no day at all', () => {
+    const joined = paycheck('2026-10-01', '2026-10-04', amounts(4));
+    expect(['2026-09', '2026-10'].map((m) => chargedNothingIn(joined, m))).toEqual([true, false]);
+    const [none, creditOnly] = [amounts(0), { ...amounts(0), infonavit_credit: 60 }];
+    expect(chargedNothingIn({ ...joined, ...none, period_start: null, period_end: null }, '2026-10')).toBe(true);
+    // The credit of the worker alone is a share of the month's sheet.
+    expect(chargedNothingIn(paycheck('2026-09-28', '2026-10-04', creditOnly), '2026-09')).toBe(false);
+    expect(chargedNothingIn(paycheck('2026-09-28', '2026-10-04', amounts(3), {
+      quota_months: quotaMonthsLeft(paycheck('2026-09-28', '2026-10-04', amounts(7)), [paycheck('2026-09-28', '2026-09-30', amounts(3))], amounts(3)),
+    }), '2026-09')).toBe(true);
   });
 
   it('a third paycheck reads the months of the second, not a split of its days', () => {

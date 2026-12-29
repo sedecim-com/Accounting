@@ -6,9 +6,8 @@ import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js'
 import { getPolicy } from '../../policy/policy-service.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
-import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from '../mx/disability-leave.js';
 import {
-  QUOTA_DAYS_DETAIL, chargedNothingIn, quotaMonthsColumn, quotaRangeColumns, storedQuotaInMonth, type QuotaMonth,
+  chargedNothingIn, chargedQuotasColumns, leaningPaychecks, quotaInMonth, type ChargedQuotas, type LeaningPaycheck,
 } from '../mx/quota-days.js';
 import {
   basesIsnDeCorrida,
@@ -430,44 +429,13 @@ export async function storedIsnOutOfRule(tenantId: string, ids: readonly string[
   return kept.length > 0 ? keptIsnFinding(kept) : null;
 }
 
-/** One payslip's employer contributions with the period they were earned in. */
-interface PayslipAmounts {
-  imss: string | null;
-  infonavit: string | null;
-  /** The certified leave of its period, when it has one (MNE-001-1258). */
-  certified_leave: CertifiedLeaveDetail | null;
-  /** The days its quotas were charged for; null when the period had none (MNE-001-1434). */
-  period_start: string | null;
-  period_end: string | null;
-  /** What it charged in each month, when another paycheck of its period charged other days. */
-  quota_months: QuotaMonth[] | null;
-}
-
 /**
  * What a set of payslips owes for the month starting on `monthStart`: each
  * payslip split by contribution days on its own, then added (#231). The SUA
  * file adds the same per-payslip shares, so the two tie out to the cent.
- * The IMSS of a period with a certified leave is split by what each month owes
- * (`imssShareInMonth`), since those days cost only retirement; INFONAVIT keeps them.
- * A payslip that stored its months (`quotaMonthsLeft`) is not split at all.
  */
-function shareInMonth(
-  payslips: PayslipAmounts[],
-  column: 'imss' | 'infonavit',
-  monthStart: string
-): Decimal {
-  const month = monthStart.slice(0, 7);
-  return payslips.reduce((sum, p) => {
-    if (!p.period_start || !p.period_end) return sum;
-    const stored = storedQuotaInMonth(p.quota_months, `${column}_employer`, month);
-    if (stored) return sum.plus(stored);
-    const onLeave = column === 'imss' ? imssShareInMonth(p.certified_leave, 'employer', p.imss, month) : null;
-    if (onLeave) return sum.plus(onLeave);
-    const share = splitByContributionMonth(p.period_start, p.period_end, p[column] ?? '0').find(
-      (s) => s.start.slice(0, 7) === month
-    );
-    return share ? sum.plus(share.amount) : sum;
-  }, new Decimal(0));
+function shareInMonth(payslips: ChargedQuotas[], column: 'imss' | 'infonavit', monthStart: string): Decimal {
+  return payslips.reduce((sum, p) => sum.plus(quotaInMonth(p, `${column}_employer`, monthStart.slice(0, 7))), new Decimal(0));
 }
 
 function aColumna(importe: string): string {
@@ -576,8 +544,7 @@ async function acumular(
     `SELECT COALESCE(SUM(p.imss_employer) FILTER (WHERE e.entity_id = $3), 0)::text AS imss,
             COUNT(*) FILTER (WHERE e.entity_id = $3)::int AS recibos,
             COUNT(*) FILTER (WHERE e.entity_id = $3
-                               AND (p.calculation_details -> $4::text IS NOT NULL
-                                    OR p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},last_day_charged}' = 'true'))::int AS contributed_elsewhere,
+                               AND p.calculation_details -> $4::text IS NOT NULL)::int AS contributed_elsewhere,
             COUNT(*) FILTER (WHERE e.entity_id <> $3)::int AS ajenos
        FROM paychecks p
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
@@ -606,14 +573,37 @@ async function acumular(
   // quota, and its zero says nothing about the SBC. Nor does the zero of a
   // settlement paid in a period after the termination, once the days of that
   // one were charged (MNE-001-1434): without them, or with a hire date after
-  // the period, the zero is said.
-  const paychecksThatContribute = recibosMx - (propios.rows[0]?.contributed_elsewhere ?? 0);
+  // the period, the zero is said. Whether they still are is asked here: the
+  // other run may have been calculated again without the worker.
+  const leaning = await leaningPaychecks(client, { tenantId, entityId, payRunId });
+  const count = (of: (l: LeaningPaycheck) => boolean) => leaning.filter((l) => l.own && of(l)).length;
+  const paychecksThatContribute = recibosMx - (propios.rows[0]?.contributed_elsewhere ?? 0)
+    + count((l) => l.on === 'period' && !l.covered) - count((l) => l.on === 'last_day' && l.covered);
   if (paychecksThatContribute > 0 && imssPropio.isZero()) {
     hallazgos.push({
       codigo: 'imss_patronal_en_cero',
       severidad: 'aviso',
       periodo: `${c.period_start} a ${c.period_end}`,
       mensaje: { key: 'payroll.finding.imss_patronal_en_cero', params: { count: paychecksThatContribute } },
+    });
+  }
+
+  // A paycheck that charged less because another one had, when that one no
+  // longer does: of this run, or of one approved before it that leaned on it.
+  // CONTRACT: the finding `quotas_no_paycheck_charges` (MNE-001-1434).
+  const uncovered = leaning.filter((l) => l.found && !l.covered);
+  if (uncovered.length > 0) {
+    hallazgos.push({
+      codigo: 'quotas_no_paycheck_charges',
+      severidad: 'aviso',
+      periodo: `${c.period_start} a ${c.period_end}`,
+      mensaje: { key: 'payroll.finding.quotas_no_paycheck_charges', params: { count: uncovered.length } },
+      lists: {
+        rows: uncovered.map((l) => ({
+          key: `payroll.finding.quotas_no_paycheck_charges.${l.on}` as const,
+          params: { employee: l.employee, start: l.period_start, end: l.period_end, terminated: l.terminated ?? '' },
+        })),
+      },
     });
   }
 
@@ -630,15 +620,13 @@ async function acumular(
 
   // This run's payslips of this entity, each split by month on its own so
   // that the rows add up to exactly what the quota sheet carries.
-  const payslips = await client.query<PayslipAmounts>(
-    `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
-            p.calculation_details -> $6::text AS certified_leave,
-            ${quotaRangeColumns('p', '$4', '$5')}, ${quotaMonthsColumn('p')}
+  const payslips = await client.query<ChargedQuotas>(
+    `SELECT ${chargedQuotasColumns('p', '$4', '$5')}
        FROM paychecks p
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1 AND p.pay_run_id = $2
         AND e.entity_id = $3 AND e.country_code = 'MX'`,
-    [tenantId, payRunId, entityId, c.period_start, c.period_end, CERTIFIED_LEAVE_DETAIL]
+    [tenantId, payRunId, entityId, c.period_start, c.period_end]
   );
 
   if (criterioProvision === 'mensual_al_cierre') {
@@ -678,10 +666,8 @@ async function acumular(
     // adding is what makes the operation idempotent without any index.
     for (const monthStart of months) {
       const monthEnd = finDeMes(monthStart);
-      const delMes = await client.query<PayslipAmounts>(
-        `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
-                p.calculation_details -> $5::text AS certified_leave,
-                ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}, ${quotaMonthsColumn('p')}
+      const delMes = await client.query<ChargedQuotas>(
+        `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}
            FROM paychecks p
            JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
            JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
@@ -697,7 +683,7 @@ async function acumular(
             AND ps.entity_id = $2 AND e.entity_id = $2
             AND pr.status IN ('approved', 'paid')
             AND pp.period_start <= $4::date AND pp.period_end >= $3::date`,
-        [tenantId, entityId, monthStart, monthEnd, CERTIFIED_LEAVE_DETAIL]
+        [tenantId, entityId, monthStart, monthEnd]
       );
       const imssMes = aColumna(shareInMonth(delMes.rows, 'imss', monthStart).toFixed(2));
       const infonavitMes = aColumna(shareInMonth(delMes.rows, 'infonavit', monthStart).toFixed(2));
@@ -780,13 +766,14 @@ async function acumular(
   // deposited row is left intact and the share stays out of the books, and in
   // either mode a SUA already produced for that month is short by it. Neither
   // is fixed here —a settled month is evidence—, so it is a finding that asks
-  // for the complementary filing. A run whose payslips all say they charged
-  // nothing in the month (`quotaMonthsLeft`) adds nothing there and is not named.
+  // for the complementary filing. A run whose payslips charged nothing in the
+  // month adds nothing there and is not named: their days are of the next one
+  // (someone hired in it), or another run had charged that month.
   const endMonth = inicioDeMes(c.period_end);
   for (const s of stretches) {
     const monthStart = inicioDeMes(s.start);
     if (monthStart === endMonth) continue;
-    if (payslips.rows.every((p) => p.quota_months && chargedNothingIn(p.quota_months, monthStart.slice(0, 7)))) continue;
+    if (payslips.rows.every((p) => chargedNothingIn(p, monthStart.slice(0, 7)))) continue;
     const settled = await client.query<{ closed_rows: number; sua_filings: number }>(
       `SELECT (SELECT COUNT(*) FROM employer_tax_liabilities
                 WHERE tenant_id = $1 AND entity_id = $2

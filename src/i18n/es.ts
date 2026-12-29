@@ -1705,6 +1705,10 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} recibo(s) mexicanos de esta corrida son de trabajadores de OTRA entidad legal y no entran en el pasivo de {entityId}, que es la del calendario de la corrida. Su IMSS, INFONAVIT e ISN no quedan acumulados en ninguna parte.',
   'payroll.finding.imss_patronal_en_cero':
     'La corrida tiene {count} recibo(s) mexicanos y el IMSS patronal suma cero. Revisa el SBC de esos trabajadores: sin él no hay cuota que acumular y el costo laboral de la corrida queda corto.',
+  'payroll.finding.quotas_no_paycheck_charges':
+    '{count, plural, one {# recibo cobró} other {# recibos cobraron}} menos IMSS e INFONAVIT porque otra corrida ya los había cobrado, y ya ningún recibo los cobra, porque esa corrida se volvió a calcular o se corrigió una fecha de baja: {rows}. Esas cuotas se siguen debiendo. Vuelve a pagar al trabajador en una corrida de esos días, o recalcula la corrida que no esté aprobada.',
+  'payroll.finding.quotas_no_paycheck_charges.period': '{employee}, recibo del {start} al {end}: ningún otro recibo de ese periodo cobra ya sus cuotas',
+  'payroll.finding.quotas_no_paycheck_charges.last_day': '{employee}, recibo del {start} al {end}: ningún recibo cobra el {terminated}, último día de la relación laboral',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} renglón(es) de cuotas patronales que esta corrida había apuntado por su cuenta se retiraron: `provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. Dejarlos habría duplicado el IMSS patronal del mes.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':

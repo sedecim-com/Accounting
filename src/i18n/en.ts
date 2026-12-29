@@ -1933,6 +1933,10 @@ export const EN = {
     '{count} Mexican payslip(s) of this run belong to workers of ANOTHER legal entity and are not part of the liability of {entityId}, which is the entity of the run\'s schedule. Their IMSS, INFONAVIT and ISN are not accrued anywhere.',
   'payroll.finding.imss_patronal_en_cero':
     'The run has {count} Mexican payslip(s) and the employer IMSS adds up to zero. Check the SBC of those workers: without it there is no contribution to accrue and the labour cost of the run falls short.',
+  'payroll.finding.quotas_no_paycheck_charges':
+    '{count, plural, one {# paycheck} other {# paychecks}} charged less IMSS and INFONAVIT because another run had charged {count, plural, one {it} other {them}}, and no paycheck charges them now, because that run was calculated again or a termination date was corrected: {rows}. Those quotas are still owed. Pay the worker again in a run of those days, or calculate again the run that is not approved.',
+  'payroll.finding.quotas_no_paycheck_charges.period': '{employee}, paycheck of {start} to {end}: no other paycheck of that period charges its quotas now',
+  'payroll.finding.quotas_no_paycheck_charges.last_day': '{employee}, paycheck of {start} to {end}: no paycheck charges {terminated}, the last day of the employment',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} employer contribution row(s) this run had booked on its own were removed: `provision_cuotas_patronales` now says «mensual_al_cierre» and the month\'s row already includes them. Leaving them would have doubled the employer IMSS of the month.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
