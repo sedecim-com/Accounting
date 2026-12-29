@@ -7,6 +7,7 @@ import { attestEntryAsync } from '../accounting/posting.js';
 import { postVendorCreditRefundEntry } from '../accounting/ar-ap-posting.js';
 import { resolveOwnAccount } from '../payments/own-bank-account.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
+import { withKeyInTransaction, type KeyOfTheAct } from '../idempotency/idempotency-store.js';
 import { todayFor } from '../policy/today.js';
 import { VENDOR_CREDIT_METHOD, vendorCreditLeftFrom, vendorCreditUse } from './vendor-credit-balance.js';
 
@@ -48,6 +49,8 @@ export interface VendorCreditRefundResult {
   bankAccount: { id: string; name: string } | null;
   warnings: ErrorMessageKey[];
   dryRun: boolean;
+  /** True when the key of the act had already recorded this refund, and nothing was posted now. */
+  repeated: boolean;
 }
 
 /** Carries the rehearsal's result out of the transaction it undoes. */
@@ -66,16 +69,17 @@ class RefundDryRunRollback extends Error {
  * a day before the note or in the future.
  * A closed period refuses the entry. Without `bankAccountId`, the entity's only
  * bank account, or a refusal naming them (`resolveOwnAccount`).
+ * `key` is recorded in this same transaction, so two requests with it post once.
  */
 export async function refundVendorCredit(
   entityId: string,
   ref: string,
   args: { amount?: string; date?: string; bankAccountId?: string | null },
   userId: string,
-  opts: { dryRun?: boolean } = {}
+  opts: { dryRun?: boolean; key?: KeyOfTheAct } = {}
 ): Promise<VendorCreditRefundResult> {
   let tenantId = '';
-  const run = async (client: pg.PoolClient): Promise<VendorCreditRefundResult> => {
+  const record = async (client: pg.PoolClient): Promise<VendorCreditRefundResult> => {
     const { rows: [credit] } = await client.query<{
       id: string; tenant_id: string; number: string; status: string; day: string; note: string; currency: string; functional: string;
     }>(
@@ -133,6 +137,7 @@ export async function refundVendorCredit(
       creditNumber: credit.number, note: credit.note, currency: credit.currency, amount: amount.toFixed(2), date,
       entryId: entry.id, entryNumber: entry.entry_number, leftBefore: left.toFixed(2), leftAfter: left.minus(amount).toFixed(2),
       bankAccount: own.account, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
+      repeated: false,
     };
     await registrarAuditoria(client, {
       tenantId, legalEntityId: entityId, userId, action: 'update', entityType: 'vendor_payments', entityId: credit.id,
@@ -142,9 +147,16 @@ export async function refundVendorCredit(
     if (opts.dryRun) throw new RefundDryRunRollback(out);
     return out;
   };
+  const run = async (client: pg.PoolClient): Promise<VendorCreditRefundResult> => {
+    if (!opts.key?.clave || opts.dryRun) return record(client);
+    const { rows: [entity] } = await client.query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [entityId]);
+    if (!entity) throw new NotFoundError({ key: 'vendor_credit.refund.not_a_credit', params: { ref } });
+    const act = await withKeyInTransaction(client, { tenantId: entity.tenant_id, entityId }, opts.key, () => record(client));
+    return { ...act.resultado, repeated: act.repetido };
+  };
   try {
     const done = await withTransaction(run);
-    attestEntryAsync(tenantId, entityId, done.entryId);
+    if (!done.repeated) attestEntryAsync(tenantId, entityId, done.entryId);
     return done;
   } catch (err) {
     if (err instanceof RefundDryRunRollback) return err.payload;

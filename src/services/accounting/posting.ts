@@ -905,11 +905,12 @@ export async function reverseWithinTransaction(
     );
   }
   // MNE-001-1251: nor is the mirror that undid a refund of a credit note, a
-  // vendor's or a customer's: the refund is recorded again. Loaded on demand,
-  // as below: ap/ and ar/ import this module.
-  if (entry.reverses_entry_id) {
-    const { refundMirrorRefusal } = await import('./refund-mirror.js');
-    const refusal = await refundMirrorRefusal(client, entry);
+  // vendor's or a customer's: the refund is recorded again. Nor is the refund
+  // undone before its own day. Loaded on demand, as below: ap/ and ar/ import
+  // this module.
+  if (entry.reverses_entry_id || entry.source_type) {
+    const { refundUndoRefusal } = await import('./refund-mirror.js');
+    const refusal = await refundUndoRefusal(client, entry, reversalDate);
     if (refusal) throw refusal;
   }
   // MNE-001-879: the entry of an approved asset disposal is not reversed

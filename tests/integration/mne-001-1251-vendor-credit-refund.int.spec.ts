@@ -5,10 +5,11 @@ import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
 import journalEntriesRouter from '../../src/api/rest/routes/journal-entries.js';
 import { registerEntryCommand } from '../../src/cli/entry-command.js';
+import { registerVendorCreditCommand } from '../../src/cli/vendor-credit-command.js';
 import { exitCodeFor } from '../../src/cli/kernel/index.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
-import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe } from './helpers/servidor.js';
 import { drainAttestations, reverseJournalEntry, reverseWithinTransaction, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { addEntrySupport } from '../../src/services/accounting/entry-support-service.js';
@@ -129,6 +130,34 @@ const vatOf = async (month: number) => {
 const refundsPosted = async (c: Credit) => (await rows(
   `SELECT id FROM journal_entries WHERE entity_id = $1 AND source_type = 'vendor_credit_refund' AND source_id = $2`, [f.entityId, c.id]
 )).length;
+
+/** One leaf of `family` in process: its exit code, the key it refused with and what it printed. `during` runs while the question waits. */
+async function leaf(family: 'entry' | 'vendor-credit', argv: string[], entityId = f.entityId, during?: () => Promise<unknown>): Promise<{ code: number; key?: string; out: string }> {
+  const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((k) => [k, String]));
+  let code = 0;
+  let key: string | undefined;
+  let out = '';
+  const write = process.stdout.write.bind(process.stdout);
+  process.stdout.write = ((chunk: unknown) => { out += String(chunk); return true; }) as typeof process.stdout.write;
+  try {
+    resetDeclarations();
+    const program = new Command('mnemosine').exitOverride();
+    const register = family === 'entry' ? registerEntryCommand : registerVendorCreditCommand;
+    register(program, {
+      palette: plain, shutdown: (n: number) => { code = n; }, home: '/tmp/mnemosine-tests-no-home',
+      confirm: async () => { await during?.(); return true; },
+      reportError: (e: { key?: string; messageKey?: { key: string } }) => { key = e.key ?? e.messageKey?.key; code = exitCodeFor(e); },
+    } as never);
+    await program.parseAsync(['node', 'mnemosine', family, ...argv, '-e', entityId, '-t', f.tenantId]);
+  } finally {
+    process.stdout.write = write;
+  }
+  return { code, key, out };
+}
+const entryLeaf = async (...argv: string[]) => {
+  const { code, key } = await leaf('entry', [...argv, '--reason', 'by mistake']);
+  return { code, key };
+};
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-1251 vendor credit given back in money');
@@ -279,27 +308,6 @@ describe('the mirror that undid a refund', () => {
   let first: { entryId: string; entryNumber: string };
   let mirror: { id: string; entry_number: string };
 
-  /** One `entry` leaf in process: its exit code and what it refused. */
-  async function entryLeaf(...argv: string[]): Promise<{ code: number; key?: string }> {
-    const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((k) => [k, String]));
-    let code = 0;
-    let key: string | undefined;
-    const write = process.stdout.write.bind(process.stdout);
-    process.stdout.write = (() => true) as typeof process.stdout.write;
-    try {
-      resetDeclarations();
-      const program = new Command('mnemosine').exitOverride();
-      registerEntryCommand(program, {
-        palette: plain, shutdown: (n: number) => { code = n; }, home: '/tmp/mnemosine-tests-no-home',
-        reportError: (e: { key?: string }) => { key = e.key; code = exitCodeFor(e); },
-      } as never);
-      await program.parseAsync(['node', 'mnemosine', 'entry', ...argv, '--reason', 'by mistake', '-e', f.entityId, '-t', f.tenantId]);
-    } finally {
-      process.stdout.write = write;
-    }
-    return { code, key };
-  }
-
   it('is refused by the terminal, the API and any path to the reversal, so the money is never free twice', async () => {
     const start = Number(await onAccount());
     c = await credit();
@@ -436,5 +444,96 @@ describe('the bank and the vouchers', () => {
       { bankAccountId: bankId, method: 'other', satMethod: '99', beneficiary: 'Entidad de Prueba SA de CV', beneficiaryRfc: 'EPR010101AB1' } as never,
       'bank statement', f.userId
     )).rejects.toThrow();
+  }, 180_000);
+});
+
+describe('the amount that was confirmed, and the key of the act', () => {
+  const record = (c: Credit, args: string[], entityId?: string, during?: () => Promise<unknown>) =>
+    leaf('vendor-credit', ['refund', 'record', c.number, '--date', '2026-10-05', ...args], entityId, during);
+  const auditsOf = async (c: Credit) => (await rows(
+    `SELECT id FROM audit_log WHERE entity_id = $1 AND entity_type = 'vendor_payments' AND new_values->>'evento' = 'refund'`, [c.id]
+  )).length;
+
+  it('the balance that grows while the question waits is not given back: 66.00 confirmed, 66.00 posted', async () => {
+    const c = await credit();
+    const first = await refund(c, '2026-10-05', '50.00');
+    const done = await record(c, [], undefined, () => undoRefund(first.entryId, '2026-10-05'));
+    expect(done).toMatchObject({ code: 0 });
+    expect(done.out).toContain('66.00');
+    expect(await left(c)).toBe('50.00');
+    await refund(c, '2026-10-05');
+  }, 180_000);
+
+  it('the balance that shrinks while the question waits refuses the act, and nothing is posted by it', async () => {
+    const c = await credit();
+    const done = await record(c, [], undefined, () => refund(c, '2026-10-05', '50.00'));
+    expect(done.key).toBe('vendor_credit.refund.exceeds_left');
+    expect(done.code).not.toBe(0);
+    expect([await refundsPosted(c), await left(c)]).toEqual([1, '66.00']);
+    await refund(c, '2026-10-05');
+  }, 180_000);
+
+  it('two partial refunds of 50.00 at once with one new key post one entry and one audit row, and leave 66.00', async () => {
+    const c = await credit();
+    const key = { scope: 'vendor-credit refund record', clave: uuidv4(), payloadHash: 'one act' };
+    const ask = () => refundVendorCredit(f.entityId, c.number, { date: '2026-10-05', amount: '50.00' }, f.userId, { key });
+    const answers = await Promise.all([ask(), ask()]);
+    expect(answers.map((a) => a.repeated).sort()).toEqual([false, true]);
+    expect(answers[0].entryNumber).toBe(answers[1].entryNumber);
+    expect([await refundsPosted(c), await auditsOf(c), await left(c)]).toEqual([1, 1, '66.00']);
+    // Another act under the same key is a conflict; a refused act leaves its key free.
+    expect(await keyOf(refundVendorCredit(f.entityId, c.number, { amount: '1.00' }, f.userId, { key: { ...key, payloadHash: 'another act' } })))
+      .toBe('error.RESOURCE_ALREADY_EXISTS.idempotency_key');
+    const free = { ...key, clave: uuidv4() };
+    expect(await keyOf(refundVendorCredit(f.entityId, c.number, { date: '2026-10-05', amount: '70.00' }, f.userId, { key: free }))).toBe('vendor_credit.refund.exceeds_left');
+    expect(await refundVendorCredit(f.entityId, c.number, { date: '2026-10-05', amount: '66.00' }, f.userId, { key: free })).toMatchObject({ repeated: false, leftAfter: '0.00' });
+  }, 180_000);
+
+  it('the key of one entity never answers in another of the same tenant', async () => {
+    const c = await credit();
+    const sister = await crearEntidadHermana(f, 'MNE-001-1251 sister');
+    const [user] = await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]);
+    const args = ['--amount', '50.00', '--yes', '--idempotency-key', uuidv4(), '--user', user.email];
+    const first = await record(c, args);
+    expect(first.code).toBe(0);
+    expect(await record(c, args)).toEqual(first);
+    const other = await record(c, args, sister.entityId);
+    expect(other).toEqual({ code: 6, key: 'error.RESOURCE_ALREADY_EXISTS.idempotency_key', out: '' });
+    expect([await refundsPosted(c), await left(c)]).toEqual([1, '66.00']);
+    await refund(c, '2026-10-05');
+  }, 180_000);
+});
+
+describe('a refund is not undone before its own day', () => {
+  const EARLY = 'error.VALIDATION_ERROR.refund_undone_before_its_day';
+
+  it('refused by every door and by its rehearsal; the same day and a later one are accepted', async () => {
+    const c = await credit();
+    const held = async (day: string) => (await rows<{ s: string }>(
+      `SELECT COALESCE(SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)), 0)::numeric(19,2)::text AS s
+         FROM journal_entry_lines l JOIN journal_entries je ON je.id = l.journal_entry_id JOIN accounts a ON a.id = l.account_id
+        WHERE je.entity_id = $1 AND je.status = 'posted' AND a.code = '1150' AND je.entry_date <= $2::date`, [f.entityId, day]
+    ))[0].s;
+    const before = await held('2026-10-04');
+    const wrong = await refund(c, '2026-10-05', '50.00');
+    await expect(undoRefund(wrong.entryId, '2026-10-04')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR', messageKey: { key: EARLY, params: { entry: wrong.entryNumber, date: '2026-10-04', day: '2026-10-05' } },
+    });
+    expect(await keyOf(voidJournalEntry(wrong.entryId, f.userId, 'x', { mirrorDate: '2026-10-04' }))).toBe(EARLY);
+    for (const verb of ['reverse', 'void']) {
+      for (const flag of ['--dry-run', '--yes']) {
+        const refused = await entryLeaf(verb, wrong.entryNumber, '--date', '2026-10-04', flag);
+        expect(refused, `${verb} ${flag}`).toEqual({ code: 4, key: EARLY });
+      }
+    }
+    const [{ mirror }] = await rows<{ mirror: string | null }>(`SELECT reversed_by_entry_id AS mirror FROM journal_entries WHERE id = $1`, [wrong.entryId]);
+    expect([mirror, await held('2026-10-04'), await left(c, '2026-10-04'), await left(c)]).toEqual([null, before, '116.00', '66.00']);
+
+    expect(await entryLeaf('reverse', wrong.entryNumber, '--date', '2026-10-05', '--dry-run')).toEqual({ code: 0, key: undefined });
+    await undoRefund(wrong.entryId, '2026-10-05');
+    const again = await refund(c, '2026-10-05', '50.00');
+    await undoRefund(again.entryId, '2026-10-06');
+    expect([await left(c, '2026-10-05'), await left(c, '2026-10-06')]).toEqual(['66.00', '116.00']);
+    await refund(c, '2026-10-06');
   }, 180_000);
 });

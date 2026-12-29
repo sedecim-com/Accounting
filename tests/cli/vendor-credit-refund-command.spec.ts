@@ -1,8 +1,6 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
 import { Command } from 'commander';
-import type { conLlave } from '../../src/services/idempotency/idempotency-store.js';
-
-type KeyedAct = Parameters<typeof conLlave>[1];
+import type { KeyOfTheAct } from '../../src/services/idempotency/idempotency-store.js';
 
 const store = vi.hoisted(() => new Map<string, unknown>());
 
@@ -16,15 +14,10 @@ vi.mock('../../src/ai/context.js', () => ({
 }));
 vi.mock('../../src/ai/draft-service.js', () => ({ resolveReviewer: vi.fn(async () => ({ userId: 'usr-1' })) }));
 vi.mock('../../src/services/ap/vendor-credit-refund.js', () => ({ refundVendorCredit: vi.fn() }));
-// The store in memory: a second act under the same key and payload answers with the first one.
+// The store in memory: a second act under the same key and payload answers with the first one the service recorded.
 vi.mock('../../src/services/idempotency/idempotency-store.js', async (o) => ({
   ...(await o<Record<string, unknown>>()),
-  mirarLlave: vi.fn(async (_: unknown, act: KeyedAct) => (act.clave ? store.get(act.clave) : undefined)),
-  conLlave: vi.fn(async (_: unknown, act: KeyedAct, fn: () => Promise<unknown>) => {
-    const result = await fn();
-    if (act.clave) store.set(act.clave, result);
-    return { repetido: false, resultado: result };
-  }),
+  mirarLlave: vi.fn(async (_: unknown, act: KeyOfTheAct) => (act.clave ? store.get(act.clave) : undefined)),
 }));
 
 import { refundVendorCredit } from '../../src/services/ap/vendor-credit-refund.js';
@@ -65,10 +58,14 @@ async function refund(args: string[]): Promise<{ out: string; err: string; error
 beforeEach(() => {
   store.clear();
   service.mockReset();
-  service.mockImplementation(async (_e, _n, a, _u, o) => ({
+  service.mockImplementation(async (_e, _n, a, _u, o) => {
+    const done = {
     creditNumber: 'VCR-2026-00001', note: 'NOTE-UUID', currency: 'MXN', amount: a.amount ?? '116.00', date: a.date ?? '2026-10-05', entryId: 'je-1', entryNumber: 'JE-2026-00009',
-    leftBefore: '116.00', leftAfter: '0.00', bankAccount: { id: 'b1', name: 'Operativa' }, warnings: [], dryRun: o?.dryRun === true,
-  }));
+    leftBefore: '116.00', leftAfter: '0.00', bankAccount: { id: 'b1', name: 'Operativa' }, warnings: [], dryRun: o?.dryRun === true, repeated: false,
+    };
+    if (o?.key?.clave) store.set(o.key.clave, done);
+    return done;
+  });
 });
 
 describe('vendor-credit refund record', () => {
@@ -83,9 +80,9 @@ describe('vendor-credit refund record', () => {
   it('confirmed, it rehearses and writes once, on the day of the rehearsal', async () => {
     const { out, errors } = await refund(['--yes', '--json']);
     expect(errors).toEqual([]);
-    // And into the account of the rehearsal.
-    expect(service.mock.calls.map((c) => [c[2].date, c[2].bankAccountId, c[4]]))
-      .toEqual([[undefined, null, { dryRun: true }], ['2026-10-05', 'b1', { dryRun: false }]]);
+    // And the amount and the account of the rehearsal.
+    expect(service.mock.calls.map((c) => [c[2].amount, c[2].date, c[2].bankAccountId, c[4]?.dryRun]))
+      .toEqual([[undefined, undefined, null, true], ['116.00', '2026-10-05', 'b1', false]]);
     expect((JSON.parse(out) as { rows: unknown[] }).rows[0]).toEqual({
       credit_number: 'VCR-2026-00001', credit_note_uuid: 'NOTE-UUID', refunded: '116.00', currency: 'MXN', date: '2026-10-05', journal_entry: 'JE-2026-00009',
       left_before: '116.00', left_after: '0.00', bank_account: 'Operativa', warnings: [], dry_run: false,

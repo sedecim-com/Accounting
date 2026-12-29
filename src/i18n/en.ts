@@ -3241,6 +3241,8 @@ export const EN = {
     '"{value}" is not an answer of inventory_nrv_writedown_credit: a write-down is credited to one of {options}. Fix it with mnemosine pending. Nothing was written.',
   'error.INVENTORY_NRV_RECOVERY_US_GAAP':
     'The recovery of {amount} on item {code} is not proposed on US GAAP books: the manuals of this system do not carry the US GAAP rule on it, and it waits for the United States work of release 1.2. The write-down stays as it is. Nothing was written.',
+  'error.VALIDATION_ERROR.refund_undone_before_its_day':
+    'Entry {entry} records a refund of {day}, and it is not undone on {date}, before that day: what the credit note had left between the two days would not be what its account held. Undo it on {day} or later: `mnemosine entry reverse {entry} --date <day> --reason <text>`. Nothing was written.',
   'error.REFUND_MIRROR_NOT_REVERSIBLE':
     'Entry {entry} undid the refund {refund} of {document}, and it is neither reversed nor voided: the refund would stay undone and the same money could be given back twice. If the money was given back after all, record it again with mnemosine {command} {document} --date <day>. Nothing was written.',
   'error.INVENTORY_NRV_NOT_REVERSIBLE':

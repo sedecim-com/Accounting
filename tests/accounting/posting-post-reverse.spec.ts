@@ -483,6 +483,21 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
   });
 
+  it.each(['vendor_credit_refund', 'credit_note_refund'])('MNE-001-1251 · a %s is not undone before its own day, and is on that day', async (source) => {
+    const refund = () => asientoFalso({ status: 'posted', entry_number: 'JE-2026-00011', source_type: source, entry_date: new Date(2026, 9, 5) } as Partial<JournalEntry>);
+    const cf = (arnes.actual = reglasReversa(refund()));
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-10-04' }).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      messageKey: { key: 'error.VALIDATION_ERROR.refund_undone_before_its_day', params: { entry: 'JE-2026-00011', date: '2026-10-04', day: '2026-10-05' } },
+    });
+    expect(err.localized('es')).toContain('no se deshace con fecha 2026-10-04');
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
+    const same = (arnes.actual = reglasReversa(refund()));
+    await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-10-05' });
+    expect(same.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(1);
+  });
+
   it('MNE-001-1251 · the mirror of any other entry still reverses', async () => {
     const cf = reglasReversa(asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: 'other' } as Partial<JournalEntry>));
     arnes.actual = cf;

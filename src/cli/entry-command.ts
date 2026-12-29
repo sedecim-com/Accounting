@@ -44,7 +44,7 @@ import {
   voidJournalEntry,
 } from '../services/accounting/posting.js';
 import { documentEntryRefusal } from '../services/accounting/document-entry-door.js';
-import { refundMirrorRefusal } from '../services/accounting/refund-mirror.js';
+import { refundUndoRefusal } from '../services/accounting/refund-mirror.js';
 import type { Palette } from './palette.js';
 import {
   argumentByKey,
@@ -176,9 +176,9 @@ const BLOCKED_CODES = new Set([
  * command, by the service's own key and exit code: NIF B-1, the reversal of a
  * document's entry is the document's.
  */
-async function refuseDocumentEntry(target: JournalEntry): Promise<void> {
-  // MNE-001-1251: and the mirror of a refund, which the engine refuses to reverse.
-  const refusal = documentEntryRefusal(target) ?? (await refundMirrorRefusal({ query }, target));
+async function refuseDocumentEntry(ctx: { tenantId: string; entityId: string }, target: JournalEntry, date?: string): Promise<void> {
+  // MNE-001-1251: and the mirror of a refund, and a refund undone before its day, which the engine refuses too.
+  const refusal = documentEntryRefusal(target) ?? (await refundUndoRefusal({ query }, target, date ?? (await todayFor(ctx))));
   if (refusal) throw translateDomainError(refusal);
 }
 
@@ -1109,7 +1109,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       const target = await resolveJournalEntry(ctx.entityId, number);
       const { dryRun, reason } = gateMutation(reverse, opts as Record<string, unknown>);
       // MNE-001-952: before the rehearsal and the question, as the service would refuse it.
-      await refuseDocumentEntry(target);
+      await refuseDocumentEntry(ctx, target, opts.date);
 
       if (target.status !== JournalEntryStatus.POSTED) {
         throw blockedByState({
@@ -1206,9 +1206,9 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       announceTarget(opts, ctx);
       const target = await resolveJournalEntry(ctx.entityId, number);
       const { dryRun, reason } = gateMutation(voidCmd, opts as Record<string, unknown>);
-      await refuseDocumentEntry(target);
       // Read before anything is asked: an unreadable or impossible day is refused here, not after the question.
       const mirrorDate = opts.date === undefined ? undefined : toCalendarDate(opts.date);
+      await refuseDocumentEntry(ctx, target, mirrorDate);
 
       if (target.status === JournalEntryStatus.VOID) {
         throw blockedByState({ key: 'ledger.entry.void.already_void', params: { number: target.entry_number } });

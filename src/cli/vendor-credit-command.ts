@@ -8,7 +8,7 @@ import { resolveBill } from '../services/ap/bill-service.js';
 import { refundVendorCredit, type VendorCreditRefundResult } from '../services/ap/vendor-credit-refund.js';
 import { unapplyReceivedCreditNote } from '../services/ap/vendor-credit-unapply.js';
 import { resolverCuentaBancaria } from '../services/banking/bank-statement-service.js';
-import { cargaDelOperador, conLlave, hashDeCarga, mirarLlave } from '../services/idempotency/idempotency-store.js';
+import { cargaDelOperador, hashDeCarga, mirarLlave } from '../services/idempotency/idempotency-store.js';
 import { textIn, type KeyedText } from '../utils/errors.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
 import {
@@ -197,31 +197,35 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
       const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
       const bankAccountId = opts.bank ? (await resolverCuentaBancaria(ctx.entityId, opts.bank)).id : null;
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
-      const act = (rehearse: boolean, date?: string, account = bankAccountId) =>
-        refundVendorCredit(ctx.entityId, credit, { amount: opts.amount, date, bankAccountId: account }, reviewer.userId, { dryRun: rehearse });
       const said = (r: VendorCreditRefundResult) => ({
         credit: r.creditNumber, amount: r.amount, currency: r.currency, date: r.date, before: r.leftBefore, after: r.leftAfter,
       });
 
       // The key is looked at first, and hashes what was typed: a retry finds the balance with nothing left.
+      // CONTRACT (MNE-001-1251): and the entity, so the same key in another one is a conflict, never its refund.
       const key = {
         scope, clave: opts.idempotencyKey,
-        payloadHash: hashDeCarga(credit, cargaDelOperador(opts as unknown as Record<string, unknown>)),
+        payloadHash: hashDeCarga(ctx.entityId, credit, cargaDelOperador(opts as unknown as Record<string, unknown>)),
       };
-      const hit = dryRun ? undefined : await mirarLlave<{ refund: VendorCreditRefundResult }>({ tenantId: ctx.tenantId }, key);
-      let result = hit?.refund;
+      const hit = dryRun ? undefined : await mirarLlave<VendorCreditRefundResult & Record<string, unknown>>({ tenantId: ctx.tenantId }, key);
+      let result: VendorCreditRefundResult | undefined = hit;
       let repeated = hit !== undefined;
       if (!result) {
-        // The rehearsal is the real act, rolled back; the write takes its day, so the two agree at midnight, and its account.
-        const preview = await act(true, opts.date);
+        // The rehearsal is the real act, rolled back. The write takes its amount, its day and its account: it posts what was
+        // confirmed, or is refused when the balance no longer covers it.
+        const preview = await refundVendorCredit(
+          ctx.entityId, credit, { amount: opts.amount, date: opts.date, bankAccountId }, reviewer.userId, { dryRun: true }
+        );
         result = preview;
         sayOwnAccount(preview, p);
         if (!dryRun) {
           const question = t('ap.vendor_credit.refund.confirm', said(preview));
           if (!opts.yes) await ask(question, { key: 'ap.payment.confirm.no_terminal', params: { question } });
-          const done = await conLlave({ tenantId: ctx.tenantId, entityId: ctx.entityId }, key, async () => ({ refund: await act(false, preview.date, preview.bankAccount?.id ?? null) }));
-          result = done.resultado.refund;
-          repeated = done.repetido;
+          result = await refundVendorCredit(
+            ctx.entityId, credit, { amount: preview.amount, date: preview.date, bankAccountId: preview.bankAccount?.id ?? null },
+            reviewer.userId, { dryRun: false, key }
+          );
+          repeated = result.repeated;
         }
       }
       if (repeated) process.stderr.write(p.yellow(`${t('ap.vendor_credit.refund.idempotency_hit', { key: opts.idempotencyKey ?? '', entry: result.entryNumber })}\n`));

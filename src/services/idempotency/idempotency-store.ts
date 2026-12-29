@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import type pg from 'pg';
 import { query } from '../../database/connection.js';
 import { ConflictError } from '../../utils/errors.js';
 
@@ -176,4 +177,42 @@ export async function conLlave<T extends Record<string, unknown>>(
     }
   }
   return { repetido: false, resultado };
+}
+
+/** An act that takes its key inside its own transaction: the key as typed, and what identifies the act. */
+export type KeyOfTheAct = Parameters<typeof conLlave>[1];
+
+/**
+ * CONTRACT (MNE-001-1251): `conLlave` for an act that posts, on the act's own
+ * client. The key commits with the act or not at all, and two requests with
+ * the same new key run one after the other: the second waits for the first to
+ * end, finds its key and answers its result. With `conLlave` both could look
+ * before either recorded, and both posted when the act allows a second one, as
+ * a partial refund does. The lock is the transaction's: a rollback or a dead
+ * process releases it and leaves the key free, so a retry still works.
+ * Take it before the act locks any row.
+ */
+export async function withKeyInTransaction<T extends object>(
+  client: pg.PoolClient,
+  ctx: { tenantId: string; entityId: string },
+  act: KeyOfTheAct,
+  fn: () => Promise<T>
+): Promise<ActoIdempotente<T>> {
+  if (!act.clave) return { repetido: false, resultado: await fn() };
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [JSON.stringify([ctx.tenantId, act.scope, act.clave])]);
+  const { rows: [recorded] } = await client.query<{ hash: string; result: T }>(
+    `SELECT payload_hash AS hash, resultado AS result FROM idempotency_keys WHERE tenant_id = $1 AND scope = $2 AND clave = $3`,
+    [ctx.tenantId, act.scope, act.clave]
+  );
+  if (recorded) {
+    if (recorded.hash !== act.payloadHash) throw new ConflictoDeIdempotencia(act.scope, act.clave);
+    return { repetido: true, resultado: recorded.result };
+  }
+  const result = await fn();
+  await client.query(
+    `INSERT INTO idempotency_keys (tenant_id, entity_id, scope, clave, payload_hash, resultado)
+     VALUES ($1, $2, $3, $4, $5, $6)`,
+    [ctx.tenantId, ctx.entityId, act.scope, act.clave, act.payloadHash, JSON.stringify(result)]
+  );
+  return { repetido: false, resultado: result };
 }

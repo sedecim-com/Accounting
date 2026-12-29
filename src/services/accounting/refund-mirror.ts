@@ -1,5 +1,6 @@
 import type { Queryable } from '../../utils/sequence.js';
-import { AccountingError } from '../../utils/errors.js';
+import { toCalendarDate } from '../../utils/calendar-date.js';
+import { AccountingError, ValidationError } from '../../utils/errors.js';
 import { VENDOR_CREDIT_REFUND_SOURCE } from '../ap/vendor-credit-balance.js';
 import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
 
@@ -13,12 +14,38 @@ import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
 // reader, so the same amount could be given back twice. The refund is recorded
 // again instead, with its own entry, date and audit row.
 // CONTRACT: 422 REFUND_MIRROR_NOT_REVERSIBLE on the reversal routes and commands.
+//
+// Nor is a refund undone on a day before its own. Every reader counts it from
+// its day until its mirror's: with the mirror first, the ledger would hold the
+// money back on the days between and no reader would, and the balance of those
+// days would not be its account's.
+// CONTRACT: 422 VALIDATION_ERROR, on the same routes and commands.
 // ============================================================
 
 const REFUND_COMMANDS: Readonly<Record<string, string>> = {
   [VENDOR_CREDIT_REFUND_SOURCE]: 'vendor-credit refund record',
   [CREDIT_NOTE_REFUND_SOURCE]: 'credit-note refund record',
 };
+
+type EntryToUndo = {
+  entity_id: string; entry_number: string; entry_date: Date | string; source_type?: string | null; reverses_entry_id: string | null;
+};
+
+/** What the core of the reversal, and its rehearsal, refuse of a refund undone with a mirror on `day`; null for any other entry. */
+export async function refundUndoRefusal(
+  db: Queryable, entry: EntryToUndo, day: Date | string
+): Promise<AccountingError | ValidationError | null> {
+  if (entry.source_type && entry.source_type in REFUND_COMMANDS) {
+    const date = toCalendarDate(day);
+    const refundedOn = toCalendarDate(entry.entry_date);
+    if (date < refundedOn) {
+      return new ValidationError({
+        key: 'error.VALIDATION_ERROR.refund_undone_before_its_day', params: { entry: entry.entry_number, date, day: refundedOn },
+      }, 'date');
+    }
+  }
+  return refundMirrorRefusal(db, entry);
+}
 
 /** The keyed refusal when `entry` is the mirror of a refund's entry, naming what to run instead; null for any other. */
 export async function refundMirrorRefusal(
