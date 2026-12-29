@@ -1,8 +1,9 @@
 # Cómo contribuir
 
-Este repositorio lleva contabilidad de contribuyentes reales. Las reglas de
-abajo no son estilo: son las condiciones bajo las que un cambio puede tocar el
-dinero de alguien sin romperlo.
+Mnemosine está en etapa de pruebas (`lifecycle: experimental`). Sólo se trabaja
+con datos y credenciales sintéticos: usa `tests/fixtures/` o generadores
+sintéticos. Hay que endurecer la política de fusión antes de usar datos o
+credenciales reales, aunque el catálogo todavía diga `experimental`.
 
 Lee también [SECURITY.md](SECURITY.md). Si lo que encontraste es una
 vulnerabilidad, **no abras un PR con el arreglo**: repórtala en privado
@@ -118,11 +119,14 @@ bash scripts/verify-isolation.sh
    obligatoria, y ni borrado ni `push --force`. Únicamente `OrganizationAdmin`
    tiene exención de bypass (ningún bot —ni `sedecim-wright[bot]` ni
    `sedecim-warden[bot]`— tiene bypass). En la etapa de pruebas, A2 es el valor
-   por omisión. Fuera de las seis rutas de `.github/CODEOWNERS`, los PRs se
-   cierran con auto-merge tras CI y **`warden/review`** en verde para ese HEAD.
-   Sólo si el diff toca una de esas rutas, la review marca `FUSION-HUMANA` y el
-   PR exige `APPROVE` de `@vic2099` para ese HEAD y fusión manual por él, sin auto-merge
-   ([`docs/ROUTING.md`](docs/ROUTING.md), «Quién revisa»).
+   por omisión. Fuera de las seis rutas de [`.github/CODEOWNERS`](.github/CODEOWNERS),
+   GitHub puede cerrar el PR con auto-merge tras los nueve checks de CI y
+   **`warden/review`** en verde para el HEAD exacto, incluso en D3 o D4.
+   Sólo si el diff toca una de esas rutas, `warden` marca `FUSION-HUMANA` y el PR
+   exige `APPROVE` de `@vic2099` para ese HEAD y fusión manual por él, sin auto-merge,
+   una vez que CI y `warden/review` estén en verde. La autorización para
+   implementar y los invariantes siguen vigentes
+   ([«Quién revisa»](docs/ROUTING.md#quién-revisa)).
 4. La CI y la revisión independiente deben estar en verde: los **9 checks
    requeridos de CI** (**Tipos**, **Pruebas unitarias**, **Integración contra
    Postgres**, **Aislamiento por inquilino**, **Estado del plan**, **Lint**,

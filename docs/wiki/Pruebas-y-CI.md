@@ -1,6 +1,10 @@
-# Dos suites, ocho trabajos y tres trinquetes
+# Dos suites y nueve checks obligatorios de CI
 
 Esta página explica cómo se verifica mnemosine: qué prueba cada suite, qué hace cada trabajo de la integración continua, y —la parte que suele faltar— **qué queda fuera de medición y por qué**.
+
+En la etapa de pruebas sólo se trabaja con datos y credenciales sintéticos,
+también al ejecutar las suites contra Postgres. La política de fusión y lo que
+debe cambiar antes de usar datos o credenciales reales están en [[Como-contribuir]].
 
 El arranque rápido está en el [README](https://github.com/sedecim-com/Accounting/blob/main/README.md). Aquí va el porqué.
 
@@ -98,13 +102,18 @@ Dos apagados que solo aplican a `tests/` y que ilustran la disciplina: `no-unnec
 
 ---
 
-## Los ocho trabajos de CI, uno por uno
+## Los nueve checks obligatorios de CI
 
-Hay **un solo** archivo de workflow, [`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml), y esa unicidad es un criterio del tablero: los paquetes de trabajo **añaden** trabajos ahí, ninguno vuelve a crear el archivo.
+La tabla enumera los **nueve checks de CI** que el ruleset `branch rules`
+exige para fusionar, no todos los trabajos de
+[`.github/workflows/ci.yml`](https://github.com/sedecim-com/Accounting/blob/main/.github/workflows/ci.yml).
+También exige **`warden/review`**, el check independiente que publica
+`sedecim-warden[bot]`, no un trabajo de ese workflow. Todos deben estar en
+verde para el HEAD exacto del PR.
 
 Antes de los trabajos, tres decisiones del encabezado:
 
-- **`push` solo sobre `main`.** Sin filtro, los mismos trabajos corrían en cada rama **y otra vez** en el pull request. En un repositorio público eso es el doble de bitácoras publicadas por el mismo trabajo, y las de Actions las lee cualquiera.
+- **`push` limitado a `main`, `develop` y `release`.** Sin filtro, los mismos trabajos corrían en cada rama **y otra vez** en el pull request. En un repositorio público eso es el doble de bitácoras publicadas por el mismo trabajo, y las de Actions las lee cualquiera.
 - **Concurrencia con cancelación.** Un push nuevo cancela la corrida anterior de la misma rama; sin esto, empujar tres veces deja tres corridas compitiendo por el mismo veredicto.
 - **`permissions: contents: read`, dicho y no heredado.** Hoy el ajuste del repositorio ya lo dice, pero eso se cambia con un clic en una página de configuración, y el día que cambie cada trabajo de un repositorio público le entregaría un token con escritura al árbol de dependencias que `npm ci` ejecuta.
 
@@ -112,11 +121,12 @@ Antes de los trabajos, tres decisiones del encabezado:
 |---|---|---|
 | **Tipos** | `npm run typecheck` y `npm run typecheck:tests` | Las dos vistas del compilador, la que construye y la que cubre todo |
 | **Lint** | `npm run lint` | Errores rompen; advertencias con trinquete |
-| **Commit subjects** | `scripts/language/commit-subjects.ts` sobre los commits del PR y su título | Que un asunto nuevo nazca en inglés (I22). Sólo en pull request: sobre `main` los commits ya son registro |
+| **Commit subjects** | `scripts/language/commit-subjects.ts` sobre los commits del PR y su título | Que un asunto nuevo nazca en inglés (I22). Sólo en pull request: en pushes a ramas base los commits ya son registro |
+| **Branch flow** | `bash scripts/branch-flow.sh` | Que las promociones respeten el flujo `develop → release → main` |
 | **Pruebas unitarias** | `npm test` y después `npx vitest run --coverage` | La suite, y el trinquete de cobertura por archivo |
 | **Estado del plan** | `npm run plan:status -- --exigir=…` y `npx tsx scripts/catalogo-estado.ts --check` | Los dos marcadores de la casa, como compuerta y no como informe |
 | **Ensayo de restauración** | Servicio propio, instala el cliente `postgresql-15`, migra, y corre `tests/integration/s3-` | Que los libros se puedan recuperar, probado **restaurándolos** |
-| **Integración contra Postgres** | Servicio `postgres:15`, aprovisiona roles, `npm run migrate`, `npm run test:integration` | La conducta contra una base real |
+| **Integración contra Postgres** | Servicio `postgres:15`, aprovisiona roles, `npm run migrate`, `npm run test:integration` | La conducta contra Postgres con datos sintéticos |
 | **Aislamiento por inquilino** | Servicio propio, aprovisiona roles, migra, siembra, y `scripts/verify-isolation.sh` | Comprobar la RLS **como rol no privilegiado** |
 
 Tres trabajos merecen detalle.
@@ -220,7 +230,7 @@ Y un cuarto, más chico pero de la misma familia: `--max-warnings 1239` en `pack
 
 ## Lo que la CI no cubre
 
-**Ningún criterio vigila dos de los ocho trabajos.** El criterio del tablero exige que exista un solo archivo de workflow y que declare `typecheck`, `unit`, `integration`, `aislamiento` y `restauracion`. Los trabajos `lint` y `plan` **no** están en esa lista: borrar el trabajo de lint del YAML no pondría rojo ningún criterio del tablero. La compuerta se caería en silencio.
+**La comprobación del tablero no sustituye al ruleset.** El criterio del tablero vigila que el workflow declare `typecheck`, `unit`, `integration`, `aislamiento` y `restauracion`. Aunque `lint` y `plan` no estén en esa comprobación, GitHub sigue exigiendo sus checks para fusionar.
 
 `restauracion` estuvo en ese mismo hueco y salió al entrar en la lista. Merecía salir por una razón que a los otros dos no les aplica igual: existe un criterio que afirma que la verificación del respaldo **restaura y corre los chequeos del mayor**, pero lo afirma leyendo el fuente — borrar el trabajo del YAML dejaba esa afirmación en verde con nadie que la ejecutara nunca, que es código diciendo la verdad sobre sí mismo sin correr jamás. Y el trabajo no es una puerta cualquiera: el propio plan exige «respaldo verificado» como condición de sus tres remediaciones destructivas —las que corromperían el mayor de una entidad viva si salen mal—, así que este trabajo **es** ese control ejecutándose. El criterio entró con su espejo: una prueba de mutación renombra el trabajo en una copia **en memoria** del YAML y exige que el tablero se ponga rojo, porque un criterio sin mordida es prosa.
 

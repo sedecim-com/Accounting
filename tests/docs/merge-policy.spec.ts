@@ -17,6 +17,23 @@ const reservedPaths = [
   '/src/services/vault/',
 ];
 
+// Required status contexts from the branch rules, not all jobs in ci.yml.
+const requiredCiChecks = [
+  'Tipos',
+  'Pruebas unitarias',
+  'Integración contra Postgres',
+  'Aislamiento por inquilino',
+  'Estado del plan',
+  'Lint',
+  'Commit subjects',
+  'Branch flow',
+  'Ensayo de restauración',
+];
+
+const contributionGuides = ['CONTRIBUTING.md', 'docs/wiki/Como-contribuir.md'];
+const prose = (path: string): string => read(path).split(/\n\s*\n/)
+  .map((paragraph) => paragraph.replace(/\s+/g, ' ')).join('\n');
+
 describe('experimental merge policy', () => {
   it('reserves exactly six existing root paths, each owned only by vic2099', () => {
     expect(rules.map(([path]) => path).sort()).toEqual([...reservedPaths].sort());
@@ -53,5 +70,37 @@ describe('experimental merge policy', () => {
       expect(read(doc)).toContain('FUSION-HUMANA');
       expect(read(doc)).not.toMatch(/riesgos? reservados?|D1–D2\s*\/\s*A1–A2|D3–D4\s*\/\s*A3/);
     }
+  });
+
+  it.each(contributionGuides)('%s describes synthetic-only testing and the transition guard', (path) => {
+    const guide = prose(path);
+    expect(guide).toMatch(/sólo (?:se trabaja con|usa) datos y credenciales sintéticos/i);
+    expect(guide).toMatch(/endurecer.*antes de usar datos o credenciales reales/i);
+    expect(guide).not.toMatch(/lleva contabilidad de contribuyentes reales/i);
+  });
+
+  it.each(contributionGuides)('%s describes the exact-HEAD gates for both merge paths', (path) => {
+    const guide = prose(path);
+    expect(guide).toMatch(/A2.*valor por omisión/);
+    expect(guide).toMatch(/fuera de las seis rutas.*auto-merge.*warden\/review.*HEAD exacto/i);
+    expect(guide).toMatch(/sólo si el diff toca.*FUSION-HUMANA.*APPROVE.*@vic2099.*ese HEAD.*fusión manual.*sin auto-merge/i);
+  });
+
+  it('documents all nine blocking CI contexts separately from warden/review', () => {
+    const wikiCi = read('docs/wiki/Pruebas-y-CI.md');
+    const requiredSection = wikiCi.split(/^## /m).find((section) =>
+      section.startsWith('Los nueve checks obligatorios de CI')) ?? '';
+    const wikiChecks = [...requiredSection.matchAll(/^\| \*\*(.+?)\*\* \|.*\|$/gm)]
+      .map((match) => match[1]);
+    expect(wikiChecks.sort()).toEqual([...requiredCiChecks].sort());
+    for (const path of ['docs/ROUTING.md', 'docs/PROCESS.md', ...contributionGuides, 'docs/wiki/Pruebas-y-CI.md']) {
+      const guide = prose(path);
+      expect(guide, path).toMatch(/(?:9|nueve) checks.*warden\/review/i);
+      expect(guide, path).not.toMatch(/dejan pasar el botón|(?:nombra|sólo) \*\*cinco\*\*/i);
+    }
+    const contributing = prose('CONTRIBUTING.md');
+    for (const check of requiredCiChecks) expect(contributing).toContain(`**${check}**`);
+    expect(prose('docs/wiki/Como-contribuir.md'))
+      .toMatch(/Para fusionar.*nueve checks.*warden\/review.*\[\[Pruebas-y-CI\]\]/);
   });
 });
