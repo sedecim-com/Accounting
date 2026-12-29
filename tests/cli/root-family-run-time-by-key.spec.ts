@@ -78,7 +78,7 @@ import { renderBanner } from '../../src/cli/banner.js';
 import { listeningMismatch, registerWebCommand } from '../../src/cli/web-command.js';
 import { writeTraceCompletion } from '../../src/cli/trace-completion-output.js';
 import { createLlmSessionWithFailover } from '../../src/ai/providers/index.js';
-import { getSessionMessages } from '../../src/ai/session-store.js';
+import { getSessionMessages, updateSessionProvider } from '../../src/ai/session-store.js';
 import { CliError, ExitCode, render } from '../../src/cli/kernel/index.js';
 import { config } from '../../src/config/index.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
@@ -242,6 +242,23 @@ describe('a chat that goes on with a session opens the model with its turns', ()
     // Nothing was said in it: nothing goes anywhere.
     world.messages = [];
     expect(await es(run('chat', '--continue'))).not.toContain('Esta sesión se tuvo con');
+  });
+
+  it('the session changes provider with the first turn that completes, so who leaves reads the line again', async () => {
+    world.resumed = { ...stored, provider: 'ollama' };
+    world.messages = [{ role: 'user', content: '¿Cuánto debemos?' }];
+    vi.mocked(updateSessionProvider).mockClear();
+    await es(run('chat', '--continue'));
+    expect(updateSessionProvider).not.toHaveBeenCalled();
+
+    // The first turn fails and the second completes: the change is not lost.
+    session.runTurn.mockRejectedValueOnce(new Error('the provider is down')).mockImplementationOnce(async () => {
+      vi.mocked(createLlmSessionWithFailover).mock.lastCall?.[2]?.onTurnComplete?.({ userInput: 'hola', assistantText: 'ok', toolUses: [] });
+      return 'ok';
+    });
+    world.answers = ['hola', 'hola', null];
+    await es(run('chat', '--continue'));
+    expect(vi.mocked(updateSessionProvider).mock.calls).toEqual([['s1', 'anthropic', 'm1']]);
   });
 
   it('--continue when the store cannot be read: the chat goes on, without the turns and unrecorded', async () => {

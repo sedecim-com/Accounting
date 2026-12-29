@@ -1544,11 +1544,20 @@ chatCommand
           .then(() => updateSessionProvider(sid, p.name, p.model))
           .catch(transcriptOff);
       });
+      // A session resumed under another provider is that provider's once a turn
+      // completes there. Not before: whoever reads that the earlier turns are
+      // going elsewhere and leaves must be told again the next time.
+      let resumedUnder: ProviderProvenance | null = null;
       callbacks.onTurnComplete = (record) => {
         if (!sessionId) return;
         const sid = sessionId;
         // The turn produced output: safe to persist the staged provenance
         // (ahead of the turn's rows in the serialized chain).
+        if (resumedUnder) {
+          const { name, model } = resumedUnder;
+          resumedUnder = null;
+          recordChain = recordChain.then(() => updateSessionProvider(sid, name, model)).catch(transcriptOff);
+        }
         provenance.onTurnComplete();
         // Serialized: seq is MAX+1 per insert, so turns must not interleave.
         recordChain = recordChain.then(() => recordTurn(sid, record)).catch(transcriptOff);
@@ -1660,10 +1669,7 @@ chatCommand
           // matching the profile actually producing the turns.
           const running = resolveProfile(opts.provider, opts.model);
           if (running.name !== row.provider || running.model !== row.model) {
-            const sid = row.id;
-            recordChain = recordChain
-              .then(() => updateSessionProvider(sid, running.name, running.model))
-              .catch(transcriptOff);
+            resumedUnder = { name: running.name, model: running.model };
           }
           console.log(c.dim(t('root.chat.resuming', { id: row.id })));
           console.log(c.dim(`  ${t('root.chat.last_active', { title: row.title ?? `${row.provider} · ${row.model}`, when })}`));
@@ -1784,6 +1790,7 @@ chatCommand
             // Keep the audit row's provenance in sync with the provider now
             // producing turns. Chained on recordChain so it cannot
             // interleave with an in-flight recordTurn.
+            resumedUnder = null;
             if (sessionId) {
               const sid = sessionId;
               recordChain = recordChain
