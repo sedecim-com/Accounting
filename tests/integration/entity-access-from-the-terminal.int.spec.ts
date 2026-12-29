@@ -218,7 +218,7 @@ describe('an administrator gives a person entities of the firm', () => {
       const [shown, listed] = [await showUser(alfa.tenantId, ana.email), await listUsers(alfa.tenantId)];
       return [shown.entities.length, listed.find((u) => u.id === ana.id)?.entities];
     };
-    const lists = [...a.map((id) => [id]), [...a, ...b], [b[4], orphan, a[2], other.entityId, a[3]], ['no id', orphan, 'no id', a[1]]];
+    const lists = [[...a, ...b], ...a.map((id) => [id]), [b[4], orphan, a[2], other.entityId, a[3]], ['no id', orphan, 'no id', a[1]]];
     for (const stored of lists) {
       await setList(ana.id, stored);
       const written = (await trail(ana.id)).length;
