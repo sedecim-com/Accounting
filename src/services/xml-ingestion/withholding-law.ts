@@ -131,6 +131,7 @@ export function withholdingCaseOf(f: CfdiFacts): WithholdingCase | null {
   if (f.emisorRfc.length !== 13) return null;
   if (f.issuerRegime === RESICO_REGIME) return 'resico';
   if (f.issuerRegime === '606') return 'lease';
+  // CONTRACT: the inbox and its API refuse such a CFDI when it declares other figures (MNE-001-1397).
   if (f.issuerRegime !== RESIDENT_ABROAD_REGIME && allConceptsIn(f, [REAL_ESTATE_LEASE_PREFIX])) return 'lease';
   if (f.issuerRegime === '612' && f.isrRetenido > 0) return 'professional_fees';
   return null;
