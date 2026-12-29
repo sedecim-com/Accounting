@@ -216,7 +216,7 @@ describe('I8.7 · cfdi speaks by key (MNE-001-226)', () => {
 });
 
 /** What the read answers when the page is the whole list. */
-const listed = (rows: Array<{ payment_number: string; metodo: string }>) => ({
+const listed = (rows: Array<Record<string, string>>) => ({
   rows, total: rows.length, unknownMethod: rows.filter((r) => r.metodo === 'desconocido').length,
 });
 
