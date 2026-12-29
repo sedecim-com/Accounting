@@ -65,6 +65,20 @@ export interface PagoREP {
   docsRelacionados: DoctoRelacionado[];
 }
 
+/**
+ * One concept of the CFDI as the rules that reach only some of them read it: the meal beside a hotel
+ * night (MNE-001-1435), the rent beside its maintenance (MNE-001-1397).
+ */
+export interface ConceptFacts {
+  key: string;
+  description: string;
+  /** Importe less the concept's own Descuento. */
+  net: number;
+  /** The VAT (002) and the IEPS (003) the concept itself transfers. */
+  vat: number;
+  ieps: number;
+}
+
 export interface CfdiFacts {
   // Identity
   uuid: string;
@@ -168,6 +182,29 @@ export interface CfdiFacts {
   esAnticipo: boolean;
   clavesProdServ: string[];
   conceptosDescripcion: string;
+  /** Every concept, in the order of the file. `extractFacts` always sets it. */
+  concepts?: ConceptFacts[];
+}
+
+/**
+ * What some concepts add up to: their net amount, VAT and IEPS. A tax only the header states
+ * (no concept breaks it down) is shared by net amount.
+ */
+export function partOfConcepts(
+  f: CfdiFacts, included: (c: ConceptFacts) => boolean
+): { net: Decimal; vat: Decimal; ieps: Decimal } {
+  const all = f.concepts ?? [];
+  const part = all.filter(included);
+  const add = (cs: ConceptFacts[], of: (c: ConceptFacts) => number) => cs.reduce((s, c) => s.plus(of(c)), new Decimal(0));
+  const net = add(part, (c) => c.net);
+  const whole = add(all, (c) => c.net);
+  const tax = (header: Decimal, of: (c: ConceptFacts) => number): Decimal =>
+    add(all, of).isZero() && !whole.isZero() ? header.times(net).div(whole) : add(part, of);
+  return {
+    net,
+    vat: tax(new Decimal(f.ivaTrasladado16).plus(f.ivaTrasladado8), (c) => c.vat),
+    ieps: tax(new Decimal(f.iepsTrasladado), (c) => c.ieps),
+  };
 }
 
 const CLAVE_ANTICIPO = '84111506';
@@ -250,6 +287,22 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     esAnticipo: detectAnticipo(cfdi),
     clavesProdServ: cfdi.conceptos.map((c) => c.claveProdServ).filter(Boolean),
     conceptosDescripcion: cfdi.conceptos.map((c) => c.descripcion).join(' | ').slice(0, 500),
+    concepts: cfdi.conceptos.map(conceptFacts),
+  };
+}
+
+function conceptFacts(c: CFDIParsed['conceptos'][number]): ConceptFacts {
+  const transferred = (key: string) =>
+    (c.impuestos?.traslados ?? [])
+      .filter((t) => impuestoClave(t.impuesto) === key)
+      .reduce((s, t) => s.plus(num(t.importe)), new Decimal(0))
+      .toNumber();
+  return {
+    key: c.claveProdServ ?? '',
+    description: c.descripcion ?? '',
+    net: new Decimal(num(c.importe)).minus(num(c.descuento)).toNumber(),
+    vat: transferred('002'),
+    ieps: transferred('003'),
   };
 }
 

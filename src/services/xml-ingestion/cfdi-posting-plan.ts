@@ -309,9 +309,11 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     : null;
   const conceptAmounts = conceptBases.map((i, k) =>
     i.plus(vatShares ? vatShares[k] : 0).plus(iepsShares ? iepsShares[k] : 0));
+  // MNE-001-1435: a concept billed beside the meal keeps its whole amount.
+  const shareLines = lineasGasto.length === 1 ? lineasGasto[0].shareLines : undefined;
   let running = new Decimal(0);
-  const lineAmounts = conceptAmounts.map((amount) => {
-    if (!share) return amount;
+  const lineAmounts = conceptAmounts.map((amount, k) => {
+    if (!share || (shareLines && !shareLines.includes(opts.renglones[k].line_number))) return amount;
     const before = running.times(share).toDecimalPlaces(2);
     running = running.plus(amount);
     return running.times(share).toDecimalPlaces(2).minus(before);

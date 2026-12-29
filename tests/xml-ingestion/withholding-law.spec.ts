@@ -175,3 +175,85 @@ describe('MNE-001-1397 · the rent of real estate is told by its concepts', () =
     expect(withheld(c)).toEqual([]);
   });
 });
+
+// ============================================================
+// MNE-001-1397 · Which keys of 801315 are real estate, and rent beside another concept.
+//
+// c_ClaveProdServ: 80131500 to 80131503 lease real estate; 80131505 and 80131506 lease movable goods, and 80131504
+// does not say. LISR art. 116 withholds on «inmuebles» alone; LIVA art. 1o.-A fr. II a) on the use of goods, so the
+// VAT of the other three is still withheld and their ISR is not asked.
+//
+// By hand, rent 10,000.00 + 1,600.00 beside maintenance 1,000.00 + 160.00: the rent alone owes 1,000.00 and
+// 1,066.67, and that is the floor. Beside consulting 5,000.00 + 800.00 (LISR art. 106): 1,500.00 and 1,600.00.
+// ============================================================
+describe('MNE-001-1397 · movable goods, and rent beside another concept', () => {
+  type Line = [key: string, amount: number];
+  /** An individual's CFDI of those concepts at 16 %, withholding those figures on the first one. */
+  const billOf = (lines: Line[], isr = 0, vat = 0, regime = '612') => {
+    const base = lines.reduce((s, l) => s + l[1], 0);
+    const two = (n: number) => n.toFixed(2);
+    const withheldNode = isr + vat === 0 ? '' : `<cfdi:Retenciones>${isr ? `<cfdi:Retencion Base="${two(base)}" Impuesto="001" TipoFactor="Tasa" TasaOCuota="0.100000" Importe="${two(isr)}"/>` : ''}${vat ? `<cfdi:Retencion Base="${two(base)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.106667" Importe="${two(vat)}"/>` : ''}</cfdi:Retenciones>`;
+    return LEASE.replace(/<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>/, `<cfdi:Conceptos>${lines.map(([key, amount], i) => `
+      <cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="Concepto ${i + 1}" Cantidad="1" ValorUnitario="${two(amount)}" Importe="${two(amount)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${two(amount)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${two(amount * 0.16)}"/></cfdi:Traslados>${i === 0 ? withheldNode : ''}</cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>`)
+      .replace('SubTotal="8000.00"', `SubTotal="${two(base)}"`)
+      .replace('Total="7626.67"', `Total="${two(base * 1.16 - isr - vat)}"`)
+      .replace(/<\/cfdi:Conceptos>\s*<cfdi:Impuestos [\s\S]*?<\/cfdi:Impuestos>/, `</cfdi:Conceptos><cfdi:Impuestos TotalImpuestosTrasladados="${two(base * 0.16)}"/>`)
+      .replace('RegimenFiscal="606"', `RegimenFiscal="${regime}"`);
+  };
+  const run = (xml: string) => classify(xml, readerOf(LAW));
+
+  it.each(['80131504', '80131505', '80131506'])('%s, nothing withheld: the VAT is asked and no ISR', async (key) => {
+    const c = await run(billOf([[key, 10000]]));
+    expect(c.reason).toMatch(/ISR 0\.00 and VAT 1066\.67, but the CFDI declares ISR 0\.00 and VAT 0\.00/);
+    expect(withheld(c)).toEqual([['2142', 1066.67]]);
+  });
+
+  it.each([['with no ISR', 0], ['with the ISR it chose to declare', 1000]])('80131506 that withholds its VAT, %s, posts as declared', async (_why, isr) => {
+    const c = await run(billOf([['80131506', 10000]], isr, 1066.67));
+    expect(c.verdict, c.reason).toBe('ready');
+    expect(withheld(c)).toEqual([...(isr ? [['2141', isr]] : []), ['2142', 1066.67]]);
+  });
+
+  it.each(['80131500', '80131501', '80131502', '80131503'])('%s is real estate: 1,000.00 of ISR', async (key) => {
+    expect((await run(billOf([[key, 10000]]))).reason).toMatch(/ISR 1000\.00 and VAT 1066\.67, but/);
+  });
+
+  const MIXED: Line[] = [['80131502', 10000], ['80131801', 1000]];
+  it.each(['612', '605', '621'])('regime %s, rent beside maintenance with nothing withheld: held at the floor of the rent, 1,000.00 and 1,066.67', async (regime) => {
+    const c = await run(billOf(MIXED, 0, 0, regime));
+    expect(c.verdict).toBe('needs_input');
+    expect(c.decisions.map((d) => d.id)).toEqual(['withholding_mismatch']);
+    expect(c.reason).toMatch(/^Withholding by law on a lease CFDI: ISR 1000\.00 and VAT 1066\.67, but the CFDI declares ISR 0\.00 and VAT 0\.00/);
+    expect(c.reason).toMatch(/rent 10000\.00 of 11000\.00/);
+  });
+
+  it.each([
+    ['the floor itself', 1000, 1066.67], ['the whole CFDI', 1100, 1173.33], ['a cent of rounding a concept', 999.98, 1066.65],
+  ])('withheld on %s, it posts as declared', async (_on, isr, vat) => {
+    const c = await run(billOf(MIXED, isr, vat));
+    expect(c.verdict, c.reason).toBe('ready');
+    expect(withheld(c)).toEqual([['2141', isr], ['2142', vat]]);
+  });
+
+  it('withheld below the floor in one tax only: held, and the other stands as declared', async () => {
+    const c = await run(billOf(MIXED, 900, 1173.33));
+    expect(c.verdict).toBe('needs_input');
+    expect(withheld(c)).toEqual([['2141', 1000], ['2142', 1173.33]]);
+  });
+
+  it('beside consulting under 612, both are withheld on: 1,500.00 and 1,600.00', async () => {
+    const c = await run(billOf([['80131502', 10000], ['80101500', 5000]], 1000, 1066.67));
+    expect(c.reason).toMatch(/ISR 1500\.00 and VAT 1600\.00, but the CFDI declares ISR 1000\.00 and VAT 1066\.67/);
+  });
+
+  it('beside a portable toilet, the VAT of both and the ISR of the rent alone', async () => {
+    const c = await run(billOf([['80131502', 10000], ['80131506', 3000]]));
+    expect(c.reason).toMatch(/ISR 1000\.00 and VAT 1386\.67, but/);
+  });
+
+  it('a resident abroad and a legal entity are not asked', async () => {
+    for (const xml of [billOf(MIXED, 0, 0, '610'), billOf(MIXED, 0, 0, '601').replace('RUAL750505KX2', 'INM900215RN4')]) {
+      expect((await run(xml)).verdict).toBe('ready');
+    }
+  });
+});

@@ -3,8 +3,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest';
 vi.mock('../../src/database/connection.js', () => ({ query: vi.fn() }));
 
 import { classifyXml, type Classification } from '../../src/services/xml-ingestion/cfdi-classifier.js';
-import { getDecision } from '../../src/services/xml-ingestion/cfdi-decisions.js';
-import { answeredPerDocument } from '../../src/services/xml-ingestion/decision-answers.js';
+import { DEFAULT_THRESHOLDS, getDecision } from '../../src/services/xml-ingestion/cfdi-decisions.js';
+import { answeredPerDocument, answerWithoutEntry } from '../../src/services/xml-ingestion/decision-answers.js';
 import { LegalParameterUnavailableError, type LegalParameterInForce } from '../../src/services/jurisdiction/legal-parameters.js';
 
 // ============================================================
@@ -188,7 +188,7 @@ describe('MNE-001-1435 · food invoiced on credit (PPD) gets the questions of th
     expect(entry(await classify(meal, { answers: { consumo_restaurante: 'gasto' } }))).toEqual(WHOLE);
   });
 
-  it('a banquet, a cafeteria and a meal only its description names wait for a person, unsplit', async () => {
+  it('a banquet, a cafeteria and a meal on the generic key 01010101 that its description names wait for a person, unsplit', async () => {
     const foods: Bill[] = [{ keys: ['90101601'] }, { keys: ['90101700'] }, { keys: ['01010101'], description: 'Consumo de alimentos' }];
     for (const food of foods) {
       const c = await classify({ ...food, onCredit: true }, { answers: { consumo_restaurante: 'split_85' } });
@@ -205,5 +205,116 @@ describe('MNE-001-1435 · food invoiced on credit (PPD) gets the questions of th
     const c = await classify({ keys: ['90101502'], onCredit: true });
     expect(entry(c)).toEqual(NOT_DEDUCTIBLE);
     expect(ids(c)).toEqual([]);
+  });
+});
+
+// ============================================================
+// MNE-001-1435 · The share is the meal's alone, on credit or paid at once. LISR art. 28 fr. XX limits «los
+// consumos en restaurantes»; a hotel night on the same CFDI is not one, and LIVA art. 5o. fr. I follows the expense.
+//
+// Hand figures, lodging 10,000.00 + 1,600.00 and breakfast 500.00 + 80.00 = 12,180.00:
+//   expense 10,000.00 + 500.00 x 0.085 = 10,042.50; VAT 1,600.00 + 80.00 x 0.085 = 1,606.80;
+//   not deductible 457.50 + 73.20 = 530.70. Before, the share cut the lodging too: 892.50, 142.80 and 11,144.70.
+// With discounts of 1,000.00 and 100.00 (nets 9,000.00 + 1,440.00 and 400.00 + 64.00 = 10,904.00):
+//   9,034.00; 1,445.44; 366.00 + 58.56 = 424.56.
+// ============================================================
+interface Sold { key: string; text: string; amount: number; discount?: number }
+const money = (n: number) => n.toFixed(2);
+const net = (c: Sold) => c.amount - (c.discount ?? 0);
+const sum = (cs: Sold[], of: (c: Sold) => number) => cs.reduce((s, c) => s + of(c), 0);
+
+/** A received CFDI of those concepts at 16 %, PUE by card or, on credit, PPD. */
+const billOf = (cs: Sold[], onCredit: boolean): string => {
+  const concepts = cs.map((c) => `
+    <cfdi:Concepto ClaveProdServ="${c.key}" ClaveUnidad="E48" Descripcion="${c.text}" Cantidad="1" ValorUnitario="${money(c.amount)}" Importe="${money(c.amount)}" ${c.discount ? `Descuento="${money(c.discount)}" ` : ''}ObjetoImp="02">
+      <cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${money(net(c))}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${money(net(c) * 0.16)}"/></cfdi:Traslados></cfdi:Impuestos>
+    </cfdi:Concepto>`).join('');
+  const base = sum(cs, net);
+  const discount = sum(cs, (c) => c.discount ?? 0);
+  return xml({ keys: ['90101501'], ...(onCredit ? { onCredit: true } : {}) })
+    .replace(/<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>/, `<cfdi:Conceptos>${concepts}</cfdi:Conceptos>`)
+    .replace('SubTotal="1000.00" Total="1160.00"', `SubTotal="${money(sum(cs, (c) => c.amount))}" ${discount ? `Descuento="${money(discount)}" ` : ''}Total="${money(base * 1.16)}"`)
+    .replace('TotalImpuestosTrasladados="160.00"', `TotalImpuestosTrasladados="${money(base * 0.16)}"`)
+    .replace('Base="1000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="160.00"', `Base="${money(base)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${money(base * 0.16)}"`);
+};
+const classifySold = (cs: Sold[], onCredit: boolean, extra: Record<string, unknown> = {}) =>
+  classifyXml(billOf(cs, onCredit), {
+    entityId: 'e1', entityRfc: 'XAXX010101000',
+    roleMap: new Map([...ROLES, ['costo_ventas', '5100']].map(([r, code]) => [r, { code, name: `Account ${code}` }])),
+    satStatus: 'vigente', vendorExists: true, periodOpen: true, readLegalParameter: readRate, ...extra,
+  });
+
+// Fixture descriptions stay in Spanish: they are invoice data matched by the Spanish-language rules.
+const LODGING: Sold = { key: '90111800', text: 'Hospedaje cinco noches', amount: 10000 };
+const BREAKFAST: Sold = { key: '90101501', text: 'Desayuno', amount: 500 };
+const MEAL_ALONE = ['gasto 10042.50/0.00', 'iva_pendiente_acreditar 1606.80/0.00', 'gasto_no_deducible 530.70/0.00', 'cxp 0.00/12180.00'];
+
+describe.each([['on credit (PPD)', true], ['paid at once (PUE)', false]])('MNE-001-1435 · a meal beside another concept, %s', (_how, onCredit) => {
+  it('a hotel bill with breakfast: only the breakfast is cut, 10,042.50 · 1,606.80 · 530.70, and the question names its figures', async () => {
+    const c = await classifySold([LODGING, BREAKFAST], onCredit);
+    expect(entry(c)).toEqual(MEAL_ALONE);
+    expect(c.verdict).toBe('ready');
+    const asked = c.decisions.find((d) => d.id === 'consumo_restaurante')!.context;
+    expect(asked).toMatch(/Deductible \(8\.5%\): \S*42\.50/);
+    expect(asked).toMatch(/Non-deductible: \S*457\.50/);
+  });
+
+  it('each concept takes its own discount and its own VAT: 9,034.00 · 1,445.44 · 424.56', async () => {
+    const c = await classifySold([{ ...LODGING, discount: 1000 }, { ...BREAKFAST, discount: 100 }], onCredit);
+    expect(entry(c)).toEqual(['gasto 9034.00/0.00', 'iva_pendiente_acreditar 1445.44/0.00', 'gasto_no_deducible 424.56/0.00', 'cxp 0.00/10904.00']);
+  });
+
+  it('the panel answered no_deducible takes the breakfast to 6900 and leaves the lodging: 10,000.00 · 1,600.00 · 580.00', async () => {
+    const c = await classifySold([LODGING, BREAKFAST], onCredit, { answers: { consumo_restaurante: 'no_deducible' } });
+    expect(entry(c)).toEqual(['gasto 10000.00/0.00', 'iva_pendiente_acreditar 1600.00/0.00', 'gasto_no_deducible 580.00/0.00', 'cxp 0.00/12180.00']);
+    expect(calls).toEqual([]);
+  });
+
+  it('the panel answer does not reach catering beside a lodging: answered gasto, all 10,500.00 stays deductible', async () => {
+    const c = await classifySold([LODGING, { ...BREAKFAST, key: '90101600' }], onCredit, {
+      answers: { consumo_restaurante: 'no_deducible', food_service_kind: 'gasto' },
+    });
+    expect(entry(c)).toEqual(['gasto 10500.00/0.00', 'iva_pendiente_acreditar 1680.00/0.00', 'cxp 0.00/12180.00']);
+  });
+
+  it('catering, and a meal on the generic key, answered split_85: the lodging beside them stays whole', async () => {
+    for (const food of [{ ...BREAKFAST, key: '90101600' }, { key: '01010101', text: 'Consumo de alimentos', amount: 500 }]) {
+      const c = await classifySold([LODGING, food], onCredit, { answers: { food_service_kind: 'split_85' } });
+      expect(entry(c), food.key).toEqual(MEAL_ALONE);
+    }
+  });
+});
+
+describe('MNE-001-1435 · on credit, a word in a description does not make a meal of an oven, a repair or a rent', () => {
+  const NOT_MEALS: Sold[] = [
+    { key: '48101500', text: 'Horno para restaurante', amount: 1000 },
+    { key: '72101500', text: 'Mantenimiento restaurante Polanco', amount: 1000 },
+    { key: '80131502', text: 'Renta de local para restaurante', amount: 1000 },
+    { key: '10121800', text: 'Comida para perro 20 kg', amount: 1000 },
+  ];
+  it.each(NOT_MEALS)('$key «$text» posts as before, 1,000.00 · 160.00, with no question', async (sold) => {
+    const c = await classifySold([sold], true);
+    expect(ids(c)).not.toContain('food_service_kind');
+    expect(entry(c)).toEqual(WHOLE);
+    expect(c.verdict).toBe('ready');
+  });
+
+  it('merchandise under such a word keeps its cost of sales (5100) without being asked', async () => {
+    const c = await classifySold([NOT_MEALS[3]], true, { merchandiseVendor: true, thresholds: { ...DEFAULT_THRESHOLDS, inventoryPolicy: 'periodico' } });
+    expect(entry(c)).toEqual(['costo_ventas 1000.00/0.00', 'iva_pendiente_acreditar 160.00/0.00', 'cxp 0.00/1160.00']);
+  });
+});
+
+describe('MNE-001-1435 · «gasto» answers that the question does not apply: the invoice keeps the route it had', () => {
+  const generic: Sold = { key: '01010101', text: 'Comida para perro 20 kg', amount: 1000 };
+  const answered = { answers: { food_service_kind: 'gasto' } };
+
+  it.each([['PPD', true], ['PUE', false]])('%s: merchandise goes to 5100, not to 6100; without a merchandise vendor, to 6100', async (_how, onCredit) => {
+    const resale = await classifySold([generic], onCredit, {
+      ...answered, merchandiseVendor: true, thresholds: { ...DEFAULT_THRESHOLDS, inventoryPolicy: 'periodico' },
+    });
+    expect(entry(resale)).toEqual(['costo_ventas 1000.00/0.00', 'iva_pendiente_acreditar 160.00/0.00', 'cxp 0.00/1160.00']);
+    expect(answerWithoutEntry(answered.answers, { lineRoles: new Set(resale.lines.map((l) => l.role)), openedOffRoleAccount: {} })).toBeNull();
+    expect(entry(await classifySold([generic], onCredit, answered))).toEqual(WHOLE);
   });
 });

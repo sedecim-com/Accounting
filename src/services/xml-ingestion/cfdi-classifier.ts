@@ -4,7 +4,7 @@ import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
 import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, restaurantShare, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
+  decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, mealLinesBesideOthers, partOfLines, restaurantShare, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
   RESTAURANT_SPLIT,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
@@ -44,6 +44,8 @@ export interface ProposedLine {
    * the line by concept at that share. Absent, the line carries them whole.
    */
   shareOfConcepts?: string;
+  /** MNE-001-1435: the line numbers that share is of, when other concepts stay whole beside them. Absent, all. */
+  shareLines?: number[];
   /**
    * MNE-001-1056: the VAT of the CFDI this expense line carries in its debit,
    * before any share of it, on an entity whose purchase tax is cost. The
@@ -554,8 +556,13 @@ export async function classifyParsed(
     Object.fromEntries(points.filter((d) => d.id in answers).map((d) => [d.id, answers[d.id]])),
     effectiveThresholds.capitalizedNotDeductible
   );
+  // MNE-001-1435 · The firm's «non-deductible» for restaurant meals moves the meal, not the hotel night billed beside it.
+  const mealBeside = points.some((d) => d.id === 'consumo_restaurante' || d.id === FOOD_TO_CONFIRM) ? mealLinesBesideOthers(facts) : null;
+  const mealAloneNotDeductible =
+    mealBeside !== null && answers.consumo_restaurante === 'no_deducible' && points.some((d) => d.id === 'consumo_restaurante');
   const answeredOverride =
-    'combination' in byDocument ? null : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(points, answers));
+    'combination' in byDocument ? null : ((byDocument.role as AccountRole | null) ??
+      resolveRoleOverride(mealAloneNotDeductible ? points.filter((d) => d.id !== 'consumo_restaurante') : points, answers));
   // Decision review #1507 · A bar is never deductible (LISR art. 28 fr. XX): its expense,
   // with its VAT, goes to the non-deductible role whatever answer kept it as an expense.
   // An answer that makes it something else (an asset, an advance, a third party's) keeps
@@ -631,11 +638,15 @@ export async function classifyParsed(
   const mealAnswer = points.some((d) => d.id === 'consumo_restaurante')
     ? (answers.consumo_restaurante ?? effectiveThresholds.restaurantPolicy)
     : points.some((d) => d.id === FOOD_TO_CONFIRM) ? answers[FOOD_TO_CONFIRM] : undefined;
+  // CONTRACT (MNE-001-1435): only the meal's concepts are cut, each with its own discount and taxes; what is billed beside
+  // them stays whole. Answered non-deductible by the firm, the meal beside them keeps nothing.
   const mealRate =
-    mealAnswer === RESTAURANT_SPLIT &&
-    (roleOverride === null || roleOverride === 'gasto')
-      ? lawFigure(lisr, 'restaurantRate').value
+    roleOverride === null || roleOverride === 'gasto'
+      ? mealAnswer === RESTAURANT_SPLIT
+        ? lawFigure(lisr, 'restaurantRate').value
+        : mealAloneNotDeductible ? '0' : null
       : null;
+  const mealPart = mealRate !== null && mealBeside ? partOfLines(facts, mealBeside) : null;
   // The non-deductible debit apart from the expense line: the split meal's, or the IVA under `vatApart`.
   let notDeductibleApart = new Decimal(0);
 
@@ -657,7 +668,12 @@ export async function classifyParsed(
       .toNumber();
     const split = mealRate !== null && (t.role === 'gasto' || isReceivedVat(t));
     if (split) {
-      const share = restaurantShare(amount, mealRate);
+      const meal = mealPart === null
+        ? new Decimal(amount)
+        : t.role !== 'gasto'
+          ? mealPart.vat
+          : mealPart.net.plus(withItsVat ? mealPart.vat : 0).plus(withItsIeps ? mealPart.ieps : 0);
+      const share = new Decimal(amount).minus(meal).plus(restaurantShare(meal, mealRate)).toDecimalPlaces(2);
       notDeductibleApart = notDeductibleApart.plus(new Decimal(amount).minus(share));
       amount = share.toNumber();
     }
@@ -677,7 +693,9 @@ export async function classifyParsed(
       debit: t.side === 'debit' ? round2(amount) : null,
       credit: t.side === 'credit' ? round2(amount) : null,
       description: (split && t.role === 'gasto'
-        ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
+        ? mealPart === null
+          ? `Deductible share of the meal, ${mealRate} (LISR art. 28 fr. XX)`
+          : `${t.description}, with only the deductible share of its meal, ${mealRate} (LISR art. 28 fr. XX)`
         : withItsVat
           ? vatIntoCost
             ? 'Purchase with its VAT, which this entity does not recover: it is cost of the purchase'
@@ -688,7 +706,7 @@ export async function classifyParsed(
             ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
             : released ? released.description : t.description) +
         (withItsIeps ? '; its IEPS is cost (tratamiento_ieps, LIEPS art. 4)' : ''),
-      ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate } : {}),
+      ...(split && t.role === 'gasto' ? { shareOfConcepts: mealRate, ...(mealBeside ? { shareLines: mealBeside } : {}) } : {}),
       ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
       ...(withItsIeps ? { iepsInCost: iepsWithExpense.toFixed(2) } : {}),
     });
@@ -831,7 +849,7 @@ function resolveRoleOverride(
     const answer = answers[d.id];
     if (!answer) continue;
     const opt = d.options.find((o) => o.value === answer);
-    if (opt?.role) return opt.role as AccountRole;
+    if (opt?.role && !opt.keepsRoute) return opt.role as AccountRole;
   }
   return null;
 }

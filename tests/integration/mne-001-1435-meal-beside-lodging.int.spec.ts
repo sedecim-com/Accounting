@@ -1,0 +1,124 @@
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { v4 as uuidv4 } from 'uuid';
+
+import { query, closeDatabase } from '../../src/database/connection.js';
+import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { seedPolicies, resolvePolicy } from '../../src/services/policy/policy-service.js';
+import { createVendor } from '../../src/services/ap/vendor-service.js';
+import { answerHeldDecision } from '../../src/services/xml-ingestion/decision-answers.js';
+import { PreRegistrationService } from '../../src/services/xml-ingestion/pre-registration-service.js';
+import { construirDiot } from '../../src/services/sat/diot/index.js';
+import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+
+// ============================================================
+// MNE-001-1435 · A MEAL BESIDE A HOTEL NIGHT, ON CREDIT, PAID BY TWO REP.
+//
+// LISR art. 28 fr. XX limits the consumption in the restaurant alone, and LIVA
+// art. 5o. fr. I its VAT. By hand, lodging 10,000.00 + 1,600.00 and breakfast
+// 500.00 + 80.00 = 12,180.00:
+//   6100 10,000.00 and 42.50 · 1135 1,600.00 + 6.80 = 1,606.80 · 6900 457.50 + 73.20 = 530.70.
+// Each half, 6,090.00, pays 840.00 of VAT: 803.40 creditable and 36.60 not. The
+// ledger (1130), the VAT paper and the DIOT say the same in September and October.
+//
+// And a pet-food purchase on the generic key 01010101, which the word «comida»
+// holds: answered `gasto` it is the cost of sales it was (5100), not 6100.
+// ============================================================
+
+const service = new PreRegistrationService();
+type Sold = [key: string, text: string, amount: number];
+const two = (n: number) => n.toFixed(2);
+const stamp = (uuid: string, date: string) =>
+  `<tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="${date}T12:05:00" RfcProvCertif="SAT970701NN3" SelloCFD="s" NoCertificadoSAT="30001" SelloSAT="s"/>`;
+const NAMESPACES = 'xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:pago20="http://www.sat.gob.mx/Pagos20" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0"';
+
+let f: Fixture;
+let taxId: string;
+
+function invoice(uuid: string, rfc: string, sold: Sold[]): string {
+  const base = sold.reduce((s, c) => s + c[2], 0);
+  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" FormaPago="99" MetodoPago="PPD" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(base)}" Total="${two(base * 1.16)}" LugarExpedicion="06600">
+<cfdi:Emisor Rfc="${rfc}" Nombre="Proveedor ${rfc}" RegimenFiscal="601"/><cfdi:Receptor Rfc="${taxId}" Nombre="Demo" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
+<cfdi:Conceptos>${sold.map(([key, text, amount]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${two(amount)}" Importe="${two(amount)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${two(amount)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${two(amount * 0.16)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
+<cfdi:Impuestos TotalImpuestosTrasladados="${two(base * 0.16)}"/><cfdi:Complemento>${stamp(uuid, '2026-08-10')}</cfdi:Complemento></cfdi:Comprobante>`;
+}
+
+/** The REP of one half of the hotel bill. */
+function halfPaid(bill: string, installment: number, date: string, before: number): string {
+  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="P" Folio="${installment}" Fecha="${date}T12:00:00" TipoDeComprobante="P" Moneda="XXX" SubTotal="0" Total="0" LugarExpedicion="06600" Exportacion="01">
+<cfdi:Emisor Rfc="HOT010101AB1" Nombre="Hotel" RegimenFiscal="601"/><cfdi:Receptor Rfc="${taxId}" Nombre="Demo" UsoCFDI="CP01" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
+<cfdi:Conceptos><cfdi:Concepto ClaveProdServ="84111506" ClaveUnidad="ACT" Descripcion="Pago" Cantidad="1" ValorUnitario="0" Importe="0" ObjetoImp="01"/></cfdi:Conceptos>
+<cfdi:Complemento><pago20:Pagos Version="2.0"><pago20:Totales MontoTotalPagos="6090.00"/><pago20:Pago FechaPago="${date}T12:00:00" FormaDePagoP="03" MonedaP="MXN" TipoCambioP="1" Monto="6090.00"><pago20:DoctoRelacionado IdDocumento="${bill}" MonedaDR="MXN" EquivalenciaDR="1" NumParcialidad="${installment}" ImpSaldoAnt="${two(before)}" ImpPagado="6090.00" ImpSaldoInsoluto="${two(before - 6090)}" ObjetoImpDR="02"><pago20:ImpuestosDR><pago20:TrasladosDR><pago20:TrasladoDR BaseDR="5250.00" ImpuestoDR="002" TipoFactorDR="Tasa" TasaOCuotaDR="0.160000" ImporteDR="840.00"/></pago20:TrasladosDR></pago20:ImpuestosDR></pago20:DoctoRelacionado></pago20:Pago></pago20:Pagos>${stamp(uuidv4().toUpperCase(), date)}</cfdi:Complemento></cfdi:Comprobante>`;
+}
+
+async function upload(uuid: string, rfc: string, sold: Sold[]): Promise<string> {
+  const up = await service.processXMLUpload(f.entityId, invoice(uuid, rfc, sold), 'api', f.userId);
+  const id = String(up.preRegistration.id);
+  await query(
+    `UPDATE pre_registrations SET status = 'ready', default_account_id = $3 WHERE id = $1 AND entity_id = $2`,
+    [id, f.entityId, f.cuentas['6100']]
+  );
+  return id;
+}
+
+/** What `bill inbox run` does with it; the lines of the bill's entry. */
+async function run(id: string): Promise<{ bill: string; lines: string[] }> {
+  const row = await query<Record<string, unknown>>(`SELECT * FROM pre_registrations WHERE id = $1 AND entity_id = $2`, [id, f.entityId]);
+  const bill = ((await service.processToAccounting(row.rows[0], f.userId)).bill as { id: string }).id;
+  const { rows } = await query<{ line: string }>(
+    `SELECT a.code || ' ' || COALESCE(l.debit_amount, 0)::numeric(19,2) || '/' || COALESCE(l.credit_amount, 0)::numeric(19,2) AS line
+       FROM bills b JOIN journal_entry_lines l ON l.journal_entry_id = b.journal_entry_id JOIN accounts a ON a.id = l.account_id
+      WHERE b.id = $1 AND b.entity_id = $2 ORDER BY a.code, l.debit_amount DESC`,
+    [bill, f.entityId]
+  );
+  return { bill, lines: rows.map((r) => r.line) };
+}
+
+beforeAll(async () => {
+  f = await crearInquilino('MNE-001-1435 meal beside a hotel night');
+  taxId = (await query<{ tax_id: string }>(`SELECT tax_id FROM legal_entities WHERE id = $1`, [f.entityId])).rows[0].tax_id;
+  await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
+  await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, 'lleva_inventarios', 'periodico', f.userId);
+  for (const [rfc, merchandise] of [['HOT010101AB1', false], ['PET010101AB1', true]] as const) {
+    await createVendor({
+      entity_id: f.entityId, company_name: `Proveedor ${rfc}`, created_by: f.userId, tax_id: rfc, tax_id_type: 'rfc',
+      currency_code: 'MXN', supplies_merchandise: merchandise,
+    });
+  }
+}, 300_000);
+
+afterAll(async () => {
+  await drainAttestations(2000);
+  await closeDatabase();
+});
+
+describe('MNE-001-1435 · a hotel bill with breakfast, on credit', () => {
+  it('cuts the breakfast alone, and two REP credit 803.40 each month in the ledger, the VAT paper and the DIOT', async () => {
+    const uuid = uuidv4().toUpperCase();
+    // Fixture descriptions stay in Spanish: they are invoice data.
+    const hotel = await run(await upload(uuid, 'HOT010101AB1', [['90111800', 'Hospedaje cinco noches', 10000], ['90101501', 'Desayuno', 500]]));
+    expect(hotel.lines).toEqual(['1135 1606.80/0.00', '2110 0.00/12180.00', '6100 10000.00/0.00', '6100 42.50/0.00', '6900 530.70/0.00']);
+
+    for (const [n, date, before] of [[1, '2026-09-10', 12180], [2, '2026-10-05', 6090]] as const) {
+      const rep = await service.processXMLUpload(f.entityId, halfPaid(uuid, n, date, before), 'api', f.userId);
+      await service.processToAccounting(rep.preRegistration, f.userId);
+    }
+    for (const month of [9, 10]) {
+      const diot = await construirDiot({ tenantId: f.tenantId, entityId: f.entityId, anio: 2026, mes: month });
+      const doc = diot.renglones.flatMap((r) => r.documentos).find((d) => d.billId === hotel.bill);
+      expect(doc, `month ${month}`).toMatchObject({ ivaPagado: '803.4000', nonCreditableVat: '36.6000' });
+      const paper = await buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month });
+      expect([paper.figures.creditable.tasa16.iva, paper.ledger.iva_acreditable], `month ${month}`).toEqual(['803.4000', '803.4000']);
+      expect(paper.findings.map((h) => h.codigo)).not.toContain('IVA-WP-CREDITABLE-VS-LEDGER');
+    }
+  }, 180_000);
+});
+
+describe('MNE-001-1435 · food_service_kind answered «gasto»', () => {
+  it('leaves merchandise on the cost of sales it had without the question', async () => {
+    const id = await upload(uuidv4().toUpperCase(), 'PET010101AB1', [['01010101', 'Comida seca para perros 20 kg', 4000]]);
+    await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer: 'gasto' }, f.userId);
+    expect((await run(id)).lines).toEqual(['1135 640.00/0.00', '2110 0.00/4640.00', '5100 4000.00/0.00']);
+  }, 60_000);
+});

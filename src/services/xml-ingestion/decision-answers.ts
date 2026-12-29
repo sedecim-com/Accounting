@@ -111,6 +111,8 @@ export type AnsweredRole = { role: string | null; vatToNonDeductible?: true } | 
  *   answers contradict each other, and the CFDI waits naming them. An answer
  *   that defers (decision review #1511: «not fuel for vehicles», which sends
  *   the cash payment to the general limit) contradicts nothing: it yields.
+ *   One that says the question does not apply (MNE-001-1435, `keepsRoute`) names
+ *   no role on its own: the expense keeps the one it had without the question.
  * - an asset or an inventory answered non-deductible: its IVA is not creditable
  *   (LIVA art. 5o. fr. I), and where it goes is the firm's answer to
  *   `capitalized_purchase_not_deductible`. Any value but
@@ -126,13 +128,13 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
     const d = getDecision(decision);
     const option = answeredPerDocument(d) ? d.options.find((o) => o.value === answer) : undefined;
     const role = option?.role;
-    return d && role ? [{ decision, answer, role, defers: option?.defers === true, offered: d.options.map((o) => o.role) }] : [];
+    return d && role ? [{ decision, answer, role, defers: option?.defers === true, keepsRoute: option?.keepsRoute === true, offered: d.options.map((o) => o.role) }] : [];
   });
   const moves = [...new Set(asked.map((a) => a.role).filter((r) => r !== 'gasto'))];
   const refused = asked.some(
     (a) => a.role === 'gasto' && !a.defers && a.offered.some((r) => r !== undefined && moves.includes(r))
   );
-  if (!refused && moves.length <= 1) return { role: moves[0] ?? (asked.length > 0 ? 'gasto' : null) };
+  if (!refused && moves.length <= 1) return { role: moves[0] ?? (asked.some((a) => !a.keepsRoute) ? 'gasto' : null) };
   const combination = asked.map((a) => `${a.decision} = ${a.answer}`).join(', ');
   const capitalized = moves.length === 2 && moves.includes('gasto_no_deducible') ? moves.find((r) => CAPITALIZED.has(r)) : undefined;
   if (refused || !capitalized) return { combination };
@@ -172,8 +174,8 @@ export function answerWithoutEntry(answers: Record<string, string>, entry: Entry
     return { why: 'combination', answers: together.combination, ...(together.panelKey ? { panelKey: together.panelKey } : {}) };
   }
   const asked = Object.entries(answers).flatMap(([decision, answer]) => {
-    const role = getDecision(decision)?.options.find((o) => o.value === answer)?.role;
-    return role ? [{ decision, answer, role }] : [];
+    const option = getDecision(decision)?.options.find((o) => o.value === answer);
+    return option?.role && !option.keepsRoute ? [{ decision, answer, role: option.role }] : [];
   });
   // Under `vat_to_non_deductible_expense` the non-deductible answer is the IVA's line, which a CFDI with no IVA has not.
   const vatOnly = 'vatToNonDeductible' in together ? 'gasto_no_deducible' : null;

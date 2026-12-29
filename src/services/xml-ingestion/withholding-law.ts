@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type { LegalParameterInForce } from '../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
-import type { CfdiFacts } from './cfdi-facts.js';
+import { partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
 
 // ============================================================
 // WITHHOLDINGS ON FEES AND LEASES, FROM THE LAW (#309, MNE-001-056)
@@ -15,7 +15,9 @@ import type { CfdiFacts } from './cfdi-facts.js';
 // 12-character RFC), the issuer an individual (13). Regime 606 is a lease, and
 // so is a CFDI whose every concept is the lease of real estate, whatever regime
 // it states (MNE-001-1397): LISR 116 and LIVA 1-A II a) ask who pays, who
-// collects and for what, never the regime. Two regimes keep their own rule:
+// collects and for what, never the regime. Rent billed beside another concept
+// is held when the CFDI withholds less than the rent alone owes, and the lease
+// of movable goods owes the VAT only (`leasedPart`). Two regimes keep their own rule:
 // RESICO (626), its 1.25 %, and a resident abroad (610), whose rent is LISR
 // 158's and is not computed here.
 // Regime 612 covers both business and professional activity, and only the
@@ -57,8 +59,13 @@ export type WithholdingCase = 'professional_fees' | 'lease' | 'freight' | 'resic
 
 /** c_ClaveProdServ family of land freight of goods ("transporte de carga por carretera"). */
 const LAND_FREIGHT_PREFIX = '781018';
-/** c_ClaveProdServ family of the lease of real estate. */
-const REAL_ESTATE_LEASE_PREFIX = '801315';
+/** c_ClaveProdServ family of leases: real estate and, in its last keys, movable goods. The VAT of LIVA 1-A II a) reaches them all. */
+const LEASE_PREFIX = '801315';
+/**
+ * The keys of that family that say real estate (generic, dwelling, commercial or industrial, land): the ISR of
+ * LISR 116 is on «inmuebles» alone. 80131505 and 80131506 lease movable goods, and 80131504 does not say which.
+ */
+const REAL_ESTATE_LEASE_KEYS = ['80131500', '80131501', '80131502', '80131503'];
 const RESICO_REGIME = '626';
 /** Residents abroad with no permanent establishment: Title V of the LISR (art. 158), not art. 116. */
 const RESIDENT_ABROAD_REGIME = '610';
@@ -120,7 +127,30 @@ export async function borderFreightNotice(f: CfdiFacts, read: LegalParameterRead
  */
 export function withholdingQualifierOf(f: CfdiFacts): WithholdingCase | null {
   const which = withholdingCaseOf(f);
-  return which === 'resico' && allConceptsIn(f, [REAL_ESTATE_LEASE_PREFIX]) ? 'lease' : which;
+  // The ISR an individual declares on the lease of movable goods is not that of a lease of real estate.
+  if (which === 'lease' && f.issuerRegime !== '606' && !f.clavesProdServ.some(isRealEstateLease)) return null;
+  return which === 'resico' && allConceptsIn(f, [LEASE_PREFIX]) ? 'lease' : which;
+}
+
+const isRealEstateLease = (key: string): boolean => REAL_ESTATE_LEASE_KEYS.includes(key);
+
+/**
+ * MNE-001-1397 · The part of an individual's CFDI that a lease withholding is computed on, by the concepts:
+ * the ISR of LISR 116 on real estate alone, the VAT of LIVA 1-A II a) on every lease. Under regime 612 the
+ * professional services billed beside them are withheld on too (LISR 106). `exact` when the concepts of a
+ * tax are the whole CFDI; otherwise the figure is a floor, since the CFDI may withhold on the rest as well.
+ * Null for a CFDI taken whole: regime 606, or every concept a lease of real estate.
+ */
+function leasedPart(f: CfdiFacts): Record<'isr' | 'iva', { base: Decimal; exact: boolean }> | null {
+  if (f.issuerRegime === '606' || f.clavesProdServ.every(isRealEstateLease)) return null;
+  const fees = (c: ConceptFacts) => f.issuerRegime === '612' && PROFESSIONAL_SERVICE_PREFIXES.some((p) => c.key.startsWith(p));
+  const isr = (c: ConceptFacts) => isRealEstateLease(c.key) || fees(c);
+  const iva = (c: ConceptFacts) => c.key.startsWith(LEASE_PREFIX) || fees(c);
+  const concepts = f.concepts ?? [];
+  return {
+    isr: { base: partOfConcepts(f, isr).net, exact: concepts.every(isr) },
+    iva: { base: partOfConcepts(f, iva).vat, exact: concepts.every(iva) },
+  };
 }
 
 export function withholdingCaseOf(f: CfdiFacts): WithholdingCase | null {
@@ -132,7 +162,13 @@ export function withholdingCaseOf(f: CfdiFacts): WithholdingCase | null {
   if (f.issuerRegime === RESICO_REGIME) return 'resico';
   if (f.issuerRegime === '606') return 'lease';
   // CONTRACT: the inbox and its API refuse such a CFDI when it declares other figures (MNE-001-1397).
-  if (f.issuerRegime !== RESIDENT_ABROAD_REGIME && allConceptsIn(f, [REAL_ESTATE_LEASE_PREFIX])) return 'lease';
+  // One concept of real estate is enough: beside another one its own withholding is a floor (`leasedPart`).
+  if (
+    f.issuerRegime !== RESIDENT_ABROAD_REGIME &&
+    (allConceptsIn(f, [LEASE_PREFIX]) || f.concepts?.some((c) => isRealEstateLease(c.key)))
+  ) {
+    return 'lease';
+  }
   if (f.issuerRegime === '612' && f.isrRetenido > 0) return 'professional_fees';
   return null;
 }
@@ -210,6 +246,7 @@ export async function withholdingByLaw(
     used.push(p);
     return p.value;
   };
+  const part = which === 'lease' ? leasedPart(f) : null;
   let isr = 0;
   let iva = 0;
   if (which === 'freight') {
@@ -228,9 +265,18 @@ export async function withholdingByLaw(
     // services or a real-estate lease. What the CFDI declares is what gets
     // checked, never the proof: a sale that declares VAT withheld is a
     // discrepancy, and so asked.
-    if (allConceptsIn(f, [...PROFESSIONAL_SERVICE_PREFIXES, REAL_ESTATE_LEASE_PREFIX])) {
+    if (allConceptsIn(f, [...PROFESSIONAL_SERVICE_PREFIXES, LEASE_PREFIX])) {
       iva = cents(vat.times(await rate(WITHHOLDING_KEYS.vatThirds)).div(3));
     }
+  } else if (part) {
+    // Over the floor the CFDI's own figure stands; under it, the floor is what the law asks.
+    const owed = (tax: { exact: boolean }, figure: Decimal, declared: number) =>
+      tax.exact ? cents(figure) : Math.max(cents(figure), declared);
+    // No concept of real estate: LISR 116 asks nothing, and the ISR stands as declared.
+    isr = part.isr.base.isZero()
+      ? f.isrRetenido
+      : owed(part.isr, part.isr.base.times(await rate(WITHHOLDING_KEYS.leaseIsr)), f.isrRetenido);
+    iva = owed(part.iva, part.iva.base.times(await rate(WITHHOLDING_KEYS.vatThirds)).div(3), f.ivaRetenido);
   } else {
     isr = cents(base.times(
       await rate(which === 'lease' ? WITHHOLDING_KEYS.leaseIsr : WITHHOLDING_KEYS.professionalFeesIsr)
@@ -242,6 +288,9 @@ export async function withholdingByLaw(
     isr,
     iva,
     basis:
+      (part === null ? '' : part.isr.base.isZero()
+        ? 'a lease of movable goods owes the VAT alone, since LISR 116 is on real estate; '
+        : part.isr.exact ? '' : `the least it owes, on the concepts of rent ${part.isr.base.toFixed(2)} of ${base.toFixed(2)}; `) +
       `${used.map((p) => `${p.key} = ${p.value}`).join(' and ')} ` +
       `(in force on ${onDate}; ${used.map((p) => p.sourceUrl).join(', ')})`,
   };
