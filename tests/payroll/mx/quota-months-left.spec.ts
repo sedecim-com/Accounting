@@ -1,6 +1,8 @@
 import { describe, it, expect } from 'vitest';
 import Decimal from 'decimal.js';
-import { chargedNothingIn, quotaMonthsLeft, storedQuotaInMonth, type ChargedQuotas, type QuotaMonth } from '../../../src/services/payroll/mx/quota-days.js';
+import {
+  chargedNothingIn, quotaMonthsLeft, quotasStillCharged, storedQuotaInMonth, type ChargedQuotas, type PeriodPaycheck, type QuotaMonth,
+} from '../../../src/services/payroll/mx/quota-days.js';
 
 // ============================================================
 // MNE-001-1434 (#329) · A PAYCHECK CALCULATED AFTER ANOTHER OF ITS PERIOD
@@ -108,5 +110,55 @@ describe('MNE-001-1434 · what a second paycheck of the period charged in each m
       quotaMonthsLeft(paycheck('2026-05-01', '2026-05-15', amounts(15)), [paycheck('2026-05-01', '2026-05-10', amounts(10))], amounts(5))
     ).toBeNull();
     expect(storedQuotaInMonth(null, 'imss_employer', '2026-10')).toBeNull();
+  });
+});
+
+describe('MNE-001-1434 · whether the paychecks left of a period still charge what it owes', () => {
+  const [FROM, TO] = ['2026-09-28', '2026-10-04'];
+  const found = (days: number, owed?: number) => ({
+    imss_employee: `${10 * days}`, imss_employer: `${90 * days}`, infonavit_employer: `${25 * days}`, infonavit_credit: `${60 * days}`,
+    ...(owed === undefined ? {} : { owed: { employee: `${10 * owed}`, employer: `${90 * owed}`, infonavit: `${25 * owed}`, credit: `${60 * owed}` } }),
+  });
+  const of = (a: Amounts, elsewhere: PeriodPaycheck['elsewhere'] = null, more: Partial<PeriodPaycheck> = {}): PeriodPaycheck => ({
+    ...paycheck(FROM, TO, a), paycheck_id: 'p', employee_id: 'e', pay_period_id: 'pp', terminated: null, only_ptu: false, elsewhere, ...more,
+  });
+
+  it('two that charged nothing do not cover it, however many they are; one that charges it does', () => {
+    const zero = (paychecks: number) => of(amounts(0), found(7, 7), { paycheck_id: `${paychecks}` });
+    expect(quotasStillCharged([zero(2), zero(1)])).toBe(false);
+    expect(quotasStillCharged([zero(2), zero(1), of(amounts(7))])).toBe(true);
+    expect(quotasStillCharged([])).toBe(false);
+  });
+
+  it('the last one calculated is the measure: one calculated again for less leaves nothing owed', () => {
+    expect(quotasStillCharged([of(amounts(6)), of(amounts(0), found(7, 7))])).toBe(true);
+    expect(quotasStillCharged([of(amounts(0), found(7, 7)), of(amounts(6))])).toBe(false);
+  });
+
+  it('an excess found is not owed, and one side short is enough', () => {
+    expect(quotasStillCharged([of(amounts(0), found(7, 0))])).toBe(true);
+    expect(quotasStillCharged([of(amounts(0), found(7, 3)), of(amounts(3))])).toBe(true);
+    expect(quotasStillCharged([of(amounts(0), found(7, 3)), of({ ...amounts(3), infonavit_credit: 0 })])).toBe(false);
+  });
+
+  it('stored before this rule, it owed what it charged and what it found; PTU alone says nothing of what is owed', () => {
+    expect(quotasStillCharged([of(amounts(1), found(6))])).toBe(false);
+    expect(quotasStillCharged([of(amounts(1), found(6)), of(amounts(6))])).toBe(true);
+    expect(quotasStillCharged([of(amounts(0), found(7, 0), { only_ptu: true }), of(amounts(0), found(7, 7))])).toBe(false);
+  });
+
+  it('the worker\'s quota the employer absorbed is theirs all the same (LSS art. 36)', () => {
+    const absorbed = { ...amounts(7), imss_employee: 0, imss_employer: 700, imss_absorbed: 70 };
+    expect(quotasStillCharged([of(amounts(0), found(7, 7)), of(absorbed)])).toBe(true);
+    expect(quotasStillCharged([of(amounts(0), found(7, 7)), of({ ...absorbed, imss_absorbed: 0 })])).toBe(false);
+  });
+
+  it('a day is charged by a paycheck whose days hold it, when all it owed is', () => {
+    const [until30, until3] = [{ period_end: '2026-09-30' }, { period_end: '2026-10-03' }];
+    expect(quotasStillCharged([of(amounts(3), null, until30)], '2026-10-03')).toBe(false);
+    expect(quotasStillCharged([of(amounts(3), found(3, 6), until3)], '2026-10-03')).toBe(false);
+    expect(quotasStillCharged([of(amounts(3), found(3, 6), until3), of(amounts(3), null, until30)], '2026-10-03')).toBe(true);
+    expect(quotasStillCharged([of(amounts(0), found(7, 0), { period_start: null, period_end: null })], '2026-10-03')).toBe(false);
+    expect(quotasStillCharged([of(amounts(0))], '2026-10-03')).toBe(false);
   });
 });

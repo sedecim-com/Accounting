@@ -799,7 +799,7 @@ export async function calculatePaycheck(
   let subsidyExcessRule: EmploymentSubsidyExcessRule | null = null;
   // What the period's other paychecks already charged of IMSS and INFONAVIT
   // (MNE-001-658): the audit trail says why a quota here is smaller or zero.
-  let contributionsElsewhere: Record<string, string | number> | null = null;
+  let contributionsElsewhere: Record<string, string | number | Record<string, string>> | null = null;
   // The period's days on a leave the IMSS certified, and what each month owes with them out (MNE-001-1258).
   let certifiedLeave: CertifiedLeaveDetail | null = null;
   // Which treatment of the panel the ISR followed, when the paycheck shares
@@ -1499,7 +1499,7 @@ export async function calculatePaycheck(
     if (!onlyPtu && emp.sbc) {
       if (employment.terminated && employment.terminated < periodDays.start) {
         quotaDays.last_day_charged = await lastDayWasCharged({
-          tenantId: input.tenant_id, entityId: period.entity_id, employeeId: input.employee_id, payRunId: scope.run.id, lastDay: employment.terminated,
+          tenantId: input.tenant_id, entityId: period.entity_id, employeeId: input.employee_id,
         });
       }
       notices.push(...quotaDaysNotices({
@@ -1545,6 +1545,13 @@ export async function calculatePaycheck(
         imss_employer: imssEmployer.toFixed(2),
         infonavit_employer: infonavitEmployer.toFixed(2),
         infonavit_credit: infonavitCredit.toFixed(2),
+        // What the period owes now, which tells what those charged in excess (MNE-001-1434).
+        owed: {
+          employee: new Decimal(imssEeOfPeriod.tax_amount).toFixed(2),
+          employer: new Decimal(imssErOfPeriod.tax_amount).toFixed(2),
+          infonavit: new Decimal(infErOfPeriod.tax_amount).toFixed(2),
+          credit: new Decimal(creditOfPeriod).toFixed(2),
+        },
       };
     }
   }

@@ -572,6 +572,81 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       expect(await approvedWith(kept.bonus)).toEqual({});
       expect(await approvedWith(kept.first)).toEqual({});
     });
+
+    it('two paychecks left that charged nothing between them do not cover their period: each says it', async () => {
+      const three = async () => {
+        const period = await newPeriod(...nextWeek(), 'weekly');
+        const employee = await newEmployee('2025-01-06', { credit: '2000' });
+        const number = `Q-${hired}`;
+        const [first, second, third] = [
+          await calculated(inputOf(period, employee, [salary(5000)])),
+          await calculated(inputOf(period, employee, [salary(2000)], 'off_cycle')),
+          await calculated(inputOf(period, employee, [salary(1000)], 'off_cycle')),
+        ];
+        return { period, employee, number, first: first.runId, second: second.runId, third: third.runId };
+      };
+      const gone = await three();
+      await recalculated(gone.first, gone.period, [await newEmployee()]);
+      expect(await approvedWith(gone.second)).toEqual({ [LOST]: [['period', gone.number]], imss_patronal_en_cero: [] });
+      // Control: a lower SBC makes the first charge less than the others found, and it is all the period owes.
+      const kept = await three();
+      await query(`UPDATE employees SET sbc = 450 WHERE id = $1 AND tenant_id = $2`, [kept.employee, f.tenantId]);
+      await recalculated(kept.first, kept.period, [kept.employee]);
+      expect(await approvedWith(kept.second)).toEqual({});
+      expect(await approvedWith(kept.third)).toEqual({});
+    });
+
+    it('a last day whose amounts another paycheck charged is not covered by one that only counts it among its days', async () => {
+      // Charged to 30 September; corrected to 3 October, a second run charges October and the first, again, only September.
+      const shared = async () => {
+        const period = await newPeriod('2026-09-28', '2026-10-04', 'weekly');
+        const employee = await newEmployee('2025-01-06', { left: '2026-09-30', sbc: '500' });
+        const number = `Q-${hired}`;
+        const a = await calculated(inputOf(period, employee, [salary(5000)]));
+        await left(employee, '2026-10-03');
+        const b = await calculated(inputOf(period, employee, [salary(2000)], 'off_cycle'));
+        await recalculated(a.runId, period, [employee]);
+        expect([await charged(a.runId), await charged(b.runId)]).toEqual([
+          expect.objectContaining({ employer: '295.03' }), expect.objectContaining({ employer: '295.03' }),
+        ]);
+        const settle = async () => calculated(inputOf(await newPeriod('2026-10-05', '2026-10-11', 'weekly'), employee, [salary(3000)]));
+        return { number, settle, withoutThem: async () => recalculated(b.runId, period, [await newEmployee()]) };
+      };
+      const gone = await shared();
+      const settlement = await gone.settle();
+      expect(settlement.notices).toEqual([expect.objectContaining({ last_day: 'paid' })]);
+      await gone.withoutThem();
+      expect((await gone.settle()).notices).toEqual([expect.objectContaining({ last_day: 'unpaid' })]);
+      expect(await approvedWith(settlement.runId)).toEqual({ [LOST]: [['last_day', gone.number]], imss_patronal_en_cero: [] });
+      const kept = await shared();
+      expect(await approvedWith((await kept.settle()).runId)).toEqual({});
+    });
+
+    it('an excess taken off is not owed again: a settlement of a week charged before the termination was recorded', async () => {
+      const charge = async (before: boolean) => {
+        const [week, later] = [nextWeek(), nextWeek()];
+        const [period, next] = [await newPeriod(...week, 'weekly'), await newPeriod(...later, 'weekly')];
+        const employee = await newEmployee();
+        const number = `Q-${hired}`;
+        const first = before ? await calculated(inputOf(period, employee, [salary(5000)])) : null;
+        const excess = await calculated(inputOf(next, employee, [salary(5000)]));
+        await left(employee, week[1]);
+        const settlement = await calculated(inputOf(next, employee, [salary(3000)], 'off_cycle'));
+        expect(settlement.notices.map((n) => (n as { reason: string }).reason)).toEqual(['employment_ended', 'quota_days_overcharged']);
+        return { period, next, number, first: first?.runId ?? '', excess: excess.runId, settlement: settlement.runId };
+      };
+      const corrected = await charge(true);
+      await recalculated(corrected.excess, corrected.next, [await newEmployee()]);
+      expect(await approvedWith(corrected.settlement)).toEqual({});
+      expect(await approvedWith(corrected.excess)).toEqual({});
+      // Its last day is what it leans on: gone, that is what is owed, and not the week after it.
+      const lost = await charge(true);
+      await recalculated(lost.excess, lost.next, [await newEmployee()]);
+      await recalculated(lost.first, lost.period, [await newEmployee()]);
+      expect(await approvedWith(lost.settlement)).toEqual({ [LOST]: [['last_day', lost.number]], imss_patronal_en_cero: [] });
+      // Never charged, the excess of the week after does not stand for it.
+      expect(await approvedWith((await charge(false)).settlement)).toEqual({ imss_patronal_en_cero: [] });
+    });
   });
 
   it('a last day inside the period of a paycheck that did not charge it is owed: the settlement and its approval say so', async () => {

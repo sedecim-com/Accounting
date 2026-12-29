@@ -696,12 +696,14 @@ external:
     # accrue IMSS and INFONAVIT for the days of the employment only, and its `warnings` may
     # carry the reasons employment_ended, hired_after_period, leave_past_termination and
     # quota_days_overcharged. A paycheck already calculated keeps its amounts and its days.
+    # A paycheck whose period had others charging quotas also stores what the period owed, by side,
+    # in calculation_details.contributions_charged_by_other_paychecks_of_period.owed.
     # When another paycheck of the period charged quotas over other days, the later one stores
     # what it charged by month in calculation_details.quota_days.months, and the liability by
     # month and the quota sheet read it instead of splitting it over all its days.
     # The findings of `pay-run approve` may carry the new code quotas_no_paycheck_charges: a
-    # paycheck charged less because another one had charged, and none does now (POST
-    # /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of
+    # paycheck charged less because another one had charged, and those left do not charge what
+    # is owed (POST /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of
     # such a paycheck too, where it was silent; share_in_already_settled_month is no longer
     # said of a run that charged nothing in the month.
     # Rollback: revert the commit; nothing is migrated.

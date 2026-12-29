@@ -97,36 +97,104 @@ export function quotaDaysOf(period: { start: string; end: string }, { hired, ter
   return start > end ? { start: null, end: null, days: 0 } : { start, end, days: daysBetween(start, end) + 1 };
 }
 
+/** A paycheck as the cover of its period reads it, with what the whole period owed when it was calculated. */
+export interface PeriodPaycheck extends ChargedQuotas {
+  paycheck_id: string;
+  employee_id: string;
+  pay_period_id: string;
+  /** Its worker's termination date, as recorded now. */
+  terminated: string | null;
+  /** What it stored of the period's other paychecks; one stored before MNE-001-1434 has no `owed`. */
+  elsewhere: ({ [part in Exclude<QuotaPart, 'imss_absorbed'>]: string } & { owed?: Record<QuotaSide, string> }) | null;
+  /** It pays PTU alone: it owes no quota, so it says nothing of what the period owes. */
+  only_ptu: boolean;
+}
+
+const QUOTA_SIDES = ['employee', 'employer', 'infonavit', 'credit'] as const;
+type Sides = Record<QuotaSide, Decimal>;
+
+/** The worker's quota counts as theirs, whoever paid it. */
+const sidesOf = (p: ChargedQuotas): Sides => ({
+  employee: new Decimal(p.imss_employee).plus(p.imss_absorbed),
+  employer: new Decimal(p.imss_employer).minus(p.imss_absorbed),
+  infonavit: new Decimal(p.infonavit_employer),
+  credit: new Decimal(p.infonavit_credit),
+});
+
+/** What the period owed at the calculation of this paycheck: with no other charging, what it charged itself. */
+function owedAt(p: PeriodPaycheck): Sides {
+  const own = sidesOf(p);
+  if (!p.elsewhere) return own;
+  const { elsewhere: { owed, ...found } } = p;
+  return {
+    employee: new Decimal(owed?.employee ?? own.employee.plus(found.imss_employee)),
+    employer: new Decimal(owed?.employer ?? own.employer.plus(found.imss_employer)),
+    infonavit: new Decimal(owed?.infonavit ?? own.infonavit.plus(found.infonavit_employer)),
+    credit: new Decimal(owed?.credit ?? own.credit.plus(found.infonavit_credit)),
+  };
+}
+
+const owesNothing = (owed: Sides) => QUOTA_SIDES.every((side) => owed[side].isZero());
+
 /**
- * Whether a paycheck of another run charged quotas for `day`: it is one of the
- * days that paycheck stored, not only of its pay period. Every argument is SQL.
+ * Whether the paychecks of a period still charge what it owes, and with `day`,
+ * whether they charge that day. By amounts, never by how many paychecks there
+ * are or which days they name: one may have charged nothing, or only the part
+ * another left.
+ *
+ * The measure is the last one calculated: it read the SBC and the dates of
+ * then, and charged what the others had not. After it a paycheck can only go
+ * away. An amount it found in excess is not owed, so losing it uncovers nothing.
+ * `paychecks`: one worker's, of one period, the last calculated first.
  */
-function dayChargedSql(of: { tenant: string; entity: string; employee: string; run: string; day: string }): string {
-  return `EXISTS (
-    SELECT 1
-      FROM (SELECT ${quotaRangeColumns('q', 'qpp.period_start', 'qpp.period_end')}
-              FROM paychecks q
-              JOIN pay_runs qr ON qr.id = q.pay_run_id AND qr.tenant_id = q.tenant_id
-              JOIN pay_periods qpp ON qpp.id = qr.pay_period_id AND qpp.tenant_id = qr.tenant_id
-              JOIN pay_schedules qps ON qps.id = qpp.pay_schedule_id AND qps.tenant_id = qpp.tenant_id
-             WHERE q.tenant_id = ${of.tenant} AND qps.entity_id = ${of.entity} AND q.employee_id = ${of.employee} AND qr.id <> ${of.run}
-               AND qr.status IN ('calculated', 'approved', 'paid') AND q.imss_employer > 0) charged
-     WHERE ${of.day}::date BETWEEN charged.period_start::date AND charged.period_end::date)`;
+export function quotasStillCharged(paychecks: readonly PeriodPaycheck[], day?: string): boolean {
+  const last = paychecks.find((p) => !p.only_ptu && (!day || (p.period_start && p.period_end && p.period_start <= day && day <= p.period_end)));
+  if (!last) return false;
+  const owed = owedAt(last);
+  if (day && owesNothing(owed)) return false;
+  const charged = paychecks.map(sidesOf);
+  return QUOTA_SIDES.every((side) => Decimal.sum(0, ...charged.map((c) => c[side])).toDecimalPlaces(2).gte(owed[side].toDecimalPlaces(2)));
 }
 
 /**
- * Whether a paycheck of another run charged the last day of an employment.
- * Without one, its last days owe quotas nobody charged.
+ * The calculated paychecks of these workers in these pay periods, and in the
+ * one of their last day, the last calculated first.
+ * Scope: tenant and entity in the SQL. One statement.
+ */
+async function periodPaychecks(client: Queryable, ctx: { tenantId: string; entityId: string; employeeIds: string[]; payPeriodIds: string[] }): Promise<PeriodPaycheck[]> {
+  const r = await client.query<PeriodPaycheck>(
+    `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, p.id AS paycheck_id, p.employee_id, pr.pay_period_id,
+            e.termination_date::text AS terminated, p.calculation_details -> $5::text AS elsewhere,
+            NOT EXISTS (SELECT 1 FROM paycheck_earnings pe WHERE pe.paycheck_id = p.id AND pe.earning_type <> $6) AS only_ptu
+       FROM paychecks p
+       JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+       JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+       JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+      WHERE p.tenant_id = $1 AND ps.entity_id = $2 AND p.employee_id = ANY($3::uuid[])
+        AND (pp.id = ANY($4::uuid[]) OR e.termination_date BETWEEN pp.period_start AND pp.period_end)
+        AND pr.status IN ('calculated', 'approved', 'paid')
+      ORDER BY pr.calculated_at DESC NULLS LAST, pr.id`,
+    [ctx.tenantId, ctx.entityId, ctx.employeeIds, ctx.payPeriodIds, CONTRIBUTIONS_ELSEWHERE_DETAIL, PTU_EARNING]
+  );
+  return r.rows;
+}
+
+/** Whether some period charges the last day of the employment, as recorded now. `paychecks`: of one worker. */
+function lastDayCharged(paychecks: readonly PeriodPaycheck[]): boolean {
+  return [...new Set(paychecks.map((p) => p.pay_period_id))].some((id) => {
+    const ofPeriod = paychecks.filter((p) => p.pay_period_id === id);
+    return ofPeriod[0].terminated !== null && quotasStillCharged(ofPeriod, ofPeriod[0].terminated);
+  });
+}
+
+/**
+ * Whether the paychecks of an earlier period charged the last day of an
+ * employment. Without one, its last days owe quotas nobody charged.
  * Scope: tenant and entity in the SQL; the employee, resolved by the caller. One statement.
  */
-export async function lastDayWasCharged(ctx: {
-  tenantId: string; entityId: string; employeeId: string; payRunId: string; lastDay: string;
-}): Promise<boolean> {
-  const r = await query<{ charged: boolean }>(
-    `SELECT ${dayChargedSql({ tenant: '$1', entity: '$5', employee: '$2', run: '$3', day: '$4' })} AS charged`,
-    [ctx.tenantId, ctx.employeeId, ctx.payRunId, ctx.lastDay, ctx.entityId]
-  );
-  return r.rows[0].charged;
+export async function lastDayWasCharged(ctx: { tenantId: string; entityId: string; employeeId: string }): Promise<boolean> {
+  return lastDayCharged(await periodPaychecks({ query }, { ...ctx, employeeIds: [ctx.employeeId], payPeriodIds: [] }));
 }
 
 /** A paycheck that charged no quota, or less, because of another one. */
@@ -142,65 +210,58 @@ export interface LeaningPaycheck {
   own: boolean;
   /** Its calculation found the other paycheck. */
   found: boolean;
-  /** The other paycheck still charges. */
+  /** The paychecks left still charge what is owed. */
   covered: boolean;
 }
 
 /**
  * The paychecks of a run that lean on another run's, and those of the runs
  * approved before it that may lean on this one: it pays their period, or the
- * days their worker left on. Each with whether it is still covered, asked now.
+ * days their worker left on. Each with whether it is still covered, asked now
+ * (`quotasStillCharged`).
  *
- * Of its period, the cover is gone when fewer paychecks than it found charge
- * less than it found: only less is a corrected SBC or date, whose run charged
- * what the period owes, and only fewer is one that charged nothing. A paycheck
- * of PTU alone charges no quota of its own, so it leans on nobody.
- * Scope: tenant and entity in the SQL. One statement, on the approval's transaction.
+ * A paycheck whose period owed nothing leans on no other of it, whatever that
+ * one charged: its worker had left before, and what covers it is the last day.
+ * Nor does one of PTU alone, which charges no quota of its own.
+ * Scope: tenant and entity in the SQL. Two statements, on the approval's transaction.
  */
 export async function leaningPaychecks(client: Queryable, ctx: { tenantId: string; entityId: string; payRunId: string }): Promise<LeaningPaycheck[]> {
-  const amounts = ['imss_employee', 'imss_employer', 'infonavit_employer', 'infonavit_credit'];
-  const r = await client.query<LeaningPaycheck>(
-    `WITH leaning AS (
-       SELECT p.employee_id, e.employee_number AS employee, e.termination_date, pr.id AS run_id, pr.pay_period_id,
-              pp.period_start, pp.period_end, pr.id = $3 AS own,
-              p.calculation_details -> $4::text AS elsewhere,
-              (p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},last_day_charged}')::boolean AS last_day_found
-         FROM pay_runs this
-         JOIN pay_periods tp ON tp.id = this.pay_period_id AND tp.tenant_id = this.tenant_id
-         JOIN pay_runs pr ON pr.tenant_id = this.tenant_id AND (pr.id = this.id OR pr.status IN ('approved', 'paid'))
-         JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
-         JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
-         JOIN paychecks p ON p.pay_run_id = pr.id AND p.tenant_id = pr.tenant_id
-         JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
-        WHERE this.id = $3 AND this.tenant_id = $1 AND ps.entity_id = $2 AND e.entity_id = $2 AND e.country_code = 'MX'
-          AND (pr.id = this.id OR pr.pay_period_id = this.pay_period_id OR e.termination_date BETWEEN tp.period_start AND tp.period_end)
-          AND (p.calculation_details ? $4::text OR p.calculation_details #> '{${QUOTA_DAYS_DETAIL},last_day_charged}' IS NOT NULL)
-          AND EXISTS (SELECT 1 FROM paycheck_earnings pe WHERE pe.paycheck_id = p.id AND pe.earning_type <> $5)
-     )
-     SELECT * FROM (
-     SELECT l.employee, 'last_day' AS "on", l.period_start::text, l.period_end::text, l.termination_date::text AS terminated,
-            l.own, l.last_day_found AS found,
-            ${dayChargedSql({ tenant: '$1', entity: '$2', employee: 'l.employee_id', run: 'l.run_id', day: 'l.termination_date' })} AS covered
-       FROM leaning l
-      WHERE l.last_day_found IS NOT NULL
-     UNION ALL
-     SELECT l.employee, 'period', l.period_start::text, l.period_end::text, NULL, l.own, true,
-            now.paychecks >= (l.elsewhere ->> 'paychecks')::int
-              OR now.amount >= ${amounts.map((a) => `(l.elsewhere ->> '${a}')::numeric`).join(' + ')}
-       FROM leaning l
-       CROSS JOIN LATERAL (
-         SELECT COUNT(*) AS paychecks,
-                COALESCE(SUM(q.imss_employee + q.imss_employer + q.infonavit_employer + q.infonavit_withheld), 0) AS amount
-           FROM paychecks q
-           JOIN pay_runs qr ON qr.id = q.pay_run_id AND qr.tenant_id = q.tenant_id
-          WHERE q.tenant_id = $1 AND q.employee_id = l.employee_id AND qr.pay_period_id = l.pay_period_id
-            AND qr.id <> l.run_id AND qr.status IN ('calculated', 'approved', 'paid')
-       ) now
-      WHERE l.elsewhere IS NOT NULL) found_then
-      ORDER BY employee COLLATE "C", period_start COLLATE "C", "on" COLLATE "C"`,
+  const { rows } = await client.query<Omit<LeaningPaycheck, 'on' | 'found' | 'covered'> & {
+    paycheck_id: string; employee_id: string; pay_period_id: string; leans_on_period: boolean; last_day_found: boolean | null;
+  }>(
+    `SELECT p.id AS paycheck_id, p.employee_id, e.employee_number AS employee, e.termination_date::text AS terminated, pr.pay_period_id,
+            pp.period_start::text, pp.period_end::text, pr.id = $3 AS own,
+            p.calculation_details ? $4::text AS leans_on_period,
+            (p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},last_day_charged}')::boolean AS last_day_found
+       FROM pay_runs this
+       JOIN pay_periods tp ON tp.id = this.pay_period_id AND tp.tenant_id = this.tenant_id
+       JOIN pay_runs pr ON pr.tenant_id = this.tenant_id AND (pr.id = this.id OR pr.status IN ('approved', 'paid'))
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+       JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+       JOIN paychecks p ON p.pay_run_id = pr.id AND p.tenant_id = pr.tenant_id
+       JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+      WHERE this.id = $3 AND this.tenant_id = $1 AND ps.entity_id = $2 AND e.entity_id = $2 AND e.country_code = 'MX'
+        AND (pr.id = this.id OR pr.pay_period_id = this.pay_period_id OR e.termination_date BETWEEN tp.period_start AND tp.period_end)
+        AND (p.calculation_details ? $4::text OR p.calculation_details #> '{${QUOTA_DAYS_DETAIL},last_day_charged}' IS NOT NULL)
+        AND EXISTS (SELECT 1 FROM paycheck_earnings pe WHERE pe.paycheck_id = p.id AND pe.earning_type <> $5)
+      ORDER BY e.employee_number COLLATE "C", pp.period_start, pr.id`,
     [ctx.tenantId, ctx.entityId, ctx.payRunId, CONTRIBUTIONS_ELSEWHERE_DETAIL, PTU_EARNING]
   );
-  return r.rows;
+  if (rows.length === 0) return [];
+  const all = await periodPaychecks(client, {
+    ...ctx, employeeIds: [...new Set(rows.map((r) => r.employee_id))], payPeriodIds: [...new Set(rows.map((r) => r.pay_period_id))],
+  });
+  const byEmployee = new Map<string, PeriodPaycheck[]>();
+  for (const p of all) byEmployee.set(p.employee_id, [...(byEmployee.get(p.employee_id) ?? []), p]);
+  return rows.flatMap(({ paycheck_id, employee_id, pay_period_id, leans_on_period, last_day_found, ...row }): LeaningPaycheck[] => {
+    const paychecks = byEmployee.get(employee_id) ?? [];
+    const ofPeriod = paychecks.filter((p) => p.pay_period_id === pay_period_id);
+    const leaning: LeaningPaycheck[] = [];
+    if (last_day_found !== null) leaning.push({ ...row, on: 'last_day', found: last_day_found, covered: lastDayCharged(paychecks) });
+    const own = ofPeriod.find((p) => p.paycheck_id === paycheck_id);
+    if (leans_on_period && own && !owesNothing(owedAt(own))) leaning.push({ ...row, terminated: null, on: 'period', found: true, covered: quotasStillCharged(ofPeriod) });
+    return leaning;
+  });
 }
 
 /** What a paycheck stored it charged in `month`, or null when it stored no months: then its days split it. */

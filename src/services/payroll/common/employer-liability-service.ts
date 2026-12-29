@@ -6,8 +6,9 @@ import { ValidationError, type ErrorMessageKey } from '../../../utils/errors.js'
 import { getPolicy } from '../../policy/policy-service.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
+import { PTU_EARNING } from '../mx/isr-exemption.js';
 import {
-  chargedNothingIn, chargedQuotasColumns, leaningPaychecks, quotaInMonth, type ChargedQuotas, type LeaningPaycheck,
+  chargedNothingIn, chargedQuotasColumns, leaningPaychecks, quotaInMonth, type ChargedQuotas,
 } from '../mx/quota-days.js';
 import {
   basesIsnDeCorrida,
@@ -538,19 +539,21 @@ async function acumular(
   const propios = await client.query<{
     imss: string;
     recibos: number;
-    contributed_elsewhere: number;
+    of_ptu: number;
     ajenos: number;
   }>(
     `SELECT COALESCE(SUM(p.imss_employer) FILTER (WHERE e.entity_id = $3), 0)::text AS imss,
             COUNT(*) FILTER (WHERE e.entity_id = $3)::int AS recibos,
             COUNT(*) FILTER (WHERE e.entity_id = $3
-                               AND p.calculation_details -> $4::text IS NOT NULL)::int AS contributed_elsewhere,
+                               AND p.calculation_details -> $4::text IS NOT NULL
+                               AND NOT EXISTS (SELECT 1 FROM paycheck_earnings pe
+                                                WHERE pe.paycheck_id = p.id AND pe.earning_type <> $5))::int AS of_ptu,
             COUNT(*) FILTER (WHERE e.entity_id <> $3)::int AS ajenos
        FROM paychecks p
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
       WHERE p.tenant_id = $1 AND p.pay_run_id = $2
         AND e.country_code = 'MX'`,
-    [tenantId, payRunId, entityId, CONTRIBUTIONS_ELSEWHERE_DETAIL]
+    [tenantId, payRunId, entityId, CONTRIBUTIONS_ELSEWHERE_DETAIL, PTU_EARNING]
   );
   const recibosMx = propios.rows[0]?.recibos ?? 0;
   const recibosAjenos = propios.rows[0]?.ajenos ?? 0;
@@ -573,14 +576,12 @@ async function acumular(
   // quota, and its zero says nothing about the SBC. Nor does the zero of a
   // settlement paid in a period after the termination, once the days of that
   // one were charged (MNE-001-1434): without them, or with a hire date after
-  // the period, the zero is said. Whether they still are is asked here: the
-  // other run may have been calculated again without the worker.
+  // the period, the zero is said, whatever another run charged of the period.
+  // Whether they still are is asked here: the other run may have been
+  // calculated again without the worker. A paycheck of PTU owes none.
   const leaning = await leaningPaychecks(client, { tenantId, entityId, payRunId });
-  // A paycheck may lean on both, and is taken off once.
-  const own = (on: LeaningPaycheck['on'], covered: boolean) => leaning.filter((l) => l.own && l.on === on && l.covered === covered);
-  const byPeriod = new Set(own('period', true).map((l) => l.employee));
-  const paychecksThatContribute = recibosMx - (propios.rows[0]?.contributed_elsewhere ?? 0)
-    + own('period', false).length - own('last_day', true).filter((l) => !byPeriod.has(l.employee)).length;
+  // Each paycheck leans on one thing at most, so it is taken off once.
+  const paychecksThatContribute = recibosMx - (propios.rows[0]?.of_ptu ?? 0) - leaning.filter((l) => l.own && l.covered).length;
   if (paychecksThatContribute > 0 && imssPropio.isZero()) {
     hallazgos.push({
       codigo: 'imss_patronal_en_cero',
