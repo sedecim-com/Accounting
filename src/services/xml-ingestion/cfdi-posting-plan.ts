@@ -348,7 +348,8 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   if (lineasGasto.length > 0) {
     // The header rounds its concepts by up to a cent, and each cut of a meal, its share and the line, by one more.
     const cuadra = importeGasto.minus(sumaRenglones).abs().lessThanOrEqualTo(new Decimal('0.01').times(1 + shares.length));
-    const todosConCuenta = opts.renglones.every((r) => cuentaDe(r) !== undefined);
+    // A line with nothing to post needs no account and is on none (MNE-001-1435): a concept given away, a meal that keeps nothing.
+    const todosConCuenta = opts.renglones.every((r, k) => lineAmounts[k].isZero() || cuentaDe(r) !== undefined);
     if (opts.renglones.length > 0 && cuadra && todosConCuenta) {
       desglose = 'abierta';
     } else {
@@ -385,11 +386,13 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       );
     } else {
       // NOTE: the debit side comes from the CFDI's header and the entry must balance exactly, so a
-      // rounding residual of up to one cent stays inside revenue, on the last line.
+      // rounding residual of up to one cent stays inside revenue, on the last line that sells something:
+      // a concept given away has no revenue for it to be of (MNE-001-1435).
       if (!residual.isZero()) {
-        nets[nets.length - 1] = nets[nets.length - 1].plus(residual);
+        const last = nets.reduce((at, n, i) => (n.toDecimalPlaces(2).isZero() && !nets[at].toDecimalPlaces(2).isZero() ? at : i), 0);
+        nets[last] = nets[last].plus(residual);
         avisos.push(
-          `Revenue line ${opts.renglones[nets.length - 1].line_number} carries a rounding residual of ` +
+          `Revenue line ${opts.renglones[last].line_number} carries a rounding residual of ` +
             `${residual.toFixed(2)} so the credits add up to the CFDI's SubTotal − Descuento.`
         );
       }
@@ -427,13 +430,14 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
       // conserva su cuenta y su centro de costo.
       const roleAccount = propuesta.accountCode ? porCodigo.get(propuesta.accountCode) : undefined;
       const coded = opts.renglones.map((r) => cuentaDe(r) as string);
+      const posting = (among: string[]) => among.filter((_, k) => !lineAmounts[k].isZero());
       const takesExpense = OFF_EXPENSE.has(propuesta.role) || propuesta.role === COST_OF_SALES;
       const expense =
         roleAccount && takesExpense && coded.some((a) => a !== roleAccount)
-          ? await expenseAccounts(opts.entityId, coded, propuesta.role === COST_OF_SALES)
+          ? await expenseAccounts(opts.entityId, coded.filter(Boolean), propuesta.role === COST_OF_SALES)
           : new Set<string>();
       const accounts = coded.map((a) => (expense.has(a) ? (roleAccount as string) : a));
-      const elsewhere = accounts.filter((a) => a !== roleAccount);
+      const elsewhere = posting(accounts).filter((a) => a !== roleAccount);
       const finer = propuesta.role === 'activo_fijo' ? await fixedAssetAccounts(opts.entityId, elsewhere) : new Set<string>();
       if (propuesta.accountCode && elsewhere.some((a) => !finer.has(a))) {
         openedOffRoleAccount[propuesta.role] = propuesta.accountCode;

@@ -211,6 +211,20 @@ describe('MNE-001-1435 · posted in whole cents, and with no line of 0.00', () =
     expect((await post([['90111800', 'Hospedaje', 100.005], ['90101501', 'Café', 0.030], ['90101501', 'Té', 0.029]], method)).filter((l) => l.startsWith('6100')))
       .toEqual(['6100 100.01/0.00']);
   }, 60_000);
+
+  // Lodging 1,000.004 and catering 500.004 given away: SubTotal 1,500.01 less Descuento 500.00 is 1,000.01, all of it the
+  // lodging's. The cent went to 6900 with two of the three answers. A bar drink given away took the whole bill there.
+  it.each(['PPD', 'PUE'] as const)('%s: the cent of the header is not of catering given away, whatever the answer, nor is a bar drink the bill', async (method) => {
+    const LODGING = ['1135 160.00/0.00', '2110 0.00/1160.01', '6100 1000.01/0.00'];
+    for (const answer of ['gasto', 'no_deducible', 'split_85']) {
+      const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', [['90111800', 'Hospedaje', 1000.004], ['90101600', 'Banquete de cortesía', 500.004, 500.004]], method);
+      await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+      await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer }, f.userId);
+      expect((await run(id)).lines, answer).toEqual(LODGING);
+    }
+    expect(await post([['90111800', 'Hospedaje', 1000], ['90101502', 'Bebida de cortesía', 200, 200]], method))
+      .toEqual(['1135 160.00/0.00', '2110 0.00/1160.00', '6100 1000.00/0.00']);
+  }, 60_000);
 });
 
 describe('MNE-001-1435 · a firm whose panel answered no_deducible for restaurant meals', () => {

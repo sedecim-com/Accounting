@@ -255,6 +255,31 @@ describe('withholding_accounts_layout: fees and lease withholdings land on the a
     expect(moved).toEqual({ '2142': '1600.00', '2144': '1000.00', '2145': '500.00' });
   }, 240_000);
 
+  // Maintenance 1,000.00 + 160.00, ISR 100.00 and VAT 106.67: 953.33 to pay. A rent given away beside it, 10,000.00 less
+  // 10,000.00, took its 100.00 to 2144. And rent 10,000.00 with maintenance from an issuer of regime 606, ISR 1,000.00 and
+  // 100.00: 11,000.00 + 1,760.00 - 1,100.00 - 1,173.34 = 10,486.66. All 1,100.00 went to 2144.
+  it('by_concept: a rent given away moves no ISR, and regime 606 credits each concept its own', async () => {
+    const e = byLayout.get('by_concept') as Fixture;
+    const maintenance = `<cfdi:Concepto ClaveProdServ="80131801" ClaveUnidad="E48" Descripcion="Mantenimiento" Cantidad="1" ValorUnitario="1000.00" Importe="1000.00" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="1000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="160.00"/></cfdi:Traslados><cfdi:Retenciones><cfdi:Retencion Base="1000.00" Impuesto="001" TipoFactor="Tasa" TasaOCuota="0.100000" Importe="100.00"/><cfdi:Retencion Base="1000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.106667" Importe="106.67"/></cfdi:Retenciones></cfdi:Impuestos></cfdi:Concepto>`;
+    const given = '<cfdi:Concepto ClaveProdServ="80131502" ClaveUnidad="E48" Descripcion="Renta de agosto" Cantidad="1" ValorUnitario="10000.00" Importe="10000.00" Descuento="10000.00" ObjetoImp="01"/>';
+    const rent = maintenance.replace('80131801', '80131502').replace(/"1000\.00"/g, '"10000.00"').replace('"160.00"', '"1600.00"').replace('"100.00"', '"1000.00"').replace('"106.67"', '"1066.67"');
+    const bill = (regime: string, concepts: string, amounts: string, vat: string, withheld: string) =>
+      LEASE.replace('RegimenFiscal="606"', `RegimenFiscal="${regime}"`).replace('SubTotal="8000.00" Total="7626.67"', amounts)
+        .replace(/<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>\s*<cfdi:Impuestos [\s\S]*?<\/cfdi:Impuestos>/, `<cfdi:Conceptos>${concepts}</cfdi:Conceptos><cfdi:Impuestos TotalImpuestosRetenidos="${withheld}" TotalImpuestosTrasladados="${vat}"/>`);
+    const movedBy = async (xml: string) => {
+      const before = await balances(e);
+      await post(e, xml);
+      const after = await balances(e);
+      return Object.fromEntries(Object.keys(after).map((code) => [code, (Number(after[code]) - Number(before[code] ?? 0)).toFixed(2)]));
+    };
+    for (const concepts of [maintenance + given, given + maintenance]) {
+      expect(await movedBy(bill('612', concepts, 'SubTotal="11000.00" Descuento="10000.00" Total="953.33"', '160.00', '206.67')))
+        .toEqual({ '2142': '106.67', '2144': '0.00', '2145': '100.00' });
+    }
+    expect(await movedBy(bill('606', rent + maintenance, 'SubTotal="11000.00" Total="10486.66"', '1760.00', '2273.34')))
+      .toEqual({ '2142': '1173.34', '2144': '1000.00', '2145': '100.00' });
+  }, 240_000);
+
   it('by_concept: approving a lease draft checks the ISR on 2144 and 2145 apart from the VAT on 2142', async () => {
     const e = byLayout.get('by_concept') as Fixture;
     const lines = (isr: string, vat: string): ApprovedLine[] => [

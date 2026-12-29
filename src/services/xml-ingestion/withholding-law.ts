@@ -1,7 +1,7 @@
 import Decimal from 'decimal.js';
 import type { LegalParameterInForce } from '../jurisdiction/legal-parameters.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
-import { partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
+import { billedConcepts, partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
 
 // ============================================================
 // WITHHOLDINGS ON FEES AND LEASES, FROM THE LAW (#309, MNE-001-056)
@@ -89,9 +89,14 @@ export interface WithholdingByLaw {
   /**
    * MNE-001-1397: set when the CFDI bills the rent of real estate beside something else: the ISR of the
    * rent alone, all the ISR the law asks of the CFDI's concepts, and the account qualifier of what is not rent.
+   * `lessor`: the issuer states regime 606, so what the CFDI does not tell apart is the rent's.
    */
-  mixedIsr?: { rent: number; owed: number; rest: WithholdingCase | null };
+  mixedIsr?: { rent: number; owed: number; rest: WithholdingCase | null; lessor?: true };
 }
+
+/** The keys of the concepts an ISR can be withheld on: those with a net amount. One given away decides no account. */
+const keysWithNet = (f: CfdiFacts): string[] =>
+  f.concepts ? billedConcepts(f.concepts, 'net').map((c) => c.key).filter(Boolean) : f.clavesProdServ;
 
 /** Land freight at the 8 % border rate: the texts do not settle its withholding (see above). */
 export function isBorderRateFreight(f: CfdiFacts): boolean {
@@ -133,12 +138,14 @@ export async function borderFreightNotice(f: CfdiFacts, read: LegalParameterRead
  */
 export function withholdingQualifierOf(f: CfdiFacts): WithholdingCase | null {
   const which = withholdingCaseOf(f);
+  const keys = keysWithNet(f);
   // The ISR an individual declares on the lease of movable goods is not that of a lease of real estate.
-  if (which === 'lease' && f.issuerRegime !== '606' && !f.clavesProdServ.some(isRealEstateLease)) return null;
-  return which === 'resico' && f.clavesProdServ.length > 0 && f.clavesProdServ.every(isRealEstateLease) ? 'lease' : which;
+  if (which === 'lease' && f.issuerRegime !== '606' && !keys.some(isRealEstateLease)) return null;
+  return which === 'resico' && keys.length > 0 && keys.every(isRealEstateLease) ? 'lease' : which;
 }
 
 const isRealEstateLease = (key: string): boolean => REAL_ESTATE_LEASE_KEYS.includes(key);
+const isProfessionalService = (key: string): boolean => PROFESSIONAL_SERVICE_PREFIXES.some((p) => key.startsWith(p));
 
 /** An issuer rounds each concept to the cent, so a total may be off by a cent a concept. */
 const withinRounding = (f: CfdiFacts, a: Decimal.Value, b: Decimal.Value): boolean =>
@@ -151,6 +158,11 @@ const withinRounding = (f: CfdiFacts, a: Decimal.Value, b: Decimal.Value): boole
  * firm records the CFDI as declared, so figures declared on both stand whenever they add up, whatever the law says
  * of the rent; declared on one of the two alone they part nothing, unless they are short of the law. Null when
  * none tells the two apart: the CFDI is held and nobody guesses the account.
+ *
+ * How much is withheld and where each amount goes are two rules. An issuer of regime 606 is withheld on the whole CFDI
+ * (`withholdingByLaw`), and what it states on each concept still goes to the account of that concept, as under any other
+ * regime: LISR 114 and 116 are on «el uso o goce temporal de bienes inmuebles», and ask no regime. What it states on one
+ * concept alone, or on none, is a lessor's withholding and is not parted.
  */
 export function isrOfRent(
   f: CfdiFacts, mixed: NonNullable<WithholdingByLaw['mixedIsr']>, booked: number, asIssued = false
@@ -160,7 +172,8 @@ export function isrOfRent(
   const onRent = stated(concepts.filter((c) => isRealEstateLease(c.key)));
   const addsUp = withinRounding(f, stated(concepts), booked);
   const onBoth = onRent.greaterThan(0) && onRent.lessThan(stated(concepts));
-  if (!(addsUp && (withinRounding(f, onRent, mixed.rent) || (asIssued && onBoth)))) {
+  if (mixed.lessor && !(addsUp && onBoth)) return booked;
+  if (!mixed.lessor && !(addsUp && (withinRounding(f, onRent, mixed.rent) || (asIssued && onBoth)))) {
     if (withinRounding(f, mixed.owed, booked)) return mixed.owed === mixed.rent ? booked : Math.min(mixed.rent, booked);
     if (!(addsUp && asIssued && onRent.lessThan(mixed.rent))) return null;
   }
@@ -180,20 +193,20 @@ export const inseparableIsrFinding = (mixed: NonNullable<WithholdingByLaw['mixed
  * professional services billed beside them are withheld on too (LISR 106), at their own rate. `exact` when
  * the concepts of a tax are the whole CFDI; otherwise the figure is a floor, since the CFDI may withhold on
  * the rest as well.
- * Null for a CFDI taken whole: regime 606, or every concept a lease of real estate.
+ * Null for a CFDI taken whole: regime 606, or every concept a lease of real estate. A concept given away is none of them.
  */
 function leasedPart(f: CfdiFacts): {
   isr: { rent: Decimal; fees: Decimal; exact: boolean };
   iva: { base: Decimal; exact: boolean };
 } | null {
-  if (f.issuerRegime === '606' || f.clavesProdServ.every(isRealEstateLease)) return null;
-  const fees = (c: ConceptFacts) => f.issuerRegime === '612' && PROFESSIONAL_SERVICE_PREFIXES.some((p) => c.key.startsWith(p));
+  const paid = billedConcepts(f.concepts ?? [], 'net');
+  if (f.issuerRegime === '606' || keysWithNet(f).every(isRealEstateLease)) return null;
+  const fees = (c: ConceptFacts) => f.issuerRegime === '612' && isProfessionalService(c.key);
   const rent = (c: ConceptFacts) => isRealEstateLease(c.key);
   const iva = (c: ConceptFacts) => c.key.startsWith(LEASE_PREFIX) || fees(c);
-  const concepts = f.concepts ?? [];
   return {
-    isr: { rent: partOfConcepts(f, rent).net, fees: partOfConcepts(f, fees).net, exact: concepts.every((c) => rent(c) || fees(c)) },
-    iva: { base: partOfConcepts(f, iva).vat, exact: concepts.every(iva) },
+    isr: { rent: partOfConcepts(f, rent).net, fees: partOfConcepts(f, fees).net, exact: paid.every((c) => rent(c) || fees(c)) },
+    iva: { base: partOfConcepts(f, iva).vat, exact: billedConcepts(f.concepts ?? []).every(iva) },
   };
 }
 
@@ -206,10 +219,10 @@ export function withholdingCaseOf(f: CfdiFacts): WithholdingCase | null {
   if (f.issuerRegime === RESICO_REGIME) return 'resico';
   if (f.issuerRegime === '606') return 'lease';
   // CONTRACT: the inbox and its API refuse such a CFDI when it declares other figures (MNE-001-1397).
-  // One concept of real estate is enough: beside another one its own withholding is a floor (`leasedPart`).
+  // One concept of real estate that bills something is enough: beside another one its own withholding is a floor (`leasedPart`).
   if (
     f.issuerRegime !== RESIDENT_ABROAD_REGIME &&
-    (allConceptsIn(f, [LEASE_PREFIX]) || f.concepts?.some((c) => isRealEstateLease(c.key)))
+    (allConceptsIn(f, [LEASE_PREFIX]) || f.clavesProdServ.some(isRealEstateLease))
   ) {
     return 'lease';
   }
@@ -292,6 +305,7 @@ export async function withholdingByLaw(
   };
   const part = which === 'lease' ? leasedPart(f) : null;
   const withheldOn = part === null ? base : part.isr.rent.plus(part.isr.fees);
+  const nothingLeased = withheldOn.toDecimalPlaces(2).isZero();
   let mixedIsr: WithholdingByLaw['mixedIsr'];
   let isr = 0;
   let iva = 0;
@@ -308,7 +322,7 @@ export async function withholdingByLaw(
     const resico = await rate(WITHHOLDING_KEYS.resicoIsr);
     isr = cents(base.times(resico));
     const rent = partOfConcepts(f, (c) => isRealEstateLease(c.key)).net;
-    if (rent.greaterThan(0) && !f.clavesProdServ.every(isRealEstateLease)) mixedIsr = { rent: cents(rent.times(resico)), owed: isr, rest: which };
+    if (!rent.toDecimalPlaces(2).isZero() && !keysWithNet(f).every(isRealEstateLease)) mixedIsr = { rent: cents(rent.times(resico)), owed: isr, rest: which };
     // Two thirds of the VAT only on an independent personal service or the use
     // of goods, not on a sale, told from the concepts alone: professional
     // services or a real-estate lease. What the CFDI declares is what gets
@@ -322,7 +336,7 @@ export async function withholdingByLaw(
     const owed = (tax: { exact: boolean }, figure: Decimal, declared: number) =>
       tax.exact ? cents(figure) : Math.max(cents(figure), declared);
     // No concept of real estate: LISR 116 asks nothing, and the ISR stands as declared.
-    if (withheldOn.isZero()) {
+    if (nothingLeased) {
       isr = f.isrRetenido;
     } else {
       const onRent = part.isr.rent.times(await rate(WITHHOLDING_KEYS.leaseIsr));
@@ -332,9 +346,16 @@ export async function withholdingByLaw(
     }
     iva = owed(part.iva, part.iva.base.times(await rate(WITHHOLDING_KEYS.vatThirds)).div(3), f.ivaRetenido);
   } else {
-    isr = cents(base.times(
-      await rate(which === 'lease' ? WITHHOLDING_KEYS.leaseIsr : WITHHOLDING_KEYS.professionalFeesIsr)
-    ));
+    const isrRate = await rate(which === 'lease' ? WITHHOLDING_KEYS.leaseIsr : WITHHOLDING_KEYS.professionalFeesIsr);
+    isr = cents(base.times(isrRate));
+    const keys = keysWithNet(f);
+    if (which === 'lease' && keys.some(isRealEstateLease) && !keys.every(isRealEstateLease)) {
+      const others = keys.filter((k) => !isRealEstateLease(k));
+      mixedIsr = {
+        rent: cents(partOfConcepts(f, (c) => isRealEstateLease(c.key)).net.times(isrRate)), owed: isr,
+        rest: others.every(isProfessionalService) ? 'professional_fees' : null, lessor: true,
+      };
+    }
     iva = cents(vat.times(await rate(WITHHOLDING_KEYS.vatThirds)).div(3));
   }
   return {
@@ -342,7 +363,7 @@ export async function withholdingByLaw(
     isr,
     iva,
     basis:
-      (part === null ? '' : withheldOn.isZero()
+      (part === null ? '' : nothingLeased
         ? 'a lease of movable goods owes the VAT alone, since LISR 116 is on real estate; '
         : part.isr.exact ? '' : `the least it owes, on the concepts of rent ${withheldOn.toFixed(2)} of ${base.toFixed(2)}; `) +
       `${used.map((p) => `${p.key} = ${p.value}`).join(' and ')} ` +

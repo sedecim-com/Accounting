@@ -1,10 +1,10 @@
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
-import { TIPO_RELACION, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
+import { TIPO_RELACION, billedConcepts, extractFacts, hasRelation, relatedUuids, type CfdiFacts } from './cfdi-facts.js';
 import { matchCase, type AccountRole, type CfdiCase } from './cfdi-taxonomy.js';
 import {
-  decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, mealLinesBesideOthers, mealTakes, partOutside, restaurantShare, RESTAURANT_MEAL, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
+  billedSubtotal, decisionsFor, getDecision, isBarBill, lawFigure, lawFiguresNeeded, mealLinesBesideOthers, mealTakes, partInside, partOutside, restaurantShare, RESTAURANT_MEAL, DEFAULT_THRESHOLDS, FOOD_TO_CONFIRM, purchasesToCostOfSales, LAW_KEYS,
   RESTAURANT_SPLIT,
   type DecisionPoint, type LawFigureName, type LawFigures, type PolicyThresholds,
 } from './cfdi-decisions.js';
@@ -90,7 +90,7 @@ export interface Classification {
   decisions: PendingDecision[];
   /** Roles without a configured account in the entity. */
   missingRoles: AccountRole[];
-  /** MNE-001-1435: the decisions answered non-deductible whose concepts come to 0.00: their answer is followed with no line. */
+  /** MNE-001-1435: the decisions answered about concepts that come to 0.00: their answer is followed with no line. */
   answeredOnNothing?: string[];
   /** Prior documents that must be linked (payments, credit notes). */
   linkage: Array<{ uuid: string; amount: number }>;
@@ -488,7 +488,7 @@ export async function classifyParsed(
   // books' currency, at that same rate; the door passes them in that currency.
   if (foreign && opts.foreignRate && facts.direction === 'recibido') {
     const { rate, basis } = opts.foreignRate;
-    facts.subtotalInBooks = { amount: convertirImporte(new Decimal(facts.subtotal).toString(), rate, functional), currency: functional, rate, basis };
+    facts.subtotalInBooks = { amount: convertirImporte(new Decimal(billedSubtotal(facts)).toString(), rate, functional), currency: functional, rate, basis };
   }
 
   // ── MNE-001-922: VAT at 8 % exists only while the border decrees grant it, on the CFDI's date.
@@ -563,16 +563,20 @@ export async function classifyParsed(
   // MNE-001-1435 · «Non-deductible», the firm's for restaurant meals or a person's for the rest of the food, moves
   // the concepts its question is about and not the hotel night billed beside them: those are cut to nothing below.
   // Every concept answered so is the whole CFDI, and the answer names the role of the expense as any other.
-  const meals = ([RESTAURANT_MEAL, FOOD_TO_CONFIRM] as const)
+  // A question whose only concepts were given away moves nothing, whatever its answer: it is left out of all that follows.
+  const asked = ([RESTAURANT_MEAL, FOOD_TO_CONFIRM] as const)
     .filter((id) => points.some((d) => d.id === id))
     .map((id) => ({ id, lines: mealLinesBesideOthers(facts, id) }));
+  const meals = asked.filter((m) => m.lines?.length !== 0);
+  const aboutNothing = new Set<string>(asked.filter((m) => m.lines?.length === 0).map((m) => m.id));
+  const moving = points.filter((d) => !aboutNothing.has(d.id));
   const refusedMeals = meals.filter((m) => answers[m.id] === 'no_deducible');
   const refusedWhole =
     refusedMeals.some((m) => m.lines === null) ||
-    refusedMeals.reduce((n, m) => n + (m.lines?.length ?? 0), 0) === (facts.concepts ?? []).length;
+    refusedMeals.reduce((n, m) => n + (m.lines?.length ?? 0), 0) === billedConcepts(facts.concepts ?? []).length;
   const mealsApart = new Set<string>(refusedWhole ? [] : refusedMeals.map((m) => m.id));
-  const beside = points.filter((d) => !mealsApart.has(d.id));
-  const together = roleOf(points);
+  const beside = moving.filter((d) => !mealsApart.has(d.id));
+  const together = roleOf(moving);
   const besideRole = roleOf(beside);
   // An asset, an advance or a third party's answered beside it keeps judging both answers together.
   const byDocument =
@@ -697,12 +701,12 @@ export async function classifyParsed(
       const taken: number[] = [];
       for (const cut of cuts) {
         taken.push(...(cut.lines ?? []));
-        const outside = partOutside(facts, taken);
+        const ofLine = (part: ReturnType<typeof partOutside>) => (t.role !== 'gasto'
+          ? part.vat
+          : part.net.plus(withItsVat ? part.vat : 0).plus(withItsIeps ? part.ieps : 0));
         const meal = cut.lines === null
           ? whole
-          : mealTakes(whole, t.role !== 'gasto'
-              ? outside.vat
-              : outside.net.plus(withItsVat ? outside.vat : 0).plus(withItsIeps ? outside.ieps : 0));
+          : mealTakes(whole, ofLine(partInside(facts, cut.lines)), ofLine(partOutside(facts, taken)));
         whole = whole.minus(meal);
         takenByMeal.set(cut.id, (takenByMeal.get(cut.id) as Decimal).plus(meal));
         keptOf.push(restaurantShare(meal, cut.share).toFixed(2));
@@ -839,7 +843,10 @@ export async function classifyParsed(
   }
 
   // At the cent, as the entry is.
-  const answeredOnNothing = cuts.map((cut) => cut.id).filter((id) => mealsApart.has(id) && takenByMeal.get(id)?.toDecimalPlaces(2).isZero());
+  const answeredOnNothing = [
+    ...cuts.map((cut) => cut.id).filter((id) => mealsApart.has(id) && takenByMeal.get(id)?.toDecimalPlaces(2).isZero()),
+    ...[...aboutNothing].filter((id) => id in answers),
+  ];
 
   const hasBlocking = pending.some((p) => p.severity === 'blocking');
   const verdict: Verdict =

@@ -182,10 +182,33 @@ export interface CfdiFacts {
   usoCfdi?: string;
   /** Items with key 84111506 (advance payment) or an advance-payment description. */
   esAnticipo: boolean;
+  /** The keys and the descriptions of what the CFDI bills: a concept discounted whole is in neither (`billedConcepts`). */
   clavesProdServ: string[];
   conceptosDescripcion: string;
-  /** Every concept, in the order of the file. `extractFacts` always sets it. */
+  /** Every concept, in the order of the file, the ones given away too. `extractFacts` always sets it. */
   concepts?: ConceptFacts[];
+  /** The part of `subtotal` that is of concepts given away: what they state before the discount that takes it all. */
+  givenAway?: number;
+}
+
+/**
+ * MNE-001-1397, MNE-001-1435 · The concepts that bill something, and so the only ones that decide anything: what kind of
+ * purchase the CFDI is, what is withheld on it and on which account. One discounted whole has no amount for a rule to act
+ * on, so its key, its words and its presence count for nothing. `by` says which amounts count: any, or the net alone for
+ * the ISR, which is withheld on it. The concepts of one key are measured together, at the cent the ledger posts, so a
+ * thousand calls of 0.004 are 4.00 and one leftover of 0.004 is nothing. A CFDI that bills nothing is read whole.
+ */
+export function billedConcepts(concepts: readonly ConceptFacts[], by: 'any' | 'net' = 'any'): readonly ConceptFacts[] {
+  const amounts = (c: ConceptFacts) => (by === 'net' ? [c.net] : [c.net, c.vat, c.ieps]);
+  const ofKey = new Map<string, Decimal[]>();
+  for (const c of concepts) {
+    const before = ofKey.get(c.key);
+    ofKey.set(c.key, amounts(c).map((a, i) => (before?.[i] ?? new Decimal(0)).plus(a)));
+  }
+  const billed = concepts.filter(
+    (c) => amounts(c).some((a) => a !== 0) && (ofKey.get(c.key) ?? []).some((sum) => !sum.toDecimalPlaces(2).isZero())
+  );
+  return billed.length > 0 ? billed : concepts;
 }
 
 /**
@@ -254,6 +277,10 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
 
   const tax = breakdownTaxes(cfdi);
   const pagos = extractPagos(cfdi);
+  const concepts = cfdi.conceptos.map(conceptFacts);
+  const billed = billedConcepts(concepts);
+  const counts = new Set(billed);
+  const givenAway = cfdi.conceptos.reduce((s, c, i) => (counts.has(concepts[i]) ? s : s.plus(num(c.importe))), new Decimal(0));
 
   return {
     uuid: cfdi.timbreFiscalDigital?.uuid ?? '',
@@ -286,10 +313,11 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
     relations: cfdi.cfdiRelacionados,
 
     usoCfdi: cfdi.receptor.usoCFDI,
-    esAnticipo: detectAnticipo(cfdi),
-    clavesProdServ: cfdi.conceptos.map((c) => c.claveProdServ).filter(Boolean),
-    conceptosDescripcion: cfdi.conceptos.map((c) => c.descripcion).join(' | ').slice(0, 500),
-    concepts: cfdi.conceptos.map(conceptFacts),
+    esAnticipo: detectAnticipo(billed),
+    clavesProdServ: billed.map((c) => c.key).filter(Boolean),
+    conceptosDescripcion: billed.map((c) => c.description).join(' | ').slice(0, 500),
+    concepts,
+    ...(givenAway.isZero() ? {} : { givenAway: givenAway.toNumber() }),
   };
 }
 
@@ -331,7 +359,8 @@ function breakdownTaxes(cfdi: CFDIParsed) {
     const traslados = c.impuestos?.traslados ?? [];
     const tieneIva = traslados.some((t) => impuestoClave(t.impuesto) === '002');
     if (!tieneIva && objetoImpClave(c.objetoImp) === '01') {
-      exento = exento.plus(num(c.importe));
+      // Net of its discount: the base of a freight withholding leaves out what the exempt concept bills, not its list price.
+      exento = exento.plus(num(c.importe)).minus(num(c.descuento));
     }
 
     for (const t of traslados) {
@@ -525,9 +554,9 @@ export function relatedUuids(f: WithRelations, ...tipos: string[]): string[] {
     .flatMap((r) => r.uuids);
 }
 
-function detectAnticipo(cfdi: CFDIParsed): boolean {
-  if (cfdi.conceptos.some((c) => c.claveProdServ === CLAVE_ANTICIPO)) return true;
+function detectAnticipo(billed: readonly ConceptFacts[]): boolean {
+  if (billed.some((c) => c.key === CLAVE_ANTICIPO)) return true;
   // Matches the Spanish word "anticipo" in real invoice data — do not translate.
-  const desc = cfdi.conceptos.map((c) => c.descripcion ?? '').join(' ').toLowerCase();
+  const desc = billed.map((c) => c.description).join(' ').toLowerCase();
   return /\banticipo\b/.test(desc);
 }

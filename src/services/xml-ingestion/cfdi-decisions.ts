@@ -1,5 +1,5 @@
 import Decimal from 'decimal.js';
-import { partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
+import { billedConcepts, partOfConcepts, type CfdiFacts, type ConceptFacts } from './cfdi-facts.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import type { TranslationKey } from '../../i18n/index.js';
 import { getPolicySpec } from '../policy/pending-catalog.js';
@@ -201,15 +201,20 @@ const cashAmountText = (f: CfdiFacts): string =>
  * MNE-001-1058 · The subtotal the panel's thresholds are measured against: in the
  * books' currency at the rate the door converts the CFDI at (`subtotalInBooks`), as
  * the CFDI states it otherwise. The door passes the thresholds in that same currency.
+ * What the CFDI gives away is no part of it: a gift does not make an expense an asset (MNE-001-1435).
  */
-const thresholdSubtotal = (f: CfdiFacts): number => (f.subtotalInBooks ? Number(f.subtotalInBooks.amount) : f.subtotal);
+const thresholdSubtotal = (f: CfdiFacts): number => (f.subtotalInBooks ? Number(f.subtotalInBooks.amount) : billedSubtotal(f));
+
+/** The subtotal, before any discount, of the concepts that bill something. */
+export const billedSubtotal = (f: CfdiFacts): number =>
+  f.givenAway === undefined ? f.subtotal : new Decimal(f.subtotal).minus(f.givenAway).toDecimalPlaces(2).toNumber();
 
 /** «1,500.00 USD = 27,750.00 MXN at 18.5 (received_cfdi_exchange_rate = document_rate)», or the CFDI's own subtotal. */
 const subtotalText = (f: CfdiFacts): string =>
   f.subtotalInBooks
-    ? `${money(f.subtotal, f.moneda)} = ${money(Number(f.subtotalInBooks.amount), f.subtotalInBooks.currency)} ` +
+    ? `${money(billedSubtotal(f), f.moneda)} = ${money(Number(f.subtotalInBooks.amount), f.subtotalInBooks.currency)} ` +
       `at ${f.subtotalInBooks.rate} (received_cfdi_exchange_rate = ${f.subtotalInBooks.basis})`
-    : money(f.subtotal, f.moneda);
+    : money(billedSubtotal(f), f.moneda);
 
 const receivedInvoice = (f: CfdiFacts): boolean => f.direction === 'recibido' && f.tipo === 'I';
 
@@ -250,9 +255,13 @@ export const FOOD_TO_CONFIRM = 'food_service_kind';
  * question takes the restaurant keys; the person's, catering, a cafeteria and the generic key whose description
  * names a meal, also beside a restaurant key: what that concept was is still unknown. An oven for a restaurant
  * or food for a dog states by its own key what it is: only a PUE with no other meal reads the word on it.
+ * `among` are the concepts read: the ones that bill something, since a meal given away is no part of any amount.
  */
-function mealLines(f: CfdiFacts): Record<typeof RESTAURANT_MEAL | typeof FOOD_TO_CONFIRM, number[]> {
-  const linesOf = (is: (c: ConceptFacts) => boolean) => (f.concepts ?? []).flatMap((c, i) => (is(c) ? [i + 1] : []));
+function mealLines(
+  f: CfdiFacts, among: readonly ConceptFacts[] = billedConcepts(f.concepts ?? [])
+): Record<typeof RESTAURANT_MEAL | typeof FOOD_TO_CONFIRM, number[]> {
+  const read = new Set(among);
+  const linesOf = (is: (c: ConceptFacts) => boolean) => (f.concepts ?? []).flatMap((c, i) => (read.has(c) && is(c) ? [i + 1] : []));
   const restaurant = linesOf((c) => isRestaurantKey(c.key));
   const toConfirm = linesOf((c) => isAskedFoodKey(c.key) || namesMealOnGenericKey(c));
   return {
@@ -265,22 +274,37 @@ function mealLines(f: CfdiFacts): Record<typeof RESTAURANT_MEAL | typeof FOOD_TO
  * Decision review #1507 · Food that is not a restaurant meal by its key: catering or a
  * cafeteria, or a meal only its description names. The panel's answer on restaurant
  * meals does not reach it and it is not split until a person answers for the CFDI.
- * MNE-001-1435: on credit the description is read only of a concept on the generic key.
+ * MNE-001-1435: on credit the description is read only of a concept on the generic key. Food given away is asked too,
+ * and its answer moves nothing (`mealLinesBesideOthers`).
  */
 const isFoodToConfirm = (f: CfdiFacts): boolean =>
   receivedInvoice(f) &&
   !isBarBill(f) &&
   (hasAskedFoodKey(f) ||
-    mealLines(f)[FOOD_TO_CONFIRM].length > 0 ||
+    foodAsked(f).length > 0 ||
     (f.metodoPago !== 'PPD' && !isRestaurantMeal(f) && MEAL_WORDS.test(f.conceptosDescripcion)));
 
-/** The concepts of a question, or null when they are the whole CFDI. */
+/** The lines the question on food names: the ones that bill something, or the ones given away when none does. */
+const foodAsked = (f: CfdiFacts): number[] => {
+  const billed = mealLines(f)[FOOD_TO_CONFIRM];
+  return billed.length > 0 ? billed : mealLines(f, f.concepts ?? [])[FOOD_TO_CONFIRM];
+};
+
+/**
+ * The concepts of a question that bill something: null when they are all the CFDI bills, and none when the only ones it
+ * asks about were given away. An answer on none of them moves no amount and no account.
+ */
 export function mealLinesBesideOthers(f: CfdiFacts, question: typeof RESTAURANT_MEAL | typeof FOOD_TO_CONFIRM): number[] | null {
   const lines = mealLines(f)[question];
-  return lines.length === 0 || lines.length === (f.concepts ?? []).length ? null : lines;
+  if (lines.length === 0 && question === FOOD_TO_CONFIRM && foodAsked(f).length > 0) return [];
+  return lines.length === 0 || lines.length === billedConcepts(f.concepts ?? []).length ? null : lines;
 }
 
-/** The net amount, VAT and IEPS of the concepts outside those lines. */
+/** The net amount, VAT and IEPS of the concepts of those lines, and of the concepts outside them. */
+export const partInside = (f: CfdiFacts, lines: readonly number[]) => {
+  const inside = new Set(lines.map((n) => (f.concepts ?? [])[n - 1]));
+  return partOfConcepts(f, (c) => inside.has(c));
+};
 export const partOutside = (f: CfdiFacts, lines: readonly number[]) => {
   const inside = new Set(lines.map((n) => (f.concepts ?? [])[n - 1]));
   return partOfConcepts(f, (c) => !inside.has(c));
@@ -289,10 +313,11 @@ export const partOutside = (f: CfdiFacts, lines: readonly number[]) => {
 /**
  * MNE-001-1435 · What `lines` take of an amount of the CFDI: the amount less what stands outside them, at the
  * cent. The cent the CFDI's own rounding leaves falls on the meal and never on a VAT credit or an expense
- * nothing else on the CFDI states.
+ * nothing else on the CFDI states. Lines whose own part of that amount, `inside`, is 0.00 take none of it, that cent
+ * included: a meal that was given away has no residue of its own.
  */
-export const mealTakes = (amount: Decimal.Value, outside: Decimal): Decimal =>
-  Decimal.max(0, new Decimal(amount).minus(outside.toDecimalPlaces(2)));
+export const mealTakes = (amount: Decimal.Value, inside: Decimal, outside: Decimal): Decimal =>
+  inside.toDecimalPlaces(2).isZero() ? new Decimal(0) : Decimal.max(0, new Decimal(amount).minus(outside.toDecimalPlaces(2)));
 
 /** What the CFDI's concepts cost, less its discount: the amount its expense posts, so the one a question quotes. */
 const netOfDiscount = (f: CfdiFacts): number => new Decimal(f.subtotal).minus(f.descuento).toNumber();
@@ -328,7 +353,8 @@ export function lawFiguresNeeded(
   // Decision review #1507: food asked per document reads the rate only once a person answered split_85.
   if (
     (decisionIds.includes(RESTAURANT_MEAL) && (meal === undefined || meal === RESTAURANT_SPLIT) && isRestaurantMeal(f)) ||
-    (decisionIds.includes(FOOD_TO_CONFIRM) && answers[FOOD_TO_CONFIRM] === RESTAURANT_SPLIT && isFoodToConfirm(f))
+    (decisionIds.includes(FOOD_TO_CONFIRM) && answers[FOOD_TO_CONFIRM] === RESTAURANT_SPLIT && isFoodToConfirm(f) &&
+      mealLinesBesideOthers(f, FOOD_TO_CONFIRM)?.length !== 0)
   ) {
     needed.push('restaurantRate');
   }
@@ -514,7 +540,7 @@ export const DECISIONS: DecisionPoint[] = [
       const rate = lawFigure(law, 'restaurantRate');
       const beside = mealLinesBesideOthers(f, RESTAURANT_MEAL);
       const net = netOfDiscount(f);
-      const meal = beside ? mealTakes(net, partOutside(f, beside).net).toNumber() : net;
+      const meal = beside ? mealTakes(net, partInside(f, beside).net, partOutside(f, beside).net).toNumber() : net;
       const deductible = restaurantShare(meal, rate.value);
       return (
         `${f.emisorNombre} · ${money(meal, f.moneda)}` +
@@ -544,12 +570,13 @@ export const DECISIONS: DecisionPoint[] = [
     context: (f) => {
       const beside = mealLinesBesideOthers(f, FOOD_TO_CONFIRM);
       const net = netOfDiscount(f);
+      const concepts = f.concepts ?? [];
       return `${f.emisorNombre} · ` +
       (beside
-        ? `${money(mealTakes(net, partOutside(f, beside).net).toNumber(), f.moneda)} of ${money(net, f.moneda)}, only line ${beside.join(', ')}`
+        ? `${money(mealTakes(net, partInside(f, beside).net, partOutside(f, beside).net).toNumber(), f.moneda)} of ${money(net, f.moneda)}, only line ${foodAsked(f).join(', ')}`
         : money(net, f.moneda)) +
-      ` · product keys ${f.clavesProdServ.join(', ')} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
-      (hasAskedFoodKey(f)
+      ` · product keys ${concepts.map((c) => c.key).join(', ')} · "${concepts.map((c) => c.description).join(' | ').slice(0, 160)}"\n` +
+      (concepts.some((c) => isAskedFoodKey(c.key))
         ? 'Its product key is catering or a cafeteria (c_ClaveProdServ 901016xx, 901017xx). A canteen for the ' +
           'workers is deductible only within LISR art. 28 fr. XXI; a meal in a restaurant only at the share of fr. XX.'
         : 'Only its description names a meal: its product key does not.') +

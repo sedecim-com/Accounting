@@ -332,9 +332,14 @@ provides:
     # 10,000.00 beside consulting 5,000.00: 1,000.00 and 500.00; it used to go whole to 2145, RESICO
     # included), and a CFDI that does not tell the two apart answers the same 422. Under
     # withholding_mismatch = record_as_issued the ISR its concepts declare on both stands as declared
-    # (900.00 and 100.00), whatever the law says of the rent and whatever VAT is withheld. The ISR of a
-    # RESICO lease of movable goods goes to 2145, no longer to 2144. /bulk, `bill inbox run` and a
-    # batch give the same refusal. Rollback: revert the commits; nothing is migrated.
+    # (900.00 and 100.00), whatever the law says of the rent and whatever VAT is withheld. Under regime
+    # 606 the withholding is still computed on the whole CFDI, and what it declares on both concepts is
+    # credited by concept too, with that answer or without it (1,000.00 to 2144 and 100.00 to 2145; it
+    # used to go whole to 2144); declared on one concept alone, or on none, it stays whole on 2144. The
+    # ISR of a RESICO lease of movable goods goes to 2145, no longer to 2144. A concept whose Descuento is
+    # its whole amount decides nothing here: neither the kind of withholding, nor its base, nor its
+    # account. /bulk, `bill inbox run` and a batch give the same refusal. Rollback: revert the commits;
+    # nothing is migrated.
     # CONTRACT (MNE-001-1435): the same doors split the restaurant meal of a PPD CFDI as they
     # split a PUE's, by the panel key politica_restaurantes: of 2,000.00 + 320.00, 170.00 to the
     # expense, 27.20 to 1135 and 2,122.80 to 6900; the DIOT of the month it is paid declares
@@ -356,7 +361,11 @@ provides:
     # account of the role (6100) and the bill line to state the gross. A CFDI that is all of it a
     # meal answered no_deducible stays on 6900 with its VAT when gasto_vs_activo (or another
     # question that keeps it an expense) is answered gasto: 23,200.00, where 20,000.00 went to the
-    # expense and 3,200.00 to the VAT credit. Rollback: revert the
+    # expense and 3,200.00 to the VAT credit. A concept whose Descuento is its whole amount decides no
+    # account and takes no cent of the header: lodging 1,000.004 beside catering of 500.004 given away
+    # posts 1,000.01 on the lodging whatever food_service_kind is answered (it is still asked). Nor is
+    # it read as a bar, an advance, a fuel or a fixed asset, all of which took or held the whole CFDI,
+    # nor counted in the capitalization and prepaid thresholds. Rollback: revert the
     # commits; nothing is migrated, and a bill already posted keeps its entry and its lines.
     # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens
     # the session with the service of `bank reconciliation open`. It answers 422 when the
