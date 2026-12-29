@@ -653,8 +653,10 @@ provides:
     # A run is out of the month's row only for the months its own rows cover, and
     # `provision_cuotas_patronales` = mensual_al_cierre no longer deletes a row of a run whose
     # month is already settled: with one month of a run deposited, the other used to be lost.
-    # A void also answers with exit code 5 (payrun.void.month_undetermined) when a worker is of
-    # another company today and the month's row adds up neither with them nor without them.
+    # A void also answers with exit code 5 (payrun.void.month_undetermined) when a worker has
+    # changed company and the amount of the month's row does not say whom it counted: no
+    # choice of workers adds up to it, or two choices leave the other runs different amounts. The
+    # run is the same however its id is typed (capitals, braces, no hyphens).
     # Rollback: revert the commit; nothing is migrated, and a run already voided stays so.
     # CONTRACT (MNE-001-1245, compatible, #1416): of a PAID run that gave the employment subsidy
     # to a worker whose record today is not of wages, `pay-run void` refuses with the ISR missing

@@ -17110,9 +17110,9 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'paid, so this one may be in it: {rows}. Settle the payment with the authority and keep the run; what a worker is still owed goes ' +
     'in another run of the period. Nothing was written.',
   'payrun.void.month_undetermined':
-    'Pay run {run} is not voided: some worker of the runs of the month is in another company today, and the row of the month with the ' +
-    'employer quotas does not add up with them or without them, so what the other runs owe cannot be told: {rows}. Put each worker back in the company ' +
-    'they had when their run was approved, and void it then. Nothing was written.',
+    'Pay run {run} is not voided: a worker of the runs of the month has changed company, and the amount of the row of the month with ' +
+    'the employer quotas does not say whom it counted, so what the other runs owe cannot be told: {rows}. Keep the run; what a worker ' +
+    'is still owed goes in another run of the period. Nothing was written.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} is not valid: use one of {allowed}. Nothing was written.',
   'paycalendar.number_invalid': '{flag} {value} is not valid: use a whole number from {min} to {max}.',

@@ -15767,9 +15767,9 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'ésta puede estar en él: {rows}. Aclara el pago con la autoridad y conserva la corrida; lo que todavía se le deba a un trabajador va ' +
     'en otra corrida del periodo. No se escribió nada.',
   'payrun.void.month_undetermined':
-    'La corrida {run} no se anula: algún trabajador de las corridas del mes está hoy en otra empresa, y el renglón del mes con las ' +
-    'cuotas patronales no cuadra ni con ellos ni sin ellos, así que no se puede saber qué deben las demás corridas: {rows}. Regresa a cada trabajador a la ' +
-    'empresa que tenía cuando se aprobó su corrida y anúlala entonces. No se escribió nada.',
+    'La corrida {run} no se anula: un trabajador de las corridas del mes cambió de empresa, y el importe del renglón del mes con las cuotas ' +
+    'patronales no dice a quiénes contó, así que no se puede saber qué deben las demás corridas: {rows}. Conserva la corrida; lo que ' +
+    'todavía se le deba a un trabajador va en otra corrida del periodo. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --
   'paycalendar.value_invalid': '{flag} {value} no es válido: usa uno de {allowed}. No se escribió nada.',
   'paycalendar.number_invalid': '{flag} {value} no es válido: usa un número entero de {min} a {max}.',

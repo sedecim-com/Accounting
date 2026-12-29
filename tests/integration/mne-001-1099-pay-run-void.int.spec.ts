@@ -607,6 +607,27 @@ describe('the employer quotas booked once a month', () => {
     expect(await taxes(null, '2026-09')).toEqual(before);
   });
 
+  it.each([
+    ['as it is', 1, (id: string) => id],
+    ['in capitals', 2, (id: string) => id.toUpperCase()],
+    ['with no hyphens', 3, (id: string) => id.replaceAll('-', '')],
+    ['in braces', 4, (id: string) => `{${id}}`],
+  ])('the run typed %s is the same run: refused once its quota is deposited, and pending it leaves no row', async (_how, day, typed) => {
+    const id = await fortnight(`2026-10-0${day + 1}`, '2026-10-15');
+    const { rows: [own] } = await query<{ status: string }>(
+      `SELECT status FROM employer_tax_liabilities WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-10-01' AND tax_type = 'infonavit_employer'`, [f.entityId]);
+    expect(own.status).toBe('pending');
+    const settle = (status: string) => query(
+      `UPDATE employer_tax_liabilities SET status = $2 WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-10-01' AND tax_type = 'infonavit_employer'`, [f.entityId, status]);
+    await settle('deposited');
+    const before = [await statusOf(id), await taxes(null, '2026-10'), await balances()];
+    await expect(undo(typed(id))).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_not_pending' } });
+    expect([await statusOf(id), await taxes(null, '2026-10'), await balances()]).toEqual(before);
+    await settle('pending');
+    expect((await undo(typed(id))).quotas.map((q) => q.now)).toEqual([null, null]);
+    expect([await statusOf(id), await taxes(null, '2026-10')]).toEqual(['voided', []]);
+  });
+
   // The row keeps an amount and a status, not its runs: of two runs with the same quota, either one adds up.
   it('a second run approved after the deposit of the first: neither is voided, and a run with no quota is', async () => {
     const book = async () => ({ rows: await taxes(null, '2026-12'), balances: await balances() });
@@ -668,6 +689,14 @@ describe('the employer quotas booked once a month', () => {
       await approvePayRun(id, f.userId, scope);
       return id;
     };
+    /** An approved run of 2 to 14 November in a second calendar: the days of another run of the case, with other workers. */
+    const fromAnotherCalendar = async (employees: string[]): Promise<string> => {
+      const other = uuidv4();
+      await query(
+        `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+         VALUES ($1, $2, $3, 'Beside it', 'quincenal', 'MX', '2026-01-01', true)`, [other, f.tenantId, f.entityId]);
+      return runIn(await period('2026-11-02', '2026-11-14', '2026-11-14', other), 'approved', employees);
+    };
     beforeAll(async () => { sister = (await crearEntidadHermana(f, 'MNE-001-1099 · where they went')).entityId; });
     beforeEach(async () => {
       calendar = uuidv4();
@@ -701,17 +730,71 @@ describe('the employer quotas booked once a month', () => {
       expect(await taxes(null, '2026-11')).toEqual([]);
     });
 
-    it('one was already of the other company at the approval and one left later: refused, with nothing written', async () => {
+    it('one was already of the other company at the approval and one left later: the only run of the month leaves nothing', async () => {
       const id = await leftBeforeApproval('2026-11-01', '2026-11-15', worker, worker[1]);
-      // Only the first one is in the row, and it adds up: the run is taken out.
       expect((await undo(id, { dryRun: true })).quotas.map((q) => q.now)).toEqual([null, null]);
       await move([worker[0]], sister);
-      const before = await everything(id);
-      const r = await cli(['void', id, '--reason', 'test', '--yes']);
-      expect([r.exitCode, r.err]).toEqual([5, expect.stringContaining('does not add up with them or without them')]);
-      expect(await everything(id)).toEqual(before);
-      await move([worker[0]], f.entityId);
+      expect((await undo(id)).quotas.map((q) => q.now)).toEqual([null, null]);
+      expect(await taxes(null, '2026-11')).toEqual([]);
+    });
+
+    it('beside another run, one gone before the approval and one after: the only choice of workers that adds up is written', async () => {
+      const stays = await leftBeforeApproval('2026-11-01', '2026-11-12', worker, worker[1]);
+      const alone = await taxes(null, '2026-11');
+      const id = await of('2026-11-16', '2026-11-30', [worker[0]]);
+      await move([worker[0]], sister);
       await undo(id);
+      expect(await taxes(null, '2026-11')).toEqual(alone);
+      await undo(stays);
+      expect(await taxes(null, '2026-11')).toEqual([]);
+    });
+
+    // Two runs of the same days, each with one worker: the quota is the same to the cent, so the row holds one of them and cannot say which.
+    it('two runs with the same quota and their workers exchanged since the approval: neither is voided', async () => {
+      const [a, b] = [
+        await leftBeforeApproval('2026-11-02', '2026-11-14', [worker[0]], worker[0]),
+        await fromAnotherCalendar([worker[1]]),
+      ];
+      const row = await taxes(null, '2026-11');
+      expect(row).toHaveLength(2);
+      await move([worker[0]], f.entityId);
+      await move([worker[1]], sister);
+      for (const id of [a, b]) {
+        const before = await everything(id);
+        const r = await cli(['void', id, '--reason', 'test', '--yes']);
+        expect([r.exitCode, r.err]).toEqual([5, expect.stringContaining('does not say whom it counted')]);
+        expect(r.err).toContain('infonavit_employer MX 2026-11');
+        expect(await everything(id)).toEqual(before);
+      }
+      // All of them here: what stays is what an approval would count today.
+      await move([worker[1]], f.entityId);
+      await undo(a);
+      expect(await taxes(null, '2026-11')).toEqual(row);
+      await undo(b);
+      expect(await taxes(null, '2026-11')).toEqual([]);
+    });
+
+    it('the same two runs with nobody moved: each is voided and the other stays', async () => {
+      const a = await of('2026-11-02', '2026-11-14', [worker[0]]);
+      const alone = await taxes(null, '2026-11');
+      const b = await fromAnotherCalendar([worker[1]]);
+      expect(await taxes(null, '2026-11')).not.toEqual(alone);
+      await undo(a);
+      expect(await taxes(null, '2026-11')).toEqual(alone);
+      await undo(b);
+      expect(await taxes(null, '2026-11')).toEqual([]);
+    });
+
+    it('nothing adds up to the row: refused, with nothing written', async () => {
+      const stays = await of('2026-11-01', '2026-11-12', [worker[0]]);
+      const id = await of('2026-11-16', '2026-11-30', [worker[1]]);
+      await move([worker[1]], sister);
+      await query(`UPDATE employer_tax_liabilities SET amount = amount + 0.01 WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-11-01'`, [f.entityId]);
+      const before = await everything(id);
+      await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_undetermined' } });
+      expect(await everything(id)).toEqual(before);
+      await query(`UPDATE employer_tax_liabilities SET amount = amount - 0.01 WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-11-01'`, [f.entityId]);
+      for (const run of [id, stays]) await undo(run);
       expect(await taxes(null, '2026-11')).toEqual([]);
     });
 

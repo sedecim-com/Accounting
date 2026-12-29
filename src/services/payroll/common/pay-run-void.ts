@@ -124,7 +124,7 @@ export async function voidPayRun(
 async function voidOn(
   client: pg.PoolClient,
   scope: EntityScope,
-  payRunId: string,
+  typedId: string,
   { userId, reason, door = 'run', shown }: { userId: string; reason: string; door?: Door; shown?: VoidShown }
 ): Promise<{ mirrors: string[]; result: PayRunVoided }> {
   const { tenantId, entityId } = scope;
@@ -135,8 +135,12 @@ async function voidOn(
   // which FOR NO KEY UPDATE lets by. So: the run that way, its paychecks (a stamp
   // under way ends first), and only then the run FOR UPDATE, which is what makes
   // a stamp that waited read `voided` and not the version it first saw.
-  const held = await client.query(`SELECT 1 FROM pay_runs WHERE id = $1 AND ${inScope.sql} FOR NO KEY UPDATE`, [payRunId, ...inScope.valores]);
-  if (held.rowCount === 0) throw new NotFoundError('Pay run', payRunId);
+  const held = await client.query<{ id: string }>(
+    `SELECT id::text AS id FROM pay_runs WHERE id = $1 AND ${inScope.sql} FOR NO KEY UPDATE`, [typedId, ...inScope.valores]
+  );
+  if (held.rowCount === 0) throw new NotFoundError('Pay run', typedId);
+  // From here on the id is the row's: a person may type it in capitals, in braces or with no hyphens.
+  const payRunId = held.rows[0].id;
   await client.query('SELECT 1 FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2 ORDER BY id FOR UPDATE', [payRunId, tenantId]);
   const { rows: [run] } = await client.query<{
     status: PayRunStatus; net: string; journal_entry_id: string | null; period_start: string; period_end: string;

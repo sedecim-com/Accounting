@@ -500,8 +500,13 @@ type QuotaColumn = (typeof QUOTA_COLUMNS)[number][1];
 /** A row of employer quotas a run holds by itself. */
 export interface OwnQuotaRow { tax_type: string; period_start: string; period_end: string; amount: string }
 
-/** A payslip of the month, with its run, the rows that run holds by itself, and whether its worker is of the entity today. */
-type PayslipOfMonth = PayslipAmounts & { run_id: string; here: boolean; own: OwnQuotaRow[] };
+/**
+ * A payslip of the month, with its run, its worker, the rows that run holds by
+ * itself, whether the run is the one asked about (`asked`), and whether its
+ * worker is of the entity today (`here`). Postgres compares the ids: the one a
+ * person typed may be written in capitals, in braces or with no hyphens.
+ */
+type PayslipOfMonth = PayslipAmounts & { run_id: string; employee_id: string; asked: boolean; here: boolean; own: OwnQuotaRow[] };
 
 /** Whether a row of a run is of this month too: its dates touch it. */
 const ofMonth = (row: OwnQuotaRow, monthStart: string): boolean =>
@@ -519,7 +524,7 @@ async function payslipsOfMonth(
   alsoRun: string | null = null
 ): Promise<PayslipOfMonth[]> {
   const { rows } = await client.query<PayslipOfMonth>(
-    `SELECT pr.id AS run_id, e.entity_id = $2 AS here,
+    `SELECT pr.id AS run_id, e.id AS employee_id, (pr.id = $6::uuid) IS TRUE AS asked, e.entity_id = $2 AS here,
             p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
             p.calculation_details -> $5::text AS certified_leave,
             pp.period_start::text AS period_start, pp.period_end::text AS period_end,
@@ -552,15 +557,45 @@ async function payslipsOfMonth(
  * the months its rows cover. A row an earlier version booked whole in one month
  * covers its run, so what is compared is also the amount.
  */
-function owedByMonth(payslips: PayslipOfMonth[], taxType: string, column: QuotaColumn, monthStart: string): Decimal {
+function countedByMonth(payslips: PayslipOfMonth[], taxType: string, column: QuotaColumn, monthStart: string): PayslipOfMonth[] {
   const sum = (values: string[]) => values.reduce((s, v) => s.plus(v), new Decimal(0));
-  const counted = payslips.filter((p) => {
+  return payslips.filter((p) => {
     const own = p.own.filter((r) => r.tax_type === taxType);
     if (own.some((r) => ofMonth(r, monthStart))) return false;
     const run = sum(payslips.filter((x) => x.run_id === p.run_id).map((x) => x[column] ?? '0'));
     return own.length === 0 || sum(own.map((r) => r.amount)).lessThan(run);
   });
-  return shareInMonth(counted, column, monthStart);
+}
+
+function owedByMonth(payslips: PayslipOfMonth[], taxType: string, column: QuotaColumn, monthStart: string): Decimal {
+  return shareInMonth(countedByMonth(payslips, taxType, column, monthStart), column, monthStart);
+}
+
+/** How many sums are followed before it is said that the row cannot be told apart. */
+const MOST_SUMS = 5000;
+
+/**
+ * What the runs that stay owe, for EVERY choice of workers whose quotas add up
+ * to the row: one answer when the row can only be read one way, several when
+ * two choices leave different amounts, none when nothing adds up. Null when
+ * there are too many choices to follow, which is as good as several.
+ */
+export function restsThatAddUp(
+  workers: Array<{ asked: Decimal; stays: Decimal }>, row: string, holds: (asked: Decimal, stays: Decimal) => boolean
+): Decimal[] | null {
+  const zero = new Decimal(0);
+  let sums = new Map<string, [Decimal, Decimal]>([['0 0', [zero, zero]]]);
+  for (const worker of workers) {
+    const next = new Map(sums);
+    for (const [asked, stays] of sums.values()) {
+      const sum: [Decimal, Decimal] = [asked.plus(worker.asked), stays.plus(worker.stays)];
+      if (!sum[1].greaterThan(row)) next.set(sum.join(' '), sum);
+    }
+    if (next.size > MOST_SUMS) return null;
+    sums = next;
+  }
+  const rests = new Map([...sums.values()].filter(([asked, stays]) => holds(asked, stays)).map(([, stays]) => [stays.toFixed(), stays]));
+  return [...rests.values()];
 }
 
 type MonthRow = FilaPasivo & { accion: AccionPasivo | 'retirado' };
@@ -641,12 +676,14 @@ type StoredQuota = { taxType: string; month: string; amount: string };
  *
  * `undetermined`: A WORKER CAN BE OF ANOTHER ENTITY TODAY, and the row does not
  * say whom it counted. An approval counts the workers of the entity on its day,
- * so a payslip whose worker is of another one now either was in the row (moved
- * later) or never was. The amount tells: every share adds, so the row equals
- * the sum with all of them only when all were in it, and the sum without any
- * only when none was. What stays is written by the reading that adds up; when
- * none does, or two leave different amounts, the caller refuses the void. So it
- * does when what stays is more than the row held, which a void cannot cause.
+ * and today's say nothing of that day: one may have left since and another come
+ * back, with the same quota. So who is here now is not used. When no other run
+ * owes anything of the month, nothing stays. When the row adds up with every
+ * worker, all were in it. Otherwise every choice of workers that adds up to the
+ * row is followed (`restsThatAddUp`), and what stays is written when all of them
+ * leave the same amount; if not, or if nothing adds up, the caller refuses the
+ * void. So it does when what stays is more than the row held, which a void
+ * cannot cause.
  */
 export async function takeOutOfMonthlyQuotas(
   client: pg.PoolClient,
@@ -685,21 +722,32 @@ export async function takeOutOfMonthlyQuotas(
       const [taxType, column] = quota;
       const said = { taxType, month, amount: row.amount };
       const holds = (sum: Decimal) => new Decimal(aColumna(sum.toFixed(2))).equals(row.amount);
-      const mine = (of: PayslipOfMonth[]) => shareInMonth(of.filter((p) => p.run_id === payRunId), column, monthStart);
-      const stays = (of: PayslipOfMonth[]) => owedByMonth(of.filter((p) => p.run_id !== payRunId), taxType, column, monthStart);
+      const share = (of: PayslipOfMonth[]) => shareInMonth(of, column, monthStart);
+      const asked = payslips.filter((p) => p.asked);
+      const others = payslips.filter((p) => !p.asked);
       if (!row.pending) {
-        if (!mine(payslips).isZero()) settled.push(said);
+        if (!share(asked).isZero()) settled.push(said);
         continue;
       }
-      const today = payslips.filter((p) => p.here);
-      let left = [stays(today)];
-      if (!shareInMonth(payslips.filter((p) => !p.here), column, monthStart).isZero()) {
+      const today = others.filter((p) => p.here);
+      let left: Decimal[] | null = [owedByMonth(today, taxType, column, monthStart)];
+      if (!share(payslips.filter((p) => !p.here)).isZero()) {
         const apart = removed.some((r) => r.tax_type === taxType && ofMonth(r, monthStart));
-        left = [today, payslips]
-          .filter((of) => [stays(of).plus(mine(of)), ...(apart ? [stays(of)] : [])].some(holds))
-          .map(stays);
+        const adds = (mine: Decimal, stays: Decimal) => holds(mine.plus(stays)) || (apart && holds(stays));
+        // Whether a run is in the month at all can depend on whom its own rows counted: both readings.
+        left = [today, others].reduce<Decimal[] | null>((found, reading) => {
+          const counted = new Set(countedByMonth(reading, taxType, column, monthStart).map((p) => p.run_id));
+          const out = new Set(reading.map((p) => p.run_id).filter((run) => !counted.has(run)));
+          const stay = others.filter((p) => !out.has(p.run_id));
+          const rests = share(stay).isZero() || adds(share(asked), share(stay))
+            ? [share(stay)]
+            : restsThatAddUp([...new Set(payslips.map((p) => p.employee_id))].map((id) => ({
+                asked: share(asked.filter((p) => p.employee_id === id)), stays: share(stay.filter((p) => p.employee_id === id)),
+              })), row.amount, adds);
+          return found && rests && [...found, ...rests];
+        }, []);
       }
-      if (left.length === 0 || !left.every((x) => x.equals(left[0])) || left[0].greaterThan(row.amount)) {
+      if (!left?.length || !left.every((x) => x.equals(left[0])) || left[0].greaterThan(row.amount)) {
         undetermined.push(said);
         continue;
       }
