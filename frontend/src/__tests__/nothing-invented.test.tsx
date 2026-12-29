@@ -6,7 +6,7 @@ import { AppProvider } from '@/context/AppContext';
 import { CommercialPage } from '@/pages/CommercialPage';
 import { PayrollPage } from '@/pages/PayrollPage';
 import { buildCreateEmployeePayload } from '@/services/mnemosine-contracts';
-import { fromCfdiPreReg, fromCustomerInvoice, fromVendorBill, generateCfdiPdfBytes } from '@/utils/cfdi-pdf';
+import { fromCfdiPreReg, fromCustomerInvoice, fromVendorBill, generateCfdiPdfBytes, parseRealCfdiXml } from '@/utils/cfdi-pdf';
 import type { CfdiPreRegistration, CustomerInvoice, EmployeeRecord, VendorBill } from '@/types/mnemosine';
 
 // MNE-001-1440: what a person leaves blank stays blank. The console never fills in an RFC, an NSS, an SSN or a state.
@@ -105,6 +105,24 @@ describe('a blank identifier', { timeout: 30_000 }, () => {
     it('a CFDI the entity issued to nobody named does not name the entity as its receiver; one it received does', () => {
       expect(drawn({ emisor_rfc: ENTITY_RFC, emisor_nombre: ENTITY })).toMatchObject({ rfc: '', name: '' });
       expect(drawn({})).toMatchObject({ rfc: ENTITY_RFC, name: ENTITY });
+    });
+
+    it.each([['absent', undefined], ['empty', ''], ['blank', '  '], ['in lower case', ENTITY_RFC.toLowerCase()]])(
+      'with the RFC of the issuer %s and no receiver, the receiver stays blank, in the view and in the PDF',
+      (_name, emisor_rfc) => {
+        const seen = drawn({ emisor_nombre: ENTITY, emisor_rfc });
+        expect(seen).toMatchObject({ rfc: '', name: '' });
+        expect(seen.pdf).not.toContain(ENTITY_RFC);
+      },
+    );
+
+    it('so does an XML of the entity with no RFC of its issuer, read from the file', () => {
+      for (const rfc of ['', 'Rfc="" ']) {
+        const xml = `<cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" Version="4.0" Fecha="2026-12-01T10:00:00" SubTotal="100.00" Total="116.00" TipoDeComprobante="I"><cfdi:Emisor ${rfc}Nombre="${ENTITY}" RegimenFiscal="601"/></cfdi:Comprobante>`;
+        const read = Object.fromEntries(Object.entries(parseRealCfdiXml(xml)).filter(([, value]) => value !== undefined));
+        expect(read).toMatchObject({ emisor_nombre: ENTITY });
+        expect(drawn({ emisor_rfc: '', ...read })).toMatchObject({ rfc: '', name: '' });
+      }
     });
   });
 });

@@ -215,17 +215,34 @@ describe('the session is closed', { timeout: 60_000 }, () => {
     await nothingLeft();
   });
 
-  it('the address of the server written another way does not open it again while it closes', async () => {
+  // The console is served from localhost itself: with an empty base it asks its own host. The port and the
+  // scheme are no other session either, since the browser sends the cookie of the session to its host.
+  it.each([
+    ['http://localhost:3000', 'http://localhost:3000/'],
+    ['http://localhost:3000', 'HTTP://LocalHost:3000/'],
+    ['http://localhost:3000', ''],
+    ['', 'http://localhost:3000'],
+    ['', window.location.origin.toUpperCase()],
+    ['http://localhost', 'http://localhost:80'],
+    ['http://localhost:5173', 'http://localhost:3001'],
+  ])('the address of the server (%j) written another way (%j) does not open it again while it closes', async (first, other) => {
+    window.localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify({ mode: 'live', baseUrl: first, entityId: A, language: 'es-MX', useGatewayCookie: true }));
     await open('/ajustes');
     await sync();
     const close = slowLogout();
     await signOut();
-    await act(async () => { fireEvent.change(screen.getByDisplayValue('http://localhost:3000'), { target: { value: 'http://localhost:3000/' } }); });
+    await act(async () => { fireEvent.change(screen.getByLabelText(/Base URL|URL base/i), { target: { value: other } }); });
     const before = asked.length;
     await sync();
+    await nothingLeft();
+    await go('/herramientas/api');
+    await ask();
+    expect(text()).toContain(SESSION_IS_CLOSING);
     expect(asked.slice(before)).toEqual([]);
     await nothingLeft();
     await close();
+    await nothingLeft();
+    expect(asked.slice(before)).toEqual([]);
   });
 
   it('the same person, or another one, reads again after it', async () => {

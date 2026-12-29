@@ -35,13 +35,26 @@ export interface ApiExecutionResult {
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
-const serverOf = (baseUrl: string): string => baseUrl.trim().replace(/\/+$/, '');
+/**
+ * Whose session a request carries: its host, read as `fetch` reads the address, so an empty base and the
+ * console's own address written out are the same one. Without the port or the scheme, because the cookie of
+ * the session (`__Host-…`, src/gateway/cookies.ts) goes to its host on any port: the page of a development
+ * server and the gateway behind it share it.
+ */
+const serverOf = (url: string): string => {
+  try {
+    return new URL(url, globalThis.location?.href).hostname || url;
+  } catch {
+    return url;
+  }
+};
+const originUrl = (baseUrl: string): string => `${baseUrl.replace(/\/$/, '')}/`;
 
 /** The servers that were asked to close their session and have not answered yet. */
 const closing = new Map<string, Promise<ApiExecutionResult>>();
 
 /** Until the server answers, the session that is being closed would still be served: nobody asks with it. */
-export const sessionIsClosing = (config: Pick<ApiConfig, 'baseUrl'>): boolean => closing.has(serverOf(config.baseUrl));
+export const sessionIsClosing = (config: Pick<ApiConfig, 'baseUrl'>): boolean => closing.has(serverOf(originUrl(config.baseUrl)));
 
 /** What the console answers to a request made while its session is being closed. */
 export const SESSION_IS_CLOSING =
@@ -140,7 +153,7 @@ export function buildHeaders(
 }
 
 export function logoutGatewaySession(baseUrl: string): Promise<ApiExecutionResult> {
-  const server = serverOf(baseUrl);
+  const server = serverOf(originUrl(baseUrl));
   const underWay = closing.get(server);
   if (underWay) return underWay;
   const closed = askToCloseSession(baseUrl).finally(() => closing.delete(server));
@@ -257,7 +270,8 @@ export async function executeMnemosineRequest(
     };
   }
 
-  if (sessionIsClosing(config)) {
+  // Asked of the address the request goes to, whatever the base says.
+  if (closing.has(serverOf(url))) {
     return {
       ok: false,
       status: 0,

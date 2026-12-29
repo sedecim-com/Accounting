@@ -186,11 +186,14 @@ export function fromCfdiPreReg(
   const fechaTimbrado = pre.fecha_timbrado || (isLive ? 'PENDIENTE' : `${pre.fecha}T12:04:19`);
   const noCertEmisor = pre.no_certificado_emisor || (isLive ? 'N/A' : '00001000000509182736');
   const noCertSat = pre.no_certificado_sat || (isLive ? 'N/A' : '00001000000504465028');
-  // The entity's name and RFC go together, and only on a CFDI it received that says
-  // nothing of its receiver: a receiver that is named never gets the RFC of the entity.
+  // The entity's name and RFC go together, and only on a CFDI somebody else is known to
+  // have issued that says nothing of its receiver: a receiver that is named never gets the
+  // RFC of the entity, and an issuer with no RFC may be the entity itself.
+  const issuerRfc = (pre.emisor_rfc ?? '').trim().toUpperCase();
+  const ownRfc = entityRfc.trim().toUpperCase();
   const isEntity = pre.receptor_rfc
     ? pre.receptor_rfc === entityRfc
-    : !pre.receptor_nombre && pre.emisor_rfc !== entityRfc;
+    : !pre.receptor_nombre && Boolean(issuerRfc && ownRfc) && issuerRfc !== ownRfc;
   const recRfc = pre.receptor_rfc || (isEntity ? entityRfc : '');
   const recNom = pre.receptor_nombre || (isEntity ? entityName : '');
   const satVerifyUrl = hasRealStamps
