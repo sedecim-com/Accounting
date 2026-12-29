@@ -336,8 +336,10 @@ provides:
     # breakfast 500.00 keep 10,042.50 on the expense, where the share used to cut the lodging as
     # well (892.50). And food_service_kind = gasto leaves the expense on the role it had without
     # the question, where it used to take merchandise from 5100 to 6100. The shape of the row does
-    # not change. Rollback: revert the commits; nothing is migrated, and a bill already posted
-    # keeps its entry.
+    # not change. A CFDI whose concepts state fractions of a cent posts in whole cents that add up
+    # to it, where it answered 422 (CFDI_REQUIERE_DECISION or LINE_FINER_THAN_MINOR_UNIT), and a
+    # concept with nothing to post leaves no line. Rollback: revert the commits; nothing is
+    # migrated, and a bill already posted keeps its entry.
     # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens
     # the session with the service of `bank reconciliation open`. It answers 422 when the
     # range has no imported statement (it used to open at beginning_balance 0 with no
