@@ -41,7 +41,7 @@ afterEach(() => {
 interface Rig {
   session: LlmSession;
   /** What the model answers to the summary request, from now on. */
-  summary: (text: string, stop: string) => void;
+  summary: (text: string, stop: string, refusal?: string) => void;
   /** The texts of the last request of a real turn. */
   lastTurn: () => string[];
   /** The summary requests made so far. */
@@ -50,10 +50,10 @@ interface Rig {
 type Options = { keepRecentTokens: number; thresholdTokens?: number };
 
 function openAi(callbacks: SessionCallbacks, compaction: Options): Rig {
-  let answer = { text: 'A good summary.', stop: 'stop' };
+  let answer: { text: string | null; stop: string; refusal?: string } = { text: 'A good summary.', stop: 'stop' };
   const create = vi.fn(async (body: { tools?: unknown }) => {
-    const { text, stop } = body.tools ? { text: 'ok', stop: 'stop' } : answer;
-    return { choices: [{ message: { role: 'assistant', content: text }, finish_reason: stop }] };
+    const { text, stop, refusal = null } = body.tools ? { text: 'ok', stop: 'stop' } : answer;
+    return { choices: [{ message: { role: 'assistant', content: text, refusal }, finish_reason: stop }] };
   });
   // The runner keeps one array: each request is copied when it is made.
   const turns: string[][] = [];
@@ -65,7 +65,7 @@ function openAi(callbacks: SessionCallbacks, compaction: Options): Rig {
   const profile = { name: 'hermes', type: 'openai-compatible' as const, model: 'm', base_url: 'https://x.example/v1', stream: false, apiKey: 'sk-test' };
   return {
     session: new OpenAiCompatSession(client, profile, CTX, 'system', callbacks, { compaction, grounding: { enabled: false } }),
-    summary: (text, stop) => { answer = { text, stop }; },
+    summary: (text, stop, refusal) => { answer = { text: refusal && !text ? null : text, stop, refusal }; },
     lastTurn: () => turns[turns.length - 1].slice(1), // without the system message
     summaries: () => create.mock.calls.map((c) => c[0] as Record<string, unknown>).filter((b) => b.tools === undefined),
   };
@@ -164,4 +164,30 @@ it('the Anthropic summary has the room of a turn: what the model thinks counts t
   await r.session.runTurn('two');
   await r.session.compact!();
   expect(r.summaries()[0].max_tokens).toBe(16000);
+});
+
+// Chat Completions can refuse with an ordinary stop: `message.refusal`, with or without `content` beside it.
+describe('OpenAI-compatible: a refusal that ends as any answer does', () => {
+  it.each([
+    { what: 'no text', text: '' },
+    { what: 'text beside it', text: 'I cannot summarize this.' },
+  ])('with $what: declined, told once on its own, and nothing takes the place of the turns', async ({ text }) => {
+    const byHand = openAi({}, { keepRecentTokens: 1 });
+    await byHand.session.runTurn('one');
+    await byHand.session.runTurn('two');
+    byHand.summary(text, 'stop', 'I cannot help with that.');
+    await expect(byHand.session.compact!()).rejects.toMatchObject({ reason: 'declined' });
+
+    const onSummaryUnusable = vi.fn();
+    const alone = openAi({ onSummaryUnusable }, { keepRecentTokens: 1, thresholdTokens: 1 });
+    await alone.session.runTurn('one');
+    await alone.session.runTurn('two');
+    alone.summary(text, 'stop', 'I cannot help with that.');
+    await expect(alone.session.runTurn('three')).resolves.toBe('ok');
+    expect(onSummaryUnusable).toHaveBeenCalledTimes(1);
+    expect(onSummaryUnusable.mock.calls[0][0]).toMatchObject({ reason: 'declined' });
+    const sent = alone.lastTurn().join('\n');
+    expect(sent).toContain('one');
+    expect(sent).not.toContain('[COMPACTION SUMMARY]');
+  });
 });

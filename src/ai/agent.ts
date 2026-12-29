@@ -178,8 +178,9 @@ export class MnemosineAgent implements LlmSession {
    * Runs the memory-flush turn first (once per window), then replaces the
    * older slice of the in-flight view with one summary message. The full
    * transcript in Postgres is untouched. Returns null when there is
-   * nothing to compact; throws UnusableSummaryError, with the view as it
-   * was, when the model gave no summary that can stand for it.
+   * nothing to compact; throws UnusableSummaryError, with the earlier turns
+   * kept, when the model gave no summary that can stand for them (the
+   * memory-flush turn, if it ran, stays too).
    */
   async compact(signal?: AbortSignal): Promise<CompactionResult | null> {
     // Nothing to drop → no flush turn either: burning a model round-trip

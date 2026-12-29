@@ -236,7 +236,8 @@ export class OpenAiCompatSession implements LlmSession {
    * older slice of the in-flight history is replaced by one summary
    * message. The Postgres transcript is untouched. Returns null when
    * there is nothing to compact; throws UnusableSummaryError, with the
-   * history as it was, when the model gave no summary that can stand for it.
+   * earlier turns kept, when the model gave no summary that can stand for
+   * them (the memory-flush turn, if it ran, stays too).
    */
   async compact(signal?: AbortSignal): Promise<CompactionResult | null> {
     // Nothing to drop → no flush turn either (a flush for a no-op
@@ -295,7 +296,8 @@ export class OpenAiCompatSession implements LlmSession {
     if (response.usage) this.emitUsage(response.usage, Date.now() - summarizeStart);
     const choice = response.choices[0];
     if (choice?.finish_reason === 'length') throw new UnusableSummaryError('cut');
-    if (choice?.finish_reason === 'content_filter') throw new UnusableSummaryError('declined');
+    // Some models refuse in `refusal` with an ordinary stop, and text beside it is no summary either.
+    if (choice?.finish_reason === 'content_filter' || choice?.message?.refusal) throw new UnusableSummaryError('declined');
     return choice?.message?.content ?? '';
   }
 
