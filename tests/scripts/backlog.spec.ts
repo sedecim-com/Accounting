@@ -281,7 +281,7 @@ describe('the rendered view', () => {
     b.schedule.first_open_sprint = 2;
     const view = render(b, schedule(b));
     expect(view).toContain('| S1 | entregado | antes del 2026-09-28 | 1 |');
-    expect(view).toContain('## Decisiones del dueño: S2');
+    expect(view).toMatch(/## Decisiones del dueño\n[^]*\| MNE-001-002 \| [^\n]* \| S2 \| — \|/);
     expect(view).toContain('### S2 · desde el 2026-09-28');
     expect(view).toContain('## S1 · lo entregado');
     expect(view).not.toMatch(/S0|S3/);
@@ -317,8 +317,12 @@ describe('the suggested sprint', () => {
       task('003', { lane: 'B', depends_on: ['MNE-001-001'] }),
       task('004', { depends_on: ['MNE-001-002'] }),
     ];
-    const s = schedule(backlog(tasks, { perSprint: 1, perLane: 1 }));
+    const b = backlog(tasks, { perSprint: 1, perLane: 1 });
+    const s = schedule(b);
     expect(['001', '002', '003', '004'].map((id) => s.get(`MNE-001-${id}`))).toEqual([1, 2, 2, 3]);
+    // The view says that sprint, not the first one.
+    const decision = render(b, s).split('\n').filter((l) => l.startsWith('| MNE-001-002 |'));
+    expect(decision).toEqual([expect.stringMatching(/ \| S2 \| MNE-001-001 \| MNE-001-004 \|$/)]);
   });
 
   it('keeps done work out of the plan', () => {

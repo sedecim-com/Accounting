@@ -27,9 +27,9 @@
  *
  * Sprints are numbered as the owner calls them: done work counts as delivered
  * in the sprint before `schedule.first_open_sprint`, and open work starts at
- * that sprint, which begins on `schedule.start`. Owner decisions go in the
- * first open sprint and do not use capacity: a task waiting on one can never
- * land in it.
+ * that sprint, which begins on `schedule.start`. An owner decision goes in the
+ * first sprint after everything it waits on, the first open one when it waits
+ * on nothing, and uses no capacity: a task waiting on it lands in a later one.
  *
  * WHAT MAKES A TASK ATOMIC is checked, not assumed: D1–D3 only (a D4 is split
  * before it enters), and at most MAX_TASK_LINES unless the task is marked
@@ -457,16 +457,16 @@ export function render(backlog: Backlog, sprints: Map<string, number>): string {
 
   lines.push(
     '',
-    `## Decisiones del dueño: S${first}`,
+    '## Decisiones del dueño',
     '',
-    `Ninguna tarea que espera una decisión puede caer en S${first}. Cada día que una decisión se retrasa, se retrasan sus tareas.`,
+    `El sprint de una decisión es el primero en que ya está todo lo que ella espera (S${first} si no espera nada), y ninguna tarea que la espera cae en ese sprint ni antes. Cada día que una decisión se retrasa, se retrasan sus tareas. Una «Revisión D4» es trabajo con datos personales que no cabe en una tarea atómica (docs/ROUTING.md): se hace y se revisa en su issue, y aquí sólo cuenta como la revisión del dueño que otras tareas esperan.`,
     '',
-    '| ID | Decisión | Issue | Bloquea |',
-    '|---|---|---|---|',
+    '| ID | Decisión | Issue | Sprint | Espera | Bloquea |',
+    '|---|---|---|---|---|---|',
   );
   for (const d of decisions) {
     const blocks = open.filter((t) => t.depends_on.includes(d.id)).map((t) => t.id);
-    lines.push(`| ${d.id} | ${cell(d.title)} | ${issueLink(d.issue)} | ${blocks.join(', ') || '—'} |`);
+    lines.push(`| ${d.id} | ${cell(d.title)} | ${issueLink(d.issue)} | S${sprints.get(d.id)} | ${d.depends_on.join(', ') || '—'} | ${blocks.join(', ') || '—'} |`);
   }
 
   lines.push(
