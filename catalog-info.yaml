@@ -48,6 +48,7 @@ provides:
     # about the year's last month and name it. They used to ask for a run of period 13 itself,
     # which posts December twice, so they read incomplete with December already run. The last
     # month's own boxes count as run a month that an earlier version booked in period 13, and
+    # compare the deferred revenue schedules without what period 13 holds of that month; and
     # in any period `depreciation-posted` no longer counts an asset whose depreciation starts
     # after it ends. No box is added or renamed. Rollback: revert the commit; nothing is
     # migrated.

@@ -170,10 +170,6 @@ async function filas(
  * the reconcile command the remedy names; repeating that list here would be
  * a second copy to drift.
  */
-/**
- * MNE-001-957 · The month the two engine boxes look at: its tenant and last
- * day, or null where the checklist has no such box (period 13, a sealed one).
- */
 /** MNE-001-1433 · the month a period that is not one stands for, for the rows of its monthly boxes. Empty on a month. */
 async function monthAskedAbout(entityId: string, periodId: string): Promise<{ month?: string }> {
   const r = await query<{ month: string }>(
@@ -186,6 +182,10 @@ async function monthAskedAbout(entityId: string, periodId: string): Promise<{ mo
   return r.rows[0] ? { month: r.rows[0].month } : {};
 }
 
+/**
+ * MNE-001-957 · The month the two engine boxes look at: its tenant and last
+ * day, or null where the checklist has no such box (period 13, a sealed one).
+ */
 async function engineMonth(entityId: string, periodId: string): Promise<{ tenantId: string; end: string } | null> {
   const r = await query<{ tenant_id: string; end_date: string }>(
     `SELECT le.tenant_id, to_char(fp.end_date, 'YYYY-MM-DD') AS end_date
