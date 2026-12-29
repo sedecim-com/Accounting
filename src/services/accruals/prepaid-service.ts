@@ -17,6 +17,7 @@ import {
   queryAccountBalance,
   queryAccumulatedBalances,
   queryEntryMovementsOnAccount,
+  sharedDayOfAnotherPeriod,
 } from '../reporting/report-service.js';
 
 // ============================================================
@@ -891,6 +892,8 @@ export interface DeferredRevenueBacking {
  * liability account (the role's and every schedule's), the ledger at the
  * period's end against what the schedules recognized up to that day leaves.
  * Two queries: the schedules' remainder, and one balance read over the set.
+ * Both leave out what a later period that shares the day holds: a December
+ * whose entry sits in period 13 is not in December's ledger (MNE-001-1433).
  */
 export async function deferredRevenueBacking(
   entityId: string,
@@ -900,7 +903,7 @@ export async function deferredRevenueBacking(
   const r = await query<{ account_id: string; scheduled: string }>(
     `SELECT a.account_id, COALESCE(SUM(x.left_after), 0)::text AS scheduled
        FROM (SELECT ar.account_id FROM account_roles ar
-              WHERE ar.entity_id = $1 AND ar.role = $3 AND ar.qualifier IS NULL
+              WHERE ar.entity_id = $1 AND ar.role = $4 AND ar.qualifier IS NULL
              UNION
              SELECT pe.prepaid_account_id FROM prepaid_expenses pe
               WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.status <> 'cancelled') a
@@ -908,13 +911,15 @@ export async function deferredRevenueBacking(
          SELECT pe.total_amount - COALESCE((
                   SELECT SUM(s.amortization_amount) FROM prepaid_amortization_schedules s
                    WHERE s.prepaid_expense_id = pe.id AND s.entity_id = pe.entity_id
-                     AND s.amortization_date <= $2::date AND ${RENGLON_VIGENTE}), 0) AS left_after
+                     AND s.amortization_date <= $2::date AND ${RENGLON_VIGENTE}
+                     AND NOT EXISTS (SELECT 1 FROM journal_entries je
+                                      WHERE je.id = s.journal_entry_id AND ${sharedDayOfAnotherPeriod('>')})), 0) AS left_after
            FROM prepaid_expenses pe
           WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.status <> 'cancelled'
             AND pe.prepaid_account_id = a.account_id
        ) x ON true
       GROUP BY a.account_id`,
-    [entityId, period.end, balanceRole]
+    [entityId, period.end, period.id, balanceRole]
   );
   if (r.rows.length === 0) return [];
   const balances = await queryAccumulatedBalances(

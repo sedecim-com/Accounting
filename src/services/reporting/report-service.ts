@@ -810,7 +810,7 @@ export async function queryEntryMovementsOnAccount(
  * adjustment period 13). Any other overlap is a calendar anomaly, and there
  * the date and the period keep disagreeing so the balance reports it.
  */
-function sharedDayOfAnotherPeriod(order: '<' | '>'): string {
+export function sharedDayOfAnotherPeriod(order: '<' | '>'): string {
   return `EXISTS (SELECT 1 FROM fiscal_periods own
                     JOIN fiscal_periods cut ON cut.id = $3
                     JOIN fiscal_years fy ON fy.id = cut.fiscal_year_id

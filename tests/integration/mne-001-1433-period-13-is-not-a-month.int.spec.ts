@@ -8,8 +8,9 @@ import { closeOverEarlierOpenPeriods, crearInquilino, type Fixture } from './hel
 import { runMonthlyAmortization, runMonthlyDeferredRevenue } from '../../src/services/accruals/amortization-run.js';
 import { explainCloseCheck } from '../../src/services/accounting/close-explain.js';
 import { createFiscalYear, reopenClosedPeriod } from '../../src/services/accounting/fiscal-calendar-service.js';
+import { listJournalEntries } from '../../src/services/accounting/journal-entry-service.js';
 import { getPeriodCloseStatus, hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
-import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { disposeAsset } from '../../src/services/assets/asset-dispose.js';
 import { crearActivo } from '../../src/services/assets/asset-service.js';
 import { planDeDepreciacion } from '../../src/services/assets/depreciation-plan.js';
@@ -233,6 +234,16 @@ describe('the last month closed without its runs, under the answer that blocks',
   }, 60_000);
 });
 
+/** Period 13 run as the version before the refusal ran it: December hard-closed, and the period taken for a month. */
+async function runPeriod13AsBefore(b: Books): Promise<void> {
+  await softClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+  await hardClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+  const takeFor = (type: string) => query('UPDATE fiscal_periods SET period_type = $2 WHERE id = $1', [b.periods.get(13), type]);
+  await takeFor('regular');
+  await runMonth(b, 13);
+  await takeFor('adjustment');
+}
+
 describe('the last month booked in period 13 by the earlier version', () => {
   let b: Books;
   const rowsIn = async (period: number) => (await query<{ n: string }>(
@@ -240,11 +251,9 @@ describe('the last month booked in period 13 by the earlier version', () => {
   )).rows[0].n;
   beforeAll(async () => {
     b = await books('MX');
-    for (let month = 1; month <= 12; month++) await runMonth(b, month);
-    // The rows as that version left them: December's figures, stored in period 13, and none in December.
-    for (const table of ['depreciation_schedules', 'prepaid_amortization_schedules']) {
-      await query(`UPDATE ${table} SET fiscal_period_id = $1 WHERE fiscal_period_id = $2`, [b.periods.get(13), b.periods.get(12)]);
-    }
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+    await runPeriod13AsBefore(b);
+    await reopenClosedPeriod(b.f.entityId, b.periods.get(12)!, b.f.userId, 'A late entry of December');
   }, 240_000);
 
   it.each([[12, 'December'], [13, 'period 13']] as const)('the checklist of period %i (%s) does not ask for it again', async (number, _name) => {
@@ -298,6 +307,46 @@ describe('the last month booked in period 13 by the earlier version', () => {
     // 120,000.00 less the twelve months of 2,000.00, each counted once.
     expect(JSON.stringify(disposal)).toContain('96000');
   });
+});
+
+describe('the last month booked twice by the earlier version, corrected as the month-end manual says', () => {
+  it('the entries of period 13 are found by their text, and their reversal leaves the month once', async () => {
+    const b = await books('MX');
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    const once = await yearResult(b);
+    expect(once).toMatchObject({ depreciation: '24000.00', insurance: '6000.00', revenue: '12000.00' });
+    // Before the refusal the earlier version did not see December's row from period 13.
+    await softClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+    await hardClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+    const machine = await query<{ id: string; expense: string; accumulated: string }>(
+      `SELECT id, depreciation_expense_account_id AS expense, accumulated_depreciation_account_id AS accumulated
+         FROM fixed_assets WHERE entity_id = $1`, [b.f.entityId]
+    );
+    const { id, expense, accumulated } = machine.rows[0];
+    const second = await createJournalEntry(b.f.entityId, '2025-12-31', JournalEntryType.AUTO_DEPRECIATION, `Monthly depreciation ${YEAR_END} - Synthetic press`, [
+      { account_id: expense, debit_amount: '2000.0000', credit_amount: null, description: 'x' },
+      { account_id: accumulated, debit_amount: null, credit_amount: '2000.0000', description: 'x' },
+    ], b.f.userId, { sourceType: 'depreciation', sourceId: id, autoPost: true });
+    await query(
+      `INSERT INTO depreciation_schedules (id, asset_id, fiscal_period_id, depreciation_date, depreciation_expense,
+         accumulated_depreciation, book_value, schedule_type, is_posted, journal_entry_id)
+       SELECT gen_random_uuid(), asset_id, $2, depreciation_date, depreciation_expense, accumulated_depreciation, book_value, schedule_type, true, $3
+         FROM depreciation_schedules WHERE asset_id = $1 AND fiscal_period_id = $4 AND is_posted`,
+      [id, b.periods.get(13), second.id, b.periods.get(12)]
+    );
+    expect(await yearResult(b)).toMatchObject({ depreciation: '26000.00' });
+    const found = await listJournalEntries(b.f.entityId, { search: YEAR_END, sourceType: 'depreciation' });
+    expect(found.rows.map((r) => [r.id, r.fiscal_period_id])).toEqual([[second.id, b.periods.get(13)]]);
+    const mirror = await reverseJournalEntry(second.id, b.f.userId, { reason: 'December twice', reversalDate: new Date('2025-12-31T00:00:00') });
+    expect(mirror.fiscal_period_id).toBe(b.periods.get(13));
+    for (const number of [12, 13]) expect((await boxes(b, number)).found[0]).toMatchObject({ is_complete: true });
+    const net = await query<{ net: string }>(
+      `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::numeric(20,2)::text AS net
+         FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+        WHERE je.entity_id = $1 AND je.status = 'posted' AND l.account_id = $2`, [b.f.entityId, expense]
+    );
+    expect(net.rows[0].net).toBe('24000.00');
+  }, 120_000);
 });
 
 describe('the last month soft-closed under an answer that takes no entry', () => {

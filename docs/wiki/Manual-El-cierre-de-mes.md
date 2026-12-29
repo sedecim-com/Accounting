@@ -371,20 +371,23 @@ mnemosine close --period "December 2026"
 mnemosine close --period "December 2026" --hard
 ```
 
-Una versión anterior sí dejaba correrlas en el periodo 13. Un diciembre contabilizado ahí cuenta como corrido: ni el checklist ni las corridas de diciembre lo piden otra vez. Lo que el sistema no deshace es un diciembre que ya quedó dos veces, una póliza en cada periodo. Para saberlo, compara las dos listas:
+Una versión anterior sí dejaba correrlas en el periodo 13. Un diciembre contabilizado ahí cuenta como corrido: ni el checklist ni las corridas de diciembre lo piden otra vez. Lo que el sistema no deshace, ni avisa, es un diciembre que ya quedó contabilizado dos veces. La descripción de cada póliza nombra el periodo que se corrió, así que se encuentran por su texto:
 
 ```bash
-mnemosine entry list --period "December 2026" --source depreciation
-mnemosine entry list --period "Year-end adjustments 2026" --source depreciation
+mnemosine entry list "Year-end adjustments 2026" --source depreciation
+mnemosine entry list "December 2026" --source depreciation
 ```
 
-Repítelo con `--source prepaid_amortization` y `--source deferred_revenue_recognition`. Si el mismo activo o el mismo calendario está en las dos, reversa **una sola** de las dos pólizas: la de diciembre si diciembre no está en cierre duro, o la del periodo 13 si ya lo está. Una reversa con fecha del 31 de diciembre cae en el primero de los dos periodos que no esté en cierre duro, y así queda junto a la póliza que corrige:
+Repítelo con `--source prepaid_amortization` y `--source deferred_revenue_recognition`. Si la primera lista sale vacía, no hay nada que corregir. Si el mismo activo o el mismo calendario está en las dos, diciembre está dos veces: reversa la póliza de la primera lista.
 
 ```bash
 mnemosine entry reverse JE-2026-00042 --date 2026-12-31 --reason "Depreciación de diciembre contabilizada dos veces"
 ```
 
-Si los dos periodos están en cierre duro, reabre antes el periodo 13 y vuelve a cerrarlo después.
+La reversa debe caer en el mismo periodo que esa póliza, y con esa fecha cae en el primero de los dos que no esté en cierre duro. Agrega `--period "December 2026"` a la primera lista para saber dónde está la póliza:
+
+- **Está en diciembre:** diciembre no puede estar en cierre duro. Si lo está, reábrelo antes.
+- **Está en el periodo 13:** diciembre tiene que estar en cierre duro y el periodo 13 no.
 
 **El sello anual espera a los meses.** Sellar el último periodo barre el resultado con lo que esté contabilizado en ese momento, y un mes que no está en cierre duro todavía recibe pólizas: un ingreso o un gasto que llegue después quedaría fuera del resultado ya barrido. Por eso, por omisión, el cierre duro del periodo 13 **se niega** mientras otro periodo del ejercicio esté en cierre suave, abierto o futuro, y nombra cada uno con su estado. El cierre suave del periodo 13 no se detiene: ahí la casilla `year-months-sealed` sólo avisa que el sello se va a negar. Para verlos:
 
