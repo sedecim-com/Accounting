@@ -323,6 +323,30 @@ describe('MNE-001-1397 · movable goods, and rent beside another concept', () =>
       expect(silent.reason).toMatch(/^The ISR withheld, 1200\.00/);
     });
 
+    // The VAT short of the law is what puts the CFDI under the policy; the ISR in all is the rent's by law, 1,000.00.
+    // Read from the law, the whole 1,000.00 went to 2144 whatever the concepts said.
+    it.each([
+      [900, 100, [['2144', 900], ['2145', 100]]], [800, 200, [['2144', 800], ['2145', 200]]],
+      [1050, 100, [['2144', 1050], ['2145', 100]]],
+      // On one concept alone the figure is the CFDI's, as issuers write it, and the law's total: all of it the rent's.
+      [1000, 0, [['2144', 1000]]], [0, 1000, [['2144', 1000]]],
+      // Short of the law on one alone, it is that one's.
+      [900, 0, [['2144', 900]]], [0, 700, [['2145', 700]]],
+    ] as Array<[number, number, Array<[string, number]>]>)('recorded as issued, the concepts that say %d of the rent and %d of the maintenance are booked so', async (rent, other, booked) => {
+      for (const sold of [[['80131502', 10000, rent], ['80131801', 1000, other]], [['80131801', 1000, other], ['80131502', 10000, rent]]] as Line[][]) {
+        const xml = billOf(sold, rent + other, 0).replace(/<cfdi:Retencion [^>]*Impuesto="002"[^>]*\/>/g, '');
+        const c = await byConcept(xml, { withholding_mismatch: 'record_as_issued' });
+        expect(c.verdict, c.reason).toBe('ready');
+        expect(isr(c)).toEqual(booked);
+      }
+    });
+
+    it('recorded as issued, with the ISR on the CFDI alone, the law\'s 1,000.00 is the rent\'s', async () => {
+      const c = await byConcept(billOf(MIXED, 1000, 0), { withholding_mismatch: 'record_as_issued' });
+      expect(c.verdict, c.reason).toBe('ready');
+      expect(isr(c)).toEqual([['2144', 1000]]);
+    });
+
     it('RESICO, rent beside maintenance at 1.25 %: 125.00 to 2144 and 12.50 to 2145; movable goods alone, 2145', async () => {
       const law = { ...LAW, [WITHHOLDING_KEYS.resicoIsr]: '0.0125' };
       const mixed = await byConcept(billOf(MIXED, 137.5, 0, '626'), {}, law);

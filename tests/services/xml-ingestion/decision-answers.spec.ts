@@ -87,6 +87,14 @@ describe('an answer the entry cannot honour yet keeps the CFDI held', () => {
     expect(answerWithoutEntry({ gasto_vs_activo: 'gasto' }, judged(['gasto', 'cxp'], { gasto: '6100' }))).toBeNull();
   });
 
+  it('«an expense and not an asset» is followed by a non-deductible expense; «deductible» is not', () => {
+    const notDeductible = judged(['gasto_no_deducible', 'cxp']);
+    expect(answerWithoutEntry({ gasto_vs_activo: 'gasto' }, notDeductible)).toBeNull();
+    expect(answerWithoutEntry({ anticipo_o_gasto: 'gasto' }, notDeductible)).toBeNull();
+    expect(answerWithoutEntry({ efectivo_no_deducible: 'gasto' }, notDeductible))
+      .toMatchObject({ decision: 'efectivo_no_deducible', role: 'gasto', why: 'not_followed' });
+  });
+
   it('nothing is held when every answer has its line, or there is no answer', () => {
     expect(answerWithoutEntry({ efectivo_no_deducible: 'gasto', combustible_efectivo: 'gasto' }, expenseEntry)).toBeNull();
     expect(answerWithoutEntry({ gasto_vs_activo: 'activo_fijo' }, judged(['activo_fijo', 'cxp']))).toBeNull();

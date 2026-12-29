@@ -148,8 +148,9 @@ const withinRounding = (f: CfdiFacts, a: Decimal.Value, b: Decimal.Value): boole
  * MNE-001-1397 · How much of the ISR booked is the rent's, on a CFDI that bills real estate beside something
  * else (`law.mixedIsr`); the rest is the other concepts'. What each concept declares, when it adds up to the
  * ISR booked and the rent's is the law's; else the law's figures, when they are the ISR booked. `asIssued`: the
- * firm records the CFDI as declared, so what its rent declares stands, short of the law too. Null when none
- * tells the two apart: the CFDI is held and nobody guesses the account.
+ * firm records the CFDI as declared, so figures declared on both stand whenever they add up, whatever the law says
+ * of the rent; declared on one of the two alone they part nothing, unless they are short of the law. Null when
+ * none tells the two apart: the CFDI is held and nobody guesses the account.
  */
 export function isrOfRent(
   f: CfdiFacts, mixed: NonNullable<WithholdingByLaw['mixedIsr']>, booked: number, asIssued = false
@@ -158,7 +159,8 @@ export function isrOfRent(
   const stated = (cs: ConceptFacts[]) => cs.reduce((s, c) => s.plus(c.isrWithheld), new Decimal(0));
   const onRent = stated(concepts.filter((c) => isRealEstateLease(c.key)));
   const addsUp = withinRounding(f, stated(concepts), booked);
-  if (!(addsUp && withinRounding(f, onRent, mixed.rent))) {
+  const onBoth = onRent.greaterThan(0) && onRent.lessThan(stated(concepts));
+  if (!(addsUp && (withinRounding(f, onRent, mixed.rent) || (asIssued && onBoth)))) {
     if (withinRounding(f, mixed.owed, booked)) return mixed.owed === mixed.rent ? booked : Math.min(mixed.rent, booked);
     if (!(addsUp && asIssued && onRent.lessThan(mixed.rent))) return null;
   }

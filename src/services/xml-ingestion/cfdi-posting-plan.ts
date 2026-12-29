@@ -312,7 +312,8 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   const conceptAmounts = conceptBases.map((i, k) =>
     i.plus(vatShares ? vatShares[k] : 0).plus(iepsShares ? iepsShares[k] : 0));
   // A concept may state fractions of a cent and the ledger takes none: each cut and what is whole are each
-  // rounded cumulatively, and the cent those roundings leave goes on the largest line (the check below bounds it).
+  // rounded cumulatively, and the cent those roundings leave goes on the largest line of the same cut, or of what is
+  // whole (the check below bounds it): a meal that keeps nothing never takes the cent of the concepts beside it.
   const cutOf = opts.renglones.map((r) => shares.findIndex((s) => s.lines === null || s.lines.includes(r.line_number)));
   const exact = conceptAmounts.map((amount, k) => (cutOf[k] < 0 ? amount : amount.times(shares[cutOf[k]].share)));
   const sumaRenglones = exact.reduce((s, i) => s.plus(i), new Decimal(0));
@@ -322,10 +323,14 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     running.set(cutOf[k], before.plus(amount));
     return before.plus(amount).toDecimalPlaces(2).minus(before.toDecimalPlaces(2));
   });
-  if (lineAmounts.length > 0) {
-    const largest = lineAmounts.reduce((at, amount, k) => (amount.greaterThan(lineAmounts[at]) ? k : at), 0);
-    lineAmounts[largest] = lineAmounts[largest].plus(importeGasto.minus(lineAmounts.reduce((s, i) => s.plus(i), new Decimal(0))));
-  }
+  const settle = (carried: Decimal, among: number[]) => {
+    if (among.length === 0) return;
+    const largest = among.reduce((at, k) => (exact[k].greaterThan(exact[at]) ? k : at));
+    lineAmounts[largest] = lineAmounts[largest].plus(carried.minus(among.reduce((s, k) => s.plus(lineAmounts[k]), new Decimal(0))));
+  };
+  const linesOf = (cut: number) => cutOf.flatMap((c, k) => (c === cut ? [k] : []));
+  shares.forEach((share, cut) => settle(new Decimal(share.amount), linesOf(cut)));
+  settle(importeGasto.minus(shares.reduce((s, share) => s.plus(share.amount), new Decimal(0))), linesOf(-1));
 
   // The caller resolves an eligible suggestion into `account_id` before it asks (MNE-001-552): the
   // plan reads no accounts' eligibility, so a suggestion alone opens nothing here.

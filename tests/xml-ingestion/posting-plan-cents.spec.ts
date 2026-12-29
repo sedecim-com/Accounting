@@ -7,6 +7,7 @@ vi.mock('../../src/database/connection.js', () => ({
     if (/FROM accounts WHERE entity_id/.test(sql)) {
       return Promise.resolve({ rows: (params[1] as string[]).map((code) => ({ id: `account-${code}`, code })) });
     }
+    if (/FROM accounts a WHERE a.entity_id/.test(sql)) return Promise.resolve({ rows: [] });
     if (/FROM legal_parameters/.test(sql)) {
       return Promise.resolve({ rows: [{ value: '0.0850', unit: 'rate', effective_from: '2014-01-01', source_url: 'https://example.test/lisr', source_note: null }] });
     }
@@ -139,6 +140,64 @@ describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · the cent the VAT was rou
   });
 });
 
+// A meal that keeps nothing, 500.00 + 80.00, and catering of 0.058 + 0.00928 cut at 0.085: the SubTotal is 500.06, so the
+// catering is 0.06 and keeps 0.01 (0.0051 at the cent), which its own 0.00493 rounds to 0.00. That cent is the catering's
+// whatever its place: it went to the first line, the meal's account when it came first.
+describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · the cent a cut leaves is of the concepts of that cut, %s', (method) => {
+  const answers = { consumo_restaurante: 'no_deducible', food_service_kind: 'split_85' };
+  it.each([
+    ['the meal first', [{ key: MEAL, amount: '500' }, { key: CATERING, amount: '0.058' }], 'coded-2'],
+    ['the catering first', [{ key: CATERING, amount: '0.058' }, { key: MEAL, amount: '500' }], 'coded-1'],
+  ] as Array<[string, Concept[], string]>)('%s: the 0.01 is on the catering, and nothing on the meal', async (_order, sold, of) => {
+    const p = await planOf(sold, { answers }, method);
+    expectSound(p);
+    expect(lines(p).filter((l) => l.startsWith('coded'))).toEqual([`${of} 0.0100/-`]);
+  });
+
+  it('beside a lodging too: 100.00, 0.01 and nothing', async () => {
+    const p = await planOf([{ key: MEAL, amount: '500' }, { key: CATERING, amount: '0.058' }, { key: LODGING, amount: '100' }], { answers }, method);
+    expectSound(p);
+    expect(lines(p).filter((l) => l.startsWith('coded'))).toEqual(['coded-2 0.0100/-', 'coded-3 100.0000/-']);
+  });
+});
+
+// Answered «an expense, not an asset», a meal the firm deducts none of keeps nothing: 20,000.00 + 3,200.00 on 6900.
+// The answer named the plain expense, and with it the 20,000.00 went to 6100 and the 3,200.00 to 1135, creditable.
+describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · «an expense and not an asset» does not make a refused meal deductible, %s', (method) => {
+  const refused = ['account-6900 23200.0000/-', 'account-2110 -/23200.0000'];
+  it('the restaurant alone, before and after the answer, and beside a lodging', async () => {
+    const meal: Concept[] = [{ key: MEAL, amount: '20000' }];
+    const asked = await planOf(meal, { answers: { consumo_restaurante: 'no_deducible' } }, method);
+    expect(asked.clasificacion.decisions.map((d) => d.id)).toEqual(['gasto_vs_activo']);
+    expect(lines(asked)).toEqual(refused);
+    const answered = await planOf(meal, { answers: { consumo_restaurante: 'no_deducible', gasto_vs_activo: 'gasto' } }, method);
+    expectSound(answered);
+    expect(lines(answered)).toEqual(refused);
+    const beside = await planOf([...meal, { key: LODGING, amount: '10000' }], { answers: { consumo_restaurante: 'no_deducible', gasto_vs_activo: 'gasto' } }, method);
+    expectSound(beside);
+    expect(lines(beside)).toEqual(['coded-2 10000.0000/-', 'account-1135 1600.0000/-', 'account-6900 23200.0000/-', 'account-2110 -/34800.0000']);
+  });
+
+  it('every other way to say «an expense»: with catering, two meals, and each question that offers it', async () => {
+    const both: Concept[] = [{ key: MEAL, amount: '15000' }, { key: CATERING, amount: '5000' }];
+    const none = { consumo_restaurante: 'no_deducible', food_service_kind: 'no_deducible' };
+    for (const question of ['gasto_vs_activo', 'gasto_vs_anticipado', 'anticipo_o_gasto', 'por_cuenta_terceros']) {
+      for (const sold of [both, [both[0], both[0]]]) {
+        const p = await planOf(sold, { answers: { ...none, [question]: 'gasto' } }, method);
+        expect(lines(p), `${question} ${sold.length}`).toEqual([`account-6900 ${sold === both ? '23200' : '34800'}.0000/-`, `account-2110 -/${sold === both ? '23200' : '34800'}.0000`]);
+      }
+    }
+  });
+
+  it('an answer that makes it something else, and a meal split at 8.5 %, are as they were', async () => {
+    const meal: Concept[] = [{ key: MEAL, amount: '20000' }];
+    const split = await planOf(meal, { answers: { consumo_restaurante: 'split_85', gasto_vs_activo: 'gasto' } }, method);
+    expect(lines(split)).toEqual(['coded-1 1700.0000/-', 'account-1135 272.0000/-', 'account-6900 21228.0000/-', 'account-2110 -/23200.0000']);
+    const asset = await planOf(meal, { answers: { consumo_restaurante: 'no_deducible', gasto_vs_activo: 'activo_fijo' } }, method);
+    expect(asset.clasificacion.lines.map((l) => l.role)).toContain('activo_fijo');
+  });
+});
+
 describe('MNE-001-1435 · the same with more concepts', () => {
   it('two meals beside a room, and three concepts whose thirds fall a tenth of a cent short of the subtotal', async () => {
     const two = await planOf([{ key: LODGING, amount: '100.003' }, { key: MEAL, amount: '50.003' }, { key: MEAL, amount: '50.004' }]);
@@ -159,8 +218,10 @@ describe('MNE-001-1435 · the same with more concepts', () => {
     for (let run = 0; run < 300; run++) {
       const decimals = 1 + next(6);
       const discounted = next(3) === 0;
+      const tiny = next(3) === 0;
       const cs: Concept[] = Array.from({ length: 2 + next(5) }, (_, k) => {
-        const amount = new Decimal(1 + next(50000)).div(100).plus(new Decimal(next(1000000)).div(1000000)).toDecimalPlaces(decimals);
+        const cents = tiny && k > 0 ? 1 + next(12) : 1 + next(50000);
+        const amount = new Decimal(cents).div(100).plus(new Decimal(next(1000000)).div(tiny && k > 0 ? 100000000 : 1000000)).toDecimalPlaces(Math.max(decimals, tiny ? 3 : 1));
         return {
           key: k === 0 ? MEAL : [LODGING, MEAL, CATERING][next(3)], amount: amount.toString(),
           ...(next(3) === 0 ? { exempt: true as const } : {}),
@@ -190,7 +251,15 @@ describe('MNE-001-1435 · the same with more concepts', () => {
           const exact = net(c).times(kept(c));
           // A cumulative cent, and on the largest line the cents the roundings of the document leave.
           expect(posted.minus(exact).abs().toNumber(), `${name} concept ${k + 1}: ${posted.toFixed(2)} for ${exact.toString()}`).toBeLessThanOrEqual(0.03);
+          if (kept(c) === '0') expect(posted.toFixed(2), `${name} concept ${k + 1} keeps nothing`).toBe('0.00');
         });
+        // And each cut carries its own cents: what its concepts posted is what they keep, within the cent of its rounding.
+        for (const share of ['0.085', '1']) {
+          const of = cs.map((c, k) => ({ c, k })).filter(({ c }) => kept(c) === share);
+          const posted = of.reduce((n, { k }) => n.plus(p.lineas.find((l) => l.account_id === `coded-${k + 1}`)?.debit_amount ?? 0), new Decimal(0));
+          const exact = of.reduce((n, { c }) => n.plus(net(c).times(share)), new Decimal(0));
+          expect(posted.minus(exact).abs().toNumber(), `${name} at ${share}: ${posted.toFixed(2)} for ${exact.toString()}`).toBeLessThanOrEqual(0.015);
+        }
       }
       expect(debits(p)).toBe(new Decimal(p.clasificacion.facts.total).toFixed(4));
     }

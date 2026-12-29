@@ -159,7 +159,10 @@ export function answeredRole(answers: Record<string, string>, capitalizedNotDedu
  *
  * An answer that names the plain expense role asks for no change: it is judged
  * only when no other answer moves the expense, and never by the lines' accounts,
- * which are the person's own coding of an expense.
+ * which are the person's own coding of an expense. MNE-001-1435: given to a question
+ * that offers no «non-deductible» (an expense or an asset, an advance), it says what
+ * the purchase is and not whether it is deducted, so the non-deductible expense that a
+ * bar bill or the firm's policy on meals makes of it follows it too.
  *
  * MNE-001-906, part 2: «non-deductible» is judged like any other answer since
  * its entry exists (cfdi-classifier.ts takes the IVA with the expense, and the
@@ -174,15 +177,18 @@ export function answerWithoutEntry(answers: Record<string, string>, entry: Entry
     return { why: 'combination', answers: together.combination, ...(together.panelKey ? { panelKey: together.panelKey } : {}) };
   }
   const asked = Object.entries(answers).flatMap(([decision, answer]) => {
-    const option = getDecision(decision)?.options.find((o) => o.value === answer);
-    return option?.role && !option.keepsRoute ? [{ decision, answer, role: option.role }] : [];
+    const options = getDecision(decision)?.options ?? [];
+    const option = options.find((o) => o.value === answer);
+    if (!option?.role || option.keepsRoute) return [];
+    const follows = option.role === 'gasto' && !options.some((o) => o.role === 'gasto_no_deducible') ? ['gasto', 'gasto_no_deducible'] : [option.role];
+    return [{ asked: { decision, answer, role: option.role }, follows }];
   });
   // Under `vat_to_non_deductible_expense` the non-deductible answer is the IVA's line, which a CFDI with no IVA has not.
   const vatOnly = 'vatToNonDeductible' in together ? 'gasto_no_deducible' : null;
-  const moves = asked.filter((a) => a.role !== 'gasto' && a.role !== vatOnly);
-  const unmet = (moves.length > 0 ? moves : asked).find((a) => !entry.lineRoles.has(a.role));
-  if (unmet) return { ...unmet, why: 'not_followed' };
-  const off = moves.find((a) => entry.openedOffRoleAccount[a.role] !== undefined);
+  const moves = asked.filter(({ asked: a }) => a.role !== 'gasto' && a.role !== vatOnly);
+  const unmet = (moves.length > 0 ? moves : asked).find(({ follows }) => !follows.some((r) => entry.lineRoles.has(r)));
+  if (unmet) return { ...unmet.asked, why: 'not_followed' };
+  const off = moves.map((m) => m.asked).find((a) => entry.openedOffRoleAccount[a.role] !== undefined);
   return off ? { ...off, why: 'off_role_account', account: entry.openedOffRoleAccount[off.role] } : null;
 }
 

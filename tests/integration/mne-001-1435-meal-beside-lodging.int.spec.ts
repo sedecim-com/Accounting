@@ -204,4 +204,13 @@ describe('MNE-001-1435 · posted in whole cents, and with no line of 0.00', () =
         .toEqual(['1135 1600.00/0.00', '2110 0.00/12180.00', '6100 10000.00/0.00', '6900 580.00/0.00']);
     }
   }, 60_000);
+
+  // 20,000.00 + 3,200.00 reaches the capitalization threshold. Answered «an expense», it went to 6100 with 3,200.00 creditable.
+  it.each(['PPD', 'PUE'] as const)('%s: a restaurant bill that waits for «asset or expense», answered expense, posts 23,200.00 to 6900 with no credit', async (method) => {
+    const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', [['90101501', 'Cena de fin de año', 20000]], method);
+    await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    await answerHeldDecision(f.entityId, id, { decision: 'gasto_vs_activo', answer: 'gasto' }, f.userId);
+    await query(`UPDATE pre_registrations SET status = 'ready' WHERE id = $1 AND entity_id = $2`, [id, f.entityId]);
+    expect((await run(id)).lines).toEqual(['2110 0.00/23200.00', '6900 23200.00/0.00']);
+  }, 60_000);
 });

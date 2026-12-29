@@ -42,9 +42,10 @@ export interface ProposedLine {
    * MNE-001-908: the shares of the document's concepts this expense line carries,
    * each a rate (the deductible share of a restaurant meal). The posting plan opens
    * the line by concept at its share. A concept in none, or no share at all, is carried whole.
+   * `amount` is what the line carries of each share's concepts; the rest of the line is of the others.
    * MNE-001-1435: `lines` are the line numbers the share is of; null, every one.
    */
-  conceptShares?: Array<{ share: string; lines: number[] | null }>;
+  conceptShares?: Array<{ share: string; lines: number[] | null; amount: string }>;
   /**
    * MNE-001-1056: the VAT of the CFDI this expense line carries in its debit,
    * before any share of it, on an entity whose purchase tax is cost. The
@@ -572,8 +573,12 @@ export async function classifyParsed(
   // An asset, an advance or a third party's answered beside it keeps judging both answers together.
   const byDocument =
     'combination' in together || 'combination' in besideRole || (besideRole.role !== null && besideRole.role !== 'gasto') ? together : besideRole;
+  // CONTRACT (MNE-001-1435): «an expense, and not an asset» says what the purchase is, not that it is deducted: a CFDI
+  // that is all of it a meal answered non-deductible stays so, with its VAT and no credit, whoever kept it as an expense.
   const answeredOverride =
-    'combination' in byDocument ? null : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(beside, answers));
+    'combination' in byDocument ? null
+      : refusedMeals.length > 0 && refusedWhole && byDocument.role === 'gasto' ? 'gasto_no_deducible'
+        : ((byDocument.role as AccountRole | null) ?? resolveRoleOverride(beside, answers));
   // Decision review #1507 · A bar is never deductible (LISR art. 28 fr. XX): its expense,
   // with its VAT, goes to the non-deductible role whatever answer kept it as an expense.
   // An answer that makes it something else (an asset, an advance, a third party's) keeps
@@ -677,6 +682,7 @@ export async function classifyParsed(
       .plus(withItsIeps ? iepsWithExpense : 0)
       .toNumber();
     const split = cuts.length > 0 && (t.role === 'gasto' || isReceivedVat(t));
+    const keptOf: string[] = [];
     if (split) {
       // At the cent before it is cut, so the shares of every amount add up to the CFDI.
       amount = round2(amount);
@@ -692,7 +698,8 @@ export async function classifyParsed(
               ? outside.vat
               : outside.net.plus(withItsVat ? outside.vat : 0).plus(withItsIeps ? outside.ieps : 0));
         whole = whole.minus(meal);
-        kept = kept.plus(restaurantShare(meal, cut.share));
+        keptOf.push(restaurantShare(meal, cut.share).toFixed(2));
+        kept = kept.plus(keptOf[keptOf.length - 1]);
       }
       const deductible = whole.plus(kept);
       notDeductibleApart = notDeductibleApart.plus(new Decimal(amount).minus(deductible));
@@ -747,7 +754,7 @@ export async function classifyParsed(
             ? `Merchandise purchase to cost of sales (lleva_inventarios = ${effectiveThresholds.inventoryPolicy})`
             : released ? released.description : t.description) +
         (withItsIeps ? '; its IEPS is cost (tratamiento_ieps, LIEPS art. 4)' : ''),
-      ...(split && t.role === 'gasto' ? { conceptShares: cuts } : {}),
+      ...(split && t.role === 'gasto' ? { conceptShares: cuts.map((cut, k) => ({ ...cut, amount: keptOf[k] })) } : {}),
       ...(withItsVat && vatIntoCost ? { vatInCost: vatWithExpense.toFixed(2) } : {}),
       ...(withItsIeps ? { iepsInCost: iepsWithExpense.toFixed(2) } : {}),
     });
