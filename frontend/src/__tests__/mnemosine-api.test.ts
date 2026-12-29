@@ -73,9 +73,14 @@ describe('mnemosine-api authentication, storage hygiene, and gateway alignment',
     expect(headers[GATEWAY_CSRF_HEADER]).toBeUndefined();
   });
 
-  it('enforces src/gateway/routes.ts read-only policy on mutating calls in gateway cookie mode', async () => {
+  // MNE-001-1440: docs/SCOPE.md, nothing is posted, sealed or closed from the browser.
+  it.each(
+    [true, false].flatMap((useGatewayCookie) =>
+      ['POST', 'PUT', 'PATCH', 'DELETE'].map((method) => ({ method, useGatewayCookie })),
+    ),
+  )('sends no $method on real data (gateway cookie: $useGatewayCookie)', async ({ method, useGatewayCookie }) => {
     const fetchSpy = vi.spyOn(globalThis, 'fetch');
-    const result = await executeMnemosineRequest(baseConfig, 'POST', '/v1/journal-entries', { foo: 'bar' });
+    const result = await executeMnemosineRequest({ ...baseConfig, useGatewayCookie }, method, '/v1/journal-entries', { foo: 'bar' });
 
     expect(result.ok).toBe(false);
     expect(result.status).toBe(405);

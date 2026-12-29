@@ -156,7 +156,7 @@ ${conceptosXml}
 export function fromCfdiPreReg(
   pre: CfdiPreRegistration,
   entityName = 'Grupo Industrial Nómada S.A. de C.V.',
-  entityRfc = 'GIN180422KQ9',
+  entityRfc = '',
   options?: { mode?: 'demo' | 'live' },
 ): CfdiVisualModel {
   const subtotal = pre.subtotal ?? (pre.tipo_comprobante === 'P' ? 0 : Number((pre.total / 1.16).toFixed(2)));
@@ -243,9 +243,9 @@ export function fromCustomerInvoice(
       serie: inv.invoice_number.split('-')[0] || 'FAC',
       folio: inv.invoice_number.split('-').slice(1).join('-') || inv.invoice_number,
       tipo_comprobante: 'I',
-      emisor_rfc: entityRfc || 'GIN180422KQ9',
+      emisor_rfc: entityRfc,
       emisor_nombre: entityName,
-      receptor_rfc: inv.customer_rfc || 'XAXX010101000',
+      receptor_rfc: inv.customer_rfc || '',
       receptor_nombre: inv.customer_name,
       fecha: inv.issue_date,
       subtotal: inv.subtotal,
@@ -271,7 +271,7 @@ export function fromCustomerInvoice(
       status: 'approved',
     },
     inv.customer_name,
-    inv.customer_rfc || 'XAXX010101000',
+    inv.customer_rfc || '',
     options,
   );
 }
@@ -289,9 +289,9 @@ export function fromVendorBill(
       serie: bill.bill_number.split('-')[0] || 'CXP',
       folio: bill.bill_number.split('-').slice(1).join('-') || bill.bill_number,
       tipo_comprobante: 'I',
-      emisor_rfc: bill.vendor_rfc || 'XAXX010101000',
+      emisor_rfc: bill.vendor_rfc || '',
       emisor_nombre: bill.vendor_name,
-      receptor_rfc: entityRfc || 'GIN180422KQ9',
+      receptor_rfc: entityRfc,
       receptor_nombre: entityName,
       fecha: bill.issue_date,
       subtotal: bill.subtotal,

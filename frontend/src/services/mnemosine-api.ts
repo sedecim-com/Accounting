@@ -33,7 +33,7 @@ export interface ApiExecutionResult {
   error?: string;
 }
 
-const GATEWAY_PROXIED_METHODS = new Set(['GET', 'HEAD']);
+const READ_METHODS = new Set(['GET', 'HEAD']);
 
 /**
  * SECURITY: Strips bearer credentials before persisting non-secret UI preferences.
@@ -217,9 +217,9 @@ export async function executeMnemosineRequest(
     };
   }
 
-  // SECURITY: src/gateway/routes.ts intentionally restricts browser cookie sessions to GET/HEAD
-  // so an HttpOnly session never acts as ambient authority for ledger or SAT writes.
-  if (config.useGatewayCookie && !GATEWAY_PROXIED_METHODS.has(normalizedMethod)) {
+  // SECURITY: the console only reads real data, with either session (docs/SCOPE.md: nothing is posted,
+  // sealed or closed from the browser; MNE-001-1440). The gateway refuses writes by its own rule too.
+  if (!READ_METHODS.has(normalizedMethod)) {
     return {
       ok: false,
       status: 405,
@@ -229,7 +229,7 @@ export async function executeMnemosineRequest(
       headers: {},
       data: null,
       error:
-        'El Web Gateway (cookie HttpOnly) solo autoriza lecturas GET/HEAD (src/gateway/routes.ts). Ejecuta escrituras vía CLI o sesión Bearer directa en desarrollo.',
+        'La consola sólo consulta (GET/HEAD): con datos reales no guarda, no contabiliza y no timbra. Hazlo en la terminal con mnemosine.',
     };
   }
 

@@ -913,7 +913,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         id: `pre-${Date.now()}`,
         uuid: parsed.uuid || uuidMatch?.[1] || generateIdempotencyKey().toUpperCase(),
         tipo_comprobante: parsed.tipo_comprobante || (tipoMatch?.[1] as 'I' | 'E' | 'P' | 'N') || 'I',
-        emisor_rfc: parsed.emisor_rfc || rfcMatch?.[1] || 'XAXX010101000',
+        emisor_rfc: parsed.emisor_rfc || rfcMatch?.[1] || '',
         emisor_nombre: parsed.emisor_nombre || nombreMatch?.[1] || 'Emisor extraído de XML CFDI 4.0',
         fecha: parsed.fecha || new Date().toISOString().slice(0, 10),
         total: parsed.total ?? (totalMatch ? parseFloat(totalMatch[1]) : 11600),

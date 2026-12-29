@@ -82,7 +82,7 @@ export const CommercialPage: React.FC = () => {
     if (modal === 'customer' && partyName.trim()) {
       await addCustomer({
         company_name: partyName.trim(),
-        tax_id: partyRfc.trim() || 'XAXX010101000',
+        tax_id: partyRfc.trim(),
         currency_code: activeEntity.currency,
         payment_terms: 'NET_30',
         balance_due: 0,
@@ -91,7 +91,7 @@ export const CommercialPage: React.FC = () => {
     } else if (modal === 'vendor' && partyName.trim()) {
       await addVendor({
         company_name: partyName.trim(),
-        tax_id: partyRfc.trim() || 'XAXX010101000',
+        tax_id: partyRfc.trim(),
         currency_code: activeEntity.currency,
         payment_terms: 'NET_30',
         tipo_tercero: diotTipo,

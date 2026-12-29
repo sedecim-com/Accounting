@@ -1,5 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
+import Alert from '@mui/material/Alert';
 import AppBar from '@mui/material/AppBar';
 import Avatar from '@mui/material/Avatar';
 import Badge from '@mui/material/Badge';
@@ -800,6 +801,12 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
             py: { xs: 2.5, lg: 3.5 },
           }}
         >
+          {apiConfig.mode === 'live' && (
+            <Alert severity="info" variant="outlined" sx={{ mb: 2 }}>
+              Avance de sólo consulta: con datos reales, nada de lo que captures aquí se guarda ni se contabiliza. Hazlo en
+              la terminal con <code>mnemosine</code>.
+            </Alert>
+          )}
           {children}
         </Box>
       </Box>

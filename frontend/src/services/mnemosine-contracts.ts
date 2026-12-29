@@ -357,9 +357,9 @@ export function buildCreateEmployeePayload(
       hire_date: emp.hire_date,
       salary_type: emp.salary_type,
       annual_salary: emp.annual_salary,
-      ...(emp.country_code === 'MX'
-        ? { rfc: emp.tax_id, nss: emp.nss_or_state }
-        : { ssn: emp.tax_id, work_state: emp.nss_or_state }),
+      // What the person left blank goes out absent, never filled in: the API says what it needs.
+      ...(emp.tax_id ? { [emp.country_code === 'MX' ? 'rfc' : 'ssn']: emp.tax_id } : {}),
+      ...(emp.nss_or_state ? { [emp.country_code === 'MX' ? 'nss' : 'work_state']: emp.nss_or_state } : {}),
     },
   };
 }
