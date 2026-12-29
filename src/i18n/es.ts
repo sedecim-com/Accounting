@@ -15734,7 +15734,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.void.later_approved':
     'Estas corridas aprobadas o pagadas pagan a los mismos trabajadores y pueden haber contado ésta; conservan sus cifras. Revísalas: {runs}',
   'payrun.void.federal_dates_kept':
-    'Las fechas de los depósitos federales de las otras corridas no se vuelven a calcular: una que esta corrida adelantó se queda en el día anterior, nunca en uno posterior.',
+    'Las fechas de los depósitos federales de las otras corridas no se vuelven a calcular: una que esta corrida adelantó conserva ese día más temprano, nunca uno posterior.',
   'payrun.void.paid':
     'La corrida {run} está pagada: el dinero ya salió y aquí no se anula. Lo que todavía se le deba a un trabajador va en otra corrida ' +
     'del periodo (`mnemosine pay-run create --type correction`). No se escribió nada.',

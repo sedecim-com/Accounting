@@ -13,8 +13,8 @@ export type PayRunStatus = (typeof PAY_RUN_STATUSES)[number];
  *
  * The caller reads the status in the statement that already reads the run and
  * needs no lock, with one exception: `pay-run void` (MNE-001-1099), and `ptu
- * void` through it, take an approved run to `voided`. It locks the paychecks
- * and then the run, as a stamp does, so the stamp that waited for it reads
+ * void` through it, take an approved run to `voided`. It holds the run and its
+ * paychecks FOR UPDATE, so a stamp or a deposit file that waited for it reads
  * `voided` and is refused, and it refuses a run with a paycheck stamped or in
  * a deposit file.
  *
