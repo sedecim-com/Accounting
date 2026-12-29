@@ -239,15 +239,15 @@ const isRestaurantMeal = (f: CfdiFacts): boolean =>
 
 // Matches Spanish wording in real invoice descriptions — do not translate.
 const MEAL_WORDS = /\b(restaurante|consumo de alimentos|comida)\b/i;
-/** c_ClaveProdServ 01010101, «No existe en el catálogo»: the one key that says nothing of what was sold. */
+/** c_ClaveProdServ 01010101, for what is not in the catalogue: the one key that says nothing of what was sold. */
 const GENERIC_KEY = '01010101';
 
 /**
  * Decision review #1507 · Food that is not a restaurant meal by its key: catering or a
  * cafeteria, or a meal only its description names. The panel's answer on restaurant
  * meals does not reach it and nothing is split until a person answers for the CFDI.
- * MNE-001-1435: on credit the description is read only of a concept on the generic key. An oven «para
- * restaurante» or «comida para perro» states by its own key what it is, and is not held for a word.
+ * MNE-001-1435: on credit the description is read only of a concept on the generic key. An oven
+ * for a restaurant or food for a dog states by its own key what it is, and is not held for a word.
  */
 const isFoodToConfirm = (f: CfdiFacts): boolean =>
   receivedInvoice(f) &&

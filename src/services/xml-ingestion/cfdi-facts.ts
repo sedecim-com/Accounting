@@ -72,7 +72,7 @@ export interface PagoREP {
 export interface ConceptFacts {
   key: string;
   description: string;
-  /** Importe less the concept's own Descuento. */
+  /** The amount of the concept less its own discount. */
   net: number;
   /** The VAT (002) and the IEPS (003) the concept itself transfers. */
   vat: number;
