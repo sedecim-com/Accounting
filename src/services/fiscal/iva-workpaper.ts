@@ -50,6 +50,7 @@ import {
   type PoliticaBaseExenta,
   type PorcionPagada,
   type RangoDelMes,
+  type VendorUndoIvaMonth,
 } from '../sat/diot/index.js';
 
 // ============================================================
@@ -2694,6 +2695,8 @@ export interface IvaWorkpaper {
   contributions: { charged: DocumentContribution[]; creditable: DocumentContribution[] };
   /** The lines of the creditable bills with their VAT destination, as the proportion read them. */
   destinationLines: DestinationLine[];
+  /** The answer to `vendor_undo_iva_month` the month was read under. */
+  undoMonth: VendorUndoIvaMonth;
   /** MNE-001-1309 · What the credit notes leave for the following months, by the month they come from and the rate (RLIVA art. 24). Never stored. */
   noteRemainders: NoteRemainder[];
   /** MNE-001-910 · The bills behind `figures.withheldPaidInMonth`, with the entries of their payments and their own. */
@@ -3130,6 +3133,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       figures,
       contributions: { charged: charged.contributions, creditable: creditableContributions },
       destinationLines,
+      undoMonth: undoMonth.value,
       noteRemainders: charged.noteRemainders,
       withheldOnPayment: toVendors.documents.map((d) => ({
         ...d, entryIds: [...new Set([...(billEntries.get(d.documentId) ?? []), ...(d.entryId ? [d.entryId] : [])])],

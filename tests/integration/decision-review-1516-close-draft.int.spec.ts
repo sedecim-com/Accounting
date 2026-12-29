@@ -1,7 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
 import type pg from 'pg';
-import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
+import { query, closeDatabase, withTenant, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
@@ -107,8 +107,8 @@ async function movedIn(month: string, code: string): Promise<string> {
 }
 const movedInMay = (code: string) => movedIn('2026-05', code);
 
-beforeAll(async () => {
-  f = await crearInquilino('Decision review 1516 borrador de cierre');
+async function newCompany(name: string): Promise<void> {
+  f = await crearInquilino(name);
   await seedPolicies({ tenantId: f.tenantId });
   email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId])).rows[0].email;
   customerId = uuidv4();
@@ -123,6 +123,10 @@ beforeAll(async () => {
      VALUES ($1, $2, 'V-1516b', 'Proveedor Sintético SA', 'PSI010101AA1', 'rfc', 'MXN', $3)`,
     [vendorId, f.entityId, f.userId]
   );
+}
+
+beforeAll(async () => {
+  await newCompany('Decision review 1516 borrador de cierre');
   await sale('2026-05-04', '800000', '16');
   await sale('2026-05-05', '200000', null);
   bills['6100'] = await paidBill('2026-05-10', '6100', '100000', '16000');
@@ -362,15 +366,17 @@ describe('the close draft and the determination empty 1130 between them, to the 
     expect(await raced(() => answer(billsOfDecember[1], 1, 'taxed_only'))).toEqual([['6110', '32.00'], ['6120', '32.00']]);
     expect(await planned()).toEqual([['6110', '32.00']]);
 
-    // The smallest change: 7.29 of 1,458.00 paid, with 0.02 of its 201.00 of VAT for exempt acts, moves 0.0001.
+    // 7.29 of 1,458.00 paid, with 0.02 of its 201.00 of VAT for exempt acts. 1.01 is released, 1.0049 credited as 1.00:
+    // the cent over goes with the 0.0001 that is not creditable. For taxed acts only, 1.0050 is credited as 1.01 and
+    // nothing is over. The plan is of one answer or of the other.
     const { bill } = await partlyPaid('2026-12-11', [
       { account_id: f.cuentas['6130'], unit_price: '1256.87', tax_amount: '200.98' },
       { account_id: f.cuentas['6140'], unit_price: '0.13', tax_amount: '0.02' },
     ], 'PPD', '7.29');
     await answer(bill, 1, 'taxed_only');
     await answer(bill, 2, 'exempt_only');
-    expect(await planned()).toEqual([['6110', '32.00']]);
-    expect(await raced(() => answer(bill, 2, 'taxed_only'))).toEqual([['6110', '32.00']]);
+    expect(await planned()).toEqual([['6110', '32.00'], ['6140', '0.01']]);
+    expect(await raced(() => answer(bill, 2, 'taxed_only'))).toEqual([['6110', '32.00'], ['6140', '0.01']]);
     expect(await planned()).toEqual([['6110', '32.00']]);
   });
 
@@ -430,4 +436,96 @@ describe('the close draft and the determination empty 1130 between them, to the 
     await post((await draftIvaSettlement(scope(), '2026-10')).draftId);
     expect(await movedIn('2026-10', '1130')).toBe('8.33');
   });
+});
+
+// MNE-001-1431. A bill of 14.58 with 2.01 of VAT, paid in two halves: 1.01 and 1.00 released into 1130, 1.0050 each in
+// the paper. The 0.0050 the first half is ahead is the second half's, whatever the month's proportion and the account.
+describe('bills paid in two months leave no cent in 1130 once they are paid whole', () => {
+  type Part = [account: string, destination: 'exempt_only' | 'taxed_only' | 'mixed'];
+  const HALF = '7.29';
+  beforeAll(() => newCompany('Decision review 1516 facturas en dos pagos'), 300_000);
+  // The file's first company holds the context of the tests: these are of the second.
+  const inCompany = (work: () => Promise<void>) => () => withTenant(f.tenantId, work);
+
+  const billOf = async (date: string, [account, destination]: Part): Promise<string> => {
+    const { bill } = await partlyPaid(date, [{ account_id: f.cuentas[account], unit_price: '12.57', tax_amount: '2.01' }], 'PPD', HALF);
+    if (destination !== 'mixed') await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, bill, 1, destination, 'Uso del gasto');
+    return bill;
+  };
+  const payRest = (date: string, bill: string) => recordVendorPayment(
+    {
+      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: HALF, paymentDate: date, paymentMethod: 'spei',
+      applications: [{ documentId: bill, amountApplied: HALF }],
+    },
+    f.userId
+  );
+  /** Posts the two entries of the month and says what each account took. */
+  const close = async (month: string): Promise<Record<string, string>> => {
+    const reviewer = async () => [await resolveReviewer(f.tenantId, email), 'spec'] as const;
+    const { draftId, plan } = await draftIvaProrationClose(scope(), { month, reason: `Cierre de ${month}` });
+    await approveDraft(await resolveEntity(f.entityId), draftId, ...(await reviewer()));
+    await approveDraft(await resolveEntity(f.entityId), (await draftIvaSettlement(scope(), month)).draftId, ...(await reviewer()));
+    return Object.fromEntries(plan.accounts.map((a) => [a.accountCode, a.amount]));
+  };
+  const left = async (months: readonly string[]): Promise<string> =>
+    (await Promise.all(months.map((m) => movedIn(m, '1130')))).reduce((sum, m) => sum + Number(m), 0).toFixed(2);
+  const twoMonths = async (
+    months: readonly [string, string], parts: Part[], exempt: readonly [string, string] = ['3000', '3000']
+  ): Promise<Array<Record<string, string>>> => {
+    const closes: Array<Record<string, string>> = [];
+    const bills: string[] = [];
+    for (const [i, month] of months.entries()) {
+      await sale(`${month}-04`, '1500', '16');
+      await sale(`${month}-05`, exempt[i], null);
+      if (i === 0) for (const part of parts) bills.push(await billOf(`${month}-10`, part));
+      else for (const bill of bills) await payRest(`${month}-10`, bill);
+      closes.push(await close(month));
+    }
+    return closes;
+  };
+
+  // 2.02 and 2.00 released, 0.67 credited each month (1/3 cut to 0.3333): 2.68 are the expenses', not 2.69.
+  it('on two accounts: 0.67 and 0.67 each month, 2.68 in all', inCompany(async () => {
+    const months = ['2026-01', '2026-02'] as const;
+    expect(await twoMonths(months, [['6110', 'mixed'], ['6120', 'mixed']])).toEqual([{ 6110: '0.67', 6120: '0.67' }, { 6110: '0.67', 6120: '0.67' }]);
+    expect(await movedIn('2026-01', '1130')).toBe('0.01'); // The second half's.
+    expect(await left(months)).toBe('0.00');
+  }));
+
+  it('on one account: 1.34 each month, 2.68 in all', inCompany(async () => {
+    const months = ['2026-03', '2026-04'] as const;
+    expect(await twoMonths(months, [['6110', 'mixed'], ['6110', 'mixed']])).toEqual([{ 6110: '1.34' }, { 6110: '1.34' }]);
+    expect(await left(months)).toBe('0.00');
+  }));
+
+  it('with another proportion the second month, and one bill for taxed acts only', inCompany(async () => {
+    const months = ['2026-05', '2026-06'] as const;
+    await twoMonths(months, [['6110', 'mixed'], ['6120', 'mixed'], ['6130', 'taxed_only']], ['3000', '700']);
+    expect(await left(months)).toBe('0.00');
+  }));
+
+  it('beside one for exempt acts only, which takes out the 1.01 and the 1.00 it put in', inCompany(async () => {
+    const months = ['2026-07', '2026-08'] as const;
+    const closes = await twoMonths(months, [['6110', 'mixed'], ['6120', 'mixed'], ['6140', 'exempt_only']]);
+    expect(closes.map((c) => c['6140'])).toEqual(['1.01', '1.00']);
+    expect(await left(months)).toBe('0.00');
+  }));
+
+  // The cent waits while nothing is paid, and the month that pays the rest takes it.
+  it('with a month between the two payments that pays another bill', inCompany(async () => {
+    await sale('2026-09-04', '1500', '16');
+    await sale('2026-09-05', '3000', null);
+    const bills = [await billOf('2026-09-10', ['6110', 'mixed']), await billOf('2026-09-10', ['6120', 'mixed'])];
+    await close('2026-09');
+    await sale('2026-10-04', '1500', '16');
+    await sale('2026-10-05', '3000', null);
+    await paidBill('2026-10-10', '6130', '100', '16');
+    expect(await close('2026-10')).toEqual({ 6130: '10.67' });
+    expect(await movedIn('2026-10', '1130')).toBe('0.00');
+    await sale('2026-11-04', '1500', '16');
+    await sale('2026-11-05', '3000', null);
+    for (const bill of bills) await payRest('2026-11-10', bill);
+    await close('2026-11');
+    expect(await left(['2026-09', '2026-10', '2026-11'])).toBe('0.00');
+  }));
 });
