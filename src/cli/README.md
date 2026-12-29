@@ -515,7 +515,8 @@ npm run mnemosine -- user show ana@example.com     # role, permissions, entities
 
 `--user` says who gives the access: a session with the identity provider answers
 it, and so does being the only active user. The audit trail keeps who, to whom,
-which entities and why; repeating a grant changes nothing. `--all-entities`
+which entities and why; repeating a grant changes nothing, unless the id was stored
+in another spelling: then it is stored as `user show` prints it. `--all-entities`
 gives the active entities of today, so one created later is granted on its own,
 and an archived one is granted by its exact id. Taking one away holds from the
 next API request, and from the next command that asks for this access: the VAT

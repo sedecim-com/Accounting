@@ -321,7 +321,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Esta e.firma se guardó con --no-unattended, que prohíbe usarla sin nadie presente. Una aprobación no levanta esa prohibición.',
   'sat.unattended.error.rfc_mismatch': 'Lo que escribiste no es el RFC de la e.firma de esta entidad. No se aprobó nada.',
   'error.FORBIDDEN.sat_unattended_not_admin':
-    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma. Si lo que falta es el acceso, un administrador del despacho lo concede con `mnemosine user access add <correo> <entidad> --reason "<texto>" --user <tu correo>`.',
+    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma. Si lo que falta es el acceso, un administrador del despacho lo concede con `mnemosine user access add <correo> <entidad> --reason "<texto>" --user <tu correo>`. Concédelo de nuevo también si `mnemosine user show <correo>` ya enseña la entidad: su id puede estar guardado con otra grafía, y eso escribe la que busca esta aprobación.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
   'error.FORBIDDEN.no_access_to_entity':
@@ -1611,7 +1611,7 @@ export const ES: Record<keyof typeof EN, string> = {
     'Ya existe un usuario con el correo {email} y {issuer} no dice que ese correo esté verificado, así que el inicio de sesión no se vinculó a ese usuario. Verifica el correo en el proveedor de identidad y vuelve a entrar. Si el proveedor nunca envía email_verified (Microsoft Entra no lo envía por omisión), quien administra la instalación puede declarar que confía en sus correos con AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
   'error.FORBIDDEN.entity_not_accessible':
-    'No tienes acceso a ninguna entidad «{entity}». Un administrador del despacho concede el acceso a una de las suyas con `mnemosine user access add <correo> <entidad> --reason "<texto>" --user <tu correo>`.',
+    'No tienes acceso a ninguna entidad «{entity}». Un administrador del despacho concede el acceso a una de las suyas con `mnemosine user access add <correo> <entidad> --reason "<texto>" --user <tu correo>`. Si `mnemosine user show <correo>` ya la enseña, revisa qué entidades nombra el token: uno firmado con JWT_SECRET llega sólo a ésas, y conceder el acceso otra vez no lo cambia.',
   'error.FORBIDDEN.token_names_no_entity':
     'Este token no nombra ninguna entidad, así que no llega a ninguna. Tiene que firmarse con las que su usuario tiene: `mnemosine user show <correo>` las enseña.',
   'error.FORBIDDEN.no_entity_granted':
@@ -10114,6 +10114,10 @@ QUÉ QUEDA REGISTRADO
   'platform.user.access.remove.planned': 'Ensayo: {email} perdería el acceso a {entities}. No se escribió nada.',
   'platform.user.access.remove.unchanged':
     '{email} no tenía acceso a {count, plural, =0 {ninguna entidad} other {{entities}}}. No cambió nada.',
+  'platform.user.access.respelled.done':
+    '{email} ya tenía acceso a {entities}, con {count, plural, one {su id guardado} other {sus ids guardados}} en otra grafía: ahora {count, plural, one {está guardado como lo} other {están guardados como los}} enseña `mnemosine user show`.',
+  'platform.user.access.respelled.planned':
+    'Ensayo: {email} ya tiene acceso a {entities}, con {count, plural, one {su id guardado} other {sus ids guardados}} en otra grafía: {count, plural, one {se guardaría como lo} other {se guardarían como los}} enseña `mnemosine user show`. No se escribió nada.',
   'platform.user.access.total': 'Entidades en total ({count}): {entities}.',
   'platform.user.access.none_left':
     '{email} se queda sin ninguna entidad: la API rechaza sus peticiones hasta que se le conceda una.',

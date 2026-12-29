@@ -178,7 +178,12 @@ the e.firma. Each of those refusals names the command:
   named by id, tax id or part of its name; an archived one only by its id. One
   that fits two, or none of the firm, is refused and nothing is written. An id
   already in the list in capitals, in braces or without hyphens is that same
-  entity: giving it again writes nothing, and `remove` takes every spelling away.
+  entity, for the API, for `user show` and for `remove`, which takes every spelling
+  away. One check compares the text of the id: approving the unattended use of the
+  e.firma. When it refuses an owner or an administrator whose entity `user show`
+  already lists, give the entity again: `add` stores the canonical id in place of
+  the other spellings, says so and leaves its audit row. With the canonical id
+  already there it writes nothing.
 - `mnemosine user access remove <email> <entity...> --reason "<text>" --user
   <who takes it>`. It holds from the next API request, and from the next command
   that asks for this access: the VAT destination of an account or a bill line, a
@@ -187,13 +192,17 @@ the e.firma. Each of those refusals names the command:
   given goes on until it expires or `mnemosine sat unattended withdraw -e <entity>
   --reason "<text>" --user <who withdraws it>` ends it.
 - `mnemosine user show <email>` prints role, permissions and entities; `user list`
-  counts them.
+  counts those same ones, an id in two spellings once.
+
+A 403 on an entity that `user show` already lists comes from the token: one signed
+with JWT_SECRET reaches only the entities it names, so giving the access again does
+not help, and a token that names the entity has to be signed.
 
 Whoever runs it is an active person of the firm with `users:manage` (`owner` and
 `admin` have it), named with `--user` when nobody is signed in, and may do it for
 themselves. The audit trail keeps who, to whom, which, why, before and after.
-`--dry-run` shows the change; repeating one changes nothing and leaves no row. An
-archived person is refused. With the identity provider, the FIRST entity of the
+`--dry-run` shows the change; repeating one changes nothing and leaves no row, but
+for an id stored in another spelling (above). An archived person is refused. With the identity provider, the FIRST entity of the
 list is the one the API uses when a request names none, and the command says
 when a change moves it; a token signed with JWT_SECRET uses the first one it
 names, and is refused when its user cannot reach that one. The agent may not run

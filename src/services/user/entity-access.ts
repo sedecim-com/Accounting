@@ -3,7 +3,7 @@ import { withTransaction } from '../../database/connection.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { hasPermission } from '../../auth/roles.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
-import { canonicalEntityId, spelledEntityId } from '../../utils/entity-id.js';
+import { canonicalEntityId, distinctEntityIds, spelledEntityId } from '../../utils/entity-id.js';
 
 // ============================================================
 // WHICH ENTITIES OF THE FIRM A PERSON CAN REACH (#1306 · MNE-001-1403)
@@ -68,8 +68,10 @@ export interface EntityAccessResult {
   email: string;
   /** False when the person already was as asked: no row and no audit row was written. */
   changed: boolean;
-  /** What this change gives or takes; what was asked for when it changes nothing. */
+  /** What this change gives, stores again or takes; what was asked for when it changes nothing. */
   entities: AccessibleEntity[];
+  /** Those of `entities` the person already had, under another spelling of the id: it is stored now as `user show` prints it. */
+  respelled: AccessibleEntity[];
   /** The person's list before and after, in order: with the identity provider the API takes the first when a request names none. */
   before: AccessibleEntity[];
   after: AccessibleEntity[];
@@ -92,10 +94,20 @@ async function firmEntities(client: pg.PoolClient, tenantId: string): Promise<Ac
  * so an id another tool wrote in capitals, in braces or without hyphens is the same entity.
  */
 function describeEntities(ids: readonly string[], firm: readonly AccessibleEntity[]): AccessibleEntity[] {
-  return [...new Set(ids.map((id) => canonicalEntityId(id)))].map(
+  return distinctEntityIds(ids).map(
     (id) => firm.find((e) => e.id === id) ?? { id, name: null, tax_id: null, is_active: false }
   );
 }
+
+/** The stored list with the canonical id of each of `these` where its first spelling was, and no other spelling of it. */
+function respell(stored: readonly string[], these: ReadonlySet<string>): string[] {
+  return stored
+    .map((id) => (these.has(canonicalEntityId(id)) ? canonicalEntityId(id) : id))
+    .filter((id, i, all) => !these.has(id) || all.indexOf(id) === i);
+}
+
+/** The entities of a change as the audit trail names them. */
+const forTheTrail = (entities: readonly AccessibleEntity[]) => entities.map((e) => ({ id: e.id, name: e.name }));
 
 /**
  * The id one reference names, or a refusal: a guess here would open somebody
@@ -191,16 +203,23 @@ export async function changeEntityAccess(change: EntityAccessChange): Promise<En
           ? everyActive
           : before.map((id) => canonicalEntityId(id));
     const wanted = new Set(named);
-    // Of what is stored, however it is spelled: giving one it has writes nothing, taking it away leaves no other spelling of it.
+    // Giving one whose id is stored as Postgres writes it changes nothing; taking one away leaves no spelling of it.
+    // NOTE: one stored only in another spelling gets the canonical id in its place, because the approval of
+    // the unattended use of the e.firma compares the text: giving the access again is the way out of its refusal.
     const held = new Set(before.map((id) => canonicalEntityId(id)));
-    const after = action === 'add' ? [...before, ...[...wanted].filter((id) => !held.has(id))] : before.filter((id) => !wanted.has(canonicalEntityId(id)));
-    const moved = action === 'add' ? after.slice(before.length) : before.filter((id) => !after.includes(id));
+    const moved = action === 'add' ? [...wanted].filter((id) => !before.includes(id)) : before.filter((id) => wanted.has(canonicalEntityId(id)));
+    const respelled = new Set(action === 'add' ? moved.filter((id) => held.has(id)) : []);
+    const after =
+      action === 'add'
+        ? [...respell(before, respelled), ...moved.filter((id) => !respelled.has(id))]
+        : before.filter((id) => !wanted.has(canonicalEntityId(id)));
 
     const result: EntityAccessResult = {
       id: person.id,
       email: person.email,
       changed: moved.length > 0,
       entities: describeEntities(moved.length > 0 ? moved : [...wanted], firm),
+      respelled: describeEntities([...respelled], firm),
       before: describeEntities(before, firm),
       after: describeEntities(after, firm),
       lacksPermissions: person.permissions.length === 0,
@@ -227,7 +246,8 @@ export async function changeEntityAccess(change: EntityAccessChange): Promise<En
       newValues: {
         accessible_entities: after,
         email: person.email,
-        [action === 'add' ? 'granted' : 'revoked']: result.entities.map((e) => ({ id: e.id, name: e.name })),
+        [action === 'add' ? 'granted' : 'revoked']: forTheTrail(result.entities.filter((e) => !respelled.has(e.id))),
+        ...(respelled.size > 0 && { respelled: forTheTrail(result.respelled) }),
       },
       reason,
     });

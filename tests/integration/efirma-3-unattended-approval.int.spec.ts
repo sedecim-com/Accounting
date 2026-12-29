@@ -12,6 +12,7 @@ import {
   claimAsk, grant, listGrants, liveGrant, withdraw, type UnattendedMode,
 } from '../../src/services/fiscal-credentials/unattended-grants.js';
 import { setVaultForTesting, type SecretVault } from '../../src/services/vault/index.js';
+import { changeEntityAccess, showUser } from '../../src/services/user/entity-access.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
@@ -224,6 +225,54 @@ describe('who may approve, and what is kept', () => {
     for (const userId of refused) await expect(approve(f, 'once', { userId })).rejects.toMatchObject({ code: 'FORBIDDEN' });
     expect(await liveGrant(scopeOf(f), 'sat_metadata_sync')).toBeNull();
     await expect(approve(f, 'once', { userId: await user(['admin'], [f.entityId]) })).resolves.toMatchObject({ live: true });
+  });
+
+  it('the only administrator, with the entity stored in capitals, gets out of the refusal by giving the access again (#1306)', async () => {
+    const firm = await crearInquilino('EFIRMA-3 one administrator');
+    await seedPolicies({ tenantId: firm.tenantId });
+    enterTenant(firm.tenantId);
+    try {
+      await query('UPDATE legal_entities SET tax_id = $1 WHERE id = $2 AND tenant_id = $3', [RFC, firm.entityId, firm.tenantId]);
+      await store(firm);
+      const people = await query<{ id: string; email: string }>(
+        `SELECT id, email FROM users WHERE tenant_id = $1 AND is_active AND NOT roles @> '["system"]'::jsonb`, [firm.tenantId]
+      );
+      expect(people.rows.map((u) => u.id)).toEqual([firm.userId]);
+      const { email } = people.rows[0];
+      const stored = async () =>
+        (await query<{ e: string[] }>('SELECT accessible_entities AS e FROM users WHERE id = $1', [firm.userId])).rows[0].e;
+      const access = (action: 'add' | 'remove') =>
+        changeEntityAccess({ tenantId: firm.tenantId, actorId: firm.userId, email, action, entities: [firm.entityId], reason: 'as the refusal says' });
+      const refused = async () => {
+        const e = (await approve(firm, 'once').then(() => undefined, (err: unknown) => err)) as Error & { code?: string };
+        expect(e).toMatchObject({ code: 'FORBIDDEN' });
+        return e.message;
+      };
+
+      await query('UPDATE users SET accessible_entities = $2::jsonb WHERE id = $1', [firm.userId, JSON.stringify([firm.entityId.toUpperCase()])]);
+      expect((await showUser(firm.tenantId, email)).entities.map((e) => e.id)).toEqual([firm.entityId]);
+      expect(await refused()).toContain('Give it again also when `mnemosine user show <email>` already lists the entity');
+
+      expect(await access('add')).toMatchObject({ changed: true, respelled: [{ id: firm.entityId }] });
+      expect(await stored()).toEqual([firm.entityId]);
+      expect(await access('add')).toMatchObject({ changed: false });
+      await expect(approve(firm, 'once')).resolves.toMatchObject({ live: true });
+
+      // The other checks stand: with the id stored as it is compared, the role still decides.
+      const roles = (await query<{ r: string[] }>('SELECT roles AS r FROM users WHERE id = $1', [firm.userId])).rows[0].r;
+      await query(`UPDATE users SET roles = '["contador"]'::jsonb WHERE id = $1`, [firm.userId]);
+      await refused();
+      await query('UPDATE users SET roles = $2::jsonb WHERE id = $1', [firm.userId, JSON.stringify(roles)]);
+
+      // Taken away, it is refused again; giving it takes users:manage and not the entity, so nobody is locked out.
+      await access('remove');
+      expect(await stored()).toEqual([]);
+      await refused();
+      expect(await access('add')).toMatchObject({ changed: true, respelled: [] });
+      await expect(approve(firm, 'once')).resolves.toMatchObject({ live: true });
+    } finally {
+      enterTenant(f.tenantId);
+    }
   });
 
   it('nothing is approved by another RFC, or against --no-unattended', async () => {

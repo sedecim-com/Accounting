@@ -14,7 +14,7 @@ import {
   verifyIdpToken,
   type VerifiedIdentity,
 } from '../../../auth/oidc.js';
-import { canonicalEntityId } from '../../../utils/entity-id.js';
+import { canonicalEntityId, distinctEntityIds } from '../../../utils/entity-id.js';
 import {
   activeUserEntities,
   resolveIdentity,
@@ -60,7 +60,7 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
   const external = isAsymmetric(token);
   const payload = external ? await verifyExternal(token) : await verifyLocal(token);
   // Only this request reads them so: the token and the list of its user keep theirs.
-  payload.entities = payload.entities.map((id) => canonicalEntityId(id));
+  payload.entities = distinctEntityIds(payload.entities);
   // The default of a local token is the first entity it names, also when its
   // user can no longer reach it: the request is refused, never moved to another.
   const fallback = payload.entities[0];

@@ -25,6 +25,7 @@ vi.mock('../../../src/database/connection.js', () => ({
 import { authenticate } from '../../../src/api/rest/middleware/auth.js';
 import { config } from '../../../src/config/index.js';
 import { AppError } from '../../../src/utils/errors.js';
+import { ES } from '../../../src/i18n/es.js';
 
 const USER = '44444444-4444-4444-8444-444444444444';
 const TENANT = '55555555-5555-4555-8555-555555555555';
@@ -215,7 +216,12 @@ describe('the entities of a local token', () => {
   it('never grow with what the user has and the token does not name', async () => {
     list(FIRST, SECOND);
     expect((await asked([FIRST])).req.user?.entities).toEqual([FIRST]);
-    expect((await asked([FIRST], SECOND)).key).toBe('error.FORBIDDEN.entity_not_accessible');
+    const { key, err } = await asked([FIRST], SECOND);
+    expect(key).toBe('error.FORBIDDEN.entity_not_accessible');
+    // Giving the access again would not change the token, so the refusal says where to look.
+    expect(err?.statusCode).toBe(403);
+    expect(err?.message).toContain('check which entities the token names');
+    expect(ES['error.FORBIDDEN.entity_not_accessible']).toContain('revisa qué entidades nombra el token');
   });
 
   it('are compared ignoring case, whichever of the token, the list and the header is in capitals', async () => {

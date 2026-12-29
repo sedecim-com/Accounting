@@ -219,7 +219,7 @@ const STRAY = { id: 'e-x', name: null, tax_id: null, is_active: false };
 
 describe('user access add | remove', () => {
   const result = (over: Partial<EntityAccessResult> = {}): EntityAccessResult => ({
-    id: 'u-1', email: 'ana@example.com', changed: true, entities: [ALFA], before: [], after: [ALFA], lacksPermissions: false, ...over,
+    id: 'u-1', email: 'ana@example.com', changed: true, entities: [ALFA], respelled: [], before: [], after: [ALFA], lacksPermissions: false, ...over,
   });
   beforeEach(() => {
     vi.mocked(resolveReviewer).mockReset().mockResolvedValue({ userId: 'boss', email: 'boss@example.com' });
@@ -267,6 +267,23 @@ describe('user access add | remove', () => {
     const added = await cli(['user', 'access', 'add', 'ana@example.com', 'Alfa', '--reason', 'x']);
     expect(added.err).toContain('no role or permissions yet');
     expect(added.err).not.toContain('The API');
+  });
+
+  it('an entity stored under another spelling of its id is told apart from one just given', async () => {
+    const add = async (...more: string[]) => cli(['user', 'access', 'add', 'ana@example.com', '--all-entities', '--reason', 'x', ...more]);
+    vi.mocked(changeEntityAccess).mockResolvedValue(result({ respelled: [ALFA], before: [ALFA] }));
+    const only = await add();
+    expect(only.out).toBe(
+      '✔ ana@example.com already had access to Alfa (AAA010101AAA), with its id stored in another spelling: it is now stored as `mnemosine user show` prints it.\n'
+    );
+    expect(only.out + only.err).not.toContain('now has access');
+    expect((await add('--dry-run')).out).toMatch(/^Dry run: ana@example\.com already has access to Alfa .*Nothing was written\.\n$/);
+    expect((JSON.parse((await add('--json')).out) as { rows: unknown[] }).rows).toMatchObject([{ changed: true, entities: ['e-a'], respelled: ['e-a'] }]);
+
+    vi.mocked(changeEntityAccess).mockResolvedValue(result({ entities: [ALFA, BETA], respelled: [ALFA], before: [ALFA], after: [ALFA, BETA] }));
+    const both = await add();
+    expect(both.out).toBe('✔ ana@example.com now has access to Beta.\n');
+    expect(both.err).toContain('already had access to Alfa (AAA010101AAA)');
   });
 
   it('a repeat says nothing changed, also with an empty list', async () => {

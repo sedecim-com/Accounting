@@ -383,7 +383,7 @@ export const EN = {
   /** The typed RFC is not the one of the credential. */
   'sat.unattended.error.rfc_mismatch': "What you typed is not the RFC of this entity's e.firma. Nothing was approved.",
   'error.FORBIDDEN.sat_unattended_not_admin':
-    'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason "<text>" --user <your email>`.',
+    'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason "<text>" --user <your email>`. Give it again also when `mnemosine user show <email>` already lists the entity: its id may be stored in another spelling, and that writes the one this approval looks for.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
   'error.FORBIDDEN.no_access_to_entity':
@@ -1820,7 +1820,7 @@ export const EN = {
     'A user with the email {email} already exists, and {issuer} does not say that this email is verified, so the sign-in was not linked to that user. Verify the email at the identity provider and sign in again. If the provider never sends email_verified (Microsoft Entra does not by default), whoever administers the installation can declare that its emails are trusted with AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id is repeated: a request acts on a single entity',
   'error.FORBIDDEN.entity_not_accessible':
-    'You have no access to any entity "{entity}". An administrator of the firm gives access to one of its entities with `mnemosine user access add <email> <entity> --reason "<text>" --user <your email>`.',
+    'You have no access to any entity "{entity}". An administrator of the firm gives access to one of its entities with `mnemosine user access add <email> <entity> --reason "<text>" --user <your email>`. If `mnemosine user show <email>` already lists it, check which entities the token names: one signed with JWT_SECRET reaches only those, and giving the access again does not change it.',
   'error.FORBIDDEN.token_names_no_entity':
     'This token names no entity, so it reaches none. It has to be signed with those its user can reach: `mnemosine user show <email>` lists them.',
   'error.FORBIDDEN.no_entity_granted':
@@ -11298,6 +11298,10 @@ WHAT IS RECORDED
   'platform.user.access.remove.planned': 'Dry run: {email} would lose access to {entities}. Nothing was written.',
   'platform.user.access.remove.unchanged':
     '{email} had no access to {count, plural, =0 {any entity} other {{entities}}}. Nothing changed.',
+  'platform.user.access.respelled.done':
+    '{email} already had access to {entities}, with {count, plural, one {its id} other {their ids}} stored in another spelling: {count, plural, one {it is} other {they are}} now stored as `mnemosine user show` prints {count, plural, one {it} other {them}}.',
+  'platform.user.access.respelled.planned':
+    'Dry run: {email} already has access to {entities}, with {count, plural, one {its id} other {their ids}} stored in another spelling: {count, plural, one {it} other {they}} would be stored as `mnemosine user show` prints {count, plural, one {it} other {them}}. Nothing was written.',
   'platform.user.access.total': 'Entities in total ({count}): {entities}.',
   'platform.user.access.none_left': '{email} is left with no entity: the API refuses its requests until it is given one.',
   'platform.user.access.default_set': 'With the identity provider, the API uses {entity} when a request names no entity.',

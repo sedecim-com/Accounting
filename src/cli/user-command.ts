@@ -132,7 +132,15 @@ const names = (entities: readonly AccessibleEntity[]): string =>
 export function accessLines(action: 'add' | 'remove', result: EntityAccessResult, dryRun: boolean): string[] {
   const { email, before, after } = result;
   const outcome = !result.changed ? 'unchanged' : dryRun ? 'planned' : 'done';
-  const lines = [t(`platform.user.access.${action}.${outcome}`, { email, count: result.entities.length, entities: names(result.entities) })];
+  const respelled = new Set(result.respelled.map((e) => e.id));
+  const moved = result.entities.filter((e) => !respelled.has(e.id));
+  const lines: string[] = [];
+  if (moved.length > 0 || respelled.size === 0) {
+    lines.push(t(`platform.user.access.${action}.${outcome}`, { email, count: moved.length, entities: names(moved) }));
+  }
+  if (respelled.size > 0) {
+    lines.push(t(`platform.user.access.respelled.${dryRun ? 'planned' : 'done'}`, { email, count: respelled.size, entities: names(result.respelled) }));
+  }
   if (after.length === 0) lines.push(t('platform.user.access.none_left', { email }));
   else lines.push(t('platform.user.access.total', { count: after.length, entities: names(after) }));
   if (after.length > 0 && before[0]?.id !== after[0].id) {
@@ -278,7 +286,7 @@ export function registerUserCommand(program: Command, deps: UserCommandDeps): vo
           render(
             [{
               id: result.id, email: result.email, action, changed: result.changed, dry_run: dryRun,
-              entities: ids(result.entities), before: ids(result.before), after: ids(result.after),
+              entities: ids(result.entities), respelled: ids(result.respelled), before: ids(result.before), after: ids(result.after),
               default_entity: result.after[0]?.id ?? null, lacks_permissions: result.lacksPermissions,
             }],
             { json: true }

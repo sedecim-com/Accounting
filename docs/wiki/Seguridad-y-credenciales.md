@@ -490,8 +490,15 @@ mnemosine sat unattended withdraw -e "Aceros del Centro" --reason "cambió de cl
 
 `mnemosine user show <correo>` enseña el rol, los permisos y las entidades de
 alguien. Con el proveedor de identidad, la primera de la lista es la que usa la API
-cuando una petición no nombra ninguna, y el comando avisa si un cambio la mueve. El
-agente no puede correrlos.
+cuando una petición no nombra ninguna, y el comando avisa si un cambio la mueve.
+`mnemosine user list` cuenta esas mismas. El agente no puede correrlos.
+
+Si otra herramienta guardó el id de una entidad con otra grafía (en mayúsculas, entre
+llaves o sin guiones), es la misma entidad para la API, para `user show` y para
+quitarla. Sólo la aprobación del uso desatendido de la e.firma compara el texto del
+id: si la rechaza a un dueño o a un administrador que ya tiene la entidad, concédesela
+de nuevo con `user access add`. El comando guarda el id canónico en lugar de las otras
+grafías, lo dice y lo deja en la bitácora; si ya estaba, no cambia nada.
 
 **A quién se vincula un primer inicio de sesión.** La identidad se guarda por
 proveedor y sujeto, y quien ya está vinculado entra por ahí aunque su correo
@@ -518,7 +525,8 @@ usuario que exista en su inquilino y esté activo. De las entidades que trae val
 sólo las que ese usuario tiene concedidas en ese momento. Una petición que no nombra
 entidad trabaja sobre la primera del token: si el usuario ya no la tiene, la API
 contesta 403 y no pasa a otra. También contesta 403 si no queda ninguna, o si el
-token no nombra ninguna. Ningún comando los emite: son para un script propio de la
+token no nombra ninguna. Si la persona ya tiene la entidad y la API la niega, revisa
+las que nombra el token: conceder el acceso otra vez no lo cambia. Ningún comando los emite: son para un script propio de la
 instalación. Con `AUTH_LOCAL_TOKENS=false` la API no acepta ninguno y sólo entran
 los del proveedor.
 

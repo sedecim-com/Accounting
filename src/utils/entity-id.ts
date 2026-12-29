@@ -17,3 +17,6 @@ export function spelledEntityId(text: string): string | null {
 
 /** That id, or the value as it came when it spells none: such a one is only equal to itself. */
 export const canonicalEntityId = <T>(id: T): T | string => (typeof id === 'string' ? (spelledEntityId(id) ?? id) : id);
+
+/** The entities a list names, in its order and each once: what `user show` prints is what `user list` counts. */
+export const distinctEntityIds = <T>(ids: readonly T[]): Array<T | string> => [...new Set(ids.map((id) => canonicalEntityId(id)))];

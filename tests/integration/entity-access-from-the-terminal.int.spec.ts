@@ -177,49 +177,89 @@ describe('an administrator gives a person entities of the firm', () => {
     expect(await listOf(ana.id)).toEqual([alfa.entityId]);
   });
 
-  it('an id another tool stored in capitals is the same entity: giving it again writes nothing, and its administrator answers for it', async () => {
-    const stored = [alfa.entityId.toUpperCase()];
+  it('an id another tool stored in capitals is the same entity: giving it again stores the canonical id in its place, once, and says so', async () => {
+    const [a, b] = [alfa.entityId, beta.entityId];
+    const stored = [a.toUpperCase()];
     await setList(ana.id, stored);
-    expect(await change()).toMatchObject({ changed: false });
+    await withTransaction((client) => assertEntityAdministrator(client, ana.id, a, '1130'));
+    expect(await change({ dryRun: true })).toMatchObject({ changed: true, respelled: [{ id: a }] });
     expect(await listOf(ana.id)).toEqual(stored);
     expect(await trail(ana.id)).toEqual([]);
-    await withTransaction((client) => assertEntityAdministrator(client, ana.id, alfa.entityId, '1130'));
 
-    const both = [alfa.entityId.toUpperCase(), beta.entityId.toUpperCase()];
-    await setList(ana.id, both);
+    const again = await change({ reason: 'the approval looks for its id' });
+    expect(again).toMatchObject({ changed: true, entities: [{ id: a }], respelled: [{ id: a }] });
+    expect(accessLines('add', again, false)[0]).toContain('already had access to Alfa Servicios');
+    expect(await listOf(ana.id)).toEqual([a]);
+    expect(await trail(ana.id)).toEqual([
+      {
+        user_id: owner.id, action: 'update', old_values: { accessible_entities: stored },
+        new_values: { accessible_entities: [a], email: ana.email, granted: [], respelled: [{ id: a, name: 'Alfa Servicios' }] },
+        reason: 'the approval looks for its id',
+      },
+    ]);
+    expect(await change()).toMatchObject({ changed: false, respelled: [] });
+    expect(await trail(ana.id)).toHaveLength(1);
+
+    // With one the person does not have: each is told apart, and what was not named stays as it was.
+    await setList(ana.id, [other.entityId.toUpperCase(), b.toUpperCase()]);
+    const mixed = await change({ entities: 'all' });
+    expect(mixed.respelled.map((e) => e.id)).toEqual([b]);
+    expect(await listOf(ana.id)).toEqual([other.entityId.toUpperCase(), b, a]);
+    expect((await trail(ana.id)).at(-1)?.new_values).toMatchObject({ granted: [{ id: a }], respelled: [{ id: b }] });
     expect(await change({ entities: 'all' })).toMatchObject({ changed: false });
-    expect(await listOf(ana.id)).toEqual(both);
-    expect(await trail(ana.id)).toEqual([]);
   });
 
-  it('however another tool spelled a stored id, giving the entity again writes nothing, and taking it away leaves no spelling of it', async () => {
+  it('however another tool spelled a stored id, it is one entity to show, to count, to give again and to take away', async () => {
     const [a, b] = [spellings(alfa.entityId), spellings(beta.entityId)];
     const { rows } = await query<{ n: number }>('SELECT COUNT(DISTINCT x::uuid)::int AS n FROM unnest($1::text[]) x', [a]);
     expect(rows[0].n).toBe(1);
     const orphan = `{${other.entityId.toUpperCase()}}`;
-    for (const stored of [...a.map((id) => [id]), [...a, ...b], [b[4], orphan, a[2], a[3]]]) {
+    const counts = async () => {
+      const [shown, listed] = [await showUser(alfa.tenantId, ana.email), await listUsers(alfa.tenantId)];
+      return [shown.entities.length, listed.find((u) => u.id === ana.id)?.entities];
+    };
+    const lists = [...a.map((id) => [id]), [...a, ...b], [b[4], orphan, a[2], other.entityId, a[3]], ['no id', orphan, 'no id', a[1]]];
+    for (const stored of lists) {
       await setList(ana.id, stored);
       const written = (await trail(ana.id)).length;
-      const of = [...new Set(stored.map((id) => (a.includes(id) ? alfa.entityId : b.includes(id) ? beta.entityId : other.entityId)))];
-      expect((await showUser(alfa.tenantId, ana.email)).entities.map((e) => [e.id, e.name === null])).toEqual(of.map((id) => [id, id === other.entityId]));
-      expect(await change()).toMatchObject({ changed: false });
-      if (of.includes(beta.entityId)) expect(await change({ entities: 'all' })).toMatchObject({ changed: false });
-      expect(await listOf(ana.id)).toEqual(stored);
-      expect(await trail(ana.id)).toHaveLength(written);
-      await withTransaction((client) => assertEntityAdministrator(client, ana.id, alfa.entityId, '1130'));
-      expect((await request([alfa.entityId], alfa.entityId)).entityId).toBe(alfa.entityId);
+      const of = [...new Set(stored.map((id) => (a.includes(id) ? a[0] : b.includes(id) ? b[0] : id === 'no id' ? id : other.entityId)))];
+      const strays = ['no id', other.entityId];
+      expect((await showUser(alfa.tenantId, ana.email)).entities.map((e) => [e.id, e.name === null])).toEqual(of.map((id) => [id, strays.includes(id)]));
+      expect(await counts()).toEqual([of.length, of.length]);
+      await withTransaction((client) => assertEntityAdministrator(client, ana.id, a[0], '1130'));
+      expect((await request([a[0]], a[0])).entityId).toBe(a[0]);
 
-      const gone = await change({ action: 'remove', entities: ['Alfa'] });
-      expect(gone.entities.map((e) => e.id)).toEqual([alfa.entityId]);
-      expect(await listOf(ana.id)).toEqual(stored.filter((id) => !a.includes(id)));
-      expect((await trail(ana.id)).slice(written)).toMatchObject([{ old_values: { accessible_entities: stored }, new_values: { revoked: [{ id: alfa.entityId }] } }]);
-      expect((await request([alfa.entityId, beta.entityId], alfa.entityId)).error?.statusCode).toBe(403);
+      // Given again: its canonical id takes the place of its first spelling, unless it is there already; the rest stays.
+      const respelled = !stored.includes(a[0]);
+      const first = stored.findIndex((id) => a.includes(id));
+      const then = respelled ? stored.flatMap((id, i) => (i === first ? [a[0]] : a.includes(id) ? [] : [id])) : stored;
+      expect(await change()).toMatchObject({ changed: respelled });
+      expect(await listOf(ana.id)).toEqual(then);
+      expect(await change()).toMatchObject({ changed: false });
+      expect(await trail(ana.id)).toHaveLength(written + (respelled ? 1 : 0));
+      expect(await counts()).toEqual([of.length, of.length]);
+
+      for (const list of [stored, then]) {
+        await setList(ana.id, list);
+        const before = (await trail(ana.id)).length;
+        const gone = await change({ action: 'remove', entities: ['Alfa'] });
+        expect(gone.entities.map((e) => e.id)).toEqual([a[0]]);
+        expect(await listOf(ana.id)).toEqual(stored.filter((id) => !a.includes(id)));
+        expect((await trail(ana.id)).slice(before)).toMatchObject([{ old_values: { accessible_entities: list }, new_values: { revoked: [{ id: a[0] }] } }]);
+        expect((await request([a[0], b[0]], a[0])).error?.statusCode).toBe(403);
+        expect(await counts()).toEqual([of.length - 1, of.length - 1]);
+      }
       if (stored.includes(orphan)) {
         await change({ action: 'remove', entities: [other.entityId] });
-        expect(await listOf(ana.id)).toEqual([b[4]]);
+        expect(await listOf(ana.id)).toEqual(stored.filter((id) => id === b[4] || id === 'no id'));
+        expect(await counts()).toEqual([of.length - 2, of.length - 2]);
+      }
+      if (of.includes(b[0])) {
+        await change({ action: 'remove', entities: ['Beta'] });
+        expect(await counts()).toEqual([0, 0]);
       }
     }
-  }, 60_000);
+  }, 120_000);
 
   it('two administrators at the same time lose nothing', async () => {
     for (let round = 0; round < 5; round++) {
@@ -421,6 +461,10 @@ describe('taking an entity away', () => {
     expect(await request(token)).toEqual({ entityId: alfa.entityId, error: undefined });
     expect((await request(token, beta.entityId)).entityId).toBe(beta.entityId);
     await act();
+    // With both given, a token that names Alfa alone does not reach Beta, and the refusal says where to look.
+    const narrow = (await request([alfa.entityId], beta.entityId)).error;
+    expect(narrow).toMatchObject({ statusCode: 403, messageKey: { key: 'error.FORBIDDEN.entity_not_accessible' } });
+    expect(narrow?.message).toContain('check which entities the token names');
 
     const taken = await change({ action: 'remove', reason: 'moved to another client' });
     expect(taken.before[0].id).toBe(alfa.entityId);
@@ -603,7 +647,7 @@ describe('the binary', () => {
     expect(given.status, given.err).toBe(0);
     expect((JSON.parse(given.out) as { rows: unknown[] }).rows).toEqual([
       {
-        id, email, action: 'add', changed: true, dry_run: false, entities: [beta.entityId], before: [], after: [beta.entityId],
+        id, email, action: 'add', changed: true, dry_run: false, entities: [beta.entityId], respelled: [], before: [], after: [beta.entityId],
         default_entity: beta.entityId, lacks_permissions: false,
       },
     ]);
