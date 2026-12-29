@@ -11,6 +11,7 @@ import express, { type Request, type Response } from 'express';
 import { closeDatabase, query, withTransaction } from '../../src/database/connection.js';
 import { config } from '../../src/config/index.js';
 import { authenticate } from '../../src/api/rest/middleware/auth.js';
+import { preAuthRateLimiter } from '../../src/api/rest/middleware/rate-limiter.js';
 import { tenantContext } from '../../src/api/rest/middleware/tenant-context.js';
 import { errorHandler } from '../../src/api/rest/middleware/error-handler.js';
 import payrollRouter from '../../src/api/rest/routes/payroll.js';
@@ -375,7 +376,11 @@ describe('taking an entity away', () => {
 
   it('a write that names no entity is refused and writes nothing; one that names the other goes there', async () => {
     const app = express();
-    app.use(express.json(), authenticate, tenantContext);
+    app.use(express.json());
+    // Before authenticate, as src/index.ts mounts it.
+    app.use(preAuthRateLimiter);
+    app.use(authenticate);
+    app.use(tenantContext);
     app.use('/v1/payroll', payrollRouter);
     app.use(errorHandler);
     const server = createServer(app);
