@@ -649,7 +649,7 @@ provides:
     # answered (payrun.void.changed), after which `pay-run void` and `ptu void` ask again. What
     # they list is of the company of the run only. A draft of the run counts however its id was
     # written in the reference (capitals, braces, no hyphens), in the void and in `pay-run post`,
-    # which booked the run twice beside one written in another case.
+    # which posted the run beside one written in another case.
     # Rollback: revert the commit; nothing is migrated, and a run already voided stays so.
     # CONTRACT (MNE-001-1245, compatible, #1416): of a PAID run that gave the employment subsidy
     # to a worker whose record today is not of wages, `pay-run void` refuses with the ISR missing
