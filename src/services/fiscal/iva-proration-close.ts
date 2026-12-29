@@ -27,8 +27,9 @@ import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-
 // CR the 1130 role account for the sum, dated the month's last day. Bank fees
 // and received credit notes have no bill line to go to: their share is named
 // (`notAllocated`) and stays in 1130. The monthly determination takes the
-// credit out of 1130 rounded ONCE, so the sum here is what it leaves, at the
-// cent, and not the sum of accounts each rounded alone (`shareToTheCent`).
+// credit out of 1130 rounded ONCE, so the accounts and that share add up to what
+// it leaves, at the cent; a cent of rounding goes where there is a fraction, so
+// an exempt-only account goes out whole (`shareToTheCent`).
 //
 // THE DRAFT is ONE per entity and month for `mnemosine review`, as the
 // corrections of `split-meal-overcredit.ts`: the system never posts it and
@@ -68,21 +69,24 @@ export interface IvaProrationClosePlan {
 }
 
 /**
- * `total`, at the cent, over the exact shares: each account takes the cents the
- * running sum gained with it, so none moves a cent or more from its own share and the
- * amounts add up to the total. The largest share goes last and closes it.
+ * `total`, at the cent, over the exact shares and `rest`, what no expense takes: each gets
+ * its own share down to the cent, and the cents left go to the largest fractions, so a
+ * share already whole is never touched and none moves a cent. `total` is two figures each
+ * rounded, less than a cent away from the exact sum, so the fractions always cover it.
+ * Between equal fractions the larger share goes first, and `rest` last: it stays in 1130.
  */
-function shareToTheCent(shares: ReadonlyMap<string, Decimal>, total: Decimal): Map<string, Decimal> {
-  const order = [...shares].sort(([a, x], [b, y]) => x.comparedTo(y) || (a < b ? -1 : 1));
-  let exact = new Decimal(0);
-  let given = new Decimal(0);
-  return new Map(order.map(([account, share], i) => {
-    exact = exact.plus(share);
-    const upTo = i === order.length - 1 ? total : toCents(exact);
-    const amount = upTo.minus(given);
-    given = upTo;
-    return [account, amount];
-  }));
+function shareToTheCent(shares: ReadonlyMap<string, Decimal>, rest: Decimal, total: Decimal): Map<string, Decimal> {
+  const parts = [...shares, [null, rest] as const].map(([account, exact]) => {
+    // A weight is a quotient (one line of three): ten decimals drop its noise, not a share.
+    const cents = exact.times(100).toDecimalPlaces(8);
+    return { account, exact, whole: cents.floor(), fraction: cents.minus(cents.floor()) };
+  });
+  const left = total.times(100).minus(Decimal.sum(...parts.map((p) => p.whole))).toNumber();
+  const order = [...parts].sort((a, b) => b.fraction.comparedTo(a.fraction)
+    || Number(a.account === null) - Number(b.account === null)
+    || b.exact.comparedTo(a.exact) || ((a.account ?? '') < (b.account ?? '') ? -1 : 1));
+  return new Map(order.flatMap(({ account, whole }, i) =>
+    account === null ? [] : [[account, whole.plus(i < left ? 1 : 0).dividedBy(100)] as const]));
 }
 
 type Scope = { tenantId: string; entityId: string };
@@ -133,8 +137,8 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
     const notCreditable = new Decimal(proration.paid).minus(proration.creditable);
     const exact = new Map([...byAccount].map(([code, a]) => [code, a.exemptOnly.plus(a.mixed)] as const).filter(([, share]) => !share.isZero()));
     const notAllocated = [...exact.values()].reduce((left, share) => left.minus(share), notCreditable);
-    // What stays in 1130 once the determination takes its credit: the fees and notes, and not a cent of these accounts.
-    const amounts = shareToTheCent(exact, toCents(proration.paid).minus(toCents(proration.creditable)).minus(toCents(notAllocated)));
+    // What the determination leaves in 1130, shared with the fees and notes: their part is what stays there.
+    const amounts = shareToTheCent(exact, notAllocated, toCents(proration.paid).minus(toCents(proration.creditable)));
     const accounts = [...byAccount]
       .map(([accountCode, a]) => ({
         accountCode, exemptOnly: a.exemptOnly.toFixed(4), mixed: a.mixed.toFixed(4),

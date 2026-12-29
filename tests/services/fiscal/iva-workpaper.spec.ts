@@ -299,7 +299,7 @@ describe('the proration of LIVA art. 5 fr. V (MNE-001-385)', () => {
     for (const text of [spec.impact, spec.defaultRationale, spec.whatIDo, ...spec.options.map((o) => o.label)]) {
       expect(text).not.toMatch(/all the IVA paid/);
     }
-    expect(spec.whatIDo).toMatch(/When an account or a bill line states its use, the proportion multiplies only the rest/);
+    expect(spec.whatIDo).toMatch(/states that it serves only taxed or only exempt acts, the proportion multiplies only the rest/);
     expect(spec.defaultRationale).toMatch(/One nobody classified goes by the proportion, which overstates the credit if it was exempt-only/);
     expect(spec.defaultRationale).toMatch(/The proportion is cut at the fourth decimal before it multiplies, as CFF art\. 17-A \(last paragraph\) orders/);
     expect(spec.whatIDo).toMatch(/I do not enforce the sixty-month lock/);

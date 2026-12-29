@@ -1768,7 +1768,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'exempt revenue in the fiscal year (accounts mapped to agrupador 401.07–401.09) or the IVA ' +
       'workpaper prorates the month. An entity with exempt acts answers "workpaper_proration": the ' +
       'file declares in the proportion boxes (§3.3 and §3.4) what the workpaper credits. It is not ' +
-      'the default because the workpaper applies the proportion to all the IVA paid, which ' +
+      'the default because those boxes apply the proportion to all the IVA paid, which ' +
       'overstates the credit of an expense tied only to exempt acts and understates that of one ' +
       'tied only to taxed acts (art. 5 frac. V inc. a and b): a person confirms that before the SAT ' +
       'receives it. "block" refuses the file and the IVA is allocated in the portal.',
@@ -3855,7 +3855,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'It moves the creditable IVA of every month with mixed activities, and so the IVA payable. "monthly" divides ' +
       'the taxed acts collected in the month by all the acts collected in it; "annual" uses that proportion over the ' +
       'prior calendar year. Either way the proportion multiplies the IVA paid in the month, less that of the ' +
-      'accounts and bill lines whose use you stated.',
+      'accounts and bill lines you stated serve only taxed or only exempt acts.',
     options: [
       { value: 'monthly', label: 'The month\'s proportion, over the IVA paid (LIVA art. 5 fr. V inc. c)' },
       { value: 'annual', label: 'The prior calendar year\'s proportion, over the IVA paid (LIVA art. 5-B)' },
@@ -3877,8 +3877,8 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'chosen it must be kept for sixty months.',
     whatIDo:
       'The monthly IVA workpaper credits the IVA paid in the month times the proportion you choose here, shows the ' +
-      'proportion and its acts, and subtracts only the credited share. When an account or a bill line states its ' +
-      'use, the proportion multiplies only the rest. With "annual", a prior year without any collected act, or one ' +
+      'proportion and its acts, and subtracts only the credited share. When an account or a bill line states that ' +
+      'it serves only taxed or only exempt acts, the proportion multiplies only the rest. With "annual", a prior year without any collected act, or one ' +
       'the ledger does not hold from January, stops the workpaper instead of guessing a proportion. I do not enforce ' +
       'the sixty-month lock of art. 5-B: changing this answer is on you.',
     ifSkipped: 'I use the month\'s proportion.',

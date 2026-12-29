@@ -224,16 +224,43 @@ describe('the close draft and the determination empty 1130 between them, to the 
   };
   const post = async (draftId: string) => approveDraft(await resolveEntity(f.entityId), draftId, await resolveReviewer(f.tenantId, email), 'spec');
 
+  const bankFee = async (day: string, iva: string): Promise<void> => {
+    // Its VAT as `bank reconciliation post` leaves it: the adjustment and its entry.
+    const [session, adjustment] = [uuidv4(), uuidv4()];
+    await query(
+      `INSERT INTO bank_accounts (entity_id, account_name, bank_name, gl_account_id, currency_code, is_active)
+       SELECT $1, 'Cuenta Sintetica', 'Banco Sintetico', $2, 'MXN', true
+        WHERE NOT EXISTS (SELECT 1 FROM bank_accounts WHERE gl_account_id = $2)`, [f.entityId, f.roles.banco]
+    );
+    const bank = (await query<{ id: string }>('SELECT id FROM bank_accounts WHERE gl_account_id = $1', [f.roles.banco])).rows[0].id;
+    await query(
+      `INSERT INTO reconciliation_sessions (id, bank_account_id, entity_id, start_date, end_date, beginning_balance, ending_balance_per_bank)
+       VALUES ($1, $2, $3, $4, $4, 0, 0)`, [session, bank, f.entityId, day]
+    );
+    const entry = await createJournalEntry(
+      f.entityId, new Date(`${day}T00:00:00`), JournalEntryType.AUTO_RECONCILIATION, 'Synthetic bank fee IVA',
+      [
+        { account_id: f.roles.iva_acreditable, debit_amount: iva, credit_amount: null, description: 'fee IVA' },
+        { account_id: f.roles.banco, debit_amount: null, credit_amount: iva, description: 'bank' },
+      ],
+      f.userId, { autoPost: true, sourceType: 'bank_reconciliation', sourceId: adjustment, reference: day }
+    );
+    await query(
+      `INSERT INTO reconciliation_adjustments (id, entity_id, reconciliation_session_id, tipo, importe, created_by, journal_entry_id)
+       VALUES ($1, $2, $3, 'iva-comision', -$4::numeric, $5, $6)`, [adjustment, f.entityId, session, iva, f.userId, entry.id]
+    );
+  };
+
   it('four accounts take 120.02 beside a credit of 239.98, and 1130 ends the month at zero', async () => {
     await mixedMonth('2026-07');
     const plan = await planIvaProrationClose(scope(), '2026-07');
     expect(plan).toMatchObject({ notCreditable: '120.0240', notAllocated: '0.0000', total: '120.02', proration: { factor: '0.666600' } });
     // No account is a cent or more away from its own share.
     expect(plan.accounts).toEqual([
-      { accountCode: '6110', exemptOnly: '0.0000', mixed: '13.3360', amount: '13.34' },
+      { accountCode: '6110', exemptOnly: '0.0000', mixed: '13.3360', amount: '13.33' },
       { accountCode: '6120', exemptOnly: '0.0000', mixed: '46.6760', amount: '46.68' },
       { accountCode: '6130', exemptOnly: '0.0000', mixed: '13.3360', amount: '13.33' },
-      { accountCode: '6140', exemptOnly: '0.0000', mixed: '46.6760', amount: '46.67' },
+      { accountCode: '6140', exemptOnly: '0.0000', mixed: '46.6760', amount: '46.68' },
     ]);
     const settlement = await planIvaSettlement(scope(), '2026-07');
     expect(settlement.lines.find((l) => l.role === 'iva_acreditable')).toMatchObject({ accountCode: '1130', credit: '239.98' });
@@ -245,33 +272,43 @@ describe('the close draft and the determination empty 1130 between them, to the 
 
   it("a bank fee's share stays in 1130, named, and no expense takes it", async () => {
     await mixedMonth('2026-08');
-    // Its VAT as `bank reconciliation post` leaves it: the adjustment and its entry. 32 × 0.3334 = 10.6688.
-    const [bank, session, adjustment] = [uuidv4(), uuidv4(), uuidv4()];
-    await query(
-      `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, is_active)
-       VALUES ($1, $2, 'Cuenta Sintetica', 'Banco Sintetico', $3, 'MXN', true)`, [bank, f.entityId, f.roles.banco]
-    );
-    await query(
-      `INSERT INTO reconciliation_sessions (id, bank_account_id, entity_id, start_date, end_date, beginning_balance, ending_balance_per_bank)
-       VALUES ($1, $2, $3, '2026-08-01', '2026-08-31', 0, 0)`, [session, bank, f.entityId]
-    );
-    const entry = await createJournalEntry(
-      f.entityId, new Date('2026-08-20T00:00:00'), JournalEntryType.AUTO_RECONCILIATION, 'Synthetic bank fee IVA',
-      [
-        { account_id: f.roles.iva_acreditable, debit_amount: '32', credit_amount: null, description: 'fee IVA' },
-        { account_id: f.roles.banco, debit_amount: null, credit_amount: '32', description: 'bank' },
-      ],
-      f.userId, { autoPost: true, sourceType: 'bank_reconciliation', sourceId: adjustment, reference: '2026-08-20' }
-    );
-    await query(
-      `INSERT INTO reconciliation_adjustments (id, entity_id, reconciliation_session_id, tipo, importe, created_by, journal_entry_id)
-       VALUES ($1, $2, $3, 'iva-comision', -32, $4, $5)`, [adjustment, f.entityId, session, f.userId, entry.id]
-    );
+    await bankFee('2026-08-20', '32'); // 32 × 0.3334 = 10.6688
 
     const plan = await planIvaProrationClose(scope(), '2026-08');
     expect(plan).toMatchObject({ notCreditable: '130.6928', notAllocated: '10.6688', total: '120.02' });
     await post((await draftIvaProrationClose(scope(), { month: '2026-08', reason: 'Cierre de agosto' })).draftId);
     await post((await draftIvaSettlement(scope(), '2026-08')).draftId);
     expect(await movedIn('2026-08', '1130')).toBe('10.67');
+  });
+
+  // 57.00 of VAT, 25.00 of them mixed: 25 × 0.6666 = 16.665 is credited as 16.67 and 40.33 are left. The 32.00 of what
+  // serves only exempt acts have no fraction to round, so the cent comes off the 8.335 that do.
+  const exemptOnlyPurchase = async (month: string): Promise<void> => {
+    await sale(`${month}-04`, '3000', '16');
+    await sale(`${month}-05`, '1500', null);
+    const bill = await paidBill(`${month}-10`, '6120', '200', '32');
+    await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, bill, 1, 'exempt_only', 'Gasto exclusivo de actos exentos');
+  };
+
+  it('an exempt-only account goes out whole beside a mixed one: 32.00 and 8.33, and 1130 ends at zero', async () => {
+    await exemptOnlyPurchase('2026-09');
+    await paidBill('2026-09-11', '6110', '156.25', '25');
+    const plan = await planIvaProrationClose(scope(), '2026-09');
+    expect(plan).toMatchObject({ notCreditable: '40.3350', notAllocated: '0.0000', total: '40.33' });
+    expect(plan.accounts.map((a) => [a.accountCode, a.amount])).toEqual([['6110', '8.33'], ['6120', '32.00']]);
+    await post((await draftIvaProrationClose(scope(), { month: '2026-09', reason: 'Cierre de septiembre' })).draftId);
+    await post((await draftIvaSettlement(scope(), '2026-09')).draftId);
+    expect(await movedIn('2026-09', '1130')).toBe('0.00');
+  });
+
+  it("an exempt-only account goes out whole beside a bank fee, whose 8.33 stay in 1130", async () => {
+    await exemptOnlyPurchase('2026-10');
+    await bankFee('2026-10-20', '25');
+    const plan = await planIvaProrationClose(scope(), '2026-10');
+    expect(plan).toMatchObject({ notCreditable: '40.3350', notAllocated: '8.3350', total: '32.00' });
+    expect(plan.accounts.map((a) => [a.accountCode, a.amount])).toEqual([['6120', '32.00']]);
+    await post((await draftIvaProrationClose(scope(), { month: '2026-10', reason: 'Cierre de octubre' })).draftId);
+    await post((await draftIvaSettlement(scope(), '2026-10')).draftId);
+    expect(await movedIn('2026-10', '1130')).toBe('8.33');
   });
 });
