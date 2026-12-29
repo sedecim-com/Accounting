@@ -40,7 +40,7 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx --yes @cyclonedx/cyclonedx-npm@7.0.1 --spec-version 1.6 --mc-type application --output-file sbom.cdx.json
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@v7.0.2
         with:
           name: sbom-${{ github.ref_name }}
           path: sbom.cdx.json
