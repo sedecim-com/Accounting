@@ -2762,6 +2762,7 @@
         {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
         {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"method","flags":"--method <indirect|direct>","type":"string","required":false,"choices":["indirect","direct"]},
         {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
         {"name":"period","flags":"--period <expr>","type":"string","required":false},
         {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},

@@ -465,7 +465,7 @@ Examples:
         note(t('report.cashflow.ties'));
         return ExitCode.OK;
       }
-      const frase = t('report.cashflow.untied', { net: estado.net_change_in_cash, movement: efectivo.variacion, residue: residuo.toFixed(4), entity: ctx.entityId, start: startDate, end: endDate });
+      const frase = t('report.cashflow.untied', { net: estado.net_change_in_cash, movement: efectivo.variacion, residue: residuo.toFixed(4), entity: ctx.entityId, start: startDate, end: endDate, method: estado.method });
       const policy = { sentence: frase, policy: 'flujo_efectivo_descuadre', value: estado.policies.descuadre };
       switch (estado.policies.descuadre) {
         case 'bloquear':
@@ -489,7 +489,7 @@ Examples:
   // La hoja del amarre vive en su propio archivo y se registra aquí con el
   // constructor de estado INYECTADO: es lo que hace imposible que `generate`
   // y `reconcile` publiquen dos cifras distintas del mismo periodo.
-  const construirEstado: ConstructorDeEstado = (entityId, { startDate, endDate }) =>
-    getCashFlowStatement(entityId, { startDate, endDate });
-  registerCashFlowReconcile(cashflow, { ...deps, construirEstado });
+  const construirEstado: ConstructorDeEstado = (entityId, { startDate, endDate, method }) =>
+    getCashFlowStatement(entityId, { startDate, endDate, metodo: method });
+  registerCashFlowReconcile(cashflow, { ...deps, construirEstado, readMethod: metodoPedido });
 }

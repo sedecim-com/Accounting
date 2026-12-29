@@ -407,11 +407,17 @@ router.get('/aged-payables', requirePermission('reports:read'), requireEntityAcc
  * «direct» y recibir el indirecto sin aviso es el defecto que G1b vino a
  * corregir, y pedir «dirceto» y recibirlo también lo sería.
  */
-function metodoPedido(valor: string): MetodoDeFlujo {
-  const v = valor.toLowerCase();
+function metodoPedido(valor: unknown): MetodoDeFlujo {
+  const v = String(valor).toLowerCase();
   if (v === 'direct' || v === 'directo') return 'directo';
   if (v === 'indirect' || v === 'indirecto') return 'indirecto';
-  throw new ValidationError(`method must be 'indirect' or 'direct', received '${valor}'`);
+  throw new ValidationError(`method must be 'indirect' or 'direct', received '${String(valor)}'`);
+}
+
+/** One end of the range: a query string that repeats it names no day (MNE-001-1301). */
+function oneDate(value: unknown, field: string): string {
+  if (typeof value === 'string') return value;
+  throw new ValidationError({ key: 'error.VALIDATION_ERROR.cash_flow.date_unreadable', params: { value: String(value) } }, field);
 }
 
 /**
@@ -468,7 +474,8 @@ async function cashOf(entityId: string, range: { startDate: string; endDate: str
 // exits with 4. A compared statement that does not tie says so in its own
 // `cash` and refuses nothing: it is not the one asked for.
 // A range that ends before it starts is a 422 too, however its days are written
-// (`2026-7-31`); it used to be an empty 200. So is a date that is no day.
+// (`2026-7-31`); it used to be an empty 200. So is a date that is no day,
+// or an end of the range given twice.
 // The document describes both by hand: CASH_FLOW_PATH in openapi.ts.
 router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, start_date, end_date, method } = req.query;
@@ -476,7 +483,7 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
 
   if (!entityId || !start_date || !end_date) throw new ValidationError('entity_id, start_date, end_date are required');
   const basis = compareAsked(req.query.compare);
-  const chosenMethod = method ? { metodo: metodoPedido(method as string) } : {};
+  const chosenMethod = method ? { metodo: metodoPedido(method) } : {};
 
   const tied = async (range: { startDate: string; endDate: string }) => {
     const statement = await getCashFlowStatement(entityId, { ...range, ...chosenMethod });
@@ -484,7 +491,7 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
   };
 
   // The one range the statement, the tie, the compared dates and the refusal use.
-  const range = cashFlowRange({ startDate: String(start_date), endDate: String(end_date) });
+  const range = cashFlowRange({ startDate: oneDate(start_date, 'start_date'), endDate: oneDate(end_date, 'end_date') });
   const statement = await tied(range);
   const { cash } = statement;
   if (!cash.ties && cash.policy.value === 'bloquear') {
@@ -492,7 +499,7 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
       key: 'error.VALIDATION_ERROR.cash_flow.untied_blocked',
       params: {
         statement: cash.statement_movement, ledger: cash.movement, difference: cash.difference,
-        entity: entityId, start: range.startDate, end: range.endDate,
+        entity: entityId, start: range.startDate, end: range.endDate, method: statement.method,
       },
     });
   }

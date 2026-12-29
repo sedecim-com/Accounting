@@ -15,6 +15,7 @@ import {
   cuentasDeEfectivo,
   type FlujoDerivado,
 } from '../../src/services/reporting/cash-flow-reconcile.js';
+import { metodoPedido } from '../../src/cli/cashflow-command.js';
 import { registerCashFlowReconcile } from '../../src/cli/cashflow-reconcile-command.js';
 import { palette } from '../../src/cli/palette.js';
 import { JournalEntryType } from '../../src/types/index.js';
@@ -886,6 +887,7 @@ describe('mnemosine cashflow reconcile · la puerta', () => {
           err.push(`${(e as Error).message}\n`);
         },
         construirEstado: async () => derivadoDelEstado,
+        readMethod: metodoPedido,
       });
       // --tenant explícito: el binario real lo declara en la raíz y aquí no
       // hay raíz, y sin él `bootstrapTenant` hereda el contexto que dejó el

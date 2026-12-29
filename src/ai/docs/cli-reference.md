@@ -14288,6 +14288,7 @@ Options:
   -o, --output <path>                      write to a file instead of stdout
   --fields [names]                         comma-separated columns; with no value, lists the available ones
   -q, --quiet                              identifiers only, one per line, for piping
+  --method <indirect|direct>               method the statement is built with, as in `cashflow generate` (default: the `flujo_efectivo_metodo` policy)
   --show-candidates                        list the journal lines that most likely explain the residue (suspects, not a verdict)
   -h, --help                               display help for command
 

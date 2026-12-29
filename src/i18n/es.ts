@@ -10226,7 +10226,7 @@ QUÉ QUEDA REGISTRADO
   'report.cashflow.non_cash': '{count, plural, one {# operación de inversión o financiamiento que no movió efectivo, excluida del estado y revelada aquí} other {# operaciones de inversión o financiamiento que no movieron efectivo, excluidas del estado y reveladas aquí}}: {transactions}',
   'report.cashflow.ties_unclassified': 'El neto del estado amarra con el efectivo ({net}), pero no está clasificado: {note} Los subtotales de arriba no se sostienen; el neto sí.',
   'report.cashflow.ties': 'Amarra: el neto del estado es igual al movimiento del efectivo y equivalentes en el mayor.',
-  'report.cashflow.untied': 'El estado no amarra con el efectivo: declara un neto de {net} y el efectivo y equivalentes se movieron {movement} en el mayor. Residuo de {residue}, impreso arriba y sin absorberse en ningún renglón. Corre `mnemosine cashflow reconcile --entity {entity} --since {start} --until {end} --show-candidates`.',
+  'report.cashflow.untied': 'El estado no amarra con el efectivo: declara un neto de {net} y el efectivo y equivalentes se movieron {movement} en el mayor. Residuo de {residue}, impreso arriba y sin absorberse en ningún renglón. Corre `mnemosine cashflow reconcile --entity {entity} --since {start} --until {end} --method {method} --show-candidates`.',
   'report.cashflow.untied_blocking': '{sentence} La política `{policy}` es «{value}»: el estado no se sostiene.',
   'report.cashflow.untied_silent': '{sentence} La política `{policy}` es «{value}»: se informa como nota, no como hallazgo.',
   'report.cashflow_reconcile.heading': 'Conciliación del flujo de efectivo · {entity} · {currency} · {scope}',
@@ -11494,6 +11494,8 @@ QUÉ QUEDA REGISTRADO
     'añade la columna comparativa y la variación: prior-year (por omisión, el mismo periodo del año anterior) o prior-period (el periodo de igual duración inmediato anterior)',
   'help.cashflow.reconcile.description':
     'Concilia el estado de flujos de efectivo derivado contra el movimiento real de efectivo y equivalentes, e imprime el residuo en vez de absorberlo',
+  'help.cashflow.reconcile.option.method':
+    'método con el que se arma el estado, como en `cashflow generate` (por omisión, la política `flujo_efectivo_metodo`)',
   'help.cashflow.reconcile.option.show_candidates':
     'lista los renglones de póliza que más probablemente explican el residuo (sospechosos, no un veredicto)',
   'help.statement.description': 'Los estados financieros que todavía no son un informe propio: el estado de cambios en el capital contable',
@@ -13977,7 +13979,7 @@ QUÉ QUEDA REGISTRADO
   'error.VALIDATION_ERROR.cash_flow.unclassified_blocked':
     'El estado de flujos no se emite: {count} cuenta(s) se movieron sin caer en ninguna sección —{offset, select, yes {sus importes se compensan, así que el neto ata contra el efectivo y el estado se puede leer como sano cuando al menos una sección no lo está} other {el estado no puede cuadrar contra el efectivo por {difference}}}—, y la política `flujo_efectivo_sin_clasificar` dice «bloquear». Las cuentas: {accounts}. Dales una fs_category en el catálogo, o cambia la política a «avisar» para emitirlo con la diferencia declarada.',
   'error.VALIDATION_ERROR.cash_flow.untied_blocked':
-    'El estado de flujos no se emite: declara un neto de {statement} y caja y bancos se movió {ledger} en el mayor, una diferencia de {difference}, y la política `flujo_efectivo_descuadre` dice «bloquear». Corre `mnemosine cashflow reconcile --entity {entity} --since {start} --until {end} --show-candidates` para ver las pólizas que pueden explicarla, o cambia la política a «avisar» para emitirlo con la diferencia dicha.',
+    'El estado de flujos no se emite: declara un neto de {statement} y caja y bancos se movió {ledger} en el mayor, una diferencia de {difference}, y la política `flujo_efectivo_descuadre` dice «bloquear». Corre `mnemosine cashflow reconcile --entity {entity} --since {start} --until {end} --method {method} --show-candidates` para ver las pólizas que pueden explicarla, o cambia la política a «avisar» para emitirlo con la diferencia dicha.',
   'error.VALIDATION_ERROR.cash_flow.no_cash_accounts':
     'Ninguna cuenta de esta entidad califica como efectivo con el criterio «{criterion}». {criterion, select, rol {Apunta el rol con `mnemosine account role set efectivo <cuenta>` o siembra la capa semántica con `mnemosine init --section identity`.} other {Marca las cuentas de efectivo con account_subtype en ({subtypes}).}}',
   'error.VALIDATION_ERROR.cash_flow.date_unreadable': '"{value}" no es un día del calendario. Escribe la fecha como AAAA-MM-DD.',
@@ -13989,7 +13991,7 @@ QUÉ QUEDA REGISTRADO
   'report.cashflow_reconcile.notice.silenced':
     'La política `flujo_efectivo_descuadre` está en «silencio»: el estado se publica sin advertencia por este residuo.',
   'report.cashflow_reconcile.notice.unclassified':
-    '{count} cuenta(s) se movieron sin caer en ninguna sección: el neto ata contra el efectivo, así que este cotejo no lo ve, pero al menos una sección del estado no se sostiene. Corre `mnemosine cashflow generate --entity {entity} --since {start} --until {end}` para verlas por nombre.',
+    '{count} cuenta(s) se movieron sin caer en ninguna sección: {ties, select, yes {el neto ata contra el efectivo, así que este cotejo no lo ve, pero al menos una} other {al menos una}} sección del estado no se sostiene. Corre `mnemosine cashflow generate --entity {entity} --since {start} --until {end} --method {method}` para verlas por nombre.',
   // src/services/webhooks, idempotency and blockchain
   'platform.sweep.trace.rehearsed':
     '[marcha seca] {id} {event} intento {attempt}/{max}{last, select, yes { → moriría en este intento} other {}}',

@@ -11407,7 +11407,7 @@ WHAT IS RECORDED
   'report.cashflow.non_cash': '{count} non-cash investing/financing transaction(s), excluded from the statement and disclosed here: {transactions}',
   'report.cashflow.ties_unclassified': 'The statement net ties to cash ({net}), but it is not classified: {note} The subtotals above do not stand; the net does.',
   'report.cashflow.ties': 'Ties: the statement net equals the movement of cash and equivalents in the ledger.',
-  'report.cashflow.untied': 'The statement does not tie to cash: it states a net of {net} and cash and equivalents moved {movement} in the ledger. Residue of {residue}, printed above and absorbed into no line. Run `mnemosine cashflow reconcile --entity {entity} --since {start} --until {end} --show-candidates`.',
+  'report.cashflow.untied': 'The statement does not tie to cash: it states a net of {net} and cash and equivalents moved {movement} in the ledger. Residue of {residue}, printed above and absorbed into no line. Run `mnemosine cashflow reconcile --entity {entity} --since {start} --until {end} --method {method} --show-candidates`.',
   /** `sentence` is `report.cashflow.untied`; `policy` and `value` are the panel's key and answer. */
   'report.cashflow.untied_blocking': '{sentence} Policy `{policy}` is «{value}»: the statement does not stand.',
   'report.cashflow.untied_silent': '{sentence} Policy `{policy}` is «{value}»: reported as a note, not as a finding.',
@@ -12772,6 +12772,8 @@ WHAT IS RECORDED
     'add the comparative column and the change: prior-year (the default, the same period a year earlier) or prior-period (the period of the same length just before)',
   'help.cashflow.reconcile.description':
     'Reconcile the derived statement of cash flows against the real movement of cash and equivalents, and print the residue instead of absorbing it',
+  'help.cashflow.reconcile.option.method':
+    'method the statement is built with, as in `cashflow generate` (default: the `flujo_efectivo_metodo` policy)',
   'help.cashflow.reconcile.option.show_candidates':
     'list the journal lines that most likely explain the residue (suspects, not a verdict)',
   'help.statement.description': 'The financial statements that are not a report of their own yet: the statement of changes in equity',
@@ -15244,7 +15246,7 @@ WHAT IS RECORDED
   'error.VALIDATION_ERROR.cash_flow.unclassified_blocked':
     'The cash flow statement is not issued: {count} account(s) moved without falling in any section ({offset, select, yes {their amounts offset, so the net ties to cash and the statement can read as sound when at least one section is not} other {the statement cannot tie to cash, by {difference}}}), and the policy `flujo_efectivo_sin_clasificar` says "bloquear". The accounts: {accounts}. Give them an fs_category in the chart of accounts, or change the policy to "avisar" to issue it with the difference declared.',
   'error.VALIDATION_ERROR.cash_flow.untied_blocked':
-    'The cash flow statement is not issued: it declares a net of {statement} and cash and banks moved {ledger} in the ledger, a difference of {difference}, and the policy `flujo_efectivo_descuadre` says "bloquear". Run `mnemosine cashflow reconcile --entity {entity} --since {start} --until {end} --show-candidates` to see the entries that may explain it, or change the policy to "avisar" to issue it with the difference stated.',
+    'The cash flow statement is not issued: it declares a net of {statement} and cash and banks moved {ledger} in the ledger, a difference of {difference}, and the policy `flujo_efectivo_descuadre` says "bloquear". Run `mnemosine cashflow reconcile --entity {entity} --since {start} --until {end} --method {method} --show-candidates` to see the entries that may explain it, or change the policy to "avisar" to issue it with the difference stated.',
   'error.VALIDATION_ERROR.cash_flow.no_cash_accounts':
     'No account of this entity counts as cash under the criterion "{criterion}". {criterion, select, rol {Point the role with `mnemosine account role set efectivo <account>` or seed the semantic layer with `mnemosine init --section identity`.} other {Mark the cash accounts with an account_subtype among ({subtypes}).}}',
   'error.VALIDATION_ERROR.cash_flow.date_unreadable': '"{value}" is not a day of the calendar. Write the date as YYYY-MM-DD.',
@@ -15256,7 +15258,7 @@ WHAT IS RECORDED
   'report.cashflow_reconcile.notice.silenced':
     'The policy `flujo_efectivo_descuadre` is "silencio": the statement is published with no warning about this residue.',
   'report.cashflow_reconcile.notice.unclassified':
-    '{count} account(s) moved without falling in any section: the net ties to cash, so this check does not see it, but at least one section of the statement does not hold. Run `mnemosine cashflow generate --entity {entity} --since {start} --until {end}` to see them by name.',
+    '{count} account(s) moved without falling in any section: {ties, select, yes {the net ties to cash, so this check does not see it, but at least one} other {at least one}} section of the statement does not hold. Run `mnemosine cashflow generate --entity {entity} --since {start} --until {end} --method {method}` to see them by name.',
   // src/services/webhooks, idempotency and blockchain
   'platform.sweep.trace.rehearsed':
     '[dry run] {id} {event} attempt {attempt}/{max}{last, select, yes { → it would die on this attempt} other {}}',

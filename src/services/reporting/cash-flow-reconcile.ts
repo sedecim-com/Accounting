@@ -590,9 +590,10 @@ export async function conciliarFlujoDeEfectivo(
   // tramo repara sigue siendo invisible para una máquina: el estado ata contra
   // el efectivo, `reconcile` dice «amarra», y al menos una sección está mal.
   //
-  // Es advertencia y no bloqueo: el neto SÍ ata, así que la conciliación —que
-  // es lo que esta hoja mide— se sostiene. Con `--strict` escala a 4, que es
-  // donde una tubería puede pararse.
+  // Es advertencia y no bloqueo: quien juzga el neto es el residuo de arriba.
+  // Con `--strict` escala a 4, que es donde una tubería puede pararse. That the
+  // net ties is said only when it does (MNE-001-1301).
+  const method = opts.derivado.method ?? 'indirecto';
   const sinSeccion = opts.derivado.self_check && !opts.derivado.self_check.all_classified;
   if (sinSeccion) {
     hallazgos.warning = Math.max(hallazgos.warning, 1);
@@ -600,7 +601,7 @@ export async function conciliarFlujoDeEfectivo(
       key: 'report.cashflow_reconcile.notice.unclassified',
       params: {
         count: String(opts.derivado.self_check?.candidates.length ?? 0),
-        entity: entityId, start: startDate, end: endDate,
+        entity: entityId, start: startDate, end: endDate, method, ties: cuadra ? 'yes' : 'no',
       },
     });
   }
@@ -609,7 +610,7 @@ export async function conciliarFlujoDeEfectivo(
     entity_id: entityId,
     start_date: startDate,
     end_date: endDate,
-    method: opts.derivado.method ?? 'indirecto',
+    method,
     efectivo,
     residuo: {
       derivado: money(derivado),

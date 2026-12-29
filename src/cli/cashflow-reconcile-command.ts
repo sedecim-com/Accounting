@@ -7,6 +7,7 @@ import {
   type FlujoDerivado,
   type Sospechoso,
 } from '../services/reporting/cash-flow-reconcile.js';
+import type { MetodoDeFlujo } from '../services/reporting/cash-flow-service.js';
 import type { Palette } from './palette.js';
 import {
   declareRisk,
@@ -61,7 +62,7 @@ import { textIn } from '../utils/errors.js';
  */
 export type ConstructorDeEstado = (
   entityId: string,
-  opts: { startDate: string; endDate: string }
+  opts: { startDate: string; endDate: string; method?: MetodoDeFlujo }
 ) => Promise<FlujoDerivado>;
 
 export interface CashFlowReconcileDeps {
@@ -70,6 +71,8 @@ export interface CashFlowReconcileDeps {
   reportError: (err: unknown) => void;
   home?: string;
   construirEstado: ConstructorDeEstado;
+  /** The reader of `--method` that `generate` uses: the two leaves take the same words. */
+  readMethod: (value: string | undefined) => MetodoDeFlujo | undefined;
 }
 
 interface ReconcileOpts {
@@ -86,6 +89,7 @@ interface ReconcileOpts {
   until?: string;
   asOf?: string;
   dateBasis?: string;
+  method?: string;
   showCandidates?: boolean;
   strict?: boolean;
 }
@@ -183,6 +187,7 @@ export function registerCashFlowReconcile(
     'help.cashflow.reconcile.description'
   );
   withOutput(withStrict(withTime(withContext(reconcile))));
+  optionByKey(reconcile, '--method <indirect|direct>', 'help.cashflow.reconcile.option.method');
   optionByKey(reconcile, '--show-candidates', 'help.cashflow.reconcile.option.show_candidates');
   declareRisk(reconcile, { risk: 'lectura', agent: true });
 
@@ -201,11 +206,13 @@ Examples:
   reconcile.action((opts: ReconcileOpts) =>
     (async () => {
       try {
+        // Before the database, as in `generate`: a typo costs no connection.
+        const method = deps.readMethod(opts.method);
         bootstrapTenant(opts.tenant);
         const { ctx } = await resolveActiveEntity({ entity: opts.entity }, { home: deps.home, warn });
         const { startDate, endDate, scope } = await rangoDe(ctx, opts, note);
 
-        const derivado = await deps.construirEstado(ctx.entityId, { startDate, endDate });
+        const derivado = await deps.construirEstado(ctx.entityId, { startDate, endDate, method });
         const c = await conciliarFlujoDeEfectivo(ctx.entityId, {
           startDate,
           endDate,

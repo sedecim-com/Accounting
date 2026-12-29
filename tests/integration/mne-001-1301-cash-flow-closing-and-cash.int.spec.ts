@@ -81,12 +81,12 @@ interface Statement {
 }
 
 /** One command typed in a shell, in the firm of `f` and with nothing else set: no entity pinned, no period. */
-function typed(f: Fixture, command: string): { status: number | null; out: string; err: string } {
+function typed(f: Fixture, command: string, locale = 'en-US'): { status: number | null; out: string; err: string } {
   const root = path.resolve(__dirname, '../..');
   const home = fs.mkdtempSync(path.join(os.tmpdir(), 'mne1301-'));
   const [program, ...args] = command.split(' ');
   expect(program).toBe('mnemosine');
-  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, NO_COLOR: '1', MNEMOSINE_TENANT: f.tenantId, MNEMOSINE_LOCALE: 'en-US' };
+  const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, NO_COLOR: '1', MNEMOSINE_TENANT: f.tenantId, MNEMOSINE_LOCALE: locale };
   delete env.MNEMOSINE_ENTITY;
   try {
     const r = spawnSync(path.join(root, 'node_modules', '.bin', 'tsx'), [path.join(root, 'src/cli/mnemosine.ts'), ...args], {
@@ -207,7 +207,7 @@ describe('300.00 paid to an account with no section', () => {
     const refused = await getCashFlow(f, 'start_date=2026-7-1&end_date=2026-7-31', language);
     expect(refused.status).toBe(422);
     const command = /`(mnemosine cashflow reconcile [^`]*)`/.exec(messageOf(refused).message)?.[1];
-    expect(command).toBe(`mnemosine cashflow reconcile --entity ${f.entityId} --since 2026-07-01 --until 2026-07-31 --show-candidates`);
+    expect(command).toBe(`mnemosine cashflow reconcile --entity ${f.entityId} --since 2026-07-01 --until 2026-07-31 --method indirect --show-candidates`);
 
     const run = typed(f, command!);
     // 4 is the verdict under `bloquear`; 2 would be the refusal for lack of a period.
@@ -215,6 +215,38 @@ describe('300.00 paid to an account with no section', () => {
     expect(run.err).toContain('2026-07-01 → 2026-07-31');
     expect(run.err).toContain('declares a net of 0.0000 and cash and banks moved -300.0000 in the ledger. Residue of 300.0000');
     expect(run.out).toContain('1998');
+  });
+
+  // [locale, the residue said, the account without a section said, what only a net that ties may say]
+  const SAID: ReadonlyArray<[string, string, string, string]> = [
+    ['es-MX', 'Residuo de 300.0000', 'sin caer en ninguna sección: al menos una sección del estado no se sostiene', 'el neto ata'],
+    ['en-US', 'Residue of 300.0000', 'without falling in any section: at least one section of the statement does not hold', 'the net ties'],
+  ];
+  it.each(SAID)('the panel says directo and the indirect one is asked for, %s: the command of the 422 and the one `generate` prints keep it', async (locale, residue, unplaced, tied) => {
+    enterTenant(f.tenantId);
+    await answer(f, 'flujo_efectivo_descuadre', 'bloquear');
+    await answer(f, 'flujo_efectivo_metodo', 'directo');
+    try {
+      const refused = await getCashFlow(f, `${JULY}&method=indirect`, locale);
+      expect(refused.status).toBe(422);
+      const generated = typed(f, `mnemosine cashflow generate --entity ${f.entityId} --since 2026-07-01 --until 2026-07-31 --method indirect`, locale);
+      expect(generated.status, generated.err).toBe(4);
+      const commands = [messageOf(refused).message, generated.err].map((said) => /`(mnemosine cashflow reconcile [^`]*)`/.exec(said)?.[1]);
+      expect(commands[0]).toContain('--method indirect');
+      expect(commands[1]).toBe(commands[0]);
+
+      const run = typed(f, commands[0]!, locale);
+      expect(run.status, `${run.out}\n${run.err}`).toBe(4);
+      expect(run.err).toContain(residue);
+      expect(run.err).toContain(unplaced);
+      expect(run.err).not.toContain(tied);
+      expect(run.out).toContain('1998');
+      // The other command it prints, to see the accounts by name, keeps the method too.
+      expect(run.err).toContain(`mnemosine cashflow generate --entity ${f.entityId} --since 2026-07-01 --until 2026-07-31 --method indirect`);
+    } finally {
+      enterTenant(f.tenantId);
+      await answer(f, 'flujo_efectivo_metodo', 'indirecto');
+    }
   });
 
   it.each([
@@ -241,10 +273,25 @@ describe('300.00 paid to an account with no section', () => {
     ['start_date=2026-2-30&end_date=2026-03-31', 'start_date', '2026-2-30'],
     ['start_date=2026-07-01&end_date=2026-07-311', 'end_date', '2026-07-311'],
     ['start_date=2026-07-01&start_date=2026-07-02&end_date=2026-07-31', 'start_date', '2026-07-01,2026-07-02'],
+    ['start_date=2026-07-01T12:00:00Z&start_date=2026-08-01&end_date=2026-07-31', 'start_date', '2026-07-01T12:00:00Z,2026-08-01'],
+    ['start_date=2026-07-01&end_date=2026-07-31T12:00:00Z&end_date=2026-08-31T12:00:00Z', 'end_date', '2026-07-31T12:00:00Z,2026-08-31T12:00:00Z'],
+    ['start_date=2026-07-01T12:00:00Z,2026-08-01&end_date=2026-07-31', 'start_date', '2026-07-01T12:00:00Z,2026-08-01'],
   ])('%s: a 422 that names the date', async (range, field, value) => {
     const r = await getCashFlow(f, range);
     expect(r.status).toBe(422);
     expect(messageOf(r)).toMatchObject({ field, message: `"${value}" no es un día del calendario. Escribe la fecha como AAAA-MM-DD.` });
+  });
+
+  it('one date with its time is that day: a 200, as without it', async () => {
+    enterTenant(f.tenantId);
+    await answer(f, 'flujo_efectivo_descuadre', 'avisar');
+    const timed = await getCashFlow(f, 'start_date=2026-07-01T12:00:00Z&end_date=2026-07-31T23:30:00-06:00');
+    expect(timed.status).toBe(200);
+    expect(dataOf(timed)).toEqual(dataOf(await getCashFlow(f, JULY)));
+  });
+
+  it('a method given twice is a 422, not an error of the server', async () => {
+    expect((await getCashFlow(f, `${JULY}&method=indirect&method=direct`)).status).toBe(422);
   });
 
   it('the terminal refuses the reversed range too, where it used to print an empty statement that ties', () => {
