@@ -15,7 +15,7 @@ import {
   type VerifiedIdentity,
 } from '../../../auth/oidc.js';
 import {
-  isActiveUser,
+  activeUserEntities,
   resolveIdentity,
   AccountDeactivatedError,
   NoAccessError,
@@ -116,7 +116,8 @@ function resolverEntidadActiva(
   if (!payload.entities.includes(pedida)) {
     // El mensaje no distingue entre «esa entidad no existe» y «existe y no es
     // tuya»: no hace falta, porque no se ha leído nada para saberlo.
-    throw new ForbiddenError('Access denied to this entity');
+    // CONTRACT: the text of this 403 (MNE-001-1403).
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: pedida } });
   }
   return pedida;
 }
@@ -127,8 +128,9 @@ const LOCAL_TOKEN_CLOCK_SKEW = 60;
 /**
  * CONTRACT: a token signed with this installation's JWT_SECRET. It says when it was
  * issued and when it expires, it is no older than JWT_ACCESS_EXPIRATION (the
- * life this installation already declares for an access token), and its user
- * exists in its tenant and is active now.
+ * life this installation already declares for an access token), its user
+ * exists in its tenant and is active now, and it reaches no entity its user
+ * has not been given.
  */
 async function verifyLocal(token: string): Promise<JwtPayload> {
   if (!config.auth.localTokens) {
@@ -160,10 +162,16 @@ async function verifyLocal(token: string): Promise<JwtPayload> {
   if (!payload.tenant_id) return payload;
 
   // A database error propagates: it is no verdict on the token (see below).
-  if (!(await isActiveUser(payload.user_id, payload.tenant_id))) {
+  const reachable = await activeUserEntities(payload.user_id, payload.tenant_id);
+  if (reachable === null) {
     throw new UnauthorizedError({ key: 'error.UNAUTHORIZED.local_user_not_active' });
   }
-  return payload;
+  // CONTRACT: a local token reaches the entities it names that its user can
+  // still reach, so `user access remove` holds from the next request on
+  // (MNE-001-1403). In the token's order: its first one stays the default.
+  const entities = payload.entities.filter((id) => reachable.includes(id));
+  if (entities.length === 0 && payload.entities.length > 0) throw new NoAccessError(payload.email ?? payload.user_id);
+  return { ...payload, entities };
 }
 
 // ============================================================
@@ -211,13 +219,11 @@ async function verifyExternal(token: string): Promise<JwtPayload> {
       trustedEmailIssuer: config.auth.trustedEmailIssuer,
     });
   } catch (err) {
-    // A valid user without granted access is not an authentication failure:
-    // the message has to say what is missing, not "invalid token".
-    if (err instanceof NoAccessError) throw new ForbiddenError(err.message);
     if (err instanceof AccountDeactivatedError || err instanceof NoEmailError) {
       throw new UnauthorizedError(`External token rejected: ${err.message}`);
     }
-    // The database, most likely. Not a verdict on the token: a 500.
+    // NoAccessError is a 403 as it is. Anything else is the database, most
+    // likely: not a verdict on the token, a 500.
     throw err;
   }
 }
@@ -430,7 +436,8 @@ export function assertEntityAccess(
   // comodín no deja a nadie fuera: un usuario sin entidades accesibles ni
   // siquiera puede iniciar sesión (auth/provisioning.ts).
   if (!user.entities.includes(entityId)) {
-    throw new ForbiddenError('Access denied to this entity');
+    // CONTRACT: the text of this 403 (MNE-001-1403).
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: entityId } });
   }
 }
 

@@ -460,6 +460,19 @@ describe('S2 · Users and roles', () => {
     expect(hash).toMatch(/^\$2[aby]\$/); // bcrypt
     expect(JSON.stringify(insert![1])).not.toContain(secret);
   });
+
+  it.each([[0, true], [2, false]])('with %i entities already, says how to give one: %s', async (entities, said) => {
+    mockQuery.mockImplementation((sql?: unknown) => {
+      const q = typeof sql === 'string' ? sql : '';
+      if (q.includes('SELECT email, roles')) return Promise.resolve({ rows: [] });
+      if (q.includes('public.tenants')) return Promise.resolve({ rows: [{ id: 't1' }] });
+      return Promise.resolve({ rows: [{ entities }], rowCount: 1 });
+    });
+    const ctx = makeCtx({ text: ['Jefe@demo.com', '1'], secrets: ['unPasswordLargoSeguro'] });
+    await new UsuariosSection().configure(ctx);
+    const printed = ctx.lines.join('\n');
+    expect(printed.includes('mnemosine user access add jefe@demo.com --all-entities')).toBe(said);
+  });
 });
 
 describe('S2 · the tenant a new user joins', () => {

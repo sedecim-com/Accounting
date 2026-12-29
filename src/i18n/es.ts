@@ -321,9 +321,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'Esta e.firma se guardó con --no-unattended, que prohíbe usarla sin nadie presente. Una aprobación no levanta esa prohibición.',
   'sat.unattended.error.rfc_mismatch': 'Lo que escribiste no es el RFC de la e.firma de esta entidad. No se aprobó nada.',
   'error.FORBIDDEN.sat_unattended_not_admin':
-    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma.',
+    'Sólo un dueño o un administrador con acceso a esta entidad puede aprobar el uso desatendido de su e.firma. Si lo que falta es el acceso, un administrador del despacho lo concede con `mnemosine user access add <correo> <entidad> --reason "<texto>"`.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'Dónde se acredita el IVA de {code} lo responde el administrador de la entidad: hace falta un usuario con settings:manage en esta entidad.',
+  'error.FORBIDDEN.no_access_to_entity':
+    '{email} tiene el permiso que pide este acto ({code}), pero no acceso a la entidad {entity}. Un administrador del despacho lo concede con `mnemosine user access add {email} {entity} --reason "<texto>"`. No se escribió nada.',
   'filing.workpaper.iva.finding_proration_by_destination':
     'Del IVA pagado del mes ({paid}), {taxedOnly} es de gastos usados sólo para actos gravados o al 0 % y se acredita completo (LIVA art. 5o. fr. V inc. a), {exemptOnly} de gastos usados sólo para actos por los que no se paga el impuesto y no se acredita (inc. b), y {mixed} de gastos mixtos, que se acredita en la proporción {factor} ({taxedActs} de actos gravados de {totalActs}, del {from} al {to}; inc. c): {creditable} acreditable. Las comisiones bancarias, las notas de crédito recibidas y los renglones de gasto que nadie clasificó van por la proporción. La parte no acreditable ({notCreditable}) sigue en iva_acreditable hasta que una persona postea el borrador de cierre que lleva la de cada gasto a su cuenta (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
@@ -1608,6 +1610,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.FORBIDDEN.identity_email_not_verified':
     'Ya existe un usuario con el correo {email} y {issuer} no dice que ese correo esté verificado, así que el inicio de sesión no se vinculó a ese usuario. Verifica el correo en el proveedor de identidad y vuelve a entrar. Si el proveedor nunca envía email_verified (Microsoft Entra no lo envía por omisión), quien administra la instalación puede declarar que confía en sus correos con AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id viene repetida: la petición actúa sobre una sola entidad',
+  'error.FORBIDDEN.entity_not_accessible':
+    'No tienes acceso a ninguna entidad «{entity}». Un administrador del despacho concede el acceso a una de las suyas con `mnemosine user access add <correo> <entidad> --reason "<texto>"`.',
+  'error.FORBIDDEN.no_entity_granted':
+    '{email} inició sesión, pero no tiene acceso a ninguna entidad. Un administrador del despacho lo concede con `mnemosine user access add {email} <entidad> --reason "<texto>"`.',
   'error.VALIDATION_ERROR.entity.several_named':
     'La petición nombra {count} entidades distintas ({named}). Cada ruta usa la fuente que le corresponde y la bitácora registra la de la cabecera, así que con dos no se puede saber sobre cuál se trabajó. Manda una sola.',
   'error.VALIDATION_ERROR.entity.named_source':
@@ -10087,6 +10093,43 @@ QUÉ QUEDA REGISTRADO
   'platform.user.password.missing': 'Sin contraseña: pásala por una tubería con --password-stdin o define {variable}. Nunca se acepta como argumento, donde ps la mostraría.',
   'platform.user.create.email_required': '--email es obligatorio.',
   'platform.user.create.role_required': '--role es obligatorio: un acceso nunca recibe un rol por omisión.',
+  'platform.user.no_entity_yet':
+    '{email} todavía no tiene acceso a ninguna entidad. Se concede con: mnemosine user access add {email} --all-entities --reason "<texto>" (o nombra cada entidad).',
+  'platform.user.show.status': '{status, select, active {activo} other {archivado}}',
+  'platform.user.show.role': 'Rol',
+  'platform.user.show.permissions': 'Permisos',
+  'platform.user.show.every_permission': 'todos (*)',
+  'platform.user.show.none': 'ninguno',
+  'platform.user.show.entities': '{count, plural, =0 {Entidades: ninguna} other {Entidades (#):}}',
+  'platform.user.show.api_default': 'la que usa la API cuando una petición no nombra ninguna',
+  'platform.user.show.entity_archived': 'archivada',
+  'platform.user.show.not_of_the_firm': 'ninguna entidad de este despacho tiene este id',
+  'platform.user.access.which_entities': 'Nombra las entidades o usa --all-entities: una de las dos.',
+  'platform.user.access.add.done': '{email} ya tiene acceso a {entities}.',
+  'platform.user.access.add.planned': 'Ensayo: {email} recibiría acceso a {entities}. No se escribió nada.',
+  'platform.user.access.add.unchanged': '{email} ya tenía acceso a {entities}. No cambió nada.',
+  'platform.user.access.remove.done': '{email} ya no tiene acceso a {entities}.',
+  'platform.user.access.remove.planned': 'Ensayo: {email} perdería el acceso a {entities}. No se escribió nada.',
+  'platform.user.access.remove.unchanged':
+    '{email} no tenía acceso a {count, plural, =0 {ninguna entidad} other {{entities}}}. No cambió nada.',
+  'platform.user.access.total': 'Entidades en total ({count}): {entities}.',
+  'platform.user.access.none_left':
+    '{email} se queda sin ninguna entidad: la API rechaza sus peticiones hasta que se le conceda una.',
+  'platform.user.access.default_set': 'La API usa {entity} cuando una petición no nombra ninguna entidad.',
+  'platform.user.access.default_moved':
+    'La API usa ahora {entity} cuando una petición no nombra ninguna entidad; antes usaba {before}.',
+  'platform.user.access.no_permissions': '{email} todavía no tiene rol ni permisos: con la entidad sola aún no puede hacer nada.',
+  'user.not_found': 'No existe ningún usuario {email} en este despacho. `mnemosine user list` los nombra.',
+  'user.ambiguous':
+    '{email} es más de un usuario de este despacho, sin distinguir mayúsculas: {matches}. No cambió nada.',
+  'user.access.reason_required': '--reason es obligatorio: queda en la bitácora junto con el cambio.',
+  'user.access.archived': '{email} está archivado: su acceso no cambia. No se escribió nada.',
+  'user.access.entity_not_found':
+    'Ninguna entidad activa de este despacho coincide con «{ref}». No se escribió nada. `mnemosine entity list` las nombra.',
+  'user.access.entity_ambiguous':
+    '«{ref}» es más de una entidad de este despacho: {matches}. Nómbrala por su id. No se escribió nada.',
+  'user.access.firm_without_entities':
+    'Este despacho todavía no tiene ninguna entidad activa. Crea una con `mnemosine entity create`.',
   // ==== end of I8b · platform, part 1 ====
   // ==== I8b · run-time strings by key, family platform, usage, webhooks, sweep and compact (MNE-001-809, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Commands, flags, option values, paths, ids and counts are parameters.
@@ -10321,7 +10364,7 @@ QUÉ QUEDA REGISTRADO
   'web.session.sign_out_failed': 'No se confirmó el cierre de sesión: tu sesión puede seguir abierta. Inténtalo de nuevo.',
   'web.session.signed_out': 'No has iniciado sesión, o tu sesión terminó.',
   'web.session.no_access':
-    'Tu cuenta no puede leer esto: le faltan los permisos accounts:read y journal_entries:read.',
+    'Tu cuenta no puede leer esto: necesita acceso a una entidad, que un administrador concede con `mnemosine user access add`, y los permisos accounts:read y journal_entries:read.',
   'web.session.signin_failed':
     'El inicio de sesión no terminó y no se guardó ninguna sesión. Inténtalo de nuevo.',
   'web.portfolio.title': 'Cartera del despacho',
@@ -10354,7 +10397,8 @@ QUÉ QUEDA REGISTRADO
   'web.period_status.locked': 'bloqueado',
   'web.entity.back': 'Volver a la cartera',
   'web.entity.loading': 'Leyendo la entidad…',
-  'web.entity.not_granted': 'Tu token no concede esta entidad: sus listas no se pueden leer aquí.',
+  'web.entity.not_granted':
+    'Tu cuenta no tiene acceso a esta entidad: sus listas no se pueden leer aquí. Un administrador lo concede con `mnemosine user access add`.',
   'web.entity.drafts': 'Borradores por revisar',
   'web.entity.drafts_limit': 'La API lista como mucho los 100 borradores más recientes.',
   'web.entity.questions': 'Preguntas pendientes',
@@ -10780,7 +10824,7 @@ QUÉ QUEDA REGISTRADO
   'help.tenant.create.argument.name': 'nombre del despacho',
   'help.tenant.create.option.subdomain': 'identificador único del despacho (si se omite, se deriva del nombre)',
   'help.tenant.create.option.json': 'salida en JSON',
-  'help.user.description': 'Da de alta, lista y archiva los usuarios de un despacho, sin terminal',
+  'help.user.description': 'Da de alta, lista, muestra y archiva los usuarios de un despacho, y da a cada uno sus entidades, sin terminal',
   'help.user.list.description': 'Lista los usuarios del despacho, incluidos los archivados',
   'help.user.create.description': 'Da de alta un usuario con un rol del catálogo; la contraseña llega por stdin, por el entorno o por una pregunta oculta',
   'help.user.create.option.email': 'correo con el que el usuario entra',
@@ -10789,6 +10833,27 @@ QUÉ QUEDA REGISTRADO
   'help.user.create.option.json': 'salida en JSON',
   'help.user.archive.description': 'Archiva un usuario: ya no puede entrar, y nada de lo que hizo se borra',
   'help.user.archive.argument.email': 'correo del usuario que se archiva',
+  'help.user.show.description':
+    'Muestra un usuario: rol, permisos, si está archivado y las entidades a las que tiene acceso',
+  'help.user.show.argument.email': 'correo del usuario',
+  'help.user.show.footer': 'Ejemplos:\n  mnemosine user show ana@example.com\n  mnemosine user show ana@example.com --json',
+  'help.user.access.description': 'A qué entidades del despacho tiene acceso un usuario',
+  'help.user.access.argument.email': 'correo del usuario cuyo acceso cambia; puede ser el tuyo',
+  'help.user.access.argument.entity': 'id, RFC o parte del nombre de cada entidad',
+  'help.user.access.add.description':
+    'Concede a un usuario acceso a entidades del despacho; pide el permiso users:manage y un motivo',
+  'help.user.access.add.option.all_entities': 'todas las entidades activas que el despacho tiene hoy, no las que se creen después',
+  'help.user.access.add.footer':
+    'Ejemplos:\n' +
+    '  mnemosine user access add ana@example.com "Acme" --reason "lleva sus libros"\n' +
+    '  mnemosine user access add ana@example.com --all-entities --dry-run',
+  'help.user.access.remove.description':
+    'Quita a un usuario el acceso a entidades; rige desde la siguiente petición y la siguiente orden',
+  'help.user.access.remove.option.all_entities': 'todas las entidades a las que el usuario tiene acceso',
+  'help.user.access.remove.footer':
+    'Ejemplos:\n' +
+    '  mnemosine user access remove ana@example.com AAA010101AAA --reason "cambió de cliente"\n' +
+    '  mnemosine user access remove ana@example.com --all-entities --reason "dejó el equipo"',
   'cli.rls_bypass.notice': 'Aviso: el rol «{role}» ignora row level security ({reason}); en esta sesión el aislamiento entre despachos depende sólo del código. Conecta como mnemosine_app (scripts/provision-roles.sql).',
   'help.account.role.sync.description': 'Apunta los roles de retención a las cuentas que elige withholding_accounts_layout y crea las que falten',
   'help.account.role.sync.option.dry_run': 'muestra el plan, sin escribir nada',

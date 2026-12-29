@@ -64,7 +64,7 @@ const statusOf = async (bearer: string): Promise<number | undefined> =>
 const saved = { accessExpiration: config.jwt.accessExpiration, localTokens: config.auth.localTokens };
 
 beforeEach(() => {
-  lookup.rows = [{ is_active: true }];
+  lookup.rows = [{ is_active: true, accessible_entities: [ENTITY] }];
   lookup.error = undefined;
   lookup.calls = [];
   Object.assign(config.jwt, { accessExpiration: '1h' });
@@ -106,7 +106,7 @@ describe('the user of a local token', () => {
   it.each([
     ['is deactivated', [{ is_active: false }], {}],
     ['does not exist in the tenant', [], {}],
-    ['is not an id', [{ is_active: true }], { user_id: 'u-1' }],
+    ['is not an id', [{ is_active: true, accessible_entities: [ENTITY] }], { user_id: 'u-1' }],
   ])('is 401 by key when the user %s', async (_case, rows, claims) => {
     lookup.rows = rows;
     const err = (await authenticated(valid(claims))) as AppError;
@@ -118,6 +118,42 @@ describe('the user of a local token', () => {
   it('a database error is not a verdict on the token', async () => {
     lookup.error = new Error('connect ECONNREFUSED 127.0.0.1:5432');
     expect(await authenticated(valid())).toBe(lookup.error);
+  });
+});
+
+// `mnemosine user access remove` holds with a token already issued (MNE-001-1403).
+describe('the entities of a local token', () => {
+  const [FIRST, SECOND, THIRD] = ['1', '2', '3'].map((n) => ENTITY.replace(/^1/, n));
+  const asked = async (entities: string[], header?: string): Promise<{ req: Request; err: AppError | undefined }> => {
+    const bearer = token({ iat: now(), exp: now() + 300 }, { entities });
+    const req = { headers: { authorization: `Bearer ${bearer}`, ...(header ? { 'x-entity-id': header } : {}) } } as unknown as Request;
+    return new Promise((resolve) => {
+      authenticate(req, {} as Response, (err?: unknown) => resolve({ req, err: err as AppError | undefined }));
+    });
+  };
+
+  it('are those it names that its user can reach now, in the order of the token', async () => {
+    lookup.rows = [{ is_active: true, accessible_entities: [FIRST, SECOND] }];
+    const { req, err } = await asked([THIRD, SECOND, FIRST]);
+    expect(err).toBeUndefined();
+    expect(req.user?.entities).toEqual([SECOND, FIRST]);
+    expect(req.entityId).toBe(SECOND);
+  });
+
+  it('never grow with what the user has and the token does not name', async () => {
+    lookup.rows = [{ is_active: true, accessible_entities: [FIRST, SECOND] }];
+    expect((await asked([FIRST])).req.user?.entities).toEqual([FIRST]);
+    const { err } = await asked([FIRST], SECOND);
+    expect(err?.statusCode).toBe(403);
+    expect(err?.messageKey?.key).toBe('error.FORBIDDEN.entity_not_accessible');
+  });
+
+  it.each([[[]], [[SECOND]], [null]])('with none of them left (%j) it is a 403 that names the command', async (list) => {
+    lookup.rows = [{ is_active: true, accessible_entities: list }];
+    const { err } = await asked([FIRST]);
+    expect(err?.statusCode).toBe(403);
+    expect(err?.messageKey?.key).toBe('error.FORBIDDEN.no_entity_granted');
+    expect(err?.message).toContain('mnemosine user access add ana@example.test');
   });
 });
 

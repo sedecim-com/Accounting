@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs';
 import type pg from 'pg';
-import { withTransaction, query } from '../../database/connection.js';
+import { withTenant, withTransaction, query } from '../../database/connection.js';
 import { ValidationError, ConflictError, NotFoundError } from '../../utils/errors.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { ensureSystemUser } from '../entity/entity-service.js';
@@ -12,7 +12,8 @@ import { ROLES, type RoleName } from '../../auth/roles.js';
 // Until MNE-001-086 the only door that created a human login was the
 // interactive wizard (`init --section users`), which reads the password with
 // hidden echo and therefore cannot run in a script. These functions are the
-// reusable service behind `mnemosine user create|list|archive`.
+// reusable service behind `mnemosine user create|list|show|archive`; which
+// entities a login reaches is `user access`, in entity-access.ts.
 //
 // SECURITY: `public.users` sits outside RLS, so every statement here carries
 // `tenant_id` in its WHERE; the caller resolves the tenant once. The password
@@ -36,6 +37,8 @@ export interface UserRow {
   is_active: boolean;
   last_login_at: string | null;
   created_at: string;
+  /** How many entities of the firm it can reach. */
+  entities: number;
 }
 
 export interface CreateUserInput {
@@ -165,14 +168,56 @@ export async function createUser(input: CreateUserInput): Promise<{ id: string; 
 
 /** The logins of one firm, oldest first; the system account is not a login. */
 export async function listUsers(tenantId: string): Promise<UserRow[]> {
-  const r = await query<UserRow>(
-    `SELECT id, email, roles, is_active, last_login_at, created_at
-       FROM public.users
-      WHERE tenant_id = $1 AND NOT roles @> $2::jsonb
-      ORDER BY created_at ASC, id ASC`,
-    [tenantId, JSON.stringify([SYSTEM_ROLE])]
+  // legal_entities is under RLS: without the tenant every count would be zero.
+  const r = await withTenant(tenantId, () =>
+    query<UserRow>(
+      `SELECT u.id, u.email, u.roles, u.is_active, u.last_login_at, u.created_at,
+              (SELECT count(*)::int FROM legal_entities e
+                WHERE e.tenant_id = u.tenant_id AND u.accessible_entities ? e.id::text) AS entities
+         FROM public.users u
+        WHERE u.tenant_id = $1 AND NOT u.roles @> $2::jsonb
+        ORDER BY u.created_at ASC, u.id ASC`,
+      [tenantId, JSON.stringify([SYSTEM_ROLE])]
+    )
   );
   return r.rows;
+}
+
+/** A login as its row keeps it. */
+export interface Login extends Omit<UserRow, 'entities'> {
+  permissions: string[];
+  accessible_entities: string[];
+}
+
+/**
+ * The one login of the firm behind an address, ignoring case: the active one
+ * when an archived one shares it. Rows older than the case-insensitive check
+ * may differ only in case, and choosing among them by guess is refused.
+ */
+export async function findLogin(
+  client: pg.PoolClient,
+  tenantId: string,
+  address: string,
+  options: { lock: boolean }
+): Promise<Login> {
+  const email = address.trim().toLowerCase();
+  const { rows } = await client.query<Login>(
+    `SELECT id, email, roles, permissions, accessible_entities, is_active, last_login_at, created_at
+       FROM public.users
+      WHERE tenant_id = $1 AND lower(email) = $2 AND NOT roles @> $3::jsonb
+      ORDER BY id ${options.lock ? 'FOR UPDATE' : ''}`,
+    [tenantId, email, JSON.stringify([SYSTEM_ROLE])]
+  );
+  const active = rows.filter((u) => u.is_active);
+  const candidates = active.length > 0 ? active : rows;
+  if (candidates.length === 0) throw new NotFoundError({ key: 'user.not_found', params: { email } });
+  if (candidates.length > 1) {
+    throw new ConflictError({
+      key: 'user.ambiguous',
+      params: { email, matches: candidates.map((u) => u.email).join(', ') },
+    });
+  }
+  return candidates[0];
 }
 
 /**

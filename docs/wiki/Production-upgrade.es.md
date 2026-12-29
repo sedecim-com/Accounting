@@ -1,6 +1,6 @@
 # Actualizar una instalación a una versión nueva
 
-> Gemela en español de [[Production-upgrade]] · source_sha: 658705263052155465b305eaeabfe84dff7377ae
+> Gemela en español de [[Production-upgrade]] · source_sha: 4141bc75ecb77bc8244f36240340d32eb5c3c266
 
 Esta página lleva una instalación hecha con [[Production-install.es]] de su tag al siguiente, en el mismo equipo y con libros de verdad adentro. También sirve para una instalación hecha desde el repositorio antes de que hubiera tags. Síguela de arriba abajo en **una sola terminal**, con la cuenta que es dueña de la instalación: los pasos de adelante usan las variables que fijan los de atrás.
 
@@ -123,6 +123,15 @@ node dist/cli/mnemosine.js doctor
 Debe terminar con `Opera con avisos.` y sin ninguna ✘. Toda ✘ trae su remedio debajo.
 
 **Si llevas nómina en México, lee también el renglón «Prima de riesgo de trabajo».** Es un aviso, no una ✘, e importa antes de la siguiente nómina: desde la versión 1.0 una nómina mexicana no se calcula hasta que esté registrada la prima de riesgo de trabajo del registro patronal. El renglón nombra cada entidad a la que le falta y el comando que la carga, `entity risk-premium add`; la cifra está en la determinación anual que la empresa presentó al IMSS, o en la resolución del IMSS.
+
+**Da a cada persona sus empresas.** Nadie tiene ninguna hasta que alguien con `users:manage` se la conceda, tampoco el dueño, y desde la versión 1.0 hay un comando para hacerlo. Sin eso una persona no entra a la API, ni puede decir a qué actos sirve el IVA de una cuenta, declarar las prestaciones propias de un trabajador o aprobar el uso desatendido de la e.firma. Si un guion tuyo firma sus propios tokens con `JWT_SECRET`, dale sus empresas al usuario que nombra antes de arrancar la API: hasta entonces la respuesta es 403.
+
+```bash
+node dist/cli/mnemosine.js user list
+node dist/cli/mnemosine.js user access add ana@example.com --all-entities --reason "partner of the firm" --user owner@example.com
+```
+
+La segunda línea es para una persona: `--reason` es tu motivo, en tus palabras; `--user` dice quién concede el acceso, y `--dry-run` lo enseña sin escribirlo.
 
 Después, un respaldo con la versión nueva, que además prueba que su llave sirve:
 

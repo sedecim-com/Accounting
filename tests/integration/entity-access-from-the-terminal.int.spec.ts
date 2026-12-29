@@ -1,0 +1,428 @@
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import * as fs from 'node:fs';
+import * as os from 'node:os';
+import * as path from 'node:path';
+import jwt from 'jsonwebtoken';
+import type { Request, Response } from 'express';
+import { closeDatabase, query, withTransaction } from '../../src/database/connection.js';
+import { config } from '../../src/config/index.js';
+import { authenticate } from '../../src/api/rest/middleware/auth.js';
+import { resolveIdentity } from '../../src/auth/provisioning.js';
+import { AppError } from '../../src/utils/errors.js';
+import { assertEntityAdministrator } from '../../src/services/accounting/account-service.js';
+import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { approveBill } from '../../src/services/ap/bill-service.js';
+import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
+import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
+import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { archiveUser, createUser, listUsers } from '../../src/services/user/user-service.js';
+import { changeEntityAccess, showUser, type EntityAccessChange } from '../../src/services/user/entity-access.js';
+import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
+
+// ============================================================
+// MNE-001-1403 (#1306) · `mnemosine user access add | remove`, AGAINST
+// POSTGRES AND THROUGH THE REAL BINARY
+//
+// A firm with two entities, Alfa and Beta, and another firm with one. Two
+// people: the owner, who has users:manage, and Ana, just created. Nobody
+// starts with an entity, as every door that creates a person leaves them.
+//
+// The hand case, on Alfa (May 2026): taxed acts 100 000.00 and exempt acts
+// 100 000.00, so the proportion is 100 000 / 200 000 = 0.50. An expense of
+// 10 000.00 pays 10 000.00 × 16 % = 1 600.00 of VAT:
+//   nobody states its destination    1 600.00 × 0.50 =   800.00 credited
+//   used only for the taxed acts     whole           = 1 600.00 (LIVA art. 5o.
+//                                    fr. V inc. a)
+// ============================================================
+
+const ROOT = path.resolve(__dirname, '..', '..');
+const CLI = path.join(ROOT, 'src', 'cli', 'mnemosine.ts');
+const SECRET = 'a-long-enough-Passw0rd';
+
+let alfa: Fixture;
+let beta: Fixture;
+let other: Fixture;
+let owner: { id: string; email: string };
+let ana: { id: string; email: string };
+let home: string;
+
+const emailOf = async (id: string): Promise<string> =>
+  (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [id])).rows[0].email;
+const listOf = async (id: string): Promise<string[]> =>
+  (await query<{ e: string[] }>('SELECT accessible_entities AS e FROM users WHERE id = $1', [id])).rows[0].e;
+const setList = (id: string, entities: string[]) =>
+  query('UPDATE users SET accessible_entities = $2::jsonb WHERE id = $1', [id, JSON.stringify(entities)]);
+const trail = async (id: string) =>
+  (
+    await query<{ user_id: string; action: string; old_values: unknown; new_values: unknown; reason: string }>(
+      `SELECT user_id, action, old_values, new_values, reason FROM audit_log
+        WHERE entity_type = 'users' AND entity_id = $1 AND new_values ? 'accessible_entities' ORDER BY "timestamp"`,
+      [id]
+    )
+  ).rows;
+
+function mnemosine(...args: string[]) {
+  const r = spawnSync('npx', ['tsx', CLI, ...args, '-t', alfa.tenantId], {
+    cwd: ROOT,
+    encoding: 'utf-8',
+    timeout: 180_000,
+    input: `${SECRET}\n`,
+    env: { ...process.env, HOME: home, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US' },
+  });
+  return { status: r.status, out: r.stdout ?? '', err: r.stderr ?? '' };
+}
+
+const change = (over: Partial<EntityAccessChange> = {}) =>
+  changeEntityAccess({
+    tenantId: alfa.tenantId,
+    actorId: owner.id,
+    email: ana.email,
+    action: 'add',
+    entities: [alfa.entityId],
+    reason: 'keeps its books',
+    ...over,
+  });
+
+const refusal = async (attempt: Promise<unknown>): Promise<AppError> => {
+  const e = await attempt.then(() => undefined, (err: unknown) => err);
+  expect(e).toBeInstanceOf(AppError);
+  return e as AppError;
+};
+
+/** The real authenticate with a local token of Ana that names `entities`: the request, or its error. */
+async function request(entities: string[], header?: string): Promise<{ entityId?: string; error?: AppError }> {
+  const token = jwt.sign(
+    { user_id: ana.id, tenant_id: alfa.tenantId, email: ana.email, roles: [], permissions: ['*'], entities, session_id: 's' },
+    config.jwt.secret,
+    { algorithm: 'HS256', expiresIn: '5m' }
+  );
+  const req = { headers: { authorization: `Bearer ${token}`, ...(header ? { 'x-entity-id': header } : {}) } } as unknown as Request;
+  const error = await new Promise<unknown>((resolve) => authenticate(req, {} as Response, (e?: unknown) => resolve(e)));
+  return { entityId: req.entityId, error: error as AppError | undefined };
+}
+
+const signIn = () =>
+  resolveIdentity(
+    { issuer: 'https://idp.access.test', subject: `s-${ana.id}`, email: ana.email, emailVerified: true, groups: [], expiresAt: Date.now() + 600_000 },
+    { provider: 'access-spec', defaultTenantId: alfa.tenantId, trustedEmailIssuer: '' }
+  );
+
+beforeAll(async () => {
+  home = fs.mkdtempSync(path.join(os.tmpdir(), 'mne1403-'));
+  other = await crearInquilino('Gamma Ajena');
+  alfa = await crearInquilino('Alfa Servicios');
+  beta = await crearEntidadHermana(alfa, 'Beta Servicios');
+  owner = { id: alfa.userId, email: await emailOf(alfa.userId) };
+}, 180_000);
+
+beforeEach(async () => {
+  await setList(owner.id, []);
+  ana = await createUser({
+    tenantId: alfa.tenantId, email: `ana-${randomUUID().slice(0, 8)}@example.test`, role: 'admin', password: SECRET,
+  });
+});
+
+afterAll(async () => {
+  await drainAttestations(2000);
+  await closeDatabase();
+  fs.rmSync(home, { recursive: true, force: true });
+});
+
+describe('an administrator gives a person entities of the firm', () => {
+  it('gives those and only those, and the trail says who, to whom, which, why, before and after', async () => {
+    const r = await change({ entities: ['beta serv'] });
+    expect(r).toMatchObject({ changed: true, lacksPermissions: false, before: [] });
+    expect(r.after.map((e) => e.name)).toEqual(['Beta Servicios']);
+    expect(await listOf(ana.id)).toEqual([beta.entityId]);
+    expect(await trail(ana.id)).toEqual([
+      {
+        user_id: owner.id,
+        action: 'update',
+        old_values: { accessible_entities: [] },
+        new_values: {
+          accessible_entities: [beta.entityId],
+          email: ana.email,
+          granted: [{ id: beta.entityId, name: 'Beta Servicios' }],
+        },
+        reason: 'keeps its books',
+      },
+    ]);
+  });
+
+  it('--all-entities gives every active one of the firm and none of another, to oneself too', async () => {
+    await change({ email: owner.email, entities: 'all' });
+    expect(await listOf(owner.id)).toEqual([alfa.entityId, beta.entityId]);
+  });
+
+  it('repeating it changes nothing and leaves no audit row', async () => {
+    await change();
+    const again = await change({ entities: 'all', action: 'remove', email: ana.email, dryRun: true });
+    expect(again.changed).toBe(true);
+    expect(await change()).toMatchObject({ changed: false });
+    expect(await trail(ana.id)).toHaveLength(1);
+    expect(await listOf(ana.id)).toEqual([alfa.entityId]);
+  });
+
+  it('two administrators at the same time lose nothing', async () => {
+    for (let round = 0; round < 5; round++) {
+      await setList(ana.id, []);
+      await Promise.all([change({ entities: [alfa.entityId] }), change({ entities: [beta.entityId], actorId: beta.userId })]);
+      expect((await listOf(ana.id)).sort()).toEqual([alfa.entityId, beta.entityId].sort());
+      await Promise.all([
+        change({ action: 'remove', entities: [alfa.entityId] }),
+        change({ action: 'remove', entities: [beta.entityId], actorId: beta.userId }),
+      ]);
+      expect(await listOf(ana.id)).toEqual([]);
+    }
+  }, 60_000);
+
+  it('a person born at a first sign-in, without role or permissions, is told apart', async () => {
+    const { rows } = await query<{ id: string }>(
+      `INSERT INTO users (tenant_id, email, password_hash) VALUES ($1, 'Sso.Person@example.test', '') RETURNING id`,
+      [alfa.tenantId]
+    );
+    expect(await change({ email: 'sso.person@example.test' })).toMatchObject({ changed: true, lacksPermissions: true });
+    expect(await listOf(rows[0].id)).toEqual([alfa.entityId]);
+  });
+});
+
+describe('what is refused, with nothing written', () => {
+  const nothingWritten = async (): Promise<void> => {
+    expect(await listOf(ana.id)).toEqual([]);
+    expect(await trail(ana.id)).toEqual([]);
+  };
+
+  it('an entity of another firm reads exactly as one that does not exist, even next to a good one', async () => {
+    for (const action of ['add', 'remove'] as const) {
+      const unknown = randomUUID();
+      const foreign = await refusal(change({ action, entities: [alfa.entityId, other.entityId] }));
+      const missing = await refusal(change({ action, entities: [alfa.entityId, unknown] }));
+      expect(foreign.messageKey?.key).toBe('user.access.entity_not_found');
+      expect(foreign.message.replace(other.entityId, '#')).toBe(missing.message.replace(unknown, '#'));
+      expect((await refusal(change({ action, entities: ['Gamma Ajena'] }))).statusCode).toBe(404);
+    }
+    await nothingWritten();
+  });
+
+  it('a name that fits two entities, an empty one, a pattern and an archived entity', async () => {
+    const twice = await refusal(change({ entities: ['Servicios'] }));
+    expect(twice.messageKey?.key).toBe('user.access.entity_ambiguous');
+    expect(twice.message).toContain(beta.entityId);
+    expect((await refusal(change({ entities: [' '] }))).statusCode).toBe(404);
+    expect((await refusal(change({ entities: ['%'] }))).statusCode).toBe(404);
+    await query('UPDATE legal_entities SET is_active = false WHERE id = $1', [beta.entityId]);
+    try {
+      expect((await refusal(change({ entities: [beta.entityId] }))).statusCode).toBe(404);
+      expect((await change({ entities: 'all', dryRun: true })).after.map((e) => e.id)).toEqual([alfa.entityId]);
+    } finally {
+      await query('UPDATE legal_entities SET is_active = true WHERE id = $1', [beta.entityId]);
+    }
+    await nothingWritten();
+  });
+
+  it('an archived person, a person of another firm, and a blank reason', async () => {
+    expect((await refusal(change({ reason: '  ' }))).messageKey?.key).toBe('user.access.reason_required');
+    expect((await refusal(change({ email: await emailOf(other.userId) }))).statusCode).toBe(404);
+    await archiveUser({ tenantId: alfa.tenantId, email: ana.email, reason: 'left the firm' });
+    for (const action of ['add', 'remove'] as const) {
+      expect((await refusal(change({ action }))).messageKey?.key).toBe('user.access.archived');
+    }
+    await nothingWritten();
+  });
+
+  it('an actor without users:manage, of another firm, archived, a machine or the system, also for itself', async () => {
+    const make = async (role: string) =>
+      createUser({ tenantId: alfa.tenantId, email: `a-${randomUUID().slice(0, 8)}@example.test`, role, password: SECRET });
+    const accountant = await make('contador');
+    const machine = await make('owner');
+    await query('UPDATE users SET is_service_account = true WHERE id = $1', [machine.id]);
+    const gone = await make('owner');
+    await archiveUser({ tenantId: alfa.tenantId, email: gone.email, reason: 'left the firm' });
+    const system = (await query<{ id: string }>(
+      `SELECT id FROM users WHERE tenant_id = $1 AND roles @> '["system"]'`, [alfa.tenantId]
+    )).rows[0];
+
+    for (const actorId of [accountant.id, machine.id, gone.id, system.id, other.userId, randomUUID()]) {
+      const refused = await refusal(change({ actorId }));
+      expect(refused.statusCode).toBe(403);
+      expect(refused.message).toContain('users:manage');
+    }
+    expect((await refusal(change({ actorId: accountant.id, email: accountant.email }))).statusCode).toBe(403);
+    expect(await listOf(accountant.id)).toEqual([]);
+    await nothingWritten();
+  });
+});
+
+describe('taking an entity away', () => {
+  it('closes it at the next request, with a token already issued and with the provider, and at the next terminal act', async () => {
+    const act = () =>
+      withTransaction((client) => assertEntityAdministrator(client, ana.id, alfa.entityId, '6300'));
+    const token = [alfa.entityId, beta.entityId];
+
+    expect((await refusal(signIn())).messageKey?.key).toBe('error.FORBIDDEN.no_entity_granted');
+    expect((await request(token)).error?.messageKey?.key).toBe('error.FORBIDDEN.no_entity_granted');
+    const before = await refusal(act());
+    expect(before.messageKey?.key).toBe('error.FORBIDDEN.no_access_to_entity');
+    expect(before.message).toContain(`mnemosine user access add ${ana.email} ${alfa.entityId}`);
+
+    await change({ entities: 'all' });
+    expect((await signIn()).entities).toEqual(token);
+    expect(await request(token)).toEqual({ entityId: alfa.entityId, error: undefined });
+    expect((await request(token, beta.entityId)).entityId).toBe(beta.entityId);
+    await act();
+
+    const taken = await change({ action: 'remove', reason: 'moved to another client' });
+    expect(taken.before[0].id).toBe(alfa.entityId);
+    expect(taken.after.map((e) => e.id)).toEqual([beta.entityId]);
+    expect((await signIn()).entities).toEqual([beta.entityId]);
+    expect((await request(token, alfa.entityId)).error?.messageKey?.key).toBe('error.FORBIDDEN.entity_not_accessible');
+    expect((await request(token, alfa.entityId)).error?.message).toContain('mnemosine user access add');
+    expect((await request(token)).entityId).toBe(beta.entityId);
+    expect((await request([alfa.entityId])).error?.statusCode).toBe(403);
+    expect((await refusal(act())).messageKey?.key).toBe('error.FORBIDDEN.no_access_to_entity');
+    expect((await trail(ana.id)).at(-1)).toMatchObject({
+      user_id: owner.id,
+      old_values: { accessible_entities: token },
+      new_values: { accessible_entities: [beta.entityId], revoked: [{ id: alfa.entityId, name: 'Alfa Servicios' }] },
+      reason: 'moved to another client',
+    });
+  });
+
+  it('works on an archived entity, and --all-entities also clears an id that is no entity of the firm', async () => {
+    await setList(ana.id, [other.entityId, beta.entityId]);
+    await query('UPDATE legal_entities SET is_active = false WHERE id = $1', [beta.entityId]);
+    try {
+      expect((await showUser(alfa.tenantId, ana.email)).entities).toEqual([
+        { id: other.entityId, name: null, tax_id: null, is_active: false },
+        { id: beta.entityId, name: 'Beta Servicios', tax_id: 'XAXX010101000', is_active: false },
+      ]);
+      expect((await listUsers(alfa.tenantId)).find((u) => u.id === ana.id)?.entities).toBe(1);
+      await change({ action: 'remove', entities: ['Beta'] });
+      expect(await listOf(ana.id)).toEqual([other.entityId]);
+      await change({ action: 'remove', entities: 'all' });
+      expect(await listOf(ana.id)).toEqual([]);
+    } finally {
+      await query('UPDATE legal_entities SET is_active = true WHERE id = $1', [beta.entityId]);
+    }
+  });
+});
+
+describe('the binary', () => {
+  it('creates a person with the notice, gives, repeats, shows, counts and takes away', async () => {
+    const email = `bin-${randomUUID().slice(0, 8)}@example.test`;
+    const created = mnemosine('user', 'create', '--email', email, '--role', 'contador', '--password-stdin');
+    expect(created.status, created.err).toBe(0);
+    expect(created.err).toContain(`mnemosine user access add ${email} --all-entities`);
+    const { id } = (await query<{ id: string }>('SELECT id FROM users WHERE email = $1', [email])).rows[0];
+
+    // Several people in the firm, so nobody is guessed: the run has to say who acts.
+    const nobody = mnemosine('user', 'access', 'add', email, 'Beta', '--reason', 'x');
+    expect(nobody.status).not.toBe(0);
+    expect(nobody.err).toContain('--user');
+    const herself = mnemosine('user', 'access', 'add', email, 'Beta', '--reason', 'x', '--user', email);
+    expect(herself.status).not.toBe(0);
+    expect(herself.err).toContain('users:manage');
+    expect(mnemosine('user', 'access', 'add', email, 'Beta', '--user', owner.email).status).toBe(2);
+
+    const rehearsal = mnemosine('user', 'access', 'add', email, 'Beta', '--dry-run', '--user', owner.email);
+    expect(rehearsal.status, rehearsal.err).toBe(0);
+    expect(rehearsal.out).toContain('would get access to Beta Servicios');
+    expect(await listOf(id)).toEqual([]);
+
+    const given = mnemosine('usuario', 'acceso', 'agregar', email, 'Beta', '--reason', 'keeps its books', '--user', owner.email, '--json');
+    expect(given.status, given.err).toBe(0);
+    expect((JSON.parse(given.out) as { rows: unknown[] }).rows).toEqual([
+      {
+        id, email, action: 'add', changed: true, dry_run: false, entities: [beta.entityId], before: [], after: [beta.entityId],
+        default_entity: beta.entityId, lacks_permissions: false,
+      },
+    ]);
+    const again = mnemosine('user', 'access', 'add', email, 'Beta', '--reason', 'keeps its books', '--user', owner.email);
+    expect(again.status, again.err).toBe(0);
+    expect(again.out).toContain('Nothing changed');
+    expect(await trail(id)).toHaveLength(1);
+
+    const shown = mnemosine('usuario', 'ver', email);
+    expect(shown.out).toContain('contador');
+    expect(shown.out).toContain('journal_entries:post');
+    expect(shown.out).toContain(`Beta Servicios (XAXX010101000) ${beta.entityId}`);
+    const listed = JSON.parse(mnemosine('user', 'list', '--json').out) as { rows: Array<{ id: string; entities: number }> };
+    expect(listed.rows.find((u) => u.id === id)?.entities).toBe(1);
+
+    const taken = mnemosine('usuario', 'acceso', 'quitar', email, '--all-entities', '--reason', 'left the team', '--user', owner.email);
+    expect(taken.status, taken.err).toBe(0);
+    expect(taken.err).toContain('is left with no entity');
+    expect(await listOf(id)).toEqual([]);
+  }, 300_000);
+
+  it('the hand case: 800.00 credited until the owner has the entity, 1 600.00 after `account set`', async () => {
+    await seedPolicies({ tenantId: alfa.tenantId });
+    const customerId = randomUUID();
+    const vendorId = randomUUID();
+    await query(
+      `INSERT INTO customers (id, entity_id, customer_number, company_name, currency_code, created_by)
+       VALUES ($1, $2, 'C-1403', 'Cliente Sintético SA', 'MXN', $3)`,
+      [customerId, alfa.entityId, owner.id]
+    );
+    await query(
+      `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id, tax_id_type, currency_code, created_by)
+       VALUES ($1, $2, 'V-1403', 'Proveedor Sintético SA', 'PSI010101AA1', 'rfc', 'MXN', $3)`,
+      [vendorId, alfa.entityId, owner.id]
+    );
+    for (const rate of ['16', null]) {
+      const sale = await createInvoice({
+        entity_id: alfa.entityId, customer_id: customerId, invoice_date: '2026-05-04', due_date: '2026-05-04',
+        currency_code: 'MXN', terms: 'PUE', created_by: owner.id,
+        lines: [{
+          revenue_account_id: alfa.cuentas['4100'], description: 'Servicio', quantity: '1', unit_price: '100000',
+          tax_rate: rate, tax_code: rate === null ? 'exento' : null,
+        }],
+      });
+      await issueInvoice(sale.id, owner.id, { entityId: alfa.entityId });
+    }
+    const billId = randomUUID();
+    await query(
+      `INSERT INTO bills (cfdi_uuid, id, entity_id, bill_number, vendor_id, vendor_invoice_number, subtotal, tax_amount,
+         total_amount, amount_due, amount_paid, currency_code, bill_date, due_date, status, created_by, terms)
+       VALUES (upper(gen_random_uuid()::text), $1, $2, 'BILL-1403', $3, 'BILL-1403', 10000, 1600, 11600, 11600, 0, 'MXN',
+         '2026-05-10', '2026-05-10', 'draft', $4, 'PUE')`,
+      [billId, alfa.entityId, vendorId, owner.id]
+    );
+    await query(
+      `INSERT INTO bill_lines (id, bill_id, line_number, account_id, description, quantity, unit_price,
+         line_amount, tax_amount, total_amount, tax_rate, tipo_factor)
+       VALUES ($1, $2, 1, $3, 'Insumo', 1, 10000, 10000, 1600, 11600, '16.00', 'tasa')`,
+      [randomUUID(), billId, alfa.cuentas['6300']]
+    );
+    await approveBill(billId, owner.id, { entityId: alfa.entityId });
+    await recordVendorPayment(
+      {
+        entityId: alfa.entityId, counterpartyId: vendorId, paymentAmount: '11600.0000', paymentDate: '2026-05-10',
+        paymentMethod: 'spei', applications: [{ documentId: billId, amountApplied: '11600.0000' }],
+      },
+      owner.id
+    );
+    const credited = async () =>
+      (await buildIvaWorkpaper({ tenantId: alfa.tenantId, entityId: alfa.entityId, year: 2026, month: 5 })).figures.proration;
+    const state = () =>
+      mnemosine('account', 'set', '6300', 'iva-credit=taxed_only', '--reason', 'serves only taxed acts', '-e', alfa.entityId, '--user', owner.email);
+
+    expect(await credited()).toMatchObject({ factor: '0.500000', paid: '1600.0000', creditable: '800.0000' });
+    const refused = state();
+    expect(refused.status).not.toBe(0);
+    expect(refused.err).toContain(`mnemosine user access add ${owner.email} ${alfa.entityId}`);
+    expect((await credited())?.creditable).toBe('800.0000');
+
+    const given = mnemosine('user', 'access', 'add', owner.email, '--all-entities', '--reason', 'runs the firm', '--user', owner.email);
+    expect(given.status, given.err).toBe(0);
+    const accepted = state();
+    expect(accepted.status, accepted.err).toBe(0);
+    expect((await credited())?.creditable).toBe('1600.0000');
+
+    expect(mnemosine('user', 'access', 'remove', owner.email, alfa.entityId, '--reason', 'test', '--user', owner.email).status).toBe(0);
+    expect(state().err).toContain('mnemosine user access add');
+  }, 300_000);
+});

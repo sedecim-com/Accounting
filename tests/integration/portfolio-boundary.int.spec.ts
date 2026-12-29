@@ -40,6 +40,9 @@ import { crearInquilino, crearEntidadHermana, type Fixture } from './helpers/ten
 //     accessible_entities has no foreign key.
 // ============================================================
 
+/** An id that is no entity of anybody. */
+const UNKNOWN = randomUUID();
+
 let a: Fixture;
 let c: Fixture;
 let sibling: Fixture;
@@ -74,6 +77,15 @@ beforeAll(async () => {
   c = await crearEntidadHermana(a, 'W1 portfolio C');
   sibling = await crearEntidadHermana(a, 'W1 portfolio sibling');
   foreign = await crearInquilino('W1 portfolio foreign tenant');
+
+  // The lists of the two users the tokens are of: a token reaches only what its
+  // user has (MNE-001-1403), and a list, like a token, has no foreign key.
+  for (const [userId, entities] of [
+    [a.userId, [a.entityId, c.entityId, foreign.entityId, UNKNOWN]],
+    [foreign.userId, [foreign.entityId, a.entityId, sibling.entityId]],
+  ] as const) {
+    await query('UPDATE users SET accessible_entities = $2::jsonb WHERE id = $1', [userId, JSON.stringify(entities)]);
+  }
 
   await seedDrafts(a, 'pending_review', 1);
   await seedDrafts(a, 'rejected', 2);
@@ -217,7 +229,7 @@ describe('the portfolio is the token entities within the token tenant', () => {
   });
 
   it('an unknown id is indistinguishable from a foreign one', async () => {
-    const r = await portfolio(tokenFor(a.tenantId, [a.entityId, randomUUID()]));
+    const r = await portfolio(tokenFor(a.tenantId, [a.entityId, UNKNOWN]));
     expect(r.status, r.raw).toBe(200);
     expect(r.rows.map((x) => x.entity_id)).toEqual([a.entityId]);
     expect(r.meta.omitted).toEqual({ unresolved: 1 });

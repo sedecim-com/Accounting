@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 6f630969494ef7c08bfa6c54508b2ddd5b2c4ba3
+> Gemela en español de [[Production-install]] · source_sha: 337ebb51a39b4010cf8dafe07d36d5dbf203f54f
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -111,7 +111,7 @@ No partas de `.env.example`: está escrito para desarrollo, y su `VAULT_BACKEND=
 
 La API es opcional: los comandos de esta página no la usan. Si la corres con un proveedor de identidad (las variables `AUTH_OIDC_*`), dos ajustes deciden quién entra:
 
-- `AUTH_LOCAL_TOKENS=false` hace que rechace los tokens firmados con `JWT_SECRET`, así que sólo se aceptan los del proveedor. Ponlo, salvo que un script tuyo firme los suyos. Esos tokens necesitan `iat` y `exp`, no pueden tener más edad que `JWT_ACCESS_EXPIRATION` (una hora si la dejas fuera) y deben nombrar a un usuario activo.
+- `AUTH_LOCAL_TOKENS=false` hace que rechace los tokens firmados con `JWT_SECRET`, así que sólo se aceptan los del proveedor. Ponlo, salvo que un script tuyo firme los suyos. Esos tokens necesitan `iat` y `exp`, no pueden tener más edad que `JWT_ACCESS_EXPIRATION` (una hora si la dejas fuera) y deben nombrar a un usuario activo, y sólo llegan a las empresas que ese usuario tiene concedidas (paso 6).
 - `AUTH_OIDC_TRUSTED_EMAIL_ISSUER` es para un proveedor que no dice si un correo está verificado, como Microsoft Entra ID por omisión. Sin él, un primer inicio de sesión no se vincula a un usuario que ya existe con ese correo, y la respuesta lo dice. Mira [[Seguridad-y-credenciales]].
 
 `JWT_SECRET` necesita al menos 32 caracteres, o el programa se niega a arrancar en producción. El de arriba tiene 64.
@@ -152,6 +152,14 @@ Después, el primer usuario. El comando pide la contraseña sin mostrarla. `owne
 ```bash
 node dist/cli/mnemosine.js user create --email "$EMAIL" --role owner --yes
 ```
+
+Un usuario nuevo todavía no llega a ninguna empresa, tampoco el dueño. Esto le da al primero todas las del despacho, y queda en la bitácora con el motivo que escribas en `--reason`, en tus palabras. Si ya pusiste las variables `AUTH_OIDC_*`, corre antes `node dist/cli/mnemosine.js login`: el comando pregunta quién eres.
+
+```bash
+node dist/cli/mnemosine.js user access add "$EMAIL" --all-entities --reason "first user of the firm"
+```
+
+Haz lo mismo con cada persona que crees después, y otra vez cuando crees otra empresa.
 
 ## 7. Comprobarlo
 

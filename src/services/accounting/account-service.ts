@@ -629,7 +629,9 @@ const IVA_DESTINATION_TYPES: ReadonlySet<string> = new Set(['expense', 'asset'])
  * Decision review #1516 · ADR-0006 amendment of 15 Dec 2026: where the norm
  * leaves the answer to the entity, its administrator gives it: an active user
  * of its tenant whose permissions carry settings:manage (or the owner's
- * wildcard, which grants verbs) and whose accessible entities name it. Also
+ * wildcard, which grants verbs) and whose accessible entities name it. Lacking
+ * only the access is told apart, with the command that gives it (MNE-001-1403):
+ * asking for a permission the person already has sends them nowhere. Also
  * the gate of a bill line's own destination (bill-service.ts, migration 387);
  * `code` names the account or the line in the refusal.
  */
@@ -641,15 +643,19 @@ export async function assertEntityAdministrator(
   /** The refusal, by key: it names what only the administrator answers (`{code}` in it). */
   refusal: TranslationKey = 'error.FORBIDDEN.account_iva_credit_destination_not_admin'
 ): Promise<void> {
-  const { rows } = await client.query<{ permissions: unknown; entities: unknown }>(
-    `SELECT permissions, accessible_entities AS entities FROM users
+  const { rows } = await client.query<{ email: string; permissions: unknown; entities: unknown }>(
+    `SELECT email, permissions, accessible_entities AS entities FROM users
       WHERE id = $1 AND is_active = true AND tenant_id = (SELECT tenant_id FROM legal_entities WHERE id = $2)`,
     [userId, entityId]
   );
   const granted = Array.isArray(rows[0]?.permissions) ? (rows[0].permissions as string[]) : [];
   const entities = Array.isArray(rows[0]?.entities) ? (rows[0].entities as string[]) : [];
-  if (!hasPermission(granted, 'settings:manage') || !entities.includes(entityId)) {
+  if (!hasPermission(granted, 'settings:manage')) {
     throw new ForbiddenError({ key: refusal, params: { code } });
+  }
+  if (!entities.includes(entityId)) {
+    // CONTRACT: the text of this 403 (MNE-001-1403); its code and status are the same.
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.no_access_to_entity', params: { code, email: rows[0].email, entity: entityId } });
   }
 }
 

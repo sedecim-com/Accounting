@@ -153,14 +153,43 @@ Entra ID by default among them; for those the operator of the installation can
 set `AUTH_OIDC_TRUSTED_EMAIL_ISSUER` to the issuer, only if nobody but the
 provider's administrators can set an account's email. There is no command to link
 an identity by hand. A user nobody had created is created with ZERO accessible
-entities, zero roles and zero permissions. The API answers 403 "authenticated
-but has no access to any entity" until an administrator grants entities. That is
-by design, not an error: tell the human to ask their admin for access.
+entities, zero roles and zero permissions. The API answers 403 "is signed in but
+has no access to any entity" until an administrator grants entities. That is
+by design, not an error: tell the human to ask their admin for access (next
+section). The entity alone is not enough for that person: they still have no
+role, and `user access add` says so.
 
 The CLI does NOT provision. `mnemosine login` only stores the credential; if a
 verified session has no user row in the tenant, the write fails with "your
 session is verified but does not correspond to any active user of this tenant"
 — an administrator has to create it there too.
+
+## Which entities a person can reach
+A permission says WHAT a person may do; the person's list of entities says ON
+WHICH. Every door that creates a person (`user create`, `init`, a first sign-in)
+leaves the list empty, for the owner of the firm too, and creating an entity
+gives it to nobody. What asks for it: signing in to the API, stating which acts
+the VAT of an account or of a bill line serves (`account set <code>
+iva-credit=…`), a worker's own benefit terms, and approving the unattended use of
+the e.firma. Each of those refusals names the command:
+
+- `mnemosine user access add <email> <entity...> --reason "<text>"`, or
+  `--all-entities` for the active ones of today. An entity is named by id, tax id
+  or part of its name; one that fits two, or none of the firm, is refused and
+  nothing is written.
+- `mnemosine user access remove <email> <entity...> --reason "<text>"`. It holds
+  from the next API request, with a token already issued too, and from the next
+  command.
+- `mnemosine user show <email>` prints role, permissions and entities; `user list`
+  counts them.
+
+Whoever runs it is an active person of the firm with `users:manage` (`owner` and
+`admin` have it), named with `--user` when nobody is signed in, and may do it for
+themselves. The audit trail keeps who, to whom, which, why, before and after.
+`--dry-run` shows the change; repeating one changes nothing and leaves no row. An
+archived person is refused. The FIRST entity of the list is the one the API uses
+when a request names none, and the command says when a change moves it. The agent
+may not run any of these: give the human the command.
 
 ## SAT credentials (Mexico)
 e.firma handling has its own commands: `mnemosine sat cred add | status |

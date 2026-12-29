@@ -18,7 +18,8 @@ import type { VerifiedIdentity } from './oidc.js';
 //     system.
 //
 // That is why the first login creates the user WITHOUT access to any
-// entity. An administrator grants it afterwards, and that is audited.
+// entity. An administrator grants it afterwards with `mnemosine user access
+// add` (src/services/user/entity-access.ts), and that is audited.
 // ============================================================
 
 interface UserRow {
@@ -31,12 +32,14 @@ interface UserRow {
   is_active: boolean;
 }
 
-export class NoAccessError extends Error {
+/**
+ * Authenticated, and with no entity to work on: a 403 that says what is
+ * missing and the command that gives it, never an "invalid token".
+ * CONTRACT: the text of this 403 (MNE-001-1403).
+ */
+export class NoAccessError extends ForbiddenError {
   constructor(email: string) {
-    super(
-      `User ${email} is authenticated but has no access to any entity. ` +
-        'An administrator must grant them access (users.accessible_entities).'
-    );
+    super({ key: 'error.FORBIDDEN.no_entity_granted', params: { email } });
     this.name = 'NoAccessError';
   }
 }
@@ -191,16 +194,20 @@ async function provision(
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /**
- * Whether the user a local token names exists in the tenant it names and is
- * active. The external path reads the same column in its identity lookup.
+ * The entities the user a local token names can reach now, or null when it
+ * does not exist in the tenant it names or is not active. The external path
+ * reads the same columns in its identity lookup.
  */
-export async function isActiveUser(userId: string, tenantId: string): Promise<boolean> {
+export async function activeUserEntities(userId: string, tenantId: string): Promise<string[] | null> {
   // An id that is no UUID names nobody; Postgres would fail on it instead.
-  if (!UUID_RE.test(userId) || !UUID_RE.test(tenantId)) return false;
+  if (!UUID_RE.test(userId) || !UUID_RE.test(tenantId)) return null;
   const found = await withTenant(tenantId, () =>
-    query<{ is_active: boolean }>('SELECT is_active FROM users WHERE id = $1 AND tenant_id = $2', [userId, tenantId])
+    query<{ is_active: boolean; accessible_entities: unknown }>(
+      'SELECT is_active, accessible_entities FROM users WHERE id = $1 AND tenant_id = $2',
+      [userId, tenantId]
+    )
   );
-  return found.rows[0]?.is_active === true;
+  return found.rows[0]?.is_active === true ? normalizeJsonArray(found.rows[0].accessible_entities) : null;
 }
 
 async function openSession(userId: string, tenantId: string, expiresAt: number): Promise<string> {

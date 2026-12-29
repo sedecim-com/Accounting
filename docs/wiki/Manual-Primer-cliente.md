@@ -71,6 +71,12 @@ npm run mnemosine -- entity create "Aceros del Centro SA de CV" \
 
 **Qué hacer si sale distinto.** Si el error habla de un RFC duplicado, la entidad ya existe: sáltate al paso 2 y fíjala. Si menciona `role` o `connection`, es la base de datos, no tu comando; vuelve al paso 0.
 
+**Quién llega a esta empresa.** Crearla no se la da a nadie, tampoco a ti. Para entrar a ella por la API, decir a qué actos sirve el IVA de una cuenta, declarar las prestaciones propias de un trabajador o aprobar el uso desatendido de la e.firma, cada persona necesita que alguien con `users:manage` se la conceda, y también se la puede conceder a sí mismo:
+
+```bash
+npm run mnemosine -- user access add ana@example.com ACO850101AB1 --reason "lleva sus libros"
+```
+
 **Lo que este comando NO hace, y es lo que más tropieza a la gente:** no crea el ejercicio fiscal. Si intentas contabilizar algo ahora mismo, vas a recibir «No hay un periodo fiscal abierto para la fecha de la póliza». Sigue al paso 3.
 
 ---

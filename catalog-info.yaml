@@ -127,6 +127,13 @@ provides:
     # already has answers 403 FORBIDDEN unless the provider says the email is verified, or says
     # nothing and AUTH_OIDC_TRUSTED_EMAIL_ISSUER names it; an identity already linked is
     # unaffected. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1403): an HS256 token reaches only the entities it names that its user
+    # can reach at that moment (`mnemosine user access add`, #1306); when none is left /v1
+    # answers 403 FORBIDDEN where it answered with the entities the token stated. The 403 of a
+    # person with no entity, of an entity the token does not reach, and of an act that only the
+    # administrator of an entity answers, when the access is what is missing, name that command.
+    # Their code and status are the same; their text is now written by key, so it follows
+    # Accept-Language and declares Content-Language. Rollback: revert; nothing is migrated.
     # CONTRACT (breaking by refusal): a webhook delivery no longer follows redirects, so a 3xx
     # answer is a failed delivery; and `url` of POST /v1/webhooks is refused with 422 for every
     # special-purpose address block of IANA, not only the private ones.

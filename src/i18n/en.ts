@@ -383,9 +383,11 @@ export const EN = {
   /** The typed RFC is not the one of the credential. */
   'sat.unattended.error.rfc_mismatch': "What you typed is not the RFC of this entity's e.firma. Nothing was approved.",
   'error.FORBIDDEN.sat_unattended_not_admin':
-    'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma.',
+    'Only an owner or an administrator with access to this entity may approve the unattended use of its e.firma. If the access is what is missing, an administrator of the firm gives it with `mnemosine user access add <email> <entity> --reason "<text>"`.',
   'error.FORBIDDEN.account_iva_credit_destination_not_admin':
     'The administrator of the entity answers where the VAT of {code} is credited: it takes a user with settings:manage on this entity.',
+  'error.FORBIDDEN.no_access_to_entity':
+    '{email} has the permission this act asks for ({code}), but no access to the entity {entity}. An administrator of the firm gives it with `mnemosine user access add {email} {entity} --reason "<text>"`. Nothing was written.',
   'filing.workpaper.iva.finding_proration_by_destination':
     'Of the VAT paid in the month ({paid}), {taxedOnly} is on expenses used only for taxed or 0 % acts and is credited whole (LIVA art. 5o. fr. V inc. a), {exemptOnly} on expenses used only for acts that pay no VAT and is not credited (inc. b), and {mixed} on mixed expenses, credited in the proportion {factor} ({taxedActs} of taxed acts out of {totalActs}, from {from} to {to}; inc. c): {creditable} credited. Bank fees, received credit notes and the bill lines nobody classified go by the proportion. The non-creditable share ({notCreditable}) stays in iva_acreditable until a person posts the close draft that moves the share of each bill to its expense (npm run close:iva-proration).',
   // ---- end of decision review #1516 ----
@@ -1817,6 +1819,10 @@ export const EN = {
   'error.FORBIDDEN.identity_email_not_verified':
     'A user with the email {email} already exists, and {issuer} does not say that this email is verified, so the sign-in was not linked to that user. Verify the email at the identity provider and sign in again. If the provider never sends email_verified (Microsoft Entra does not by default), whoever administers the installation can declare that its emails are trusted with AUTH_OIDC_TRUSTED_EMAIL_ISSUER={issuer}.',
   'error.FORBIDDEN.entity_header_repeated': 'x-entity-id is repeated: a request acts on a single entity',
+  'error.FORBIDDEN.entity_not_accessible':
+    'You have no access to any entity "{entity}". An administrator of the firm gives access to one of its entities with `mnemosine user access add <email> <entity> --reason "<text>"`.',
+  'error.FORBIDDEN.no_entity_granted':
+    '{email} is signed in but has no access to any entity. An administrator of the firm gives it with `mnemosine user access add {email} <entity> --reason "<text>"`.',
   'error.VALIDATION_ERROR.entity.several_named':
     "The request names {count} different entities ({named}). Each route uses the source that belongs to it and the audit log records the header's, so with two there is no knowing which one was worked on. Send only one.",
   /** One item of `named` above; the items are joined with '; ' in every language. */
@@ -11271,6 +11277,39 @@ WHAT IS RECORDED
   'platform.user.password.missing': 'No password: pipe it with --password-stdin or set {variable}. It is never accepted as an argument, where ps would show it.',
   'platform.user.create.email_required': '--email is required.',
   'platform.user.create.role_required': '--role is required: a login never gets a role by default.',
+  'platform.user.no_entity_yet':
+    '{email} has no access to any entity yet. Give it with: mnemosine user access add {email} --all-entities --reason "<text>" (or name each entity).',
+  'platform.user.show.status': '{status, select, active {active} other {archived}}',
+  'platform.user.show.role': 'Role',
+  'platform.user.show.permissions': 'Permissions',
+  'platform.user.show.every_permission': 'all of them (*)',
+  'platform.user.show.none': 'none',
+  'platform.user.show.entities': '{count, plural, =0 {Entities: none} other {Entities (#):}}',
+  'platform.user.show.api_default': 'the one the API uses when a request names none',
+  'platform.user.show.entity_archived': 'archived',
+  'platform.user.show.not_of_the_firm': 'no entity of this firm has this id',
+  'platform.user.access.which_entities': 'Name the entities or use --all-entities: one of the two.',
+  'platform.user.access.add.done': '{email} now has access to {entities}.',
+  'platform.user.access.add.planned': 'Dry run: {email} would get access to {entities}. Nothing was written.',
+  'platform.user.access.add.unchanged': '{email} already had access to {entities}. Nothing changed.',
+  'platform.user.access.remove.done': '{email} no longer has access to {entities}.',
+  'platform.user.access.remove.planned': 'Dry run: {email} would lose access to {entities}. Nothing was written.',
+  'platform.user.access.remove.unchanged':
+    '{email} had no access to {count, plural, =0 {any entity} other {{entities}}}. Nothing changed.',
+  'platform.user.access.total': 'Entities in total ({count}): {entities}.',
+  'platform.user.access.none_left': '{email} is left with no entity: the API refuses its requests until it is given one.',
+  'platform.user.access.default_set': 'The API uses {entity} when a request names no entity.',
+  'platform.user.access.default_moved': 'The API now uses {entity} when a request names no entity; it used {before}.',
+  'platform.user.access.no_permissions': '{email} has no role or permissions yet: with the entity alone it still cannot do anything.',
+  'user.not_found': 'No user {email} exists in this firm. `mnemosine user list` names them.',
+  'user.ambiguous': '{email} is more than one user of this firm, ignoring case: {matches}. Nothing was changed.',
+  'user.access.reason_required': '--reason is required: it stays in the audit trail with the change.',
+  'user.access.archived': '{email} is archived: its access does not change. Nothing was written.',
+  'user.access.entity_not_found':
+    'No active entity of this firm matches "{ref}". Nothing was written. `mnemosine entity list` names them.',
+  'user.access.entity_ambiguous':
+    '"{ref}" is more than one entity of this firm: {matches}. Name it by id. Nothing was written.',
+  'user.access.firm_without_entities': 'This firm has no active entity yet. Create one with `mnemosine entity create`.',
   // ==== end of I8b · platform, part 1 ====
   // ==== I8b · run-time strings by key, family platform, usage, webhooks, sweep and compact (MNE-001-809, issue #150) ====
   // `usage`, `webhooks`, `subscription delivery sweep` and `compact`: their English byte for byte (every "(s)", "(ies)"
@@ -11546,7 +11585,7 @@ WHAT IS RECORDED
   'web.session.sign_out_failed': 'Sign-out was not confirmed, so your session may still be open. Try again.',
   'web.session.signed_out': 'You are not signed in, or your session ended.',
   'web.session.no_access':
-    'Your account cannot read this: it needs the accounts:read and journal_entries:read permissions.',
+    'Your account cannot read this: it needs access to an entity, which an administrator gives with `mnemosine user access add`, and the accounts:read and journal_entries:read permissions.',
   'web.session.signin_failed': 'Sign-in did not complete, and no session was kept. Try again.',
   'web.portfolio.title': 'Firm portfolio',
   'web.portfolio.caption': 'Entities you can read, their current period and the work waiting on a person',
@@ -11577,7 +11616,8 @@ WHAT IS RECORDED
   'web.period_status.locked': 'locked',
   'web.entity.back': 'Back to the portfolio',
   'web.entity.loading': 'Reading the entity…',
-  'web.entity.not_granted': 'Your token does not grant this entity, so its lists cannot be read here.',
+  'web.entity.not_granted':
+    'Your account has no access to this entity, so its lists cannot be read here. An administrator gives it with `mnemosine user access add`.',
   'web.entity.drafts': 'Drafts to review',
   'web.entity.drafts_limit': 'The API lists the 100 most recent drafts at most.',
   'web.entity.questions': 'Open questions',
@@ -12039,7 +12079,7 @@ WHAT IS RECORDED
   'help.tenant.create.argument.name': 'name of the firm',
   'help.tenant.create.option.subdomain': 'unique handle of the firm (derived from the name when omitted)',
   'help.tenant.create.option.json': 'JSON output',
-  'help.user.description': 'Create, list and archive the logins of a firm, without a terminal',
+  'help.user.description': 'Create, list, show and archive the logins of a firm, and give each its entities, without a terminal',
   'help.user.list.description': 'List the users of the firm, archived ones included',
   'help.user.create.description': 'Create a user with one role of the catalog; the password comes from stdin, the environment or a hidden prompt',
   'help.user.create.option.email': 'email address the user signs in with',
@@ -12048,6 +12088,25 @@ WHAT IS RECORDED
   'help.user.create.option.json': 'JSON output',
   'help.user.archive.description': 'Archive a user: it can no longer sign in, and nothing it did is erased',
   'help.user.archive.argument.email': 'email of the user to archive',
+  'help.user.show.description': 'Show one user: role, permissions, whether it is archived, and the entities it can reach',
+  'help.user.show.argument.email': 'email of the user',
+  'help.user.show.footer': 'Examples:\n  mnemosine user show ana@example.com\n  mnemosine user show ana@example.com --json',
+  'help.user.access.description': 'Which entities of the firm a user can reach',
+  'help.user.access.argument.email': 'email of the user whose access changes; it can be yours',
+  'help.user.access.argument.entity': 'id, tax id or part of the name of each entity',
+  'help.user.access.add.description':
+    'Give a user access to entities of the firm; it takes the permission users:manage and a reason',
+  'help.user.access.add.option.all_entities': 'every active entity the firm has today, not the ones created later',
+  'help.user.access.add.footer':
+    'Examples:\n' +
+    '  mnemosine user access add ana@example.com "Acme" --reason "keeps its books"\n' +
+    '  mnemosine user access add ana@example.com --all-entities --dry-run',
+  'help.user.access.remove.description': 'Take away a user\'s access to entities; it holds from the next request and the next command',
+  'help.user.access.remove.option.all_entities': 'every entity the user can reach',
+  'help.user.access.remove.footer':
+    'Examples:\n' +
+    '  mnemosine user access remove ana@example.com AAA010101AAA --reason "moved to another client"\n' +
+    '  mnemosine user access remove ana@example.com --all-entities --reason "left the team"',
   'cli.rls_bypass.notice': 'Warning: role "{role}" bypasses row level security ({reason}); isolation between firms depends on the code alone in this session. Connect as mnemosine_app (scripts/provision-roles.sql).',
   'help.account.role.sync.description': 'Point the withholding roles at the accounts withholding_accounts_layout chooses, creating the missing ones',
   'help.account.role.sync.option.dry_run': 'show the plan, without writing',

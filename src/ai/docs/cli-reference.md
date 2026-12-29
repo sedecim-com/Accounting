@@ -74,7 +74,7 @@ Commands:
   approvals|aprobaciones                 Graduated approval policies for staged writes (once / session / always)
   entity|entidad                         Select and inspect the legal entity commands operate on
   tenant|despacho                        Create and list the firms (tenants) of this installation
-  user|usuario                           Create, list and archive the logins of a firm, without a terminal
+  user|usuario                           Create, list, show and archive the logins of a firm, and give each its entities, without a terminal
   payment|pago                           Vendor payments: record cash that already left the bank and settle the bill it pays
   vendor-credit|nota-credito-proveedor   Received credit notes (a vendor's CFDI type E) and their application to bills
   account|cuenta                         Chart of accounts: inspect, create and retire accounts
@@ -1910,7 +1910,8 @@ Examples:
 ```
 Usage: mnemosine user|usuario [options] [command]
 
-Create, list and archive the logins of a firm, without a terminal
+Create, list, show and archive the logins of a firm, and give each its entities,
+without a terminal
 
 Options:
   -h, --help                          display help for command
@@ -1918,6 +1919,11 @@ Options:
 Commands:
   list|listar [options]               List the users of the firm, archived ones
                                       included
+  show|ver [options] <email>          Show one user: role, permissions, whether
+                                      it is archived, and the entities it can
+                                      reach
+  access|acceso                       Which entities of the firm a user can
+                                      reach
   create|crear [options]              Create a user with one role of the
                                       catalog; the password comes from stdin,
                                       the environment or a hidden prompt
@@ -1949,6 +1955,104 @@ Options:
 Examples:
   mnemosine user list
   mnemosine user list --status archived --json
+```
+
+### `mnemosine user show` (alias: ver)
+
+```
+Usage: mnemosine user show|ver [options] <email>
+
+Show one user: role, permissions, whether it is archived, and the entities it
+can reach
+
+Arguments:
+  email                                    email of the user
+
+Options:
+  -t, --tenant <id>                        tenant (firm) whose data to scope to
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
+
+Examples:
+  mnemosine user show ana@example.com
+  mnemosine user show ana@example.com --json
+```
+
+### `mnemosine user access` (alias: acceso)
+
+```
+Usage: mnemosine user access|acceso [options] [command]
+
+Which entities of the firm a user can reach
+
+Options:
+  -h, --help                                   display help for command
+
+Commands:
+  add|agregar [options] <email> [entity...]    Give a user access to entities of the firm; it takes the permission users:manage and a reason
+  remove|quitar [options] <email> [entity...]  Take away a user's access to entities; it holds from the next request and the next command
+  help [command]                               display help for command
+```
+
+#### `mnemosine user access add` (alias: agregar)
+
+```
+Usage: mnemosine user access add|agregar [options] <email> [entity...]
+
+Give a user access to entities of the firm; it takes the permission users:manage
+and a reason
+
+Arguments:
+  email               email of the user whose access changes; it can be yours
+  entity              id, tax id or part of the name of each entity
+
+Options:
+  -t, --tenant <id>   tenant (firm) whose data to scope to
+  -u, --user <email>  acting user, for attribution and permissions
+  --all-entities      every active entity the firm has today, not the ones
+                      created later
+  --reason <text>     justification recorded in the audit trail (required)
+  --dry-run           compute and show the full effect; write nothing and call
+                      nothing external
+  --json              shorthand for --format json
+  -y, --yes           skip the confirmation prompt
+  -h, --help          display help for command
+
+Examples:
+  mnemosine user access add ana@example.com "Acme" --reason "keeps its books"
+  mnemosine user access add ana@example.com --all-entities --dry-run
+```
+
+#### `mnemosine user access remove` (alias: quitar)
+
+```
+Usage: mnemosine user access remove|quitar [options] <email> [entity...]
+
+Take away a user's access to entities; it holds from the next request and the
+next command
+
+Arguments:
+  email               email of the user whose access changes; it can be yours
+  entity              id, tax id or part of the name of each entity
+
+Options:
+  -t, --tenant <id>   tenant (firm) whose data to scope to
+  -u, --user <email>  acting user, for attribution and permissions
+  --all-entities      every entity the user can reach
+  --reason <text>     justification recorded in the audit trail (required)
+  --dry-run           compute and show the full effect; write nothing and call
+                      nothing external
+  --json              shorthand for --format json
+  -y, --yes           skip the confirmation prompt
+  -h, --help          display help for command
+
+Examples:
+  mnemosine user access remove ana@example.com AAA010101AAA --reason "moved to another client"
+  mnemosine user access remove ana@example.com --all-entities --reason "left the team"
 ```
 
 ### `mnemosine user create` (alias: crear)

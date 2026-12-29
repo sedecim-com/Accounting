@@ -502,9 +502,23 @@ needs `AUTH_OIDC_PROVIDER=cognito`, which takes the place of
 `AUTH_OIDC_AUDIENCE`: its access tokens name the app client, not the API. SAML
 goes behind an IdP that translates it; it is not implemented here.
 
-The first login creates the user **with no access to any entity**: an
-administrator grants `accessible_entities`, and that is audited. The IdP says
-who you are; the application says what you can touch.
+The first login creates the user **with no access to any entity**, and with no
+role or permissions. So do `user create` and `init` as to the entities. A person
+of the firm with `users:manage` grants them, to anyone or to themselves:
+
+```bash
+npm run mnemosine -- user access add ana@example.com "Acme" --reason "keeps its books"
+npm run mnemosine -- user access add ana@example.com --all-entities --dry-run
+npm run mnemosine -- user access remove ana@example.com "Acme" --reason "moved to another client"
+npm run mnemosine -- user show ana@example.com     # role, permissions, entities
+```
+
+The audit trail keeps who, to whom, which entities and why; repeating a grant
+changes nothing. `--all-entities` gives the active entities of today, so one
+created later is granted on its own. Removing one holds from the next API request
+and the next command. The first entity of the list is the one the API uses when a
+request names none, and the command says when it moves. The IdP says who you are;
+the application says what you can touch.
 
 ## Language
 

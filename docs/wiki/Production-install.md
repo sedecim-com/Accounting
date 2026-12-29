@@ -111,7 +111,7 @@ Do not start from `.env.example`: it is written for development, and its `VAULT_
 
 The API is optional: the commands on this page do not use it. If you run it with an identity provider (the `AUTH_OIDC_*` variables), two settings decide who enters:
 
-- `AUTH_LOCAL_TOKENS=false` makes it refuse the tokens signed with `JWT_SECRET`, so only the provider's are accepted. Set it unless a script of yours signs its own. Those tokens need `iat` and `exp`, cannot be older than `JWT_ACCESS_EXPIRATION` (one hour if you leave it out) and must name an active user.
+- `AUTH_LOCAL_TOKENS=false` makes it refuse the tokens signed with `JWT_SECRET`, so only the provider's are accepted. Set it unless a script of yours signs its own. Those tokens need `iat` and `exp`, cannot be older than `JWT_ACCESS_EXPIRATION` (one hour if you leave it out) and must name an active user, and they reach only the companies that user has been given (step 6).
 - `AUTH_OIDC_TRUSTED_EMAIL_ISSUER` is for a provider that does not say whether an email is verified, as Microsoft Entra ID does by default. Without it, a first sign-in is not linked to a user that already exists with that email, and the answer says so. See [[Seguridad-y-credenciales]].
 
 `JWT_SECRET` needs at least 32 characters, or the program refuses to start in production. The one above has 64.
@@ -152,6 +152,14 @@ Then the first user. The command asks for the password without showing it. `owne
 ```bash
 node dist/cli/mnemosine.js user create --email "$EMAIL" --role owner --yes
 ```
+
+A new user reaches no company yet, the owner included. This gives the first one every company of the firm, and the audit log keeps it with the reason you write in `--reason`, in your own words. If you have set the `AUTH_OIDC_*` variables, run `node dist/cli/mnemosine.js login` first: the command asks who you are.
+
+```bash
+node dist/cli/mnemosine.js user access add "$EMAIL" --all-entities --reason "first user of the firm"
+```
+
+Do the same for each person you create later, and again when you create another company.
 
 ## 7. Check it
 

@@ -454,8 +454,27 @@ de entidad devuelve 404 y nunca 403.
 secreto de la instancia) y los de un proveedor OIDC (RS256/ES256 contra su JWKS).
 La decisión sale del algoritmo del encabezado, no de la configuración, para que el
 camino local y el del IdP coexistan. El primer inicio de sesión de una persona
-nueva crea su usuario **con cero entidades accesibles**: verá «sin acceso» hasta
-que un administrador se las conceda, y eso es diseño, no falla.
+nueva crea su usuario **con cero entidades accesibles**: la API contesta que no
+tiene acceso hasta que un administrador se las conceda, y eso es diseño, no falla.
+
+**A qué empresas llega cada persona.** Un permiso dice qué puede hacer alguien; su
+lista de entidades dice sobre cuáles. Toda persona nace con la lista vacía, también
+el dueño, y crear una entidad no se la da a nadie. La concede una persona activa con
+`users:manage` (los roles `owner` y `admin` lo tienen), a otra o a sí misma:
+
+```bash
+mnemosine user access add ana@example.com "Aceros del Centro" --reason "lleva sus libros"
+mnemosine user access add ana@example.com --all-entities --reason "socia del despacho"
+mnemosine user access remove ana@example.com "Aceros del Centro" --reason "cambió de cliente"
+```
+
+La bitácora guarda quién, a quién, cuáles, por qué, y la lista antes y después;
+`--dry-run` enseña el cambio sin escribirlo. Quitarla rige desde la siguiente
+petición a la API, aunque el token ya estuviera emitido, y desde la siguiente orden
+de la terminal que pida ese acceso. `mnemosine user show <correo>` enseña el rol, los
+permisos y las entidades de alguien. La primera de la lista es la que usa la API
+cuando una petición no nombra ninguna, y el comando avisa si un cambio la mueve. El
+agente no puede correrlos.
 
 **A quién se vincula un primer inicio de sesión.** La identidad se guarda por
 proveedor y sujeto, y quien ya está vinculado entra por ahí aunque su correo
@@ -478,8 +497,9 @@ administradores del proveedor puede fijar el correo de una cuenta. Un
 
 **El token local.** Un token firmado con `JWT_SECRET` tiene que traer `iat` y
 `exp`, no tener más edad que `JWT_ACCESS_EXPIRATION` (una hora por omisión) y
-nombrar a un usuario que exista en su inquilino y esté activo. Ningún comando los
-emite: son para un script propio de la instalación. Con `AUTH_LOCAL_TOKENS=false`
+nombrar a un usuario que exista en su inquilino y esté activo. De las entidades que
+trae valen sólo las que ese usuario tiene concedidas en ese momento; si no le queda
+ninguna, la API contesta 403. Ningún comando los emite: son para un script propio de la instalación. Con `AUTH_LOCAL_TOKENS=false`
 la API no acepta ninguno y sólo entran los del proveedor.
 
 **Desactivar a alguien cierra su acceso en la siguiente petición.** `user archive`

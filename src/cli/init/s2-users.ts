@@ -140,17 +140,20 @@ export class UsuariosSection implements SetupSection {
     }
 
     const hash = await bcrypt.hash(password, BCRYPT_ROUNDS);
-    await query(
+    const saved = await query<{ entities: number }>(
       `INSERT INTO users (tenant_id, email, password_hash, first_name, roles, permissions, accessible_entities)
        VALUES ($1, $2, $3, $4, $5::jsonb, $6::jsonb, '[]'::jsonb)
        ON CONFLICT (tenant_id, email) DO UPDATE SET
-         roles = EXCLUDED.roles, permissions = EXCLUDED.permissions, updated_at = NOW()`,
+         roles = EXCLUDED.roles, permissions = EXCLUDED.permissions, updated_at = NOW()
+       RETURNING jsonb_array_length(accessible_entities) AS entities`,
       [
         tenantId, email.toLowerCase(), hash, email.split('@')[0],
         JSON.stringify([role]), JSON.stringify(ROLES[role].permissions),
       ]
     );
     ctx.print(`  ✔ ${t('init.users.created', { email, role })}`);
+    // An address typed again only changes its role here, and may have entities already.
+    if ((saved.rows[0]?.entities ?? 0) === 0) ctx.print(`  ${t('platform.user.no_entity_yet', { email: email.toLowerCase() })}`);
   }
 
   /**
