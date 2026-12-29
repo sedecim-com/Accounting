@@ -49,6 +49,15 @@ export const authenticate: RequestHandler = (req, res, next) => {
   );
 };
 
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * An entity id as Postgres writes it. A UUID is one id in either case, and a
+ * list kept in JSON holds the case it was written with, while every reader of
+ * the firm (`user show` among them) answers the canonical one (MNE-001-1403).
+ */
+const canonicalId = <T>(id: T): T | string => (typeof id === 'string' && UUID_RE.test(id) ? id.toLowerCase() : id);
+
 async function authenticateAsync(req: Request, _res: Response): Promise<void> {
   const authHeader = req.headers.authorization;
   if (!authHeader?.startsWith('Bearer ')) {
@@ -58,6 +67,8 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
 
   const external = isAsymmetric(token);
   const payload = external ? await verifyExternal(token) : await verifyLocal(token);
+  // Only this request reads them so: the token and the list of its user keep theirs.
+  payload.entities = payload.entities.map((id) => canonicalId(id));
   // The default of a local token is the first entity it names, also when its
   // user can no longer reach it: the request is refused, never moved to another.
   const fallback = payload.entities[0];
@@ -129,7 +140,7 @@ function resolverEntidadActiva(
   }
 
   // Sin cabecera, o vacía: la entidad por omisión del token.
-  const pedida = cabecera?.trim() || fallback;
+  const pedida = canonicalId(cabecera?.trim() || fallback);
   if (pedida !== undefined && !payload.entities.includes(pedida)) {
     // El mensaje no distingue entre «esa entidad no existe» y «existe y no es
     // tuya»: no hace falta, porque no se ha leído nada para saberlo.
@@ -348,7 +359,7 @@ interface NamedEntity {
 function namedIn(source: EntitySource, value: unknown): NamedEntity[] {
   return (Array.isArray(value) ? value : [value])
     .filter((v): v is string => typeof v === 'string' && v.length > 0)
-    .map((v) => ({ source, value: v }));
+    .map((v) => ({ source, value: canonicalId(v) }));
 }
 
 /** The sources a request named, each in `language`, joined with '; ' in every language. */
@@ -468,7 +479,7 @@ export function assertEntityAccess(
   // dice QUÉ puedes hacer, accessible_entities dice SOBRE QUÉ. Quitar el
   // comodín no deja a nadie fuera: un usuario sin entidades accesibles ni
   // siquiera puede iniciar sesión (auth/provisioning.ts).
-  if (!user.entities.includes(entityId)) {
+  if (!user.entities.some((id) => canonicalId(id) === canonicalId(entityId))) {
     // CONTRACT: the text of this 403 (MNE-001-1403).
     throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: entityId } });
   }

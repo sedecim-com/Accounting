@@ -29,6 +29,8 @@ import { AppError } from '../../../src/utils/errors.js';
 const USER = '44444444-4444-4444-8444-444444444444';
 const TENANT = '55555555-5555-4555-8555-555555555555';
 const ENTITY = '11111111-1111-4111-8111-111111111111';
+/** An id with letters, whose case can differ. */
+const SPELLED = 'aaaaaaaa-1111-4111-8111-111111111111';
 const now = (): number => Math.floor(Date.now() / 1000);
 
 /** A token with exactly these dates: `undefined` leaves the claim out. */
@@ -191,6 +193,16 @@ describe('the entities of a local token', () => {
       expect(err).toMatchObject({ statusCode: 422, messageKey: { key: 'error.VALIDATION_ERROR.entity.several_named' } });
       expect((await naming({ query: SECOND }, FIRST)).err?.statusCode).toBe(403);
     });
+
+    it('an id in capitals names the same entity, and two spellings of it are one', async () => {
+      const upper = SPELLED.toUpperCase();
+      list(SPELLED);
+      const asked = { authorization: `Bearer ${token({ iat: now(), exp: now() + 300 }, { entities: [FIRST, upper] })}` };
+      const req = { headers: asked, query: { entity_id: upper }, body: { entity_id: SPELLED } } as unknown as Request;
+      const err = await new Promise<unknown>((resolve) => { authenticate(req, {} as Response, (e?: unknown) => resolve(e)); });
+      expect(err).toBeUndefined();
+      expect(req.entityId).toBe(SPELLED);
+    });
   });
 
   it('with its first one reachable, what the query names is left to the route', async () => {
@@ -206,12 +218,14 @@ describe('the entities of a local token', () => {
     expect((await asked([FIRST], SECOND)).key).toBe('error.FORBIDDEN.entity_not_accessible');
   });
 
-  it('are compared ignoring case, and keep the spelling of the token', async () => {
-    const lower = 'aaaaaaaa-1111-4111-8111-111111111111';
-    list(lower);
-    expect((await asked([lower.toUpperCase()])).req.user?.entities).toEqual([lower.toUpperCase()]);
-    list(lower.toUpperCase());
-    expect((await asked([lower])).req.user?.entities).toEqual([lower]);
+  it('are compared ignoring case, whichever of the token, the list and the header is in capitals', async () => {
+    const upper = SPELLED.toUpperCase();
+    for (const [stored, named, header] of [[SPELLED, upper, SPELLED], [upper, SPELLED, upper], [upper, upper, SPELLED], [upper, upper, undefined]] as const) {
+      list(stored);
+      const { req, err } = await asked([named], header);
+      expect(err).toBeUndefined();
+      expect([req.user?.entities, req.entityId]).toEqual([[SPELLED], SPELLED]);
+    }
   });
 
   it('when its user has others, none left is a 403 that says which ones the token names', async () => {

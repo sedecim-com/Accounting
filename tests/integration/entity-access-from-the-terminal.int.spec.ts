@@ -447,6 +447,49 @@ describe('taking an entity away', () => {
     }
   }, 60_000);
 
+  it('the id that `user show` prints works in the header, the query string and the body, whatever the case the list and the token keep it in', async () => {
+    const server = createServer(await bootstrap());
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok()));
+    const [a, b] = [alfa.entityId, beta.entityId];
+    const accounts = async (entities: string[], where: { header?: string; query?: string; body?: string } = {}) => {
+      const code = `8${randomUUID().replace(/\D/g, '').slice(0, 6)}`;
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/accounts${where.query ? `?entity_id=${where.query}` : ''}`, {
+        method: where.body ? 'POST' : 'GET',
+        headers: { authorization: `Bearer ${tokenOf(entities)}`, 'content-type': 'application/json', ...(where.header && { 'x-entity-id': where.header }) },
+        ...(where.body && { body: JSON.stringify({ entity_id: where.body, code, name: 'By its shown id', account_type: 'expense', normal_balance: 'debit' }) }),
+      });
+      const { data } = (await r.json()) as { data?: { entity_id: string } | Array<{ entity_id: string }> };
+      return { status: r.status, of: [...new Set((Array.isArray(data) ? data : data ? [data] : []).map((x) => x.entity_id))] };
+    };
+    const works = (id: string, method: 200 | 201 = 200) => ({ status: method, of: [id] });
+    try {
+      for (const stored of [b, b.toUpperCase()]) {
+        await setList(ana.id, [stored]);
+        const [shown] = (await showUser(alfa.tenantId, ana.email)).entities;
+        expect(shown.id).toBe(b);
+        // The provider's identity carries the list as it is stored.
+        expect((await signIn()).entities).toEqual([stored]);
+        for (const named of [b, b.toUpperCase()]) {
+          expect(await accounts([named])).toEqual(works(b));
+          for (const id of [shown.id, shown.id.toUpperCase()]) {
+            expect(await accounts([named], { header: id })).toEqual(works(b));
+            expect(await accounts([named], { query: id })).toEqual(works(b));
+            expect(await accounts([named], { body: id })).toEqual(works(b, 201));
+          }
+          expect(await accounts([named], { header: shown.id, query: shown.id.toUpperCase() })).toEqual(works(b));
+        }
+        expect(await listOf(ana.id)).toEqual([stored]);
+      }
+      // The header is judged first: 403 when the token no longer reaches it, 422 when it does and the query names another.
+      expect((await accounts([a, b], { header: a, query: b })).status).toBe(403);
+      expect((await accounts([a, b], { header: b, query: a })).status).toBe(422);
+      await setList(ana.id, []);
+      for (const where of [{ header: b }, { query: b.toUpperCase() }, { body: b }]) expect((await accounts([b.toUpperCase()], where)).status).toBe(403);
+    } finally {
+      await new Promise<void>((ok) => server.close(() => ok()));
+    }
+  }, 120_000);
+
   it('an exact id of the list goes, though it is no entity of the firm', async () => {
     await setList(ana.id, [other.entityId, beta.entityId]);
     expect((await refusal(change({ action: 'remove', entities: [other.userId] }))).messageKey?.key).toBe('user.access.entity_not_found_remove');
