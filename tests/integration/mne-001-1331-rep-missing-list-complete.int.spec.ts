@@ -1,4 +1,6 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { spawnSync } from 'node:child_process';
+import path from 'node:path';
 import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
 import { query, closeDatabase } from '../../src/database/connection.js';
@@ -156,6 +158,28 @@ describe('rep missing list, 250 collections without their REP', () => {
       schema: 1, count: 250, total: 250, truncated: false, rows: EXPECTED,
     });
   });
+
+  it('the binary gives --all whole to a reader that starts late, in --json and in --quiet', async () => {
+    // 2,000 payments are several times what a pipe holds: the end of the process used to drop what it had not taken.
+    const large = await crearInquilino('MNE-001-1331 a list longer than a pipe');
+    const numbers = Array.from({ length: 2000 }, (_, i) => `LONG-PAYMENT-NUMBER-OF-THE-LIST-${String(i + 1).padStart(5, '0')}`);
+    await collected(large, numbers.map((number) => ({ number, day: '2026-08-03', terms: 'PPD' })));
+    const root = path.join(__dirname, '..', '..');
+    const late = (flag: string) => {
+      const r = spawnSync('bash', [
+        '-c', '"$0" "$@" | (sleep 10; cat); exit ${PIPESTATUS[0]}', path.join(root, 'node_modules', '.bin', 'tsx'),
+        path.join(root, 'src', 'cli', 'mnemosine.ts'), 'rep', 'missing', 'list', '--direction', 'issued', '--all', flag,
+        '-e', large.entityId, '-t', large.tenantId,
+      ], { cwd: root, encoding: 'utf-8', timeout: 170_000, maxBuffer: 1 << 24, env: { ...process.env, NO_COLOR: '1', MNEMOSINE_LOCALE: 'en-US' } });
+      expect(r.status, r.stderr).toBe(0);
+      return r.stdout;
+    };
+    const quiet = late('--quiet');
+    expect(quiet.length).toBeGreaterThan(65_536);
+    expect(quiet.split('\n').filter((l) => l !== '')).toEqual(numbers);
+    const page = JSON.parse(late('--json')) as { count: number; total: number; truncated: boolean; rows: Record<string, unknown>[] };
+    expect({ ...page, rows: page.rows.map((x) => x.payment_number) }).toEqual({ schema: 1, count: 2000, total: 2000, truncated: false, rows: numbers });
+  }, 400_000);
 
   it('--status is an option that does not exist', async () => {
     const r = await list('--status', 'open');
