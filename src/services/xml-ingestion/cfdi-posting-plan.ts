@@ -312,7 +312,7 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   // MNE-001-1435: a concept billed beside the meal keeps its whole amount.
   const shareLines = lineasGasto.length === 1 ? lineasGasto[0].shareLines : undefined;
   // A concept may state fractions of a cent and the ledger takes none: what is cut and what is whole are each
-  // rounded cumulatively, and the cent the two roundings leave goes on the largest line (`cuadra` bounds it).
+  // rounded cumulatively, and the cent the two roundings leave goes on the largest line (the check below bounds it).
   const isCut = (k: number): boolean => share !== undefined && (!shareLines || shareLines.includes(opts.renglones[k].line_number));
   const exact = conceptAmounts.map((amount, k) => (isCut(k) ? amount.times(share as string) : amount));
   const sumaRenglones = exact.reduce((s, i) => s.plus(i), new Decimal(0));
