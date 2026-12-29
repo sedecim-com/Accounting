@@ -70,14 +70,16 @@ const asPrinted = <T extends { document_type?: string; receptor_rfc: string }>(d
 /**
  * The bytes of a payroll receipt go only to a file this call creates, readable by its owner. O_EXCL
  * refuses whatever is already there, a link, a pipe or the terminal's device among them, so neither
- * its destination nor its permissions are ever inherited.
+ * its destination nor its permissions are ever inherited. A path that ends in a slash names a folder,
+ * and the system says so with another code.
  */
+const NOT_A_NEW_FILE = new Set(['EEXIST', 'EISDIR', 'ENOTDIR']);
 function writeNewPrivateFile(file: string, content: string): void {
   let fd: number;
   try {
     fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
   } catch (err) {
-    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    if (!NOT_A_NEW_FILE.has((err as NodeJS.ErrnoException).code ?? '')) throw err;
     throw usageError({ key: 'cfdi.show.payroll_xml_new_file', params: { path: file } });
   }
   try {

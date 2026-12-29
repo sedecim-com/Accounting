@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Command } from 'commander';
 import { registerCfdiCommand } from '../../src/cli/cfdi-command.js';
 import { exitCodeFor, ExitCode } from '../../src/cli/kernel/index.js';
-import { resetLanguage } from '../../src/i18n/index.js';
+import { resetLanguage, t } from '../../src/i18n/index.js';
 
 // MNE-001-1438: the terminal prints the receiver of a payroll receipt as `employee show` prints that person.
 vi.mock('../../src/ai/context.js', () => ({
@@ -101,10 +101,16 @@ describe('cfdi: a payroll receipt in the terminal', () => {
     held.doc = receipt('cfdi_nomina');
     const at = path.join(dir, 'taken.xml');
     put(at);
-    const [refused] = await run(['show', UUID, '--format', 'xml', '--output', at]);
-    expect(exitCodeFor(refused)).toBe(ExitCode.USAGE);
-    expect((refused as Error).message).toContain(at);
-    expect(out).not.toContain(RFC);
+    const before = fs.readdirSync(dir);
+    // With and without the slash at the end: the system refuses each with a code of its own.
+    for (const written of [at, `${at}/`]) {
+      const [refused] = await run(['show', UUID, '--format', 'xml', '--output', written]);
+      expect(exitCodeFor(refused)).toBe(ExitCode.USAGE);
+      expect((refused as Error).message).toBe(t('cfdi.show.payroll_xml_new_file', { path: written }));
+      expect(out).not.toContain(RFC);
+    }
+    expect(fs.readdirSync(dir)).toEqual(before);
+    if (fs.lstatSync(at).isDirectory()) expect(fs.readdirSync(at)).toEqual([]);
     for (const name of fs.readdirSync(dir)) {
       const file = path.join(dir, name);
       if (fs.existsSync(file) && fs.statSync(file).isFile()) expect(fs.readFileSync(file, 'utf8')).toBe('mine');
