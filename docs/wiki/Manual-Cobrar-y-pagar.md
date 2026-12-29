@@ -239,7 +239,7 @@ Para encontrarlos:
 mnemosine cfdi list --type cfdi_egreso --since 2026-08-01 --until 2026-08-31
 ```
 
-**`cfdi list --period` no filtra nada, así que aquí va con fechas.** El comando declara la bandera —se la da el juego de banderas de tiempo— pero su acción nunca la lee (la llamada a `listCfdis` recibe `since` y `until`, jamás `period`). Un CFDI de agosto sale igual con `--period 2026-01` y con `--period no-existe-este-periodo`, y sale con 0: no avisa de que no filtró. `--since`/`--until` sí funcionan.
+**`--period 2026-08` pide lo mismo que esas dos fechas.** Acepta también un trimestre (`2026-Q3`), un año o el nombre de un periodo; no se combina con `--since` ni `--until`, y un periodo que no nombra nada se rechaza.
 
 **En la captura.** Hay dos caminos, y cuál te toca depende de si la factura original ya se timbró o ya se cobró.
 

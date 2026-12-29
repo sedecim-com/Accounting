@@ -59,7 +59,8 @@ export async function listCfdis(
   if (f.type) { cond.push(`xd.document_type = $${i++}`); params.push(f.type); }
   if (f.status) { cond.push(`xd.processing_status = $${i++}`); params.push(f.status); }
   if (f.since) { cond.push(`xd.cfdi_fecha >= $${i++}`); params.push(f.since); }
-  if (f.until) { cond.push(`xd.cfdi_fecha <= $${i++}`); params.push(f.until); }
+  // The column carries the hour: the last day counts whole, not up to its midnight.
+  if (f.until) { cond.push(`xd.cfdi_fecha::date <= $${i++}`); params.push(f.until); }
   if (f.direction) { cond.push(`${DIRECCION_SQL} = $${i++}`); params.push(f.direction); }
 
   const base = `FROM xml_documents xd JOIN legal_entities le ON le.id = xd.entity_id WHERE ${cond.join(' AND ')}`;

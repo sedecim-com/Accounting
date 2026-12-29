@@ -4419,7 +4419,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           ? tenantScope(ctx.tenantId)
           : entityScope(ctx.tenantId, ctx.entityId);
 
-        const tope = opts.all ? undefined : (opts.limit ?? 50);
+        const tope = opts.all ? 500 : (opts.limit ?? 50);
         const filas = await listarSesiones(scope, {
           cuenta: opts.account,
           estado: exigirEstadoDeSesion(opts.status),

@@ -70,6 +70,7 @@ import {
   type ExitCodeValue,
 } from './kernel/index.js';
 import { confirmarConReintento, noEntendi, yesNoPrompt } from './kernel/confirmacion.js';
+import { listDates } from './list-period.js';
 import { registerEntrySupportCommands } from './entry-support-command.js';
 import { isKeyValueLine, lineKeysHelp, parseKeyValueLine, SIDE_ALIASES, type LineGrammar } from './kernel/line-spec.js';
 import { AppError, textIn } from '../utils/errors.js';
@@ -345,8 +346,7 @@ Examples:
   lineList: `
 Examples:
   # Every posted line on the peso bank account during July 2026.
-  # This leaf filters by DATE RANGE; --period is not the flag it reads.
-  mnemosine entry line list 1111 --since 2026-07-01 --until 2026-07-31
+  mnemosine entry line list 1111 --period 2026-07
   # The receivables control account over a quarter, newest 50 rows.
   mnemosine entry line list 1120 --since 2026-07-01 --until 2026-09-30 --limit 50
 `,
@@ -792,10 +792,11 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
   withOutput(withSelection(withTime(withContext(lineList))));
   declareRisk(lineList, { risk: 'lectura', agent: true });
   lineList.addHelpText('after', EJEMPLOS.lineList);
-  lineList.action((code: string, opts: CommonOpts & { since?: string; until?: string }) =>
+  lineList.action((code: string, opts: CommonOpts & { period?: string; since?: string; until?: string }) =>
     run(async () => {
       const ctx = await entityOf(opts);
-      const filtros = { accountCode: code, startDate: opts.since, endDate: opts.until };
+      const { since, until } = await listDates(ctx.entityId, opts);
+      const filtros = { accountCode: code, startDate: since, endDate: until };
       const total = await countLedgerRows(ctx.entityId, filtros);
       const rows = await queryLedgerRows(ctx.entityId, {
         ...filtros,
