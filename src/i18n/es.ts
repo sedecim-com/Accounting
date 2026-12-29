@@ -11541,6 +11541,7 @@ QUÉ QUEDA REGISTRADO
   'obligation.finding.not_filed': 'Falta: venció el {due_on} y no hay declaración registrada. Si ya se presentó, regístrala con `filing record`.',
   'obligation.finding.not_filed_applies_unknown': 'No hay declaración registrada; si toca, venció el {due_on}.',
   'obligation.finding.filed_late': 'Presentada tarde: {acknowledgement} es del {filed_on}, y vencía el {due_on}.',
+  'obligation.finding.filed_late_not_asked': '{acknowledgement} se presentó el {filed_on}, después del {due_on}. Esta declaración no le toca a la entidad: la fecha se dice y no cuenta como falla.',
   'obligation.finding.extension_used': '{acknowledgement} se presentó el {filed_on}, a tiempo sólo por la prórroga del sexto dígito: sin ella, vencía el {base}. Confirma que la entidad tiene esa prórroga.',
   'obligation.finding.not_paid': 'Sin pago: {acknowledgement} quedó con {payable} a cargo y no hay pago registrado.',
   'obligation.finding.paid_short': 'Pago incompleto: {acknowledgement} quedó con {payable} a cargo y hay {paid} registrados; faltan {missing}.',
