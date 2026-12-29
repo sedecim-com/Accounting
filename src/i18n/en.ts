@@ -758,7 +758,7 @@ export const EN = {
   'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry':
     'A prepaid expense with origin "cfdi" has to say which entry debited account 1160: when the schedule is born with the invoice the link is known, and not writing it down loses it for good.',
   'error.VALIDATION_ERROR.prepaid.below_threshold':
-    'The amount {amount} is below the threshold of {threshold} {currency} set by the policy `umbral_anticipado_mxn`{answered, select, yes {} other { (the default)}}: by materiality (NIF A-4) this expense is recognized whole in the month it was paid, not spread. If it has to be accrued anyway, create it with --force and the reason is kept in its notes.',
+    'The amount {amount} is below the threshold of {threshold} {currency} set by the policy `umbral_anticipado_mxn`{answered, select, yes {} other { (the default)}}: by materiality{currency, select, MXN { (NIF A-4)} other {}} this expense is recognized whole in the month it was paid, not spread. If it has to be accrued anyway, create it with --force and the reason is kept in its notes.',
   'error.VALIDATION_ERROR.prepaid.account_outside_entity':
     'The prepaid expenses account {account} does not exist or does not belong to the entity {entityId}. A schedule is not accrued against the account of another entity.',
   'error.VALIDATION_ERROR.prepaid.not_backed':
@@ -9452,9 +9452,13 @@ WHAT IS RECORDED
   /** When a declared default rules instead of a choice of the firm. */
   'ap.prepaid.criteria.default_rules':
     'At least one declared default rules, not a choice of the firm. It is answered with `mnemosine pending define amortizacion_anticipados_convencion` / `umbral_anticipado_mxn`.',
-  /** `create --dry-run` below the materiality threshold. */
+  /**
+   * `create --dry-run` below the materiality threshold. The currency is the legal one of the
+   * jurisdiction the threshold was read for, so it also says whose norm is cited: NIF A-4 in
+   * Mexico, none for the United States, since the corpus carries no US paragraph (MNE-001-1060).
+   */
   'ap.prepaid.create.below_threshold':
-    '{amount} is below the threshold of {threshold} {currency} (`umbral_anticipado_mxn`): the real creation would stop for materiality (NIF A-4). With --force and --reason it is created anyway and the reason is written in the row.',
+    '{amount} is below the threshold of {threshold} {currency} (`umbral_anticipado_mxn`): the real creation would stop for materiality{currency, select, MXN { (NIF A-4)} other {}}. With --force and --reason it is created anyway and the reason is written in the row.',
   /** `create --dry-run`: what it computed. */
   'ap.prepaid.create.dry_run_done':
     'Dry run: no row was written. {count, plural, one {# row} other {# rows}} for {amount} {currency}, convention {convention}.',

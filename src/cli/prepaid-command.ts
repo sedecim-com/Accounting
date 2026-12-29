@@ -149,20 +149,13 @@ import { registerCancelLeaf } from './schedule-cancel-leaf.js';
 //
 // LA OCTAVA · LAS HOJAS HABLAN POR CLAVE (MNE-001-227, I8.8). Every sentence
 // comes from the I8.8 block of the catalogue, with ICU plurals instead of
-// «(s)», and the currency is the parameter `{currency}`, never text: see
-// `PREPAID_CURRENCY`. What scripts read (--json, csv) stays English under
-// every locale; the table labels it in the user's language.
+// «(s)», and the currency is the parameter `{currency}`, never text: the
+// functional currency of the entity (`ctx.currency`, MNE-001-1060), which is
+// the one `prepaid_expenses` is kept in, having no column of its own; the
+// threshold goes in the legal currency its key is read in. What scripts read
+// (--json, csv) stays English under every locale; the table labels it in the
+// user's language.
 // ============================================================
-
-/**
- * The currency every amount of this module is in, passed to the catalogue as
- * a parameter. `prepaid_expenses` has no currency column (migration 059) and
- * the panel threshold is `umbral_anticipado_mxn`, so the books' pesos are the
- * only currency the module handles today. A sentence that wrote «MXN» would
- * have to be found and rewritten the day an entity keeps other books; this
- * constant is the one line that changes then.
- */
-export const PREPAID_CURRENCY = 'MXN';
 
 export interface PrepaidCommandDeps {
   palette: Palette;
@@ -747,14 +740,14 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
    * tabla —es dinero que NINGUNA fila reclama—, y esconderlo en la salida
    * legible lo dejaría invisible justo para quien lee con `--json`.
    */
-  const avisoDelHueco = async (entityId: string): Promise<void> => {
-    const hueco = await huecoDeAnticipados(entityId);
+  const avisoDelHueco = async (ctx: { entityId: string; currency: string }): Promise<void> => {
+    const hueco = await huecoDeAnticipados(ctx.entityId);
     if (!hueco.hayHueco) return;
     process.stderr.write(
       deps.palette.yellow(
         `  ⚠ ${t('ap.prepaid.gap.warning', {
           amount: new Decimal(hueco.hueco).toFixed(2),
-          currency: PREPAID_CURRENCY,
+          currency: ctx.currency,
           count: hueco.asientos.length,
         })}\n`
       )
@@ -923,7 +916,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
             `${t('ap.prepaid.create.dry_run_done', {
               count: calendario.length,
               amount: new Decimal(importe).toFixed(2),
-              currency: PREPAID_CURRENCY,
+              currency: ctx.currency,
               convention: convencion,
             })}\n`
           )
@@ -1045,7 +1038,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       }
       // La deuda heredada al final, cuando el operador ya vio lo que SÍ tiene
       // calendario: es la comparación que hace que el número signifique algo.
-      await avisoDelHueco(ctx.entityId);
+      await avisoDelHueco(ctx);
       return ExitCode.OK;
     })
   );
@@ -1085,7 +1078,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
           `${t('ap.prepaid.show.summary', {
             description: anticipo.description,
             total: new Decimal(anticipo.total_amount).toFixed(2),
-            currency: PREPAID_CURRENCY,
+            currency: ctx.currency,
             convention: anticipo.amortization_convention,
             origin: anticipo.origin,
             accrued: new Decimal(anticipo.amortized_to_date).toFixed(2),
@@ -1299,7 +1292,7 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         const ok = await ask(
           t('ap.prepaid.run.confirm', {
             total: total.toFixed(2),
-            currency: PREPAID_CURRENCY,
+            currency: ctx.currency,
             count: entran.length,
             period: corrida.nombre,
           })

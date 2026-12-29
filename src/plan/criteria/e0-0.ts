@@ -2347,7 +2347,7 @@ export const E0_0: Criterio[] = [
     // receipts, the confirm question and its two aborts, and the
     // preview-vs-engine mismatches. Seven counted with «(s)» and are ICU
     // plurals now; the currency is the parameter {currency}, never text
-    // (`PREPAID_CURRENCY`). The skip reasons are codes; the `motivo` column is
+    // (the entity's, MNE-001-1060). The skip reasons are codes; the `motivo` column is
     // English for scripts and labelled in the table. Its two Spanish `writes`
     // are English in place, which this criterion cannot see: language:status
     // --check does. MNE-001-228 adds bill, payment, ap and vendor under this

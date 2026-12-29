@@ -677,7 +677,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'error.VALIDATION_ERROR.prepaid.cfdi_needs_entry':
     'Un anticipo con origen "cfdi" tiene que decir qué asiento cargó la 1160: si el calendario nace con la factura el vínculo se conoce, y no anotarlo es perderlo para siempre.',
   'error.VALIDATION_ERROR.prepaid.below_threshold':
-    'El importe {amount} queda por debajo del umbral de {threshold} {currency} que fija la política `umbral_anticipado_mxn`{answered, select, yes {} other { (por defecto)}}: por materialidad (NIF A-4) este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.',
+    'El importe {amount} queda por debajo del umbral de {threshold} {currency} que fija la política `umbral_anticipado_mxn`{answered, select, yes {} other { (por defecto)}}: por materialidad{currency, select, MXN { (NIF A-4)} other {}} este gasto se reconoce completo en el mes en que se pagó, no se parte. Si aun así quiere devengarse, dese de alta con --forzar y quedará anotado.',
   'error.VALIDATION_ERROR.prepaid.account_outside_entity':
     'La cuenta de pagos anticipados {account} no existe o no es de la entidad {entityId}. Un calendario no se devenga contra la cuenta de otra entidad.',
   'error.VALIDATION_ERROR.prepaid.not_backed':
@@ -8501,7 +8501,7 @@ QUÉ QUEDA REGISTRADO
   'ap.prepaid.criteria.default_rules':
     'Rige al menos un defecto declarado y no una elección del despacho. Se contesta con `mnemosine pending define amortizacion_anticipados_convencion` / `umbral_anticipado_mxn`.',
   'ap.prepaid.create.below_threshold':
-    '{amount} queda por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`): el alta real se detendría por materialidad (NIF A-4). Con --force y --reason se da de alta igual y el motivo queda escrito en la fila.',
+    '{amount} queda por debajo del umbral de {threshold} {currency} (`umbral_anticipado_mxn`): el alta real se detendría por materialidad{currency, select, MXN { (NIF A-4)} other {}}. Con --force y --reason se da de alta igual y el motivo queda escrito en la fila.',
   'ap.prepaid.create.dry_run_done':
     'Ensayo: no se escribió ninguna fila. {count, plural, one {# renglón} other {# renglones}} por {amount} {currency}, convención {convention}.',
   'ap.prepaid.create.dry_run_no_backing':

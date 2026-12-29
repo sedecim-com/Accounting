@@ -59,11 +59,11 @@ function database(...answers: Answers[number][]): void {
 }
 
 /** The panel: the convention and the threshold, with what a site needs changed. */
-function panel(p: { convention?: string; threshold?: string; defined?: boolean } = {}): void {
+function panel(p: { convention?: string; threshold?: string; defined?: boolean; currency?: 'MXN' | 'USD' } = {}): void {
   (getPolicy as unknown as Mock).mockImplementation((_scope: unknown, key: string) =>
     Promise.resolve(
       key === 'umbral_anticipado_mxn'
-        ? { value: p.threshold ?? '1000', defined: p.defined ?? false, currency: 'MXN' }
+        ? { value: p.threshold ?? '1000', defined: p.defined ?? false, currency: p.currency ?? 'MXN' }
         : { value: p.convention ?? 'proporcional_dias', defined: true }
     )
   );
@@ -182,6 +182,27 @@ describe('MNE-001-733 · the Spanish is what each site printed before', () => {
     expect((await forced()).stored).toBe(
       'asked by the partner · Alta forzada por debajo del umbral de 1000.00 MXN (`umbral_anticipado_mxn`).'
     );
+  });
+});
+
+describe('MNE-001-1060 · the refusal cites the norm of the jurisdiction, or none', () => {
+  const below = (currency: 'MXN' | 'USD') => {
+    panel({ defined: true, currency });
+    database(TENANT_ROW);
+    return refusal(() => register({ importe: '600' }));
+  };
+
+  it('Mexico: NIF A-4, in both languages', async () => {
+    const { en, es } = await below('MXN');
+    expect(en).toContain('below the threshold of 1000.00 MXN set by the policy `umbral_anticipado_mxn`: by materiality (NIF A-4) this expense');
+    expect(es).toContain('umbral de 1000.00 MXN que fija la política `umbral_anticipado_mxn`: por materialidad (NIF A-4) este gasto');
+  });
+
+  it('the United States: the threshold in dollars and no NIF', async () => {
+    const { en, es } = await below('USD');
+    expect(en).toContain('below the threshold of 1000.00 USD set by the policy `umbral_anticipado_mxn`: by materiality this expense');
+    expect(es).toContain('umbral de 1000.00 USD que fija la política `umbral_anticipado_mxn`: por materialidad este gasto');
+    expect(en + es).not.toMatch(/NIF|MXN/);
   });
 });
 
