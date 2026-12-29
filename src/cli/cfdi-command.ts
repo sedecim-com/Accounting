@@ -59,8 +59,8 @@ import { maskIdentifier } from './employee-show-command.js';
 // ============================================================
 
 /**
- * The receiver of a payroll receipt is a person: the terminal prints their RFC
- * as `employee show` does (docs/SCOPE.md; MNE-001-1438).
+ * CONTRACT (MNE-001-1438): the receiver of a payroll receipt is a person: the terminal prints their RFC
+ * as `employee show` does (docs/SCOPE.md).
  */
 const isPayrollReceipt = (doc: { document_type?: string }): boolean => doc.document_type === 'cfdi_nomina';
 const asPrinted = <T extends { document_type?: string; receptor_rfc: string }>(doc: T): T =>
