@@ -182,7 +182,7 @@ export function factorDeActualizacion(
   }
 
   return {
-    factor: cutTaxRatio(vReciente.dividedBy(vAntiguo), decimales).toFixed(decimales),
+    factor: cutTaxRatio(vReciente, vAntiguo, decimales).toFixed(decimales),
     antiguo: { ...antiguo, base: baseAntiguo },
     reciente: { ...reciente, base: baseReciente },
     base: baseAntiguo,

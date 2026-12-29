@@ -406,7 +406,7 @@ export function prorate(
   if (!acts.notTaxed.greaterThan(0) && exemptOnly.isZero()) return null;
   const total = acts.taxed.plus(acts.notTaxed);
   // With no act at all in the reference, nothing says the mixed VAT serves a non-taxed act: credited whole.
-  const factor = total.greaterThan(0) ? cutTaxRatio(acts.taxed.dividedBy(total)) : new Decimal(1);
+  const factor = total.greaterThan(0) ? cutTaxRatio(acts.taxed, total) : new Decimal(1);
   const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);
   return {
     method,

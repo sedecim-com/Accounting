@@ -1223,7 +1223,7 @@ anchor	src/plan/criteria/e1-2.ts	de: '.every((k) => PROFESSIONAL_SERVICE_PREFIXE
 anchor	src/plan/criteria/e1-2.ts	de: 'unwithheldFees: unwithheldFees.value,',
 anchor	src/plan/criteria/e1-2.ts	de: "AND 'record_as_issued' IN (cc.facts->>'feesWithoutWithholding', cc.facts->>'withholdingMismatch')",
 anchor	src/plan/criteria/e1-2.ts	de: 'creditable: q4(taxedOnly.plus(mixed.times(factor))),',
-anchor	src/plan/criteria/e1-2.ts	de: 'cutTaxRatio(acts.taxed.dividedBy(total))',
+anchor	src/plan/criteria/e1-2.ts	de: 'cutTaxRatio(acts.taxed, total)',
 anchor	src/plan/criteria/e1-2.ts	de: 'const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);',
 anchor	src/plan/criteria/e1-2.ts	de: "const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';",
 anchor	src/plan/criteria/e1-2.ts	de: 'acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));',

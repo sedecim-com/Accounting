@@ -3725,7 +3725,7 @@ export const E1_2: Criterio[] = [
       },
       {
         archivo: 'src/services/fiscal/iva-workpaper.ts',
-        de: 'cutTaxRatio(acts.taxed.dividedBy(total))',
+        de: 'cutTaxRatio(acts.taxed, total)',
         a: 'acts.taxed.dividedBy(total)',
         porque: 'the mixed VAT is credited by the exact quotient and not by the proportion cut at the ten-thousandth (CFF art. 17-A, last paragraph)',
       },
@@ -3769,7 +3769,7 @@ export const E1_2: Criterio[] = [
     evaluar: () => {
       const wp = codigoDe('src/services/fiscal/iva-workpaper.ts');
       // Decision review #1516: the taxed-only VAT whole, the exempt-only never, and the mixed in the proportion.
-      if (!/const factor = total\.greaterThan\(0\) \? cutTaxRatio\(acts\.taxed\.dividedBy\(total\)\) : new Decimal\(1\);/.test(wp) ||
+      if (!/const factor = total\.greaterThan\(0\) \? cutTaxRatio\(acts\.taxed, total\) : new Decimal\(1\);/.test(wp) ||
           !/creditable: q4\(taxedOnly\.plus\(mixed\.times\(factor\)\)\),/.test(wp)) {
         return falla('the credited IVA is no longer the IVA paid times the taxed acts over all the acts, cut at the ten-thousandth (CFF art. 17-A)');
       }

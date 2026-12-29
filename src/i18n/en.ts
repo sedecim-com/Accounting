@@ -9678,6 +9678,8 @@ WHAT IS RECORDED
     'Nothing to move in {month}: the IVA paper credits the whole VAT paid on the bills of the month (no proportion, or every line used only for taxed acts). Nothing was written.',
   'fiscal.iva_proration_close.period_not_open':
     'The close draft would be dated {date}, and that day is not in an open period (period {period}, status {status}). Nothing was written: this never writes into a closed period and reopens none.',
+  'fiscal.iva_proration_close.destinations_changed':
+    'A VAT destination of the bills of {month} was changed while the close was being calculated: run it again. Nothing was written.',
   'fiscal.iva_proration_close.reason_required':
     'A close draft needs its reason: say why it is asked for (--reason). Nothing was written.',
   'fiscal.iva_proration_close.entity_unknown':

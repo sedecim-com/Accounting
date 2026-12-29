@@ -7,7 +7,15 @@ import Decimal from 'decimal.js';
  */
 export const TAX_RATIO_DECIMALS = 4;
 
-/** The ratio is cut; the amount it multiplies is rounded as always. */
-export function cutTaxRatio(quotient: Decimal, decimals: number = TAX_RATIO_DECIMALS): Decimal {
-  return quotient.toDecimalPlaces(decimals, Decimal.ROUND_DOWN);
+/** Decimal divides to 20 significant digits, rounding: 0.50009999999999999999666… would arrive as 0.5001. */
+const Exact = Decimal.clone({ precision: 100 });
+
+/**
+ * The ratio is cut; the amount it multiplies is rounded as always. It takes the two amounts and
+ * not their quotient, so that no digit is rounded before the cut: the whole ten-thousandths the
+ * division holds.
+ */
+export function cutTaxRatio(numerator: Decimal.Value, denominator: Decimal.Value, decimals: number = TAX_RATIO_DECIMALS): Decimal {
+  const unit = new Exact(10).pow(decimals);
+  return new Decimal(new Exact(numerator).times(unit).dividedToIntegerBy(denominator).dividedBy(unit));
 }

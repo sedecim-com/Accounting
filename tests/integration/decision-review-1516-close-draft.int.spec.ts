@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { v4 as uuidv4 } from 'uuid';
-import { query, closeDatabase } from '../../src/database/connection.js';
+import type pg from 'pg';
+import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
@@ -322,6 +323,38 @@ describe('the close draft and the determination empty 1130 between them, to the 
     await post((await draftIvaProrationClose(scope(), { month: '2026-09', reason: 'Cierre de septiembre' })).draftId);
     await post((await draftIvaSettlement(scope(), '2026-09')).draftId);
     expect(await movedIn('2026-09', '1130')).toBe('0.00');
+  });
+
+  // Two accounts with 32.00 of VAT each, both for exempt acts only. The paper reads their destinations, somebody answers
+  // that the second serves taxed acts, and the plan reads them again: 64.00 to share over one share of 32.00. It used to
+  // propose 32.01 for the first account.
+  it('a destination changed between the two readings refuses the plan, and the first account keeps its 32.00', async () => {
+    await sale('2026-12-04', '3000', '16');
+    await sale('2026-12-05', '1500', null);
+    const billsOfDecember: string[] = [];
+    for (const account of ['6110', '6120']) {
+      const bill = await paidBill('2026-12-10', account, '200', '32');
+      await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, bill, 1, 'exempt_only', 'Gasto exclusivo de actos exentos');
+      billsOfDecember.push(bill);
+    }
+    const planned = async (client?: pg.PoolClient) =>
+      (await planIvaProrationClose(scope(), '2026-12', client)).accounts.map((a) => [a.accountCode, a.amount]);
+    expect(await planned()).toEqual([['6110', '32.00'], ['6120', '32.00']]);
+
+    let readings = 0;
+    const raced = withTransaction((client) => planned(new Proxy(client, {
+      get: (target, name) => name !== 'query' ? Reflect.get(target, name) : async (text: string, params: unknown[]) => {
+        // The plan's own reading of the lines, after the paper's: the answer is saved from another connection.
+        if (/a\.code, COALESCE\(.*AS destination/.test(text) && ++readings === 1) {
+          await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, billsOfDecember[1], 1, 'taxed_only', 'Gasto exclusivo de actos gravados');
+        }
+        return target.query(text, params);
+      },
+    })));
+    expect((await refused(raced)).messageKey).toEqual({ key: 'fiscal.iva_proration_close.destinations_changed', params: { month: '2026-12' } });
+    expect(readings).toBe(1);
+
+    expect(await planned()).toEqual([['6110', '32.00']]);
   });
 
   it("an exempt-only account goes out whole beside a bank fee, whose 8.33 stay in 1130", async () => {

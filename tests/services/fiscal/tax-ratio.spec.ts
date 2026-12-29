@@ -39,7 +39,31 @@ describe('cutTaxRatio', () => {
       ['0.00009', '0.0000'],
       ['0.8', '0.8000'],
     ];
-    for (const [quotient, cut] of cases) expect(cutTaxRatio(new Decimal(quotient)).toFixed(4), quotient).toBe(cut);
+    for (const [quotient, cut] of cases) expect(cutTaxRatio(quotient, 1).toFixed(4), quotient).toBe(cut);
+  });
+
+  // The oracle divides integers, so nothing is rounded on the way: amounts at four decimals, as the papers state them.
+  const oracle = (taxed: bigint, total: bigint): string => new Decimal(((taxed * 10000n) / total).toString()).dividedBy(10000).toFixed(4);
+  const amount = (units: bigint): Decimal => new Decimal(units.toString()).dividedBy(10000);
+
+  it('a quotient of 0.50009999999999999999666… is 0.5000, and 0.5001 only from the amount that reaches it', () => {
+    const [taxed, total] = [15003000000002501n, 30000000000005001n];
+    expect([-1n, 0n, 1n].map((step) => cutTaxRatio(amount(taxed + step), amount(total)).toFixed(4))).toEqual(['0.5000', '0.5000', '0.5001']);
+    expect([-1n, 0n, 1n].map((step) => oracle(taxed + step, total))).toEqual(['0.5000', '0.5000', '0.5001']);
+  });
+
+  it('beside every boundary of the ten-thousandth, over totals of one to sixteen figures', () => {
+    let seed = 1431n;
+    const next = (n: bigint): bigint => { seed = (seed * 6364136223846793005n + 1442695040888963407n) % (1n << 64n); return (seed >> 3n) % n; };
+    for (let run = 0; run < 2000; run++) {
+      const total = next(10n ** (1n + next(16n))) + 1n;
+      const boundary = (total * next(10001n)) / 10000n;
+      for (const step of [-1n, 0n, 1n]) {
+        const taxed = boundary + step;
+        if (taxed < 0n) continue;
+        expect(cutTaxRatio(amount(taxed), amount(total)).toFixed(4), `${taxed} / ${total}`).toBe(oracle(taxed, total));
+      }
+    }
   });
 });
 
@@ -72,6 +96,13 @@ describe('the INPC factor (LISR arts. 6, 19, 31 and 57)', () => {
   });
 });
 
+describe('the INPC factor beside a boundary', () => {
+  it('no digit is rounded before the cut', () => {
+    // 1.00009999999999999999666…
+    expect(factorOf('3000000000000.0001', '3000300000000.0001')).toBe('1.0000');
+  });
+});
+
 describe('the VAT proportion (LIVA art. 5o. fr. V inc. c)', () => {
   const MAY = { desde: '2026-05-01', hasta: '2026-05-31' };
   const credited = (taxed: number, notTaxed: number, paid: string) =>
@@ -79,6 +110,16 @@ describe('the VAT proportion (LIVA art. 5o. fr. V inc. c)', () => {
 
   it('800,000.00 taxed of 1,200,000.00 credits 0.6666 of 160,000.00: 106,656.00', () => {
     expect(credited(800000, 400000, '160000')).toMatchObject({ factor: '0.666600', creditable: '106656.0000' });
+  });
+
+  it('annual acts of 1,500,300,000,000.2501 over 3,000,000,000,000.5001 credit 80,000.00 of 160,000.00, not 80,016.00', () => {
+    const acts = (step: string) => {
+      const taxed = new Decimal('1500300000000.2501').plus(step);
+      return { taxed, notTaxed: new Decimal('3000000000000.5001').minus(taxed) };
+    };
+    const at = (step: string) => prorate('annual', MAY, acts(step), '160000');
+    expect(['-0.0001', '0', '0.0001'].map((s) => [at(s)?.factor, at(s)?.creditable]))
+      .toEqual([['0.500000', '80000.0000'], ['0.500000', '80000.0000'], ['0.500100', '80016.0000']]);
   });
 
   it('800,000.00 taxed of 1,000,000.00 credits 0.8 of 8,000.00, as before', () => {

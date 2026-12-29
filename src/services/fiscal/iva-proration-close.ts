@@ -6,6 +6,7 @@ import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
 import { ivaDelDesglose } from '../sat/diot/index.js';
 import { buildIvaWorkpaper, toCents, type Proration } from './iva-workpaper.js';
 import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-destination.js';
+import type { IvaCreditDestination } from '../../types/index.js';
 
 // ============================================================
 // DECISION REVIEW #1516 · THE CLOSE DRAFT THAT TAKES THE NON-CREDITABLE VAT
@@ -36,6 +37,10 @@ import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-
 // reopens nothing; the month's period must be open. Once posted, the paper's
 // tie-out of 1130 names its entry (`prorationClosesOfRange`).
 //
+// ONE READING: the paper reads the destinations to say what is credited and the
+// plan reads them again to say of whom. If somebody changed one in between, the
+// two figures are of different months and the plan is refused (`destinations_changed`).
+//
 // NEVER TWICE: the entity's row is locked; a draft of the month awaiting
 // review refuses a second, and so does one posted and not reversed.
 // ============================================================
@@ -45,6 +50,8 @@ export const ivaProrationCloseReference = (entityId: string, month: string): str
 
 /** A figure under half a cent is rounding, not VAT. */
 const NOISE = new Decimal('0.005');
+/** The paper states its destinations at four decimals. */
+const FOUR_DECIMALS = new Decimal('0.0001');
 
 export interface IvaProrationCloseAccount {
   accountCode: string;
@@ -92,7 +99,7 @@ function shareToTheCent(shares: ReadonlyMap<string, Decimal>, rest: Decimal, tot
 
 type Scope = { tenantId: string; entityId: string };
 
-type Refusal = 'month_unreadable' | 'draft_pending' | 'already_posted' | 'nothing_to_move' | 'period_not_open' | 'reason_required' | 'entity_unknown';
+type Refusal = 'month_unreadable' | 'draft_pending' | 'already_posted' | 'nothing_to_move' | 'period_not_open' | 'destinations_changed' | 'reason_required' | 'entity_unknown';
 const refuse = (key: Refusal, params: Record<string, string | number> = {}): never => {
   throw new ConflictError({ key: `fiscal.iva_proration_close.${key}`, params });
 };
@@ -126,17 +133,24 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
     const lines = await destinationLinesOfBills(c, scope.entityId, bills.map((b) => b.documentId));
     const byAccount = new Map<string, { exemptOnly: Decimal; mixed: Decimal }>();
     let withoutLine = new Decimal(proration.paid);
+    const read: Record<IvaCreditDestination, Decimal> = { taxed_only: new Decimal(0), exempt_only: new Decimal(0), mixed: new Decimal(0) };
     for (const bill of bills) {
       const iva = new Decimal(ivaDelDesglose(bill.breakdown));
       const ofBill = lines.filter((l) => l.billId === bill.documentId);
       if (ofBill.length > 0) withoutLine = withoutLine.minus(iva);
       for (const line of ofBill) {
         const share = iva.times(line.weight);
+        read[line.destination] = read[line.destination].plus(share);
         const acc = byAccount.get(line.accountCode) ?? { exemptOnly: new Decimal(0), mixed: new Decimal(0) };
         if (line.destination === 'exempt_only') acc.exemptOnly = acc.exemptOnly.plus(share);
         else if (line.destination === 'mixed') acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));
         byAccount.set(line.accountCode, acc);
       }
+    }
+    // Over other destinations than the paper's, the cents left would fall on accounts that owe none.
+    const { taxedOnly, exemptOnly } = proration.destinations ?? { taxedOnly: 0, exemptOnly: 0 };
+    if ([read.taxed_only.minus(taxedOnly), read.exempt_only.minus(exemptOnly)].some((gap) => gap.abs().greaterThan(FOUR_DECIMALS))) {
+      refuse('destinations_changed', { month });
     }
     const notCreditable = new Decimal(proration.paid).minus(proration.creditable);
     const exact = new Map([...byAccount].map(([code, a]) => [code, a.exemptOnly.plus(a.mixed)] as const).filter(([, share]) => !share.isZero()));
