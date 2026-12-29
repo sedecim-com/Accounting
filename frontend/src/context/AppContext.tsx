@@ -1,4 +1,4 @@
-import React, { createContext, useCallback, useContext, useMemo, useState } from 'react';
+import React, { createContext, useCallback, useContext, useMemo, useRef, useState } from 'react';
 import Alert from '@mui/material/Alert';
 import Snackbar from '@mui/material/Snackbar';
 import {
@@ -234,6 +234,9 @@ const EMPTY_LIVE_CLOSE_STATUS: PeriodCloseStatus = {
   checks: [],
 };
 
+/** The server and the person a request goes to. */
+const connectionOf = (config: ApiConfig): string => JSON.stringify([config.baseUrl, config.token, config.useGatewayCookie]);
+
 export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [apiConfig, setApiConfig] = useState<ApiConfig>(() => {
     const isRemoteHost =
@@ -250,6 +253,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return loadApiConfigFromStorage(typeof window !== 'undefined' ? window.localStorage : undefined, defaults);
   });
 
+  /** The configuration in force now, which an answer on its way compares with the one it was asked under. */
+  const configRef = useRef(apiConfig);
+  const lastSync = useRef(0);
   const isInitialLive = apiConfig.mode === 'live';
   const [liveSyncing, setLiveSyncing] = useState(false);
   const [entities, setEntities] = useState<PortfolioEntity[]>(() => (isInitialLive ? [] : DEMO_ENTITIES));
@@ -310,8 +316,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return false;
   }, [apiConfig.mode, notify]);
 
-  const resetToLiveEmptyState = useCallback(() => {
-    setEntities([]);
+  /** What was read for one entity: with another one on screen, or none, it is not shown (MNE-001-1440). */
+  const clearEntityRows = useCallback(() => {
     setAccounts([]);
     setJournalEntries([]);
     setExtraPostedEntries([]);
@@ -333,13 +339,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAiDrafts([]);
     setAiQuestions([]);
     setAiPrecedents([]);
-    setIntegrations([]);
-    setWebhooks([]);
     setAnchors([]);
     setOcrDocuments([]);
     setRuleProposals([]);
     setAuditLog([]);
   }, []);
+
+  const resetToLiveEmptyState = useCallback(() => {
+    setEntities([]);
+    setIntegrations([]);
+    setWebhooks([]);
+    clearEntityRows();
+  }, [clearEntityRows]);
 
   const restoreDemoState = useCallback(() => {
     setEntities(DEMO_ENTITIES);
@@ -374,41 +385,52 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   const updateApiConfig = useCallback(
     (patch: Partial<ApiConfig>) => {
-      setApiConfig((prev) => {
-        const next: ApiConfig = { ...prev, ...patch };
-        if (patch.mode === 'live' && prev.mode !== 'live') {
-          if (!isUuid(next.entityId)) {
-            next.entityId = '';
-          }
-          resetToLiveEmptyState();
-        } else if (patch.mode === 'demo' && prev.mode !== 'demo') {
-          if (!DEMO_ENTITIES.some((e) => e.entity_id === next.entityId)) {
-            next.entityId = DEMO_ENTITIES[0].entity_id;
-          }
-          restoreDemoState();
+      const prev = configRef.current;
+      const next: ApiConfig = { ...prev, ...patch };
+      if (patch.mode === 'live' && prev.mode !== 'live') {
+        if (!isUuid(next.entityId)) {
+          next.entityId = '';
         }
-        try {
-          // SECURITY: Never persist bearer token to localStorage.
-          localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify(serializeApiConfigForStorage(next)));
-        } catch {
-          // ignore storage quota errors
+        resetToLiveEmptyState();
+      } else if (patch.mode === 'demo' && prev.mode !== 'demo') {
+        if (!DEMO_ENTITIES.some((e) => e.entity_id === next.entityId)) {
+          next.entityId = DEMO_ENTITIES[0].entity_id;
         }
-        return next;
-      });
+        restoreDemoState();
+      } else if (next.mode === 'live' && connectionOf(prev) !== connectionOf(next)) {
+        // Another server or another person: nothing on screen is theirs, the entities included.
+        resetToLiveEmptyState();
+      } else if (next.mode === 'live' && prev.entityId !== next.entityId) {
+        clearEntityRows();
+      }
+      configRef.current = next;
+      setApiConfig(next);
+      try {
+        // SECURITY: Never persist bearer token to localStorage.
+        localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify(serializeApiConfigForStorage(next)));
+      } catch {
+        // ignore storage quota errors
+      }
     },
-    [resetToLiveEmptyState, restoreDemoState],
+    [clearEntityRows, resetToLiveEmptyState, restoreDemoState],
   );
 
   const setActiveEntityId = useCallback(
     (id: string) => {
+      const { mode, entityId } = configRef.current;
       updateApiConfig({ entityId: id });
+      if (mode === 'live' && entityId !== id) notify('Cambiaste de entidad. Sincroniza para ver sus datos.', 'info');
     },
-    [updateApiConfig],
+    [notify, updateApiConfig],
   );
 
+  // With real data an id that is not in the list is no entity known here: its rows never get the name and RFC of the first one.
   const activeEntity = useMemo(
-    () => entities.find((e) => e.entity_id === apiConfig.entityId) ?? entities[0] ?? EMPTY_LIVE_ENTITY,
-    [entities, apiConfig.entityId],
+    () =>
+      entities.find((e) => e.entity_id === apiConfig.entityId) ??
+      (apiConfig.mode === 'live' ? undefined : entities[0]) ??
+      EMPTY_LIVE_ENTITY,
+    [entities, apiConfig.entityId, apiConfig.mode],
   );
 
   const bankAccounts = useMemo(
@@ -463,14 +485,22 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       notify('Estás en Modo Demo Sandbox. Activa "API en Vivo" en Conexión y Ajustes para sincronizar con tu servidor.', 'info');
       return;
     }
+    const sync = ++lastSync.current;
     setLiveSyncing(true);
     try {
       let effectiveConfig = apiConfig;
       let synced = 0;
+      // An answer that arrives after the entity, the connection or the mode changed is of something no longer on screen.
+      const outdated = () =>
+        sync !== lastSync.current ||
+        configRef.current.mode !== 'live' ||
+        configRef.current.entityId !== effectiveConfig.entityId ||
+        connectionOf(configRef.current) !== connectionOf(effectiveConfig);
 
       const portRes = await executeMnemosineRequest(apiConfig, 'GET', '/v1/portfolio', undefined, undefined, {
         includeEntityHeader: false,
       });
+      if (outdated()) return;
       let liveEntities: PortfolioEntity[] = [];
       if (portRes.ok && Array.isArray((portRes.data as { data?: unknown })?.data)) {
         liveEntities = (portRes.data as { data: PortfolioEntity[] }).data;
@@ -524,6 +554,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         }),
         executeMnemosineRequest(effectiveConfig, 'GET', '/v1/reports/trial-balance'),
       ]);
+      if (outdated()) return;
 
       if (accRes.ok && Array.isArray((accRes.data as { data?: unknown })?.data)) {
         setAccounts((accRes.data as { data: AccountItem[] }).data);
@@ -602,6 +633,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           'GET',
           `/v1/fiscal-periods/${targetPeriodId}/close-status`,
         );
+        if (outdated()) return;
         if (closeRes.ok && (closeRes.data as { data?: PeriodCloseStatus })?.data) {
           setCloseStatus((closeRes.data as { data: PeriodCloseStatus }).data);
           synced++;
@@ -625,7 +657,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
       }
     } finally {
-      setLiveSyncing(false);
+      if (sync === lastSync.current) setLiveSyncing(false);
     }
   }, [apiConfig, notify, updateApiConfig]);
 
