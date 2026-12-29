@@ -637,6 +637,17 @@ provides:
     # 2027. The stored year's dates win; stderr says both dates. An entity whose year is the
     # calendar one answers as before, and so do months, quarters, `--since` and `--until`,
     # which still ask for the calendar year. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-348, #1444): `entity create` and `entity edit` take
+    # `--incorporated-on <date>`, the day a company was incorporated (LGSM art. 8o.-A, CFF
+    # art. 11), and `init` asks a company for it. The fiscal year that holds that day starts on
+    # it, without the months before, and `fiscal_years.start_date` is that day; `year create`
+    # refuses a year that ended before it (FISCAL_YEAR_BEFORE_INCORPORATION), and so does the
+    # opening balance of such a year. `entity edit` refuses a day that does not fit a year
+    # already kept. json and csv of `entity show` gain `incorporated_on`, the last column;
+    # `entity create --json` gains `incorporatedOn`; `entity edit --json` gains
+    # `incorporated_on` when the flag is given. Without the date every year is whole, as before.
+    # Rollback: revert the commit; the nullable column `legal_entities.incorporated_on`
+    # (migration 440) stays and nothing reads it.
     # CONTRACT: with no --locale, MNEMOSINE_LOCALE or config locale, the CLI and the agent use
     # the language of the entity in context: for help, the pinned or only entity; for a
     # command's own lines, the entity it resolves; for the agent, its session's; mnemosine

@@ -396,15 +396,43 @@ describe('createEntity — the first month of the fiscal year (MNE-001-330)', ()
   });
 });
 
+describe('createEntity — the day a company was incorporated (MNE-001-348)', () => {
+  const stored = () => {
+    const calls = mockClient.query.mock.calls as Array<[string, unknown[]]>;
+    const [sql, params] = calls.find((c) => /INSERT INTO legal_entities/.test(c[0]))!;
+    expect(sql).toMatch(/incorporated_on\s*\) VALUES/);
+    return params.at(-1);
+  };
+  const company = { name: 'Acme SA', taxId: 'AAA260515AAA', country: 'MX' as const, tenantId: TENANT, createdBy: USER };
+
+  it('is stored and answered; without one nothing is deduced from the RFC', async () => {
+    db();
+    expect((await createEntity({ ...company, incorporatedOn: '2026-05-15' })).incorporatedOn).toBe('2026-05-15');
+    expect(stored()).toBe('2026-05-15');
+    mockClient.query.mockReset();
+    db();
+    expect((await createEntity(company)).incorporatedOn).toBeNull();
+    expect(stored()).toBeNull();
+  });
+
+  it('a day that does not exist, and any day of a natural person, are refused before touching the database', async () => {
+    db();
+    await expect(createEntity({ ...company, incorporatedOn: '2026-02-30' })).rejects.toThrow(/"2026-02-30" is not a day of the calendar/);
+    await expect(createEntity({ ...company, taxId: 'AAAA800101AAA', incorporatedOn: '2026-05-15' })).rejects.toThrow(/natural person/);
+    expect(mockClient.query).not.toHaveBeenCalled();
+  });
+});
+
 describe('getEntityTaxProfile', () => {
   it('reads both columns inside the tenant and names the regime', async () => {
-    (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: '626', tax_postal_code: '64000', curp: null }] });
+    (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: '626', tax_postal_code: '64000', curp: null, incorporated_on: '2026-05-15' }] });
     const p = await getEntityTaxProfile('entity-1', TENANT);
     expect(p).toEqual({
       tax_regime: '626',
       tax_regime_name: 'Régimen Simplificado de Confianza',
       tax_postal_code: '64000',
       curp: null,
+      incorporated_on: '2026-05-15',
     });
     const [sql, params] = (query as unknown as Mock).mock.calls[0] as [string, unknown[]];
     expect(String(sql)).toMatch(/tenant_id = \$2/);
@@ -412,9 +440,9 @@ describe('getEntityTaxProfile', () => {
   });
 
   it('shows an unset profile as nulls', async () => {
-    (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: null, tax_postal_code: null, curp: null }] });
+    (query as unknown as Mock).mockResolvedValue({ rows: [{ tax_regime: null, tax_postal_code: null, curp: null, incorporated_on: null }] });
     expect(await getEntityTaxProfile('entity-1', TENANT)).toEqual({
-      tax_regime: null, tax_regime_name: null, tax_postal_code: null, curp: null,
+      tax_regime: null, tax_regime_name: null, tax_postal_code: null, curp: null, incorporated_on: null,
     });
   });
 

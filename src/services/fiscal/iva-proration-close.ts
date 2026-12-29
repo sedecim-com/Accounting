@@ -123,12 +123,14 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
     const sum = accounts.reduce((s, a) => s.plus(a.amount), new Decimal(0));
     if (sum.lessThanOrEqualTo(NOISE)) refuse('nothing_to_move', { month });
 
+    const monthEnd = new Date(Date.UTC(year, mm, 0)).toISOString().slice(0, 10);
+    // By the month's last day: a company's first period may start after the 1st (MNE-001-348).
     const period = await c.query<{ period_name: string; status: string; end_date: string }>(
       `SELECT period_name, status, end_date::text AS end_date FROM fiscal_periods
         WHERE entity_id = $1 AND period_type = 'regular' AND $2::date BETWEEN start_date AND end_date`,
-      [scope.entityId, `${month}-01`]
+      [scope.entityId, monthEnd]
     );
-    const date = period.rows[0]?.end_date ?? new Date(Date.UTC(year, mm, 0)).toISOString().slice(0, 10);
+    const date = period.rows[0]?.end_date ?? monthEnd;
     if (period.rows[0]?.status !== 'open') {
       refuse('period_not_open', { date, period: period.rows[0]?.period_name ?? '—', status: period.rows[0]?.status ?? 'missing' });
     }

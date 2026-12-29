@@ -2209,6 +2209,30 @@ describe('resolvePeriodRange — the entity owns the definition of a period', ()
     expect((await resolvePeriodRange(ENTITY, '2027')).start_date).toBe('2026-10-15');
   });
 
+  it('the first year of a company starts on the day it was incorporated, stored or not (MNE-001-348)', async () => {
+    mockQuery.mockImplementation(async (sql: string) =>
+      ({ rows: /fiscal_year_start_month/.test(sql) ? [{ start_month: 1, start_date: null, end_date: null, incorporated_on: '2026-12-10' }] : [] }));
+    expect(await resolvePeriodRange(ENTITY, '2026')).toEqual({
+      start_date: '2026-12-10', end_date: '2026-12-31', period_name: '2026', matched_fiscal_period: false, fiscal_year: true,
+    });
+    // The year after it is the calendar one, and answers as it always did.
+    expect(await resolvePeriodRange(ENTITY, '2027')).toStrictEqual({
+      start_date: '2027-01-01', end_date: '2027-12-31', period_name: '2027', matched_fiscal_period: false,
+    });
+    // December has the bounds of that year: the year is never answered with the month's period.
+    expect(mockQuery.mock.calls.filter((c) => /end_date = \$3/.test(String(c[0])) && c[1][1] === '2026-12-10')).toEqual([]);
+  });
+
+  it('only a month may find a period that starts after its first day (MNE-001-348)', async () => {
+    mockQuery.mockResolvedValue({ rows: [] });
+    await resolvePeriodRange(ENTITY, '2026-05');
+    await resolvePeriodRange(ENTITY, '2026-Q2');
+    const asked = mockQuery.mock.calls.filter((c) => /end_date = \$3/.test(String(c[0])));
+    expect(asked.map((c) => c[1])).toEqual([
+      [ENTITY, '2026-05-01', '2026-05-31', true], [ENTITY, '2026-04-01', '2026-06-30', false],
+    ]);
+  });
+
   it('a range of years takes both ends from the fiscal years, and a quarter stays of the calendar', async () => {
     calendarOf(7, { 2027: ['2026-07-01', '2027-06-30'] });
     expect(await resolvePeriodRange(ENTITY, '2027..2028')).toMatchObject({ start_date: '2026-07-01', end_date: '2028-06-30', fiscal_year: true });

@@ -268,13 +268,15 @@ export async function planSplitMealCorrection(
     throw new ConflictError({ key: 'ap.split_meal_correction.month_before_excess', params: { month, last } });
   }
 
+  const monthEnd = new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
+  // By the month's last day: a company's first period may start after the 1st (MNE-001-348).
   const period = await run<{ period_name: string; status: string; end_date: string }>(
     `SELECT period_name, status, end_date::text AS end_date FROM fiscal_periods
       WHERE entity_id = $1 AND period_type = 'regular' AND $2::date BETWEEN start_date AND end_date`,
-    [scope.entityId, `${month}-01`]
+    [scope.entityId, monthEnd]
   );
   const target = period.rows[0];
-  const date = target?.end_date ?? new Date(Date.UTC(Number(month.slice(0, 4)), Number(month.slice(5)), 0)).toISOString().slice(0, 10);
+  const date = target?.end_date ?? monthEnd;
   if (target?.status !== 'open') {
     throw new ConflictError({
       key: 'ap.split_meal_correction.period_not_open',

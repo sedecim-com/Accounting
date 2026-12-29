@@ -46,9 +46,20 @@ describe('priorYearFindings', () => {
     mockQuery.mockResolvedValueOnce({ rows: [] });
     expect(await priorYearFindings('ent-1', '2025-12-31')).toEqual([]);
     const [sql, params] = mockQuery.mock.calls[0] as [string, unknown[]];
-    expect(sql).toContain('fy.entity_id = $1 AND fy.end_date = $2::date');
+    expect(sql).toContain('fy.entity_id = le.id AND fy.end_date = $2::date');
     expect(sql).toContain("je.source_type IS DISTINCT FROM 'opening_balance'");
     expect(params).toEqual(['ent-1', '2025-12-31']);
+  });
+
+  it("a year the entity does not keep is the load's to create, unless the company came after it (MNE-001-348)", async () => {
+    const none = { year_number: null, sealed: false, entries: 0 };
+    mockQuery.mockResolvedValueOnce({ rows: [{ ...none, incorporated_after: null }] });
+    expect(await priorYearFindings('ent-1', '2025-12-31')).toEqual([]);
+    mockQuery.mockResolvedValueOnce({ rows: [{ ...none, incorporated_after: '2026-01-01' }] });
+    expect((await priorYearFindings('ent-1', '2025-12-31')).map((f) => [f.regla, f.severidad, f.messageKey])).toEqual([
+      ['APE-ANTERIOR-A-LA-CONSTITUCION', 'bloquea',
+        { key: 'migration.opening.before_incorporation', params: { date: '2025-12-31', incorporated: '2026-01-01' } }],
+    ]);
   });
 
   it('nothing for a year still open and empty', async () => {

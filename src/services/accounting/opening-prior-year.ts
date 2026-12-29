@@ -51,10 +51,12 @@ function priorYearFinding(rule: string, key: TranslationKey, params: MessagePara
  * What stops an opening dated `cutoff` from closing the year that ends that
  * day: the month it lands in is sealed (a reload, before reopening it), or
  * the year already holds entries of this system other than an opening and
- * the mirror of a voided one. One query; nothing when the year does not exist.
+ * the mirror of a voided one. When the year does not exist the load creates
+ * it, unless the company was incorporated after it ended (MNE-001-348): the
+ * calendar would refuse that year, so the dry run says it first. One query.
  */
 export async function priorYearFindings(entityId: string, cutoff: string): Promise<OpeningFinding[]> {
-  const r = await query<{ year_number: number; sealed: boolean; entries: number }>(
+  const r = await query<{ year_number: number | null; sealed: boolean; entries: number; incorporated_after: string | null }>(
     `SELECT fy.year_number,
             NOT EXISTS (SELECT 1 FROM fiscal_periods fp
                          WHERE fp.entity_id = fy.entity_id AND fp.fiscal_year_id = fy.id
@@ -67,13 +69,20 @@ export async function priorYearFindings(entityId: string, cutoff: string): Promi
                 AND je.source_type IS DISTINCT FROM 'opening_balance'
                 AND NOT EXISTS (SELECT 1 FROM journal_entries o
                                  WHERE o.id = je.reverses_entry_id AND o.entity_id = je.entity_id
-                                   AND o.source_type = 'opening_balance'))::int AS entries
-       FROM fiscal_years fy
-      WHERE fy.entity_id = $1 AND fy.end_date = $2::date`,
+                                   AND o.source_type = 'opening_balance'))::int AS entries,
+            CASE WHEN le.incorporated_on > $2::date THEN le.incorporated_on::text END AS incorporated_after
+       FROM legal_entities le
+       LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.end_date = $2::date
+      WHERE le.id = $1`,
     [entityId, cutoff]
   );
   const year = r.rows[0];
   if (year === undefined) return [];
+  if (year.year_number === null) {
+    return year.incorporated_after === null
+      ? []
+      : [priorYearFinding('APE-ANTERIOR-A-LA-CONSTITUCION', 'migration.opening.before_incorporation', { date: cutoff, incorporated: year.incorporated_after })];
+  }
   return [
     ...(year.sealed
       ? [priorYearFinding('APE-EJERCICIO-ANTERIOR-SELLADO', 'migration.opening.prior_year_sealed', {

@@ -97,6 +97,34 @@ describe('under es-MX the identity step prints Spanish', () => {
     expect(cachedEntityLocale(tmp)).toEqual({ tag: 'en-US', label: 'Synthetic US LLC' });
   });
 
+  it('a company is asked the day it was incorporated before its year is created; a person is not (MNE-001-348)', async () => {
+    const PROMPT = 'Día en que se constituyó la sociedad, AAAA-MM-DD (Enter: antes de este ejercicio):';
+    setLanguage('es');
+    mockQuery.mockResolvedValue({ rows: [] });
+    m.createEntity.mockReset();
+    m.createEntity.mockResolvedValue({ tenantId: 't1', entityId: 'e1' });
+    m.fiscalYear.mockResolvedValue({ created: true, periods: 9, calendar: { start: '2026-05-15', months: 8 } });
+    const wizard = async (rfc: string, ...text: (string | null)[]) => {
+      const c = ctx({ flags: { entity: 'Nueva SA', country: 'MX', rfc }, text });
+      await new IdentidadSection({ cwd: tmp, home: tmp }).configure(c);
+      return { c, input: m.createEntity.mock.lastCall![0] as { incorporatedOn?: string } };
+    };
+
+    const typed = await wizard('SIN260515AB1', '2026-02-30', '2026-05-15');
+    expect(typed.c.prompts.filter((p) => p.includes(PROMPT))).toHaveLength(2);
+    expect(typed.c.lines).toContain('  "2026-02-30" no es un día del calendario: escribe el día en que se constituyó la sociedad como AAAA-MM-DD. No se escribió nada.');
+    expect(typed.input.incorporatedOn).toBe('2026-05-15');
+    expect(typed.c.lines).toContain(
+      `  ✔ Se creó el ejercicio fiscal ${new Date().getFullYear()} con 8 periodos mensuales desde el 2026-05-15 y el periodo de ajuste de cierre (13)`
+    );
+    expect(m.createEntity.mock.invocationCallOrder.at(-1)!).toBeLessThan(m.fiscalYear.mock.invocationCallOrder.at(-1)!);
+
+    expect((await wizard('SIN260515AB1', null)).input.incorporatedOn).toBeUndefined();
+    const person = await wizard('SIPE800101AB1');
+    expect(person.c.prompts.join()).not.toContain(PROMPT);
+    expect(person.input.incorporatedOn).toBeUndefined();
+  });
+
   it('the refusals, the prompts, the checks and the title', async () => {
     setLanguage('es');
     mockQuery.mockResolvedValue({ rows: [] });

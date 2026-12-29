@@ -59,7 +59,7 @@ const NEXT_STEP: Record<EntityStage, string> = {
     'seed accounts via the REST API) — or give me the trial balance and I will tell you which accounts to create.',
   no_fiscal_year:
     'There is a chart of accounts but no postable fiscal periods, so nothing can be posted. ' +
-    'Run `mnemosine init --section identity`: it creates the current fiscal year with 12 monthly periods.',
+    'Run `mnemosine init --section identity`: it creates the current fiscal year with its monthly periods.',
   no_opening_balance:
     'Structure is ready (accounts + periods) but nothing has been posted. If migrating a Mexican entity: ' +
     '`mnemosine opening-balance import <trial-balance.xml> --subledger <documents.json>` loads the opening ' +

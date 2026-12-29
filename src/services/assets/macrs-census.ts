@@ -66,7 +66,7 @@ export async function censusMacrsAssets(entityId: string): Promise<MacrsCensus> 
     asset_id: string; expense: string; period_start: string; year_number: number; year_start_month: number;
   }>(
     `SELECT ds.asset_id, ds.depreciation_expense::text AS expense, fp.start_date::text AS period_start,
-            fy.year_number, EXTRACT(MONTH FROM fy.start_date)::int AS year_start_month
+            fy.year_number, EXTRACT(MONTH FROM fy.end_date + 1)::int AS year_start_month
        FROM depreciation_schedules ds
        JOIN fixed_assets fa ON fa.id = ds.asset_id AND fa.entity_id = $1
        JOIN fiscal_periods fp ON fp.id = ds.fiscal_period_id AND fp.entity_id = fa.entity_id

@@ -18,7 +18,7 @@ import {
 } from './criterio-archivadas.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { zoneForEntity } from '../policy/today.js';
-import { fiscalYearBounds as datesOfFiscalYear, resolvePeriod } from '../accounting/fiscal-calendar-service.js';
+import { entityFiscalYearBounds, fiscalYearBounds as datesOfFiscalYear, resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import { COLLECTED_ON_THE_SPOT_SQL, CREDIT_NOTE_REFUND_SOURCE, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, collectedAsOfSql, noteAppliedOnSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
@@ -180,21 +180,23 @@ function calendarRange(expr: string): { start_date: string; end_date: string } |
 /**
  * CONTRACT (MNE-001-1034): a year in `--period` is the entity's fiscal year,
  * named by the year it ends in, as `year create` names it. The dates of the
- * stored year win; without one, the entity's first month gives them. Null when
- * they are the calendar year: a January entity takes the path it always took.
- * An entity the tenant in force does not hold is not read, so its calendar is
- * not told either. One query. Months and quarters are of the calendar.
+ * stored year win; without one, the entity's first month and the day it was
+ * incorporated give them. Null when they are the calendar year: a January
+ * entity takes the path it always took. An entity the tenant in force does not
+ * hold is not read, so its calendar is not told either. One query. Months and
+ * quarters are of the calendar.
  */
 async function fiscalYearRange(entityId: string, yearNumber: number): Promise<{ start_date: string; end_date: string } | null> {
-  const { rows: [year] } = await query<{ start_month: number; start_date: string | null; end_date: string | null }>(
-    `SELECT le.fiscal_year_start_month AS start_month, fy.start_date::text AS start_date, fy.end_date::text AS end_date
+  const { rows: [year] } = await query<{ start_month: number; incorporated_on: string | null; start_date: string | null; end_date: string | null }>(
+    `SELECT le.fiscal_year_start_month AS start_month, le.incorporated_on::text AS incorporated_on,
+            fy.start_date::text AS start_date, fy.end_date::text AS end_date
        FROM legal_entities le
        LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.year_number = $2
       WHERE le.id = $1 AND ($3::uuid IS NULL OR le.tenant_id = $3::uuid)`,
     [entityId, yearNumber, currentTenant() ?? null]
   );
   if (!year) return null;
-  const computed = datesOfFiscalYear(yearNumber, year.start_month);
+  const computed = entityFiscalYearBounds(yearNumber, year.start_month, year.incorporated_on) ?? datesOfFiscalYear(yearNumber, year.start_month);
   const start_date = year.start_date ?? computed.start;
   const end_date = year.end_date ?? computed.end;
   if (start_date === `${yearNumber}-01-01` && end_date === `${yearNumber}-12-31`) return null;
@@ -226,15 +228,22 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
   //    calendar arithmetic: 2026-07, 2026-Q3, and FY2026 or 2026 in January.
   const yearExpr = YEAR_RE.exec(trimmed);
   const fiscal = yearExpr ? await fiscalYearRange(entityId, parseInt(yearExpr[1], 10)) : null;
-  const calendar = fiscal ?? calendarRange(trimmed);
+  // Such a year is its range and never one period: that of a company
+  // incorporated in December has the bounds of its only month, without period 13.
+  if (fiscal) return { ...fiscal, period_name: trimmed, matched_fiscal_period: false, fiscal_year: true };
+  const calendar = calendarRange(trimmed);
   if (calendar) {
     // If a fiscal period happens to have exactly those bounds, prefer it —
     // then the answer carries a period id and is not merely a date range.
+    // A month also finds the first period of a company's first year, which
+    // starts on the day it was incorporated (MNE-001-348).
     const aligned = await query<FiscalPeriodRow>(
       `SELECT id, period_name, start_date::text AS start_date, end_date::text AS end_date
        FROM fiscal_periods
-       WHERE entity_id = $1 AND start_date = $2 AND end_date = $3`,
-      [entityId, calendar.start_date, calendar.end_date]
+       WHERE entity_id = $1 AND end_date = $3
+         AND (start_date = $2 OR ($4::boolean AND period_type = 'regular' AND start_date > $2
+              AND start_date = (SELECT fy.start_date FROM fiscal_years fy WHERE fy.id = fiscal_periods.fiscal_year_id)))`,
+      [entityId, calendar.start_date, calendar.end_date, MONTH_RE.test(trimmed)]
     );
     if (aligned.rows.length === 1) {
       const p = aligned.rows[0];
@@ -246,7 +255,7 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
         matched_fiscal_period: true,
       };
     }
-    return { ...calendar, period_name: trimmed, matched_fiscal_period: false, ...(fiscal ? { fiscal_year: true as const } : {}) };
+    return { ...calendar, period_name: trimmed, matched_fiscal_period: false };
   }
 
   // 3. Free text against the period names, e.g. "january".

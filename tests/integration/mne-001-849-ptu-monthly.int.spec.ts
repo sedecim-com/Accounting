@@ -122,6 +122,14 @@ describe('ptu accrue', () => {
     expect(await monthlyEntries(f)).toEqual([]);
   }, 60_000);
 
+  it('a first period that starts after the 1st is found by its month (MNE-001-348)', async () => {
+    await query(`UPDATE fiscal_periods SET start_date = '2026-03-15' WHERE id = $1`, [f.periodos[3]]);
+    const dry = await cli(accrue(3, '96000', ['--dry-run']), f);
+    await query(`UPDATE fiscal_periods SET start_date = '2026-03-01' WHERE id = $1`, [f.periodos[3]]);
+    expect(dry.exitCode, dry.err).toBe(0);
+    expect(rowOf(dry)).toMatchObject({ outcome: 'dry_run', monthly: '8000.00' });
+  }, 60_000);
+
   it('leaves one draft at the end of the month in its period, DR 6117 / CR 2205 8,000.00, with the estimate', async () => {
     const run = await cli(accrue(3), f);
     expect(run.exitCode, run.err).toBe(0);

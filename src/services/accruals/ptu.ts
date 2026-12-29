@@ -371,7 +371,7 @@ export async function accruePtuMonth(
   const { tenantId, entityId } = scope;
   const mm = String(input.month).padStart(2, '0');
   const period = `${input.year}-${mm}`;
-  const first = `${period}-01`;
+  // The month is found by its last day: a company's first period may start after the 1st (MNE-001-348).
   const last = `${period}-${String(new Date(Date.UTC(input.year, input.month, 0)).getUTCDate()).padStart(2, '0')}`;
   const estimate = new Decimal(input.estimatedPtu);
 
@@ -383,11 +383,11 @@ export async function accruePtuMonth(
       `SELECT le.tax_regime,
               (SELECT fp.id FROM fiscal_periods fp
                 WHERE fp.entity_id = le.id AND fp.period_type = 'regular'
-                  AND fp.start_date <= $3::date AND fp.end_date >= $4::date
+                  AND $3::date BETWEEN fp.start_date AND fp.end_date
                   AND fp.status NOT IN ('hard_close', 'locked')
                 ORDER BY fp.start_date LIMIT 1) AS period_id
          FROM legal_entities le WHERE le.id = $1 AND le.tenant_id = $2`,
-      [entityId, tenantId, first, last]
+      [entityId, tenantId, last]
     );
     if (!entity) throw new NotFoundError('Legal entity', entityId);
     if (entity.tax_regime !== null && entity.tax_regime !== GENERAL_REGIME) throw refuse('error.VALIDATION_ERROR.ptu.regime', { regime: entity.tax_regime });

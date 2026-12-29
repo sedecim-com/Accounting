@@ -2160,6 +2160,21 @@ export const EN = {
   'error.VALIDATION_ERROR.entity.language_unsupported':
     '"{value}" is not a language an entity can have. Use one of: {supported}. Nothing was written.',
   // ---- end of MNE-001-467 ----
+  // ---- MNE-001-348 · the first, short fiscal year of a company (issue #1444) ----
+  'error.FISCAL_YEAR_BEFORE_INCORPORATION':
+    'Fiscal year {year} ends on {end}, before the company was incorporated on {date}: it never had that year. Nothing was written.',
+  'error.VALIDATION_ERROR.entity.incorporation_date_unreadable':
+    '"{value}" is not a day of the calendar: write the day the company was incorporated as YYYY-MM-DD. Nothing was written.',
+  'error.VALIDATION_ERROR.entity.incorporation_date_natural_person':
+    'The RFC {taxId} is that of a natural person, who is not incorporated: the first short year is of companies (LGSM art. 8o.-A, CFF art. 11). Nothing was written.',
+  /** `start` is the first day the kept year has. */
+  'platform.entity.edit.incorporation_year_kept':
+    'The incorporation date {date} does not fit fiscal year {year}, which this entity already keeps from {start}. Its periods are not deleted or rewritten, so the date was not written.',
+  'platform.entity.edit.incorporation_updated': '{name} incorporated on {date}: its first fiscal year starts that day',
+  'platform.entity.edit.incorporation_unchanged': '{name} was already incorporated on {date}; nothing was written',
+  'help.entity.option.incorporated_on':
+    'day the company was incorporated (YYYY-MM-DD): its first fiscal year starts on it (LGSM art. 8o.-A, CFF art. 11); omit it when that was before the years kept here',
+  // ---- end of MNE-001-348 ----
   // ---- #1340 · the CURP of an entity that is a natural person. No text repeats the value: it is personal data ----
   'error.VALIDATION_ERROR.entity.curp_invalid':
     'The CURP given is not a CURP: 18 characters, as RENAPO issues it and the SAT\'s schema writes it. Nothing was written.',
@@ -2171,7 +2186,7 @@ export const EN = {
     'If it will pay wages, set it with: mnemosine entity edit {taxId} --file <file>',
   'platform.entity.edit.curp_updated': '{name} CURP: {curp}',
   'platform.entity.edit.nothing_to_set':
-    'Nothing to set: pass --tax-regime, --tax-postal-code, --imss-registration or --file (the CURP of a natural person).',
+    'Nothing to set: pass --tax-regime, --tax-postal-code, --imss-registration, --incorporated-on or --file (the CURP of a natural person).',
   'help.entity.option.file':
     'JSON object with "curp", the CURP of an entity that is a natural person: it never goes on the command line; the payroll CFDI states it',
   // ---- end of #1340, the CURP ----
@@ -10463,10 +10478,12 @@ WHAT IS RECORDED
     'Fiscal year {year} already exists for {entity} with {count, plural, one {# period} other {# periods}}. Nothing would be created.',
   'ledger.period.year.would_create': 'Would create fiscal year {year}',
   'ledger.period.year.would_create_detail':
-    "with 12 monthly periods from the month the entity's fiscal year starts in, and the year-end adjustment period (13); months already past and the current one open, the rest future",
+    'with {months, plural, one {# monthly period} other {# monthly periods}} from {start}, the first day of the fiscal year, and the year-end adjustment period (13); months already past and the current one open, the rest future',
   /** `year` arrives in bold. */
   'ledger.period.year.created': 'Fiscal year {year} created',
-  'ledger.period.year.created_detail': 'with 12 monthly periods and the year-end adjustment period (13)',
+  /** `start` is the year's first day: the day a company was incorporated, in its first year (MNE-001-348). */
+  'ledger.period.year.created_detail':
+    'with {months, plural, one {# monthly period} other {# monthly periods}} from {start} and the year-end adjustment period (13)',
   'ledger.period.year.carried':
     '  Opening balances carried from {period}: {count, plural, one {# account} other {# accounts}}',
   /** `year create --dry-run` on sealed books (MNE-001-750): the carry the real run would make. */
@@ -10588,6 +10605,9 @@ WHAT IS RECORDED
   'init.identity.add_another': 'Add another entity?',
   'init.identity.name_prompt': 'Legal entity name:',
   'init.identity.country_prompt': 'Country [{choices}] ({default}):',
+  /** MNE-001-348: only a company is asked; an empty answer leaves a whole year. */
+  'init.identity.incorporated_prompt':
+    'Day the company was incorporated, YYYY-MM-DD (Enter: before this fiscal year):',
   'init.identity.no_name': 'Without a name I cannot create the entity; section incomplete.',
   'init.identity.no_tax_id': 'Without {label} I cannot create the entity; section incomplete.',
   'init.identity.created': 'Entity "{name}" created ({taxId}, {country}, {currency})',
@@ -10600,7 +10620,7 @@ WHAT IS RECORDED
   'init.identity.expected_code': '{role} → expected code {code}',
   'init.identity.map_with': 'Map them with: {command}',
   'init.identity.year_created':
-    'Fiscal year {year} created with 12 monthly periods and the year-end adjustment period (13)',
+    'Fiscal year {year} created with {months, plural, one {# monthly period} other {# monthly periods}} from {start} and the year-end adjustment period (13)',
   'init.identity.year_empty':
     'Fiscal year {year} exists but has no periods — nothing can be posted. Delete the empty fiscal_years row and re-run, or build another year with `{command}`.',
   'init.identity.year_has': 'Fiscal year {year} already has {count, plural, one {# period} other {# periods}}',
@@ -12052,6 +12072,9 @@ WHAT IS RECORDED
     'Fiscal year {year} is sealed on {date}, the day this opening is dated as its closing balance. To load it ' +
     'again, reopen that month with `period reopen`, void the previous opening with its mirror on {date}, and run ' +
     'this again.',
+  /** MNE-001-348: `date` is the file's cutoff day, `incorporated` the day the company was. */
+  'migration.opening.before_incorporation':
+    'The file is the balance of {date}, and the company was incorporated on {incorporated}, after it: there is no earlier year for it to close. Check the file, or the date with entity show.',
   'migration.opening.prior_year_has_entries':
     'Fiscal year {year} already holds {count} entry(ies) of this system. The opening is the closing balance the ' +
     'previous system filed for that year, dated {date}: on top of them it would count the year twice.',
@@ -12644,7 +12667,7 @@ WHAT IS RECORDED
   'help.year.show.description': 'Show a fiscal year with each of its periods and their states',
   'help.year.show.argument.year': 'four-digit year, e.g. 2026',
   'help.year.create.description':
-    'Create a fiscal year: its twelve monthly periods and the year-end adjustment period (13)',
+    'Create a fiscal year: its monthly periods and the year-end adjustment period (13)',
   'help.year.create.argument.year': 'four-digit year, e.g. 2027; a year that does not start in January is named by the year it ends in',
   'help.year.create.option.dry_run': 'show the calendar that would be created and the opening balances it would carry; write nothing',
   'help.year.create.option.json': 'JSON output',
