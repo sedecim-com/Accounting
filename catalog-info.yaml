@@ -240,6 +240,13 @@ provides:
     # stamped as not subject. A numeric 0 is now stored as a rate of 0. `tax_code: exento`
     # keeps working. An entity with no Mexican books answers as before. The lines returned
     # carry `tipo_factor` (tasa, exento, no_objeto, or null: it did not say).
+    # CONTRACT (MNE-001-1388, #1820, compatible): migration 430 loads the decree of DOF
+    # 28-12-2026, which extends the 8 % of both border regions to 31 December 2027. A line at
+    # 8 % of POST /v1/invoices, or a CFDI at 8 % on its way to the ledger, dated in 2027 is
+    # accepted where it answered 422 (`invoice.vat_border_rate`, BORDER_RATE_NOT_IN_FORCE); a
+    # sale still needs the entity's declared region. The DIOT of 2027 can then carry it. From
+    # 2028-01-01 it is refused by the same keys; 2026 does not change. Rollback: a migration that
+    # deletes the two ends of 2028-01-01 and inserts again those of 2027-01-01.
     # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
     # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
     # customer or the vendor in the entity's functional currency; it used to be USD

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 
 vi.mock('../../src/database/connection.js', () => ({ query: vi.fn(), withTransaction: vi.fn() }));
@@ -11,27 +11,27 @@ import { seedLawReader } from '../helpers/seed-law-reader.js';
 // ============================================================
 // MNE-001-922 (#1465) · VAT at 8 % exists while the border decrees grant it, on the CFDI's date.
 //
-// The rows are migration 376's, read here from the file itself: northern 0.0800 from
-// 2019-01-01, southern 0.0800 from 2021-01-01, and both repealed from 2027-01-01 (the
-// decree of DOF 31-12-2025 extends them «hasta el 31 de diciembre de 2026»). The
-// EXTENDED rows are SYNTHETIC — no 2027 extension is published — and stand for the
-// migration that would load one.
+// The rows are the migrations', read here from the files themselves. 376: northern 0.0800
+// from 2019-01-01, southern 0.0800 from 2021-01-01, and both repealed from 2027-01-01. The
+// extension (MNE-001-1388, #1820): the decree of DOF 28-12-2026 keeps both «hasta el 31 de
+// diciembre de 2027», so their repeals of 2027-01-01 go and the new ones are of 2028-01-01.
+// That the file removes those two rows and no other is held against Postgres by
+// tests/integration/mne-001-1388-border-extension-2027.int.spec.ts.
 //
 // Hand figures: 10,000.00 × 0.08 = 800.00; total 10,800.00. The ended date is the day
-// before the repeal row: 2027-01-01 − 1 day = 2026-12-31.
+// before the repeal row: 2028-01-01 − 1 day = 2027-12-31.
 // ============================================================
 
 type Row = { key: string; from: string; value: string | null; url: string; note?: string };
-const MIGRATION = readFileSync(join(process.cwd(), 'src/database/migrations/376_the_border_region_rate_is_dated_law.sql'), 'utf8');
-const MIGRATED: Row[] = [...MIGRATION.matchAll(/\('MX', '(vat\.border_rate\.\w+)', '([\d-]+)', (NULL|'[\d.]+'), 'rate',\s*'([^']+)',\s*'((?:[^']|'')*)'\)/g)]
+const DIR = join(process.cwd(), 'src/database/migrations');
+/** The rows a migration inserts, found by its name: its number can change at merge time. */
+const rowsOf = (name: string): Row[] => [...readFileSync(join(DIR, readdirSync(DIR).filter((f) => f.endsWith(name))[0]), 'utf8').matchAll(/\('MX', '(vat\.border_rate\.\w+)', '([\d-]+)', (NULL|'[\d.]+'), 'rate',\s*'([^']+)',\s*'((?:[^']|'')*)'\)/g)]
   .map((m) => ({ key: m[1], from: m[2], value: m[3] === 'NULL' ? null : m[3].slice(1, -1), url: m[4], note: m[5] }));
-const SYNTHETIC = 'https://example.invalid/mne-001-922-synthetic-extension';
-const EXTENDED: Row[] = [
-  ...MIGRATED.filter((r) => r.value !== null),
-  { key: 'vat.border_rate.northern', from: '2028-01-01', value: null, url: SYNTHETIC },
-  { key: 'vat.border_rate.southern', from: '2028-01-01', value: null, url: SYNTHETIC },
-];
+const DECREED = rowsOf('_the_border_region_rate_is_dated_law.sql');
+const EXTENSION = rowsOf('_the_border_region_rate_runs_to_the_end_of_2027.sql');
+const MIGRATED: Row[] = [...DECREED.filter((r) => r.value !== null), ...EXTENSION];
 const DOF_2025 = 'https://dof.gob.mx/nota_detalle.php?codigo=5777697&fecha=31/12/2025';
+const DOF_2026 = 'https://dof.gob.mx/nota_detalle.php?codigo=5809123&fecha=28/12/2026';
 
 /** `findLegalParameterAt` over rows in memory: the greatest `from` not after the date, repeal included. */
 const readerOf = (rows: Row[], calls: string[] = []) => async (key: string, onDate: string) => {
@@ -85,16 +85,28 @@ async function refusal(p: Promise<unknown>): Promise<AppError> {
   return e as AppError;
 }
 
-describe('migration 376: the rows of the two decrees', () => {
-  it('loads 0.0800 from the day each decree took effect and a repeal from 2027-01-01, each with its DOF note', () => {
-    expect(MIGRATED.map((r) => `${r.key} ${r.from} ${r.value}`)).toEqual([
+describe('the rows of the two decrees', () => {
+  it('376 loads 0.0800 from the day each decree took effect and a repeal from 2027-01-01, each with its DOF note', () => {
+    expect(DECREED.map((r) => `${r.key} ${r.from} ${r.value}`)).toEqual([
       'vat.border_rate.northern 2019-01-01 0.0800',
       'vat.border_rate.northern 2027-01-01 null',
       'vat.border_rate.southern 2021-01-01 0.0800',
       'vat.border_rate.southern 2027-01-01 null',
     ]);
-    expect(MIGRATED.filter((r) => r.value === null).map((r) => r.url)).toEqual([DOF_2025, DOF_2025]);
-    for (const r of MIGRATED) expect(r.note, r.key).toMatch(/[Rr]ead on dof\.gob\.mx on 2026-12-12/);
+    expect(DECREED.filter((r) => r.value === null).map((r) => r.url)).toEqual([DOF_2025, DOF_2025]);
+    for (const r of DECREED) expect(r.note, r.key).toMatch(/[Rr]ead on dof\.gob\.mx on 2026-12-12/);
+  });
+
+  it('the extension moves each end to 2028-01-01, citing the article of the decree for its region', () => {
+    expect(EXTENSION.map((r) => `${r.key} ${r.from} ${r.value} ${r.url}`)).toEqual([
+      `vat.border_rate.northern 2028-01-01 null ${DOF_2026}`,
+      `vat.border_rate.southern 2028-01-01 null ${DOF_2026}`,
+    ]);
+    expect(EXTENSION.map((r) => /ARTÍCULO (PRIMERO|SEGUNDO)/.exec(r.note ?? '')?.[1])).toEqual(['PRIMERO', 'SEGUNDO']);
+    for (const r of EXTENSION) {
+      expect(r.note).toContain('«estará vigente hasta el 31 de diciembre de 2027»');
+      expect(r.note).toContain('ead on dof.gob.mx on 2026-12-29');
+    }
   });
 });
 
@@ -105,29 +117,25 @@ describe('a received CFDI at 8 %: 10,000.00 + 800.00', () => {
     expect(c.facts.total).toBe(10800);
   });
 
-  it('dated 2026-12-31, the last day of the decree, it is classified', async () => {
-    expect((await classify({ date: '2026-12-31' }, MIGRATED)).facts.ivaTrasladado8).toBe(800);
+  it.each(['2026-12-31', '2027-01-01', '2027-12-31'])('dated %s, inside the extended decree, it is classified', async (date) => {
+    expect((await classify({ date }, MIGRATED)).facts.ivaTrasladado8).toBe(800);
   });
 
-  it('dated 2027-01-15 with no extension it is refused by key, naming the end of the decree and its DOF note', async () => {
-    const e = await refusal(classify({ date: '2027-01-15' }, MIGRATED));
+  it('dated 2028-01-01 it is refused by key, naming the end of the decree and its DOF note', async () => {
+    const e = await refusal(classify({ date: '2028-01-01' }, MIGRATED));
     expect(e.code).toBe('BORDER_RATE_NOT_IN_FORCE');
     expect(e.statusCode).toBe(422);
     expect(e.messageKey).toEqual({
       key: 'error.BORDER_RATE_NOT_IN_FORCE',
-      params: { date: '2027-01-15', region: 'any', gap: 'ended', ended: '2026-12-31', source: DOF_2025 },
+      params: { date: '2028-01-01', region: 'any', gap: 'ended', ended: '2027-12-31', source: DOF_2026 },
     });
-    expect(e.localized('en')).toContain('its validity ended on 2026-12-31');
-    expect(e.localized('es')).toContain('su vigencia terminó el 2026-12-31');
-  });
-
-  it('dated 2027-01-15 with an extension loaded it is classified', async () => {
-    expect((await classify({ date: '2027-01-15' }, EXTENDED)).facts.ivaTrasladado8).toBe(800);
+    expect(e.localized('en')).toContain('its validity ended on 2027-12-31');
+    expect(e.localized('es')).toContain('su vigencia terminó el 2027-12-31');
   });
 
   it('at 16 % the border rows are never read', async () => {
     const calls: string[] = [];
-    await classify({ date: '2027-01-15', rate: '0.160000' }, MIGRATED, {}, calls);
+    await classify({ date: '2028-01-15', rate: '0.160000' }, MIGRATED, {}, calls);
     expect(calls).toEqual([]);
   });
 });
@@ -148,11 +156,12 @@ describe('an issued CFDI at 8 % is a sale: the entity declares its region', () =
     expect(later.localized('es')).toContain('declaró la región fronteriza norte sólo desde el 2026-06-01');
   });
 
-  it('declared northern from 2026-01-01 it is classified, and in 2027 refused naming the northern decree', async () => {
+  it('declared northern from 2026-01-01 it is classified through 2027, and in 2028 refused naming the northern decree', async () => {
     const northern = { borderRegion: { region: 'northern', from: '2026-01-01' } };
     expect((await classify({ date: '2026-03-10', issued: true }, MIGRATED, northern)).facts.ivaTrasladado8).toBe(800);
-    const e = await refusal(classify({ date: '2027-01-15', issued: true }, MIGRATED, northern));
-    expect(e.messageKey?.params).toMatchObject({ region: 'northern', gap: 'ended', ended: '2026-12-31' });
+    expect((await classify({ date: '2027-01-15', issued: true }, MIGRATED, northern)).facts.ivaTrasladado8).toBe(800);
+    const e = await refusal(classify({ date: '2028-01-01', issued: true }, MIGRATED, northern));
+    expect(e.messageKey?.params).toMatchObject({ region: 'northern', gap: 'ended', ended: '2027-12-31' });
   });
 
   it('declared southern, a sale of 2020-06-01 predates the southern decree (2021-01-01)', async () => {
