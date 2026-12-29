@@ -135,6 +135,12 @@ output when a connection problem is unclear.
   tenant chain: `--tenant`/`-T` flag > `MNEMOSYNE_TENANT` env > `tenant` in
   config. The flag wins; when it leaves an env value aside, the command says
   so.
+- Files from before the rename are still read when the new one of the same
+  level is absent: `./mnemosine.config.json` (project, so it still outranks
+  any user file) and `~/.mnemosine/config.json` (user). While there is no new
+  user file, `mnemosyne lang` writes into the old one, and the first
+  `init --section ai` save starts `~/.mnemosyne/config.json` as a copy of it,
+  leaving the old file untouched.
 - ONE key inverts the project-before-user order: `locale`. It is read from
   `~/.mnemosyne/config.json` FIRST, because the language belongs to the human
   and not to the repository, so a committed project config cannot pin it —
@@ -144,12 +150,14 @@ output when a connection problem is unclear.
   out loud after writing. The legacy `language` key keeps its OLD order (the
   first file that exists wins entire, project before user) and is still read
   as a fallback below `locale`. `mnemosyne lang --unset` (`unsetUserLocale`)
-  removes `locale` and the legacy `language` from the USER file only, keeps
+  removes `locale` and the legacy `language` from the USER files only (new and
+  pre-rename), keeps
   every other key, and writes nothing when neither is there. With no flag,
   variable or config key choosing one, the language is the entity's: its own
   setting (`entity edit --language`), else its jurisdiction's (Spanish for
   Mexico, English for the United States). The agent uses its session's entity.
-- A second key is read from `~/.mnemosyne/config.json` ALONE: `jobs.run_due`,
+- A second key is read from the user file ALONE (`~/.mnemosyne/config.json`,
+  or the pre-rename one while that is absent): `jobs.run_due`,
   `"adopted"` or `"all"`, which due jobs `jobs run-due` runs on the
   credential of whoever runs it (#646). `adopted` runs only the jobs that
   operator adopted (`jobs adopt <id>`, kept in `~/.mnemosyne/adopted-jobs.json`,
