@@ -77,7 +77,8 @@ del reparto con su fuente (`--capped-amount`; la hoja `ptu allocate`, de
 la MNE-001-943, da esa cifra). Con la clave del panel
 `provision_ptu_mensual` en `si`, `ptu accrue` propone además cada mes, como
 borrador, 1/12 de la estimación anual que da el despacho, y el cierre registra
-la diferencia con la PTU del ejercicio. Qué hace cada motor, y qué
+la diferencia con la PTU del ejercicio. Los dos se niegan en una entidad que no
+lleva libros mexicanos (MNE-001-995). Qué hace cada motor, y qué
 normas no tienen ninguno, está en la tabla «Lo que este sistema devenga, y lo
 que declara no devengar» de `nif-registro`: léela antes de decirle al usuario
 que el sistema calcula algo.

@@ -43,6 +43,8 @@ const mundo = vi.hoisted(() => ({
   periodos: [] as unknown[],
   readiness: undefined as unknown,
   explicacion: undefined as unknown,
+  /** Country and standard of the active entity; none counts as Mexican. */
+  books: {} as { country?: string; accountingStandard?: string },
   /** Cuántas veces se consultó el servicio de cierre: la promesa de que
    * `--check` a secas no toca la base se afirma con este contador. */
   consultas: 0,
@@ -50,7 +52,7 @@ const mundo = vi.hoisted(() => ({
 
 vi.mock('../../src/ai/context.js', () => ({
   bootstrapTenant: () => undefined,
-  resolveEntity: () => Promise.resolve({ tenantId: 'T1', entityId: 'E1', entityName: 'Acme SA' }),
+  resolveEntity: () => Promise.resolve({ tenantId: 'T1', entityId: 'E1', entityName: 'Acme SA', ...mundo.books }),
 }));
 
 vi.mock('../../src/ai/close-service.js', () => ({
@@ -401,6 +403,56 @@ describe('closing preview · la listeza como veredicto', () => {
     expect(sobre.rows).toHaveLength(1);
     expect(sobre.rows[0].canClose).toBe(false);
     expect(sobre.rows[0].checklist).toHaveLength(CASILLAS.length);
+  });
+});
+
+describe('MNE-001-995 · a box of Mexican law asked by its name on other books', () => {
+  const WHY = /does not apply to the books of this entity/;
+  const NOTHING = {
+    codigo: 'rep-missing', item: 'Payments in period have their REP', remedio: 'x',
+    not_applicable_key: 'accounting.close.not_of_these_books', total: 0, renglones: [],
+  };
+  const asked = async (argv: string[], books: typeof mundo.books = { country: 'US', accountingStandard: 'us_gaap' }) => {
+    mundo.periodos = [PERIODO];
+    mundo.readiness = readiness();
+    mundo.explicacion = NOTHING;
+    mundo.books = books;
+    try { return await correr(argv); } finally { mundo.books = {}; }
+  };
+
+  it('closing check names every such box, exits 0 and gives no row', async () => {
+    const r = await asked(['closing', 'check', '--check', 'rep-missing,sat-census-missing', '--json']);
+    expect((JSON.parse(r.out) as { rows: unknown[] }).rows).toEqual([]);
+    expect(r.err).toMatch(/^rep-missing, sat-census-missing: does not apply/m);
+    expect(r.exitCode).toBe(ExitCode.OK);
+  });
+
+  it('for a person it does not say that no box was selected', async () => {
+    const r = await asked(['closing', 'check', '--check', 'rep-missing']);
+    expect(r.err).toMatch(WHY);
+    expect(r.out).not.toContain(renderCasillas([], plain).join('\n').trim());
+  });
+
+  it('a box that is there is still listed and still decides the exit', async () => {
+    const r = await asked(['closing', 'check', '--check', 'rep-missing,bank-lines-unexplained']);
+    expect(r.out).toMatch(/bank-lines-unexplained/);
+    expect(r.err).toMatch(WHY);
+    expect(r.exitCode).toBe(ExitCode.VALIDATION);
+  });
+
+  it('says nothing on NIF books, wherever the entity was incorporated', async () => {
+    const r = await asked(['closing', 'check', '--check', 'rep-missing'], { country: 'US', accountingStandard: 'mx_nif' });
+    expect(r.err).not.toMatch(WHY);
+  });
+
+  it('closing explain gives the reason instead of "nothing to explain"', async () => {
+    const person = await asked(['closing', 'explain', 'rep-missing']);
+    expect(person.out).toMatch(WHY);
+    expect(person.out).not.toMatch(/nothing to explain/);
+    const json = await asked(['closing', 'explain', 'rep-missing', '--json']);
+    expect((JSON.parse(json.out) as { rows: unknown[] }).rows).toEqual([]);
+    expect(json.err).toMatch(WHY);
+    expect([person.exitCode, json.exitCode]).toEqual([ExitCode.OK, ExitCode.OK]);
   });
 });
 

@@ -282,6 +282,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.close.remedy.previous_period_closed': 'mnemosine close  (sin --period cierra siempre el más viejo)',
   'accounting.close.remedy.entries_posted':
     'mnemosine entry post <entry_number>  (o mnemosine review para los pendientes de aprobación)',
+  'accounting.close.not_of_these_books':
+    '{checks}: no aplica a los libros de esta entidad. Mira una obligación de la ley fiscal mexicana, y la entidad ni tiene a México como país ni lleva sus libros en NIF.',
   'error.VALIDATION_ERROR.close_check_unknown': 'Verificación de cierre desconocida "{check}". Las disponibles son: {known}.',
   'error.VALIDATION_ERROR.close_explain_limit': '--limit tiene que ser un entero positivo; llegó {value}.',
   // iva-ppd-reclass.ts
@@ -12148,6 +12150,7 @@ QUÉ QUEDA REGISTRADO
   'ptu.finding.base_law_before_2014': 'La base se calcula como dice el art. 9 de la LISR, ley vigente desde 2014, y {year} es anterior: revísala contra la ley de ese ejercicio. De 2002 a 2013 regía el art. 16 de la LISR 2002, que excluye el ajuste anual por inflación, toma las inversiones a su monto original y suma los dividendos recibidos en acciones. Para usarla, da en --accumulable-income el resultado de su fracción I, en --authorized-deductions el total de su fracción II y en --non-deductible-exempt-pay 0.',
   'ptu.finding.cap_not_applied': 'La PTU es bruta: no se aplicaron los topes por trabajador de la LFT art. 127 fr. VIII (tres meses de salario o el promedio de los últimos tres años, lo que más favorezca al trabajador). Si el reparto da menos, dala con --capped-amount y --cap-source.',
   'error.VALIDATION_ERROR.ptu.regime': 'La entidad tributa en el régimen {regime}: la base de la PTU del art. 9 LISR es la del régimen general (601). No se escribió nada.',
+  'error.VALIDATION_ERROR.ptu.not_mexican_books': 'La PTU no aplica a los libros de esta entidad: está constituida en {country, select, US {Estados Unidos} other {el país {country}}} y no lleva sus libros en NIF. La PTU es una obligación de la Ley Federal del Trabajo de México (LFT arts. 1o. y 117). No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.no_adjustment_period': 'El ejercicio {year} no tiene abierto el periodo de ajustes de cierre (13) donde va el borrador. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.roles_missing': 'No hay cuenta mapeada a {roles} en esta entidad, así que la PTU no tiene dónde registrarse. Agrégala con: npm run backfill:account-roles -- --aplicar, o mapéala con `mnemosine account role set`. No se escribió nada.',
   'error.VALIDATION_ERROR.ptu.other_figures_draft': 'La PTU de {year} ya es el borrador {entry}, con otras cifras. Anúlalo (`mnemosine entry void {entry}`) y vuelve a correr esto. No se escribió nada.',

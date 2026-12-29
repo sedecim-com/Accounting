@@ -6,6 +6,7 @@ import {
   CLOSE_CHECK_CODES,
   CLOSE_CHECK_ITEMS,
   FEES_WITHOUT_WITHHOLDING_ROWS,
+  MEXICAN_CLOSE_CHECKS,
   UNSEALED_PERIODS_OF_YEAR,
   type CloseCheckCode,
   type SubledgerCode,
@@ -29,6 +30,7 @@ import { reconcileAssetRegister } from '../assets/asset-reconcile.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { reconcileCensus } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
+import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { unrevaluedBalancesAtClose } from './fx-revaluation.js';
 import { planMonthlyProvisions } from '../accruals/provisions-run.js';
@@ -66,6 +68,8 @@ export interface ExplicacionDeCierre {
   remedio: string;
   /** Present when the remedy above is the English of this key. */
   remedy_key?: TranslationKey;
+  /** Present, with no row, when the box is not one of this entity's books (MNE-001-995). */
+  not_applicable_key?: TranslationKey;
   /** Cuántos renglones ofensores hay EN TOTAL (renglones puede venir acotado). */
   total: number;
   renglones: RenglonOfensor[];
@@ -702,18 +706,23 @@ export async function explainCloseCheck(
   // consulta filtra por entidad, así que sobre un periodo ajeno (o
   // inexistente) todas devolverían cero renglones — un «limpio» fabricado
   // donde corresponde un 404 por pertenencia (serie TEN).
-  const dueno = await query<{ ok: number }>(
-    `SELECT 1 AS ok FROM fiscal_periods WHERE id = $1 AND entity_id = $2`,
+  const dueno = await query<{ mexican_books: boolean }>(
+    `SELECT ${sqlKeepsMexicanBooks('le')} AS mexican_books
+       FROM fiscal_periods fp JOIN legal_entities le ON le.id = fp.entity_id
+      WHERE fp.id = $1 AND fp.entity_id = $2`,
     [periodId, entityId]
   );
   if (dueno.rows.length === 0) {
     throw new NotFoundError('Fiscal period', periodId);
   }
+  const check = { codigo, item: CLOSE_CHECK_ITEMS[codigo], remedio: REMEDIO_DE[codigo] };
+  // The checklist has no such box for these books: its rows would contradict it.
+  if (!dueno.rows[0].mexican_books && MEXICAN_CLOSE_CHECKS.has(codigo)) {
+    return { ...check, not_applicable_key: 'accounting.close.not_of_these_books', total: 0, renglones: [] };
+  }
   const found = await RUNNERS[codigo](entityId, periodId, limit, language);
   return {
-    codigo,
-    item: CLOSE_CHECK_ITEMS[codigo],
-    remedio: REMEDIO_DE[codigo],
+    ...check,
     ...(codigo in REMEDY_KEYS ? { remedy_key: REMEDY_KEYS[codigo as keyof typeof REMEDY_KEYS] } : {}),
     ...(found.total > 0 ? found : await findingOfTheBox(entityId, periodId, codigo, language)),
   };

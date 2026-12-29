@@ -30,7 +30,9 @@ vi.mock('../../../src/services/ap/ap-controls.js', () => ({
   apReconcile: vi.fn(() => Promise.resolve({ mayor: '0', subdiario: '0', diferencia: '0', cuadra: true })),
 }));
 vi.mock('../../../src/services/inventory/reconcile.js', () => ({ reconcileInventory: vi.fn(() => Promise.resolve({ applies: false })) }));
-vi.mock('../../../src/services/sat-census/reconcile.js', () => ({ reconcileCensus: vi.fn(() => Promise.resolve({ hasLoads: false })) }));
+vi.mock('../../../src/services/sat-census/reconcile.js', async (original) => ({
+  ...(await original<object>()), reconcileCensus: vi.fn(() => Promise.resolve({ hasLoads: false })),
+}));
 vi.mock('../../../src/services/accounting/withholding-accounts.js', () => ({ censusWithholdingLayout: vi.fn(() => Promise.resolve([])) }));
 vi.mock('../../../src/services/payroll/mx/risk-premium-of-next-period.js', () => ({
   censusRiskPremiumOfNextPeriod: vi.fn(() => Promise.resolve({ entities: 0, missing: [] })),
@@ -51,12 +53,15 @@ import { checkMappingCoverageDetallada } from '../../../src/services/accounting/
 import {
   benefitsAccruedParts,
   boxFinding,
+  MEXICAN_CLOSE_CHECKS,
   getPeriodCloseStatus,
   type CloseCheckCode,
   type PeriodCloseStatus,
 } from '../../../src/services/accounting/period-close.js';
 import { validateJournalEntry } from '../../../src/services/accounting/validation.js';
 import { explainCloseCheck } from '../../../src/services/accounting/close-explain.js';
+import { censusWithholdingLayout } from '../../../src/services/accounting/withholding-accounts.js';
+import { reconcileCensus } from '../../../src/services/sat-census/reconcile.js';
 import { planMonthlyProvisions } from '../../../src/services/accruals/provisions-run.js';
 import { getPolicy } from '../../../src/services/policy/policy-service.js';
 import type { JournalEntry, JournalEntryLine } from '../../../src/types/index.js';
@@ -81,11 +86,11 @@ const STOPPED = {
 } as const;
 
 /** A July where every box that can fail does; `over` answers first. */
-function july(over: ReadonlyArray<readonly [fragment: string, rows: Rows]> = []): void {
+function july(over: ReadonlyArray<readonly [fragment: string, rows: Rows]> = [], mexicanBooks = true): void {
   const answers: ReadonlyArray<readonly [fragment: string, rows: Rows]> = [
     ...over,
     ['closes_year', [{
-      tenant_id: 'ten-1', jurisdiction: 'MX', start_date: '2026-07-01', end_date: '2026-07-31', status: 'open',
+      tenant_id: 'ten-1', jurisdiction: 'MX', mexican_books: mexicanBooks, start_date: '2026-07-01', end_date: '2026-07-31', status: 'open',
       period_type: 'regular', closes_year: false,
     }]],
     ['status NOT IN (\'soft_close\'', [{ period_name: 'June 2026', status: 'open' }]],
@@ -212,7 +217,7 @@ describe('MNE-001-1299 · the trial balance box asks for zero', () => {
     july([
       ['ABS(SUM(COALESCE(debit_total', [{ diff }]],
       ['ABS(COALESCE(SUM', [{ d: debit, c: credit, diff }]],
-      ['SELECT 1 AS ok', [{ ok: 1 }]],
+      ['mexican_books\n       FROM fiscal_periods', [{ mexican_books: true }]],
     ]);
 
   it.each([
@@ -234,5 +239,41 @@ describe('MNE-001-1299 · the trial balance box asks for zero', () => {
     adding('100.0000', '100.0000', '0.0000');
     expect((await status('en')).checklist.find((c) => c.codigo === 'trial-balance')).toMatchObject({ is_complete: true });
     expect(await explainCloseCheck('ent-1', 'p-7', 'trial-balance')).toMatchObject({ total: 0, renglones: [] });
+  });
+});
+
+describe('MNE-001-995 · the boxes of Mexican law are for Mexican books', () => {
+  const CENSUS = { hasLoads: true, toFetch: [], toPost: [], cancelledBooked: [], covered: { issued: true, received: false } };
+  /** The same failing July, with a census loaded: on Mexican books all six boxes are there. */
+  const books = async (mexican: boolean): Promise<PeriodCloseStatus> => {
+    vi.mocked(getPolicy).mockClear();
+    vi.mocked(censusWithholdingLayout).mockClear();
+    vi.mocked(reconcileCensus).mockClear().mockResolvedValue(CENSUS as never);
+    vi.mocked(checkMappingCoverageDetallada).mockClear();
+    july([], mexican);
+    return status('en');
+  };
+
+  it('Mexican books have the six', async () => {
+    const codes = (await books(true)).checklist.map((c) => c.codigo);
+    expect([...MEXICAN_CLOSE_CHECKS].filter((code) => !codes.includes(code as CloseCheckCode))).toEqual([]);
+  });
+
+  it('other books have the rest, in the same order, and nothing is read for the six', async () => {
+    const all = (await books(true)).checklist.map((c) => c.codigo);
+    const other = await books(false);
+    expect(other.checklist.map((c) => c.codigo)).toEqual(all.filter((code) => !MEXICAN_CLOSE_CHECKS.has(code)));
+    expect(other.warnings.join('\n')).not.toMatch(/REP|LISR|SAT|rep missing/);
+    expect(vi.mocked(getPolicy).mock.calls.map(([, key]) => key)).not.toContain('agrupador_faltante_al_cierre');
+    for (const read of [checkMappingCoverageDetallada, censusWithholdingLayout, reconcileCensus]) expect(read).not.toHaveBeenCalled();
+  });
+
+  it.each([...MEXICAN_CLOSE_CHECKS])('explaining %s on other books gives its reason and no row', async (code) => {
+    july([['mexican_books\n       FROM fiscal_periods', [{ mexican_books: false }]]]);
+    (query as unknown as Mock).mockClear();
+    expect(await explainCloseCheck('ent-1', 'p-7', code)).toMatchObject({
+      codigo: code, not_applicable_key: 'accounting.close.not_of_these_books', total: 0, renglones: [],
+    });
+    expect(query).toHaveBeenCalledTimes(1);
   });
 });
