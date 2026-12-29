@@ -7,14 +7,11 @@ import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import jwt from 'jsonwebtoken';
-import express, { type Request, type Response } from 'express';
+import type { Request, Response } from 'express';
 import { closeDatabase, query, withTransaction } from '../../src/database/connection.js';
 import { config } from '../../src/config/index.js';
+import { bootstrap } from '../../src/index.js';
 import { authenticate } from '../../src/api/rest/middleware/auth.js';
-import { preAuthRateLimiter } from '../../src/api/rest/middleware/rate-limiter.js';
-import { tenantContext } from '../../src/api/rest/middleware/tenant-context.js';
-import { errorHandler } from '../../src/api/rest/middleware/error-handler.js';
-import payrollRouter from '../../src/api/rest/routes/payroll.js';
 import { resolveIdentity } from '../../src/auth/provisioning.js';
 import { AppError } from '../../src/utils/errors.js';
 import { assertEntityAdministrator } from '../../src/services/accounting/account-service.js';
@@ -375,15 +372,8 @@ describe('taking an entity away', () => {
   });
 
   it('a write that names no entity is refused and writes nothing; one that names the other goes there', async () => {
-    const app = express();
-    app.use(express.json());
-    // Before authenticate, as src/index.ts mounts it.
-    app.use(preAuthRateLimiter);
-    app.use(authenticate);
-    app.use(tenantContext);
-    app.use('/v1/payroll', payrollRouter);
-    app.use(errorHandler);
-    const server = createServer(app);
+    // The API as it is served, with every middleware and mount.
+    const server = createServer(await bootstrap());
     await new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok()));
     const hire = async (entities: string[] | undefined, header?: string) => {
       const number = `E-${randomUUID().slice(0, 8)}`;
