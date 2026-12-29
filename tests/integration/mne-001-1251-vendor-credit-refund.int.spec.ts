@@ -1,15 +1,22 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
+import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
-import { query, closeDatabase } from '../../src/database/connection.js';
+import journalEntriesRouter from '../../src/api/rest/routes/journal-entries.js';
+import { registerEntryCommand } from '../../src/cli/entry-command.js';
+import { exitCodeFor } from '../../src/cli/kernel/index.js';
+import { resetDeclarations } from '../../src/cli/kernel/risk.js';
+import { query, closeDatabase, withTransaction } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
-import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
+import { levantar, pedir, sesionDe } from './helpers/servidor.js';
+import { drainAttestations, reverseJournalEntry, reverseWithinTransaction, voidJournalEntry } from '../../src/services/accounting/posting.js';
 import { addEntrySupport } from '../../src/services/accounting/entry-support-service.js';
 import { refundVendorCredit } from '../../src/services/ap/vendor-credit-refund.js';
 import { unapplyReceivedCreditNote } from '../../src/services/ap/vendor-credit-unapply.js';
 import { crearGrupoDeCotejo } from '../../src/services/banking/match-service.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
+import { getVendorPayment } from '../../src/services/payments/vendor-payment-detail.js';
 import { recordEntryTrace } from '../../src/services/payments/entry-trace-service.js';
 import { applyVendorPayment, recordVendorPayment, reverseVendorPayment, unapplyVendorPayment } from '../../src/services/payments/payment-service.js';
 import { resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
@@ -184,7 +191,11 @@ describe('50.00 of the 116.00 given back', () => {
     c = await credit();
     expect(await keyOf(refund(c, '2026-10-05', '116.01'))).toBe('vendor_credit.refund.exceeds_left');
     expect(await keyOf(refund(c, '2026-10-05', '50.005'))).toBe('vendor_credit.refund.amount_invalid');
-    expect(await keyOf(refund(c, '2026-10-05', '0'))).toBe('vendor_credit.refund.amount_invalid');
+    for (const typed of ['0', '0.00', '', 'abc', '1,0.00', '0x10', '1e1', '-5', ' ', 'Infinity', 'NaN']) {
+      await expect(refund(c, '2026-10-05', typed), typed).rejects.toMatchObject({
+        statusCode: 422, messageKey: { key: 'vendor_credit.refund.amount_invalid', params: { credit: c.number, amount: typed } },
+      });
+    }
     expect(await keyOf(refund(c, '2026-09-09', '50.00'))).toBe('vendor_credit.refund.date');
     expect(await keyOf(refund(c, '2999-01-01', '50.00'))).toBe('vendor_credit.refund.date');
     expect(await refundsPosted(c)).toBe(0);
@@ -205,7 +216,7 @@ describe('50.00 of the 116.00 given back', () => {
     expect([await left(c), await onAccount()]).toEqual([null, '0.00']);
     const off = await unapplyVendorPayment(f.entityId, c.id, { billId: other.id, reason: 'wrong bill', date: '2026-10-07' }, f.userId);
     expect(off.remainingOnAccount).toBe('66.00');
-    expect(await keyOf(refund(c, '2026-10-06', '1.00'))).toBe('vendor_credit.refund.date');
+    expect(await keyOf(refund(c, '2026-10-06', '1.00'))).toBe('vendor_credit.refund.not_free_on_date');
   }, 180_000);
 
   it('the note is not undone, nor the balance reversed as a payment, while the refund stands', async () => {
@@ -221,7 +232,7 @@ describe('50.00 of the 116.00 given back', () => {
     expect(await onAccount()).toBe('116.00');
     const other = await bill();
     expect(await keyOf(apply(c, other, '116.00', '2026-10-14'))).toBe('payment.apply.date_before_last_event');
-    expect(await keyOf(refund(c, '2026-10-14', '116.00'))).toBe('vendor_credit.refund.date');
+    expect(await keyOf(refund(c, '2026-10-14', '116.00'))).toBe('vendor_credit.refund.not_free_on_date');
     expect(await keyOf(undoNote(c, '2026-10-14'))).toBe('vendor_credit.unapply.before_credit_undo');
     expect(await undoNote(c, '2026-10-20')).toMatchObject({ credit: { number: c.number, amount: '116.00' } });
     expect(await onAccount()).toBe('0.00');
@@ -259,6 +270,111 @@ describe('what it refuses, and what two at once leave', () => {
       await set('open');
     }
     await refund(c, '2026-10-05');
+  }, 180_000);
+});
+
+describe('the mirror that undid a refund', () => {
+  const MIRROR = { code: 'REFUND_MIRROR_NOT_REVERSIBLE', messageKey: { key: 'error.REFUND_MIRROR_NOT_REVERSIBLE' } };
+  let c: Credit;
+  let first: { entryId: string; entryNumber: string };
+  let mirror: { id: string; entry_number: string };
+
+  /** One `entry` leaf in process: its exit code and what it refused. */
+  async function entryLeaf(...argv: string[]): Promise<{ code: number; key?: string }> {
+    const plain = Object.fromEntries(['dim', 'bold', 'cyan', 'red', 'green', 'yellow'].map((k) => [k, String]));
+    let code = 0;
+    let key: string | undefined;
+    const write = process.stdout.write.bind(process.stdout);
+    process.stdout.write = (() => true) as typeof process.stdout.write;
+    try {
+      resetDeclarations();
+      const program = new Command('mnemosine').exitOverride();
+      registerEntryCommand(program, {
+        palette: plain, shutdown: (n: number) => { code = n; }, home: '/tmp/mnemosine-tests-no-home',
+        reportError: (e: { key?: string }) => { key = e.key; code = exitCodeFor(e); },
+      } as never);
+      await program.parseAsync(['node', 'mnemosine', 'entry', ...argv, '--reason', 'by mistake', '-e', f.entityId, '-t', f.tenantId]);
+    } finally {
+      process.stdout.write = write;
+    }
+    return { code, key };
+  }
+
+  it('is refused by the terminal, the API and any path to the reversal, so the money is never free twice', async () => {
+    const start = Number(await onAccount());
+    c = await credit();
+    first = await refund(c, '2026-10-05');
+    mirror = await undoRefund(first.entryId, '2026-10-15');
+    expect(Number(await onAccount()) - start).toBe(116);
+
+    await expect(reverseJournalEntry(mirror.id, f.userId, { reason: 'x', reversalDate: '2026-10-16' })).rejects.toMatchObject({
+      ...MIRROR,
+      messageKey: { ...MIRROR.messageKey, params: { entry: mirror.entry_number, refund: first.entryNumber, document: c.number, command: 'vendor-credit refund record' } },
+    });
+    await expect(voidJournalEntry(mirror.id, f.userId, 'x', { mirrorDate: '2026-10-16' })).rejects.toMatchObject(MIRROR);
+    // `batch reverse`, the closing and the documents' undos all post through this core.
+    await expect(withTransaction(async (client) => {
+      const { rows: [entry] } = await client.query(`SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE`, [mirror.id]);
+      return reverseWithinTransaction(client, entry, f.userId, 'x', '2026-10-16');
+    })).rejects.toMatchObject(MIRROR);
+
+    for (const verb of ['reverse', 'void']) {
+      for (const flag of ['--dry-run', '--yes']) {
+        expect(await entryLeaf(verb, mirror.entry_number, flag), `${verb} ${flag}`).toEqual({ code: 5, key: MIRROR.messageKey.key });
+      }
+    }
+    const s = await levantar([['/v1/journal-entries', journalEntriesRouter]], sesionDe(f));
+    try {
+      for (const [route, body] of [['reverse', {}], ['void', { reason: 'by mistake' }]] as const) {
+        const answer = await pedir(s, 'POST', `/v1/journal-entries/${mirror.id}/${route}`, body);
+        expect([answer.status, (answer.body.errors as Array<{ code: string }>)[0].code], route).toEqual([422, MIRROR.code]);
+      }
+    } finally {
+      await s.cerrar();
+    }
+    expect(Number(await onAccount()) - start).toBe(116);
+  }, 180_000);
+
+  it('the refund is recorded again instead, once, and `payment show` lists both', async () => {
+    const again = await refund(c, '2026-10-15');
+    expect(await keyOf(refund(c, '2026-10-15'))).toBe('vendor_credit.refund.nothing_left');
+    expect((await getVendorPayment(f.entityId, c.number)).refunds).toEqual([
+      { entry_number: first.entryNumber, date: '2026-10-05', amount: '116.00', reversed_on: '2026-10-15' },
+      { entry_number: again.entryNumber, date: '2026-10-15', amount: '116.00', reversed_on: null },
+    ]);
+  }, 60_000);
+});
+
+describe('the day of a refund recorded after a later correction', () => {
+  it('66.00 never used go back on their day, though 50.00 were taken off a bill later', async () => {
+    const c = await credit();
+    const other = await bill();
+    await apply(c, other, '50.00', '2026-10-06');
+    await unapplyVendorPayment(f.entityId, c.id, { billId: other.id, reason: 'wrong bill', date: '2026-10-20' }, f.userId);
+    // Free from 10 October on: 66.00 until the 19th, 116.00 from the 20th.
+    await expect(refund(c, '2026-10-10', '66.01')).rejects.toMatchObject({
+      messageKey: { key: 'vendor_credit.refund.not_free_on_date', params: { credit: c.number, date: '2026-10-10', free: '66.00', amount: '66.01', since: '2026-10-20' } },
+    });
+    expect((await refund(c, '2026-10-10', '66.00')).leftAfter).toBe('50.00');
+    expect([await left(c, '2026-10-09'), await left(c, '2026-10-10'), await left(c, '2026-10-20')]).toEqual(['66.00', null, '50.00']);
+    await refund(c, '2026-10-20');
+  }, 180_000);
+
+  it('a later use counts too: free on the day itself is not enough', async () => {
+    const c = await credit();
+    const other = await bill();
+    await apply(c, other, '116.00', '2026-10-10');
+    await unapplyVendorPayment(f.entityId, c.id, { billId: other.id, reason: 'wrong bill', date: '2026-10-20' }, f.userId);
+    expect(await left(c, '2026-10-05')).toBe('116.00');
+    expect(await keyOf(refund(c, '2026-10-05', '1.00'))).toBe('vendor_credit.refund.not_free_on_date');
+    await refund(c, '2026-10-20');
+  }, 180_000);
+
+  it('undone on its own day, a refund is recorded again on that day', async () => {
+    const c = await credit();
+    const wrong = await refund(c, '2026-10-05', '100.00');
+    await undoRefund(wrong.entryId, '2026-10-05');
+    expect((await refund(c, '2026-10-05')).leftAfter).toBe('0.00');
   }, 180_000);
 });
 
@@ -300,5 +416,25 @@ describe('the bank and the vouchers', () => {
     expect([traced.hallazgos, traced.puedeEntregarse]).toEqual([[], true]);
     // Its CFDI is already declared, so it is not linked a second time.
     expect(await keyOf(addEntrySupport(f.entityId, done.entryId, c.note, f.userId))).toBe('error.VALIDATION_ERROR.entry_support.origin_declares_cfdi');
+  }, 180_000);
+
+  it('the mirror of a refund is held for its trace as the mirror of a payment is', async () => {
+    const vouchers = async () => (await generarPolizas(f.entityId, { periodo: f.periodos[12], solicitud: { tipo: 'AF', numOrden: 'ABC1234567/26' }, dryRun: true })).hallazgos;
+    const c = await credit();
+    const done = await refund(c, '2026-12-01');
+    const undone = await undoRefund(done.entryId, '2026-12-02');
+    const paid = await recordVendorPayment(
+      { entityId: f.entityId, counterpartyId: vendorId, paymentAmount: '1160.00', paymentDate: '2026-12-01', paymentMethod: 'spei', bankAccountId: bankId,
+        applications: [{ documentId: (await bill()).id, amountApplied: '1160.00', discountAmount: '0' }] } as never, f.userId
+    );
+    const [payment] = (await reverseVendorPayment(f.entityId, paid.paymentId, { reason: 'returned', date: '2026-12-02' }, f.userId)).reversals;
+    const held = (entry: string) => vouchers().then((all) => all.filter((h) => h.referencia === entry).map((h) => [h.check, h.severity]));
+    expect(await held(undone.entry_number)).toEqual([['poliza-con-dinero-sin-rastro', 'blocking']]);
+    expect(await held(payment.entryNumber)).toEqual(await held(undone.entry_number));
+    await expect(recordEntryTrace(
+      f.entityId, undone.id,
+      { bankAccountId: bankId, method: 'other', satMethod: '99', beneficiary: 'Entidad de Prueba SA de CV', beneficiaryRfc: 'EPR010101AB1' } as never,
+      'bank statement', f.userId
+    )).rejects.toThrow();
   }, 180_000);
 });

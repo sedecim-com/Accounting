@@ -261,6 +261,13 @@ describe('credit-note refund record', () => {
       .toBe('credit_note.apply.date_before_undo');
     expect((await left('2026-10-04'))[0]).toBe('0.00');
     expect((await left('2026-10-05'))[0]).toBe('232.00');
+    // MNE-001-1251: reversed, that mirror would put the refund back while the note is free already.
+    const [mirror] = (await query<{ id: string }>(
+      `SELECT reversed_by_entry_id AS id FROM journal_entries WHERE id = $1 AND entity_id = $2`, [done.entryId, f.entityId])).rows;
+    await expect(reverseJournalEntry(mirror.id, f.userId, { reason: 'x', reversalDate: '2026-10-06' })).rejects.toMatchObject({
+      code: 'REFUND_MIRROR_NOT_REVERSIBLE',
+      messageKey: { key: 'error.REFUND_MIRROR_NOT_REVERSIBLE', params: { refund: done.entryNumber, document: done.creditNoteNumber, command: 'credit-note refund record' } },
+    });
     await sale(f, '2026-09-01'); // September has acts to subtract the refund from (MNE-001-1309).
     expect(box(await paper(f, 10))).toEqual(['200.00', '32.00']);
   });

@@ -2437,7 +2437,8 @@ Options:
                            the same key and payload returns the recorded result
   -h, --help               display help for command
 
-It moves no money: it records a deposit already received. It leaves the VAT alone: the note already lowered the creditable VAT in its own month (LIVA art. 7). `entry reverse` on its entry undoes it, and the balance is available again from the day of the mirror.
+It moves no money: it records a deposit already received. It leaves the VAT alone: for returned goods and discounts, the creditable VAT goes down in the month of the return or the discount (LIVA art. 7, third paragraph), and the note already lowered it. If it was an advance or a deposit the vendor gives back, that paragraph names the month you receive it, and here the note decided the month when it was posted: check it if they differ.
+Undo it with `entry reverse` on its entry, and the balance is free from the day of the mirror: if it was a mistake, pass `--date` with the day of the refund. The mirror is not reversed; the refund is recorded again. Nor does it take a payment trace, so `e-accounting voucher generate` holds its month while the policy `anexo24_voucher_money_without_trace` is `block`, as with the mirror of `payment reverse`.
 
 Examples:
   mnemosine vendor-credit refund record VCR-2026-00001 --dry-run
@@ -7094,7 +7095,7 @@ Options:
                            the same key and payload returns the recorded result
   -h, --help               display help for command
 
-It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names.
+It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names; the mirror is not reversed, the refund is recorded again.
 
 Examples:
   mnemosine credit-note refund record CN-2026-00007 --dry-run

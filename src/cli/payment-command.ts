@@ -1052,6 +1052,9 @@ function printVendorPayment(vp: VendorPaymentDetail, p: Palette): void {
       { format: 'table', numeric: ['applied', 'discount', 'vat_withheld_parked'] }
     );
   }
+  for (const r of vp.refunds) {
+    out.write(`  ${t('ap.payment.show.refund', { amount: r.amount, date: r.date, entry: r.entry_number, live: r.reversed_on === null ? 'yes' : 'no', reversed: r.reversed_on ?? '' })}\n`);
+  }
   if (vp.withholdings.length > 0) {
     out.write(`\n${p.bold(t('ap.payment.show.withholdings'))} ${p.dim(`(${vp.withholdings.length})`)}\n`);
     render(

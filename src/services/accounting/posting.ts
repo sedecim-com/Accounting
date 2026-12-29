@@ -904,6 +904,14 @@ export async function reverseWithinTransaction(
       { key: 'error.ALREADY_REVERSED', params: { entry: entry.entry_number } }
     );
   }
+  // MNE-001-1251: nor is the mirror that undid a refund of a credit note, a
+  // vendor's or a customer's: the refund is recorded again. Loaded on demand,
+  // as below: ap/ and ar/ import this module.
+  if (entry.reverses_entry_id) {
+    const { refundMirrorRefusal } = await import('./refund-mirror.js');
+    const refusal = await refundMirrorRefusal(client, entry);
+    if (refusal) throw refusal;
+  }
   // MNE-001-879: the entry of an approved asset disposal is not reversed
   // while its asset is `disposed`. Every door that reverses or voids an entry
   // comes through here; `asset restore` gives the asset back its state first,

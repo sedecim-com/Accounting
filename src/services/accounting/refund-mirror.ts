@@ -1,0 +1,41 @@
+import type { Queryable } from '../../utils/sequence.js';
+import { AccountingError } from '../../utils/errors.js';
+import { VENDOR_CREDIT_REFUND_SOURCE } from '../ap/vendor-credit-balance.js';
+import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
+
+// ============================================================
+// MNE-001-1251 (#1529) · THE MIRROR OF A REFUND IS NOT REVERSED
+//
+// The money given back on a credit note, by a vendor or to a customer, has no
+// record but its entry: what the note has left subtracts the refunds with no
+// posted mirror (`creditLeftSql`, `noteRefundedSql`). Reversing that mirror
+// puts the money back in the ledger and leaves the refund undone for every
+// reader, so the same amount could be given back twice. The refund is recorded
+// again instead, with its own entry, date and audit row.
+// ============================================================
+
+const REFUND_COMMANDS: Readonly<Record<string, string>> = {
+  [VENDOR_CREDIT_REFUND_SOURCE]: 'vendor-credit refund record',
+  [CREDIT_NOTE_REFUND_SOURCE]: 'credit-note refund record',
+};
+
+/** The keyed refusal when `entry` is the mirror of a refund's entry, naming what to run instead; null for any other. */
+export async function refundMirrorRefusal(
+  db: Queryable,
+  entry: { entity_id: string; entry_number: string; reverses_entry_id: string | null }
+): Promise<AccountingError | null> {
+  if (!entry.reverses_entry_id) return null;
+  const { rows: [undone] } = await db.query<{ refund: string; source: string; document: string }>(
+    `SELECT e.entry_number AS refund, e.source_type AS source, COALESCE(vp.payment_number, cn.credit_note_number) AS document
+       FROM journal_entries e
+       LEFT JOIN vendor_payments vp ON vp.id = e.source_id AND vp.entity_id = e.entity_id AND e.source_type = $3
+       LEFT JOIN credit_notes cn ON cn.id = e.source_id AND cn.entity_id = e.entity_id AND e.source_type = $4
+      WHERE e.id = $1 AND e.entity_id = $2 AND e.source_type IN ($3, $4)`,
+    [entry.reverses_entry_id, entry.entity_id, VENDOR_CREDIT_REFUND_SOURCE, CREDIT_NOTE_REFUND_SOURCE]
+  );
+  if (!undone) return null;
+  return new AccountingError('REFUND_MIRROR_NOT_REVERSIBLE', {
+    key: 'error.REFUND_MIRROR_NOT_REVERSIBLE',
+    params: { entry: entry.entry_number, refund: undone.refund, document: undone.document, command: REFUND_COMMANDS[undone.source] },
+  });
+}

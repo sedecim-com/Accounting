@@ -2900,6 +2900,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '"{value}" no es una respuesta de inventory_nrv_writedown_credit: una baja se abona a una de {options}. Corrígela con mnemosine pending. No se escribió nada.',
   'error.INVENTORY_NRV_RECOVERY_US_GAAP':
     'La recuperación de {amount} del artículo {code} no se propone en libros US GAAP: los manuales de este sistema no llevan la regla de US GAAP sobre ella, y espera el trabajo de Estados Unidos de la liberación 1.2. La baja se queda como está. No se escribió nada.',
+  'error.REFUND_MIRROR_NOT_REVERSIBLE':
+    'La póliza {entry} deshizo la devolución {refund} de {document}, y no se reversa ni se anula: la devolución seguiría deshecha y el mismo dinero podría devolverse dos veces. Si el dinero sí se devolvió, regístralo de nuevo con mnemosine {command} {document} --date <día>. No se escribió nada.',
   'error.INVENTORY_NRV_NOT_REVERSIBLE':
     'La póliza {entry} dio de baja el artículo {code} a su valor neto de realización, o lo recuperó: reversarla o anularla sola dejaría al artículo, o a la baja de la que parte su siguiente captura, sin cuadrar con los libros. Corrígela con otra captura, mnemosine inventory nrv record {code} --nrv <importe> --as-of <fecha> --source "...", con su misma fecha o una posterior: la diferencia espera como su propio borrador. No se escribió nada.',
   'error.MISSING_ROLE_ACCOUNT.inventory_nrv':
@@ -8645,6 +8647,7 @@ QUÉ QUEDA REGISTRADO
   'ap.payment.show.entry': 'Póliza',
   'ap.payment.show.reversed': 'Reversado',
   'ap.payment.show.applications': 'Aplicaciones',
+  'ap.payment.show.refund': 'Devueltos {amount} el {date} ({entry}){live, select, yes {} other {, deshecho el {reversed}}}',
   'ap.payment.show.withholdings': 'Retenido en las facturas que paga',
   'ap.payment.show.withholdings_whole':
     'La póliza de cada factura abona sus retenciones completas, sea cual sea la parte de la factura que cubre este pago.',
@@ -13563,7 +13566,7 @@ QUÉ QUEDA REGISTRADO
   'help.credit_note.refund.record.option.bank':
     'cuenta bancaria de la que salió, por nombre o id; sin ella, la única de la entidad; con varias, se niega',
   'help.credit_note.refund.record.footer':
-    'No mueve dinero: registra una transferencia ya hecha. Una nota sobre una venta ya cobrada baja el IVA del mes en que se devuelve, o en que se aplica a otra factura, y no el del mes en que se emite (RLIVA art. 24). `entry reverse` lo deshace, con la póliza que nombra `credit-note show`.\n' +
+    'No mueve dinero: registra una transferencia ya hecha. Una nota sobre una venta ya cobrada baja el IVA del mes en que se devuelve, o en que se aplica a otra factura, y no el del mes en que se emite (RLIVA art. 24). `entry reverse` lo deshace, con la póliza que nombra `credit-note show`; el espejo no se reversa, la devolución se registra de nuevo.\n' +
     '\nEjemplos:\n' +
     '  mnemosine credit-note refund record CN-2026-00007 --dry-run\n' +
     '  mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"',
@@ -13847,7 +13850,9 @@ QUÉ QUEDA REGISTRADO
   'vendor_credit.refund.amount_invalid': 'La devolución de {credit} es un importe mayor que cero y con dos decimales a lo más; llegó "{amount}". No se escribió nada.',
   'vendor_credit.refund.exceeds_left': 'A {credit} le quedan {left} y la devolución es de {amount}. No se escribió nada.',
   'vendor_credit.refund.date':
-    'La devolución de {credit} se fecha del {from}, el día de la nota o de la última vez que se quitó de un gasto o se deshizo una devolución, al {to}: {date} queda fuera. No se escribió nada.',
+    'La devolución de {credit} se fecha del {from}, el día de la nota, al {to}: {date} queda fuera. No se escribió nada.',
+  'vendor_credit.refund.not_free_on_date':
+    'La devolución de {credit} es de {amount} y desde el {date} no los tuvo libres siempre: hubo un día en que sólo le quedaban {free}, porque lo demás liquidaba un gasto o ya estaba devuelto. Los tiene libres desde el {since}: fecha la devolución ese día o después. No se escribió nada.',
   'ap.vendor_credit.refund.confirm':
     '¿Registrar que el proveedor devolvió {amount} {currency} de {credit} el {date}? Al saldo le quedan {before} → {after}. Contabiliza una póliza: bancos contra anticipo a proveedores.',
   'ap.vendor_credit.refund.idempotency_hit': '↩ Llave repetida: "{key}" ya registró esta devolución ({entry}). No se volvió a escribir nada; éste es el resultado registrado.',
@@ -13864,7 +13869,8 @@ QUÉ QUEDA REGISTRADO
     'cuenta bancaria a la que entró, por nombre o id; sin ella, la única de la entidad; con varias, se niega',
   'help.vendor_credit.refund.record.option.dry_run': 'recorre el camino real y lo revierte al final',
   'help.vendor_credit.refund.record.footer':
-    'No mueve dinero: registra un depósito que ya entró. No toca el IVA: la nota ya bajó el acreditable en su mes (LIVA art. 7o.). `entry reverse` sobre su póliza lo deshace, y el saldo vuelve a estar disponible desde el día del espejo.\n' +
+    'No mueve dinero: registra un depósito que ya entró. No toca el IVA: en devoluciones de bienes y descuentos, el acreditable baja en el mes de la devolución o del descuento (LIVA art. 7o., tercer párrafo), y la nota ya lo bajó. Si era un anticipo o un depósito que el proveedor te regresa, ese párrafo nombra el mes en que lo recibes, y aquí el mes lo decidió la nota cuando se contabilizó: revísalo si no es el mismo.\n' +
+    'Se deshace con `entry reverse` sobre su póliza, y el saldo queda libre desde el día del espejo: si fue un error, pasa `--date` con el día de la devolución. El espejo no se reversa; la devolución se registra de nuevo. Tampoco lleva rastro de pago, así que `e-accounting voucher generate` detiene su mes mientras la política `anexo24_voucher_money_without_trace` esté en `block`, como con el espejo de `payment reverse`.\n' +
     '\nEjemplos:\n' +
     '  mnemosine vendor-credit refund record VCR-2026-00001 --dry-run\n' +
     '  mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05 --bank "Operativa BBVA"',

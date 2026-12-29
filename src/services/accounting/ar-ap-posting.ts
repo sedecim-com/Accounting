@@ -2572,8 +2572,9 @@ export async function postCreditNoteRefundEntry(
 /**
  * MNE-001-1251 · The money a vendor gave back of the balance its credit note
  * left: the bank against the advances to vendors, where the note's entry put
- * it. No VAT line: the note's own entry took it out of 1130 in its month (LIVA
- * art. 7o., third paragraph). The reference is the note's UUID, as on the
+ * it. No VAT line: the note's own entry took it out of 1130, in the month of the
+ * return or the discount (LIVA art. 7o., third paragraph; for an advance given
+ * back, in the month the note was posted). The reference is the note's UUID, as on the
  * note's entry, so the voucher carries that CFDI (CONTRACT: Anexo 24 vouchers).
  */
 export async function postVendorCreditRefundEntry(

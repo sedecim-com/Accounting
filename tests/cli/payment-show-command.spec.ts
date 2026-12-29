@@ -35,6 +35,7 @@ const PAYMENT = {
   ],
   withholdings: [{ bill_number: 'BILL-2026-00007', account_code: '2141', account_name: 'ISR Retenido', amount: '100.00', currency_code: 'MXN' }],
   withholdings_not_located: [] as string[],
+  refunds: [] as { entry_number: string; date: string; amount: string; reversed_on: string | null }[],
 };
 
 let out = '';
@@ -96,6 +97,19 @@ describe('payment show (MNE-001-744)', () => {
     expect(out).toContain('Withheld on the bills it pays (1)');
     expect(out).toMatch(/BILL-2026-00007.*2141.*100\.00.*MXN/);
     expect(err).toContain('The entry of each bill credits its withholdings whole');
+  });
+
+  it('a balance of a credit note lists the money given back, and the day a refund was undone', async () => {
+    vi.mocked(getVendorPayment).mockResolvedValue({
+      ...PAYMENT, payment_number: 'VCR-2026-00001', applications: [], withholdings: [],
+      refunds: [
+        { entry_number: 'JE-2026-00050', date: '2026-10-05', amount: '116.00', reversed_on: '2026-10-15' },
+        { entry_number: 'JE-2026-00052', date: '2026-10-15', amount: '50.00', reversed_on: null },
+      ],
+    });
+    await run(['payment', 'show', 'VCR-2026-00001']);
+    expect(out).toContain('Given back 116.00 on 2026-10-05 (JE-2026-00050), undone on 2026-10-15\n');
+    expect(out).toContain('Given back 50.00 on 2026-10-15 (JE-2026-00052)\n');
   });
 
   it('a cheque says its number and its cashing, and a reversed payment its day', async () => {

@@ -3241,6 +3241,8 @@ export const EN = {
     '"{value}" is not an answer of inventory_nrv_writedown_credit: a write-down is credited to one of {options}. Fix it with mnemosine pending. Nothing was written.',
   'error.INVENTORY_NRV_RECOVERY_US_GAAP':
     'The recovery of {amount} on item {code} is not proposed on US GAAP books: the manuals of this system do not carry the US GAAP rule on it, and it waits for the United States work of release 1.2. The write-down stays as it is. Nothing was written.',
+  'error.REFUND_MIRROR_NOT_REVERSIBLE':
+    'Entry {entry} undid the refund {refund} of {document}, and it is neither reversed nor voided: the refund would stay undone and the same money could be given back twice. If the money was given back after all, record it again with mnemosine {command} {document} --date <day>. Nothing was written.',
   'error.INVENTORY_NRV_NOT_REVERSIBLE':
     'Entry {entry} wrote item {code} down to its net realizable value, or recovered it: reversing or voiding it alone would leave the item, or the write-down its next capture starts from, out of step with the ledger. Correct it with another capture, mnemosine inventory nrv record {code} --nrv <amount> --as-of <date> --source "...", dated on it or later: the difference waits as its own draft. Nothing was written.',
   'error.MISSING_ROLE_ACCOUNT.inventory_nrv':
@@ -9641,6 +9643,7 @@ WHAT IS RECORDED
   'ap.payment.show.entry': 'Ledger entry',
   'ap.payment.show.reversed': 'Reversed',
   'ap.payment.show.applications': 'Applications',
+  'ap.payment.show.refund': 'Given back {amount} on {date} ({entry}){live, select, yes {} other {, undone on {reversed}}}',
   'ap.payment.show.withholdings': 'Withheld on the bills it pays',
   'ap.payment.show.withholdings_whole':
     'The entry of each bill credits its withholdings whole, whatever part of the bill this payment covers.',
@@ -14828,7 +14831,7 @@ WHAT IS RECORDED
   'help.credit_note.refund.record.option.bank':
     "bank account it left from, by name or id; without it, the entity's only one; with several, it is refused",
   'help.credit_note.refund.record.footer':
-    'It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names.\n' +
+    'It moves no money: it records a transfer already made. A note on a sale already collected lowers the VAT of the month it is refunded, or applied to another invoice, and not of the month it is issued (RLIVA art. 24). `entry reverse` undoes it, with the entry `credit-note show` names; the mirror is not reversed, the refund is recorded again.\n' +
     '\nExamples:\n' +
     '  mnemosine credit-note refund record CN-2026-00007 --dry-run\n' +
     '  mnemosine credit-note refund record CN-2026-00007 --date 2026-09-15 --bank "Operativa BBVA"',
@@ -15111,7 +15114,9 @@ WHAT IS RECORDED
   'vendor_credit.refund.amount_invalid': 'The refund of {credit} is an amount above zero, with two decimals at most; got "{amount}". Nothing was written.',
   'vendor_credit.refund.exceeds_left': '{credit} has {left} left and the refund is {amount}. Nothing was written.',
   'vendor_credit.refund.date':
-    'The refund of {credit} is dated from {from}, the day of the note or of the last time it was taken off a bill or a refund of it undone, to {to}: {date} is outside. Nothing was written.',
+    'The refund of {credit} is dated from {from}, the day of the note, to {to}: {date} is outside. Nothing was written.',
+  'vendor_credit.refund.not_free_on_date':
+    'The refund of {credit} is {amount}, and from {date} on it did not always have that much free: on one day it had only {free} left, because the rest settled a bill or was already given back. It is free from {since}: date the refund on that day or later. Nothing was written.',
   'ap.vendor_credit.refund.confirm':
     'Record that the vendor gave back {amount} {currency} of {credit} on {date}? The balance has {before} → {after} left. It posts an entry: bank against advances to vendors.',
   'ap.vendor_credit.refund.idempotency_hit': '↩ Idempotency hit: the key "{key}" already recorded this refund ({entry}). Nothing was written again; this is the recorded result.',
@@ -15128,7 +15133,8 @@ WHAT IS RECORDED
     "bank account it came into, by name or id; without it, the entity's only one; with several, it is refused",
   'help.vendor_credit.refund.record.option.dry_run': 'walks the real path and rolls it back at the end',
   'help.vendor_credit.refund.record.footer':
-    'It moves no money: it records a deposit already received. It leaves the VAT alone: the note already lowered the creditable VAT in its own month (LIVA art. 7). `entry reverse` on its entry undoes it, and the balance is available again from the day of the mirror.\n' +
+    'It moves no money: it records a deposit already received. It leaves the VAT alone: for returned goods and discounts, the creditable VAT goes down in the month of the return or the discount (LIVA art. 7, third paragraph), and the note already lowered it. If it was an advance or a deposit the vendor gives back, that paragraph names the month you receive it, and here the note decided the month when it was posted: check it if they differ.\n' +
+    'Undo it with `entry reverse` on its entry, and the balance is free from the day of the mirror: if it was a mistake, pass `--date` with the day of the refund. The mirror is not reversed; the refund is recorded again. Nor does it take a payment trace, so `e-accounting voucher generate` holds its month while the policy `anexo24_voucher_money_without_trace` is `block`, as with the mirror of `payment reverse`.\n' +
     '\nExamples:\n' +
     '  mnemosine vendor-credit refund record VCR-2026-00001 --dry-run\n' +
     '  mnemosine vendor-credit refund record VCR-2026-00001 --amount 50.00 --date 2026-10-05 --bank "Operativa BBVA"',

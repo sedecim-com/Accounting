@@ -8,7 +8,7 @@ import { postVendorCreditRefundEntry } from '../accounting/ar-ap-posting.js';
 import { resolveOwnAccount } from '../payments/own-bank-account.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
 import { todayFor } from '../policy/today.js';
-import { VENDOR_CREDIT_METHOD, vendorCreditUse } from './vendor-credit-balance.js';
+import { VENDOR_CREDIT_METHOD, vendorCreditLeftFrom, vendorCreditUse } from './vendor-credit-balance.js';
 
 // ============================================================
 // A VENDOR GIVES BACK IN MONEY WHAT ITS CREDIT NOTE LEFT (MNE-001-1251, #1529)
@@ -23,8 +23,14 @@ import { VENDOR_CREDIT_METHOD, vendorCreditUse } from './vendor-credit-balance.j
 // CR the advances to vendors, on the day of the deposit. THE ENTRY IS THE
 // RECORD: no second figure is stored, every reader subtracts the standing
 // refund entries (`creditLeftSql`), and `entry reverse` on the entry is the
-// whole undo, from the day of its mirror. No VAT moves: the note lowered the
-// creditable VAT in its own month (LIVA art. 7o., third paragraph).
+// undo, from the day of its mirror; the mirror itself is not reversed, the
+// refund is recorded again (refund-mirror.ts).
+//
+// No VAT moves. LIVA art. 7o., third paragraph: whoever returns goods or
+// receives a discount lowers the creditable VAT in the month of the return or
+// the discount, and the note's entry already did. For an advance or a deposit
+// given back the paragraph names the month it is received; this module does
+// not tell those apart, and the note decided the month when it was posted.
 // ============================================================
 
 export interface VendorCreditRefundResult {
@@ -56,8 +62,8 @@ class RefundDryRunRollback extends Error {
  * or its id), in one transaction with its entry and its audit row. Without
  * `amount`, all it has left; without `date`, today in the entity's zone.
  * Refused, writing nothing: what is not such a balance; one reversed or with
- * nothing left; more than it has left; and a day before the note, before the
- * balance was last taken off a bill or a refund of it undone, or in the future.
+ * nothing left; more than it has left, today or on any day from `date` on; and
+ * a day before the note or in the future.
  * A closed period refuses the entry. Without `bankAccountId`, the entity's only
  * bank account, or a refusal naming them (`resolveOwnAccount`).
  */
@@ -89,10 +95,12 @@ export async function refundVendorCredit(
     if (credit.status !== 'completed' || !left.greaterThan(0)) {
       throw new ConflictError({ key: 'vendor_credit.refund.nothing_left', params: { ...named, status: credit.status } });
     }
-    const amount = new Decimal(args.amount ?? left);
-    if (!amount.isFinite() || !amount.greaterThan(0) || amount.decimalPlaces() > 2) {
-      throw new ValidationError({ key: 'vendor_credit.refund.amount_invalid', params: { ...named, amount: String(args.amount) } }, 'amount');
+    // The figure as typed, before it is a number: Decimal reads `0x10` and `1e1`, and throws on `abc`.
+    const typed = (args.amount ?? left.toFixed(2)).trim();
+    if (!/^\d+(\.\d{1,2})?$/.test(typed) || !new Decimal(typed).greaterThan(0)) {
+      throw new ValidationError({ key: 'vendor_credit.refund.amount_invalid', params: { ...named, amount: args.amount ?? typed } }, 'amount');
     }
+    const amount = new Decimal(typed);
     if (amount.greaterThan(left)) {
       throw new ValidationError({
         key: 'vendor_credit.refund.exceeds_left', params: { ...named, left: left.toFixed(2), amount: amount.toFixed(2) },
@@ -100,9 +108,18 @@ export async function refundVendorCredit(
     }
     const today = await todayFor({ tenantId, entityId }, { client });
     const date = args.date === undefined ? today : toCalendarDate(args.date);
-    const from = use.lastUndo !== null && use.lastUndo > credit.day ? use.lastUndo : credit.day;
-    if (date < from || date > today) {
-      throw new ValidationError({ key: 'vendor_credit.refund.date', params: { ...named, date, from, to: today } }, 'date');
+    if (date < credit.day || date > today) {
+      throw new ValidationError({ key: 'vendor_credit.refund.date', params: { ...named, date, from: credit.day, to: today } }, 'date');
+    }
+    // The last of these days has what is left today, which covers the amount, so a day after the last short one exists.
+    const days = await vendorCreditLeftFrom(client, entityId, credit.id, date);
+    const lastShort = days.map((d) => amount.greaterThan(d.left)).lastIndexOf(true);
+    if (lastShort >= 0) {
+      const free = Decimal.min(...days.map((d) => d.left)).toFixed(2);
+      throw new ValidationError({
+        key: 'vendor_credit.refund.not_free_on_date',
+        params: { ...named, date, free, amount: amount.toFixed(2), since: days[lastShort + 1].day },
+      }, 'date');
     }
 
     const own = await resolveOwnAccount(client, {

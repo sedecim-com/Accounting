@@ -108,7 +108,7 @@ export interface VendorCreditUse {
   /** The bills it settles, and the entries of the refunds standing. */
   appliedTo: string[];
   refundEntries: string[];
-  /** The last day it was taken off a bill or a refund of it was undone: before that day it was still in use. */
+  /** The last day it was taken off a bill or a refund of it was undone: the note itself is not undone before it. */
   lastUndo: string | null;
 }
 
@@ -128,6 +128,32 @@ export async function vendorCreditUse(client: pg.PoolClient, entityId: string, c
     [creditId, entityId, VENDOR_CREDIT_REFUND_SOURCE]
   );
   return { left: use.left, appliedTo: use.applied ?? [], refundEntries: use.refunds ?? [], lastUndo: use.last_undo };
+}
+
+/**
+ * What the balance had left at the end of `date` and of each later day it moved,
+ * in order. Money given back on `date` has to be free on every one of them: a
+ * later day may already have used it. Read it after the balance's row is locked.
+ */
+export async function vendorCreditLeftFrom(
+  client: pg.PoolClient, entityId: string, creditId: string, date: string
+): Promise<{ day: string; left: string }[]> {
+  const { rows } = await client.query<{ day: string; left: string }>(
+    `SELECT d.day::text AS day, ${creditLeftSql('vp', 'd.day')}::text AS left
+       FROM vendor_payments vp
+      CROSS JOIN LATERAL (
+        SELECT $3::date AS day
+        UNION SELECT COALESCE(pa.applied_on, vp.payment_date) FROM payment_applications pa WHERE pa.payment_id = vp.id
+        UNION SELECT pa.unapplied_at::date FROM payment_applications pa WHERE pa.payment_id = vp.id
+        UNION SELECT e.entry_date FROM journal_entries e
+               WHERE e.entity_id = vp.entity_id AND e.source_type = $4 AND e.source_id = vp.id AND e.status = 'posted'
+        UNION SELECT m.entry_date FROM journal_entries e JOIN journal_entries m ON m.id = e.reversed_by_entry_id AND m.status = 'posted'
+               WHERE e.entity_id = vp.entity_id AND e.source_type = $4 AND e.source_id = vp.id AND e.status = 'posted') d
+      WHERE vp.id = $1 AND vp.entity_id = $2 AND d.day >= $3::date
+      ORDER BY d.day`,
+    [creditId, entityId, date, VENDOR_CREDIT_REFUND_SOURCE]
+  );
+  return rows;
 }
 
 /** The live balance the note left on that paid bill, locked, with what it is in use for; null when it left none. */
