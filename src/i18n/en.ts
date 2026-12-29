@@ -15585,6 +15585,34 @@ WHAT IS RECORDED
     '    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual --dry-run\n' +
     '  Then the schedule itself:\n' +
     '    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual',
+  // ---- MNE-001-852 · deferred-revenue list, show and gap ----
+  'help.deferred_revenue.list.description': 'Every schedule with its status, what it recognized and what is left; cancelled and finished ones too',
+  'help.deferred_revenue.list.option.limit': 'maximum rows to return',
+  'help.deferred_revenue.list.option.offset': 'skip this many rows',
+  'help.deferred_revenue.list.option.as_of':
+    'only the schedules whose service window covers that day (YYYY-MM-DD), and the periods left counted from it; without it all are listed and the count is from today',
+  'help.deferred_revenue.list.footer':
+    'Examples:\n' +
+    '  Every contract, whatever its status:\n' +
+    '    mnemosine deferred-revenue list\n' +
+    '  The ones being rendered on a day, for a program:\n' +
+    '    mnemosine deferred-revenue list --as-of 2026-06-30 --json',
+  'help.deferred_revenue.show.description': 'The recognition schedule of one contract, month by month, with its status',
+  'help.deferred_revenue.show.argument.id_or_description': 'the schedule id, or a piece of its description that matches only one',
+  'help.deferred_revenue.show.footer':
+    'Examples:\n' +
+    '    mnemosine deferred-revenue show "Annual support"\n' +
+    '    mnemosine deferred-revenue show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json',
+  'help.deferred_revenue.gap.description': 'Credits to the contract liability (2158) that no schedule will take to revenue',
+  'help.deferred_revenue.gap.show.description':
+    'What the ledger credits to the contract liability (2158) with no schedule behind it, entry by entry',
+  'help.deferred_revenue.gap.show.footer':
+    'A credit with no schedule never becomes revenue. The total is the balance of the account less what its schedules still have to recognize; the rows name the entries it came in on. Give each one its schedule with deferred-revenue create, naming the entry.\n' +
+    '\nExamples:\n' +
+    '  Every entry with no schedule, and the total under the rows:\n' +
+    '    mnemosine deferred-revenue gap show\n' +
+    '  The rows for a program:\n' +
+    '    mnemosine deferred-revenue gap show --json',
   'help.deferred_revenue.run.footer':
     'Examples:\n' +
     '  First the dry run: the schedules that owe the month, posting nothing:\n' +
@@ -17076,6 +17104,26 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Dry run: {count} month(s) of {amount}, cut {convention}. The real run first checks that the contract liability holds an unscheduled credit for it.',
   'deferred_revenue.create.done':
     'Schedule registered: {count} month(s), recognized by deferred-revenue run or by closing run.',
+  /** The status of a schedule as a table and a summary say it (MNE-001-852). */
+  'deferred_revenue.status': '{status, select, active {active} fully_amortized {fully recognized} cancelled {cancelled} other {unknown}}',
+  'deferred_revenue.list.none': 'No deferred-revenue schedule to list.',
+  'deferred_revenue.list.gap':
+    '{amount} {currency} on the contract liability has no schedule and will not reach revenue. `mnemosine deferred-revenue gap` names the entries.',
+  'deferred_revenue.show.summary':
+    '{description} · {status, select, active {active} fully_amortized {fully recognized} cancelled {cancelled} other {unknown}} · {total} {currency} · {convention} · origin {origin} · recognized {recognized}, {left} left',
+  'deferred_revenue.show.rows_are_schedule':
+    '{status, select, cancelled {The rows are the schedule as registered; the contract was cancelled, and the run skips it.} other {The rows are the schedule the run follows, not what was already posted: that is the recognized figure of the line above.}}',
+  'deferred_revenue.show.not_found':
+    'No deferred-revenue schedule matches "{ref}" in this entity. `mnemosine deferred-revenue list` lists them all.',
+  'deferred_revenue.show.ambiguous':
+    '"{ref}" matches {count} deferred-revenue schedules: {candidates}. Name the id, or a piece of the description that matches only one.',
+  /** Under `deferred-revenue gap`: the two figures and what comes of them. */
+  'deferred_revenue.gap.summary':
+    'Contract liability: {ledger} {currency} in the ledger, {scheduled} {currency} still to recognize by its schedules. {state, select, gap {Without a schedule: {gap} {currency}.} short {The schedules ask for {gap} {currency} more than the account holds.} other {Nothing is without a schedule.}}',
+  'deferred_revenue.gap.entries_differ':
+    'The entries listed add up to {listed} {currency} and the gap is {gap} {currency}: a schedule with no source entry, or a movement posted by hand, is not attributed to any entry. The gap is the figure that counts.',
+  'deferred_revenue.gap.remedy':
+    'Give each entry its schedule, with the service window of the contract: mnemosine deferred-revenue create "<description>" --amount <amount> --start <date> --end <date> --origin saldo_preexistente --source-entry <id>',
   'deferred_revenue.run.key_unneeded':
     'Not needed: the engine posts one row per schedule and period, so a retry of the same month posts nothing.',
   'deferred_revenue.run.nothing': 'No deferred-revenue schedule owes {period}.',

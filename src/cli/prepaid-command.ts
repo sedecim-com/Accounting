@@ -310,7 +310,9 @@ export function periodosRestantes(calendario: AmortizationResult[], alDia: Date)
 }
 
 /** El calendario de un anticipo, o null si su convención guardada no se entiende. */
-function calendarioDe(a: PrepaidExpenseRow): AmortizationResult[] | null {
+export function calendarioDe(
+  a: Pick<PrepaidExpenseRow, 'total_amount' | 'coverage_start_date' | 'coverage_end_date' | 'amortization_convention'>
+): AmortizationResult[] | null {
   if (!esConvencionDeAmortizacion(a.amortization_convention)) return null;
   return calcularAmortizacion({
     importe: a.total_amount,
@@ -1382,17 +1384,25 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
  * Ambiguo no es «el primero»: es una pregunta. Se enumeran los candidatos con
  * su id, porque el id siempre desambigua.
  */
-export function elegirAnticipo(anticipos: PrepaidExpenseRow[], ref: string): PrepaidExpenseRow {
+export function elegirAnticipo<T extends { id: string; description: string }>(
+  anticipos: T[],
+  ref: string,
+  /** The family that asks: `deferred-revenue show` names its own list in the refusal (MNE-001-852). */
+  keys: { notFound: TranslationKey; ambiguous: TranslationKey } = {
+    notFound: 'ap.prepaid.show.not_found',
+    ambiguous: 'ap.prepaid.show.ambiguous',
+  }
+): T {
   const buscado = ref.trim().toLowerCase();
   const porId = anticipos.find((a) => a.id.toLowerCase() === buscado);
   if (porId) return porId;
   const candidatos = anticipos.filter((a) => a.description.toLowerCase().includes(buscado));
   if (candidatos.length === 1) return candidatos[0];
   if (candidatos.length === 0) {
-    throw notFound({ key: 'ap.prepaid.show.not_found', params: { ref } }, ref);
+    throw notFound({ key: keys.notFound, params: { ref } }, ref);
   }
   throw usageError({
-    key: 'ap.prepaid.show.ambiguous',
+    key: keys.ambiguous,
     params: {
       ref,
       count: candidatos.length,
@@ -1406,7 +1416,7 @@ export function elegirAnticipo(anticipos: PrepaidExpenseRow[], ref: string): Pre
  * banderas ANTES de entrar a la acción, así que un CliError lanzado aquí caería
  * fuera del `try` que traduce errores a códigos de salida.
  */
-function enteroPositivo(nombre: string) {
+export function enteroPositivo(nombre: string) {
   return (valor: string): number => {
     const n = Number(valor);
     if (!Number.isSafeInteger(n) || n < 0) {

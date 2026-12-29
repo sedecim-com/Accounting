@@ -314,6 +314,22 @@
     ],
     "type": "object"
   },
+  "get_deferred_revenue": {
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "additionalProperties": false,
+    "properties": {
+      "status": {
+        "description": "Only the schedules in this status; omit for all",
+        "enum": [
+          "active",
+          "fully_amortized",
+          "cancelled"
+        ],
+        "type": "string"
+      }
+    },
+    "type": "object"
+  },
   "get_entity_status": {
     "$schema": "https://json-schema.org/draft/2020-12/schema",
     "additionalProperties": false,

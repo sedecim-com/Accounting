@@ -857,6 +857,16 @@ export const E5_1: Criterio[] = [
           'the module that posts the cost of a sale whose CFDI was issued outside the system: importing it must turn red ' +
           'by its MODULE, since the name imported is on no list (MNE-001-1209)',
       },
+      {
+        archivo: 'src/ai/tools/deferred-revenue-tools.ts',
+        de: "import { toCalendarDate } from '../../utils/calendar-date.js';",
+        a:
+          "import { toCalendarDate } from '../../utils/calendar-date.js';\n" +
+          "import { runMonthlyDeferredRevenue } from '../../services/accruals/amortization-run.js';",
+        porque:
+          'the tool that reads deferred revenue sits one import away from the run that posts it: importing that module ' +
+          'must turn red by its MODULE, since the name imported is on no list (MNE-001-852)',
+      },
     ],
     evaluar: () => {
       // ESTE CRITERIO ESTABA EN ROJO POR UNA AFIRMACIÓN FALSA.
@@ -912,6 +922,8 @@ export const E5_1: Criterio[] = [
         'returnNoteUnits', 'reverseInvoiceCost', 'reverseNoteReturns',
         // MNE-001-1209: the cost of a sale whose CFDI was issued outside the system.
         'assignSaleLine',
+        // MNE-001-852: registering a prepaid or deferred-revenue schedule is a person's act.
+        'registrarPagoAnticipado',
       ];
       // 2. MÓDULOS prohibidos: llamar a un servicio que a su vez postea es la
       //    evasión transitiva. Los módulos de dinero no se importan desde las
@@ -923,8 +935,9 @@ export const E5_1: Criterio[] = [
       //    MNE-001-1207: inventory/invoice-cost posts an invoice's cost of sales.
       //    MNE-001-1208: inventory/sale-returns takes that cost back.
       //    MNE-001-1209: inventory/sale-assign posts it for a sale from an issued CFDI.
+      //    MNE-001-852: accruals/amortization-run posts the month of a prepaid or a deferred revenue.
       const MODULOS_PROHIBIDOS =
-        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note|accounting\/year-close-attestations|inventory\/invoice-cost|inventory\/sale-returns|inventory\/sale-assign)/;
+        /from\s+'[^']*(accounting\/posting|payments\/payment-service|xml-ingestion\/rep-linkage|accounting\/period-close|xml-ingestion\/pre-registration-service|xml-ingestion\/issued-invoice-approval|xml-ingestion\/issued-credit-note|accounting\/year-close-attestations|inventory\/invoice-cost|inventory\/sale-returns|inventory\/sale-assign|accruals\/amortization-run)/;
       const culpables: string[] = [];
       for (const f of archivos) {
         const codigo = sinComentarios(leer(f));

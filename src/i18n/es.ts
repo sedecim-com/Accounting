@@ -14320,6 +14320,34 @@ QUÉ QUEDA REGISTRADO
     '    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual --dry-run\n' +
     '  Después el calendario:\n' +
     '    mnemosine deferred-revenue create "Soporte anual 2026-2027" --amount 120000.00 --start 2026-03-20 --end 2027-03-19 --origin manual',
+  // ---- MNE-001-852 · deferred-revenue list, show and gap ----
+  'help.deferred_revenue.list.description': 'Todos los calendarios con su estado, lo reconocido y lo que falta; también los cancelados y los terminados',
+  'help.deferred_revenue.list.option.limit': 'máximo de renglones a devolver',
+  'help.deferred_revenue.list.option.offset': 'salta esta cantidad de renglones',
+  'help.deferred_revenue.list.option.as_of':
+    'sólo los calendarios cuya ventana de servicio cubre ese día (AAAA-MM-DD), y los periodos restantes contados desde él; sin ella se listan todos y la cuenta es desde hoy',
+  'help.deferred_revenue.list.footer':
+    'Ejemplos:\n' +
+    '  Todos los contratos, en cualquier estado:\n' +
+    '    mnemosine deferred-revenue list\n' +
+    '  Los que se están prestando un día, para un programa:\n' +
+    '    mnemosine deferred-revenue list --as-of 2026-06-30 --json',
+  'help.deferred_revenue.show.description': 'El calendario de reconocimiento de un contrato, mes a mes, con su estado',
+  'help.deferred_revenue.show.argument.id_or_description': 'el id del calendario, o un trozo de su descripción que sólo case con uno',
+  'help.deferred_revenue.show.footer':
+    'Ejemplos:\n' +
+    '    mnemosine deferred-revenue show "Soporte anual"\n' +
+    '    mnemosine deferred-revenue show 3f2504e0-4f89-11d3-9a0c-0305e82c3301 --json',
+  'help.deferred_revenue.gap.description': 'Abonos al pasivo de contrato (2158) que ningún calendario llevará al ingreso',
+  'help.deferred_revenue.gap.show.description':
+    'Lo que el mayor abona al pasivo de contrato (2158) sin un calendario que lo respalde, asiento por asiento',
+  'help.deferred_revenue.gap.show.footer':
+    'Un abono sin calendario nunca llega al ingreso. El total es el saldo de la cuenta menos lo que sus calendarios aún deben reconocer; los renglones nombran los asientos por los que entró. Dale a cada uno su calendario con deferred-revenue create, nombrando el asiento.\n' +
+    '\nEjemplos:\n' +
+    '  Cada asiento sin calendario, y el total bajo los renglones:\n' +
+    '    mnemosine deferred-revenue gap show\n' +
+    '  Los renglones para un programa:\n' +
+    '    mnemosine deferred-revenue gap show --json',
   'help.deferred_revenue.run.footer':
     'Ejemplos:\n' +
     '  Primero el ensayo: los calendarios que deben el mes, sin postear nada:\n' +
@@ -15732,6 +15760,24 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Ensayo: {count} mes(es) de {amount}, cortados {convention}. El alta real comprueba antes que el pasivo de contrato tenga un abono sin calendario que lo respalde.',
   'deferred_revenue.create.done':
     'Calendario registrado: {count} mes(es), que reconoce deferred-revenue run o closing run.',
+  'deferred_revenue.status': '{status, select, active {vigente} fully_amortized {reconocido completo} cancelled {cancelado} other {desconocido}}',
+  'deferred_revenue.list.none': 'No hay ningún calendario de ingreso diferido que listar.',
+  'deferred_revenue.list.gap':
+    '{amount} {currency} del pasivo de contrato no tienen calendario y no llegarán al ingreso. `mnemosine deferred-revenue gap` nombra los asientos.',
+  'deferred_revenue.show.summary':
+    '{description} · {status, select, active {vigente} fully_amortized {reconocido completo} cancelled {cancelado} other {desconocido}} · {total} {currency} · {convention} · origen {origin} · reconocido {recognized}, falta {left}',
+  'deferred_revenue.show.rows_are_schedule':
+    '{status, select, cancelled {Los renglones son el calendario como se registró; el contrato se canceló y la corrida lo salta.} other {Los renglones son el calendario que sigue la corrida, no lo ya posteado: eso es lo reconocido de la línea anterior.}}',
+  'deferred_revenue.show.not_found':
+    'Ningún calendario de ingreso diferido casa con "{ref}" en esta entidad. `mnemosine deferred-revenue list` los enumera todos.',
+  'deferred_revenue.show.ambiguous':
+    '"{ref}" casa con {count} calendarios de ingreso diferido: {candidates}. Nombra el id, o un trozo de descripción que sólo case con uno.',
+  'deferred_revenue.gap.summary':
+    'Pasivo de contrato: {ledger} {currency} en el mayor, {scheduled} {currency} por reconocer en sus calendarios. {state, select, gap {Sin calendario: {gap} {currency}.} short {Los calendarios piden {gap} {currency} más de lo que tiene la cuenta.} other {Nada está sin calendario.}}',
+  'deferred_revenue.gap.entries_differ':
+    'Los asientos listados suman {listed} {currency} y el hueco es de {gap} {currency}: un calendario sin asiento de origen, o un movimiento posteado a mano, no se atribuye a ningún asiento. La cifra que vale es el hueco.',
+  'deferred_revenue.gap.remedy':
+    'Dale a cada asiento su calendario, con la ventana de servicio del contrato: mnemosine deferred-revenue create "<descripción>" --amount <importe> --start <fecha> --end <fecha> --origin saldo_preexistente --source-entry <id>',
   'deferred_revenue.run.key_unneeded':
     'No hace falta: el motor postea un renglón por calendario y periodo, así que repetir el mismo mes no postea nada.',
   'deferred_revenue.run.nothing': 'Ningún calendario de ingreso diferido debe {period}.',

@@ -219,9 +219,11 @@ describe('la superficie desatendida es nombrada y falla cerrado', () => {
     const todas = buildTools(ctx, deps);
     const recortadas = buildTools(ctx, deps, SUPERFICIE_DESATENDIDA);
     expect(recortadas.map((t) => t.name).sort()).toEqual([...SUPERFICIE_DESATENDIDA].sort());
-    // Hoy la lista es la superficie completa a propósito: el commit que la
-    // introduce no cambia comportamiento, cambia quién decide el futuro.
-    expect(recortadas.length).toBe(todas.length);
+    // The list was born as the whole surface, so that the commit that brought it changed no
+    // behaviour. What stays outside since is named here: nobody has decided to let it in.
+    // MNE-001-852: get_deferred_revenue.
+    const outside = todas.map((t) => t.name).filter((n) => !SUPERFICIE_DESATENDIDA.includes(n));
+    expect(outside).toEqual(['get_deferred_revenue']);
   });
 
   it('una herramienta nueva NO entra a lo desatendido por sí sola', () => {

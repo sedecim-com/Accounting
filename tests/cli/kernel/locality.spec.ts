@@ -224,6 +224,10 @@ describe('the locality baseline', () => {
       // MNE-001-869: a new leaf declares its locality. It only writes the database: one append-only row.
       'closing attestation record': local({ remote: 'server', file_outputs: ['output'] }),
       completion: local(),
+      // MNE-001-852: new leaves declare their locality. They read the database only.
+      'deferred-revenue list': local({ remote: 'server', file_outputs: ['output'] }),
+      'deferred-revenue show': local({ remote: 'server', file_outputs: ['output'] }),
+      'deferred-revenue gap show': local({ remote: 'server', file_outputs: ['output'] }),
       // MNE-001-1259 (#1456): new leaves declare their locality. They read the database only.
       'draft list': local({ remote: 'server', file_outputs: ['output'] }),
       'draft show': local({ remote: 'server', file_outputs: ['output'] }),

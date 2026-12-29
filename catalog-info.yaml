@@ -722,6 +722,11 @@ provides:
     # is removed, renamed or moved. `entry import` reads the export's own csv header by
     # name and its ndjson rows; an `entry_key` csv reads by position as before.
     # `entry line list` adds the same three fields. Rollback: revert; nothing is migrated.
+    # CONTRACT (MNE-001-852, compatible): `deferred-revenue` gains three reads, `list`,
+    # `show` and `gap show` (which `gap` alone runs), each with its --json rows, and the
+    # agent gains the read tool `get_deferred_revenue`
+    # (tests/ai/tools/tool-schemas.golden.json). Before, the family had `create`, `run`
+    # and `cancel`; their output does not change. Rollback: revert; nothing is migrated.
 
 consumes: []                     # ningún contrato de otro repo de Sedecim hoy. Lo externo va en `external`
 

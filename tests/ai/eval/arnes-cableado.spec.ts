@@ -521,7 +521,7 @@ describe('el arnés mide la superficie que se EMBARCA, no una más ancha', () =>
       expect(
         s,
         'una llamada a createLlmSession del arnés no pasa `herramientas`: buildTools sin lista ' +
-          'devuelve las 25 herramientas y el arnés vuelve a medir un clasificador que nadie embarca'
+          'devuelve las 26 herramientas y el arnés vuelve a medir un clasificador que nadie embarca'
       ).toBe('SUPERFICIE_INGESTA');
     }
     // Importada, no copiada: un array literal aquí divergiría en el primer diff.
@@ -539,20 +539,21 @@ describe('el arnés mide la superficie que se EMBARCA, no una más ancha', () =>
     expect(superficieDeLaSesion(hojasDeIngesta[0], cli)).toBe('SUPERFICIE_INGESTA');
   });
 
-  it('y esa superficie son ONCE herramientas, no veinticinco', () => {
+  it('y esa superficie son ONCE herramientas, no veintiséis', () => {
     const todas = buildTools(CTX, { model: 'claude-opus-5' }).map((t) => t.name);
     const ingesta = buildTools(CTX, { model: 'claude-opus-5' }, SUPERFICIE_INGESTA).map((t) => t.name);
-    expect(todas).toHaveLength(25);
+    expect(todas).toHaveLength(26);
     expect(ingesta).toHaveLength(11);
     expect([...ingesta].sort()).toEqual([...SUPERFICIE_INGESTA].sort());
 
-    // Las catorce que el arnés medía de más, nombradas. Están en la superficie
+    // Las quince que el arnés medía de más, nombradas. Están en la superficie
     // completa (por eso el defecto era invisible) y fuera de la ingesta.
     const deMas = [
       'external_pull', 'external_push', 'external_diff_trial_balance', 'list_external_ops',
       'get_trial_balance', 'get_balance_sheet', 'get_income_statement', 'get_general_ledger',
       'get_aged_payables', 'get_aged_receivables',
       'search_customers', 'list_drafts', 'get_entity_status', 'session_search',
+      'get_deferred_revenue',
     ];
     expect(todas.filter((n) => !ingesta.includes(n)).sort()).toEqual([...deMas].sort());
   });

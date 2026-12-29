@@ -697,6 +697,11 @@ export interface EntryMovementFilters {
   entryIds?: readonly string[];
   /** Only entries whose net movement on the account is a debit. */
   netDebitsOnly?: boolean;
+  /**
+   * Only entries whose net movement on the account is a credit: what put money
+   * on a liability (MNE-001-852). `netDebitsOnly` wins when both are named.
+   */
+  netCreditsOnly?: boolean;
   /** Oldest first (default) or newest first; the entry number breaks ties. */
   order?: 'oldest' | 'newest';
   limit?: number;
@@ -764,8 +769,9 @@ export async function queryEntryMovementsOnAccount(
     params.push([...filters.entryIds]);
     where.push(`AND je.id = ANY($${params.length}::uuid[])`);
   }
-  const having = filters.netDebitsOnly
-    ? 'HAVING SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)) > 0'
+  const side = filters.netDebitsOnly ? '> 0' : filters.netCreditsOnly ? '< 0' : null;
+  const having = side
+    ? `HAVING SUM(COALESCE(jel.debit_amount, 0) - COALESCE(jel.credit_amount, 0)) ${side}`
     : '';
   const direction = filters.order === 'newest' ? 'DESC' : 'ASC';
   let limit = '';
