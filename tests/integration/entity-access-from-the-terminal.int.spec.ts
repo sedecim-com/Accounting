@@ -201,19 +201,25 @@ describe('an administrator gives a person entities of the firm', () => {
     }
   }, 60_000);
 
-  it('a person archived at the same time either gets the entity first or is refused as archived', async () => {
-    for (let round = 0; round < 8; round++) {
-      const { email } = await createUser({
-        tenantId: alfa.tenantId, email: `r-${randomUUID().slice(0, 8)}@example.test`, role: 'viewer', password: SECRET,
-      });
-      const [given] = await Promise.all([
-        change({ email }).catch((e: unknown) => e as AppError),
-        archiveUser({ tenantId: alfa.tenantId, email, reason: 'left the firm' }),
-      ]);
-      expect(given instanceof AppError ? given.messageKey?.key : given.changed).toEqual(
-        given instanceof AppError ? 'user.access.archived' : true
-      );
-    }
+  it('a change and the archive of the same person wait for each other, and none is lost to a deadlock', async () => {
+    const make = (role: string) =>
+      createUser({ tenantId: alfa.tenantId, email: `r-${randomUUID().slice(0, 8)}@example.test`, role, password: SECRET });
+    // An owner acts, so archiving locks that row too; the person's id sorts first, the order that would cross.
+    let [person, boss] = [await make('owner'), await make('owner')];
+    if (person.id > boss.id) [person, boss] = [boss, person];
+    const pause = () => new Promise((ok) => setTimeout(ok, 700));
+    let given!: Promise<unknown>;
+    let archived!: Promise<unknown>;
+    await withTransaction(async (client) => {
+      await client.query('SELECT id FROM users WHERE id = $1 FOR UPDATE', [person.id]);
+      given = change({ email: person.email, actorId: boss.id }).catch((e: unknown) => e);
+      await pause();
+      archived = archiveUser({ tenantId: alfa.tenantId, email: person.email, reason: 'left the firm' }).catch((e: unknown) => e);
+      await pause();
+    });
+    expect(await given).toMatchObject({ changed: true });
+    expect(await archived).toMatchObject({ id: person.id });
+    expect(await listOf(person.id)).toEqual([alfa.entityId]);
   }, 60_000);
 
   it('an archived entity by its exact id, and it says that it is archived', async () => {
