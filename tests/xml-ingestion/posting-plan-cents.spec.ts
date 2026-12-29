@@ -91,6 +91,30 @@ describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · a meal beside something 
   });
 });
 
+// Lodging 10,000.00 less 1,000.00 and breakfast 500.00 less 100.00, 9,400.00 + 1,504.00 = 10,904.00: 9,000.00 and
+// 400.00 x 0.085 = 34.00, each on its account; VAT 1,440.00 + 5.44; not deductible 366.00 + 58.56 = 424.56.
+// Read gross, the two added up to 10,042.50 and the 9,034.00 went whole to the account of the role.
+describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · each concept opens net of its own discount, %s', (method) => {
+  const DISCOUNTED: Concept[] = [{ key: LODGING, amount: '10000', discount: '1000' }, { key: MEAL, amount: '500', discount: '100' }];
+  it('a meal beside a lodging: 9,000.00 and 34.00 on the two accounts they were coded to', async () => {
+    const p = await planOf(DISCOUNTED, {}, method);
+    expectSound(p);
+    expect(p.desglose).toBe('abierta');
+    expect(p.avisos.join('\n')).not.toMatch(/desglose/);
+    expect(lines(p)).toEqual(['coded-1 9000.0000/-', 'coded-2 34.0000/-', 'account-1135 1445.4400/-', 'account-6900 424.5600/-', 'account-2110 -/10904.0000']);
+  });
+
+  it('with no meal, and where the VAT is cost of each concept', async () => {
+    const plain = [DISCOUNTED[0], { key: '91111500', amount: '500', discount: '100' }];
+    const p = await planOf(plain, {}, method);
+    expect(p.desglose).toBe('abierta');
+    expect(lines(p).slice(0, 2)).toEqual(['coded-1 9000.0000/-', 'coded-2 400.0000/-']);
+    const cost = await planOf(plain, { purchaseTaxIsCost: true, cashBasisVat: false }, method);
+    expect(cost.desglose).toBe('abierta');
+    expect(lines(cost)).toEqual(['coded-1 10440.0000/-', 'coded-2 464.0000/-', 'account-2110 -/10904.0000']);
+  });
+});
+
 describe('MNE-001-1435 · the same with more concepts', () => {
   it('two meals beside a room, and three concepts whose thirds fall a tenth of a cent short of the subtotal', async () => {
     const two = await planOf([{ key: LODGING, amount: '100.003' }, { key: MEAL, amount: '50.003' }, { key: MEAL, amount: '50.004' }]);
@@ -105,7 +129,7 @@ describe('MNE-001-1435 · the same with more concepts', () => {
     expectSound(await planOf([{ key: LODGING, amount: '100' }, { key: MEAL, amount: '0.05' }]));
   });
 
-  it('300 CFDIs of two to six concepts, meals and not, at one to six decimals, with and without discounts: all sound', async () => {
+  it('300 CFDIs of two to six concepts, meals and not, at one to six decimals, with and without discounts: all sound, each on its own account', async () => {
     let seed = 1435;
     const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
     for (let run = 0; run < 300; run++) {
@@ -118,8 +142,21 @@ describe('MNE-001-1435 · the same with more concepts', () => {
           ...(discounted ? { discount: amount.times(next(50)).div(100).toDecimalPlaces(decimals).toString() } : {}),
         };
       });
-      const p = await planOf(cs, next(4) === 0 ? { answers: { consumo_restaurante: 'no_deducible' } } : {});
-      expectSound(p, `run ${run} ${JSON.stringify(cs)}`);
+      const none = next(4) === 0;
+      const p = await planOf(cs, none ? { answers: { consumo_restaurante: 'no_deducible' } } : {});
+      const name = `run ${run} ${JSON.stringify(cs)}`;
+      expectSound(p, name);
+      // The meal whole and non-deductible has no expense to open; any other CFDI opens, concept by concept.
+      if (!(none && cs.every((c) => c.key === MEAL))) {
+        expect(p.desglose, name).toBe('abierta');
+        expect(lines(p).filter((l) => l.startsWith('account-6100')), name).toEqual([]);
+        cs.forEach((c, k) => {
+          const posted = new Decimal(p.lineas.find((l) => l.account_id === `coded-${k + 1}`)?.debit_amount ?? 0);
+          const exact = c.key !== MEAL ? net(c) : none ? new Decimal(0) : net(c).times('0.085');
+          // A cumulative cent, and on the largest line the cents the roundings of the document leave.
+          expect(posted.minus(exact).abs().toNumber(), `${name} concept ${k + 1}: ${posted.toFixed(2)} for ${exact.toString()}`).toBeLessThanOrEqual(0.03);
+        });
+      }
       expect(debits(p)).toBe(new Decimal(p.clasificacion.facts.total).toFixed(4));
     }
   });

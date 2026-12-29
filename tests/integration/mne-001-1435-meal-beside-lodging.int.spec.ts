@@ -26,7 +26,7 @@ import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 // ============================================================
 
 const service = new PreRegistrationService();
-type Sold = [key: string, text: string, amount: number];
+type Sold = [key: string, text: string, amount: number, discount?: number];
 const two = (n: number) => n.toFixed(2);
 /** An Importe as the file states it: with its fraction of a cent, when it has one. */
 const stated = (n: number) => (Number(n.toFixed(2)) === n ? n.toFixed(2) : n.toFixed(3));
@@ -38,10 +38,12 @@ let f: Fixture;
 let taxId: string;
 
 function invoice(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' = 'PPD'): string {
-  const base = Number(sold.reduce((s, c) => s + c[2], 0).toFixed(2));
-  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" ${method === 'PPD' ? 'FormaPago="99"' : 'FormaPago="04"'} MetodoPago="${method}" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(base)}" Total="${two(base * 1.16)}" LugarExpedicion="06600">
+  const gross = Number(sold.reduce((s, c) => s + c[2], 0).toFixed(2));
+  const discount = sold.reduce((s, c) => s + (c[3] ?? 0), 0);
+  const base = gross - discount;
+  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" ${method === 'PPD' ? 'FormaPago="99"' : 'FormaPago="04"'} MetodoPago="${method}" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(gross)}" ${discount ? `Descuento="${two(discount)}" ` : ''}Total="${two(base * 1.16)}" LugarExpedicion="06600">
 <cfdi:Emisor Rfc="${rfc}" Nombre="Proveedor ${rfc}" RegimenFiscal="601"/><cfdi:Receptor Rfc="${taxId}" Nombre="Demo" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
-<cfdi:Conceptos>${sold.map(([key, text, amount]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${stated(amount)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${(amount * 0.16).toFixed(4)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
+<cfdi:Conceptos>${sold.map(([key, text, amount, less = 0]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ${less ? `Descuento="${stated(less)}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${stated(amount - less)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${((amount - less) * 0.16).toFixed(4)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
 <cfdi:Impuestos TotalImpuestosTrasladados="${two(base * 0.16)}"/><cfdi:Complemento>${stamp(uuid, '2026-08-10')}</cfdi:Complemento></cfdi:Comprobante>`;
 }
 
@@ -114,6 +116,29 @@ describe('MNE-001-1435 · a hotel bill with breakfast, on credit', () => {
       expect(paper.findings.map((h) => h.codigo)).not.toContain('IVA-WP-CREDITABLE-VS-LEDGER');
     }
   }, 180_000);
+});
+
+// Lodging 10,000.00 less 1,000.00 and breakfast 500.00 less 100.00 (9,400.00 + 1,504.00 = 10,904.00), each coded to an
+// account of its own: 9,000.00 and 400.00 x 0.085 = 34.00; VAT 1,440.00 + 5.44; 366.00 + 58.56 = 424.56 to 6900.
+describe('MNE-001-1435 · a discounted hotel bill, each concept coded to its own account', () => {
+  it.each(['PPD', 'PUE'] as const)('%s: 9,000.00 on 6120 and 34.00 on 6200, and the bill keeps each line at its net', async (method) => {
+    const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1',
+      [['90111800', 'Hospedaje cinco noches', 10000, 1000], ['90101501', 'Desayuno', 500, 100]], method);
+    await query(
+      `UPDATE pre_registrations SET lines = jsonb_set(jsonb_set(lines, '{0,account_id}', to_jsonb($3::text)), '{1,account_id}', to_jsonb($4::text))
+        WHERE id = $1 AND entity_id = $2`,
+      [id, f.entityId, f.cuentas['6120'], f.cuentas['6200']]
+    );
+    const hotel = await run(id);
+    expect(hotel.lines).toEqual(['1135 1445.44/0.00', '2110 0.00/10904.00', '6120 9000.00/0.00', '6200 34.00/0.00', '6900 424.56/0.00']);
+    const { rows } = await query<{ line: string }>(
+      `SELECT a.code || ' ' || bl.line_amount::numeric(19,2) || '/' || bl.tax_amount::numeric(19,2) AS line
+         FROM bill_lines bl JOIN bills b ON b.id = bl.bill_id JOIN accounts a ON a.id = bl.account_id
+        WHERE bl.bill_id = $1 AND b.entity_id = $2 ORDER BY bl.line_number`,
+      [hotel.bill, f.entityId]
+    );
+    expect(rows.map((r) => r.line)).toEqual(['6120 9000.00/1440.00', '6200 400.00/64.00']);
+  }, 60_000);
 });
 
 describe('MNE-001-1435 · food_service_kind answered «gasto»', () => {

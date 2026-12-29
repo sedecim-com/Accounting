@@ -234,8 +234,7 @@ const billOf = (cs: Sold[], onCredit: boolean): string => {
   return xml({ keys: ['90101501'], ...(onCredit ? { onCredit: true } : {}) })
     .replace(/<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>/, `<cfdi:Conceptos>${concepts}</cfdi:Conceptos>`)
     .replace('SubTotal="1000.00" Total="1160.00"', `SubTotal="${money(sum(cs, (c) => c.amount))}" ${discount ? `Descuento="${money(discount)}" ` : ''}Total="${money(base * 1.16)}"`)
-    .replace('TotalImpuestosTrasladados="160.00"', `TotalImpuestosTrasladados="${money(base * 0.16)}"`)
-    .replace('Base="1000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="160.00"', `Base="${money(base)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${money(base * 0.16)}"`);
+    .replace(/TotalImpuestosTrasladados="160\.00"(.*?)Base="1000\.00"(.*?)Importe="160\.00"/, `TotalImpuestosTrasladados="${money(base * 0.16)}"$1Base="${money(base)}"$2Importe="${money(base * 0.16)}"`);
 };
 const classifySold = (cs: Sold[], onCredit: boolean, extra: Record<string, unknown> = {}) =>
   classifyXml(billOf(cs, onCredit), {
@@ -282,6 +281,36 @@ describe.each([['on credit (PPD)', true], ['paid at once (PUE)', false]])('MNE-0
       const c = await classifySold([LODGING, food], onCredit, { answers: { food_service_kind: 'split_85' } });
       expect(entry(c), food.key).toEqual(MEAL_ALONE);
     }
+  });
+});
+
+// Meal 500.00 + 80.00 beside an oven 1,000.00 + 160.00 = 1,740.00: expense 1,000.00 + 42.50 = 1,042.50; VAT 160.00 + 6.80
+// = 166.80; not deductible 457.50 + 73.20 = 530.70. The word in the oven's description cut it too: 127.50 and 20.40.
+describe.each([['on credit (PPD)', true], ['paid at once (PUE)', false]])('MNE-001-1435 · a meal on the generic key beside another key whose words name a restaurant, %s', (_how, onCredit) => {
+  const MEAL: Sold = { key: '01010101', text: 'Consumo de alimentos', amount: 500 };
+  const OVEN: Sold = { key: '48101500', text: 'Horno para restaurante', amount: 1000 };
+  it.each([['the meal first', [MEAL, OVEN]], ['the oven first', [OVEN, MEAL]]])('%s, answered split_85: the oven stays whole, 1,042.50 · 166.80 · 530.70', async (_order, sold) => {
+    const c = await classifySold(sold, onCredit, { answers: { food_service_kind: 'split_85' } });
+    expect(entry(c)).toEqual(['gasto 1042.50/0.00', 'iva_pendiente_acreditar 166.80/0.00', 'gasto_no_deducible 530.70/0.00', 'cxp 0.00/1740.00']);
+  });
+});
+
+// A discount leaves the meal at its net: 500.00 less 100.00 is 400.00, of which 34.00 is deductible and 366.00 is not.
+describe('MNE-001-1435 · a question quotes the net amount its entry posts', () => {
+  it.each([['PPD', true], ['PUE', false]])('%s: a meal of 500.00 less 100.00 announces 34.00 and 366.00, and posts them', async (_how, onCredit) => {
+    const c = await classifySold([{ ...BREAKFAST, discount: 100 }], onCredit);
+    const asked = c.decisions.find((d) => d.id === 'consumo_restaurante')!.context;
+    expect(asked).toMatch(/Bar Sintetico SA · \S*400\.00 MXN\n/);
+    expect(asked).toMatch(/Deductible \(8\.5%\): \S*34\.00/);
+    expect(asked).toMatch(/Non-deductible: \S*366\.00/);
+    expect(entry(c)).toEqual(['gasto 34.00/0.00', 'iva_pendiente_acreditar 5.44/0.00', 'gasto_no_deducible 424.56/0.00', 'cxp 0.00/464.00']);
+  });
+
+  it('catering of 500.00 less 100.00 asks about 400.00, and answered split_85 posts 34.00', async () => {
+    const food = [{ ...BREAKFAST, key: '90101600', discount: 100 }];
+    const asked = (await classifySold(food, true)).decisions.find((d) => d.id === 'food_service_kind')!.context;
+    expect(asked).toMatch(/ · \S*400\.00 MXN · product keys 90101600/);
+    expect(entry(await classifySold(food, true, { answers: { food_service_kind: 'split_85' } }))[0]).toBe('gasto 34.00/0.00');
   });
 });
 

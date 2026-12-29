@@ -103,7 +103,7 @@ export interface RenglonDocumento {
   line_number: number;
   descripcion: string;
   importe: number;
-  /** The concept's own Descuento; only the revenue opening reads it. */
+  /** The concept's own discount: each concept opens net of it, since the CFDI's net amount is what posts. */
   discount?: number;
   /** MNE-001-1056: the concept's own VAT (002 transfers); only an expense line that carries the VAT reads it. */
   vat?: number;
@@ -297,7 +297,8 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   // MNE-001-1056: the VAT an expense line carries as cost rides on each concept, by the concept's own
   // VAT (by its amount when no concept states one), the cent on the largest, before any share.
   const vatInCost = lineasGasto.reduce((s, l) => s.plus(l.vatInCost ?? 0), new Decimal(0));
-  const conceptBases = opts.renglones.map((r) => new Decimal(r.importe));
+  // CONTRACT: net of the concept's discount, so a discounted CFDI posts on the accounts its lines were coded to (MNE-001-1435).
+  const conceptBases = opts.renglones.map((r) => new Decimal(r.importe).minus(r.discount ?? 0));
   const vatShares = vatInCost.greaterThan(0) && conceptBases.reduce((s, i) => s.plus(i), new Decimal(0)).greaterThan(0)
     ? spreadTaxOverLines(conceptBases, vatInCost, 2, opts.referencia, opts.renglones.map((r) => r.vat ?? 0))
     : null;
@@ -336,7 +337,8 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   let desglose: PlanDeAsiento['desglose'] =
     clasificacion.lines.some((l) => ROLES_DE_GASTO.has(l.role)) ? 'generica' : 'sin_gasto';
   if (lineasGasto.length > 0) {
-    const cuadra = importeGasto.minus(sumaRenglones).abs().lessThanOrEqualTo('0.01');
+    // The header rounds its concepts by up to a cent, and the cut of a meal, its share and the line, by one more.
+    const cuadra = importeGasto.minus(sumaRenglones).abs().lessThanOrEqualTo(share === undefined ? '0.01' : '0.02');
     const todosConCuenta = opts.renglones.every((r) => cuentaDe(r) !== undefined);
     if (opts.renglones.length > 0 && cuadra && todosConCuenta) {
       desglose = 'abierta';

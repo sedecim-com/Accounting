@@ -241,6 +241,7 @@ const isRestaurantMeal = (f: CfdiFacts): boolean =>
 const MEAL_WORDS = /\b(restaurante|consumo de alimentos|comida)\b/i;
 /** c_ClaveProdServ 01010101, for what is not in the catalogue: the one key that says nothing of what was sold. */
 const GENERIC_KEY = '01010101';
+const namesMealOnGenericKey = (c: ConceptFacts): boolean => c.key === GENERIC_KEY && MEAL_WORDS.test(c.description);
 
 /**
  * Decision review #1507 · Food that is not a restaurant meal by its key: catering or a
@@ -255,20 +256,25 @@ const isFoodToConfirm = (f: CfdiFacts): boolean =>
   !isRestaurantMeal(f) &&
   (hasAskedFoodKey(f) ||
     (f.metodoPago === 'PPD'
-      ? (f.concepts ?? []).some((c) => c.key === GENERIC_KEY && MEAL_WORDS.test(c.description))
+      ? (f.concepts ?? []).some(namesMealOnGenericKey)
       : MEAL_WORDS.test(f.conceptosDescripcion)));
 
 /**
  * MNE-001-1435 · Which concepts are the meal, by position from 1 (a document's line number), when the CFDI
  * bills something else beside it: LISR art. 28 fr. XX limits the consumption in the restaurant, not the hotel
- * night on the same CFDI. By key, the class 9010; in a CFDI without one, the concepts whose own description
- * names the meal. Null when the meal is the whole CFDI.
+ * night on the same CFDI. By key, the class 9010; in a CFDI without one, the concepts on the generic key whose
+ * description names the meal. Only a PUE without those either reads the word on any other key, as its question
+ * does (`isFoodToConfirm`): an oven «para restaurante» billed beside a meal is an oven. Null when the meal is
+ * the whole CFDI.
  */
 export function mealLinesBesideOthers(f: CfdiFacts): number[] | null {
   const concepts = f.concepts ?? [];
   const linesOf = (is: (c: ConceptFacts) => boolean) => concepts.flatMap((c, i) => (is(c) ? [i + 1] : []));
   const byKey = linesOf((c) => RESTAURANTE_PREFIXES.some((p) => c.key.startsWith(p)));
-  const meal = byKey.length > 0 ? byKey : linesOf((c) => MEAL_WORDS.test(c.description));
+  const generic = linesOf(namesMealOnGenericKey);
+  const meal = byKey.length > 0 ? byKey
+    : generic.length > 0 || f.metodoPago === 'PPD' ? generic
+      : linesOf((c) => MEAL_WORDS.test(c.description));
   return meal.length === 0 || meal.length === concepts.length ? null : meal;
 }
 
@@ -277,6 +283,9 @@ export const partOfLines = (f: CfdiFacts, lines: readonly number[]) => {
   const chosen = new Set(lines.map((n) => (f.concepts ?? [])[n - 1]));
   return partOfConcepts(f, (c) => chosen.has(c));
 };
+
+/** What the CFDI's concepts cost, less its discount: the amount its expense posts, so the one a question quotes. */
+const netOfDiscount = (f: CfdiFacts): number => new Decimal(f.subtotal).minus(f.descuento).toNumber();
 
 /** The answer that splits the meal, of the meal question and of its panel key (MNE-001-908). */
 export const RESTAURANT_SPLIT = 'split_85';
@@ -497,11 +506,12 @@ export const DECISIONS: DecisionPoint[] = [
     context: (f, _t, law) => {
       const rate = lawFigure(law, 'restaurantRate');
       const beside = mealLinesBesideOthers(f);
-      const meal = beside ? partOfLines(f, beside).net.toNumber() : f.subtotal;
+      const net = netOfDiscount(f);
+      const meal = beside ? partOfLines(f, beside).net.toNumber() : net;
       const deductible = restaurantShare(meal, rate.value);
       return (
         `${f.emisorNombre} · ${money(meal, f.moneda)}` +
-        `${beside ? ` of ${money(new Decimal(f.subtotal).minus(f.descuento).toNumber(), f.moneda)}: only its restaurant concepts` : ''}\n` +
+        `${beside ? ` of ${money(net, f.moneda)}: only its restaurant concepts` : ''}\n` +
         `Deductible (${new Decimal(rate.value).times(100).toString()}%): ${money(deductible.toNumber(), f.moneda)} · ` +
         `Non-deductible: ${money(new Decimal(meal).minus(deductible).toNumber(), f.moneda)}\n` +
         quoted(rate, 'The share is LISR art. 28 fr. XX')
@@ -525,7 +535,7 @@ export const DECISIONS: DecisionPoint[] = [
     severity: 'blocking',
     question: 'Food that is not a restaurant meal by its product key. How should I record it?',
     context: (f) =>
-      `${f.emisorNombre} · ${money(f.subtotal, f.moneda)} · product keys ${f.clavesProdServ.join(', ')} · ` +
+      `${f.emisorNombre} · ${money(netOfDiscount(f), f.moneda)} · product keys ${f.clavesProdServ.join(', ')} · ` +
       `"${f.conceptosDescripcion.slice(0, 160)}"\n` +
       (hasAskedFoodKey(f)
         ? 'Its product key is catering or a cafeteria (c_ClaveProdServ 901016xx, 901017xx). A canteen for the ' +

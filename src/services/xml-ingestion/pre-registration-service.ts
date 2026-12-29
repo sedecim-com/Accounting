@@ -1657,15 +1657,17 @@ export class PreRegistrationService {
             // wrote an IEPS that came ahead of it as if it were VAT (#284). The
             // header follows the same rule through `billHeaderVat` (#691).
             const { tax, ...vat } = vatColumnsOf(line.impuestos?.traslados);
+            // CONTRACT: net of the concept's discount, what its entry debits; a credit note is shared by it (MNE-001-1435).
+            const amount = new Decimal(line.importe).minus(line.descuento ?? 0);
             return {
               line_number: line.line_number,
               account_id: accountId,
               description: line.descripcion,
               quantity: line.cantidad,
               unit_price: line.valor_unitario,
-              line_amount: line.importe,
+              line_amount: amount.toFixed(4),
               tax_amount: tax,
-              total_amount: new Decimal(line.importe).plus(tax).toFixed(4),
+              total_amount: amount.plus(tax).toFixed(4),
               ...vat,
             };
           })

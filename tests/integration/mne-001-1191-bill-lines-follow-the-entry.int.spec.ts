@@ -17,9 +17,11 @@ import { answerHeldDecision } from '../../src/services/xml-ingestion/decision-an
 // Measured before, on 1fdbeb18:
 //  a) answered `activo_fijo`, a line coded to 1220 held the CFDI: only 1210,
 //     the account of the role, was let through;
-//  b) a CFDI with a discount posts its expense whole on the account of the
-//     role (its concepts do not add up to the expense), and its lines kept
-//     their coding;
+//  b) a CFDI whose concepts do not add up to the expense posts it whole on the
+//     account of the role, and its lines kept their coding. It was any CFDI
+//     with a discount; since MNE-001-1435 a concept posts net of its own, so it
+//     is one whose SubTotal and Descuento are each a cent off its concepts',
+//     the most the upload lets through;
 //  c) a CFDI answered `no_deducible` posted on 6900 and its line stayed on 6100.
 // A credit note takes its cost off the accounts of the bill's lines, so in b)
 // and c) it credited an account the bill never debited. Synthetic data only.
@@ -30,13 +32,15 @@ const read = (...file: string[]) => fs.readFileSync(path.resolve(__dirname, '..'
 const GOLDEN = read('golden', 'cfdi', 'pue-recibido.xml');
 const NOTE = read('golden', 'cfdi', 'nota-credito-ppd.xml');
 
-/** The golden received service at `net` + 16 %, its concept `discount` above the net. */
-function cfdi(net: number, opts: { discount?: number; cash?: boolean; what?: string; rfc?: string } = {}): string {
+/** The golden received service at `net` + 16 %, its concept `discount` above the net; `centsOff`, its concept nets 0.02 more than its header. */
+function cfdi(net: number, opts: { discount?: number; centsOff?: boolean; cash?: boolean; what?: string; rfc?: string } = {}): string {
   const money = (n: number) => n.toFixed(2);
   const [gross, vat] = [money(net + (opts.discount ?? 0)), money(net * 0.16)];
   const discount = opts.discount ? ` Descuento="${money(opts.discount)}"` : '';
+  const cent = opts.centsOff ? 0.01 : 0;
+  const [amount, own] = [money(net + (opts.discount ?? 0) + cent), opts.discount ? ` Descuento="${money(opts.discount - cent)}"` : ''];
   return GOLDEN.replace('SubTotal="3500.00" Total="4060.00"', `SubTotal="${gross}"${discount} Total="${money(net * 1.16)}"`)
-    .replace('ValorUnitario="3500.00" Importe="3500.00"', `ValorUnitario="${gross}" Importe="${gross}"${discount}`)
+    .replace('ValorUnitario="3500.00" Importe="3500.00"', `ValorUnitario="${amount}" Importe="${amount}"${own}`)
     .replace('TotalImpuestosTrasladados="560.00"', `TotalImpuestosTrasladados="${vat}"`)
     .replace('Base="3500.00"', `Base="${money(net)}"`)
     .replace('Importe="560.00"', `Importe="${vat}"`)
@@ -152,10 +156,45 @@ describe('a) a line coded to another fixed-asset account', () => {
   }, 120_000);
 });
 
-describe('b) a CFDI with a discount, whose expense posts whole on the account of its role', () => {
+describe('b) a CFDI whose concepts do not add up, whose expense posts whole on the account of its role', () => {
+  it('not one whose concept states its discount: 26,000.00 less 1,000.00 stays on the 6120 it was coded to, and so does its note', async () => {
+    const doc = await answered(cfdi(25_000, { discount: 1_000 }), '6120', 'gasto_vs_activo', 'gasto');
+    await run(doc.id);
+    expect(await entryOf(doc.id)).toEqual(['1135 4000.00/0.00', '2110 0.00/29000.00', '6120 25000.00/0.00']);
+    expect(await billLines(doc.uuid)).toEqual(['6120 -']);
+    const note = await creditNote(doc.uuid);
+    await note.posting;
+    expect(await linesOf('je.reference = $2', note.uuid)).toEqual(['1135 0.00/320.00', '2110 2320.00/0.00', '6120 0.00/2000.00']);
+  }, 120_000);
+
+  // 26,000.00 less 1,000.00 and 5,000.00 with no discount: 25,000.00 and 5,000.00 debited, so a note of 2,000.00 takes back
+  // 1,666.67 and 333.33. By the gross amounts of the lines it took 1,677.42 and 322.58.
+  it('a credit note on two concepts, one discounted, is shared by what each debited', async () => {
+    const xml = cfdi(25_000, { discount: 1_000 });
+    const concept = /<cfdi:Concepto\s[^>]*\/>/.exec(xml)![0];
+    const second = concept.replace(' Descuento="1000.00"', '').replaceAll('26000.00', '5000.00');
+    const [head, tail] = xml.split(concept);
+    const both = head.replace('SubTotal="26000.00"', 'SubTotal="31000.00"').replace('Total="29000.00"', 'Total="34800.00"') + concept + second +
+      tail.replace('TotalImpuestosTrasladados="4000.00"', 'TotalImpuestosTrasladados="4800.00"').replace('Base="25000.00"', 'Base="30000.00"').replace('Importe="4000.00"', 'Importe="4800.00"');
+    const up = await service.processXMLUpload(f.entityId, both, 'api', f.userId);
+    const id = up.preRegistration.id as string;
+    await query(
+      `UPDATE pre_registrations SET status = 'ready', lines = jsonb_set(jsonb_set(lines, '{0,account_id}', to_jsonb($3::text)), '{1,account_id}', to_jsonb($4::text))
+        WHERE id = $1 AND entity_id = $2`,
+      [id, f.entityId, f.cuentas['6120'], f.cuentas['6200']]
+    );
+    await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    await answerHeldDecision(f.entityId, id, { decision: 'gasto_vs_activo', answer: 'gasto' }, f.userId);
+    await run(id);
+    expect(await entryOf(id)).toEqual(['1135 4800.00/0.00', '2110 0.00/34800.00', '6120 25000.00/0.00', '6200 5000.00/0.00']);
+    const note = await creditNote(/UUID="([^"]+)"/.exec(both)![1]);
+    await note.posting;
+    expect(await linesOf('je.reference = $2', note.uuid)).toEqual(['1135 0.00/320.00', '2110 2320.00/0.00', '6120 0.00/1666.67', '6200 0.00/333.33']);
+  }, 120_000);
+
   it('the line follows the entry to 6100, keeps the VAT destination of the account it was coded to, and the note credits 6100', async () => {
     await query(`UPDATE accounts SET iva_credit_destination = 'exempt_only' WHERE id = $1 AND entity_id = $2`, [f.cuentas['6120'], f.entityId]);
-    const doc = await answered(cfdi(25_000, { discount: 1_000 }), '6120', 'gasto_vs_activo', 'gasto');
+    const doc = await answered(cfdi(25_000, { discount: 1_000, centsOff: true }), '6120', 'gasto_vs_activo', 'gasto');
 
     expect((await run(doc.id)).bill).toBeDefined();
     expect(await entryOf(doc.id)).toEqual(['1135 4000.00/0.00', '2110 0.00/29000.00', '6100 25000.00/0.00']);
@@ -168,7 +207,7 @@ describe('b) a CFDI with a discount, whose expense posts whole on the account of
 
   it('coded to an account with no destination, the line does not take the one of the account it is posted on', async () => {
     await query(`UPDATE accounts SET iva_credit_destination = 'taxed_only' WHERE id = $1 AND entity_id = $2`, [f.cuentas['6100'], f.entityId]);
-    const doc = await answered(cfdi(25_000, { discount: 1_000 }), '6200', 'gasto_vs_activo', 'gasto');
+    const doc = await answered(cfdi(25_000, { discount: 1_000, centsOff: true }), '6200', 'gasto_vs_activo', 'gasto');
     await run(doc.id);
     // No destination reads as mixed: the VAT stays in the proportion of its month, not credited whole.
     expect(await billLines(doc.uuid)).toEqual(['6100 mixed']);
@@ -176,7 +215,7 @@ describe('b) a CFDI with a discount, whose expense posts whole on the account of
   }, 120_000);
 
   it('answered «activo_fijo», the line follows the entry to 1210 and the note waits', async () => {
-    const doc = await answered(cfdi(25_000, { discount: 1_000 }), '6100', 'gasto_vs_activo', 'activo_fijo');
+    const doc = await answered(cfdi(25_000, { discount: 1_000, centsOff: true }), '6100', 'gasto_vs_activo', 'activo_fijo');
 
     expect((await run(doc.id)).bill).toBeDefined();
     expect(await entryOf(doc.id)).toEqual(['1135 4000.00/0.00', '1210 25000.00/0.00', '2110 0.00/29000.00']);
