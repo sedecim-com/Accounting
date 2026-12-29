@@ -549,7 +549,15 @@ provides:
     # in the dry run too, a period that is not a month, and name its month. On period 13 they
     # used to post that month a second time. The runs of that month skip what period 13 already
     # holds, which they used to post again. `closing explain` of the three boxes gains a `month`
-    # field in period 13 only. Nothing posted before is touched. Rollback: revert the commit;
+    # field in period 13 only. The entry of these runs, and of `payroll accrue`, is booked into the
+    # month they name: with that month in hard_close or locked it used to go to an open period 13
+    # that shares its last day. Now a month that owes and takes no entry is refused with
+    # VALIDATION_ERROR (exit code 4; PERIOD_CLOSED, exit code 4, after a soft close under
+    # soft_close_posting = nothing) by `depreciation run`, `depreciation post`, `prepaid run` and
+    # `deferred-revenue run`, dry run included; a closed month that owes nothing answers as before.
+    # `prepaid list`, `prepaid show` and `prepaid run` read the balance the ledger holds, so a
+    # schedule whose last month was reversed is listed again, with what it owes. `entry show
+    # --json` gains `source_id`. Nothing posted before is touched. Rollback: revert the commit;
     # nothing is migrated.
     # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances
     # = add (the default) the ISR section of `filing workpaper generate` adds to nominal_income

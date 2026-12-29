@@ -16,7 +16,7 @@ import {
   registrarPagoAnticipado,
   revisionDeAmortizacionAlCierre,
 } from '../services/accruals/prepaid-service.js';
-import { runMonthlyDeferredRevenue } from '../services/accruals/amortization-run.js';
+import { accrualMonthRefusal, runMonthlyDeferredRevenue } from '../services/accruals/amortization-run.js';
 import { exigirFecha, exigirImporte, exigirOrigen, exigirPeriodo } from './prepaid-command.js';
 import { registerCancelLeaf } from './schedule-cancel-leaf.js';
 import type { Palette } from './palette.js';
@@ -232,8 +232,12 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const period = await resolvePeriod(ctx.entityId, exigirPeriodo(opts.period));
       // The engine's own guard, before the preview: a dry run must not show a period the run refuses (MNE-001-1433).
-      await monthOfTheRun(ctx.entityId, period.id, 'deferred_revenue');
+      const month = await monthOfTheRun(ctx.entityId, period.id, 'deferred_revenue');
       const review = await revisionDeAmortizacionAlCierre(ctx.entityId, period.id, 'deferred_revenue');
+      if (review.pendientes.length > 0) {
+        const refused = await accrualMonthRefusal(ctx.entityId, month, 'deferred_revenue');
+        if (refused !== null) throw refused;
+      }
       const err = process.stderr;
       render(
         review.pendientes.map((p) => ({ id: p.id, description: p.description, liability_left: p.remaining_amount })),

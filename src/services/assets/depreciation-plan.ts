@@ -21,6 +21,7 @@ import {
   basisLock,
   booksOf,
   criteriosDeLaCorrida,
+  depreciationMonthRefusal,
   fechaDelAsiento,
   postedMonthsOf,
   postedRows,
@@ -404,6 +405,12 @@ export async function planDeDepreciacion(
       cuenta_acumulada: asset.cuenta_acumulada,
       cuenta_acumulada_id: asset.accumulated_depreciation_account_id,
     });
+  }
+
+  // CONTRACT (MNE-001-1433): the plan is refused where the run posts nothing: the month owes and takes no entry.
+  if (renglones.length + sinCuenta.length > 0) {
+    const refused = await depreciationMonthRefusal(tenantId, entityId, periodo);
+    if (refused !== null) throw refused;
   }
 
   if (sinCuenta.length > 0) {

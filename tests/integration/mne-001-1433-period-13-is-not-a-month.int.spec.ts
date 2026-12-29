@@ -1,8 +1,9 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { Command } from 'commander';
 import { query, closeDatabase, enterTenant } from '../../src/database/connection.js';
 import { registerDeferredRevenueCommand } from '../../src/cli/deferred-revenue-command.js';
 import { registerDepreciationCommand } from '../../src/cli/depreciation-command.js';
+import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { registerPrepaidCommand } from '../../src/cli/prepaid-command.js';
 import { closeOverEarlierOpenPeriods, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { runMonthlyAmortization, runMonthlyDeferredRevenue } from '../../src/services/accruals/amortization-run.js';
@@ -39,12 +40,14 @@ import { JournalEntryType } from '../../src/types/index.js';
 // ============================================================
 
 const NOT_A_MONTH = 'error.VALIDATION_ERROR.run_period_not_a_month';
+const MONTH_CLOSED = 'error.VALIDATION_ERROR.run_month_closed';
 const BOXES = ['depreciation-posted', 'prepaid-amortized', 'deferred-revenue-recognized'] as const;
 const YEAR_END = 'Year-end adjustments 2025';
 
 interface Books {
   f: Fixture;
   periods: Map<number, string>;
+  schedule: (kind: string, total: number, from: string, to: string, balance: string, result: string, name?: string) => Promise<unknown>;
 }
 
 /** The fiscal year 2025 of an entity with a machine, an insurance and a support contract; nothing run yet. */
@@ -78,16 +81,16 @@ async function books(country: 'MX' | 'US'): Promise<Books> {
     asset_name: 'Synthetic press', category_id: category.rows[0].id, acquisition_date: start,
     acquisition_cost: '120000.0000', useful_life_months: 60, contabilizacion: 'ya_contabilizado',
   }, f.userId);
-  const schedule = (kind: string, total: number, from: string, to: string, balance: string, result: string) => query(
+  const schedule = (kind: string, total: number, from: string, to: string, balance: string, result: string, name = 'MNE-001-1433') => query(
     `INSERT INTO prepaid_expenses
        (entity_id, kind, description, total_amount, coverage_start_date, coverage_end_date,
         prepaid_account_id, expense_account_id, amortization_convention, origin, created_by)
-     VALUES ($1, $2, 'MNE-001-1433', $8, $3, $4, $5, $6, 'meses_completos', 'manual', $7)`,
-    [f.entityId, kind, from, to, balance, result, f.userId, total]
+     VALUES ($1, $2, $9, $8, $3, $4, $5, $6, 'meses_completos', 'manual', $7)`,
+    [f.entityId, kind, from, to, balance, result, f.userId, total, name]
   );
   await schedule('prepaid_expense', 12000, seventh, nextHalf, f.roles.gasto_anticipado, f.cuentas['6120']);
   await schedule('deferred_revenue', 24000, start, nextEnd, f.roles.ingreso_cobrado_por_anticipado, f.roles.ingreso);
-  return { f, periods: new Map(rows.rows.map((p) => [p.period_number, p.id])) };
+  return { f, periods: new Map(rows.rows.map((p) => [p.period_number, p.id])), schedule };
 }
 
 const RUNS = [
@@ -126,6 +129,59 @@ async function boxes({ f, periods }: Books, number: number) {
 
 const refusal = async (act: Promise<unknown>): Promise<AppError> =>
   act.then(() => { throw new Error('it was not refused'); }, (e: unknown) => e as AppError);
+
+interface Said {
+  out: string;
+  err: string;
+  codes: number[];
+  refused: string[];
+}
+
+/** A command as a person types it, over the entity of `b`. `confirm` answers its question; without it nobody does. */
+async function cli(b: Books, command: readonly string[], confirm?: (question: string) => Promise<boolean>): Promise<Said> {
+  const plain = (s: string): string => s;
+  const said: Said = { out: '', err: '', codes: [], refused: [] };
+  const deps = {
+    palette: { dim: plain, bold: plain, cyan: plain, red: plain, green: plain, yellow: plain },
+    shutdown: (code: number) => { said.codes.push(code); },
+    reportError: (e: unknown) => { said.refused.push((e as AppError).messageKey?.key ?? (e as Error).message); },
+    confirm,
+  };
+  const program = new Command('mnemosine').exitOverride();
+  registerDepreciationCommand(program, deps as never);
+  registerPrepaidCommand(program, deps as never);
+  registerDeferredRevenueCommand(program, deps);
+  registerEntryCommand(program, deps as never);
+  const { rows } = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [b.f.userId]);
+  const posts = ['depreciation post', 'prepaid run', 'deferred-revenue run'].includes(command.slice(0, 2).join(' '));
+  const spies = [
+    vi.spyOn(process.stdout, 'write').mockImplementation((x) => { said.out += String(x); return true; }),
+    vi.spyOn(console, 'log').mockImplementation((...x: unknown[]) => { said.out += `${x.join(' ')}\n`; }),
+    vi.spyOn(process.stderr, 'write').mockImplementation((x) => { said.err += String(x); return true; }),
+  ];
+  try {
+    await program.parseAsync(
+      [...command, '-t', b.f.tenantId, '-e', b.f.entityId, ...(posts ? ['-u', rows[0].email] : [])], { from: 'user' }
+    );
+  } finally {
+    for (const spy of spies) spy.mockRestore();
+  }
+  return said;
+}
+
+/** The entries and the schedule rows, of any book, posted or not, that the last month and period 13 hold: [month, period 13]. */
+async function heldByTheYearEnd({ f, periods }: Books): Promise<{ entries: number[]; rows: number[] }> {
+  const count = async (sql: string, period: number): Promise<number> =>
+    Number((await query<{ n: string }>(sql, [periods.get(period), f.entityId])).rows[0].n);
+  const entries = `SELECT COUNT(*) AS n FROM journal_entries WHERE fiscal_period_id = $1 AND entity_id = $2`;
+  const rows = `SELECT (SELECT COUNT(*) FROM depreciation_schedules ds JOIN fixed_assets fa ON fa.id = ds.asset_id
+                         WHERE ds.fiscal_period_id = $1 AND fa.entity_id = $2)
+                     + (SELECT COUNT(*) FROM prepaid_amortization_schedules WHERE fiscal_period_id = $1 AND entity_id = $2) AS n`;
+  return {
+    entries: [await count(entries, 12), await count(entries, 13)],
+    rows: [await count(rows, 12), await count(rows, 13)],
+  };
+}
 
 afterAll(async () => {
   await drainAttestations(3000);
@@ -203,23 +259,9 @@ describe('the last month closed without its runs, under the answer that blocks',
   it.each([
     ['depreciation', 'run'], ['depreciation', 'post', '--dry-run'], ['prepaid', 'run', '--dry-run'], ['deferred-revenue', 'run', '--dry-run'],
   ])('`%s %s` of period 13 ends with exit code 4, in the dry run too', async (...command) => {
-    const plain = (s: string): string => s;
-    const reported: AppError[] = [];
-    const codes: number[] = [];
-    const deps = {
-      palette: { dim: plain, bold: plain, cyan: plain, red: plain, green: plain, yellow: plain },
-      shutdown: (code: number) => { codes.push(code); },
-      reportError: (e: unknown) => { reported.push(e as AppError); },
-    };
-    const program = new Command('mnemosine').exitOverride();
-    registerDepreciationCommand(program, deps as never);
-    registerPrepaidCommand(program, deps as never);
-    registerDeferredRevenueCommand(program, deps);
-    const email = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [b.f.userId]);
-    const user = command[1] === 'run' && command[0] === 'depreciation' ? [] : ['-u', email.rows[0].email];
-    await program.parseAsync([...command, '--period', YEAR_END, '-t', b.f.tenantId, '-e', b.f.entityId, ...user], { from: 'user' });
-    expect(reported.map((e) => e.messageKey?.key ?? e.message)).toEqual([NOT_A_MONTH]);
-    expect(codes).toEqual([4]);
+    const said = await cli(b, [...command, '--period', YEAR_END]);
+    expect(said.refused).toEqual([NOT_A_MONTH]);
+    expect(said.codes).toEqual([4]);
   });
 
   it('with December reopened, run and closed, period 13 is not blocked and the year is right', async () => {
@@ -232,6 +274,79 @@ describe('the last month closed without its runs, under the answer that blocks',
     expect((await boxes(b, 13)).found.map((x) => x.is_complete)).toEqual([true, true, true]);
     expect(await yearResult(b)).toMatchObject({ depreciation: '24000.00', insurance: '6000.00', revenue: '12000.00' });
   }, 60_000);
+});
+
+describe('the last month closed with its instalments owed, and period 13 open on the same day', () => {
+  const POSTING = [['depreciation', 'post'], ['prepaid', 'run'], ['deferred-revenue', 'run']] as const;
+  const NOTHING = { entries: [0, 0], rows: [0, 0] };
+  let b: Books;
+  const stateOfDecember = (state: string) =>
+    query('UPDATE fiscal_periods SET status = $2 WHERE id = $1', [b.periods.get(12), state]);
+  beforeAll(async () => {
+    b = await books('MX');
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+  }, 240_000);
+
+  describe.each(['hard_close', 'locked'])('December in %s', (state) => {
+    beforeAll(async () => {
+      enterTenant(b.f.tenantId);
+      await stateOfDecember(state);
+    });
+
+    it.each(RUNS)('the %s run of December posts nothing, in December or in period 13, and says why', async (_name, run) => {
+      enterTenant(b.f.tenantId);
+      const result = await run(b.f.entityId, b.periods.get(12)!, b.f.userId);
+      expect(result.processed).toBe(0);
+      expect(result.errors.map((e) => textIn(e, 'en'))).toEqual([expect.stringContaining('December 2025 is ')]);
+      expect(textIn(result.errors[0], 'en')).toContain(state === 'locked' ? 'is not reopened' : 'mnemosine period reopen "December 2025" --force');
+      expect(textIn(result.errors[0], 'es')).toContain('no recibe pólizas');
+      expect(await heldByTheYearEnd(b)).toEqual(NOTHING);
+    });
+
+    it.each([['depreciation', 'run'], ...POSTING.map((c) => [...c, '--dry-run'])])('`%s %s` says the same before it posts', async (...command) => {
+      const said = await cli(b, [...command, '--period', 'December 2025']);
+      expect([said.refused, said.codes]).toEqual([[MONTH_CLOSED], [4]]);
+      expect(await heldByTheYearEnd(b)).toEqual(NOTHING);
+    });
+  });
+
+  it.each(POSTING)('`%s %s` previewed with December open and confirmed after its close posts nothing', async (...command) => {
+    enterTenant(b.f.tenantId);
+    await stateOfDecember('open');
+    const said = await cli(b, [...command, '--period', 'December 2025'], async () => {
+      await stateOfDecember('hard_close');
+      return true;
+    });
+    expect([said.refused, said.codes]).toEqual([[], [4]]);
+    expect(said.err).toContain('mnemosine period reopen "December 2025" --force');
+    expect(await heldByTheYearEnd(b)).toEqual(NOTHING);
+  });
+
+  it('a closed month that owes nothing is not refused', async () => {
+    enterTenant(b.f.tenantId);
+    const november = (state: string) => query('UPDATE fiscal_periods SET status = $2 WHERE id = $1', [b.periods.get(11), state]);
+    await november('hard_close');
+    for (const [, run] of RUNS) {
+      expect(await run(b.f.entityId, b.periods.get(11)!, b.f.userId)).toMatchObject({ processed: 0, errors: [] });
+    }
+    for (const command of POSTING) {
+      const said = await cli(b, [...command, '--period', 'November 2025', '--dry-run']);
+      expect([said.refused, said.codes]).toEqual([[], [0]]);
+    }
+    await november('open');
+  });
+
+  it('reopened, each run leaves its entry and its row in December', async () => {
+    enterTenant(b.f.tenantId);
+    await stateOfDecember('open');
+    for (const command of POSTING) {
+      const said = await cli(b, [...command, '--period', 'December 2025', '--yes']);
+      expect([said.refused, said.codes]).toEqual([[], [0]]);
+    }
+    // One entry per run; the machine has a second row, of the book that is not posted.
+    expect(await heldByTheYearEnd(b)).toEqual({ entries: [3, 0], rows: [4, 0] });
+    expect(await yearResult(b)).toMatchObject({ depreciation: '24000.00', insurance: '6000.00', revenue: '12000.00' });
+  });
 });
 
 /** Period 13 run as the version before the refusal ran it: December hard-closed, and the period taken for a month. */
@@ -314,47 +429,202 @@ describe('the last month booked in period 13 by the earlier version', () => {
   });
 });
 
+describe('the last instalment of a schedule, booked in period 13 by the earlier version and then reversed', () => {
+  let b: Books;
+  const policies = () => query('SELECT * FROM prepaid_expenses WHERE entity_id = $1 ORDER BY id', [b.f.entityId]);
+  /** Reverses December's live entries of these schedules, each by its kind and its name. */
+  const reverseDecember = async (...names: string[]): Promise<void> => {
+    enterTenant(b.f.tenantId);
+    const live = await query<{ id: string }>(
+      `SELECT je.id FROM prepaid_amortization_schedules s JOIN prepaid_expenses pe ON pe.id = s.prepaid_expense_id
+         JOIN journal_entries je ON je.id = s.journal_entry_id
+        WHERE pe.entity_id = $1 AND pe.kind || ' ' || pe.description = ANY($2) AND s.amortization_date = '2025-12-31' AND je.reversed_by_entry_id IS NULL`,
+      [b.f.entityId, names]
+    );
+    expect(live.rows).toHaveLength(names.length);
+    for (const { id } of live.rows) await reverseJournalEntry(id, b.f.userId, { reason: 'x', reversalDate: '2025-12-31' });
+  };
+  const stateOf = async (name: string) =>
+    (await query<{ status: string }>('SELECT status FROM prepaid_expenses WHERE entity_id = $1 AND description = $2', [b.f.entityId, name])).rows[0].status;
+
+  beforeAll(async () => {
+    b = await books('MX');
+    const { f } = b;
+    // 6,000.00 over the last six months, 1,000.00 each; the contract, 12,000.00 over the year.
+    await b.schedule('prepaid_expense', 6000, '2025-07-01', '2025-12-31', f.roles.gasto_anticipado, f.cuentas['6120'], 'Half-year policy');
+    await b.schedule('deferred_revenue', 12000, '2025-01-01', '2025-12-31', f.roles.ingreso_cobrado_por_anticipado, f.roles.ingreso, 'One-year contract');
+    for (let month = 1; month <= 11; month++) await runMonth(b, month);
+    await runPeriod13AsBefore(b);
+    await reopenClosedPeriod(b.f.entityId, b.periods.get(12)!, b.f.userId, 'A late entry of December');
+  }, 240_000);
+  afterAll(async () => {
+    enterTenant(b.f.tenantId);
+    await restorePeriodStatus(b.f.entityId, b.periods.get(12)!, 'hard_close', b.f.userId, 'The cases of December are over');
+  });
+
+  it('alone: the rehearsal shows it and writes nothing, and the run posts it in December', async () => {
+    await reverseDecember('prepaid_expense Half-year policy');
+    expect(await stateOf('Half-year policy')).toBe('fully_amortized');
+    const before = [(await policies()).rows, await heldByTheYearEnd(b)];
+    const rehearsal = await cli(b, ['prepaid', 'run', '--period', 'December 2025', '--dry-run']);
+    expect(rehearsal.codes).toEqual([0]);
+    expect(rehearsal.out).toContain('Half-year policy');
+    expect(rehearsal.err).toContain('1000.0000');
+    const card = await cli(b, ['prepaid', 'show', 'Half-year policy']);
+    expect([card.refused, card.codes]).toEqual([[], [0]]);
+    expect(card.err).toContain('5000.00');
+    expect([(await policies()).rows, await heldByTheYearEnd(b)]).toEqual(before);
+
+    const said = await cli(b, ['prepaid', 'run', '--period', 'December 2025', '--yes']);
+    expect([said.refused, said.codes]).toEqual([[], [0]]);
+    expect(await stateOf('Half-year policy')).toBe('fully_amortized');
+    const after = await heldByTheYearEnd(b);
+    expect(after.rows).toEqual([(before[1] as typeof after).rows[0] + 1, (before[1] as typeof after).rows[1]]);
+  });
+
+  it('beside another schedule that owes: the two are shown, confirmed and posted', async () => {
+    await reverseDecember('prepaid_expense Half-year policy', 'prepaid_expense MNE-001-1433');
+    const questions: string[] = [];
+    const said = await cli(b, ['prepaid', 'run', '--period', 'December 2025'], async (question) => {
+      questions.push(question);
+      return true;
+    });
+    expect(said.codes).toEqual([0]);
+    expect(said.out).toContain('Half-year policy');
+    expect(questions).toEqual([expect.stringContaining('2000.00')]);
+    // What was confirmed is what was posted: the run reports no difference.
+    expect(said.err).not.toContain('⚠');
+    expect(said.err).toContain('2000.0000');
+  });
+
+  it('a deferred revenue too: rehearsed, then recognized', async () => {
+    await reverseDecember('deferred_revenue One-year contract');
+    const before = [(await policies()).rows, await heldByTheYearEnd(b)];
+    const rehearsal = await cli(b, ['deferred-revenue', 'run', '--period', 'December 2025', '--dry-run']);
+    expect(rehearsal.out).toContain('One-year contract');
+    expect([(await policies()).rows, await heldByTheYearEnd(b)]).toEqual(before);
+    const said = await cli(b, ['deferred-revenue', 'run', '--period', 'December 2025', '--yes']);
+    expect([said.refused, said.codes]).toEqual([[], [0]]);
+    expect(said.err).toContain('1000.0000');
+  });
+});
+
+/** December booked again in period 13, as the earlier version did: it did not see December's row from there. */
+async function bookSecondDecember(b: Books) {
+  await softClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+  await hardClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+  const machine = await query<{ id: string; expense: string; accumulated: string }>(
+    `SELECT id, depreciation_expense_account_id AS expense, accumulated_depreciation_account_id AS accumulated
+       FROM fixed_assets WHERE entity_id = $1`, [b.f.entityId]
+  );
+  const { id, expense, accumulated } = machine.rows[0];
+  const second = await createJournalEntry(b.f.entityId, '2025-12-31', JournalEntryType.AUTO_DEPRECIATION, `Monthly depreciation ${YEAR_END} - Synthetic press`, [
+    { account_id: expense, debit_amount: '2000.0000', credit_amount: null, description: 'x' },
+    { account_id: accumulated, debit_amount: null, credit_amount: '2000.0000', description: 'x' },
+  ], b.f.userId, { sourceType: 'depreciation', sourceId: id, autoPost: true });
+  await query(
+    `INSERT INTO depreciation_schedules (id, asset_id, fiscal_period_id, depreciation_date, depreciation_expense,
+       accumulated_depreciation, book_value, schedule_type, is_posted, journal_entry_id)
+     SELECT gen_random_uuid(), asset_id, $2, depreciation_date, depreciation_expense, accumulated_depreciation, book_value, schedule_type, true, $3
+       FROM depreciation_schedules WHERE asset_id = $1 AND fiscal_period_id = $4 AND is_posted`,
+    [id, b.periods.get(13), second.id, b.periods.get(12)]
+  );
+  return second;
+}
+
+/** What December and period 13 leave in the expense of the machine: charges less their mirrors. */
+async function netDepreciation(b: Books): Promise<string> {
+  const net = await query<{ net: string }>(
+    `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::numeric(20,2)::text AS net
+       FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+      WHERE je.entity_id = $1 AND je.status = 'posted'
+        AND l.account_id = (SELECT depreciation_expense_account_id FROM fixed_assets WHERE entity_id = $1)`, [b.f.entityId]
+  );
+  return net.rows[0].net;
+}
+
+interface Shown { entry_number: string; status: string; source_id: string; total_debits: string; reversed_by: string }
+
+/** The commands of the manual, as written there: the two lists, then the detail of each entry. */
+async function bothEntries(b: Books): Promise<Shown[]> {
+  const shown: Shown[] = [];
+  for (const name of [YEAR_END, 'December 2025']) {
+    const list = await cli(b, ['entry', 'list', name, '--source', 'depreciation', '--all', '--json']);
+    const listed = (JSON.parse(list.out) as { rows: Shown[] }).rows;
+    expect(listed).toHaveLength(1);
+    expect(listed[0]).toMatchObject({ status: 'posted' });
+    expect(listed[0]).not.toHaveProperty('reversed_by');
+    const detail = await cli(b, ['entry', 'show', listed[0].entry_number, '--no-lines', '--json']);
+    shown.push((JSON.parse(detail.out) as { rows: Shown[] }).rows[0]);
+  }
+  return shown;
+}
+
+/** The three checks of the manual before anything is reversed. */
+const isTwice = (a: Shown, c: Shown): boolean =>
+  a.source_id !== '' && a.source_id === c.source_id && a.total_debits === c.total_debits && a.reversed_by === '' && c.reversed_by === '';
+
 describe('the last month booked twice by the earlier version, corrected as the month-end manual says', () => {
   it('the entries of period 13 are found by their text, and their reversal leaves the month once', async () => {
     const b = await books('MX');
     for (let month = 1; month <= 12; month++) await runMonth(b, month);
     const once = await yearResult(b);
     expect(once).toMatchObject({ depreciation: '24000.00', insurance: '6000.00', revenue: '12000.00' });
-    // Before the refusal the earlier version did not see December's row from period 13.
-    await softClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
-    await hardClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
-    const machine = await query<{ id: string; expense: string; accumulated: string }>(
-      `SELECT id, depreciation_expense_account_id AS expense, accumulated_depreciation_account_id AS accumulated
-         FROM fixed_assets WHERE entity_id = $1`, [b.f.entityId]
-    );
-    const { id, expense, accumulated } = machine.rows[0];
-    const second = await createJournalEntry(b.f.entityId, '2025-12-31', JournalEntryType.AUTO_DEPRECIATION, `Monthly depreciation ${YEAR_END} - Synthetic press`, [
-      { account_id: expense, debit_amount: '2000.0000', credit_amount: null, description: 'x' },
-      { account_id: accumulated, debit_amount: null, credit_amount: '2000.0000', description: 'x' },
-    ], b.f.userId, { sourceType: 'depreciation', sourceId: id, autoPost: true });
-    await query(
-      `INSERT INTO depreciation_schedules (id, asset_id, fiscal_period_id, depreciation_date, depreciation_expense,
-         accumulated_depreciation, book_value, schedule_type, is_posted, journal_entry_id)
-       SELECT gen_random_uuid(), asset_id, $2, depreciation_date, depreciation_expense, accumulated_depreciation, book_value, schedule_type, true, $3
-         FROM depreciation_schedules WHERE asset_id = $1 AND fiscal_period_id = $4 AND is_posted`,
-      [id, b.periods.get(13), second.id, b.periods.get(12)]
-    );
+    const second = await bookSecondDecember(b);
     expect(await yearResult(b)).toMatchObject({ depreciation: '26000.00' });
     const found = await listJournalEntries(b.f.entityId, { search: YEAR_END, sourceType: 'depreciation' });
     expect(found.rows.map((r) => [r.id, r.fiscal_period_id])).toEqual([[second.id, b.periods.get(13)]]);
+    const [ofPeriod13, ofDecember] = await bothEntries(b);
+    expect(ofPeriod13.source_id).toBe(second.source_id);
+    expect(isTwice(ofPeriod13, ofDecember)).toBe(true);
     const mirror = await reverseJournalEntry(second.id, b.f.userId, { reason: 'December twice', reversalDate: new Date('2025-12-31T00:00:00') });
     expect(mirror.fiscal_period_id).toBe(b.periods.get(13));
     for (const number of [12, 13]) expect((await boxes(b, number)).found[0]).toMatchObject({ is_complete: true });
-    const net = await query<{ net: string }>(
-      `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0))::numeric(20,2)::text AS net
-         FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id
-        WHERE je.entity_id = $1 AND je.status = 'posted' AND l.account_id = $2`, [b.f.entityId, expense]
-    );
-    expect(net.rows[0].net).toBe('24000.00');
+    expect(await netDepreciation(b)).toBe('24000.00');
+  }, 120_000);
+});
+
+describe('the last month in both lists of the manual, with December already reversed', () => {
+  it('the detail shows the mirror the lists do not, and the entry of period 13 is the only charge left', async () => {
+    const b = await books('MX');
+    for (let month = 1; month <= 12; month++) await runMonth(b, month);
+    const december = await listJournalEntries(b.f.entityId, { search: 'December 2025', sourceType: 'depreciation' });
+    const mirror = await reverseJournalEntry(december.rows[0].id, b.f.userId, { reason: 'x', reversalDate: '2025-12-31' });
+    await bookSecondDecember(b);
+    const [ofPeriod13, ofDecember] = await bothEntries(b);
+    // The same asset and the same amount, both posted: only `reversed_by` tells them apart.
+    expect([ofDecember.source_id, ofDecember.total_debits]).toEqual([ofPeriod13.source_id, ofPeriod13.total_debits]);
+    expect([ofPeriod13.reversed_by, ofDecember.reversed_by]).toEqual(['', mirror.entry_number]);
+    expect(isTwice(ofPeriod13, ofDecember)).toBe(false);
+    // The year is already right: reversing the entry of period 13 would leave eleven months.
+    expect(await netDepreciation(b)).toBe('24000.00');
   }, 120_000);
 });
 
 describe('the last month soft-closed under an answer that takes no entry', () => {
+  it('the rehearsal and the run of that month are refused in the same words', async () => {
+    const b = await books('MX');
+    enterTenant(b.f.tenantId);
+    await resolvePolicy({ tenantId: b.f.tenantId, entityId: b.f.entityId }, 'soft_close_posting', 'nothing', b.f.userId);
+    await softClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+    for (const command of [['depreciation', 'post'], ['prepaid', 'run'], ['deferred-revenue', 'run']]) {
+      const said = await cli(b, [...command, '--period', 'December 2025', '--dry-run']);
+      expect([said.refused, said.codes]).toEqual([['error.PERIOD_CLOSED.soft_close'], [4]]);
+    }
+    for (const [name, run] of RUNS) {
+      const { errors } = await run(b.f.entityId, b.periods.get(12)!, b.f.userId);
+      expect(errors.map((e) => textIn(e, 'en')), name).toEqual([expect.stringContaining('soft_close_posting')]);
+    }
+    expect(await heldByTheYearEnd(b)).toEqual({ entries: [0, 0], rows: [0, 0] });
+  }, 120_000);
+
+  it('under the default answer the soft-closed month takes its runs', async () => {
+    const b = await books('MX');
+    await softClosePeriod(b.periods.get(12)!, b.f.entityId, b.f.userId);
+    await runMonth(b, 12);
+    expect((await heldByTheYearEnd(b)).entries).toEqual([3, 0]);
+  }, 120_000);
+
   it('the refusal names the reopening, without the force a hard close asks for', async () => {
     const b = await books('MX');
     await resolvePolicy({ tenantId: b.f.tenantId, entityId: b.f.entityId }, 'soft_close_posting', 'nothing', b.f.userId);

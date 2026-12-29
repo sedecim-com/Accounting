@@ -37,6 +37,7 @@ import {
   type PrepaidExpenseRow,
 } from '../services/accruals/prepaid-service.js';
 import {
+  accrualMonthRefusal,
   fechaDelAsiento,
   periodoDeLaCorrida,
   runMonthlyAmortization,
@@ -1094,8 +1095,8 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
       // LA TABLA ES EL CALENDARIO, NO LO POSTEADO, y la diferencia importa: el
       // motor no expone hoy un lector de `prepaid_amortization_schedules`, así
       // que no se puede marcar qué renglones ya tienen asiento. Lo que sí sale
-      // del mayor es el devengado de arriba, que la corrida reescribe con la
-      // SUMA de lo posteado. Decirlo evita leer esta tabla como un extracto.
+      // del mayor es el devengado de arriba: la SUMA de los
+      // renglones vigentes, leída al momento (MNE-001-1433). Decirlo evita leer esta tabla como un extracto.
       err.write(
         deps.palette.dim(
           `${t('ap.prepaid.show.rows_are_schedule')}\n`
@@ -1244,6 +1245,10 @@ export function registerPrepaidCommand(program: Command, deps: PrepaidCommandDep
         err.write(deps.palette.dim(`${t('ap.prepaid.run.nothing', { period: corrida.nombre })}\n`));
         return ExitCode.OK;
       }
+
+      // CONTRACT (MNE-001-1433): what the run would answer, before the entries are shown.
+      const refused = await accrualMonthRefusal(ctx.entityId, corrida, 'prepaid_expense');
+      if (refused !== null) throw refused;
 
       // Las cuentas se resuelven a CÓDIGO para la vista previa —un asiento que
       // enseña UUIDs no se puede revisar—, memoizadas: dos consultas y no dos

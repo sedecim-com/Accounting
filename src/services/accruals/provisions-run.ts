@@ -844,9 +844,9 @@ export async function runMonthlyProvisions(
     const je = await createJournalEntry(
       entityId,
       // La fecha es la del PERIODO QUE SE CORRE, el último día: el devengo es
-      // de mes cerrado. `createJournalEntry` deduce el periodo fiscal DE LA
-      // FECHA, así que cualquier otra colgaría el asiento de otro periodo que
-      // el de su propia cédula (defecto B de F06a).
+      // de mes cerrado, y otra colgaría el asiento de otro periodo que el de
+      // su propia cédula (defecto B de F06a). MNE-001-1433: the period goes by
+      // id too, because December 31 is also in period 13.
       periodo.fin,
       JournalEntryType.ADJUSTING,
       `Benefit provisions ${periodo.nombre}`,
@@ -858,6 +858,7 @@ export async function runMonthlyProvisions(
         sourceId: fiscalPeriodId,
         autoPost: true,
         client,
+        fiscalPeriodId: periodo.id,
       }
     );
 

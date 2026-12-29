@@ -362,7 +362,7 @@ mnemosine close --period "Year-end adjustments 2026" --hard --reason "Cierre anu
 
 Cinco advertencias sobre el cierre anual:
 
-**La depreciación, los pagos anticipados y los ingresos diferidos se corren en diciembre, no en el periodo 13.** El 13 es el último día de diciembre, no otro mes: `depreciation run`, `prepaid run` y `deferred-revenue run` se niegan ahí antes de escribir y nombran su mes. El checklist del periodo 13 pregunta por ese mismo mes. Si diciembre ya se cerró sin su corrida, reábrelo, córrela y vuelve a cerrarlo:
+**La depreciación, los pagos anticipados y los ingresos diferidos se corren en diciembre, no en el periodo 13.** El 13 es el último día de diciembre, no otro mes: `depreciation run`, `prepaid run` y `deferred-revenue run` se niegan ahí antes de escribir y nombran su mes. El checklist del periodo 13 pregunta por ese mismo mes. Con diciembre en cierre duro y una cuota pendiente, la corrida de diciembre también se niega, igual en el ensayo: no la contabiliza en el periodo 13 aunque esté abierto. Si diciembre ya se cerró sin su corrida, reábrelo, córrela y vuelve a cerrarlo:
 
 ```bash
 mnemosine period reopen "December 2026" --force --reason "Faltaba la depreciación de diciembre"
@@ -371,14 +371,27 @@ mnemosine close --period "December 2026"
 mnemosine close --period "December 2026" --hard
 ```
 
-Una versión anterior sí dejaba correrlas en el periodo 13. Un diciembre contabilizado ahí cuenta como corrido: ni el checklist ni las corridas de diciembre lo piden otra vez. Lo que el sistema no deshace, ni avisa, es un diciembre que ya quedó contabilizado dos veces. La descripción de cada póliza nombra el periodo que se corrió, así que se encuentran por su texto:
+Una versión anterior sí dejaba correrlas en el periodo 13. Un diciembre contabilizado ahí cuenta como corrido: ni el checklist ni las corridas de diciembre lo piden otra vez. Lo que el sistema no deshace, ni avisa, es un diciembre que ya quedó contabilizado dos veces. La descripción de cada póliza nombra el periodo que se corrió, así que las candidatas se encuentran por su texto:
 
 ```bash
-mnemosine entry list "Year-end adjustments 2026" --source depreciation
-mnemosine entry list "December 2026" --source depreciation
+mnemosine entry list "Year-end adjustments 2026" --source depreciation --all
+mnemosine entry list "December 2026" --source depreciation --all
 ```
 
-Repítelo con `--source prepaid_amortization` y `--source deferred_revenue_recognition`. Si la primera lista sale vacía, no hay nada que corregir. Si el mismo activo o el mismo calendario está en las dos, diciembre está dos veces: reversa la póliza de la primera lista.
+Repítelo con `--source prepaid_amortization` y `--source deferred_revenue_recognition`. Si la primera lista sale vacía, no hay nada que corregir. Que un activo o un calendario esté en las dos **no demuestra** que diciembre esté dos veces: una póliza ya reversada sigue en `posted`, y la lista no lo dice. Antes de reversar, abre las dos pólizas, la de cada lista:
+
+```bash
+mnemosine entry show JE-2026-00041 --no-lines --json
+mnemosine entry show JE-2026-00042 --no-lines --json
+```
+
+Diciembre está dos veces sólo si las dos cumplen todo esto:
+
+- **Son de lo mismo:** `source_id` es igual en las dos. Es el activo o el calendario; el nombre no basta, porque dos activos pueden llamarse igual.
+- **Son del mismo importe:** `total_debits` es igual. Si no lo es, no reverses con esta instrucción: revisa antes por qué difieren.
+- **Ninguna está reversada:** `reversed_by` está vacío en las dos. Si una trae ahí un número, la otra es el único cargo vigente de diciembre: no reverses nada.
+
+Si un activo tiene varias pólizas en una lista, ábrelas todas y cuenta sólo las que tengan `reversed_by` vacío. Cuando las dos cumplen, reversa la póliza de la primera lista:
 
 ```bash
 mnemosine entry reverse JE-2026-00042 --date 2026-12-31 --reason "Depreciación de diciembre contabilizada dos veces"

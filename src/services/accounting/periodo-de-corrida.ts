@@ -1,6 +1,7 @@
 import { query } from '../../database/connection.js';
-import { ValidationError } from '../../utils/errors.js';
-import { FiscalPeriodStatus } from '../../types/index.js';
+import { AccountingError, ErrorCodes, ValidationError, type AppError } from '../../utils/errors.js';
+import { FiscalPeriodStatus, type JournalEntry } from '../../types/index.js';
+import { readSoftClosePosting, softCloseRefusal, softCloseVerdict } from './soft-close-posting.js';
 
 // ============================================================
 // EL PERIODO QUE SE ESTÁ CORRIENDO, ACOTADO POR ENTIDAD (D1)
@@ -172,4 +173,34 @@ export async function monthOfTheRun(
     key: 'error.VALIDATION_ERROR.run_period_not_a_month',
     params: { period: period.nombre, run, month: month?.period_name ?? '', state: month?.status ?? 'none' },
   });
+}
+
+/**
+ * CONTRACT (MNE-001-1433): WHY THE MONTH OF A RUN TAKES NO ENTRY, OR NULL.
+ *
+ * The entry of a run is booked into the month the run names, by its id. Its
+ * date alone does not say so: on December 31 it takes the first period that
+ * is not closed, and with December closed that is period 13. The preview and
+ * the run ask here, with the period each one has just read, so a month that
+ * closes between the two is refused in the same words. They ask only when
+ * there is something to post: a closed month that owes nothing is not an error.
+ */
+export async function monthRefusal(
+  scope: { tenantId: string; entityId: string },
+  month: PeriodoDeCorrida,
+  run: Exclude<PeriodRun, 'benefit_accruals'>,
+  entry: Pick<JournalEntry, 'entry_type' | 'source_type'>
+): Promise<AppError | null> {
+  if (month.estado === FiscalPeriodStatus.HARD_CLOSE || month.estado === FiscalPeriodStatus.LOCKED) {
+    return new ValidationError({
+      key: 'error.VALIDATION_ERROR.run_month_closed',
+      params: { month: month.nombre, run, state: month.estado },
+    });
+  }
+  if (month.estado !== FiscalPeriodStatus.SOFT_CLOSE) return null;
+  const answer = await readSoftClosePosting(scope);
+  const posted = { ...entry, is_reversal: false };
+  return softCloseVerdict(answer, posted) === 'refuse'
+    ? new AccountingError(ErrorCodes.PERIOD_CLOSED, softCloseRefusal(month.nombre, answer, posted))
+    : null;
 }

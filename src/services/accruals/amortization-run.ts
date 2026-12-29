@@ -5,9 +5,10 @@ import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { getPolicy } from '../policy/policy-service.js';
 import {
   monthOfTheRun,
+  monthRefusal,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
-import { ValidationError, reasonOf, type KeyedText } from '../../utils/errors.js';
+import { ValidationError, reasonOf, type AppError, type KeyedText } from '../../utils/errors.js';
 import { JournalEntryType } from '../../types/index.js';
 import { indiceDeCalendario, primerDiaDelMes } from '../assets/depreciation-math.js';
 import {
@@ -99,6 +100,16 @@ export async function periodoDeLaCorrida(
   return monthOfTheRun(entityId, fiscalPeriodId, 'prepaid_amortization');
 }
 
+/** MNE-001-1433 · Why the month takes no entry of this kind's run, or null. The previews and the run ask it in the same words. */
+export async function accrualMonthRefusal(entityId: string, month: PeriodoDeCorrida, kind: PrepaidKind): Promise<AppError | null> {
+  return monthRefusal(
+    { tenantId: await inquilinoDeLaEntidad(entityId), entityId },
+    month,
+    kind === 'deferred_revenue' ? 'deferred_revenue' : 'prepaid_amortization',
+    { entry_type: JournalEntryType.ADJUSTING, source_type: SOURCE_TYPE_OF_KIND[kind] }
+  );
+}
+
 /**
  * El último día del periodo, no el primero: el devengo es de mes cerrado y se
  * reconoce cuando el mes termina, que es lo que ya hace `generateClosingEntries`
@@ -166,6 +177,7 @@ export async function runMonthlyAmortization(
   // MNE-001-299 · the brake and the ledger's accrued-to-date come with the
   // list, in one query, instead of two reads per schedule.
   const anticipos = await anticiposPorDevengar(entityId, kind, periodo.id);
+  const refused = await accrualMonthRefusal(entityId, periodo, kind);
 
   for (const anticipo of anticipos) {
     try {
@@ -177,6 +189,7 @@ export async function runMonthlyAmortization(
         userId,
         convencionDelPanel,
         convencionDefinida: delPanel.defined,
+        refused,
       });
       if (devengado === null) {
         skipped++;
@@ -224,6 +237,8 @@ async function devengarUnAnticipo(a: {
   userId: string;
   convencionDelPanel: ConvencionAmortizacion;
   convencionDefinida: boolean;
+  /** Why the month takes no entry, or null (MNE-001-1433). */
+  refused: AppError | null;
 }): Promise<string | null> {
   const { anticipo, periodo, entityId, userId } = a;
 
@@ -300,6 +315,8 @@ async function devengarUnAnticipo(a: {
   const teorico = new Decimal(fila.amortization_amount);
   const monto = amountToPost(teorico, restante);
   if (monto.isZero()) return null;
+  // MNE-001-1433 · it owes the month, and the month takes no entry.
+  if (a.refused !== null) throw a.refused;
 
   const metadatos = metadatosDeAmortizacion({
     convencion,
@@ -336,7 +353,8 @@ async function devengarUnAnticipo(a: {
       userId,
       // Mismo client: la fila del calendario, el asiento y la cabecera
       // confirman (o abortan) juntos y no en conexiones distintas.
-      { sourceType: asiento.sourceType, sourceId: anticipo.id, autoPost: true, client }
+      // CONTRACT (MNE-001-1433): the month run, never another period that shares its last day.
+      { sourceType: asiento.sourceType, sourceId: anticipo.id, autoPost: true, client, fiscalPeriodId: periodo.id }
     );
 
     // EL RENGLÓN ANULADO SE RETIRA ANTES DE ESCRIBIR EL NUEVO.

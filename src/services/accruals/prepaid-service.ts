@@ -8,6 +8,7 @@ import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
   CONVENCIONES_AMORTIZACION,
+  SMALLEST_POSTABLE,
   calcularAmortizacion,
   esConvencionDeAmortizacion,
   type AmortizationResult,
@@ -93,10 +94,10 @@ export interface PrepaidExpenseRow {
   notes: string | null;
 }
 
-const COLUMNAS = `id, entity_id, kind, description, vendor_name, reference, total_amount,
+const FIXED_COLUMNS = `id, entity_id, kind, description, vendor_name, reference, total_amount,
   coverage_start_date, coverage_end_date, prepaid_account_id, expense_account_id,
-  amortization_convention, origin, source_journal_entry_id, cfdi_uuid,
-  amortized_to_date, remaining_amount, last_amortization_date, status, notes`;
+  amortization_convention, origin, source_journal_entry_id, cfdi_uuid, notes`;
+const COLUMNAS = `${FIXED_COLUMNS}, amortized_to_date, remaining_amount, last_amortization_date, status`;
 
 /**
  * UN RENGLÓN VALE MIENTRAS EL MAYOR LO RESPALDE. Predicado para el alias `s`.
@@ -816,16 +817,32 @@ export async function revisionDeAmortizacionAlCierre(
 
 // ---- Lecturas sueltas ----------------------------------------------------
 
-/** Los anticipos vivos de una entidad. Acotado por entidad DENTRO del SQL. */
+/**
+ * Los anticipos vivos de una entidad. Acotado por entidad DENTRO del SQL.
+ *
+ * MNE-001-1433 · Alive is what the ledger still owes, not what the card says.
+ * The card is a cache that only a run refreshes: with the last month reversed
+ * it still reads `fully_amortized` and nothing left, so the preview of `prepaid
+ * run` ended with nothing to do while the run would have posted that month.
+ * The balance, the date and the state read here are the ledger's, as in
+ * `anticiposPorDevengar`, and nothing is written.
+ */
 export async function anticiposActivos(
   entityId: string,
   kind: PrepaidKind = 'prepaid_expense'
 ): Promise<PrepaidExpenseRow[]> {
   const r = await query<PrepaidExpenseRow>(
-    `SELECT ${COLUMNAS} FROM prepaid_expenses
-      WHERE entity_id = $1 AND kind = $2 AND status = 'active'
-      ORDER BY coverage_start_date ASC`,
-    [entityId, kind]
+    `SELECT ${FIXED_COLUMNS},
+            (${DEVENGADO_VIGENTE})::numeric(19,4) AS amortized_to_date,
+            (pe.total_amount - ${DEVENGADO_VIGENTE})::numeric(19,4) AS remaining_amount,
+            (SELECT MAX(s.amortization_date) FROM prepaid_amortization_schedules s
+              WHERE s.prepaid_expense_id = pe.id AND s.entity_id = pe.entity_id AND ${RENGLON_VIGENTE}) AS last_amortization_date,
+            'active' AS status
+       FROM prepaid_expenses pe
+      WHERE pe.entity_id = $1 AND pe.kind = $2 AND pe.status <> 'cancelled'
+        AND pe.total_amount - ${DEVENGADO_VIGENTE} >= $3::numeric
+      ORDER BY pe.coverage_start_date ASC`,
+    [entityId, kind, SMALLEST_POSTABLE]
   );
   return r.rows;
 }

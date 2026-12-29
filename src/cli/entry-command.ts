@@ -587,6 +587,8 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
       const detail = await getJournalEntryDetail(ctx.entityId, number);
       const header = {
         ...summarize(detail),
+        // CONTRACT (MNE-001-1433): what the entry was posted for; two assets can share a name.
+        source_id: detail.source_id ?? '',
         // posted_date es TIMESTAMPTZ (001_core_schema.sql): un instante de bitacora, no
         // una fecha contable — se conserva como instante, a diferencia de entry_date.
         posted_date: detail.posted_date ? new Date(detail.posted_date).toISOString() : '',

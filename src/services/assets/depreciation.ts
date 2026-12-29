@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query, withTransaction, currentTenant } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { NotFoundError, ValidationError, reasonOf, type KeyedText } from '../../utils/errors.js';
+import { NotFoundError, ValidationError, reasonOf, type AppError, type KeyedText } from '../../utils/errors.js';
 import type { FixedAsset } from '../../types/index.js';
 import { AssetStatus, DepreciationMethod, JournalEntryType } from '../../types/index.js';
 import {
@@ -26,6 +26,7 @@ import {
 import {
   holdsMonthSql,
   monthOfTheRun,
+  monthRefusal,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
 import { taxStartOf } from './tax-months.js';
@@ -458,6 +459,13 @@ export async function postedRows(entityId: string): Promise<Map<string, PostedRo
   return byAsset;
 }
 
+/** MNE-001-1433 · Why the month takes no depreciation entry, or null. The plan and the run ask it in the same words. */
+export const depreciationMonthRefusal = (tenantId: string, entityId: string, month: PeriodoDeCorrida): Promise<AppError | null> =>
+  monthRefusal({ tenantId, entityId }, month, 'depreciation', {
+    entry_type: JournalEntryType.AUTO_DEPRECIATION,
+    source_type: 'depreciation',
+  });
+
 /** The books an asset has live rows under. */
 export function booksOf(rows: readonly PostedRow[] | undefined): Set<string> {
   return new Set((rows ?? []).map((r) => r.book));
@@ -625,7 +633,9 @@ async function writeUnpostedBook(
   criteria: CriteriosDeCorrida,
   taxYearStart: number,
   startedBases: ReadonlyMap<string, InvestmentBase>,
-  postedBefore: ReadonlyMap<string, PostedRow[]>
+  postedBefore: ReadonlyMap<string, PostedRow[]>,
+  /** The month takes no entry (`monthRefusal`): it gets no new row either (MNE-001-1433). */
+  monthRefused: boolean
 ): Promise<UnpostedBook> {
   const governing = TIPO_DE_CALENDARIO[criteria.base];
   const other = OTHER_BASE[criteria.base];
@@ -656,7 +666,7 @@ async function writeUnpostedBook(
   const metas: string[] = [];
   for (const asset of assets.rows) {
     const toWrite = new Map(monthsOf.get(asset.id) ?? []);
-    if (asset.status === AssetStatus.ACTIVE && !held.has(asset.id)) toWrite.set(period.id, period.inicio);
+    if (asset.status === AssetStatus.ACTIVE && !monthRefused && !held.has(asset.id)) toWrite.set(period.id, period.inicio);
     if (toWrite.size === 0) continue;
     // Not for an asset the run refuses or skips: locked on the other book, or
     // by units of production on either one (nothing captures its production).
@@ -775,6 +785,7 @@ export async function runMonthlyDepreciation(
   const taxYearStart = await taxYearStartMonth(entityId, periodo.id);
   const posted = await postedRows(entityId);
   const startedBases = await taxBasesStarted(entityId);
+  const refused = await depreciationMonthRefusal(tenantId, entityId, periodo);
 
   // MNE-001-887 · Land is not depreciated (IAS 16; 401): not an error, not a
   // skip to report every month, simply not an asset this run reads.
@@ -873,6 +884,8 @@ export async function runMonthlyDepreciation(
       // Un renglón de cero no se postea: un asiento de importe nulo no dice
       // nada y ensucia el mayor. Ocurre en la cola de un activo ya agotado.
       if (esImporteCero(fila.depreciation_expense)) continue;
+      // MNE-001-1433 · it owes the month, and the month takes no entry.
+      if (refused !== null) throw refused;
 
       const metadatos = metadatosDeCalculo({
         metodo,
@@ -915,7 +928,8 @@ export async function runMonthlyDepreciation(
           userId,
           // Mismo client: la fila del calendario, el asiento y el activo
           // confirman (o abortan) juntos y no en conexiones distintas.
-          { sourceType: 'depreciation', sourceId: asset.id, autoPost: true, client }
+          // CONTRACT (MNE-001-1433): the month run, never another period that shares its last day.
+          { sourceType: 'depreciation', sourceId: asset.id, autoPost: true, client, fiscalPeriodId: periodo.id }
         );
 
         // MNE-001-880 · THE ASSET IS LOCKED, AND IT IS STILL THE ONE THIS RUN
@@ -1019,7 +1033,7 @@ export async function runMonthlyDepreciation(
   // pass sees. Its failure posts or unposts nothing: it is reported apart.
   let unposted: UnpostedBook;
   try {
-    unposted = await writeUnpostedBook(entityId, periodo, criterios, taxYearStart, startedBases, posted);
+    unposted = await writeUnpostedBook(entityId, periodo, criterios, taxYearStart, startedBases, posted, refused !== null);
   } catch (err) {
     unposted = { written: 0, errors: [reasonOf(err)] };
   }
