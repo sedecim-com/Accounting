@@ -299,6 +299,7 @@ describe('reverseJournalEntry · NIF B-1', () => {
       { cuando: /UPDATE journal_entries SET reversed_by_entry_id/, responde: {} },
       { cuando: /UPDATE journal_entries SET notes/, responde: {} },
       { cuando: /SELECT tenant_id FROM legal_entities/, responde: { rows: [{ tenant_id: 'tenant-1' }] } },
+      { cuando: /e\.source_type IN \(\$3, \$4\)/, responde: { rows: [] } },
     ]);
   }
 
@@ -462,6 +463,33 @@ describe('reverseJournalEntry · NIF B-1', () => {
   const DRAFT = '66666666-6666-4666-8666-666666666666';
   const fromDraft = () =>
     asientoFalso({ status: 'posted', source_type: 'ai_draft', source_id: DRAFT } as Partial<JournalEntry>);
+
+  // The rule itself runs against the fake client: what it asks, and what it says of each kind of refund.
+  it.each([
+    ['a vendor gave back', 'vendor_credit_refund', 'vendor-credit refund record'],
+    ['a customer got back', 'credit_note_refund', 'credit-note refund record'],
+  ])('MNE-001-1251 · the mirror that undid what %s is refused by key, naming the command that records it again', async (_what, source, command) => {
+    const mirror = asientoFalso({ status: 'posted', entry_number: 'JE-2026-00012', is_reversal: true, reverses_entry_id: 'refund' } as Partial<JournalEntry>);
+    const cf = reglas(mirror, [{
+      cuando: /e\.source_type IN \(\$3, \$4\)/, responde: { rows: [{ refund: 'JE-2026-00011', source, document: 'DOC-1' }] },
+    }]);
+    arnes.actual = cf;
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'REFUND_MIRROR_NOT_REVERSIBLE',
+      messageKey: { params: { entry: 'JE-2026-00012', refund: 'JE-2026-00011', document: 'DOC-1', command } },
+    });
+    expect(cf.coincidencias(/e\.source_type IN/)[0].params?.slice(0, 2)).toEqual(['refund', mirror.entity_id]);
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
+  });
+
+  it('MNE-001-1251 · the mirror of any other entry still reverses', async () => {
+    const cf = reglasReversa(asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: 'other' } as Partial<JournalEntry>));
+    arnes.actual = cf;
+    await reverseJournalEntry(ID.asiento, ID.usuario);
+    expect(cf.coincidencias(/e\.source_type IN/)).toHaveLength(1);
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(1);
+  });
 
   it('MNE-001-879 · an approved disposal\'s entry is refused by key, naming the asset, and nothing is written', async () => {
     disposedAssetOfEntry.mockResolvedValue('AF-2026-00007');
