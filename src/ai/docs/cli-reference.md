@@ -1994,7 +1994,7 @@ Options:
 
 Commands:
   add|agregar [options] <email> [entity...]    Give a user access to entities of the firm; it takes the permission users:manage and a reason
-  remove|quitar [options] <email> [entity...]  Take away a user's access to entities; it holds from the next request and the next command
+  remove|quitar [options] <email> [entity...]  Take away a user's access to entities of the firm; it takes the permission users:manage and a reason
   help [command]                               display help for command
 ```
 
@@ -2023,8 +2023,8 @@ Options:
   -h, --help          display help for command
 
 Examples:
-  mnemosine user access add ana@example.com "Acme" --reason "keeps its books"
-  mnemosine user access add ana@example.com --all-entities --dry-run
+  mnemosine user access add ana@example.com "Acme" --reason "keeps its books" --user you@example.com
+  mnemosine user access add ana@example.com --all-entities --dry-run --user you@example.com
 ```
 
 #### `mnemosine user access remove` (alias: quitar)
@@ -2032,8 +2032,8 @@ Examples:
 ```
 Usage: mnemosine user access remove|quitar [options] <email> [entity...]
 
-Take away a user's access to entities; it holds from the next request and the
-next command
+Take away a user's access to entities of the firm; it takes the permission
+users:manage and a reason
 
 Arguments:
   email               email of the user whose access changes; it can be yours
@@ -2050,9 +2050,11 @@ Options:
   -y, --yes           skip the confirmation prompt
   -h, --help          display help for command
 
+It holds from the next API request, and from the next command that asks for this access: the VAT destination of an account or a bill line, a worker's own benefits, and approving the unattended use of the e.firma. The other terminal commands do not check it.
+
 Examples:
-  mnemosine user access remove ana@example.com AAA010101AAA --reason "moved to another client"
-  mnemosine user access remove ana@example.com --all-entities --reason "left the team"
+  mnemosine user access remove ana@example.com AAA010101AAA --reason "moved to another client" --user you@example.com
+  mnemosine user access remove ana@example.com --all-entities --reason "left the team" --user you@example.com
 ```
 
 ### `mnemosine user create` (alias: crear)

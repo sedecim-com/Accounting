@@ -56,13 +56,16 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
   }
   const token = authHeader.substring(7);
 
-  const payload = isAsymmetric(token)
-    ? await verifyExternal(token)
-    : await verifyLocal(token);
+  const external = isAsymmetric(token);
+  const payload = external ? await verifyExternal(token) : await verifyLocal(token);
+  // The default of a local token is the first entity it names, also when its
+  // user can no longer reach it: the request is refused, never moved to another.
+  const fallback = payload.entities[0];
+  if (!external) payload.entities = await reachableEntities(payload);
 
   req.user = payload;
   req.tenantId = payload.tenant_id;
-  req.entityId = resolverEntidadActiva(payload, req.headers['x-entity-id']);
+  req.entityId = resolverEntidadActiva(payload, req.headers['x-entity-id'], fallback);
 }
 
 /**
@@ -97,11 +100,9 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
  */
 function resolverEntidadActiva(
   payload: JwtPayload,
-  cabecera: string | string[] | undefined
+  cabecera: string | string[] | undefined,
+  fallback: string | undefined
 ): string | undefined {
-  // Sin cabecera: la entidad por omisión del token. Es la que ya se usaba.
-  if (cabecera === undefined) return payload.entities[0];
-
   // Repetida (`x-entity-id: a, x-entity-id: b`) Express la entrega como array.
   // No se elige una: una petición actúa sobre UNA entidad, y adivinar cuál
   // quiso decir el cliente es exactamente la clase de decisión que no debe
@@ -110,10 +111,9 @@ function resolverEntidadActiva(
     throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_header_repeated' });
   }
 
-  const pedida = cabecera.trim();
-  if (pedida === '') return payload.entities[0];
-
-  if (!payload.entities.includes(pedida)) {
+  // Sin cabecera, o vacía: la entidad por omisión del token.
+  const pedida = cabecera?.trim() || fallback;
+  if (pedida !== undefined && !payload.entities.includes(pedida)) {
     // El mensaje no distingue entre «esa entidad no existe» y «existe y no es
     // tuya»: no hace falta, porque no se ha leído nada para saberlo.
     // CONTRACT: the text of this 403 (MNE-001-1403).
@@ -128,9 +128,8 @@ const LOCAL_TOKEN_CLOCK_SKEW = 60;
 /**
  * CONTRACT: a token signed with this installation's JWT_SECRET. It says when it was
  * issued and when it expires, it is no older than JWT_ACCESS_EXPIRATION (the
- * life this installation already declares for an access token), its user
- * exists in its tenant and is active now, and it reaches no entity its user
- * has not been given.
+ * life this installation already declares for an access token), and its user
+ * exists in its tenant and is active now (reachableEntities).
  */
 async function verifyLocal(token: string): Promise<JwtPayload> {
   if (!config.auth.localTokens) {
@@ -157,21 +156,34 @@ async function verifyLocal(token: string): Promise<JwtPayload> {
     throw new UnauthorizedError('Invalid or expired token');
   }
 
+  return { ...payload, entities: Array.isArray(payload.entities) ? payload.entities : [] };
+}
+
+/**
+ * CONTRACT (MNE-001-1403): a local token reaches the entities it names that its
+ * user can reach now, so `user access remove` holds from the next API request
+ * on. With none, it is a 403 that says which of the two is missing.
+ */
+async function reachableEntities(payload: JwtPayload): Promise<string[]> {
+  const named = payload.entities;
   // A token that names no tenant has no user to look up. tenantContext, mounted
   // right after, refuses it before any statement reaches the database.
-  if (!payload.tenant_id) return payload;
+  if (!payload.tenant_id) return named;
 
   // A database error propagates: it is no verdict on the token (see below).
-  const reachable = await activeUserEntities(payload.user_id, payload.tenant_id);
-  if (reachable === null) {
+  const granted = await activeUserEntities(payload.user_id, payload.tenant_id);
+  if (granted === null) {
     throw new UnauthorizedError({ key: 'error.UNAUTHORIZED.local_user_not_active' });
   }
-  // CONTRACT: a local token reaches the entities it names that its user can
-  // still reach, so `user access remove` holds from the next request on
-  // (MNE-001-1403). In the token's order: its first one stays the default.
-  const entities = payload.entities.filter((id) => reachable.includes(id));
-  if (entities.length === 0 && payload.entities.length > 0) throw new NoAccessError(payload.email ?? payload.user_id);
-  return { ...payload, entities };
+  if (granted.length === 0) throw new NoAccessError(payload.email ?? payload.user_id);
+  if (named.length === 0) throw new ForbiddenError({ key: 'error.FORBIDDEN.token_names_no_entity' });
+
+  const now = new Set(granted.map((id) => id.toLowerCase()));
+  const reachable = named.filter((id) => now.has(String(id).toLowerCase()));
+  if (reachable.length === 0) {
+    throw new ForbiddenError({ key: 'error.FORBIDDEN.entity_not_accessible', params: { entity: named.join(', ') } });
+  }
+  return reachable;
 }
 
 // ============================================================

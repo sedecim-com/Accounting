@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 337ebb51a39b4010cf8dafe07d36d5dbf203f54f
+> Gemela en español de [[Production-install]] · source_sha: 10f0cd12b92049932e4723f880508430e5e184e1
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
@@ -156,10 +156,10 @@ node dist/cli/mnemosine.js user create --email "$EMAIL" --role owner --yes
 Un usuario nuevo todavía no llega a ninguna empresa, tampoco el dueño. Esto le da al primero todas las del despacho, y queda en la bitácora con el motivo que escribas en `--reason`, en tus palabras. Si ya pusiste las variables `AUTH_OIDC_*`, corre antes `node dist/cli/mnemosine.js login`: el comando pregunta quién eres.
 
 ```bash
-node dist/cli/mnemosine.js user access add "$EMAIL" --all-entities --reason "first user of the firm"
+node dist/cli/mnemosine.js user access add "$EMAIL" --all-entities --reason "first user of the firm" --user "$EMAIL"
 ```
 
-Haz lo mismo con cada persona que crees después, y otra vez cuando crees otra empresa.
+Haz lo mismo con cada persona que crees después, con tu propio correo en `--user`, y otra vez cuando crees otra empresa.
 
 ## 7. Comprobarlo
 

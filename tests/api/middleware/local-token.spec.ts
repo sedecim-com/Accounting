@@ -124,36 +124,68 @@ describe('the user of a local token', () => {
 // `mnemosine user access remove` holds with a token already issued (MNE-001-1403).
 describe('the entities of a local token', () => {
   const [FIRST, SECOND, THIRD] = ['1', '2', '3'].map((n) => ENTITY.replace(/^1/, n));
-  const asked = async (entities: string[], header?: string): Promise<{ req: Request; err: AppError | undefined }> => {
+  const list = (...ids: unknown[]): void => { lookup.rows = [{ is_active: true, accessible_entities: ids }]; };
+  const asked = async (entities: unknown, header?: string): Promise<{ req: Request; key?: string; err?: AppError }> => {
     const bearer = token({ iat: now(), exp: now() + 300 }, { entities });
-    const req = { headers: { authorization: `Bearer ${bearer}`, ...(header ? { 'x-entity-id': header } : {}) } } as unknown as Request;
-    return new Promise((resolve) => {
-      authenticate(req, {} as Response, (err?: unknown) => resolve({ req, err: err as AppError | undefined }));
+    const req = { headers: { authorization: `Bearer ${bearer}`, ...(header === undefined ? {} : { 'x-entity-id': header }) } } as unknown as Request;
+    const err = await new Promise<AppError | undefined>((resolve) => {
+      authenticate(req, {} as Response, (e?: unknown) => resolve(e as AppError | undefined));
     });
+    if (err) expect(err.statusCode).toBe(403);
+    return { req, err, key: err?.messageKey?.key };
   };
 
   it('are those it names that its user can reach now, in the order of the token', async () => {
-    lookup.rows = [{ is_active: true, accessible_entities: [FIRST, SECOND] }];
-    const { req, err } = await asked([THIRD, SECOND, FIRST]);
+    list(FIRST, SECOND);
+    const { req, err } = await asked([SECOND, THIRD, FIRST]);
     expect(err).toBeUndefined();
     expect(req.user?.entities).toEqual([SECOND, FIRST]);
     expect(req.entityId).toBe(SECOND);
   });
 
-  it('never grow with what the user has and the token does not name', async () => {
-    lookup.rows = [{ is_active: true, accessible_entities: [FIRST, SECOND] }];
-    expect((await asked([FIRST])).req.user?.entities).toEqual([FIRST]);
-    const { err } = await asked([FIRST], SECOND);
-    expect(err?.statusCode).toBe(403);
-    expect(err?.messageKey?.key).toBe('error.FORBIDDEN.entity_not_accessible');
+  it.each([undefined, '   '])('without a header (%j), its first one no longer reachable is refused, not changed for the next', async (header) => {
+    list(SECOND);
+    const { req, err, key } = await asked([FIRST, SECOND], header);
+    expect(key).toBe('error.FORBIDDEN.entity_not_accessible');
+    expect(err?.message).toContain(`"${FIRST}"`);
+    expect(req.entityId).toBeUndefined();
+    // A header that names the other one works on it.
+    expect((await asked([FIRST, SECOND], SECOND)).req.entityId).toBe(SECOND);
   });
 
-  it.each([[[]], [[SECOND]], [null]])('with none of them left (%j) it is a 403 that names the command', async (list) => {
-    lookup.rows = [{ is_active: true, accessible_entities: list }];
-    const { err } = await asked([FIRST]);
-    expect(err?.statusCode).toBe(403);
-    expect(err?.messageKey?.key).toBe('error.FORBIDDEN.no_entity_granted');
-    expect(err?.message).toContain('mnemosine user access add ana@example.test');
+  it('never grow with what the user has and the token does not name', async () => {
+    list(FIRST, SECOND);
+    expect((await asked([FIRST])).req.user?.entities).toEqual([FIRST]);
+    expect((await asked([FIRST], SECOND)).key).toBe('error.FORBIDDEN.entity_not_accessible');
+  });
+
+  it('are compared ignoring case, and keep the spelling of the token', async () => {
+    const lower = 'aaaaaaaa-1111-4111-8111-111111111111';
+    list(lower);
+    expect((await asked([lower.toUpperCase()])).req.user?.entities).toEqual([lower.toUpperCase()]);
+    list(lower.toUpperCase());
+    expect((await asked([lower])).req.user?.entities).toEqual([lower]);
+  });
+
+  it('when its user has others, none left is a 403 that says which ones the token names', async () => {
+    list(THIRD);
+    const { err, key } = await asked([FIRST, SECOND]);
+    expect(key).toBe('error.FORBIDDEN.entity_not_accessible');
+    expect(err?.message).toContain(`"${FIRST}, ${SECOND}"`);
+  });
+
+  it.each([[[]], [null]])('when its user has none (%j), it is a 403 that names the command', async (none) => {
+    lookup.rows = [{ is_active: true, accessible_entities: none }];
+    for (const entities of [[FIRST], [], undefined]) {
+      const { err, key } = await asked(entities);
+      expect(key).toBe('error.FORBIDDEN.no_entity_granted');
+      expect(err?.message).toContain('mnemosine user access add ana@example.test');
+    }
+  });
+
+  it.each([[[]], [undefined], ['all']])('a token that names none (%j) is a 403, whatever its user has', async (entities) => {
+    list(FIRST);
+    expect((await asked(entities)).key).toBe('error.FORBIDDEN.token_names_no_entity');
   });
 });
 

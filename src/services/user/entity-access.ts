@@ -3,7 +3,6 @@ import { withTransaction } from '../../database/connection.js';
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { hasPermission } from '../../auth/roles.js';
 import { registrarAuditoria } from '../audit/audit-log.js';
-import { findLogin, type Login } from './user-service.js';
 
 // ============================================================
 // WHICH ENTITIES OF THE FIRM A PERSON CAN REACH (#1306 · MNE-001-1403)
@@ -33,8 +32,22 @@ export interface AccessibleEntity {
 }
 
 /** A login with its rights and the entities it can reach (`user show`). */
-export interface UserDetail extends Omit<Login, 'accessible_entities'> {
+export interface UserDetail {
+  id: string;
+  email: string;
+  roles: string[];
+  permissions: string[];
+  is_active: boolean;
+  last_login_at: string | null;
+  created_at: string;
   entities: AccessibleEntity[];
+}
+
+interface UserRow extends Omit<UserDetail, 'entities'> {
+  accessible_entities: string[];
+  is_service_account: boolean;
+  /** Whether the address asked for names this row; the actor's row comes along without it. */
+  named: boolean;
 }
 
 export interface EntityAccessChange {
@@ -58,7 +71,7 @@ export interface EntityAccessResult {
   changed: boolean;
   /** What this change gives or takes; what was asked for when it changes nothing. */
   entities: AccessibleEntity[];
-  /** The person's list before and after, in order: the API takes the first when a request names none. */
+  /** The person's list before and after, in order: with the identity provider the API takes the first when a request names none. */
   before: AccessibleEntity[];
   after: AccessibleEntity[];
   /** A first sign-in through an identity provider creates the person without role or permissions. */
@@ -77,40 +90,74 @@ async function firmEntities(client: pg.PoolClient, tenantId: string): Promise<Ac
 
 /** The stored ids as entities of the firm, in their order. */
 function describeEntities(ids: readonly string[], firm: readonly AccessibleEntity[]): AccessibleEntity[] {
-  return ids.map((id) => firm.find((e) => e.id === id) ?? { id, name: null, tax_id: null, is_active: false });
+  return ids.map((id) => firm.find((e) => e.id === id.toLowerCase()) ?? { id, name: null, tax_id: null, is_active: false });
 }
 
-/** Exactly one entity among `candidates`, or a refusal: a guess here would open somebody else's books. */
-function pickEntity(ref: string, candidates: readonly AccessibleEntity[]): AccessibleEntity {
+/**
+ * The id one reference names, or a refusal: a guess here would open somebody
+ * else's books. An exact id names an entity of the firm, archived or not, or,
+ * to take it away, whatever the person's list holds. A tax id or a fragment of
+ * the name is looked for among the active ones when it gives access.
+ */
+function pickEntity(ref: string, action: 'add' | 'remove', firm: readonly AccessibleEntity[], held: readonly string[]): string {
   const wanted = ref.trim().toLowerCase();
-  const found = UUID_RE.test(wanted)
-    ? candidates.filter((e) => e.id === wanted)
-    : candidates.filter((e) => wanted !== '' && (e.tax_id?.toLowerCase() === wanted || e.name?.toLowerCase().includes(wanted)));
-  if (found.length === 0) throw new NotFoundError({ key: 'user.access.entity_not_found', params: { ref } });
+  if (UUID_RE.test(wanted)) {
+    if (firm.some((e) => e.id === wanted) || (action === 'remove' && held.some((id) => id.toLowerCase() === wanted))) return wanted;
+  }
+  const found = firm.filter(
+    (e) => wanted !== '' && (action === 'remove' || e.is_active) && (e.tax_id?.toLowerCase() === wanted || e.name?.toLowerCase().includes(wanted))
+  );
+  if (found.length === 0) throw new NotFoundError({ key: `user.access.entity_not_found_${action}`, params: { ref } });
   if (found.length > 1) {
     const matches = found.map((e) => `${e.name} (${e.tax_id}) → ${e.id}`).join('; ');
     throw new ConflictError({ key: 'user.access.entity_ambiguous', params: { ref, matches } });
   }
-  return found[0];
+  return found[0].id;
+}
+
+/**
+ * The logins of the firm behind an address, ignoring case. With `actorId`, that
+ * person's row too, and all of them locked by one statement in the order of
+ * their ids: what is read is what stands until this transaction ends, and two
+ * people who change each other's access wait instead of blocking each other.
+ */
+async function readLogins(client: pg.PoolClient, tenantId: string, email: string, actorId: string | null): Promise<UserRow[]> {
+  const { rows } = await client.query<UserRow>(
+    `SELECT id, email, roles, permissions, accessible_entities, is_active, is_service_account, last_login_at, created_at,
+            (lower(email) = $2 AND NOT roles @> '["system"]'::jsonb) AS named
+       FROM public.users
+      WHERE tenant_id = $1 AND ((lower(email) = $2 AND NOT roles @> '["system"]'::jsonb) OR id = $3)
+      ORDER BY id ${actorId === null ? '' : 'FOR NO KEY UPDATE'}`,
+    [tenantId, email, actorId]
+  );
+  return rows;
+}
+
+/** The one login asked for: the active one when an archived one shares the address. Choosing by guess is refused. */
+function pickLogin(rows: readonly UserRow[], email: string): UserRow {
+  const matches = rows.filter((u) => u.named);
+  const active = matches.filter((u) => u.is_active);
+  const candidates = active.length > 0 ? active : matches;
+  if (candidates.length === 0) throw new NotFoundError({ key: 'user.not_found', params: { email } });
+  if (candidates.length > 1) {
+    throw new ConflictError({ key: 'user.ambiguous', params: { email, matches: candidates.map((u) => u.email).join(', ') } });
+  }
+  return candidates[0];
 }
 
 /** A person of the firm, active and with `users:manage`. A machine credential is nobody who can answer for it. */
-async function requireUserManager(client: pg.PoolClient, tenantId: string, actorId: string): Promise<void> {
-  const { rows } = await client.query<{ permissions: unknown }>(
-    `SELECT permissions FROM public.users
-      WHERE id = $1 AND tenant_id = $2 AND is_active = true AND is_service_account = false`,
-    [actorId, tenantId]
-  );
-  const granted = Array.isArray(rows[0]?.permissions) ? (rows[0].permissions as string[]) : [];
-  if (!hasPermission(granted, MANAGES_USERS)) {
+function requireUserManager(actor: UserRow | undefined): void {
+  const answers = actor !== undefined && actor.is_active && !actor.is_service_account;
+  if (!answers || !hasPermission(actor.permissions, MANAGES_USERS)) {
     throw new ForbiddenError({ key: 'error.FORBIDDEN.missing_permission', params: { permission: MANAGES_USERS } });
   }
 }
 
 /**
  * Gives a person entities of the firm, or takes them away, in one transaction
- * with its audit row. The person's row is locked before the list is read, so
- * two changes at the same time end with both applied.
+ * with its audit row. The rows of both people are locked before anything is read
+ * from them: two changes at the same time end with both applied, and somebody
+ * archived meanwhile signs none.
  */
 export async function changeEntityAccess(change: EntityAccessChange): Promise<EntityAccessResult> {
   const { tenantId, actorId, action, dryRun = false } = change;
@@ -119,34 +166,35 @@ export async function changeEntityAccess(change: EntityAccessChange): Promise<En
 
   return withTransaction(async (client) => {
     await client.query('SELECT set_config($1, $2, true)', ['app.current_tenant', tenantId]);
-    await requireUserManager(client, tenantId, actorId);
-    const person = await findLogin(client, tenantId, change.email, { lock: true });
+    const email = change.email.trim().toLowerCase();
+    const people = await readLogins(client, tenantId, email, actorId);
+    requireUserManager(people.find((u) => u.id === actorId));
+    const person = pickLogin(people, email);
     if (!person.is_active) {
       throw new ConflictError({ key: 'user.access.archived', params: { email: person.email } });
     }
 
     const firm = await firmEntities(client, tenantId);
     const before = person.accessible_entities;
-    // An archived entity receives nobody new, and can still be taken away.
-    const candidates = action === 'add' ? firm.filter((e) => e.is_active) : firm;
-    const named =
-      change.entities !== 'all'
-        ? change.entities.map((ref) => pickEntity(ref, candidates).id)
-        : action === 'add'
-          ? candidates.map((e) => e.id)
-          : before;
-    if (change.entities === 'all' && action === 'add' && named.length === 0) {
+    const everyActive = firm.filter((e) => e.is_active).map((e) => e.id);
+    if (change.entities === 'all' && action === 'add' && everyActive.length === 0) {
       throw new NotFoundError({ key: 'user.access.firm_without_entities' });
     }
-    const wanted = [...new Set(named)];
-    const moved = wanted.filter((id) => before.includes(id) === (action === 'remove'));
-    const after = action === 'add' ? [...before, ...moved] : before.filter((id) => !moved.includes(id));
+    const named =
+      change.entities !== 'all'
+        ? change.entities.map((ref) => pickEntity(ref, action, firm, before))
+        : action === 'add'
+          ? everyActive
+          : before.map((id) => id.toLowerCase());
+    const wanted = new Set(named);
+    const after = action === 'add' ? [...before, ...[...wanted].filter((id) => !before.includes(id))] : before.filter((id) => !wanted.has(id.toLowerCase()));
+    const moved = action === 'add' ? after.slice(before.length) : before.filter((id) => !after.includes(id));
 
     const result: EntityAccessResult = {
       id: person.id,
       email: person.email,
       changed: moved.length > 0,
-      entities: describeEntities(moved.length > 0 ? moved : wanted, firm),
+      entities: describeEntities(moved.length > 0 ? moved : [...wanted], firm),
       before: describeEntities(before, firm),
       after: describeEntities(after, firm),
       lacksPermissions: person.permissions.length === 0,
@@ -185,7 +233,17 @@ export async function changeEntityAccess(change: EntityAccessChange): Promise<En
 export async function showUser(tenantId: string, email: string): Promise<UserDetail> {
   return withTransaction(async (client) => {
     await client.query('SELECT set_config($1, $2, true)', ['app.current_tenant', tenantId]);
-    const { accessible_entities, ...login } = await findLogin(client, tenantId, email, { lock: false });
-    return { ...login, entities: describeEntities(accessible_entities, await firmEntities(client, tenantId)) };
+    const address = email.trim().toLowerCase();
+    const u = pickLogin(await readLogins(client, tenantId, address, null), address);
+    return {
+      id: u.id,
+      email: u.email,
+      roles: u.roles,
+      permissions: u.permissions,
+      is_active: u.is_active,
+      last_login_at: u.last_login_at,
+      created_at: u.created_at,
+      entities: describeEntities(u.accessible_entities, await firmEntities(client, tenantId)),
+    };
   });
 }

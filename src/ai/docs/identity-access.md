@@ -173,13 +173,17 @@ the VAT of an account or of a bill line serves (`account set <code>
 iva-credit=…`), a worker's own benefit terms, and approving the unattended use of
 the e.firma. Each of those refusals names the command:
 
-- `mnemosine user access add <email> <entity...> --reason "<text>"`, or
-  `--all-entities` for the active ones of today. An entity is named by id, tax id
-  or part of its name; one that fits two, or none of the firm, is refused and
-  nothing is written.
-- `mnemosine user access remove <email> <entity...> --reason "<text>"`. It holds
-  from the next API request, with a token already issued too, and from the next
-  command.
+- `mnemosine user access add <email> <entity...> --reason "<text>" --user <who
+  gives it>`, or `--all-entities` for the active ones of today. An entity is
+  named by id, tax id or part of its name; an archived one only by its id. One
+  that fits two, or none of the firm, is refused and nothing is written.
+- `mnemosine user access remove <email> <entity...> --reason "<text>" --user
+  <who takes it>`. It holds from the next API request, and from the next command
+  that asks for this access: the VAT destination of an account or a bill line, a
+  worker's own benefits, and approving the unattended use of the e.firma. The
+  other terminal commands do not check it. An approval of unattended use already
+  given goes on until it expires or `mnemosine sat unattended withdraw -e <entity>
+  --reason "<text>" --user <who withdraws it>` ends it.
 - `mnemosine user show <email>` prints role, permissions and entities; `user list`
   counts them.
 
@@ -187,9 +191,11 @@ Whoever runs it is an active person of the firm with `users:manage` (`owner` and
 `admin` have it), named with `--user` when nobody is signed in, and may do it for
 themselves. The audit trail keeps who, to whom, which, why, before and after.
 `--dry-run` shows the change; repeating one changes nothing and leaves no row. An
-archived person is refused. The FIRST entity of the list is the one the API uses
-when a request names none, and the command says when a change moves it. The agent
-may not run any of these: give the human the command.
+archived person is refused. With the identity provider, the FIRST entity of the
+list is the one the API uses when a request names none, and the command says
+when a change moves it; a token signed with JWT_SECRET uses the first one it
+names, and is refused when its user cannot reach that one. The agent may not run
+any of these: give the human the command.
 
 ## SAT credentials (Mexico)
 e.firma handling has its own commands: `mnemosine sat cred add | status |

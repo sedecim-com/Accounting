@@ -124,7 +124,7 @@ It must end with `Operational with warnings.` (in Spanish, `Opera con avisos.`) 
 
 **If you run payroll in Mexico, read the line «Work-risk premium» too.** It is a warning, not a ✘, and it matters before the next payroll: since version 1.0 a Mexican pay run is refused until the work-risk premium of the employer registration is recorded. The line names each entity that lacks it and the command that loads it, `entity risk-premium add`; the figure is in the annual determination the firm filed with the IMSS, or in the resolution of the IMSS.
 
-**Give each person their companies.** Nobody has any until somebody with `users:manage` gives it, the owner included, and since version 1.0 there is a command for it. Without it a person cannot sign in to the API, and cannot state which acts the VAT of an account serves, declare a worker's own benefit terms or approve the unattended use of the e.firma. If a script of yours signs its own tokens with `JWT_SECRET`, give the user it names its companies before you start the API: until then the answer is 403.
+**Give each person their companies.** Nobody has any unless it was written directly in the database, the owner included; `user list` shows who does. Since version 1.0 somebody with `users:manage` gives them with a command. Without it a person cannot sign in to the API, and cannot state which acts the VAT of an account serves, declare a worker's own benefit terms or approve the unattended use of the e.firma. If a script of yours signs its own tokens with `JWT_SECRET`, give the user it names the companies in its `entities` before you start the API: until then the answer is 403, as it is for a token whose `entities` is missing or empty.
 
 ```bash
 node dist/cli/mnemosine.js user list

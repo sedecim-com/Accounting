@@ -127,12 +127,15 @@ provides:
     # already has answers 403 FORBIDDEN unless the provider says the email is verified, or says
     # nothing and AUTH_OIDC_TRUSTED_EMAIL_ISSUER names it; an identity already linked is
     # unaffected. Rollback: revert the commit; nothing is migrated.
-    # CONTRACT (MNE-001-1403): an HS256 token reaches only the entities it names that its user
-    # can reach at that moment (`mnemosine user access add`, #1306); when none is left /v1
-    # answers 403 FORBIDDEN where it answered with the entities the token stated. The 403 of a
+    # CONTRACT (MNE-001-1403, breaking by refusal): an HS256 token reaches only the entities it
+    # names that its user can reach at that moment (`mnemosine user access add`, #1306); the
+    # case of an id does not matter between the two. A request that names no entity works on the
+    # first one the token names, and answers 403 FORBIDDEN when its user cannot reach it: it
+    # never moves to another. /v1 answers 403 too when none of those it names is left, when its
+    # user has none, and when the token names none (`entities` empty or absent). The 403 of a
     # person with no entity, of an entity the token does not reach, and of an act that only the
-    # administrator of an entity answers, when the access is what is missing, name that command.
-    # Their code and status are the same; their text is now written by key, so it follows
+    # administrator of an entity answers, when the access is what is missing, names that
+    # command. Their code and status do not change; their text is written by key, follows
     # Accept-Language and declares Content-Language. Rollback: revert; nothing is migrated.
     # CONTRACT (breaking by refusal): a webhook delivery no longer follows redirects, so a 3xx
     # answer is a failed delivery; and `url` of POST /v1/webhooks is refused with 422 for every

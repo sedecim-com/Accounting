@@ -463,16 +463,33 @@ el dueño, y crear una entidad no se la da a nadie. La concede una persona activ
 `users:manage` (los roles `owner` y `admin` lo tienen), a otra o a sí misma:
 
 ```bash
-mnemosine user access add ana@example.com "Aceros del Centro" --reason "lleva sus libros"
-mnemosine user access add ana@example.com --all-entities --reason "socia del despacho"
-mnemosine user access remove ana@example.com "Aceros del Centro" --reason "cambió de cliente"
+mnemosine user access add ana@example.com "Aceros del Centro" --reason "lleva sus libros" --user yo@example.com
+mnemosine user access add ana@example.com --all-entities --reason "socia del despacho" --user yo@example.com
+mnemosine user access remove ana@example.com "Aceros del Centro" --reason "cambió de cliente" --user yo@example.com
 ```
 
-La bitácora guarda quién, a quién, cuáles, por qué, y la lista antes y después;
-`--dry-run` enseña el cambio sin escribirlo. Quitarla rige desde la siguiente
-petición a la API, aunque el token ya estuviera emitido, y desde la siguiente orden
-de la terminal que pida ese acceso. `mnemosine user show <correo>` enseña el rol, los
-permisos y las entidades de alguien. La primera de la lista es la que usa la API
+`--user` dice quién concede el acceso; lo contesta también la sesión con el
+proveedor de identidad, o ser el único usuario activo. La bitácora guarda quién, a
+quién, cuáles, por qué, y la lista antes y después; `--dry-run` enseña el cambio sin
+escribirlo. `--all-entities` da las entidades activas de hoy; una archivada se
+concede sólo por su id exacto.
+
+Quitarla rige desde la siguiente petición a la API, aunque el token ya estuviera
+emitido, y desde la siguiente orden que pida ese acceso: el destino del IVA de una
+cuenta o de un renglón, las prestaciones propias de un trabajador y la aprobación
+del uso desatendido de la e.firma. Las demás órdenes de la terminal no lo
+comprueban.
+
+Quitar el acceso no termina una aprobación del uso desatendido de la e.firma que esa
+persona ya haya dado: sigue vigente hasta que vence o alguien la retira. `mnemosine
+sat cred status` dice si hay una vigente, y esto la retira:
+
+```bash
+mnemosine sat unattended withdraw -e "Aceros del Centro" --reason "cambió de cliente" --user yo@example.com
+```
+
+`mnemosine user show <correo>` enseña el rol, los permisos y las entidades de
+alguien. Con el proveedor de identidad, la primera de la lista es la que usa la API
 cuando una petición no nombra ninguna, y el comando avisa si un cambio la mueve. El
 agente no puede correrlos.
 
@@ -495,12 +512,15 @@ instalación declara que confía en los correos de ese proveedor con
 administradores del proveedor puede fijar el correo de una cuenta. Un
 `email_verified` que llega en falso se rechaza aunque el issuer esté declarado.
 
-**El token local.** Un token firmado con `JWT_SECRET` tiene que traer `iat` y
-`exp`, no tener más edad que `JWT_ACCESS_EXPIRATION` (una hora por omisión) y
-nombrar a un usuario que exista en su inquilino y esté activo. De las entidades que
-trae valen sólo las que ese usuario tiene concedidas en ese momento; si no le queda
-ninguna, la API contesta 403. Ningún comando los emite: son para un script propio de la instalación. Con `AUTH_LOCAL_TOKENS=false`
-la API no acepta ninguno y sólo entran los del proveedor.
+**El token local.** Un token firmado con `JWT_SECRET` tiene que traer `iat` y `exp`,
+no tener más edad que `JWT_ACCESS_EXPIRATION` (una hora por omisión) y nombrar a un
+usuario que exista en su inquilino y esté activo. De las entidades que trae valen
+sólo las que ese usuario tiene concedidas en ese momento. Una petición que no nombra
+entidad trabaja sobre la primera del token: si el usuario ya no la tiene, la API
+contesta 403 y no pasa a otra. También contesta 403 si no queda ninguna, o si el
+token no nombra ninguna. Ningún comando los emite: son para un script propio de la
+instalación. Con `AUTH_LOCAL_TOKENS=false` la API no acepta ninguno y sólo entran
+los del proveedor.
 
 **Desactivar a alguien cierra su acceso en la siguiente petición.** `user archive`
 apaga al usuario, y la API lo consulta en cada petición por los dos caminos. El

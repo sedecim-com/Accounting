@@ -1,14 +1,19 @@
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
 import * as path from 'node:path';
 import jwt from 'jsonwebtoken';
-import type { Request, Response } from 'express';
+import express, { type Request, type Response } from 'express';
 import { closeDatabase, query, withTransaction } from '../../src/database/connection.js';
 import { config } from '../../src/config/index.js';
 import { authenticate } from '../../src/api/rest/middleware/auth.js';
+import { tenantContext } from '../../src/api/rest/middleware/tenant-context.js';
+import { errorHandler } from '../../src/api/rest/middleware/error-handler.js';
+import payrollRouter from '../../src/api/rest/routes/payroll.js';
 import { resolveIdentity } from '../../src/auth/provisioning.js';
 import { AppError } from '../../src/utils/errors.js';
 import { assertEntityAdministrator } from '../../src/services/accounting/account-service.js';
@@ -20,6 +25,7 @@ import { recordVendorPayment } from '../../src/services/payments/payment-service
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { archiveUser, createUser, listUsers } from '../../src/services/user/user-service.js';
 import { changeEntityAccess, showUser, type EntityAccessChange } from '../../src/services/user/entity-access.js';
+import { accessLines } from '../../src/cli/user-command.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
@@ -92,14 +98,17 @@ const refusal = async (attempt: Promise<unknown>): Promise<AppError> => {
   return e as AppError;
 };
 
-/** The real authenticate with a local token of Ana that names `entities`: the request, or its error. */
-async function request(entities: string[], header?: string): Promise<{ entityId?: string; error?: AppError }> {
-  const token = jwt.sign(
-    { user_id: ana.id, tenant_id: alfa.tenantId, email: ana.email, roles: [], permissions: ['*'], entities, session_id: 's' },
+/** A local token of Ana that names `entities`, or carries no such claim. */
+const tokenOf = (entities?: string[]): string =>
+  jwt.sign(
+    { user_id: ana.id, tenant_id: alfa.tenantId, email: ana.email, roles: [], permissions: ['*'], ...(entities && { entities }), session_id: 's' },
     config.jwt.secret,
     { algorithm: 'HS256', expiresIn: '5m' }
   );
-  const req = { headers: { authorization: `Bearer ${token}`, ...(header ? { 'x-entity-id': header } : {}) } } as unknown as Request;
+
+/** The real authenticate with that token: the request, or its error. */
+async function request(entities?: string[], header?: string): Promise<{ entityId?: string; error?: AppError }> {
+  const req = { headers: { authorization: `Bearer ${tokenOf(entities)}`, ...(header ? { 'x-entity-id': header } : {}) } } as unknown as Request;
   const error = await new Promise<unknown>((resolve) => authenticate(req, {} as Response, (e?: unknown) => resolve(e)));
   return { entityId: req.entityId, error: error as AppError | undefined };
 }
@@ -179,6 +188,46 @@ describe('an administrator gives a person entities of the firm', () => {
     }
   }, 60_000);
 
+  it('two administrators who change each other at the same time both finish', async () => {
+    await setList(owner.id, [alfa.entityId]);
+    for (let round = 0; round < 5; round++) {
+      await setList(ana.id, []);
+      await Promise.all([
+        change({ entities: 'all' }),
+        change({ entities: 'all', email: owner.email, actorId: ana.id, action: round % 2 ? 'add' : 'remove' }),
+      ]);
+      expect(await listOf(ana.id)).toEqual([alfa.entityId, beta.entityId]);
+      expect(await listOf(owner.id)).toHaveLength(round % 2 ? 2 : 0);
+    }
+  }, 60_000);
+
+  it('a person archived at the same time either gets the entity first or is refused as archived', async () => {
+    for (let round = 0; round < 8; round++) {
+      const { email } = await createUser({
+        tenantId: alfa.tenantId, email: `r-${randomUUID().slice(0, 8)}@example.test`, role: 'viewer', password: SECRET,
+      });
+      const [given] = await Promise.all([
+        change({ email }).catch((e: unknown) => e as AppError),
+        archiveUser({ tenantId: alfa.tenantId, email, reason: 'left the firm' }),
+      ]);
+      expect(given instanceof AppError ? given.messageKey?.key : given.changed).toEqual(
+        given instanceof AppError ? 'user.access.archived' : true
+      );
+    }
+  }, 60_000);
+
+  it('an archived entity by its exact id, and it says that it is archived', async () => {
+    await query('UPDATE legal_entities SET is_active = false WHERE id = $1', [beta.entityId]);
+    try {
+      const given = await change({ entities: [beta.entityId.toUpperCase()] });
+      expect(given.after).toMatchObject([{ id: beta.entityId, is_active: false }]);
+      expect(accessLines('add', given, false)[0]).toContain('Beta Servicios (XAXX010101000) (archived)');
+      expect(await listOf(ana.id)).toEqual([beta.entityId]);
+    } finally {
+      await query('UPDATE legal_entities SET is_active = true WHERE id = $1', [beta.entityId]);
+    }
+  });
+
   it('a person born at a first sign-in, without role or permissions, is told apart', async () => {
     const { rows } = await query<{ id: string }>(
       `INSERT INTO users (tenant_id, email, password_hash) VALUES ($1, 'Sso.Person@example.test', '') RETURNING id`,
@@ -200,7 +249,8 @@ describe('what is refused, with nothing written', () => {
       const unknown = randomUUID();
       const foreign = await refusal(change({ action, entities: [alfa.entityId, other.entityId] }));
       const missing = await refusal(change({ action, entities: [alfa.entityId, unknown] }));
-      expect(foreign.messageKey?.key).toBe('user.access.entity_not_found');
+      expect(foreign.messageKey?.key).toBe(`user.access.entity_not_found_${action}`);
+      expect(/\bactive\b/.test(foreign.message)).toBe(action === 'add');
       expect(foreign.message.replace(other.entityId, '#')).toBe(missing.message.replace(unknown, '#'));
       expect((await refusal(change({ action, entities: ['Gamma Ajena'] }))).statusCode).toBe(404);
     }
@@ -215,7 +265,9 @@ describe('what is refused, with nothing written', () => {
     expect((await refusal(change({ entities: ['%'] }))).statusCode).toBe(404);
     await query('UPDATE legal_entities SET is_active = false WHERE id = $1', [beta.entityId]);
     try {
-      expect((await refusal(change({ entities: [beta.entityId] }))).statusCode).toBe(404);
+      // Archived, it is named by its id only (see «an archived entity» below).
+      expect((await refusal(change({ entities: ['Beta'] }))).messageKey?.key).toBe('user.access.entity_not_found_add');
+      expect((await change({ entities: ['XAXX010101000'], dryRun: true })).after.map((e) => e.id)).toEqual([alfa.entityId]);
       expect((await change({ entities: 'all', dryRun: true })).after.map((e) => e.id)).toEqual([alfa.entityId]);
     } finally {
       await query('UPDATE legal_entities SET is_active = true WHERE id = $1', [beta.entityId]);
@@ -256,8 +308,25 @@ describe('what is refused, with nothing written', () => {
   });
 });
 
+describe('an administrator archived while the change waits', () => {
+  it('signs nothing', async () => {
+    const boss = await createUser({
+      tenantId: alfa.tenantId, email: `boss-${randomUUID().slice(0, 8)}@example.test`, role: 'admin', password: SECRET,
+    });
+    let attempt!: Promise<AppError>;
+    await withTransaction(async (client) => {
+      await client.query('UPDATE users SET is_active = false WHERE id = $1', [boss.id]);
+      attempt = refusal(change({ actorId: boss.id }));
+      // Long enough for the change to reach the locked row, or to be over without having waited.
+      await new Promise((ok) => setTimeout(ok, 1500));
+    });
+    expect((await attempt).message).toContain('users:manage');
+    expect(await listOf(ana.id)).toEqual([]);
+  }, 30_000);
+});
+
 describe('taking an entity away', () => {
-  it('closes it at the next request, with a token already issued and with the provider, and at the next terminal act', async () => {
+  it('closes it at the next API request, with a token already issued and with the provider, and at the next act that asks for it', async () => {
     const act = () =>
       withTransaction((client) => assertEntityAdministrator(client, ana.id, alfa.entityId, '6300'));
     const token = [alfa.entityId, beta.entityId];
@@ -280,8 +349,15 @@ describe('taking an entity away', () => {
     expect((await signIn()).entities).toEqual([beta.entityId]);
     expect((await request(token, alfa.entityId)).error?.messageKey?.key).toBe('error.FORBIDDEN.entity_not_accessible');
     expect((await request(token, alfa.entityId)).error?.message).toContain('mnemosine user access add');
-    expect((await request(token)).entityId).toBe(beta.entityId);
-    expect((await request([alfa.entityId])).error?.statusCode).toBe(403);
+    // Without a header the request is of the token's first entity: refused, never moved to Beta.
+    const moved = await request(token);
+    expect(moved.error?.messageKey?.key).toBe('error.FORBIDDEN.entity_not_accessible');
+    expect(moved.entityId).toBeUndefined();
+    expect((await request(token, beta.entityId)).entityId).toBe(beta.entityId);
+    expect((await request([alfa.entityId])).error?.messageKey?.key).toBe('error.FORBIDDEN.entity_not_accessible');
+    for (const none of [[], undefined]) {
+      expect((await request(none)).error?.messageKey?.key).toBe('error.FORBIDDEN.token_names_no_entity');
+    }
     expect((await refusal(act())).messageKey?.key).toBe('error.FORBIDDEN.no_access_to_entity');
     expect((await trail(ana.id)).at(-1)).toMatchObject({
       user_id: owner.id,
@@ -289,6 +365,47 @@ describe('taking an entity away', () => {
       new_values: { accessible_entities: [beta.entityId], revoked: [{ id: alfa.entityId, name: 'Alfa Servicios' }] },
       reason: 'moved to another client',
     });
+  });
+
+  it('a write that names no entity is refused and writes nothing; one that names the other goes there', async () => {
+    const app = express();
+    app.use(express.json(), authenticate, tenantContext);
+    app.use('/v1/payroll', payrollRouter);
+    app.use(errorHandler);
+    const server = createServer(app);
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok()));
+    const hire = async (entities: string[] | undefined, header?: string) => {
+      const number = `E-${randomUUID().slice(0, 8)}`;
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/payroll/employees`, {
+        method: 'POST',
+        headers: { authorization: `Bearer ${tokenOf(entities)}`, 'content-type': 'application/json', ...(header && { 'x-entity-id': header }) },
+        body: JSON.stringify({
+          employee_number: number, first_name: 'Ana', last_name: 'Ruiz', country_code: 'MX', hire_date: '2026-01-05',
+          rfc: 'RUAA900101AB1', curp: 'RUAA900101MDFZNN09', nss: '12345678901',
+        }),
+      });
+      const { rows } = await query<{ entity_id: string }>('SELECT entity_id FROM employees WHERE employee_number = $1', [number]);
+      return { status: r.status, wrote: rows.map((e) => e.entity_id) };
+    };
+    const token = [alfa.entityId, beta.entityId];
+    try {
+      await change({ entities: 'all' });
+      expect(await hire(token)).toEqual({ status: 201, wrote: [alfa.entityId] });
+      await change({ action: 'remove' });
+      expect(await hire(token)).toEqual({ status: 403, wrote: [] });
+      expect(await hire(token, beta.entityId)).toEqual({ status: 201, wrote: [beta.entityId] });
+      for (const none of [[], undefined]) expect(await hire(none)).toEqual({ status: 403, wrote: [] });
+    } finally {
+      await new Promise<void>((ok) => server.close(() => ok()));
+    }
+  }, 60_000);
+
+  it('an exact id of the list goes, though it is no entity of the firm', async () => {
+    await setList(ana.id, [other.entityId, beta.entityId]);
+    expect((await refusal(change({ action: 'remove', entities: [other.userId] }))).messageKey?.key).toBe('user.access.entity_not_found_remove');
+    const gone = await change({ action: 'remove', entities: [other.entityId] });
+    expect(gone.entities).toEqual([{ id: other.entityId, name: null, tax_id: null, is_active: false }]);
+    expect(await listOf(ana.id)).toEqual([beta.entityId]);
   });
 
   it('works on an archived entity, and --all-entities also clears an id that is no entity of the firm', async () => {
@@ -299,7 +416,7 @@ describe('taking an entity away', () => {
         { id: other.entityId, name: null, tax_id: null, is_active: false },
         { id: beta.entityId, name: 'Beta Servicios', tax_id: 'XAXX010101000', is_active: false },
       ]);
-      expect((await listUsers(alfa.tenantId)).find((u) => u.id === ana.id)?.entities).toBe(1);
+      expect((await listUsers(alfa.tenantId)).find((u) => u.id === ana.id)?.entities).toBe(2);
       await change({ action: 'remove', entities: ['Beta'] });
       expect(await listOf(ana.id)).toEqual([other.entityId]);
       await change({ action: 'remove', entities: 'all' });

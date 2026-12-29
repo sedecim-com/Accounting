@@ -234,7 +234,7 @@ describe('user access add | remove', () => {
       tenantId: 't-1', actorId: 'boss', email: 'ana@example.com', action: 'add', entities: ['Alfa', 'Beta'], reason: 'books', dryRun: false,
     });
     expect(r.out).toBe('✔ ana@example.com now has access to Alfa (AAA010101AAA).\n');
-    expect(r.err).toContain('The API uses Alfa (AAA010101AAA) when a request names no entity.');
+    expect(r.err).toContain('With the identity provider, the API uses Alfa (AAA010101AAA) when a request names no entity.');
   });
 
   it.each([
@@ -261,7 +261,7 @@ describe('user access add | remove', () => {
     vi.mocked(changeEntityAccess).mockResolvedValue(result({ before: [ALFA, BETA], after: [BETA] }));
     const removed = await cli(['user', 'access', 'remove', 'ana@example.com', 'Alfa', '--reason', 'x']);
     expect(removed.out).toContain('no longer has access to Alfa');
-    expect(removed.err).toContain('The API now uses Beta when a request names no entity; it used Alfa (AAA010101AAA).');
+    expect(removed.err).toContain('With the identity provider, the API now uses Beta when a request names no entity; it used Alfa (AAA010101AAA).');
 
     vi.mocked(changeEntityAccess).mockResolvedValue(result({ before: [BETA], after: [BETA, ALFA], lacksPermissions: true }));
     const added = await cli(['user', 'access', 'add', 'ana@example.com', 'Alfa', '--reason', 'x']);
@@ -296,7 +296,7 @@ describe('user show', () => {
       '  Role: owner',
       '  Permissions: all of them (*)',
       '  Entities (3):',
-      '    · Alfa (AAA010101AAA) e-a (the one the API uses when a request names none)',
+      '    · Alfa (AAA010101AAA) e-a (the one the API uses, with the identity provider, when a request names none)',
       '    · Beta e-b (archived)',
       '    · e-x (no entity of this firm has this id)',
       '',

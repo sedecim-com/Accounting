@@ -507,18 +507,23 @@ role or permissions. So do `user create` and `init` as to the entities. A person
 of the firm with `users:manage` grants them, to anyone or to themselves:
 
 ```bash
-npm run mnemosine -- user access add ana@example.com "Acme" --reason "keeps its books"
-npm run mnemosine -- user access add ana@example.com --all-entities --dry-run
-npm run mnemosine -- user access remove ana@example.com "Acme" --reason "moved to another client"
+npm run mnemosine -- user access add ana@example.com "Acme" --reason "keeps its books" --user you@example.com
+npm run mnemosine -- user access add ana@example.com --all-entities --dry-run --user you@example.com
+npm run mnemosine -- user access remove ana@example.com "Acme" --reason "moved to another client" --user you@example.com
 npm run mnemosine -- user show ana@example.com     # role, permissions, entities
 ```
 
-The audit trail keeps who, to whom, which entities and why; repeating a grant
-changes nothing. `--all-entities` gives the active entities of today, so one
-created later is granted on its own. Removing one holds from the next API request
-and the next command. The first entity of the list is the one the API uses when a
-request names none, and the command says when it moves. The IdP says who you are;
-the application says what you can touch.
+`--user` says who gives the access: a session with the identity provider answers
+it, and so does being the only active user. The audit trail keeps who, to whom,
+which entities and why; repeating a grant changes nothing. `--all-entities`
+gives the active entities of today, so one created later is granted on its own,
+and an archived one is granted by its exact id. Taking one away holds from the
+next API request, and from the next command that asks for this access: the VAT
+destination of an account or a bill line, a worker's own benefits, and approving
+the unattended use of the e.firma. The other terminal commands do not check it.
+With the provider, the first entity of the list is the one the API uses when a
+request names none, and the command says when it moves. The IdP says who you
+are; the application says what you can touch.
 
 ## Language
 

@@ -620,7 +620,8 @@ const COMPONENTES: Record<string, unknown> = {
         'Either a token signed with the JWT_SECRET of the installation (HS256) or one from the ' +
         'configured OIDC provider (RS256/ES256); the header algorithm picks the path. An HS256 token ' +
         'must carry `iat` and `exp`, be no older than JWT_ACCESS_EXPIRATION and name an active user, ' +
-        'reaches only the entities it names that its user has been given (MNE-001-1403), ' +
+        'reaches only the entities it names that its user has been given (MNE-001-1403), needs to name at least one, ' +
+        'works on the first one it names when a request names none (403 when its user cannot reach that one), ' +
         'and an installation can refuse all of them with AUTH_LOCAL_TOKENS=false.',
     },
   },

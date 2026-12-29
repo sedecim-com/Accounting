@@ -122,7 +122,11 @@ function entityName(e: AccessibleEntity): string {
   return e.name === null ? e.id : `${e.name}${e.tax_id ? ` (${e.tax_id})` : ''}`;
 }
 
-const names = (entities: readonly AccessibleEntity[]): string => entities.map(entityName).join(', ');
+/** The entities of a sentence, each archived one marked: its access is given by its exact id only. */
+const names = (entities: readonly AccessibleEntity[]): string =>
+  entities
+    .map((e) => (e.name === null || e.is_active ? entityName(e) : `${entityName(e)} (${t('platform.user.show.entity_archived')})`))
+    .join(', ');
 
 /** What a change of access did, or would do, line by line. */
 export function accessLines(action: 'add' | 'remove', result: EntityAccessResult, dryRun: boolean): string[] {

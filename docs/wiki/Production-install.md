@@ -156,10 +156,10 @@ node dist/cli/mnemosine.js user create --email "$EMAIL" --role owner --yes
 A new user reaches no company yet, the owner included. This gives the first one every company of the firm, and the audit log keeps it with the reason you write in `--reason`, in your own words. If you have set the `AUTH_OIDC_*` variables, run `node dist/cli/mnemosine.js login` first: the command asks who you are.
 
 ```bash
-node dist/cli/mnemosine.js user access add "$EMAIL" --all-entities --reason "first user of the firm"
+node dist/cli/mnemosine.js user access add "$EMAIL" --all-entities --reason "first user of the firm" --user "$EMAIL"
 ```
 
-Do the same for each person you create later, and again when you create another company.
+Do the same for each person you create later, with your own email in `--user`, and again when you create another company.
 
 ## 7. Check it
 
