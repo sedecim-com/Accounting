@@ -4,7 +4,7 @@ import { withTransaction } from '../../database/connection.js';
 import { AccountingError, ConflictError } from '../../utils/errors.js';
 import { createDraft, type DraftPayload } from '../../ai/draft-service.js';
 import { ivaDelDesglose } from '../sat/diot/index.js';
-import { buildIvaWorkpaper, type Proration } from './iva-workpaper.js';
+import { buildIvaWorkpaper, toCents, type Proration } from './iva-workpaper.js';
 import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-destination.js';
 
 // ============================================================
@@ -26,7 +26,9 @@ import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-
 // proportion), taxed_only stays. Summed per account, at the cent: DR each expense account,
 // CR the 1130 role account for the sum, dated the month's last day. Bank fees
 // and received credit notes have no bill line to go to: their share is named
-// (`notAllocated`) and stays in 1130.
+// (`notAllocated`) and stays in 1130. The monthly determination takes the
+// credit out of 1130 rounded ONCE, so the sum here is what it leaves, at the
+// cent, and not the sum of accounts each rounded alone (`shareToTheCent`).
 //
 // THE DRAFT is ONE per entity and month for `mnemosine review`, as the
 // corrections of `split-meal-overcredit.ts`: the system never posts it and
@@ -63,6 +65,24 @@ export interface IvaProrationClosePlan {
   notAllocated: string;
   payload: DraftPayload;
   total: string;
+}
+
+/**
+ * `total`, at the cent, over the exact shares: each account takes the cents the
+ * running sum gained with it, so none moves a cent or more from its own share and the
+ * amounts add up to the total. The largest share goes last and closes it.
+ */
+function shareToTheCent(shares: ReadonlyMap<string, Decimal>, total: Decimal): Map<string, Decimal> {
+  const order = [...shares].sort(([a, x], [b, y]) => x.comparedTo(y) || (a < b ? -1 : 1));
+  let exact = new Decimal(0);
+  let given = new Decimal(0);
+  return new Map(order.map(([account, share], i) => {
+    exact = exact.plus(share);
+    const upTo = i === order.length - 1 ? total : toCents(exact);
+    const amount = upTo.minus(given);
+    given = upTo;
+    return [account, amount];
+  }));
 }
 
 type Scope = { tenantId: string; entityId: string };
@@ -110,15 +130,18 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
         byAccount.set(line.accountCode, acc);
       }
     }
+    const notCreditable = new Decimal(proration.paid).minus(proration.creditable);
+    const exact = new Map([...byAccount].map(([code, a]) => [code, a.exemptOnly.plus(a.mixed)] as const).filter(([, share]) => !share.isZero()));
+    const notAllocated = [...exact.values()].reduce((left, share) => left.minus(share), notCreditable);
+    // What stays in 1130 once the determination takes its credit: the fees and notes, and not a cent of these accounts.
+    const amounts = shareToTheCent(exact, toCents(proration.paid).minus(toCents(proration.creditable)).minus(toCents(notAllocated)));
     const accounts = [...byAccount]
       .map(([accountCode, a]) => ({
         accountCode, exemptOnly: a.exemptOnly.toFixed(4), mixed: a.mixed.toFixed(4),
-        amount: a.exemptOnly.plus(a.mixed).toDecimalPlaces(2).toFixed(2),
+        amount: (amounts.get(accountCode) ?? new Decimal(0)).toFixed(2),
       }))
       .filter((a) => !new Decimal(a.amount).isZero())
       .sort((a, b) => (a.accountCode < b.accountCode ? -1 : a.accountCode > b.accountCode ? 1 : 0));
-    const notCreditable = new Decimal(proration.paid).minus(proration.creditable);
-    const allocated = [...byAccount.values()].reduce((s, a) => s.plus(a.exemptOnly).plus(a.mixed), new Decimal(0));
     const sum = accounts.reduce((s, a) => s.plus(a.amount), new Decimal(0));
     if (sum.lessThanOrEqualTo(NOISE)) refuse('nothing_to_move', { month });
 
@@ -145,7 +168,7 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
         new Decimal(a.mixed).isZero() ? '' : `${a.mixed} of mixed × (1 − ${proration.factor})`].filter(Boolean).join(' + ');
     return {
       month, proration, notCreditable: notCreditable.toFixed(4), accounts,
-      notAllocated: notCreditable.minus(allocated).toFixed(4),
+      notAllocated: notAllocated.toFixed(4),
       payload: {
         entry_date: date,
         description: `Non-creditable VAT of ${month} to its expenses (LIVA art. 5o. fr. V inc. b and c)`,
