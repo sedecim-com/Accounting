@@ -208,15 +208,16 @@ export async function contarAsientosDeCierre(
 export async function avisoDeCierreEnRango(
   entityId: string,
   rango: RangoConsultado,
-  informe: 'trial-balance' | 'income-statement',
+  /** `cash-flow` never counts them and asks the panel nothing (MNE-001-1301). */
+  informe: 'trial-balance' | 'income-statement' | 'cash-flow',
   /** MNE-001-777: the criterion the report already read; without it, it is read here. */
   known?: CriterioDeCierre
 ): Promise<AvisoDeCierre | null> {
-  const criterio = known ?? (await criterioDeCierreEnInformes(entityId));
+  const criterio = informe === 'cash-flow' ? undefined : known ?? (await criterioDeCierreEnInformes(entityId));
   const entries = await contarAsientosDeCierre(entityId, rango);
   if (entries === 0) return null;
 
-  const included = informe === 'trial-balance' ? criterio.enBalanza : criterio.enEstadoDeResultados;
+  const included = criterio !== undefined && (informe === 'trial-balance' ? criterio.enBalanza : criterio.enEstadoDeResultados);
   const cuantos = `${entries} year-end closing ${entries === 1 ? 'entry' : 'entries'}`;
   return {
     entries,

@@ -48,6 +48,10 @@ import { REPORT_SECTION_KEYS, type ReportSectionKey } from '../../i18n/report-la
 //     much is written, not read — see LABELLED_STATEMENTS for why, and for
 //     the guards that break generation when the list stops being true.
 //
+//     A SECOND ONE since MNE-001-1301: the statement of cash flows publishes
+//     its `cash` block and the 422 of a statement that does not tie. See
+//     CASH_FLOW_PATH.
+//
 //   · La autenticación de las rutas que no llevan `requirePermission`.
 //     `authenticate` se monta sobre el PREFIJO (`app.use('/v1', ...)`), no
 //     dentro de la cadena de la ruta, así que el censo no lo ve. Sí se
@@ -72,10 +76,11 @@ type Operacion = Record<string, unknown>;
 
 // ─── the two statements that answer with their labels already rendered ───
 //
-// THE ONE PER-ROUTE FACT IN THIS DOCUMENT THAT IS WRITTEN INSTEAD OF READ,
-// said here and not hidden. Everything else about an operation comes off the
-// mounted chain; these two things cannot, because they happen INSIDE the
-// handler body, where the census does not look: `Content-Language` and `Vary`
+// ONE OF THE TWO PER-ROUTE FACTS IN THIS DOCUMENT THAT ARE WRITTEN INSTEAD OF
+// READ (the other is CASH_FLOW_PATH, below), said here and not hidden.
+// Everything else about an operation comes off the mounted chain; these two
+// things cannot, because they happen INSIDE the handler body, where the census
+// does not look: `Content-Language` and `Vary`
 // go out on every answer, and each section travels with its label already
 // translated into the negotiated language. Declaring that on the route, the
 // way `declararRiesgoRuta` declares a risk class, is the fix this file has
@@ -103,6 +108,14 @@ const LABELLED_STATEMENTS: ReadonlyMap<string, readonly ReportSectionKey[]> = ne
 ]);
 
 /**
+ * CONTRACT (MNE-001-1301): the statement of cash flows, whose `cash` block and
+ * whose 422 the panel decides are written here for the same reason and under
+ * the same presence check: both happen inside the handler body
+ * (src/api/rest/routes/reports.ts). The shape of the block is `CashTie`.
+ */
+const CASH_FLOW_PATH = '/v1/reports/cash-flow';
+
+/**
  * The section keys that are NOT a statement's own section: the result of the
  * period, and the results of prior years not yet swept (#1504), are presented
  * among the subsections of equity (report-service.ts), so they are named like
@@ -127,17 +140,21 @@ function checkLabelledStatements(byPath: Record<string, Record<string, Operacion
   // not renamed anything. The family is read off the listed path itself rather
   // than written down again — one prefix literal is one more thing to rename.
   const families = new Set(Object.keys(byPath).map((p) => p.slice(0, p.lastIndexOf('/'))));
-  const seen = new Set<string>();
-  for (const [statementPath, sections] of LABELLED_STATEMENTS) {
+  const requireMounted = (statementPath: string, what: string, constant: string) => {
     const family = statementPath.slice(0, statementPath.lastIndexOf('/'));
     if (families.has(family) && byPath[statementPath]?.get === undefined) {
       throw new Error(
-        `This document describes GET ${statementPath} as a statement that renders its labels, ` +
+        `This document describes GET ${statementPath} as a statement that ${what}, ` +
           `and the census carries ${family} without it. The route was renamed or withdrawn, and ` +
-          'its language contract would have gone on being published for a path that answers ' +
-          '404. Fix LABELLED_STATEMENTS in src/api/rest/openapi.ts, or put the route back.'
+          'its contract would have gone on being published for a path that answers ' +
+          `404. Fix ${constant} in src/api/rest/openapi.ts, or put the route back.`
       );
     }
+  };
+  requireMounted(CASH_FLOW_PATH, 'ties itself to cash', 'CASH_FLOW_PATH');
+  const seen = new Set<string>();
+  for (const [statementPath, sections] of LABELLED_STATEMENTS) {
+    requireMounted(statementPath, 'renders its labels', 'LABELLED_STATEMENTS');
     for (const section of sections) {
       if (seen.has(section)) {
         throw new Error(
@@ -305,7 +322,7 @@ function operacionDe(r: RutaCensada, camino: string): Operacion {
     queryParams.length > 0,
     Boolean(permisos),
     riesgo?.exigeLlaveDeIdempotencia,
-    r.metodo === 'get' ? LABELLED_STATEMENTS.get(camino) : undefined
+    r.metodo === 'get' ? writtenResponses(camino) : {}
   );
   return op;
 }
@@ -326,19 +343,19 @@ function resumen(r: RutaCensada, clase: string | undefined): string {
  * carga, y el 500 lo produce `errorHandler` para todo lo que no sea un
  * `AppError`. No hay ninguna que se haya supuesto.
  *
- * The 200 is the single exception, and only for the two statements that render
- * their section labels: see LABELLED_STATEMENTS for why it is written and what
- * breaks when it stops being true.
+ * `written` is the exception, and only for three statements: the 200 of the two
+ * that render their section labels and the 200 and the 422 of the cash flow.
+ * See LABELLED_STATEMENTS and CASH_FLOW_PATH for why they are written and what
+ * breaks when they stop being true.
  */
 function respuestas(
   conCuerpo: boolean,
   withQuery: boolean,
   conPermiso: boolean,
   conLlave: boolean | undefined,
-  sections: readonly ReportSectionKey[] | undefined
+  written: Record<string, unknown>
 ): Record<string, unknown> {
-  const r: Record<string, unknown> = {};
-  if (sections) r['200'] = labelledStatementResponse(sections);
+  const r: Record<string, unknown> = { ...written };
   if (conPermiso) {
     r['401'] = { $ref: '#/components/responses/NoAutenticado' };
     r['403'] = { $ref: '#/components/responses/SinPermiso' };
@@ -507,6 +524,97 @@ const LABELLED_SECTION_SCHEMA: EsquemaJson = {
   additionalProperties: true,
 };
 
+/** The statement tied to the ledger's cash, as the route publishes it (MNE-001-1301). */
+const CASH_TIE_SCHEMA: EsquemaJson = {
+  type: 'object',
+  description:
+    'What the cash accounts moved in the ledger beside what the statement declares. Every amount ' +
+    'is a decimal string in the entity currency.',
+  properties: {
+    opening_balance: { type: 'string', description: 'Balance of the cash accounts the day before `start_date`.' },
+    movement: { type: 'string', description: 'What the cash accounts moved in the range, in the ledger.' },
+    closing_balance: { type: 'string', description: 'Balance of the cash accounts at the end of `end_date`.' },
+    statement_movement: {
+      type: 'string',
+      description: 'What the statement declares: the three activities plus the exchange-rate effect on cash.',
+    },
+    difference: { type: 'string', description: '`statement_movement` less `movement`.' },
+    ties: { type: 'boolean', description: 'True when `difference` is exactly zero.' },
+    policy: {
+      type: 'object',
+      description:
+        'The answer in the panel to a statement that does not tie: `avisar` and `silencio` publish ' +
+        'it, `bloquear` refuses it. The figures above are published under all three.',
+      properties: {
+        key: { type: 'string', enum: ['flujo_efectivo_descuadre'] },
+        value: { type: 'string', enum: ['avisar', 'bloquear', 'silencio'] },
+        defined: { type: 'boolean', description: 'False when nobody answered and the default applies.' },
+      },
+      required: ['key', 'value', 'defined'],
+    },
+  },
+  required: ['opening_balance', 'movement', 'closing_balance', 'statement_movement', 'difference', 'ties', 'policy'],
+};
+
+/** The 200 and the 422 of the statement of cash flows. */
+function cashFlowResponses(): Record<string, unknown> {
+  const withCash = {
+    type: 'object',
+    properties: { cash: { $ref: '#/components/schemas/CashTie' } },
+    required: ['cash'],
+    additionalProperties: true,
+  };
+  return {
+    '200': {
+      description:
+        'The statement, with `cash`: the statement tied to the cash of the ledger. Described below ' +
+        'is only that block; the sections and their lines are not published, for the reason under ' +
+        '"What is not here".',
+      content: {
+        'application/json': {
+          schema: {
+            type: 'object',
+            properties: {
+              data: {
+                ...withCash,
+                properties: {
+                  ...withCash.properties,
+                  comparative: {
+                    type: 'object',
+                    description:
+                      'Only with `?compare=`. `statement` is null when no fiscal year reaches the ' +
+                      'compared dates. A compared statement that does not tie says so in its own ' +
+                      '`cash` and is never the reason of the 422.',
+                    properties: { statement: { anyOf: [withCash, { type: 'null' }] } },
+                    required: ['statement'],
+                    additionalProperties: true,
+                  },
+                },
+              },
+            },
+            required: ['data'],
+            additionalProperties: true,
+          },
+        },
+      },
+    },
+    '422': respuesta(
+      'The statement is not issued (VALIDATION_ERROR). Among the reasons: it does not tie to the ' +
+        'cash of the ledger and the panel key `flujo_efectivo_descuadre` answers `bloquear` (the ' +
+        'message names the two figures and the difference); an account that moved has no section ' +
+        'and `flujo_efectivo_sin_clasificar` answers `bloquear`; `start_date` or `end_date` is ' +
+        'missing, or the range ends before it starts; the direct method was asked for.'
+    ),
+  };
+}
+
+/** What this document says by hand about a GET: the responses of three statements, and nothing else. */
+function writtenResponses(path: string): Record<string, unknown> {
+  if (path === CASH_FLOW_PATH) return cashFlowResponses();
+  const sections = LABELLED_STATEMENTS.get(path);
+  return sections ? { '200': labelledStatementResponse(sections) } : {};
+}
+
 /** The 200 of a statement that renders its labels. Only what I11 published. */
 function labelledStatementResponse(sections: readonly ReportSectionKey[]): EsquemaJson {
   const list = sections.map((s) => `\`${s}\``).join(', ');
@@ -580,7 +688,7 @@ function respuesta(descripcion: string): EsquemaJson {
 }
 
 const COMPONENTES: Record<string, unknown> = {
-  schemas: { Error: ESQUEMA_ERROR, LabelledSection: LABELLED_SECTION_SCHEMA },
+  schemas: { Error: ESQUEMA_ERROR, LabelledSection: LABELLED_SECTION_SCHEMA, CashTie: CASH_TIE_SCHEMA },
   headers: {
     ContentLanguageOfLabels: {
       description:
@@ -713,15 +821,18 @@ const DESCRIPCION = [
   'both `key` — the identity, stable across languages, the one to GROUP and COMPARE by — and ',
   '`name` — the label already translated, the one to DISPLAY. See the `LabelledSection` schema.\n',
   '\n## What is not here\n\n',
-  'Success responses, with one exception. Their shape lives inside the handler bodies, which ',
+  'Success responses, with two exceptions. Their shape lives inside the handler bodies, which ',
   'the census does not read, and inventing them would be the exact defect this document exists ',
   'to avoid; only the errors that are provably produced by the mounted chain are listed. The ',
-  'exception is the two statements above, whose 200 states the two headers they always send and ',
+  'first is the two statements above, whose 200 states the two headers they always send and ',
   'the `key`/`name` pair every section carries — a caller cannot consume those bodies without ',
-  'knowing which of the two to group by and which to print. Nothing else of those bodies is ',
-  'described, and those two paths are the only per-route fact in this whole document that is ',
-  'written rather than read: generation fails if either path leaves the census, or if a report ',
-  'section stops being accounted for (src/api/rest/openapi.ts, LABELLED_STATEMENTS).\n\n',
+  'knowing which of the two to group by and which to print. The second is ',
+  '`GET /v1/reports/cash-flow`, whose 200 states the `cash` block (see the `CashTie` schema) and ',
+  'whose 422 states when the statement is refused. Nothing else of those bodies is ',
+  'described, and those three paths are the only per-route facts in this whole document that are ',
+  'written rather than read: generation fails if one of them leaves the census, or if a report ',
+  'section stops being accounted for (src/api/rest/openapi.ts, LABELLED_STATEMENTS and ',
+  'CASH_FLOW_PATH).\n\n',
   'Security on operations without `security`. Authentication is mounted on the `/v1` prefix, ',
   'outside the route chain, so it is not visible to the census; the absence of `security` means ',
   '"not derivable", not "public".\n\n',

@@ -4159,7 +4159,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.cash_flow_mismatch.option.bloquear':
     'Negarse a emitir el estado hasta que cuadre',
   'policy.cash_flow_mismatch.option.silencio':
-    'Publicar el neto calculado sin contrastarlo',
+    'Publicar el neto calculado sin advertencia',
 
   'policy.diot_default_operation_type.question':
     'Un proveedor nacional sin tipo de operación declarado: ¿con cuál lo reporta la DIOT?',
@@ -4668,7 +4668,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'policy.closing_entries_in_reports.option.excluir_siempre':
     'Ningún informe las cuenta nunca',
   'policy.closing_entries_in_reports.option.incluir_siempre_y_advertir':
-    'Todos los informes las cuentan y avisan que el rango contiene un cierre',
+    'Todos los informes las cuentan, menos el estado de flujos de efectivo, y avisan que el rango contiene un cierre',
 
   'policy.income_statement_classification.question':
     '¿El estado de resultados presenta sus costos y gastos por función o por naturaleza?',
@@ -13976,6 +13976,8 @@ QUÉ QUEDA REGISTRADO
     'El método directo no se puede construir con estos datos, y no se devuelve el indirecto rotulado como directo —que es justo el defecto que este motor vino a corregir—. El directo exige cobros y pagos brutos POR CONCEPTO (clientes, proveedores, empleados, impuestos), y el concepto es de la operación, no de la cuenta: al pagar una factura con IVA, todo el efectivo se fue al proveedor, y repartir el pago entre sus contrapartidas reportaría el IVA como impuesto pagado al fisco. Falta una clasificación por concepto de cada movimiento de efectivo en el momento de registrarlo. Mientras no exista, resuelve `flujo_efectivo_metodo` como «indirecto».',
   'error.VALIDATION_ERROR.cash_flow.unclassified_blocked':
     'El estado de flujos no se emite: {count} cuenta(s) se movieron sin caer en ninguna sección —{offset, select, yes {sus importes se compensan, así que el neto ata contra el efectivo y el estado se puede leer como sano cuando al menos una sección no lo está} other {el estado no puede cuadrar contra el efectivo por {difference}}}—, y la política `flujo_efectivo_sin_clasificar` dice «bloquear». Las cuentas: {accounts}. Dales una fs_category en el catálogo, o cambia la política a «avisar» para emitirlo con la diferencia declarada.',
+  'error.VALIDATION_ERROR.cash_flow.untied_blocked':
+    'El estado de flujos no se emite: declara un neto de {statement} y caja y bancos se movió {ledger} en el mayor, una diferencia de {difference}, y la política `flujo_efectivo_descuadre` dice «bloquear». Corre `mnemosine cashflow reconcile --show-candidates` para ver las pólizas que pueden explicarla, o cambia la política a «avisar» para emitirlo con la diferencia dicha.',
   'error.VALIDATION_ERROR.cash_flow.no_cash_accounts':
     'Ninguna cuenta de esta entidad califica como efectivo con el criterio «{criterion}». {criterion, select, rol {Apunta el rol con `mnemosine account role set efectivo <cuenta>` o siembra la capa semántica con `mnemosine init --section identity`.} other {Marca las cuentas de efectivo con account_subtype en ({subtypes}).}}',
   'error.VALIDATION_ERROR.cash_flow.period_reversed': 'El periodo termina ({end}) antes de empezar ({start}).',
@@ -13984,7 +13986,7 @@ QUÉ QUEDA REGISTRADO
   'report.cashflow_reconcile.notice.blocked':
     'La política `flujo_efectivo_descuadre` está en «bloquear»: el estado no se emite hasta que amarre.',
   'report.cashflow_reconcile.notice.silenced':
-    'La política `flujo_efectivo_descuadre` está en «silencio»: el estado se publicará SIN mencionar este residuo.',
+    'La política `flujo_efectivo_descuadre` está en «silencio»: el estado se publica sin advertencia por este residuo.',
   'report.cashflow_reconcile.notice.unclassified':
     '{count} cuenta(s) se movieron sin caer en ninguna sección: el neto ata contra el efectivo, así que este cotejo no lo ve, pero al menos una sección del estado no se sostiene. Corre `mnemosine cashflow generate` para verlas por nombre.',
   // src/services/webhooks, idempotency and blockchain

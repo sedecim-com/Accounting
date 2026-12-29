@@ -1618,7 +1618,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
     options: [
       { value: 'avisar', label: 'Publish it with the difference stated and quantified' },
       { value: 'bloquear', label: 'Refuse to emit the statement until it ties' },
-      { value: 'silencio', label: 'Publish the computed net without contrasting it' },
+      { value: 'silencio', label: 'Publish the computed net with no warning' },
     ],
     defaultValue: 'avisar',
     defaultRationale:
@@ -2406,7 +2406,7 @@ export const POLICY_CATALOG: PolicySpec[] = [
         label: 'Income statement excludes them; the trial balance includes them and says so',
       },
       { value: 'excluir_siempre', label: 'No report ever counts them' },
-      { value: 'incluir_siempre_y_advertir', label: 'Every report counts them and warns the range contains a close' },
+      { value: 'incluir_siempre_y_advertir', label: 'Every report but the cash flow statement counts them and warns the range contains a close' },
     ],
     defaultValue: 'estado_sin_cierre_balanza_con_cierre',
     defaultRationale:

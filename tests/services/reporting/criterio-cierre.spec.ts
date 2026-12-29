@@ -186,6 +186,18 @@ describe('avisoDeCierreEnRango', () => {
     expect(estado!.note).toMatch(/left out/);
   });
 
+  it.each(['estado_sin_cierre_balanza_con_cierre', 'excluir_siempre', 'incluir_siempre_y_advertir'])(
+    'the cash flow leaves it out under %s, and does not read the key (MNE-001-1301)',
+    async (value) => {
+      conPolitica(value);
+      conConteo(1);
+      const flow = await avisoDeCierreEnRango(ENTITY, { sinceDate: '2026-01-01', untilDate: '2026-12-31' }, 'cash-flow');
+      expect(flow).toMatchObject({ entries: 1, included: false });
+      expect(flow!.note).toMatch(/left out of this statement/);
+      expect(mockPolicy).not.toHaveBeenCalled();
+    }
+  );
+
   it('concuerda en número: un asiento no son «1 entries»', async () => {
     conPolitica('estado_sin_cierre_balanza_con_cierre');
     conConteo(1);

@@ -1920,10 +1920,11 @@ export async function comparedPeriodRange(
 // The indirect method deduces cash from double entry: Δcash is minus the net
 // movement of every account that is not cash. These two reads are the ledger
 // side of that statement; cash-flow-service.ts classifies and assembles.
-// Both follow the INCOME STATEMENT's closing switch, not the trial balance's,
-// because the method's first line is net income and both figures must come
-// from the same entries. For the tie-out against cash it makes no difference:
-// a closing entry moves results against equity and never touches cash.
+// Neither ever counts the closing entries, whatever the panel answers in
+// `informes_asientos_de_cierre` (MNE-001-1301). That key says what the income
+// statement and the trial balance show; the closing entry is no operation of
+// the period and never touches cash (NIF B-2, IAS 7). Counted here, it was
+// disclosed as an investing or financing transaction that moved no cash.
 // ------------------------------------------------------------
 
 export interface PeriodAccountMovementRow {
@@ -1952,9 +1953,6 @@ export async function queryPeriodMovementByAccount(
   entityId: string,
   opts: { startDate: string; endDate: string; excludeAccountIds: readonly string[] }
 ): Promise<PeriodAccountMovementRow[]> {
-  const closingPolicy = await criterioDeCierreEnInformes(entityId);
-  const closingFilter = closingPolicy.enEstadoDeResultados ? '' : predicadoSinCierre();
-
   const r = await query<PeriodAccountMovementRow>(
     `SELECT a.id AS account_id, a.code, a.name,
             a.account_type, a.account_subtype, a.fs_category, a.cash_flow_activity, a.cash_flow_interest,
@@ -1967,7 +1965,7 @@ export async function queryPeriodMovementByAccount(
               AND je.entity_id = $1
               AND je.status = 'posted'
               AND je.entry_date BETWEEN $2 AND $3
-              ${closingFilter})
+              ${predicadoSinCierre()})
          ON jel.account_id = a.id
       WHERE a.entity_id = $1
         AND NOT (a.id = ANY($4::uuid[]))
@@ -2053,9 +2051,6 @@ export async function queryEntryMovementsTouching(
     withoutLineOn: readonly string[];
   }
 ): Promise<EntryAccountMovementRow[]> {
-  const closingPolicy = await criterioDeCierreEnInformes(entityId);
-  const closingFilter = closingPolicy.enEstadoDeResultados ? '' : predicadoSinCierre();
-
   const r = await query<EntryAccountMovementRow>(
     `SELECT jel.journal_entry_id AS entry_id, je.entry_number,
             je.entry_date::text AS entry_date, je.description,
@@ -2069,7 +2064,7 @@ export async function queryEntryMovementsTouching(
               AND je.entity_id = $1
               AND je.status = 'posted'
               AND je.entry_date BETWEEN $2 AND $3
-              ${closingFilter})
+              ${predicadoSinCierre()})
          ON jel.account_id = a.id
       WHERE a.entity_id = $1
         AND EXISTS (SELECT 1 FROM journal_entry_lines t

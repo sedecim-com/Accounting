@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { query, currentTenant } from '../../database/connection.js';
 import { ValidationError, type KeyedText } from '../../utils/errors.js';
+import { isRealCalendarDate } from '../../utils/calendar-date.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { isUnknownPolicyValue } from '../policy/policy-hint.js';
 import { ASSET_DISPOSAL_PRODUCER } from '../assets/asset-disposal-link.js';
@@ -501,18 +502,21 @@ export async function sospechososDelResiduo(
  * SOBRE LA POLÍTICA `flujo_efectivo_descuadre` Y POR QUÉ «silencio» NO
  * SILENCIA ESTO. La política gobierna qué pasa cuando el estado SE PUBLICA:
  * con «avisar» viaja con la diferencia dicha, con «bloquear» no se emite y
- * con «silencio» se emite el neto sin contrastar. `cashflow reconcile` es el
+ * con «silencio» se emite sin advertencia. `cashflow reconcile` es el
  * acto de PREGUNTAR por la diferencia; callarla aquí sería apagar el único
  * instrumento que la caza, y este módulo existe justamente porque nada la
  * cazaba. Lo que «silencio» cambia es la GRAVEDAD y el aviso: el residuo
- * deja de ser bloqueante y la salida dice, con todas sus letras, que el
- * estado publicado no lo va a mencionar.
+ * deja de ser bloqueante. The figures of the difference are always out: here,
+ * in the rows of `cashflow generate` and in `cash` of GET /v1/reports/cash-flow
+ * (MNE-001-1301).
  */
 export async function conciliarFlujoDeEfectivo(
   entityId: string,
   opts: OpcionesDeConciliacion
 ): Promise<Conciliacion> {
-  if (opts.startDate > opts.endDate) {
+  // Text order is calendar order only between two YYYY-MM-DD days. The API
+  // passes on what the query string says, and Postgres also reads `2026-1-1`.
+  if (isRealCalendarDate(opts.startDate) && isRealCalendarDate(opts.endDate) && opts.startDate > opts.endDate) {
     throw new ValidationError({
       key: 'error.VALIDATION_ERROR.cash_flow.period_reversed',
       params: { start: opts.startDate, end: opts.endDate },

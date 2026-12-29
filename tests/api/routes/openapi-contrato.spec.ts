@@ -64,6 +64,25 @@ function operacionDe(metodo: string, ruta: string): Operacion | undefined {
   return CAMINOS[caminoOpenAPI(ruta)]?.[metodo];
 }
 
+describe('GET /v1/reports/cash-flow says how it ties to cash (MNE-001-1301)', () => {
+  const schemas = COMPONENTES.schemas as Record<string, { required: string[]; properties: Record<string, unknown> }>;
+
+  it('its 200 carries the `cash` block, in the compared statement too, and its 422 names the policy', () => {
+    const responses = operacionDe('get', '/v1/reports/cash-flow')!.responses as Record<string, { description: string }>;
+    expect(JSON.stringify(responses['200']).match(/#\/components\/schemas\/CashTie/g)).toHaveLength(2);
+    expect(schemas.CashTie.required).toEqual(Object.keys(schemas.CashTie.properties));
+    expect(responses['422'].description).toMatch(/`flujo_efectivo_descuadre` answers `bloquear`/);
+  });
+
+  it('is described only where it is mounted: a family without it breaks the document', () => {
+    const app = express();
+    const r = Router();
+    r.get('/trial-balance', (_req, res) => res.json({}));
+    app.use('/v1/reports', r);
+    expect(() => construirOpenAPI(app)).toThrow(/GET \/v1\/reports\/cash-flow .*CASH_FLOW_PATH/);
+  });
+});
+
 describe('la especificación cubre la superficie censada', () => {
   it('cada ruta del censo tiene su operación en la especificación', () => {
     // LA PRUEBA QUE SOSTIENE TODO LO DEMÁS. El mensaje del fallo lleva la

@@ -242,11 +242,11 @@ export async function getStatementTies(entityId: string, range: DateRange): Prom
   } else {
     const cashFlow = await getCashFlowStatement(entityId, range);
     const { residuo: cash } = await conciliarFlujoDeEfectivo(entityId, { ...range, derivado: cashFlow });
-    profitCashFlow = compareFigures(
-      'profit_cash_flow',
-      [income.net_income, cashFlow.operating_activities.net_income],
-      range
-    );
+    // CONTRACT (MNE-001-1301): the cash flow never counts the closing entries,
+    // so an income statement that does states another figure on purpose.
+    profitCashFlow = income.closing?.included
+      ? doesNotApply('profit_cash_flow', { reason: 'closing_counted_in_income_statement' }, range)
+      : compareFigures('profit_cash_flow', [income.net_income, cashFlow.operating_activities.net_income], range);
     cashChange = compareFigures('cash_change', [cash.derivado, cash.real], range);
   }
 

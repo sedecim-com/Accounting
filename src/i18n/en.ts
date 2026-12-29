@@ -4600,7 +4600,7 @@ export const EN = {
   'policy.cash_flow_mismatch.option.bloquear':
     'Refuse to emit the statement until it ties',
   'policy.cash_flow_mismatch.option.silencio':
-    'Publish the computed net without contrasting it',
+    'Publish the computed net with no warning',
 
   'policy.diot_default_operation_type.question':
     'A national supplier with no operation type declared: which one does the DIOT report?',
@@ -5109,7 +5109,7 @@ export const EN = {
   'policy.closing_entries_in_reports.option.excluir_siempre':
     'No report ever counts them',
   'policy.closing_entries_in_reports.option.incluir_siempre_y_advertir':
-    'Every report counts them and warns the range contains a close',
+    'Every report but the cash flow statement counts them and warns the range contains a close',
 
   'policy.income_statement_classification.question':
     'Does the income statement present its costs and expenses by function or by nature?',
@@ -15243,6 +15243,8 @@ WHAT IS RECORDED
     'The direct method cannot be built from these data, and the indirect one is not returned under the name of direct, which is the very defect this engine came to correct. The direct method needs gross receipts and payments BY ITEM (customers, vendors, employees, taxes), and the item belongs to the transaction, not to the account: when an invoice with IVA is paid, all the cash went to the vendor, and splitting the payment among its counterparts would report the IVA as tax paid to the authority. What is missing is a classification by item of each cash movement when it is recorded. Until there is one, answer `flujo_efectivo_metodo` with "indirecto".',
   'error.VALIDATION_ERROR.cash_flow.unclassified_blocked':
     'The cash flow statement is not issued: {count} account(s) moved without falling in any section ({offset, select, yes {their amounts offset, so the net ties to cash and the statement can read as sound when at least one section is not} other {the statement cannot tie to cash, by {difference}}}), and the policy `flujo_efectivo_sin_clasificar` says "bloquear". The accounts: {accounts}. Give them an fs_category in the chart of accounts, or change the policy to "avisar" to issue it with the difference declared.',
+  'error.VALIDATION_ERROR.cash_flow.untied_blocked':
+    'The cash flow statement is not issued: it declares a net of {statement} and cash and banks moved {ledger} in the ledger, a difference of {difference}, and the policy `flujo_efectivo_descuadre` says "bloquear". Run `mnemosine cashflow reconcile --show-candidates` to see the entries that may explain it, or change the policy to "avisar" to issue it with the difference stated.',
   'error.VALIDATION_ERROR.cash_flow.no_cash_accounts':
     'No account of this entity counts as cash under the criterion "{criterion}". {criterion, select, rol {Point the role with `mnemosine account role set efectivo <account>` or seed the semantic layer with `mnemosine init --section identity`.} other {Mark the cash accounts with an account_subtype among ({subtypes}).}}',
   'error.VALIDATION_ERROR.cash_flow.period_reversed': 'The period ends ({end}) before it starts ({start}).',
@@ -15251,7 +15253,7 @@ WHAT IS RECORDED
   'report.cashflow_reconcile.notice.blocked':
     'The policy `flujo_efectivo_descuadre` is "bloquear": the statement is not issued until it ties.',
   'report.cashflow_reconcile.notice.silenced':
-    'The policy `flujo_efectivo_descuadre` is "silencio": the statement will be published WITHOUT mentioning this residue.',
+    'The policy `flujo_efectivo_descuadre` is "silencio": the statement is published with no warning about this residue.',
   'report.cashflow_reconcile.notice.unclassified':
     '{count} account(s) moved without falling in any section: the net ties to cash, so this check does not see it, but at least one section of the statement does not hold. Run `mnemosine cashflow generate` to see them by name.',
   // src/services/webhooks, idempotency and blockchain

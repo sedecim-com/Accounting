@@ -263,6 +263,18 @@ provides:
     # CONTRACT (MNE-001-1303, #1521): `data.totals.is_balanced` of GET /v1/reports/trial-balance is
     # true only when debits equal credits exactly; a gap of up to 0.01 used to read true. The
     # status, the rows and the other fields do not change. Rollback: revert the commit.
+    # CONTRACT (MNE-001-1301, #1521): GET /v1/reports/cash-flow adds `cash` {opening_balance,
+    # movement, closing_balance, statement_movement, difference, ties, policy {key, value,
+    # defined}}, the statement tied to the cash of the ledger, and the same in
+    # `comparative.statement`. When it does not tie and the panel key flujo_efectivo_descuadre
+    # answers `bloquear` it answers 422 VALIDATION_ERROR (key
+    # `error.VALIDATION_ERROR.cash_flow.untied_blocked`), where it used to answer 200 without a
+    # word; `avisar`, the default, and `silencio` keep the 200. A range that ends before it starts
+    # is a 422 too; it used to be a 200 with no movements. Under informes_asientos_de_cierre =
+    # incluir_siempre_y_advertir `non_cash_transactions` no longer lists the closing entries and
+    # `closing.included` is false; no figure of the sections moves, and the other two answers do
+    # not change. The 200 and the 422 are in docs/openapi.json. Rollback: revert the commit;
+    # nothing is migrated.
     # CONTRACT (MNE-001-1370): the DIOT and the IVA workpaper (SAT deliverables) count the IVA
     # withheld on a vendor advance in the month its cash left, no longer in the month it was
     # applied (LIVA arts. 1o.-A and 1o.-B). A supplier may have a DIOT record with only field 48.
@@ -646,6 +658,12 @@ provides:
     # `schema` stays 1. With no date, `report balance-sheet show`, `report aged-receivable show`
     # and `report aged-payable show` are as of today in the entity's `zona_horaria`; it was the
     # UTC day. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1301, #1521): under informes_asientos_de_cierre =
+    # incluir_siempre_y_advertir, `cashflow generate` no longer names the closing entries among
+    # the transactions that moved no cash, and the tie `profit_cash_flow` of `tie-out check
+    # --scope statements` over a closed year is `not_applicable` (reason
+    # `closing_counted_in_income_statement`). It used to be `differs`, 0.00 against the year's
+    # profit, and to exit 4; now that row exits 4 only with --strict. Rollback: revert the commit.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and

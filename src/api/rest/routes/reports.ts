@@ -20,6 +20,7 @@ import {
   getCashFlowStatement,
   type MetodoDeFlujo,
 } from '../../../services/reporting/cash-flow-service.js';
+import { conciliarFlujoDeEfectivo, type FlujoDerivado } from '../../../services/reporting/cash-flow-reconcile.js';
 import { getComprehensiveIncome, type ComprehensiveIncome } from '../../../services/reporting/comprehensive-income.js';
 import { compareBasisOf, type CompareBasis } from '../../../services/reporting/comparative.js';
 import { toCsv, csvAttachment } from '../../../utils/csv.js';
@@ -413,6 +414,24 @@ function metodoPedido(valor: string): MetodoDeFlujo {
   throw new ValidationError(`method must be 'indirect' or 'direct', received '${valor}'`);
 }
 
+/**
+ * What cash moved in the ledger beside what the statement declares, from the
+ * same reader as `cashflow reconcile`. `difference` is the statement less the
+ * ledger, and `ties` is that it is exactly zero.
+ */
+async function cashOf(entityId: string, range: { startDate: string; endDate: string }, statement: FlujoDerivado) {
+  const c = await conciliarFlujoDeEfectivo(entityId, { ...range, derivado: statement });
+  return {
+    opening_balance: c.efectivo.saldo_inicial,
+    movement: c.residuo.real,
+    closing_balance: c.efectivo.saldo_final,
+    statement_movement: c.residuo.derivado,
+    difference: c.residuo.importe,
+    ties: c.residuo.cuadra,
+    policy: { key: 'flujo_efectivo_descuadre', value: c.politica_descuadre, defined: c.politica_descuadre_definida },
+  };
+}
+
 // GET /v1/reports/cash-flow
 //
 // EXTRACTED (G1b). The engine lived here, entire, and was the reason the CLI
@@ -442,6 +461,14 @@ function metodoPedido(valor: string): MetodoDeFlujo {
 //
 // `method` is no longer echoed. Asking for the direct method used to return
 // the indirect one labelled as direct; now it fails with what is missing.
+//
+// CONTRACT (MNE-001-1301): the body carries `cash`, the statement tied to the
+// ledger, under every answer of `flujo_efectivo_descuadre`; when it does not
+// tie and that answer is `bloquear`, the statement is refused with a 422, as
+// the terminal refuses it with exit 4. A compared statement that does not tie
+// says so in its own `cash` and refuses nothing: it is not the one asked for.
+// A range that ends before it starts is a 422 too; it used to be an empty 200.
+// The document describes both by hand: CASH_FLOW_PATH in openapi.ts.
 router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { entity_id, start_date, end_date, method } = req.query;
   const entityId = entity_id as string || req.entityId;
@@ -450,15 +477,22 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
   const basis = compareAsked(req.query.compare);
   const chosenMethod = method ? { metodo: metodoPedido(method as string) } : {};
 
-  const statement = await getCashFlowStatement(entityId, {
-    startDate: start_date as string,
-    endDate: end_date as string,
-    ...chosenMethod,
-  });
-  const compared = basis && (await comparedPeriodRange(entityId, basis, { startDate: start_date as string, endDate: end_date as string }));
-  const prior = compared?.available
-    ? await getCashFlowStatement(entityId, { startDate: compared.start_date!, endDate: compared.end_date!, ...chosenMethod })
-    : null;
+  const tied = async (range: { startDate: string; endDate: string }) => {
+    const statement = await getCashFlowStatement(entityId, { ...range, ...chosenMethod });
+    return { ...statement, cash: await cashOf(entityId, range, statement) };
+  };
+
+  const range = { startDate: start_date as string, endDate: end_date as string };
+  const statement = await tied(range);
+  const { cash } = statement;
+  if (!cash.ties && cash.policy.value === 'bloquear') {
+    throw new ValidationError({
+      key: 'error.VALIDATION_ERROR.cash_flow.untied_blocked',
+      params: { statement: cash.statement_movement, ledger: cash.movement, difference: cash.difference },
+    });
+  }
+  const compared = basis && (await comparedPeriodRange(entityId, basis, range));
+  const prior = compared?.available ? await tied({ startDate: compared.start_date!, endDate: compared.end_date! }) : null;
 
   res.json({ data: { ...statement, ...(compared ? { comparative: { ...compared, statement: prior } } : {}) }, meta: meta(req) });
 }));

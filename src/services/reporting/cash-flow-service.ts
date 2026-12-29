@@ -397,13 +397,10 @@ export function netoDe(m: Pick<MovimientoDeCuenta, 'debit_total' | 'credit_total
  * The SQL lives in report-service (`queryPeriodMovementByAccount`, MNE-001-052):
  * one balance layer, so a fix to how the ledger is read lands once.
  *
- * El filtro del cierre es el MISMO que el estado de resultados —lo resuelve
- * criterio-cierre.ts, no este archivo—, y tiene que serlo: la primera línea
- * del método indirecto es la utilidad neta, y si aquí se contara el asiento
- * de cierre y allá no, el flujo arrancaría de una utilidad que el estado de
- * resultados no publica. Da igual para el amarre contra el banco: el asiento
- * de cierre mueve resultados contra capital y no toca el efectivo, así que
- * contarlo o no contarlo no cambia el Δefectivo del periodo.
+ * The closing entries are never in it, whatever the panel answers for the
+ * income statement (MNE-001-1301): the method starts from what the period
+ * earned, and the close is the act of putting it away. It does not move the
+ * tie to the bank either way, for a closing entry never touches cash.
  */
 export async function queryMovimientosNoEfectivo(
   entityId: string,
@@ -1187,10 +1184,8 @@ export async function getCashFlowStatement(
   const closing = await avisoDeCierreEnRango(
     entityId,
     { sinceDate: opts.startDate, untilDate: opts.endDate },
-    // El flujo hereda el criterio del ESTADO DE RESULTADOS y no el de la
-    // balanza: su primer renglón es la utilidad neta, y las dos cifras tienen
-    // que salir del mismo conjunto de asientos.
-    'income-statement'
+    // Always left out here, so the note says so under every answer of the key.
+    'cash-flow'
   );
 
   // «bloquear»: el estado NO se emite si el motor no pudo clasificar todo lo
