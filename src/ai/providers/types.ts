@@ -1,5 +1,5 @@
 import type { AskUserFn, DraftCreatedInfo, ToolObserver } from '../tools/observer.js';
-import type { CompactionResult } from '../compaction.js';
+import type { CompactionResult, UnusableSummaryError } from '../compaction.js';
 import type { RenewingHelperKey } from './credential-helper.js';
 
 // ============================================================
@@ -71,6 +71,8 @@ export interface SessionCallbacks {
   onTurnComplete?: (record: TurnRecord) => void;
   /** Fires once per completed MODEL CALL with normalized token counts. */
   onUsage?: (usage: TurnUsage) => void;
+  /** The automatic summary of a long chat was no use, so the history stayed whole. */
+  onSummaryUnusable?: (err: UnusableSummaryError) => void;
 }
 
 export interface LlmSession {

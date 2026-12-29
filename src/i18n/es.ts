@@ -9394,6 +9394,9 @@ QUÉ QUEDA REGISTRADO
   'root.chat.compacted':
     'Compactado: se {dropped, plural, one {resumió # mensaje antiguo} other {resumieron # mensajes antiguos}} (~{dropTokens} tokens); se conservaron ~{keepTokens} tokens intactos.',
   'root.chat.nothing_to_compact': 'No hay nada que compactar.',
+  'compaction.summary.empty': 'No se compactó: el modelo devolvió un resumen vacío. La conversación sigue completa.',
+  'compaction.summary.cut': 'No se compactó: el modelo llegó a su límite de salida antes de terminar el resumen. La conversación sigue completa.',
+  'compaction.summary.declined': 'No se compactó: el proveedor no dejó que el modelo escribiera el resumen. La conversación sigue completa.',
   'root.chat.help': 'Pregunta sobre tu contabilidad en lenguaje natural. Ejemplos:\n' +
     '  ¿Cómo va la balanza de comprobación?\n' +
     '  ¿Qué clientes me deben y desde cuándo?\n' +

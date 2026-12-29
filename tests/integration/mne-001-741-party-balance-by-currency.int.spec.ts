@@ -211,8 +211,8 @@ describe('MNE-001-741 · customer list --with-balance never adds currencies', ()
 
     const beta = rows.find((x) => x.customer_number === BETA)!;
     expect([beta.open_by_currency, beta.open_balance, beta.book_currency]).toEqual(['USD 300.0000', '5250.0000', 'MXN']);
-    // The defect: 2 400 + 1 000 printed as one figure.
-    expect(r.out).not.toContain('3400');
+    // The defect: 2 400 + 1 000 printed as one figure. With its decimals: a random id can carry the four digits.
+    expect(r.out).not.toContain('3400.00');
   });
 
   it('csv: the per-currency column and the book currency are there', async () => {
@@ -264,7 +264,7 @@ describe('MNE-001-741 · customer show and the archive guard', () => {
     const r = await cli('customer', ['show', ALFA]);
     expect(r.out).toMatch(/Amount due\s+MXN 2400\.0000; USD 1000\.0000/);
     expect(r.out).toMatch(/Book value\s+19900\.0000 MXN/);
-    expect(r.out).not.toContain('3400');
+    expect(r.out).not.toContain('3400.00');
   });
 
   it('archive refuses a customer who owes only dollars, and says it in dollars and at book value', async () => {
@@ -301,7 +301,7 @@ describe('MNE-001-741 · vendor show --include activity never adds currencies', 
     expect([activity.bill_count, activity.open_count, activity.open_balance, activity.billed, activity.book_currency])
       .toEqual(['3', '2', '9550.0000', '9650.0000', 'MXN']);
     // The defect: 800 + 500 + 100 and 800 + 500 + 100 again.
-    expect(r.out).not.toContain('1400');
+    expect(r.out).not.toContain('1400.00');
   });
 
   it('the book value of the vendor is what ap reconcile weighs against the control, and it ties', async () => {
