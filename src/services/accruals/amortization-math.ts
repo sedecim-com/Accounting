@@ -61,7 +61,7 @@ const DECIMALES = 4;
  * 333.3333 left a trial balance that did not add up once rounded. MXN's two
  * decimals where no currency is at hand, as `convertirAFuncional` does.
  */
-const MINOR_UNIT = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
+export const MINOR_UNIT = minorUnitDecimals(DEFAULT_FUNCTIONAL_CURRENCY);
 
 /**
  * Las dos convenciones de la política `amortizacion_anticipados_convencion`.

@@ -22,7 +22,8 @@ vi.mock('../../src/ai/context.js', () => ({
 vi.mock('../../src/services/policy/today.js', () => ({ todayFor: () => Promise.resolve('2026-06-30') }));
 let schedules: DeferredRevenueSchedule[] = [];
 let gap: DeferredRevenueGap;
-vi.mock('../../src/services/accruals/deferred-revenue-queries.js', () => ({
+vi.mock('../../src/services/accruals/deferred-revenue-queries.js', async (original) => ({
+  ...(await original<typeof import('../../src/services/accruals/deferred-revenue-queries.js')>()),
   listDeferredRevenueSchedules: () => Promise.resolve(schedules),
   deferredRevenueGap: () => Promise.resolve(gap),
 }));

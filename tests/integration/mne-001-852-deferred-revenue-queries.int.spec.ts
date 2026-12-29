@@ -8,7 +8,9 @@ import { JournalEntryType } from '../../src/types/index.js';
 import { registrarPagoAnticipado } from '../../src/services/accruals/prepaid-service.js';
 import { runMonthlyDeferredRevenue } from '../../src/services/accruals/amortization-run.js';
 import { cancelSchedule } from '../../src/services/accruals/schedule-cancellation.js';
-import { deferredRevenueGap, listDeferredRevenueSchedules, type DeferredRevenueGap } from '../../src/services/accruals/deferred-revenue-queries.js';
+import {
+  deferredRevenueGap, listDeferredRevenueSchedules, scheduleCommandFor, type DeferredRevenueGap,
+} from '../../src/services/accruals/deferred-revenue-queries.js';
 import { approveDraft } from '../../src/ai/draft-service.js';
 import { buildTools } from '../../src/ai/tools/index.js';
 import { UNTRUSTED_OPEN } from '../../src/ai/untrusted.js';
@@ -297,5 +299,143 @@ describe('an entity with no account mapped to the contract liability', () => {
     const out = (await (tool as { run: (i: unknown) => Promise<unknown> }).run({})) as string;
     expect(out).toContain('"gap":null');
     expect(out).toContain('Synthetic contract');
+  });
+});
+
+// ============================================================
+// WHAT A CHAIN OF REVERSALS LEAVES. One company per case. A contract of 100.00, served
+// 1 March to 30 June (122 days), by days: March and May 100 × 31 / 122 = 25.41,
+// April and June 100 × 30 / 122 = 24.59.
+// ============================================================
+describe('entries reversed, and reversed again', () => {
+  const START = '2026-03-01';
+  const END = '2026-06-30';
+  let serial = 0;
+  let own: Fixture;
+  let email = '';
+
+  const company = async (): Promise<void> => {
+    serial += 1;
+    own = await crearEntidadHermana(f, `MNE-001-852 chain ${serial}`);
+    await seedPolicies({ tenantId: f.tenantId, entityId: own.entityId });
+    enterTenant(f.tenantId);
+    email = (await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [own.userId])).rows[0].email;
+  };
+  const contractOf = async (amount: string, source?: string): Promise<string> =>
+    (await registrarPagoAnticipado({
+      entityId: own.entityId, kind: 'deferred_revenue', descripcion: `Contract ${amount}`, importe: amount, inicio: START, fin: END,
+      origen: 'saldo_preexistente', sourceJournalEntryId: source, createdBy: own.userId,
+    })).anticipo.id;
+  const runMonths = async (...months: number[]): Promise<void> => {
+    for (const m of months) await runMonthlyDeferredRevenue(own.entityId, own.periodos[m], own.userId);
+  };
+  const monthEntry = async (schedule: string, month: number): Promise<string> =>
+    (await query<{ id: string }>(
+      `SELECT journal_entry_id AS id FROM prepaid_amortization_schedules WHERE prepaid_expense_id = $1 AND fiscal_period_id = $2`,
+      [schedule, own.periodos[month]]
+    )).rows[0].id;
+  const takeBack = async (entry: string, date = '2026-06-30') =>
+    reverseJournalEntry(entry, own.userId, { reason: 'MNE-001-852 test', reversalDate: at(date) });
+  const cancel = async (schedule: string): Promise<string> => {
+    const draft = await cancelSchedule(own.entityId, 'deferred_revenue', schedule, '2026-06-30', 'Ended', own.userId, { disposition: 'recognize' });
+    await approveDraft({ ...ctx, entityId: own.entityId }, draft.draft_id, { userId: own.userId, email });
+    return (await query<{ id: string }>('SELECT id FROM journal_entries WHERE entity_id = $1 AND reference = $2', [own.entityId, `schedule-cancel:${schedule}`])).rows[0].id;
+  };
+  const named = (gap: DeferredRevenueGap) => gap.entries.map((e) => [e.journal_entry_id, e.unscheduled]);
+
+  it('a month taken back AFTER the cancellation is named with its 25.41, in the terminal and to the agent', async () => {
+    await company();
+    const schedule = await contractOf('100', await credit(own, START, '100.00'));
+    await runMonths(3);
+    await cancel(schedule);
+    expect(await gapOf(own)).toMatchObject({ gap: '0.0000', entries: [] });
+    const mirror = await takeBack(await monthEntry(schedule, 3));
+    const gap = await gapOf(own);
+    expect(gap).toMatchObject({ ledger: '25.4100', scheduled: '0.0000', gap: '25.4100', listed: '25.4100' });
+    expect(named(gap)).toEqual([[mirror.id, '25.4100']]);
+    expect(rowsOf((await cli(own, 'gap', '--json')).out)).toEqual([expect.objectContaining({ id: mirror.id, without_schedule: '25.4100' })]);
+    const tool = buildTools({ ...ctx, entityId: own.entityId }, { model: 'test' }).find((x) => x.name === 'get_deferred_revenue')!;
+    expect(await (tool as { run: (i: unknown) => Promise<unknown> }).run({})).toContain(`--amount 25.41 --start <YYYY-MM-DD> --end <YYYY-MM-DD> --origin saldo_preexistente --source-entry ${mirror.id}`);
+    // The person gives the mirror its schedule, and nothing is left.
+    await contractOf('25.41', mirror.id);
+    expect(await gapOf(own)).toMatchObject({ gap: '0.0000', entries: [] });
+  });
+
+  it('one taken back BEFORE went out with the cancellation: only the later one is named, and the cancellation reversed adds its own', async () => {
+    await company();
+    const schedule = await contractOf('100', await credit(own, START, '100.00'));
+    await runMonths(3, 4);
+    await takeBack(await monthEntry(schedule, 3));
+    const cancellation = await cancel(schedule); // 100.00 − 24.59 = 75.41
+    expect(await gapOf(own)).toMatchObject({ gap: '0.0000', entries: [] });
+    const april = await takeBack(await monthEntry(schedule, 4));
+    expect(named(await gapOf(own))).toEqual([[april.id, '24.5900']]);
+    const back = await takeBack(cancellation);
+    const gap = await gapOf(own);
+    expect(gap).toMatchObject({ gap: '100.0000', listed: '100.0000' });
+    expect(new Map(gap.entries.map((e) => [e.journal_entry_id, e.unscheduled]))).toEqual(new Map([[april.id, '24.5900'], [back.id, '75.4100']]));
+  });
+
+  it('with the schedule running, a month taken back is its schedule\'s again: no gap, and beside another credit only that one is named', async () => {
+    await company();
+    const schedule = await contractOf('100', await credit(own, START, '100.00'));
+    await runMonths(3);
+    await takeBack(await monthEntry(schedule, 3));
+    expect(await gapOf(own)).toMatchObject({ ledger: '100.0000', scheduled: '100.0000', gap: '0.0000', entries: [] });
+    const other = await credit(own, START, '7.00');
+    expect(named(await gapOf(own))).toEqual([[other, '7.0000']]);
+  });
+
+  it('a credit whose reversal is reversed is named once, by the entry that puts it back, and less the schedule of the first', async () => {
+    await company();
+    const wrongly = await credit(own, START, '100.00');
+    const undone = await takeBack(wrongly, START);
+    expect(await gapOf(own)).toMatchObject({ gap: '0.0000', entries: [] });
+    const restored = await takeBack(undone.id, START);
+    expect(await gapOf(own)).toMatchObject({ gap: '100.0000', listed: '100.0000' });
+    expect(named(await gapOf(own))).toEqual([[restored.id, '100.0000']]);
+    await contractOf('60', wrongly);
+    expect(named(await gapOf(own))).toEqual([[restored.id, '40.0000']]);
+  });
+
+  it('the last month taken back opens the schedule again in the list, in show and in the agent\'s filter, before any run', async () => {
+    await company();
+    const schedule = await contractOf('100', await credit(own, START, '100.00'));
+    await runMonths(3, 4, 5, 6);
+    const stored = async () => (await query<{ status: string }>('SELECT status FROM prepaid_expenses WHERE id = $1', [schedule])).rows[0].status;
+    const tool = buildTools({ ...ctx, entityId: own.entityId }, { model: 'test' }).find((x) => x.name === 'get_deferred_revenue')!;
+    const asked = async (status: string) => (await (tool as { run: (i: unknown) => Promise<unknown> }).run({ status })) as string;
+    expect((await listDeferredRevenueSchedules(own.entityId))[0]).toMatchObject({ status: 'fully_amortized', liability_left: '0.0000' });
+    await takeBack(await monthEntry(schedule, 6));
+    expect(await stored()).toBe('fully_amortized'); // written by the run, and none has run since
+    expect(rowsOf((await cli(own, 'list', '--json')).out)).toEqual([expect.objectContaining({ id: schedule, status: 'active', recognized: '75.4100', liability_left: '24.5900' })]);
+    expect((await cli(own, 'show', schedule)).err).toContain('active');
+    expect(await asked('active')).toContain(schedule);
+    expect(await asked('fully_amortized')).not.toContain(schedule);
+    expect(await stored()).toBe('fully_amortized'); // and reading writes nothing
+  });
+
+  it('less than a cent left to post is a finished schedule, as the run says', async () => {
+    await company();
+    await credit(own, START, '100.00');
+    const schedule = await contractOf('40.0040');
+    await runMonths(3, 4, 5, 6);
+    const [row] = await listDeferredRevenueSchedules(own.entityId);
+    expect(row).toMatchObject({ id: schedule, status: 'fully_amortized', recognized: '40.0000', liability_left: '0.0040' });
+  });
+
+  it('59.9960 without a schedule is offered as 59.99, which create accepts; 60.00 it refuses', async () => {
+    await company();
+    const source = await credit(own, START, '100.00');
+    await contractOf('40.0040', source);
+    const gap = await gapOf(own);
+    expect(gap).toMatchObject({ gap: '59.9960' });
+    const amount = /--amount (\S+)/.exec(scheduleCommandFor(gap.entries[0], gap.gap))![1];
+    expect(amount).toBe('59.99');
+    expect((await cli(own, 'gap')).err).toContain('Without a schedule: 59.99 MXN');
+    await expect(contractOf('60.00', source)).rejects.toThrow('No posted credit backs this schedule');
+    await contractOf(amount, source);
+    // What is left, 0.0060, is less than a cent: no schedule can take it, so it is no gap.
+    expect(await gapOf(own)).toMatchObject({ gap: '0.0060', hasGap: false, entries: [] });
   });
 });

@@ -4,6 +4,7 @@ import Decimal from 'decimal.js';
 import { envolverDatosDeTerceros } from '../untrusted.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import {
+  centsWithoutSchedule,
   deferredRevenueGap,
   listDeferredRevenueSchedules,
   scheduleCommandFor,
@@ -53,8 +54,8 @@ export function buildDeferredRevenueTools(ctx: AgentContext, observe?: ToolObser
         gap: gap && {
           ledger_balance: cents(gap.ledger),
           left_to_recognize: cents(gap.scheduled),
-          without_schedule: cents(gap.gap),
-          entries_add_up_to: cents(gap.listed),
+          without_schedule: centsWithoutSchedule(gap.gap),
+          entries_add_up_to: centsWithoutSchedule(gap.listed),
           entries: gap.entries.map((e) => ({
             journal_entry_id: e.journal_entry_id,
             entry_number: e.entry_number,
@@ -62,7 +63,7 @@ export function buildDeferredRevenueTools(ctx: AgentContext, observe?: ToolObser
             description: e.description,
             credited: cents(e.credited),
             already_scheduled: cents(e.scheduled),
-            without_schedule: cents(e.unscheduled),
+            without_schedule: centsWithoutSchedule(e.unscheduled),
             command_for_a_person: scheduleCommandFor(e, gap.gap),
           })),
         },

@@ -726,7 +726,9 @@ provides:
     # `show` and `gap show` (which `gap` alone runs), each with its --json rows, and the
     # agent gains the read tool `get_deferred_revenue`
     # (tests/ai/tools/tool-schemas.golden.json). Before, the family had `create`, `run`
-    # and `cancel`; their output does not change. Rollback: revert; nothing is migrated.
+    # and `cancel`; their output does not change. `status` is read from the ledger, not from the
+    # column the run writes, and what has no schedule is cut to the cent, never rounded over it.
+    # Rollback: revert; nothing is migrated.
 
 consumes: []                     # ningún contrato de otro repo de Sedecim hoy. Lo externo va en `external`
 

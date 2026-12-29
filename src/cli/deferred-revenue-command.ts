@@ -14,6 +14,7 @@ import {
   type AmortizationResult,
 } from '../services/accruals/amortization-math.js';
 import {
+  centsWithoutSchedule,
   deferredRevenueGap,
   listDeferredRevenueSchedules,
   type DeferredRevenueSchedule,
@@ -307,7 +308,7 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       if (gap === null) err.write(deps.palette.dim(`${t('deferred_revenue.list.no_account')}\n`));
       else if (gap.hasGap) {
         err.write(
-          deps.palette.yellow(`  ⚠ ${t('deferred_revenue.list.gap', { amount: new Decimal(gap.gap).toFixed(2), currency: ctx.currency })}\n`)
+          deps.palette.yellow(`  ⚠ ${t('deferred_revenue.list.gap', { amount: centsWithoutSchedule(gap.gap), currency: ctx.currency })}\n`)
         );
       }
       return ExitCode.OK;
@@ -394,15 +395,15 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
         `${t('deferred_revenue.gap.summary', {
           ledger: money(gap.ledger),
           scheduled: money(gap.scheduled),
-          gap: money(new Decimal(gap.gap).abs().toFixed(4)),
+          gap: gap.hasGap ? centsWithoutSchedule(gap.gap) : money(new Decimal(gap.gap).abs().toFixed(4)),
           currency: ctx.currency,
           state: gap.hasGap ? 'gap' : new Decimal(money(gap.gap)).lessThan(0) ? 'short' : 'other',
         })}\n`
       );
       if (gap.hasGap) {
-        if (money(gap.listed) !== money(gap.gap)) {
+        if (centsWithoutSchedule(gap.listed) !== centsWithoutSchedule(gap.gap)) {
           err.write(
-            deps.palette.yellow(`  ⚠ ${t('deferred_revenue.gap.entries_differ', { listed: money(gap.listed), gap: money(gap.gap), currency: ctx.currency })}\n`)
+            deps.palette.yellow(`  ⚠ ${t('deferred_revenue.gap.entries_differ', { listed: centsWithoutSchedule(gap.listed), gap: centsWithoutSchedule(gap.gap), currency: ctx.currency })}\n`)
           );
         }
         err.write(deps.palette.dim(`${t('deferred_revenue.gap.remedy')}\n`));
