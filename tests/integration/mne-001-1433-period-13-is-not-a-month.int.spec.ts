@@ -87,9 +87,9 @@ async function books(country: 'MX' | 'US'): Promise<Books> {
 }
 
 const RUNS = [
-  ['depreciation', runMonthlyDepreciation],
-  ['prepaid amortization', runMonthlyAmortization],
-  ['deferred revenue', runMonthlyDeferredRevenue],
+  ['depreciation', runMonthlyDepreciation, 'depreciation post'],
+  ['prepaid amortization', runMonthlyAmortization, 'prepaid run'],
+  ['deferred revenue', runMonthlyDeferredRevenue, 'deferred-revenue run'],
 ] as const;
 
 async function runMonth({ f, periods }: Books, number: number): Promise<void> {
@@ -144,13 +144,13 @@ describe.each([
     expect(JSON.stringify(explained)).not.toContain('Synthetic press');
   });
 
-  it.each(RUNS)('the %s run refuses period 13, names the month and posts nothing', async (_name, run) => {
+  it.each(RUNS)('the %s run refuses period 13, names the month and posts nothing', async (_name, run, command) => {
     enterTenant(b.f.tenantId);
     const before = await yearResult(b);
     const error = await refusal(run(b.f.entityId, b.periods.get(13)!, b.f.userId));
     expect(error.messageKey?.key, error.message).toBe(NOT_A_MONTH);
     expect(error.message).toContain(`"${YEAR_END}" is not a month`);
-    expect(error.message).toContain(`--period "${lastMonth}"`);
+    expect(error.message).toContain(`mnemosine ${command} --period "${lastMonth}"`);
     expect(textIn(error.messageKey!, 'es')).toContain(`El mes que toca es ${lastMonth}`);
     expect(await yearResult(b)).toEqual(before);
   });
