@@ -501,6 +501,12 @@ describe('the proportion boxes (MNE-001-1167, §3.3 and §3.4)', () => {
     expect(f).toHaveLength(54);
   });
 
+  it('the proportion is the cut one of the paper, not the quotient of its acts: 106,656 and 53,344 (MNE-001-1431)', () => {
+    const f = fieldsOf(prorated((b) => { b.tasa16 = { base: '1000000.0000', iva: '160000.0000' }; }));
+    // 160,000 × 0.6666 = 106,656; at 800,000 / 1,200,000 it would be 106,667 and 53,333.
+    expect([f[22], f[35]]).toEqual(['106656', '53344']);
+  });
+
   it('is no longer refused: workpaper_proration is a value the file accepts', () => {
     const d = prorated((b) => { b.tasa16 = { base: '1000.0000', iva: '160.0000' }; });
     expect(serializeSatBatch(d, { proportion: 'workpaper_proration' }).refusals).toEqual([]);

@@ -540,10 +540,11 @@ provides:
     # CONTRACT (MNE-001-1431, compatible in shape): the ratios of `filing workpaper generate`
     # are cut at the fourth decimal (CFF art. 17-A, last paragraph). The VAT proportion used to
     # multiply as an exact quotient and the INPC factor used to be rounded half up. AMOUNTS
-    # CHANGE, always towards more tax: the prorated creditable VAT of the month by less than
-    # 1.00 per 10,000.00, and what the INPC updates (pending losses, the deduction and the sale
-    # of an asset) by at most 100.00 per 1,000,000.00. No field is renamed or reshaped. A paper
-    # already generated is not rewritten. Rollback: revert the commit; nothing is migrated.
+    # CHANGE, towards more tax except in a month whose VAT paid is negative: the prorated
+    # creditable VAT by less than 1.00 per 10,000.00, and what the INPC updates (the pending
+    # losses here, the deduction in `asset tax-schedule export`, the sale of an asset) by at
+    # most 100.00 per 1,000,000.00. No field is renamed or reshaped. A paper already generated
+    # is not rewritten. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
     # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
