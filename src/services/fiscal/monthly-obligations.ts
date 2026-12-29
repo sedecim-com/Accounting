@@ -406,13 +406,16 @@ async function eAccountingByTheBooks(r: Reading, dueYear: number, filed: FiledRe
 const money = (d: Decimal): string => d.toFixed(2);
 
 /** How the return was filed and paid, against its due day. */
-function filingFindings(x: { filed: FiledReturn; chain: FiledChain; due: FilingDueDate; today: string; informative: boolean }): ObligationFinding[] {
-  const { filed, chain, due, today } = x;
+function filingFindings(x: {
+  filed: FiledReturn; chain: FiledChain; due: FilingDueDate; today: string; informative: boolean; notAsked: boolean;
+}): ObligationFinding[] {
+  const { filed, chain, due, today, notAsked } = x;
   const out: ObligationFinding[] = [];
   if (due.on === null) return out;
   const filing = { acknowledgement: chain.firstAcknowledgement, filed_on: chain.firstFiledOn, due_on: due.on };
-  if (chain.firstFiledOn > due.on) out.push({ code: 'filed_late', fails: true, message: says('obligation.finding.filed_late', filing) });
-  else if (chain.firstFiledOn > due.baseOn!) {
+  if (chain.firstFiledOn > due.on) {
+    out.push({ code: 'filed_late', fails: !notAsked, message: says(notAsked ? 'obligation.finding.filed_late_not_asked' : 'obligation.finding.filed_late', filing) });
+  } else if (chain.firstFiledOn > due.baseOn!) {
     out.push({ code: 'extension_used', fails: false, message: says('obligation.finding.extension_used', { ...filing, base: due.baseOn! }) });
   }
   if (x.informative) return out;
@@ -465,7 +468,10 @@ async function obligationOf(r: Reading, obligation: FiledReturnObligation): Prom
   const declared = filed && !informative ? new Decimal(filed.amountPayable).minus(filed.balanceInFavor) : null;
   const difference = declared && books.figure ? declared.minus(books.figure.whole) : null;
 
-  if (filed && chain) findings.unshift(...filingFindings({ filed, chain, due, today, informative }));
+  // A return the entity is not asked for has a date to tell, not a day to miss. The default of an
+  // unanswered panel does not say that much: filing the return is a sign that the taxpayer held it as theirs.
+  const notAsked = books.applies === 'no' && books.why.key !== 'obligation.why.ieps_not_answered';
+  if (filed && chain) findings.unshift(...filingFindings({ filed, chain, due, today, informative, notAsked }));
   if (status === 'due') {
     findings.unshift(books.applies === 'yes'
       ? { code: 'not_filed', fails: true, message: says('obligation.finding.not_filed', { due_on: due.on! }) }
