@@ -233,6 +233,28 @@ describe('withholding_accounts_layout: fees and lease withholdings land on the a
     }
   }, 240_000);
 
+  // MNE-001-1397: rent 10,000.00 + 1,600.00 and consulting 5,000.00 + 800.00 owe 1,000.00 (LISR 116) and 500.00 (LISR
+  // 106) of ISR and 1,066.67 + 533.33 = 1,600.00 of VAT: 17,400.00 - 3,100.00 = 14,300.00.
+  it('by_concept: rent and consulting on one CFDI of regime 612 post 1,000.00 to 2144 and 500.00 to 2145', async () => {
+    const e = byLayout.get('by_concept') as Fixture;
+    const concept = (key: string, net: string, vat: string, isr: string, withheldVat: string) =>
+      `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="Servicio de agosto" Cantidad="1" ValorUnitario="${net}" Importe="${net}" ObjetoImp="02"><cfdi:Impuestos>` +
+      `<cfdi:Traslados><cfdi:Traslado Base="${net}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${vat}"/></cfdi:Traslados>` +
+      `<cfdi:Retenciones><cfdi:Retencion Base="${net}" Impuesto="001" TipoFactor="Tasa" TasaOCuota="0.100000" Importe="${isr}"/>` +
+      `<cfdi:Retencion Base="${net}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.106667" Importe="${withheldVat}"/></cfdi:Retenciones></cfdi:Impuestos></cfdi:Concepto>`;
+    const mixed = LEASE.replace('RegimenFiscal="606"', 'RegimenFiscal="612"')
+      .replace('SubTotal="8000.00" Total="7626.67"', 'SubTotal="15000.00" Total="14300.00"')
+      .replace(/<cfdi:Conceptos>[\s\S]*<\/cfdi:Conceptos>/,
+        `<cfdi:Conceptos>${concept('80131502', '10000.00', '1600.00', '1000.00', '1066.67')}${concept('80101500', '5000.00', '800.00', '500.00', '533.33')}</cfdi:Conceptos>`)
+      .replace(/<\/cfdi:Conceptos>\s*<cfdi:Impuestos [\s\S]*?<\/cfdi:Impuestos>/,
+        '</cfdi:Conceptos><cfdi:Impuestos TotalImpuestosRetenidos="3100.00" TotalImpuestosTrasladados="2400.00"><cfdi:Retenciones><cfdi:Retencion Impuesto="001" Importe="1500.00"/><cfdi:Retencion Impuesto="002" Importe="1600.00"/></cfdi:Retenciones><cfdi:Traslados><cfdi:Traslado Base="15000.00" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="2400.00"/></cfdi:Traslados></cfdi:Impuestos>');
+    const before = await balances(e);
+    await post(e, mixed);
+    const after = await balances(e);
+    const moved = Object.fromEntries(Object.keys(after).map((code) => [code, (Number(after[code]) - Number(before[code] ?? 0)).toFixed(2)]));
+    expect(moved).toEqual({ '2142': '1600.00', '2144': '1000.00', '2145': '500.00' });
+  }, 240_000);
+
   it('by_concept: approving a lease draft checks the ISR on 2144 and 2145 apart from the VAT on 2142', async () => {
     const e = byLayout.get('by_concept') as Fixture;
     const lines = (isr: string, vat: string): ApprovedLine[] => [

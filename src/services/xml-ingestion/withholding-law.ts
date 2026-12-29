@@ -86,6 +86,11 @@ export interface WithholdingByLaw {
   iva: number;
   /** The rows the figures came from, to be quoted next to them. */
   basis: string;
+  /**
+   * MNE-001-1397: set when the CFDI bills the rent of real estate beside something else: the ISR of the
+   * rent alone, all the ISR the law asks of the CFDI's concepts, and the account qualifier of what is not rent.
+   */
+  mixedIsr?: { rent: number; owed: number; rest: WithholdingCase | null };
 }
 
 /** Land freight at the 8 % border rate: the texts do not settle its withholding (see above). */
@@ -120,7 +125,8 @@ export async function borderFreightNotice(f: CfdiFacts, read: LegalParameterRead
 }
 
 /**
- * The account qualifier of the ISR withheld (withholding-accounts.ts): a
+ * The account qualifier of the ISR withheld (withholding-accounts.ts) on a
+ * CFDI that is all one thing; `isrOfRent` parts the one that is not. A
  * RESICO individual's real-estate lease is a lease (grouping code 216.03)
  * even though its rate is 113-J's; anything else RESICO withholds falls back
  * to the default mapping, as the layout declares.
@@ -129,26 +135,62 @@ export function withholdingQualifierOf(f: CfdiFacts): WithholdingCase | null {
   const which = withholdingCaseOf(f);
   // The ISR an individual declares on the lease of movable goods is not that of a lease of real estate.
   if (which === 'lease' && f.issuerRegime !== '606' && !f.clavesProdServ.some(isRealEstateLease)) return null;
-  return which === 'resico' && allConceptsIn(f, [LEASE_PREFIX]) ? 'lease' : which;
+  return which === 'resico' && f.clavesProdServ.length > 0 && f.clavesProdServ.every(isRealEstateLease) ? 'lease' : which;
 }
 
 const isRealEstateLease = (key: string): boolean => REAL_ESTATE_LEASE_KEYS.includes(key);
 
+/** An issuer rounds each concept to the cent, so a total may be off by a cent a concept. */
+const withinRounding = (f: CfdiFacts, a: Decimal.Value, b: Decimal.Value): boolean =>
+  new Decimal(a).minus(b).abs().lessThanOrEqualTo(new Decimal('0.01').times(Math.max(1, f.clavesProdServ.length)));
+
+/**
+ * MNE-001-1397 · How much of the ISR booked is the rent's, on a CFDI that bills real estate beside something
+ * else (`law.mixedIsr`); the rest is the other concepts'. What each concept declares, when it adds up to the
+ * ISR booked and the rent's is the law's; else the law's figures, when they are the ISR booked. `asIssued`: the
+ * firm records the CFDI as declared, so what its rent declares stands, short of the law too. Null when none
+ * tells the two apart: the CFDI is held and nobody guesses the account.
+ */
+export function isrOfRent(
+  f: CfdiFacts, mixed: NonNullable<WithholdingByLaw['mixedIsr']>, booked: number, asIssued = false
+): number | null {
+  const concepts = f.concepts ?? [];
+  const stated = (cs: ConceptFacts[]) => cs.reduce((s, c) => s.plus(c.isrWithheld), new Decimal(0));
+  const onRent = stated(concepts.filter((c) => isRealEstateLease(c.key)));
+  const addsUp = withinRounding(f, stated(concepts), booked);
+  if (!(addsUp && withinRounding(f, onRent, mixed.rent))) {
+    if (withinRounding(f, mixed.owed, booked)) return mixed.owed === mixed.rent ? booked : Math.min(mixed.rent, booked);
+    if (!(addsUp && asIssued && onRent.lessThan(mixed.rent))) return null;
+  }
+  // A cent the concepts round apart from the total stays with the ones that are not the rent, if any withholds.
+  return stated(concepts).equals(onRent) ? booked : Decimal.min(onRent, booked).toDecimalPlaces(2).toNumber();
+}
+
+/** Why a CFDI whose ISR `isrOfRent` cannot part is held. */
+export const inseparableIsrFinding = (mixed: NonNullable<WithholdingByLaw['mixedIsr']>, booked: number): string =>
+  `The ISR withheld, ${booked.toFixed(2)}, is of the rent of real estate and of something else billed beside it, the entity books the two on ` +
+  `different accounts (withholding_accounts_layout), and the CFDI does not tell them apart: the rent owes ${mixed.rent.toFixed(2)} by law. ` +
+  'Nothing was posted. Ask the vendor for a CFDI that states the withholding of each concept, or draft the entry with each account.';
+
 /**
  * MNE-001-1397 · The part of an individual's CFDI that a lease withholding is computed on, by the concepts:
  * the ISR of LISR 116 on real estate alone, the VAT of LIVA 1-A II a) on every lease. Under regime 612 the
- * professional services billed beside them are withheld on too (LISR 106). `exact` when the concepts of a
- * tax are the whole CFDI; otherwise the figure is a floor, since the CFDI may withhold on the rest as well.
+ * professional services billed beside them are withheld on too (LISR 106), at their own rate. `exact` when
+ * the concepts of a tax are the whole CFDI; otherwise the figure is a floor, since the CFDI may withhold on
+ * the rest as well.
  * Null for a CFDI taken whole: regime 606, or every concept a lease of real estate.
  */
-function leasedPart(f: CfdiFacts): Record<'isr' | 'iva', { base: Decimal; exact: boolean }> | null {
+function leasedPart(f: CfdiFacts): {
+  isr: { rent: Decimal; fees: Decimal; exact: boolean };
+  iva: { base: Decimal; exact: boolean };
+} | null {
   if (f.issuerRegime === '606' || f.clavesProdServ.every(isRealEstateLease)) return null;
   const fees = (c: ConceptFacts) => f.issuerRegime === '612' && PROFESSIONAL_SERVICE_PREFIXES.some((p) => c.key.startsWith(p));
-  const isr = (c: ConceptFacts) => isRealEstateLease(c.key) || fees(c);
+  const rent = (c: ConceptFacts) => isRealEstateLease(c.key);
   const iva = (c: ConceptFacts) => c.key.startsWith(LEASE_PREFIX) || fees(c);
   const concepts = f.concepts ?? [];
   return {
-    isr: { base: partOfConcepts(f, isr).net, exact: concepts.every(isr) },
+    isr: { rent: partOfConcepts(f, rent).net, fees: partOfConcepts(f, fees).net, exact: concepts.every((c) => rent(c) || fees(c)) },
     iva: { base: partOfConcepts(f, iva).vat, exact: concepts.every(iva) },
   };
 }
@@ -247,6 +289,8 @@ export async function withholdingByLaw(
     return p.value;
   };
   const part = which === 'lease' ? leasedPart(f) : null;
+  const withheldOn = part === null ? base : part.isr.rent.plus(part.isr.fees);
+  let mixedIsr: WithholdingByLaw['mixedIsr'];
   let isr = 0;
   let iva = 0;
   if (which === 'freight') {
@@ -259,7 +303,10 @@ export async function withholdingByLaw(
     // A RESICO carrier is an individual paid by a legal entity: 113-J applies too.
     if (isResicoIndividual(f)) isr = cents(base.times(await rate(WITHHOLDING_KEYS.resicoIsr)));
   } else if (which === 'resico') {
-    isr = cents(base.times(await rate(WITHHOLDING_KEYS.resicoIsr)));
+    const resico = await rate(WITHHOLDING_KEYS.resicoIsr);
+    isr = cents(base.times(resico));
+    const rent = partOfConcepts(f, (c) => isRealEstateLease(c.key)).net;
+    if (rent.greaterThan(0) && !f.clavesProdServ.every(isRealEstateLease)) mixedIsr = { rent: cents(rent.times(resico)), owed: isr, rest: which };
     // Two thirds of the VAT only on an independent personal service or the use
     // of goods, not on a sale, told from the concepts alone: professional
     // services or a real-estate lease. What the CFDI declares is what gets
@@ -273,9 +320,14 @@ export async function withholdingByLaw(
     const owed = (tax: { exact: boolean }, figure: Decimal, declared: number) =>
       tax.exact ? cents(figure) : Math.max(cents(figure), declared);
     // No concept of real estate: LISR 116 asks nothing, and the ISR stands as declared.
-    isr = part.isr.base.isZero()
-      ? f.isrRetenido
-      : owed(part.isr, part.isr.base.times(await rate(WITHHOLDING_KEYS.leaseIsr)), f.isrRetenido);
+    if (withheldOn.isZero()) {
+      isr = f.isrRetenido;
+    } else {
+      const onRent = part.isr.rent.times(await rate(WITHHOLDING_KEYS.leaseIsr));
+      const asked = part.isr.fees.isZero() ? onRent : onRent.plus(part.isr.fees.times(await rate(WITHHOLDING_KEYS.professionalFeesIsr)));
+      isr = owed(part.isr, asked, f.isrRetenido);
+      mixedIsr = { rent: cents(onRent), owed: cents(asked), rest: part.isr.exact ? 'professional_fees' : null };
+    }
     iva = owed(part.iva, part.iva.base.times(await rate(WITHHOLDING_KEYS.vatThirds)).div(3), f.ivaRetenido);
   } else {
     isr = cents(base.times(
@@ -288,11 +340,12 @@ export async function withholdingByLaw(
     isr,
     iva,
     basis:
-      (part === null ? '' : part.isr.base.isZero()
+      (part === null ? '' : withheldOn.isZero()
         ? 'a lease of movable goods owes the VAT alone, since LISR 116 is on real estate; '
-        : part.isr.exact ? '' : `the least it owes, on the concepts of rent ${part.isr.base.toFixed(2)} of ${base.toFixed(2)}; `) +
+        : part.isr.exact ? '' : `the least it owes, on the concepts of rent ${withheldOn.toFixed(2)} of ${base.toFixed(2)}; `) +
       `${used.map((p) => `${p.key} = ${p.value}`).join(' and ')} ` +
       `(in force on ${onDate}; ${used.map((p) => p.sourceUrl).join(', ')})`,
+    ...(mixedIsr ? { mixedIsr } : {}),
   };
 }
 
@@ -321,10 +374,8 @@ export function settleWithholding(
   f: CfdiFacts,
   law: WithholdingByLaw
 ): { due: { isr: number; iva: number }; mismatch: string | null } {
-  const tolerance = new Decimal('0.01').times(Math.max(1, f.clavesProdServ.length));
-  const close = (a: number, b: number) => new Decimal(a).minus(b).abs().lessThanOrEqualTo(tolerance);
-  const isrOk = close(law.isr, f.isrRetenido);
-  const ivaOk = close(law.iva, f.ivaRetenido);
+  const isrOk = withinRounding(f, law.isr, f.isrRetenido);
+  const ivaOk = withinRounding(f, law.iva, f.ivaRetenido);
   const due = { isr: isrOk ? f.isrRetenido : law.isr, iva: ivaOk ? f.ivaRetenido : law.iva };
   if (isrOk && ivaOk) return { due, mismatch: null };
   return {

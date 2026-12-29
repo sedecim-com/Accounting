@@ -113,8 +113,10 @@ describe('withholdings on an individual\'s fees and lease', () => {
     const silent = LEASE.replace(/<cfdi:Retenciones>[\s\S]*?<\/cfdi:Retenciones>/g, '')
       .replace(' TotalImpuestosRetenidos="1653.33"', '')
       .replace('Total="7626.67"', 'Total="9280.00"');
+    const before = await roleBalance('isr_retenido_por_pagar');
+    expect(before.code).toBe('2141');
     await expect(post(silent)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
-    expect(await roleBalance('isr_retenido_por_pagar')).toEqual({ code: '2141', balance: '1800.00' });
+    expect(await roleBalance('isr_retenido_por_pagar')).toEqual(before);
   }, 120_000);
 
   // MNE-001-1397: 8,000.00 + 1,280.00 = 9,280.00 owes 800.00 of ISR and 853.33 of VAT whatever regime the landlord wrote.
@@ -125,12 +127,11 @@ describe('withholdings on an individual\'s fees and lease', () => {
       .replace('RegimenFiscal="606"', 'RegimenFiscal="612"');
     const bills = async () =>
       (await query<{ n: number }>('SELECT COUNT(*)::int AS n FROM bills WHERE entity_id = $1', [f.entityId])).rows[0].n;
-    const before = await bills();
+    const before = { bills: await bills(), isr: await roleBalance('isr_retenido_por_pagar'), vat: await roleBalance('iva_retenido_por_pagar') };
     await expect(post(silent)).rejects.toMatchObject({
       code: 'CFDI_REQUIERE_DECISION',
       message: expect.stringMatching(/ISR 800\.00 and VAT 853\.33, but the CFDI declares ISR 0\.00 and VAT 0\.00/) as string,
     });
-    expect(await bills()).toBe(before);
-    expect(await roleBalance('isr_retenido_por_pagar')).toEqual({ code: '2141', balance: '1800.00' });
+    expect({ bills: await bills(), isr: await roleBalance('isr_retenido_por_pagar'), vat: await roleBalance('iva_retenido_por_pagar') }).toEqual(before);
   }, 120_000);
 });

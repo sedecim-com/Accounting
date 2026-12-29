@@ -77,6 +77,8 @@ export interface ConceptFacts {
   /** The VAT (002) and the IEPS (003) the concept itself transfers. */
   vat: number;
   ieps: number;
+  /** The ISR (001) the concept itself withholds. */
+  isrWithheld: number;
 }
 
 export interface CfdiFacts {
@@ -292,8 +294,8 @@ export function extractFacts(cfdi: CFDIParsed, entityRfc: string): CfdiFacts {
 }
 
 function conceptFacts(c: CFDIParsed['conceptos'][number]): ConceptFacts {
-  const transferred = (key: string) =>
-    (c.impuestos?.traslados ?? [])
+  const stated = (taxes: CFDIParsed['impuestos']['traslados'] | undefined, key: string) =>
+    (taxes ?? [])
       .filter((t) => impuestoClave(t.impuesto) === key)
       .reduce((s, t) => s.plus(num(t.importe)), new Decimal(0))
       .toNumber();
@@ -301,8 +303,9 @@ function conceptFacts(c: CFDIParsed['conceptos'][number]): ConceptFacts {
     key: c.claveProdServ ?? '',
     description: c.descripcion ?? '',
     net: new Decimal(num(c.importe)).minus(num(c.descuento)).toNumber(),
-    vat: transferred('002'),
-    ieps: transferred('003'),
+    vat: stated(c.impuestos?.traslados, '002'),
+    ieps: stated(c.impuestos?.traslados, '003'),
+    isrWithheld: stated(c.impuestos?.retenciones, '001'),
   };
 }
 

@@ -264,8 +264,8 @@ const isFoodToConfirm = (f: CfdiFacts): boolean =>
  * bills something else beside it: LISR art. 28 fr. XX limits the consumption in the restaurant, not the hotel
  * night on the same CFDI. By key, the class 9010; in a CFDI without one, the concepts on the generic key whose
  * description names the meal. Only a PUE without those either reads the word on any other key, as its question
- * does (`isFoodToConfirm`): an oven «para restaurante» billed beside a meal is an oven. Null when the meal is
- * the whole CFDI.
+ * does (`isFoodToConfirm`): an oven billed beside a meal is an oven, though its text says it is for a
+ * restaurant. Null when the meal is the whole CFDI.
  */
 export function mealLinesBesideOthers(f: CfdiFacts): number[] | null {
   const concepts = f.concepts ?? [];

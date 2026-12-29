@@ -327,8 +327,12 @@ provides:
     # (LISR art. 116, LIVA art. 1o.-A). Beside another concept the rent alone sets a floor, and
     # withholding more is accepted. For the other keys of 801315, movable goods, only the VAT is
     # asked. It used to do so only when the issuer's regime was 606, and to post the others as
-    # declared; 610 and 626 keep their own rule. /bulk, `bill inbox run` and a batch give the
-    # same refusal. Rollback: revert the commits; nothing is migrated.
+    # declared; 610 and 626 keep their own rule. Under withholding_accounts_layout = by_concept
+    # the ISR of such a CFDI is credited by concept, the rent's to 2144 and the rest to 2145 (rent
+    # 10,000.00 beside consulting 5,000.00: 1,000.00 and 500.00; it used to go whole to 2145, RESICO
+    # included), and a CFDI that does not tell the two apart answers the same 422. The ISR of a
+    # RESICO lease of movable goods goes to 2145, no longer to 2144. /bulk, `bill inbox run` and a
+    # batch give the same refusal. Rollback: revert the commits; nothing is migrated.
     # CONTRACT (MNE-001-1435): the same doors split the restaurant meal of a PPD CFDI as they
     # split a PUE's, by the panel key politica_restaurantes: of 2,000.00 + 320.00, 170.00 to the
     # expense, 27.20 to 1135 and 2,122.80 to 6900; the DIOT of the month it is paid declares
@@ -342,8 +346,11 @@ provides:
     # the question, where it used to take merchandise from 5100 to 6100. The shape of the row does
     # not change. A CFDI whose concepts state fractions of a cent posts in whole cents that add up
     # to it, where it answered 422 (CFDI_REQUIERE_DECISION or LINE_FINER_THAN_MINOR_UNIT), and a
-    # concept with nothing to post leaves no line. Rollback: revert the commits; nothing is
-    # migrated, and a bill already posted keeps its entry.
+    # concept with nothing to post leaves no line. A concept with a Descuento posts net of it on
+    # the account its line is coded to, meal or not, and its bill line states that net in
+    # line_amount and total_amount: the expense of a discounted CFDI used to go whole to the
+    # account of the role (6100) and the bill line to state the gross. Rollback: revert the
+    # commits; nothing is migrated, and a bill already posted keeps its entry and its lines.
     # CONTRACT (MNE-001-286, #97): POST /v1/bank-accounts/{account_id}/reconciliations opens
     # the session with the service of `bank reconciliation open`. It answers 422 when the
     # range has no imported statement (it used to open at beginning_balance 0 with no

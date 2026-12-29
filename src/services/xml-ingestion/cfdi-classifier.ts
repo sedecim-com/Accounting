@@ -16,7 +16,7 @@ import { reclassRoles } from '../accounting/iva-cash-basis.js';
 import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-basis.js';
 import { RECEIVED_IEPS_CREDITABLE_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import {
-  borderFreightNotice, isUnwithheldProfessionalFees, settleWithholding, substituteCfdiFinding,
+  borderFreightNotice, inseparableIsrFinding, isrOfRent, isUnwithheldProfessionalFees, settleWithholding, substituteCfdiFinding,
   unwithheldFeesPolicyOf, withholdingByLaw, withholdingMismatchPolicyOf, withholdingQualifierOf,
   WITHHOLDING_MISMATCH_POLICIES, type LegalParameterReader,
 } from './withholding-law.js';
@@ -685,8 +685,28 @@ export async function classifyParsed(
     // MNE-001-147: ISR withheld on a lease has its own mapping when the
     // withholding layout splits it (withholding-accounts.ts); otherwise the
     // default one.
-    const withheldOn = role === 'isr_retenido_por_pagar' ? withholdingQualifierOf(facts) : null;
-    const acct = (withheldOn && roleMap.get(qualifiedRole(role, withheldOn))) || roleMap.get(role);
+    const isIsr = role === 'isr_retenido_por_pagar';
+    const mixedIsr = isIsr ? law?.mixedIsr : undefined;
+    const withheldOn = mixedIsr ? 'lease' : isIsr ? withholdingQualifierOf(facts) : null;
+    const accountOn = (qualifier: string | null) => (qualifier ? roleMap.get(qualifiedRole(role, qualifier)) : undefined) ?? roleMap.get(role);
+    let acct = accountOn(withheldOn);
+    // CONTRACT (MNE-001-1397): rent billed beside something else credits each account its own ISR, or the CFDI waits.
+    const ofTheRest = mixedIsr && accountOn(mixedIsr.rest);
+    if (mixedIsr && acct?.code !== ofTheRest?.code) {
+      const ofRent = isrOfRent(facts, mixedIsr, amount, facts.withholdingMismatch === 'record_as_issued');
+      if (ofRent === null) {
+        heldForReview ??= inseparableIsrFinding(mixedIsr, amount);
+      } else if (ofRent < amount) {
+        if (ofRent > 0) {
+          lines.push({
+            role, accountCode: acct?.code ?? null, accountName: acct?.name ?? null, debit: null, credit: round2(ofRent),
+            description: `${t.description}, on the rent of real estate`,
+          });
+        }
+        acct = ofTheRest;
+        amount = new Decimal(amount).minus(ofRent).toNumber();
+      }
+    }
     if (!acct) missingRoles.push(role);
     lines.push({
       role,
