@@ -121,7 +121,7 @@ async function typedSalesOf(client: pg.PoolClient, sale: {
         AND EXISTS (SELECT 1 FROM unnest($5::numeric[]) AS t(total)
                      WHERE abs(i.total_amount - t.total) <= GREATEST($6::numeric,
                        (SELECT count(*) FROM invoice_lines l WHERE l.invoice_id = i.id) * 0.01))
-      ORDER BY abs(i.invoice_date - $4::date), i.invoice_number`,
+      ORDER BY abs(i.invoice_date - $4::date), i.invoice_number COLLATE "C"`,
     [sale.entityId, sale.customerIds, sale.currency, sale.date, sale.totals.map((t) => t.toFixed(2)), sale.tolerance.toFixed(2)]
   );
   return rows;

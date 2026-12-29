@@ -258,6 +258,16 @@ describe('MNE-001-1432 · the CFDI of a sale typed by hand', () => {
     expect(kept.rows[0].description).toMatch(/ · not F-20, F-05: third visit$/);
   });
 
+  it('on the same day they go by their number in bytes, in the refusal and in what is kept', async () => {
+    await typed('G05', { date: '2026-08-20' });
+    await typed('G-20', { date: '2026-08-20' });
+    const { uuid } = await issued();
+    await expect(post(uuid)).rejects.toThrow(/G-20 \(.*; G05 \(.*none of them/s);
+    await post(uuid, { anotherSaleReason: 'third visit' });
+    const kept = await query<{ description: string }>(`SELECT description FROM invoices WHERE entity_id = $1 AND cfdi_uuid = $2`, [f.entityId, uuid]);
+    expect(kept.rows[0].description).toMatch(/ · not G-20, G05: third visit$/);
+  });
+
   it('a typed invoice under an archived duplicate of the customer is the same sale', async () => {
     customers.DUPLICATE = uuidv4();
     await query(
@@ -271,11 +281,10 @@ describe('MNE-001-1432 · the CFDI of a sale typed by hand', () => {
   it('one of the opening balance is not voided: the way out sets the CFDI aside', async () => {
     const { id: invoiceId } = await typed('F-OPEN');
     const entry = uuidv4();
-    const { rows: [any] } = await query<{ fiscal_period_id: string }>('SELECT fiscal_period_id FROM journal_entries WHERE entity_id = $1 LIMIT 1', [f.entityId]);
     await query(
       `INSERT INTO journal_entries (id, entity_id, entry_number, entry_date, entry_type, description, fiscal_period_id, status, source_type, created_by)
        VALUES ($1, $2, 'OPEN-1', '2026-08-01', 'standard', 'Opening', $3, 'draft', 'opening_balance', $4)`,
-      [entry, f.entityId, any.fiscal_period_id, f.userId]);
+      [entry, f.entityId, f.periodos[8], f.userId]);
     await query('UPDATE invoices SET journal_entry_id = $1 WHERE id = $2', [entry, invoiceId]);
     const { uuid, id } = await issued();
     const refused = await post(uuid).then(() => null, (e: Error) => e.message);
