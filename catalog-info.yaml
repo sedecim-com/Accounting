@@ -650,6 +650,11 @@ provides:
     # they list is of the company of the run only. A draft of the run counts however its id was
     # written in the reference (capitals, braces, no hyphens), in the void and in `pay-run post`,
     # which posted the run beside one written in another case.
+    # A run is out of the month's row only for the months its own rows cover, and
+    # `provision_cuotas_patronales` = mensual_al_cierre no longer deletes a row of a run whose
+    # month is already settled: with one month of a run deposited, the other used to be lost.
+    # A void also answers with exit code 5 (payrun.void.month_undetermined) when a worker is of
+    # another company today and the month's row adds up neither with them nor without them.
     # Rollback: revert the commit; nothing is migrated, and a run already voided stays so.
     # CONTRACT (MNE-001-1245, compatible, #1416): of a PAID run that gave the employment subsidy
     # to a worker whose record today is not of wages, `pay-run void` refuses with the ISR missing

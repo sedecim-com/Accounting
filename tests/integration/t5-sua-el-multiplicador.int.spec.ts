@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, beforeEach } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -432,4 +432,56 @@ describe('the straddling week is split by the contribution days of each month', 
     expect(findingText(both!, 'es')).toContain('imss_employer 1285.71 del mes que inicia el 2026-02-01');
     expect(findingText(both!, 'es')).toContain('imss_employer 1214.29 del mes que inicia el 2026-03-01');
   }, 180_000);
+
+  // MNE-001-1099: the run keeps the rows it holds by itself month by month, not whole.
+  describe('the panel passes to mensual_al_cierre with one month of the run settled', () => {
+    const answer = (value: string) => query(
+      `UPDATE policy_decisions SET resolved_value = $2 WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`, [f.tenantId, value]);
+    const all = async () => (await query<{ row: string }>(
+      `SELECT concat_ws(' ', CASE WHEN pay_run_id IS NULL THEN 'month' ELSE 'run' END, tax_type, period_start::text, amount::text, status) AS row
+         FROM employer_tax_liabilities WHERE tenant_id = $1 ORDER BY 1`, [f.tenantId]
+    )).rows.map((r) => r.row);
+    beforeEach(async () => {
+      await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1`, [f.tenantId]);
+      await answer('por_corrida');
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      await answer('mensual_al_cierre');
+    });
+
+    it('the first month deposited: it stays as paid, and the second passes to its month once', async () => {
+      await query(`UPDATE employer_tax_liabilities SET status = 'deposited' WHERE tenant_id = $1 AND period_start = '2026-02-25'`, [f.tenantId]);
+      const expected = [
+        // February's two fortnights, without the days the run already paid; March's two, with the 214.29 and 107.14 of the run.
+        'month imss_employer 2026-02-01 1000.00 pending', 'month imss_employer 2026-03-01 1214.29 pending',
+        'month infonavit_employer 2026-02-01 500.00 pending', 'month infonavit_employer 2026-03-01 607.14 pending',
+        'run imss_employer 2026-02-25 285.71 deposited', 'run infonavit_employer 2026-02-25 142.86 deposited',
+      ];
+      await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+      expect(await all()).toEqual(expected);
+      expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([]);
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      expect(await all()).toEqual(expected);
+    }, 180_000);
+
+    it('a row an earlier version booked whole in one month and deposited covers the run: no month adds it again', async () => {
+      await query(`DELETE FROM employer_tax_liabilities WHERE tenant_id = $1 AND period_start = '2026-02-25'`, [f.tenantId]);
+      await query(
+        `UPDATE employer_tax_liabilities SET status = 'deposited', amount = CASE tax_type WHEN 'imss_employer' THEN 500 ELSE 250 END WHERE tenant_id = $1`, [f.tenantId]);
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      expect((await all()).filter((r) => r.startsWith('month imss'))).toEqual([
+        'month imss_employer 2026-02-01 1000.00 pending', 'month imss_employer 2026-03-01 1000.00 pending',
+      ]);
+    }, 180_000);
+
+    it('the month itself deposited without the run: the row of the run is not deleted, for nothing would replace it', async () => {
+      await query(
+        `INSERT INTO employer_tax_liabilities (tenant_id, entity_id, pay_run_id, tax_type, jurisdiction, period_start, period_end, amount, status)
+         VALUES ($1, $2, NULL, 'imss_employer', 'MX', '2026-03-01', '2026-03-31', 1000, 'deposited')`, [f.tenantId, f.entityId]);
+      await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
+      expect((await all()).filter((r) => r.includes('imss_employer'))).toEqual([
+        'month imss_employer 2026-02-01 1285.71 pending', 'month imss_employer 2026-03-01 1000.00 deposited',
+        'run imss_employer 2026-03-01 214.29 pending',
+      ]);
+    }, 180_000);
+  });
 });

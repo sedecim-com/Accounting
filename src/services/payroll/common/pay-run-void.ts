@@ -12,7 +12,7 @@ import { FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
 import { lockPtuYear, ptuRunFacts } from '../mx/ptu-run.js';
 import { alcanceDeCorrida } from './alcance-nomina.js';
 import { SUBORDINATE_CONTRACTS, WAGES_REGIME } from './employee-service.js';
-import { finDeMes, inicioDeMes, takeOutOfMonthlyQuotas, type QuotaOfMonth } from './employer-liability-service.js';
+import { finDeMes, inicioDeMes, takeOutOfMonthlyQuotas, type OwnQuotaRow, type QuotaOfMonth } from './employer-liability-service.js';
 import {
   PAYROLL_DRAFT_PRODUCER, PAY_RUN_PAYMENT_SOURCE, payRunPaymentReference, payRunReference, referenceKey, referenceKeySql,
 } from './pay-run-entry-link.js';
@@ -41,8 +41,10 @@ import type { PayRunStatus } from './pay-run-release.js';
 // is refused, with nothing written, when any of it changed.
 //
 // What it names or lists is of the scope's company and firm, never of another
-// company a record is tied to. The guards (a CFDI in force, a deposit file)
-// and the count of employees look at every paycheck of the run.
+// company a record is tied to: a paycheck of a worker of another one is only
+// counted. The guards (a CFDI in force, a deposit file) and the count of
+// employees look at every paycheck of the run. A run out of the scope is not
+// found before any of its paychecks is locked.
 // ============================================================
 
 /** The states a run is voided from. A paid one is not: the money left. */
@@ -57,8 +59,10 @@ export interface LaterRun { id: string; status: 'calculated' | 'approved' | 'pai
 export interface VoidShown {
   status: string;
   net: string;
-  /** Employee and net pay of each paycheck. */
+  /** Employee and net pay of each paycheck of a worker of this company. */
   employees: string[];
+  /** How many paychecks are of workers of another company; their pay is in `net`. */
+  others: number;
   /** The ids of the entries it reverses. */
   entries: string[];
   ptu: { year: number; amount: string } | null;
@@ -131,7 +135,8 @@ async function voidOn(
   // which FOR NO KEY UPDATE lets by. So: the run that way, its paychecks (a stamp
   // under way ends first), and only then the run FOR UPDATE, which is what makes
   // a stamp that waited read `voided` and not the version it first saw.
-  await client.query(`SELECT 1 FROM pay_runs WHERE id = $1 AND ${inScope.sql} FOR NO KEY UPDATE`, [payRunId, ...inScope.valores]);
+  const held = await client.query(`SELECT 1 FROM pay_runs WHERE id = $1 AND ${inScope.sql} FOR NO KEY UPDATE`, [payRunId, ...inScope.valores]);
+  if (held.rowCount === 0) throw new NotFoundError('Pay run', payRunId);
   await client.query('SELECT 1 FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2 ORDER BY id FOR UPDATE', [payRunId, tenantId]);
   const { rows: [run] } = await client.query<{
     status: PayRunStatus; net: string; journal_entry_id: string | null; period_start: string; period_end: string;
@@ -155,13 +160,16 @@ async function voidOn(
     throw short ?? statusRefusal(door, payRunId, run.status);
   }
 
-  const { rows: [paychecks] } = await client.query<{ workers: number; pay: string[]; stamped: number; in_file: number }>(
+  const { rows: [paychecks] } = await client.query<{ workers: number; pay: string[]; others: number; stamped: number; in_file: number }>(
     `SELECT COUNT(*)::int AS workers,
-            COALESCE(array_agg(employee_id::text || ' ' || net_pay::text ORDER BY employee_id, id), '{}') AS pay,
-            COUNT(*) FILTER (WHERE NOT (cfdi_status IS NULL OR cfdi_status = ANY($3::text[])))::int AS stamped,
-            COUNT(*) FILTER (WHERE direct_deposit_batch_id IS NOT NULL)::int AS in_file
-       FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2`,
-    [payRunId, tenantId, FREE_TO_STAMP]
+            COALESCE(array_agg(p.employee_id::text || ' ' || p.net_pay::text ORDER BY p.employee_id, p.id) FILTER (WHERE e.id IS NOT NULL), '{}') AS pay,
+            COUNT(*) FILTER (WHERE e.id IS NULL)::int AS others,
+            COUNT(*) FILTER (WHERE NOT (p.cfdi_status IS NULL OR p.cfdi_status = ANY($3::text[])))::int AS stamped,
+            COUNT(*) FILTER (WHERE p.direct_deposit_batch_id IS NOT NULL)::int AS in_file
+       FROM paychecks p
+       LEFT JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id AND e.entity_id = $4
+      WHERE p.pay_run_id = $1 AND p.tenant_id = $2`,
+    [payRunId, tenantId, FREE_TO_STAMP, entityId]
   );
   if (door === 'ptu' && paychecks.stamped + paychecks.in_file > 0) {
     throw new ConflictError({ key: 'error.VALIDATION_ERROR.ptu.void.paycheck_out', params: { run: payRunId } });
@@ -207,16 +215,16 @@ async function voidOn(
     ? { year: facts.year, amount: facts.workers.reduce((s, w) => s.plus(w.paid), new Decimal(0)).toFixed(2) }
     : null;
   const now: VoidShown = {
-    status: run.status, net: run.net, employees: paychecks.pay, entries: entries.map((e) => e.id), ptu,
+    status: run.status, net: run.net, employees: paychecks.pay, others: paychecks.others, entries: entries.map((e) => e.id), ptu,
   };
   if (shown && !isDeepStrictEqual(shown, now)) {
     throw new ConflictError({ key: VOID_CHANGED, params: { run: payRunId } });
   }
 
-  const { rows: removed } = await client.query<{ jurisdiction: string }>(
+  const { rows: removed } = await client.query<OwnQuotaRow & { jurisdiction: string }>(
     `DELETE FROM employer_tax_liabilities
       WHERE tenant_id = $1 AND entity_id = $2 AND pay_run_id = $3 AND status = 'pending'
-      RETURNING jurisdiction`,
+      RETURNING jurisdiction, tax_type, amount::text AS amount, period_start::text AS period_start, period_end::text AS period_end`,
     [tenantId, entityId, payRunId]
   );
   const { rows: settled } = await client.query<{ tax: string }>(
@@ -244,13 +252,13 @@ async function voidOn(
   // AFTER `voided`, never before: the month-end quotas are added again from the
   // approved runs that stay. Only an approved run was ever in them.
   const quotas = run.status === 'approved'
-    ? await takeOutOfMonthlyQuotas(client, scope, payRunId)
-    : { changed: [], settled: [] };
-  if (quotas.settled.length > 0) {
-    throw new ConflictError({
-      key: 'payrun.void.month_not_pending',
-      params: { run: payRunId, rows: quotas.settled.map((q) => `${q.taxType} MX ${q.month} ${q.amount}`).join('; ') },
-    });
+    ? await takeOutOfMonthlyQuotas(client, scope, payRunId, removed)
+    : { changed: [], settled: [], undetermined: [] };
+  for (const [key, rows] of [
+    ['payrun.void.month_not_pending', quotas.settled], ['payrun.void.month_undetermined', quotas.undetermined],
+  ] as const) {
+    if (rows.length === 0) continue;
+    throw new ConflictError({ key, params: { run: payRunId, rows: rows.map((q) => `${q.taxType} MX ${q.month} ${q.amount}`).join('; ') } });
   }
 
   const reversals = mirrors.map((m) => m.number);

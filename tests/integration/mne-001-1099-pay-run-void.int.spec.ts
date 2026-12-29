@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, beforeEach, vi } from 'vitest';
 import { Command } from 'commander';
 import { v4 as uuidv4 } from 'uuid';
 import { closeDatabase, query, withTransaction } from '../../src/database/connection.js';
@@ -420,10 +420,19 @@ describe('pay-run void', () => {
     const move = (employees: string[], entityId: string) => query('UPDATE employees SET entity_id = $2 WHERE id = ANY($1::uuid[])', [employees, entityId]);
     await move([worker[1]], sister.entityId);
     expect(await named()).toEqual({ runs: [], sua: ['2026-04'] });
+    // What the service answers, not only what the terminal prints: the worker of the sister is counted, never named.
+    const answered = await undo(id, { dryRun: true });
+    expect([answered.workers, answered.shown.employees, answered.shown.others]).toEqual([2, [expect.stringContaining(worker[0])], 1]);
+    expect(JSON.stringify(answered)).not.toContain(worker[1]);
+    // The guards of a stamp and of a deposit file still look at every paycheck.
+    await query(`UPDATE paychecks SET cfdi_status = 'stamped' WHERE pay_run_id = $1 AND employee_id = $2`, [id, worker[1]]);
+    await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.stamped' } });
+    await query(`UPDATE paychecks SET cfdi_status = NULL WHERE pay_run_id = $1 AND employee_id = $2`, [id, worker[1]]);
     await move(worker, sister.entityId);
     expect(await named()).toEqual({ runs: [], sua: [] });
     // Whoever its workers are of today, the run is voided whole.
-    expect((await undo(id, { dryRun: true })).workers).toBe(2);
+    const whole = await undo(id, { dryRun: true });
+    expect([whole.workers, whole.shown.employees, whole.shown.others]).toEqual([2, [], 2]);
     await move(worker, f.entityId);
     await query('UPDATE pay_schedules SET entity_id = $2 WHERE id = $1', [sistersSchedule, f.entityId]);
     for (const run of [id, later, theirs]) await undo(run);
@@ -509,6 +518,12 @@ describe('pay-run void', () => {
     const other = await crearInquilino('MNE-001-1099 · another firm');
     for (const s of [entityScope(f.tenantId, sister.entityId), entityScope(other.tenantId, other.entityId)]) {
       await expect(voidPayRun(s, id, { userId: f.userId, reason: 'x' })).rejects.toMatchObject({ statusCode: 404 });
+      // It answers without waiting for the paychecks somebody holds: it never locks them.
+      await withTransaction(async (client) => {
+        await client.query('SELECT 1 FROM paychecks WHERE pay_run_id = $1 FOR UPDATE', [id]);
+        const answer = voidPayRun(s, id, { userId: f.userId, reason: 'x' }).catch((e: { statusCode: number }) => e.statusCode);
+        expect(await Promise.race([answer, new Promise((r) => setTimeout(() => r('waits'), 5000))])).toBe(404);
+      });
     }
     expect(await statusOf(id)).toBe('approved');
     expect((await taxes(id)).length).toBeGreaterThan(0);
@@ -635,6 +650,82 @@ describe('the employer quotas booked once a month', () => {
     await query(`UPDATE employer_tax_liabilities SET status = 'pending' WHERE entity_id = $1 AND period_start = '2026-12-01'`, [f.entityId]);
     for (const id of [second, first]) await undo(id);
     expect(await taxes(null, '2026-12')).toEqual([]);
+  });
+
+  describe('a worker is of another company since the approval', () => {
+    let sister: string;
+    /** Each case has its own calendar: the same days serve them all. */
+    let calendar: string;
+    const of = async (start: string, end: string, employees = worker) => runIn(await period(start, end, end, calendar), 'approved', employees);
+    const move = (employees: string[], to: string) => query('UPDATE employees SET entity_id = $2 WHERE id = ANY($1::uuid[])', [employees, to]);
+    const everything = async (id: string) => [await statusOf(id), await taxes(null, '2026-11'), await balances()];
+    const status = (to: string) => query(
+      `UPDATE employer_tax_liabilities SET status = $2 WHERE entity_id = $1 AND pay_run_id IS NULL AND period_start = '2026-11-01'`, [f.entityId, to]);
+    /** A run whose worker went to the sister between the calculation and the approval: the row does not count them. */
+    const leftBeforeApproval = async (start: string, end: string, employees: string[], left: string): Promise<string> => {
+      const id = await runIn(await period(start, end, end, calendar), 'calculated', employees);
+      await move([left], sister);
+      await approvePayRun(id, f.userId, scope);
+      return id;
+    };
+    beforeAll(async () => { sister = (await crearEntidadHermana(f, 'MNE-001-1099 · where they went')).entityId; });
+    beforeEach(async () => {
+      calendar = uuidv4();
+      await query(
+        `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
+         VALUES ($1, $2, $3, 'Of the case', 'quincenal', 'MX', '2026-01-01', true)`, [calendar, f.tenantId, f.entityId]);
+    });
+    afterEach(() => move(worker, f.entityId));
+
+    it('the only run of the month: refused once deposited, and pending it leaves nothing', async () => {
+      const id = await of('2026-11-01', '2026-11-15');
+      expect(await taxes(null, '2026-11')).toHaveLength(2);
+      await move(worker, sister);
+      await status('deposited');
+      const before = await everything(id);
+      await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_not_pending' } });
+      expect(await everything(id)).toEqual(before);
+      await status('pending');
+      expect((await undo(id)).quotas.map((q) => q.now)).toEqual([null, null]);
+      expect(await everything(id)).toEqual(['voided', [], before[2]]);
+    });
+
+    it('beside another run: what stays is what that one owes, with the worker who left', async () => {
+      const stays = await of('2026-11-01', '2026-11-12');
+      const alone = await taxes(null, '2026-11');
+      const id = await of('2026-11-16', '2026-11-30');
+      await move([worker[1]], sister);
+      await undo(id);
+      expect(await taxes(null, '2026-11')).toEqual(alone);
+      await undo(stays);
+      expect(await taxes(null, '2026-11')).toEqual([]);
+    });
+
+    it('one was already of the other company at the approval and one left later: refused, with nothing written', async () => {
+      const id = await leftBeforeApproval('2026-11-01', '2026-11-15', worker, worker[1]);
+      // Only the first one is in the row, and it adds up: the run is taken out.
+      expect((await undo(id, { dryRun: true })).quotas.map((q) => q.now)).toEqual([null, null]);
+      await move([worker[0]], sister);
+      const before = await everything(id);
+      const r = await cli(['void', id, '--reason', 'test', '--yes']);
+      expect([r.exitCode, r.err]).toEqual([5, expect.stringContaining('does not add up with them or without them')]);
+      expect(await everything(id)).toEqual(before);
+      await move([worker[0]], f.entityId);
+      await undo(id);
+      expect(await taxes(null, '2026-11')).toEqual([]);
+    });
+
+    it('one who came after the approval would leave the month owing more than it did: refused', async () => {
+      const stays = await leftBeforeApproval('2026-11-01', '2026-11-15', [worker[1]], worker[1]);
+      const id = await of('2026-11-16', '2026-11-20', [worker[0]]);
+      const row = await taxes(null, '2026-11');
+      await move([worker[1]], f.entityId);
+      await expect(undo(id)).rejects.toMatchObject({ messageKey: { key: 'payrun.void.month_undetermined' } });
+      expect(await taxes(null, '2026-11')).toEqual(row);
+      await move([worker[1]], sister);
+      for (const run of [id, stays]) await undo(run);
+      expect(await taxes(null, '2026-11')).toEqual([]);
+    });
   });
 
   it('a run with rows of its own is not added to the month as well, by an approval or by a void', async () => {
