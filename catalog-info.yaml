@@ -537,6 +537,11 @@ provides:
     # ISR-WP-NO-AUTHORIZED-DEDUCTIONS, ISR-WP-NO-DEDUCTION-CONTROL-LAW (blocking) and
     # ISR-WP-DEDUCTION-CONTROL-EXCLUDED (warning); the panel key isr_deduction_control_exclusion
     # is new. A payment before 2027 is unchanged. Rollback: revert; the table stays, unread.
+    # CONTRACT (MNE-001-1433, breaking by refusal): `depreciation run`, `depreciation post`,
+    # `prepaid run` and `deferred-revenue run` refuse with VALIDATION_ERROR, before writing and
+    # in the dry run too, a period that is not a month, and name the month that owes. On period
+    # 13 they used to post that month a second time. Nothing posted before is touched. Rollback:
+    # revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances
     # = add (the default) the ISR section of `filing workpaper generate` adds to nominal_income
     # the net credit of the year to anticipo_clientes of the receipts recorded with an IVA
@@ -544,11 +549,6 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
-    # CONTRACT (MNE-001-1433, breaking by refusal): `depreciation run`, `depreciation post`,
-    # `prepaid run` and `deferred-revenue run` refuse with VALIDATION_ERROR, before writing and
-    # in the dry run too, a period that is not a month, and name the month that owes. On period
-    # 13 they used to post that month a second time. Nothing posted before is touched. Rollback:
-    # revert the commit; nothing is migrated.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
     # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
