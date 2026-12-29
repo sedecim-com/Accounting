@@ -3,10 +3,11 @@ import { query } from '../../database/connection.js';
 import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 import {
   DEVENGADO_VIGENTE,
-  cuentasDelAnticipo,
+  ROLES_OF_KIND,
   respaldoDisponible,
   type PrepaidExpenseRow,
 } from './prepaid-service.js';
+import { cancellationReference } from './schedule-cancellation-link.js';
 
 // ============================================================
 // MNE-001-852 (#1320) · DEFERRED REVENUE, READ: ITS SCHEDULES AND ITS GAP
@@ -88,8 +89,18 @@ export interface DeferredRevenueGap {
 
 const atTheCent = (d: Decimal): Decimal => new Decimal(d.toFixed(2));
 
-export async function deferredRevenueGap(entityId: string): Promise<DeferredRevenueGap> {
-  const { prepaidAccountId: accountId } = await cuentasDelAnticipo(entityId, undefined, undefined, 'deferred_revenue');
+/**
+ * The gap of the entity, or null when no account is mapped to the role of the
+ * contract liability: there is no balance to read. Only that role is asked
+ * for, since a read runs no schedule and needs no revenue account.
+ */
+export async function deferredRevenueGap(entityId: string): Promise<DeferredRevenueGap | null> {
+  const mapped = await query<{ account_id: string }>(
+    'SELECT account_id FROM account_roles WHERE entity_id = $1 AND role = $2 AND qualifier IS NULL',
+    [entityId, ROLES_OF_KIND.deferred_revenue[0]]
+  );
+  const accountId = mapped.rows[0]?.account_id;
+  if (accountId === undefined) return null;
   const backing = await respaldoDisponible(entityId, accountId, undefined, 'deferred_revenue');
   const gap = new Decimal(backing.disponible);
   const hasGap = atTheCent(gap).greaterThan(0);
@@ -108,7 +119,8 @@ export async function deferredRevenueGap(entityId: string): Promise<DeferredReve
  * Per entry, its net credit less the schedules that name it. Cancelled
  * schedules count: the entry of the cancellation already took the rest out of
  * the account, and when THAT entry is reversed its mirror is the credit listed
- * here. An entry that was itself reversed left nothing.
+ * here. Neither side of any other reversed pair left anything: the entry
+ * reversed, or the mirror of a debit posted by mistake or of a month that ran.
  */
 async function unscheduledEntries(entityId: string, accountId: string): Promise<UnscheduledEntry[]> {
   const credits = await queryEntryMovementsOnAccount(entityId, accountId, {
@@ -117,19 +129,23 @@ async function unscheduledEntries(entityId: string, accountId: string): Promise<
     order: 'oldest',
   });
   if (credits.length === 0) return [];
-  const facts = await query<{ id: string; reversed: boolean; scheduled: string }>(
-    `SELECT je.id, je.reversed_by_entry_id IS NOT NULL AS reversed,
+  const facts = await query<{ id: string; undone: boolean; scheduled: string }>(
+    `SELECT je.id,
+            (je.reversed_by_entry_id IS NOT NULL
+             OR EXISTS (SELECT 1 FROM journal_entries o
+                         WHERE o.id = je.reverses_entry_id AND o.entity_id = je.entity_id
+                           AND NOT starts_with(COALESCE(o.reference, ''), $4))) AS undone,
             COALESCE((SELECT SUM(pe.total_amount) FROM prepaid_expenses pe
                        WHERE pe.source_journal_entry_id = je.id AND pe.entity_id = je.entity_id
                          AND pe.kind = 'deferred_revenue' AND pe.prepaid_account_id = $2), 0)::text AS scheduled
        FROM journal_entries je
       WHERE je.entity_id = $1 AND je.id = ANY($3::uuid[])`,
-    [entityId, accountId, credits.map((c) => c.journal_entry_id)]
+    [entityId, accountId, credits.map((c) => c.journal_entry_id), cancellationReference('')]
   );
   const factsOf = new Map(facts.rows.map((f) => [f.id, f]));
   return credits.flatMap((c) => {
     const fact = factsOf.get(c.journal_entry_id);
-    if (!fact || fact.reversed) return [];
+    if (!fact || fact.undone) return [];
     const credited = new Decimal(c.amount).negated();
     const unscheduled = credited.minus(fact.scheduled);
     if (!atTheCent(unscheduled).greaterThan(0)) return [];

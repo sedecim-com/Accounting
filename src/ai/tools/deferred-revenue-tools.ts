@@ -49,7 +49,8 @@ export function buildDeferredRevenueTools(ctx: AgentContext, observe?: ToolObser
       ]);
       return envolverDatosDeTerceros({
         currency: ctx.currency,
-        gap: {
+        // Null: no account is mapped to the role of the contract liability, so there is no balance to read.
+        gap: gap && {
           ledger_balance: cents(gap.ledger),
           left_to_recognize: cents(gap.scheduled),
           without_schedule: cents(gap.gap),

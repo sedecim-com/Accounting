@@ -17113,6 +17113,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'deferred_revenue.list.none': 'No deferred-revenue schedule to list.',
   'deferred_revenue.list.gap':
     '{amount} {currency} on the contract liability has no schedule and will not reach revenue. `mnemosine deferred-revenue gap` names the entries.',
+  'deferred_revenue.list.no_account': 'No account is mapped to the contract liability in this entity, so what has no schedule was not measured.',
   'deferred_revenue.show.summary':
     '{description} · {status, select, active {active} fully_amortized {fully recognized} cancelled {cancelled} other {unknown}} · {total} {currency} · {convention} · origin {origin} · recognized {recognized}, {left} left',
   'deferred_revenue.show.rows_are_schedule':
@@ -17124,6 +17125,8 @@ With --all-entities a skipped or busy entity is not a failure.`,
   /** Under `deferred-revenue gap`: the two figures and what comes of them. */
   'deferred_revenue.gap.summary':
     'Contract liability: {ledger} {currency} in the ledger, {scheduled} {currency} still to recognize by its schedules. {state, select, gap {Without a schedule: {gap} {currency}.} short {The schedules ask for {gap} {currency} more than the account holds.} other {Nothing is without a schedule.}}',
+  'deferred_revenue.gap.no_account':
+    'No account is mapped to the role ingreso_cobrado_por_anticipado in this entity, so there is no contract liability to read. Seed the roles with: mnemosine init --section identity',
   'deferred_revenue.gap.entries_differ':
     'The entries listed add up to {listed} {currency} and the gap is {gap} {currency}: a schedule with no source entry, or a movement posted by hand, is not attributed to any entry. The gap is the figure that counts.',
   'deferred_revenue.gap.remedy':

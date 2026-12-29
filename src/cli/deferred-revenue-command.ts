@@ -304,7 +304,8 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       if (covering.length === 0) err.write(deps.palette.dim(`${t('deferred_revenue.list.none')}\n`));
       // What no row claims, after what does: on stderr in every format, as `prepaid list` does.
       const gap = await deferredRevenueGap(ctx.entityId);
-      if (gap.hasGap) {
+      if (gap === null) err.write(deps.palette.dim(`${t('deferred_revenue.list.no_account')}\n`));
+      else if (gap.hasGap) {
         err.write(
           deps.palette.yellow(`  ⚠ ${t('deferred_revenue.list.gap', { amount: new Decimal(gap.gap).toFixed(2), currency: ctx.currency })}\n`)
         );
@@ -373,6 +374,7 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
     run(async () => {
       const ctx = await entityOf(opts);
       const gap = await deferredRevenueGap(ctx.entityId);
+      if (gap === null) throw validationFailed({ key: 'deferred_revenue.gap.no_account' });
       render(
         gap.entries.map((e) => ({
           id: e.journal_entry_id,

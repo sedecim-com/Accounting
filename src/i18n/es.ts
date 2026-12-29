@@ -15764,6 +15764,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'deferred_revenue.list.none': 'No hay ningún calendario de ingreso diferido que listar.',
   'deferred_revenue.list.gap':
     '{amount} {currency} del pasivo de contrato no tienen calendario y no llegarán al ingreso. `mnemosine deferred-revenue gap` nombra los asientos.',
+  'deferred_revenue.list.no_account': 'Esta entidad no tiene cuenta asignada al pasivo de contrato, así que no se midió lo que no tiene calendario.',
   'deferred_revenue.show.summary':
     '{description} · {status, select, active {vigente} fully_amortized {reconocido completo} cancelled {cancelado} other {desconocido}} · {total} {currency} · {convention} · origen {origin} · reconocido {recognized}, falta {left}',
   'deferred_revenue.show.rows_are_schedule':
@@ -15774,6 +15775,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     '"{ref}" casa con {count} calendarios de ingreso diferido: {candidates}. Nombra el id, o un trozo de descripción que sólo case con uno.',
   'deferred_revenue.gap.summary':
     'Pasivo de contrato: {ledger} {currency} en el mayor, {scheduled} {currency} por reconocer en sus calendarios. {state, select, gap {Sin calendario: {gap} {currency}.} short {Los calendarios piden {gap} {currency} más de lo que tiene la cuenta.} other {Nada está sin calendario.}}',
+  'deferred_revenue.gap.no_account':
+    'Esta entidad no tiene cuenta asignada al rol ingreso_cobrado_por_anticipado, así que no hay pasivo de contrato que leer. Siembra los roles con: mnemosine init --section identity',
   'deferred_revenue.gap.entries_differ':
     'Los asientos listados suman {listed} {currency} y el hueco es de {gap} {currency}: un calendario sin asiento de origen, o un movimiento posteado a mano, no se atribuye a ningún asiento. La cifra que vale es el hueco.',
   'deferred_revenue.gap.remedy':

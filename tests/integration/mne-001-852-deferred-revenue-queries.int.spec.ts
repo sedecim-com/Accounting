@@ -8,7 +8,7 @@ import { JournalEntryType } from '../../src/types/index.js';
 import { registrarPagoAnticipado } from '../../src/services/accruals/prepaid-service.js';
 import { runMonthlyDeferredRevenue } from '../../src/services/accruals/amortization-run.js';
 import { cancelSchedule } from '../../src/services/accruals/schedule-cancellation.js';
-import { deferredRevenueGap, listDeferredRevenueSchedules } from '../../src/services/accruals/deferred-revenue-queries.js';
+import { deferredRevenueGap, listDeferredRevenueSchedules, type DeferredRevenueGap } from '../../src/services/accruals/deferred-revenue-queries.js';
 import { approveDraft } from '../../src/ai/draft-service.js';
 import { buildTools } from '../../src/ai/tools/index.js';
 import { UNTRUSTED_OPEN } from '../../src/ai/untrusted.js';
@@ -57,6 +57,13 @@ async function post(fx: Fixture, date: string, lines: Array<[string, string | nu
 }
 const credit = (fx: Fixture, date: string, amount: string) =>
   post(fx, date, [[fx.roles.banco, amount, null], [DEFERRED(fx), null, amount]]);
+
+/** The gap of an entity whose contract liability is mapped. */
+const gapOf = async (fx: Fixture): Promise<DeferredRevenueGap> => {
+  const gap = await deferredRevenueGap(fx.entityId);
+  if (gap === null) throw new Error('the fixture maps the contract liability');
+  return gap;
+};
 
 const register = async (fx: Fixture, description: string, amount: string, sourceEntry?: string) =>
   (await registrarPagoAnticipado({
@@ -120,7 +127,7 @@ afterAll(async () => {
 
 describe('an annual contract billed to the liability', () => {
   it('with no schedule, the gap names the entry with 120,000.00', async () => {
-    const gap = await deferredRevenueGap(f.entityId);
+    const gap = await gapOf(f);
     expect(gap).toMatchObject({ gap: '120000.0000', hasGap: true, listed: '120000.0000' });
     expect(gap.entries).toEqual([
       expect.objectContaining({ journal_entry_id: invoiceEntry, credited: '120000.0000', scheduled: '0.0000', unscheduled: '120000.0000' }),
@@ -135,7 +142,7 @@ describe('an annual contract billed to the liability', () => {
   });
 
   it("the agent's tool gives the entry and the command a person runs, and the text of the entry fenced", async () => {
-    const tool = buildTools(ctx, { model: 'claude-opus-5' }).find((t) => t.name === 'get_deferred_revenue')!;
+    const tool = buildTools(ctx, { model: 'test' }).find((t) => t.name === 'get_deferred_revenue')!;
     const out = (await (tool as { run: (i: unknown) => Promise<unknown> }).run({})) as string;
     expect(out).toContain(`--amount 120000.00 --start <YYYY-MM-DD> --end <YYYY-MM-DD> --origin saldo_preexistente --source-entry ${invoiceEntry}`);
     expect(out.indexOf(UNTRUSTED_OPEN)).toBeGreaterThan(-1);
@@ -144,7 +151,7 @@ describe('an annual contract billed to the liability', () => {
 
   it('with its schedule, the gap is 0.00 and lists nothing', async () => {
     contract = await register(f, 'Synthetic support contract', '120000', invoiceEntry);
-    expect(await deferredRevenueGap(f.entityId)).toMatchObject({ gap: '0.0000', hasGap: false, entries: [] });
+    expect(await gapOf(f)).toMatchObject({ gap: '0.0000', hasGap: false, entries: [] });
     const printed = await cli(f, 'gap', '--json');
     expect(rowsOf(printed.out)).toEqual([]);
     expect((await cli(f, 'list', '--json')).err).not.toContain('deferred-revenue gap');
@@ -166,7 +173,7 @@ describe('an annual contract billed to the liability', () => {
     expect(await listDeferredRevenueSchedules(f.entityId)).toEqual([
       expect.objectContaining({ id: contract, status: 'active', recognized: '24000.0000', liability_left: '96000.0000' }),
     ]);
-    expect(await deferredRevenueGap(f.entityId)).toMatchObject({ ledger: '96000.0000', scheduled: '96000.0000', gap: '0.0000', entries: [] });
+    expect(await gapOf(f)).toMatchObject({ ledger: '96000.0000', scheduled: '96000.0000', gap: '0.0000', entries: [] });
   });
 
   it('--as-of keeps the schedules whose window covers the day', async () => {
@@ -200,13 +207,13 @@ describe('the contract cancelled in June', () => {
       expect.objectContaining({ id: contract, status: 'cancelled', recognized: '33863.0100', liability_left: '0.0000', periods_left: 0 }),
     ]);
     expect((await cli(f, 'show', contract)).err).toContain('cancelled');
-    expect(await deferredRevenueGap(f.entityId)).toMatchObject({ gap: '0.0000', hasGap: false, entries: [] });
+    expect(await gapOf(f)).toMatchObject({ gap: '0.0000', hasGap: false, entries: [] });
   });
 
   it('its cancellation reversed, the 86,136.99 is back on the liability with no schedule: the gap names the mirror', async () => {
     enterTenant(f.tenantId);
     const mirror = await reverseJournalEntry(cancellation, f.userId, { reason: 'Cancelled by mistake', reversalDate: at('2026-06-30') });
-    const gap = await deferredRevenueGap(f.entityId);
+    const gap = await gapOf(f);
     expect(gap).toMatchObject({ gap: '86136.9900', listed: '86136.9900' });
     expect(gap.entries.map((e) => [e.journal_entry_id, e.unscheduled])).toEqual([[mirror.id, '86136.9900']]);
   });
@@ -218,13 +225,13 @@ describe('a sister company of the same tenant', () => {
   it('sees none of the other company, and with nothing on the account has no gap', async () => {
     enterTenant(sister.tenantId);
     expect(await listDeferredRevenueSchedules(sister.entityId)).toEqual([]);
-    expect(await deferredRevenueGap(sister.entityId)).toMatchObject({ ledger: '0.0000', gap: '0.0000', hasGap: false, entries: [] });
+    expect(await gapOf(sister)).toMatchObject({ ledger: '0.0000', gap: '0.0000', hasGap: false, entries: [] });
   });
 
   it('150,000.00 credited and 120,000.00 scheduled: the entry shows 30,000.00', async () => {
     partly = await credit(sister, '2026-03-20', '150000.00');
     await register(sister, 'Synthetic contract', '120000', partly);
-    const gap = await deferredRevenueGap(sister.entityId);
+    const gap = await gapOf(sister);
     expect(gap).toMatchObject({ gap: '30000.0000', listed: '30000.0000' });
     expect(gap.entries).toEqual([
       expect.objectContaining({ journal_entry_id: partly, credited: '150000.0000', scheduled: '120000.0000', unscheduled: '30000.0000' }),
@@ -234,16 +241,31 @@ describe('a sister company of the same tenant', () => {
   it('an entry reversed in full is not listed, and its mirror is a debit', async () => {
     enterTenant(sister.tenantId);
     const wrong = await credit(sister, '2026-04-10', '7000.00');
-    expect((await deferredRevenueGap(sister.entityId)).entries).toHaveLength(2);
+    expect((await gapOf(sister)).entries).toHaveLength(2);
     await reverseJournalEntry(wrong, sister.userId, { reason: 'Wrong account', reversalDate: at('2026-04-10') });
-    const gap = await deferredRevenueGap(sister.entityId);
+    const gap = await gapOf(sister);
     expect(gap.gap).toBe('30000.0000');
+    expect(gap.entries.map((e) => e.journal_entry_id)).toEqual([partly]);
+  });
+
+  it('a debit posted by mistake and reversed leaves its mirror out of the list, and so does a month taken back', async () => {
+    const wrong = await post(sister, '2026-04-12', [[DEFERRED(sister), '500.00', null], [sister.roles.banco, null, '500.00']]);
+    await reverseJournalEntry(wrong, sister.userId, { reason: 'Wrong account', reversalDate: at('2026-04-12') });
+    await runMonthlyDeferredRevenue(sister.entityId, sister.periodos[3], sister.userId);
+    const month = (await query<{ id: string }>(
+      `SELECT journal_entry_id AS id FROM prepaid_amortization_schedules WHERE entity_id = $1 AND is_posted`,
+      [sister.entityId]
+    )).rows;
+    expect(month).toHaveLength(1);
+    await reverseJournalEntry(month[0].id, sister.userId, { reason: 'Ran too early', reversalDate: at('2026-03-31') });
+    const gap = await gapOf(sister);
+    expect(gap).toMatchObject({ gap: '30000.0000', listed: '30000.0000' });
     expect(gap.entries.map((e) => e.journal_entry_id)).toEqual([partly]);
   });
 
   it('a schedule that names no entry takes 10,000.00 off the total and off no entry, and the command says so', async () => {
     await register(sister, 'Manual contract', '10000');
-    const gap = await deferredRevenueGap(sister.entityId);
+    const gap = await gapOf(sister);
     expect(gap).toMatchObject({ gap: '20000.0000', listed: '30000.0000' });
     const printed = await cli(sister, 'gap', '--json');
     expect(printed.err).toContain('30000.00');
@@ -252,7 +274,28 @@ describe('a sister company of the same tenant', () => {
 
   it('once the total is covered the list is empty, whatever the entries say', async () => {
     await register(sister, 'Second manual contract', '20000');
-    expect(await deferredRevenueGap(sister.entityId)).toMatchObject({ gap: '0.0000', hasGap: false, entries: [] });
+    expect(await gapOf(sister)).toMatchObject({ gap: '0.0000', hasGap: false, entries: [] });
     expect(rowsOf((await cli(sister, 'gap', '--json')).out)).toEqual([]);
+  });
+});
+
+describe('an entity with no account mapped to the contract liability', () => {
+  it('list and the tool still answer, and gap says what is missing', async () => {
+    enterTenant(sister.tenantId);
+    await query(
+      `DELETE FROM account_roles WHERE entity_id = $1 AND role = 'ingreso_cobrado_por_anticipado'`,
+      [sister.entityId]
+    );
+    expect(await deferredRevenueGap(sister.entityId)).toBeNull();
+    const listed = await cli(sister, 'list', '--json');
+    expect(listed.code).toBe(0);
+    expect(rowsOf(listed.out)).toHaveLength(3);
+    expect(listed.err).toContain('was not measured');
+    const refused = await cli(sister, 'gap', '--json');
+    expect(refused.err).toContain('mnemosine init --section identity');
+    const tool = buildTools({ ...ctx, entityId: sister.entityId }, { model: 'test' }).find((x) => x.name === 'get_deferred_revenue')!;
+    const out = (await (tool as { run: (i: unknown) => Promise<unknown> }).run({})) as string;
+    expect(out).toContain('"gap":null');
+    expect(out).toContain('Synthetic contract');
   });
 });
