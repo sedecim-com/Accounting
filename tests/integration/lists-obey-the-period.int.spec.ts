@@ -30,11 +30,13 @@ let bank: string;
 
 const pass = (s: string) => s;
 let out = '';
+let err = '';
 let failure: unknown;
 
 async function cli(...argv: string[]): Promise<Array<Record<string, unknown>>> {
   resetDeclarations();
   out = '';
+  err = '';
   failure = undefined;
   const program = new Command('mnemosine').exitOverride();
   const deps = {
@@ -54,7 +56,7 @@ async function cli(...argv: string[]): Promise<Array<Record<string, unknown>>> {
 
 beforeEach(() => {
   vi.spyOn(process.stdout, 'write').mockImplementation((c: unknown) => { out += String(c); return true; });
-  vi.spyOn(process.stderr, 'write').mockImplementation(() => true);
+  vi.spyOn(process.stderr, 'write').mockImplementation((c: unknown) => { err += String(c); return true; });
 });
 afterEach(() => { vi.restoreAllMocks(); });
 
@@ -136,6 +138,37 @@ describe.each(LISTS)('MNE-001-1436 · $name', ({ argv, field, july, both }) => {
   });
 });
 
+// The last case of the four lists: it gives the entity a second July.
+describe('MNE-001-1436 · a month name that two years share', () => {
+  it('is refused, and each July and the range between them are still asked for', async () => {
+    const year = uuidv4();
+    await query(
+      `INSERT INTO fiscal_years (id, entity_id, year_number, start_date, end_date) VALUES ($1, $2, 2025, '2025-01-01', '2025-12-31')`,
+      [year, f.entityId]
+    );
+    await query(
+      `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name, start_date, end_date)
+       VALUES (gen_random_uuid(), $1, $2, 7, 'July 2025', '2025-07-01', '2025-07-31')`,
+      [year, f.entityId]
+    );
+    await query(`UPDATE fiscal_periods SET period_name = 'July 2026' WHERE id = $1`, [f.periodos[7]]);
+    await query(
+      `INSERT INTO customer_payments (id, entity_id, payment_number, customer_id, payment_amount, payment_method, payment_date, status, created_by)
+       SELECT gen_random_uuid(), entity_id, n, customer_id, 100, 'spei', d, 'completed', created_by
+         FROM customer_payments, (VALUES ('PMT-JUL25', '2025-07-15'::date), ('PMT-DEC25', '2025-12-15'::date)) v(n, d)
+        WHERE entity_id = $1 AND payment_number = 'PMT-JUL'`,
+      [f.entityId]
+    );
+    const receipts = async (period: string) => (await cli('receipt', 'list', '--period', period)).map((r) => r.payment_number);
+    for (const { argv } of LISTS) {
+      await expect(cli(...argv(), '--period', 'July')).rejects.toThrow(/July 2025, July 2026/);
+    }
+    expect(await receipts('July 2025')).toEqual(['PMT-JUL25']);
+    expect(await receipts('July 2026')).toEqual(['PMT-JUL']);
+    expect(await receipts('July 2025..July 2026')).toEqual(['PMT-JUL', 'PMT-DEC25', 'PMT-JUL25']);
+  });
+});
+
 describe('MNE-001-1436 · bank reconciliation list --all', () => {
   it('shows every session: sixty of them, where it showed fifty and said nothing', async () => {
     await query(
@@ -144,6 +177,23 @@ describe('MNE-001-1436 · bank reconciliation list --all', () => {
       [bank, f.entityId]
     );
     expect(await cli('bank', 'reconciliation', 'list', '--all')).toHaveLength(60);
+    expect(err).toBe('');
     expect(await cli('bank', 'reconciliation', 'list')).toHaveLength(50);
+    expect(err).toContain('--all');
+  });
+
+  it('with 501 sessions, --all and --limit 501 give 500 and say how to narrow', async () => {
+    await query(
+      `INSERT INTO reconciliation_sessions (id, bank_account_id, entity_id, start_date, end_date, beginning_balance, ending_balance_per_bank)
+       SELECT gen_random_uuid(), $1, $2, d::date, d::date, 0, 0 FROM generate_series('2027-01-01'::date, '2027-01-01'::date + 440, '1 day') d`,
+      [bank, f.entityId]
+    );
+    for (const flags of [['--all'], ['--limit', '501']]) {
+      expect(await cli('bank', 'reconciliation', 'list', ...flags)).toHaveLength(500);
+      expect(err).toMatch(/500 .*--account, --since/);
+      expect(err).not.toMatch(/Raise --limit|Sube --limit/);
+    }
+    expect(await cli('bank', 'reconciliation', 'list', '--all', '--since', '2027-01-01')).toHaveLength(441);
+    expect(err).toBe('');
   });
 });

@@ -7583,6 +7583,9 @@ export const EN = {
   'bank.list.hit_limit':
     'Listed {count, plural, one {# row} other {# rows}}, which is the --limit cap: there may be ' +
     'more. Raise --limit, or use --all on `{command}`.',
+  'bank.list.hit_ceiling':
+    'Listed {count} rows, the most that `{command}` gives at once, with --all too: there may be more. ' +
+    'Narrow with --account, --since and --until.',
   'bank.offset.unsupported':
     '--offset is not implemented in this family: the query orders and caps with --limit, with no ' +
     'stable cursor. {alternative}',
@@ -14703,6 +14706,8 @@ WHAT IS RECORDED
     'The stored publication rounding is {value}: the column holds two decimals, so a value under 0.01 became zero. Correct round_to_nearest in the disclosure configuration before publishing.',
   'pending.ceiling.prima_vacacional_pct':
     'It is a FRACTION: 0.25 means 25 %. The ceiling of 1 (100 %) is ours, not the law\'s: LFT art. 80 sets the minimum and no maximum. It is there to stop the slip of typing "25" on reading the label "25 %", which multiplies the premium by a hundred on a settlement that is paid and does not come back. A firm that really pays more than 100 % has to widen this ceiling in the catalog, and then who did it and when is on record.',
+  'error.VALIDATION_ERROR.period.apart':
+    '"{period}" names {count} periods that do not follow one another: {names}. Name one whole, or the two ends of a range, a..b.',
   'error.VALIDATION_ERROR.trial_balance.no_carried_opening':
     'The trial balance from {from} has no opening balance carried forward and the policy \'anexo24_balanza_saldo_inicial\' is set to \'exigir_cierre_duro\': {previous, select, none {there is no previous period} other {{period} is in \'{status}\'}}. Hard-close the previous period or change the answer to \'derivar_del_mayor\'.',
   // ---- end of MNE-001-733 part b ----

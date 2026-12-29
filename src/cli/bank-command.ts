@@ -25,6 +25,7 @@ import {
   StatementHoldsNothingNewError,
   importarEstadoDeCuenta,
   listarEstadosDeCuenta,
+  MAX_STATEMENTS_LISTED,
   obtenerEstadoDeCuenta,
   resolverCuentaBancaria,
   verificarEstadosDeCuenta,
@@ -43,6 +44,7 @@ import {
   TIPOS_DE_MOVIMIENTO,
   exigirTipoDeMovimiento,
   listarMovimientos,
+  MAX_TRANSACTIONS_LISTED,
   obtenerMovimiento,
   reclassifyTransaction,
   type CriterioImporte,
@@ -80,6 +82,7 @@ import {
   contabilizarSesion,
   correrConciliacion,
   estadoDeSesion,
+  LIMITE_SESIONES,
   listarSesiones,
   type EstadoDeSesion,
   type EstadoDeSesionConciliacion,
@@ -2064,9 +2067,16 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
    * primero: produce un estado financiero incompleto sin que nadie lo note.
    * Llegar justo al tope no demuestra que sobren filas, pero es la única señal
    * disponible, y decirla de más cuesta un renglón en stderr.
+   *
+   * `ceiling` is the most the service gives, whatever `--limit` asks: there the
+   * advice is to narrow the query, because neither `--limit` nor `--all` gives more.
    */
-  const avisarTope = (obtenidas: number, tope: number | undefined, comando: string): void => {
-    if (tope !== undefined && obtenidas >= tope) {
+  const avisarTope = (obtenidas: number, tope: number | undefined, comando: string, ceiling = Infinity): void => {
+    if (obtenidas >= ceiling) {
+      process.stderr.write(
+        deps.palette.yellow(`${t('bank.list.hit_ceiling', { count: obtenidas, command: comando })}\n`)
+      );
+    } else if (tope !== undefined && obtenidas >= tope) {
       process.stderr.write(
         deps.palette.yellow(`${t('bank.list.hit_limit', { count: obtenidas, command: comando })}\n`)
       );
@@ -2886,7 +2896,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         throw usageError(t('bank.statement.list.status_not_applicable'));
       }
       const ctx = await entityOf(opts);
-      const tope = opts.all ? 500 : (opts.limit ?? 50);
+      const tope = opts.all ? MAX_STATEMENTS_LISTED : (opts.limit ?? 50);
       const filas = await listarEstadosDeCuenta(ctx.entityId, {
         account: opts.account,
         since: opts.since ? exigirFecha('--since', opts.since) : undefined,
@@ -2900,7 +2910,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         numeric: ['opening', 'closing', 'lines', 'stored'],
         fields: opts.fields ?? (filas.length ? COLUMNAS_ESTADO.join(',') : undefined),
       });
-      avisarTope(filas.length, tope, 'bank statement list');
+      avisarTope(filas.length, tope, 'bank statement list', MAX_STATEMENTS_LISTED);
 
       const rotas = filas.filter((s) => !s.cadenaDeSaldos.cuadra);
       if (rotas.length) {
@@ -3134,7 +3144,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
         // con el id de desempate, así que `--offset` significa algo y no hay
         // razón para rechazarlo.
         const q = consulta ? consultaDeMovimientos(consulta) : undefined;
-        const tope = opts.all ? 1000 : (opts.limit ?? 50);
+        const tope = opts.all ? MAX_TRANSACTIONS_LISTED : (opts.limit ?? 50);
 
         const filas = await listarMovimientos(ctx.entityId, {
           account: opts.account,
@@ -3155,7 +3165,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           numeric: ['amount', 'confidence'],
           fields: opts.fields ?? (filas.length ? COLUMNAS_MOVIMIENTO.join(',') : undefined),
         });
-        avisarTope(filas.length, tope, 'bank transaction list');
+        avisarTope(filas.length, tope, 'bank transaction list', MAX_TRANSACTIONS_LISTED);
       })
   );
 
@@ -4419,7 +4429,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           ? tenantScope(ctx.tenantId)
           : entityScope(ctx.tenantId, ctx.entityId);
 
-        const tope = opts.all ? 500 : (opts.limit ?? 50);
+        const tope = opts.all ? LIMITE_SESIONES : (opts.limit ?? 50);
         const filas = await listarSesiones(scope, {
           cuenta: opts.account,
           estado: exigirEstadoDeSesion(opts.status),
@@ -4435,7 +4445,7 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           numeric: ['opening', 'closing_bank', 'variance', 'open_items'],
           fields: opts.fields ?? (filas.length ? COLUMNAS_SESION.join(',') : undefined),
         });
-        avisarTope(filas.length, tope, 'bank reconciliation list');
+        avisarTope(filas.length, tope, 'bank reconciliation list', LIMITE_SESIONES);
 
         // El hueco necesita una frase la primera vez que se ve, y sólo cuando
         // lo hay: una celda vacía en `variance` no es «cero», es «nadie hizo la

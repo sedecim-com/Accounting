@@ -7056,6 +7056,9 @@ export const ES: Record<keyof typeof EN, string> = {
   'bank.list.hit_limit':
     'Se {count, plural, one {listó # fila} other {listaron # filas}}, que es el tope de --limit: ' +
     'puede haber más. Sube --limit, o usa --all en `{command}`.',
+  'bank.list.hit_ceiling':
+    'Se listaron {count} filas, lo más que `{command}` da de una vez, también con --all: puede haber más. ' +
+    'Acota con --account, --since y --until.',
   'bank.offset.unsupported':
     '--offset no está implementado en esta familia: la consulta ordena y acota con --limit, sin ' +
     'cursor estable. {alternative}',
@@ -13463,6 +13466,8 @@ QUÉ QUEDA REGISTRADO
     'El redondeo de publicación guardado es {value}: la columna admite dos decimales, así que un valor menor que 0.01 quedó en cero. Corrige round_to_nearest en la configuración de divulgación antes de publicar.',
   'pending.ceiling.prima_vacacional_pct':
     'Es una FRACCIÓN: 0.25 son 25 %. El tope de 1 (100 %) lo ponemos nosotros, no la ley — el art. 80 LFT fija el mínimo y ningún máximo. Está ahí para atajar la errata de teclear «25» leyendo la etiqueta «25 %», que multiplica la prima por cien sobre un finiquito que se paga y no vuelve. Un despacho que de verdad pague por encima del 100 % tiene que ensanchar este tope en el catálogo, y entonces queda escrito quién y cuándo.',
+  'error.VALIDATION_ERROR.period.apart':
+    '«{period}» nombra {count} periodos que no van seguidos: {names}. Nombra uno completo, o los dos extremos de un rango, a..b.',
   'error.VALIDATION_ERROR.trial_balance.no_carried_opening':
     'La balanza desde {from} no tiene saldo inicial arrastrado y la política \'anexo24_balanza_saldo_inicial\' está en \'exigir_cierre_duro\': {previous, select, none {no hay periodo anterior} other {{period} está en \'{status}\'}}. Cierre en duro el periodo anterior o cambie el criterio a \'derivar_del_mayor\'.',
   // ---- end of MNE-001-733 part b ----
