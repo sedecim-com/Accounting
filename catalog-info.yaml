@@ -245,8 +245,9 @@ provides:
     # 8 % of POST /v1/invoices, or a CFDI at 8 % on its way to the ledger, dated in 2027 is
     # accepted where it answered 422 (`invoice.vat_border_rate`, BORDER_RATE_NOT_IN_FORCE); a
     # sale still needs the entity's declared region. The DIOT of 2027 can then carry it. From
-    # 2028-01-01 it is refused by the same keys; 2026 does not change. Rollback: a migration that
-    # deletes the two ends of 2028-01-01 and inserts again those of 2027-01-01.
+    # 2028-01-01 it is refused by the same keys; 2026 does not change. An end of 2027-01-01 that a
+    # person imported stays, also one citing the same decree. Rollback: a migration that deletes
+    # only the ends of 2028-01-01 that 430 inserted, and inserts again those it says it replaced.
     # CONTRACT (MNE-001-1180, compatible): POST /v1/bills, POST /v1/customers and
     # POST /v1/vendors without `currency_code` (absent or blank) create the bill, the
     # customer or the vendor in the entity's functional currency; it used to be USD
@@ -721,9 +722,10 @@ external:
     # The SubsidioCausado of the payroll CFDI, and the ISR and net of POST
     # /v1/payroll/pay-runs/:id/calculate, change with it; no field is added or renamed, and a
     # paycheck paid up to 31 December 2026 does not change. A SubsidioCausado of 635.50 is over
-    # the 628.00 of revision E of the complement; it is stated whole. Rollback: a migration that
-    # deletes the three rows of legal_parameters that migration 429 loads; paychecks already
-    # calculated keep their figures.
+    # the 628.00 of revision E of the complement; it is stated whole. A base
+    # that already holds another figure or unit on one of those dates stops at migration 429, which
+    # names it and loads nothing. Rollback: a migration that deletes only the rows of
+    # legal_parameters that 429 inserted; paychecks already calculated keep their figures.
     # CONTRACT: each payroll CFDI perception's TipoPercepcion comes from its earning type
     # (#1340, MNE-001-931; table PERCEPTION_KEY_BY_EARNING_TYPE): salary/hourly 001,
     # aguinaldo 002, ptu 003, overtime 019 (TipoHoras 01), overtime_triple 019 (02),

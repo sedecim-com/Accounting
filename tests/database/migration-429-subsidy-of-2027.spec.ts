@@ -40,7 +40,7 @@ describe('the migration of the employment subsidy of 2027', () => {
   it('only inserts, three rows, and keeps a row a base already holds', () => {
     const statements = sql().replace(/--.*$/gm, '').replace(/'(?:[^']|'')*'/g, "''").replace(/\s+/g, ' ');
     expect(statements.match(/INSERT INTO \w+/g)).toEqual(['INSERT INTO legal_parameters']);
-    expect(statements.match(/\(''(?:, '')+\)/g)).toHaveLength(ROWS.length);
+    expect(statements.slice(statements.indexOf('INSERT INTO')).match(/\(''(?:, '')+\)/g)).toHaveLength(ROWS.length);
     expect(statements).toMatch(/ON CONFLICT \(jurisdiction, key, effective_from\) DO NOTHING;/);
     expect(statements).not.toMatch(/\b(UPDATE|DELETE|ALTER|CREATE|DROP|TRUNCATE)\b/i);
   });

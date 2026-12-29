@@ -20,15 +20,46 @@
 -- TAX_PARAMETERS_MISSING (080, 407), so the February rate is never multiplied by
 -- the 2026 UMA.
 --
--- WHAT IT DOES TO EXISTING DATA: inserts three rows. Nothing is updated or deleted;
--- a base that already holds a key on its date keeps its own. Paychecks already
--- calculated keep their figures; a run not approved yet takes the new ones when it
--- is calculated again.
+-- WHAT IT DOES TO EXISTING DATA: inserts three rows. Nothing is updated or deleted.
+-- A row the base already holds on one of the three dates stays when it states the
+-- figure and the unit of the decree. IF IT STATES ANOTHER, THE FILE STOPS, names it and
+-- loads nothing: half a decree would withhold a figure no text gives (the rate of 2026
+-- with the cap of 2027). docs/RUNBOOK.md, «Corregir una cifra de ley», says how to
+-- correct that row. Paychecks already calculated keep their figures; a run not approved
+-- yet takes the new ones when it is calculated again.
 --
 -- CONTRACT: schema data, compatible. No DDL, no row-level-security change:
 -- legal_parameters is a global reference table (080). It changes the ISR withheld,
 -- the net pay and the SubsidioCausado of the payroll CFDI of 2027.
+-- ROLLBACK: a new migration that deletes, of the three keys and dates, only the rows this
+-- file inserted: `created_by` empty and the URL and note written below. One a person
+-- imported has an author or another note, and stays.
 -- ============================================================
+
+DO $discrepancies$
+DECLARE
+  named text;
+BEGIN
+  SELECT string_agg(
+           concat_ws(' ', p.key, 'from', p.effective_from::text, 'holds', coalesce(p.value, 'no value'), p.unit)
+             || concat_ws(' ', ', and the decree says', d.value, d.unit) || ' (its source: ' || p.source_url || ')',
+           '; ' ORDER BY p.key COLLATE "C", p.effective_from)
+    INTO named
+    FROM legal_parameters p
+    JOIN (VALUES
+      ('employment_subsidy.uma_monthly_rate', DATE '2027-01-01', '0.1782', 'rate'),
+      ('employment_subsidy.uma_monthly_rate', DATE '2027-02-01', '0.1713', 'rate'),
+      ('employment_subsidy.monthly_income_cap', DATE '2027-01-01', '12699.3900', 'MXN')
+    ) AS d (key, effective_from, value, unit) ON d.key = p.key AND d.effective_from = p.effective_from
+   WHERE p.jurisdiction = 'MX'
+     AND (p.unit <> d.unit
+          -- 0.17820 is the figure of the decree; a repeal and a text that is no number are not.
+          OR CASE WHEN p.value ~ '^[0-9]+([.][0-9]+)?$' THEN p.value::numeric <> d.value::numeric ELSE true END);
+  IF named IS NOT NULL THEN
+    RAISE EXCEPTION '429: legal_parameters already holds another figure for the employment subsidy of 2027: %. Nothing was changed. Correct it against the DOF of 28-12-2026 and run the migrations again: docs/RUNBOOK.md, «Corregir una cifra de ley».', named;
+  END IF;
+END
+$discrepancies$;
 
 INSERT INTO legal_parameters (jurisdiction, key, effective_from, value, unit, source_url, source_note)
 VALUES
