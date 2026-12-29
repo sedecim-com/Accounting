@@ -361,19 +361,28 @@ describe('PR 2 · a received PUE posted by any door', () => {
   });
 
   // MNE-001-1437: 80.00 of IEPS is in the total and in no figure of the check, so the
-  // refusal names the way out instead of asking for a draft that cannot exist.
+  // refusal says how much and names the inbox beside the edit.
   it('T8 · a CFDI with another tax is refused naming the inbox; a wrong draft of a plain one, the edit', async () => {
-    const ieps = '<cfdi:Traslado Base="1000.00" Impuesto="003" TipoFactor="Tasa" TasaOCuota="0.080000" Importe="80.00"/>';
-    const withIeps = xml().replaceAll('</cfdi:Traslados>', `${ieps}</cfdi:Traslados>`)
-      .replace('TotalImpuestosTrasladados="160.00"', 'TotalImpuestosTrasladados="240.00"').replace('Total="1160.00"', 'Total="1240.00"');
+    const withIeps = (base: string, tax: string, taxes: string, total: string) => xml()
+      .replaceAll('</cfdi:Traslados>',
+        `<cfdi:Traslado Base="${base}" Impuesto="003" TipoFactor="Tasa" TasaOCuota="0.080000" Importe="${tax}"/></cfdi:Traslados>`)
+      .replace('TotalImpuestosTrasladados="160.00"', `TotalImpuestosTrasladados="${taxes}"`).replace('Total="1160.00"', `Total="${total}"`);
     const lines: ApprovedLine[] = [
       { account_code: '6100', debit: 1080 }, { account_code: '1135', debit: 160 }, { account_code: '2110', credit: 1240 },
     ];
-    const refused = (await approveDraft(lines, withIeps)) as Error;
+    const refused = (await approveDraft(lines, withIeps('1000.00', '80.00', '240.00', '1240.00'))) as Error;
     expect(refused).toMatchObject({ code: 'CFDI_RECONCILIATION_FAILED' });
-    expect(refused.message).toMatch(/carries 80\.00 of other taxes .*`mnemosine review`.*`mnemosine bill inbox run [0-9a-f-]{36}`/);
+    expect(refused.message).toMatch(/leaves 80\.00 outside these figures.*`mnemosine review`.*`mnemosine bill inbox run [0-9a-f-]{36}`/);
     const plain = (await approveDraft([{ account_code: '6100', debit: 1240 }, { account_code: '2110', credit: 1240 }])) as Error;
     expect(plain.message).toMatch(/Correct the draft \(e in `mnemosine review`\)/);
+
+    // 0.02 apart is above the tolerance of one figure and still fits, a cent in each of two.
+    const cents = () => withIeps('0.25', '0.02', '160.02', '1160.02');
+    const at = (expense: number, owed: number): ApprovedLine[] => [
+      { account_code: '6100', debit: expense }, { account_code: '1135', debit: 160 }, { account_code: '2110', credit: owed },
+    ];
+    expect(((await approveDraft(at(1000, 1160), cents())) as Error).message).toMatch(/leaves 0\.02 outside these figures.*correct it \(e in/);
+    expect(await approveDraft(at(1000.01, 1160.01), cents())).toBeUndefined();
   });
 });
 

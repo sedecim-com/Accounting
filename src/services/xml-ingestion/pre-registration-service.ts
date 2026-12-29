@@ -2754,12 +2754,14 @@ export async function registrarFacturaDeBorradorAprobado(
   });
   const mismatches = figures.filter((c) => c.entry.minus(c.cfdi).abs().gt(tolerance));
   if (mismatches.length > 0) {
-    // IEPS or a local tax is in the total and in none of the figures: no draft can match such a CFDI.
+    // What the CFDI's own total leaves apart. IEPS or a local tax does it, and this check asks for
+    // neither. It is no proof that no draft fits: the tolerance is per figure, so two of them can
+    // absorb a remainder that is above it.
     const other = money(preReg.x_total)
       .plus(sumTax(summary.retenciones, '001')).plus(sumTax(summary.retenciones, '002'))
       .minus(money(preReg.x_subtotal)).plus(money(preReg.x_descuento)).minus(sumTax(summary.traslados, '002'));
     const remedy = other.abs().gt(tolerance)
-      ? `The CFDI carries ${other.toFixed(2)} of other taxes (IEPS or a local tax, such as lodging), which no draft can match: reject this one in \`mnemosine review\` and record the CFDI with \`mnemosine bill inbox run ${preReg.id}\`.`
+      ? `The CFDI's own total leaves ${other.toFixed(2)} outside these figures, as IEPS or a local tax (lodging) does. If the draft can be brought within the tolerance, correct it (e in \`mnemosine review\`) and approve again; if not, reject it there and record the CFDI with \`mnemosine bill inbox run ${preReg.id}\`.`
       : 'Correct the draft (e in `mnemosine review`) and approve again.';
     throw new AccountingError(
       'CFDI_RECONCILIATION_FAILED',

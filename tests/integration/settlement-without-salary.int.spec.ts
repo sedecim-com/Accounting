@@ -100,8 +100,8 @@ describe('Decision review #1502 — POST /finiquito refuses an employee with no 
       return r.body.data as { total: string; indemnity_note: string | null };
     };
     const [en, es, left] = [await ask('despido', 'en'), await ask('despido', 'es-MX'), await ask('renuncia', 'en')];
-    expect(en.indemnity_note).toMatch(/^NOT INCLUDED: this total carries no indemnity.*LFT art\. 48/);
-    expect(es.indemnity_note).toMatch(/^NO INCLUIDA: este total no lleva indemnización.*LFT art\. 48/);
+    expect(en.indemnity_note).toMatch(/^NOT INCLUDED: this total carries no indemnity.*chooses between.*LFT art\. 48.*art\. 50 instead.*not counted twice/);
+    expect(es.indemnity_note).toMatch(/^NO INCLUIDA: este total no lleva indemnización.*elige entre.*LFT art\. 48.*en su lugar.*art\. 50.*no se cuentan dos veces/);
     expect(left.indemnity_note).toBeNull();
   }, 120_000);
 });
