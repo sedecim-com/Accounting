@@ -259,12 +259,12 @@ export async function applyMigrations(
     logOperatorError(error, 'Migration failed:');
     fallo = true;
   } finally {
-    // Cut before the question was answered, the policies did not run either.
-    if (fallo && !compatible) console.error(RUN_AGAIN);
     if (compatible && !(await applyHardening(client, options.hardeningPath))) {
       console.error(RUN_AGAIN);
       fallo = true;
     }
+    // It failed before it knew whether the database is newer: the policies did not run either.
+    if (fallo && !compatible) console.error(RUN_AGAIN);
     // After the hardening, which also must not interleave with another run.
     // If the connection is gone the server already dropped the lock with it.
     // A false here means this session never held it: the lock was taken on
