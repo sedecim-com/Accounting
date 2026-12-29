@@ -39,7 +39,9 @@ import type { TranslationKey } from '../../../i18n/index.js';
 // ============================================================
 
 interface CfdiStampResult {
+  paycheck_id: string;
   cfdi_uuid: string;
+  cfdi_status: 'stamped' | 'failed';
   provider_used: string;
   xml: string;
   fecha_timbrado: string | Date;
@@ -448,7 +450,9 @@ ${perceptionsNode}${deductionsNode.xml}${subsidyOtherPayment?.xml ?? ''}${leaves
   if (written.rowCount !== 1) throw stampNotRecorded(paycheckId, issued.cfdi, undefined);
 
   return {
+    paycheck_id: paycheckId,
     cfdi_uuid: stamp.uuid,
+    cfdi_status,
     provider_used: stamp.provider_used,
     xml,
     fecha_timbrado: stamp.fecha_timbrado,

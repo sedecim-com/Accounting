@@ -425,7 +425,19 @@ router.get('/pay-runs/:id', requirePermission('payroll:read'), requireEntityAcce
 }));
 
 // ---------- MX CFDI payroll (Nomina complement) ----------
-router.post('/paychecks/:id/cfdi-nomina', declararRiesgoRuta({ riesgo: 'externo', escribe: 'TIMBRA el CFDI de nomina ante un PAC' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+// CONTRACT (MNE-001-1392): the record of the request keeps the summary, not the
+// document sent to the PAC, so `xml` is only in the first answer to an
+// Idempotency-Key. No answer carries the stamped one: keeping it is MNE-001-901.
+const receiptSummary = (body: unknown): unknown => {
+  const { data: { xml: _file, ...summary }, ...rest } = body as { data: Record<string, unknown> };
+  return { ...rest, data: summary };
+};
+
+const STAMP_WRITES =
+  'TIMBRA el CFDI de nomina ante un PAC. ' +
+  'With an Idempotency-Key, data.xml is only in the first answer: the record of the request keeps the summary, not the file';
+
+router.post('/paychecks/:id/cfdi-nomina', declararRiesgoRuta({ riesgo: 'externo', recorded: receiptSummary, escribe: STAMP_WRITES }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const result = await generateAndStampCfdiNomina(
     req.params.id,
     { tenantId: req.tenantId!, userId: req.user!.user_id },
@@ -498,7 +510,18 @@ router.post('/form-940', declararRiesgoRuta({ riesgo: 'escritura', escribe: 'tax
 }));
 
 // ---------- USA NACHA ----------
-router.post('/nacha', declararRiesgoRuta({ riesgo: 'irreversible', escribe: 'direct_deposit_batches + paychecks.direct_deposit_batch_id; produce la instruccion de pago que el banco ejecuta' }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
+// CONTRACT (MNE-001-1348): the record of the request keeps the summary, not the
+// file, so `content` is only in the first answer to an Idempotency-Key.
+const summaryOnly = (body: unknown): unknown => {
+  const { data: { content: _file, ...summary }, ...rest } = body as { data: Record<string, unknown> };
+  return { ...rest, data: summary };
+};
+
+const NACHA_WRITES =
+  'direct_deposit_batches + paychecks.direct_deposit_batch_id; produce la instruccion de pago que el banco ejecuta. ' +
+  'With an Idempotency-Key, data.content is only in the first answer: the record of the request keeps the summary, not the file';
+
+router.post('/nacha', declararRiesgoRuta({ riesgo: 'irreversible', recorded: summaryOnly, escribe: NACHA_WRITES }), requirePermission('payroll:approve'), requireEntityAccess, asyncHandler(async (req: Request, res: Response) => {
   const { pay_run_id, company_info } = req.body;
   if (!pay_run_id || !company_info) throw new ValidationError('pay_run_id, company_info required');
   // TEN-11 (#235): the file carries every employee's account DECRYPTED, and a
