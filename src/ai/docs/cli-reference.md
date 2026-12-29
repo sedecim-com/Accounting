@@ -241,9 +241,9 @@ Options:
   -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
   -p, --provider <name>    Model provider (see: mnemosine providers)
   -m, --model <model>      Override the profile model
-  --continue               Resume the latest session of this terminal/entity
-                           (transcript continuity; the model context starts
-                           fresh)
+  --continue               Resume the latest session of this terminal/entity;
+                           the model gets its earlier turns with your first
+                           message
   --resume <id>            Resume a specific session by id (see: mnemosine
                            sessions)
   --no-banner              Suppress the startup banner (also:

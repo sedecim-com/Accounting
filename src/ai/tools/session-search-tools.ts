@@ -7,8 +7,9 @@ import type { ToolDeps } from './observer.js';
 // ============================================================
 // SESSION RECALL TOOL (read-only)
 // Exposes searchSessions as session_search. Recall is strictly
-// on-demand: past transcripts are NEVER injected into the live
-// context automatically — this tool is the only path to them.
+// on-demand: the transcripts of OTHER sessions are NEVER injected
+// into the live context automatically — this tool is the only path
+// to them, and to the turns a resumed chat left out for length.
 //
 // Transcript snippets echo third-party document content (ingested
 // CFDIs, bank descriptions, webhook bodies) — attacker-influenced.

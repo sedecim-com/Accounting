@@ -748,24 +748,57 @@ export const E5_1: Criterio[] = [
     id: 'resumed-session-rehydrates-history',
     enunciado: 'El «--continue» rehidrata el contexto que promete',
     evaluar: () => {
-      // ROJO HONESTO (S1, hueco confesado de E5.1-b): la propia opción lo
-      // dice — «transcript continuity; the model context starts fresh». Un
-      // usuario que retoma su sesión espera que el agente recuerde la
-      // conversación, no sólo que el transcript se anexe. Verde exige que
-      // las opciones de sesión acepten un historial y que el camino de
-      // --continue lo alimente desde getSessionMessages.
-      const tipos = codigoDe('src/ai/providers/index.ts');
+      // Red from S1 until MNE-001-392: the option said it itself («the model
+      // context starts fresh»). It used to look for the word `historial` in two
+      // files; now it follows the messages from the store to each request. What
+      // the model receives is measured in tests/ai/providers/resumed-history.spec.ts.
       const cli = codigoDe('src/cli/mnemosine.ts');
-      if (!/historial/.test(tipos)) {
-        return falla(
-          'CreateLlmSessionOptions no acepta historial: --continue anexa transcript pero el ' +
-            'modelo arranca en blanco — la rehidratación es trabajo de la familia del agente'
-        );
+      const resumePath: Array<[RegExp, string]> = [
+        [
+          /const transcript = await getSessionMessages\(session\.id\);\s*return \{[^}]*historial: historyFromTranscript\(transcript,/,
+          'the session that --continue or --resume names is read without turning its stored messages into history',
+        ],
+        [/const historial = await earlierTurns\?\.\(ctx\);/, 'buildSession does not ask for the earlier turns before it opens the session'],
+        [/createLlmSessionWithFailover\(providerFlag, ctx, callbacks, \{[^}]*\bhistorial,/, 'buildSession opens the session without the history'],
+      ];
+      for (const [there, missing] of resumePath) if (!there.test(cli)) return falla(missing);
+      if ((cli.match(/callbacks, onChatFailover, earlierTurns\)/g) ?? []).length !== 2) {
+        return falla('one of the two ways `chat` opens its session does not pass the earlier turns');
       }
-      return /historial/.test(cli)
-        ? ok('el camino de --continue alimenta el historial de la sesión')
-        : falla('las opciones aceptan historial y el CLI no lo alimenta');
+
+      const factory = codigoDe('src/ai/providers/index.ts');
+      if ((factory.match(/historial: opts\.historial,/g) ?? []).length !== 2) {
+        return falla('createLlmSession does not hand the history to both runners');
+      }
+      const runners: Array<[string, RegExp]> = [
+        ['src/ai/agent.ts', /this\.messages = boundedHistory\(options\.historial, this\.compactacion\)/],
+        ['src/ai/providers/openai-compat.ts', /this\.history = boundedHistory\(options\.historial, this\.compactacion\)/],
+      ];
+      for (const [file, starts] of runners) {
+        if (!starts.test(codigoDe(file))) return falla(`${file} does not start its conversation from the history it receives`);
+      }
+      return ok('the stored messages of the resumed session reach both runners, each bounded by the window of its profile');
     },
+    mutantes: [
+      {
+        archivo: 'src/cli/mnemosine.ts',
+        de: 'historial: historyFromTranscript(transcript, ',
+        a: 'historial: historyFromTranscript([], ',
+        porque: 'the resume path: the word `historial` is still in the file and the stored messages no longer go with it (MNE-001-392)',
+      },
+      {
+        archivo: 'src/ai/agent.ts',
+        de: 'boundedHistory(options.historial, ',
+        a: 'boundedHistory(undefined, ',
+        porque: 'the Anthropic runner takes the option and starts from nothing: accepted and not honoured (MNE-001-392)',
+      },
+      {
+        archivo: 'src/ai/providers/openai-compat.ts',
+        de: 'boundedHistory(options.historial, ',
+        a: 'boundedHistory(undefined, ',
+        porque: 'the other runner alone: one of the two is not enough, a failover changes from one to the other (MNE-001-392)',
+      },
+    ],
   },
   {
     paquete: 'E5.1',

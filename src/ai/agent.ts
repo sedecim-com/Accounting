@@ -21,6 +21,7 @@ import {
   type ResolvedCompactionConfig,
 } from './providers/config.js';
 import { GroundingGuard, type GroundingOptions } from './grounding.js';
+import { boundedHistory, type SessionHistory } from './session-history.js';
 import { sessionLanguage } from './session-language.js';
 
 // ============================================================
@@ -65,6 +66,8 @@ export interface AgentOptions {
   compaction?: CompactionConfig & Pick<ResolvedCompactionConfig, 'umbralDerivable'>;
   /** Directorio del mnemosine.config.json para resolver la ventana del perfil. */
   cwd?: string;
+  /** The earlier turns of a resumed chat, bounded here by this profile's window (session-history.ts). */
+  historial?: SessionHistory;
   /** Grounding backstop (see grounding.ts); enabled by default. */
   grounding?: GroundingOptions;
   /** Lista blanca de herramientas (tools/superficie.ts); sin ella, todas. */
@@ -123,6 +126,10 @@ export class MnemosineAgent implements LlmSession {
     );
     this.maxDescargasDeMemoria =
       this.compactacion.maxDescargasMemoria ?? MAX_DESCARGAS_MEMORIA_POR_SESION;
+    this.messages = boundedHistory(options.historial, this.compactacion).map((m) => ({
+      role: m.role,
+      content: [{ type: 'text', text: m.text }],
+    }));
     this.language = sessionLanguage(ctx);
     this.grounding = new GroundingGuard(this.language, options.grounding);
     this.tools = buildTools(

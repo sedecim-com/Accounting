@@ -24,7 +24,7 @@ vi.mock('../../src/ai/providers/index.js', async (o) => ({ ...(await o<Record<st
   createLlmSessionWithFailover: vi.fn(async () => { if (world.sessionFails-- > 0) throw new Error('startup failed'); return session; }), createLlmSession: vi.fn(async () => session),
   resolveProfile: () => ({ name: 'anthropic', model: 'm1' }), listProfiles: () => ({ profiles: { anthropic: {}, hermes: {} }, defaultName: 'anthropic' }) }));
 vi.mock('../../src/ai/providers/trial-endpoint.js', () => ({ acceptTrialTermsFor: vi.fn(async () => undefined) }));
-vi.mock('../../src/ai/session-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createSession: vi.fn(async () => 's-new'), getSession: vi.fn(async () => world.resumed),
+vi.mock('../../src/ai/session-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()), createSession: vi.fn(async () => 's-new'), getSession: vi.fn(async () => world.resumed), latestSession: vi.fn(async () => world.resumed),
   getSessionMessages: vi.fn(async () => world.messages), recordTurn: vi.fn(async () => undefined), updateSessionProvider: vi.fn(async () => undefined),
   listSessions: vi.fn(async () => [{ id: 's1', title: null, provider: 'hermes', model: 'h', message_count: 1, last_active_at: '2026-11-21' }]) }));
 vi.mock('../../src/ai/draft-service.js', async (o) => {
@@ -77,6 +77,8 @@ import { fijarInquilinoDeLaOrden, freshRescueIntro, inquilinoPedido, makeAskUser
 import { renderBanner } from '../../src/cli/banner.js';
 import { listeningMismatch, registerWebCommand } from '../../src/cli/web-command.js';
 import { writeTraceCompletion } from '../../src/cli/trace-completion-output.js';
+import { createLlmSessionWithFailover } from '../../src/ai/providers/index.js';
+import { getSessionMessages } from '../../src/ai/session-store.js';
 import { CliError, ExitCode, render } from '../../src/cli/kernel/index.js';
 import { config } from '../../src/config/index.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
@@ -199,9 +201,42 @@ describe('under es-MX, chat speaks Spanish', () => {
     world.resumed = { id: 's1', title: null, provider: 'anthropic', model: 'm1', last_active_at: new Date('2026-11-20T15:00:00Z') };
     world.messages = [{ role: 'user', content: 'hola' }, { role: 'assistant', content: 'saldo' }];
     const out = await es(run('chat', '--resume', 's1'));
-    expect(out).toContain('Se reanuda la sesión s1\n  anthropic · m1 · última actividad 2026-11-20 09:00\ntú> hola\nIA> saldo\n(sólo un recordatorio: el modelo empieza con un contexto en blanco)');
+    expect(out).toContain('Se reanuda la sesión s1\n  anthropic · m1 · última actividad 2026-11-20 09:00\ntú> hola\nIA> saldo\n(sólo los últimos intercambios: con tu primer mensaje, el modelo recibe los turnos anteriores de esta sesión que quepan)');
     world.resumed = null;
     expect(await es(run('chat', '--resume', 'abc'))).toContain('La sesión abc no existe en esta entidad.\n[exit 3]');
+  });
+});
+
+// MNE-001-392: what the chat hands to the session it opens. What each runner does with it is in
+// tests/ai/providers/resumed-history.spec.ts.
+describe('a chat that goes on with a session opens the model with its turns', () => {
+  const opened = () => vi.mocked(createLlmSessionWithFailover).mock.lastCall?.[3]?.historial;
+  const stored = { id: 's1', title: null, provider: 'anthropic', model: 'm1', last_active_at: new Date('2026-11-20T15:00:00Z') };
+  afterEach(() => { world.resumed = null; world.messages = []; });
+
+  it.each([['--continue'], ['--resume', 's1']])('%s: the stored messages and when it was, in the zone of the entity', async (...flags) => {
+    world.resumed = stored;
+    world.messages = [{ role: 'user', content: '¿Cuánto debemos?' }, { role: 'assistant', content: 'Son 19,720.00.' }];
+    await es(run('chat', ...flags));
+    expect(opened()).toEqual({ lastActive: '2026-11-20 09:00 (America/Mexico_City)',
+      messages: [{ role: 'user', text: '¿Cuánto debemos?' }, { role: 'assistant', text: 'Son 19,720.00.' }] });
+  });
+
+  it('--continue with no session, and a chat with no flag, start as always', async () => {
+    expect(await es(run('chat', '--continue'))).toContain('Hasta luego.');
+    expect(opened()).toBeUndefined();
+    world.resumed = stored;
+    await es(run('chat'));
+    expect(opened()).toBeUndefined();
+  });
+
+  it('--continue when the store cannot be read: the chat goes on, without the turns and unrecorded', async () => {
+    world.resumed = stored;
+    vi.mocked(getSessionMessages).mockRejectedValueOnce(new Error('relation ai_messages does not exist'));
+    const out = await es(run('chat', '--continue'));
+    expect(out).toContain('relation ai_messages does not exist');
+    expect(out).toContain('Hasta luego.');
+    expect(opened()).toBeUndefined();
   });
 });
 

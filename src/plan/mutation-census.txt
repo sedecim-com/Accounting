@@ -796,6 +796,9 @@ mirror	memory	E5.1 idempotency-key-honored-and-scoped	src/cli/receipt-command.ts
 mirror	memory	E5.1 idempotency-key-honored-and-scoped	src/cli/payment-command.ts	dos hojas bajo el mismo ámbito se deduplican ENTRE SÍ (la unicidad de idempotency_keys es por tenant+scope+clave), y el ámbito declarado por `payment create` deja de tener llamada propia
 mirror	memory	E5.1 agent-tools-from-risk-registry	src/ai/tools/index.ts	named-not-called: the tool factory re-exports the registry and derives nothing from it. Until MNE-001-693 any file outside the kernel that named the symbol turned this green, and the command manifest names it
 mirror	memory	E5.1 agent-tools-from-risk-registry	src/ai/tools/observer.ts	called-beside-the-factory: an agent module really calls the registry, and buildTools imports only its types, which do not exist at run time, so no tool can come from it
+mirror	memory	E5.1 resumed-session-rehydrates-history	src/cli/mnemosine.ts	the resume path: the word `historial` is still in the file and the stored messages no longer go with it (MNE-001-392)
+mirror	memory	E5.1 resumed-session-rehydrates-history	src/ai/agent.ts	the Anthropic runner takes the option and starts from nothing: accepted and not honoured (MNE-001-392)
+mirror	memory	E5.1 resumed-session-rehydrates-history	src/ai/providers/openai-compat.ts	the other runner alone: one of the two is not enough, a failover changes from one to the other (MNE-001-392)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	una herramienta que NOMBRA una puerta de dinero debe enrojecer, aunque no la llame (la lección del import)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	importing the receivables core must turn red by its MODULE: the name imported is on no list, so only the module fence can catch it (MNE-001-454)
 mirror	memory	E5.1 agent-tools-propose-never-execute	src/ai/tools/ledger-tools.ts	the hand door of an issued CFDI posts an invoice and its entry: a tool that names it must turn red (MNE-001-417)
@@ -1666,6 +1669,9 @@ anchor	src/plan/criteria/e5-1.ts	de: "const AMBITO_DE_COBRO = 'receipt record';"
 anchor	src/plan/criteria/e5-1.ts	de: " scope: 'payment create',",
 anchor	src/plan/criteria/e5-1.ts	de: "import { withInlinedInputSchema } from './inline-schema-refs.js';",
 anchor	src/plan/criteria/e5-1.ts	de: 'export type ToolObserver = (toolName: string, input: unknown) => void;',
+anchor	src/plan/criteria/e5-1.ts	de: 'historial: historyFromTranscript(transcript, ',
+anchor	src/plan/criteria/e5-1.ts	de: 'boundedHistory(options.historial, ',
+anchor	src/plan/criteria/e5-1.ts	de: 'boundedHistory(options.historial, ',
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',
 anchor	src/plan/criteria/e5-1.ts	de: "import { query } from '../../database/connection.js';",
 anchor	src/plan/criteria/e5-1.ts	de: 'envolverDatosDeTerceros(',

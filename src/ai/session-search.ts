@@ -5,10 +5,12 @@ import type { AgentContext } from './context.js';
 // SESSION TRANSCRIPT SEARCH (on-demand recall)
 // Full-text search over ai_messages so the agent can recall
 // facts from PAST sessions (decisions, amounts, classifications)
-// when it needs them — NOTHING is ever injected into the live
-// context automatically; the session_search tool is the only
-// path. That is the design point: unlimited historical recall
-// without inflating every session's context.
+// when it needs them — NOTHING of another session is ever injected
+// into the live context automatically; the session_search tool is
+// the only path. That is the design point: unlimited historical
+// recall without inflating every session's context. The session a
+// person resumes is not another one: its own turns go to the model
+// (session-history.ts), and this finds the ones that did not fit.
 //
 // The tsquery config is 'simple' to mirror the expression GIN
 // index from migration 029 (language-neutral: RFCs, folios and

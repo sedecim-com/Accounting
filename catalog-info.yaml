@@ -864,6 +864,12 @@ external:
     # the session builds (src/ai/providers/anthropic-client.ts): the profile's key or the
     # SDK's own sources, its headers and its host, never the profile's base_url or
     # headers, one 1-token request with no retry (MNE-001-447, #644).
+    # CONTRACT (MNE-001-392): the first request of `chat --continue` and `--resume` carries
+    # the earlier turns of that session as text, the newest whole ones that fit the
+    # profile's window, tool previews inside the third-party fence (src/ai/session-history.ts,
+    # #1431). They go to the provider the chat is resumed with and to the next ones of its
+    # failover chain, whichever one held the session. Before, nothing said earlier was sent.
+    # Rollback: revert the pull request; `chat` without the flag sends nothing, as before.
   - aws-secrets-manager          # backend del vault de credenciales fiscales; local-dev en desarrollo
   - zkverify                     # simulado, sin llamadas reales; lo retira el ADR-0009
 

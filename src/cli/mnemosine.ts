@@ -66,8 +66,10 @@ import {
   listSessions,
   recordTurn,
   updateSessionProvider,
+  type MessageRow,
   type SessionRow,
 } from '../ai/session-store.js';
+import { historyFromTranscript, type SessionHistory } from '../ai/session-history.js';
 import {
   ingestCfdiFiles,
   leftToCodeSummary,
@@ -554,7 +556,8 @@ async function buildSession(
   providerFlag: string | undefined,
   modelFlag: string | undefined,
   callbacks: SessionCallbacks = makeCallbacks(),
-  onFailover?: (from: string, errorType: string, to: string) => void
+  onFailover?: (from: string, errorType: string, to: string) => void,
+  earlierTurns?: (ctx: AgentContext) => Promise<SessionHistory | undefined>
 ): Promise<{ session: LlmSession; ctx: AgentContext }> {
   const ctx = await resolveEntity(entityArg);
   // NVIDIA's hosted trial records what it receives (MNE-001-448): chat and ask
@@ -564,11 +567,14 @@ async function buildSession(
     confirm: stdin.isTTY === true ? confirmAtTerminal : null,
     print: (line) => stderr.write(`${line}\n`),
   });
+  // A resumed chat: the model is born knowing what was said (MNE-001-392).
+  const historial = await earlierTurns?.(ctx);
   // Failover walks the profile's configured chain only on eligible errors
   // (auth/429/5xx/timeout/billing); the winning provider is pinned for the
   // session and surfaced here so the operator always knows who answered.
   const session = await createLlmSessionWithFailover(providerFlag, ctx, callbacks, {
     model: modelFlag,
+    historial,
     // A2: nudge y failover dejan evento (ai_agent_events) — la salud del
     // agente se mide, no se recuerda de leer stderr.
     grounding: {
@@ -586,6 +592,36 @@ async function buildSession(
     },
   });
   return { session, ctx };
+}
+
+/** What `--continue` or `--resume` found in the store, and what of it goes to the model. */
+interface ResumedChat {
+  session: SessionRow;
+  when: string;
+  transcript: MessageRow[];
+  historial: SessionHistory | undefined;
+}
+
+/** The session the flags name, or null when there is none to go on with. A `--resume` id nobody has is not found. */
+async function findResumedChat(
+  ctx: AgentContext,
+  opts: { continue?: boolean; resume?: string },
+  terminalKey: string | null
+): Promise<ResumedChat | null> {
+  let session: SessionRow | null = null;
+  if (opts.resume) {
+    session = await getSession(ctx, opts.resume);
+    if (!session) throw notFound({ key: 'root.chat.session_missing', params: { id: opts.resume } });
+  } else if (opts.continue) {
+    session = await latestSession(ctx, terminalKey ?? undefined);
+  }
+  if (!session) return null;
+  const zone = await zoneFor(ctx);
+  const when = session.last_active_at instanceof Date
+    ? calendarDateTimeIn(zone, session.last_active_at)
+    : String(session.last_active_at);
+  const transcript = await getSessionMessages(session.id);
+  return { session, when, transcript, historial: historyFromTranscript(transcript, `${when} (${zone})`) };
 }
 
 /** One yes/no at the terminal on its own short-lived readline; default No. */
@@ -1527,6 +1563,20 @@ chatCommand
         }
       };
 
+      // Identifies THIS terminal so `--continue` prefers its conversation
+      // when several terminals are open on the same entity.
+      const terminalKey = process.env.TMUX_PANE || process.env.TERM_SESSION_ID || null;
+      // The session to go on with is looked up once the entity is known and
+      // before the model session exists, which is born with its turns. What
+      // fails here is told below, where the transcript starts: it is not a
+      // startup failure to diagnose.
+      let found: { resumed: ResumedChat | null; failure?: { err: unknown } } = { resumed: null };
+      const earlierTurns = async (ctx: AgentContext): Promise<SessionHistory | undefined> => {
+        found = await findResumedChat(ctx, opts, terminalKey)
+          .then((resumed) => ({ resumed }), (err: unknown) => ({ resumed: null, failure: { err } }));
+        return found.resumed?.historial;
+      };
+
       // ─── State-aware startup ───
       // Try the normal startup first: when it works, no diagnosis runs and
       // the happy path pays nothing. Only on failure (or a stashed
@@ -1535,7 +1585,7 @@ chatCommand
       let built: Awaited<ReturnType<typeof buildSession>>;
       try {
         if (chatDbInitError) throw chatDbInitError;
-        built = await buildSession(opts.entity, opts.provider, opts.model, callbacks, onChatFailover);
+        built = await buildSession(opts.entity, opts.provider, opts.model, callbacks, onChatFailover, earlierTurns);
       } catch (startupErr) {
         const state = await detectSetupState({ provider: opts.provider });
         // Ready but startup still failed → a genuine runtime/user error
@@ -1569,7 +1619,7 @@ chatCommand
         // (preAction's initDatabase may have failed before the wizard ran).
         chatDbInitError = null;
         await initDatabase();
-        built = await buildSession(opts.entity, opts.provider, opts.model, callbacks, onChatFailover);
+        built = await buildSession(opts.entity, opts.provider, opts.model, callbacks, onChatFailover, earlierTurns);
       }
       const ctx = built.ctx;
       let session = built.session;
@@ -1598,38 +1648,27 @@ chatCommand
       }
       console.log(c.dim(`${t('root.chat.commands')}\n`));
 
-      // Identifies THIS terminal so `--continue` prefers its conversation
-      // when several terminals are open on the same entity.
-      const terminalKey = process.env.TMUX_PANE || process.env.TERM_SESSION_ID || null;
       try {
-        let resumed: SessionRow | null = null;
-        if (opts.resume) {
-          resumed = await getSession(ctx, opts.resume);
-          if (!resumed) throw notFound({ key: 'root.chat.session_missing', params: { id: opts.resume } });
-        } else if (opts.continue) {
-          resumed = await latestSession(ctx, terminalKey ?? undefined);
-          if (!resumed) console.log(c.dim(`${t('root.chat.no_previous')}\n`));
-        }
+        const { resumed, failure } = found;
+        if (failure) throw failure.err;
+        if (opts.continue && !resumed) console.log(c.dim(`${t('root.chat.no_previous')}\n`));
         if (resumed) {
-          sessionId = resumed.id;
+          const { session: row, when, transcript } = resumed;
+          sessionId = row.id;
           // The session may resume under a different provider than the one
           // that created it: keep the audit row's provenance columns
           // matching the profile actually producing the turns.
           const running = resolveProfile(opts.provider, opts.model);
-          if (running.name !== resumed.provider || running.model !== resumed.model) {
-            const sid = resumed.id;
+          if (running.name !== row.provider || running.model !== row.model) {
+            const sid = row.id;
             recordChain = recordChain
               .then(() => updateSessionProvider(sid, running.name, running.model))
               .catch(transcriptOff);
           }
-          const when = resumed.last_active_at instanceof Date
-            ? calendarDateTimeIn(await zoneFor(ctx), resumed.last_active_at)
-            : String(resumed.last_active_at);
-          console.log(c.dim(t('root.chat.resuming', { id: resumed.id })));
-          console.log(c.dim(`  ${t('root.chat.last_active', { title: resumed.title ?? `${resumed.provider} · ${resumed.model}`, when })}`));
-          // Reminder for the HUMAN only — the transcript continues, but the
-          // model context starts fresh (nothing is replayed into the model).
-          const transcript = await getSessionMessages(resumed.id);
+          console.log(c.dim(t('root.chat.resuming', { id: row.id })));
+          console.log(c.dim(`  ${t('root.chat.last_active', { title: row.title ?? `${row.provider} · ${row.model}`, when })}`));
+          // A reminder for the person: the model was given more than this, the
+          // newest whole turns that fit its window (session-history.ts).
           const [you, ai] = speakers();
           const tail = transcript
             .filter((m) => m.role === 'user' || m.role === 'assistant')

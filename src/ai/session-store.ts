@@ -9,7 +9,7 @@ import type { TurnRecord } from './providers/types.js';
 // HAPPENED (user turns, assistant answers, tool activity), not
 // the provider wire format: a session survives process restarts
 // and provider switches, and `--continue` picks the transcript
-// back up even though the model context starts fresh.
+// back up and gives the model its turns as text (session-history.ts).
 //
 // ai_messages carries no tenant/entity column: every query here
 // reaches it THROUGH ai_sessions, whose tenant_id RLS policy

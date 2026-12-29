@@ -9675,7 +9675,7 @@ QUÉ QUEDA REGISTRADO
   'root.chat.last_active': '{title} · última actividad {when}',
   'root.chat.you': 'tú>',
   'root.chat.ai': 'IA>',
-  'root.chat.reminder': '(sólo un recordatorio: el modelo empieza con un contexto en blanco)',
+  'root.chat.reminder': '(sólo los últimos intercambios: con tu primer mensaje, el modelo recibe los turnos anteriores de esta sesión que quepan)',
   'root.chat.interrupted': 'Interrumpido.',
   'root.chat.seed': 'Se envía tu primer mensaje: "{message}"',
   'root.chat.restarted': 'Conversación reiniciada.',
@@ -15040,8 +15040,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'help.chat.option.provider': 'Proveedor del modelo (ver: mnemosine providers)',
   'help.chat.option.model': 'Sustituye el modelo del perfil',
   'help.chat.option.continue':
-    'Retoma la última sesión de esta terminal y entidad (continúa la transcripción; el contexto ' +
-    'del modelo empieza de cero)',
+    'Retoma la última sesión de esta terminal y entidad; el modelo recibe sus turnos anteriores ' +
+    'con tu primer mensaje',
   'help.chat.option.resume': 'Retoma una sesión por su id (ver: mnemosine sessions)',
   'help.chat.option.no_banner': 'Omite el banner de inicio (también: MNEMOSINE_NO_BANNER=1)',
   'help.compact.description':

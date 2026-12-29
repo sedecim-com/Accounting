@@ -7,6 +7,7 @@ import { createAnthropicClient } from './anthropic-client.js';
 import type { LlmSession, ResolvedProfile, SessionCallbacks } from './types.js';
 import type { CompactionConfig, CompactionResult } from '../compaction.js';
 import type { GroundingOptions } from '../grounding.js';
+import type { SessionHistory } from '../session-history.js';
 import {
   listProfiles,
   resolveCompactionConfig,
@@ -74,6 +75,13 @@ export interface CreateLlmSessionOptions {
    * knows it (MNE-001-446). The failover wrapper forwards it by exclusion.
    */
   onCredential?: (token: string) => void;
+  /**
+   * CONTRACT: the earlier turns of the chat this session goes on with, which
+   * the provider receives (model-providers, catalog-info.yaml; MNE-001-392).
+   * Absent = the model starts with nothing said. Only `chat --continue` and
+   * `--resume` pass it; each runner keeps what fits the window of its profile.
+   */
+  historial?: SessionHistory;
 }
 
 export async function createLlmSession(
@@ -128,6 +136,7 @@ export async function createLlmSession(
     session = new MnemosineAgent(client, ctx, systemBlocks, budgeted, profile.model, profile.name, {
       compaction,
       cwd: opts.cwd,
+      historial: opts.historial,
       grounding: opts.grounding,
       herramientas: opts.herramientas,
     });
@@ -141,6 +150,7 @@ export async function createLlmSession(
     session = new OpenAiCompatSession(client, profile, ctx, systemText, budgeted, {
       compaction,
       cwd: opts.cwd,
+      historial: opts.historial,
       grounding: opts.grounding,
       herramientas: opts.herramientas,
     });
@@ -266,7 +276,12 @@ export async function createLlmSessionWithFailover(
           candidate.name === name ? opts.model : undefined,
           cwd
         );
-        const session = await make(resolved, ctx, callbacks, sessionOpts);
+        // Its own copy of the history: a candidate that fails halfway must not
+        // leave the next one a conversation it already changed.
+        const session = await make(resolved, ctx, callbacks, {
+          ...sessionOpts,
+          historial: structuredClone(sessionOpts.historial),
+        });
         const text = await session.runTurn(userInput, signal);
         return { session, text };
       },
@@ -293,6 +308,9 @@ export async function createLlmSessionWithFailover(
       return firstTurn(userInput, signal);
     },
     reset(): void {
+      // Before the first turn there is no session to empty: the history a
+      // resumed chat still waits to send goes too, or /new would not be new.
+      sessionOpts.historial = undefined;
       live?.reset();
     },
     async compact(signal?: AbortSignal): Promise<CompactionResult | null> {
