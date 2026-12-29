@@ -1016,7 +1016,7 @@ describe('el factor de actualización y la trampa de las bases', () => {
   it('el factor coincide con el cálculo de la LISR hecho a mano', async () => {
     // LISR art. 6 fr. II: índice del mes MÁS RECIENTE entre el del MÁS
     // ANTIGUO. 132.373 / 125.564, al diezmilésimo.
-    const aMano = new Decimal('132.373').dividedBy('125.564').toDecimalPlaces(4, Decimal.ROUND_HALF_UP);
+    const aMano = new Decimal('132.373').dividedBy('125.564').toDecimalPlaces(4, Decimal.ROUND_DOWN);
     expect(aMano.toFixed(4)).toBe('1.0542');
 
     const r = await factorEntrePeriodos({ anio: 2023, mes: 1 }, { anio: 2023, mes: 12 });

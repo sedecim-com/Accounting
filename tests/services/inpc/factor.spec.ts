@@ -15,7 +15,7 @@ import { AccountingError, ValidationError } from '../../../src/utils/errors.js';
  *
  * Los casos de bases distintas son el motivo de que este archivo exista: la
  * división SIEMPRE da un número, y el número que sale de cruzar la base
- * 2010=100 con la base 2018=100 es 0.7669 — plausible, revisable, firmable y
+ * 2010=100 con la base 2018=100 es 0.7668 — plausible, revisable, firmable y
  * sin significado alguno. Ninguna aritmética lo detecta; sólo la guarda.
  *
  * Sin Postgres a propósito (el molde es conversion.ts de R4): los factores a
@@ -59,17 +59,17 @@ describe('factorDeActualizacion — el número a mano', () => {
     expect(factorDeActualizacion(idx(2020, 1, '100'), idx(2021, 1, '120')).factor).toBe('1.2000');
   });
 
-  it('redondea half-up, no half-even: 1.33545 sube a 1.3355', () => {
-    // 133.545 / 100 = 1.33545 exacto. Half-even daría 1.3354 y el papel de
-    // trabajo del despacho no cuadraría contra el del SAT por un diezmilésimo.
-    expect(factorDeActualizacion(idx(2018, 7, '100'), idx(2024, 3, '133.545')).factor).toBe('1.3355');
+  it('is cut at the ten-thousandth, not rounded: 1.33545 stays at 1.3354 (CFF art. 17-A, last paragraph)', () => {
+    // 133.545 / 100 = 1.33545 exactly. «Hasta el diezmilésimo» is where the calculation stops: the SAT
+    // prints 142.645 / 137.424 = 1.03799… as 1.0379 (RMF 2026, rule 7.1).
+    expect(factorDeActualizacion(idx(2018, 7, '100'), idx(2024, 3, '133.545')).factor).toBe('1.3354');
   });
 
   it('acepta más decimales para el papel de trabajo', () => {
     const r = factorDeActualizacion(idx(2022, 12, '126.478'), idx(2023, 12, '132.373'), {
       decimales: 6,
     });
-    expect(r.factor).toBe('1.046609');
+    expect(r.factor).toBe('1.046608');
     expect(r.decimales).toBe(6);
   });
 
@@ -94,7 +94,7 @@ describe('factorDeActualizacion — el número a mano', () => {
 describe('factorDeActualizacion — LA GUARDA DE BASES', () => {
   it('SE NIEGA cuando las dos puntas no comparten base', () => {
     // Enero de 2018 vale 128.832 en la base 2010=100 y 98.795 en la base
-    // 2018=100: son el mismo mes en dos escalas. Cruzarlas da 0.7669, que
+    // 2018=100: son el mismo mes en dos escalas. Cruzarlas da 0.7668, que
     // pasa cualquier revisión de vista y no significa nada.
     const err = atrapar(() =>
       factorDeActualizacion(idx(2018, 1, '128.832', B2010), idx(2024, 3, '133.555', B2018))

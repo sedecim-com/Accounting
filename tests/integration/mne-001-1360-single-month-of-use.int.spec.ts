@@ -29,7 +29,7 @@ import { investmentDeductionSchedule, type InvestmentDeduction } from '../../src
 //         The sale: 60,000.00 - 6,000.00 = 54,000.00 -> 56,160.00; a loss of
 //         16,160.00.
 //   BELOW acquired 1 November 2025, sold the same day. 130.0000 / 130.5000 =
-//         0.9962, taken as 1 (CFF art. 17-A): 1,500.00; 55,500.00 pending.
+//         0.9961, taken as 1 (CFF art. 17-A): 1,500.00; 55,500.00 pending.
 //   NOV   in use from 20 November 2026: December only. 1.0000, 1,500.00.
 //   SAME  acquired 1 January 2026, sold 15 February: the month before its only
 //         month is before its acquisition. No time passed to update by (art.
@@ -127,8 +127,8 @@ describe('an asset used one month only in the year (LISR art. 31)', () => {
   });
 
   it('a factor below 1 is taken as 1, in both schedules', () => {
-    expect(year.BELOW).toMatchObject({ factor: '0.9962', factor_applied: '1.0000', updated_deduction: '1500.00', blocked: null });
-    expect(sales.BELOW).toMatchObject({ factor: '0.9962', pending: '55500.00', updated: '55500.00', result: '-15500.00', blocked: null });
+    expect(year.BELOW).toMatchObject({ factor: '0.9961', factor_applied: '1.0000', updated_deduction: '1500.00', blocked: null });
+    expect(sales.BELOW).toMatchObject({ factor: '0.9961', pending: '55500.00', updated: '55500.00', result: '-15500.00', blocked: null });
   });
 
   it('put in use on 20 November, its only complete month is December, and the update ends in November', () => {

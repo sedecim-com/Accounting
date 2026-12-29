@@ -3868,9 +3868,9 @@ export const POLICY_CATALOG: PolicySpec[] = [
       'months, so it is an election to make on purpose, not a default. The ledger does not say which expense serves ' +
       'only taxed acts (inc. a, credited whole) or only exempt ones (inc. b, not creditable), so the month\'s ' +
       'proportion is applied to all the IVA paid: that overstates the credit for an exempt-only expense and ' +
-      'understates it for a taxed-only one, and the workpaper warns every time. Unverified assumption: the proportion ' +
-      'is used as an exact quotient; if the Declaraciones y Pagos form captures it to a fixed number of decimals, the ' +
-      'credit can differ by cents.',
+      'understates it for a taxed-only one, and the workpaper warns every time. The proportion is cut at the fourth ' +
+      'decimal before it multiplies, as CFF art. 17-A (last paragraph) orders for every factor and proportion; the ' +
+      'Declaraciones y Pagos form holds four decimals.',
     whyAsking:
       'The law gives both proportions and the choice is the taxpayer\'s. The annual one smooths the months, and once ' +
       'chosen it must be kept for sixty months.',

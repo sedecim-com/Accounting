@@ -10,6 +10,7 @@ import {
   entityUsesCashBasisIva, ivaReclassificationsFor, reclassRoles, resolveInvoiceMetodoPago,
 } from '../accounting/iva-cash-basis.js';
 import type { BorderRegion, BorderRegionDeclaration } from '../jurisdiction/border-region.js';
+import { cutTaxRatio } from './tax-ratio.js';
 import { saleSources, type SaleSource } from './sale-sources.js';
 import { netUnstated, unstatedSaleFinding, type UnstatedSale } from './unstated-sales.js';
 import { RESTITUTION_RULE_SINCE, issuedCreditNotesOfRange, negated, type NoteGapCause } from './issued-credit-notes.js';
@@ -315,20 +316,20 @@ export interface Proration {
   /** Taxed acts plus the exempt and no objeto bases collected. Four decimals. */
   totalActs: string;
   /**
-   * taxedActs / totalActs, shown to six decimals; the arithmetic uses the exact
-   * quotient. How many decimals the Declaraciones y Pagos form captures is an
-   * unverified premise, like the rounding's (see the key's rationale).
+   * taxedActs / totalActs, cut at the fourth decimal (CFF art. 17-A, last
+   * paragraph) and shown to six. It is the figure that multiplies: the close
+   * draft and the DIOT take it from here and do not divide the acts again.
    */
   factor: string;
   /** IVA acreditable paid in the month, every rate. Four decimals. */
   paid: string;
-  /** paid × taxedActs / totalActs: what is credited. Four decimals. */
+  /** paid × factor: what is credited. Four decimals. */
   creditable: string;
   /**
    * Decision review #1516 · present only when some expense account states its
    * destination: the VAT paid credited whole (art. 5o. fr. V inc. a), not
    * credited (inc. b) and prorated (inc. c), which sum to `paid`. Then
-   * `creditable` is taxedOnly + mixed × taxedActs / totalActs.
+   * `creditable` is taxedOnly + mixed × factor.
    */
   destinations?: { taxedOnly: string; exemptOnly: string; mixed: string };
 }
@@ -386,8 +387,8 @@ export function actsOf(
  * The proportion of LIVA art. 5 fr. V over the acts collected in `reference`.
  * No exempt or no objeto act there, and no VAT on an expense used only for
  * such acts, means nothing to prorate: null, and the IVA paid is credited
- * whole. The quotient is not rounded before it multiplies: the law states a
- * proportion, not a number of decimals.
+ * whole. The quotient is cut at the fourth decimal before it multiplies: CFF
+ * art. 17-A orders every proportion calculated «hasta el diezmilésimo».
  *
  * Decision review #1516: `classified` is the part of `paid` on expenses used
  * only for taxed acts (inc. a, credited whole) and only for non-taxed ones
@@ -405,7 +406,7 @@ export function prorate(
   if (!acts.notTaxed.greaterThan(0) && exemptOnly.isZero()) return null;
   const total = acts.taxed.plus(acts.notTaxed);
   // With no act at all in the reference, nothing says the mixed VAT serves a non-taxed act: credited whole.
-  const factor = total.greaterThan(0) ? acts.taxed.dividedBy(total) : new Decimal(1);
+  const factor = total.greaterThan(0) ? cutTaxRatio(acts.taxed.dividedBy(total)) : new Decimal(1);
   const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);
   return {
     method,

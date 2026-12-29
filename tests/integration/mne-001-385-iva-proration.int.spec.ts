@@ -24,8 +24,8 @@ import { JournalEntryType } from '../../src/types/index.js';
 //   2027-01  sale PUE 1 000 at 16 % (160) · purchase PUE 500 at 16 % (80), paid
 //
 // Monthly (default):
-//   May:  3 000 / 4 500 → 160 × 3 000 / 4 500 = 106.6667 creditable
-//         cents 480 − 106.67 = 373.33 · whole 480 − 107 = 373
+//   May:  3 000 / 4 500 = 0.6666, cut (CFF art. 17-A) → 160 × 0.6666 = 106.6560 creditable
+//         cents 480 − 106.66 = 373.34 · whole 480 − 107 = 373
 //   Jan:  no exempt act collected: nothing to prorate, 80 whole → 160 − 80 = 80
 // Annual (prior year):
 //   Jan 2027 over 2026: 3 000 / (3 000 + 1 500 + 1 500) = 0.5 → 80 × 0.5 = 40
@@ -182,23 +182,23 @@ afterAll(async () => {
 const line = (wp: IvaWorkpaper, key: string) => wp.settlement?.lines.find((l) => l.key === key);
 
 describe('the month proportion (inc. c) by default', () => {
-  it('May: 3 000 taxed of 4 500 collected, 160 paid, 106.6667 credited', () => {
+  it('May: 3 000 taxed of 4 500 collected, 160 paid, 106.6560 credited', () => {
     expect(mayMonthly.figures.charged.exento).toEqual({ base: '1500.0000', iva: '0.0000' });
     expect(mayMonthly.figures.proration).toEqual({
       method: 'monthly',
       reference: { desde: '2026-05-01', hasta: '2026-05-31' },
       taxedActs: '3000.0000',
       totalActs: '4500.0000',
-      factor: '0.666667',
+      factor: '0.666600',
       paid: '160.0000',
-      creditable: '106.6667',
+      creditable: '106.6560',
     });
   });
 
-  it('only the credited share subtracts: 373.33 in cents, 480 − 107 = 373 whole', () => {
+  it('only the credited share subtracts: 373.34 in cents, 480 − 107 = 373 whole', () => {
     expect(line(mayMonthly, 'creditable.tasa16.iva')).toMatchObject({ cents: '160.00', sign: 0 });
-    expect(line(mayMonthly, 'creditable.prorated')).toMatchObject({ cents: '106.67', whole: '107', sign: -1 });
-    expect(mayMonthly.settlement?.resultCents).toBe('373.33');
+    expect(line(mayMonthly, 'creditable.prorated')).toMatchObject({ cents: '106.66', whole: '107', sign: -1 });
+    expect(mayMonthly.settlement?.resultCents).toBe('373.34');
     expect(mayMonthly.settlement?.resultWhole).toBe('373');
   });
 
@@ -206,7 +206,7 @@ describe('the month proportion (inc. c) by default', () => {
     const codes = mayMonthly.findings.map((h) => h.codigo);
     expect(codes).not.toContain('IVA-WP-PRORATION-NOT-APPLIED');
     const warning = mayMonthly.findings.find((h) => h.codigo === 'IVA-WP-PRORATION-OVER-ALL-PAID')?.mensaje;
-    expect(warning).toMatch(/^El IVA pagado del mes \(160\.0000\) se acredita en la proporción 0\.666667/);
+    expect(warning).toMatch(/^El IVA pagado del mes \(160\.0000\) se acredita en la proporción 0\.666600/);
     // It errs both ways, and says which.
     expect(warning).toMatch(/sobrestimado por un gasto sólo de actos exentos y subestimado por uno sólo de gravados/);
     // The ledger still holds all the IVA paid: the proration is the workpaper's.

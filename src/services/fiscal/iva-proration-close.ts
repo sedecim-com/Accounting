@@ -22,8 +22,8 @@ import { destinationLinesOfBills, IVA_PRORATION_CLOSE_PRODUCER } from './credit-
 // THE PLAN reads the month's paper and writes nothing. Of each bill the paper
 // credits in the month, each line takes its share of the bill's VAT (by line
 // VAT, as `destinationSharesOfBills`) and its destination, its own or its
-// account's: exempt_only goes out whole, mixed × (1 − taxed acts / all acts),
-// taxed_only stays. Summed per account, at the cent: DR each expense account,
+// account's: exempt_only goes out whole, mixed × (1 − the paper's
+// proportion), taxed_only stays. Summed per account, at the cent: DR each expense account,
 // CR the 1130 role account for the sum, dated the month's last day. Bank fees
 // and received credit notes have no bill line to go to: their share is named
 // (`notAllocated`) and stays in 1130.
@@ -95,8 +95,7 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
     const paper = await buildIvaWorkpaper({ ...scope, year, month: mm, client: c });
     const proration = paper.figures.proration;
     if (!proration) return refuse('nothing_to_move', { month });
-    const total = new Decimal(proration.totalActs);
-    const factor = total.greaterThan(0) ? new Decimal(proration.taxedActs).dividedBy(total) : new Decimal(1);
+    const factor = new Decimal(proration.factor);
 
     const bills = paper.contributions.creditable.filter((x) => x.documentKind === 'bill');
     const lines = await destinationLinesOfBills(c, scope.entityId, bills.map((b) => b.documentId));

@@ -350,6 +350,7 @@ mirror	memory	E1.2 fees-without-withholding-follow-the-panel	src/services/xml-in
 mirror	memory	E1.2 fees-without-withholding-follow-the-panel	src/services/xml-ingestion/pre-registration-service.ts	the firm answers the panel and ingestion keeps holding every fee: the answer never reaches the classifier
 mirror	memory	E1.2 fees-without-withholding-follow-the-panel	src/services/accounting/period-close.ts	the fees recorded as issued never reach the close checklist: the LISR 27-V warning is promised and not shown
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the IVA paid is credited whole next to exempt acts: the creditable IVA is overstated
+mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the mixed VAT is credited by the exact quotient and not by the proportion cut at the ten-thousandth (CFF art. 17-A, last paragraph)
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-workpaper.ts	the VAT of an expense used only for exempt acts is prorated instead of never credited (art. 5o. fr. V inc. b, decision review #1516)
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/credit-destination.ts	a bill line that serves other acts than its account is credited by its account (decision review #1516, migration 387)
 mirror	memory	E1.2 iva-workpaper-prorates-mixed-activities	src/services/fiscal/iva-proration-close.ts	the close draft takes the credited share of the mixed VAT out of 1130 instead of the share not credited (art. 5o. fr. V inc. c)
@@ -1222,6 +1223,7 @@ anchor	src/plan/criteria/e1-2.ts	de: '.every((k) => PROFESSIONAL_SERVICE_PREFIXE
 anchor	src/plan/criteria/e1-2.ts	de: 'unwithheldFees: unwithheldFees.value,',
 anchor	src/plan/criteria/e1-2.ts	de: "AND 'record_as_issued' IN (cc.facts->>'feesWithoutWithholding', cc.facts->>'withholdingMismatch')",
 anchor	src/plan/criteria/e1-2.ts	de: 'creditable: q4(taxedOnly.plus(mixed.times(factor))),',
+anchor	src/plan/criteria/e1-2.ts	de: 'cutTaxRatio(acts.taxed.dividedBy(total))',
 anchor	src/plan/criteria/e1-2.ts	de: 'const mixed = new Decimal(paid).minus(taxedOnly).minus(exemptOnly);',
 anchor	src/plan/criteria/e1-2.ts	de: "const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';",
 anchor	src/plan/criteria/e1-2.ts	de: 'acc.mixed = acc.mixed.plus(share.times(new Decimal(1).minus(factor)));',

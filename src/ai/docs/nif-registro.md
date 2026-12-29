@@ -95,9 +95,10 @@ cumplir). Consecuencias de registro:
   periodo el mes inmediato anterior al que corresponda la mitad del periodo».
   El factor es el del art. 6 fr. II, «dividiendo el Índice Nacional de Precios
   al Consumidor del mes más reciente del periodo, entre el citado índice
-  correspondiente al mes más antiguo de dicho periodo», a cuatro decimales, y
-  nunca menor que 1: el CFF art. 17-A (https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf,
-  «Última Reforma DOF 09-04-2026», misma copia) dice que «Cuando el resultado
+  correspondiente al mes más antiguo de dicho periodo», cortado en el
+  cuarto decimal y nunca menor que 1: el CFF art. 17-A (https://www.diputados.gob.mx/LeyesBiblio/pdf/CFF.pdf,
+  «Última Reforma DOF 09-04-2026», misma copia) manda calcular los factores
+  «hasta el diezmilésimo» y dice que «Cuando el resultado
   de la operación a que se refiere el primer párrafo de este artículo sea
   menor a 1, el factor de actualización que se aplicará … a los valores de
   bienes u operaciones de que se traten, será 1». La cédula da el monto
@@ -347,7 +348,7 @@ definida) — la NIF define QUÉ es PPyE, no el monto mínimo.
   factor 1. Lo mismo vale en la venta. `asset tax-schedule export --year
   <año>` da la cédula por activo: la deducción del calendario fiscal en el
   año, los meses de uso, el INPC del mes de adquisición y el del último mes
-  de la primera mitad con su base, el factor a cuatro decimales (art. 6 fr.
+  de la primera mitad con su base, el factor cortado a cuatro decimales (art. 6 fr.
   II) y la deducción actualizada. Ejemplo: 43,750.00 con índices 130.0000 y
   136.5000 da factor 1.0500 y 45,937.50. Un factor menor que 1 se muestra y
   se aplica 1 (CFF art. 17-A, citado arriba en la venta de activo fijo). Los

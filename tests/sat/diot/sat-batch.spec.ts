@@ -263,7 +263,7 @@ describe('the SAT batch file (2025 layout)', () => {
       const d = diot();
       d.renglones = [withNote(d.renglones[0], 'tasa16', ['1000', '160'], ['100', '16'])];
       d.politicas = [{ clave: 'diot_creditable_iva_proportion', valor: 'workpaper_proration', definida: true }];
-      d.proration = { taxedActs: '1.0000', totalActs: '2.0000' } as DiotConstruida['proration'];
+      d.proration = { taxedActs: '1.0000', totalActs: '2.0000', factor: '0.500000' } as DiotConstruida['proration'];
       expect(fields(d, 12, 13, 22, 23, 36)).toEqual(['1000', '100', '', '72', '72']);
     });
 
@@ -467,8 +467,8 @@ describe('diot_creditable_iva_proportion findings', () => {
 // proporción» (16 %: field 23; import of intangibles and services: 27), and
 // §3.4 a first box of the same name (16 %: field 36; intangibles: 44).
 // Hand figures: May collected 3,000.00 taxed of 4,500.00 (LIVA art. 5o.
-// fr. V, the paper's monthly proportion 0.666667). A vendor's 1,000.00 +
-// 160.00: 160 × 3,000 / 4,500 = 106.6667 → 23 = 107, 36 = 160 − 107 = 53,
+// fr. V, the paper's monthly proportion 0.666600). A vendor's 1,000.00 +
+// 160.00: 160 × 0.6666 = 106.6560 → 23 = 107, 36 = 160 − 107 = 53,
 // and field 22 (exclusively taxed) stays empty.
 // ============================================================
 
@@ -478,9 +478,9 @@ describe('the proportion boxes (MNE-001-1167, §3.3 and §3.4)', () => {
     reference: { desde: '2026-05-01', hasta: '2026-05-31' },
     taxedActs: '3000.0000',
     totalActs: '4500.0000',
-    factor: '0.666667',
+    factor: '0.666600',
     paid: '160.0000',
-    creditable: '106.6667',
+    creditable: '106.6560',
   };
   const prorated = (fill: (d: Desglose) => void, party = 0): DiotConstruida => {
     const d = diot();
@@ -508,7 +508,7 @@ describe('the proportion boxes (MNE-001-1167, §3.3 and §3.4)', () => {
 
   it('a foreign vendor: field 27 and field 44, the import of intangibles and services', () => {
     const f = fieldsOf(prorated((b) => { b.tasa16 = { base: '2000.0000', iva: '320.0000' }; }, 1));
-    // 320 × 2 / 3 = 213.3333 → 213; 320 − 213 = 107.
+    // 320 × 0.6666 = 213.3120 → 213; 320 − 213 = 107.
     expect([f[15], f[25], f[26], f[43], f[22], f[35]]).toEqual(['2000', '', '213', '107', '', '']);
   });
 
@@ -519,7 +519,7 @@ describe('the proportion boxes (MNE-001-1167, §3.3 and §3.4)', () => {
       ivaRetenido: '0.0000', nonCreditableVat: '292.8000', desglose: d.renglones[0].desglose,
     }];
     const f = fieldsOf(d);
-    // 27.20 × 2 / 3 = 18.1333 → 18; 27 − 18 = 9; 320 − 27 = 293.
+    // 27.20 × 0.6666 = 18.1315 → 18; 27 − 18 = 9; 320 − 27 = 293.
     expect([f[21], f[22], f[35], f[36]]).toEqual(['', '18', '9', '293']);
   });
 
@@ -547,7 +547,7 @@ describe('the proportion boxes (MNE-001-1167, §3.3 and §3.4)', () => {
 // exclusively taxed, 19 and 21 proportion; §3.4: 28 and 32 proportion, 29 and
 // 33 «no cumple con requisitos». Hand figures: a vendor's 10,000.00 + 800.00
 // at 8 % → 8 = 10000, 18 = 800 (northern); 10 = 10000, 20 = 800 (southern).
-// Under May's proportion 0.666667: 800 × 2 / 3 = 533.3333 → 19 = 533, 28 =
+// Under May's proportion 0.6666: 800 × 0.6666 = 533.2800 → 19 = 533, 28 =
 // 800 − 533 = 267. A non-deductible 8 % bill of 5,000.00 + 400.00: 29 = 400.
 // ============================================================
 
@@ -596,7 +596,7 @@ describe('the border region boxes (MNE-001-1200, §3.2, §3.3 and §3.4)', () =>
     d.politicas = [{ clave: 'diot_creditable_iva_proportion', valor: 'workpaper_proration', definida: true }];
     d.proration = {
       method: 'monthly', reference: { desde: '2026-05-01', hasta: '2026-05-31' },
-      taxedActs: '3000.0000', totalActs: '4500.0000', factor: '0.666667', paid: '800.0000', creditable: '533.3333',
+      taxedActs: '3000.0000', totalActs: '4500.0000', factor: '0.666600', paid: '800.0000', creditable: '533.2800',
     };
     const f = fieldsOf(d);
     expect([f[7], f[17], f[18], f[27]]).toEqual(['10000', '', '533', '267']);
@@ -631,7 +631,7 @@ describe('the border region boxes (MNE-001-1200, §3.2, §3.3 and §3.4)', () =>
 describe('diot_creditable_iva_proportion findings against the paper\'s proportion (MNE-001-1167)', () => {
   const proration = {
     method: 'monthly' as const, reference: { desde: '2026-05-01', hasta: '2026-05-31' },
-    taxedActs: '3000.0000', totalActs: '4500.0000', factor: '0.666667', paid: '0.0000', creditable: '0.0000',
+    taxedActs: '3000.0000', totalActs: '4500.0000', factor: '0.666600', paid: '0.0000', creditable: '0.0000',
   };
   const codes = (value: string, exempt: string, p: typeof proration | null, defined = true) =>
     proportionFindings({ value, defined }, exempt, p).map((h) => `${h.severidad}:${h.codigo}`);

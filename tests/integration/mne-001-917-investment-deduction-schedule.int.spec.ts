@@ -28,7 +28,7 @@ import { t } from '../../src/i18n/index.js';
 //        has the same month and the same factor.
 //   DROP 60,000.00 on 2026-04-01: nine months 13,500.00. Odd: the month
 //        before the middle one (August) is July. 133.0000 / 133.9000 =
-//        0.9933, shown; 1 is applied -> 13,500.00.
+//        0.9932, shown; 1 is applied -> 13,500.00.
 //   GAP  acquired in March 2026: no INPC for March.
 //   BASE acquired in May 2026: its half ends in August, on another base.
 // Total of the three computed: 69,250.00 -> 71,797.50.
@@ -139,7 +139,7 @@ describe('the deduction of investments of the year (LISR art. 31)', () => {
 
   it('a factor below 1 is shown and not applied', async () => {
     expect(await rowOf('DROP')).toMatchObject({
-      months: 9, latest_month: '2026-07', deduction: '13500.00', factor: '0.9933', factor_applied: '1.0000',
+      months: 9, latest_month: '2026-07', deduction: '13500.00', factor: '0.9932', factor_applied: '1.0000',
       updated_deduction: '13500.00', blocked: null,
     });
   });
