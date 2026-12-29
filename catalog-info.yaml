@@ -694,8 +694,8 @@ external:
     # day of the employment, and the quota sheet counts the days its amounts paid; both read the
     # whole period before. The paychecks of POST /v1/payroll/pay-runs/:id/calculate withhold and
     # accrue IMSS and INFONAVIT for the days of the employment only, and its `warnings` may
-    # carry the reasons employment_ended, hired_after_period, leave_past_termination and
-    # quota_days_overcharged. A paycheck already calculated keeps its amounts and its days.
+    # carry the reasons employment_ended, hired_after_period, leave_past_termination,
+    # quota_days_overcharged, quota_month_moved and quota_month_not_charged. A paycheck already calculated keeps its amounts and its days.
     # A paycheck whose period had others charging quotas also stores what the period owed, by side,
     # in calculation_details.contributions_charged_by_other_paychecks_of_period.owed.
     # When another paycheck of the period charged quotas over other days, the later one stores
@@ -703,13 +703,21 @@ external:
     # calculation_details.quota_days.months; the liability by month and the quota sheet read it
     # instead of splitting it over all its days. With only the later one approved the sheet
     # shows the days it charged, where it showed every day of the period.
+    # Those months are signed: when an approved run charged in one month what another owes, the
+    # paycheck calculated later stores what it moves, below zero in the month it takes it from,
+    # and the months still add up to its amounts. A liability row by run may then be negative;
+    # the month's sum is what is owed. Nothing is taken from a run not approved nor from a month
+    # with an IMSS or INFONAVIT liability no longer pending: quota_month_not_charged says it, and
+    # approving a run that moves quotas out of a month settled since it was calculated is refused
+    # with payrun.approve.month_settled_meanwhile (409). calculation_details.imss_certified_leave
+    # gains `dates`, every certified day of the period; the sheet counts each once.
     # Two calculations of runs of one pay period wait for each other; a calculation whose months
     # do not add up to its amounts is refused with payrun.calculate.changed_meanwhile (409).
     # The findings of `pay-run approve` may carry the new code quotas_no_paycheck_charges: a
     # paycheck charged less because another one had charged, and those left do not charge what
-    # is owed (POST /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of
+    # is owed in some month, on some side; it names the month and the amounts (POST /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of
     # such a paycheck too, where it was silent; share_in_already_settled_month is no longer
-    # said of a run that charged nothing in the month.
+    # said of a run that charged nothing in the month, and is said of the month a run takes quotas from.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
     # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,

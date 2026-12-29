@@ -1706,9 +1706,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.imss_patronal_en_cero':
     'La corrida tiene {count} recibo(s) mexicanos y el IMSS patronal suma cero. Revisa el SBC de esos trabajadores: sin él no hay cuota que acumular y el costo laboral de la corrida queda corto.',
   'payroll.finding.quotas_no_paycheck_charges':
-    '{count, plural, one {# recibo cobró} other {# recibos cobraron}} menos IMSS e INFONAVIT porque otra corrida ya los había cobrado, y los recibos que quedan ya no cobran todo lo que se debe, porque esa corrida se volvió a calcular o se corrigió una fecha de baja: {rows}. Esas cuotas se siguen debiendo. Vuelve a pagar al trabajador en una corrida de esos días, o recalcula la corrida que no esté aprobada.',
-  'payroll.finding.quotas_no_paycheck_charges.period': '{employee}, recibo del {start} al {end}: los recibos que quedan de ese periodo no cobran todas sus cuotas',
-  'payroll.finding.quotas_no_paycheck_charges.last_day': '{employee}, recibo del {start} al {end}: las cuotas hasta el {terminated}, último día de la relación laboral, no están cobradas completas',
+    '{count, plural, one {# recibo cobró} other {# recibos cobraron}} menos IMSS e INFONAVIT porque otra corrida ya los había cobrado, y los recibos que quedan ya no cobran todo lo que se debe, porque esa corrida se volvió a calcular o se corrigió una fecha de baja: {rows}. Esas cuotas se siguen debiendo. Vuelve a pagar al trabajador en una corrida de esos días, o recalcula la corrida que no esté aprobada. Lo cobrado de más en otro mes no las paga: si ya no hay nada que recalcular, presenta el mes al que le faltan y reclama el exceso del otro.',
+  'payroll.finding.quotas_no_paycheck_charges.period': '{employee}, recibo del {start} al {end}: los recibos que quedan de ese periodo no cobran todas sus cuotas{months}',
+  'payroll.finding.quotas_no_paycheck_charges.last_day': '{employee}, recibo del {start} al {end}: las cuotas hasta el {terminated}, último día de la relación laboral, no están cobradas completas{months}',
+  'payroll.finding.quotas_no_paycheck_charges.month': '; a {month} le faltan {employee} de IMSS del trabajador, {employer} de IMSS del patrón, {infonavit} de INFONAVIT y {credit} de su crédito',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} renglón(es) de cuotas patronales que esta corrida había apuntado por su cuenta se retiraron: `provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. Dejarlos habría duplicado el IMSS patronal del mes.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
@@ -1716,6 +1717,8 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} del mes que inicia el {monthStart}',
   'payroll.finding.share_in_already_settled_month':
     'La corrida cruza el cambio de mes: {days} día(s) cotizados, del {start} al {end}, caen en el mes que inicia el {monthStart}, que ya tiene {settled, select, rows {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados} sua {su cédula de cotejo de cuotas ya generada} other {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados y su cédula de cotejo de cuotas ya generada}}. Esa parte de las cuotas llega después de cerrado el mes: la cédula ya generada la cuenta de menos y, si el renglón del mes ya se depositó, no se reescribe. Presenta la complementaria de ese mes.',
+  'payroll.finding.share_in_already_settled_month.moved_out':
+    'La corrida pasa a otro mes cuotas cobradas en el mes que inicia el {monthStart}, cuya cédula de cotejo de cuotas ya se generó: esa cédula todavía las cuenta. Vuelve a generarla y, si el mes ya se presentó, corrígelo ante el IMSS y el INFONAVIT.',
   'payroll.finding.pasivo_reubicado_de_mes':
     '{count} renglón(es) de pasivo de esta corrida cambiaron de mes en este cierre y el apunte anterior se retiró: cada mes lleva ahora sólo su parte, y dejar los dos habría duplicado el impuesto. Revisa las fechas límite del mes que se vació y del que se llenó.',
   'payroll.finding.pasivo_ya_depositado_no_se_toca':
@@ -15085,7 +15088,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'debe {due_employee} y {due_employer}. Vuelve a calcular esa corrida si no está aprobada; si ya lo está, la diferencia queda por devolver.',
   'payrun.calculate.employment_ended':
     'Empleado {employee}: causó baja el {terminated}, así que el IMSS y el INFONAVIT cuentan {days, plural, =0 {ningún día} one {# día} other {# días}} ' +
-    'del periodo.{last_day, select, unpaid { Ningún otro recibo cobró las cuotas de esa fecha: los últimos días se siguen debiendo.} other {}} ' +
+    'del periodo.{last_day, select, unpaid { Los demás recibos no cobran todas las cuotas hasta esa fecha: los últimos días se siguen debiendo.} other {}} ' +
     'Eso vale si el aviso de baja llegó al IMSS en cinco días hábiles; si se presentó tarde, el patrón ' +
     'debe las cuotas hasta el aviso (LSS art. 37; Ley del INFONAVIT, art. 29 fr. II). Cotéjalo con el SUA.',
   'payrun.calculate.hired_after_period':
@@ -15098,6 +15101,15 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'IMSS del trabajador: {charged_employee}, debe {due_employee}. IMSS del patrón: {charged_employer}, debe {due_employer}. ' +
     'INFONAVIT: {charged_infonavit}, debe {due_infonavit}. Su crédito: {charged_credit}, debe {due_credit}. ' +
     'Vuelve a calcular esa corrida si no está aprobada; si ya lo está, la diferencia queda por devolver.',
+  'payrun.calculate.quota_month_moved':
+    'Empleado {employee}: una corrida aprobada del periodo había cobrado en {from} cuotas que son de {to}. Este recibo las pasa: {amount_employee} de IMSS del trabajador, ' +
+    '{amount_employer} de IMSS del patrón, {amount_infonavit} de INFONAVIT y {amount_credit} de su crédito. A nadie se le cobra otra vez y la corrida aprobada queda igual: ' +
+    'el pasivo y la cédula de cuotas de {from} bajan, y los de {to} suben.',
+  'payrun.calculate.quota_month_not_charged':
+    'Empleado {employee}: ningún recibo cobra lo que le falta a {month}: {amount_employee} de IMSS del trabajador, {amount_employer} de IMSS del patrón, ' +
+    '{amount_infonavit} de INFONAVIT y {amount_credit} de su crédito. Se cobró en {charged_in}, y {because, select, ' +
+    'settled {el pasivo de ese mes ya no está pendiente: presenta {month} y reclama lo cobrado de más en {charged_in}} ' +
+    'other {la corrida que lo cobró no está aprobada: vuelve a calcular esa corrida, o apruébala y vuelve a calcular ésta}}.',
   'payroll.parameter.minimum_wage_general': 'Salario mínimo general',
   'payroll.parameter.minimum_wage_border': 'Salario mínimo de la Zona Libre de la Frontera Norte',
   'payroll.parameter.uma_daily': 'UMA diaria',
@@ -15108,6 +15120,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.approve.aborted': 'Sin cambios: la corrida no se aprobó.',
   'payrun.approve.done': 'Corrida {id} aprobada · {status}',
   'payrun.approve.repeated': 'La corrida {id} ya se aprobó con esta llave: se muestra el resultado grabado · {status}',
+  'payrun.approve.month_settled_meanwhile':
+    'La corrida {id} saca cuotas de {months}, cuyo pasivo dejó de estar pendiente después de calcularla. No se aprobó nada: vuelve a calcular la corrida.',
   'payrun.approve.dry_run': 'Ensayo: la corrida {id} se aprobó y se deshizo; sigue en {status}.',
   'payrun.mark_paid.not_approved': 'La corrida {id} está en {status}: sólo una corrida aprobada se marca pagada. No se escribió nada.',
   // --- pay-schedule (MNE-001-403, #587) · pay-period (MNE-001-404, #613) --

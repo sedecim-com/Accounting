@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js';
 import { query } from '../../../database/connection.js';
-import { daysBetween } from '../../../utils/calendar-date.js';
+import { addCalendarDays, daysBetween } from '../../../utils/calendar-date.js';
+import { ConflictError } from '../../../utils/errors.js';
 import type { Queryable } from '../../../utils/sequence.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from './disability-leave.js';
@@ -37,6 +38,17 @@ import { PTU_EARNING } from './isr-exemption.js';
 // `disability-leave.ts` cannot say it: its months weigh the whole period's
 // IMSS, and here they are amounts of one paycheck, INFONAVIT and credit too.
 //
+// A MONTH CHARGED IN PLACE OF ANOTHER. The date is put back after the second
+// run was approved: the period is charged whole, in the wrong month. A charge of
+// October does not pay September, so what is owed is asked of each month
+// (`monthsLacking`) and never of the total alone. The paycheck being calculated
+// moves it: its months are signed, September what it lacks and October as much
+// less, and still add up to its own columns, zero included. It takes only from
+// an approved run, which nobody calculates again (from another, the month would
+// go below zero when that one is), and never from a month whose quotas are no
+// longer pending: what was paid to the IMSS for October is a refund to claim,
+// not a payment of September. There the month stays not covered, and it is said.
+//
 // A PAYCHECK THAT CHARGED LESS BECAUSE ANOTHER HAD CHARGED leans on a run that
 // can still be calculated again without that worker. What each calculation
 // found is therefore asked again when either run is approved
@@ -66,9 +78,10 @@ type QuotaPart = (typeof QUOTA_PARTS)[number];
 
 /**
  * What one paycheck charged in one month ('YYYY-MM'), to the cent: the months add up to its columns. `days` are
- * the contribution days it charged there, those the others had not, and `leave` how many of them the IMSS certified.
+ * the contribution days it charged there, those the others had not, and `dates` which ones. Below zero, days and
+ * amounts are what it moves to another month.
  */
-export type QuotaMonth = { month: string; days: number; leave: number } & Record<QuotaPart, string>;
+export type QuotaMonth = { month: string; days: number; dates?: string[] } & Record<QuotaPart, string>;
 
 /** A paycheck's quotas with all that says which month they are of. */
 export interface ChargedQuotas extends Record<QuotaPart, Decimal.Value> {
@@ -79,6 +92,19 @@ export interface ChargedQuotas extends Record<QuotaPart, Decimal.Value> {
   quota_months: QuotaMonth[] | null;
 }
 
+/** A paycheck of another run of the period, as the one being calculated reads it. */
+export interface OtherQuotas extends ChargedQuotas {
+  /** Its run is approved or paid: nobody calculates it again. */
+  sealed?: boolean;
+  /** The months of the period with an IMSS or INFONAVIT liability of the entity that is no longer pending. */
+  settled_months?: string[];
+}
+
+/** What a month owes and nobody charged for it, by side, in currency units. */
+export type QuotaGap = { month: string } & Record<QuotaSide, string>;
+
+type SideAmounts = Record<`amount_${QuotaSide}`, string>;
+
 /** What the reader has to look at of the days counted. Every amount is the period's, in currency units. */
 export type QuotaDaysNotice =
   /** `terminated` is the last day counted. `last_day` is 'unpaid' when no paycheck charged that day. */
@@ -87,7 +113,11 @@ export type QuotaDaysNotice =
   /** The IMSS certified days on leave after the termination date (LSS art. 21). */
   | { reason: 'leave_past_termination'; employee: string; terminated: string; to: string }
   /** The period's other paychecks charged more than these days owe: a paycheck never charges less than zero. */
-  | ({ reason: 'quota_days_overcharged'; employee: string; days: number } & Record<`${'charged' | 'due'}_${QuotaSide}`, string>);
+  | ({ reason: 'quota_days_overcharged'; employee: string; days: number } & Record<`${'charged' | 'due'}_${QuotaSide}`, string>)
+  /** An approved run charged in the months `from` what the months `to` owe: this paycheck moves it. */
+  | ({ reason: 'quota_month_moved'; employee: string; from: string; to: string } & SideAmounts)
+  /** The same, not moved: `charged_in` is already settled, or is of a run nobody approved. */
+  | ({ reason: 'quota_month_not_charged'; employee: string; month: string; charged_in: string; because: 'settled' | 'not_approved' } & SideAmounts);
 
 type QuotaSide = 'employee' | 'employer' | 'infonavit' | 'credit';
 
@@ -119,12 +149,51 @@ const QUOTA_SIDES = ['employee', 'employer', 'infonavit', 'credit'] as const;
 type Sides = Record<QuotaSide, Decimal>;
 
 /** The worker's quota counts as theirs, whoever paid it. */
-const sidesOf = (p: ChargedQuotas): Sides => ({
-  employee: new Decimal(p.imss_employee).plus(p.imss_absorbed),
-  employer: new Decimal(p.imss_employer).minus(p.imss_absorbed),
-  infonavit: new Decimal(p.infonavit_employer),
-  credit: new Decimal(p.infonavit_credit),
+const sidesBy = (of: (part: QuotaPart) => Decimal.Value): Sides => ({
+  employee: new Decimal(of('imss_employee')).plus(of('imss_absorbed')),
+  employer: new Decimal(of('imss_employer')).minus(of('imss_absorbed')),
+  infonavit: new Decimal(of('infonavit_employer')),
+  credit: new Decimal(of('infonavit_credit')),
 });
+const sidesOf = (p: ChargedQuotas): Sides => sidesBy((part) => p[part]);
+const sidesIn = (p: ChargedQuotas, month: string): Sides => sidesBy((part) => quotaInMonth(p, part, month));
+const total = (sides: readonly Sides[], side: QuotaSide): Decimal => Decimal.sum(0, ...sides.map((s) => s[side]));
+
+/**
+ * Up to here a month's difference is rounding and stays where it was charged:
+ * the branches of the IMSS may reach the cent one by one (MNE-001-945), in the
+ * paycheck that charged them and in the period it is measured against.
+ */
+const MONTH_ROUNDING = new Decimal('0.15');
+
+/** The calendar days of a paycheck's range, in order. */
+function datesOf({ period_start: start, period_end: end }: Pick<ChargedQuotas, 'period_start' | 'period_end'>): string[] {
+  return start && end ? Array.from({ length: daysBetween(start, end) + 1 }, (_, i) => addCalendarDays(start, i)) : [];
+}
+
+/** Every month these paychecks charged or name, in order. */
+function monthsOf(paychecks: readonly ChargedQuotas[]): string[] {
+  return [...new Set(paychecks.flatMap((p) => [...datesOf(p).map((d) => d.slice(0, 7)), ...(p.quota_months ?? []).map((m) => m.month)]))].sort();
+}
+
+/**
+ * What each month of `due` owes that `paychecks` did not charge in it. `due` is
+ * the period as one paycheck would charge it, split by its days. What another
+ * month was charged in excess covers nothing here.
+ */
+export function monthsLacking(
+  due: ChargedQuotas, paychecks: readonly ChargedQuotas[], rounding: (side: QuotaSide) => Decimal = () => MONTH_ROUNDING
+): QuotaGap[] {
+  return monthsOf([due]).flatMap((month) => {
+    const [owed, charged] = [sidesIn(due, month), paychecks.map((p) => sidesIn(p, month))];
+    const lacks = (side: QuotaSide) => {
+      const left = owed[side].minus(total(charged, side));
+      return left.greaterThan(rounding(side)) ? left.toFixed(2) : '0.00';
+    };
+    const gap = { month, employee: lacks('employee'), employer: lacks('employer'), infonavit: lacks('infonavit'), credit: lacks('credit') };
+    return QUOTA_SIDES.some((side) => gap[side] !== '0.00') ? [gap] : [];
+  });
+}
 
 /** What the period owed at the calculation of this paycheck: with no other charging, what it charged itself. */
 function owedAt(p: PeriodPaycheck): Sides {
@@ -139,26 +208,45 @@ function owedAt(p: PeriodPaycheck): Sides {
   };
 }
 
+/** The same as one paycheck of the period would hold it: its months are those of the days it was calculated for. */
+function periodOwedAt(p: PeriodPaycheck): ChargedQuotas {
+  const owed = owedAt(p);
+  const absorbed = new Decimal(p.imss_absorbed).greaterThan(0) ? owed.employee : new Decimal(0);
+  return {
+    ...p, quota_months: null,
+    imss_employee: owed.employee.minus(absorbed), imss_absorbed: absorbed, imss_employer: owed.employer.plus(absorbed),
+    infonavit_employer: owed.infonavit, infonavit_credit: owed.credit,
+  };
+}
+
 const owesNothing = (owed: Sides) => QUOTA_SIDES.every((side) => owed[side].isZero());
 
 /**
- * Whether the paychecks of a period still charge what it owes, and with `day`,
- * whether they charge that day. By amounts, never by how many paychecks there
- * are or which days they name: one may have charged nothing, or only the part
- * another left.
+ * What the paychecks of a period do not charge of what it owes, by month, or
+ * null when no paycheck measures it; with `day`, of the period that charges
+ * that day. By amounts, never by how many paychecks there are or which days
+ * they name: one may have charged nothing, or only the part another left. And
+ * by month: what one was charged in excess does not cover another.
  *
  * The measure is the last one calculated: it read the SBC and the dates of
  * then, and charged what the others had not. After it a paycheck can only go
  * away. An amount it found in excess is not owed, so losing it uncovers nothing.
  * `paychecks`: one worker's, of one period, the last calculated first.
  */
-export function quotasStillCharged(paychecks: readonly PeriodPaycheck[], day?: string): boolean {
+export function quotaGaps(paychecks: readonly PeriodPaycheck[], day?: string): QuotaGap[] | null {
   const last = paychecks.find((p) => !p.only_ptu && (!day || (p.period_start && p.period_end && p.period_start <= day && day <= p.period_end)));
-  if (!last) return false;
+  if (!last) return null;
   const owed = owedAt(last);
-  if (day && owesNothing(owed)) return false;
+  if (day && owesNothing(owed)) return null;
   const charged = paychecks.map(sidesOf);
-  return QUOTA_SIDES.every((side) => Decimal.sum(0, ...charged.map((c) => c[side])).toDecimalPlaces(2).gte(owed[side].toDecimalPlaces(2)));
+  // A side short in its total is short by the cent: only what another month holds may be rounding.
+  const short = (side: QuotaSide) => total(charged, side).toDecimalPlaces(2).lt(owed[side].toDecimalPlaces(2));
+  return monthsLacking(periodOwedAt(last), paychecks, (side) => (short(side) ? new Decimal(0) : MONTH_ROUNDING));
+}
+
+/** Whether they charge, in each month, all that is owed. */
+export function quotasStillCharged(paychecks: readonly PeriodPaycheck[], day?: string): boolean {
+  return quotaGaps(paychecks, day)?.length === 0;
 }
 
 /**
@@ -185,21 +273,29 @@ async function periodPaychecks(client: Queryable, ctx: { tenantId: string; entit
   return r.rows;
 }
 
-/** Whether some period charges the last day of the employment, as recorded now. `paychecks`: of one worker. */
-function lastDayCharged(paychecks: readonly PeriodPaycheck[]): boolean {
-  return [...new Set(paychecks.map((p) => p.pay_period_id))].some((id) => {
-    const ofPeriod = paychecks.filter((p) => p.pay_period_id === id);
-    return ofPeriod[0].terminated !== null && quotasStillCharged(ofPeriod, ofPeriod[0].terminated);
+/**
+ * What is not charged of the quotas up to the last day of the employment, as
+ * recorded now, in the period that holds it: null when nobody charged any of
+ * them, and none when some period charges them all. `paychecks`: of one worker.
+ */
+function lastDayGaps(paychecks: readonly PeriodPaycheck[]): QuotaGap[] | null {
+  const terminated = paychecks[0]?.terminated;
+  if (!terminated) return null;
+  const gaps = [...new Set(paychecks.map((p) => p.pay_period_id))].flatMap((id) => {
+    const found = quotaGaps(paychecks.filter((p) => p.pay_period_id === id), terminated);
+    return found ? [found] : [];
   });
+  return gaps.find((g) => g.length === 0) ?? gaps[0] ?? null;
 }
 
 /**
  * Whether the paychecks of an earlier period charged the last day of an
- * employment. Without one, its last days owe quotas nobody charged.
+ * employment: the month of that day, and those before it in the period, since a
+ * charge of another month is not theirs. If not, its last days owe quotas.
  * Scope: tenant and entity in the SQL; the employee, resolved by the caller. One statement.
  */
 export async function lastDayWasCharged(ctx: { tenantId: string; entityId: string; employeeId: string }): Promise<boolean> {
-  return lastDayCharged(await periodPaychecks({ query }, { ...ctx, employeeIds: [ctx.employeeId], payPeriodIds: [] }));
+  return lastDayGaps(await periodPaychecks({ query }, { ...ctx, employeeIds: [ctx.employeeId], payPeriodIds: [] }))?.length === 0;
 }
 
 /** A paycheck that charged no quota, or less, because of another one. */
@@ -215,15 +311,17 @@ export interface LeaningPaycheck {
   own: boolean;
   /** Its calculation found the other paycheck. */
   found: boolean;
-  /** The paychecks left still charge what is owed. */
+  /** The paychecks left still charge what is owed, in each month. */
   covered: boolean;
+  /** What each month lacks; none when nobody charged anything there is to measure by. */
+  gaps: QuotaGap[];
 }
 
 /**
  * The paychecks of a run that lean on another run's, and those of the runs
  * approved before it that may lean on this one: it pays their period, or the
  * days their worker left on. Each with whether it is still covered, asked now
- * (`quotasStillCharged`).
+ * (`quotaGaps`).
  *
  * A paycheck whose period owed nothing leans on no other of it, whatever that
  * one charged: its worker had left before, and what covers it is the last day.
@@ -231,7 +329,7 @@ export interface LeaningPaycheck {
  * Scope: tenant and entity in the SQL. Two statements, on the approval's transaction.
  */
 export async function leaningPaychecks(client: Queryable, ctx: { tenantId: string; entityId: string; payRunId: string }): Promise<LeaningPaycheck[]> {
-  const { rows } = await client.query<Omit<LeaningPaycheck, 'on' | 'found' | 'covered'> & {
+  const { rows } = await client.query<Omit<LeaningPaycheck, 'on' | 'found' | 'covered' | 'gaps'> & {
     paycheck_id: string; employee_id: string; pay_period_id: string; leans_on_period: boolean; last_day_found: boolean | null;
   }>(
     `SELECT p.id AS paycheck_id, p.employee_id, e.employee_number AS employee, e.termination_date::text AS terminated, pr.pay_period_id,
@@ -262,9 +360,11 @@ export async function leaningPaychecks(client: Queryable, ctx: { tenantId: strin
     const paychecks = byEmployee.get(employee_id) ?? [];
     const ofPeriod = paychecks.filter((p) => p.pay_period_id === pay_period_id);
     const leaning: LeaningPaycheck[] = [];
-    if (last_day_found !== null) leaning.push({ ...row, on: 'last_day', found: last_day_found, covered: lastDayCharged(paychecks) });
+    const leansOn = (on: LeaningPaycheck['on'], found: boolean, gaps: QuotaGap[] | null) =>
+      leaning.push({ ...row, ...(on === 'period' ? { terminated: null } : {}), on, found, covered: gaps?.length === 0, gaps: gaps ?? [] });
+    if (last_day_found !== null) leansOn('last_day', last_day_found, lastDayGaps(paychecks));
     const own = ofPeriod.find((p) => p.paycheck_id === paycheck_id);
-    if (leans_on_period && own && !owesNothing(owedAt(own))) leaning.push({ ...row, terminated: null, on: 'period', found: true, covered: quotasStillCharged(ofPeriod) });
+    if (leans_on_period && own && !owesNothing(owedAt(own))) leansOn('period', true, quotaGaps(ofPeriod));
     return leaning;
   });
 }
@@ -298,6 +398,11 @@ export function chargedNothingIn(paycheck: ChargedQuotas, month: string): boolea
   return QUOTA_PARTS.every((part) => quotaInMonth(paycheck, part, month).isZero());
 }
 
+/** Whether a paycheck takes from `month` what it moves to another. */
+export function movesOutOf(paycheck: ChargedQuotas, month: string): boolean {
+  return QUOTA_PARTS.some((part) => quotaInMonth(paycheck, part, month).lt(0));
+}
+
 type PaycheckDays = Pick<ChargedQuotas, 'imss_employer' | 'infonavit_employer' | 'period_start' | 'period_end' | 'certified_leave' | 'quota_months'> & {
   /** It charged nothing because the period's other paychecks had, or it pays PTU alone. */
   leans?: boolean;
@@ -305,79 +410,174 @@ type PaycheckDays = Pick<ChargedQuotas, 'imss_employer' | 'infonavit_employer' |
 
 /**
  * The contribution days of `month` that these paychecks of one worker and one
- * period charged, those on certified leave among them.
+ * period charged, and how many of them the IMSS certified.
  *
- * Paychecks over the same days hold them once (MNE-001-658), so of those that
- * stored no months the longest that charged counts. One that stored them adds
- * the days it charged beside the others, none where it charged none. When none
- * charged, the days are of whoever was calculated alone (a worker with no SBC),
- * and never of a paycheck that leaned on one that is not here.
+ * Paychecks over the same days hold them once (MNE-001-658), so those that
+ * stored no months count the days any of them charged. One that stored them adds
+ * the days it charged beside the others, none where it charged none, and takes
+ * off those it moved. When none charged, the days are of whoever was calculated
+ * alone (a worker with no SBC), and never of a paycheck that leaned on one that
+ * is not here.
+ *
+ * A certified date counts once, among the days charged, whichever paychecks
+ * state it: also one that charged nothing. One stored without the dates it knew
+ * of the others' leave says how many days were on leave, and never fewer count.
  */
 export function daysChargedInMonth(paychecks: readonly PaycheckDays[], month: string): { days: number; leave: number } {
-  const plain = paychecks.filter((p) => !p.quota_months).map((p) => {
-    const days = p.period_start && p.period_end
-      ? splitByContributionMonth(p.period_start, p.period_end, 0).find((s) => s.start.slice(0, 7) === month)?.days ?? 0 : 0;
-    const quoted = p.certified_leave?.months.find((m) => m.month === month)?.days ?? days;
-    return { days, leave: days - quoted, leans: p.leans, charged: new Decimal(p.imss_employer ?? 0).plus(p.infonavit_employer ?? 0).greaterThan(0) };
-  });
-  const stored = paychecks.flatMap((p) => p.quota_months?.filter((m) => m.month === month) ?? []);
-  const charged = plain.filter((p) => p.charged);
-  const counted = charged.length > 0 || paychecks.some((p) => p.quota_months) ? charged : plain.filter((p) => !p.leans);
-  const longest = Math.max(0, ...counted.map((p) => p.days));
-  // Of the same days, one that charged nothing may be the one that states the leave.
-  const leave = counted.length > 0 ? Math.max(0, ...plain.filter((p) => p.days === longest).map((p) => p.leave)) : 0;
-  const days = stored.reduce((sum, m) => sum + m.days, longest);
-  return { days, leave: Math.min(days, stored.reduce((sum, m) => sum + m.leave, leave)) };
+  const { days, leave } = daysAndDatesIn(paychecks, month);
+  return { days, leave };
 }
+
+function daysAndDatesIn(paychecks: readonly PaycheckDays[], month: string): { days: number; dates: string[]; leave: number } {
+  const inMonth = (p: PaycheckDays) => datesOf(p).filter((d) => d.startsWith(month));
+  const plain = paychecks.filter((p) => !p.quota_months);
+  const charged = plain.filter((p) => new Decimal(p.imss_employer ?? 0).plus(p.infonavit_employer ?? 0).greaterThan(0));
+  const counted = charged.length > 0 || plain.length < paychecks.length ? charged : plain.filter((p) => !p.leans);
+  const whole = new Set(counted.flatMap(inMonth));
+  const dates = new Set(whole);
+  let days = whole.size;
+  for (const p of paychecks) {
+    for (const m of p.quota_months?.filter((x) => x.month === month) ?? []) {
+      days += m.days;
+      // Stored before its dates were: the last ones, as a termination corrected to a later day adds them.
+      if (m.days > 0) (m.dates ?? inMonth(p).slice(-m.days)).forEach((d) => dates.add(d));
+    }
+  }
+  const certified = new Set(paychecks.flatMap((p) => p.certified_leave?.dates ?? p.certified_leave?.own_dates ?? []));
+  const stated = paychecks.map((p) => {
+    const quoted = p.certified_leave?.dates ? undefined : p.certified_leave?.months.find((m) => m.month === month)?.days;
+    return quoted === undefined ? 0 : inMonth(p).length - quoted;
+  });
+  return { days, dates: [...dates].sort(), leave: Math.max(0, Math.min(days, Math.max([...dates].filter((d) => certified.has(d)).length, ...stated))) };
+}
+
+/** The parts that hold each side; the employer's own is `imss_employer` less what it absorbed. */
+const PARTS_OF_SIDE: Record<QuotaSide, readonly QuotaPart[]> = {
+  employee: ['imss_employee', 'imss_absorbed'], employer: ['imss_employer'], infonavit: ['infonavit_employer'], credit: ['infonavit_credit'],
+};
+const partBy = (of: (part: QuotaPart) => Decimal.Value, part: QuotaPart): Decimal =>
+  part === 'imss_employer' ? sidesBy(of).employer : new Decimal(of(part));
 
 /**
  * What a paycheck charged in each month of its period when the others charged
- * over other days, or null when its days split it: it charged nothing, or every
- * other paycheck charged the same days by them. One over the same days that
- * stored its months did not: it charged what a third left, and what remains is
- * the rest of each month.
+ * over other days, or null when its days split it: every other paycheck charged
+ * the same days by them and that split leaves no month short, or it charged and
+ * moved nothing.
  *
  * Of each side, a month takes what the whole period owes in it (`due`, split as
- * one paycheck of the period would be) less what the others charged for it. A
- * month they charged beyond that takes nothing, never less than zero, and what
- * they charged in excess comes out of the last months: `own` is always the sum.
+ * one paycheck of the period would be) less what the others charged for it, and
+ * a month they charged beyond that takes nothing. If a month is still short, all
+ * was charged already, in another: what that one holds in excess is moved, as
+ * far as approved runs charged it and its liability is pending, and whoever paid
+ * the worker's quota there pays it here. A cent of rounding is not moved, nor an
+ * excess no month lacks. `own` is always the sum.
  */
-export function quotaMonthsLeft(due: ChargedQuotas & { period_start: string; period_end: string }, others: readonly ChargedQuotas[], own: Record<QuotaPart, Decimal.Value>): QuotaMonth[] | null {
-  // The worker's quota is compared as one, whoever bears it in each paycheck.
-  const worker = (of: (part: QuotaPart) => Decimal.Value) => new Decimal(of('imss_employee')).plus(of('imss_absorbed'));
-  const employer = (of: (part: QuotaPart) => Decimal.Value) => new Decimal(of('imss_employer')).minus(of('imss_absorbed'));
-  const housing = (of: (part: QuotaPart) => Decimal.Value) => new Decimal(of('infonavit_employer'));
-  const credit = (of: (part: QuotaPart) => Decimal.Value) => new Decimal(of('infonavit_credit'));
-
+export function quotaMonthsLeft(
+  due: ChargedQuotas & { period_start: string; period_end: string }, others: readonly OtherQuotas[], own: Record<QuotaPart, Decimal.Value>
+): QuotaMonth[] | null {
   const splitAlike = (o: ChargedQuotas) => !o.quota_months && o.period_start === due.period_start && o.period_end === due.period_end;
-  const months = splitByContributionMonth(due.period_start, due.period_end, 0).map((s) => s.start.slice(0, 7));
-  if (others.every(splitAlike)) return null;
+  if (others.every(splitAlike) && monthsLacking(due, [...others, { ...due, ...own }]).length === 0) return null;
 
-  const left = (side: typeof worker): Decimal[] => {
-    let rest = side((part) => own[part]);
-    return months.map((month) => {
-      const charged = Decimal.sum(0, ...others.map((o) => side((part) => quotaInMonth(o, part, month))));
-      const owed = side((part) => quotaInMonth(due, part, month)).minus(charged);
-      const taken = Decimal.min(rest, Decimal.max(0, owed));
-      rest = rest.minus(taken);
-      return taken;
-    });
-  };
-  const [ofWorker, ofEmployer, ofHousing, ofCredit] = [left(worker), left(employer), left(housing), left(credit)];
-  const absorbs = new Decimal(own.imss_absorbed).greaterThan(0);
-  return months.map((month, i) => {
-    const [owed, had] = [daysChargedInMonth([{ ...due, leans: false }], month), daysChargedInMonth(others, month)];
+  const settled = new Set(others.flatMap((o) => o.settled_months ?? []));
+  const sealed = others.filter((o) => o.sealed);
+  const months = monthsOf([due, ...others]).map((month) => {
+    const [owed, had] = [sidesIn(due, month), others.map((o) => sidesIn(o, month))];
+    const left = (side: QuotaSide) => owed[side].minus(total(had, side));
     return {
       month,
-      days: Math.max(0, owed.days - had.days),
-      leave: Math.max(0, owed.leave - had.leave),
-      imss_employee: (absorbs ? new Decimal(0) : ofWorker[i]).toFixed(2),
-      imss_employer: (absorbs ? ofEmployer[i].plus(ofWorker[i]) : ofEmployer[i]).toFixed(2),
-      imss_absorbed: (absorbs ? ofWorker[i] : new Decimal(0)).toFixed(2),
-      infonavit_employer: ofHousing[i].toFixed(2),
-      infonavit_credit: ofCredit[i].toFixed(2),
+      /** What the month still owes, and below zero what it holds in excess. */
+      left: { employee: left('employee'), employer: left('employer'), infonavit: left('infonavit'), credit: left('credit') },
+      took: Object.fromEntries(QUOTA_PARTS.map((part) => [part, new Decimal(0)])) as Record<QuotaPart, Decimal>,
     };
   });
+  type Month = (typeof months)[number];
+  const take = (m: Month, side: QuotaSide, part: QuotaPart, amount: Decimal) => {
+    m.took[part] = m.took[part].plus(amount);
+    m.left[side] = m.left[side].minus(amount);
+  };
+  for (const side of QUOTA_SIDES) {
+    let rest = sidesBy((part) => own[part])[side];
+    const part = PARTS_OF_SIDE[side].find((x) => partBy((y) => own[y], x).greaterThan(0));
+    for (const m of months) {
+      const amount = Decimal.min(rest, Decimal.max(0, m.left[side]));
+      if (part) take(m, side, part, amount);
+      rest = rest.minus(amount);
+    }
+    if (!months.some((m) => m.left[side].greaterThan(MONTH_ROUNDING))) continue;
+    const holders = months.filter((m) => m.left[side].lt(0) && !settled.has(m.month)).reverse();
+    for (const [to, from, x] of months.flatMap((m) => holders.flatMap((h) => PARTS_OF_SIDE[side].map((y) => [m, h, y] as const)))) {
+      const held = Decimal.sum(from.took[x], ...sealed.map((o) => partBy((y) => quotaInMonth(o, y, from.month), x)));
+      const amount = Decimal.min(to.left[side], from.left[side].negated(), held);
+      if (!amount.greaterThan(0)) continue;
+      take(to, side, x, amount);
+      take(from, side, x, amount.negated());
+    }
+  }
+  if (QUOTA_PARTS.every((part) => new Decimal(own[part]).isZero() && months.every((m) => m.took[part].isZero()))) return null;
+
+  // The days go with the amounts: a month left even holds the days it owes, and one still short, or still in excess, as many as it can.
+  const dueDates = datesOf(due);
+  const counted = months.map((m) => {
+    const had = daysAndDatesIn(others, m.month);
+    const dates = dueDates.filter((d) => d.startsWith(m.month));
+    const amounts = QUOTA_PARTS.map((part) => m.took[part]);
+    return {
+      lacks: dates.length - had.days, dates: dates.filter((d) => !had.dates.includes(d)),
+      charges: amounts.some((x) => x.greaterThan(0)), moves: amounts.some((x) => x.lt(0)),
+      even: QUOTA_SIDES.every((side) => m.left[side].abs().lte(MONTH_ROUNDING)),
+    };
+  });
+  const added = counted.reduce((sum, c) => sum + (c.charges ? Math.max(0, c.lacks) : 0), 0);
+  return months.map(({ month, took }, i) => {
+    const { lacks, dates, charges, moves, even } = counted[i];
+    const days = !charges && !moves ? 0 : even ? lacks : charges ? Math.max(0, lacks) : Math.max(Math.min(0, lacks), -added);
+    return {
+      month, days, dates: days > 0 ? dates : [],
+      imss_employee: took.imss_employee.toFixed(2),
+      imss_employer: took.imss_employer.plus(took.imss_absorbed).toFixed(2),
+      imss_absorbed: took.imss_absorbed.toFixed(2),
+      infonavit_employer: took.infonavit_employer.toFixed(2),
+      infonavit_credit: took.infonavit_credit.toFixed(2),
+    };
+  });
+}
+
+/**
+ * What a calculation says of the months: what it moved, and each month the
+ * paychecks of the period leave short though another holds as much in excess.
+ * `months` are its own (`quotaMonthsLeft`), or null when its days split it.
+ */
+export function quotaMonthsNotices(
+  employee: string, due: ChargedQuotas & { period_start: string; period_end: string }, others: readonly OtherQuotas[],
+  own: Record<QuotaPart, Decimal.Value>, months: QuotaMonth[] | null
+): QuotaDaysNotice[] {
+  const paychecks: ChargedQuotas[] = [...others, { ...due, ...own, quota_months: months }];
+  const amounts = (of: Record<QuotaSide, Decimal.Value>): SideAmounts => ({
+    amount_employee: new Decimal(of.employee).toFixed(2), amount_employer: new Decimal(of.employer).toFixed(2),
+    amount_infonavit: new Decimal(of.infonavit).toFixed(2), amount_credit: new Decimal(of.credit).toFixed(2),
+  });
+  const notices: QuotaDaysNotice[] = [];
+  const moved = (months ?? []).map((m) => ({ month: m.month, sides: sidesBy((part) => m[part]) }));
+  const named = (sign: 1 | -1) => moved.filter((m) => QUOTA_SIDES.some((side) => m.sides[side].times(sign).greaterThan(0))).map((m) => m.month).join(', ');
+  if (named(-1)) {
+    const out = (side: QuotaSide) => Decimal.sum(0, ...moved.map((m) => Decimal.max(0, m.sides[side].negated())));
+    notices.push({
+      reason: 'quota_month_moved', employee, from: named(-1), to: named(1),
+      ...amounts({ employee: out('employee'), employer: out('employer'), infonavit: out('infonavit'), credit: out('credit') }),
+    });
+  }
+  const settled = new Set(others.flatMap((o) => o.settled_months ?? []));
+  const inExcess = monthsOf(paychecks).filter((month) => {
+    const [owed, charged] = [sidesIn(due, month), paychecks.map((p) => sidesIn(p, month))];
+    return QUOTA_SIDES.some((side) => total(charged, side).minus(owed[side]).greaterThan(MONTH_ROUNDING));
+  });
+  for (const { month, ...lacks } of monthsLacking(due, paychecks)) {
+    notices.push({
+      reason: 'quota_month_not_charged', employee, month, charged_in: inExcess.join(', '),
+      because: inExcess.some((m) => settled.has(m)) ? 'settled' : 'not_approved', ...amounts(lacks),
+    });
+  }
+  return notices;
 }
 
 /**
@@ -390,25 +590,65 @@ export function monthsHold(months: readonly QuotaMonth[], own: Record<QuotaPart,
 }
 
 /**
- * The paychecks of the period's other runs that charged quotas, each with its
- * days and months. Scope: tenant and entity in the SQL; the employee and the
- * period, resolved by the caller. One statement.
+ * The months ('YYYY-MM') of a period in which the entity has an IMSS or
+ * INFONAVIT liability that is no longer pending. SQL of one column; every
+ * argument is the SQL of a value.
+ */
+const settledMonthsSql = (tenant: string, entity: string, from: string, to: string): string =>
+  `SELECT DISTINCT to_char(l.period_end, 'YYYY-MM') FROM employer_tax_liabilities l
+    WHERE l.tenant_id = ${tenant} AND l.entity_id = ${entity} AND l.tax_type IN ('imss_employer', 'infonavit_employer')
+      AND l.status <> 'pending' AND l.period_end >= date_trunc('month', ${from}) AND l.period_end < date_trunc('month', ${to}) + interval '1 month'`;
+
+/**
+ * The paychecks of the period's other runs that charged quotas or moved them,
+ * by worker, each with its days and months. The caller holds the period's lock,
+ * so a run reads them once for all its workers. Scope: tenant and entity in the
+ * SQL; the period, resolved by the caller. One statement.
  */
 export async function otherQuotasOfPeriod(ctx: {
-  tenantId: string; entityId: string; employeeId: string; payRunId: string; payPeriodId: string;
-}): Promise<ChargedQuotas[]> {
-  const r = await query<ChargedQuotas>(
-    `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}
+  tenantId: string; entityId: string; payRunId: string; payPeriodId: string;
+}): Promise<Map<string, OtherQuotas[]>> {
+  const r = await query<OtherQuotas & { employee_id: string }>(
+    `SELECT p.employee_id, ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, pr.status IN ('approved', 'paid') AS sealed,
+            ARRAY(${settledMonthsSql('$1', '$2', 'pp.period_start', 'pp.period_end')}) AS settled_months
        FROM paychecks p
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
        JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
        JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
-      WHERE p.tenant_id = $1 AND ps.entity_id = $2 AND p.employee_id = $3 AND pr.id <> $4 AND pp.id = $5
+      WHERE p.tenant_id = $1 AND ps.entity_id = $2 AND pr.id <> $3 AND pp.id = $4
         AND pr.status IN ('calculated', 'approved', 'paid')
-        AND (p.imss_employee > 0 OR p.imss_employer > 0 OR p.infonavit_employer > 0 OR p.infonavit_withheld > 0)`,
-    [ctx.tenantId, ctx.entityId, ctx.employeeId, ctx.payRunId, ctx.payPeriodId]
+        AND (p.imss_employee > 0 OR p.imss_employer > 0 OR p.infonavit_employer > 0 OR p.infonavit_withheld > 0
+             OR p.calculation_details #> '{${QUOTA_DAYS_DETAIL},months}' IS NOT NULL)`,
+    [ctx.tenantId, ctx.entityId, ctx.payRunId, ctx.payPeriodId]
   );
-  return r.rows;
+  const byEmployee = new Map<string, OtherQuotas[]>();
+  for (const { employee_id, ...p } of r.rows) byEmployee.set(employee_id, [...(byEmployee.get(employee_id) ?? []), p]);
+  return byEmployee;
+}
+
+/**
+ * Refuses to approve a run that moves quotas out of a month settled since it
+ * was calculated: what was paid for that month would pay another one's in the
+ * books and not at the IMSS. Calculated again, the run says the month lacks them.
+ * Scope: the run, already locked by the caller inside its tenant. One statement.
+ */
+export async function refuseMoveOutOfSettledMonth(client: Queryable, ctx: { tenantId: string; payRunId: string }): Promise<void> {
+  const { rows } = await client.query<{ month: string }>(
+    `SELECT DISTINCT (m ->> 'month') COLLATE "C" AS month
+       FROM paychecks p
+       JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
+       JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
+       JOIN pay_schedules ps ON ps.id = pp.pay_schedule_id AND ps.tenant_id = pp.tenant_id
+      CROSS JOIN LATERAL jsonb_array_elements(p.calculation_details #> '{${QUOTA_DAYS_DETAIL},months}') m
+      WHERE p.tenant_id = $1 AND p.pay_run_id = $2
+        AND (${QUOTA_PARTS.map((part) => `(m ->> '${part}')::numeric < 0`).join(' OR ')})
+        AND m ->> 'month' IN (${settledMonthsSql('p.tenant_id', 'ps.entity_id', 'pp.period_start', 'pp.period_end')})
+      ORDER BY 1`,
+    [ctx.tenantId, ctx.payRunId]
+  );
+  if (rows.length > 0) {
+    throw new ConflictError({ key: 'payrun.approve.month_settled_meanwhile', params: { id: ctx.payRunId, months: rows.map((r) => r.month).join(', ') } });
+  }
 }
 
 export function quotaDaysNotices(args: {

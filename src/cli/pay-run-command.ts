@@ -207,6 +207,8 @@ const NOTICE_TEXT: Readonly<Record<PaycheckNotice['reason'], TranslationKey>> = 
   hired_after_period: 'payrun.calculate.hired_after_period',
   leave_past_termination: 'payrun.calculate.leave_past_termination',
   quota_days_overcharged: 'payrun.calculate.quota_days_overcharged',
+  quota_month_moved: 'payrun.calculate.quota_month_moved',
+  quota_month_not_charged: 'payrun.calculate.quota_month_not_charged',
 };
 
 /** Any warning of `calculatePayRun`, in the language of the terminal. */

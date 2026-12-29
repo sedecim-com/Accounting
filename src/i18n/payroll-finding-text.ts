@@ -1,4 +1,5 @@
 import { t, type Language } from './index.js';
+import { textIn } from '../utils/errors.js';
 import type { HallazgoNomina } from '../services/payroll/mx/isn-calculator.js';
 
 // MNE-001-815 · A payroll finding (`HallazgoNomina`, isn-calculator.ts) carries
@@ -11,7 +12,7 @@ export function findingText(h: Pick<HallazgoNomina, 'mensaje' | 'lists'>, langua
   if (typeof h.mensaje === 'string') return h.mensaje;
   const params: Record<string, string | number> = { ...h.mensaje.params };
   for (const [name, items] of Object.entries(h.lists ?? {})) {
-    params[name] = items.map((i) => t(i.key, i.params ?? {}, language)).join('; ');
+    params[name] = items.map((i) => textIn(i, language)).join('; ');
   }
   return t(h.mensaje.key, params, language);
 }

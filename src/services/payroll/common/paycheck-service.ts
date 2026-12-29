@@ -38,7 +38,8 @@ import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
 import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
-  QUOTA_DAYS_DETAIL, lastDayWasCharged, monthsHold, otherQuotasOfPeriod, quotaDaysNotices, quotaDaysOf, quotaMonthsLeft, type QuotaDaysNotice,
+  QUOTA_DAYS_DETAIL, lastDayWasCharged, monthsHold, otherQuotasOfPeriod, quotaDaysNotices, quotaDaysOf, quotaMonthsLeft, quotaMonthsNotices,
+  type OtherQuotas, type QuotaDaysNotice,
 } from '../mx/quota-days.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
@@ -192,6 +193,8 @@ export interface PaycheckInput {
 /** What the paychecks of one run share, filled by the first paycheck that reads it. */
 export interface RunReadings {
   riskPremiums?: EmployerRiskPremiums;
+  /** What the period's other runs charged, by worker, once a paycheck needs its months (MNE-001-1434). */
+  otherQuotas?: Map<string, OtherQuotas[]>;
   /** How the entity's IMSS quotas reach the cent (MNE-001-945). */
   imssQuotaRounding?: ImssQuotaRounding;
   /** The Social Security wage base on the run's pay date (MNE-001-275). */
@@ -1416,6 +1419,7 @@ export async function calculatePaycheck(
       const workerMonths = imssEeOfPeriod.quota_months ?? [];
       certifiedLeave = {
         own_dates: ownLeaveDates,
+        dates: leaveDates,
         months: (imssErOfPeriod.quota_months ?? []).map((m, i) => {
           const worker = workerMonths[i]?.amount ?? '0';
           // A worker's quota the employer absorbed is on the employer's side, as in `paychecks.imss_employer`.
@@ -1516,30 +1520,35 @@ export async function calculatePaycheck(
     const chargedElsewhere = imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0);
     // What is left of a period other paychecks charged over other days belongs to
     // the months of the days they left out, not to all of its days (MNE-001-1434).
+    // With nothing left, a period across two months may still have been charged in
+    // the wrong one: only the months tell.
     const own = {
       imss_employee: quotaWithheld, imss_employer: employerQuota, imss_absorbed: quotaAbsorbed,
       infonavit_employer: infEr.tax_amount, infonavit_credit: breakdown.infonavit_credit ?? 0,
     };
-    if (chargedElsewhere && quotaDays.start && quotaDays.end && Object.values(own).some((v) => new Decimal(v).greaterThan(0))) {
+    const twoMonths = periodDays.start.slice(0, 7) !== periodDays.end.slice(0, 7);
+    if (
+      !onlyPtu && chargedElsewhere && quotaDays.start && quotaDays.end &&
+      (twoMonths || Object.values(own).some((v) => new Decimal(v).greaterThan(0)))
+    ) {
       const absorbed = minimumWageEarned ? imssEeOfPeriod.tax_amount : 0;
-      const months = quotaMonthsLeft(
-        {
-          imss_employee: new Decimal(imssEeOfPeriod.tax_amount).minus(absorbed), imss_absorbed: absorbed,
-          imss_employer: new Decimal(imssErOfPeriod.tax_amount).plus(absorbed),
-          infonavit_employer: infErOfPeriod.tax_amount, infonavit_credit: creditOfPeriod,
-          period_start: quotaDays.start, period_end: quotaDays.end, certified_leave: certifiedLeave, quota_months: null,
-        },
-        await otherQuotasOfPeriod({
-          tenantId: input.tenant_id, entityId: period.entity_id, employeeId: input.employee_id,
-          payRunId: scope.run.id, payPeriodId: scope.run.pay_period_id,
-        }),
-        own
-      );
+      const due = {
+        imss_employee: new Decimal(imssEeOfPeriod.tax_amount).minus(absorbed), imss_absorbed: absorbed,
+        imss_employer: new Decimal(imssErOfPeriod.tax_amount).plus(absorbed),
+        infonavit_employer: infErOfPeriod.tax_amount, infonavit_credit: creditOfPeriod,
+        period_start: quotaDays.start, period_end: quotaDays.end, certified_leave: certifiedLeave, quota_months: null,
+      };
+      run.otherQuotas ??= await otherQuotasOfPeriod({
+        tenantId: input.tenant_id, entityId: period.entity_id, payRunId: scope.run.id, payPeriodId: scope.run.pay_period_id,
+      });
+      const others = run.otherQuotas.get(input.employee_id) ?? [];
+      const months = quotaMonthsLeft(due, others, own);
       // The run holds its period's lock, so nobody recalculates between the two reads; a month never loses an amount in silence.
       if (months && !monthsHold(months, own)) {
         throw new ConflictError({ key: 'payrun.calculate.changed_meanwhile', params: { id: input.pay_run_id } });
       }
       if (months) quotaDays.months = months;
+      notices.push(...quotaMonthsNotices(emp.employee_number, due, others, own, months));
     }
 
     if (onlyPtu || chargedElsewhere) {

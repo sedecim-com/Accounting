@@ -8,7 +8,7 @@ import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
 import { PTU_EARNING } from '../mx/isr-exemption.js';
 import {
-  chargedNothingIn, chargedQuotasColumns, leaningPaychecks, quotaInMonth, type ChargedQuotas,
+  chargedNothingIn, chargedQuotasColumns, leaningPaychecks, movesOutOf, quotaInMonth, type ChargedQuotas,
 } from '../mx/quota-days.js';
 import {
   basesIsnDeCorrida,
@@ -605,6 +605,12 @@ async function acumular(
         rows: uncovered.map((l) => ({
           key: `payroll.finding.quotas_no_paycheck_charges.${l.on}` as const,
           params: { employee: l.employee, start: l.period_start, end: l.period_end, terminated: l.terminated ?? '' },
+          lists: {
+            months: {
+              join: '',
+              items: l.gaps.map((gap) => ({ key: 'payroll.finding.quotas_no_paycheck_charges.month' as const, params: { ...gap } })),
+            },
+          },
         })),
       },
     });
@@ -771,12 +777,15 @@ async function acumular(
   // is fixed here —a settled month is evidence—, so it is a finding that asks
   // for the complementary filing. A run whose payslips charged nothing in the
   // month adds nothing there and is not named: their days are of the next one
-  // (someone hired in it), or another run had charged that month.
+  // (someone hired in it), or another run had charged that month. The month of
+  // `period_end` is named only when the run takes from it what it moves to
+  // another (MNE-001-1434): its sheet then says more than the month has.
   const endMonth = inicioDeMes(c.period_end);
   for (const s of stretches) {
     const monthStart = inicioDeMes(s.start);
-    if (monthStart === endMonth) continue;
-    if (payslips.rows.every((p) => chargedNothingIn(p, monthStart.slice(0, 7)))) continue;
+    const month = monthStart.slice(0, 7);
+    if (monthStart === endMonth && !payslips.rows.some((p) => movesOutOf(p, month))) continue;
+    if (payslips.rows.every((p) => chargedNothingIn(p, month))) continue;
     const settled = await client.query<{ closed_rows: number; sua_filings: number }>(
       `SELECT (SELECT COUNT(*) FROM employer_tax_liabilities
                 WHERE tenant_id = $1 AND entity_id = $2
@@ -795,7 +804,8 @@ async function acumular(
       severidad: 'aviso',
       periodo: `${s.start} a ${s.end}`,
       mensaje: {
-        key: 'payroll.finding.share_in_already_settled_month',
+        key: payslips.rows.every((p) => chargedNothingIn(p, month) || movesOutOf(p, month))
+          ? 'payroll.finding.share_in_already_settled_month.moved_out' : 'payroll.finding.share_in_already_settled_month',
         params: {
           days: s.days, start: s.start, end: s.end, monthStart, closedRows,
           settled: closedRows === 0 ? 'sua' : suaFilings === 0 ? 'rows' : 'both',
