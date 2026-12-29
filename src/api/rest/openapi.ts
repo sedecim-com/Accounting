@@ -631,7 +631,8 @@ const COMPONENTES: Record<string, unknown> = {
       description:
         'OPTIONAL, and honoured when sent. Same key + same payload replays the recorded ' +
         'response without re-running the act; same key + a different payload is rejected with ' +
-        '409. Sending no key touches nothing. Only success is recorded, and only after the ' +
+        '409. The record is the whole response, or a summary of it where `x-escribe` says so. ' +
+        'Sending no key touches nothing. Only success is recorded, and only after the ' +
         'act, so a retry after a 5xx is not locked out. Whether this should be mandatory on ' +
         'irreversible routes is an open question, named in middleware/idempotencia.ts.',
       schema: { type: 'string', maxLength: LARGO_MAX_CLAVE },
