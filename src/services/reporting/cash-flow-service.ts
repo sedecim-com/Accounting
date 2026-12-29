@@ -158,11 +158,9 @@ async function inquilinoDe(entityId: string): Promise<string | undefined> {
  * informe entero queda inalcanzable— y encima con un error que habla de
  * catálogos de políticas a quien pidió un estado de flujos.
  *
- * Es además la forma que ya tenía la otra mitad de esta familia:
- * `cash-flow-reconcile.ts` envuelve su lectura en el mismo `try`. Que las dos
- * mitades de un mismo informe fallaran distinto ante la misma fila ausente
- * —una devolviendo su defecto y la otra muriendo— es precisamente cómo se
- * acaba con dos estados de flujos del mismo periodo.
+ * La conciliación no vuelve a leer: recibe esta misma lectura con el estado
+ * (`cash_basis`, MNE-001-1301). Dos lecturas de la misma ficha podían dar dos
+ * respuestas para un solo documento.
  *
  * Lo que este catch NO hace es tapar la ausencia: la fila sigue faltando en
  * el panel y `mnemosine pending` no puede preguntarla. Lo que hace es que la
@@ -178,22 +176,33 @@ async function inquilinoDe(entityId: string): Promise<string | undefined> {
  * compartido y la clave queda donde el criterio la busca.
  */
 async function conDefecto(
-  leer: () => Promise<{ value: string }>,
+  leer: () => Promise<{ value: string; defined: boolean }>,
   porOmision: string
-): Promise<string> {
+): Promise<{ value: string; defined: boolean }> {
   try {
-    return (await leer()).value;
+    const { value, defined } = await leer();
+    return { value, defined };
   } catch (err) {
     // An answer the system cannot read is not a panel it cannot reach (MNE-001-1276).
     if (isUnknownPolicyValue(err)) throw err;
-    return porOmision;
+    return { value: porOmision, defined: false };
   }
 }
 
-/** Las tres decisiones del panel que gobiernan este estado, ya resueltas. */
+/** The panel's answers in force, and which of the two the tie-out uses somebody gave. */
+interface PanelReading {
+  policies: PoliticasDeFlujo;
+  defined: { criterion: boolean; untied: boolean };
+}
+
+/** Las decisiones del panel que gobiernan este estado, ya resueltas. */
 export async function politicasDeFlujo(entityId: string): Promise<PoliticasDeFlujo> {
+  return (await readPanel(entityId)).policies;
+}
+
+async function readPanel(entityId: string): Promise<PanelReading> {
   const tenantId = currentTenant() ?? (await inquilinoDe(entityId));
-  if (!tenantId) return POLITICAS_POR_OMISION;
+  if (!tenantId) return { policies: POLITICAS_POR_OMISION, defined: { criterion: false, untied: false } };
   const ctx = { tenantId, entityId };
   const [metodo, efectivo, descuadre, sinClasificar] = await Promise.all([
     conDefecto(() => getPolicy(ctx, 'flujo_efectivo_metodo'), POLITICAS_POR_OMISION.metodo),
@@ -209,10 +218,13 @@ export async function politicasDeFlujo(entityId: string): Promise<PoliticasDeFlu
     conDefecto(() => getPolicy(ctx, 'flujo_efectivo_sin_clasificar'), POLITICAS_POR_OMISION.sinClasificar),
   ]);
   return {
-    metodo: comoMetodo(metodo),
-    cuentasDeEfectivo: comoCriterioDeEfectivo(efectivo),
-    descuadre: comoCriterioDeDescuadre(descuadre),
-    sinClasificar: comoCriterioDeSinClasificar(sinClasificar),
+    policies: {
+      metodo: comoMetodo(metodo.value),
+      cuentasDeEfectivo: comoCriterioDeEfectivo(efectivo.value),
+      descuadre: comoCriterioDeDescuadre(descuadre.value),
+      sinClasificar: comoCriterioDeSinClasificar(sinClasificar.value),
+    },
+    defined: { criterion: efectivo.defined, untied: descuadre.defined },
   };
 }
 
@@ -238,6 +250,36 @@ export interface CuentaDeEfectivo {
 /** One cash account and the way it came into the set (MNE-001-438). */
 export interface ResolvedCashAccount extends CuentaDeEfectivo {
   via: ViaDeEfectivo;
+}
+
+/**
+ * What a statement was built with and its tie-out must use too: the panel's
+ * answers as they were read and the cash accounts they gave (MNE-001-1301).
+ * Read again, either may differ by then, or fail and fall to the default: the
+ * tie would measure other accounts than the ones published, or answer to
+ * another policy.
+ */
+export interface CashBasis {
+  criterion: CriterioDeEfectivo;
+  criterion_defined: boolean;
+  accounts: ResolvedCashAccount[];
+  /** The answer of `flujo_efectivo_descuadre`. */
+  untied: CriterioDeDescuadre;
+  untied_defined: boolean;
+}
+
+const basisOf = ({ policies, defined }: PanelReading, accounts: ResolvedCashAccount[]): CashBasis => ({
+  criterion: policies.cuentasDeEfectivo,
+  criterion_defined: defined.criterion,
+  accounts,
+  untied: policies.descuadre,
+  untied_defined: defined.untied,
+});
+
+/** The basis read now, for figures that no statement of this engine brought. */
+export async function readCashBasis(entityId: string): Promise<CashBasis> {
+  const read = await readPanel(entityId);
+  return basisOf(read, await resolveCashAccounts(entityId, read.policies.cuentasDeEfectivo));
 }
 
 /**
@@ -355,13 +397,13 @@ export async function resolveCashAccounts(
 }
 
 /**
- * The statement's cash accounts, `{ id, code, name }` as `cash_accounts`
- * publishes them: the one resolver, and a refusal when it finds nothing.
+ * The statement's cash accounts: the one resolver, and a refusal when it finds
+ * nothing.
  */
 export async function resolverCuentasDeEfectivo(
   entityId: string,
   criterio: CriterioDeEfectivo
-): Promise<CuentaDeEfectivo[]> {
+): Promise<ResolvedCashAccount[]> {
   const rows = await resolveCashAccounts(entityId, criterio);
   if (rows.length === 0) {
     // También cerrado. Sin cuentas de efectivo no hay contra qué amarrar el
@@ -376,7 +418,7 @@ export async function resolverCuentasDeEfectivo(
         : { key: 'error.VALIDATION_ERROR.cash_flow.no_cash_role' }
     );
   }
-  return rows.map(({ id, code, name }) => ({ id, code, name }));
+  return rows;
 }
 
 // ------------------------------------------------------------
@@ -1051,6 +1093,8 @@ export interface CashFlowStatement extends FlujoIndirecto {
   non_cash_transactions: OperacionSinEfectivo[];
   /** Las cuentas de efectivo contra las que este estado se puede amarrar. */
   cash_accounts: CuentaDeEfectivo[];
+  /** For the tie-out, and not published: the REST route leaves it out. */
+  cash_basis: CashBasis;
   /**
    * Lo que el motor sabe de su propio descuadre. Ausente bajo la política
    * «silencio», que es la que pide publicar el neto sin contrastarlo.
@@ -1114,7 +1158,8 @@ export async function getCashFlowStatement(
 ): Promise<CashFlowStatement> {
   const { startDate, endDate } = cashFlowRange(opts);
   const scale = opts.scale ?? LEDGER_SCALE;
-  const policies = await politicasDeFlujo(entityId);
+  const panel = await readPanel(entityId);
+  const { policies } = panel;
   const metodo = opts.metodo ?? policies.metodo;
   if (metodo === 'directo') rechazarMetodoDirecto();
 
@@ -1232,7 +1277,8 @@ export async function getCashFlowStatement(
     policies,
     ...flujo,
     non_cash_transactions: operaciones,
-    cash_accounts: cuentas,
+    cash_accounts: cuentas.map(({ id, code, name }) => ({ id, code, name })),
+    cash_basis: basisOf(panel, cuentas),
     // «silencio» publica el neto calculado sin contrastarlo. Se omite la
     // auto-comprobación entera en vez de publicarla con el hueco escondido:
     // un cero que no se calculó es peor que un dato ausente.

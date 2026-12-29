@@ -266,7 +266,8 @@ provides:
     # CONTRACT (MNE-001-1301, #1521): GET /v1/reports/cash-flow adds `cash` {opening_balance,
     # movement, closing_balance, statement_movement, difference, ties, policy {key, value,
     # defined}}, the statement tied to the cash of the ledger, and the same in
-    # `comparative.statement`. When it does not tie and the panel key flujo_efectivo_descuadre
+    # `comparative.statement`; each is measured on the `cash_accounts` and under the `policies` its
+    # own statement carries. When it does not tie and the panel key flujo_efectivo_descuadre
     # answers `bloquear` it answers 422 VALIDATION_ERROR (key
     # `error.VALIDATION_ERROR.cash_flow.untied_blocked`), where it used to answer 200 without a
     # word; `avisar`, the default, and `silencio` keep the 200. The message prints the command that

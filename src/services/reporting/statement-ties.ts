@@ -240,7 +240,8 @@ export async function getStatementTies(entityId: string, range: DateRange): Prom
     profitCashFlow = doesNotApply('profit_cash_flow', noCashFlow, range);
     cashChange = doesNotApply('cash_change', noCashFlow, range);
   } else {
-    const cashFlow = await getCashFlowStatement(entityId, range);
+    // The method just read, so that the panel answering otherwise by now does not refuse every tie.
+    const cashFlow = await getCashFlowStatement(entityId, { ...range, metodo: 'indirecto' });
     const { residuo: cash } = await conciliarFlujoDeEfectivo(entityId, { ...range, derivado: cashFlow });
     // CONTRACT (MNE-001-1301): the cash flow never counts the closing entries,
     // so an income statement that does states another figure on purpose.

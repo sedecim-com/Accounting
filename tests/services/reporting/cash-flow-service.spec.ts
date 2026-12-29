@@ -842,11 +842,12 @@ describe('qué cuentas son efectivo', () => {
     expect(await resolveCashAccounts(ENTITY, 'rol')).toEqual([]);
   });
 
-  it('the statement publishes { id, code, name } and never the way in', async () => {
-    mockQuery.mockResolvedValueOnce({ rows: [{ id: 'id-1111', code: '1111', name: 'Banco', via: 'descendiente' }] });
-    const accounts = await resolverCuentasDeEfectivo(ENTITY, 'rol');
-    expect(accounts).toEqual([{ id: 'id-1111', code: '1111', name: 'Banco' }]);
-    expect(Object.keys(accounts[0]).sort()).toEqual(['code', 'id', 'name']);
+  it('the statement publishes { id, code, name } and hands the way in to its tie-out only (MNE-001-1301)', async () => {
+    const bank = { id: 'id-1111', code: '1111', name: 'Banco', via: 'descendiente' };
+    mockQuery.mockResolvedValue({ rows: [] }).mockResolvedValueOnce({ rows: [bank] });
+    const cf = await getCashFlowStatement(ENTITY, { startDate: '2026-01-01', endDate: '2026-01-31' });
+    expect(cf.cash_accounts).toEqual([{ id: 'id-1111', code: '1111', name: 'Banco' }]);
+    expect(cf.cash_basis).toMatchObject({ criterion: 'rol', accounts: [bank] });
   });
 
   it('«lista» is refused once, with both ways out, before any query', async () => {

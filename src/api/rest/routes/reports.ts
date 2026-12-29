@@ -486,8 +486,9 @@ router.get('/cash-flow', requirePermission('reports:read'), requireEntityAccess,
   const chosenMethod = method ? { metodo: metodoPedido(method) } : {};
 
   const tied = async (range: { startDate: string; endDate: string }) => {
-    const statement = await getCashFlowStatement(entityId, { ...range, ...chosenMethod });
-    return { ...statement, cash: await cashOf(entityId, range, statement) };
+    // Its basis is for the tie-out, which reads neither the panel nor the cash accounts again; it is not published.
+    const { cash_basis, ...statement } = await getCashFlowStatement(entityId, { ...range, ...chosenMethod });
+    return { ...statement, cash: await cashOf(entityId, range, { ...statement, cash_basis }) };
   };
 
   // The one range the statement, the tie, the compared dates and the refusal use.

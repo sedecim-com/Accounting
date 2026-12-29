@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, afterEach, vi } from 'vitest';
 import { spawnSync } from 'node:child_process';
 import * as fs from 'node:fs';
 import * as os from 'node:os';
@@ -15,9 +15,25 @@ import { createAccount } from '../../src/services/accounting/account-service.js'
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { reopenPolicy, resolvePolicy, seedPolicies } from '../../src/services/policy/policy-service.js';
+import type { PoliticasDeFlujo } from '../../src/services/reporting/cash-flow-service.js';
 import { getIncomeStatement } from '../../src/services/reporting/report-service.js';
 import { getStatementTies } from '../../src/services/reporting/statement-ties.js';
 import { JournalEntryType } from '../../src/types/index.js';
+
+/** What each reading of a panel key answers, in turn, for the case that sets it; the panel answers the rest. */
+const panel = vi.hoisted(() => ({ readings: {} as Record<string, Array<string | Error>> }));
+vi.mock('../../src/services/policy/policy-service.js', async (importOriginal) => {
+  const real = await importOriginal<typeof import('../../src/services/policy/policy-service.js')>();
+  return {
+    ...real,
+    getPolicy: async (...args: Parameters<typeof real.getPolicy>) => {
+      const next = panel.readings[args[1]]?.shift();
+      if (next instanceof Error) throw next;
+      const read = await real.getPolicy(...args);
+      return next === undefined ? read : { ...read, value: next, defined: true };
+    },
+  };
+});
 
 // ============================================================
 // MNE-001-1301 (#1521) · the statement of cash flows never counts the closing
@@ -69,6 +85,8 @@ type Cash = Record<'opening_balance' | 'movement' | 'closing_balance' | 'stateme
   policy: { key: string; value: string; defined: boolean };
 };
 interface Statement {
+  policies: PoliticasDeFlujo;
+  cash_accounts: Array<{ code: string }>;
   start_date: string;
   end_date: string;
   net_income: string;
@@ -299,5 +317,68 @@ describe('300.00 paid to an account with no section', () => {
     expect(run.status, `${run.out}\n${run.err}`).not.toBe(0);
     expect(run.err).toContain('The period ends (2026-07-01) before it starts (2026-07-31).');
     expect(run.out).not.toContain('Net change in cash');
+  });
+});
+
+// Two sets of cash by the panel's criterion. 300.00 leave the till 1199, which is cash by its subtype and hangs
+// from no role, to an account with no section: by «subtipo» cash moved -300.00, and by «rol» it moved nothing.
+describe('the panel answers otherwise, or not at all, once the statement is built', () => {
+  let f: Fixture;
+  const JULY = 'start_date=2026-07-01&end_date=2026-07-31';
+  const AUGUST = 'start_date=2026-08-01&end_date=2026-08-31&compare=prior-period';
+  const GONE = new Error('the panel does not answer now');
+
+  beforeAll(async () => {
+    f = await crearInquilino('MNE-001-1301 two readings');
+    enterTenant(f.tenantId);
+    await seedPolicies({ tenantId: f.tenantId });
+    const account = (code: string, subtype: string | null, fsCategory: string | null) => createAccount({
+      code, name: `Imported ${code}`, account_type: 'asset', account_subtype: subtype, fs_category: fsCategory,
+      entity_id: f.entityId, normal_balance: 'debit', created_by: f.userId,
+    } as unknown as Parameters<typeof createAccount>[0]);
+    const till = await account('1199', 'cash', 'current_assets');
+    const unplaced = await account('1998', null, null);
+    await post(f, '2026-06-10', till.id, f.cuentas['3100'], '1000.0000');
+    await post(f, '2026-07-10', unplaced.id, till.id, '300.0000');
+  });
+  afterEach(() => { panel.readings = {}; });
+
+  /** The tie answers to the policy its statement carries, and measures the accounts it lists. */
+  const holds = (s: Statement) => {
+    expect(s.cash.policy.value).toBe(s.policies.descuadre);
+    const byTill = s.cash_accounts.some((a) => a.code === '1199');
+    expect(s.cash.movement).toBe(byTill ? '-300.0000' : '0.0000');
+    expect(s).not.toHaveProperty('cash_basis');
+    for (const a of s.cash_accounts) expect(Object.keys(a).sort()).toEqual(['code', 'id', 'name']);
+  };
+
+  it.each([['fails', GONE], ['says avisar', 'avisar']] as const)('bloquear, and the next reading of it %s: still a 422', async (_, next) => {
+    panel.readings = { flujo_efectivo_cuentas_de_efectivo: Array(4).fill('subtipo'), flujo_efectivo_descuadre: ['bloquear', next] };
+    const r = await getCashFlow(f, JULY);
+    expect(r.status).toBe(422);
+    expect(messageOf(r).message).toContain('una diferencia de 300.0000, y la política `flujo_efectivo_descuadre` dice «bloquear»');
+  });
+
+  it.each([['fails', GONE], ['says rol', 'rol']] as const)('subtipo, and the next reading of it %s: the accounts published are the ones measured', async (_, next) => {
+    panel.readings = { flujo_efectivo_cuentas_de_efectivo: ['subtipo', next] };
+    const r = await getCashFlow(f, JULY);
+    expect(r.status).toBe(200);
+    holds(dataOf(r));
+    expect(dataOf(r).cash_accounts.map((a) => a.code)).toEqual(['1199']);
+    expect(dataOf(r).cash).toMatchObject({ movement: '-300.0000', statement_movement: '0.0000', difference: '300.0000', ties: false });
+  });
+
+  it.each([['fails', GONE], ['says otherwise', 'other']] as const)('the compared statement holds to its own reading too, when a later one %s', async (_, next) => {
+    // The last reading differs, whichever of the two statements and their ties makes it.
+    for (const turn of [2, 3, 4]) {
+      const readings = (value: string, other: string) => [...Array(turn - 1).fill(value), next === 'other' ? other : next] as Array<string | Error>;
+      panel.readings = { flujo_efectivo_cuentas_de_efectivo: readings('subtipo', 'rol'), flujo_efectivo_descuadre: readings('silencio', 'bloquear') };
+      const r = await getCashFlow(f, AUGUST);
+      expect(r.status).toBe(200);
+      const { comparative, ...asked } = dataOf(r);
+      expect(asked.cash_accounts.map((a) => a.code)).toEqual(['1199']);
+      expect(asked.cash).toMatchObject({ movement: '0.0000', closing_balance: '700.0000', ties: true, policy: { value: 'silencio' } });
+      holds(comparative!.statement!);
+    }
   });
 });

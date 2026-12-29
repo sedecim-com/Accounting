@@ -388,10 +388,10 @@ Examples:
       const estado = await getCashFlowStatement(ctx.entityId, { startDate, endDate, metodo });
 
       // El movimiento real sale del MISMO módulo que usa `cashflow reconcile`
-      // —una sola implementación del efectivo real— y con el mismo criterio
-      // del panel. Sin esto el estado se publicaría sin nada contra qué
+      // —una sola implementación del efectivo real— y sobre las mismas cuentas
+      // que el estado. Sin esto el estado se publicaría sin nada contra qué
       // contrastarlo, que es como vivió este informe hasta hoy.
-      const efectivo = await movimientoRealDeEfectivo(ctx.entityId, { startDate, endDate });
+      const efectivo = await movimientoRealDeEfectivo(ctx.entityId, { startDate, endDate, basis: estado.cash_basis });
 
       // EL ENCABEZADO DE UN ESTADO FINANCIERO: quién, en qué moneda, de qué
       // periodo, y POR QUÉ MÉTODO. Va a stderr como toda nota, de modo que un
@@ -416,7 +416,7 @@ Examples:
         const compared = await comparedPeriodRange(ctx.entityId, basis, { startDate, endDate });
         const range = { startDate: compared.start_date!, endDate: compared.end_date! };
         const prior = compared.available ? await getCashFlowStatement(ctx.entityId, { ...range, metodo }) : null;
-        const priorRows = prior && [...filasDelEstado(prior), ...filasDelAmarre(prior, await movimientoRealDeEfectivo(ctx.entityId, range))];
+        const priorRows = prior && [...filasDelEstado(prior), ...filasDelAmarre(prior, await movimientoRealDeEfectivo(ctx.entityId, { ...range, basis: prior.cash_basis }))];
         rows = withComparative(rows, priorRows);
         const dates = `${range.startDate} → ${range.endDate}`;
         note(t(compared.available ? 'report.compare.scope' : 'report.compare.unavailable', { basis, dates }));

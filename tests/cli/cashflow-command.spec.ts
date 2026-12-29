@@ -131,6 +131,10 @@ function estado(over: Partial<CashFlowStatement> = {}): CashFlowStatement {
     net_change_in_cash: '73000.0000',
     non_cash_transactions: [],
     cash_accounts: [{ id: 'a1', code: '1110', name: 'Caja y Bancos' }],
+    cash_basis: {
+      criterion: 'rol', criterion_defined: true, untied: 'avisar', untied_defined: true,
+      accounts: [{ id: 'a1', code: '1110', name: 'Caja y Bancos', via: 'rol' }],
+    },
     self_check: {
       unclassified_total: '0.0000',
       candidates: [],
@@ -794,15 +798,21 @@ describe('cashflow generate --compare', () => {
     vi.mocked(informes.comparedPeriodRange).mockResolvedValue({
       basis: 'prior-period', start_date: '2026-06-01', end_date: '2026-06-30', available: true,
     });
+    const asked = estado().cash_basis;
+    const compared = { ...asked, criterion: 'subtipo' as const };
     vi.mocked(motor.getCashFlowStatement)
-      .mockResolvedValueOnce(estado())
-      .mockResolvedValueOnce(estado({ net_income: '20000.0000', operating_activities: { ...estado().operating_activities, net_income: '20000.0000' } }));
+      .mockResolvedValueOnce(estado({ cash_basis: asked }))
+      .mockResolvedValueOnce(estado({ cash_basis: compared, net_income: '20000.0000', operating_activities: { ...estado().operating_activities, net_income: '20000.0000' } }));
     vi.mocked(amarre.movimientoRealDeEfectivo)
       .mockResolvedValueOnce(efectivo())
       .mockResolvedValueOnce(efectivo({ saldo_inicial: '90000.0000', saldo_final: '100000.0000', variacion: '10000.0000' }));
     const r = await correr(['cashflow', 'generate', '--period', '2026-07', '--compare', 'prior-period', '--json']);
     expect(vi.mocked(motor.getCashFlowStatement).mock.calls[1][1]).toEqual({ startDate: '2026-06-01', endDate: '2026-06-30', metodo: undefined });
-    expect(vi.mocked(amarre.movimientoRealDeEfectivo).mock.calls[1][1]).toEqual({ startDate: '2026-06-01', endDate: '2026-06-30' });
+    // Each tie measures the accounts of its own statement, and reads no panel (MNE-001-1301).
+    expect(vi.mocked(amarre.movimientoRealDeEfectivo).mock.calls.map((c) => c[1])).toEqual([
+      { startDate: '2026-07-01', endDate: '2026-07-31', basis: asked },
+      { startDate: '2026-06-01', endDate: '2026-06-30', basis: compared },
+    ]);
     const rows = (JSON.parse(r.out) as { rows: Array<Record<string, string>> }).rows;
     const byName = (name: string) => rows.find((x) => x.name === name)!;
     expect([byName('Net income').amount, byName('Net income').prior_amount, byName('Net income').change_amount]).toEqual([

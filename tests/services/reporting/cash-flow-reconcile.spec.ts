@@ -36,6 +36,7 @@ vi.mock('../../../src/services/reporting/report-service.js', async (importOrigin
 });
 
 import {
+  conciliarFlujoDeEfectivo,
   cuentasDeEfectivo,
   movimientoRealDeEfectivo,
   ROLES_DE_EFECTIVO,
@@ -48,6 +49,7 @@ import {
   queryOpeningAndMovement,
 } from '../../../src/services/reporting/report-service.js';
 import { query } from '../../../src/database/connection.js';
+import { getPolicy } from '../../../src/services/policy/policy-service.js';
 
 const ENTITY = 'aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee';
 const mockQuery = query as unknown as Mock;
@@ -152,6 +154,41 @@ describe('movimientoRealDeEfectivo — the tie-out reads its cash through report
     ).rejects.toThrow(/account role set efectivo/);
     expect(cashReader).not.toHaveBeenCalled();
     expect(mockQuery).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('a statement brings the answers and the accounts it was built with (MNE-001-1301)', () => {
+  const JULY = { startDate: '2026-07-01', endDate: '2026-07-31' };
+  const activity = { total: '0.0000' };
+  const figures = { operating_activities: activity, investing_activities: activity, financing_activities: activity };
+  const basis = {
+    criterion: 'subtipo' as const, criterion_defined: true, untied: 'bloquear' as const, untied_defined: true,
+    accounts: [{ id: 'id-1199', code: '1199', name: 'Imported till', via: 'subtipo' as const }],
+  };
+
+  it('the tie measures those accounts under that answer, and reads neither again', async () => {
+    vi.mocked(getPolicy).mockReset().mockRejectedValue(new Error('the panel does not answer now'));
+    mockQuery.mockResolvedValueOnce({ rows: [{ opening: '1000.0000', movement: '-300.0000' }] });
+    const c = await conciliarFlujoDeEfectivo(ENTITY, { ...JULY, derivado: { ...figures, cash_basis: basis } });
+    expect(c).toMatchObject({
+      politica_descuadre: 'bloquear', politica_descuadre_definida: true, trato: 'bloqueado', hallazgos: { blocking: 1, warning: 0 },
+      efectivo: { criterio: 'subtipo', criterio_definido: true, cuentas: [{ account_id: 'id-1199', via: 'subtipo' }] },
+      residuo: { real: '-300.0000', importe: '300.0000', cuadra: false },
+    });
+    expect(cashReader.mock.calls).toEqual([[ENTITY, { accountIds: ['id-1199'], ...JULY }]]);
+    expect(getPolicy).not.toHaveBeenCalled();
+    expect(resolver).not.toHaveBeenCalled();
+  });
+
+  it('figures typed by hand bring none: the panel is read once, and one it cannot reach gives the defaults', async () => {
+    vi.mocked(getPolicy).mockReset().mockRejectedValue(new Error('the panel does not answer now'));
+    mockQuery
+      .mockResolvedValueOnce({ rows: [{ id: 'id-1110', code: '1110', name: 'Caja y Bancos', via: 'rol' }] })
+      .mockResolvedValueOnce({ rows: [{ opening: '0', movement: '-300.0000' }] });
+    const c = await conciliarFlujoDeEfectivo(ENTITY, { ...JULY, derivado: figures });
+    expect([c.politica_descuadre, c.politica_descuadre_definida, c.efectivo.criterio, c.efectivo.criterio_definido]).toEqual(['avisar', false, 'rol', false]);
+    const keys = vi.mocked(getPolicy).mock.calls.map((call) => call[1]);
+    expect(new Set(keys).size).toBe(keys.length);
   });
 });
 
