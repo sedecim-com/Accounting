@@ -339,7 +339,9 @@ provides:
     # 27.20 as creditable and 292.80 in field 37 (in whole pesos in the SAT file). It used to
     # post 2,000.00 and 320.00 whole and to declare 320.00 as creditable. Catering, a cafeteria
     # or a meal named on the generic key 01010101 answers 422 CFDI_REQUIERE_DECISION until
-    # food_service_kind has an answer.
+    # food_service_kind has an answer. The generic key is asked beside a restaurant or catering key
+    # too, where it stayed whole and deductible, and each answer reaches the concepts it was asked
+    # of: food_service_kind = no_deducible used to take the lodging on the same CFDI to 6900.
     # On a PUE too, a meal billed beside other concepts is cut alone: lodging 10,000.00 and
     # breakfast 500.00 keep 10,042.50 on the expense, where the share used to cut the lodging as
     # well (892.50). And food_service_kind = gasto leaves the expense on the role it had without

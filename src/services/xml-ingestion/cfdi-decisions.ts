@@ -224,18 +224,14 @@ const receivedInvoice = (f: CfdiFacts): boolean => f.direction === 'recibido' &&
 export const isBarBill = (f: CfdiFacts): boolean => receivedInvoice(f) && f.clavesProdServ.includes(BAR_KEY);
 
 /** A catering or work-site cafeteria key: a canteen of LISR art. 28 fr. XXI or an event, not a restaurant by its key. */
-const hasAskedFoodKey = (f: CfdiFacts): boolean =>
-  f.clavesProdServ.some((c) => ASKED_FOOD_PREFIXES.some((p) => c.startsWith(p)));
+const isAskedFoodKey = (key: string): boolean => ASKED_FOOD_PREFIXES.some((p) => key.startsWith(p));
+const hasAskedFoodKey = (f: CfdiFacts): boolean => f.clavesProdServ.some(isAskedFoodKey);
 
-/**
- * A received restaurant meal, by its product key: the class 9010 with no bar, catering
- * or cafeteria key. Only this one is split under the panel's `split_85` unanswered.
- */
-const isRestaurantMeal = (f: CfdiFacts): boolean =>
-  receivedInvoice(f) &&
-  !isBarBill(f) &&
-  !hasAskedFoodKey(f) &&
-  f.clavesProdServ.some((c) => RESTAURANTE_PREFIXES.some((p) => c.startsWith(p)));
+/** A restaurant meal by its product key: the class 9010 with no catering or cafeteria key. */
+const isRestaurantKey = (key: string): boolean => RESTAURANTE_PREFIXES.some((p) => key.startsWith(p)) && !isAskedFoodKey(key);
+
+/** A received CFDI with a restaurant meal by its key and no bar. Only this one is split under the panel's `split_85` unanswered. */
+const isRestaurantMeal = (f: CfdiFacts): boolean => receivedInvoice(f) && !isBarBill(f) && f.clavesProdServ.some(isRestaurantKey);
 
 // Matches Spanish wording in real invoice descriptions — do not translate.
 const MEAL_WORDS = /\b(restaurante|consumo de alimentos|comida)\b/i;
@@ -243,55 +239,66 @@ const MEAL_WORDS = /\b(restaurante|consumo de alimentos|comida)\b/i;
 const GENERIC_KEY = '01010101';
 const namesMealOnGenericKey = (c: ConceptFacts): boolean => c.key === GENERIC_KEY && MEAL_WORDS.test(c.description);
 
+/** The two questions on a meal. Each one asks of its own concepts, and its answer reaches no others. */
+export const RESTAURANT_MEAL = 'consumo_restaurante';
+/** Decision review #1507 · The question on food that is not a restaurant meal by its key. */
+export const FOOD_TO_CONFIRM = 'food_service_kind';
+
+/**
+ * MNE-001-1435 · Which concepts each question is about, by position from 1 (a document's line number). LISR
+ * art. 28 fr. XX limits the consumption in the restaurant, not the hotel night on the same CFDI. The panel's
+ * question takes the restaurant keys; the person's, catering, a cafeteria and the generic key whose description
+ * names a meal, also beside a restaurant key: what that concept was is still unknown. An oven for a restaurant
+ * or food for a dog states by its own key what it is: only a PUE with no other meal reads the word on it.
+ */
+function mealLines(f: CfdiFacts): Record<typeof RESTAURANT_MEAL | typeof FOOD_TO_CONFIRM, number[]> {
+  const linesOf = (is: (c: ConceptFacts) => boolean) => (f.concepts ?? []).flatMap((c, i) => (is(c) ? [i + 1] : []));
+  const restaurant = linesOf((c) => isRestaurantKey(c.key));
+  const toConfirm = linesOf((c) => isAskedFoodKey(c.key) || namesMealOnGenericKey(c));
+  return {
+    [RESTAURANT_MEAL]: restaurant,
+    [FOOD_TO_CONFIRM]: restaurant.length + toConfirm.length > 0 || f.metodoPago === 'PPD' ? toConfirm : linesOf((c) => MEAL_WORDS.test(c.description)),
+  };
+}
+
 /**
  * Decision review #1507 · Food that is not a restaurant meal by its key: catering or a
  * cafeteria, or a meal only its description names. The panel's answer on restaurant
- * meals does not reach it and nothing is split until a person answers for the CFDI.
- * MNE-001-1435: on credit the description is read only of a concept on the generic key. An oven
- * for a restaurant or food for a dog states by its own key what it is, and is not held for a word.
+ * meals does not reach it and it is not split until a person answers for the CFDI.
+ * MNE-001-1435: on credit the description is read only of a concept on the generic key.
  */
 const isFoodToConfirm = (f: CfdiFacts): boolean =>
   receivedInvoice(f) &&
   !isBarBill(f) &&
-  !isRestaurantMeal(f) &&
   (hasAskedFoodKey(f) ||
-    (f.metodoPago === 'PPD'
-      ? (f.concepts ?? []).some(namesMealOnGenericKey)
-      : MEAL_WORDS.test(f.conceptosDescripcion)));
+    mealLines(f)[FOOD_TO_CONFIRM].length > 0 ||
+    (f.metodoPago !== 'PPD' && !isRestaurantMeal(f) && MEAL_WORDS.test(f.conceptosDescripcion)));
 
-/**
- * MNE-001-1435 · Which concepts are the meal, by position from 1 (a document's line number), when the CFDI
- * bills something else beside it: LISR art. 28 fr. XX limits the consumption in the restaurant, not the hotel
- * night on the same CFDI. By key, the class 9010; in a CFDI without one, the concepts on the generic key whose
- * description names the meal. Only a PUE without those either reads the word on any other key, as its question
- * does (`isFoodToConfirm`): an oven billed beside a meal is an oven, though its text says it is for a
- * restaurant. Null when the meal is the whole CFDI.
- */
-export function mealLinesBesideOthers(f: CfdiFacts): number[] | null {
-  const concepts = f.concepts ?? [];
-  const linesOf = (is: (c: ConceptFacts) => boolean) => concepts.flatMap((c, i) => (is(c) ? [i + 1] : []));
-  const byKey = linesOf((c) => RESTAURANTE_PREFIXES.some((p) => c.key.startsWith(p)));
-  const generic = linesOf(namesMealOnGenericKey);
-  const meal = byKey.length > 0 ? byKey
-    : generic.length > 0 || f.metodoPago === 'PPD' ? generic
-      : linesOf((c) => MEAL_WORDS.test(c.description));
-  return meal.length === 0 || meal.length === concepts.length ? null : meal;
+/** The concepts of a question, or null when they are the whole CFDI. */
+export function mealLinesBesideOthers(f: CfdiFacts, question: typeof RESTAURANT_MEAL | typeof FOOD_TO_CONFIRM): number[] | null {
+  const lines = mealLines(f)[question];
+  return lines.length === 0 || lines.length === (f.concepts ?? []).length ? null : lines;
 }
 
-/** The net amount, VAT and IEPS of those concepts. */
-export const partOfLines = (f: CfdiFacts, lines: readonly number[]) => {
-  const chosen = new Set(lines.map((n) => (f.concepts ?? [])[n - 1]));
-  return partOfConcepts(f, (c) => chosen.has(c));
+/** The net amount, VAT and IEPS of the concepts outside those lines. */
+export const partOutside = (f: CfdiFacts, lines: readonly number[]) => {
+  const inside = new Set(lines.map((n) => (f.concepts ?? [])[n - 1]));
+  return partOfConcepts(f, (c) => !inside.has(c));
 };
+
+/**
+ * MNE-001-1435 · What `lines` take of an amount of the CFDI: the amount less what stands outside them, at the
+ * cent. The cent the CFDI's own rounding leaves falls on the meal and never on a VAT credit or an expense
+ * nothing else on the CFDI states.
+ */
+export const mealTakes = (amount: Decimal.Value, outside: Decimal): Decimal =>
+  Decimal.max(0, new Decimal(amount).minus(outside.toDecimalPlaces(2)));
 
 /** What the CFDI's concepts cost, less its discount: the amount its expense posts, so the one a question quotes. */
 const netOfDiscount = (f: CfdiFacts): number => new Decimal(f.subtotal).minus(f.descuento).toNumber();
 
 /** The answer that splits the meal, of the meal question and of its panel key (MNE-001-908). */
 export const RESTAURANT_SPLIT = 'split_85';
-
-/** Decision review #1507 · The question on food that is not a restaurant meal by its key. */
-export const FOOD_TO_CONFIRM = 'food_service_kind';
 
 /**
  * MNE-001-908 · The deductible share of an amount at the rate of LISR art. 28
@@ -317,12 +324,12 @@ export function lawFiguresNeeded(
   if (decisionIds.includes('efectivo_no_deducible') && f.direction === 'recibido' && f.pagadoEnEfectivo) {
     needed.push('cashLimit');
   }
-  const meal = answers.consumo_restaurante;
-  if (decisionIds.includes('consumo_restaurante') && (meal === undefined || meal === RESTAURANT_SPLIT) && isRestaurantMeal(f)) {
-    needed.push('restaurantRate');
-  }
+  const meal = answers[RESTAURANT_MEAL];
   // Decision review #1507: food asked per document reads the rate only once a person answered split_85.
-  if (decisionIds.includes(FOOD_TO_CONFIRM) && answers[FOOD_TO_CONFIRM] === RESTAURANT_SPLIT && isFoodToConfirm(f)) {
+  if (
+    (decisionIds.includes(RESTAURANT_MEAL) && (meal === undefined || meal === RESTAURANT_SPLIT) && isRestaurantMeal(f)) ||
+    (decisionIds.includes(FOOD_TO_CONFIRM) && answers[FOOD_TO_CONFIRM] === RESTAURANT_SPLIT && isFoodToConfirm(f))
+  ) {
     needed.push('restaurantRate');
   }
   return needed;
@@ -500,14 +507,14 @@ export const DECISIONS: DecisionPoint[] = [
     basis: 'LISR art. 27 sec. III; LIVA art. 5 sec. I.',
   },
   {
-    id: 'consumo_restaurante',
+    id: RESTAURANT_MEAL,
     severity: 'advisory',
     question: 'Restaurant meal: only a share of it is deductible (LISR art. 28 fr. XX). How should I record it?',
     context: (f, _t, law) => {
       const rate = lawFigure(law, 'restaurantRate');
-      const beside = mealLinesBesideOthers(f);
+      const beside = mealLinesBesideOthers(f, RESTAURANT_MEAL);
       const net = netOfDiscount(f);
-      const meal = beside ? partOfLines(f, beside).net.toNumber() : net;
+      const meal = beside ? mealTakes(net, partOutside(f, beside).net).toNumber() : net;
       const deductible = restaurantShare(meal, rate.value);
       return (
         `${f.emisorNombre} · ${money(meal, f.moneda)}` +
@@ -534,14 +541,20 @@ export const DECISIONS: DecisionPoint[] = [
     id: FOOD_TO_CONFIRM,
     severity: 'blocking',
     question: 'Food that is not a restaurant meal by its product key. How should I record it?',
-    context: (f) =>
-      `${f.emisorNombre} · ${money(netOfDiscount(f), f.moneda)} · product keys ${f.clavesProdServ.join(', ')} · ` +
-      `"${f.conceptosDescripcion.slice(0, 160)}"\n` +
+    context: (f) => {
+      const beside = mealLinesBesideOthers(f, FOOD_TO_CONFIRM);
+      const net = netOfDiscount(f);
+      return `${f.emisorNombre} · ` +
+      (beside
+        ? `${money(mealTakes(net, partOutside(f, beside).net).toNumber(), f.moneda)} of ${money(net, f.moneda)}, only line ${beside.join(', ')}`
+        : money(net, f.moneda)) +
+      ` · product keys ${f.clavesProdServ.join(', ')} · "${f.conceptosDescripcion.slice(0, 160)}"\n` +
       (hasAskedFoodKey(f)
         ? 'Its product key is catering or a cafeteria (c_ClaveProdServ 901016xx, 901017xx). A canteen for the ' +
           'workers is deductible only within LISR art. 28 fr. XXI; a meal in a restaurant only at the share of fr. XX.'
-        : 'Only its description names a meal: its product key is not of the class 9010.') +
-      '\nNothing is split until this is answered.',
+        : 'Only its description names a meal: its product key does not.') +
+      '\nIt is not split until this is answered.';
+    },
     options: [
       { value: RESTAURANT_SPLIT, label: 'A restaurant meal: split into the deductible share and the non-deductible share', role: 'gasto' },
       {

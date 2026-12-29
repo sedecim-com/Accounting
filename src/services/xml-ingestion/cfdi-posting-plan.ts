@@ -290,10 +290,11 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     (s, l) => s.plus(l.debit ?? 0).minus(l.credit ?? 0),
     new Decimal(0)
   );
-  // MNE-001-908: a line that carries a share of the concepts (the deductible share of a meal) opens
-  // each concept at that share. The cut is cumulative, at the cent, so the parts add up to the share
+  // MNE-001-908: a line that carries a share of some concepts (the deductible share of a meal) opens
+  // each one at that share. The cut is cumulative, at the cent, so the parts add up to the share
   // of the concepts' sum, which is the line's own amount when the concepts add up to the CFDI.
-  const share = lineasGasto.length === 1 ? lineasGasto[0].shareOfConcepts : undefined;
+  // MNE-001-1435: a concept billed beside the meal is in no share and keeps its whole amount.
+  const shares = (lineasGasto.length === 1 ? lineasGasto[0].conceptShares : undefined) ?? [];
   // MNE-001-1056: the VAT an expense line carries as cost rides on each concept, by the concept's own
   // VAT (by its amount when no concept states one), the cent on the largest, before any share.
   const vatInCost = lineasGasto.reduce((s, l) => s.plus(l.vatInCost ?? 0), new Decimal(0));
@@ -310,19 +311,16 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
     : null;
   const conceptAmounts = conceptBases.map((i, k) =>
     i.plus(vatShares ? vatShares[k] : 0).plus(iepsShares ? iepsShares[k] : 0));
-  // MNE-001-1435: a concept billed beside the meal keeps its whole amount.
-  const shareLines = lineasGasto.length === 1 ? lineasGasto[0].shareLines : undefined;
-  // A concept may state fractions of a cent and the ledger takes none: what is cut and what is whole are each
-  // rounded cumulatively, and the cent the two roundings leave goes on the largest line (the check below bounds it).
-  const isCut = (k: number): boolean => share !== undefined && (!shareLines || shareLines.includes(opts.renglones[k].line_number));
-  const exact = conceptAmounts.map((amount, k) => (isCut(k) ? amount.times(share as string) : amount));
+  // A concept may state fractions of a cent and the ledger takes none: each cut and what is whole are each
+  // rounded cumulatively, and the cent those roundings leave goes on the largest line (the check below bounds it).
+  const cutOf = opts.renglones.map((r) => shares.findIndex((s) => s.lines === null || s.lines.includes(r.line_number)));
+  const exact = conceptAmounts.map((amount, k) => (cutOf[k] < 0 ? amount : amount.times(shares[cutOf[k]].share)));
   const sumaRenglones = exact.reduce((s, i) => s.plus(i), new Decimal(0));
-  const running = { cut: new Decimal(0), whole: new Decimal(0) };
+  const running = new Map<number, Decimal>();
   const lineAmounts = exact.map((amount, k) => {
-    const part = isCut(k) ? 'cut' : 'whole';
-    const before = running[part].toDecimalPlaces(2);
-    running[part] = running[part].plus(amount);
-    return running[part].toDecimalPlaces(2).minus(before);
+    const before = running.get(cutOf[k]) ?? new Decimal(0);
+    running.set(cutOf[k], before.plus(amount));
+    return before.plus(amount).toDecimalPlaces(2).minus(before.toDecimalPlaces(2));
   });
   if (lineAmounts.length > 0) {
     const largest = lineAmounts.reduce((at, amount, k) => (amount.greaterThan(lineAmounts[at]) ? k : at), 0);
@@ -337,8 +335,8 @@ export async function planearAsiento(opts: OpcionesPlan): Promise<PlanDeAsiento>
   let desglose: PlanDeAsiento['desglose'] =
     clasificacion.lines.some((l) => ROLES_DE_GASTO.has(l.role)) ? 'generica' : 'sin_gasto';
   if (lineasGasto.length > 0) {
-    // The header rounds its concepts by up to a cent, and the cut of a meal, its share and the line, by one more.
-    const cuadra = importeGasto.minus(sumaRenglones).abs().lessThanOrEqualTo(share === undefined ? '0.01' : '0.02');
+    // The header rounds its concepts by up to a cent, and each cut of a meal, its share and the line, by one more.
+    const cuadra = importeGasto.minus(sumaRenglones).abs().lessThanOrEqualTo(new Decimal('0.01').times(1 + shares.length));
     const todosConCuenta = opts.renglones.every((r) => cuentaDe(r) !== undefined);
     if (opts.renglones.length > 0 && cuadra && todosConCuenta) {
       desglose = 'abierta';

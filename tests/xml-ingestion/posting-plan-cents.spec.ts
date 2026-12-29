@@ -32,18 +32,20 @@ const ROLES: Array<[string, string]> = [
 ];
 const LODGING = '90111800';
 const MEAL = '90101501';
-interface Concept { key: string; amount: string; discount?: string }
+const CATERING = '90101600';
+interface Concept { key: string; amount: string; discount?: string; exempt?: true }
 
 const total = (cs: Concept[], of: (c: Concept) => Decimal.Value) => cs.reduce((s, c) => s.plus(of(c)), new Decimal(0));
 const net = (c: Concept) => new Decimal(c.amount).minus(c.discount ?? 0);
+const vatOf = (c: Concept) => (c.exempt ? new Decimal(0) : net(c).times('0.16').toDecimalPlaces(6));
 
 function xml(cs: Concept[], method: 'PPD' | 'PUE'): string {
   const subtotal = total(cs, (c) => c.amount).toDecimalPlaces(2);
   const discount = total(cs, (c) => c.discount ?? 0).toDecimalPlaces(2);
-  const vat = total(cs, (c) => net(c).times('0.16').toDecimalPlaces(6)).toDecimalPlaces(2);
+  const vat = total(cs, vatOf).toDecimalPlaces(2);
   return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0" Serie="C" Folio="1" Fecha="2026-08-20T10:00:00" ${method === 'PPD' ? 'FormaPago="99" MetodoPago="PPD"' : 'FormaPago="04" MetodoPago="PUE"'} TipoDeComprobante="I" Moneda="MXN" SubTotal="${subtotal.toFixed(2)}" ${discount.isZero() ? '' : `Descuento="${discount.toFixed(2)}" `}Total="${subtotal.minus(discount).plus(vat).toFixed(2)}" LugarExpedicion="06600">
 <cfdi:Emisor Rfc="HOT010101AB1" Nombre="Hotel" RegimenFiscal="601"/><cfdi:Receptor Rfc="XAXX010101000" Nombre="Demo" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
-<cfdi:Conceptos>${cs.map((c) => `<cfdi:Concepto ClaveProdServ="${c.key}" ClaveUnidad="E48" Descripcion="Servicio" Cantidad="1" ValorUnitario="${c.amount}" Importe="${c.amount}" ${c.discount ? `Descuento="${c.discount}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${net(c).toString()}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${net(c).times('0.16').toDecimalPlaces(6).toString()}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
+<cfdi:Conceptos>${cs.map((c) => `<cfdi:Concepto ClaveProdServ="${c.key}" ClaveUnidad="E48" Descripcion="Servicio" Cantidad="1" ValorUnitario="${c.amount}" Importe="${c.amount}" ${c.discount ? `Descuento="${c.discount}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${net(c).toString()}" Impuesto="002" ${c.exempt ? 'TipoFactor="Exento"' : `TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${vatOf(c).toString()}"`}/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
 <cfdi:Impuestos TotalImpuestosTrasladados="${vat.toFixed(2)}"/><cfdi:Complemento><tfd:TimbreFiscalDigital Version="1.1" UUID="14350000-1435-4435-8435-143500001435" FechaTimbrado="2026-08-20T10:05:00" RfcProvCertif="SAT970701NN3" SelloCFD="s" NoCertificadoSAT="30001" SelloSAT="s"/></cfdi:Complemento></cfdi:Comprobante>`;
 }
 
@@ -53,7 +55,7 @@ const planOf = (cs: Concept[], extra: Record<string, unknown> = {}, method: 'PPD
     entityId: 'e1', entityRfc: 'XAXX010101000', xml: xml(cs, method), referencia: 'BILL',
     renglones: cs.map((c, i) => ({
       line_number: i + 1, descripcion: `Concept ${i + 1}`, importe: Number(c.amount), account_id: `coded-${i + 1}`,
-      ...(c.discount ? { discount: Number(c.discount) } : {}), vat: net(c).times('0.16').toDecimalPlaces(6).toNumber(),
+      ...(c.discount ? { discount: Number(c.discount) } : {}), vat: vatOf(c).toNumber(),
     })),
     vendorExists: true, periodOpen: true, satStatus: 'vigente', ...extra,
   });
@@ -115,6 +117,28 @@ describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · each concept opens net o
   });
 });
 
+// An exempt concept of 100.00 and a meal of 50.03125 + 8.005 (SubTotal 150.03, VAT 8.01, total 158.04). The VAT is the
+// meal's to the cent: nothing else on the CFDI carries any. By hand:
+//   no_deducible: 100.00 on the expense, no 1135, 50.03 + 8.01 = 58.04 on 6900. Before, 0.01 stayed creditable.
+//   split_85: 50.03 x 0.085 = 4.25; 8.01 x 0.085 = 0.68; 45.78 + 7.33 = 53.11. Before, 0.69.
+describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · the cent the VAT was rounded by is the meal\'s and no credit, %s', (method) => {
+  const beside = (key: string): Concept[] => [{ key: '91111500', amount: '100', exempt: true }, { key, amount: '50.03125' }];
+  it.each([[MEAL, 'consumo_restaurante'], [CATERING, 'food_service_kind']])('%s beside an exempt concept: 58.04, or 0.68 and 53.11', async (key, question) => {
+    const none = await planOf(beside(key), { answers: { [question]: 'no_deducible' } }, method);
+    expectSound(none);
+    expect(lines(none)).toEqual(['coded-1 100.0000/-', 'account-6900 58.0400/-', 'account-2110 -/158.0400']);
+    const split = await planOf(beside(key), { answers: { [question]: 'split_85' } }, method);
+    expectSound(split);
+    expect(lines(split)).toEqual(['coded-1 100.0000/-', 'coded-2 4.2500/-', 'account-1135 0.6800/-', 'account-6900 53.1100/-', 'account-2110 -/158.0400']);
+  });
+
+  it('an exempt meal beside a taxed concept leaves the credit whole: 8.01', async () => {
+    const p = await planOf([{ key: LODGING, amount: '50.03125' }, { key: MEAL, amount: '100', exempt: true }], { answers: { consumo_restaurante: 'no_deducible' } }, method);
+    expectSound(p);
+    expect(lines(p)).toEqual(['coded-1 50.0300/-', 'account-1135 8.0100/-', 'account-6900 100.0000/-', 'account-2110 -/158.0400']);
+  });
+});
+
 describe('MNE-001-1435 · the same with more concepts', () => {
   it('two meals beside a room, and three concepts whose thirds fall a tenth of a cent short of the subtotal', async () => {
     const two = await planOf([{ key: LODGING, amount: '100.003' }, { key: MEAL, amount: '50.003' }, { key: MEAL, amount: '50.004' }]);
@@ -138,21 +162,32 @@ describe('MNE-001-1435 · the same with more concepts', () => {
       const cs: Concept[] = Array.from({ length: 2 + next(5) }, (_, k) => {
         const amount = new Decimal(1 + next(50000)).div(100).plus(new Decimal(next(1000000)).div(1000000)).toDecimalPlaces(decimals);
         return {
-          key: k === 0 ? MEAL : next(2) ? LODGING : MEAL, amount: amount.toString(),
+          key: k === 0 ? MEAL : [LODGING, MEAL, CATERING][next(3)], amount: amount.toString(),
+          ...(next(3) === 0 ? { exempt: true as const } : {}),
           ...(discounted ? { discount: amount.times(next(50)).div(100).toDecimalPlaces(decimals).toString() } : {}),
         };
       });
-      const none = next(4) === 0;
-      const p = await planOf(cs, none ? { answers: { consumo_restaurante: 'no_deducible' } } : {});
-      const name = `run ${run} ${JSON.stringify(cs)}`;
+      const answers = {
+        consumo_restaurante: next(4) === 0 ? 'no_deducible' : 'split_85',
+        food_service_kind: ['no_deducible', 'split_85', 'gasto'][next(3)],
+      };
+      const SHARE: Record<string, string> = { no_deducible: '0', split_85: '0.085', gasto: '1' };
+      const kept = (c: Concept) => (c.key === MEAL ? SHARE[answers.consumo_restaurante] : c.key === CATERING ? SHARE[answers.food_service_kind] : '1');
+      const p = await planOf(cs, { answers });
+      const name = `run ${run} ${JSON.stringify(answers)} ${JSON.stringify(cs)}`;
       expectSound(p, name);
-      // The meal whole and non-deductible has no expense to open; any other CFDI opens, concept by concept.
-      if (!(none && cs.every((c) => c.key === MEAL))) {
+      // Each question's cut may round its VAT by half a cent; the CFDI's own cent is never credit.
+      const credit = new Decimal(p.lineas.find((l) => l.account_id === 'account-1135')?.debit_amount ?? 0);
+      const creditable = total(cs, (c) => vatOf(c).times(kept(c)));
+      expect(credit.minus(creditable).toNumber(), `${name}: ${credit.toFixed(2)} for ${creditable.toString()}`).toBeLessThanOrEqual(0.015);
+      if (creditable.isZero()) expect(credit.toFixed(2), name).toBe('0.00');
+      // A CFDI with nothing deductible has no expense to open; any other opens, concept by concept.
+      if (!cs.every((c) => kept(c) === '0')) {
         expect(p.desglose, name).toBe('abierta');
         expect(lines(p).filter((l) => l.startsWith('account-6100')), name).toEqual([]);
         cs.forEach((c, k) => {
           const posted = new Decimal(p.lineas.find((l) => l.account_id === `coded-${k + 1}`)?.debit_amount ?? 0);
-          const exact = c.key !== MEAL ? net(c) : none ? new Decimal(0) : net(c).times('0.085');
+          const exact = net(c).times(kept(c));
           // A cumulative cent, and on the largest line the cents the roundings of the document leave.
           expect(posted.minus(exact).abs().toNumber(), `${name} concept ${k + 1}: ${posted.toFixed(2)} for ${exact.toString()}`).toBeLessThanOrEqual(0.03);
         });

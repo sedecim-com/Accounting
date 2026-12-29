@@ -193,7 +193,7 @@ Hay escenarios donde el **mismo XML** admite varios registros válidos según in
 | `efectivo_no_deducible` — pago en efectivo por encima del límite | LISR 27 fr. III; LIVA 5 fr. I | bloqueante |
 | `combustible_efectivo` — combustible en efectivo, sin importar el monto (clase 1510, y gas LP y gas natural 15111510, 15111511 y 15111512); si no es combustible para vehículos, aplica el límite general | LISR 27 fr. III, segundo párrafo; LIVA 5 fr. I | bloqueante |
 | `consumo_restaurante` — sólo el 8.5 % es deducible (clave de restaurante de la clase 9010) | LISR 28 fr. XX | consultiva |
-| `food_service_kind` — banquete, cáterin o cafetería (901016xx, 901017xx), o una comida que sólo nombra la descripción: no se parte sin respuesta | LISR 28 fr. XX y XXI | bloqueante |
+| `food_service_kind` — banquete, cáterin o cafetería (901016xx, 901017xx), o una comida que sólo nombra la descripción, también junto a una clave de restaurante: no se parte sin respuesta, y la respuesta sólo alcanza a esos conceptos | LISR 28 fr. XX y XXI | bloqueante |
 | `gasto_vs_activo` — capitalizar o mandar a resultados | LISR 31-38 (el umbral es política de la empresa, no regla del SAT) | bloqueante |
 | `anticipo_o_gasto` — anticipo o gasto ya devengado | Guía de llenado del Anexo 20, apéndice 6 | bloqueante |
 | `ieps_acreditable` — acreditable o parte del costo | LIEPS art. 4 | consultiva |

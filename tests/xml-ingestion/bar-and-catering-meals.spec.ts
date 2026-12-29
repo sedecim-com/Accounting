@@ -123,10 +123,11 @@ describe('catering and work-site cafeterias are asked, not split', () => {
     expect(calls).toEqual([]);
   });
 
-  it('a restaurant key beside a catering key is asked too', async () => {
+  it('a restaurant key beside a catering key: the catering is asked, and the restaurant keeps its own rule', async () => {
     const c = await classify({ keys: ['90101501', '90101603'] });
-    expect(ids(c)).toContain('food_service_kind');
-    expect(entry(c)).toEqual(WHOLE);
+    expect(ids(c)).toEqual(expect.arrayContaining(['food_service_kind', 'consumo_restaurante']));
+    expect(c.verdict).toBe('needs_input');
+    expect(entry(c)).toEqual(['gasto 542.50/0.00', 'iva_pendiente_acreditar 86.80/0.00', 'gasto_no_deducible 530.70/0.00', 'cxp 0.00/1160.00']);
   });
 });
 
@@ -292,6 +293,56 @@ describe.each([['on credit (PPD)', true], ['paid at once (PUE)', false]])('MNE-0
   it.each([['the meal first', [MEAL, OVEN]], ['the oven first', [OVEN, MEAL]]])('%s, answered split_85: the oven stays whole, 1,042.50 · 166.80 · 530.70', async (_order, sold) => {
     const c = await classifySold(sold, onCredit, { answers: { food_service_kind: 'split_85' } });
     expect(entry(c)).toEqual(['gasto 1042.50/0.00', 'iva_pendiente_acreditar 166.80/0.00', 'gasto_no_deducible 530.70/0.00', 'cxp 0.00/1740.00']);
+  });
+});
+
+// Each question's answer reaches the concepts it was asked of, all of them and no others. Known food 1,000.00 + 160.00
+// and «Consumo de alimentos» on the generic key 500.00 + 80.00, in all 1,740.00. By hand:
+//   catering, answered split_85: both cut, 1,500.00 x 0.085 = 127.50; VAT 20.40; not deductible 1,372.50 + 219.60 = 1,592.10.
+//   restaurant, by its own rule: 85.00 + 13.60, 1,061.40 not. The generic line unanswered or «gasto»: 585.00 · 93.60;
+//   split_85: 127.50 · 20.40; no_deducible: 85.00 · 13.60 · 1,641.40.
+// Before, the generic line stayed whole beside either: 585.00 with the answer given, and beside a restaurant it was never asked.
+describe.each([['on credit (PPD)', true], ['paid at once (PUE)', false]])('MNE-001-1435 · a meal on the generic key beside food its key names, %s', (_how, onCredit) => {
+  const GENERIC: Sold = { key: '01010101', text: 'Consumo de alimentos', amount: 500 };
+  const bill = (kept: string, vat: string, not: string | null) =>
+    [`gasto ${kept}/0.00`, `iva_pendiente_acreditar ${vat}/0.00`, ...(not ? [`gasto_no_deducible ${not}/0.00`] : []), 'cxp 0.00/1740.00'];
+  const orders = (known: Sold): Array<[string, Sold[]]> => [['the known food first', [known, GENERIC]], ['the generic first', [GENERIC, known]]];
+
+  it.each(orders({ key: '90101600', text: 'Banquete', amount: 1000 }))('catering, %s: one question, whose answer reaches both', async (_order, sold) => {
+    const asked = await classifySold(sold, onCredit);
+    expect(ids(asked)).toEqual(['food_service_kind']);
+    expect(asked.decisions[0].context).toMatch(/ 1,500\.00 MXN · product keys/);
+    const after = async (answer: string) => entry(await classifySold(sold, onCredit, { answers: { food_service_kind: answer } }));
+    expect(await after('split_85')).toEqual(bill('127.50', '20.40', '1592.10'));
+    expect(await after('no_deducible')).toEqual(['gasto_no_deducible 1740.00/0.00', 'cxp 0.00/1740.00']);
+    expect(await after('gasto')).toEqual(bill('1500.00', '240.00', null));
+  });
+
+  it.each(orders({ key: '90101501', text: 'Servicio', amount: 1000 }))('a restaurant, %s: the generic line is asked, and each keeps its own answer', async (_order, sold) => {
+    const asked = await classifySold(sold, onCredit);
+    expect(ids(asked)).toEqual(['consumo_restaurante', 'food_service_kind']);
+    expect(asked.verdict).toBe('needs_input');
+    expect(asked.decisions[1].context).toMatch(/ 500\.00 MXN of 1,500\.00 MXN, only line \d/);
+    expect(entry(asked)).toEqual(bill('585.00', '93.60', '1061.40'));
+    const after = async (answers: Record<string, string>) => {
+      const c = await classifySold(sold, onCredit, { answers });
+      expect(c.verdict).toBe('ready');
+      return entry(c);
+    };
+    expect(await after({ food_service_kind: 'gasto' })).toEqual(bill('585.00', '93.60', '1061.40'));
+    expect(await after({ food_service_kind: 'split_85' })).toEqual(bill('127.50', '20.40', '1592.10'));
+    expect(await after({ food_service_kind: 'no_deducible' })).toEqual(bill('85.00', '13.60', '1641.40'));
+    expect(await after({ consumo_restaurante: 'no_deducible', food_service_kind: 'gasto' })).toEqual(bill('500.00', '80.00', '1160.00'));
+    expect(await after({ consumo_restaurante: 'no_deducible', food_service_kind: 'split_85' })).toEqual(bill('42.50', '6.80', '1690.70'));
+    expect(await after({ consumo_restaurante: 'gasto', food_service_kind: 'no_deducible' })).toEqual(bill('1000.00', '160.00', '580.00'));
+    expect(await after({ consumo_restaurante: 'no_deducible', food_service_kind: 'no_deducible' })).toEqual(['gasto_no_deducible 1740.00/0.00', 'cxp 0.00/1740.00']);
+  });
+
+  it('catering beside a lodging, answered no_deducible: the lodging stays, 10,000.00 · 1,600.00 · 580.00', async () => {
+    const c = await classifySold([LODGING, { ...BREAKFAST, key: '90101600' }], onCredit, { answers: { food_service_kind: 'no_deducible' } });
+    expect(c.verdict).toBe('ready');
+    expect(entry(c)).toEqual(['gasto 10000.00/0.00', 'iva_pendiente_acreditar 1600.00/0.00', 'gasto_no_deducible 580.00/0.00', 'cxp 0.00/12180.00']);
+    expect(answerWithoutEntry({ food_service_kind: 'no_deducible' }, { lineRoles: new Set(c.lines.map((l) => l.role)), openedOffRoleAccount: {} })).toBeNull();
   });
 });
 

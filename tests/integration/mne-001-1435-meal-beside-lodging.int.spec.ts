@@ -26,10 +26,10 @@ import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
 // ============================================================
 
 const service = new PreRegistrationService();
-type Sold = [key: string, text: string, amount: number, discount?: number];
+type Sold = [key: string, text: string, amount: number, discount?: number, exempt?: 'exempt'];
 const two = (n: number) => n.toFixed(2);
 /** An Importe as the file states it: with its fraction of a cent, when it has one. */
-const stated = (n: number) => (Number(n.toFixed(2)) === n ? n.toFixed(2) : n.toFixed(3));
+const stated = (n: number) => (Number(n.toFixed(2)) === n ? n.toFixed(2) : String(Number(n.toFixed(6))));
 const stamp = (uuid: string, date: string) =>
   `<tfd:TimbreFiscalDigital Version="1.1" UUID="${uuid}" FechaTimbrado="${date}T12:05:00" RfcProvCertif="SAT970701NN3" SelloCFD="s" NoCertificadoSAT="30001" SelloSAT="s"/>`;
 const NAMESPACES = 'xmlns:cfdi="http://www.sat.gob.mx/cfd/4" xmlns:pago20="http://www.sat.gob.mx/Pagos20" xmlns:tfd="http://www.sat.gob.mx/TimbreFiscalDigital" Version="4.0"';
@@ -41,10 +41,11 @@ function invoice(uuid: string, rfc: string, sold: Sold[], method: 'PPD' | 'PUE' 
   const gross = Number(sold.reduce((s, c) => s + c[2], 0).toFixed(2));
   const discount = sold.reduce((s, c) => s + (c[3] ?? 0), 0);
   const base = gross - discount;
-  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" ${method === 'PPD' ? 'FormaPago="99"' : 'FormaPago="04"'} MetodoPago="${method}" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(gross)}" ${discount ? `Descuento="${two(discount)}" ` : ''}Total="${two(base * 1.16)}" LugarExpedicion="06600">
+  const vat = Number(sold.reduce((s, [, , amount, less = 0, exempt]) => s + (exempt ? 0 : (amount - less) * 0.16), 0).toFixed(4));
+  return `<?xml version="1.0" encoding="UTF-8"?><cfdi:Comprobante ${NAMESPACES} Serie="B" Folio="${uuid.slice(0, 8)}" Fecha="2026-08-10T09:00:00" ${method === 'PPD' ? 'FormaPago="99"' : 'FormaPago="04"'} MetodoPago="${method}" TipoDeComprobante="I" Moneda="MXN" SubTotal="${two(gross)}" ${discount ? `Descuento="${two(discount)}" ` : ''}Total="${two(Number((base + Number(two(vat))).toFixed(4)))}" LugarExpedicion="06600">
 <cfdi:Emisor Rfc="${rfc}" Nombre="Proveedor ${rfc}" RegimenFiscal="601"/><cfdi:Receptor Rfc="${taxId}" Nombre="Demo" UsoCFDI="G03" DomicilioFiscalReceptor="06600" RegimenFiscalReceptor="601"/>
-<cfdi:Conceptos>${sold.map(([key, text, amount, less = 0]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ${less ? `Descuento="${stated(less)}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${stated(amount - less)}" Impuesto="002" TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${((amount - less) * 0.16).toFixed(4)}"/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
-<cfdi:Impuestos TotalImpuestosTrasladados="${two(base * 0.16)}"/><cfdi:Complemento>${stamp(uuid, '2026-08-10')}</cfdi:Complemento></cfdi:Comprobante>`;
+<cfdi:Conceptos>${sold.map(([key, text, amount, less = 0, exempt]) => `<cfdi:Concepto ClaveProdServ="${key}" ClaveUnidad="E48" Descripcion="${text}" Cantidad="1" ValorUnitario="${stated(amount)}" Importe="${stated(amount)}" ${less ? `Descuento="${stated(less)}" ` : ''}ObjetoImp="02"><cfdi:Impuestos><cfdi:Traslados><cfdi:Traslado Base="${stated(amount - less)}" Impuesto="002" ${exempt ? 'TipoFactor="Exento"' : `TipoFactor="Tasa" TasaOCuota="0.160000" Importe="${((amount - less) * 0.16).toFixed(4)}"`}/></cfdi:Traslados></cfdi:Impuestos></cfdi:Concepto>`).join('')}</cfdi:Conceptos>
+<cfdi:Impuestos TotalImpuestosTrasladados="${two(vat)}"/><cfdi:Complemento>${stamp(uuid, '2026-08-10')}</cfdi:Complemento></cfdi:Comprobante>`;
 }
 
 /** The REP of one half of the hotel bill. */
@@ -147,6 +148,38 @@ describe('MNE-001-1435 · food_service_kind answered «gasto»', () => {
     await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
     await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer: 'gasto' }, f.userId);
     expect((await run(id)).lines).toEqual(['1135 640.00/0.00', '2110 0.00/4640.00', '5100 4000.00/0.00']);
+  }, 60_000);
+});
+
+// «Consumo de alimentos» on the generic key, 500.00 + 80.00, beside food of 1,000.00 + 160.00: 1,740.00 in all. Beside
+// catering it is the same question; beside a restaurant it is asked on its own, and the restaurant keeps its rule.
+//   split_85, either way: 1,500.00 x 0.085 = 127.50 · 20.40 · 1,372.50 + 219.60 = 1,592.10. Before, 585.00 · 93.60 · 1,061.40.
+//   restaurant and no_deducible for the generic line: 85.00 · 13.60 · 915.00 + 146.40 + 580.00 = 1,641.40.
+describe('MNE-001-1435 · an answer reaches the concepts it was asked of, and no others', () => {
+  const GENERIC: Sold = ['01010101', 'Consumo de alimentos', 500];
+  const answered = async (sold: Sold[], method: 'PPD' | 'PUE', answer: string) => {
+    const id = await upload(uuidv4().toUpperCase(), 'HOT010101AB1', sold, method);
+    await expect(run(id)).rejects.toMatchObject({ code: 'CFDI_REQUIERE_DECISION' });
+    await answerHeldDecision(f.entityId, id, { decision: 'food_service_kind', answer }, f.userId);
+    return (await run(id)).lines;
+  };
+  it.each(['PPD', 'PUE'] as const)('%s: beside catering and beside a restaurant, in either order', async (method) => {
+    const SPLIT = ['1135 20.40/0.00', '2110 0.00/1740.00', '6100 85.00/0.00', '6100 42.50/0.00', '6900 1592.10/0.00'];
+    for (const known of [['90101600', 'Banquete', 1000], ['90101501', 'Restaurante', 1000]] as Sold[]) {
+      expect(await answered([known, GENERIC], method, 'split_85'), known[0]).toEqual(SPLIT);
+      expect(await answered([GENERIC, known], method, 'split_85'), known[0]).toEqual(SPLIT);
+    }
+    expect(await answered([['90101501', 'Restaurante', 1000], GENERIC], method, 'no_deducible'))
+      .toEqual(['1135 13.60/0.00', '2110 0.00/1740.00', '6100 85.00/0.00', '6900 1641.40/0.00']);
+    expect(await answered([['90111800', 'Hospedaje', 10000], ['90101600', 'Banquete', 500]], method, 'no_deducible'))
+      .toEqual(['1135 1600.00/0.00', '2110 0.00/12180.00', '6100 10000.00/0.00', '6900 580.00/0.00']);
+  }, 120_000);
+
+  // An exempt concept of 100.00 beside a meal of 50.03125 + 8.005 (158.04): the VAT is the meal's, to its last cent.
+  it.each(['PPD', 'PUE'] as const)('%s: the cent the VAT was rounded by is no credit: 0.68 and 53.11, or 58.04 and no 1135', async (method) => {
+    const sold: Sold[] = [['91111500', 'Servicio exento', 100, 0, 'exempt'], ['90101600', 'Banquete', 50.03125]];
+    expect(await answered(sold, method, 'split_85')).toEqual(['1135 0.68/0.00', '2110 0.00/158.04', '6100 100.00/0.00', '6100 4.25/0.00', '6900 53.11/0.00']);
+    expect(await answered(sold, method, 'no_deducible')).toEqual(['2110 0.00/158.04', '6100 100.00/0.00', '6900 58.04/0.00']);
   }, 60_000);
 });
 
