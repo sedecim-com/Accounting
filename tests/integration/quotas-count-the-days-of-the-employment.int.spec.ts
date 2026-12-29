@@ -12,6 +12,21 @@ import { generateAndStampCfdiNomina } from '../../src/services/payroll/mx/cfdi-n
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import { payRunWarningText } from '../../src/cli/pay-run-command.js';
 
+// What another person does between two reads of one calculation: run once, before the detail of the other paychecks is read.
+const meanwhile = vi.hoisted((): { act: (() => Promise<void>) | null } => ({ act: null }));
+vi.mock('../../src/services/payroll/mx/quota-days.js', async (original) => {
+  const real = await original<typeof import('../../src/services/payroll/mx/quota-days.js')>();
+  return {
+    ...real,
+    otherQuotasOfPeriod: async (...args: Parameters<typeof real.otherQuotasOfPeriod>) => {
+      const act = meanwhile.act;
+      meanwhile.act = null;
+      if (act) await act();
+      return real.otherQuotasOfPeriod(...args);
+    },
+  };
+});
+
 // ============================================================
 // MNE-001-1434 (#329), against Postgres: the IMSS and INFONAVIT count the days
 // of the period on which the person was a worker (RACERF art. 57, LSS art. 37),
@@ -391,6 +406,88 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       expect((await charged(first.runId)).quota_days).toMatchObject({ months: [{ month: '2026-09', infonavit_employer: '75.00' }, { month: '2026-10', infonavit_employer: '0.00' }] });
       expect((await charged(second.runId)).quota_days).toMatchObject({ months: [{ month: '2026-09', infonavit_employer: '0.00' }, { month: '2026-10', infonavit_employer: '75.00' }] });
     }
+  });
+
+  it('two runs of the period calculated at once: the second waits, and one alone charges what the first left', async () => {
+    const week: [string, string] = ['2026-09-28', '2026-10-04'];
+    const period = await newPeriod(...week, 'weekly');
+    const employee = await newEmployee('2025-01-06', { left: '2026-09-30', sbc: '500', credit: '2000' });
+    const nss = nssOf(hired);
+    const first = await calculated(inputOf(period, employee, [salary(5000)]));
+    await left(employee, '2026-10-03');
+    const input = inputOf(period, employee, [salary(2000)], 'off_cycle');
+    const [one, other] = [await createPayRun(input, scope()), await createPayRun(input, scope())];
+    let done = false;
+    let otherRun: Promise<unknown> = Promise.resolve();
+    let waited = false;
+    meanwhile.act = async () => {
+      otherRun = calculatePayRun(other, input, scope()).then(() => { done = true; });
+      // Until it ends, or until the database says it waits for a lock.
+      for (let i = 0; i < 400 && !done && !waited; i++) {
+        const { rows } = await query<{ n: number }>(`SELECT COUNT(*)::int AS n FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`);
+        waited = rows[0].n > 0;
+        await new Promise((r) => setTimeout(r, 25));
+      }
+    };
+    await calculatePayRun(one, input, scope());
+    await otherRun;
+    expect(meanwhile.act).toBeNull();
+    const rest = { worker: '37.40', employer: '295.03', housing: '75.00', credit: '197.46' };
+    expect(await charged(one)).toMatchObject(rest);
+    expect(await charged(other)).toMatchObject({ worker: '0.00', employer: '0.00', housing: '0.00', credit: '0.00' });
+    const ids = [first.runId, one, other];
+    for (const id of ids) await approvePayRun(id, f.userId, scope());
+    const once = await runsOf(week, '2026-10-03', null);
+    expect(await byMonth(ids, nss, [9, 10])).toEqual(await byMonth(once.ids, once.nss, [9, 10]));
+    expect(waited).toBe(true);
+  }, 120_000);
+
+  const half = { days: 3, employer: '295.03', worker: '37.40', housing: '75.00', credit: '197.46' };
+  const none = { days: 0, employer: '0.00', worker: '0.00', housing: '0.00', credit: '0.00' };
+  it.each<[string, 'first' | 'second']>([['the first approved before', 'first'], ['the second approved before', 'second']])(
+    'between the two approvals the sheet shows the days of the one approved and no other, %s', async (_name, before) => {
+      const period = await newPeriod('2026-09-28', '2026-10-04', 'weekly');
+      const employee = await newEmployee('2025-01-06', { left: '2026-09-30', sbc: '500', credit: '2000' });
+      const nss = nssOf(hired);
+      const first = await calculated(inputOf(period, employee, [salary(5000)]));
+      await left(employee, '2026-10-03');
+      const second = await calculated(inputOf(period, employee, [salary(2000)], 'off_cycle'));
+      const sheets = async () => [await sheetLine(9, nss), await sheetLine(10, nss)];
+      const ids = before === 'first' ? [first.runId, second.runId] : [second.runId, first.runId];
+      await approvePayRun(ids[0], f.userId, scope());
+      expect(await sheets()).toEqual(before === 'first' ? [half, none] : [none, half]);
+      await approvePayRun(ids[1], f.userId, scope());
+      expect(await sheets()).toEqual([half, half]);
+    }
+  );
+
+  it('the first run calculated again without the worker: the sheet shows May\'s days and none of April', async () => {
+    const period = await newPeriod('2026-04-27', '2026-05-03', 'weekly');
+    const employee = await newEmployee('2025-01-06', { left: '2026-04-30', sbc: '500', credit: '2000' });
+    const nss = nssOf(hired);
+    const first = await calculated(inputOf(period, employee, [salary(5000)]));
+    await left(employee, '2026-05-03');
+    const second = await calculated(inputOf(period, employee, [salary(2000)], 'off_cycle'));
+    await approvePayRun(second.runId, f.userId, scope());
+    await recalculated(first.runId, period, [await newEmployee()]);
+    await approvePayRun(first.runId, f.userId, scope());
+    expect([await sheetLine(4, nss), await sheetLine(5, nss)]).toEqual([none, half]);
+  });
+
+  it('within one month too: the second approved alone shows the days it added, and a bonus of the same days none', async () => {
+    const period = await newPeriod('2026-05-01', '2026-05-15');
+    const employee = await newEmployee('2025-01-06', { left: '2026-05-10' });
+    const nss = nssOf(hired);
+    const first = await calculated(inputOf(period, employee, [salary(5000)]));
+    await left(employee, '2026-05-15');
+    const later = await calculated(inputOf(period, employee, [salary(1000)], 'off_cycle'));
+    const bonus = await calculated(inputOf(period, employee, [salary(500)], 'off_cycle'));
+    await approvePayRun(bonus.runId, f.userId, scope());
+    expect(await daysInSheet(5, nss)).toBe('00');
+    await approvePayRun(later.runId, f.userId, scope());
+    expect(await daysInSheet(5, nss)).toBe('05');
+    await approvePayRun(first.runId, f.userId, scope());
+    expect(await daysInSheet(5, nss)).toBe('15');
   });
 
   it('a second run of the period with the same days stores no months: today\'s split', async () => {

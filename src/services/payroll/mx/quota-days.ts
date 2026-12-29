@@ -31,7 +31,9 @@ import { PTU_EARNING } from './isr-exemption.js';
 // corrected between the two) charges only what the first did not, and that is
 // not spread over all its days: of a week whose last three days were added, the
 // difference is theirs. So it stores what it charged in each month (`months`),
-// and both readers take that before any split. The certified leave of
+// with the days those amounts are of, and both readers take that before any
+// split: approved without the first, its month shows its own days and no other's
+// (`daysChargedInMonth`). The certified leave of
 // `disability-leave.ts` cannot say it: its months weigh the whole period's
 // IMSS, and here they are amounts of one paycheck, INFONAVIT and credit too.
 //
@@ -62,8 +64,11 @@ export interface QuotaDays {
 const QUOTA_PARTS = ['imss_employee', 'imss_employer', 'imss_absorbed', 'infonavit_employer', 'infonavit_credit'] as const;
 type QuotaPart = (typeof QUOTA_PARTS)[number];
 
-/** What one paycheck charged in one month ('YYYY-MM'), to the cent. The months add up to its columns. */
-export type QuotaMonth = { month: string } & Record<QuotaPart, string>;
+/**
+ * What one paycheck charged in one month ('YYYY-MM'), to the cent: the months add up to its columns. `days` are
+ * the contribution days it charged there, those the others had not, and `leave` how many of them the IMSS certified.
+ */
+export type QuotaMonth = { month: string; days: number; leave: number } & Record<QuotaPart, string>;
 
 /** A paycheck's quotas with all that says which month they are of. */
 export interface ChargedQuotas extends Record<QuotaPart, Decimal.Value> {
@@ -293,12 +298,44 @@ export function chargedNothingIn(paycheck: ChargedQuotas, month: string): boolea
   return QUOTA_PARTS.every((part) => quotaInMonth(paycheck, part, month).isZero());
 }
 
+type PaycheckDays = Pick<ChargedQuotas, 'imss_employer' | 'infonavit_employer' | 'period_start' | 'period_end' | 'certified_leave' | 'quota_months'> & {
+  /** It charged nothing because the period's other paychecks had, or it pays PTU alone. */
+  leans?: boolean;
+};
+
+/**
+ * The contribution days of `month` that these paychecks of one worker and one
+ * period charged, those on certified leave among them.
+ *
+ * Paychecks over the same days hold them once (MNE-001-658), so of those that
+ * stored no months the longest that charged counts. One that stored them adds
+ * the days it charged beside the others, none where it charged none. When none
+ * charged, the days are of whoever was calculated alone (a worker with no SBC),
+ * and never of a paycheck that leaned on one that is not here.
+ */
+export function daysChargedInMonth(paychecks: readonly PaycheckDays[], month: string): { days: number; leave: number } {
+  const plain = paychecks.filter((p) => !p.quota_months).map((p) => {
+    const days = p.period_start && p.period_end
+      ? splitByContributionMonth(p.period_start, p.period_end, 0).find((s) => s.start.slice(0, 7) === month)?.days ?? 0 : 0;
+    const quoted = p.certified_leave?.months.find((m) => m.month === month)?.days ?? days;
+    return { days, leave: days - quoted, leans: p.leans, charged: new Decimal(p.imss_employer ?? 0).plus(p.infonavit_employer ?? 0).greaterThan(0) };
+  });
+  const stored = paychecks.flatMap((p) => p.quota_months?.filter((m) => m.month === month) ?? []);
+  const charged = plain.filter((p) => p.charged);
+  const counted = charged.length > 0 || paychecks.some((p) => p.quota_months) ? charged : plain.filter((p) => !p.leans);
+  const longest = Math.max(0, ...counted.map((p) => p.days));
+  // Of the same days, one that charged nothing may be the one that states the leave.
+  const leave = counted.length > 0 ? Math.max(0, ...plain.filter((p) => p.days === longest).map((p) => p.leave)) : 0;
+  const days = stored.reduce((sum, m) => sum + m.days, longest);
+  return { days, leave: Math.min(days, stored.reduce((sum, m) => sum + m.leave, leave)) };
+}
+
 /**
  * What a paycheck charged in each month of its period when the others charged
- * over other days, or null when its days split it: the period is of one month,
- * it charged nothing, or every other paycheck charged the same days by them. One
- * over the same days that stored its months did not: it charged what a third
- * left, and what remains is the rest of each month.
+ * over other days, or null when its days split it: it charged nothing, or every
+ * other paycheck charged the same days by them. One over the same days that
+ * stored its months did not: it charged what a third left, and what remains is
+ * the rest of each month.
  *
  * Of each side, a month takes what the whole period owes in it (`due`, split as
  * one paycheck of the period would be) less what the others charged for it. A
@@ -314,7 +351,7 @@ export function quotaMonthsLeft(due: ChargedQuotas & { period_start: string; per
 
   const splitAlike = (o: ChargedQuotas) => !o.quota_months && o.period_start === due.period_start && o.period_end === due.period_end;
   const months = splitByContributionMonth(due.period_start, due.period_end, 0).map((s) => s.start.slice(0, 7));
-  if (months.length < 2 || others.every(splitAlike)) return null;
+  if (others.every(splitAlike)) return null;
 
   const left = (side: typeof worker): Decimal[] => {
     let rest = side((part) => own[part]);
@@ -328,14 +365,28 @@ export function quotaMonthsLeft(due: ChargedQuotas & { period_start: string; per
   };
   const [ofWorker, ofEmployer, ofHousing, ofCredit] = [left(worker), left(employer), left(housing), left(credit)];
   const absorbs = new Decimal(own.imss_absorbed).greaterThan(0);
-  return months.map((month, i) => ({
-    month,
-    imss_employee: (absorbs ? new Decimal(0) : ofWorker[i]).toFixed(2),
-    imss_employer: (absorbs ? ofEmployer[i].plus(ofWorker[i]) : ofEmployer[i]).toFixed(2),
-    imss_absorbed: (absorbs ? ofWorker[i] : new Decimal(0)).toFixed(2),
-    infonavit_employer: ofHousing[i].toFixed(2),
-    infonavit_credit: ofCredit[i].toFixed(2),
-  }));
+  return months.map((month, i) => {
+    const [owed, had] = [daysChargedInMonth([{ ...due, leans: false }], month), daysChargedInMonth(others, month)];
+    return {
+      month,
+      days: Math.max(0, owed.days - had.days),
+      leave: Math.max(0, owed.leave - had.leave),
+      imss_employee: (absorbs ? new Decimal(0) : ofWorker[i]).toFixed(2),
+      imss_employer: (absorbs ? ofEmployer[i].plus(ofWorker[i]) : ofEmployer[i]).toFixed(2),
+      imss_absorbed: (absorbs ? ofWorker[i] : new Decimal(0)).toFixed(2),
+      infonavit_employer: ofHousing[i].toFixed(2),
+      infonavit_credit: ofCredit[i].toFixed(2),
+    };
+  });
+}
+
+/**
+ * Whether the months hold each column of the paycheck. They do not when the
+ * other paychecks changed between the sum the paycheck was calculated against
+ * and the detail its months were taken from.
+ */
+export function monthsHold(months: readonly QuotaMonth[], own: Record<QuotaPart, Decimal.Value>): boolean {
+  return QUOTA_PARTS.every((part) => Decimal.sum(0, ...months.map((m) => m[part])).equals(new Decimal(own[part]).toDecimalPlaces(2)));
 }
 
 /**

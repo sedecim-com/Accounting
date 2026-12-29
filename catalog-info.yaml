@@ -699,8 +699,12 @@ external:
     # A paycheck whose period had others charging quotas also stores what the period owed, by side,
     # in calculation_details.contributions_charged_by_other_paychecks_of_period.owed.
     # When another paycheck of the period charged quotas over other days, the later one stores
-    # what it charged by month in calculation_details.quota_days.months, and the liability by
-    # month and the quota sheet read it instead of splitting it over all its days.
+    # what it charged by month, with the days those amounts are of, in
+    # calculation_details.quota_days.months; the liability by month and the quota sheet read it
+    # instead of splitting it over all its days. With only the later one approved the sheet
+    # shows the days it charged, where it showed every day of the period.
+    # Two calculations of runs of one pay period wait for each other; a calculation whose months
+    # do not add up to its amounts is refused with payrun.calculate.changed_meanwhile (409).
     # The findings of `pay-run approve` may carry the new code quotas_no_paycheck_charges: a
     # paycheck charged less because another one had charged, and those left do not charge what
     # is owed (POST /v1/payroll/pay-runs/:id/approve answers no finding). imss_patronal_en_cero is said of

@@ -3,7 +3,7 @@ import { daysBetween, toCalendarDate } from '../../../utils/calendar-date.js';
 import Decimal from 'decimal.js';
 import type { PoolClient } from 'pg';
 import { query, withTransaction } from '../../../database/connection.js';
-import { NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
+import { ConflictError, NotFoundError, ValidationError, type KeyedText } from '../../../utils/errors.js';
 import { SUBORDINATE_CONTRACTS, WAGES_REGIME } from './employee-service.js';
 import { taxRegistry } from '../tax-engine/tax-registry.js';
 // This module is what reads the registry, so it owns filling it: every entry
@@ -38,7 +38,7 @@ import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
 import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
 import {
-  QUOTA_DAYS_DETAIL, lastDayWasCharged, otherQuotasOfPeriod, quotaDaysNotices, quotaDaysOf, quotaMonthsLeft, type QuotaDaysNotice,
+  QUOTA_DAYS_DETAIL, lastDayWasCharged, monthsHold, otherQuotasOfPeriod, quotaDaysNotices, quotaDaysOf, quotaMonthsLeft, type QuotaDaysNotice,
 } from '../mx/quota-days.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
@@ -1535,6 +1535,10 @@ export async function calculatePaycheck(
         }),
         own
       );
+      // The run holds its period's lock, so nobody recalculates between the two reads; a month never loses an amount in silence.
+      if (months && !monthsHold(months, own)) {
+        throw new ConflictError({ key: 'payrun.calculate.changed_meanwhile', params: { id: input.pay_run_id } });
+      }
       if (months) quotaDays.months = months;
     }
 

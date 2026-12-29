@@ -3,7 +3,8 @@ import { query } from '../../../database/connection.js';
 import { SuaMismatchError, ValidationError, textIn, type ErrorMessageKey } from '../../../utils/errors.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from './disability-leave.js';
-import { quotaMonthsColumn, quotaRangeColumns, storedQuotaInMonth, type QuotaMonth } from './quota-days.js';
+import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from './employment-subsidy.js';
+import { daysChargedInMonth, quotaMonthsColumn, quotaRangeColumns, storedQuotaInMonth, type QuotaMonth } from './quota-days.js';
 
 // ============================================================
 // THE MONTH'S QUOTA RECONCILIATION SHEET (MNE-001-929, #92)
@@ -193,6 +194,8 @@ export async function generateSuaFile(
     period_end: string | null;
     /** What it charged in each month, when another paycheck of its period charged other days. */
     quota_months: QuotaMonth[] | null;
+    /** It charged beside other paychecks of the period, or pays PTU alone. */
+    leans: boolean;
   }>(
     // EL MES Y EL ESTADO ACOTAN LOS RECIBOS, NO LOS ADORNAN (#92).
     //
@@ -224,14 +227,15 @@ export async function generateSuaFile(
        e.sbc,
        m.imss_employee::text, m.imss_employer::text,
        m.infonavit_withheld::text, m.infonavit_employer::text, m.certified_leave,
-       m.paid_from, m.paid_to, m.period_start, m.period_end, m.quota_months
+       m.paid_from, m.paid_to, m.period_start, m.period_end, m.quota_months, m.leans
      FROM employees e
      LEFT JOIN (
        SELECT p.employee_id,
               p.imss_employee, p.imss_employer,
               p.infonavit_withheld, p.infonavit_employer, p.calculation_details -> $5::text AS certified_leave,
               pp.period_start::text AS paid_from, pp.period_end::text AS paid_to,
-              ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}, ${quotaMonthsColumn('p')}
+              ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}, ${quotaMonthsColumn('p')},
+              p.calculation_details ? $6::text AS leans
          FROM paychecks p
          JOIN pay_runs pr ON pr.id = p.pay_run_id
          JOIN pay_periods pp ON pp.id = pr.pay_period_id
@@ -239,7 +243,7 @@ export async function generateSuaFile(
           AND pp.period_start <= $4 AND pp.period_end >= $3
      ) m ON m.employee_id = e.id
      WHERE e.tenant_id = $1 AND e.entity_id = $2 AND e.country_code = 'MX'`,
-    [tenantId, entityId, periodStart, periodEnd, CERTIFIED_LEAVE_DETAIL]
+    [tenantId, entityId, periodStart, periodEnd, CERTIFIED_LEAVE_DETAIL, CONTRIBUTIONS_ELSEWHERE_DETAIL]
   );
 
   const records: string[] = [];
@@ -253,7 +257,9 @@ export async function generateSuaFile(
   // Of two payslips that state different days (a termination was recorded, or its
   // date corrected, between them) hold the most days of one that charged them:
   // the days beside the amounts of the line are the ones the amounts paid.
-  const countedPeriods = new Map<string, { employee: SuaEmployee; payslips: { charged: boolean; days: number; leave: number }[] }>();
+  // And one that charged beside another adds only its own days, so before the other
+  // is approved the month shows no day without its amounts (MNE-001-1434).
+  const countedPeriods = new Map<string, { employee: SuaEmployee; payslips: Parameters<typeof daysChargedInMonth>[0][number][] }>();
   const sheetMonth = periodStart.slice(0, 7);
   for (const r of result.rows) {
     let e = byEmployee.get(r.employee_id);
@@ -287,12 +293,9 @@ export async function generateSuaFile(
     const add = (acc: number, column: 'infonavit_employer' | 'infonavit_credit', amount: string | null) =>
       (storedQuotaInMonth(r.quota_months, column, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
     const period = `${r.employee_id}|${r.paid_from}|${r.paid_to}`;
-    const daysInMonth = share(r.imss_employer).days;
-    const onLeave = daysInMonth - (r.certified_leave?.months.find((m) => m.month === sheetMonth)?.days ?? daysInMonth);
     const counted = countedPeriods.get(period) ?? { employee: e, payslips: [] };
     countedPeriods.set(period, counted);
-    const charged = Number(r.imss_employer ?? 0) > 0 || Number(r.infonavit_employer ?? 0) > 0;
-    counted.payslips.push({ charged, days: daysInMonth, leave: onLeave });
+    counted.payslips.push({ ...r, imss_employer: r.imss_employer ?? 0, infonavit_employer: r.infonavit_employer ?? 0 });
     const addImss = (acc: number, side: 'employee' | 'employer', amount: string | null) =>
       (storedQuotaInMonth(r.quota_months, `imss_${side}`, sheetMonth)
         ?? imssShareInMonth(r.certified_leave, side, amount, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
@@ -302,9 +305,7 @@ export async function generateSuaFile(
     e.infonavit_employee_amount = add(e.infonavit_employee_amount, 'infonavit_credit', r.infonavit_withheld);
   }
   for (const { employee, payslips } of countedPeriods.values()) {
-    const charged = payslips.filter((p) => p.charged);
-    const days = Math.max(...(charged.length > 0 ? charged : payslips).map((p) => p.days));
-    const leave = Math.max(...payslips.filter((p) => p.days === days).map((p) => p.leave));
+    const { days, leave } = daysChargedInMonth(payslips, sheetMonth);
     employee.days_worked += days - leave;
     employee.leave_days += leave;
   }

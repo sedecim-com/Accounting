@@ -188,9 +188,10 @@ async function calculateRunOn(
   // The row stays locked until the commit, so an approval or another
   // calculation of this run waits for this one instead of interleaving.
   const alcance = alcanceDeCorrida(scope, 'pay_runs.pay_period_id', 2);
-  const puerta = await client.query(
+  const puerta = await client.query<{ pay_period_id: string }>(
     `UPDATE pay_runs SET status = 'calculating' WHERE id = $1 AND ${alcance.sql}
-        AND status IN ('draft', 'calculating', 'calculated')`,
+        AND status IN ('draft', 'calculating', 'calculated')
+     RETURNING pay_period_id`,
     [payRunId, ...alcance.valores]
   );
   if (puerta.rowCount === 0) {
@@ -203,6 +204,14 @@ async function calculateRunOn(
       `Cannot calculate pay run in status ${current.rows[0].status}: only draft or calculated runs are calculated`
     );
   }
+
+  // ONE CALCULATION OF A PERIOD AT A TIME (MNE-001-1434). A paycheck charges
+  // the ISR, IMSS and INFONAVIT the period's other runs did not, and reads them
+  // more than once: two runs calculated together would not see each other, or
+  // would see each other halfway, and charge a day twice or in no month. The
+  // lock is taken after the run's own row and goes with the transaction. It is
+  // not the period's row: creating a run there does not wait.
+  await client.query('SELECT pg_advisory_xact_lock(hashtextextended($1, 0))', [`pay_run_calculation:${puerta.rows[0]?.pay_period_id}`]);
 
   // A PTU run takes its amounts from the sheet of the year; any other run may
   // not type the PTU of a year that has one (MNE-001-943).
