@@ -7,12 +7,12 @@ Esto se aplica igual a Hermes (`default` / `wright` / `warden`), Claude Code, An
 1. Lee la issue completa, **y su comentario de clasificación**:
    - su dificultad `difficulty:D*` decide tu modelo y tu presupuesto (`docs/ROUTING.md`);
    - su autonomía `autonomy:A*` decide si puedes implementar o sólo proponer;
-   - su `status:*` dice si puedes tomarla. Sólo `status:agent-ready` se toma; en D3 y D4, además, con `/confirmar` del dueño (`@vic2099`) o, fuera de rutas críticas, de `default` con autorización trazada de Victor (`docs/ROUTING.md`, «Quién revisa»).
+   - su `status:*` dice si puedes tomarla. Sólo `status:agent-ready` se toma: en D3 fuera de rutas reservadas, `/confirmar` del dueño (`@vic2099`) o de `default` con autorización trazada de Victor; en D4 o en una ruta reservada, sólo del dueño (`docs/ROUTING.md`, «Quién revisa»).
 2. Lee [`docs/REPO_MAP.md`](docs/REPO_MAP.md) antes de abrir archivos:
    - ubica el módulo, busca el símbolo con `rg` y lee rangos de líneas;
    - un archivo de la lista de «1 000 líneas o más» no se lee completo; `src/plan/criteria/e1-2.ts`, por ejemplo, pasa de 2 800.
 3. Corre `npm run plan:status` y `npm run catalogo:estado` — **no confíes en cifras escritas en un documento**: el estado del plan y el tamaño del catálogo de comandos se preguntan al árbol, nunca se citan de memoria. Ver la lección en `docs/HISTORY.md`: un documento anterior citaba commits que ya no existen en `main`.
-4. Si la issue toca una ruta con dueño reforzado en `.github/CODEOWNERS`, es A3 aunque la etiqueta diga otra cosa: procede con más cuidado, no menos.
+4. En la etapa de pruebas, A2 es el valor por omisión. Si la issue toca una ruta de `.github/CODEOWNERS`, es A3 aunque la etiqueta diga otra cosa.
 5. Este repo es uno de la plataforma Sedecim ([ADR-0002](docs/adr/0002-platform-coordination.md)):
    - si tu cambio toca lo que el repo expone o consume (la API, un archivo para el SAT, una integración externa), actualiza `catalog-info.yaml` en el mismo PR y marca el punto con `CONTRACT:`;
    - un desarrollo **nuevo**, que no es una issue con DoR, empieza por el ciclo de [`docs/prd/README.md`](docs/prd/README.md), no por el código;
@@ -40,22 +40,18 @@ Esto se aplica igual a Hermes (`default` / `wright` / `warden`), Claude Code, An
 
 ## Límites
 
-- **Sin aprobación humana explícita (`APPROVE` de `@vic2099` en `.github/CODEOWNERS`), no modificas:**
-  - `src/database/migrations/`: toda migración —aditiva o destructiva— exige `APPROVE` de `@vic2099`, y nunca se edita una migración ya aplicada (siempre se añade una nueva);
-  - `src/database/rls-policies.sql`, `scripts/provision-roles.sql`, `src/ai/floor.ts`, `src/services/fiscal-credentials/`, `src/services/vault/`;
-  - `.github/workflows/` (además `sedecim-wright[bot]` carece de `workflows: write`) y `.github/CODEOWNERS`;
-  - `docs/ROUTING.md` y `AGENTS.md`, que fijan el gobierno, los modelos y el presupuesto de los agentes.
+- **Rutas reservadas:** la implementación en las seis rutas de [`.github/CODEOWNERS`](.github/CODEOWNERS) requiere autorización explícita del dueño. `sedecim-wright[bot]` sigue sin `workflows: write`. Nunca se edita una migración ya aplicada: se añade una nueva.
 - **No añades dependencias** sin justificarlo en el PR.
 - **Datos:** nunca reales. Sólo `tests/fixtures/` y generadores sintéticos.
 - **Ambigüedad:** si la issue es ambigua, pregunta en la issue y pon `status:needs-clarification`. No adivines (ver «Si el plan está mal»).
 - **Identidades, revisión y fusiones:**
   - **Implementación autónoma (`sedecim-wright[bot]`, App `6425867`):** abre PRs con etiqueta `agent-authored` en ramas `wright/*`, sin `workflows: write`, sin `administration` y sin bypass. Nunca aprueba ni fusiona su propio trabajo.
   - **Revisión independiente (`sedecim-warden[bot]`, App `6425894`):** estrictamente solo lectura de código; audita diff, HEAD SHA, CI e invariantes, emite review formal en GitHub y publica el status check requerido **`warden/review`**.
-  - **Política de fusión (1A):** el auto-merge (`--auto --squash`) sólo aplica en PRs **D1–D2 / A1–A2 fuera de `.github/CODEOWNERS`** una vez verdes los 9 checks de CI y `warden/review`. Todo PR que toque cualquier ruta de `.github/CODEOWNERS` o sea **D3–D4 / A3** exige `APPROVE` explícito y fusión humana de `@vic2099` (`docs/ROUTING.md`, «Quién revisa»).
+  - **Política de fusión (1A):** en la etapa de pruebas, CI y `warden/review` en verde para el HEAD exacto bastan para el auto-merge fuera de las seis rutas de `.github/CODEOWNERS`; esto incluye migraciones, RLS, provisión de roles y `src/ai/floor.ts`, también en D3 o D4. Sólo al tocar una ruta reservada, `warden` escribe `FUSION-HUMANA` y se requiere `APPROVE` de `@vic2099` sobre ese HEAD y fusión manual por él, sin auto-merge. Se debe endurecer la política antes de usar datos o credenciales reales ([«Quién revisa»](docs/ROUTING.md#quién-revisa)).
 
 ## Ciclo de trabajo, y cuidar los tokens
 
-1. **Plan escrito.** Escribe el plan en la issue antes de editar; en A2 y A3 es obligatorio y esperas `/aprobar-plan`. Corregir un plan cuesta menos que rehacer código.
+1. **Plan escrito.** Escribe el plan en la issue antes de editar; en A2 y A3 es obligatorio y esperas `/aprobar-plan`. En D1–D3 fuera de las rutas reservadas puede aprobarlo el coordinador autorizado; en D4 o en una ruta reservada, el dueño. Corregir un plan cuesta menos que rehacer código.
 2. **Primero la prueba.** Escribe primero la prueba que reproduce el defecto o codifica el criterio de aceptación.
 3. **Pasos pequeños.** Implementa en pasos pequeños y corre la prueba de lo que tocas en cada uno.
 4. **Tamaño.** Un PR por issue, de menos de ~400 líneas sin contar lo generado. Si no cabe, la issue se divide.
