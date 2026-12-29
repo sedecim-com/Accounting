@@ -93,7 +93,7 @@ export const LEGAL_PARAMETER_READERS: readonly LegalParameterReaderKey[] = Objec
     'income_tax.exempt_cap.social_welfare_annual_uma',
   ]),
   ...MX('src/services/payroll/mx/separation-isr.ts', ['income_tax.exempt_cap.separation_uma_per_year_of_service']),
-  // The employment subsidy of the 2026 decree and its excess over the ISR.
+  // The employment subsidy of the decrees of 2026 and 2027 and its excess over the ISR.
   ...MX('src/services/payroll/mx/isr-calculator.ts', [
     'employment_subsidy.monthly_income_cap',
     'uma.monthly',
