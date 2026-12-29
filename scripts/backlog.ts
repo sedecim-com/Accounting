@@ -492,7 +492,7 @@ export function render(backlog: Backlog, sprints: Map<string, number>): string {
     '',
     '## Decisiones del dueño',
     '',
-    `El sprint de una decisión es el primero en que ya está todo lo que ella espera (S${first} si no espera nada), y ninguna tarea que la espera cae en ese sprint ni antes. Cada día que una decisión se retrasa, se retrasan sus tareas. Una «Revisión D4» es trabajo con datos personales que no cabe en una tarea atómica (docs/ROUTING.md): se hace y se revisa en su issue, y aquí sólo cuenta como la revisión del dueño que otras tareas esperan.`,
+    `El sprint de una decisión es el primero en que ya está todo lo que ella espera (S${first} si no espera nada), y ninguna tarea que la espera cae en ese sprint ni antes. Cada día que una decisión se retrasa, se retrasan sus tareas. Una «Revisión D4» es trabajo que no cabe en una tarea atómica, porque trata datos personales o rompe un contrato sin dejar salida (docs/ROUTING.md): se hace y se revisa en su issue, y aquí sólo se registra la revisión del dueño. La columna «Bloquea» dice qué tareas la esperan, si hay alguna.`,
     '',
     '| ID | Decisión | Issue | Sprint | Espera | Bloquea |',
     '|---|---|---|---|---|---|',
