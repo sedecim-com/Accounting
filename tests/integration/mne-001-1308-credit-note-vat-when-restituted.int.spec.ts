@@ -255,6 +255,9 @@ describe('credit-note refund record', () => {
     expect(await key(voidCreditNote(f.entityId, n.id, { reason: 'x' }, f.userId))).toBe('credit_note.void.refunded');
     expect(await key(refund(f, n.id, '2026-09-15'))).toBe('credit_note.refund.nothing_left');
 
+    // MNE-001-1251: a mirror of a day to come would free the note today.
+    expect(await key(reverseJournalEntry(done.entryId, f.userId, { reason: 'x', reversalDate: '2999-01-01' }))).toBe('error.VALIDATION_ERROR.refund_undone_in_the_future');
+    expect((await getCreditNote(f.entityId, n.id)).amount_available).toBe('0.00');
     await reverseJournalEntry(done.entryId, f.userId, { reason: 'The transfer bounced', reversalDate: '2026-10-05' });
     expect((await getCreditNote(f.entityId, n.id)).amount_available).toBe('232.00');
     expect(await key(applyCreditNote(f.entityId, n.id, [{ invoiceId: other, amount: '232.00' }], f.userId, { date: '2026-10-04' })))

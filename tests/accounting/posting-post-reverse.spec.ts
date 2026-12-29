@@ -500,6 +500,19 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(same.coincidencias(/FROM fiscal_periods[\s\S]*period_type = 'regular'/)).toHaveLength(source === 'vendor_credit_refund' ? 1 : 0);
   });
 
+  it.each(['vendor_credit_refund', 'credit_note_refund'])('MNE-001-1251 · a %s is not undone on a day after today', async (source) => {
+    const cf = (arnes.actual = reglasReversa(
+      asientoFalso({ status: 'posted', entry_number: 'JE-2026-00011', source_type: source, entry_date: new Date(2026, 9, 5) } as Partial<JournalEntry>)
+    ));
+    const err = (await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2999-01-01' }).catch((e: unknown) => e)) as AccountingError;
+    expect(err).toMatchObject({
+      code: 'VALIDATION_ERROR',
+      messageKey: { key: 'error.VALIDATION_ERROR.refund_undone_in_the_future', params: { entry: 'JE-2026-00011', date: '2999-01-01' } },
+    });
+    expect(err.localized('es')).toContain('es posterior a hoy');
+    expect(cf.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(0);
+  });
+
   it('MNE-001-1251 · the mirror of any other entry still reverses', async () => {
     const cf = reglasReversa(asientoFalso({ status: 'posted', is_reversal: true, reverses_entry_id: 'other' } as Partial<JournalEntry>));
     arnes.actual = cf;

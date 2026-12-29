@@ -650,6 +650,50 @@ describe('a refund is not undone before its own day', () => {
   }, 180_000);
 });
 
+describe('a refund is not undone in the future', () => {
+  const LATER = 'error.VALIDATION_ERROR.refund_undone_in_the_future';
+  const on = (day: string) => vi.setSystemTime(new Date(`${day}T18:00:00Z`));
+  beforeAll(() => { vi.useFakeTimers({ toFake: ['Date'] }); });
+  afterAll(() => { vi.useRealTimers(); });
+
+  it('today is the 7th: a mirror of the 10th is refused by every door, both readings say 66.00, and all it has left is 66.00', async () => {
+    on('2026-10-07');
+    const c = await credit();
+    const given = await refund(c, '2026-10-05', '50.00');
+    await expect(undoRefund(given.entryId, '2026-10-10')).rejects.toMatchObject({
+      code: 'VALIDATION_ERROR', messageKey: { key: LATER, params: { entry: given.entryNumber, date: '2026-10-10', today: '2026-10-07' } },
+    });
+    expect(await keyOf(voidJournalEntry(given.entryId, f.userId, 'x', { mirrorDate: '2026-10-10' }))).toBe(LATER);
+    for (const verb of ['reverse', 'void']) {
+      for (const flag of ['--dry-run', '--yes']) {
+        expect(await entryLeaf(verb, given.entryNumber, '--date', '2026-10-10', flag), `${verb} ${flag}`).toEqual({ code: 4, key: LATER });
+      }
+    }
+    const [{ mirror }] = await rows<{ mirror: string | null }>(`SELECT reversed_by_entry_id AS mirror FROM journal_entries WHERE id = $1`, [given.entryId]);
+    expect([mirror, await left(c), await left(c, '2026-10-07')]).toEqual([null, '66.00', '66.00']);
+    // The amount left out is what is really free, and the whole 116.00 is not.
+    expect(await refund(c, '2026-10-07', undefined, true)).toMatchObject({ amount: '66.00', leftBefore: '66.00', leftAfter: '0.00' });
+    expect(await keyOf(refund(c, '2026-10-07', '116.00'))).toBe('vendor_credit.refund.exceeds_left');
+    await refund(c, '2026-10-07', '66.00');
+    expect([await left(c), await left(c, '2026-10-07')]).toEqual([null, null]);
+
+    on('2026-10-10');
+    await undoRefund(given.entryId, '2026-10-10');
+    expect([await left(c, '2026-10-09'), await left(c), await left(c, '2026-10-10')]).toEqual([null, '50.00', '50.00']);
+    await refund(c, '2026-10-10');
+  }, 180_000);
+
+  it('today is the entity\'s day and not the server\'s: at 20:00 in Mexico City on the 7th, the 8th is still to come', async () => {
+    vi.setSystemTime(new Date('2026-10-08T02:00:00Z'));
+    const c = await credit();
+    const given = await refund(c, '2026-10-05', '50.00');
+    expect(await keyOf(undoRefund(given.entryId, '2026-10-08'))).toBe(LATER);
+    await reverseJournalEntry(given.entryId, f.userId, { reason: 'the deposit bounced' });
+    expect([await left(c, '2026-10-06'), await left(c, '2026-10-07'), await left(c)]).toEqual(['66.00', '116.00', '116.00']);
+    await refund(c, '2026-10-07');
+  }, 180_000);
+});
+
 describe('the bank is named by a piece of its name', () => {
   it('a retry answers its entry though another account now matches the text; a new key is refused as ambiguous', async () => {
     const [user] = await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]);

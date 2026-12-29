@@ -2902,6 +2902,8 @@ export const ES: Record<keyof typeof EN, string> = {
     'La recuperación de {amount} del artículo {code} no se propone en libros US GAAP: los manuales de este sistema no llevan la regla de US GAAP sobre ella, y espera el trabajo de Estados Unidos de la liberación 1.2. La baja se queda como está. No se escribió nada.',
   'error.VALIDATION_ERROR.refund_undone_before_its_day':
     'La póliza {entry} registra una devolución del {day} y no se deshace con fecha {date}, anterior a ella: entre los dos días, lo que quedaba de la nota de crédito no sería lo que tiene su cuenta. Deshazla el {day} o después: `mnemosine entry reverse {entry} --date <día> --reason <texto>`. No se escribió nada.',
+  'error.VALIDATION_ERROR.refund_undone_in_the_future':
+    'La póliza {entry} registra una devolución y no se deshace con fecha {date}: es posterior a hoy, {today}, y lo que queda de la nota de crédito contaría ese dinero como libre desde ahora. Deshazla cuando llegue ese día: `mnemosine entry reverse {entry} --date {date} --reason <texto>`. No se escribió nada.',
   'error.REFUND_MIRROR_NOT_REVERSIBLE':
     'La póliza {entry} deshizo la devolución {refund} de {document}, y no se reversa ni se anula: la devolución seguiría deshecha y el mismo dinero podría devolverse dos veces. Si el dinero sí se devolvió, regístralo de nuevo con mnemosine {command} {document} --date <día>. No se escribió nada.',
   'error.INVENTORY_NRV_NOT_REVERSIBLE':

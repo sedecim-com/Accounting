@@ -218,6 +218,9 @@ provides:
     # undone as before, except on a day before its own: that answers 422 VALIDATION_ERROR (exit
     # code 4), key `error.VALIDATION_ERROR.refund_undone_before_its_day` {entry, date, day}; it used to post a
     # mirror that left the days between with another balance in the account than in the note.
+    # And except on a day after today in the entity's zone: that answers 422 VALIDATION_ERROR
+    # (exit code 4), key `error.VALIDATION_ERROR.refund_undone_in_the_future` {entry, date, today};
+    # it used to post the mirror, and the note had the money free from that moment on.
     # A vendor's refund (`vendor_credit_refund`) and its mirror are booked in the month of their
     # day, never in the year-end adjustment period: on December 31, with December hard-closed or
     # locked, both are refused PERIOD_CLOSED (422), even while period 13 is open.

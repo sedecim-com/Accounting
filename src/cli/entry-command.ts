@@ -177,7 +177,7 @@ const BLOCKED_CODES = new Set([
  * document's entry is the document's.
  */
 async function refuseDocumentEntry(ctx: { tenantId: string; entityId: string }, target: JournalEntry, date?: string): Promise<void> {
-  // MNE-001-1251: and the mirror of a refund, and a refund undone before its day, which the engine refuses too.
+  // MNE-001-1251: and the mirror of a refund, and a refund undone before its day or in the future, which the engine refuses too.
   const refusal = documentEntryRefusal(target) ?? (await refundUndoRefusal({ query }, target, date ?? (await todayFor(ctx))));
   if (refusal) throw translateDomainError(refusal);
 }

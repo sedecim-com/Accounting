@@ -1,8 +1,10 @@
+import type pg from 'pg';
 import type { Queryable } from '../../utils/sequence.js';
-import { toCalendarDate } from '../../utils/calendar-date.js';
+import { calendarDateIn, toCalendarDate } from '../../utils/calendar-date.js';
 import { AccountingError, ValidationError } from '../../utils/errors.js';
 import { VENDOR_CREDIT_REFUND_SOURCE } from '../ap/vendor-credit-balance.js';
 import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
+import { zoneForEntity } from '../policy/today.js';
 
 // ============================================================
 // MNE-001-1251 (#1529) · THE MIRROR OF A REFUND IS NOT REVERSED
@@ -19,7 +21,12 @@ import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
 // its day until its mirror's: with the mirror first, the ledger would hold the
 // money back on the days between and no reader would, and the balance of those
 // days would not be its account's.
-// CONTRACT: 422 VALIDATION_ERROR, on the same routes and commands.
+//
+// Nor in the future: what a note has left today leaves out every refund with a
+// posted mirror, so a mirror of a day to come freed the money at once, while
+// the balance of today by its date still held it. A refund is not recorded in
+// the future either, nor is an application undone there.
+// CONTRACT: 422 VALIDATION_ERROR for both, on the same routes and commands.
 // ============================================================
 
 const REFUND_COMMANDS: Readonly<Record<string, string>> = {
@@ -55,6 +62,12 @@ export async function refundUndoRefusal(
     if (date < refundedOn) {
       return new ValidationError({
         key: 'error.VALIDATION_ERROR.refund_undone_before_its_day', params: { entry: entry.entry_number, date, day: refundedOn },
+      }, 'date');
+    }
+    const today = calendarDateIn(await zoneForEntity(entry.entity_id, db as pg.PoolClient));
+    if (date > today) {
+      return new ValidationError({
+        key: 'error.VALIDATION_ERROR.refund_undone_in_the_future', params: { entry: entry.entry_number, date, today },
       }, 'date');
     }
   }
