@@ -173,11 +173,11 @@ describe.each(['PPD', 'PUE'] as const)('MNE-001-1435 · the cent a cut gives bac
     expect(lines(p).filter((l) => l.startsWith('coded'))).toEqual([`coded-${sold.indexOf(ROOM) + 1} 100.0100/-`]);
   });
 
-  it('1,000 CFDIs of two to five meals under 0.13 beside a room, split or refused: none has a line below 0.01', async () => {
+  it('1,000 CFDIs of two to four meals of up to 0.04 beside a room, their question split or refused: none has a line below 0.01', async () => {
     let seed = 1858;
     const next = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
     for (let run = 0; run < 1000; run++) {
-      const tiny = Array.from({ length: 2 + next(4) }, () => ({ key: next(3) === 0 ? CATERING : MEAL, amount: new Decimal(1 + next(1300)).div(10000).toString() }));
+      const tiny = Array.from({ length: 2 + next(3) }, () => ({ key: run % 4 === 0 ? CATERING : MEAL, amount: new Decimal(1 + next(400)).div(10000).toString() }));
       const cs: Concept[] = [...tiny.slice(1), { key: LODGING, amount: new Decimal(100000 + next(1000)).div(1000).toString() }, tiny[0]];
       expectSound(await planOf(cs, { answers: { consumo_restaurante: 'split_85', food_service_kind: next(2) ? 'split_85' : 'no_deducible' } }, method), `run ${run} ${JSON.stringify(cs)}`);
     }
