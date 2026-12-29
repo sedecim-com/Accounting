@@ -42,35 +42,25 @@ export interface DestinationShares {
 const DESTINATION_OF_LINE = 'COALESCE(bl.iva_credit_destination, a.iva_credit_destination)';
 
 /**
- * The destination shares of each bill, weighted by the VAT of its lines: a
- * line takes its own destination or its account's, and a bill with no line
- * VAT is mixed (no entry). Entity-scoped in the SQL, both ends.
+ * The destination shares of each bill, weighted by the VAT of its lines
+ * (`destinationLinesOfBills`): a bill with no line VAT is mixed (no entry).
  */
-export async function destinationSharesOfBills(
-  client: pg.PoolClient,
-  entityId: string,
-  billIds: readonly string[]
-): Promise<Map<string, DestinationShares>> {
+export function destinationSharesOf(lines: readonly DestinationLine[]): Map<string, DestinationShares> {
   const out = new Map<string, DestinationShares>();
-  if (billIds.length === 0) return out;
-  const { rows } = await client.query<{ bill_id: string; taxed: string; exempt: string; total: string }>(
-    `SELECT bl.bill_id::text,
-            COALESCE(SUM(bl.tax_amount) FILTER (WHERE ${DESTINATION_OF_LINE} = 'taxed_only'), 0)::text AS taxed,
-            COALESCE(SUM(bl.tax_amount) FILTER (WHERE ${DESTINATION_OF_LINE} = 'exempt_only'), 0)::text AS exempt,
-            COALESCE(SUM(bl.tax_amount), 0)::text AS total
-       FROM bill_lines bl
-       JOIN bills b ON b.id = bl.bill_id
-       JOIN accounts a ON a.id = bl.account_id AND a.entity_id = b.entity_id
-      WHERE b.entity_id = $1 AND bl.bill_id = ANY($2::uuid[])
-      GROUP BY bl.bill_id`,
-    [entityId, [...new Set(billIds)]]
-  );
-  for (const r of rows) {
-    const total = new Decimal(r.total);
+  for (const [billId, ofBill] of byBill(lines)) {
+    const taxOf = (destination?: IvaCreditDestination): Decimal =>
+      ofBill.filter((l) => destination === undefined || l.destination === destination).reduce((s, l) => s.plus(l.tax), new Decimal(0));
+    const total = taxOf();
     if (total.isZero()) continue;
-    const shares = { taxedOnly: new Decimal(r.taxed).dividedBy(total), exemptOnly: new Decimal(r.exempt).dividedBy(total) };
-    if (!shares.taxedOnly.isZero() || !shares.exemptOnly.isZero()) out.set(r.bill_id, shares);
+    const shares = { taxedOnly: taxOf('taxed_only').dividedBy(total), exemptOnly: taxOf('exempt_only').dividedBy(total) };
+    if (!shares.taxedOnly.isZero() || !shares.exemptOnly.isZero()) out.set(billId, shares);
   }
+  return out;
+}
+
+export function byBill(lines: readonly DestinationLine[]): Map<string, DestinationLine[]> {
+  const out = new Map<string, DestinationLine[]>();
+  for (const l of lines) out.set(l.billId, [...(out.get(l.billId) ?? []), l]);
   return out;
 }
 
@@ -131,14 +121,17 @@ export interface DestinationLine {
   accountCode: string;
   /** Its own or its account's; mixed when neither says. */
   destination: IvaCreditDestination;
+  /** Its own VAT, in the bill's currency. */
+  tax: Decimal;
   /** Its share of its bill's VAT. */
   weight: Decimal;
 }
 
 /**
  * The lines of each bill with the share of the bill's VAT each carries, by the
- * VAT of its lines, as `destinationSharesOfBills` weighs them. A bill with no
- * line VAT is mixed there, so here its lines are mixed, weighted by amount.
+ * VAT of its lines. A bill with no line VAT is mixed, weighted by amount. THE
+ * ONE READING of the destinations: the IVA paper takes its shares from it
+ * (`destinationSharesOf`) and hands it to the close draft of the proportion.
  * Entity-scoped in the SQL, both ends.
  */
 export async function destinationLinesOfBills(
@@ -149,7 +142,7 @@ export async function destinationLinesOfBills(
   if (billIds.length === 0) return [];
   const { rows } = await client.query<{ bill_id: string; code: string; destination: IvaCreditDestination; tax: string; amount: string }>(
     `SELECT bl.bill_id::text, a.code, COALESCE(${DESTINATION_OF_LINE}, 'mixed') AS destination,
-            bl.tax_amount::text AS tax, bl.line_amount::text AS amount
+            COALESCE(bl.tax_amount, 0)::text AS tax, COALESCE(bl.line_amount, 0)::text AS amount
        FROM bill_lines bl
        JOIN bills b ON b.id = bl.bill_id
        JOIN accounts a ON a.id = bl.account_id AND a.entity_id = b.entity_id
@@ -164,8 +157,8 @@ export async function destinationLinesOfBills(
   }
   return rows.flatMap((r) => {
     const { tax, amount } = totals.get(r.bill_id)!;
-    if (!tax.isZero()) return [{ billId: r.bill_id, accountCode: r.code, destination: r.destination, weight: new Decimal(r.tax).dividedBy(tax) }];
-    return amount.isZero() ? [] : [{ billId: r.bill_id, accountCode: r.code, destination: 'mixed' as const, weight: new Decimal(r.amount).dividedBy(amount) }];
+    if (!tax.isZero()) return [{ billId: r.bill_id, accountCode: r.code, destination: r.destination, tax: new Decimal(r.tax), weight: new Decimal(r.tax).dividedBy(tax) }];
+    return amount.isZero() ? [] : [{ billId: r.bill_id, accountCode: r.code, destination: 'mixed' as const, tax: new Decimal(0), weight: new Decimal(r.amount).dividedBy(amount) }];
   });
 }
 

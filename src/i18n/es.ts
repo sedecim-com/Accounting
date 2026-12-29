@@ -8664,8 +8664,6 @@ QUÉ QUEDA REGISTRADO
     'Nada que mover en {month}: el papel de trabajo del IVA acredita todo el IVA pagado de los gastos del mes (sin proporción, o con todos sus renglones usados sólo para actos gravados). No se escribió nada.',
   'fiscal.iva_proration_close.period_not_open':
     'El borrador de cierre quedaría fechado el {date}, y ese día no está en un periodo abierto (periodo {period}, estado {status}). No se escribió nada: esto nunca escribe en un periodo cerrado ni reabre ninguno.',
-  'fiscal.iva_proration_close.destinations_changed':
-    'El destino del IVA de una factura de {month} cambió mientras se calculaba el cierre: vuelve a pedirlo. No se escribió nada.',
   'fiscal.iva_proration_close.reason_required':
     'Un borrador de cierre necesita su razón: di por qué se pide (--reason). No se escribió nada.',
   'fiscal.iva_proration_close.entity_unknown':

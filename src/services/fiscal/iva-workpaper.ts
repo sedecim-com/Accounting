@@ -18,7 +18,7 @@ import { difference, remaindersAfter, remaindersBefore, splitOf, type NoteRemain
 import { assetSalesOfRange, readAssetSaleRestoreIva, salesAwaitingCfdi, type AssetSaleRestoreIva } from './asset-sales.js';
 import { receivedCreditNotesOfRange } from './received-credit-notes.js';
 import { bankFeesOfRange } from './bank-fee-iva.js';
-import { art5cValuesOfSales, destinationSharesOfBills, prorationClosesOfRange } from './credit-destination.js';
+import { art5cValuesOfSales, destinationLinesOfBills, destinationSharesOf, prorationClosesOfRange, type DestinationLine } from './credit-destination.js';
 import { balancesInFavorBefore, monthsFiledBefore } from './filed-returns.js';
 import { settlementMovementOnAccounts } from './iva-settlement-link.js';
 import { overrideFindings, proposePriorCredit, type PriorBalance } from './prior-balance.js';
@@ -36,6 +36,7 @@ import {
   UNDONE_ON,
   desglosarDocumento,
   desgloseCero,
+  asReleased,
   hechosDelMes,
   ivaDelDesglose,
   porcionDelDocumento,
@@ -2204,6 +2205,8 @@ export interface DocumentContribution {
   /** The invoice's own entry for a PUE; the customer or vendor payments' entries of the month for a PPD or an advance. */
   entryIds: string[];
   breakdown: Desglose;
+  /** A bill only: the IVA of `breakdown` as its payments took it to the creditable account, at the cent (`HechoPagado.releasedVat`). */
+  released?: string;
   /** Charged side only: the base "no objeto" collected on the document. Four decimals. */
   notSubject: string;
   /** Charged side only: the IVA the customer withheld on the document, and the entry that debited it. */
@@ -2689,6 +2692,8 @@ export interface IvaWorkpaper {
    * the per-line trace of the filing workpaper (MNE-001-060) is a sum over these.
    */
   contributions: { charged: DocumentContribution[]; creditable: DocumentContribution[] };
+  /** The lines of the creditable bills with their VAT destination, as the proportion read them. */
+  destinationLines: DestinationLine[];
   /** MNE-001-1309 · What the credit notes leave for the following months, by the month they come from and the rate (RLIVA art. 24). Never stored. */
   noteRemainders: NoteRemainder[];
   /** MNE-001-910 · The bills behind `figures.withheldPaidInMonth`, with the entries of their payments and their own. */
@@ -2956,6 +2961,8 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
         documentKind: 'bill',
         entryIds: billEntries.get(h.billId) ?? [],
         breakdown: paid,
+        released: paid === r.desglose ? h.releasedVat
+          : q4(new Decimal(h.releasedVat).minus(asReleased(h.withheldParked, ivaDelDesglose(split!.withheld)))),
         notSubject: q4(0),
         withheld: { amount: q4(0), entryId: null },
       });
@@ -2966,7 +2973,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       const earlier = await withheldOfMonthBefore(client, ctx, { year, month }, remitted, undoMonth.value, exemptBase);
       creditable = sumarDesgloses(creditable, earlier.breakdown);
       creditableContributions.push(...earlier.contributions.map((b): DocumentContribution => ({
-        ...b, documentKind: 'bill', entryIds: [], notSubject: q4(0), withheld: { amount: q4(0), entryId: null },
+        ...b, documentKind: 'bill', entryIds: [], released: q4(toCents(ivaDelDesglose(b.breakdown))), notSubject: q4(0), withheld: { amount: q4(0), entryId: null },
       })));
       Object.assign(withheldVat, { credited: earlier.credited, notCredited: earlier.notCredited });
       if (heldBack.length > 0) findings.push(awaitingFinding({ year, month }, heldBack));
@@ -3038,7 +3045,8 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
     // Decision review #1516: a bill's VAT takes the destinations of its lines' accounts (inc. a and b); the
     // rest, and every fee or received note, goes by the proportion (inc. c).
     const billContributions = creditableContributions.filter((c) => c.documentKind === 'bill');
-    const shares = await destinationSharesOfBills(client, entityId, billContributions.map((c) => c.documentId));
+    const destinationLines = await destinationLinesOfBills(client, entityId, billContributions.map((c) => c.documentId));
+    const shares = destinationSharesOf(destinationLines);
     const classified = { taxedOnly: new Decimal(0), exemptOnly: new Decimal(0) };
     for (const c of billContributions) {
       const share = shares.get(c.documentId);
@@ -3121,6 +3129,7 @@ export async function buildIvaWorkpaper(opts: IvaWorkpaperOptions): Promise<IvaW
       proration: { key: CREDITABLE_PRORATION_POLICY, value: method, defined: reading.defined },
       figures,
       contributions: { charged: charged.contributions, creditable: creditableContributions },
+      destinationLines,
       noteRemainders: charged.noteRemainders,
       withheldOnPayment: toVendors.documents.map((d) => ({
         ...d, entryIds: [...new Set([...(billEntries.get(d.documentId) ?? []), ...(d.entryId ? [d.entryId] : [])])],

@@ -202,6 +202,12 @@ export interface HechoPagado {
   ivaCabecera: string;
   /** El IVA acreditable que el mes reconoció, en moneda funcional. */
   ivaPagado: string;
+  /**
+   * MNE-001-1431 · `ivaPagado` as the ledger moved it: a payment releases its VAT at the cent and `ivaPagado` accumulates
+   * it at four decimals, so the two may part by the rounding of each application. Further apart than that it is not
+   * rounding but a cause the papers name, and this is `ivaPagado` at the cent.
+   */
+  releasedVat: string;
   /** El IVA retenido a este tercero en el tramo, en moneda funcional. */
   ivaRetenido: string;
   /**
@@ -233,6 +239,15 @@ export interface RangoDelMes {
   hasta: string;
 }
 
+/**
+ * MNE-001-1431 · What the ledger moved at the cent beside a paper's figure of it at four decimals. Each application
+ * rounds once, so they differ by at most a cent for each; past that the paper's figure stands, at the cent.
+ */
+export function asReleased(ledger: Decimal.Value, paper: Decimal.Value, applications = 1): string {
+  const near = new Decimal(ledger).minus(paper).abs().lessThanOrEqualTo(new Decimal('0.01').times(applications));
+  return q(near ? new Decimal(ledger) : new Decimal(paper).toDecimalPlaces(RELEASE_DECIMALS));
+}
+
 interface FilaGasto {
   id: string;
   bill_number: string;
@@ -254,6 +269,9 @@ interface FilaGasto {
   ledger_hasta_inicio?: string;
   /** MNE-001-909 · What the applications of the month that count at its end took to the parked role's account. */
   withheld_parked?: string;
+  /** MNE-001-1431 · What the applications released (`iva_reclass_amount`), at the same two cut-offs as the applied amounts, and how many they are. */
+  released_in_month?: string;
+  applications?: string;
   /** MNE-001-1325 · The VAT held for lack of a document, at the same four cut-offs as the applied amounts, and that document's day when it is later. */
   held_hasta_fin?: string;
   held_hasta_inicio?: string;
@@ -475,6 +493,9 @@ async function gastosPagadosEnElMes(
             ${ledgerAtStart}::text AS ledger_hasta_inicio,
             COALESCE(SUM(pa.withheld_vat_parked) FILTER (
               WHERE cd.credited_on >= $2::date AND ${countsOn('$3::date', '$4::boolean')}), 0)::text AS withheld_parked,
+            (${sumWhere(countsOn('$3::date', '$4::boolean'), 'iva_reclass_amount')}
+              - ${sumWhere(countsOn('($2::date - 1)', '$4::boolean'), 'iva_reclass_amount')})::text AS released_in_month,
+            COUNT(pa.id)::text AS applications,
             ${held(countsOn('$3::date', '$4::boolean'))} AS held_hasta_fin,
             ${held(countsOn('($2::date - 1)', '$4::boolean'))} AS held_hasta_inicio,
             ${held(stoodOn('$3::date'))} AS ledger_held_fin,
@@ -863,6 +884,8 @@ export async function hechosDelMes(
     event,
     ivaCabecera: g.tax_amount,
     ivaPagado,
+    releasedVat: event === 'payment' ? asReleased(g.released_in_month ?? '0', ivaPagado, Number(g.applications ?? 1))
+      : q(new Decimal(ivaPagado).toDecimalPlaces(RELEASE_DECIMALS)),
     ivaRetenido: porcionDelDocumento(retenciones.get(g.id) ?? '0', porcion),
     withheldParked: q(new Decimal(event === 'payment' ? g.withheld_parked ?? '0' : '0')),
     nonCreditableVat,

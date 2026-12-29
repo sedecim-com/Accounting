@@ -6,7 +6,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { createJournalEntry, drainAttestations } from '../../src/services/accounting/posting.js';
 import { createInvoice, issueInvoice } from '../../src/services/ar/invoice-service.js';
 import { approveBill, createBill, setBillLineIvaCredit } from '../../src/services/ap/bill-service.js';
-import { recordVendorPayment } from '../../src/services/payments/payment-service.js';
+import { recordVendorPayment, unapplyVendorPayment } from '../../src/services/payments/payment-service.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { setAccountGovernance } from '../../src/services/accounting/account-service.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
@@ -62,22 +62,26 @@ async function sale(date: string, price: string, rate: string | null): Promise<v
 const paidBill = (date: string, account: string, amount: string, iva: string): Promise<string> =>
   paidLines(date, [{ account_id: f.cuentas[account], unit_price: amount, tax_amount: iva }]);
 
-async function paidLines(date: string, lines: Array<{ account_id: string; unit_price: string; tax_amount: string }>): Promise<string> {
+type Line = { account_id: string; unit_price: string; tax_amount: string };
+const paidLines = async (date: string, lines: Line[]): Promise<string> => (await partlyPaid(date, lines, 'PUE')).bill;
+
+/** `paid`: what the payment covers of the bill, or all of it. */
+async function partlyPaid(date: string, lines: Line[], terms: 'PUE' | 'PPD', paid?: string): Promise<{ bill: string; payment: string }> {
   const bill = await createBill({
     entity_id: f.entityId, vendor_id: vendorId, created_by: f.userId, bill_date: date, due_date: date,
-    currency_code: 'MXN', terms: 'PUE', lines,
+    currency_code: 'MXN', terms, lines,
   });
   // MNE-001-1325: its CFDI, or its VAT would wait in 1135.
   await query(`UPDATE bills SET cfdi_uuid = upper(gen_random_uuid()::text) WHERE id = $1`, [bill.id]);
   await approveBill(bill.id, f.userId, { entityId: f.entityId });
-  await recordVendorPayment(
+  const payment = await recordVendorPayment(
     {
-      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: bill.total_amount, paymentDate: date,
-      paymentMethod: 'spei', applications: [{ documentId: bill.id, amountApplied: bill.total_amount }],
+      entityId: f.entityId, counterpartyId: vendorId, paymentAmount: paid ?? bill.total_amount, paymentDate: date,
+      paymentMethod: 'spei', applications: [{ documentId: bill.id, amountApplied: paid ?? bill.total_amount }],
     },
     f.userId
   );
-  return bill.id;
+  return { bill: bill.id, payment: payment.paymentId };
 }
 
 const may = () => buildIvaWorkpaper({ tenantId: f.tenantId, entityId: f.entityId, year: 2026, month: 5 });
@@ -325,36 +329,95 @@ describe('the close draft and the determination empty 1130 between them, to the 
     expect(await movedIn('2026-09', '1130')).toBe('0.00');
   });
 
-  // Two accounts with 32.00 of VAT each, both for exempt acts only. The paper reads their destinations, somebody answers
-  // that the second serves taxed acts, and the plan reads them again: 64.00 to share over one share of 32.00. It used to
-  // propose 32.01 for the first account.
-  it('a destination changed between the two readings refuses the plan, and the first account keeps its 32.00', async () => {
+  // Two accounts with 32.00 of VAT each, both for exempt acts only, and somebody answers that the second serves taxed acts
+  // while the plan is calculated. The paper read the destinations and the plan read them again: 64.00 to share over one
+  // share of 32.00, and 32.01 proposed for the first account. They are read once: the plan is all of the first answers.
+  it('a destination changed while the plan is calculated moves no cent of it: the answers are read once', async () => {
     await sale('2026-12-04', '3000', '16');
     await sale('2026-12-05', '1500', null);
+    const answer = (bill: string, line: number, destination: 'exempt_only' | 'taxed_only') =>
+      setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, bill, line, destination, 'Uso del gasto');
     const billsOfDecember: string[] = [];
     for (const account of ['6110', '6120']) {
       const bill = await paidBill('2026-12-10', account, '200', '32');
-      await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, bill, 1, 'exempt_only', 'Gasto exclusivo de actos exentos');
+      await answer(bill, 1, 'exempt_only');
       billsOfDecember.push(bill);
     }
     const planned = async (client?: pg.PoolClient) =>
       (await planIvaProrationClose(scope(), '2026-12', client)).accounts.map((a) => [a.accountCode, a.amount]);
-    expect(await planned()).toEqual([['6110', '32.00'], ['6120', '32.00']]);
+    const raced = async (change: () => Promise<unknown>) => {
+      let readings = 0;
+      const accounts = await withTransaction((client) => planned(new Proxy(client, {
+        get: (target, name) => name !== 'query' ? Reflect.get(target, name) : async (text: string, params: unknown[]) => {
+          const result = await target.query(text, params);
+          // Right after the lines are read, the answer is saved from another connection.
+          if (/AS destination/.test(text) && ++readings === 1) await change();
+          return result;
+        },
+      })));
+      expect(readings).toBe(1);
+      return accounts;
+    };
 
-    let readings = 0;
-    const raced = withTransaction((client) => planned(new Proxy(client, {
-      get: (target, name) => name !== 'query' ? Reflect.get(target, name) : async (text: string, params: unknown[]) => {
-        // The plan's own reading of the lines, after the paper's: the answer is saved from another connection.
-        if (/a\.code, COALESCE\(.*AS destination/.test(text) && ++readings === 1) {
-          await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, billsOfDecember[1], 1, 'taxed_only', 'Gasto exclusivo de actos gravados');
-        }
-        return target.query(text, params);
-      },
-    })));
-    expect((await refused(raced)).messageKey).toEqual({ key: 'fiscal.iva_proration_close.destinations_changed', params: { month: '2026-12' } });
-    expect(readings).toBe(1);
-
+    expect(await raced(() => answer(billsOfDecember[1], 1, 'taxed_only'))).toEqual([['6110', '32.00'], ['6120', '32.00']]);
     expect(await planned()).toEqual([['6110', '32.00']]);
+
+    // The smallest change: 7.29 of 1,458.00 paid, with 0.02 of its 201.00 of VAT for exempt acts, moves 0.0001.
+    const { bill } = await partlyPaid('2026-12-11', [
+      { account_id: f.cuentas['6130'], unit_price: '1256.87', tax_amount: '200.98' },
+      { account_id: f.cuentas['6140'], unit_price: '0.13', tax_amount: '0.02' },
+    ], 'PPD', '7.29');
+    await answer(bill, 1, 'taxed_only');
+    await answer(bill, 2, 'exempt_only');
+    expect(await planned()).toEqual([['6110', '32.00']]);
+    expect(await raced(() => answer(bill, 2, 'taxed_only'))).toEqual([['6110', '32.00']]);
+    expect(await planned()).toEqual([['6110', '32.00']]);
+  });
+
+  // Half of a bill of 14.58 with 2.01 of VAT: the paper accumulates 1.0050 and the payment releases 1.01 into 1130.
+  const HALF = '7.29';
+  const halfPaid = async (date: string, account: string, destination: 'exempt_only' | 'taxed_only') => {
+    const made = await partlyPaid(date, [{ account_id: f.cuentas[account], unit_price: '12.57', tax_amount: '2.01' }], 'PPD', HALF);
+    await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, made.bill, 1, destination, 'Uso del gasto');
+    return made;
+  };
+
+  it('two half-paid exempt purchases take out the 1.01 each one put in, not 1.01 and 1.00, and 1130 ends at zero', async () => {
+    await sale('2026-03-04', '3000', '16');
+    await sale('2026-03-05', '1500', null);
+    await halfPaid('2026-03-10', '6110', 'exempt_only');
+    await halfPaid('2026-03-10', '6120', 'exempt_only');
+    const taxed = await paidBill('2026-03-11', '6130', '100', '16');
+    await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, taxed, 1, 'taxed_only', 'Uso del gasto');
+    expect(await movedIn('2026-03', '1130')).toBe('18.02');
+
+    const plan = await planIvaProrationClose(scope(), '2026-03');
+    expect(plan).toMatchObject({ released: '18.0200', notCreditable: '2.0100', notAllocated: '0.0000', total: '2.02', proration: { paid: '18.0100', creditable: '16.0000' } });
+    expect(plan.accounts).toEqual([
+      { accountCode: '6110', exemptOnly: '1.0100', mixed: '0.0000', amount: '1.01' },
+      { accountCode: '6120', exemptOnly: '1.0100', mixed: '0.0000', amount: '1.01' },
+    ]);
+    await post((await draftIvaProrationClose(scope(), { month: '2026-03', reason: 'Cierre de marzo' })).draftId);
+    await post((await draftIvaSettlement(scope(), '2026-03')).draftId);
+    expect(await movedIn('2026-03', '1130')).toBe('0.00');
+    expect(await movedIn('2026-03', '6110')).toBe('13.58');
+  });
+
+  it('a half payment of a taxed purchase undone beside an exempt one adds no cent to its 32.00, and 1130 ends at zero', async () => {
+    const { bill, payment } = await halfPaid('2026-01-10', '6110', 'taxed_only');
+    await sale('2026-02-04', '3000', '16');
+    await sale('2026-02-05', '1500', null);
+    const exempt = await paidBill('2026-02-10', '6120', '200', '32');
+    await setBillLineIvaCredit({ entityId: f.entityId, userId: f.userId }, exempt, 1, 'exempt_only', 'Uso del gasto');
+    await unapplyVendorPayment(f.entityId, payment, { billId: bill, reason: 'Se aplico a otra factura', date: '2026-02-12' }, f.userId);
+    expect(await movedIn('2026-02', '1130')).toBe('30.99');
+
+    const plan = await planIvaProrationClose(scope(), '2026-02');
+    expect(plan).toMatchObject({ released: '30.9900', total: '32.00', proration: { paid: '30.9950', creditable: '-1.0050' } });
+    expect(plan.accounts.map((a) => [a.accountCode, a.amount])).toEqual([['6120', '32.00']]);
+    await post((await draftIvaProrationClose(scope(), { month: '2026-02', reason: 'Cierre de febrero' })).draftId);
+    await post((await draftIvaSettlement(scope(), '2026-02')).draftId);
+    expect(await movedIn('2026-02', '1130')).toBe('0.00');
   });
 
   it("an exempt-only account goes out whole beside a bank fee, whose 8.33 stay in 1130", async () => {

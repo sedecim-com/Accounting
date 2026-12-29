@@ -548,9 +548,10 @@ provides:
     # creditable VAT by less than 1.00 per 10,000.00, and what the INPC updates (the pending
     # losses here, the deduction in `asset tax-schedule export`, the sale of an asset) by at
     # most 100.00 per 1,000,000.00. No field is renamed or reshaped. A paper already generated
-    # is not rewritten. The close draft of the proportion refuses with a 409 when a VAT
-    # destination of its bills changes while it is calculated, where it spread a cent over an
-    # account that owed none; asked again, it answers. Rollback: revert the commit; nothing is migrated.
+    # is not rewritten. The close draft of the proportion shares what the month's
+    # payments released into the creditable VAT account, at the cent, where it rounded each
+    # expense alone: its accounts and the determination leave no cent behind.
+    # Rollback: revert the commit; nothing is migrated.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
     # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
