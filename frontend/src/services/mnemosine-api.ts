@@ -35,6 +35,18 @@ export interface ApiExecutionResult {
 
 const READ_METHODS = new Set(['GET', 'HEAD']);
 
+const serverOf = (baseUrl: string): string => baseUrl.trim().replace(/\/+$/, '');
+
+/** The servers that were asked to close their session and have not answered yet. */
+const closing = new Map<string, Promise<ApiExecutionResult>>();
+
+/** Until the server answers, the session that is being closed would still be served: nobody asks with it. */
+export const sessionIsClosing = (config: Pick<ApiConfig, 'baseUrl'>): boolean => closing.has(serverOf(config.baseUrl));
+
+/** What the console answers to a request made while its session is being closed. */
+export const SESSION_IS_CLOSING =
+  'La sesión de este servidor se está cerrando: no se consulta nada con ella. Espera a que termine e inténtalo otra vez.';
+
 /** What the console answers to anything but a read of real data. */
 export const READ_ONLY_CONSOLE =
   'La consola sólo consulta (GET/HEAD): con datos reales no guarda, no contabiliza y no timbra. Hazlo en la terminal con mnemosine.';
@@ -127,7 +139,16 @@ export function buildHeaders(
   return headers;
 }
 
-export async function logoutGatewaySession(baseUrl: string): Promise<ApiExecutionResult> {
+export function logoutGatewaySession(baseUrl: string): Promise<ApiExecutionResult> {
+  const server = serverOf(baseUrl);
+  const underWay = closing.get(server);
+  if (underWay) return underWay;
+  const closed = askToCloseSession(baseUrl).finally(() => closing.delete(server));
+  closing.set(server, closed);
+  return closed;
+}
+
+async function askToCloseSession(baseUrl: string): Promise<ApiExecutionResult> {
   const started = performance.now();
   const cleanBase = baseUrl.replace(/\/$/, '');
   const url = `${cleanBase}/auth/logout`;
@@ -233,6 +254,19 @@ export async function executeMnemosineRequest(
       headers: {},
       data: null,
       error: READ_ONLY_CONSOLE,
+    };
+  }
+
+  if (sessionIsClosing(config)) {
+    return {
+      ok: false,
+      status: 0,
+      durationMs: Math.round(performance.now() - started),
+      url,
+      method: normalizedMethod,
+      headers: {},
+      data: null,
+      error: SESSION_IS_CLOSING,
     };
   }
 

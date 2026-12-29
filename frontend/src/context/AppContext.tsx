@@ -42,6 +42,8 @@ import {
   generateIdempotencyKey,
   loadApiConfigFromStorage,
   logoutGatewaySession,
+  SESSION_IS_CLOSING,
+  sessionIsClosing,
   serializeApiConfigForStorage,
   READ_ONLY_CONSOLE,
   type ApiConfig,
@@ -321,12 +323,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   /**
    * What never leaves this browser (assets, depreciation, OCR, rules, bank lines, a blocker marked as
    * solved) is a simulation: beside real data it would read as done, so it only runs in the demo (MNE-001-1440).
+   *
+   * The mode is the one in force now, not the one of the page that began it: a file that finishes loading
+   * after the change ends nowhere, and neither does one begun in a demo that was left and entered again.
    */
   const onlyInDemo = useCallback((): boolean => {
-    if (apiConfig.mode !== 'live') return true;
-    notify(READ_ONLY_CONSOLE, 'error');
-    return false;
-  }, [apiConfig.mode, notify]);
+    if (configRef.current.mode === 'live') {
+      notify(READ_ONLY_CONSOLE, 'error');
+      return false;
+    }
+    if (reading !== readingRef.current) {
+      notify('Cambiaste de modo antes de que terminara: no se hizo nada.', 'info');
+      return false;
+    }
+    return true;
+  }, [notify, reading]);
 
   /** What was read for one entity: with another one on screen, or none, it is not shown (MNE-001-1440). */
   const clearEntityRows = useCallback(() => {
@@ -431,19 +442,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
   /**
    * Closes the session of the gateway. Nothing read with it stays on screen, the entities included, nor
-   * enters later: neither what was on its way before, nor what was asked while the server closed it. That
-   * holds too when the server cannot be told, since whoever asked is leaving.
+   * enters later: what was on its way belongs to another reading, and until the server answers nothing is
+   * asked with it (`sessionIsClosing`). So the answer of the server clears nothing: by then the screen may
+   * show another server. That holds too when the server cannot be told, since whoever asked is leaving.
    */
-  const signOut = useCallback(async (): Promise<ApiExecutionResult> => {
-    const forget = () => {
-      if (configRef.current.mode !== 'live') return;
+  const signOut = useCallback((): Promise<ApiExecutionResult> => {
+    const { mode, baseUrl } = configRef.current;
+    const closed = logoutGatewaySession(baseUrl);
+    if (mode === 'live') {
       resetToLiveEmptyState();
       newReading();
-    };
-    forget();
-    const res = await logoutGatewaySession(configRef.current.baseUrl);
-    forget();
-    return res;
+    }
+    return closed;
   }, [newReading, resetToLiveEmptyState]);
 
   const setActiveEntityId = useCallback(
@@ -515,6 +525,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     const asked = configRef.current;
     if (asked.mode !== 'live') {
       notify('Estás en Modo Demo Sandbox. Activa "API en Vivo" en Conexión y Ajustes para sincronizar con tu servidor.', 'info');
+      return;
+    }
+    if (sessionIsClosing(asked)) {
+      notify(SESSION_IS_CLOSING, 'info');
       return;
     }
     const sync = ++lastSync.current;

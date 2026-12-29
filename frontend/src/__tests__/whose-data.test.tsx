@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { App } from '@/App';
-import { API_CONFIG_STORAGE_KEY } from '@/services/mnemosine-api';
+import { API_CONFIG_STORAGE_KEY, SESSION_IS_CLOSING } from '@/services/mnemosine-api';
 
 // MNE-001-1440: what the API answered for one entity, or in one session, does not outlive it in any page.
 // The console as it is served: its routes, its entity selector and its settings.
@@ -21,6 +21,8 @@ const LIST_INVOICES = {
 };
 
 let logout: () => Promise<Response>;
+/** Every request that reached a server, with its origin. */
+let asked: string[];
 /** Reads of /v1 held back until the case lets them go; the portfolio always answers. */
 let held: Array<() => void> | undefined;
 const text = () => document.body.textContent ?? '';
@@ -43,16 +45,18 @@ const letGo = () => act(async () => { const waiting = held ?? []; held = undefin
 
 beforeEach(() => {
   held = undefined;
+  asked = [];
   logout = async () => new Response('{}', { status: 200 });
   vi.stubGlobal('fetch', vi.fn(async (url: string, init: RequestInit = {}) => {
-    const path = new URL(url, 'http://localhost').pathname;
+    const { origin, pathname: path } = new URL(url, 'http://localhost');
+    if (!path.startsWith('/kb/')) asked.push(`${origin}${path}`);
     const answer = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
     if (path.startsWith('/kb/')) return answer(path.includes('openapi') ? [LIST_INVOICES] : []);
     if (path === '/auth/logout') return logout();
     if (path === '/v1/portfolio') return answer({ data: [entity(A, 'Entidad A'), entity(B, 'Entidad B')] });
-    const asked = new Headers(init.headers).get('x-entity-id') ?? '';
+    const id = new Headers(init.headers).get('x-entity-id') ?? '';
     if (held) await new Promise<void>((free) => held!.push(free));
-    return answer({ data: path === '/v1/invoices' ? [invoiceOf(asked)] : [] });
+    return answer({ data: path === '/v1/invoices' ? [invoiceOf(id)] : [] });
   }));
   window.localStorage.setItem(API_CONFIG_STORAGE_KEY, JSON.stringify({ mode: 'live', baseUrl: 'http://localhost:3000', entityId: A, language: 'es-MX', useGatewayCookie: true }));
 });
@@ -131,21 +135,97 @@ describe('the session is closed', { timeout: 60_000 }, () => {
     }
   });
 
-  it('and a read that was on its way, or was asked while it closed, fills nothing in', async () => {
+  /** The server does not answer the logout until the case says so, and how. */
+  const slowLogout = () => {
+    let answer!: (r: Response) => void;
+    logout = () => new Promise((done) => { answer = done; });
+    return (status = 200) => act(async () => { answer(new Response('{}', { status })); });
+  };
+
+  it.each(['before', 'after'])('and a read that was on its way fills nothing in, whether it ends %s the server closes it', async (order) => {
     await open('/ajustes');
     await sync();
     held = [];
     await sync();
     expect(held.length).toBeGreaterThan(10);
-    let closed!: () => void;
-    logout = () => new Promise((done) => { closed = () => done(new Response('{}', { status: 200 })); });
+    const close = slowLogout();
     await signOut();
-    await letGo();
-    held = [];
-    await sync();
-    await act(async () => { closed(); });
-    await letGo();
+    if (order === 'before') {
+      await letGo();
+      await nothingLeft();
+      await close();
+    } else {
+      await close();
+      await nothingLeft();
+      await letGo();
+    }
     await nothingLeft();
+  });
+
+  it.each([200, 500])('nothing is asked with it from the first click until the server answers %i', async (status) => {
+    await open('/ajustes');
+    await sync();
+    const close = slowLogout();
+    await signOut();
+    const before = asked.length;
+    await sync();
+    expect(text()).toContain(SESSION_IS_CLOSING);
+    await nothingLeft();
+    await go('/herramientas/api');
+    await ask();
+    expect(text()).toContain(SESSION_IS_CLOSING);
+    expect(asked.slice(before)).toEqual([]);
+    await nothingLeft();
+    await close(status);
+    await nothingLeft();
+    await sync();
+    await go('/comercial');
+    expect(text()).toContain('Cliente de A');
+  });
+
+  it('two clicks ask the server once, and nothing is read until it answers', async () => {
+    await open('/ajustes');
+    await sync();
+    const close = slowLogout();
+    await signOut();
+    await signOut();
+    expect(asked.filter((url) => url.endsWith('/auth/logout'))).toHaveLength(1);
+    await sync();
+    await nothingLeft();
+    await close();
+    await nothingLeft();
+  });
+
+  it('what another server answered in the meantime stays on screen when the first one ends', async () => {
+    await open('/ajustes');
+    await sync();
+    const close = slowLogout();
+    await signOut();
+    await act(async () => { fireEvent.change(screen.getByDisplayValue('http://localhost:3000'), { target: { value: 'http://other.example:3000' } }); });
+    const before = asked.length;
+    await sync();
+    expect(new Set(asked.slice(before).map((url) => new URL(url).origin))).toEqual(new Set(['http://other.example:3000']));
+    await go('/comercial');
+    expect(text()).toContain('Cliente de A');
+    await close();
+    expect(text()).toContain('Cliente de A');
+    // And back on the first one, however its address is written, nothing of the session that ended is left.
+    await go('/ajustes');
+    await act(async () => { fireEvent.change(screen.getByDisplayValue('http://other.example:3000'), { target: { value: 'http://localhost:3000/' } }); });
+    await nothingLeft();
+  });
+
+  it('the address of the server written another way does not open it again while it closes', async () => {
+    await open('/ajustes');
+    await sync();
+    const close = slowLogout();
+    await signOut();
+    await act(async () => { fireEvent.change(screen.getByDisplayValue('http://localhost:3000'), { target: { value: 'http://localhost:3000/' } }); });
+    const before = asked.length;
+    await sync();
+    expect(asked.slice(before)).toEqual([]);
+    await nothingLeft();
+    await close();
   });
 
   it('the same person, or another one, reads again after it', async () => {

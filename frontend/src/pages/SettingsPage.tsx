@@ -41,7 +41,7 @@ export const SettingsPage: React.FC = () => {
   const handleGatewayLogout = async () => {
     const res = await signOut();
     notify(
-      res.ok ? 'Sesión HttpOnly cerrada en el Web Gateway (/auth/logout).' : `No se pudo cerrar sesión: ${res.error}`,
+      res.ok ? `Sesión HttpOnly cerrada en el Web Gateway (${res.url}).` : `No se pudo cerrar sesión: ${res.error}`,
       res.ok ? 'success' : 'warning',
     );
   };

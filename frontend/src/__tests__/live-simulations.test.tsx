@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { AppProvider, useApp } from '@/context/AppContext';
 import { AssetsInventoryPage } from '@/pages/AssetsInventoryPage';
+import { BankingPage } from '@/pages/BankingPage';
 import { READ_ONLY_CONSOLE } from '@/services/mnemosine-api';
 
 // MNE-001-1440: with real data the console simulates nothing. What only lives in this browser runs in the demo.
@@ -82,5 +83,49 @@ describe('the simulations of the console', { timeout: 30_000 }, () => {
     const pending = app.ocrDocuments.find((d) => d.doc_kind !== 'estado_cuenta_pdf')!;
     act(() => app.reviewOcrDocument(pending.id, 'approved'));
     expect(app.journalEntries).toHaveLength(entries + 2);
+  });
+});
+
+describe('a bank statement whose file is still being read', { timeout: 30_000 }, () => {
+  /** The browser reads the file until the case says it ended. */
+  let ends: () => void;
+  const choose = async (mode: 'live' | 'demo') => {
+    vi.stubGlobal('FileReader', class {
+      result = 'fecha,concepto,referencia,importe\n2026-12-01,Deposito del archivo,REF-1,10';
+      onload?: () => void;
+      readAsText() { ends = () => this.onload?.(); }
+    });
+    render(<MemoryRouter><AppProvider><Probe /><BankingPage /></AppProvider></MemoryRouter>);
+    act(() => app.updateApiConfig({ mode }));
+    fireEvent.click(screen.getByRole('button', { name: /Importar/ }));
+    const input = document.querySelector('input[type="file"]')!;
+    await act(async () => { fireEvent.change(input, { target: { files: [new File(['x'], 'estado.csv')] } }); });
+  };
+  const imported = () => app.bankLines.filter((l) => l.description === 'Deposito del archivo');
+  const saysItImported = () => /importados al staging/.test(document.body.textContent ?? '');
+
+  it('in a demo that stays, imports its row', async () => {
+    await choose('demo');
+    act(() => ends());
+    expect(imported()).toHaveLength(1);
+    expect(saysItImported()).toBe(true);
+  });
+
+  it('with real data, imports none', async () => {
+    await choose('live');
+    act(() => ends());
+    expect(app.bankLines).toEqual([]);
+    expect(saysItImported()).toBe(false);
+  });
+
+  it.each([[['live']], [['live', 'demo']]] as Array<[Array<'live' | 'demo'>]>)('begun in the demo and ended after %j, imports none and says so', async (modes) => {
+    await choose('demo');
+    for (const mode of modes) act(() => app.updateApiConfig({ mode }));
+    const before = JSON.stringify(app.bankLines);
+    act(() => ends());
+    expect(JSON.stringify(app.bankLines)).toBe(before);
+    expect(imported()).toEqual([]);
+    expect(saysItImported()).toBe(false);
+    expect(document.body.textContent).toContain(modes.at(-1) === 'live' ? READ_ONLY_CONSOLE : 'Cambiaste de modo antes de que terminara');
   });
 });
