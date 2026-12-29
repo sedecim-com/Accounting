@@ -606,7 +606,7 @@ El *ID token* sólo aprueba: no abre ninguna ruta, no se guarda y no va al regis
 
 - **Una identidad propia para el agente** (RF-40 de PRD-003), que permite negarle un acto por ser quien es.
 - **Una página del servidor que enseñe el acto** a quien lo aprueba, sin depender de la terminal.
-- **La misma regla en las rutas de `/v1` escritas a mano.** Hoy postean con el permiso y nada más, así que un programa con el token de la persona llega al mayor por ahí. Ese hueco existe sin la pasarela y esta entrega no lo cierra: pide su propia tarea.
+- **La misma regla en las rutas de `/v1` escritas a mano.** Siguen su propia regla, la del permiso, y esta entrega no las cambia: si piden también esta aprobación lo decide su propia tarea.
 
 **P-4, propuesta que el dueño aprueba o cambia: una aprobación vale para un solo acto.** *Recomendación: dejarlo así.* Con una ventana de unos minutos, lo que un programa hiciera en ella pasaría sin aprobación.
 

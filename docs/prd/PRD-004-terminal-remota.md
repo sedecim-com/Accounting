@@ -213,7 +213,7 @@ No están decididos. Van como propuesta, con su recomendación, y el dueño pued
 | Una corrida pasa de 120 segundos | La respuesta dice que se detuvo y que su final no se conoce, y la llave impide repetirla por accidente. Las que siempre pasan son de la 1.2 |
 | El mapa de permisos envejece | Un comando sin permiso no tiene ruta, y una prueba compara el mapa, el manifiesto y las rutas en los dos sentidos |
 | Alguien toma por suyo el diagnóstico del servidor, o al revés | RF-09: cada respuesta empieza por decir de qué máquina habla |
-| Un programa usa la sesión de una persona | El servidor no puede saberlo. Lo que toca el mayor o sale al mundo pide una entrada nueva (RF-13), y lo demás queda firmado por ella. Las rutas de `/v1` escritas a mano no la piden hoy ni con esta entrega: es una tarea aparte (SD-004, S17) |
+| Un programa usa la sesión de una persona | El servidor no puede saberlo. Lo que toca el mayor o sale al mundo pide una entrada nueva (RF-13), y lo demás queda firmado por ella. Las rutas de `/v1` escritas a mano siguen su propia regla, y si la piden lo decide una tarea aparte (SD-004, S17) |
 
 ## 9. Aprobaciones
 
