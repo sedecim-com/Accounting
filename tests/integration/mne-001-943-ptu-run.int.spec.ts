@@ -476,6 +476,13 @@ describe('ptu run, a worker with less than three years of service', () => {
 
   // MNE-001-1099: the act is one, and this door takes the lock of the PTU year too.
   it('`pay-run void` voids a PTU run as well, and its worker can be paid again', async () => {
+    // The PTU of a worker whose record is of a sister company today is not said to this one.
+    const sister = await crearEntidadHermana(f, 'MNE-001-1099 · PTU sister');
+    const move = (from: string, to: string) => query(
+      'UPDATE employees SET entity_id = $3 WHERE entity_id = $2 AND id IN (SELECT employee_id FROM paychecks WHERE pay_run_id = $1)', [runId, from, to]);
+    await move(f.entityId, sister.entityId);
+    expect((await voidPayRun(scope, runId, { userId: f.userId, reason: 'x', dryRun: true })).ptu).toBeNull();
+    await move(sister.entityId, f.entityId);
     const done = await voidPayRun(scope, runId, { userId: f.userId, reason: 'Paid with the wrong average' });
     expect(done).toMatchObject({ from: 'calculated', workers: 1, ptu: { year: 2025, amount: '55000.00' }, reversals: [] });
     await expect(voidPayRun(scope, runId, { userId: f.userId, reason: 'again' })).rejects.toThrow('was already voided');

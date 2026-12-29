@@ -280,6 +280,9 @@ describe('pay-run void', () => {
     const drafts = [draftId, paymentDraftId!];
     const references = async () => (await query<{ r: string }>(
       `SELECT payload->>'reference' AS r FROM ai_drafts WHERE id = ANY($1::uuid[]) ORDER BY 1`, [drafts])).rows.map((x) => x.r).sort();
+    const first = await cli(['void', id, '--reason', 'test', '--yes']);
+    expect(first.exitCode, first.err).toBe(5);
+    for (const d of drafts) expect(first.err).toContain(d);
     expect(await references()).toEqual([`pay-run-payment:${id}`, `pay-run:${id}`]);
     const before = [await statusOf(id), ...(await taxes(id))];
     const stored = (draft: string, reference: string) => query(
