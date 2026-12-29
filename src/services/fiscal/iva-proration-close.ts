@@ -72,7 +72,8 @@ export interface IvaProrationClosePlan {
  * `total`, at the cent, over the exact shares and `rest`, what no expense takes: each gets
  * its own share down to the cent, and the cents left go to the largest fractions, so a
  * share already whole is never touched and none moves a cent. `total` is two figures each
- * rounded, less than a cent away from the exact sum, so the fractions always cover it.
+ * rounded, less than a cent away from the exact sum, so the fractions always cover it: `rest`
+ * is exact too, or its rounding would take a cent that an expense owes.
  * Between equal fractions the larger share goes first, and `rest` last: it stays in 1130.
  */
 function shareToTheCent(shares: ReadonlyMap<string, Decimal>, rest: Decimal, total: Decimal): Map<string, Decimal> {
@@ -124,9 +125,12 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
     const bills = paper.contributions.creditable.filter((x) => x.documentKind === 'bill');
     const lines = await destinationLinesOfBills(c, scope.entityId, bills.map((b) => b.documentId));
     const byAccount = new Map<string, { exemptOnly: Decimal; mixed: Decimal }>();
+    let withoutLine = new Decimal(proration.paid);
     for (const bill of bills) {
       const iva = new Decimal(ivaDelDesglose(bill.breakdown));
-      for (const line of lines.filter((l) => l.billId === bill.documentId)) {
+      const ofBill = lines.filter((l) => l.billId === bill.documentId);
+      if (ofBill.length > 0) withoutLine = withoutLine.minus(iva);
+      for (const line of ofBill) {
         const share = iva.times(line.weight);
         const acc = byAccount.get(line.accountCode) ?? { exemptOnly: new Decimal(0), mixed: new Decimal(0) };
         if (line.destination === 'exempt_only') acc.exemptOnly = acc.exemptOnly.plus(share);
@@ -136,7 +140,9 @@ export async function planIvaProrationClose(scope: Scope, month: string, client?
     }
     const notCreditable = new Decimal(proration.paid).minus(proration.creditable);
     const exact = new Map([...byAccount].map(([code, a]) => [code, a.exemptOnly.plus(a.mixed)] as const).filter(([, share]) => !share.isZero()));
-    const notAllocated = [...exact.values()].reduce((left, share) => left.minus(share), notCreditable);
+    // Fees and notes go by the proportion. Taken from their own VAT, and not as what is left of the paper's figure:
+    // that one is already rounded, and its rounding would pass for a part of theirs.
+    const notAllocated = withoutLine.times(new Decimal(1).minus(factor));
     // What the determination leaves in 1130, shared with the fees and notes: their part is what stays there.
     const amounts = shareToTheCent(exact, notAllocated, toCents(proration.paid).minus(toCents(proration.creditable)));
     const accounts = [...byAccount]

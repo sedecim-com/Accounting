@@ -58,10 +58,13 @@ async function sale(date: string, price: string, rate: string | null): Promise<v
   await issueInvoice(draft.id, f.userId, { entityId: f.entityId });
 }
 
-async function paidBill(date: string, account: string, amount: string, iva: string): Promise<string> {
+const paidBill = (date: string, account: string, amount: string, iva: string): Promise<string> =>
+  paidLines(date, [{ account_id: f.cuentas[account], unit_price: amount, tax_amount: iva }]);
+
+async function paidLines(date: string, lines: Array<{ account_id: string; unit_price: string; tax_amount: string }>): Promise<string> {
   const bill = await createBill({
     entity_id: f.entityId, vendor_id: vendorId, created_by: f.userId, bill_date: date, due_date: date,
-    currency_code: 'MXN', terms: 'PUE', lines: [{ account_id: f.cuentas[account], unit_price: amount, tax_amount: iva }],
+    currency_code: 'MXN', terms: 'PUE', lines,
   });
   // MNE-001-1325: its CFDI, or its VAT would wait in 1135.
   await query(`UPDATE bills SET cfdi_uuid = upper(gen_random_uuid()::text) WHERE id = $1`, [bill.id]);
@@ -279,6 +282,26 @@ describe('the close draft and the determination empty 1130 between them, to the 
     await post((await draftIvaProrationClose(scope(), { month: '2026-08', reason: 'Cierre de agosto' })).draftId);
     await post((await draftIvaSettlement(scope(), '2026-08')).draftId);
     expect(await movedIn('2026-08', '1130')).toBe('10.67');
+  });
+
+  // 17 625.66 of VAT: the paper credits 11 749.264956, which it writes 11 749.2650 and the determination 11 749.27. The
+  // 5 876.39 left are all of the expenses, 49.800042 each: that last rounding is of the paper, not of a fee nobody paid.
+  it('118 accounts, no fee and no note: 117 take 49.80, one 49.79, and 1130 ends at zero', async () => {
+    const accounts = (await query<{ id: string }>(
+      `INSERT INTO accounts (entity_id, code, name, account_type, normal_balance, currency_code, created_by)
+       SELECT $1, '67' || lpad(n::text, 3, '0'), 'Gasto sintetico ' || n, account_type, normal_balance, currency_code, created_by
+         FROM accounts, generate_series(1, 118) n WHERE id = $2 RETURNING id`, [f.entityId, f.cuentas['6110']]
+    )).rows;
+    await sale('2026-11-04', '3000', '16');
+    await sale('2026-11-05', '1500', null);
+    await paidLines('2026-11-10', accounts.map((a) => ({ account_id: a.id, unit_price: '933.56', tax_amount: '149.37' })));
+    const plan = await planIvaProrationClose(scope(), '2026-11');
+    expect(plan).toMatchObject({ notAllocated: '0.0000', total: '5876.39', proration: { paid: '17625.6600', creditable: '11749.2650' } });
+    const amounts = plan.accounts.map((a) => a.amount).sort();
+    expect(amounts).toEqual(['49.79', ...Array<string>(117).fill('49.80')]);
+    await post((await draftIvaProrationClose(scope(), { month: '2026-11', reason: 'Cierre de noviembre' })).draftId);
+    await post((await draftIvaSettlement(scope(), '2026-11')).draftId);
+    expect(await movedIn('2026-11', '1130')).toBe('0.00');
   });
 
   // 57.00 of VAT, 25.00 of them mixed: 25 × 0.6666 = 16.665 is credited as 16.67 and 40.33 are left. The 32.00 of what
