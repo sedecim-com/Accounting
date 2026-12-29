@@ -37,7 +37,9 @@ import { FRACTION_ONE_DETAIL, fractionOneDetail } from '../mx/minimum-wage-benef
 import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
 import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
-import { QUOTA_DAYS_DETAIL, lastDayWasCharged, quotaDaysNotices, quotaDaysOf, type QuotaDaysNotice } from '../mx/quota-days.js';
+import {
+  QUOTA_DAYS_DETAIL, lastDayWasCharged, otherQuotasOfPeriod, quotaDaysNotices, quotaDaysOf, quotaMonthsLeft, type QuotaDaysNotice,
+} from '../mx/quota-days.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
 } from '../mx/maintenance-orders.js';
@@ -1497,7 +1499,7 @@ export async function calculatePaycheck(
     if (!onlyPtu && emp.sbc) {
       if (employment.terminated && employment.terminated < periodDays.start) {
         quotaDays.last_day_charged = await lastDayWasCharged({
-          tenantId: input.tenant_id, employeeId: input.employee_id, payRunId: scope.run.id, lastDay: employment.terminated,
+          tenantId: input.tenant_id, entityId: period.entity_id, employeeId: input.employee_id, payRunId: scope.run.id, lastDay: employment.terminated,
         });
       }
       notices.push(...quotaDaysNotices({
@@ -1511,7 +1513,32 @@ export async function calculatePaycheck(
       }));
     }
 
-    if (onlyPtu || imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0)) {
+    const chargedElsewhere = imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0);
+    // What is left of a period other paychecks charged over other days belongs to
+    // the months of the days they left out, not to all of its days (MNE-001-1434).
+    const own = {
+      imss_employee: quotaWithheld, imss_employer: employerQuota, imss_absorbed: quotaAbsorbed,
+      infonavit_employer: infEr.tax_amount, infonavit_credit: breakdown.infonavit_credit ?? 0,
+    };
+    if (chargedElsewhere && quotaDays.start && quotaDays.end && Object.values(own).some((v) => new Decimal(v).greaterThan(0))) {
+      const absorbed = minimumWageEarned ? imssEeOfPeriod.tax_amount : 0;
+      const months = quotaMonthsLeft(
+        {
+          imss_employee: new Decimal(imssEeOfPeriod.tax_amount).minus(absorbed), imss_absorbed: absorbed,
+          imss_employer: new Decimal(imssErOfPeriod.tax_amount).plus(absorbed),
+          infonavit_employer: infErOfPeriod.tax_amount, infonavit_credit: creditOfPeriod,
+          period_start: quotaDays.start, period_end: quotaDays.end, certified_leave: certifiedLeave, quota_months: null,
+        },
+        await otherQuotasOfPeriod({
+          tenantId: input.tenant_id, entityId: period.entity_id, employeeId: input.employee_id,
+          payRunId: scope.run.id, payPeriodId: scope.run.pay_period_id,
+        }),
+        own
+      );
+      if (months) quotaDays.months = months;
+    }
+
+    if (onlyPtu || chargedElsewhere) {
       contributionsElsewhere = {
         paychecks: otherRuns.paychecks,
         imss_employee: imssEmployee.toFixed(2),
@@ -1633,7 +1660,7 @@ export async function calculatePaycheck(
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(certifiedLeave ? { [CERTIFIED_LEAVE_DETAIL]: certifiedLeave } : {}),
-    ...(emp.country_code === 'MX' && quotaDays.days < daysInPeriod ? { [QUOTA_DAYS_DETAIL]: quotaDays } : {}),
+    ...(emp.country_code === 'MX' && (quotaDays.days < daysInPeriod || quotaDays.months) ? { [QUOTA_DAYS_DETAIL]: quotaDays } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),

@@ -3,7 +3,7 @@ import { query } from '../../../database/connection.js';
 import { SuaMismatchError, ValidationError, textIn, type ErrorMessageKey } from '../../../utils/errors.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from './disability-leave.js';
-import { quotaRangeColumns } from './quota-days.js';
+import { quotaMonthsColumn, quotaRangeColumns, storedQuotaInMonth, type QuotaMonth } from './quota-days.js';
 
 // ============================================================
 // THE MONTH'S QUOTA RECONCILIATION SHEET (MNE-001-929, #92)
@@ -191,6 +191,8 @@ export async function generateSuaFile(
     /** CONTRACT: the days its quotas were charged for: null when it charged none (MNE-001-1434). */
     period_start: string | null;
     period_end: string | null;
+    /** What it charged in each month, when another paycheck of its period charged other days. */
+    quota_months: QuotaMonth[] | null;
   }>(
     // EL MES Y EL ESTADO ACOTAN LOS RECIBOS, NO LOS ADORNAN (#92).
     //
@@ -222,14 +224,14 @@ export async function generateSuaFile(
        e.sbc,
        m.imss_employee::text, m.imss_employer::text,
        m.infonavit_withheld::text, m.infonavit_employer::text, m.certified_leave,
-       m.paid_from, m.paid_to, m.period_start, m.period_end
+       m.paid_from, m.paid_to, m.period_start, m.period_end, m.quota_months
      FROM employees e
      LEFT JOIN (
        SELECT p.employee_id,
               p.imss_employee, p.imss_employer,
               p.infonavit_withheld, p.infonavit_employer, p.calculation_details -> $5::text AS certified_leave,
               pp.period_start::text AS paid_from, pp.period_end::text AS paid_to,
-              ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}
+              ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}, ${quotaMonthsColumn('p')}
          FROM paychecks p
          JOIN pay_runs pr ON pr.id = p.pay_run_id
          JOIN pay_periods pp ON pp.id = pr.pay_period_id
@@ -282,7 +284,8 @@ export async function generateSuaFile(
     };
     // Added through Decimal: float sums of cents drift, and the cross-check
     // below compares these totals with `equals`.
-    const add = (acc: number, amount: string | null) => share(amount).amount.plus(acc).toNumber();
+    const add = (acc: number, column: 'infonavit_employer' | 'infonavit_credit', amount: string | null) =>
+      (storedQuotaInMonth(r.quota_months, column, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
     const period = `${r.employee_id}|${r.paid_from}|${r.paid_to}`;
     const daysInMonth = share(r.imss_employer).days;
     const onLeave = daysInMonth - (r.certified_leave?.months.find((m) => m.month === sheetMonth)?.days ?? daysInMonth);
@@ -291,11 +294,12 @@ export async function generateSuaFile(
     const charged = Number(r.imss_employer ?? 0) > 0 || Number(r.infonavit_employer ?? 0) > 0;
     counted.payslips.push({ charged, days: daysInMonth, leave: onLeave });
     const addImss = (acc: number, side: 'employee' | 'employer', amount: string | null) =>
-      (imssShareInMonth(r.certified_leave, side, amount, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
+      (storedQuotaInMonth(r.quota_months, `imss_${side}`, sheetMonth)
+        ?? imssShareInMonth(r.certified_leave, side, amount, sheetMonth) ?? share(amount).amount).plus(acc).toNumber();
     e.imss_employer_amount = addImss(e.imss_employer_amount, 'employer', r.imss_employer);
     e.imss_employee_amount = addImss(e.imss_employee_amount, 'employee', r.imss_employee);
-    e.infonavit_employer_amount = add(e.infonavit_employer_amount, r.infonavit_employer);
-    e.infonavit_employee_amount = add(e.infonavit_employee_amount, r.infonavit_withheld);
+    e.infonavit_employer_amount = add(e.infonavit_employer_amount, 'infonavit_employer', r.infonavit_employer);
+    e.infonavit_employee_amount = add(e.infonavit_employee_amount, 'infonavit_credit', r.infonavit_withheld);
   }
   for (const { employee, payslips } of countedPeriods.values()) {
     const charged = payslips.filter((p) => p.charged);

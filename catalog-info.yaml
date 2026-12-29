@@ -696,6 +696,9 @@ external:
     # accrue IMSS and INFONAVIT for the days of the employment only, and its `warnings` may
     # carry the reasons employment_ended, hired_after_period, leave_past_termination and
     # quota_days_overcharged. A paycheck already calculated keeps its amounts and its days.
+    # When another paycheck of the period charged quotas over other days, the later one stores
+    # what it charged by month in calculation_details.quota_days.months, and the liability by
+    # month and the quota sheet read it instead of splitting it over all its days.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
     # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,

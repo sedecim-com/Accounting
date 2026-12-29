@@ -16392,7 +16392,7 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'the period owes {due_employee} and {due_employer}. Calculate that run again if it is not approved; if it is, the difference is still to be returned.',
   'payrun.calculate.employment_ended':
     'Employee {employee}: left on {terminated}, so the IMSS and INFONAVIT count {days, plural, =0 {no day} one {# day} other {# days}} ' +
-    'of the period.{last_day, select, unpaid { No other paycheck charged the quotas of the period of that date: its days are still owed.} other {}} ' +
+    'of the period.{last_day, select, unpaid { No other paycheck charged the quotas of that date: the last days are still owed.} other {}} ' +
     'That holds if the termination notice reached the IMSS within five business days; filed late, the ' +
     'employer owes its quotas until the notice (LSS art. 37; INFONAVIT law, art. 29 fr. II). Check it with the SUA.',
   'payrun.calculate.hired_after_period':

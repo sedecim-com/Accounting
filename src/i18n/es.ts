@@ -15081,7 +15081,7 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'debe {due_employee} y {due_employer}. Vuelve a calcular esa corrida si no está aprobada; si ya lo está, la diferencia queda por devolver.',
   'payrun.calculate.employment_ended':
     'Empleado {employee}: causó baja el {terminated}, así que el IMSS y el INFONAVIT cuentan {days, plural, =0 {ningún día} one {# día} other {# días}} ' +
-    'del periodo.{last_day, select, unpaid { Ningún otro recibo cobró las cuotas del periodo de esa fecha: sus días se siguen debiendo.} other {}} ' +
+    'del periodo.{last_day, select, unpaid { Ningún otro recibo cobró las cuotas de esa fecha: los últimos días se siguen debiendo.} other {}} ' +
     'Eso vale si el aviso de baja llegó al IMSS en cinco días hábiles; si se presentó tarde, el patrón ' +
     'debe las cuotas hasta el aviso (LSS art. 37; Ley del INFONAVIT, art. 29 fr. II). Cotéjalo con el SUA.',
   'payrun.calculate.hired_after_period':
