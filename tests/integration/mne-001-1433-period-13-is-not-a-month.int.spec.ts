@@ -367,3 +367,25 @@ describe('the last month soft-closed under an answer that takes no entry', () =>
     }
   }, 120_000);
 });
+
+describe('an adjustment period with no month of its year', () => {
+  it('the refusal asks for a month of the year and names none', async () => {
+    const f = await crearInquilino('MNE-001-1433 lone', { pais: 'MX' });
+    enterTenant(f.tenantId);
+    const lone = await query<{ id: string }>(
+      `WITH y AS (
+         INSERT INTO fiscal_years (id, entity_id, year_number, start_date, end_date, is_calendar_year, status)
+         VALUES (gen_random_uuid(), $1, 2019, '2019-01-01', '2019-12-31', true, 'open') RETURNING id)
+       INSERT INTO fiscal_periods (id, entity_id, fiscal_year_id, period_number, period_name, period_type, start_date, end_date, status)
+       SELECT gen_random_uuid(), $1, y.id, 13, 'Year-end adjustments 2019', 'adjustment', '2019-12-31', '2019-12-31', 'open' FROM y
+       RETURNING id`,
+      [f.entityId]
+    );
+    for (const [, run] of RUNS) {
+      const error = await refusal(run(f.entityId, lone.rows[0].id, f.userId));
+      expect(error.messageKey).toMatchObject({ key: NOT_A_MONTH, params: { month: '', state: 'none' } });
+      expect(error.message).toMatch(/Nothing was posted\. Name a month of the fiscal year\.$/);
+      expect(textIn(error.messageKey!, 'es')).not.toContain('{');
+    }
+  }, 120_000);
+});
