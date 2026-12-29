@@ -41,9 +41,9 @@ La primera entrega vive entera en este repositorio. Ningún otro de Sedecim camb
 | C1 | El mapa de permisos: qué pide cada comando | `command-permissions.ts`, nuevo, en `src/cli/kernel/` | Un solo archivo, junto a las otras declaraciones de los comandos: el dueño lo lee entero, y un cambio de acceso es un renglón de su diff | MNE-001-704, 705 |
 | C2 | Las rutas, el sobre y el contrato publicado | La carpeta nueva `cli-gateway/`, en `src/api/rest/`; `src/api/rest/montajes.ts` y `src/api/rest/openapi.ts` | Es la API de este repositorio: la misma autenticación, el mismo sobre y el mismo contrato | MNE-001-703, 710 |
 | C3 | El ejecutor: arranca al hijo, le pone límites y recoge lo que dijo y lo que escogió (S13) | La carpeta `cli-gateway/` de C2; `src/services/policy/today.ts`, `src/ai/close-service.ts`, `src/cli/closing-command.ts` y `src/cli/bill-command.ts` | Sólo lo usan esas rutas; el día, el periodo y los documentos se escogen donde ya se escogen hoy | MNE-001-706 |
-| C4 | Quién firma, y el renglón de bitácora de cada corrida | `gateway-run.ts`, nuevo, en `src/auth/`; `src/auth/sujeto-activo.ts`, `src/ai/draft-service.ts`, `src/services/audit/audit-log.ts`, `src/cli/audit-command.ts` y `src/cli/entity-command.ts` | La regla de la firma ya vive ahí; una segunda copia se apartaría de ella | MNE-001-288, 707 |
+| C4 | Quién firma, y el renglón de bitácora de cada corrida | `gateway-run.ts`, nuevo, en `src/auth/`; `src/auth/sujeto-activo.ts`, `src/ai/draft-service.ts`, `src/services/audit/audit-log.ts`, `src/cli/audit-command.ts` y `src/cli/entity-command.ts`; y para la entidad archivada (S10), `src/ai/context.ts` y `src/services/entity/entity-service.ts` | La regla de la firma ya vive ahí; una segunda copia se apartaría de ella | MNE-001-288, 707 |
 | C5 | Los archivos de una corrida, en el servidor | La carpeta `cli-gateway/` de C2 | Nacen y se borran con la corrida | MNE-001-708 |
-| C6 | La llave de cada escritura, y cuánto tiempo se guarda lo que imprimió | `src/api/rest/middleware/idempotencia.ts`, `src/api/rest/risk.ts` y `src/index.ts` | Es la llave que `/v1` ya tiene, extendida a las rutas generadas | MNE-001-709 |
+| C6 | La llave de cada escritura, de quién es, y cuánto tiempo se guarda lo que imprimió | `src/api/rest/middleware/idempotencia.ts`, `src/services/idempotency/idempotency-store.ts`, `src/api/rest/risk.ts` y `src/index.ts` | Es la llave que `/v1` ya tiene, extendida a las rutas generadas | MNE-001-709 |
 | C7 | El perfil remoto de la terminal: con qué servidor habla, qué manda y qué imprime | La carpeta nueva `remote/`, en `src/cli/` | Es parte del mismo programa: la persona no instala nada más | MNE-001-711, 712 |
 | C8 | Los archivos, la confirmación y la pregunta por una respuesta perdida, en la máquina de la persona | La carpeta `remote/` de C7 | Sólo la terminal ve los archivos y la pantalla de la persona | MNE-001-713 |
 | C9 | El diagnóstico cuando hay un servidor nombrado | `src/cli/doctor-command.ts`, `src/cli/status-command.ts` y `src/cli/mnemosine.ts` | Son los comandos que ya lo dan | MNE-001-714 |
@@ -228,7 +228,8 @@ No se guardan en la memoria, porque un reinicio las perdería y en el clúster h
 
 El servidor corre cada comando como un proceso hijo: el programa ya compilado (`dist/cli/mnemosine.js`), que es el mismo de la terminal y contesta lo mismo.
 
-- **La llamada es una lista de palabras, nunca una línea de shell.** Van las palabras del comando; cada opción como `--opcion=valor`, una vez por valor, y una bandera, sola; luego `--`, y al final los argumentos. Lo que sigue a `--` nunca se lee como opción, aunque empiece con guion. Se probó con Commander, que es quien lee la línea.
+- **Nada de la petición va en la línea del hijo.** Cualquier usuario de la máquina puede listar esa línea, y ahí irían un RFC, un correo o un sueldo, como los de `customer create`. Es siempre la misma, `node dist/cli/mnemosine.js`, sea cual sea el comando. Lo que se tecleó llega por un canal privado: un descriptor abierto que sólo tienen el servidor y el hijo, que lo lee una vez y lo cierra antes de hacer nada. No se escribe en el disco ni en el registro. Si un comando arranca otro programa, tampoco le pasa esos valores en su línea.
+- **Lo que llega es una lista de palabras, nunca una línea de shell.** Van las palabras del comando; cada opción como `--opcion=valor`, una vez por valor, y una bandera, sola; luego `--`, y al final los argumentos. Lo que sigue a `--` nunca se lee como opción, aunque empiece con guion. Se probó con Commander, que es quien lee la lista.
 - **Cada petición tiene su carpeta**, vacía y privada del usuario del servidor (`0700`). Es la carpeta de trabajo del hijo y su `HOME`. El comando recibe rutas relativas a ella, siempre las mismas: una ruta que cambiara en cada intento haría distinto un reintento igual. La carpeta se borra termine como termine la corrida, y al arrancar el servidor se vacía lo que hubiera quedado.
 - **La entrada estándar va cerrada.** Una pregunta de sí o no termina con el código 10 y se hace en la máquina de la persona (S13).
 - **Lo que el comando escoge no se mezcla con lo que imprime:** lo deja en `resolved.json`, en la carpeta de la petición, y de ahí pasa a la respuesta.
@@ -239,6 +240,7 @@ El servidor corre cada comando como un proceso hijo: el programa ya compilado (`
 | La sesión y la configuración de la máquina del servidor | `HOME` y la carpeta de trabajo son los de la petición, y están vacíos |
 | Las variables del servidor | Entran sólo las de la lista (e) |
 | Los archivos | Cada petición lee y escribe en su propia carpeta |
+| Los valores de la petición | Llegan por el canal privado. `root` y el usuario del servidor sí pueden verlos: son quienes lo operan |
 | La persona | El hijo trabaja con el token de su petición y con ningún otro (S8) |
 | El despacho | El hijo abre su propia conexión, con el despacho que fijó la autenticación |
 
@@ -365,7 +367,7 @@ Una respuesta repetida bajo la llave trae el nombre, el tamaño y el `sha256`, s
 | Salida | 20 MB entre texto y archivos | Cuatro respuestas llenas a la vez caben en la memoria de un servidor pequeño | El texto se corta y el archivo que no cabe viene sin `content` (S4). Nunca se detiene una corrida por lo que escribe |
 | Corridas a la vez | 4 en todo el servidor | Con 5 conexiones cada una, más las 20 del servidor, son 40 de las 100 que PostgreSQL da de fábrica | 503: no hubo lugar y no arrancó nada |
 | Archivos | 50, que sumen 7 MB | En base64, 7 MB ocupan 9,786,712 bytes de los 10,485,760 que la API acepta | 422 por el número y 413 por el tamaño |
-| Texto | 100,000 bytes cada uno y 1 MB entre todos | Linux no acepta un argumento de 131,072 bytes | 422 |
+| Texto | 100,000 bytes cada uno y 1 MB entre todos | Lo que cabe en la terminal: Linux no acepta un argumento de 131,072 bytes | 422 |
 
 Son constantes con su razón escrita al lado, no configuración. La respuesta dice qué límite se pasó.
 
@@ -383,11 +385,12 @@ Una sola regla para las 195 escrituras que corre el servidor:
 
 1. **Entra sólo por su cabecera.** Hasta 200 caracteres, letras, números y `_ . : @ + / = -`.
 2. **Toda escritura la acepta:** las 60 irreversibles, las 5 externas y las 130 que se deshacen. Las lecturas no la miran.
-3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
+3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma persona, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
 4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con cualquier otro código. Dos finales no se guardan nunca, tampoco si no había a quién contestar: el 10, y el 6 de una corrida que escogió otra cosa que el `resolved` que se le mandó (S13). En los dos no se escribió nada, y el sí que llega después con la misma llave es la misma petición: guardados, recibiría la respuesta vieja y el acto no se haría. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
 5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 127 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
 6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho, y lo impreso, sólo 30 días (S16). Quien usa la misma llave más tarde recibe el código de salida y el aviso de que el texto ya no está, y no corre nada.
 7. **Un comando irreversible o externo pide `dryRun` o `yes`;** sin uno de los dos es un 400, y no arranca nada. No los piden las cuatro consultas de S13, los seis comandos sin `--live`, ni quien sólo pregunta por una respuesta.
+8. **La llave es de quien firmó.** La persona entra en la huella de la petición por el `id` de su usuario en mnemosine, y no por su token: renovar la sesión no la cambia, y su reintento recibe la respuesta guardada. La misma llave en manos de otra persona es un 409, también si la primera corrida sigue o si sólo se pregunta con `Idempotency-Replay-Only`. Dice lo mismo que el de otra petición: ni de quién es la llave, ni si el acto terminó, ni cómo. No corre nada. Los 31 comandos que la llevan a su propio registro comparan ahí otra huella, y en una corrida de la pasarela también lleva a la persona: si no, después de una caída la segunda recibiría lo que hizo la primera. No hace falta una columna nueva.
 
 Un ensayo va sin llave. Si alguien usa la misma llave para el ensayo y para el acto, el acto recibe 409, porque son dos peticiones distintas: nunca recibe el texto del ensayo.
 
@@ -405,6 +408,7 @@ La tabla habla de la primera respuesta a un envío. Mientras la terminal pregunt
 | La persona alcanza varias entidades y no nombró una | 400, con sus nombres | Sale con 2 |
 | Una opción desconocida o un archivo mal nombrado | 422, que lo nombra | Sale con 4 |
 | No hay lugar, o el servidor se está apagando | 503, que dice cuál de los dos | Sale con 8. No corrió nada: se puede repetir con la misma llave |
+| La llave ya se usó con otra petición, o la usó otra persona | 409, el mismo en los dos casos | Sale con 6. No corrió nada |
 | La corrida pasa de 120 segundos | 504 con `data` (g) | Sale con 130 |
 | La conexión se corta | La corrida sigue y su final queda bajo la llave, salvo los dos que no se guardan (S12) | Pregunta por la respuesta (S13) |
 | La respuesta se pierde después de salir del servidor | Para él está entregada. La tiene si la corrida terminó con 0 o con 11, o si no terminó por sí misma (S12) | Pregunta por la respuesta (S13). Con otro final recibe un 412: dice que el final no se conoce y dónde mirar |
@@ -451,7 +455,7 @@ Con esto, ninguna de las tres tareas que tocan la identidad elige un modelo:
 - **MNE-001-707** le pasa al hijo el token de la petición, y el hijo lo comprueba. No mira ninguna sesión de la máquina del servidor, ni siquiera cuando el token no vale. `entity create` toma de ese mismo token el despacho y la firma: a distancia nadie teclea `--tenant`.
 - **MNE-001-712** manda el *access token* de `mnemosine login`.
 
-**(c) Cómo sabe el hijo quién es la persona.** Recibe el token y el identificador de la petición en dos variables de entorno, `MNEMOSINE_RUN_TOKEN` y `MNEMOSINE_RUN_REQUEST_ID`. Las lee una vez y las borra antes de hacer nada, para que no las herede ningún programa que él arranque. Nunca van en sus argumentos, que cualquier usuario de la máquina puede listar, ni en el registro. Recibe el token y no un nombre ni un correo, porque el token se puede comprobar.
+**(c) Cómo sabe el hijo quién es la persona.** Recibe el token y el identificador de la petición en dos variables de entorno, `MNEMOSINE_RUN_TOKEN` y `MNEMOSINE_RUN_REQUEST_ID`. Las lee una vez y las borra antes de hacer nada, para que no las herede ningún programa que él arranque. Nunca van en su línea, como nada de la petición (S6), ni en el registro. Recibe el token y no un nombre ni un correo, porque el token se puede comprobar.
 
 **(d) El token viaja sólo en la cabecera `Authorization`.** Ninguna cookie abre `/v1/cli`: la API no las lee, y el servidor del tablero, que sí guarda una, sólo reenvía `GET` y `HEAD`, mientras que todo comando es un `POST`. Así ninguna otra página web puede mandar un comando en nombre de la persona. La única lectura, `GET /v1/cli`, dice quién es y no corre nada.
 
@@ -485,6 +489,8 @@ El mapa se hizo con estas reglas, en este orden:
 El valor de `--action` se compara como lo lee el comando, y uno que no está en la tabla se rechaza. El código de `closing explain` se compara igual, pero los demás no añaden nada: sólo `benefits-accrued` enseña lo que gana cada trabajador.
 
 7. No se crea ningún permiso. El mapa usa 26 de los 28 que existen (`src/auth/roles.ts`); `reports:export` y `users:manage` no los pide nadie. Cada usuario guarda una copia de la lista de su rol, así que uno nuevo se le negaría a todos menos al rol `owner` hasta convertir esas filas.
+
+**La regla 7 y el plan se contradicen, y se dice cuál prevalece (P-3).** La aceptación de MNE-001-705 pide que `src/auth/roles.ts` gane «los permisos que faltan», y #1383 los nombra en su tabla. Se escribieron antes que este mapa. RS-3 dejó el mapa a este diseño y su aprobación al dueño: si lo aprueba, prevalece la regla 7. Entonces MNE-001-705 declara el mapa del Anexo A, comando por comando, y no toca `src/auth/roles.ts`. Hasta que su aceptación diga eso, nadie la toma (`docs/PROCESS.md` §5).
 
 El mapa dice qué pide un comando. Quién lo tiene lo dicen los roles, y en el clúster, los grupos del token (MNE-001-266): ninguno de los dos cambia al otro.
 
@@ -524,6 +530,7 @@ La entidad no se adivina nunca:
    - `--jurisdiction`, en `pending define`, `pending dismiss` y `pending reopen`, porque la respuesta vale para todas las entidades de ese país;
    - las cifras que usan todas: `fx rate set`, `fx rate download`, `inpc import` e `isn rate set`. Leerlas pide sólo su permiso, porque no son datos de un cliente.
 5. `portfolio`, `audit list`, `audit show` y `filing list` leen lo que la persona alcanza y se limitan a eso: no necesitan la regla anterior.
+6. **`entity restore` pide además la entidad archivada.** La regla 4 mira las activas, y ésta no lo es. La lista de entidades de la persona va en la misma consulta que busca la archivada y en la que la cambia, así que se autoriza antes de resolver el nombre. Una que no alcanza contesta igual que una que no existe, con 404 y salida 3, se nombre por su `id`, por su RFC o por parte de su nombre, y tampoco sale en la lista de un nombre ambiguo. Archivar una entidad no se la quita a quien la tenía, y ésa es la persona que la restaura. Por lo mismo, si `entity create` choca con el RFC de una entidad que la persona no alcanza, la negativa no dice su nombre.
 
 En la terminal, la entidad sale de `--entity` o de `MNEMOSINE_ENTITY`, por su `id`, su nombre o su RFC, igual que hoy. La que se fijó con `entity use` es de la base de esa máquina y no viaja. Una entidad recién creada con `entity create` no la alcanza nadie hasta que se le da a una persona. Mientras tanto, los comandos de la regla 4 contestan 403 a todos, también a quien la creó: darla es el paso que sigue (S15).
 
@@ -635,6 +642,7 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | Correr los comandos dentro del servidor | Cada comando termina el proceso y escribe directo en la consola: habría que cambiarlos todos antes de servir uno. Puede venir después, detrás del mismo contrato |
 | Entrar por SSH a la máquina del despacho | Pide una cuenta por persona en el servidor y no sirve a un sistema |
 | Un token propio de mnemosine | El dueño lo descartó (RS-2) |
+| Pasarle al hijo lo tecleado en su línea o en un archivo | La línea la ve cualquier usuario de la máquina, y un archivo puede sobrevivir a una caída |
 | Un servidor MCP | PRD-003 lo dejó fuera (D-07): basta el manifiesto de comandos |
 | Apartar la llave en la base antes del acto | Un proceso que cayera la dejaría ocupada y bloquearía el reintento |
 | Que la terminal repita sola un acto cuya respuesta se perdió | Un cierre caería en el mes que sigue y un alta quedaría dos veces, sin que nadie lo confirmara. La terminal pregunta, y repetir lo decide una persona (S13) |
@@ -665,8 +673,9 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | RNF-05 | C3, C7 |
 | RNF-06 | C4, C6 |
 | RNF-07 | C3, C10 |
+| RNF-08 | C3 |
 
-Las decisiones del dueño (PRD-004 §8.1) y las dos propuestas (§8.2) están aquí:
+Las decisiones del dueño (PRD-004 §8.1) y los puntos que aprueba con estos documentos (§8.2) están aquí:
 
 | Decisión | Dónde se cumple |
 |---|---|
@@ -678,6 +687,7 @@ Las decisiones del dueño (PRD-004 §8.1) y las dos propuestas (§8.2) están aq
 | RS-8 | §8, paso 5 de la construcción |
 | P-1 | S11 y Anexo B |
 | P-2 | S9 |
+| P-3 | S9, regla 7 |
 
 ## Anexo A. Qué permiso pide cada comando
 

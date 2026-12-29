@@ -109,7 +109,7 @@ describe('PRD-004 · what the remote terminal owes', () => {
       '7.2 El diseño que se recomienda',
       '7.3 De qué depende',
       '8.1 Decisiones del dueño, ya tomadas',
-      '8.2 Dos puntos que se aprueban con este documento',
+      '8.2 Los puntos que se aprueban con este documento',
       '8.3 Supuestos',
       '8.4 Riesgos',
     ]);
@@ -153,9 +153,9 @@ describe('PRD-004 · what the remote terminal owes', () => {
     expect(rows(section(PRD, '8. '), /^Pregunta Q1/).join(' ')).toContain('7645363556');
   });
 
-  it('leaves the owner two points, each with its recommendation', () => {
+  it('leaves the owner each open point with its recommendation', () => {
     const open = rows(section(PRD, '8. '), /^P-\d$/);
-    expect(open.map(([id]) => id)).toEqual(['P-1', 'P-2']);
+    expect(open.map(([id]) => id)).toEqual(['P-1', 'P-2', 'P-3']);
     for (const [id, , recommendation, blocks] of open) {
       expect(recommendation.length, id).toBeGreaterThan(20);
       expect(blocks, `${id} blocks no Must`).toMatch(/^Ninguno/);
@@ -402,6 +402,36 @@ describe('SD-004 · how the remote terminal is built', () => {
 
   it('says that nobody reaches a new entity until it is given', () => {
     for (const id of ['S10', 'S15']) expect(choice(id), id).toContain('`entity create`');
+  });
+
+  it('asks for the archived entity itself before it is found, and says nothing of one that is out of reach', () => {
+    const target = rule(choice('S10'), 6);
+    const wanted = ['`entity restore`', 'antes de resolver el nombre', 'en la que la cambia', 'que una que no existe', '404', '`id`', 'RFC', 'ambiguo'];
+    expect(lacks(target, wanted)).toEqual([]);
+    expect(owed('RF-02')).toMatch(/\(c\)[^(]*todas las entidades activas y no una archivada[^(]*sigue archivada/);
+  });
+
+  it('keeps what was typed out of the command line of the process and out of the log', () => {
+    const channel = passage(choice('S6'), 'línea del hijo');
+    expect(lacks(channel, ['canal privado', 'siempre la misma', 'ni en el registro', 'otro programa'])).toEqual([]);
+    expect(lacks(owed('RNF-08'), ['marca sintética', 'lista de procesos', 'otro usuario', 'registro del servidor'])).toEqual([]);
+  });
+
+  it('gives a key to the person who signed, and tells another person nothing', () => {
+    expect(rule(choice('S12'), 3), 'who signed is part of the request').toContain('la misma persona');
+    const owner = rule(choice('S12'), 8);
+    const wanted = ['`id` de su usuario', 'renovar la sesión no la cambia', '409', 'ni de quién es la llave', 'No corre nada', 'Los 31 comandos'];
+    expect(lacks(owner, wanted)).toEqual([]);
+    expect(rows(failing, /la usó otra persona$/).join(' ')).toContain('el mismo en los dos casos');
+    expect(owed('RF-05')).toMatch(/\(e\)[^(]*otra manda lo mismo[^(]*no corre nada[^(]*renovado su sesión/);
+  });
+
+  it('says which prevails where the plan asks for permissions that the map does not create', () => {
+    const [open] = rows(section(PRD, '8. '), /^P-3$/);
+    for (const text of [open.join(' '), passage(choice('S9'), '(P-3)')]) {
+      expect(lacks(text, ['MNE-001-705', '#1383', 'prevalece', '`docs/PROCESS.md` §5'])).toEqual([]);
+    }
+    expect(rule(choice('S9'), 7)).toContain('No se crea ningún permiso');
   });
 
   it('names the two reads that do not answer the same bytes, in the design and in the requirement', () => {
