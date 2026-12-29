@@ -3,7 +3,7 @@ import path from 'node:path';
 import { createOpenAiClient } from '../../ai/providers/openai-client.js';
 import Anthropic from '@anthropic-ai/sdk';
 import {
-  BUILTIN_PROFILES, listProfiles, loadConfigFile, resolveProfile, userConfigPath, ventanaDe, writeConfigPatch,
+  BUILTIN_PROFILES, legacyUserConfigPath, listProfiles, loadConfigFile, resolveProfile, userConfigPath, ventanaDe, writeConfigPatch,
 } from '../../ai/providers/config.js';
 import type { MnemosyneConfig } from '../../ai/providers/config.js';
 import { checkModelProvider } from '../../ai/doctor-service.js';
@@ -307,15 +307,20 @@ export class IaSection implements SetupSection {
    * keeps); on No it writes the user file. A built-in gets `models.<name>`, so
    * it keeps its declared window and posture; a profile of the target file gets
    * its own `model` changed; nothing is ever copied from one file to another.
+   * A user file still under the pre-rename name is the user's own file, not a
+   * project one: the first save starts the new file as a copy of it (mode
+   * included), so its options stay in effect, and leaves the original as is.
    * Routed through writeConfigPatch, so the strict-schema and no-secrets gates
    * apply. Returns false when nothing was written.
    */
   private async writeConfig(ctx: SectionContext, provider: string, model?: string): Promise<boolean> {
     // The reader (loadConfigFile) finds the user file through os.homedir(); so does this.
     const userFile = userConfigPath();
+    const legacyFile = legacyUserConfigPath();
+    const inherited = !fs.existsSync(userFile) && fs.existsSync(legacyFile) ? legacyFile : null;
     const { source } = loadConfigFile(this.cwd);
     let target = userFile;
-    if (source !== null && source !== userFile) {
+    if (source !== null && source !== userFile && source !== inherited) {
       ctx.print(`  ! ${t('init.ai.project_readers', { cwd: this.cwd, path: source })}`);
       if (await ctx.confirm(`  ${t('init.ai.save_there', { path: userFile })}`, false)) {
         target = source;
@@ -325,7 +330,7 @@ export class IaSection implements SetupSection {
     }
 
     const existing: MnemosyneConfig =
-      target === source ? loadConfigFile(this.cwd).config : this.readUserConfig(userFile);
+      target === source ? loadConfigFile(this.cwd).config : this.readUserConfig(inherited ?? userFile);
     const inTarget = Object.prototype.hasOwnProperty.call(existing.providers ?? {}, provider);
     if (!inTarget && !Object.prototype.hasOwnProperty.call(BUILTIN_PROFILES, provider)) {
       ctx.print(`  ✘ ${t('init.ai.not_copied', { profile: provider, source: String(source), target })}`);
@@ -335,7 +340,15 @@ export class IaSection implements SetupSection {
     const patch: Record<string, unknown> = { default_provider: provider };
     if (model) patch[inTarget ? 'providers' : 'models'] = { [provider]: inTarget ? { model } : model };
     if (target === userFile) fs.mkdirSync(path.dirname(userFile), { recursive: true, mode: 0o700 });
-    writeConfigPatch(patch, this.cwd, target);
+    const seed = target === userFile ? inherited : null;
+    if (seed) fs.copyFileSync(seed, userFile, fs.constants.COPYFILE_EXCL);
+    try {
+      writeConfigPatch(patch, this.cwd, target);
+    } catch (err) {
+      // A refused write must not leave a bare copy behind.
+      if (seed) fs.rmSync(userFile, { force: true });
+      throw err;
+    }
     ctx.print(`  ✔ ${t('init.ai.saved_to', { path: target })}`);
 
     // Only built-ins declare a window, and they declare it for their own model.

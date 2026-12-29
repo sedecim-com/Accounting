@@ -33,7 +33,7 @@ import { IdentidadSection } from '../../../src/cli/init/s1-identity.js';
 import { UsuariosSection, ROLES } from '../../../src/cli/init/s2-users.js';
 import { IaSection, categorizeProbeError } from '../../../src/cli/init/s3-ai.js';
 import { buildSections } from '../../../src/cli/init/index.js';
-import { BUILTIN_PROFILES, resolveProfile, ventanaDe } from '../../../src/ai/providers/config.js';
+import { BUILTIN_PROFILES, readRunDueScope, resolveProfile, ventanaDe } from '../../../src/ai/providers/config.js';
 import type { MnemosyneConfig } from '../../../src/ai/providers/config.js';
 import type { SectionContext } from '../../../src/cli/init/section.js';
 import { query, withTransaction, enterTenant, currentTenant } from '../../../src/database/connection.js';
@@ -1010,6 +1010,60 @@ describe('S3 · init saves the chosen model and key in the person\'s own files (
     });
     expect(saved.models).toBeUndefined();
     expect(fs.existsSync(projectConfig())).toBe(false);
+  });
+
+  describe('upgrade: the user file still has the pre-rename name', () => {
+    const legacyConfig = () => path.join(tmp, '.mnemosine', 'config.json');
+    const before = JSON.stringify({ tenant: 'firm-of-before', jobs: { run_due: 'adopted' } });
+    const configureOllama = async () => {
+      const ctx = makeCtx({ flags: { provider: 'ollama', model: 'otro:7b' } });
+      await new IaSection({ cwd, home: tmp, probe: okProbe(), listOllamaModels: async () => [] }).configure(ctx);
+      return ctx;
+    };
+    beforeEach(() => {
+      fs.mkdirSync(path.dirname(legacyConfig()), { recursive: true });
+      fs.writeFileSync(legacyConfig(), before, { mode: 0o600 });
+    });
+
+    it('the first save keeps its options and permissions, and leaves the original untouched', async () => {
+      const ctx = await configureOllama();
+      expect(readJson(userConfig())).toEqual({
+        tenant: 'firm-of-before', jobs: { run_due: 'adopted' },
+        default_provider: 'ollama', models: { ollama: 'otro:7b' },
+      });
+      expect(readRunDueScope({ home: tmp, cwd }).scope).toBe('adopted');
+      expect(fs.statSync(userConfig()).mode & 0o777).toBe(0o600);
+      expect(fs.readFileSync(legacyConfig(), 'utf-8')).toBe(before);
+      // It is the person's own file, so it is not announced as a project file.
+      expect(ctx.lines.join('\n')).not.toContain(legacyConfig());
+    });
+
+    it('a file already under the new name keeps precedence: nothing is taken from the old one', async () => {
+      fs.mkdirSync(path.dirname(userConfig()), { recursive: true });
+      fs.writeFileSync(userConfig(), JSON.stringify({ tenant: 'firm-of-now' }));
+      await configureOllama();
+      expect(readJson(userConfig())).toEqual({
+        tenant: 'firm-of-now', default_provider: 'ollama', models: { ollama: 'otro:7b' },
+      });
+      expect(fs.readFileSync(legacyConfig(), 'utf-8')).toBe(before);
+    });
+
+    it('under a project file, the user file inherits the old user options and none of the project ones', async () => {
+      fs.writeFileSync(projectConfig(), JSON.stringify({ tenant: 'firm-of-project' }));
+      await configureOllama();
+      expect(readJson(userConfig())).toEqual({
+        tenant: 'firm-of-before', jobs: { run_due: 'adopted' },
+        default_provider: 'ollama', models: { ollama: 'otro:7b' },
+      });
+      expect(readJson(projectConfig())).toEqual({ tenant: 'firm-of-project' });
+    });
+
+    it('an old file the schema rejects is refused and no half-inherited file is left', async () => {
+      fs.writeFileSync(projectConfig(), '{}');
+      fs.writeFileSync(legacyConfig(), JSON.stringify({ unknown_option: true }));
+      await expect(configureOllama()).rejects.toThrow(/Invalid configuration/);
+      expect(fs.existsSync(userConfig())).toBe(false);
+    });
   });
 
   describe('a project file wins in this folder', () => {
