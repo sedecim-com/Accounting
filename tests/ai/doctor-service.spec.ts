@@ -585,9 +585,11 @@ describe('runDoctor — aggregated severity', () => {
     // El rol de auditor va SANO a propósito: sin él este caso pasaría por su
     // warn y no por el que la prueba nombra.
     mockDb({
+      migrations: [{ filename: '001_a.sql' }],
       roles: [{ current_user: 'victor', is_super: true, bypass: false, rls_tables: '57' }],
       auditor: [{ rolcanlogin: false, rolbypassrls: false, rolsuper: false, rolcreaterole: false }],
     });
+    fs.writeFileSync(path.join(tmpDir, '001_a.sql'), '');
     fs.writeFileSync(path.join(tmpDir, 'mnemosine.config.json'), JSON.stringify({
       default_provider: 'local', providers: { local: { type: 'openai-compatible', model: 'm', base_url: 'http://x/v1' } },
     }));

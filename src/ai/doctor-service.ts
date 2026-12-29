@@ -274,7 +274,7 @@ export async function checkMigrations(deps: DoctorDeps): Promise<CheckResult & {
     // Said below: a folder it cannot read and one without a migration are the same broken copy.
   }
   if (onDisk.length === 0) {
-    return { ...CHECK_IDENTITIES.migrations, level: 'fail', detail: t('error.MIGRATIONS_MISSING', { dir }) };
+    return { ...CHECK_IDENTITIES.migrations, level: 'fail', detail: t('error.MIGRATIONS_MISSING', { dir }), fix: 'npm run build' };
   }
 
   // A database nobody has migrated has no table to ask: none is applied. Only
