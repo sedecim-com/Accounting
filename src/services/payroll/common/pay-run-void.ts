@@ -10,6 +10,7 @@ import { registrarAuditoria } from '../../audit/audit-log.js';
 import { FREE_TO_STAMP } from '../../integrations/mexico/pac/stamp-once.js';
 import { lockPtuYear, ptuRunFacts } from '../mx/ptu-run.js';
 import { alcanceDeCorrida } from './alcance-nomina.js';
+import { SUBORDINATE_CONTRACTS, WAGES_REGIME } from './employee-service.js';
 import { finDeMes, inicioDeMes, takeOutOfMonthlyQuotas, type QuotaOfMonth } from './employer-liability-service.js';
 import {
   PAYROLL_DRAFT_PRODUCER, PAY_RUN_PAYMENT_SOURCE, payRunPaymentReference, payRunReference,
@@ -125,7 +126,10 @@ async function voidOn(
   // A PTU run is counted by the sheet of its year, whichever door voids it.
   if (facts) await lockPtuYear(client, entityId, facts.year);
 
-  if (!(door === 'ptu' ? VOIDABLE_PTU : VOIDABLE).includes(run.status)) throw statusRefusal(door, payRunId, run.status);
+  if (!(door === 'ptu' ? VOIDABLE_PTU : VOIDABLE).includes(run.status)) {
+    const short = door === 'run' && run.status === 'paid' ? await subsidyOutsideRegime(client, tenantId, payRunId) : null;
+    throw short ?? statusRefusal(door, payRunId, run.status);
+  }
 
   const { rows: [paychecks] } = await client.query<{ workers: number; stamped: number; in_file: number }>(
     `SELECT COUNT(*)::int AS workers,
@@ -242,6 +246,46 @@ function statusRefusal(door: Door, run: string, status: PayRunStatus): ConflictE
   const key: TranslationKey =
     status === 'paid' ? 'payrun.void.paid' : status === 'voided' ? 'payrun.void.already' : 'payrun.void.calculating';
   return new ConflictError({ key, params: { run } });
+}
+
+/**
+ * A PAID run that gave the employment subsidy to someone who is not a wage
+ * earner (MNE-001-1245): before MNE-001-1230 the calculation gave it to the
+ * regimes 03 and 04. The money left, so the way out is not a void: it is
+ * knowing what the employer still owes the SAT, and of whom. Null when no
+ * paycheck of the run is so.
+ *
+ * CONTRACT (MNE-001-1245): the refusal of a paid run lists each of them, by
+ * employee number, with the ISR its subsidy left without withholding plus the
+ * subsidy handed over in cash. The run does not keep the regime and the
+ * contract it was calculated with, so they are the employee's of today, read
+ * as the calculation reads them; the text says so.
+ */
+async function subsidyOutsideRegime(client: pg.PoolClient, tenantId: string, payRunId: string): Promise<ConflictError | null> {
+  const { rows } = await client.query<{
+    worker: string; regime: string | null; contract: string | null; not_withheld: string; in_cash: string;
+  }>(
+    `SELECT e.employee_number AS worker, e.tipo_regimen_sat AS regime, e.tipo_contrato_sat AS contract,
+            LEAST(p.subsidio_empleo, p.isr_withheld)::text AS not_withheld,
+            COALESCE(p.subsidio_entregado_efectivo, 0)::text AS in_cash
+       FROM paychecks p
+       JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
+      WHERE p.pay_run_id = $1 AND p.tenant_id = $2 AND p.subsidio_empleo > 0
+      ORDER BY e.employee_number COLLATE "C"`,
+    [payRunId, tenantId]
+  );
+  const theirs = rows.filter((r) =>
+    (r.regime?.trim() || WAGES_REGIME) !== WAGES_REGIME || !SUBORDINATE_CONTRACTS.test(r.contract?.trim() || '01')
+  ).filter((r) => new Decimal(r.not_withheld).plus(r.in_cash).greaterThan(0)); // no ISR and no cash: nothing is missing
+  if (theirs.length === 0) return null;
+  return new ConflictError({
+    key: 'payrun.void.paid_subsidy_outside_regime',
+    params: {
+      run: payRunId,
+      workers: theirs.map((r) => `${r.worker} ${new Decimal(r.not_withheld).plus(r.in_cash).toFixed(2)}`).join('; '),
+      cash: theirs.reduce((s, r) => s.plus(r.in_cash), new Decimal(0)).toFixed(2),
+    },
+  });
 }
 
 function taxRefusal(door: Door, run: string, rows: string[]): ConflictError {

@@ -1980,8 +1980,10 @@ export const ES: Record<keyof typeof EN, string> = {
     'El recibo del empleado {employee} no se timbró: causa un subsidio para el empleo de {caused}, {cash} de él entregado en efectivo, y ' +
     'su TipoRegimen {regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 002). Si es asalariado, corrige su ' +
     'registro con `mnemosine employee edit {employee} --sat-contract <clave> --sat-regime 02` y vuelve a timbrar. Si no lo es, el subsidio ' +
-    'no le tocaba y se le retuvo menos ISR del debido: esta corrida ya está aprobada, ningún comando la vuelve a calcular ni la anula, y ' +
-    'su recibo no se puede timbrar aquí. La siguiente corrida ya no le causa subsidio. No se envió nada al PAC ni se escribió nada.',
+    'no le tocaba y se le retuvo menos ISR del debido: esta corrida ya está aprobada, no se vuelve a calcular, y este recibo no se puede ' +
+    'timbrar aquí. Mientras la corrida no esté pagada ni tenga un recibo timbrado, anúlala con `mnemosine pay-run void {run} --reason ' +
+    '<texto>` y paga el periodo en una corrida nueva, que ya no le causa subsidio. Si ya está pagada, el patrón debe el ISR que no retuvo, y ' +
+    '`mnemosine pay-run void {run} --dry-run` dice cuánto y de quién. No se envió nada al PAC ni se escribió nada.',
   'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime':
     'El recibo del empleado {employee} no se timbró: recupera {amount} de subsidio para el empleo que el mes no daba, y su TipoRegimen ' +
     '{regime} no puede declararlo (NOM106: sólo el régimen 02 lleva el TipoOtroPago 007 u 008). La corrida se calculó con el régimen 02: ' +
@@ -11266,7 +11268,7 @@ QUÉ QUEDA REGISTRADO
   'help.pay_run.void.footer':
     'Reversa la póliza de la corrida y la de su pago, retira sus impuestos patronales pendientes y deja la corrida anulada con su motivo. Si las ' +
     'cuotas se apuntan una vez al mes, el mes se vuelve a sumar con las corridas que quedan. Para sacar a un trabajador de una corrida sin aprobar, vuelve a calcularla sin él.\n' +
-    'Se niega si la corrida está pagada, si un recibo tiene un CFDI de nómina vigente o va en un archivo de depósito, si su borrador espera en `mnemosine review`, o si uno de sus impuestos ya no está pendiente.\n' +
+    'Se niega si la corrida está pagada, si un recibo tiene un CFDI de nómina vigente o va en un archivo de depósito, si su borrador espera en `mnemosine review`, o si uno de sus impuestos ya no está pendiente. De una corrida pagada que dio subsidio para el empleo fuera del régimen 02, dice cuánto ISR falta y de quién.\n' +
     '\nEjemplos:\n' +
     '  Ver qué desharía, y luego hacerlo:\n' +
     '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
@@ -15736,6 +15738,13 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.void.paid':
     'La corrida {run} está pagada: el dinero ya salió y aquí no se anula. Lo que todavía se le deba a un trabajador va en otra corrida ' +
     'del periodo (`mnemosine pay-run create --type correction`). No se escribió nada.',
+  'payrun.void.paid_subsidy_outside_regime':
+    'La corrida {run} está pagada: el dinero ya salió y aquí no se anula. Dio subsidio para el empleo a trabajadores cuyo registro hoy no es ' +
+    'de asalariado (régimen 02 con un contrato 01 a 08), así que a cada uno le retuvo menos ISR del debido. Falta, por empleado: ' +
+    '{workers}.{cash, select, 0.00 {} other { Del total, {cash} fue subsidio entregado en efectivo.}} No se descuenta lo que otro recibo del ' +
+    'mes ya haya recuperado. El patrón le debe al SAT lo que no retuvo (CFF arts. 6 y 26 fr. I), y si la declaración del mes ya se presentó lo ' +
+    'declara en una complementaria (CFF art. 32). Si alguno sí es asalariado, el subsidio le tocaba y el registro está mal: ' +
+    '`mnemosine employee edit <empleado> --sat-contract <clave> --sat-regime 02`. No se escribió nada.',
   'payrun.void.already': 'La corrida {run} ya estaba anulada. No se escribió nada.',
   'payrun.void.calculating':
     'La corrida {run} se quedó a medio calcular: termínala con `mnemosine pay-run calculate {run}` y después anúlala. No se escribió nada.',

@@ -2231,8 +2231,10 @@ export const EN = {
     'The paycheck of employee {employee} was not stamped: it causes an employment subsidy of {caused}, {cash} of it handed over in cash, and ' +
     'their TipoRegimen {regime} cannot declare one (NOM106: only the regime 02 states TipoOtroPago 002). If they are a wage earner, correct ' +
     'their record with `mnemosine employee edit {employee} --sat-contract <key> --sat-regime 02` and stamp again. If they are not, the ' +
-    'subsidy was not theirs and less ISR was withheld than was due: this run is already approved, no command calculates it again or voids ' +
-    'it, and its receipt cannot be stamped here. The next run causes no subsidy for them. Nothing was sent to the PAC and nothing was written.',
+    'subsidy was not theirs and less ISR was withheld than was due: this run is already approved, it is not calculated again, and this receipt ' +
+    'cannot be stamped here. While the run is not paid and none of its receipts is stamped, void it with `mnemosine pay-run void {run} --reason ' +
+    '<text>` and pay the period in a new run, which causes no subsidy for them. Once it is paid, the employer owes the ISR it did not withhold, ' +
+    'and `mnemosine pay-run void {run} --dry-run` says how much and of whom. Nothing was sent to the PAC and nothing was written.',
   'error.VALIDATION_ERROR.payroll.cfdi_subsidy_recovery_outside_regime':
     'The paycheck of employee {employee} was not stamped: it takes back {amount} of employment subsidy that the month did not grant, and ' +
     'their TipoRegimen {regime} cannot state it (NOM106: only the regime 02 states TipoOtroPago 007 or 008). The run was calculated with ' +
@@ -12545,7 +12547,7 @@ WHAT IS RECORDED
   'help.pay_run.void.footer':
     'Reverses the entry of the run and its payment entry, takes its pending employer tax out, and leaves the run voided with its reason. With the ' +
     'quotas booked once a month, the month is added again from the runs that stay. To take one worker out of a run that is not approved, calculate it again without them.\n' +
-    'Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes is no longer pending.\n' +
+    'Refused when the run is paid, when a paycheck has a payroll CFDI in force or is in a deposit file, when its draft waits in `mnemosine review`, or when one of its taxes is no longer pending. Of a paid run that gave the employment subsidy outside the regime 02, it says how much ISR is missing and of whom.\n' +
     '\nExamples:\n' +
     '  See what it would undo, then do it:\n' +
     '    mnemosine pay-run void 9a1b2c3d-4e5f-4a6b-8c7d-0e1f2a3b4c5d --dry-run\n' +
@@ -17079,6 +17081,13 @@ With --all-entities a skipped or busy entity is not a failure.`,
   'payrun.void.paid':
     'Pay run {run} is paid: the money already left, and it is not voided here. What a worker is still owed goes in another run ' +
     'of the period (`mnemosine pay-run create --type correction`). Nothing was written.',
+  'payrun.void.paid_subsidy_outside_regime':
+    'Pay run {run} is paid: the money already left, and it is not voided here. It gave the employment subsidy to workers whose record is ' +
+    'not one of wages today (regime 02 with a contract 01 to 08), so it withheld less ISR than was due from each. Missing, by employee: ' +
+    '{workers}.{cash, select, 0.00 {} other { Of the total, {cash} was subsidy handed over in cash.}} What another paycheck of the month took ' +
+    'back is not discounted. The employer owes the SAT what it did not withhold (CFF arts. 6 and 26 fr. I), and once the return of the month is ' +
+    'filed it states it in an amended one (CFF art. 32). If one of them does earn wages, the subsidy was theirs and the record is wrong: ' +
+    '`mnemosine employee edit <employee> --sat-contract <key> --sat-regime 02`. Nothing was written.',
   'payrun.void.already': 'Pay run {run} was already voided. Nothing was written.',
   'payrun.void.calculating':
     'Pay run {run} was left half calculated: finish it with `mnemosine pay-run calculate {run}` and then void it. Nothing was written.',
