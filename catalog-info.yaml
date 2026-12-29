@@ -307,6 +307,10 @@ provides:
     # own may need it added.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
+    # CONTRACT (MNE-001-1392): what a repeated request gets back is a summary. `data.xml` of
+    # POST /v1/payroll/paychecks/:id/cfdi-nomina and `data.content` of POST /v1/payroll/nacha
+    # are only in the first answer to an `Idempotency-Key`. The stamping answer also says
+    # `paycheck_id` and `cfdi_status`. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: GET /v1/admin/blockchain/attestations without `entity_id` lists the entities
     # of the token, not every entity of the tenant.
     # CONTRACT: an item of a batch that fails in the database (POST /v1/xml/upload,

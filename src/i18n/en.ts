@@ -12804,6 +12804,7 @@ WHAT IS RECORDED
   'obligation.finding.not_filed': 'Missing: it was due on {due_on} and no return is recorded. If it was filed, record it with `filing record`.',
   'obligation.finding.not_filed_applies_unknown': 'No return is recorded, and if it applies it was due on {due_on}.',
   'obligation.finding.filed_late': 'Filed late: {acknowledgement} is of {filed_on}, and it was due on {due_on}.',
+  'obligation.finding.filed_late_not_asked': '{acknowledgement} was filed on {filed_on}, after {due_on}. This return is not asked of the entity, so the date is told and does not count as a failure.',
   'obligation.finding.extension_used': '{acknowledgement} was filed on {filed_on}, in time only by the extension of the sixth digit: without it, the day was {base}. Check that the entity has that extension.',
   'obligation.finding.not_paid': 'Not paid: {acknowledgement} left {payable} to pay and no payment is recorded.',
   'obligation.finding.paid_short': 'Paid less: {acknowledgement} left {payable} to pay and {paid} is recorded; {missing} is missing.',

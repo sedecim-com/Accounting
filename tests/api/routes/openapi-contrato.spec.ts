@@ -187,6 +187,16 @@ describe('la especificación dice la verdad que G4a estableció', () => {
     expect(llave.required).toBe(false);
   });
 
+  it('the header says that a route may record a summary, and each route that records one says so', () => {
+    const { description } = (COMPONENTES.parameters as Record<string, { description: string }>).LlaveDeIdempotencia;
+    expect(description).toContain('a summary of it where `x-escribe` says so');
+    const summarized = CENSO.filter((r) => r.riesgo?.recorded !== undefined);
+    expect(summarized.length).toBeGreaterThan(0);
+    for (const r of summarized) {
+      expect(operacionDe(r.metodo, r.ruta)?.['x-escribe'], r.ruta).toContain('the record of the request keeps the summary');
+    }
+  });
+
   it('POST /v1/journal-entries/:id/post publica todo lo que la hace peligrosa', () => {
     const op = operacionDe('post', '/v1/journal-entries/:id/post');
     expect(op?.['x-riesgo']).toBe('irreversible');
