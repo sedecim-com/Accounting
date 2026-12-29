@@ -30,6 +30,7 @@ import {
   REPORTING_VIEWS,
 } from '../services/reporting/materialized-view-service.js';
 import { resolveAccount } from '../services/accounting/account-service.js';
+import { todayForEntity } from '../services/policy/today.js';
 import { getLanguage, t } from '../i18n/index.js';
 import { reportGroupLabel, reportSectionLabel, reportSubsectionLabel, unsweptPriorYearsWarning } from '../i18n/report-labels.js';
 
@@ -304,10 +305,6 @@ const FORM_TITLES = {
   two_statements: 'report.title.two_statements',
 } as const;
 
-function today(): string {
-  return isoDate(new Date());
-}
-
 /**
  * Normalises an amount to the ledger's four decimals for DISPLAY only.
  * Postgres returns the outer COALESCE(...,0) of an empty account as the
@@ -556,7 +553,9 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
       }));
 
       header(ctx, t('report.title.trial_balance'), scope);
-      render(rows, { ...opts, total: tb.total, idField: 'account_code' });
+      // CONTRACT (MNE-001-1303): `totals` in the --json envelope. The whole
+      // balance's, never the page's, and out before the refusal at the end.
+      render(rows, { ...opts, total: tb.total, totals: { ...tb.totals }, idField: 'account_code' });
 
       // The footing goes to stderr so a piped csv stays importable, and it is
       // computed over every matched account, not over the page above.
@@ -592,12 +591,12 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
       const footing = t('report.trial_balance.footing', { debits: total_debits, credits: total_credits, count: tb.total });
       if (is_balanced) note(t('report.trial_balance.balanced', { footing }));
       else {
-        warn(
-          t('report.trial_balance.out_of_balance', {
-            footing,
-            difference: new Decimal(total_debits).minus(total_credits).toFixed(4),
-          })
-        );
+        // CONTRACT (MNE-001-1303): exit 4, as `balance-sheet show` below; it
+        // used to warn and exit 0. The rows are already out.
+        throw validationFailed({
+          key: 'report.trial_balance.out_of_balance',
+          params: { footing, difference: new Decimal(total_debits).minus(total_credits).toFixed(4) },
+        });
       }
     })
   );
@@ -615,7 +614,7 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
       const ctx = await entityOf(opts);
       rejectStatus(opts, 'report balance-sheet show');
       const range = await windowOf(ctx, opts);
-      const asOf = opts.asOf ?? range?.end_date ?? opts.until ?? today();
+      const asOf = opts.asOf ?? range?.end_date ?? opts.until ?? (await todayForEntity(ctx.entityId));
 
       const bs = await getBalanceSheet(ctx.entityId, { asOfDate: asOf });
 
@@ -824,7 +823,7 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
         rejectStatus(opts, `report aged-${kind} show`);
         const range = await windowOf(ctx, opts);
         const stated = opts.asOf ?? range?.end_date ?? opts.until;
-        const asOf = stated ?? today();
+        const asOf = stated ?? (await todayForEntity(ctx.entityId));
 
         // MNE-001-648 and 649: a stated date is read as that date, as `customer show --as-of` does.
         const aging = isAr

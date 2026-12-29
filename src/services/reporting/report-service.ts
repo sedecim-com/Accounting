@@ -446,8 +446,16 @@ export interface TrialBalanceTotals {
 }
 
 /**
- * Foots a trial balance. The tolerance is one cent, which is a statement
- * about rounding, not about correctness: anything larger is a real break.
+ * Foots a trial balance: debits equal credits exactly, on the ledger's own
+ * figures and before `scale` rounds what is shown (MNE-001-1303). Posting
+ * compares the two sides of an entry exactly, and the database refuses a posted
+ * entry whose totals differ, so there is no rounding to forgive: a gap of any
+ * size is a break, and the figures must be shown to be right (Código de
+ * Comercio, art. 33 E).
+ *
+ * CONTRACT (MNE-001-1303): `is_balanced` of GET /v1/reports/trial-balance and
+ * of the agent's get_trial_balance is this one; a gap of up to 0.01 used to
+ * read as balanced.
  */
 export function totalTrialBalance(
   rows: Pick<TrialBalanceQueryRow, 'debit_total' | 'credit_total'>[],
@@ -458,7 +466,7 @@ export function totalTrialBalance(
   return {
     total_debits: debits.toFixed(scale),
     total_credits: credits.toFixed(scale),
-    is_balanced: debits.minus(credits).abs().lessThanOrEqualTo('0.01'),
+    is_balanced: debits.equals(credits),
   };
 }
 

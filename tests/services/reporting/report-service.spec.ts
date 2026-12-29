@@ -336,9 +336,15 @@ describe('totalTrialBalance — the footing', () => {
     expect(typeof totals.total_credits).toBe('string');
   });
 
-  it('tolerates a cent and refuses two', () => {
-    expect(totalTrialBalance([{ debit_total: '100.01', credit_total: '100.00' }]).is_balanced).toBe(true);
-    expect(totalTrialBalance([{ debit_total: '100.02', credit_total: '100.00' }]).is_balanced).toBe(false);
+  it('balances only at an exact zero: one cent, and one ten-thousandth, are a difference (MNE-001-1303)', () => {
+    expect(totalTrialBalance([{ debit_total: '100.00', credit_total: '100.0000' }]).is_balanced).toBe(true);
+    expect(totalTrialBalance([{ debit_total: '100.00', credit_total: '99.99' }]).is_balanced).toBe(false);
+    expect(totalTrialBalance([{ debit_total: '100.0000', credit_total: '100.0001' }]).is_balanced).toBe(false);
+  });
+
+  it('judges the ledger figures, not the rounded ones the agent is shown', () => {
+    const totals = totalTrialBalance([{ debit_total: '100.0010', credit_total: '100.0000' }], 2);
+    expect([totals.total_debits, totals.total_credits, totals.is_balanced]).toEqual(['100.00', '100.00', false]);
   });
 
   it('honours the caller scale, so the agent can round without the API doing so', () => {

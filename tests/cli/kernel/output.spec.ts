@@ -62,6 +62,20 @@ describe('truncation is always reported', () => {
     expect(s.stderrText).toBe('');
   });
 
+  it('carries the totals a command states beside the rows, in JSON only (MNE-001-1303)', () => {
+    const totals = { total_debits: '100.0000', total_credits: '99.9900', is_balanced: false };
+    const written = (format: string) => {
+      const s = sink();
+      render(ROWS, { format, totals, stdout: s.stdout, stderr: s.stderr });
+      return s.stdoutText;
+    };
+    expect(JSON.parse(written('json'))).toMatchObject({ schema: SCHEMA_VERSION, count: 2, totals });
+    for (const format of ['table', 'ndjson', 'csv', 'tsv', 'md']) expect(written(format)).not.toContain('99.99');
+    const s = sink();
+    render(ROWS, { json: true, stdout: s.stdout, stderr: s.stderr });
+    expect(JSON.parse(s.stdoutText)).not.toHaveProperty('totals');
+  });
+
   it('says nothing when nothing was dropped', () => {
     const s = sink();
     render(ROWS, { total: 2, stdout: s.stdout, stderr: s.stderr });

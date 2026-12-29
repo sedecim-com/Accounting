@@ -260,6 +260,9 @@ provides:
     # leaves cash on account over a sale whose untaxed lines do not say their regime, with no
     # rate of its own, answers 422 (`receipt.advance.sale_regime_unstated`); the excess used
     # to be kept at 0 %.
+    # CONTRACT (MNE-001-1303, #1521): `data.totals.is_balanced` of GET /v1/reports/trial-balance is
+    # true only when debits equal credits exactly; a gap of up to 0.01 used to read true. The
+    # status, the rows and the other fields do not change. Rollback: revert the commit.
     # CONTRACT (MNE-001-1370): the DIOT and the IVA workpaper (SAT deliverables) count the IVA
     # withheld on a vendor advance in the month its cash left, no longer in the month it was
     # applied (LIVA arts. 1o.-A and 1o.-B). A supplier may have a DIOT record with only field 48.
@@ -636,6 +639,13 @@ provides:
     # idioma <tag> sets one for you (MNE-001-468, #655). A US entity's user who chose nothing
     # reads English. No key of json or csv changes. Rollback: revert the commit; the key
     # `entityLanguage` left in ~/.mnemosine/state.json is ignored.
+    # CONTRACT (MNE-001-1303, #1521): `report trial-balance show` exits 4 when debits and credits
+    # differ by any amount, after the rows are out; it used to warn and exit 0, and to call a gap
+    # of up to 0.01 balanced. No option keeps the exit 0. `--json` gains `totals` {total_debits,
+    # total_credits, is_balanced}, of the whole balance and not of the page; no key moves and
+    # `schema` stays 1. With no date, `report balance-sheet show`, `report aged-receivable show`
+    # and `report aged-payable show` are as of today in the entity's `zona_horaria`; it was the
+    # UTC day. Rollback: revert the commit; nothing is migrated.
   - file: sat-anexo24            # XML de catálogo, balanza, pólizas y auxiliares (a requerimiento, MNE-001-054); DIOT, SUA, CFDI de nómina (los presenta el contribuyente, en el portal).
     # CONTRACT: under efirma_sellado_contabilidad_electronica = sellar_con_custodia,
     # `e-accounting catalog seal` and `balance seal` hand over the archived CtaCatalogo and
