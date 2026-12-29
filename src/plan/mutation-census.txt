@@ -24,6 +24,8 @@ mirror	memory	E0.0 user-language-has-one-door	src/api/rest/openapi.ts	hand-writt
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/cli/mnemosyne.ts	escribir-por-debajo: el comando escribe en un escalón que ya pierde, así que imprime éxito sin cambiar nada y ninguna prueba de contenido lo nota
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	clave-equivocada: el archivo correcto con la clave que se lee DEBAJO, así que un `locale` ya puesto sigue ganando
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	archivo-equivocado: la clave correcta en el archivo del proyecto, que es el escalón que `describeLocale` lee DESPUÉS del del usuario
+mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	selector-ignorado: el selector se llama y su respuesta se tira, así que la escritura acaba en el proyecto
+mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	selector-al-proyecto: el escritor obedece al selector, pero el selector responde un archivo del repositorio
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/cli/mnemosyne.ts	segunda-tabla: el comando vuelve a tener su propia lista de grafías y rechaza el `es-MX` que `--locale` acepta
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	archivo-roto-atrapa: una coma de más en el config del usuario impide cambiar de idioma, que es lo que la persona venía a hacer
 mirror	memory	E0.0 the-user-language-is-written-where-it-is-read	src/ai/providers/config.ts	cuarentena-sin-diagnostico: todo config existente se retira, sano o no, y se reescribe con `{ locale }` a secas (Witness WIT-01)
@@ -897,6 +899,8 @@ anchor	src/plan/criteria/e0-0.ts	de: "`Every request negotiates a language from 
 anchor	src/plan/criteria/e0-0.ts	de: 'const { file, quarantined } = setUserLocale(locale);',
 anchor	src/plan/criteria/e0-0.ts	de: 'return { file: writeConfigPatch({ locale }, undefined, file), quarantined: null };',
 anchor	src/plan/criteria/e0-0.ts	de: 'const file = activeUserConfigPath(home);',
+anchor	src/plan/criteria/e0-0.ts	de: 'const file = activeUserConfigPath(home);',
+anchor	src/plan/criteria/e0-0.ts	de: 'return fs.existsSync(legacy) ? legacy : primary;',
 anchor	src/plan/criteria/e0-0.ts	de: 'const locale = normalizeLocale(language);',
 anchor	src/plan/criteria/e0-0.ts	de: ' if (existingConfigIsUnusable(file)) {',
 anchor	src/plan/criteria/e0-0.ts	de: " ...RLS_CONTEXT,\n level: 'ok',\n detail: t('init.infra.rls.no_tenant')",

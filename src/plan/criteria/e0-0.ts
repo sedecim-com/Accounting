@@ -225,6 +225,56 @@ function familySpeaksByKey(block: string, family: string, LEAVES: readonly strin
   );
 }
 
+function nodesOf(root: ts.Node): ts.Node[] {
+  return [root, ...root.getChildren().flatMap(nodesOf)];
+}
+
+function isCallTo(node: ts.Expression | undefined, ...names: string[]): boolean {
+  return (
+    node !== undefined && ts.isCallExpression(node) && ts.isIdentifier(node.expression) && names.includes(node.expression.text)
+  );
+}
+
+/** The initializers of every variable called `name` inside `root`. */
+function initializersOf(root: ts.Node, name: string): (ts.Expression | undefined)[] {
+  return nodesOf(root)
+    .filter((n): n is ts.VariableDeclaration => ts.isVariableDeclaration(n) && n.name.getText() === name)
+    .map((n) => n.initializer);
+}
+
+/** True when every `writeConfigPatch` of the writer targets what `activeUserConfigPath` answered. */
+function writesToSelectedUserFile(writer: ts.FunctionDeclaration): boolean {
+  const patches = nodesOf(writer).filter((n): n is ts.CallExpression => ts.isCallExpression(n) && isCallTo(n, 'writeConfigPatch'));
+  return (
+    patches.length > 0 &&
+    patches.every((patch) => {
+      const target = patch.arguments[2];
+      if (target === undefined || !ts.isIdentifier(target)) return false;
+      const declared = initializersOf(writer, target.text);
+      return declared.length === 1 && isCallTo(declared[0], 'activeUserConfigPath');
+    })
+  );
+}
+
+/** True when `activeUserConfigPath` can only answer the user file, under its current or pre-rename name. */
+function selectsOnlyUserFiles(config: ts.SourceFile): boolean {
+  const selector = config.statements.find(
+    (st): st is ts.FunctionDeclaration => ts.isFunctionDeclaration(st) && st.name?.text === 'activeUserConfigPath'
+  );
+  if (selector === undefined) return false;
+  const isUserFile = (node: ts.Expression | undefined): boolean => {
+    if (node === undefined) return false;
+    if (ts.isConditionalExpression(node)) return isUserFile(node.whenTrue) && isUserFile(node.whenFalse);
+    if (ts.isIdentifier(node)) {
+      const declared = initializersOf(selector, node.text);
+      return declared.length === 1 && isCallTo(declared[0], 'userConfigPath', 'legacyUserConfigPath');
+    }
+    return isCallTo(node, 'userConfigPath', 'legacyUserConfigPath');
+  };
+  const returns = nodesOf(selector).filter((n): n is ts.ReturnStatement => ts.isReturnStatement(n));
+  return returns.length > 0 && returns.every((r) => isUserFile(r.expression));
+}
+
 export const E0_0: Criterio[] = [
   // ---- E0.0 · Control de versiones y CI ----
 
@@ -1039,12 +1089,20 @@ export const E0_0: Criterio[] = [
             'usuario desapareció'
         );
       }
-      const writerCalls = calledIn(writer.body);
-      if (!writerCalls.has('userConfigPath')) {
+      // Since the rename the destination comes from `activeUserConfigPath`, which
+      // may answer the pre-rename user file. Both halves are judged: the writer
+      // uses the selector's answer, and the selector only answers user files.
+      if (!writesToSelectedUserFile(writer)) {
         return falla(
-          '`setUserLocale` ya no resuelve su destino con `userConfigPath`: si escribe en el ' +
+          '`setUserLocale` ya no escribe en lo que responde `activeUserConfigPath`: si escribe en el ' +
             '`mnemosyne.config.json` del repositorio, archiva el idioma POR DEBAJO del archivo del ' +
             'usuario, que es el escalón que `describeLocale` lee primero a propósito (regla 5 del épico)'
+        );
+      }
+      if (!selectsOnlyUserFiles(config)) {
+        return falla(
+          '`activeUserConfigPath` puede responder algo que no sale de `userConfigPath` ni de ' +
+            '`legacyUserConfigPath`: el escritor del idioma dejaría de apuntar al archivo del usuario'
         );
       }
       const keysOf = (call: ts.CallExpression): string[] => {
@@ -1267,6 +1325,20 @@ export const E0_0: Criterio[] = [
         a: "const file = path.join(process.cwd(), 'mnemosyne.config.json');",
         porque:
           'archivo-equivocado: la clave correcta en el archivo del proyecto, que es el escalón que `describeLocale` lee DESPUÉS del del usuario',
+      },
+      {
+        archivo: 'src/ai/providers/config.ts',
+        de: 'const file = activeUserConfigPath(home);',
+        a: "activeUserConfigPath(home);\n  const file = path.join(process.cwd(), 'mnemosyne.config.json');",
+        porque:
+          'selector-ignorado: el selector se llama y su respuesta se tira, así que la escritura acaba en el proyecto',
+      },
+      {
+        archivo: 'src/ai/providers/config.ts',
+        de: 'return fs.existsSync(legacy) ? legacy : primary;',
+        a: "return fs.existsSync(legacy) ? legacy : path.join(process.cwd(), 'mnemosyne.config.json');",
+        porque:
+          'selector-al-proyecto: el escritor obedece al selector, pero el selector responde un archivo del repositorio',
       },
       {
         // La lista en línea que de verdad estuvo aquí hasta I11: aceptaba dos
