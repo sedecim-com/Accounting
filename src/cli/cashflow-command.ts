@@ -19,6 +19,7 @@ import {
   type ConstructorDeEstado,
 } from './cashflow-reconcile-command.js';
 import type { Palette } from './palette.js';
+import { periodRangeNote } from './period-note.js';
 import {
   declareRisk,
   render,
@@ -134,9 +135,8 @@ export async function rangoDeFlujo(
 ): Promise<RangoDeFlujo> {
   if (opts.period) {
     const range = await resolvePeriodRange(entityId, opts.period);
-    if (!range.matched_fiscal_period) {
-      note(t('report.period.calendar_fallback', { period: opts.period, start: range.start_date, end: range.end_date }));
-    }
+    const said = periodRangeNote(range, opts.period);
+    if (said) note(said);
     return {
       startDate: range.start_date,
       endDate: range.end_date,

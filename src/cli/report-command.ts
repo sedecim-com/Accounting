@@ -86,6 +86,7 @@ function incomeStatementName(value: string, row: Row): string {
     : t('report.total_of', { name: reportSectionLabel(keyOf(row.section)) });
 }
 import type { Palette } from './palette.js';
+import { periodRangeNote } from './period-note.js';
 import {
   declareRisk,
   describeCommand,
@@ -452,9 +453,8 @@ export function registerReportCommand(program: Command, deps: ReportCommandDeps)
   const windowOf = async (ctx: AgentContext, opts: CommonOpts): Promise<PeriodRange | null> => {
     if (!opts.period) return null;
     const range = await resolvePeriodRange(ctx.entityId, opts.period);
-    if (!range.matched_fiscal_period) {
-      note(t('report.period.calendar_fallback', { period: opts.period, start: range.start_date, end: range.end_date }));
-    }
+    const said = periodRangeNote(range, opts.period);
+    if (said) note(said);
     return range;
   };
 

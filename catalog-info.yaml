@@ -630,6 +630,13 @@ provides:
     # `language` and `language_source` (configured | jurisdiction), and `entity list`
     # `language`, after the columns they had. Rollback: revert the commit; the nullable
     # column `legal_entities.language` stays and nothing reads it.
+    # CONTRACT (MNE-001-1034, #1354): a year in `--period` (2027, FY2027, or an end of a..b) is
+    # the entity's fiscal year, named by the year it ends in, in `report`, `cashflow`,
+    # `statement`, `tie-out check`, `bill list` and `inventory cost-of-sales show`: for a year
+    # that starts in July, 2026-07-01 to 2027-06-30, where it used to be January to December
+    # 2027. The stored year's dates win; stderr says both dates. An entity whose year is the
+    # calendar one answers as before, and so do months, quarters, `--since` and `--until`,
+    # which still ask for the calendar year. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: with no --locale, MNEMOSINE_LOCALE or config locale, the CLI and the agent use
     # the language of the entity in context: for help, the pinned or only entity; for a
     # command's own lines, the entity it resolves; for the agent, its session's; mnemosine

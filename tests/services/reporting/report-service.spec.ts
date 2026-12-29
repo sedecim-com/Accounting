@@ -2190,6 +2190,53 @@ describe('resolvePeriodRange — the entity owns the definition of a period', ()
     expect(await resolvePeriodRange(ENTITY, 'FY2026')).toMatchObject({ start_date: '2026-01-01', end_date: '2026-12-31' });
   });
 
+  // MNE-001-1034. Answers by the SQL asked, so the case does not depend on the order of the reads.
+  const calendarOf = (startMonth: number, stored: Record<number, [string, string]> = {}, known = true) =>
+    mockQuery.mockImplementation(async (sql: string, values: unknown[]) => {
+      if (!/fiscal_year_start_month/.test(sql)) return { rows: [] };
+      const dates = stored[values[1] as number];
+      return { rows: known ? [{ start_month: startMonth, start_date: dates?.[0] ?? null, end_date: dates?.[1] ?? null }] : [] };
+    });
+
+  it('a year is the fiscal year of the entity, stored or not (MNE-001-1034)', async () => {
+    const july2027 = { start_date: '2026-07-01', end_date: '2027-06-30', matched_fiscal_period: false, fiscal_year: true };
+    calendarOf(7);
+    expect(await resolvePeriodRange(ENTITY, '2027')).toEqual({ ...july2027, period_name: '2027' });
+    calendarOf(7, { 2027: ['2026-07-01', '2027-06-30'] });
+    expect(await resolvePeriodRange(ENTITY, 'FY2027')).toEqual({ ...july2027, period_name: 'FY2027' });
+    // The stored year wins over the computed one: a year that began later.
+    calendarOf(7, { 2027: ['2026-10-15', '2027-06-30'] });
+    expect((await resolvePeriodRange(ENTITY, '2027')).start_date).toBe('2026-10-15');
+  });
+
+  it('a range of years takes both ends from the fiscal years, and a quarter stays of the calendar', async () => {
+    calendarOf(7, { 2027: ['2026-07-01', '2027-06-30'] });
+    expect(await resolvePeriodRange(ENTITY, '2027..2028')).toMatchObject({ start_date: '2026-07-01', end_date: '2028-06-30', fiscal_year: true });
+    const quarter = await resolvePeriodRange(ENTITY, '2027-Q1');
+    expect(quarter).toEqual({ start_date: '2027-01-01', end_date: '2027-03-31', period_name: '2027-Q1', matched_fiscal_period: false });
+    expect(await resolvePeriodRange(ENTITY, '2027-01..2027')).toMatchObject({ start_date: '2027-01-01', end_date: '2027-06-30', fiscal_year: true });
+  });
+
+  it('a January entity answers what it always answered, key by key', async () => {
+    const before = { start_date: '2026-01-01', end_date: '2026-12-31', period_name: '2026', matched_fiscal_period: false };
+    calendarOf(1);
+    expect(await resolvePeriodRange(ENTITY, '2026')).toStrictEqual(before);
+    calendarOf(1, { 2026: ['2026-01-01', '2026-12-31'] });
+    expect(await resolvePeriodRange(ENTITY, '2026')).toStrictEqual(before);
+    expect(await resolvePeriodRange(ENTITY, '2025..2026')).toStrictEqual({ ...before, start_date: '2025-01-01', period_name: '2025..2026' });
+  });
+
+  it('the year is read under the tenant in force, once, and an entity it does not hold tells nothing', async () => {
+    calendarOf(7, {}, false);
+    expect(await resolvePeriodRange(ENTITY, '2027')).toStrictEqual({
+      start_date: '2027-01-01', end_date: '2027-12-31', period_name: '2027', matched_fiscal_period: false,
+    });
+    const asked = mockQuery.mock.calls.filter((c) => /fiscal_year_start_month/.test(String(c[0])));
+    expect(asked).toHaveLength(1);
+    expect(asked[0][1]).toEqual([ENTITY, 2027, 'ten-1']);
+    expect(String(asked[0][0])).toMatch(/le\.tenant_id = \$3/);
+  });
+
   it('spans a..b by taking the start of one and the end of the other', async () => {
     mockQuery.mockResolvedValue({ rows: [] });
     const range = await resolvePeriodRange(ENTITY, '2026-01..2026-06');

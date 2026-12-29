@@ -11301,6 +11301,8 @@ WHAT IS RECORDED
   // `report`, `cashflow` and `cashflow reconcile`: their English byte for byte (every "(s)" plural included).
   // Commands, policy keys and values, flags, periods, dates and amounts are parameters, never translated.
   'report.period.calendar_fallback': '"{period}" matched no single fiscal period; using the calendar range {start} → {end}.',
+  /** MNE-001-1034: a year of an entity whose fiscal year is not the calendar one. */
+  'report.period.fiscal_year': '"{period}" is read by this entity\'s fiscal year: {start} → {end}.',
   /** `command` is `cashflow generate` or `cashflow reconcile`. */
   'report.period.required': '{command} needs a period: pass --period (2026-07, 2026-Q3, FY2026) or both --since and --until. A statement of cash flows is a movement between two dates.',
   'report.status_not_applicable': '--status does not apply to "{command}": it reports posted balances, not a lifecycle state.',

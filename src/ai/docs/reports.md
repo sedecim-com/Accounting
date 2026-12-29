@@ -24,3 +24,4 @@ Every amount you are shown is rounded to 2 decimals; the ledger keeps 4. Totals 
 - Cite the report and the date cutoff used. If the trial balance does not balance (is_balanced=false), report it as a finding — do not "fix" it narratively.
 - A trial balance and an income statement can legitimately disagree across a year-end: the first counts the closing entry, the second does not. That split is the `informes_asientos_de_cierre` policy, not an error — read the `closing_entries` note before calling it a discrepancy.
 - Totals ALWAYS come from the tool, never hand-summed from the chart of accounts.
+- In the terminal a year in `--period` is the entity's fiscal year, named by the year it ends in (MNE-001-1034): `2027` of a year that starts in July is 2026-07-01 to 2027-06-30, and stderr says both dates. Your tools take dates: pass those two.

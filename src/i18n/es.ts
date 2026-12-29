@@ -10128,6 +10128,7 @@ QUÉ QUEDA REGISTRADO
   // ==== I8b · run-time strings by key, family report (MNE-001-807, issue #150) ====
   // Same keys, same order as en.ts; the plurals are ICU. Commands, policy keys and values, flags, periods, dates and amounts are parameters.
   'report.period.calendar_fallback': '"{period}" no coincide con un solo periodo fiscal; se usa el rango de calendario {start} → {end}.',
+  'report.period.fiscal_year': '"{period}" se lee con el ejercicio fiscal de esta entidad: {start} → {end}.',
   'report.period.required': '{command} necesita un periodo: pasa --period (2026-07, 2026-Q3, FY2026) o --since y --until juntos. Un estado de flujos de efectivo es un movimiento entre dos fechas.',
   'report.status_not_applicable': '--status no aplica a "{command}": informa saldos contabilizados, no un estado del ciclo de vida.',
   'report.scope.cumulative': 'acumulado al {date}',

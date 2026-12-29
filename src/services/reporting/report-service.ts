@@ -18,7 +18,7 @@ import {
 } from './criterio-archivadas.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { zoneForEntity } from '../policy/today.js';
-import { resolvePeriod } from '../accounting/fiscal-calendar-service.js';
+import { fiscalYearBounds as datesOfFiscalYear, resolvePeriod } from '../accounting/fiscal-calendar-service.js';
 import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PENDING_ROLE } from '../accounting/ieps-roles.js';
 import { COLLECTED_ON_THE_SPOT_SQL, CREDIT_NOTE_REFUND_SOURCE, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, collectedAsOfSql, noteAppliedOnSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
@@ -111,6 +111,13 @@ export interface PeriodRange {
    * range is the entity's period.
    */
   matched_fiscal_period: boolean;
+  /**
+   * Present only when a year in the expression was read by the entity's own
+   * fiscal year and its dates are not 1 January to 31 December (MNE-001-1034).
+   * The range is then the entity's year, not calendar arithmetic, and a caller
+   * says that one instead.
+   */
+  fiscal_year?: true;
 }
 
 const MONTH_RE = /^(\d{4})-(\d{2})$/;
@@ -170,6 +177,30 @@ function calendarRange(expr: string): { start_date: string; end_date: string } |
   return null;
 }
 
+/**
+ * CONTRACT (MNE-001-1034): a year in `--period` is the entity's fiscal year,
+ * named by the year it ends in, as `year create` names it. The dates of the
+ * stored year win; without one, the entity's first month gives them. Null when
+ * they are the calendar year: a January entity takes the path it always took.
+ * An entity the tenant in force does not hold is not read, so its calendar is
+ * not told either. One query. Months and quarters are of the calendar.
+ */
+async function fiscalYearRange(entityId: string, yearNumber: number): Promise<{ start_date: string; end_date: string } | null> {
+  const { rows: [year] } = await query<{ start_month: number; start_date: string | null; end_date: string | null }>(
+    `SELECT le.fiscal_year_start_month AS start_month, fy.start_date::text AS start_date, fy.end_date::text AS end_date
+       FROM legal_entities le
+       LEFT JOIN fiscal_years fy ON fy.entity_id = le.id AND fy.year_number = $2
+      WHERE le.id = $1 AND ($3::uuid IS NULL OR le.tenant_id = $3::uuid)`,
+    [entityId, yearNumber, currentTenant() ?? null]
+  );
+  if (!year) return null;
+  const computed = datesOfFiscalYear(yearNumber, year.start_month);
+  const start_date = year.start_date ?? computed.start;
+  const end_date = year.end_date ?? computed.end;
+  if (start_date === `${yearNumber}-01-01` && end_date === `${yearNumber}-12-31`) return null;
+  return { start_date, end_date };
+}
+
 async function resolveSinglePeriod(entityId: string, expr: string): Promise<PeriodRange> {
   const trimmed = expr.trim();
   if (!trimmed) throw new ValidationError('An empty period expression selects nothing.');
@@ -191,8 +222,11 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
     return spanOf(exact, trimmed);
   }
 
-  // 2. Calendar arithmetic: 2026-07, 2026-Q3, FY2026, 2026.
-  const calendar = calendarRange(trimmed);
+  // 2. A year is the entity's own when it is not the calendar's; the rest is
+  //    calendar arithmetic: 2026-07, 2026-Q3, and FY2026 or 2026 in January.
+  const yearExpr = YEAR_RE.exec(trimmed);
+  const fiscal = yearExpr ? await fiscalYearRange(entityId, parseInt(yearExpr[1], 10)) : null;
+  const calendar = fiscal ?? calendarRange(trimmed);
   if (calendar) {
     // If a fiscal period happens to have exactly those bounds, prefer it —
     // then the answer carries a period id and is not merely a date range.
@@ -212,7 +246,7 @@ async function resolveSinglePeriod(entityId: string, expr: string): Promise<Peri
         matched_fiscal_period: true,
       };
     }
-    return { ...calendar, period_name: trimmed, matched_fiscal_period: false };
+    return { ...calendar, period_name: trimmed, matched_fiscal_period: false, ...(fiscal ? { fiscal_year: true as const } : {}) };
   }
 
   // 3. Free text against the period names, e.g. "january".
@@ -253,8 +287,8 @@ function spanOf(rows: FiscalPeriodRow[], _expr: string): PeriodRange {
 
 /**
  * Turns `--period` into a date range. Accepts a fiscal period name, a
- * calendar expression (2026-07, 2026-Q3, FY2026, 2026) or a range `a..b`
- * whose ends are resolved independently.
+ * calendar expression (2026-07, 2026-Q3), a year (FY2026, 2026), which is the
+ * entity's fiscal year, or a range `a..b` whose ends are resolved independently.
  */
 export async function resolvePeriodRange(entityId: string, expr: string): Promise<PeriodRange> {
   const trimmed = expr.trim();
@@ -272,6 +306,7 @@ export async function resolvePeriodRange(entityId: string, expr: string): Promis
       end_date: to.end_date,
       period_name: `${from.period_name}..${to.period_name}`,
       matched_fiscal_period: false,
+      ...(from.fiscal_year || to.fiscal_year ? { fiscal_year: true as const } : {}),
     };
   }
   return resolveSinglePeriod(entityId, trimmed);
