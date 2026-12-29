@@ -175,9 +175,9 @@ describe('a retry with the same Idempotency-Key', () => {
     };
     const first = await approve(FIRST);
     expect([first.status, first.replayed, first.header, first.meta.request_id]).toEqual([200, null, FIRST, FIRST]);
-    const recorded = async () => (await query<{ resultado: { cuerpo: { meta: { request_id: string } } } }>(
-      'SELECT resultado FROM idempotency_keys WHERE tenant_id = $1 AND clave = $2', [f.tenantId, `K-288-${String(before)}`]
-    )).rows[0].resultado;
+    const recorded = async () => (await query<{ whole: unknown; request_id: string }>(
+      `SELECT resultado AS whole, resultado #>> '{cuerpo,meta,request_id}' AS request_id FROM idempotency_keys WHERE tenant_id = $1 AND clave = $2`, [f.tenantId, `K-288-${String(before)}`]
+    )).rows[0];
     if (before) {
       await query(
         `UPDATE idempotency_keys SET resultado = jsonb_set(resultado, '{cuerpo,meta,request_id}', to_jsonb($3::text)) WHERE tenant_id = $1 AND clave = $2`,
@@ -185,7 +185,7 @@ describe('a retry with the same Idempotency-Key', () => {
       );
     }
     const stored = await recorded();
-    expect(stored.cuerpo.meta.request_id, what).toBe(before ? BODY_ONLY : FIRST);
+    expect(stored.request_id, what).toBe(before ? BODY_ONLY : FIRST);
 
     await auditedAs(bill.id, 'create', 'bills');
     const from = lines.length;
