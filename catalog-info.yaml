@@ -537,6 +537,13 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
+    # CONTRACT (MNE-001-1431, compatible in shape): the ratios of `filing workpaper generate`
+    # are cut at the fourth decimal (CFF art. 17-A, last paragraph). The VAT proportion used to
+    # multiply as an exact quotient and the INPC factor used to be rounded half up. AMOUNTS
+    # CHANGE, always towards more tax: the prorated creditable VAT of the month by less than
+    # 1.00 per 10,000.00, and what the INPC updates (pending losses, the deduction and the sale
+    # of an asset) by at most 100.00 per 1,000,000.00. No field is renamed or reshaped. A paper
+    # already generated is not rewritten. Rollback: revert the commit; nothing is migrated.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
     # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains
@@ -617,6 +624,13 @@ provides:
     # before it, in the month of its entry, and lowers the creditable IVA of its record; what
     # is above the month's acts is named by the warning DIOT-RETURNS-ABOVE-ACTS. The amounts of
     # the `generate` receipt and of the working paper are net of the notes, as 1130 is.
+    # CONTRACT (MNE-001-1431, compatible in shape): under diot_creditable_iva_proportion =
+    # workpaper_proration the creditable and proportion boxes of the .txt use the IVA paper's
+    # proportion, cut at the fourth decimal (CFF art. 17-A, last paragraph); they used the
+    # exact quotient of the acts.
+    # No box or field moves, but AMOUNTS CHANGE: 160,000 of VAT at 800,000 of 1,200,000 is
+    # 106,656 and 53,344, not 106,667 and 53,333. Under any other answer the file is the same,
+    # and a file already generated is not rewritten. Rollback: revert the commit.
     # CONTRACT: the agent is told to write the entry and line descriptions of an
     # entity that keeps Mexican books in Spanish, whatever language it answers
     # in, because they become the Concepto of the Anexo 24 Polizas XML (#654,

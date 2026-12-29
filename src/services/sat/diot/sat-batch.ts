@@ -257,7 +257,7 @@ export interface SatBatchOptions {
 /** The answers the file accepts; 'block' and anything else refuse it whole. */
 const PROPORTIONS_WRITTEN: readonly string[] = ['taxed_only', 'workpaper_proration'];
 
-/** MNE-001-1167 · The paper's proportion: what multiplies a record's IVA paid. */
+/** CONTRACT (MNE-001-1167, 1431): the paper's proportion, cut at the fourth decimal, multiplies a record's IVA paid. */
 type Share = Decimal;
 
 /** CFF art. 20 by analogy: 1–50 cents go to the lower peso, 51–99 to the upper one. */

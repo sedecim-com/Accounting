@@ -316,7 +316,7 @@ export interface Proration {
   /** Taxed acts plus the exempt and no objeto bases collected. Four decimals. */
   totalActs: string;
   /**
-   * taxedActs / totalActs, cut at the fourth decimal (CFF art. 17-A, last
+   * CONTRACT (MNE-001-1431): taxedActs / totalActs, cut at the fourth decimal (CFF art. 17-A, last
    * paragraph) and shown to six. It is the figure that multiplies: the close
    * draft and the DIOT take it from here and do not divide the acts again.
    */
