@@ -336,10 +336,22 @@ describe('SD-004 · how the remote terminal is built', () => {
 
   it('does what the person confirmed, or nothing: what the command chose travels with the act', () => {
     const promise = passage(choice('S13'), '`resolved`');
-    expect(lacks(promise, ['el día', 'el periodo', 'los documentos', 'sale con 6'])).toEqual([]);
+    expect(lacks(promise, ['la entidad', 'la credencial', 'la cuenta bancaria', 'el día', 'el periodo', 'los documentos', 'sale con 6'])).toEqual([]);
     for (const id of ['S3', 'S4']) expect(choice(id), `${id} has the field`).toContain('- **`resolved`**');
     expect(choice('S6')).toContain('`MNEMOSINE_RUN_RESOLVED`');
     expect(owed('RF-07')).toMatch(/\(c\)[^)]*\bsale con el código 6\b/);
+  });
+
+  it('binds a yes to the credential that was shown: another active one is a conflict and nothing is revoked', () => {
+    expect(passage(choice('S4'), '**`resolved`**')).toContain('`credential`');
+    const bound = passage(choice('S13'), '`revokeCredential`');
+    expect(lacks(bound, ['en esa misma búsqueda', 'es un conflicto', 'ninguna se revoca', '`withCredential`'])).toEqual([]);
+    expect(owed('RF-07')).toMatch(/\(c\)[^)]*otra entidad, otra credencial/);
+    expect(part(SD, 'Lo que no se toca'), 'the owner approves those lines apart').toContain('aprobar este documento no las aprueba');
+    const chosen = rows(choice('S13'), /^(La|El|Los) /);
+    expect(chosen.flatMap(([, commands]) => names(commands)).filter((name) => !name.startsWith('--'))
+      .map((name) => name.replace(/ --.*$/, '')).filter((command) => !served.includes(command)), 'a command that is served').toEqual([]);
+    expect(names(chosen.find(([what]) => what.startsWith('La e.firma'))?.[1] ?? '')).toContain('sat cred revoke');
   });
 
   it('asks for a lost answer, and never runs the act again on its own', () => {
@@ -374,7 +386,7 @@ describe('SD-004 · how the remote terminal is built', () => {
   });
 
   it('asks no question where no service outside is called', () => {
-    const quiet = passage(choice('S13'), '`--live`');
+    const quiet = passage(choice('S13'), 'Sin `--live`');
     const calling = ['cfdi status sync', 'fx rate download', 'outbox run', 'sat download check', 'sat download create', 'sat package download'];
     expect(lacks(quiet, calling.map((command) => `\`${command}\``))).toEqual([]);
     expect(rule(choice('S12'), 7)).toContain('`--live`');

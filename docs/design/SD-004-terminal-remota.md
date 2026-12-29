@@ -40,7 +40,7 @@ La primera entrega vive entera en este repositorio. Ningún otro de Sedecim camb
 |---|---|---|---|---|
 | C1 | El mapa de permisos: qué pide cada comando | `command-permissions.ts`, nuevo, en `src/cli/kernel/` | Un solo archivo, junto a las otras declaraciones de los comandos: el dueño lo lee entero, y un cambio de acceso es un renglón de su diff | MNE-001-704, 705 |
 | C2 | Las rutas, el sobre y el contrato publicado | La carpeta nueva `cli-gateway/`, en `src/api/rest/`; `src/api/rest/montajes.ts` y `src/api/rest/openapi.ts` | Es la API de este repositorio: la misma autenticación, el mismo sobre y el mismo contrato | MNE-001-703, 710 |
-| C3 | El ejecutor: arranca al hijo, le pone límites y recoge lo que dijo y lo que escogió (S13) | La carpeta `cli-gateway/` de C2; `src/services/policy/today.ts`, `src/ai/close-service.ts`, `src/cli/closing-command.ts` y `src/cli/bill-command.ts` | Sólo lo usan esas rutas; el día, el periodo y los documentos se escogen donde ya se escogen hoy | MNE-001-706 |
+| C3 | El ejecutor: arranca al hijo, le pone límites y recoge lo que dijo y lo que escogió (S13) | La carpeta `cli-gateway/` de C2; y donde cada cosa ya se escoge hoy: `src/services/policy/today.ts`, `src/ai/close-service.ts`, `src/cli/closing-command.ts`, `src/cli/bill-command.ts`, `src/services/payments/own-bank-account.ts`, `src/services/integrations/accounting/entity-credentials.ts` y, con el permiso del dueño, `src/services/fiscal-credentials/service.ts` | Sólo lo usan esas rutas; una segunda copia de lo que se escoge se apartaría de la primera | MNE-001-706 |
 | C4 | Quién firma, y el renglón de bitácora de cada corrida | `gateway-run.ts`, nuevo, en `src/auth/`; `src/auth/sujeto-activo.ts`, `src/ai/draft-service.ts`, `src/services/audit/audit-log.ts`, `src/cli/audit-command.ts` y `src/cli/entity-command.ts`; y para la entidad archivada (S10), `src/ai/context.ts` y `src/services/entity/entity-service.ts` | La regla de la firma ya vive ahí; una segunda copia se apartaría de ella | MNE-001-288, 707 |
 | C5 | Los archivos de una corrida, en el servidor | La carpeta `cli-gateway/` de C2 | Nacen y se borran con la corrida | MNE-001-708 |
 | C6 | La llave de cada escritura, de quién es, y cuánto tiempo se guarda lo que imprimió | `src/api/rest/middleware/idempotencia.ts`, `src/services/idempotency/idempotency-store.ts`, `src/api/rest/risk.ts` y `src/index.ts` | Es la llave que `/v1` ya tiene, extendida a las rutas generadas | MNE-001-709 |
@@ -142,7 +142,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
     "stderr": "",
     "files": [{ "name": "diot.txt", "size": 13, "sha256": "…", "content": "…" }],
     "result": null,
-    "resolved": {},
+    "resolved": { "entity": "…", "date": "2026-11-30" },
     "truncated": false
   },
   "meta": { "request_id": "…", "timestamp": "…", "version": "v1" }
@@ -153,7 +153,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
 - **`stdout` y `stderr`** son lo que el comando escribió, sin tocar.
 - **`files`** es lo que quedó en `out/`, con sus bytes en base64 y el nombre que se pidió. Sólo `sat package download` escribe una carpeta, y los suyos llevan dos partes: la carpeta y el archivo.
 - **`result`** es la salida estándar cuando es un solo documento JSON; si no, `null`.
-- **`resolved`** es lo que el comando escogió y nadie tecleó: el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). Si no escogió nada, viene vacío.
+- **`resolved`** es lo que el comando escogió y nadie tecleó: la entidad (`entity`), la credencial (`credential`, una huella de su identificador), la cuenta bancaria (`account`), el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). Trae la entidad siempre que la corrida tiene una, y lo demás, sólo si lo escogió.
 - **`truncated`** es `true` cuando lo que volvía pasó de 20 MB. El texto se corta ahí. Un archivo nunca se corta: el que no cabe viene sin `content`. La terminal lo dice, y sale con 1 si el código era 0.
 
 **Una negativa del propio servidor** trae `errors[]` y no trae `data`. Así distingue la terminal un 409 del comando de uno de la llave.
@@ -277,7 +277,19 @@ Un sí sólo puede darlo quien está delante de la pantalla, así que la pregunt
 
 Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run` y `--yes`. Las 130 escrituras que se deshacen tienen `--yes`, pero 67 no tienen `--dry-run`: por eso no empiezan con un ensayo.
 
-**Se hace lo que se confirmó, o nada.** Un comando escoge a veces lo que nadie tecleó: el día, cuando falta la fecha; el periodo, en `close` y en `closing run`; y los documentos, en `bill inbox run --bulk`. La corrida que se enseñó, sea el ensayo o la que contestó 10, dice en `resolved` lo que escogió, y la terminal lo manda con el acto. El acto escoge de nuevo y lo compara antes de escribir nada; lo que escogió vale para toda esa corrida. Si ya no es lo mismo, porque pasó la medianoche o porque otra persona cerró el mes, no se hace: el comando dice qué cambió y sale con 6. Nunca trabaja con lo que llega: sólo lo compara.
+**Se hace lo que se confirmó, o nada.** Un comando escoge a veces lo que nadie tecleó, y toma lo que hay en ese momento: la entidad, la credencial, la cuenta bancaria, el día, el periodo o los documentos. La corrida que se enseñó, sea el ensayo o la que contestó 10, dice en `resolved` lo que escogió, y la terminal lo manda con el acto. El acto escoge de nuevo y lo compara antes de escribir nada; lo que escogió vale para toda esa corrida. Si ya no es lo mismo, porque pasó la medianoche, porque otra persona cerró el mes o porque la e.firma se cambió por otra, no se hace: el comando dice qué cambió y sale con 6. Nunca trabaja con lo que llega: sólo lo compara.
+
+| Qué escoge | Qué comandos |
+|---|---|
+| La entidad, cuando la petición no la nombra | Todos los que trabajan con una (S10) |
+| La e.firma activa | `sat cred revoke`; con `--live`, `sat download create`, `sat download check` y `sat package download`; y `e-accounting balance seal` y `e-accounting catalog seal` |
+| La llave activa del sistema de fuera | `onboard`, y `outbox run --live` |
+| La única cuenta bancaria, cuando no se nombra una | `payment create`, `receipt record` y `credit-note refund record` |
+| El día, cuando falta la fecha | Los que la ponen solos |
+| El periodo | `close` y `closing run` |
+| Los documentos | `bill inbox run --bulk`, `rep reconcile`, `bank check reconcile`, y con `--live`, `cfdi status sync` y `sat package download` |
+
+**La credencial se fija donde se usa.** `revokeCredential` busca hoy la activa y la destruye. En una corrida de la pasarela recibe el identificador de la que se enseñó y lo pone en esa misma búsqueda: si la activa es otra, es un conflicto, ninguna se revoca y la bóveda no se toca. `withCredential` hace lo mismo antes de firmar. Compararla antes y revocar después dejaría un hueco entre las dos cosas. Mientras el dueño no apruebe ese cambio (§6, «Lo que no se toca»), esos seis comandos contestan que se corren en el servidor.
 
 Lo demás del ensayo no es una promesa. Entre él y el acto otra persona puede cambiar los libros; el acto lo revisa todo otra vez y puede negarse.
 
@@ -285,7 +297,7 @@ Cuatro opciones convierten un comando irreversible en una consulta: `close --che
 
 **Sin `--live` no se pregunta nada.** Seis comandos llaman a un servicio de fuera sólo cuando se teclea esa opción: `cfdi status sync`, `fx rate download`, `outbox run`, `sat download check`, `sat download create` y `sat package download`. Sin ella no llaman a nadie, así que van como se teclearon, sin ensayo ni pregunta. Y lo que S3 no deja viajar, como `outbox run --live` sin identificadores, se rechaza antes del ensayo y no después del sí.
 
-Dos comandos piden hoy escribir un nombre para confirmar: el del periodo en `close --hard` y el RFC en `sat cred revoke`. A distancia basta un sí, porque antes se vio el ensayo y el acto no puede caer en otro periodo.
+Dos comandos piden hoy escribir un nombre para confirmar: el del periodo en `close --hard` y el RFC en `sat cred revoke`. A distancia basta un sí, porque antes se vio el ensayo y el acto no puede caer en otro periodo ni en otra credencial.
 
 **Una respuesta perdida se pregunta; el acto no se repite solo.** Se pierde cuando la conexión se corta, o cuando contesta otro, como la página de un proxy. Entonces la terminal manda los mismos bytes con la misma llave y la cabecera `Idempotency-Replay-Only`, cada 2 segundos y durante 150 como mucho. Preguntar no arranca nada ni ocupa un lugar (S7). El servidor da la respuesta guardada; un 409, si la corrida sigue; o un 412, si no tiene ninguna.
 
@@ -564,7 +576,7 @@ Por la pasarela pasan datos de empleados, clientes y proveedores: RFC, CURP, NSS
 
 ### Lo que no se toca
 
-Este diseño no cambia `src/services/vault/` ni `src/services/fiscal-credentials/`. El hijo los usa como los usa la terminal. La e.firma, su contraseña y las llaves de la bóveda no viajan: `sat cred add` y `vault key` se quedan (S11).
+Este diseño no cambia `src/services/vault/`. En `src/services/fiscal-credentials/` cambia una sola condición, la que fija la credencial confirmada (S13). Es una ruta crítica (`AGENTS.md`, «Límites»): el dueño aprueba esas líneas en su propio pull request, y aprobar este documento no las aprueba. Fuera de eso, el hijo usa las dos como las usa la terminal. La e.firma, su contraseña y las llaves de la bóveda no viajan: `sat cred add` y `vault key` se quedan (S11).
 
 ## 7. Observabilidad
 
