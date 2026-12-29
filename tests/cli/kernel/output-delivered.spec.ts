@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, openSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, openSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { Writable } from 'node:stream';
 import * as path from 'node:path';
@@ -52,6 +52,15 @@ describe('the real binary, with its reader in another process', () => {
     expect(left.err).toBe('');
     expect(left.code).toBe('0');
   }, 180_000);
+
+  // /dev/full refuses every write with ENOSPC, as a full disk does; only Linux has it.
+  it.runIf(existsSync('/dev/full'))('a write the disk refuses ends the command as failed, and says why', () => {
+    const full = spawnSync(TSX, [CLI, 'completion', 'bash'], {
+      cwd: ROOT, encoding: 'utf-8', timeout: 170_000, stdio: ['ignore', openSync('/dev/full', 'w'), 'pipe'], env: { ...process.env, NO_COLOR: '1' },
+    });
+    expect(full.status).toBe(1);
+    expect(full.stderr).toContain('ENOSPC');
+  }, 180_000);
 });
 
 describe('outputDelivered', () => {
@@ -72,6 +81,16 @@ describe('outputDelivered', () => {
     const closed = stream((_chunk, _encoding, done) => done());
     closed.destroy();
     await outputDelivered([closed]);
+  });
+
+  it('a write that has already failed is announced before the wait ends, with nothing queued', async () => {
+    const seen: string[] = [];
+    const full = stream((_chunk, _encoding, done) => done(Object.assign(new Error('no space'), { code: 'ENOSPC' })));
+    full.on('error', (error: NodeJS.ErrnoException) => seen.push(String(error.code)));
+    full.write('one');
+    expect([seen, full.writableLength]).toEqual([[], 0]);
+    await outputDelivered([full]);
+    expect(seen).toEqual(['ENOSPC']);
   });
 
   it('a reader that leaves while it waits ends the wait; any other error is still an error', async () => {
