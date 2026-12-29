@@ -266,13 +266,41 @@ describe('MNE-001-1375 · the position is set with its date and stays in the his
     expect(await history('N')).toEqual([]);
   });
 
-  it('a hire from a file takes a text for the position: any other JSON value is refused and writes nothing', async () => {
-    for (const position of [{ name: 'Cajera' }, ['Cajera'], 7, true]) {
+  it('both doors take a text for the position: any other JSON value, null included, is refused by its type, never repeated, and writes nothing', async () => {
+    const mark = 'SYNTHETIC-MARK';
+    const cases: Array<[unknown, string]> = [
+      [{ name: { inner: mark } }, 'an object'], [[mark], 'a list'], [7, 'a number'], [true, 'true or false'], [null, 'is null'],
+    ];
+    for (const [position, said] of cases) {
       const r = await cli('employee', 'create', '--file', record('X', person('X', { position })), '--hire-date', '2026-02-01');
-      expect(r.exitCode, JSON.stringify(position)).not.toBe(0);
-      expect(r.err).toContain(JSON.stringify(position));
+      expect(r.exitCode, said).not.toBe(0);
+      expect(r.err).toContain('"position"');
+      expect(r.err).toContain(said);
+      expect(r.err + r.out).not.toContain(mark);
+      const rest = await pedir(srv, 'POST', '/v1/payroll/employees', { entity_id: f.entityId, hire_date: '2026-02-01', ...person('X'), position });
+      expect(rest.status, said).toBe(422);
+      expect(JSON.stringify(rest.body)).not.toContain(mark);
     }
     expect((await query(`SELECT 1 FROM employees WHERE entity_id = $1 AND employee_number = 'X'`, [f.entityId])).rows).toEqual([]);
+  });
+
+  it('both doors measure the position once its spaces are single, and take a hire without one', async () => {
+    // 101 characters as typed, 100 as kept.
+    const typed = `${'a'.repeat(98)}  b`;
+    const kept = `${'a'.repeat(98)} b`;
+    const over = `${'a'.repeat(99)}  b`;
+    const hired = { entity_id: f.entityId, hire_date: '2026-02-01' };
+    expect((await cli('employee', 'create', '--file', record('L1', person('L1', { position: typed })), '--hire-date', '2026-02-01')).err).toBe('');
+    expect((await pedir(srv, 'POST', '/v1/payroll/employees', { ...hired, ...person('L2'), position: typed })).status).toBe(201);
+    expect((await cli('employee', 'create', '--file', record('L3', person('L3')), '--hire-date', '2026-02-01')).err).toBe('');
+    expect((await pedir(srv, 'POST', '/v1/payroll/employees', { ...hired, ...person('L4') })).status).toBe(201);
+    expect((await cli('employee', 'create', '--file', record('L5', person('L5', { position: over })), '--hire-date', '2026-02-01')).exitCode).not.toBe(0);
+    expect((await pedir(srv, 'POST', '/v1/payroll/employees', { ...hired, ...person('L6'), position: over })).status).toBe(422);
+    const { rows } = await query(`SELECT employee_number, puesto FROM employees WHERE entity_id = $1 AND employee_number LIKE 'L_' ORDER BY 1`, [f.entityId]);
+    expect(rows).toEqual([
+      { employee_number: 'L1', puesto: kept }, { employee_number: 'L2', puesto: kept },
+      { employee_number: 'L3', puesto: null }, { employee_number: 'L4', puesto: null },
+    ]);
   });
 
   it('REST registers it with the same history, and refuses what the terminal refuses', async () => {

@@ -6325,8 +6325,7 @@
                   },
                   "position": {
                     "type": "string",
-                    "minLength": 1,
-                    "maxLength": 100
+                    "pattern": "^\\s*[^|\\s](?:[^|\\s]|\\s+(?=[^|\\s])){0,99}\\s*$"
                   }
                 },
                 "required": [

@@ -14118,6 +14118,10 @@ WHAT IS RECORDED
   'payroll.employee.edit.position_from_after_leaving':
     '--position-from {value} is after the leaving date of the employee ({left}): a position is held while the job lasts. Nothing was written.',
   /** POST /employees: a body that names the position as the column does was a 201 that dropped it. */
+  'error.VALIDATION_ERROR.employee.position_text':
+    'The position of an employee has 1 to 100 characters with no vertical bar, once its spaces are single. Nothing was written.',
+  'error.VALIDATION_ERROR.employee.position_type':
+    'The field "position" is a text of 1 to 100 characters, and what came is {got, select, null {null} array {a list} object {an object} number {a number} boolean {true or false} other {something else}}. Leave the field out when there is no position to record. Nothing was written.',
   'error.VALIDATION_ERROR.employee.position_field':
     'The position of an employee travels in the field "position"; "puesto" is not a field of this request. Nothing was written.',
   /** POST /employees: a body that said since when was a 201 that recorded the position from the hire date. */

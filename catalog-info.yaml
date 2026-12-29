@@ -60,10 +60,10 @@ provides:
     # minimum the LFT art. 486 cap was measured with (MNE-001-377, #196). Compatible: no
     # field is removed or renamed, and an entity with no declared zone computes as before.
     # CONTRACT (MNE-001-1375, #1379): POST /v1/payroll/employees accepts an optional `position`,
-    # a text of 1 to 100 characters with no `|` once its spaces are single, held from
-    # `hire_date`; GET /v1/payroll/employees and /:id answer it under that name. Breaking by
-    # refusal: a body with `puesto` or `position_from` answers 422 VALIDATION_ERROR on that
-    # field, where the first was a 201 that dropped the datum. POST
+    # a text of 1 to 100 characters with no `|` once its spaces are single (null is refused:
+    # leave the field out), held from `hire_date`; GET /v1/payroll/employees and /:id answer
+    # it under that name. Breaking by refusal: a body with `puesto` or `position_from` answers
+    # 422 VALIDATION_ERROR on that field, where the first was a 201 that dropped the datum. POST
     # /v1/payroll/employees/:id/terminate leaves on file the position held on the leaving
     # date. Rollback: revert the commit; no row was written differently.
     # CONTRACT (MNE-001-1375): POST /v1/payroll/pay-runs/:id/approve and /post-to-gl of a PTU run not

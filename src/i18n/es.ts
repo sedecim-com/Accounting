@@ -12837,6 +12837,10 @@ QUÉ QUEDA REGISTRADO
     '--position-from {value} está fuera de rango: un puesto se ocupa desde la fecha de ingreso ({hired}) cuando antes, y se registra cuando ya empezó ({today} a más tardar). No se escribió nada.',
   'payroll.employee.edit.position_from_after_leaving':
     '--position-from {value} es posterior a la fecha de baja del empleado ({left}): un puesto se ocupa mientras dura la relación de trabajo. No se escribió nada.',
+  'error.VALIDATION_ERROR.employee.position_text':
+    'El puesto de un empleado tiene de 1 a 100 caracteres sin barra vertical, contando como uno los espacios seguidos. No se escribió nada.',
+  'error.VALIDATION_ERROR.employee.position_type':
+    'El campo "position" es un texto de 1 a 100 caracteres, y lo que llegó es {got, select, null {null} array {una lista} object {un objeto} number {un número} boolean {verdadero o falso} other {otra cosa}}. Omite el campo si no hay puesto que registrar. No se escribió nada.',
   'error.VALIDATION_ERROR.employee.position_field':
     'El puesto de un empleado viaja en el campo "position"; "puesto" no es un campo de esta petición. No se escribió nada.',
   'error.VALIDATION_ERROR.employee.position_from_field':

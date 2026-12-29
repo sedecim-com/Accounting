@@ -97,7 +97,7 @@ export async function createEmployee(
   const ssn = input.ssn ? parseEmployeeSsn(input.ssn) : null;
   // The W-4 as the form holds it, refused by key otherwise, before anything is written (MNE-001-976).
   const w4 = parseW4(input.w4_data);
-  const hire = { ...input, position: input.position == null ? undefined : parseEmployeePosition(input.position) };
+  const hire = { ...input, position: input.position === undefined ? undefined : parseEmployeePosition(input.position) };
   return opts.client
     ? insertEmployee(opts.client, hire, w4, ssn)
     : withTransaction((client) => insertEmployee(client, hire, w4, ssn));
@@ -294,14 +294,23 @@ export function riskClassOf(value: string): string | null {
   return v === '99' ? '99' : null;
 }
 
-/** The name of a position, one space between words: 1 to 100 characters with no vertical bar, as the payroll CFDI takes it. */
+/**
+ * A position as it may be typed: 1 to 100 characters with no vertical bar once its spaces are single, as the payroll
+ * CFDI takes it. A run of spaces counts as one, so the REST schema and the file of `employee create` measure the same.
+ */
+export const EMPLOYEE_POSITION = /^\s*[^|\s](?:[^|\s]|\s+(?=[^|\s])){0,99}\s*$/;
+
+/** The name of a position, one space between words. */
 export function parseEmployeePosition(value: unknown): string {
-  // `employee create --file` hands over whatever the JSON holds: an object would become "[object Object]", which passes the pattern.
-  const position = typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
-  if (!/^[^|]{1,100}$/u.test(position)) {
-    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.fiscal_datum_invalid', params: { field: 'position', value: typeof value === 'string' ? value : JSON.stringify(value) } }, 'position');
+  // `employee create --file` hands over whatever the JSON holds. The refusal says the type and never the value: it may hold anything.
+  if (typeof value !== 'string') {
+    const got = value === null ? 'null' : Array.isArray(value) ? 'array' : typeof value;
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.position_type', params: { got } }, 'position');
   }
-  return position;
+  if (!EMPLOYEE_POSITION.test(value)) {
+    throw new ValidationError({ key: 'error.VALIDATION_ERROR.employee.fiscal_datum_invalid', params: { field: 'position', value } }, 'position');
+  }
+  return value.trim().replace(/\s+/g, ' ');
 }
 
 /** The data `employee edit` sets: the payroll CFDI's receiver, and the employee's minimum-wage zone. */
