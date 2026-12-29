@@ -226,8 +226,8 @@ describe('a path no route serves', () => {
   });
 
   it('carries the request id, the one sent or the one generated', async () => {
-    const sent = await call('/v1/no-existe', 'en', { headers: { 'x-request-id': 'req-150' } });
-    expect(sent.body.meta.request_id).toBe('req-150');
+    const sent = await call('/v1/no-existe', 'en', { headers: { 'x-request-id': '15015015-0150-4150-8150-150150150150' } });
+    expect(sent.body.meta.request_id).toBe('15015015-0150-4150-8150-150150150150');
 
     const generated = await call('/v1/no-existe', 'en');
     expect(typeof generated.body.meta.request_id).toBe('string');

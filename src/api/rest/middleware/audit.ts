@@ -3,6 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { query } from '../../../database/connection.js';
 import { registrarAuditoria, type AccionAuditada } from '../../../services/audit/audit-log.js';
 import { safeErrorLog } from '../../../utils/safe-error-log.js';
+import { requestIdFrom } from './correlation.js';
 
 // ============================================================
 // LA BITÁCORA NO GUARDA EN CLARO LO QUE LAS TABLAS CIFRAN (S1).
@@ -108,7 +109,9 @@ export function redactarSensibles(valor: unknown, { payroll = false } = {}): unk
 
 export function auditLogMiddleware(req: Request, res: Response, next: NextFunction): void {
   const originalJson = res.json.bind(res);
-  const requestId = uuidv4();
+  // The id `correlationIdMiddleware` left in the header, so the answer, the logs and the audit
+  // row name one request (MNE-001-288); mounted without it, this one makes the id.
+  const requestId = requestIdFrom(req.headers['x-request-id']);
   req.headers['x-request-id'] = requestId;
   // Read now: while a route answers, its router has cut the mount from `req.path`, and
   // `POST /customers` reads as `/`, which names no entity and left no row.
