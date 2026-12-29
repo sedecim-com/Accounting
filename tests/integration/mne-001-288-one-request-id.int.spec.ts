@@ -1,3 +1,4 @@
+import type { AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
 import express from 'express';
 import winston from 'winston';
@@ -5,10 +6,13 @@ import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { query, closeDatabase } from '../../src/database/connection.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, sesionDe, type Servidor } from './helpers/servidor.js';
+import billsRouter from '../../src/api/rest/routes/bills.js';
 import customersRouter from '../../src/api/rest/routes/customers.js';
 import { correlationIdMiddleware } from '../../src/api/rest/middleware/correlation.js';
 import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 import { auditLogMiddleware } from '../../src/api/rest/middleware/audit.js';
+import { bootstrap } from '../../src/index.js';
+import { createBill } from '../../src/services/ap/bill-service.js';
 import { logger } from '../../src/utils/logger.js';
 
 // ============================================================
@@ -47,8 +51,8 @@ beforeAll(async () => {
   logger.add(capture);
   // In the order of src/index.ts: the correlation, the language, the audit, the route.
   srv = await levantar(
-    [['/v1', express.Router().use(correlationIdMiddleware, negotiateLocale, auditLogMiddleware).use('/customers', customersRouter)]],
-    { ...sesionDe(f), permissions: ['invoices:read', 'invoices:create'] }
+    [['/v1', express.Router().use(correlationIdMiddleware, negotiateLocale, auditLogMiddleware).use('/customers', customersRouter).use('/bills', billsRouter)]],
+    { ...sesionDe(f), permissions: ['invoices:read', 'invoices:create', 'bills:approve'] }
   );
 }, 120_000);
 
@@ -76,13 +80,13 @@ const createCustomer = (body: Record<string, unknown>, headers?: Record<string, 
 const customer = (name: string): Record<string, unknown> => ({ entity_id: f.entityId, company_name: name });
 
 /** The audit row is written after the answer: wait for it. */
-async function auditedAs(customerId: string, action = 'create'): Promise<Array<string | null>> {
+async function auditedAs(id: string, action = 'create', type = 'customers', atLeast = 1): Promise<Array<string | null>> {
   const ids = async (): Promise<Array<string | null>> =>
     (await query<{ request_id: string | null }>(
-      `SELECT request_id::text FROM audit_log WHERE tenant_id = $1 AND entity_id = $2 AND entity_type = 'customers' AND action = $3`,
-      [f.tenantId, customerId, action]
+      `SELECT request_id::text FROM audit_log WHERE tenant_id = $1 AND entity_id = $2 AND entity_type = $4 AND action = $3 ORDER BY "timestamp"`,
+      [f.tenantId, id, action, type]
     )).rows.map((r) => r.request_id);
-  await vi.waitFor(async () => expect(await ids()).not.toEqual([]), { timeout: 10_000 });
+  await vi.waitFor(async () => expect((await ids()).length).toBeGreaterThanOrEqual(atLeast), { timeout: 10_000 });
   return ids();
 }
 
@@ -141,5 +145,83 @@ describe('the header, the body, the audit row and the log carry one id', () => {
     expect([b.meta, ...(await auditedAs(two, 'update'))]).toEqual([b.header, b.header]);
     const loggedOf = (id: string) => lines.filter((l) => l.path === `/v1/customers/${id}`).map((l) => l.request_id);
     await vi.waitFor(() => expect([loggedOf(one), loggedOf(two)]).toEqual([[other], [b.header]]), { timeout: 10_000 });
+  });
+});
+
+// The act is recorded with the whole body of its answer, `meta.request_id` included. A retry is another request: its
+// answer is the recorded one with its own id. Before MNE-001-288 the recorded id was one that only the body had.
+describe('a retry with the same Idempotency-Key', () => {
+  const [FIRST, RETRY] = ['44444444-4444-4444-8444-444444444444', '55555555-5555-4555-8555-555555555555'];
+  const BODY_ONLY = '66666666-6666-4666-8666-666666666666';
+
+  it.each([
+    ['recorded by this version', false],
+    ['recorded before the id was one', true],
+  ])('%s: the four places name the retry, and the act is not done again', async (what, before) => {
+    const vendor = (await query<{ id: string }>(
+      `INSERT INTO vendors (id, entity_id, vendor_number, company_name, tax_id_type, currency_code, created_by)
+       VALUES (gen_random_uuid(), $1, $2, 'Proveedor Sintetico', 'rfc', 'MXN', $3) RETURNING id`, [f.entityId, `V-288-${String(before)}`, f.userId]
+    )).rows[0].id;
+    const bill = await createBill({
+      entity_id: f.entityId, vendor_id: vendor, created_by: f.userId, bill_date: '2026-05-04', due_date: '2026-05-04', currency_code: 'MXN',
+      lines: [{ account_id: f.roles.gasto, unit_price: '100', tax_amount: '16' }],
+    });
+    const approve = async (id: string) => {
+      const r = await fetch(`${srv.url}/v1/bills/${bill.id}/approve`, {
+        method: 'POST', headers: { 'content-type': 'application/json', 'idempotency-key': `K-288-${String(before)}`, 'x-request-id': id }, body: '{}',
+      });
+      const { meta, ...result } = (await r.json()) as { meta: { request_id: string; timestamp: string } };
+      return { status: r.status, replayed: r.headers.get('idempotency-replayed'), header: r.headers.get('x-request-id'), meta, result };
+    };
+    const first = await approve(FIRST);
+    expect([first.status, first.replayed, first.header, first.meta.request_id]).toEqual([200, null, FIRST, FIRST]);
+    const recorded = async () => (await query<{ resultado: { cuerpo: { meta: { request_id: string } } } }>(
+      'SELECT resultado FROM idempotency_keys WHERE tenant_id = $1 AND clave = $2', [f.tenantId, `K-288-${String(before)}`]
+    )).rows[0].resultado;
+    if (before) {
+      await query(
+        `UPDATE idempotency_keys SET resultado = jsonb_set(resultado, '{cuerpo,meta,request_id}', to_jsonb($3::text)) WHERE tenant_id = $1 AND clave = $2`,
+        [f.tenantId, `K-288-${String(before)}`, BODY_ONLY]
+      );
+    }
+    const stored = await recorded();
+    expect(stored.cuerpo.meta.request_id, what).toBe(before ? BODY_ONLY : FIRST);
+
+    await auditedAs(bill.id, 'create', 'bills');
+    const from = lines.length;
+    const retry = await approve(RETRY);
+    expect([retry.status, retry.replayed]).toEqual([200, 'true']);
+    expect([retry.header, retry.meta.request_id, ...(await loggedSince(from))]).toEqual([RETRY, RETRY, RETRY]);
+    expect(await auditedAs(bill.id, 'create', 'bills', 2)).toEqual([FIRST, RETRY]);
+    // The business result is the recorded one, and so is the time of the act.
+    expect(retry.result).toEqual(first.result);
+    expect(retry.meta).toEqual({ ...first.meta, request_id: RETRY });
+    expect(await recorded()).toEqual(stored);
+    const entries = await query(`SELECT 1 FROM journal_entries WHERE entity_id = $1 AND source_id = $2`, [f.entityId, bill.id]);
+    expect(entries.rowCount).toBe(1);
+  });
+});
+
+// The application as it is served: its global parser runs before the id is chosen, so the answer repeats the caller's
+// header, whatever its form, and has no X-Request-Id.
+describe('a body the global JSON parser refuses', () => {
+  it.each([
+    ['no id sent', undefined],
+    ['a UUID sent', SENT],
+    ['a text sent', 'req-abc'],
+  ])('%s: the body has what the caller sent, and the answer no X-Request-Id', async (_what, sent) => {
+    const server = (await bootstrap()).listen(0, '127.0.0.1');
+    try {
+      await new Promise((ok) => server.once('listening', ok));
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/customers`, {
+        method: 'POST', headers: { 'content-type': 'application/json', ...(sent ? { 'x-request-id': sent } : {}) }, body: '{"broken": ',
+      });
+      const { errors, meta } = (await r.json()) as { errors: Array<{ code: string }>; meta: { request_id?: string } };
+      expect([r.status, errors[0].code, r.headers.get('x-request-id')]).toEqual([400, 'INVALID_JSON', null]);
+      expect(meta.request_id).toBe(sent);
+      expect('request_id' in meta).toBe(sent !== undefined);
+    } finally {
+      await new Promise((ok) => server.close(ok));
+    }
   });
 });

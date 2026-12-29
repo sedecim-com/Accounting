@@ -424,8 +424,12 @@ provides:
     # X-Request-Id response header and of the log lines; they carried a second uuid, made by
     # the audit middleware. The inbound x-request-id is kept, as sent, when it is one UUID (the
     # audit row stores it in lower case); any other text, or a header sent twice, used to be
-    # echoed and logged and is now replaced by a new uuid, which the answer names. No request
-    # is refused and no field is added, removed or renamed. Rollback: revert the commit;
+    # echoed and logged and is now replaced by a new uuid, which the answer names. The answer to
+    # a retry with the same Idempotency-Key says in meta.request_id the id of the retry; it said
+    # the one of the first request, recorded with its body. The rest of that body is as recorded,
+    # and what is stored does not change. A body the JSON parser refuses is answered as before:
+    # no X-Request-Id header, and in meta.request_id the caller's header as sent, or nothing. No
+    # request is refused and no field is added, removed or renamed. Rollback: revert the commit;
     # nothing is migrated.
   - cli: mnemosine               # superficie medida por `npm run catalogo:estado`
     # CONTRACT: mnemosine.config.json accepts an optional `models` map, profile name to

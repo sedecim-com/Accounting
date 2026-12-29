@@ -210,15 +210,27 @@ function llaveDe(req: Request): string | undefined {
   return clave;
 }
 
+/**
+ * CONTRACT: `meta.request_id` names the request being answered, never the one
+ * whose answer was recorded (MNE-001-288). It is the only thing a repeated
+ * answer changes, and only where the record has it: the result of the act, and
+ * the `meta.timestamp` of the first answer, go out as they were recorded.
+ */
+function answeredTo(requestId: unknown, recorded: unknown): unknown {
+  const meta = (recorded as { meta?: { request_id?: unknown } } | null)?.meta;
+  if (typeof requestId !== 'string' || typeof meta?.request_id !== 'string') return recorded;
+  return { ...(recorded as object), meta: { ...meta, request_id: requestId } };
+}
+
 /** Devuelve la respuesta grabada, con su código original. */
-function responderRepetido(res: Response, grabada: RespuestaGrabada): void {
+function responderRepetido(req: Request, res: Response, grabada: RespuestaGrabada): void {
   res.setHeader(CABECERA_REPETIDO, 'true');
   // Sin cuerpo grabado (un 204, p.ej.) no se inventa uno: `end()`.
   if (grabada.cuerpo === undefined) {
     res.status(grabada.estado).end();
     return;
   }
-  res.status(grabada.estado).json(grabada.cuerpo);
+  res.status(grabada.estado).json(answeredTo(req.headers['x-request-id'], grabada.cuerpo));
 }
 
 /** The guards of a route besides `requirePermission`, which carries its own mark. */
@@ -368,7 +380,7 @@ export function bajoLlaveDeIdempotencia(recorded: RecordedBody = (body) => body)
         if (acto.repetido) {
           // `fn` no llegó a correr: nada que soltar, y la respuesta es la
           // grabada.
-          responderRepetido(res, acto.resultado);
+          responderRepetido(req, res, acto.resultado);
           return;
         }
         // La llave ya está en la base. Ahora sale la respuesta.
