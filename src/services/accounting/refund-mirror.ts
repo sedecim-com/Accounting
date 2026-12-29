@@ -12,6 +12,7 @@ import { CREDIT_NOTE_REFUND_SOURCE } from '../ar/customer-service.js';
 // puts the money back in the ledger and leaves the refund undone for every
 // reader, so the same amount could be given back twice. The refund is recorded
 // again instead, with its own entry, date and audit row.
+// CONTRACT: 422 REFUND_MIRROR_NOT_REVERSIBLE on the reversal routes and commands.
 // ============================================================
 
 const REFUND_COMMANDS: Readonly<Record<string, string>> = {

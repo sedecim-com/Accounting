@@ -209,6 +209,16 @@ provides:
     # nothing; `command` names the document's own door (`invoice void`, `bill void`,
     # `receipt reverse`, `payment reverse`, ...). A manual entry, an issued credit note's
     # and any other source are reversed and voided as before.
+    # CONTRACT (MNE-001-1251, #1529, breaking by refusal): POST /v1/journal-entries/:id/reverse
+    # and /:id/void, `entry reverse` and `entry void` answer 422 REFUND_MIRROR_NOT_REVERSIBLE
+    # (exit code 5), key `error.REFUND_MIRROR_NOT_REVERSIBLE` {entry, refund, document, command},
+    # for the entry that undid the refund of a credit note, a vendor's or a customer's, and name
+    # the command that records the refund again. They used to reverse it, which put the money
+    # back in the ledger and left the refund undone for every reader. The refund itself is
+    # undone as before. Rollback: revert the commit; no entry is rewritten.
+    # CONTRACT (MNE-001-1251, #1529, compatible): `payment show --json` gains `refunds`, the
+    # money a vendor gave back of that balance (entry_number, date, amount, reversed_on); []
+    # on any other payment. Rollback: revert the commit.
     # CONTRACT (MNE-001-1186, breaking by refusal, only while the entity's panel key
     # `segregacion_de_funciones` is on `exigir`): POST /v1/journal-entries/:id/reverse and
     # /:id/void answer 422 SOD_QUIEN_CREA_NO_POSTEA, key
