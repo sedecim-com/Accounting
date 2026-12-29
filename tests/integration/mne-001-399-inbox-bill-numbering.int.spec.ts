@@ -237,5 +237,7 @@ describe('MNE-001-399 · inbox bill numbering', () => {
     expect(await manualBill('2026-03-02')).toBe('BILL-2026-00122');
     await service.processToAccounting(await newVendorPreReg('NUE010101AAA'), f.userId, { permitirProveedorNuevo: true });
     expect(await vendorNumberOf('NUE010101AAA')).toBe(`V-${YEAR}-00051`);
-  });
+    // The migration passes once over every firm of the shared database, so its time grows with the suite: 17 to 28 s
+    // in CI against the general limit of 30 s, and over it once.
+  }, 180_000);
 });
