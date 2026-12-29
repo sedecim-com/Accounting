@@ -1,3 +1,4 @@
+import { closeSync, constants, openSync, writeFileSync } from 'node:fs';
 import type { Command } from 'commander';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
@@ -65,6 +66,26 @@ import { maskIdentifier } from './employee-show-command.js';
 const isPayrollReceipt = (doc: { document_type?: string }): boolean => doc.document_type === 'cfdi_nomina';
 const asPrinted = <T extends { document_type?: string; receptor_rfc: string }>(doc: T): T =>
   isPayrollReceipt(doc) ? { ...doc, receptor_rfc: maskIdentifier(doc.receptor_rfc, false) } : doc;
+
+/**
+ * The bytes of a payroll receipt go only to a file this call creates, readable by its owner. O_EXCL
+ * refuses whatever is already there, a link, a pipe or the terminal's device among them, so neither
+ * its destination nor its permissions are ever inherited.
+ */
+function writeNewPrivateFile(file: string, content: string): void {
+  let fd: number;
+  try {
+    fd = openSync(file, constants.O_WRONLY | constants.O_CREAT | constants.O_EXCL, 0o600);
+  } catch (err) {
+    if ((err as NodeJS.ErrnoException).code !== 'EEXIST') throw err;
+    throw usageError({ key: 'cfdi.show.payroll_xml_new_file', params: { path: file } });
+  }
+  try {
+    writeFileSync(fd, content, 'utf8');
+  } finally {
+    closeSync(fd);
+  }
+}
 
 export interface CfdiCommandDeps {
   palette: Palette;
@@ -225,8 +246,10 @@ export function registerCfdiCommand(program: Command, deps: CfdiCommandDeps): vo
       const doc = await getCfdiByUuid(ctx.entityId, uuid);
       if (opts.format === 'xml') {
         // The exact bytes cannot be masked, so a payroll receipt goes to the file somebody asks for and never to the screen.
-        if (isPayrollReceipt(doc) && !opts.output) {
-          throw usageError({ key: 'cfdi.show.payroll_xml_to_file', params: { uuid: doc.cfdi_uuid } });
+        if (isPayrollReceipt(doc)) {
+          if (!opts.output) throw usageError({ key: 'cfdi.show.payroll_xml_to_file', params: { uuid: doc.cfdi_uuid } });
+          writeNewPrivateFile(opts.output, doc.xml_content);
+          return;
         }
         // Los bytes EXACTOS como llegaron: para verificar sellos o
         // re-procesar afuera, cualquier re-serialización es una mentira.

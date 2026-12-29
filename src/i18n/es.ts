@@ -8101,6 +8101,8 @@ export const ES: Record<keyof typeof EN, string> = {
 
   'cfdi.show.payroll_xml_to_file':
     'El XML de un recibo de nómina lleva completos los identificadores de una persona, así que no se imprime en pantalla. Guárdalo en un archivo: mnemosine cfdi show {uuid} --format xml --output recibo.xml',
+  'cfdi.show.payroll_xml_new_file':
+    'El XML de un recibo de nómina sólo se escribe en un archivo que todavía no existe, y que nadie más puede leer: {path} ya está ahí. Di otro nombre. No se escribió nada.',
   'fiscal_mx.cfdi.show.lines': '{count, plural, one {# concepto:} other {# conceptos:}}',
   'fiscal_mx.cfdi.status.not_in_mirror': 'CFDI {uuid} no está en el espejo de esta entidad.',
   'fiscal_mx.cfdi.status.never_checked': 'Nunca consultado: corre con --refresh para preguntarle al SAT ahora.',

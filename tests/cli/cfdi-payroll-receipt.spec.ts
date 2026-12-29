@@ -87,6 +87,34 @@ describe('cfdi: a payroll receipt in the terminal', () => {
     const file = path.join(dir, 'receipt.xml');
     expect(await run(['show', UUID, '--format', 'xml', '--output', file])).toEqual([]);
     expect(fs.readFileSync(file, 'utf8')).toBe(XML);
+    expect(fs.statSync(file).mode & 0o777).toBe(0o600);
+    expect(out).not.toContain(RFC);
+  });
+
+  it.each([
+    ['an open file', (at: string) => fs.writeFileSync(at, 'mine', { mode: 0o644 })],
+    ['a link to an open file', (at: string) => { fs.writeFileSync(`${at}.target`, 'mine', { mode: 0o644 }); fs.symlinkSync(`${at}.target`, at); }],
+    ['a link to nothing', (at: string) => fs.symlinkSync(`${at}.target`, at)],
+    ['a link to the standard output', (at: string) => fs.symlinkSync('/dev/stdout', at)],
+    ['a folder', (at: string) => fs.mkdirSync(at)],
+  ])('--output over %s is refused before a byte is written', async (_name, put) => {
+    held.doc = receipt('cfdi_nomina');
+    const at = path.join(dir, 'taken.xml');
+    put(at);
+    const [refused] = await run(['show', UUID, '--format', 'xml', '--output', at]);
+    expect(exitCodeFor(refused)).toBe(ExitCode.USAGE);
+    expect((refused as Error).message).toContain(at);
+    expect(out).not.toContain(RFC);
+    for (const name of fs.readdirSync(dir)) {
+      const file = path.join(dir, name);
+      if (fs.existsSync(file) && fs.statSync(file).isFile()) expect(fs.readFileSync(file, 'utf8')).toBe('mine');
+    }
+  });
+
+  it.each(['/dev/stdout', '/dev/stderr', '/dev/fd/1', '/proc/self/fd/2'])('--output %s is refused', async (device) => {
+    held.doc = receipt('cfdi_nomina');
+    const [refused] = await run(['show', UUID, '--format', 'xml', '--output', device]);
+    expect(exitCodeFor(refused)).toBe(ExitCode.USAGE);
     expect(out).not.toContain(RFC);
   });
 
@@ -97,5 +125,9 @@ describe('cfdi: a payroll receipt in the terminal', () => {
     out = '';
     await run(['show', UUID, '--format', 'xml']);
     expect(out).toBe(XML);
+    const at = path.join(dir, 'again.xml');
+    fs.writeFileSync(at, 'mine');
+    expect(await run(['show', UUID, '--format', 'xml', '--output', at])).toEqual([]);
+    expect(fs.readFileSync(at, 'utf8')).toBe(XML);
   });
 });
