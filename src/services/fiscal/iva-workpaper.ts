@@ -2767,7 +2767,9 @@ function tieOut(
     mensaje:
       `El ${what} suma ${q4(facts)} y el movimiento del mes de la cuenta de rol ${role} ` +
       `es ${q4(ledger)}. Revisa las pólizas del mes antes de declarar: una nota de crédito, un ` +
-      `asiento manual o un documento sin renglones explican la diferencia.` +
+      `asiento manual o un documento sin renglones explican la diferencia. También un documento en otra ` +
+      `moneda cobrado o pagado a otro tipo de cambio que el suyo, o una retención registrada con el ` +
+      `cobro: en esos dos casos el importe correcto es el de la cuenta.` +
       (causes.length
         ? ` De la diferencia de ${q4(gap)}, estos documentos explican ${q4(named)}: ${causes.map((c) => `${c.text} (${q4(c.amount)})`).join('; ')}.`
         : ''),

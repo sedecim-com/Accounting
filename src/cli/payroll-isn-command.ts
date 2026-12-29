@@ -543,8 +543,9 @@ export function lineasDeLaCaptura(datos: {
       const keys = cobertura.otras.map((o) => `${o.clave === '' ? t('payroll.isn_rate_set.blank_key') : o.clave}=${o.trabajadores}`).join(', ');
       lineas.push(`${' '.repeat(21)}${t('payroll.isn_rate_set.keys_in_use', { keys })}`);
     }
-    if (estado.length === 3 && cobertura.criterio === 'centro_de_trabajo') {
-      lineas.push(`${' '.repeat(21)}${t('payroll.isn_rate_set.key_too_long')}`);
+    // Since migration 068 a Mexican worker carries the SAT's three letters.
+    if (estado.length !== 3 && cobertura.criterio === 'centro_de_trabajo') {
+      lineas.push(`${' '.repeat(21)}${t('payroll.isn_rate_set.key_not_three_letters', { state: estado })}`);
     }
   }
 
@@ -1300,6 +1301,9 @@ export function registerTaxDepositCommand(program: Command, deps: PayrollIsnComm
         err.write(c.dim(`  ${t('payroll.tax_deposit.summary', summary)}\n`));
         if (vencidos.length > 0) {
           err.write(c.red(`  ${t('payroll.tax_deposit.overdue', { count: vencidos.length })}\n`));
+          // `tax-deposit record` takes US rows only (MNE-001-979).
+          const mexican = vencidos.filter((p) => !String(p.jurisdiccion).startsWith('US-')).length;
+          if (mexican > 0) err.write(c.yellow(`  ${t('payroll.tax_deposit.overdue_mx', { count: mexican })}\n`));
         }
         const undated = pintadas.filter((p) => p.fecha_limite === '');
         if (undated.length > 0) {

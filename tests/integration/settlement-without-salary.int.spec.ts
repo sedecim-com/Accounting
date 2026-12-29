@@ -1,3 +1,4 @@
+import express from 'express';
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { randomUUID } from 'node:crypto';
 import { query, closeDatabase } from '../../src/database/connection.js';
@@ -5,6 +6,7 @@ import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
 import payrollRouter from '../../src/api/rest/routes/payroll.js';
+import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 
 /**
  * Decision review #1502, against Postgres and over HTTP: POST /finiquito for
@@ -38,7 +40,7 @@ const termination = (employeeId: string) => ({
 beforeAll(async () => {
   f = await crearInquilino('DR-1502 settlement without salary');
   await seedPolicies({ tenantId: f.tenantId, entityId: f.entityId });
-  srv = await levantar([['/payroll', payrollRouter]], {
+  srv = await levantar([['/payroll', express.Router().use(negotiateLocale, payrollRouter)]], {
     ...sesionDe(f),
     permissions: ['payroll:read', 'payroll:create'],
   });
@@ -88,5 +90,18 @@ describe('Decision review #1502 — POST /finiquito refuses an employee with no 
     const data = r.body.data as { total: string; basis: { daily_wage_source: string; daily_wage_estimate: boolean } };
     expect(data.basis).toMatchObject({ daily_wage_source: 'sbc_desintegrado', daily_wage_estimate: true });
     expect(Number(data.total)).toBeGreaterThan(0);
+  }, 120_000);
+
+  it('a dismissal says, in the language of the request, that the total carries no indemnity; a resignation says nothing', async () => {
+    const id = await employee('DR1502-E', '365000.00', null);
+    const ask = async (reason: string, lang: string) => {
+      const r = await pedir(srv, 'POST', '/payroll/finiquito', { ...termination(id), termination_reason: reason }, { 'accept-language': lang });
+      expect(r.status, JSON.stringify(r.body)).toBe(200);
+      return r.body.data as { total: string; indemnity_note: string | null };
+    };
+    const [en, es, left] = [await ask('despido', 'en'), await ask('despido', 'es-MX'), await ask('renuncia', 'en')];
+    expect(en.indemnity_note).toMatch(/^NOT INCLUDED: this total carries no indemnity.*LFT art\. 48/);
+    expect(es.indemnity_note).toMatch(/^NO INCLUIDA: este total no lleva indemnización.*LFT art\. 48/);
+    expect(left.indemnity_note).toBeNull();
   }, 120_000);
 });

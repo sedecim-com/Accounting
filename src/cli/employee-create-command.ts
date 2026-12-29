@@ -71,7 +71,7 @@ export function readEmployeeDraft(raw: string, opts: CreateOpts): EmployeeDraft 
     throw usageError({ key: 'payroll.employee.create.file_not_json' });
   }
   if (parsed === null || typeof parsed !== 'object' || Array.isArray(parsed)) {
-    throw usageError({ key: 'payroll.employee.create.file_not_object', params: { command: 'employee import' } });
+    throw usageError({ key: 'payroll.employee.create.file_not_object' });
   }
   const fields = parsed as Record<string, unknown>;
   const scoped = ['tenant_id', 'entity_id', 'created_by'].filter((k) => k in fields);

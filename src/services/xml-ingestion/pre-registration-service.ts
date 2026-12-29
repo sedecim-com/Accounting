@@ -2754,13 +2754,20 @@ export async function registrarFacturaDeBorradorAprobado(
   });
   const mismatches = figures.filter((c) => c.entry.minus(c.cfdi).abs().gt(tolerance));
   if (mismatches.length > 0) {
+    // IEPS or a local tax is in the total and in none of the figures: no draft can match such a CFDI.
+    const other = money(preReg.x_total)
+      .plus(sumTax(summary.retenciones, '001')).plus(sumTax(summary.retenciones, '002'))
+      .minus(money(preReg.x_subtotal)).plus(money(preReg.x_descuento)).minus(sumTax(summary.traslados, '002'));
+    const remedy = other.abs().gt(tolerance)
+      ? `The CFDI carries ${other.toFixed(2)} of other taxes (IEPS or a local tax, such as lodging), which no draft can match: reject this one in \`mnemosine review\` and record the CFDI with \`mnemosine bill inbox run ${preReg.id}\`.`
+      : 'Correct the draft (e in `mnemosine review`) and approve again.';
     throw new AccountingError(
       'CFDI_RECONCILIATION_FAILED',
       `The approved entry does not match CFDI ${uuid}: ` +
         mismatches
           .map((c) => `${c.figure} is ${c.entry.toFixed(2)} in the entry and ${c.cfdi.toFixed(2)} in the CFDI (difference ${c.entry.minus(c.cfdi).toFixed(2)})${c.note ? `, ${c.note}` : ''}`)
           .join('; ') +
-        `. Tolerance per figure: ${tolerance.toFixed(2)} (cfdi_tolerancia_cuadre). Nothing was posted; correct the draft and approve again.`,
+        `. Tolerance per figure: ${tolerance.toFixed(2)} (cfdi_tolerancia_cuadre). Nothing was posted. ${remedy}`,
       { cfdi_uuid: uuid, figures: mismatches.map((c) => c.figure) }
     );
   }

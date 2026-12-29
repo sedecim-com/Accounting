@@ -220,8 +220,8 @@ describe('PR 2 · a received PUE posted by any door', () => {
     return rows.map((r) => r.line);
   }
   /** The approval of a draft of the fixture CFDI with these lines, rolled back: its error, if any. */
-  async function approveDraft(approvedLines: ApprovedLine[]): Promise<unknown> {
-    const up = await upload(xml());
+  async function approveDraft(approvedLines: ApprovedLine[], content = xml()): Promise<unknown> {
+    const up = await upload(content);
     const client = await getClient();
     try {
       await client.query('BEGIN');
@@ -358,6 +358,22 @@ describe('PR 2 · a received PUE posted by any door', () => {
     expect(await approveDraft(draft('1135', bankCode))).toMatchObject({ code: 'CFDI_RECONCILIATION_FAILED' });
     expect(await approveDraft(draft('1135', '2110'))).toBeUndefined();
     expect(await approveDraft(draft('1130', bankCode))).toBeUndefined();
+  });
+
+  // MNE-001-1437: 80.00 of IEPS is in the total and in no figure of the check, so the
+  // refusal names the way out instead of asking for a draft that cannot exist.
+  it('T8 · a CFDI with another tax is refused naming the inbox; a wrong draft of a plain one, the edit', async () => {
+    const ieps = '<cfdi:Traslado Base="1000.00" Impuesto="003" TipoFactor="Tasa" TasaOCuota="0.080000" Importe="80.00"/>';
+    const withIeps = xml().replaceAll('</cfdi:Traslados>', `${ieps}</cfdi:Traslados>`)
+      .replace('TotalImpuestosTrasladados="160.00"', 'TotalImpuestosTrasladados="240.00"').replace('Total="1160.00"', 'Total="1240.00"');
+    const lines: ApprovedLine[] = [
+      { account_code: '6100', debit: 1080 }, { account_code: '1135', debit: 160 }, { account_code: '2110', credit: 1240 },
+    ];
+    const refused = (await approveDraft(lines, withIeps)) as Error;
+    expect(refused).toMatchObject({ code: 'CFDI_RECONCILIATION_FAILED' });
+    expect(refused.message).toMatch(/carries 80\.00 of other taxes .*`mnemosine review`.*`mnemosine bill inbox run [0-9a-f-]{36}`/);
+    const plain = (await approveDraft([{ account_code: '6100', debit: 1240 }, { account_code: '2110', credit: 1240 }])) as Error;
+    expect(plain.message).toMatch(/Correct the draft \(e in `mnemosine review`\)/);
   });
 });
 

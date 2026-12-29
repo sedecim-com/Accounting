@@ -2786,8 +2786,8 @@ Options:
 Examples:
   # Every active account with its statutory mappings.
   mnemosine account map list
-  # Only the SAT agrupador column, as CSV.
-  mnemosine account map list --scheme sat-agrupador --format csv
+  # The SAT agrupador codes as the CSV that account map import reads.
+  mnemosine account map list --scheme sat-agrupador --fields code,sat-agrupador --format csv
 ```
 
 #### `mnemosine account map import` (alias: importar)

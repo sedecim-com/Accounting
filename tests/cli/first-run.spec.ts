@@ -35,7 +35,7 @@ describe('detectSetupState — fresh', () => {
       healthyDeps({ fileExists: () => false, env: {}, probeDb })
     );
     expect(state.state).toBe('fresh');
-    expect(state.reasons).toContain('no .env file (never configured)');
+    expect(state.reasons).toContain('no .env file in this folder or in ~/.mnemosine; if the program was already set up in another folder, open it from there');
     // Cheap checks only: a fresh install must not probe the database.
     expect(probeDb).not.toHaveBeenCalled();
   });
