@@ -17,9 +17,14 @@ import { untracedPaymentFinding } from '../services/sat/anexo24/untraced-payment
 // account of ours it moved, when nobody named one (MNE-001-1332).
 // ============================================================
 
-/** The fields as the confirmation and the result list them: an account by its last four digits. */
+/** The fields as the confirmation and the result list them: an account by its last four digits, and a number replaced by both. */
 export function listedTraceFields(fields: TraceField[]): string {
-  return fields.map((f) => `${f.flag} ${f.shown}`).join(', ');
+  return fields
+    .map((f) => {
+      const field = `${f.flag} ${f.shown}`;
+      return f.replaces === undefined ? field : t('payment.trace.replacement', { field, stored: f.replaces });
+    })
+    .join(', ');
 }
 
 /** The result on stdout (or `--json`), then the period and archived-file lines on stderr. */
@@ -34,6 +39,7 @@ export function writeTraceCompletion(
     render([{
       payment_number: result.paymentNumber, status: result.status,
       filled: byColumn(result.filled), unchanged: byColumn(result.unchanged),
+      replaced: Object.fromEntries(result.filled.flatMap((f) => (f.replaces === undefined ? [] : [[f.column, f.replaces]]))),
       journal_entry: result.journalEntry, period: result.period, period_status: result.periodStatus,
       archived_voucher_files: result.archivedVoucherFiles, dry_run: opts.dryRun,
     }], { json: true });

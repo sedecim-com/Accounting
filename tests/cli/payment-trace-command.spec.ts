@@ -190,7 +190,7 @@ describe('payment trace record refuses before reading, and repeats what the serv
     const { rows } = JSON.parse(out) as { rows: Record<string, unknown>[] };
     expect(rows[0]).toEqual({
       payment_number: 'VPMT-2026-00001', status: 'completed',
-      filled: { cuenta_destino: '…4455', banco_destino_sat: '002' }, unchanged: {},
+      filled: { cuenta_destino: '…4455', banco_destino_sat: '002' }, unchanged: {}, replaced: {},
       journal_entry: 'JE-2026-0042', period: '2026-11', period_status: 'open', archived_voucher_files: 0, dry_run: false,
     });
     // An open month needs no line about it.
@@ -205,6 +205,24 @@ describe('payment trace record refuses before reading, and repeats what the serv
     expect(errs).toEqual([]);
     expect(service).toHaveBeenCalledTimes(1);
     expect(out).toContain(t('payment.trace.unchanged', { number: 'VPMT-2026-00001', fields: '--check-number 000123' }, 'en'));
+  });
+});
+
+describe('payment trace record --check-number on a number too long (MNE-001-1379)', () => {
+  const corrected = completion({
+    filled: [{ column: 'check_number', flag: '--check-number', shown: '4123456', replaces: '000000000000000041234567' }],
+  });
+
+  it('says both numbers, in the two languages, and --json carries the one replaced', async () => {
+    service.mockResolvedValueOnce(corrected);
+    const said = await trace(['--check-number', '4123456', '--dry-run']);
+    expect(said.out).toContain('--check-number 4123456 (replaces 000000000000000041234567)');
+    expect(t('payment.trace.replacement', { field: '--check-number 4123456', stored: '7' }, 'es')).toBe('--check-number 4123456 (reemplaza a 7)');
+
+    service.mockResolvedValueOnce(corrected).mockResolvedValueOnce(corrected);
+    const { out } = await trace(['--check-number', '4123456', '--reason', 'Cheque stub', '--yes', '--json']);
+    const { rows } = JSON.parse(out) as { rows: Record<string, unknown>[] };
+    expect(rows[0]).toMatchObject({ filled: { check_number: '4123456' }, replaced: { check_number: '000000000000000041234567' } });
   });
 });
 

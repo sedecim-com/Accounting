@@ -23,13 +23,22 @@ import { BALANCE_TRANSFER_METHOD } from './cash-on-account.js';
 // figure: no entry is created, changed or reversed, which is why it runs in
 // any period state, with no `--force`. Correcting a value already captured is
 // another act (NIF B-1 governs corrections) and is refused here: a voucher of
-// three years ago keeps saying where the money went then.
+// three years ago keeps saying where the money went then. One value is the
+// exception, below.
+//
+// A CHECK NUMBER TOO LONG (MNE-001-1379, #1520). Num of the check node admits 20
+// characters (PolizasPeriodo 1.3), and a payment recorded before the capture
+// refused a longer number (MNE-001-1283) blocks the file of its month. No file
+// with that number is valid, so no voucher has declared it, and it is replaced
+// here by the check's real one, on either side. A stored number of 20
+// characters or less stays refused like every captured value.
 //
 // HOW IT IS GUARDED. A locked read decides every refusal; one UPDATE per
-// completion writes each field only while it is still empty, scoped by entity
-// and state, and checks its row count (invariant 3). One audit row says who,
-// why, from which empty value, in which period state, for which entry, and
-// how many voucher files of that month were already archived.
+// completion writes each field only while it is still empty (the check number,
+// while it still holds the value read), scoped by entity and state, and checks
+// its row count (invariant 3). One audit row says who, why, from which value
+// (none, or the whole number replaced), in which period state, for which entry,
+// and how many voucher files of that month were already archived.
 //
 // LINKING A BANK ACCOUNT (MNE-001-569). The voucher reads our bank (its
 // c_Banco code and account number) from the bank account the payment names.
@@ -133,6 +142,8 @@ export interface TraceField {
   flag: string;
   /** The value as shown and audited: an account by its last four digits, a bank account by its name. */
   shown: string;
+  /** MNE-001-1379 · The stored check number, too long for the node, that this value replaces. */
+  replaces?: string;
 }
 
 export interface TraceCompletion {
@@ -170,7 +181,8 @@ function given(v: string | null | undefined): string | null {
  * Fills the empty trace fields of a payment that is completed or reversed: a
  * vendor payment's cheque and destination, or a receipt's cheque and payer
  * (MNE-001-570). A field given with the value it already holds is reported
- * unchanged; one given with another value is refused, naming the stored one.
+ * unchanged; one given with another value is refused, naming the stored one,
+ * unless what is stored is a check number longer than the node admits.
  * `bankAccountId` links the bank account the money went through, under
  * `bankLink`'s checks.
  */
@@ -238,6 +250,8 @@ export async function completePaymentTrace(
       });
     }
 
+    // CONTRACT: Num of the check node of the Anexo 24 journal file. The one captured value this command replaces (MNE-001-1379).
+    const longNumber = (given(row.check_number) ?? '').length > CHECK_NUMBER_MAX;
     const filled: (TraceField & { value: string })[] = [];
     const unchanged: TraceField[] = [];
     for (const f of wanted) {
@@ -247,6 +261,8 @@ export async function completePaymentTrace(
         filled.push({ column: f.column, flag: f.flag, shown: shown(f.column, value), value });
       } else if (stored === value) {
         unchanged.push({ column: f.column, flag: f.flag, shown: shown(f.column, value) });
+      } else if (f.column === 'check_number' && longNumber) {
+        filled.push({ column: f.column, flag: f.flag, shown: value, replaces: stored, value });
       } else {
         throw new ValidationError({
           key: 'payment.trace.already_captured',
@@ -262,9 +278,10 @@ export async function completePaymentTrace(
       else unchanged.push(field);
     }
 
-    // The capture's rules, on what the payment will hold once completed.
+    // The capture's rules, on what the payment will hold once completed. A long
+    // number that nobody replaces now is left out: it does not block the other fields.
     const merged = (column: TextColumn): string | null =>
-      given(row[column]) ?? filled.find((f) => f.column === column)?.value ?? null;
+      filled.find((f) => f.column === column)?.value ?? (column === 'check_number' && longNumber ? null : given(row[column]));
     if (side === 'vendor') {
       assertRastroDePago(
         {
@@ -322,7 +339,7 @@ export async function completePaymentTrace(
       paymentId,
       paymentNumber: row.payment_number,
       status: row.status,
-      filled: filled.map(({ column, flag, shown: s }) => ({ column, flag, shown: s })),
+      filled: filled.map(({ value: _value, ...field }) => field),
       unchanged,
       journalEntry: entry?.entry_number ?? null,
       period: date.slice(0, 7),
@@ -333,19 +350,22 @@ export async function completePaymentTrace(
     if (filled.length === 0 || opts.dryRun === true) return result;
 
     const param = (column: Column): string | null => filled.find((f) => f.column === column)?.value ?? null;
-    // Entity, state, each field still empty, and one row, or nothing (invariant 3).
-    // Each text column is $4.., the bank account the last parameter.
+    // Entity, state, each field still empty (the check number, still what was read),
+    // and one row, or nothing (invariant 3). Each text column is $4.., then the bank
+    // account and the check number read.
     const bank = columns.length + 4;
+    const setTo = (c: TextColumn, n: number): string => (c === 'check_number' ? `COALESCE($${n}, ${c})` : `COALESCE(${c}, $${n})`);
+    const asRead = (c: TextColumn): string => (c === 'check_number' ? `${c} IS NOT DISTINCT FROM $${bank + 1}` : `${c} IS NULL`);
     const written = await client.query(
       `UPDATE ${spec.table}
-          SET ${columns.map((c, i) => `${c} = COALESCE(${c}, $${i + 4})`).join(',\n              ')},
+          SET ${columns.map((c, i) => `${c} = ${setTo(c, i + 4)}`).join(',\n              ')},
               bank_account_id = COALESCE(bank_account_id, $${bank}),
               updated_at = NOW()
         WHERE id = $1 AND entity_id = $2 AND status = ANY($3::text[])
-          ${columns.map((c, i) => `AND ($${i + 4}::text IS NULL OR ${c} IS NULL)`).join('\n          ')}
+          ${columns.map((c, i) => `AND ($${i + 4}::text IS NULL OR ${asRead(c)})`).join('\n          ')}
           AND ($${bank}::uuid IS NULL OR bank_account_id IS NULL)
         RETURNING id`,
-      [paymentId, entityId, COMPLETABLE, ...columns.map(param), param('bank_account_id')]
+      [paymentId, entityId, COMPLETABLE, ...columns.map(param), param('bank_account_id'), row.check_number]
     );
     if (written.rowCount !== 1) {
       throw new AccountingError('TRACE_RACE', { key: 'payment.trace.race', params: { number: row.payment_number } });
@@ -358,7 +378,7 @@ export async function completePaymentTrace(
       action: 'update',
       entityType: spec.table,
       entityId: paymentId,
-      oldValues: Object.fromEntries(filled.map((f) => [f.column, null])),
+      oldValues: Object.fromEntries(filled.map((f) => [f.column, f.replaces ?? null])),
       newValues: {
         evento: 'complete_trace',
         ...Object.fromEntries(filled.map((f) => [f.column, f.shown])),

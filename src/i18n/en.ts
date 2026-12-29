@@ -7582,7 +7582,7 @@ export const EN = {
   'payment.trace.not_completable':
     'The payment {number} is "{status}": only a completed or reversed payment has a posted entry whose voucher declares its trace. Nothing was written.',
   'payment.trace.already_captured':
-    'The payment {number} already has {stored} in {flag}: only an empty field is completed, and correcting a captured value is not this command. Nothing was written.',
+    'The payment {number} already has {stored} in {flag}: only an empty field is completed, or a cheque number of more than 20 characters corrected; correcting any other captured value is not this command. Nothing was written.',
   'payment.trace.race': '{number} changed while its trace was being completed; nothing was written.',
   // MNE-001-571 (#612): the capture warning is the generator's finding for that voucher.
   'payment.capture.untraced_voucher':
@@ -7603,7 +7603,9 @@ export const EN = {
     'The entry {entry} of payment {number} moved {moved}; "{account}" posts to {candidate}. Linking it would make the voucher declare a bank the ledger did not move. Nothing was written.',
   'payment.trace.would_complete': 'Would complete {number}: {fields}',
   'payment.trace.confirm':
-    'Complete {fields} on {number}? Only empty fields are filled, and nothing posts to the ledger.',
+    'Complete {fields} on {number}? No other captured value changes, and nothing posts to the ledger.',
+  // MNE-001-1379 (#1520): the one captured value the command replaces.
+  'payment.trace.replacement': '{field} (replaces {stored})',
   'payment.trace.completed': '{number}: {fields} completed; nothing was posted',
   'payment.trace.unchanged': '{number}: {fields} already held that value; nothing was written for it',
   'payment.trace.period_not_open':
@@ -11110,7 +11112,7 @@ WHAT IS RECORDED
   'ar.receipt.reverse.dated': 'dated {date}',
   'ar.receipt.reverse.reopened': '{count} invoice(s) reopened',
   'ar.receipt.cause.key_unneeded': 'a cause is written once: a repeat finds the receipt with its cause and is refused',
-  'ar.receipt.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
+  'ar.receipt.trace.key_unneeded': 'a repeat finds every value already stored and reports it unchanged',
   'ar.credit_note.create.target_missing': 'A credit note needs its target: --invoice <ref> (recommended: the fiscal tie drives the IVA) or --customer <ref> for a standalone note.',
   'ar.credit_note.create.drafted': '{number} drafted',
   /** `target` is `invoice`, `customer` or `none`. */
@@ -11787,7 +11789,7 @@ WHAT IS RECORDED
   'bill.rule.status_unknown': '--status is active or inactive; got "{value}".',
   /** Why `bill approve` and `payment trace record` need no idempotency key. */
   'bill.approve.key_unneeded': 'approval is already idempotent behind the bill status and its journal_entry_id',
-  'payment.trace.key_unneeded': 'only empty fields are filled: a repeat finds them filled and reports them unchanged',
+  'payment.trace.key_unneeded': 'a repeat finds every value already stored and reports it unchanged',
   'assets.asset.category_seed.no_asset_account': '"{category}" has no asset account in this chart',
   'assets.asset.category_seed.account_missing': 'account {code} is missing, so depreciation has nowhere to post',
   // ==== end of I8b · ap, bank and assets ====
@@ -12429,9 +12431,9 @@ WHAT IS RECORDED
   // MNE-001-568 (#612): the trace of a registered payment, completed afterwards.
   'help.payment.trace.description': 'The payment trace of a registered payment: its cheque, and the account and bank the money went to',
   'help.payment.trace.record.description':
-    'Complete the empty trace fields of a registered payment from its evidence: only empty fields, audited, posts nothing',
+    'Complete the empty trace fields of a registered payment from its evidence, and correct a cheque number of more than 20 characters: no other captured value changes, audited, posts nothing',
   'help.payment.trace.record.argument.payment': 'payment number or id',
-  'help.payment.trace.record.option.check_number': 'cheque number; only for a payment made by cheque',
+  'help.payment.trace.record.option.check_number': 'cheque number; only for a payment made by cheque; it replaces the stored one when that has more than 20 characters',
   'help.payment.trace.record.option.to_account': 'account that received the money (CtaDest of the SAT voucher)',
   'help.payment.trace.record.option.to_bank': 'destination bank key from the SAT c_Banco catalogue (3 digits)',
   'help.payment.trace.record.option.to_foreign_bank': 'destination bank name when it is a foreign one',
@@ -12440,9 +12442,9 @@ WHAT IS RECORDED
   // MNE-001-570 (#612): the trace of a registered receipt, completed afterwards.
   'help.receipt.trace.description': "The payment trace of a registered receipt: the customer's bank and account, its cheque, and our bank account",
   'help.receipt.trace.record.description':
-    'Complete the empty trace fields of a registered receipt from its evidence: only empty fields, audited, posts nothing',
+    'Complete the empty trace fields of a registered receipt from its evidence, and correct a cheque number of more than 20 characters: no other captured value changes, audited, posts nothing',
   'help.receipt.trace.record.argument.receipt': 'receipt number or id',
-  'help.receipt.trace.record.option.check_number': "cheque number; only for a receipt by the customer's cheque",
+  'help.receipt.trace.record.option.check_number': "cheque number; only for a receipt by the customer's cheque; it replaces the stored one when that has more than 20 characters",
   'help.receipt.trace.record.option.payer_bank': 'c_Banco code (3 digits) of the bank the customer paid from, or that issued its cheque',
   'help.receipt.trace.record.option.payer_account': 'account the customer paid from, or the one its cheque is drawn on',
   'help.receipt.trace.record.option.payer_foreign_bank': "name of the customer's bank when it is a foreign one",
@@ -17365,7 +17367,6 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'entry trace record {number} --bank <account it left> --method transfer --to-own-account <account it entered> --reason <reason>',
   'anexo24.voucher.cheque_number_too_long':
     'cheque number «{cheque}» is longer than the {max} characters the Cheque node admits',
-  'anexo24.voucher.cheque_number_stays': 'a cheque number already recorded is not replaced',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'the support linked to the entry',
   'entry_support.key_unneeded': 'an entry and a CFDI are linked once: a retry finds the link and writes nothing',

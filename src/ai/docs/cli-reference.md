@@ -2275,9 +2275,10 @@ Options:
 
 Commands:
   record|registrar [options] <payment>  Complete the empty trace fields of a
-                                        registered payment from its evidence:
-                                        only empty fields, audited, posts
-                                        nothing
+                                        registered payment from its evidence,
+                                        and correct a cheque number of more than
+                                        20 characters: no other captured value
+                                        changes, audited, posts nothing
   help [command]                        display help for command
 ```
 
@@ -2286,8 +2287,9 @@ Commands:
 ```
 Usage: mnemosine payment trace record|registrar [options] <payment>
 
-Complete the empty trace fields of a registered payment from its evidence: only
-empty fields, audited, posts nothing
+Complete the empty trace fields of a registered payment from its evidence, and
+correct a cheque number of more than 20 characters: no other captured value
+changes, audited, posts nothing
 
 Arguments:
   payment                   payment number or id
@@ -2297,7 +2299,9 @@ Options:
                             one)
   -t, --tenant <id>         tenant (firm) whose data to scope to
   -u, --user <email>        acting user, for attribution and permissions
-  --check-number <number>   cheque number; only for a payment made by cheque
+  --check-number <number>   cheque number; only for a payment made by cheque; it
+                            replaces the stored one when that has more than 20
+                            characters
   --to-account <number>     account that received the money (CtaDest of the SAT
                             voucher)
   --to-bank <code>          destination bank key from the SAT c_Banco catalogue
@@ -2321,6 +2325,8 @@ Examples:
   # A cheque recorded without its number: look first, then complete it from the stub.
   mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --dry-run
   mnemosine payment trace record VPMT-2026-00002 --check-number 000123 --reason "Cheque stub on file"
+  # A cheque stored with more than 20 characters, which blocks the vouchers file: its real number replaces it.
+  mnemosine payment trace record VPMT-2026-00004 --check-number 4123456 --reason "Cheque stub on file"
   # Paid without --bank: link the account it went out of; it must post to the ledger account the entry moved.
   mnemosine payment trace record VPMT-2026-00003 --bank "Operativa BBVA" --reason "November bank statement"
 ```
@@ -6620,9 +6626,10 @@ Options:
 
 Commands:
   record|registrar [options] <receipt>  Complete the empty trace fields of a
-                                        registered receipt from its evidence:
-                                        only empty fields, audited, posts
-                                        nothing
+                                        registered receipt from its evidence,
+                                        and correct a cheque number of more than
+                                        20 characters: no other captured value
+                                        changes, audited, posts nothing
   help [command]                        display help for command
 ```
 
@@ -6631,8 +6638,9 @@ Commands:
 ```
 Usage: mnemosine receipt trace record|registrar [options] <receipt>
 
-Complete the empty trace fields of a registered receipt from its evidence: only
-empty fields, audited, posts nothing
+Complete the empty trace fields of a registered receipt from its evidence, and
+correct a cheque number of more than 20 characters: no other captured value
+changes, audited, posts nothing
 
 Arguments:
   receipt                      receipt number or id
@@ -6643,7 +6651,8 @@ Options:
   -t, --tenant <id>            tenant (firm) whose data to scope to
   -u, --user <email>           acting user, for attribution and permissions
   --check-number <number>      cheque number; only for a receipt by the
-                               customer's cheque
+                               customer's cheque; it replaces the stored one
+                               when that has more than 20 characters
   --payer-bank <code>          c_Banco code (3 digits) of the bank the customer
                                paid from, or that issued its cheque
   --payer-account <number>     account the customer paid from, or the one its
@@ -6668,6 +6677,8 @@ Examples:
   mnemosine receipt trace record PMT-2026-00001 --bank "Operativa BBVA" --payer-bank 002 --payer-account 002180009876543210 --reason "CEP of the transfer"
   # A customer cheque recorded without its number: look first, then complete it from the deposit slip.
   mnemosine receipt trace record PMT-2026-00002 --check-number 4501 --payer-bank 072 --payer-account 1234567890 --dry-run
+  # A customer cheque stored with more than 20 characters, which blocks the vouchers file: its real number replaces it.
+  mnemosine receipt trace record PMT-2026-00003 --check-number 4123456 --reason "Deposit slip on file"
 ```
 
 ### `mnemosine receipt transfer` (alias: traspaso)

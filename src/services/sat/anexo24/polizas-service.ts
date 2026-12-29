@@ -588,7 +588,7 @@ export function debitCardMetPago(answer: string): string {
 /** Where the missing datum lives, which decides the remedy the finding prescribes. */
 export type RemedyCause = Pick<
   UntracedMoney,
-  'missingOnRecord' | 'missingOnBankAccount' | 'bankAccountFlag' | 'noCommandFixes' | 'completedBy'
+  'missingOnRecord' | 'missingOnBankAccount' | 'bankAccountFlag' | 'completedBy'
 >;
 
 /** The defined fields of a cause only: `exactOptionalPropertyTypes` refuses an undefined one. */
@@ -597,7 +597,6 @@ function remedyCause(c: RemedyCause): RemedyCause {
     ...(c.missingOnRecord !== undefined ? { missingOnRecord: c.missingOnRecord } : {}),
     ...(c.missingOnBankAccount !== undefined ? { missingOnBankAccount: c.missingOnBankAccount } : {}),
     ...(c.bankAccountFlag !== undefined ? { bankAccountFlag: c.bankAccountFlag } : {}),
-    ...(c.noCommandFixes !== undefined ? { noCommandFixes: c.noCommandFixes } : {}),
     ...(c.completedBy !== undefined ? { completedBy: c.completedBy } : {}),
   };
 }
@@ -611,12 +610,13 @@ interface RastroResuelto extends RemedyCause {
 /**
  * MNE-001-1283 · A cheque number stored before the capture refused it. The
  * node is left out and its voucher is named: written, it would fail the whole
- * file against the schema with no voucher in the message.
+ * file against the schema with no voucher in the message. `completedBy` is the
+ * command that replaces it (MNE-001-1379).
  */
-function checkNumberGap(number: string): RastroResuelto {
+function checkNumberGap(number: string, completedBy: string): RastroResuelto {
   return {
     motivo: textIn({ key: 'anexo24.voucher.cheque_number_too_long', params: { cheque: number, max: CHECK_NUMBER_MAX } }, 'es'),
-    noCommandFixes: textIn({ key: 'anexo24.voucher.cheque_number_stays' }, 'es'),
+    completedBy,
   };
 }
 
@@ -845,7 +845,7 @@ export function rastroDePago(
         completedBy: traceRecord('--check-number <número>'),
       };
     }
-    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num);
+    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num, traceRecord('--check-number <número>'));
     if (payerBank === undefined) return payerBankGap('Cheque', 'BanEmisNal', what);
     if (payerAccount === undefined) {
       return {
@@ -885,7 +885,7 @@ export function rastroDePago(
         completedBy: traceRecord('--check-number <número>'),
       };
     }
-    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num);
+    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num, traceRecord('--check-number <número>'));
     if (banco === undefined || nuestroBanco === undefined) return ourBankGap('Cheque', 'BanEmisNal', `el cheque ${num}`);
     const foreign = ourForeignBank('Cheque', 'BanEmisExt', `el cheque ${num}`);
     if (foreign.gap !== undefined) return foreign.gap;

@@ -205,6 +205,8 @@ Examples:
   mnemosine receipt trace record PMT-2026-00001 --bank "Operativa BBVA" --payer-bank 002 --payer-account 002180009876543210 --reason "CEP of the transfer"
   # A customer cheque recorded without its number: look first, then complete it from the deposit slip.
   mnemosine receipt trace record PMT-2026-00002 --check-number 4501 --payer-bank 072 --payer-account 1234567890 --dry-run
+  # A customer cheque stored with more than 20 characters, which blocks the vouchers file: its real number replaces it.
+  mnemosine receipt trace record PMT-2026-00003 --check-number 4123456 --reason "Deposit slip on file"
 `,
   transferRecord: `
 Examples:
@@ -1156,8 +1158,9 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
 
   // ---- receipt trace record (MNE-001-570, #612) ---------------------
   // The trace of a receipt already registered, completed from its evidence,
-  // on the service and rules of `payment trace record`: only empty fields,
-  // with a reason, posting nothing. The flags are `receipt record`'s own.
+  // on the service and rules of `payment trace record`: only empty fields, and
+  // a check number longer than the SAT node admits (MNE-001-1379), with a
+  // reason, posting nothing. The flags are `receipt record`'s own.
   const trace = describeCommand(receipt.command('trace').alias('rastro'), 'help.receipt.trace.description');
   const traceRecord = describeCommand(trace.command('record').alias('registrar'), 'help.receipt.trace.record.description');
   argumentByKey(traceRecord, '<receipt>', 'help.receipt.trace.record.argument.receipt');
@@ -1174,7 +1177,7 @@ export function registerReceiptCommand(program: Command, deps: ReceiptCommandDep
     risk: 'irreversible',
     llave: { innecesaria: t('ar.receipt.trace.key_unneeded') },
     agent: false,
-    writes: "customer_payments: its empty trace columns (the cheque number, the customer's bank and account, the bank account)",
+    writes: "customer_payments: its empty trace columns (the cheque number, the customer's bank and account, the bank account), and a cheque number of more than 20 characters",
   });
   traceRecord.addHelpText('after', EJEMPLOS.traceRecord);
   traceRecord.action(

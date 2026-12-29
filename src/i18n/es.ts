@@ -7043,7 +7043,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'payment.trace.not_completable':
     'El pago {number} está en «{status}»: sólo un pago completado o reversado tiene un asiento posteado cuya póliza declara su rastro. No se escribió nada.',
   'payment.trace.already_captured':
-    'El pago {number} ya tiene {stored} en {flag}: sólo se completa un campo vacío, y corregir un valor capturado no es este comando. No se escribió nada.',
+    'El pago {number} ya tiene {stored} en {flag}: sólo se completa un campo vacío o se corrige un número de cheque de más de 20 caracteres; corregir otro valor capturado no es este comando. No se escribió nada.',
   'payment.trace.race': '{number} cambió mientras se completaba su rastro; no se escribió nada.',
   // MNE-001-571 (#612): el aviso al capturar es el hallazgo del generador para esa póliza.
   'payment.capture.untraced_voucher':
@@ -7064,7 +7064,9 @@ export const ES: Record<keyof typeof EN, string> = {
     'El asiento {entry} del pago {number} movió {moved}; «{account}» postea a {candidate}. Ligarla haría que la póliza declarara un banco que el mayor no movió. No se escribió nada.',
   'payment.trace.would_complete': 'Completaría {number}: {fields}',
   'payment.trace.confirm':
-    '¿Completar {fields} en {number}? Sólo se llenan campos vacíos, y no se postea nada en el mayor.',
+    '¿Completar {fields} en {number}? Ningún otro dato capturado cambia, y no se postea nada en el mayor.',
+  // MNE-001-1379 (#1520): the one captured value the command replaces.
+  'payment.trace.replacement': '{field} (reemplaza a {stored})',
   'payment.trace.completed': '{number}: {fields} completado; no se posteó nada',
   'payment.trace.unchanged': '{number}: {fields} ya tenía ese valor; no se escribió nada para eso',
   'payment.trace.period_not_open':
@@ -9951,7 +9953,7 @@ QUÉ QUEDA REGISTRADO
   'ar.receipt.reverse.dated': 'fechada el {date}',
   'ar.receipt.reverse.reopened': '{count, plural, one {# factura reabierta} other {# facturas reabiertas}}',
   'ar.receipt.cause.key_unneeded': 'una causa se escribe una sola vez: un reintento encuentra el cobro con su causa y se rechaza',
-  'ar.receipt.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
+  'ar.receipt.trace.key_unneeded': 'un reintento encuentra cada dato ya guardado y lo reporta sin cambio',
   'ar.credit_note.create.target_missing': 'Una nota de crédito necesita su destino: --invoice <ref> (lo recomendado: la liga fiscal decide el IVA) o --customer <ref> para una nota suelta.',
   'ar.credit_note.create.drafted': '{number} quedó en borrador',
   'ar.credit_note.create.drafted_detail': '({type}, {amount} {currency}{target, select, invoice {, acredita {invoice}} customer {, {customer}} other {}})',
@@ -10552,7 +10554,7 @@ QUÉ QUEDA REGISTRADO
   'bill.rule.type_unknown': '--type es uno de {types}; llegó "{value}".',
   'bill.rule.status_unknown': '--status es active o inactive; llegó "{value}".',
   'bill.approve.key_unneeded': 'la aprobación ya es idempotente detrás del estado de la factura y su journal_entry_id',
-  'payment.trace.key_unneeded': 'sólo se llenan los campos vacíos: un reintento los encuentra llenos y los reporta sin cambio',
+  'payment.trace.key_unneeded': 'un reintento encuentra cada dato ya guardado y lo reporta sin cambio',
   'assets.asset.category_seed.no_asset_account': '"{category}" no tiene cuenta de activo en este catálogo',
   'assets.asset.category_seed.account_missing': 'falta la cuenta {code}, así que la depreciación no tiene dónde contabilizarse',
   // ==== end of I8b · ap, bank and assets ====
@@ -11147,9 +11149,9 @@ QUÉ QUEDA REGISTRADO
   // MNE-001-568 (#612): el rastro de un pago registrado, completado después.
   'help.payment.trace.description': 'El rastro de un pago registrado: su cheque, y la cuenta y el banco a donde fue el dinero',
   'help.payment.trace.record.description':
-    'Completa los campos vacíos del rastro de un pago registrado con su evidencia: sólo campos vacíos, auditado, no postea nada',
+    'Completa los campos vacíos del rastro de un pago registrado con su evidencia, y corrige un número de cheque de más de 20 caracteres: ningún otro dato capturado cambia, auditado, no postea nada',
   'help.payment.trace.record.argument.payment': 'número o id del pago',
-  'help.payment.trace.record.option.check_number': 'número de cheque; sólo para un pago hecho con cheque',
+  'help.payment.trace.record.option.check_number': 'número de cheque; sólo para un pago hecho con cheque; reemplaza al guardado cuando pasa de 20 caracteres',
   'help.payment.trace.record.option.to_account': 'cuenta que recibió el dinero (CtaDest de la póliza del SAT)',
   'help.payment.trace.record.option.to_bank': 'clave del banco destino en el catálogo c_Banco del SAT (3 dígitos)',
   'help.payment.trace.record.option.to_foreign_bank': 'nombre del banco destino cuando es extranjero',
@@ -11158,9 +11160,9 @@ QUÉ QUEDA REGISTRADO
   // MNE-001-570 (#612): el rastro de un cobro registrado, completado después.
   'help.receipt.trace.description': 'El rastro de un cobro registrado: el banco y la cuenta del cliente, su cheque y nuestra cuenta bancaria',
   'help.receipt.trace.record.description':
-    'Completa los campos vacíos del rastro de un cobro registrado con su evidencia: sólo campos vacíos, auditado, no postea nada',
+    'Completa los campos vacíos del rastro de un cobro registrado con su evidencia, y corrige un número de cheque de más de 20 caracteres: ningún otro dato capturado cambia, auditado, no postea nada',
   'help.receipt.trace.record.argument.receipt': 'número o id del cobro',
-  'help.receipt.trace.record.option.check_number': 'número de cheque; sólo para un cobro con cheque del cliente',
+  'help.receipt.trace.record.option.check_number': 'número de cheque; sólo para un cobro con cheque del cliente; reemplaza al guardado cuando pasa de 20 caracteres',
   'help.receipt.trace.record.option.payer_bank': 'clave c_Banco (3 dígitos) del banco del que pagó el cliente, o que emitió su cheque',
   'help.receipt.trace.record.option.payer_account': 'cuenta de la que pagó el cliente, o contra la que se giró su cheque',
   'help.receipt.trace.record.option.payer_foreign_bank': 'nombre del banco del cliente cuando es extranjero',
@@ -16011,7 +16013,6 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'entry trace record {number} --bank <cuenta de la que salió> --method transfer --to-own-account <cuenta que lo recibió> --reason <motivo>',
   'anexo24.voucher.cheque_number_too_long':
     'el número de cheque «{cheque}» pasa de los {max} caracteres que admite el nodo Cheque',
-  'anexo24.voucher.cheque_number_stays': 'un número de cheque ya registrado no se reemplaza',
   // ---- MNE-001-875 · entry support (issue #1068) ----
   'anexo24.voucher.origin.linked_support': 'el soporte ligado a la póliza',
   'entry_support.key_unneeded': 'una póliza y un CFDI se ligan una vez: un reintento encuentra la liga y no escribe nada',
