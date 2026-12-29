@@ -463,9 +463,9 @@ async function cashOf(entityId: string, range: { startDate: string; endDate: str
 // the indirect one labelled as direct; now it fails with what is missing.
 //
 // CONTRACT (MNE-001-1301): the body carries `cash`, the statement tied to the
-// ledger, under every answer of `flujo_efectivo_descuadre`; when it does not
-// tie and that answer is `bloquear`, the statement is refused with a 422, as
-// the terminal refuses it with exit 4. A compared statement that does not tie
+// ledger, whatever the panel answers about a statement that does not tie. When
+// it does not and the answer is to block it (`bloquear`), this is a 422, where
+// the terminal exits with 4. A compared statement that does not tie
 // says so in its own `cash` and refuses nothing: it is not the one asked for.
 // A range that ends before it starts is a 422 too; it used to be an empty 200.
 // The document describes both by hand: CASH_FLOW_PATH in openapi.ts.

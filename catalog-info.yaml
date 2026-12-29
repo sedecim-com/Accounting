@@ -656,8 +656,8 @@ provides:
     # of up to 0.01 balanced. No option keeps the exit 0. `--json` gains `totals` {total_debits,
     # total_credits, is_balanced}, of the whole balance and not of the page; no key moves and
     # `schema` stays 1. With no date, `report balance-sheet show`, `report aged-receivable show`
-    # and `report aged-payable show` are as of today in the entity's `zona_horaria`; it was the
-    # UTC day. Rollback: revert the commit; nothing is migrated.
+    # and `report aged-payable show` are as of today in the entity's `zona_horaria`; it was the day
+    # of the machine's clock, UTC on a server set to UTC. Rollback: revert the commit; nothing is migrated.
     # CONTRACT (MNE-001-1301, #1521): under informes_asientos_de_cierre =
     # incluir_siempre_y_advertir, `cashflow generate` no longer names the closing entries among
     # the transactions that moved no cash, and the tie `profit_cash_flow` of `tie-out check
