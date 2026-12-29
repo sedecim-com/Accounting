@@ -152,5 +152,6 @@ describe('el refresco fuera del posteo', () => {
     await refreshReportingViews({ concurrently: false });
     const despues = await getReportingViewStatus(f.entityId);
     expect(despues.every((v) => !v.is_stale)).toBe(true);
-  });
+    // The views hold every firm of the suite: it takes half the general limit, and grows with it.
+  }, 180_000);
 });
