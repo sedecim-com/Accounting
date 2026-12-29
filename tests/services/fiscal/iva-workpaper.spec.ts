@@ -295,9 +295,12 @@ describe('the proration of LIVA art. 5 fr. V (MNE-001-385)', () => {
     expect(spec.defaultRationale).toMatch(/LIVA art\. 5 fr\. V inc\. c/);
     expect(spec.options[0].label).toMatch(/inc\. c\)$/);
     expect(spec.defaultRationale).toMatch(/Art\. 5-B, as in force since its last reform \(DOF 12-11-2021\)/);
-    // Both options multiply all the IVA paid, and each label says so.
-    for (const o of spec.options) expect(o.label).toMatch(/over all the IVA paid/);
-    expect(spec.defaultRationale).toMatch(/overstates the credit for an exempt-only expense/);
+    // With a use stated on an account or a line, only the rest is multiplied: no text of the key claims all of it.
+    for (const text of [spec.impact, spec.defaultRationale, spec.whatIDo, ...spec.options.map((o) => o.label)]) {
+      expect(text).not.toMatch(/all the IVA paid/);
+    }
+    expect(spec.whatIDo).toMatch(/When an account or a bill line states its use, the proportion multiplies only the rest/);
+    expect(spec.defaultRationale).toMatch(/One nobody classified goes by the proportion, which overstates the credit if it was exempt-only/);
     expect(spec.defaultRationale).toMatch(/The proportion is cut at the fourth decimal before it multiplies, as CFF art\. 17-A \(last paragraph\) orders/);
     expect(spec.whatIDo).toMatch(/I do not enforce the sixty-month lock/);
   });
