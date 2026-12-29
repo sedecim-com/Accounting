@@ -14926,6 +14926,9 @@ Options:
   -u, --user <email>       acting user, for attribution and permissions
   --account <code>         revenue account, by code or id, of every concept with
                            no account of its own
+  --another-sale <reason>  why this CFDI is not the sale already typed by hand
+                           with the same month, customer and total; it stays on
+                           the invoice
   --json                   one row: invoice number, status, amount due, entry
                            number and dry_run; for an issued credit note, also
                            its number
@@ -14941,6 +14944,8 @@ Examples:
   mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --dry-run
   # Post it, with 4200 as the revenue account of every concept not coded on its own.
   mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --account 4200 --yes
+  # Another sale of the same amount to the same customer, not the invoice typed by hand.
+  mnemosine cfdi post 3F2504E0-4F89-11D3-9A0C-0305E82C3301 --another-sale "second visit of the month" --yes
 ```
 
 ## `mnemosine rep`

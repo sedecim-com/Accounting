@@ -300,6 +300,14 @@ provides:
     # `journal_entries:post` besides `journal_entries:create`, or answer 403. Every built-in
     # role that holds the second holds the first; a user with a list of permissions of their
     # own may need it added.
+    # CONTRACT (MNE-001-1432, breaking by refusal): POST /v1/ai/drafts/:id/approve of an issued
+    # CFDI answers 422 ISSUED_CFDI_TYPED_INVOICE, naming them, while live invoices with no UUID
+    # hold the same sale (customer by RFC, currency, amount with or without withholdings, and
+    # the CFDI's month or three days from it); it used to create a second invoice. The way to
+    # say it is another sale is `cfdi post <uuid> --another-sale "<why>"`.
+    # CONTRACT (MNE-001-1430, breaking by refusal): the same route answers 422 VALIDATION_ERROR
+    # for an issued CFDI with concepts billed on behalf of a third party, which it used to post
+    # as the entity's revenue and VAT. Rollback of both: revert the commit; nothing is migrated.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
     # CONTRACT: GET /v1/admin/blockchain/attestations without `entity_id` lists the entities

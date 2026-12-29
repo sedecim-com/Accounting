@@ -293,6 +293,8 @@ npm run mnemosine -- bill approve F-0001
 
 ### Una factura de cliente
 
+**Si timbras fuera, no captures la factura:** carga su XML con `mnemosine ingest <archivo>` y registra ese CFDI con `mnemosine cfdi post <uuid>`. Si haces las dos cosas, `cfdi post` se detiene y nombra la que capturaste, para que la venta no quede dos veces. Lo que sigue es para la factura que se captura a mano.
+
 ```bash
 npm run mnemosine -- invoice create \
   --customer "Comercializadora del Norte" \

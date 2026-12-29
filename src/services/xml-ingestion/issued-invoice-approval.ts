@@ -9,7 +9,7 @@ import { IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE } from '../accounting/ieps-cash-ba
 import { keepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { identityRfc } from '../ar/opening-invoices.js';
 import { CFDIParser, type CFDIParsed } from './cfdi-parser.js';
-import { TIPO_RELACION, extractImpuestosLocales, hasRelation, relatedUuids } from './cfdi-facts.js';
+import { TIPO_RELACION, extractImpuestosLocales, hasRelation, relatedUuids, thirdPartiesOf } from './cfdi-facts.js';
 import { money, sumTax } from './cfdi-amounts.js';
 import { standingSubstitute, substitutedChain, substitutionLinks } from './substitution-chain.js';
 import type { ApprovedLine } from './pre-registration-service.js';
@@ -87,6 +87,46 @@ export function chooseCustomer(rows: CustomerCandidate[], rfc: string, name: str
   return { none: 'no-match', sameRfc: rows.slice(0, 5).map((r) => r.customer_number) };
 }
 
+/** A live invoice this CFDI would book again. */
+interface TypedSale {
+  number: string;
+  status: string;
+  date: string;
+  total: string;
+  /** It came in with the opening balance: `invoice void` refuses it, and what is set aside is the CFDI. */
+  opening: boolean;
+}
+
+/**
+ * MNE-001-1432 · The live invoices this CFDI would book again, the nearest date first: typed by hand, so with no UUID,
+ * in the month of the CFDI or up to three days from it, for the same customer, currency and amount. Every sale of 1.0
+ * is stamped outside the program, so its CFDI comes later.
+ *
+ * All of them, since a reason given for one says nothing of the next. `customerIds` is everyone with the receiver's
+ * RFC: an archived duplicate may hold the typed one. `totals` is the CFDI's total, and also what it was before the
+ * withholdings, which a typed invoice never subtracts. A typed line rounds its VAT to the cent and a CFDI may round
+ * only the sum, so each line widens the tolerance by one cent.
+ */
+async function typedSalesOf(client: pg.PoolClient, sale: {
+  entityId: string; customerIds: string[]; currency: string; date: Date; totals: Decimal[]; tolerance: Decimal;
+}): Promise<TypedSale[]> {
+  const { rows } = await client.query<TypedSale>(
+    `SELECT i.invoice_number AS number, i.status, i.invoice_date::text AS date, round(i.total_amount, 2)::text AS total,
+            COALESCE(je.source_type = 'opening_balance', false) AS opening
+       FROM invoices i
+       LEFT JOIN journal_entries je ON je.id = i.journal_entry_id AND je.entity_id = i.entity_id
+      WHERE i.entity_id = $1 AND i.customer_id = ANY($2::uuid[]) AND i.currency_code = $3
+        AND NULLIF(TRIM(i.cfdi_uuid), '') IS NULL AND i.status NOT IN ('void', 'cancelled')
+        AND (date_trunc('month', i.invoice_date) = date_trunc('month', $4::date) OR abs(i.invoice_date - $4::date) <= 3)
+        AND EXISTS (SELECT 1 FROM unnest($5::numeric[]) AS t(total)
+                     WHERE abs(i.total_amount - t.total) <= GREATEST($6::numeric,
+                       (SELECT count(*) FROM invoice_lines l WHERE l.invoice_id = i.id) * 0.01))
+      ORDER BY abs(i.invoice_date - $4::date), i.invoice_number`,
+    [sale.entityId, sale.customerIds, sale.currency, sale.date, sale.totals.map((t) => t.toFixed(2)), sale.tolerance.toFixed(2)]
+  );
+  return rows;
+}
+
 /** One entry line as the core reads it: the account already resolved to its id. */
 export interface IssuedInvoiceLine {
   accountId: string;
@@ -145,6 +185,11 @@ const WORDING: Record<IssuedInvoiceDoor, {
  *     cancelled is refused, in any letter case, naming that invoice. It is a
  *     read, not a constraint: a writer that does not take this
  *     pre-registration's lock is not serialised by it;
+ *   - it is not the sale a person already typed (MNE-001-1432): a live invoice
+ *     with no UUID, of the same month, customer, currency and total, refuses
+ *     it, unless a person says why it is another sale (hand door only);
+ *   - every concept is the entity's own sale (MNE-001-1430): one billed on
+ *     behalf of a third party is refused naming the third party;
  *   - the CFDI is a new sale by its relations, read from every
  *     CfdiRelacionados node of the stored XML (CFDI 4.0 admits several,
  *     cfdv40.xsd:39): one that applies an advance (TipoRelacion 07) is refused,
@@ -192,6 +237,8 @@ export async function registerIssuedInvoice(
     description: string;
     lines: IssuedInvoiceLine[];
     door: IssuedInvoiceDoor;
+    /** MNE-001-1432 · Why this sale is not the one already typed by hand; it stays in the invoice's description. */
+    anotherSaleReason?: string;
   }
 ): Promise<ApprovedDraftInvoice> {
   const { entityId, preRegistrationId, userId } = opts;
@@ -225,6 +272,14 @@ export async function registerIssuedInvoice(
   const related = { relations: cfdi.cfdiRelacionados };
   if (hasRelation(related, TIPO_RELACION.APLICACION_ANTICIPO)) {
     throw new ValidationError({ key: 'error.ISSUED_CFDI_NOT_SUPPORTED', params: { uuid, reason: 'applies_advance', detail: '' } });
+  }
+  // MNE-001-1430 · A concept billed on behalf of a third party is that party's sale, and its VAT that party's to pay
+  // (RLIVA art. 35); the entity's own income is its commission (RMF 2.7.1.3). Splitting the invoice is not built yet.
+  const { thirdParties } = thirdPartiesOf(cfdi);
+  if (thirdParties) {
+    // CONTRACT (MNE-001-1430): both doors refuse it, `cfdi post` and POST /v1/ai/drafts/:id/approve.
+    const parties = thirdParties.map((p) => `${p.rfc} ${p.name ?? ''}`.trim()).join(', ');
+    throw new ValidationError({ key: 'error.ISSUED_CFDI_THIRD_PARTY', params: { uuid, parties, id: preRegistrationId } });
   }
   // A substitute (TipoRelacion 04) of a CFDI that is still a live invoice would book the sale twice. MNE-001-1032:
   // so would one that names it through others of the entity's (A ← B ← C), and the original, unposted, after its
@@ -328,6 +383,36 @@ export async function registerIssuedInvoice(
   );
   const tolerance = answered.isNegative() ? new Decimal('0.01') : answered;
 
+  const summary = (preReg.tax_breakdown ?? {}) as Partial<CFDIParsed['impuestos']>;
+  const withheld = sumTax(summary.retenciones, '001').plus(sumTax(summary.retenciones, '002'));
+  const localTaxes = extractImpuestosLocales(cfdi);
+  const total = money(preReg.x_total);
+  // A generic RFC is many people: there, the same customer is the one of the same name.
+  const receivers = identityRfc(receiverRfc.trim().toUpperCase()) === null
+    ? sameRfc.rows.filter((r) => comparableName(r.name) === comparableName(choice.customer.name))
+    : sameRfc.rows;
+  const typed = await typedSalesOf(client, {
+    entityId, customerIds: receivers.map((r) => r.id), currency: currency || 'MXN',
+    date: preReg.document_date as Date, totals: [total, total.plus(withheld).plus(money(localTaxes.retenidos))], tolerance,
+  });
+  if (typed.length > 0 && !opts.anotherSaleReason) {
+    const [only] = typed;
+    const way = typed.length > 1 ? 'several' : only.opening ? 'opening' : only.status === 'draft' ? 'draft' : 'other';
+    // CONTRACT (MNE-001-1432): both doors answer this code, `cfdi post` and POST /v1/ai/drafts/:id/approve.
+    throw new AccountingError('ISSUED_CFDI_TYPED_INVOICE', {
+      key: 'error.ISSUED_CFDI_TYPED_INVOICE',
+      params: { uuid, id: preRegistrationId, way, invoice: only.number, total: total.toFixed(2), currency: currency || 'MXN' },
+      lists: { invoices: { join: '; ', items: typed.map((i) => ({
+        key: 'error.ISSUED_CFDI_TYPED_INVOICE.invoice' as const,
+        params: { number: i.number, status: i.status, date: i.date, total: i.total, opening: i.opening ? 'yes' : 'no' },
+      })) } },
+    });
+  }
+  // The reason stays even when nothing was found: whoever gave it saw another sale.
+  const description = !opts.anotherSaleReason
+    ? opts.description
+    : `${opts.description} · ${typed.length > 0 ? `not ${typed.map((i) => i.number).join(', ')}` : 'another sale'}: ${opts.anotherSaleReason}`;
+
   const roles = await client.query<{ role: string; account_id: string }>(
     `SELECT role, account_id FROM account_roles WHERE entity_id = $1 AND role = ANY($2::text[])`,
     [entityId, AR_ROLES]
@@ -363,19 +448,17 @@ export async function registerIssuedInvoice(
       .reduce((s, l) => s.plus(side === 'debit' ? l.dr.minus(l.cr) : l.cr.minus(l.dr)), new Decimal(0));
   const revenue = lines.filter((l) => !withRole.has(l.accountId) && l.cr.gt(0));
 
-  const summary = (preReg.tax_breakdown ?? {}) as Partial<CFDIParsed['impuestos']>;
   const toAr = net(accountsOf('cxc'), 'debit');
   const paid = toAr.isZero() && pue && net(accountsOf('banco'), 'debit').gt(0);
   const vat = sumTax(summary.traslados, '002');
   const ieps = sumTax(summary.traslados, '003');
   const iepsRoles = !mexicanBooks ? [IEPS_DUE_ROLE, IEPS_UNCOLLECTED_ROLE] : [pue ? IEPS_DUE_ROLE : IEPS_UNCOLLECTED_ROLE];
   if (mexicanBooks && !pue && ieps.gt(0) && accountsOf(IEPS_UNCOLLECTED_ROLE).size === 0) throw ppdIepsWithoutRole(uuid, ieps);
-  const localTaxes = extractImpuestosLocales(cfdi).trasladados;
   const figures = [
     {
       figure: paid ? 'total (debit to bank, collected PUE)' : 'total (debit to accounts receivable)',
       entry: paid ? net(accountsOf('banco'), 'debit') : toAr,
-      cfdi: money(preReg.x_total),
+      cfdi: total,
     },
     {
       figure: `transferred VAT (${vatRole})`,
@@ -390,12 +473,12 @@ export async function registerIssuedInvoice(
     {
       figure: `transferred local taxes (${LOCAL_TAX_ROLE})`,
       entry: net(accountsOf(LOCAL_TAX_ROLE), 'credit'),
-      cfdi: money(localTaxes),
+      cfdi: money(localTaxes.trasladados),
     },
     {
       figure: 'withholdings by the customer (ISR + VAT)',
       entry: net(accountsOf('isr_retenido_a_favor', 'iva_retenido_a_favor'), 'debit'),
-      cfdi: sumTax(summary.retenciones, '001').plus(sumTax(summary.retenciones, '002')),
+      cfdi: withheld,
     },
     {
       figure: 'subtotal minus discount (non-tax credits)',
@@ -416,7 +499,6 @@ export async function registerIssuedInvoice(
 
   const invoiceId = uuidv4();
   const invoiceNumber = await nextEntityNumber(client, entityId, 'invoice', 'INV', preReg.document_date as Date);
-  const total = money(preReg.x_total);
   await client.query(
     `INSERT INTO invoices (
        id, entity_id, invoice_number, customer_id, subtotal, tax_amount, total_amount,
@@ -429,7 +511,7 @@ export async function registerIssuedInvoice(
       paid ? '0.00' : total.toFixed(2), paid ? total.toFixed(2) : '0.00',
       preReg.currency_code ?? 'MXN', preReg.exchange_rate ?? 1,
       preReg.document_date, preReg.due_date ?? preReg.document_date,
-      paid ? 'paid' : 'sent', uuid, opts.description, userId,
+      paid ? 'paid' : 'sent', uuid, description, userId,
     ]
   );
   // One line for each credit of revenue, and no concept of the CFDI is the same line: its factor stays null and the
