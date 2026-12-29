@@ -33,7 +33,7 @@ import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLa
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
-import { downloadCfdiPdf, fromCfdiPreReg, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { NOT_STATED, downloadCfdiPdf, fromCfdiPreReg, type CfdiVisualModel } from '@/utils/cfdi-pdf';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 
 const SAMPLE_CFDI_XML = `<cfdi:Comprobante Version="4.0" TipoDeComprobante="I" MetodoPago="PPD" Total="17400.00" Moneda="MXN">
@@ -162,23 +162,23 @@ export const FiscalCfdiPage: React.FC = () => {
                         <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" spacing={1.5}>
                           <Box sx={{ minWidth: 0 }}>
                             <Stack direction="row" spacing={0.75} alignItems="center" flexWrap="wrap" useFlexGap>
-                              <Chip label={`Tipo ${item.tipo_comprobante}`} size="small" />
-                              <SoftLabel color={item.metodo_pago === 'PUE' ? 'success' : 'warning'}>{item.metodo_pago}</SoftLabel>
+                              <Chip label={`Tipo ${item.tipo_comprobante || NOT_STATED.toLowerCase()}`} size="small" />
+                              <SoftLabel color={item.metodo_pago === 'PUE' ? 'success' : 'warning'}>{item.metodo_pago || `Método: ${NOT_STATED.toLowerCase()}`}</SoftLabel>
                               <SoftLabel color={item.status === 'approved' ? 'success' : item.status === 'rejected' ? 'error' : 'info'}>
                                 {item.status}
                               </SoftLabel>
                               <Typography variant="caption" color="text.secondary" className="mono-num">
-                                {item.fecha} · Confianza {Math.round(item.confidence * 100)}%
+                                {item.fecha || NOT_STATED} · Confianza {Number.isFinite(item.confidence) ? `${Math.round(item.confidence * 100)}%` : NOT_STATED.toLowerCase()}
                               </Typography>
                             </Stack>
                             <Typography variant="subtitle2" sx={{ mt: 0.75 }}>
                               {item.emisor_nombre} ({item.emisor_rfc})
                             </Typography>
                             <Typography variant="caption" color="text.secondary" className="mono-num" display="block">
-                              UUID: {item.uuid}
+                              UUID: {item.uuid || NOT_STATED}
                             </Typography>
                             <Typography variant="body2" sx={{ mt: 0.75 }}>
-                              <strong>Cuenta sugerida:</strong> {item.suggested_account}
+                              <strong>Cuenta sugerida:</strong> {item.suggested_account || '—'}
                             </Typography>
                             <Typography variant="caption" color="text.secondary" display="block" sx={{ mt: 0.25 }}>
                               {item.classification_reason}

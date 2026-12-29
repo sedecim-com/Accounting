@@ -26,7 +26,7 @@ import { useApp } from '@/context/AppContext';
 import { SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { CfdiViewerDialog } from '@/components/CfdiViewerDialog';
-import { downloadCfdiPdf, fromCfdiPreReg, fromCustomerInvoice, type CfdiVisualModel } from '@/utils/cfdi-pdf';
+import { NOT_STATED, downloadCfdiPdf, fromCfdiPreReg, fromCustomerInvoice, type CfdiVisualModel } from '@/utils/cfdi-pdf';
 import { DEFAULT_PERIOD_FILTER, describePeriodFilter, matchesPeriodFilter, periodSlug, type PeriodFilterValue } from '@/utils/period-filter';
 
 export const ProfileExecutiveAuditPage: React.FC = () => {
@@ -46,8 +46,10 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
     const exp = trialBalance.filter((r) => r.account_type === 'expense').reduce((s, r) => s + r.ending_balance, 0);
     const net = rev - exp;
     const balanced = Math.abs(assets - (liab + eq + net)) < 0.01;
+    // With real data nothing gives these figures: they are not zero, they are not known.
+    if (apiConfig.mode === 'live') return { assets: NaN, cash: NaN, rev: NaN, net: NaN, margin: null, balanced: null };
     return { assets, cash, rev, net, margin: rev > 0 ? Math.round((net / rev) * 100) : 0, balanced };
-  }, [trialBalance]);
+  }, [apiConfig.mode, trialBalance]);
 
   const q = query.trim().toLowerCase();
 
@@ -162,10 +164,10 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
           <StatWidgetCard title="Caja y bancos" value={formatMoney(fin.cash, activeEntity.currency)} subtitle="Saldos en cuentas 1020-*" color="primary" icon={<Landmark size={20} />} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Utilidad neta" value={formatMoney(fin.net, activeEntity.currency)} subtitle={`Margen neto: ${fin.margin}%`} color="success" icon={<Scale size={20} />} />
+          <StatWidgetCard title="Utilidad neta" value={formatMoney(fin.net, activeEntity.currency)} subtitle={fin.margin === null ? NOT_STATED : `Margen neto: ${fin.margin}%`} color="success" icon={<Scale size={20} />} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
-          <StatWidgetCard title="Ecuación contable" value={fin.balanced ? 'Cuadrada' : 'Revisar'} subtitle={`Activo: ${formatMoney(fin.assets, activeEntity.currency)}`} color={fin.balanced ? 'success' : 'error'} icon={<CheckCircle2 size={20} />} />
+          <StatWidgetCard title="Ecuación contable" value={fin.balanced === null ? NOT_STATED : fin.balanced ? 'Cuadrada' : 'Revisar'} subtitle={`Activo: ${formatMoney(fin.assets, activeEntity.currency)}`} color={fin.balanced === null ? 'info' : fin.balanced ? 'success' : 'error'} icon={<CheckCircle2 size={20} />} />
         </Grid>
         <Grid size={{ xs: 6, md: 3 }}>
           <StatWidgetCard title="Atestaciones" value={anchors.length} subtitle={`${auditLog.length} decisiones en bitácora`} color="secondary" icon={<ShieldCheck size={20} />} />
@@ -265,14 +267,14 @@ export const ProfileExecutiveAuditPage: React.FC = () => {
                 <TableBody>
                   {filteredCfdi.map((c) => (
                     <TableRow key={c.id} hover>
-                      <TableCell className="mono-num" sx={{ fontSize: '0.74rem' }}>{c.uuid.slice(0, 18)}…</TableCell>
+                      <TableCell className="mono-num" sx={{ fontSize: '0.74rem' }}>{c.uuid ? `${c.uuid.slice(0, 18)}…` : NOT_STATED}</TableCell>
                       <TableCell>
                         <Typography variant="body2">{c.emisor_nombre}</Typography>
                         <Typography variant="caption" color="text.secondary" className="mono-num">{c.emisor_rfc} · {c.fecha}</Typography>
                       </TableCell>
                       <TableCell>
-                        <SoftLabel color={c.metodo_pago === 'PUE' ? 'success' : 'warning'}>{c.metodo_pago}</SoftLabel>{' '}
-                        <Chip label={`Tipo ${c.tipo_comprobante}`} size="small" variant="outlined" />
+                        <SoftLabel color={c.metodo_pago === 'PUE' ? 'success' : 'warning'}>{c.metodo_pago || `Método: ${NOT_STATED.toLowerCase()}`}</SoftLabel>{' '}
+                        <Chip label={`Tipo ${c.tipo_comprobante || NOT_STATED.toLowerCase()}`} size="small" variant="outlined" />
                       </TableCell>
                       <TableCell>
                         <Typography variant="caption" display="block" fontWeight={600}>{c.suggested_account}</Typography>

@@ -12,8 +12,8 @@ const entity = (entity_id: string, name: string) => ({
   ended_open_periods: 0, pending_drafts: 0, pending_questions: 0,
 });
 const invoiceOf = (id: string) => ({
-  id: `inv-${id}`, invoice_number: 'F-1', customer_name: `Cliente de ${id === A ? 'A' : 'B'}`, issue_date: '2026-12-01', due_date: '2026-12-31',
-  subtotal: 100, tax: 16, total: 116, balance_due: 0, currency: 'MXN', status: 'posted', cfdi_status: 'none',
+  id: `inv-${id}`, invoice_number: 'F-1', customer_name: `Cliente de ${id === A ? 'A' : 'B'}`, invoice_date: '2026-12-01T00:00:00.000Z', due_date: '2026-12-31T00:00:00.000Z',
+  subtotal: '100.0000', tax_amount: '16.0000', total_amount: '116.0000', amount_due: '0.0000', currency_code: 'MXN', status: 'paid', cfdi_status: null,
 });
 const LIST_INVOICES = {
   id: 'op-invoices', key: 'GET /v1/invoices', method: 'GET', path: '/v1/invoices', summary: 'List invoices', tag: 'invoices', dominioCode: '04',

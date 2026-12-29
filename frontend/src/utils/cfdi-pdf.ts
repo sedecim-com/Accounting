@@ -5,7 +5,7 @@ export interface CfdiVisualModel {
   version: string;
   serie: string;
   folio: string;
-  tipo: 'I' | 'E' | 'P' | 'N';
+  tipo: CfdiPreRegistration['tipo_comprobante'];
   tipoLabel: string;
   fecha: string;
   fechaTimbrado: string;
@@ -17,7 +17,7 @@ export interface CfdiVisualModel {
   receptorNombre: string;
   receptorUsoCfdi: string;
   formaPago: string;
-  metodoPago: 'PUE' | 'PPD';
+  metodoPago: CfdiPreRegistration['metodo_pago'];
   moneda: string;
   subtotal: number;
   iva: number;
@@ -33,6 +33,9 @@ export interface CfdiVisualModel {
   xmlRaw: string;
   isSimulated: boolean;
 }
+
+/** What the installation did not state, in the view and in the PDF. An RFC or a name is left blank. */
+export const NOT_STATED = 'No informado';
 
 const TIPO_MAP: Record<string, string> = {
   I: 'I — Ingreso',
@@ -81,8 +84,9 @@ export function amountToSpanishWords(amount: number, currency = 'MXN'): string {
     return [hStr, rStr].filter(Boolean).join(' ');
   };
 
-  const intPart = Math.floor(Math.abs(amount));
-  const cents = String(Math.round((Math.abs(amount) - intPart) * 100)).padStart(2, '0');
+  const totalCents = Math.round(Math.abs(amount) * 100);
+  const intPart = Math.floor(totalCents / 100);
+  const cents = String(totalCents % 100).padStart(2, '0');
   if (intPart === 0) return `CERO PESOS ${cents}/100 ${currency === 'MXN' ? 'M.N.' : currency}`;
 
   const millions = Math.floor(intPart / 1_000_000);
@@ -159,12 +163,18 @@ export function fromCfdiPreReg(
   entityRfc = '',
   options?: { mode?: 'demo' | 'live' },
 ): CfdiVisualModel {
-  const subtotal = pre.subtotal ?? (pre.tipo_comprobante === 'P' ? 0 : Number((pre.total / 1.16).toFixed(2)));
-  const iva = pre.iva ?? (pre.tipo_comprobante === 'P' ? 0 : Number((pre.total - subtotal).toFixed(2)));
+  const isLive = options?.mode === 'live';
+  // With real data nothing is worked out or made up: what the row does not say is said to be missing.
+  const orDemo = (stated: string | undefined, demo: string, missing = NOT_STATED) => stated || (isLive ? missing : demo);
+  const subtotal = pre.subtotal ?? (isLive ? NaN : pre.tipo_comprobante === 'P' ? 0 : Number((pre.total / 1.16).toFixed(2)));
+  const iva = pre.iva ?? (isLive ? NaN : pre.tipo_comprobante === 'P' ? 0 : Number((pre.total - subtotal).toFixed(2)));
+  const moneda = orDemo(pre.moneda, 'MXN', '');
   const conceptos: CfdiConcepto[] =
     pre.conceptos && pre.conceptos.length > 0
       ? pre.conceptos
-      : [
+      : isLive
+        ? []
+        : [
           {
             clave_prod_serv: pre.tipo_comprobante === 'P' ? '84111506' : '81112101',
             cantidad: 1,
@@ -177,7 +187,6 @@ export function fromCfdiPreReg(
           },
         ];
 
-  const isLive = options?.mode === 'live';
   const hasRealStamps = Boolean(pre.sello_cfdi && pre.sello_sat);
   const isSimulated = !hasRealStamps;
   // SECURITY: Never fabricate fake SAT digital stamps in live mode.
@@ -189,7 +198,8 @@ export function fromCfdiPreReg(
   // The entity's name and RFC go together, and only on a CFDI somebody else is known to
   // have issued that says nothing of its receiver: a receiver that is named never gets the
   // RFC of the entity, and an issuer with no RFC may be the entity itself.
-  const issuerRfc = (pre.emisor_rfc ?? '').trim().toUpperCase();
+  const emisorRfc = (pre.emisor_rfc ?? '').trim();
+  const issuerRfc = emisorRfc.toUpperCase();
   const ownRfc = entityRfc.trim().toUpperCase();
   const isEntity = pre.receptor_rfc
     ? pre.receptor_rfc === entityRfc
@@ -197,7 +207,7 @@ export function fromCfdiPreReg(
   const recRfc = pre.receptor_rfc || (isEntity ? entityRfc : '');
   const recNom = pre.receptor_nombre || (isEntity ? entityName : '');
   const satVerifyUrl = hasRealStamps
-    ? `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${pre.uuid}&re=${pre.emisor_rfc}&rr=${recRfc}&tt=${pre.total.toFixed(2)}&fe=${selloCfdi.slice(-8)}`
+    ? `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${pre.uuid}&re=${emisorRfc}&rr=${recRfc}&tt=${pre.total.toFixed(2)}&fe=${selloCfdi.slice(-8)}`
     : `SIMULACION-NO-VALIDA-SAT:${pre.uuid}`;
   const cadenaOriginal = hasRealStamps
     ? `||1.1|${pre.uuid}|${fechaTimbrado}|SAT970701NN3|${selloCfdi}|${noCertSat}||`
@@ -206,26 +216,26 @@ export function fromCfdiPreReg(
   const base: Omit<CfdiVisualModel, 'xmlRaw'> = {
     uuid: pre.uuid,
     version: '4.0',
-    serie: pre.serie || 'A',
-    folio: pre.folio || pre.id.slice(-4).toUpperCase(),
+    serie: orDemo(pre.serie, 'A', ''),
+    folio: orDemo(pre.folio, pre.id.slice(-4).toUpperCase(), ''),
     tipo: pre.tipo_comprobante,
-    tipoLabel: TIPO_MAP[pre.tipo_comprobante] || pre.tipo_comprobante,
+    tipoLabel: TIPO_MAP[pre.tipo_comprobante] || pre.tipo_comprobante || NOT_STATED,
     fecha: pre.fecha,
     fechaTimbrado,
-    lugarExpedicion: pre.lugar_expedicion || '06600',
-    emisorRfc: pre.emisor_rfc,
-    emisorNombre: pre.emisor_nombre,
-    emisorRegimen: pre.emisor_regimen || '601 - General de Ley Personas Morales',
+    lugarExpedicion: orDemo(pre.lugar_expedicion, '06600'),
+    emisorRfc,
+    emisorNombre: pre.emisor_nombre ?? '',
+    emisorRegimen: orDemo(pre.emisor_regimen, '601 - General de Ley Personas Morales'),
     receptorRfc: recRfc,
     receptorNombre: recNom,
-    receptorUsoCfdi: pre.receptor_uso_cfdi || (pre.tipo_comprobante === 'P' ? 'CP01 - Pagos' : 'G03 - Gastos en general'),
-    formaPago: pre.forma_pago || (pre.metodo_pago === 'PPD' ? '99 - Por definir' : '03 - Transferencia electrónica de fondos'),
+    receptorUsoCfdi: orDemo(pre.receptor_uso_cfdi, pre.tipo_comprobante === 'P' ? 'CP01 - Pagos' : 'G03 - Gastos en general'),
+    formaPago: orDemo(pre.forma_pago, pre.metodo_pago === 'PPD' ? '99 - Por definir' : '03 - Transferencia electrónica de fondos'),
     metodoPago: pre.metodo_pago,
-    moneda: pre.moneda || 'MXN',
+    moneda,
     subtotal,
     iva,
     total: pre.total,
-    totalEnLetra: amountToSpanishWords(pre.total, pre.moneda || 'MXN'),
+    totalEnLetra: moneda && Number.isFinite(pre.total) ? amountToSpanishWords(pre.total, moneda) : NOT_STATED,
     conceptos,
     noCertificadoEmisor: noCertEmisor,
     noCertificadoSat: noCertSat,
@@ -244,6 +254,8 @@ export function fromCustomerInvoice(
   entityRfc: string,
   options?: { mode?: 'demo' | 'live' },
 ): CfdiVisualModel {
+  // The list gives neither the method nor the lines, and a balance does not tell the method.
+  const isLive = options?.mode === 'live';
   return fromCfdiPreReg(
     {
       id: inv.id,
@@ -260,8 +272,8 @@ export function fromCustomerInvoice(
       iva: inv.tax,
       total: inv.total,
       moneda: inv.currency,
-      metodo_pago: inv.balance_due > 0 ? 'PPD' : 'PUE',
-      conceptos: [
+      metodo_pago: isLive ? '' : inv.balance_due > 0 ? 'PPD' : 'PUE',
+      conceptos: isLive ? [] : [
         {
           clave_prod_serv: '80101500',
           cantidad: 1,
@@ -290,6 +302,7 @@ export function fromVendorBill(
   entityRfc: string,
   options?: { mode?: 'demo' | 'live' },
 ): CfdiVisualModel {
+  const isLive = options?.mode === 'live';
   return fromCfdiPreReg(
     {
       id: bill.id,
@@ -306,8 +319,8 @@ export function fromVendorBill(
       iva: bill.tax,
       total: bill.total,
       moneda: bill.currency,
-      metodo_pago: bill.balance_due > 0 ? 'PPD' : 'PUE',
-      conceptos: [
+      metodo_pago: isLive ? '' : bill.balance_due > 0 ? 'PPD' : 'PUE',
+      conceptos: isLive ? [] : [
         {
           clave_prod_serv: '81112101',
           cantidad: 1,
@@ -429,6 +442,7 @@ function wrapText(text: string, maxChars: number): string[] {
 }
 
 function moneyTxt(v: number, cur: string): string {
+  if (!Number.isFinite(v)) return NOT_STATED;
   return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ${cur}`;
 }
 
@@ -459,13 +473,13 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
     '1 1 1',
   );
   text(48, 725, `${model.emisorNombre.slice(0, 62)}  |  RFC: ${model.emisorRfc}`, 9, 'F1', '0.92 0.96 0.98');
-  text(48, 713, `Serie/Folio: ${model.serie}-${model.folio}   |   Tipo: ${model.tipoLabel}   |   Expedicion CP: ${model.lugarExpedicion}`, 8, 'F1', '0.78 0.85 0.88');
+  text(48, 713, `Serie/Folio: ${folioOf(model) || NOT_STATED}   |   Tipo: ${model.tipoLabel}   |   Expedicion CP: ${model.lugarExpedicion}`, 8, 'F1', '0.78 0.85 0.88');
 
   // Folio Fiscal & Dates Box
   rect(36, 650, 540, 48, '0.96 0.97 0.98', '0.84 0.87 0.90');
   text(46, 684, 'FOLIO FISCAL (UUID):', 7.5, 'F2', '0.39 0.45 0.51');
-  text(142, 684, model.uuid, 8.5, 'F3', '0.11 0.15 0.18');
-  text(46, 670, `Fecha Emision: ${model.fecha}   |   Fecha Timbrado: ${model.fechaTimbrado}`, 8, 'F1');
+  text(142, 684, model.uuid || NOT_STATED, 8.5, 'F3', '0.11 0.15 0.18');
+  text(46, 670, `Fecha Emision: ${model.fecha || NOT_STATED}   |   Fecha Timbrado: ${model.fechaTimbrado}`, 8, 'F1');
   text(46, 658, `No. Cert. Emisor: ${model.noCertificadoEmisor}   |   No. Cert. SAT: ${model.noCertificadoSat}`, 7.5, 'F3', '0.39 0.45 0.51');
 
   // Emisor & Receptor columns
@@ -483,7 +497,7 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
 
   // Payment terms band
   rect(36, 548, 540, 22, '0.96 0.97 0.98', '0.84 0.87 0.90');
-  text(44, 556, `Metodo de Pago: ${model.metodoPago}   |   Forma de Pago: ${model.formaPago.slice(0, 46)}   |   Moneda: ${model.moneda}`, 8, 'F2');
+  text(44, 556, `Metodo de Pago: ${model.metodoPago || NOT_STATED}   |   Forma de Pago: ${model.formaPago.slice(0, 46)}   |   Moneda: ${model.moneda || NOT_STATED}`, 8, 'F2');
 
   // Conceptos Table Header
   let y = 524;
@@ -496,12 +510,16 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   text(508, y + 6, 'Importe', 7.5, 'F2', '1 1 1');
   y -= 18;
 
+  if (model.conceptos.length === 0) {
+    text(42, y + 5, `Conceptos: ${NOT_STATED}`, 7.8, 'F1');
+    y -= 18;
+  }
   for (const c of model.conceptos.slice(0, 8)) {
     const descLines = wrapText(c.descripcion, 46).slice(0, 2);
     const rowH = descLines.length > 1 ? 26 : 18;
     rect(36, y - (rowH - 18), 540, rowH, '1 1 1', '0.86 0.88 0.90');
     text(42, y + 5, c.clave_prod_serv, 7.5, 'F3');
-    text(94, y + 5, String(c.cantidad), 7.5, 'F3');
+    text(94, y + 5, Number.isFinite(c.cantidad) ? String(c.cantidad) : '-', 7.5, 'F3');
     text(124, y + 5, c.clave_unidad, 7.5, 'F3');
     descLines.forEach((dl, idx) => text(168, y + 5 - idx * 10, dl, 7.8, 'F1'));
     text(430, y + 5, moneyTxt(c.valor_unitario, ''), 7.5, 'F3');
@@ -514,12 +532,17 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   rect(36, y - 48, 336, 56, '0.97 0.97 0.95', '0.82 0.84 0.86');
   text(44, y - 6, 'IMPORTE CON LETRA:', 7.5, 'F2', '0.30 0.35 0.40');
   wrapText(model.totalEnLetra, 62).slice(0, 2).forEach((wl, i) => text(44, y - 19 - i * 11, wl, 7.8, 'F2'));
-  text(44, y - 42, model.metodoPago === 'PPD' ? 'IVA PPD: Acreditable/Trasladable contra REP (flujo de efectivo).' : 'IVA PUE: Efecto en flujo de efectivo inmediato.', 7, 'F1', '0.35 0.40 0.45');
+  const vatNote = {
+    PPD: 'IVA PPD: Acreditable/Trasladable contra REP (flujo de efectivo).',
+    PUE: 'IVA PUE: Efecto en flujo de efectivo inmediato.',
+    '': `Metodo de pago: ${NOT_STATED}`,
+  }[model.metodoPago];
+  text(44, y - 42, vatNote, 7, 'F1', '0.35 0.40 0.45');
 
   rect(380, y - 48, 196, 56, '1 1 1', '0.82 0.84 0.86');
   text(388, y - 8, 'Subtotal:', 8, 'F1');
   text(482, y - 8, moneyTxt(model.subtotal, model.moneda), 8, 'F3');
-  text(388, y - 22, 'IVA (16%):', 8, 'F1');
+  text(388, y - 22, 'Impuestos:', 8, 'F1');
   text(482, y - 22, moneyTxt(model.iva, model.moneda), 8, 'F3');
   line(386, y - 29, 570, y - 29, '0.60 0.65 0.70');
   text(388, y - 42, 'TOTAL:', 9.5, 'F2', '0.00 0.47 0.40');
@@ -605,10 +628,16 @@ export function generateCfdiPdfBytes(model: CfdiVisualModel): Uint8Array {
   return encoder.encode(body);
 }
 
+/** Series and folio of a document, or only the one it states. */
+export const folioOf = (model: Pick<CfdiVisualModel, 'serie' | 'folio'>): string => [model.serie, model.folio].filter(Boolean).join('-');
+
+const fileNameOf = (model: CfdiVisualModel, extension: 'pdf' | 'xml'): string =>
+  `${['CFDI', folioOf(model), model.uuid.slice(0, 8)].filter(Boolean).join('_')}.${extension}`;
+
 export function downloadCfdiPdf(model: CfdiVisualModel): string {
   const bytes = generateCfdiPdfBytes(model);
   const blob = new Blob([bytes as unknown as BlobPart], { type: 'application/pdf' });
-  const filename = `CFDI_${model.serie}-${model.folio}_${model.uuid.slice(0, 8)}.pdf`;
+  const filename = fileNameOf(model, 'pdf');
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -620,7 +649,7 @@ export function downloadCfdiPdf(model: CfdiVisualModel): string {
 
 export function downloadCfdiXml(model: CfdiVisualModel): string {
   const blob = new Blob([model.xmlRaw], { type: 'application/xml;charset=utf-8;' });
-  const filename = `CFDI_${model.serie}-${model.folio}_${model.uuid.slice(0, 8)}.xml`;
+  const filename = fileNameOf(model, 'xml');
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;

@@ -23,6 +23,7 @@ import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Landmark, Print
 import { useApp } from '@/context/AppContext';
 import { DEMO_MONTHLY_FINANCIALS } from '@/data/demo-data';
 import { SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
+import { FiguresNotRead } from '@/components/FiguresNotRead';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import {
   DEFAULT_PERIOD_FILTER,
@@ -44,6 +45,7 @@ interface BoardFinding {
 export const ProfileBoardPage: React.FC = () => {
   const navigate = useNavigate();
   const {
+    apiConfig,
     activeEntity,
     trialBalance,
     closeStatus,
@@ -60,6 +62,7 @@ export const ProfileBoardPage: React.FC = () => {
 
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
 
+  const live = apiConfig.mode === 'live';
   const filteredMonthly = useMemo(
     () => DEMO_MONTHLY_FINANCIALS.filter((m) => matchesPeriodFilter(m.period, periodFilter)),
     [periodFilter],
@@ -81,8 +84,10 @@ export const ProfileBoardPage: React.FC = () => {
     const cxpOpen = bills.filter((b) => matchesPeriodFilter(b.issue_date, periodFilter)).reduce((s, b) => s + b.balance_due, 0);
     const marginPct = rev > 0 ? ((netIncome / rev) * 100).toFixed(1) : '0.0';
     const isBalanced = Math.abs(assets - (liab + equity + (revBase - expBase))) < 0.01;
+    // With real data nothing gives these figures: they are not zero, they are not known.
+    if (live) return { assets: NaN, cash: NaN, liab: NaN, equity: NaN, rev: NaN, exp: NaN, netIncome: NaN, marginPct: '—', ivaPpdAsset: 0, ivaPpdLiab: 0, cxcOpen, cxpOpen, isBalanced: false };
     return { assets, cash, liab, equity: equity + (revBase - expBase), rev, exp, netIncome, marginPct, ivaPpdAsset, ivaPpdLiab, cxcOpen, cxpOpen, isBalanced };
-  }, [trialBalance, invoices, bills, periodFilter, filteredMonthly]);
+  }, [live, trialBalance, invoices, bills, periodFilter, filteredMonthly]);
 
   const findings = useMemo<BoardFinding[]>(() => {
     const list: BoardFinding[] = [];
@@ -95,7 +100,7 @@ export const ProfileBoardPage: React.FC = () => {
         impact: closeStatus.blockers.map((b) => b.label).join(' · '),
         recommendation: 'Instruir al Autorizador (Perfil 4) y Contraloría a liberar bloqueos antes del corte fiscal.',
       });
-    } else {
+    } else if (!live || closeStatus.can_close) {
       list.push({
         id: 'f-close-ok',
         severity: 'success',
@@ -145,16 +150,16 @@ export const ProfileBoardPage: React.FC = () => {
       });
     }
 
-    list.push({
+    if (!live) list.push({
       id: 'f-integrity',
       severity: 'success',
       category: 'Integridad del libro mayor',
       title: `Ecuación contable cuadrada y ${anchors.length} sello(s) criptográficos activos`,
-      impact: `Activo = Pasivo + Capital (${formatMoney(summary.assets, activeEntity.currency)}). Último anclaje: ${anchors[0]?.chain}.`,
+      impact: `Activo = Pasivo + Capital (${formatMoney(summary.assets, activeEntity.currency)}).${anchors[0] ? ` Último anclaje: ${anchors[0].chain}.` : ''}`,
       recommendation: 'Continuar sellado criptográfico en cada cierre mensual.',
     });
     return list;
-  }, [activeEntity.currency, aiDrafts, anchors, closeStatus, inventoryItems, ocrDocuments, ruleProposals, summary]);
+  }, [live, activeEntity.currency, aiDrafts, anchors, closeStatus, inventoryItems, ocrDocuments, ruleProposals, summary]);
 
   const materialOps = useMemo(() => {
     const topEntries = [...journalEntries]
@@ -191,7 +196,7 @@ export const ProfileBoardPage: React.FC = () => {
       `- Utilidad neta: ${formatMoney(summary.netIncome, activeEntity.currency)} (Margen ${summary.marginPct}%)`,
       `- Caja y bancos: ${formatMoney(summary.cash, activeEntity.currency)}`,
       `- Capital contable: ${formatMoney(summary.equity, activeEntity.currency)}`,
-      `- Ecuación contable: ${summary.isBalanced ? 'Cuadrada (is_balanced: true)' : 'Requiere revisión'}`,
+      `- Ecuación contable: ${live ? 'No informado' : summary.isBalanced ? 'Cuadrada (is_balanced: true)' : 'Requiere revisión'}`,
       '',
       '## Hallazgos sobre Estados Financieros',
       ...findings.map((f) => `- **[${f.category}] ${f.title}**: ${f.impact} _Acción:_ ${f.recommendation}`),
@@ -236,7 +241,7 @@ export const ProfileBoardPage: React.FC = () => {
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={filteredMonthly.length}
+        resultCount={live ? undefined : filteredMonthly.length}
         resultLabel="meses"
       />
 
@@ -295,7 +300,7 @@ export const ProfileBoardPage: React.FC = () => {
               subheader={`${describePeriodFilter(periodFilter)} · Ingresos, gastos y utilidad (${activeEntity.currency})`}
             />
             <CardContent sx={{ height: 360, pt: 0 }}>
-              <ResponsiveContainer width="100%" height="100%">
+              {live ? <FiguresNotRead /> : <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={filteredMonthly.length > 0 ? filteredMonthly : DEMO_MONTHLY_FINANCIALS}>
                   <defs>
                     <linearGradient id="boardRev" x1="0" y1="0" x2="0" y2="1">
@@ -320,7 +325,7 @@ export const ProfileBoardPage: React.FC = () => {
                   <Area isAnimationActive={false} type="monotone" dataKey="gastos" name="Gastos" stroke="#FFAB00" strokeWidth={2.2} fill="url(#boardExp)" />
                   <Area isAnimationActive={false} type="monotone" dataKey="utilidad" name="Utilidad" stroke="#00B8D9" strokeWidth={2.5} fill="url(#boardNet)" />
                 </AreaChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer>}
             </CardContent>
           </Card>
         </Grid>

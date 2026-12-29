@@ -224,10 +224,11 @@ export const KnowledgeLinkButton: React.FC<{
   );
 };
 
+/** An amount nobody stated is a dash, and one whose currency nobody stated carries none. */
 export function formatMoney(value: number, currency = 'MXN'): string {
+  if (!Number.isFinite(Number(value))) return '—';
   return new Intl.NumberFormat('es-MX', {
-    style: 'currency',
-    currency,
+    ...(currency ? { style: 'currency' as const, currency } : {}),
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
   }).format(value);

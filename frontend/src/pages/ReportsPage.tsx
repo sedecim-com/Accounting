@@ -27,6 +27,7 @@ import { useApp } from '@/context/AppContext';
 import { DEMO_MONTHLY_FINANCIALS } from '@/data/demo-data';
 import { KnowledgeLinkButton, SoftLabel, formatMoney } from '@/components/SoftLabel';
 import { DomainCapabilitiesButton } from '@/components/DomainCapabilitiesDrawer';
+import { FiguresNotRead } from '@/components/FiguresNotRead';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import {
   DEFAULT_PERIOD_FILTER,
@@ -48,12 +49,13 @@ const agingBucket = (dueDate: string) => {
 };
 
 export const ReportsPage: React.FC = () => {
-  const { activeEntity, trialBalance, journalEntries, invoices, bills } = useApp();
+  const { apiConfig, activeEntity, trialBalance, journalEntries, invoices, bills } = useApp();
   const [tab, setTab] = useState(0);
   const [incomeMode, setIncomeMode] = useState<'function' | 'nature'>('function');
   const [ledgerAccount, setLedgerAccount] = useState<string>('1020-01');
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
 
+  const live = apiConfig.mode === 'live';
   const filteredMonthly = useMemo(
     () => DEMO_MONTHLY_FINANCIALS.filter((m) => matchesPeriodFilter(m.period, periodFilter)),
     [periodFilter],
@@ -197,7 +199,7 @@ export const ReportsPage: React.FC = () => {
         <Stack direction="row" spacing={1} flexWrap="wrap" useFlexGap>
           <KnowledgeLinkButton label="Guía 08" docId="guia-08-informes-financieros" />
           <DomainCapabilitiesButton domainCode="08" />
-          <Button size="small" variant="outlined" startIcon={<Download size={15} />} onClick={exportCsv}>
+          <Button size="small" variant="outlined" startIcon={<Download size={15} />} onClick={exportCsv} disabled={live}>
             Exportar Balanza CSV
           </Button>
         </Stack>
@@ -206,7 +208,7 @@ export const ReportsPage: React.FC = () => {
       <PeriodFilterBar
         value={periodFilter}
         onChange={setPeriodFilter}
-        resultCount={filteredMonthly.length}
+        resultCount={live ? undefined : filteredMonthly.length}
         resultLabel="periodos mensuales incluidos"
       />
 
@@ -219,7 +221,9 @@ export const ReportsPage: React.FC = () => {
           <Tab label="Flujo y antigüedad CxC/CxP" />
         </Tabs>
 
-        {tab === 0 && (
+        {live && <CardContent><FiguresNotRead /></CardContent>}
+
+        {!live && tab === 0 && (
           <CardContent>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
               <Typography variant="body2" color="text.secondary">
@@ -273,7 +277,7 @@ export const ReportsPage: React.FC = () => {
           </CardContent>
         )}
 
-        {tab === 1 && (
+        {!live && tab === 1 && (
           <CardContent>
             <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 2 }}>
               <Typography variant="subtitle1">Ecuación contable: Activo = Pasivo + Capital + Resultado</Typography>
@@ -329,7 +333,7 @@ export const ReportsPage: React.FC = () => {
           </CardContent>
         )}
 
-        {tab === 2 && (
+        {!live && tab === 2 && (
           <CardContent>
             <Stack direction="row" justifyContent="space-between" alignItems="center" flexWrap="wrap" gap={1} sx={{ mb: 2 }}>
               <Typography variant="body2" color="text.secondary">
@@ -406,7 +410,7 @@ export const ReportsPage: React.FC = () => {
           </CardContent>
         )}
 
-        {tab === 3 && (
+        {!live && tab === 3 && (
           <CardContent>
             <Stack direction={{ xs: 'column', sm: 'row' }} justifyContent="space-between" alignItems={{ sm: 'center' }} spacing={1.5} sx={{ mb: 2 }}>
               <TextField
@@ -470,7 +474,7 @@ export const ReportsPage: React.FC = () => {
         {tab === 4 && (
           <CardContent>
             <Grid container spacing={2.5}>
-              <Grid size={{ xs: 12 }}>
+              {!live && <Grid size={{ xs: 12 }}>
                 <Card variant="outlined">
                   <CardHeader title="Flujo de efectivo (método indirecto)" subheader="GET /v1/reports/cash-flow · NIF B-2 / ASC 230" />
                   <CardContent sx={{ pt: 0 }}>
@@ -488,7 +492,7 @@ export const ReportsPage: React.FC = () => {
                     </Stack>
                   </CardContent>
                 </Card>
-              </Grid>
+              </Grid>}
               <Grid size={{ xs: 12 }}>
                 <Card variant="outlined">
                   <CardHeader

@@ -15,12 +15,12 @@ const entity = (entity_id: string, name: string, rfc?: string) => ({
 /** What the API holds of each entity: a pre-registration that says nothing of its receiver, and an invoice. */
 const rowsOf = (id: string): Record<string, unknown[]> => ({
   '/v1/xml/pre-registrations': [{
-    id: `pre-${id}`, uuid: `U-${id}`, tipo_comprobante: 'I', emisor_rfc: 'VEN200101AB2', emisor_nombre: `Vendedor de ${id === A ? 'A' : 'B'}`,
-    fecha: '2026-12-01', total: 116, metodo_pago: 'PUE', suggested_account: '6100', classification_reason: '', confidence: 1, status: 'pending',
+    id: `pre-${id}`, cfdi_uuid: `U-${id}`, document_type: 'bill', emisor_rfc: 'VEN200101AB2', emisor_nombre: `Vendedor de ${id === A ? 'A' : 'B'}`,
+    document_date: '2026-12-01T00:00:00.000Z', total_amount: '116.0000', currency_code: 'MXN', status: 'ready', lines: [],
   }],
   '/v1/invoices': [{
-    id: `inv-${id}`, invoice_number: `F-${id}`, customer_name: 'Cliente', issue_date: '2026-12-01', due_date: '2026-12-31',
-    subtotal: 100, tax: 16, total: 116, balance_due: 0, currency: 'MXN', status: 'posted', cfdi_status: 'none',
+    id: `inv-${id}`, invoice_number: `F-${id}`, customer_name: 'Cliente', invoice_date: '2026-12-01T00:00:00.000Z', due_date: '2026-12-31T00:00:00.000Z',
+    subtotal: '100.0000', tax_amount: '16.0000', total_amount: '116.0000', amount_due: '0.0000', currency_code: 'MXN', status: 'paid', cfdi_status: null,
   }],
 });
 

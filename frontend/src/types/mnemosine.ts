@@ -335,7 +335,8 @@ export interface CfdiPreRegistration {
   uuid: string;
   serie?: string;
   folio?: string;
-  tipo_comprobante: 'I' | 'E' | 'P' | 'N';
+  /** Blank: the installation does not state it. So is a blank method, or an amount that is NaN. */
+  tipo_comprobante: 'I' | 'E' | 'P' | 'N' | '';
   emisor_rfc: string;
   emisor_nombre: string;
   emisor_regimen?: string;
@@ -349,7 +350,7 @@ export interface CfdiPreRegistration {
   total: number;
   moneda: string;
   forma_pago?: string;
-  metodo_pago: 'PUE' | 'PPD';
+  metodo_pago: 'PUE' | 'PPD' | '';
   conceptos?: CfdiConcepto[];
   xml_raw?: string;
   sello_cfdi?: string;

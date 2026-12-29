@@ -33,6 +33,7 @@ import { useApp } from '@/context/AppContext';
 import { DEMO_MONTHLY_FINANCIALS } from '@/data/demo-data';
 import { kbIndex } from '@/services/kb-service';
 import { KnowledgeLinkButton, SoftLabel, StatWidgetCard, formatMoney } from '@/components/SoftLabel';
+import { FiguresNotRead } from '@/components/FiguresNotRead';
 import { PeriodFilterBar } from '@/components/PeriodFilterBar';
 import { DEFAULT_PERIOD_FILTER, matchesPeriodFilter, type PeriodFilterValue } from '@/utils/period-filter';
 
@@ -44,7 +45,7 @@ const periodBadge = (status?: string) => {
 
 export const PortfolioPage: React.FC = () => {
   const navigate = useNavigate();
-  const { entities, activeEntity, setActiveEntityId, aiDrafts, aiQuestions, closeStatus } = useApp();
+  const { apiConfig, entities, activeEntity, setActiveEntityId, aiDrafts, aiQuestions, closeStatus } = useApp();
   const [periodFilter, setPeriodFilter] = useState<PeriodFilterValue>(DEFAULT_PERIOD_FILTER);
   const chartRows = useMemo(
     () => DEMO_MONTHLY_FINANCIALS.filter((m) => matchesPeriodFilter(m.period, periodFilter)),
@@ -272,11 +273,11 @@ export const PortfolioPage: React.FC = () => {
         <Grid size={{ xs: 12, lg: 5 }}>
           <Card sx={{ height: '100%' }}>
             <CardHeader
-              title="Evolución mensual (Demo)"
+              title={apiConfig.mode === 'live' ? 'Evolución mensual' : 'Evolución mensual (Demo)'}
               subheader={`${activeEntity.name} · Ingresos vs gastos en ${activeEntity.currency}`}
             />
             <CardContent sx={{ height: 270, pt: 1 }}>
-              <ResponsiveContainer width="100%" height="100%">
+              {apiConfig.mode === 'live' ? <FiguresNotRead /> : <ResponsiveContainer width="100%" height="100%">
                 <AreaChart data={chartRows.length > 0 ? chartRows : DEMO_MONTHLY_FINANCIALS}>
                   <defs>
                     <linearGradient id="mneRevGrad" x1="0" y1="0" x2="0" y2="1">
@@ -295,7 +296,7 @@ export const PortfolioPage: React.FC = () => {
                   <Area isAnimationActive={false} type="monotone" dataKey="ingresos" name="Ingresos" stroke="#00A76F" strokeWidth={2.5} fill="url(#mneRevGrad)" />
                   <Area isAnimationActive={false} type="monotone" dataKey="gastos" name="Gastos" stroke="#FFAB00" strokeWidth={2.5} fill="url(#mneExpGrad)" />
                 </AreaChart>
-              </ResponsiveContainer>
+              </ResponsiveContainer>}
             </CardContent>
           </Card>
         </Grid>

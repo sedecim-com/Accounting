@@ -68,6 +68,22 @@ import {
   buildVoidJournalEntryPayload,
   isUuid,
 } from '@/services/mnemosine-contracts';
+import {
+  type ApiRow,
+  billFromApi,
+  closeStatusFromApi,
+  draftFromApi,
+  employeeFromApi,
+  entityFromApi,
+  entryFromApi,
+  invoiceFromApi,
+  partyFromApi,
+  payPeriodFromApi,
+  preRegistrationFromApi,
+  questionFromApi,
+  ruleFromApi,
+  webhookFromApi,
+} from '@/services/live-rows';
 import type {
   AccountItem,
   AdminIntegrationItem,
@@ -99,6 +115,8 @@ import type {
 } from '@/types/mnemosine';
 
 interface ToastState {
+  /** Each notice counts its own time on screen. */
+  number: number;
   open: boolean;
   message: string;
   severity: 'success' | 'info' | 'warning' | 'error';
@@ -276,7 +294,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [accounts, setAccounts] = useState<AccountItem[]>(() => (isInitialLive ? [] : DEMO_ACCOUNTS));
   const [journalEntries, setJournalEntries] = useState<JournalEntry[]>(() => (isInitialLive ? [] : DEMO_JOURNAL_ENTRIES));
   const [extraPostedEntries, setExtraPostedEntries] = useState<JournalEntry[]>([]);
-  const [liveTrialBalance, setLiveTrialBalance] = useState<TrialBalanceRow[]>([]);
   const [closeStatus, setCloseStatus] = useState<PeriodCloseStatus>(() =>
     isInitialLive ? EMPTY_LIVE_CLOSE_STATUS : DEMO_CLOSE_STATUS,
   );
@@ -314,10 +331,10 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const [auditLog, setAuditLog] = useState<AuditDecisionLog[]>(() => (isInitialLive ? [] : DEMO_AUDIT_LOG));
   const [validations, setValidations] = useState<Record<string, FichaValidationRecord>>(() => loadValidationOverrides());
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
-  const [toast, setToast] = useState<ToastState>({ open: false, message: '', severity: 'info' });
+  const [toast, setToast] = useState<ToastState>({ number: 0, open: false, message: '', severity: 'info' });
 
   const notify = useCallback((message: string, severity: ToastState['severity'] = 'success') => {
-    setToast({ open: true, message, severity });
+    setToast((t) => ({ open: true, message, severity, number: t.number + 1 }));
   }, []);
 
   /**
@@ -344,7 +361,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAccounts([]);
     setJournalEntries([]);
     setExtraPostedEntries([]);
-    setLiveTrialBalance([]);
     setCloseStatus(EMPTY_LIVE_CLOSE_STATUS);
     setBankLines([]);
     setCustomers([]);
@@ -380,7 +396,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     setAccounts(DEMO_ACCOUNTS);
     setJournalEntries(DEMO_JOURNAL_ENTRIES);
     setExtraPostedEntries([]);
-    setLiveTrialBalance([]);
     setCloseStatus(DEMO_CLOSE_STATUS);
     setBankLines(DEMO_BANK_LINES);
     setCustomers(DEMO_CUSTOMERS);
@@ -491,7 +506,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   // Dynamically reflect newly posted entries / approved AI drafts into the Trial Balance (demo only)
   const trialBalance = useMemo<TrialBalanceRow[]>(() => {
     if (apiConfig.mode === 'live') {
-      return liveTrialBalance;
+      return [];
     }
     const map = new Map<string, TrialBalanceRow>();
     for (const row of DEMO_TRIAL_BALANCE) {
@@ -519,7 +534,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       }
     }
     return Array.from(map.values()).sort((a, b) => a.account_code.localeCompare(b.account_code));
-  }, [apiConfig.mode, liveTrialBalance, extraPostedEntries, accounts]);
+  }, [apiConfig.mode, extraPostedEntries, accounts]);
 
   const syncFromLiveApi = useCallback(async () => {
     const asked = configRef.current;
@@ -545,7 +560,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (outdated()) return;
       let liveEntities: PortfolioEntity[] = [];
       if (portRes.ok && Array.isArray((portRes.data as { data?: unknown })?.data)) {
-        liveEntities = (portRes.data as { data: PortfolioEntity[] }).data;
+        liveEntities = (portRes.data as { data: ApiRow[] }).data.map(entityFromApi);
         setEntities(liveEntities);
         synced++;
         if (
@@ -574,7 +589,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         qRes,
         whRes,
         intRes,
-        tbRes,
       ] = await Promise.all([
         executeMnemosineRequest(effectiveConfig, 'GET', '/v1/accounts', undefined, { per_page: '100' }),
         executeMnemosineRequest(effectiveConfig, 'GET', '/v1/journal-entries', undefined, { per_page: '50' }),
@@ -595,81 +609,83 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         executeMnemosineRequest(effectiveConfig, 'GET', '/v1/admin/integrations', undefined, undefined, {
           includeEntityHeader: false,
         }),
-        executeMnemosineRequest(effectiveConfig, 'GET', '/v1/reports/trial-balance'),
       ]);
       if (outdated()) return;
 
+      const rowsOf = (res: { ok: boolean; data: unknown }): ApiRow[] => {
+        const data = (res.data as { data?: unknown })?.data;
+        return res.ok && Array.isArray(data) ? (data as ApiRow[]) : [];
+      };
+      const [liveAccounts, liveCustomers, liveVendors] = [accRes, custRes, vendRes].map(rowsOf);
+
       if (accRes.ok && Array.isArray((accRes.data as { data?: unknown })?.data)) {
-        setAccounts((accRes.data as { data: AccountItem[] }).data);
+        setAccounts(liveAccounts as unknown as AccountItem[]);
         synced++;
       }
       if (jeRes.ok && Array.isArray((jeRes.data as { data?: unknown })?.data)) {
-        setJournalEntries((jeRes.data as { data: JournalEntry[] }).data);
+        setJournalEntries(rowsOf(jeRes).map(entryFromApi));
         synced++;
       }
       if (custRes.ok && Array.isArray((custRes.data as { data?: unknown })?.data)) {
-        setCustomers((custRes.data as { data: CustomerParty[] }).data);
+        setCustomers(liveCustomers.map((row) => partyFromApi<CustomerParty>(row)));
         synced++;
       }
       if (vendRes.ok && Array.isArray((vendRes.data as { data?: unknown })?.data)) {
-        setVendors((vendRes.data as { data: VendorParty[] }).data);
+        setVendors(liveVendors.map((row) => partyFromApi<VendorParty>(row)));
         synced++;
       }
       if (invRes.ok && Array.isArray((invRes.data as { data?: unknown })?.data)) {
-        setInvoices((invRes.data as { data: CustomerInvoice[] }).data);
+        setInvoices(rowsOf(invRes).map((row) => invoiceFromApi(row, liveCustomers)));
         synced++;
       }
       if (billRes.ok && Array.isArray((billRes.data as { data?: unknown })?.data)) {
-        setBills((billRes.data as { data: VendorBill[] }).data);
+        setBills(rowsOf(billRes).map((row) => billFromApi(row, liveVendors)));
         synced++;
       }
       if (preRes.ok && Array.isArray((preRes.data as { data?: unknown })?.data)) {
-        setCfdiPreRegs((preRes.data as { data: CfdiPreRegistration[] }).data);
+        setCfdiPreRegs(rowsOf(preRes).map((row) => preRegistrationFromApi(row, liveAccounts as unknown as AccountItem[])));
         synced++;
       }
       if (rulesRes.ok && Array.isArray((rulesRes.data as { data?: unknown })?.data)) {
-        setXmlRules((rulesRes.data as { data: XmlProcessingRule[] }).data);
+        setXmlRules(rowsOf(rulesRes).map((row) => ruleFromApi(row, liveAccounts as unknown as AccountItem[])));
         synced++;
       }
       if (empRes.ok && Array.isArray((empRes.data as { data?: unknown })?.data)) {
-        setEmployees((empRes.data as { data: EmployeeRecord[] }).data);
+        setEmployees(rowsOf(empRes).map(employeeFromApi));
         synced++;
       }
       if (payPeriodsRes.ok && Array.isArray((payPeriodsRes.data as { data?: unknown })?.data)) {
-        setPayPeriods((payPeriodsRes.data as { data: PayPeriodItem[] }).data);
+        setPayPeriods(rowsOf(payPeriodsRes).map(payPeriodFromApi));
         synced++;
       }
       if (draftsRes.ok && Array.isArray((draftsRes.data as { data?: unknown })?.data)) {
-        setAiDrafts((draftsRes.data as { data: AiDraftItem[] }).data);
+        setAiDrafts(rowsOf(draftsRes).map(draftFromApi));
         synced++;
       }
       if (qRes.ok && Array.isArray((qRes.data as { data?: unknown })?.data)) {
-        setAiQuestions((qRes.data as { data: AiQuestionItem[] }).data);
+        setAiQuestions(rowsOf(qRes).map(questionFromApi));
         synced++;
       }
       if (whRes.ok && Array.isArray((whRes.data as { data?: unknown })?.data)) {
-        setWebhooks((whRes.data as { data: WebhookSubscription[] }).data);
+        setWebhooks(rowsOf(whRes).map(webhookFromApi));
         synced++;
       }
       if (intRes.ok && Array.isArray((intRes.data as { data?: unknown })?.data)) {
         setIntegrations((intRes.data as { data: AdminIntegrationItem[] }).data);
         synced++;
       }
-      if (tbRes.ok && Array.isArray((tbRes.data as { data?: unknown })?.data)) {
-        setLiveTrialBalance((tbRes.data as { data: TrialBalanceRow[] }).data);
-        synced++;
-      }
 
       // Sync real fiscal period close status instead of keeping demo period_id
-      const livePeriods =
-        periodsRes.ok && Array.isArray((periodsRes.data as { data?: unknown })?.data)
-          ? (periodsRes.data as { data: Array<{ id: string; name?: string; status?: string }> }).data
-          : [];
+      const livePeriods = rowsOf(periodsRes);
       const activeLiveEnt = liveEntities.find((e) => e.entity_id === effectiveConfig.entityId) ?? liveEntities[0];
-      const targetPeriodId =
-        activeLiveEnt?.current_period?.id ??
-        livePeriods.find((p) => p.status === 'open')?.id ??
-        livePeriods[0]?.id;
+      const currentPeriod = activeLiveEnt?.current_period;
+      const listed = livePeriods.find((p) => (currentPeriod ? p.id === currentPeriod.id : p.status === 'open')) ?? livePeriods[0];
+      const targetPeriodId = currentPeriod?.id ?? (listed?.id as string | undefined);
+      const period = {
+        id: String(targetPeriodId ?? ''),
+        name: currentPeriod?.name ?? String(listed?.period_name ?? targetPeriodId ?? ''),
+        status: currentPeriod?.status ?? String(listed?.status ?? 'open'),
+      };
       if (isUuid(targetPeriodId)) {
         const closeRes = await executeMnemosineRequest(
           effectiveConfig,
@@ -678,13 +694,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         );
         if (outdated()) return;
         if (closeRes.ok && (closeRes.data as { data?: PeriodCloseStatus })?.data) {
-          setCloseStatus((closeRes.data as { data: PeriodCloseStatus }).data);
+          setCloseStatus(closeStatusFromApi((closeRes.data as { data: ApiRow }).data, period));
           synced++;
         } else {
           setCloseStatus({
             ...EMPTY_LIVE_CLOSE_STATUS,
-            period_id: targetPeriodId,
-            period_name: activeLiveEnt?.current_period?.name ?? livePeriods[0]?.name ?? targetPeriodId,
+            period_id: period.id,
+            period_name: period.name,
           });
         }
       } else {
@@ -2165,9 +2181,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     <AppContext.Provider value={value}>
       {children}
       <Snackbar
+        key={toast.number}
         open={toast.open}
         autoHideDuration={4400}
-        onClose={() => setToast((t) => ({ ...t, open: false }))}
+        // The click that raises a notice is also a click away from the one before: it must not take the new one down.
+        onClose={(_, reason) => { if (reason !== 'clickaway') setToast((t) => ({ ...t, open: false })); }}
         anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
       >
         <Alert

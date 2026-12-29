@@ -25,9 +25,11 @@ import {
 import { Copy, FileCode2, FileDown, Printer, X } from 'lucide-react';
 import { SoftLabel, formatMoney } from '@/components/SoftLabel';
 import {
+  NOT_STATED,
   buildQrMatrix,
   downloadCfdiPdf,
   downloadCfdiXml,
+  folioOf,
   type CfdiVisualModel,
 } from '@/utils/cfdi-pdf';
 import { useApp } from '@/context/AppContext';
@@ -63,10 +65,10 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
             <Stack direction="row" spacing={1} alignItems="center" flexWrap="wrap" useFlexGap>
               <Typography variant="h6">Visualizador CFDI {model.version}</Typography>
               <Chip label={model.tipoLabel} size="small" color="primary" />
-              <SoftLabel color={model.metodoPago === 'PUE' ? 'success' : 'warning'}>{model.metodoPago}</SoftLabel>
+              <SoftLabel color={model.metodoPago === 'PUE' ? 'success' : 'warning'}>{model.metodoPago || `Método: ${NOT_STATED}`}</SoftLabel>
             </Stack>
             <Typography variant="caption" color="text.secondary" className="mono-num">
-              UUID: {model.uuid}
+              UUID: {model.uuid || NOT_STATED}
             </Typography>
           </Box>
           <IconButton size="small" onClick={onClose} aria-label="Cerrar visualizador CFDI">
@@ -101,10 +103,10 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 </Box>
                 <Box textAlign={{ sm: 'right' }}>
                   <Typography variant="subtitle2" className="mono-num" color="inherit">
-                    Serie / Folio: {model.serie}-{model.folio}
+                    Serie / Folio: {folioOf(model) || NOT_STATED}
                   </Typography>
                   <Typography variant="caption" sx={{ color: 'rgba(255,255,255,0.85)' }} display="block">
-                    Emisión: {model.fecha} · CP {model.lugarExpedicion}
+                    Emisión: {model.fecha || NOT_STATED} · CP {model.lugarExpedicion}
                   </Typography>
                 </Box>
               </Stack>
@@ -145,10 +147,13 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                   </TableRow>
                 </TableHead>
                 <TableBody>
+                  {model.conceptos.length === 0 && (
+                    <TableRow><TableCell colSpan={6}>Conceptos: {NOT_STATED}</TableCell></TableRow>
+                  )}
                   {model.conceptos.map((c, idx) => (
                     <TableRow key={idx}>
                       <TableCell className="mono-num">{c.clave_prod_serv}</TableCell>
-                      <TableCell align="right" className="mono-num">{c.cantidad}</TableCell>
+                      <TableCell align="right" className="mono-num">{Number.isFinite(c.cantidad) ? c.cantidad : '—'}</TableCell>
                       <TableCell className="mono-num">{c.clave_unidad}</TableCell>
                       <TableCell>{c.descripcion}</TableCell>
                       <TableCell align="right" className="mono-num">{formatMoney(c.valor_unitario, model.moneda)}</TableCell>
@@ -165,11 +170,13 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                 <Paper variant="outlined" sx={{ p: 1.75, height: '100%' }}>
                   <Typography variant="caption" color="text.secondary" fontWeight={700}>IMPORTE CON LETRA</Typography>
                   <Typography variant="body2" fontWeight={700} sx={{ mt: 0.4 }}>{model.totalEnLetra}</Typography>
-                  <Alert severity={model.metodoPago === 'PUE' ? 'success' : 'warning'} variant="outlined" sx={{ mt: 1.25, py: 0.25 }}>
-                    {model.metodoPago === 'PUE'
-                      ? 'Método PUE: efecto fiscal de IVA sobre flujo inmediato.'
-                      : 'Método PPD: el IVA se registra en cuenta puente (1190/2090) hasta recibir/emitir REP.'}
-                  </Alert>
+                  {model.metodoPago && (
+                    <Alert severity={model.metodoPago === 'PUE' ? 'success' : 'warning'} variant="outlined" sx={{ mt: 1.25, py: 0.25 }}>
+                      {model.metodoPago === 'PUE'
+                        ? 'Método PUE: efecto fiscal de IVA sobre flujo inmediato.'
+                        : 'Método PPD: el IVA se registra en cuenta puente (1190/2090) hasta recibir/emitir REP.'}
+                    </Alert>
+                  )}
                 </Paper>
               </Grid>
               <Grid size={{ xs: 12, md: 5 }}>
@@ -180,12 +187,12 @@ export const CfdiViewerDialog: React.FC<CfdiViewerDialogProps> = ({ model, onClo
                       <Typography variant="body2" className="mono-num">{formatMoney(model.subtotal, model.moneda)}</Typography>
                     </Stack>
                     <Stack direction="row" justifyContent="space-between">
-                      <Typography variant="body2" color="text.secondary">IVA Trasladado (16%):</Typography>
+                      <Typography variant="body2" color="text.secondary">Impuestos trasladados:</Typography>
                       <Typography variant="body2" className="mono-num">{formatMoney(model.iva, model.moneda)}</Typography>
                     </Stack>
                     <Divider />
                     <Stack direction="row" justifyContent="space-between">
-                      <Typography variant="subtitle1" fontWeight={700}>Total ({model.moneda}):</Typography>
+                      <Typography variant="subtitle1" fontWeight={700}>Total ({model.moneda || NOT_STATED}):</Typography>
                       <Typography variant="subtitle1" fontWeight={700} className="mono-num" color="primary.main">
                         {formatMoney(model.total, model.moneda)}
                       </Typography>
