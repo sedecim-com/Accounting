@@ -186,8 +186,13 @@ export function fromCfdiPreReg(
   const fechaTimbrado = pre.fecha_timbrado || (isLive ? 'PENDIENTE' : `${pre.fecha}T12:04:19`);
   const noCertEmisor = pre.no_certificado_emisor || (isLive ? 'N/A' : '00001000000509182736');
   const noCertSat = pre.no_certificado_sat || (isLive ? 'N/A' : '00001000000504465028');
-  const recRfc = pre.receptor_rfc || entityRfc;
-  const recNom = pre.receptor_nombre || entityName;
+  // The entity's name and RFC go together, and only on a CFDI it received that says
+  // nothing of its receiver: a receiver that is named never gets the RFC of the entity.
+  const isEntity = pre.receptor_rfc
+    ? pre.receptor_rfc === entityRfc
+    : !pre.receptor_nombre && pre.emisor_rfc !== entityRfc;
+  const recRfc = pre.receptor_rfc || (isEntity ? entityRfc : '');
+  const recNom = pre.receptor_nombre || (isEntity ? entityName : '');
   const satVerifyUrl = hasRealStamps
     ? `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${pre.uuid}&re=${pre.emisor_rfc}&rr=${recRfc}&tt=${pre.total.toFixed(2)}&fe=${selloCfdi.slice(-8)}`
     : `SIMULACION-NO-VALIDA-SAT:${pre.uuid}`;
