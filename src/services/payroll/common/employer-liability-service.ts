@@ -576,9 +576,11 @@ async function acumular(
   // the period, the zero is said. Whether they still are is asked here: the
   // other run may have been calculated again without the worker.
   const leaning = await leaningPaychecks(client, { tenantId, entityId, payRunId });
-  const count = (of: (l: LeaningPaycheck) => boolean) => leaning.filter((l) => l.own && of(l)).length;
+  // A paycheck may lean on both, and is taken off once.
+  const own = (on: LeaningPaycheck['on'], covered: boolean) => leaning.filter((l) => l.own && l.on === on && l.covered === covered);
+  const byPeriod = new Set(own('period', true).map((l) => l.employee));
   const paychecksThatContribute = recibosMx - (propios.rows[0]?.contributed_elsewhere ?? 0)
-    + count((l) => l.on === 'period' && !l.covered) - count((l) => l.on === 'last_day' && l.covered);
+    + own('period', false).length - own('last_day', true).filter((l) => !byPeriod.has(l.employee)).length;
   if (paychecksThatContribute > 0 && imssPropio.isZero()) {
     hallazgos.push({
       codigo: 'imss_patronal_en_cero',

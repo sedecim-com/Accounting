@@ -528,6 +528,26 @@ describe('MNE-001-1434 · the quotas count the days of the employment', () => {
       expect(await approvedWith(settlement.runId)).toEqual({});
     });
 
+    it('a paycheck that leaned on its period and on the last day counts once: the zero of the worker beside it is said', async () => {
+      const [week, later] = [nextWeek(), nextWeek()];
+      const [period, next] = [await newPeriod(...week, 'weekly'), await newPeriod(...later, 'weekly')];
+      const employee = await newEmployee();
+      // Both weeks were charged before anyone recorded the termination.
+      await calculated(inputOf(period, employee, [salary(5000)]));
+      await calculated(inputOf(next, employee, [salary(5000)]));
+      await left(employee, week[1]);
+      const settlement = await calculated(inputOf(next, employee, [salary(3000)], 'off_cycle'));
+      const { rows } = await query(
+        `SELECT calculation_details #> '{quota_days,last_day_charged}' AS last_day,
+                calculation_details ? 'contributions_charged_by_other_paychecks_of_period' AS period
+           FROM paychecks WHERE pay_run_id = $1 AND tenant_id = $2`, [settlement.runId, f.tenantId]
+      );
+      expect(rows).toEqual([{ last_day: true, period: true }]);
+      // Nobody ever charged the last day of the other one: that zero is owed.
+      await recalculated(settlement.runId, next, [employee, await newEmployee('2025-01-06', { left: week[1] })]);
+      expect(Object.keys(await approvedWith(settlement.runId))).toEqual(['imss_patronal_en_cero']);
+    });
+
     it('a second paycheck of the period that left out what the first charged says it too, whichever is approved first', async () => {
       const pair = async () => {
         const period = await newPeriod(...nextWeek(), 'weekly');
