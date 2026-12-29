@@ -180,8 +180,8 @@ the e.firma. Each of those refusals names the command:
 - `mnemosine user access remove <email> <entity...> --reason "<text>" --user
   <who takes it>`. It holds from the next API request, and from the next command
   that asks for this access: the VAT destination of an account or a bill line, a
-  worker's own benefits, and approving the unattended use of the e.firma. The
-  other terminal commands do not check it. An approval of unattended use already
+  worker's own benefits, and approving the unattended use of the e.firma. Whoever
+  must stop acting in the firm altogether is archived with `user archive`. An approval of unattended use already
   given goes on until it expires or `mnemosine sat unattended withdraw -e <entity>
   --reason "<text>" --user <who withdraws it>` ends it.
 - `mnemosine user show <email>` prints role, permissions and entities; `user list`

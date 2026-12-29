@@ -2050,7 +2050,7 @@ Options:
   -y, --yes           skip the confirmation prompt
   -h, --help          display help for command
 
-It holds from the next API request, and from the next command that asks for this access: the VAT destination of an account or a bill line, a worker's own benefits, and approving the unattended use of the e.firma. The other terminal commands do not check it.
+It holds from the next API request, and from the next command that asks for this access: the VAT destination of an account or a bill line, a worker's own benefits, and approving the unattended use of the e.firma. Whoever must stop acting in the firm altogether is archived with `user archive`.
 
 Examples:
   mnemosine user access remove ana@example.com AAA010101AAA --reason "moved to another client" --user you@example.com

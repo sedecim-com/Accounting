@@ -12108,7 +12108,7 @@ WHAT IS RECORDED
   'help.user.access.remove.description': 'Take away a user\'s access to entities of the firm; it takes the permission users:manage and a reason',
   'help.user.access.remove.option.all_entities': 'every entity the user can reach',
   'help.user.access.remove.footer':
-    'It holds from the next API request, and from the next command that asks for this access: the VAT destination of an account or a bill line, a worker\'s own benefits, and approving the unattended use of the e.firma. The other terminal commands do not check it.\n' +
+    'It holds from the next API request, and from the next command that asks for this access: the VAT destination of an account or a bill line, a worker\'s own benefits, and approving the unattended use of the e.firma. Whoever must stop acting in the firm altogether is archived with `user archive`.\n' +
     '\nExamples:\n' +
     '  mnemosine user access remove ana@example.com AAA010101AAA --reason "moved to another client" --user you@example.com\n' +
     '  mnemosine user access remove ana@example.com --all-entities --reason "left the team" --user you@example.com',

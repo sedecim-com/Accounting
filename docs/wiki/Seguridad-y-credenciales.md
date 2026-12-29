@@ -477,8 +477,8 @@ concede sólo por su id exacto.
 Quitarla rige desde la siguiente petición a la API, aunque el token ya estuviera
 emitido, y desde la siguiente orden que pida ese acceso: el destino del IVA de una
 cuenta o de un renglón, las prestaciones propias de un trabajador y la aprobación
-del uso desatendido de la e.firma. Las demás órdenes de la terminal no lo
-comprueban.
+del uso desatendido de la e.firma. A quien deba dejar
+de actuar en el despacho se le archiva con `mnemosine user archive`.
 
 Quitar el acceso no termina una aprobación del uso desatendido de la e.firma que esa
 persona ya haya dado: sigue vigente hasta que vence o alguien la retira. `mnemosine

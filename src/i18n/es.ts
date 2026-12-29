@@ -10855,7 +10855,7 @@ QUÉ QUEDA REGISTRADO
     'Quita a un usuario el acceso a entidades del despacho; pide el permiso users:manage y un motivo',
   'help.user.access.remove.option.all_entities': 'todas las entidades a las que el usuario tiene acceso',
   'help.user.access.remove.footer':
-    'Rige desde la siguiente petición a la API y desde la siguiente orden que pida ese acceso: el destino del IVA de una cuenta o de un renglón, las prestaciones propias de un trabajador y la aprobación del uso desatendido de la e.firma. Las demás órdenes de la terminal no lo comprueban.\n' +
+    'Rige desde la siguiente petición a la API y desde la siguiente orden que pida ese acceso: el destino del IVA de una cuenta o de un renglón, las prestaciones propias de un trabajador y la aprobación del uso desatendido de la e.firma. A quien deba dejar de actuar en el despacho se le archiva con `user archive`.\n' +
     '\nEjemplos:\n' +
     '  mnemosine user access remove ana@example.com AAA010101AAA --reason "cambió de cliente" --user yo@example.com\n' +
     '  mnemosine user access remove ana@example.com --all-entities --reason "dejó el equipo" --user yo@example.com',
