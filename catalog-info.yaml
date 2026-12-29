@@ -550,7 +550,9 @@ provides:
     # most 100.00 per 1,000,000.00. No field is renamed or reshaped. A paper already generated
     # is not rewritten. The close draft of the proportion shares what the month's
     # payments released into the creditable VAT account, at the cent, where it rounded each
-    # expense alone: its accounts and the determination leave no cent behind.
+    # expense alone. The rounding of a bill paid in part waits in that account for its next
+    # payment, so once the bills are paid whole its accounts and the determination leave no cent
+    # there, unless no expense has a fraction of a cent to take it.
     # Rollback: revert the commit; nothing is migrated.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
