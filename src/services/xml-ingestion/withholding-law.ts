@@ -161,7 +161,7 @@ const withinRounding = (f: CfdiFacts, a: Decimal.Value, b: Decimal.Value): boole
  *
  * How much is withheld and where each amount goes are two rules. An issuer of regime 606 is withheld on the whole CFDI
  * (`withholdingByLaw`), and what it states on each concept still goes to the account of that concept, as under any other
- * regime: LISR 114 and 116 are on «el uso o goce temporal de bienes inmuebles», and ask no regime. What it states on one
+ * regime: LISR 114 and 116 are on the use of real estate granted for a price, and ask no regime. What it states on one
  * concept alone, or on none, is a lessor's withholding and is not parted.
  */
 export function isrOfRent(
