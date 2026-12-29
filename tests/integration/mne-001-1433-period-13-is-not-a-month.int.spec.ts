@@ -7,7 +7,7 @@ import { registerPrepaidCommand } from '../../src/cli/prepaid-command.js';
 import { closeOverEarlierOpenPeriods, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { runMonthlyAmortization, runMonthlyDeferredRevenue } from '../../src/services/accruals/amortization-run.js';
 import { explainCloseCheck } from '../../src/services/accounting/close-explain.js';
-import { createFiscalYear, reopenClosedPeriod } from '../../src/services/accounting/fiscal-calendar-service.js';
+import { createFiscalYear, reopenClosedPeriod, restorePeriodStatus } from '../../src/services/accounting/fiscal-calendar-service.js';
 import { listJournalEntries } from '../../src/services/accounting/journal-entry-service.js';
 import { getPeriodCloseStatus, hardClosePeriod, softClosePeriod } from '../../src/services/accounting/period-close.js';
 import { createJournalEntry, drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
@@ -255,6 +255,11 @@ describe('the last month booked in period 13 by the earlier version', () => {
     await runPeriod13AsBefore(b);
     await reopenClosedPeriod(b.f.entityId, b.periods.get(12)!, b.f.userId, 'A late entry of December');
   }, 240_000);
+  // The suite shares one database, and `doctor` names every period somebody left reopened, of any firm.
+  afterAll(async () => {
+    enterTenant(b.f.tenantId);
+    await restorePeriodStatus(b.f.entityId, b.periods.get(12)!, 'hard_close', b.f.userId, 'The cases of December are over');
+  });
 
   it.each([[12, 'December'], [13, 'period 13']] as const)('the checklist of period %i (%s) does not ask for it again', async (number, _name) => {
     expect((await boxes(b, number)).found.map((x) => [x.codigo, x.is_complete])).toEqual(BOXES.map((code) => [code, true]));
