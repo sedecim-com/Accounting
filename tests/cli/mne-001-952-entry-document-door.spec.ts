@@ -46,6 +46,7 @@ vi.mock('../../src/services/idempotency/idempotency-store.js', async (original) 
   conLlave: vi.fn(async (_c: unknown, _k: unknown, fn: () => Promise<unknown>) => ({ repetido: false, resultado: await fn() })),
 }));
 
+import { query } from '../../src/database/connection.js';
 import { registerEntryCommand } from '../../src/cli/entry-command.js';
 import { resetDeclarations } from '../../src/cli/kernel/risk.js';
 import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
@@ -133,6 +134,25 @@ describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry
     });
   });
 
+  it.each([
+    ['reverse', '--yes'], ['void', '--yes'], ['reverse', '--dry-run'], ['void', '--dry-run'],
+  ])("MNE-001-1047 · entry %s %s of the entry that moved a stamped invoice's VAT is refused, exit 5, naming `invoice void`", async (verb, mode) => {
+    vi.mocked(query).mockImplementation(async (sql: string) =>
+      ({ rows: /journal_entries reclass/.test(sql) ? [{}] : [], rowCount: 0 }) as never);
+    try {
+      const seen = await run(['entry', verb, 'JE-0042', ...REASON, mode], 'iva_reclass');
+      expect(seen.code).toBe(5);
+      expect(seen.error).toMatchObject({
+        key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR', params: { entry: 'JE-0042', source: 'iva_reclass', command: 'invoice void' },
+      });
+      expect(reverseJournalEntry).not.toHaveBeenCalled();
+      expect(voidJournalEntry).not.toHaveBeenCalled();
+      expect(out).toBe('');
+    } finally {
+      vi.mocked(query).mockImplementation(async () => ({ rows: [], rowCount: 0 }) as never);
+    }
+  });
+
   it('the refusal reads in Spanish under es-MX', async () => {
     const seen = await run(['entry', 'reverse', 'JE-0042', ...REASON, '--yes'], 'bill', 'es');
     expect(seen.shown).toBe(
@@ -142,7 +162,8 @@ describe('MNE-001-952 · entry reverse and entry void refuse a document\'s entry
     );
   });
 
-  it.each([null, 'bank_fee', 'depreciation'])('an entry of source %s is reversed and voided as today', async (source) => {
+  // The reclass of a purchase is an `iva_reclass` too, and no invoice's.
+  it.each([null, 'bank_fee', 'depreciation', 'iva_reclass'])('an entry of source %s is reversed and voided as today', async (source) => {
     const reversed = await run(['entry', 'reverse', 'JE-0042', ...REASON, '--yes'], source);
     expect(reversed.code ?? 0).toBe(0);
     expect(reverseJournalEntry).toHaveBeenCalledTimes(1);

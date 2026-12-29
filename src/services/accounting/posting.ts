@@ -14,7 +14,7 @@ import { nextEntityNumber } from '../../utils/sequence.js';
 import { AccountingError, ErrorCodes, type KeyedText } from '../../utils/errors.js';
 import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
 import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
-import { documentEntryRefusal } from './document-entry-door.js';
+import { documentEntryRefusal, refuseStampedVatReclass } from './document-entry-door.js';
 import { importedBatchOf } from './batch-entry-door.js';
 import { requireUnreconciledLines, type KeptMatch } from './reconciled-entry-door.js';
 import { JournalEntryStatus } from '../../types/index.js';
@@ -1053,6 +1053,7 @@ export async function reverseJournalEntry(
     const refusal = documentEntryRefusal(entry);
     if (refusal) throw refusal;
     const scope = { tenantId: await tenantParaAuditoria(client, entry.entity_id), entityId: entry.entity_id };
+    await refuseStampedVatReclass(client, scope, entry);
     const sodNote = await importedEntrySegregation(client, scope.tenantId, entry, userId);
     const keptMatches = await requireUnreconciledLines(client, scope, [entry], 'reverse', options?.keepMatch);
 
@@ -1243,6 +1244,7 @@ export async function voidJournalEntry(
     const refusal = found ? documentEntryRefusal(found) : null;
     if (refusal) throw refusal;
     const scope = found ? { tenantId: await tenantParaAuditoria(client, found.entity_id), entityId: found.entity_id } : null;
+    if (scope) await refuseStampedVatReclass(client, scope, found);
     const sodNote = scope ? await importedEntrySegregation(client, scope.tenantId, found, userId) : null;
     if (scope) await requireUnreconciledLines(client, scope, [found], 'void');
     const { entry, reversal, followUps } = await voidJournalEntryInTx(client, entryId, userId, reason, options?.mirrorDate, sodNote);

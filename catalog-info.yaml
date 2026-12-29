@@ -223,6 +223,11 @@ provides:
     # gives that back: the reversal posts, the match stays, and the audit row names it.
     # /void has no such field. An entry with no reconciled line answers as before.
     # Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1047, breaking by refusal): both also answer 422
+    # DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR, `command` `invoice void`, for the entry that moved an
+    # invoice's VAT to pending when its CFDI was stamped PPD (source_type iva_reclass whose
+    # source_id is an invoice's entry); before, both reversed it and that VAT was declared in
+    # no month. The reclass of a purchase is reversed and voided as before. Rollback: revert.
     # CONTRACT (MNE-001-953): POST /v1/bills and POST /v1/bills/:id/approve answer 409
     # RESOURCE_ALREADY_EXISTS, key `bill.duplicate_vendor_invoice.refused`, when a live bill
     # (not void or cancelled) of the same vendor carries the same vendor_invoice_number,

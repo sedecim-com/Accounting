@@ -7,10 +7,13 @@ import { applyCreditNote, createCreditNote, issueCreditNote } from '../../src/se
 import { recordCustomerPayment } from '../../src/services/payments/payment-service.js';
 import { listPaymentsAwaitingRep, type RunQuery } from '../../src/services/accounting/rep-expected.js';
 import { buildIvaWorkpaper } from '../../src/services/fiscal/iva-workpaper.js';
-import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { createJournalEntry, drainAttestations, reverseJournalEntry, voidJournalEntry } from '../../src/services/accounting/posting.js';
+import { refuseStampedVatReclass } from '../../src/services/accounting/document-entry-door.js';
+import { JournalEntryType } from '../../src/types/index.js';
 import { markInvoiceCfdiCancelled } from '../../src/services/sat/cfdi-status.js';
 import { pacRouter } from '../../src/services/integrations/mexico/pac/pac-router.js';
 import invoicesRouter from '../../src/api/rest/routes/invoices.js';
+import journalEntriesRouter from '../../src/api/rest/routes/journal-entries.js';
 import { negotiateLocale } from '../../src/api/rest/middleware/locale.js';
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { levantar, pedir, sesionDe, type Servidor } from './helpers/servidor.js';
@@ -272,6 +275,88 @@ describe('an invoice issued before the method was asked for: its VAT is in 2120 
     expect((await stamp(inv.id)).status).toBeGreaterThanOrEqual(500);
     expect([await owed(), await count('journal_entries')]).toEqual(before);
     expect(await row(inv.id)).toEqual(inv);
+  });
+});
+
+/**
+ * MNE-001-1047 · LIVA art. 1o.-B: the VAT of a PPD invoice is owed when it is
+ * collected. The entry that moved it, reversed or voided alone, put 160.00 back
+ * in 2120 while the CFDI said PPD; the collection then released nothing and
+ * the tax was declared in no month.
+ */
+describe('the entry that moved the VAT of a stamped invoice is not undone alone', () => {
+  const WHY = 'synthetic: it looked like a mistake';
+  const parked = async () => {
+    const inv = await issued(null);
+    pacAnswers();
+    await stamped(inv.id);
+    const [reclass] = await reclassesOf(inv.entry);
+    const { rows: [entry] } = await query<{ id: string; entry_number: string; source_type: string; reversed_by_entry_id: null }>(
+      'SELECT id, entry_number, source_type, reversed_by_entry_id FROM journal_entries WHERE id = $1', [reclass.id]
+    );
+    return { inv, entry };
+  };
+
+  it('entry reverse and entry void are refused naming `invoice void`, by the service, the preview and REST, and nothing is written; August releases 160.00', async () => {
+    const months = await charged();
+    const { inv, entry } = await parked();
+    await drainAttestations(3000);
+    const before = [await owed(), await count('journal_entries'), await count('audit_log')];
+    const refusal = {
+      code: 'DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
+      messageKey: {
+        key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
+        params: { entry: entry.entry_number, source: 'iva_reclass', command: 'invoice void' },
+      },
+    };
+    await expect(reverseJournalEntry(entry.id, f.userId, { reason: WHY })).rejects.toMatchObject(refusal);
+    await expect(voidJournalEntry(entry.id, f.userId, WHY)).rejects.toMatchObject(refusal);
+    await expect(refuseStampedVatReclass(null, { tenantId: f.tenantId, entityId: f.entityId }, entry)).rejects.toMatchObject(refusal);
+    const s = await levantar([['/v1/journal-entries', journalEntriesRouter]], sesionDe(f));
+    try {
+      for (const door of ['reverse', 'void']) {
+        expect([door, (await pedir(s, 'POST', `/v1/journal-entries/${entry.id}/${door}`, { reason: WHY })).status]).toEqual([door, 422]);
+      }
+    } finally {
+      await s.cerrar();
+    }
+    expect([await owed(), await count('journal_entries'), await count('audit_log')]).toEqual(before);
+
+    await collect(inv.id);
+    const after = await charged();
+    expect([after.july - months.july, after.august - months.august]).toEqual([0, 160]);
+  });
+
+  it('invoice void still reverses the invoice and its reclass; reversed, the reclass is refused as any entry already reversed', async () => {
+    const before = await owed();
+    const { inv, entry } = await parked();
+    await markInvoiceCfdiCancelled(f.entityId, (await row(inv.id)).uuid!);
+    const voided = await post(`${inv.id}/void`, { reason: 'synthetic: the customer cancelled' });
+    expect(voided.status, JSON.stringify(voided.body)).toBe(200);
+    expect(await moved(before)).toEqual(['0.00', '0.00']);
+    await expect(reverseJournalEntry(entry.id, f.userId, { reason: WHY })).rejects.toMatchObject({ code: 'ALREADY_REVERSED' });
+  });
+
+  it('a reclass whose source is a purchase, any other entry, or missing is reversed and voided as before', async () => {
+    const post100 = (sourceType: string, sourceId: string) => createJournalEntry(
+      f.entityId, JULY, JournalEntryType.CORRECTION, 'Synthetic',
+      [
+        { account_id: f.cuentas['1135'], debit_amount: '100.00', credit_amount: null, description: 'x' },
+        { account_id: f.cuentas['1130'], debit_amount: null, credit_amount: '100.00', description: 'x' },
+      ],
+      f.userId, { autoPost: true, sourceType, sourceId }
+    );
+    const sources = [(await post100('bill', uuidv4())).id, (await post100('bank_fee', uuidv4())).id, uuidv4()];
+    for (const source of sources) {
+      await expect(reverseJournalEntry((await post100('iva_reclass', source)).id, f.userId, { reason: WHY })).resolves.toMatchObject({ status: 'posted' });
+      expect((await voidJournalEntry((await post100('iva_reclass', source)).id, f.userId, WHY)).reversed_by_entry_id).not.toBeNull();
+    }
+  });
+
+  it("the source is looked for in the entry's own tenant and entity", async () => {
+    const { entry } = await parked();
+    await expect(refuseStampedVatReclass(null, { tenantId: uuidv4(), entityId: f.entityId }, entry)).resolves.toBeUndefined();
+    await expect(refuseStampedVatReclass(null, { tenantId: f.tenantId, entityId: uuidv4() }, entry)).resolves.toBeUndefined();
   });
 });
 

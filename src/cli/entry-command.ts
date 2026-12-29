@@ -42,7 +42,7 @@ import {
   reverseJournalEntry,
   voidJournalEntry,
 } from '../services/accounting/posting.js';
-import { documentEntryRefusal } from '../services/accounting/document-entry-door.js';
+import { documentEntryRefusal, refuseStampedVatReclass } from '../services/accounting/document-entry-door.js';
 import { requireUnreconciledLines } from '../services/accounting/reconciled-entry-door.js';
 import type { Palette } from './palette.js';
 import {
@@ -1132,7 +1132,8 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         throw blockedByState({ key: 'ledger.entry.reverse.already_reversed', params: { number: target.entry_number } });
       }
       await refuseImporterUndo(ctx, target, opts.user);
-      // MNE-001-1047: likewise, over the pool; the service asks again under its locks.
+      // MNE-001-1047: likewise, over the pool; the service asks both again under its locks.
+      await refuseStampedVatReclass(null, ctx, target);
       await requireUnreconciledLines(null, ctx, [target], 'reverse', opts.keepMatch);
 
       const detail = await getJournalEntryDetail(ctx.entityId, target.entry_number);
@@ -1235,6 +1236,7 @@ export function registerEntryCommand(program: Command, deps: EntryCommandDeps): 
         throw blockedByState({ key: 'ledger.entry.void.already_reversed', params: { number: target.entry_number } });
       }
       await refuseImporterUndo(ctx, target, opts.user);
+      await refuseStampedVatReclass(null, ctx, target);
       await requireUnreconciledLines(null, ctx, [target], 'void');
 
       const effect = posted

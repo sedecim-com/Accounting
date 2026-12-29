@@ -540,6 +540,23 @@ describe('reverseJournalEntry · NIF B-1', () => {
     expect(writtenDownItemOfEntry).not.toHaveBeenCalled();
   });
 
+  // MNE-001-1047 · LIVA art. 1o.-B: the reclass of a stamped invoice's VAT is its invoice's; a purchase's is undone alone.
+  it.each([
+    ['reversed', () => reverseJournalEntry(ID.asiento, ID.usuario)],
+    ['voided', () => voidJournalEntry(ID.asiento, ID.usuario, 'Looked wrong')],
+  ])("MNE-001-1047 · the entry that moved a stamped invoice's VAT is not %s alone; the reclass of a purchase is", async (_how, door) => {
+    const reclass = asientoFalso({ status: 'posted', source_type: 'iva_reclass', source_id: DRAFT } as Partial<JournalEntry>);
+    const source = (rows: unknown[]): ReglaConsulta[] => [{ cuando: /journal_entries reclass/, responde: { rows } }];
+    const refused = (arnes.actual = reglasReversa(reclass, LINEAS_BD, source([{}])));
+    await expect(door()).rejects.toMatchObject({
+      messageKey: { key: 'error.DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR', params: { entry: 'JE-2026-00007', source: 'iva_reclass', command: 'invoice void' } },
+    });
+    expect(refused.coincidencias(/INSERT INTO|UPDATE journal_entries/)).toHaveLength(0);
+    const accepted = (arnes.actual = reglasReversa(reclass, LINEAS_BD, source([])));
+    await door();
+    expect(accepted.coincidencias(/UPDATE journal_entries SET reversed_by_entry_id/)).toHaveLength(1);
+  });
+
   // MNE-001-1047 · RCFF art. 33 A-IV: the match of a reconciled bank line is undone first, or said to stand.
   const RECONCILED: ReglaConsulta[] = [
     { cuando: /SELECT jel\.is_reconciled/, responde: { rows: [{ is_reconciled: true }, { is_reconciled: false }] } },
