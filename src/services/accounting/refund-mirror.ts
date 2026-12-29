@@ -27,6 +27,20 @@ const REFUND_COMMANDS: Readonly<Record<string, string>> = {
   [CREDIT_NOTE_REFUND_SOURCE]: 'credit-note refund record',
 };
 
+/**
+ * Locks the balance whose refund `entry` is, before its mirror is written. Its readers lock it and then read, in separate
+ * statements, the day of its last event and what is left (`applyVendorPayment`, `refundVendorCredit`): a mirror that
+ * committed between the two gave them the day from before it and the amount from after.
+ */
+export async function lockRefundedBalance(db: Queryable, entry: EntryToUndo & { source_id?: string | null }): Promise<void> {
+  if (!entry.source_id) return;
+  if (entry.source_type === VENDOR_CREDIT_REFUND_SOURCE) {
+    await db.query('SELECT 1 FROM vendor_payments WHERE id = $1 AND entity_id = $2 FOR UPDATE', [entry.source_id, entry.entity_id]);
+  } else if (entry.source_type === CREDIT_NOTE_REFUND_SOURCE) {
+    await db.query('SELECT 1 FROM credit_notes WHERE id = $1 AND entity_id = $2 FOR UPDATE', [entry.source_id, entry.entity_id]);
+  }
+}
+
 type EntryToUndo = {
   entity_id: string; entry_number: string; entry_date: Date | string; source_type?: string | null; reverses_entry_id: string | null;
 };

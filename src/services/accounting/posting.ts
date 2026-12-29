@@ -909,9 +909,10 @@ export async function reverseWithinTransaction(
   // undone before its own day. Loaded on demand, as below: ap/ and ar/ import
   // this module.
   if (entry.reverses_entry_id || entry.source_type) {
-    const { refundUndoRefusal } = await import('./refund-mirror.js');
+    const { lockRefundedBalance, refundUndoRefusal } = await import('./refund-mirror.js');
     const refusal = await refundUndoRefusal(client, entry, reversalDate);
     if (refusal) throw refusal;
+    await lockRefundedBalance(client, entry);
   }
   // MNE-001-879: the entry of an approved asset disposal is not reversed
   // while its asset is `disposed`. Every door that reverses or voids an entry

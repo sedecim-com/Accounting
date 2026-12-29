@@ -15119,6 +15119,8 @@ WHAT IS RECORDED
     'The refund of {credit} is dated from {from}, the day of the note, to {to}: {date} is outside. Nothing was written.',
   'vendor_credit.refund.not_free_on_date':
     'The refund of {credit} is {amount}, and from {date} on it did not always have that much free: on one day it had only {free} left, because the rest settled a bill or was already given back. It is free from {since}: date the refund on that day or later. Nothing was written.',
+  'vendor_credit.refund.accounts_changed':
+    'The entry of the refund of {credit} was confirmed on accounts {before} and would now move {now}. Nothing was written: run it again to see it as it is now.',
   'ap.vendor_credit.refund.confirm':
     'Record that the vendor gave back {amount} {currency} of {credit} on {date}? The balance has {before} → {after} left. It posts an entry: bank against advances to vendors.',
   'ap.vendor_credit.refund.idempotency_hit': '↩ Idempotency hit: the key "{key}" already recorded this refund ({entry}). Nothing was written again; this is the recorded result.',

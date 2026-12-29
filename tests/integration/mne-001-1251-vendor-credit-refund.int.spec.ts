@@ -1,7 +1,8 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import fs from 'node:fs';
 import path from 'node:path';
 import { Command } from 'commander';
+import pg from 'pg';
 import { v4 as uuidv4 } from 'uuid';
 import journalEntriesRouter from '../../src/api/rest/routes/journal-entries.js';
 import { registerEntryCommand } from '../../src/cli/entry-command.js';
@@ -158,6 +159,34 @@ const entryLeaf = async (...argv: string[]) => {
   const { code, key } = await leaf('entry', [...argv, '--reason', 'by mistake']);
   return { code, key };
 };
+
+/**
+ * Runs `other` in the middle of `act`: beside its first statement that matches, before or after it. It waits for `other`
+ * two seconds at most, so what a lock holds back goes on once `act` ends. Both end before this returns.
+ */
+async function during<T>(statement: RegExp, side: 'before' | 'after', other: () => Promise<unknown>, act: () => Promise<T>): Promise<T> {
+  const send = pg.Client.prototype.query as (...a: unknown[]) => unknown;
+  let started: Promise<unknown> | undefined;
+  const beside = () => {
+    started = other();
+    return Promise.race([started, new Promise((resolve) => { setTimeout(resolve, 2000); })]);
+  };
+  const spy = vi.spyOn(pg.Client.prototype, 'query').mockImplementation(function (this: unknown, ...a: unknown[]): unknown {
+    const text = typeof a[0] === 'string' ? a[0] : String((a[0] as { text?: string } | undefined)?.text ?? '');
+    if (started || !statement.test(text)) return send.apply(this, a);
+    if (side === 'before') return beside().then(() => send.apply(this, a));
+    const callback = a.at(-1);
+    if (typeof callback !== 'function') return Promise.resolve(send.apply(this, a)).then(async (x) => { await beside(); return x; });
+    return send.apply(this, [...a.slice(0, -1), (...back: unknown[]) => { void beside().finally(() => { (callback as (...b: unknown[]) => void)(...back); }); }]);
+  } as never);
+  try {
+    return await act();
+  } finally {
+    spy.mockRestore();
+    expect(started, 'the statement was reached').toBeDefined();
+    await started;
+  }
+}
 
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-1251 vendor credit given back in money');
@@ -502,6 +531,89 @@ describe('the amount that was confirmed, and the key of the act', () => {
     expect([await refundsPosted(c), await left(c)]).toEqual([1, '66.00']);
     await refund(c, '2026-10-05');
   }, 180_000);
+});
+
+describe('two acts on the same balance at once', () => {
+  const REMAINING = /AS remaining FROM vendor_payments/;
+  const LOOKED = /SELECT payload_hash, resultado FROM idempotency_keys/;
+  const [NOTHING, SHORT] = ['payment.apply.date_before_last_event', 'error.VALIDATION_ERROR.payment.on_account_short'];
+
+  it('116.00 are not applied on the 6th while 50.00 of them come back on the 10th: before, after or in the middle', async () => {
+    for (const order of ['undone first', 'applied first', 'undone in the middle'] as const) {
+      const c = await credit();
+      const other = await bill();
+      const given = await refund(c, '2026-10-05', '50.00');
+      const undo = () => undoRefund(given.entryId, '2026-10-10');
+      const use = () => keyOf(apply(c, other, '116.00', '2026-10-06'));
+      if (order === 'undone first') await undo();
+      const answer = order === 'undone in the middle' ? await during(REMAINING, 'before', undo, use) : await use();
+      if (order === 'applied first') await undo();
+      expect(answer, order).toBe(order === 'undone first' ? NOTHING : SHORT);
+      expect([await left(c, '2026-10-06'), await left(c, '2026-10-10')], order).toEqual(['66.00', '116.00']);
+      await refund(c, '2026-10-10');
+    }
+  }, 300_000);
+
+  it('a request that arrives while the same one commits answers its entry, asks nothing and posts nothing: 50.00, 70.00 and 116.00', async () => {
+    const [user] = await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]);
+    const record = (c: Credit, amount: string, key: string, asked?: () => Promise<unknown>) => leaf(
+      'vendor-credit', ['refund', 'record', c.number, '--date', '2026-10-05', '--amount', amount, '--idempotency-key', key, '--user', user.email], f.entityId, asked
+    );
+    for (const amount of ['50.00', '70.00', '116.00']) {
+      const c = await credit();
+      const key = uuidv4();
+      const asked = vi.fn(async () => undefined);
+      let first: unknown;
+      const second = await during(LOOKED, 'after', async () => { first = await record(c, amount, key); }, () => record(c, amount, key, asked));
+      expect(first, amount).toMatchObject({ code: 0 });
+      expect(second, amount).toEqual(first);
+      expect(asked, amount).not.toHaveBeenCalled();
+      expect([await refundsPosted(c), await left(c)], amount).toEqual([1, amount === '116.00' ? null : (116 - Number(amount)).toFixed(2)]);
+      if (amount !== '116.00') await refund(c, '2026-10-05');
+    }
+    // Another amount under the same key is a conflict, also in the middle.
+    const c = await credit();
+    const key = uuidv4();
+    const other = await during(LOOKED, 'after', () => record(c, '50.00', key), () => record(c, '70.00', key));
+    expect(other).toEqual({ code: 6, key: 'error.RESOURCE_ALREADY_EXISTS.idempotency_key', out: '' });
+    expect([await refundsPosted(c), await left(c)]).toEqual([1, '66.00']);
+    await refund(c, '2026-10-05');
+  }, 300_000);
+});
+
+describe('the accounts of the entry that was confirmed', () => {
+  const record = async (c: Credit, asked?: () => Promise<unknown>) => {
+    const [user] = await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]);
+    return leaf('vendor-credit', ['refund', 'record', c.number, '--date', '2026-10-05', '--user', user.email], f.entityId, asked);
+  };
+  const setActive = (active: boolean) => query('UPDATE bank_accounts SET is_active = $2 WHERE id = $1', [bankId, active]);
+  const debited = async (c: Credit) => (await rows<{ id: string }>(
+    `SELECT id FROM journal_entries WHERE entity_id = $1 AND source_type = 'vendor_credit_refund' AND source_id = $2`, [f.entityId, c.id]
+  )).map((e) => e.id);
+
+  it('a bank account that appears, or is linked elsewhere, while the question waits stops the act; with none all along the bank role takes it', async () => {
+    const c = await credit();
+    await setActive(false);
+    try {
+      const moved = await record(c, () => setActive(true));
+      expect(moved).toMatchObject({ code: 6, key: 'vendor_credit.refund.accounts_changed' });
+
+      const [{ ledger }] = await rows<{ ledger: string }>('SELECT gl_account_id AS ledger FROM bank_accounts WHERE id = $1', [bankId]);
+      const link = (id: string) => query('UPDATE bank_accounts SET gl_account_id = $2 WHERE id = $1', [bankId, id]);
+      const relinked = await record(c, () => link(f.cuentas['1120'] ?? f.cuentas['1110']));
+      await link(ledger);
+      expect(relinked).toMatchObject({ code: 6, key: 'vendor_credit.refund.accounts_changed' });
+      expect([await refundsPosted(c), await left(c)]).toEqual([0, '116.00']);
+
+      await setActive(false);
+      expect(await record(c)).toMatchObject({ code: 0 });
+      const [entry] = await debited(c);
+      expect((await linesOf(entry)).filter((l) => l.startsWith('1112-1251'))).toEqual([]);
+      expect(await linesOf(entry)).toContain('1150 0.00/116.00');
+    } finally {
+      await setActive(true);
+    }
+  }, 300_000);
 });
 
 describe('a refund is not undone before its own day', () => {

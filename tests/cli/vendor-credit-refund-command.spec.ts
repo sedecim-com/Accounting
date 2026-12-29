@@ -61,9 +61,9 @@ beforeEach(() => {
   service.mockImplementation(async (_e, _n, a, _u, o) => {
     const done = {
     creditNumber: 'VCR-2026-00001', note: 'NOTE-UUID', currency: 'MXN', amount: a.amount ?? '116.00', date: a.date ?? '2026-10-05', entryId: 'je-1', entryNumber: 'JE-2026-00009',
-    leftBefore: '116.00', leftAfter: '0.00', bankAccount: { id: 'b1', name: 'Operativa' }, warnings: [], dryRun: o?.dryRun === true, repeated: false,
+    leftBefore: '116.00', leftAfter: '0.00', bankAccount: { id: 'b1', name: 'Operativa' }, accounts: [{ id: 'a1', code: '1112' }, { id: 'a2', code: '1150' }], warnings: [], dryRun: o?.dryRun === true, repeated: false,
     };
-    if (o?.key?.clave) store.set(o.key.clave, done);
+    if (o?.key?.clave && !o.dryRun) store.set(o.key.clave, done);
     return done;
   });
 });
@@ -87,6 +87,21 @@ describe('vendor-credit refund record', () => {
       credit_number: 'VCR-2026-00001', credit_note_uuid: 'NOTE-UUID', refunded: '116.00', currency: 'MXN', date: '2026-10-05', journal_entry: 'JE-2026-00009',
       left_before: '116.00', left_after: '0.00', bank_account: 'Operativa', warnings: [], dry_run: false,
     });
+  });
+
+  it('the write takes the accounts of the rehearsal; one that finds the key recorded asks nothing and writes nothing', async () => {
+    await refund(['--yes', '--idempotency-key', 'refund-2']);
+    expect(service.mock.calls.map((c) => [c[4]?.dryRun, c[4]?.key?.clave, c[4]?.confirmed?.map((a) => a.id)]))
+      .toEqual([[true, 'refund-2', undefined], [false, 'refund-2', ['a1', 'a2']]]);
+    service.mockClear();
+    const recorded = await service('ent-1', 'VCR-2026-00001', {}, 'usr-1');
+    service.mockReset();
+    service.mockResolvedValueOnce({ ...recorded, repeated: true });
+    const late = await refund(['--idempotency-key', 'refund-3']);
+    expect(late.errors).toEqual([]);
+    expect(service).toHaveBeenCalledTimes(1);
+    expect(late.err).toContain('refund-3');
+    expect(late.out).toContain('JE-2026-00009');
   });
 
   it('a retry with the same key answers the recorded refund and does not reach the service', async () => {

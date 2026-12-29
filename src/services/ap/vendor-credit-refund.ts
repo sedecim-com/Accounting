@@ -47,6 +47,8 @@ export interface VendorCreditRefundResult {
   leftAfter: string;
   /** Our account the money reached; null when the entry moved the bank role's. */
   bankAccount: { id: string; name: string } | null;
+  /** The two accounts of the entry, the one debited first: what the confirmation covers, by id. */
+  accounts: { id: string; code: string }[];
   warnings: ErrorMessageKey[];
   dryRun: boolean;
   /** True when the key of the act had already recorded this refund, and nothing was posted now. */
@@ -69,14 +71,18 @@ class RefundDryRunRollback extends Error {
  * a day before the note or in the future.
  * A closed period refuses the entry. Without `bankAccountId`, the entity's only
  * bank account, or a refusal naming them (`resolveOwnAccount`).
- * `key` is recorded in this same transaction, so two requests with it post once.
+ * `key` is recorded in this same transaction, so two requests with it post once;
+ * a rehearsal records none, and answers what the key already recorded.
+ * With `confirmed`, the accounts of the rehearsal, an entry that would move
+ * others is refused: with no bank account named the bank role takes the money,
+ * and one registered, or linked elsewhere, since then would take it instead.
  */
 export async function refundVendorCredit(
   entityId: string,
   ref: string,
   args: { amount?: string; date?: string; bankAccountId?: string | null },
   userId: string,
-  opts: { dryRun?: boolean; key?: KeyOfTheAct } = {}
+  opts: { dryRun?: boolean; key?: KeyOfTheAct; confirmed?: VendorCreditRefundResult['accounts'] } = {}
 ): Promise<VendorCreditRefundResult> {
   let tenantId = '';
   const record = async (client: pg.PoolClient): Promise<VendorCreditRefundResult> => {
@@ -133,10 +139,21 @@ export async function refundVendorCredit(
       id: credit.id, entity_id: entityId, number: credit.number, note: credit.note, currency: credit.currency,
       amount: amount.toFixed(2), date, bank_account_id: own.account?.id ?? null,
     }, userId);
+    const { rows: accounts } = await client.query<{ id: string; code: string }>(
+      `SELECT a.id, a.code FROM journal_entry_lines l JOIN accounts a ON a.id = l.account_id
+        WHERE l.journal_entry_id = $1 AND a.entity_id = $2 ORDER BY l.line_number`,
+      [entry.id, entityId]
+    );
+    const said = (of: VendorCreditRefundResult['accounts']) => of.map((a) => a.code).join(' / ');
+    if (opts.confirmed && opts.confirmed.map((a) => a.id).join() !== accounts.map((a) => a.id).join()) {
+      throw new ConflictError({
+        key: 'vendor_credit.refund.accounts_changed', params: { ...named, before: said(opts.confirmed), now: said(accounts) },
+      });
+    }
     const out: VendorCreditRefundResult = {
       creditNumber: credit.number, note: credit.note, currency: credit.currency, amount: amount.toFixed(2), date,
       entryId: entry.id, entryNumber: entry.entry_number, leftBefore: left.toFixed(2), leftAfter: left.minus(amount).toFixed(2),
-      bankAccount: own.account, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
+      bankAccount: own.account, accounts, warnings: own.warning ? [own.warning] : [], dryRun: opts.dryRun === true,
       repeated: false,
     };
     await registrarAuditoria(client, {
@@ -148,7 +165,7 @@ export async function refundVendorCredit(
     return out;
   };
   const run = async (client: pg.PoolClient): Promise<VendorCreditRefundResult> => {
-    if (!opts.key?.clave || opts.dryRun) return record(client);
+    if (!opts.key?.clave) return record(client);
     const { rows: [entity] } = await client.query<{ tenant_id: string }>('SELECT tenant_id FROM legal_entities WHERE id = $1', [entityId]);
     if (!entity) throw new NotFoundError({ key: 'vendor_credit.refund.not_a_credit', params: { ref } });
     const act = await withKeyInTransaction(client, { tenantId: entity.tenant_id, entityId }, opts.key, () => record(client));

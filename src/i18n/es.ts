@@ -13855,6 +13855,8 @@ QUÉ QUEDA REGISTRADO
     'La devolución de {credit} se fecha del {from}, el día de la nota, al {to}: {date} queda fuera. No se escribió nada.',
   'vendor_credit.refund.not_free_on_date':
     'La devolución de {credit} es de {amount} y desde el {date} no los tuvo libres siempre: hubo un día en que sólo le quedaban {free}, porque lo demás liquidaba un gasto o ya estaba devuelto. Los tiene libres desde el {since}: fecha la devolución ese día o después. No se escribió nada.',
+  'vendor_credit.refund.accounts_changed':
+    'La póliza de la devolución de {credit} se confirmó con las cuentas {before} y ahora movería {now}. No se escribió nada: vuelve a correrlo para verla como está ahora.',
   'ap.vendor_credit.refund.confirm':
     '¿Registrar que el proveedor devolvió {amount} {currency} de {credit} el {date}? Al saldo le quedan {before} → {after}. Contabiliza una póliza: bancos contra anticipo a proveedores.',
   'ap.vendor_credit.refund.idempotency_hit': '↩ Llave repetida: "{key}" ya registró esta devolución ({entry}). No se volvió a escribir nada; éste es el resultado registrado.',

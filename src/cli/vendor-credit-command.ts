@@ -211,19 +211,21 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
       let result: VendorCreditRefundResult | undefined = hit;
       let repeated = hit !== undefined;
       if (!result) {
-        // The rehearsal is the real act, rolled back. The write takes its amount, its day and its account: it posts what was
-        // confirmed, or is refused when the balance no longer covers it.
+        // The rehearsal is the real act, rolled back. The write takes its amount, its day and its accounts: it posts what was
+        // confirmed, or is refused when the balance no longer covers it or its entry would move other accounts. It takes the
+        // key too: the same request may have committed since the key was looked at, and then it answers that one's entry.
         const preview = await refundVendorCredit(
-          ctx.entityId, credit, { amount: opts.amount, date: opts.date, bankAccountId }, reviewer.userId, { dryRun: true }
+          ctx.entityId, credit, { amount: opts.amount, date: opts.date, bankAccountId }, reviewer.userId, dryRun ? { dryRun } : { dryRun: true, key }
         );
         result = preview;
-        sayOwnAccount(preview, p);
-        if (!dryRun) {
+        repeated = preview.repeated;
+        if (!repeated) sayOwnAccount(preview, p);
+        if (!dryRun && !repeated) {
           const question = t('ap.vendor_credit.refund.confirm', said(preview));
           if (!opts.yes) await ask(question, { key: 'ap.payment.confirm.no_terminal', params: { question } });
           result = await refundVendorCredit(
             ctx.entityId, credit, { amount: preview.amount, date: preview.date, bankAccountId: preview.bankAccount?.id ?? null },
-            reviewer.userId, { dryRun: false, key }
+            reviewer.userId, { dryRun: false, key, confirmed: preview.accounts }
           );
           repeated = result.repeated;
         }
