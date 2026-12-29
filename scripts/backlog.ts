@@ -418,7 +418,9 @@ export function render(backlog: Backlog, sprints: Map<string, number>): string {
     const pending = ts.filter((t) => t.status === 'open');
     return pending.length === 0 ? 'hecho' : `S${Math.max(...pending.map((t) => sprints.get(t.id)!))}`;
   };
-  const mvp = lastOf(work.filter((t) => t.priority === 'Must'));
+  // The decisions count too, as in the traceability table: a Must review left open is a Must not done.
+  const mvp = lastOf(open.filter((t) => t.priority === 'Must'));
+  const lastOfAll = Math.max(last, ...open.map((t) => sprints.get(t.id)!));
   const byId = new Map(backlog.tasks.map((t) => [t.id, t]));
   const waves = [...new Set(backlog.tasks.filter((t) => !isDecision(t)).map((t) => t.wave ?? 9))].sort((a, b) => a - b);
   const sprintsOf = (w: number): number[] => work.filter((t) => (t.wave ?? 9) === w).map((t) => sprints.get(t.id)!);
@@ -438,7 +440,7 @@ export function render(backlog: Backlog, sprints: Map<string, number>): string {
     '',
     `Cada requisito de [PRD-001](../prd/PRD-001-mvp.md) se traduce en tareas atómicas: un solo resultado verificable, un solo repo, D1–D3 y menos de ${MAX_TASK_LINES} líneas por PR. El **sprint es sugerido y calculado**, y el plan corre **en paralelo todo lo que puede**: una tarea entra en el primer sprint después del de todo lo que necesita, ${cap}, sea de la ola que sea. Lo decidió el dueño el 2026-09-29, y reemplaza la regla del 2026-09-28 de no abrir una ola hasta tener en el calendario toda la anterior. **Cada ola de docs/MVP.md §3 marca una entrega**: la entrega N sale cuando está hecho todo lo de las olas ≤ N. Si un carril se llena, entra primero la ola más temprana; después, Must antes que Should y Could. Lo hecho cuenta como entregado en S${delivered}; el trabajo abierto empieza en S${first}, el ${start}, con sprints de ${days} días.`,
     '',
-    `**Resumen:** ${work.length} tareas abiertas y ${decisions.length} ${decisions.length === 1 ? 'decisión' : 'decisiones'} del dueño; ${done.length} ${done.length === 1 ? 'ya hecha' : 'ya hechas'}, entregadas en S${delivered}. Con la capacidad declarada, **lo Must termina en ${mvp}** y la última tarea cae en S${last}, que termina el ${ends(last)}. **Antes de fiarse de esa fecha:** la capacidad sale de la velocidad medida (\`_capacity_why\` en el JSON), y el cálculo no espera a las tareas con fecha propia ni a terceros, ni cuenta las que falta registrar.`,
+    `**Resumen:** ${work.length} tareas abiertas y ${decisions.length} ${decisions.length === 1 ? 'decisión' : 'decisiones'} del dueño; ${done.length} ${done.length === 1 ? 'ya hecha' : 'ya hechas'}, entregadas en S${delivered}. Con la capacidad declarada, **lo Must termina en ${mvp}** y lo último, decisiones incluidas, cae en S${lastOfAll}, que termina el ${ends(lastOfAll)}. **Antes de fiarse de esa fecha:** la capacidad sale de la velocidad medida (\`_capacity_why\` en el JSON), y el cálculo no espera a las tareas con fecha propia ni a terceros, ni cuenta las que falta registrar.`,
     '',
     '## Por etapa',
     '',

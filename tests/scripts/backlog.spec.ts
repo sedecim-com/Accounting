@@ -344,6 +344,20 @@ describe('the rendered view', () => {
     expect(render(b, schedule(b))).toContain('| RF-01 | 001, 002 | S1 | S1 |');
   });
 
+  // The summary counted only the tasks, so it could say the Must was done, or name an earlier sprint, over an open review.
+  it('the summary and the traceability give the same sprint for the Must, with a decision left open or falling later', () => {
+    const review = (deps: string[]) => task('002', { type: 'decision', lane: 'DEC', owner: '@o', wave: undefined, priority: 'Must', depends_on: deps });
+    const alone = backlog([task('001', { status: 'done', priority: 'Must' }), review([])]);
+    const view = render(alone, schedule(alone));
+    expect(view).toContain('**lo Must termina en S1** y lo último, decisiones incluidas, cae en S1,');
+    expect(view).toContain('| RF-01 | 001, 002 | S1 | S1 |');
+
+    const later = backlog([task('001', { priority: 'Must' }), review(['MNE-001-001'])]);
+    const next = render(later, schedule(later));
+    expect(next).toContain('**lo Must termina en S2** y lo último, decisiones incluidas, cae en S2,');
+    expect(next).toContain('| RF-01 | 001, 002 | S2 | S2 |');
+  });
+
   it('escapes backslashes and pipes so a title cannot break the table', () => {
     const b = backlog([task('001', { title: 'a|b \\' })]);
     expect(render(b, schedule(b))).toContain('| a\\|b \\\\ |');
