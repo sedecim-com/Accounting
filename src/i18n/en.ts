@@ -7585,13 +7585,18 @@ export const EN = {
     'more. Raise --limit, or use --all on `{command}`.',
   'bank.list.hit_ceiling':
     'Listed {count} rows, the most that `{command}` gives at once, with --all too: there may be more. ' +
-    'Narrow with --account, --since and --until.',
+    '{narrow}',
+  'bank.list.narrow_account_and_dates': 'Narrow with --account, --since and --until.',
+  'bank.list.narrow_sessions':
+    '{period, select, yes {Give --since and --until in place of --period} other {Narrow with --since and --until}}, ' +
+    '{scope, select, tenant {or ask for one entity with --entity in place of --all-entities, where --account narrows too} ' +
+    'other {or ask for one account with --account}}.',
   'bank.offset.unsupported':
     '--offset is not implemented in this family: the query orders and caps with --limit, with no ' +
     'stable cursor. {alternative}',
   'bank.offset.narrow_accounts': 'Narrow with [query], --type or --currency, or ask for everything with --all.',
   'bank.offset.narrow_statements': 'Narrow with --account, --since or --until.',
-  'bank.offset.narrow_sessions': 'Narrow with --account, --period or -s, or ask for everything with --all.',
+  'bank.offset.narrow_sessions': 'Narrow with --period or -s, or with --account within one entity, or ask for everything with --all.',
   'bank.confirm.taken_as_no': '{reason}; I take it as a no.',
   'bank.aborted.no_changes': 'No changes.',
   'bank.idempotency.hit':

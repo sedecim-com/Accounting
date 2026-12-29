@@ -2071,10 +2071,10 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
    * `ceiling` is the most the service gives, whatever `--limit` asks: there the
    * advice is to narrow the query, because neither `--limit` nor `--all` gives more.
    */
-  const avisarTope = (obtenidas: number, tope: number | undefined, comando: string, ceiling = Infinity): void => {
+  const avisarTope = (obtenidas: number, tope: number | undefined, comando: string, ceiling = Infinity, narrow = t('bank.list.narrow_account_and_dates')): void => {
     if (obtenidas >= ceiling) {
       process.stderr.write(
-        deps.palette.yellow(`${t('bank.list.hit_ceiling', { count: obtenidas, command: comando })}\n`)
+        deps.palette.yellow(`${t('bank.list.hit_ceiling', { count: obtenidas, command: comando, narrow })}\n`)
       );
     } else if (tope !== undefined && obtenidas >= tope) {
       process.stderr.write(
@@ -4445,7 +4445,8 @@ export function registerBankCommand(program: Command, deps: BankCommandDeps): vo
           numeric: ['opening', 'closing_bank', 'variance', 'open_items'],
           fields: opts.fields ?? (filas.length ? COLUMNAS_SESION.join(',') : undefined),
         });
-        avisarTope(filas.length, tope, 'bank reconciliation list', LIMITE_SESIONES);
+        avisarTope(filas.length, tope, 'bank reconciliation list', LIMITE_SESIONES,
+          t('bank.list.narrow_sessions', { period: opts.period ? 'yes' : 'no', scope: scope.kind }));
 
         // El hueco necesita una frase la primera vez que se ve, y sólo cuando
         // lo hay: una celda vacía en `variance` no es «cero», es «nadie hizo la

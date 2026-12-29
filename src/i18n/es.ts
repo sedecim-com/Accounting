@@ -7058,13 +7058,18 @@ export const ES: Record<keyof typeof EN, string> = {
     'puede haber más. Sube --limit, o usa --all en `{command}`.',
   'bank.list.hit_ceiling':
     'Se listaron {count} filas, lo más que `{command}` da de una vez, también con --all: puede haber más. ' +
-    'Acota con --account, --since y --until.',
+    '{narrow}',
+  'bank.list.narrow_account_and_dates': 'Acota con --account, --since y --until.',
+  'bank.list.narrow_sessions':
+    '{period, select, yes {Da --since y --until en lugar de --period} other {Acota con --since y --until}}, ' +
+    '{scope, select, tenant {o pide una sola entidad con --entity en lugar de --all-entities, donde también acota --account} ' +
+    'other {o pide una sola cuenta con --account}}.',
   'bank.offset.unsupported':
     '--offset no está implementado en esta familia: la consulta ordena y acota con --limit, sin ' +
     'cursor estable. {alternative}',
   'bank.offset.narrow_accounts': 'Acota con [query], --type o --currency, o pide todo con --all.',
   'bank.offset.narrow_statements': 'Acota con --account, --since o --until.',
-  'bank.offset.narrow_sessions': 'Acota con --account, --period o -s, o pide todo con --all.',
+  'bank.offset.narrow_sessions': 'Acota con --period o -s, o con --account dentro de una entidad, o pide todo con --all.',
   'bank.confirm.taken_as_no': '{reason}; lo tomo como no.',
   'bank.aborted.no_changes': 'Sin cambios.',
   'bank.idempotency.hit':

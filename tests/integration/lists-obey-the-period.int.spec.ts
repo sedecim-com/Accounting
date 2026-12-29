@@ -171,30 +171,54 @@ describe('MNE-001-1436 · a month name that two years share', () => {
 });
 
 describe('MNE-001-1436 · bank reconciliation list --all', () => {
-  it('shows every session: sixty of them, where it showed fifty and said nothing', async () => {
+  /** The sessions this case reads, and no other: `count` of one day each from `from`, plus the ones given. */
+  const onlySessions = async (from: string, count: number, ...spans: Array<[string, string]>): Promise<void> => {
+    await query('DELETE FROM reconciliation_sessions WHERE entity_id = $1', [f.entityId]);
     await query(
       `INSERT INTO reconciliation_sessions (id, bank_account_id, entity_id, start_date, end_date, beginning_balance, ending_balance_per_bank)
-       SELECT gen_random_uuid(), $1, $2, d::date, d::date, 0, 0 FROM generate_series('2026-01-01'::date, '2026-01-01'::date + 59, '1 day') d`,
-      [bank, f.entityId]
+       SELECT gen_random_uuid(), $1::uuid, $2::uuid, d::date, d::date, 0, 0 FROM generate_series($3::date, $3::date + $4::int - 1, '1 day') d
+       UNION ALL
+       SELECT gen_random_uuid(), $1::uuid, $2::uuid, s, e, 0, 0 FROM unnest($5::date[], $6::date[]) AS v(s, e)`,
+      [bank, f.entityId, from, count, spans.map(([s]) => s), spans.map(([, e]) => e)]
     );
-    expect(await cli('bank', 'reconciliation', 'list', '--all')).toHaveLength(60);
+  };
+  const list = (...flags: string[]) => cli('bank', 'reconciliation', 'list', ...flags);
+
+  it('shows every session: sixty of them, where it showed fifty and said nothing', async () => {
+    await onlySessions('2026-01-01', 60);
+    expect(await list('--all')).toHaveLength(60);
     expect(err).toBe('');
-    expect(await cli('bank', 'reconciliation', 'list')).toHaveLength(50);
+    expect(await list()).toHaveLength(50);
     expect(err).toContain('--all');
   });
 
   it('with 501 sessions, --all and --limit 501 give 500 and say how to narrow', async () => {
-    await query(
-      `INSERT INTO reconciliation_sessions (id, bank_account_id, entity_id, start_date, end_date, beginning_balance, ending_balance_per_bank)
-       SELECT gen_random_uuid(), $1, $2, d::date, d::date, 0, 0 FROM generate_series('2027-01-01'::date, '2027-01-01'::date + 440, '1 day') d`,
-      [bank, f.entityId]
-    );
+    await onlySessions('2026-01-01', 501);
     for (const flags of [['--all'], ['--limit', '501']]) {
-      expect(await cli('bank', 'reconciliation', 'list', ...flags)).toHaveLength(500);
-      expect(err).toMatch(/500 .*--account, --since/);
-      expect(err).not.toMatch(/Raise --limit|Sube --limit/);
+      expect(await list(...flags)).toHaveLength(500);
+      expect(err).toMatch(/500 .*Narrow with --since and --until, or ask for one account with --account\.\n$/);
+      expect(err).not.toMatch(/Raise --limit/);
     }
-    expect(await cli('bank', 'reconciliation', 'list', '--all', '--since', '2027-01-01')).toHaveLength(441);
+    expect(await list('--all', '--since', '2026-01-02')).toHaveLength(500);
+    expect(await list('--all', '--since', '2026-01-03')).toHaveLength(499);
     expect(err).toBe('');
+  });
+
+  it('with a period, or across entities, it names only the filters that narrow there', async () => {
+    // 501 sessions touch July: two of them its first days alone, the others the whole month.
+    await onlySessions('2026-07-01', 2, ...Array.from({ length: 499 }, (): [string, string] => ['2026-07-01', '2026-07-31']));
+    const dates = 'Give --since and --until in place of --period';
+    expect(await list('--period', '2026-07', '--all')).toHaveLength(500);
+    expect(err).toContain(`${dates}, or ask for one account with --account.`);
+    expect(await list('--all-entities', '--period', '2026-07', '--all')).toHaveLength(500);
+    expect(err).toContain(`${dates}, or ask for one entity with --entity in place of --all-entities, where --account narrows too.`);
+    expect(await list('--all-entities', '--all')).toHaveLength(500);
+    expect(err).toContain('Narrow with --since and --until, or ask for one entity with --entity');
+
+    // Each advice followed: the dates leave the two early sessions out, and one entity takes --account.
+    expect(await list('--all-entities', '--since', '2026-07-10', '--until', '2026-07-31', '--all')).toHaveLength(499);
+    expect(err).toBe('');
+    expect(await list('--account', 'Cheques', '--since', '2026-07-10', '--until', '2026-07-31', '--all')).toHaveLength(499);
+    await expect(list('--all-entities', '--account', 'Cheques')).rejects.toThrow();
   });
 });
