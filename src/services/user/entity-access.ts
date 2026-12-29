@@ -204,8 +204,8 @@ export async function changeEntityAccess(change: EntityAccessChange): Promise<En
           : before.map((id) => canonicalEntityId(id));
     const wanted = new Set(named);
     // Giving one whose id is stored as Postgres writes it changes nothing; taking one away leaves no spelling of it.
-    // NOTE: one stored only in another spelling gets the canonical id in its place, because the approval of
-    // the unattended use of the e.firma compares the text: giving the access again is the way out of its refusal.
+    // NOTE: one stored only in another spelling gets the canonical id in its place, because
+    // unattended-grants.ts compares the text: giving the access again is the way out of its refusal.
     const held = new Set(before.map((id) => canonicalEntityId(id)));
     const moved = action === 'add' ? [...wanted].filter((id) => !before.includes(id)) : before.filter((id) => wanted.has(canonicalEntityId(id)));
     const respelled = new Set(action === 'add' ? moved.filter((id) => held.has(id)) : []);
