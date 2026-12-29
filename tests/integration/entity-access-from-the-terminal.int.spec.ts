@@ -173,6 +173,21 @@ describe('an administrator gives a person entities of the firm', () => {
     expect(await listOf(ana.id)).toEqual([alfa.entityId]);
   });
 
+  it('an id another tool stored in capitals is the same entity: giving it again writes nothing, and its administrator answers for it', async () => {
+    const stored = [alfa.entityId.toUpperCase()];
+    await setList(ana.id, stored);
+    expect(await change()).toMatchObject({ changed: false });
+    expect(await listOf(ana.id)).toEqual(stored);
+    expect(await trail(ana.id)).toEqual([]);
+    await withTransaction((client) => assertEntityAdministrator(client, ana.id, alfa.entityId, '1130'));
+
+    const both = [alfa.entityId.toUpperCase(), beta.entityId.toUpperCase()];
+    await setList(ana.id, both);
+    expect(await change({ entities: 'all' })).toMatchObject({ changed: false });
+    expect(await listOf(ana.id)).toEqual(both);
+    expect(await trail(ana.id)).toEqual([]);
+  });
+
   it('two administrators at the same time lose nothing', async () => {
     for (let round = 0; round < 5; round++) {
       await setList(ana.id, []);
@@ -396,6 +411,37 @@ describe('taking an entity away', () => {
       expect(await hire(token)).toEqual({ status: 403, wrote: [] });
       expect(await hire(token, beta.entityId)).toEqual({ status: 201, wrote: [beta.entityId] });
       for (const none of [[], undefined]) expect(await hire(none)).toEqual({ status: 403, wrote: [] });
+    } finally {
+      await new Promise<void>((ok) => server.close(() => ok()));
+    }
+  }, 60_000);
+
+  it('the accounts of the entity a request names are read and written, though the first of the token was taken away', async () => {
+    const server = createServer(await bootstrap());
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', () => ok()));
+    const number = `9${randomUUID().replace(/\D/g, '').slice(0, 6)}`;
+    const accounts = async (method: 'GET' | 'POST', where: { query?: string; body?: string } = {}) => {
+      const r = await fetch(`http://127.0.0.1:${(server.address() as AddressInfo).port}/v1/accounts${where.query ? `?entity_id=${where.query}` : ''}`, {
+        method,
+        headers: { authorization: `Bearer ${tokenOf([alfa.entityId, beta.entityId])}`, 'content-type': 'application/json' },
+        ...(method === 'POST' && {
+          body: JSON.stringify({ entity_id: where.body, code: number, name: 'Named by its entity', account_type: 'expense', normal_balance: 'debit' }),
+        }),
+      });
+      const { data } = (await r.json()) as { data?: { entity_id: string } | Array<{ entity_id: string }> };
+      return { status: r.status, of: [...new Set((Array.isArray(data) ? data : data ? [data] : []).map((x) => x.entity_id))] };
+    };
+    const written = async () => (await query<{ entity_id: string }>('SELECT entity_id FROM accounts WHERE code = $1', [number])).rows.map((x) => x.entity_id);
+    try {
+      await change({ entities: ['beta serv'] });
+      expect(await accounts('GET', { query: beta.entityId })).toEqual({ status: 200, of: [beta.entityId] });
+      expect(await accounts('GET')).toEqual({ status: 403, of: [] });
+      expect(await accounts('GET', { query: alfa.entityId })).toEqual({ status: 403, of: [] });
+      expect(await accounts('POST', { body: alfa.entityId })).toEqual({ status: 403, of: [] });
+      expect(await accounts('POST', { query: alfa.entityId, body: beta.entityId })).toEqual({ status: 422, of: [] });
+      expect(await written()).toEqual([]);
+      expect(await accounts('POST', { body: beta.entityId })).toEqual({ status: 201, of: [beta.entityId] });
+      expect(await written()).toEqual([beta.entityId]);
     } finally {
       await new Promise<void>((ok) => server.close(() => ok()));
     }

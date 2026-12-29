@@ -646,7 +646,8 @@ const COMPONENTES: Record<string, unknown> = {
       description:
         'Picks which of the entities in the token this request acts on. It does not widen the ' +
         'token: an id the token does not carry is refused with 403. Absent, the first entity ' +
-        'in the token is used.',
+        'in the token is used; when its user can no longer reach that one, the `entity_id` of ' +
+        'the query string or of the body, and with none, 403.',
       schema: { type: 'string' },
     },
   },

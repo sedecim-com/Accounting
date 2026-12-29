@@ -153,6 +153,53 @@ describe('the entities of a local token', () => {
     expect((await asked([FIRST, SECOND], SECOND)).req.entityId).toBe(SECOND);
   });
 
+  describe('without a header, when its first one is no longer reachable', () => {
+    const naming = async (named: { query?: unknown; body?: unknown }, header?: string): Promise<{ req: Request; err?: AppError }> => {
+      const headers = { authorization: `Bearer ${token({ iat: now(), exp: now() + 300 }, { entities: [FIRST, SECOND] })}`, ...(header && { 'x-entity-id': header }) };
+      const req = { headers, query: { entity_id: named.query }, body: { entity_id: named.body } } as unknown as Request;
+      const err = await new Promise<AppError | undefined>((resolve) => {
+        authenticate(req, {} as Response, (e?: unknown) => resolve(e as AppError | undefined));
+      });
+      return { req, err };
+    };
+    beforeEach(() => list(SECOND, THIRD));
+
+    it.each([
+      ['the query string', { query: SECOND }],
+      ['the body', { body: SECOND }],
+      ['both', { query: [SECOND, SECOND], body: SECOND }],
+    ])('the one that %s names is worked on', async (_where, named) => {
+      const { req, err } = await naming(named);
+      expect(err).toBeUndefined();
+      expect(req.entityId).toBe(SECOND);
+    });
+
+    it.each([
+      ['one no longer reachable', { query: FIRST }, FIRST],
+      ['one the token does not name, though its user has it', { body: THIRD }, THIRD],
+      ['none', {}, FIRST],
+      ['something that is no id', { query: { a: SECOND }, body: 7 }, FIRST],
+    ])('naming %s is a 403 that says which', async (_what, named, said) => {
+      const { req, err } = await naming(named);
+      expect(err).toMatchObject({ statusCode: 403, messageKey: { key: 'error.FORBIDDEN.entity_not_accessible' } });
+      expect(err?.message).toContain(`"${said}"`);
+      expect(req.entityId).toBeUndefined();
+    });
+
+    it('two different ones are refused as everywhere else, and a header still decides', async () => {
+      const { err } = await naming({ query: SECOND, body: FIRST });
+      expect(err).toMatchObject({ statusCode: 422, messageKey: { key: 'error.VALIDATION_ERROR.entity.several_named' } });
+      expect((await naming({ query: SECOND }, FIRST)).err?.statusCode).toBe(403);
+    });
+  });
+
+  it('with its first one reachable, what the query names is left to the route', async () => {
+    list(FIRST, SECOND);
+    const req = { headers: { authorization: `Bearer ${token({ iat: now(), exp: now() + 300 }, { entities: [FIRST, SECOND] })}` }, query: { entity_id: SECOND } } as unknown as Request;
+    await new Promise<void>((resolve) => { authenticate(req, {} as Response, () => resolve()); });
+    expect(req.entityId).toBe(FIRST);
+  });
+
   it('never grow with what the user has and the token does not name', async () => {
     list(FIRST, SECOND);
     expect((await asked([FIRST])).req.user?.entities).toEqual([FIRST]);

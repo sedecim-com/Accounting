@@ -65,7 +65,24 @@ async function authenticateAsync(req: Request, _res: Response): Promise<void> {
 
   req.user = payload;
   req.tenantId = payload.tenant_id;
-  req.entityId = resolverEntidadActiva(payload, req.headers['x-entity-id'], fallback);
+  req.entityId = resolverEntidadActiva(payload, req.headers['x-entity-id'], defaultEntity(req, payload, fallback));
+}
+
+/**
+ * The entity of a request without a header: the first one of its token. When its
+ * user can no longer reach that one, the entity the request itself names, in
+ * `?entity_id=` or in its body, and never the next one of the token
+ * (MNE-001-1403). `requireEntityAccess` checks the same sources later and only
+ * where a route mounts it, so two different ones are refused here as there.
+ */
+function defaultEntity(req: Request, payload: JwtPayload, fallback: string | undefined): string | undefined {
+  if (fallback === undefined || payload.entities.includes(fallback)) return fallback;
+  const header = req.headers['x-entity-id'];
+  if (Array.isArray(header) || header?.trim()) return fallback;
+  const named = [...namedIn('body', (req.body as { entity_id?: unknown } | undefined)?.entity_id), ...namedIn('query', req.query?.entity_id)];
+  const different = new Set(named.map((n) => n.value));
+  if (different.size > 1) throw new SeveralEntitiesNamed(different.size, named);
+  return named[0]?.value ?? fallback;
 }
 
 /**
@@ -327,6 +344,13 @@ interface NamedEntity {
   readonly value: string;
 }
 
+/** The entities one source names: a query string can carry several. */
+function namedIn(source: EntitySource, value: unknown): NamedEntity[] {
+  return (Array.isArray(value) ? value : [value])
+    .filter((v): v is string => typeof v === 'string' && v.length > 0)
+    .map((v) => ({ source, value: v }));
+}
+
 /** The sources a request named, each in `language`, joined with '; ' in every language. */
 function namedList(named: readonly NamedEntity[], language: Language | undefined): string {
   return named
@@ -382,15 +406,12 @@ export function requireEntityAccess(req: Request, _res: Response, next: NextFunc
   // que ese campo no dice si el cliente pidió algo: mezclarlo con lo nombrado
   // haría que un `?entity_id=B` legítimo, sin cabecera, chocara contra la
   // entidad que el token trae de relleno.
-  const nombradas: NamedEntity[] = [];
-  const anota = (source: EntitySource, v: unknown): void => {
-    if (typeof v === 'string' && v.length > 0) nombradas.push({ source, value: v });
-  };
-  anota('header', req.headers?.['x-entity-id']);
-  anota('route', req.params.entity_id);
-  anota('body', (req.body as { entity_id?: string } | undefined)?.entity_id);
-  const enQuery = req.query.entity_id;
-  for (const v of Array.isArray(enQuery) ? enQuery : [enQuery]) anota('query', v);
+  const nombradas: NamedEntity[] = [
+    ...namedIn('header', req.headers?.['x-entity-id']),
+    ...namedIn('route', req.params.entity_id),
+    ...namedIn('body', (req.body as { entity_id?: unknown } | undefined)?.entity_id),
+    ...namedIn('query', req.query.entity_id),
+  ];
 
   const distintas = [...new Set(nombradas.map((n) => n.value))];
 

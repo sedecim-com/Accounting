@@ -159,7 +159,13 @@ A new user reaches no company yet, the owner included. This gives the first one 
 node dist/cli/mnemosine.js user access add "$EMAIL" --all-entities --reason "first user of the firm" --user "$EMAIL"
 ```
 
-Do the same for each person you create later, with your own email in `--user`, and again when you create another company.
+`--all-entities` is for whoever keeps the whole firm. Give each person you create later only the companies they work on, by name, tax id or id, with your own email in `--user`:
+
+```bash
+node dist/cli/mnemosine.js user access add ana@example.com "Client A" "Client B" --reason "keeps their books" --user "$EMAIL"
+```
+
+A company you create later reaches nobody until you give it the same way, to you too.
 
 ## 7. Check it
 

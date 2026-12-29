@@ -131,7 +131,7 @@ node dist/cli/mnemosine.js user list
 node dist/cli/mnemosine.js user access add ana@example.com --all-entities --reason "partner of the firm" --user owner@example.com
 ```
 
-The second line is for one person: `--reason` is your reason, in your own words; `--user` names who gives the access, and `--dry-run` shows it without writing.
+The second line is for one person who keeps every company of the firm; for anybody else write their companies, by name, tax id or id, in place of `--all-entities`: `--reason` is your reason, in your own words; `--user` names who gives the access, and `--dry-run` shows it without writing.
 
 Then a backup with the new version, which also proves that its key works:
 

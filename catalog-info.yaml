@@ -131,7 +131,8 @@ provides:
     # names that its user can reach at that moment (`mnemosine user access add`, #1306); the
     # case of an id does not matter between the two. A request that names no entity works on the
     # first one the token names, and answers 403 FORBIDDEN when its user cannot reach it: it
-    # never moves to another. /v1 answers 403 too when none of those it names is left, when its
+    # never moves to another. One that names a single entity, in x-entity-id, in the query string
+    # or in the body, works on that one, and two different ones answer 422. /v1 answers 403 too when none of those it names is left, when its
     # user has none, and when the token names none (`entities` empty or absent). The 403 of a
     # person with no entity, of an entity the token does not reach, and of an act that only the
     # administrator of an entity answers, when the access is what is missing, names that

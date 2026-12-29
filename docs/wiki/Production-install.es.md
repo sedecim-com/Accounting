@@ -159,7 +159,13 @@ Un usuario nuevo todavía no llega a ninguna empresa, tampoco el dueño. Esto le
 node dist/cli/mnemosine.js user access add "$EMAIL" --all-entities --reason "first user of the firm" --user "$EMAIL"
 ```
 
-Haz lo mismo con cada persona que crees después, con tu propio correo en `--user`, y otra vez cuando crees otra empresa.
+`--all-entities` es para quien lleva todo el despacho. A cada persona que crees después dale sólo las empresas en las que trabaja, por nombre, RFC o id, con tu propio correo en `--user`:
+
+```bash
+node dist/cli/mnemosine.js user access add ana@example.com "Client A" "Client B" --reason "keeps their books" --user "$EMAIL"
+```
+
+Una empresa que crees después no la tiene nadie hasta que la des de la misma forma, tampoco tú.
 
 ## 7. Comprobarlo
 

@@ -653,7 +653,7 @@ export async function assertEntityAdministrator(
   if (!hasPermission(granted, 'settings:manage')) {
     throw new ForbiddenError({ key: refusal, params: { code } });
   }
-  if (!entities.includes(entityId)) {
+  if (!entities.some((id) => id.toLowerCase() === entityId.toLowerCase())) {
     // CONTRACT: the text of this 403 (MNE-001-1403); its code and status are the same.
     throw new ForbiddenError({ key: 'error.FORBIDDEN.no_access_to_entity', params: { code, email: rows[0].email, entity: entityId } });
   }

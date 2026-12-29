@@ -131,7 +131,7 @@ node dist/cli/mnemosine.js user list
 node dist/cli/mnemosine.js user access add ana@example.com --all-entities --reason "partner of the firm" --user owner@example.com
 ```
 
-La segunda línea es para una persona: `--reason` es tu motivo, en tus palabras; `--user` dice quién concede el acceso, y `--dry-run` lo enseña sin escribirlo.
+La segunda línea es para una persona que lleva todas las empresas del despacho; para cualquier otra escribe sus empresas, por nombre, RFC o id, en lugar de `--all-entities`: `--reason` es tu motivo, en tus palabras; `--user` dice quién concede el acceso, y `--dry-run` lo enseña sin escribirlo.
 
 Después, un respaldo con la versión nueva, que además prueba que su llave sirve:
 

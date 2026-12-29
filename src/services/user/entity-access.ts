@@ -187,7 +187,9 @@ export async function changeEntityAccess(change: EntityAccessChange): Promise<En
           ? everyActive
           : before.map((id) => id.toLowerCase());
     const wanted = new Set(named);
-    const after = action === 'add' ? [...before, ...[...wanted].filter((id) => !before.includes(id))] : before.filter((id) => !wanted.has(id.toLowerCase()));
+    // The list has no foreign key: an id another tool wrote in capitals is the same entity.
+    const held = new Set(before.map((id) => id.toLowerCase()));
+    const after = action === 'add' ? [...before, ...[...wanted].filter((id) => !held.has(id))] : before.filter((id) => !wanted.has(id.toLowerCase()));
     const moved = action === 'add' ? after.slice(before.length) : before.filter((id) => !after.includes(id));
 
     const result: EntityAccessResult = {
