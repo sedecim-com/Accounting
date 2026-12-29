@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
+import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router-dom';
 import { AppThemeProvider } from '@/theme';
 import { AppProvider, useApp } from '@/context/AppContext';
 import { isPathAllowedForProfile } from '@/config/profiles';
@@ -42,6 +42,12 @@ const ProfileRouteGuard: React.FC<{ children: React.ReactNode }> = ({ children }
   return <>{children}</>;
 };
 
+/**
+ * A page that shows data of an entity starts over when that data is no longer of the one on screen, or its
+ * session ended: an open document, or the record being edited, does not outlive it (MNE-001-1440).
+ */
+const PageOfTheEntity: React.FC = () => <Outlet key={useApp().reading} />;
+
 export const App: React.FC = () => (
   <AppThemeProvider>
     <BrowserRouter>
@@ -49,16 +55,18 @@ export const App: React.FC = () => (
         <DashboardLayout>
           <ProfileRouteGuard>
             <Routes>
-            <Route path="/" element={<PortfolioPage />} />
-            <Route path="/contabilidad" element={<AccountingPage />} />
-            <Route path="/bancos" element={<BankingPage />} />
-            <Route path="/comercial" element={<CommercialPage />} />
-            <Route path="/fiscal" element={<FiscalCfdiPage />} />
-            <Route path="/nomina" element={<PayrollPage />} />
-            <Route path="/activos" element={<AssetsInventoryPage />} />
-            <Route path="/informes" element={<ReportsPage />} />
-            <Route path="/administracion" element={<AdminControlPage />} />
-            <Route path="/asistencia-ia" element={<AiReviewPage />} />
+            <Route element={<PageOfTheEntity />}>
+              <Route path="/" element={<PortfolioPage />} />
+              <Route path="/contabilidad" element={<AccountingPage />} />
+              <Route path="/bancos" element={<BankingPage />} />
+              <Route path="/comercial" element={<CommercialPage />} />
+              <Route path="/fiscal" element={<FiscalCfdiPage />} />
+              <Route path="/nomina" element={<PayrollPage />} />
+              <Route path="/activos" element={<AssetsInventoryPage />} />
+              <Route path="/informes" element={<ReportsPage />} />
+              <Route path="/administracion" element={<AdminControlPage />} />
+              <Route path="/asistencia-ia" element={<AiReviewPage />} />
+            </Route>
 
             <Route path="/conocimiento/mapa" element={<KbMapPage />} />
             <Route path="/conocimiento/fichas" element={<KbFichasPage />} />
@@ -73,13 +81,15 @@ export const App: React.FC = () => (
             <Route path="/herramientas/cli" element={<CliBuilderPage />} />
             <Route path="/ajustes" element={<SettingsPage />} />
 
-            <Route path="/perfiles" element={<ProfilesHubPage />} />
-            <Route path="/perfil/capturista" element={<ProfileManualEntryPage />} />
-            <Route path="/perfil/configurador" element={<ProfileAutoRulesPage />} />
-            <Route path="/perfil/ingesta-ocr" element={<ProfileOcrIngestPage />} />
-            <Route path="/perfil/autorizador" element={<ProfileApproverPage />} />
-            <Route path="/perfil/ejecutivo" element={<ProfileExecutiveAuditPage />} />
-            <Route path="/perfil/consejo" element={<ProfileBoardPage />} />
+            <Route element={<PageOfTheEntity />}>
+              <Route path="/perfiles" element={<ProfilesHubPage />} />
+              <Route path="/perfil/capturista" element={<ProfileManualEntryPage />} />
+              <Route path="/perfil/configurador" element={<ProfileAutoRulesPage />} />
+              <Route path="/perfil/ingesta-ocr" element={<ProfileOcrIngestPage />} />
+              <Route path="/perfil/autorizador" element={<ProfileApproverPage />} />
+              <Route path="/perfil/ejecutivo" element={<ProfileExecutiveAuditPage />} />
+              <Route path="/perfil/consejo" element={<ProfileBoardPage />} />
+            </Route>
 
             <Route path="*" element={<Navigate to="/" replace />} />
             </Routes>

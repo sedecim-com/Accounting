@@ -18,12 +18,12 @@ import {
 } from '@mui/material';
 import { Activity, LogIn, LogOut, RefreshCw, Server } from 'lucide-react';
 import { useApp } from '@/context/AppContext';
-import { getGatewayLoginUrl, logoutGatewaySession, pingMnemosineProbe } from '@/services/mnemosine-api';
+import { getGatewayLoginUrl, pingMnemosineProbe } from '@/services/mnemosine-api';
 import { kbIndex } from '@/services/kb-service';
 import { SoftLabel } from '@/components/SoftLabel';
 
 export const SettingsPage: React.FC = () => {
-  const { apiConfig, updateApiConfig, liveSyncing, syncFromLiveApi, entities, notify } = useApp();
+  const { apiConfig, updateApiConfig, liveSyncing, syncFromLiveApi, entities, notify, signOut } = useApp();
   const [probeResult, setProbeResult] = useState<{ path: string; ok: boolean; status: number; detail: string; ms: number } | null>(null);
   const [probing, setProbing] = useState(false);
 
@@ -39,7 +39,7 @@ export const SettingsPage: React.FC = () => {
   };
 
   const handleGatewayLogout = async () => {
-    const res = await logoutGatewaySession(apiConfig.baseUrl);
+    const res = await signOut();
     notify(
       res.ok ? 'Sesión HttpOnly cerrada en el Web Gateway (/auth/logout).' : `No se pudo cerrar sesión: ${res.error}`,
       res.ok ? 'success' : 'warning',

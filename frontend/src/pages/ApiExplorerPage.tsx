@@ -32,7 +32,7 @@ import type { OpenApiOperation } from '@/types/mnemosine';
 export const ApiExplorerPage: React.FC = () => {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const { apiConfig, notify } = useApp();
+  const { apiConfig, notify, reading } = useApp();
 
   const [ops, setOps] = useState<OpenApiOperation[]>([]);
   const [query, setQuery] = useState(searchParams.get('search') || '');
@@ -46,7 +46,9 @@ export const ApiExplorerPage: React.FC = () => {
   const [dryRun, setDryRun] = useState(false);
   const [useIdemp, setUseIdemp] = useState(true);
   const [running, setRunning] = useState(false);
-  const [result, setResult] = useState<ApiExecutionResult | null>(null);
+  // An answer belongs to the entity and the session it was asked with: with another one on screen it is not shown.
+  const [answer, setAnswer] = useState<{ reading: number; result: ApiExecutionResult } | null>(null);
+  const result = answer?.reading === reading ? answer.result : null;
 
   useEffect(() => {
     loadOpenApiCatalog().then((data) => {
@@ -99,7 +101,7 @@ export const ApiExplorerPage: React.FC = () => {
     setBodyText(selected.requestBodyExample ? JSON.stringify(selected.requestBodyExample, null, 2) : '');
     setDryRun(Boolean(selected.requiresDryRun));
     setUseIdemp(Boolean(selected.requiresIdempotency) || selected.method === 'POST');
-    setResult(null);
+    setAnswer(null);
   }, [selected?.id]);
 
   const handleRun = async () => {
@@ -122,15 +124,18 @@ export const ApiExplorerPage: React.FC = () => {
         try {
           parsedBody = JSON.parse(bodyText);
         } catch {
-          setResult({
-            ok: false,
-            status: 0,
-            durationMs: 0,
-            url: resolvedPath,
-            method: selected.method,
-            headers: {},
-            data: null,
-            error: 'JSON inválido en el cuerpo de la petición.',
+          setAnswer({
+            reading,
+            result: {
+              ok: false,
+              status: 0,
+              durationMs: 0,
+              url: resolvedPath,
+              method: selected.method,
+              headers: {},
+              data: null,
+              error: 'JSON inválido en el cuerpo de la petición.',
+            },
           });
           setRunning(false);
           return;
@@ -141,7 +146,7 @@ export const ApiExplorerPage: React.FC = () => {
         dryRun,
         idempotencyKey: useIdemp && selected.method !== 'GET' ? generateIdempotencyKey() : undefined,
       });
-      setResult(res);
+      setAnswer({ reading, result: res });
     } finally {
       setRunning(false);
     }

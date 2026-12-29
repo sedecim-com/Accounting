@@ -41,9 +41,11 @@ import {
   executeMnemosineRequest,
   generateIdempotencyKey,
   loadApiConfigFromStorage,
+  logoutGatewaySession,
   serializeApiConfigForStorage,
   READ_ONLY_CONSOLE,
   type ApiConfig,
+  type ApiExecutionResult,
 } from '@/services/mnemosine-api';
 import {
   buildAutoMatchBankAccountPath,
@@ -103,6 +105,9 @@ interface ToastState {
 interface AppContextValue {
   apiConfig: ApiConfig;
   updateApiConfig: (patch: Partial<ApiConfig>) => void;
+  /** Changes when what is on screen stops being of the entity, the server, the person or the mode it was read for. */
+  reading: number;
+  signOut: () => Promise<ApiExecutionResult>;
   liveSyncing: boolean;
   syncFromLiveApi: () => Promise<void>;
   entities: PortfolioEntity[];
@@ -253,7 +258,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     return loadApiConfigFromStorage(typeof window !== 'undefined' ? window.localStorage : undefined, defaults);
   });
 
-  /** The configuration in force now, which an answer on its way compares with the one it was asked under. */
+  /**
+   * Counts the changes of whose real data is on screen: the entity, the server, the person, the mode or the
+   * end of the session. An answer asked under another count is of something no longer there (MNE-001-1440).
+   */
+  const readingRef = useRef(0);
+  const [reading, setReading] = useState(0);
+  const newReading = useCallback(() => setReading(++readingRef.current), []);
+  /** The configuration in force now, which a request reads instead of the one of the last render. */
   const configRef = useRef(apiConfig);
   const lastSync = useRef(0);
   const isInitialLive = apiConfig.mode === 'live';
@@ -403,6 +415,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       } else if (next.mode === 'live' && prev.entityId !== next.entityId) {
         clearEntityRows();
       }
+      const live = prev.mode === 'live' || next.mode === 'live';
+      if (live && (prev.mode !== next.mode || prev.entityId !== next.entityId || connectionOf(prev) !== connectionOf(next))) newReading();
       configRef.current = next;
       setApiConfig(next);
       try {
@@ -412,8 +426,25 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         // ignore storage quota errors
       }
     },
-    [clearEntityRows, resetToLiveEmptyState, restoreDemoState],
+    [clearEntityRows, newReading, resetToLiveEmptyState, restoreDemoState],
   );
+
+  /**
+   * Closes the session of the gateway. Nothing read with it stays on screen, the entities included, nor
+   * enters later: neither what was on its way before, nor what was asked while the server closed it. That
+   * holds too when the server cannot be told, since whoever asked is leaving.
+   */
+  const signOut = useCallback(async (): Promise<ApiExecutionResult> => {
+    const forget = () => {
+      if (configRef.current.mode !== 'live') return;
+      resetToLiveEmptyState();
+      newReading();
+    };
+    forget();
+    const res = await logoutGatewaySession(configRef.current.baseUrl);
+    forget();
+    return res;
+  }, [newReading, resetToLiveEmptyState]);
 
   const setActiveEntityId = useCallback(
     (id: string) => {
@@ -481,23 +512,20 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   }, [apiConfig.mode, liveTrialBalance, extraPostedEntries, accounts]);
 
   const syncFromLiveApi = useCallback(async () => {
-    if (apiConfig.mode !== 'live') {
+    const asked = configRef.current;
+    if (asked.mode !== 'live') {
       notify('Estás en Modo Demo Sandbox. Activa "API en Vivo" en Conexión y Ajustes para sincronizar con tu servidor.', 'info');
       return;
     }
     const sync = ++lastSync.current;
     setLiveSyncing(true);
     try {
-      let effectiveConfig = apiConfig;
+      let effectiveConfig = asked;
+      let mine = readingRef.current;
       let synced = 0;
-      // An answer that arrives after the entity, the connection or the mode changed is of something no longer on screen.
-      const outdated = () =>
-        sync !== lastSync.current ||
-        configRef.current.mode !== 'live' ||
-        configRef.current.entityId !== effectiveConfig.entityId ||
-        connectionOf(configRef.current) !== connectionOf(effectiveConfig);
+      const outdated = () => sync !== lastSync.current || mine !== readingRef.current;
 
-      const portRes = await executeMnemosineRequest(apiConfig, 'GET', '/v1/portfolio', undefined, undefined, {
+      const portRes = await executeMnemosineRequest(asked, 'GET', '/v1/portfolio', undefined, undefined, {
         includeEntityHeader: false,
       });
       if (outdated()) return;
@@ -512,6 +540,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         ) {
           effectiveConfig = { ...effectiveConfig, entityId: liveEntities[0].entity_id };
           updateApiConfig({ entityId: liveEntities[0].entity_id });
+          mine = readingRef.current;
         }
       }
 
@@ -652,14 +681,14 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         notify(`Sincronizado con Mnemosine API (${synced} módulos actualizados).`, 'success');
       } else {
         notify(
-          `No se pudo sincronizar con ${apiConfig.baseUrl || 'mismo origen'}: ${portRes.error || accRes.error || 'verifica sesión del Gateway / credenciales'}`,
+          `No se pudo sincronizar con ${asked.baseUrl || 'mismo origen'}: ${portRes.error || accRes.error || 'verifica sesión del Gateway / credenciales'}`,
           'error',
         );
       }
     } finally {
       if (sync === lastSync.current) setLiveSyncing(false);
     }
-  }, [apiConfig, notify, updateApiConfig]);
+  }, [notify, updateApiConfig]);
 
   const addAccount = useCallback(
     async (acc: Omit<AccountItem, 'id'>) => {
@@ -2022,6 +2051,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
   const value: AppContextValue = {
     apiConfig,
     updateApiConfig,
+    reading,
+    signOut,
     liveSyncing,
     syncFromLiveApi,
     entities,
