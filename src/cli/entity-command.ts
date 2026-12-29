@@ -47,6 +47,7 @@ import {
   optionByKey,
   argumentByKey,
   describeCommand,
+  type Row,
 } from './kernel/index.js';
 import { t, type TranslationKey } from '../i18n/index.js';
 import { describeLocale, type Locale } from '../i18n/locale.js';
@@ -174,6 +175,20 @@ export function readEntityIdentifiers(raw: string): { curp: string } {
   return { curp };
 }
 
+/** One entity of a list, for `entity list` and its old name `entities`. `pinned` is the id in the state file. */
+export function entityListRow(e: Awaited<ReturnType<typeof listEntities>>[number], pinned: string | undefined): Row {
+  return {
+    id: e.id,
+    name: e.name,
+    tax_id: e.tax_id,
+    country: e.incorporation_country,
+    currency: e.functional_currency,
+    standard: e.accounting_standard,
+    active: e.id === pinned ? '*' : '',
+    language: entityLocaleOf(e).tag,
+  };
+}
+
 export function registerEntityCommand(program: Command, deps: EntityCommandDeps): void {
   const entity = describeCommand(program.command('entity').alias('entidad'), 'help.entity.description');
 
@@ -202,16 +217,7 @@ export function registerEntityCommand(program: Command, deps: EntityCommandDeps)
       const all = await listEntities();
       const active = readState(deps.home).entityId;
       const limit = opts.all ? all.length : (opts.limit ?? all.length);
-      const rows = all.slice(0, limit).map((e) => ({
-        id: e.id,
-        name: e.name,
-        tax_id: e.tax_id,
-        country: e.incorporation_country,
-        currency: e.functional_currency,
-        standard: e.accounting_standard,
-        active: e.id === active ? '*' : '',
-        language: entityLocaleOf(e).tag,
-      }));
+      const rows = all.slice(0, limit).map((e) => entityListRow(e, active));
       render(rows, { ...opts, total: all.length, idField: 'id' });
     })
   );

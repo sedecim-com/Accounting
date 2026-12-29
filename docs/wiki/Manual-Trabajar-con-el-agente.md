@@ -104,7 +104,7 @@ mnemosine draft list --all --json         # todos, para un script
 mnemosine draft show <id>                 # uno completo
 ```
 
-Cada renglón de `draft list` trae identificador, estatus, fecha, descripción, número de renglones, **total**, confianza y el UUID del CFDI. No ordena ni filtra por importe: para atacar primero los grandes, pide `--json` y ordénalos fuera. `drafts` sigue funcionando como antes, sin importe y sin salida de máquina.
+Cada renglón de `draft list` trae identificador, estatus, fecha, descripción, número de renglones, **total**, confianza y el UUID del CFDI. No ordena ni filtra por importe: para atacar primero los grandes, pide `--json` y ordénalos fuera. `drafts` sigue funcionando: sin opciones imprime lo mismo que antes, sin importe; con `--json` da las mismas filas que `draft list --all --json`, con su total.
 
 `draft show <id>` enseña un borrador completo: la misma ficha que `review`, más el modelo que lo propuso y el **hash de lo que se aprobaría**. Con `--json` salen los renglones, el razonamiento, el modelo, el UUID del CFDI y el hash. El identificador de un borrador de otra entidad responde «no encontrado», igual que uno que no existe.
 

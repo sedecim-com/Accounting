@@ -99,7 +99,8 @@ function amountOf(value: unknown): string | null {
 /** The lines of a payload a model wrote: a malformed one has none, and must not break the reading. */
 const linesOf = (draft: DraftRow): DraftLine[] => (Array.isArray(draft.payload.lines) ? draft.payload.lines : []);
 
-function summary(draft: DraftRow): Row {
+/** One draft of a list, for `draft list` and `drafts`. */
+export function summary(draft: DraftRow): Row {
   return {
     id: draft.id,
     status: draft.status,

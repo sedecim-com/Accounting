@@ -3205,12 +3205,16 @@
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
         {"name":"keep","flags":"--keep <tokens>","type":"string","required":false,"default":"20000"},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"session","flags":"--session <id>","type":"string","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false}
       ],
-      "output": {"formats":["json"],"file":false}
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
       "path": "completion",
@@ -4051,9 +4055,14 @@
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"status","flags":"-s, --status <status>","type":"string","required":false}
       ],
-      "output": {"formats":[],"file":false}
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
       "path": "e-accounting balance check",
@@ -4468,8 +4477,14 @@
       "idempotency_key": {"behaviour":"not-offered"},
       "locality": null,
       "arguments": [],
-      "options": [],
-      "output": {"formats":[],"file":false}
+      "options": [
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false}
+      ],
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
       "path": "entity archive",
@@ -7794,10 +7809,14 @@
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
         {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false},
         {"name":"tenant","flags":"-t, --tenant <id>","type":"string","required":false}
       ],
-      "output": {"formats":["json"],"file":false}
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
       "path": "providers approve",
@@ -8854,9 +8873,14 @@
       "arguments": [],
       "options": [
         {"name":"entity","flags":"-e, --entity <idOrName>","type":"string","required":false},
-        {"name":"limit","flags":"-n, --limit <n>","type":"string","required":false,"default":20}
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"limit","flags":"-n, --limit <n>","type":"string","required":false,"default":20},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false}
       ],
-      "output": {"formats":[],"file":false}
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
       "path": "skills drafts",
@@ -9667,8 +9691,14 @@
       "idempotency_key": {"behaviour":"not-offered"},
       "locality": null,
       "arguments": [],
-      "options": [],
-      "output": {"formats":[],"file":false}
+      "options": [
+        {"name":"fields","flags":"--fields [names]","type":"boolean|string","required":false},
+        {"name":"format","flags":"--format <table|json|ndjson|csv|tsv|md>","type":"string","required":false,"choices":["table","json","ndjson","csv","tsv","md"],"default":"table"},
+        {"name":"json","flags":"--json","type":"boolean","required":false},
+        {"name":"output","flags":"-o, --output <path>","type":"string","required":false},
+        {"name":"quiet","flags":"-q, --quiet","type":"boolean","required":false}
+      ],
+      "output": {"formats":["table","json","ndjson","csv","tsv","md"],"file":true}
     },
     {
       "path": "year carry-forward run",

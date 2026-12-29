@@ -13,7 +13,18 @@ import {
   type CompactableMessage,
   type CompactionPlan,
 } from '../ai/compaction.js';
-import { describeCommand, exitCodeFor, ExitCode, optionByKey } from './kernel/index.js';
+import {
+  describeCommand,
+  exitCodeFor,
+  ExitCode,
+  legible,
+  notFound,
+  optionByKey,
+  render,
+  withOutput,
+  type RenderOptions,
+  type Row,
+} from './kernel/index.js';
 import { t } from '../i18n/index.js';
 
 // ============================================================
@@ -107,6 +118,26 @@ export function formatCompactReport(report: CompactReport, c: CompactDeps['palet
   return out;
 }
 
+/**
+ * The report as its one row. The four figures of the plan are null when there
+ * is nothing to compact. No name carries a money word: `total_tokens` would
+ * print as 12,345.00 in the kernel's table.
+ */
+export function compactReportRow(report: CompactReport): Row {
+  const { plan } = report;
+  return {
+    session_id: report.sessionId,
+    title: report.title,
+    messages: report.messages,
+    transcript_tokens: report.totalTokens,
+    keep_recent_tokens: report.keepRecentTokens,
+    drop_messages: plan ? plan.cutIndex : null,
+    drop_tokens: plan ? plan.dropTokens : null,
+    keep_messages: plan ? report.messages - plan.cutIndex : null,
+    keep_tokens: plan ? plan.keepTokens : null,
+  };
+}
+
 export function registerCompactCommand(program: Command, deps: CompactDeps): void {
   const compact = describeCommand(program.command('compact').alias('compactar'), 'help.compact.description');
   optionByKey(compact, '-e, --entity <idOrName>', 'help.compact.option.entity');
@@ -120,10 +151,10 @@ export function registerCompactCommand(program: Command, deps: CompactDeps): voi
   // catálogo ya escribía esta bandera sin forma corta (fila de `compact`).
   optionByKey(compact, '--session <id>', 'help.compact.option.session');
   optionByKey(compact, '--keep <tokens>', 'help.compact.option.keep', { defaultValue: String(DEFAULT_KEEP_RECENT_TOKENS) });
-  optionByKey(compact, '--json', 'help.compact.option.json');
+  withOutput(compact);
   compact
     .action(
-      async (opts: { entity?: string; tenant?: string; session?: string; keep?: string; json?: boolean }) => {
+      async (opts: RenderOptions & { entity?: string; tenant?: string; session?: string; keep?: string }) => {
         try {
           bootstrapTenant(opts.tenant);
           const ctx = await resolveEntity(opts.entity);
@@ -131,7 +162,10 @@ export function registerCompactCommand(program: Command, deps: CompactDeps): voi
             ? await getSession(ctx, opts.session)
             : await latestSession(ctx);
           if (!session) {
-            console.log(t(opts.session ? 'platform.compact.session_not_found' : 'platform.compact.no_sessions'));
+            const key = opts.session ? 'platform.compact.session_not_found' : 'platform.compact.no_sessions';
+            // Any other form keeps stdout for data: the catch below reports it on stderr, with the same code.
+            if (!legible(opts)) throw notFound({ key });
+            console.log(t(key));
             // Las dos ramas dicen lo mismo con distinto texto: la sesión que
             // se iba a compactar NO ESTÁ. Ese es el 3 del contrato, no el 1
             // genérico — un guion que encadena `compact` necesita distinguir
@@ -143,10 +177,11 @@ export function registerCompactCommand(program: Command, deps: CompactDeps): voi
           const keep = Number.isFinite(keepParsed) && keepParsed > 0 ? keepParsed : DEFAULT_KEEP_RECENT_TOKENS;
           const rows = await getSessionMessages(session.id);
           const report = computeCompactReport(session.id, session.title, transcriptView(rows), keep);
-          if (opts.json) {
-            console.log(JSON.stringify(report, null, 2));
-          } else {
+          if (legible(opts)) {
             for (const line of formatCompactReport(report, deps.palette)) console.log(line);
+          } else {
+            // CONTRACT: the kernel's envelope since MNE-001-699; `--json` used to print the bare report.
+            render([compactReportRow(report)], { ...opts, idField: 'session_id' });
           }
           await deps.shutdown(0);
         } catch (err) {

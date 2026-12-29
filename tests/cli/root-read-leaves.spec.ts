@@ -1,0 +1,450 @@
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+
+// ============================================================
+// MNE-001-699 (#1398) · the six root read leaves take the kernel's output
+// options and answer in its envelope: entities, sessions, drafts, whoami,
+// prompt-size and compact.
+//
+// Run over the shipped `program`, so the root hook, `reportError` and the exit
+// code take part; only what reads the database, the credential or the model's
+// prompt is mocked. The texts below were read off the code from before the
+// change and pass on it: with no option each leaf prints the same bytes. All
+// data is synthetic.
+// ============================================================
+
+const world = vi.hoisted(() => {
+  // `entities` reads the pinned entity from the state file of the home folder.
+  const home = `${process.env.TMPDIR ?? '/tmp'}/mne-699-${process.pid}-${Date.now()}`;
+  const realHome = process.env.HOME;
+  process.env.HOME = home;
+  return {
+    home, realHome,
+    entities: [] as unknown[], sessions: [] as unknown[], drafts: [] as Array<{ status: string }>,
+    token: null as unknown, session: null as unknown, messages: [] as unknown[], tools: [] as unknown[],
+  };
+});
+
+vi.mock('../../src/database/connection.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
+  initDatabase: vi.fn(async () => ({ tunneled: false })), closeDatabase: vi.fn(async () => undefined),
+  currentTenant: () => undefined, query: vi.fn(async () => ({ rows: [], rowCount: 0 })) }));
+vi.mock('../../src/ai/context.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
+  bootstrapTenant: () => undefined, listEntities: vi.fn(async () => world.entities), estadoDelInquilino: vi.fn(async () => 'activo'),
+  resolveEntity: vi.fn(async () => ({ tenantId: 't1', entityId: 'e1', entityName: 'Entidad Sintetica SA', taxId: 'ESI010101AA1', currency: 'MXN', country: 'MX' })) }));
+vi.mock('../../src/ai/session-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
+  listSessions: vi.fn(async (_c: unknown, limit = 20) => world.sessions.slice(0, limit)),
+  getSession: vi.fn(async () => world.session), latestSession: vi.fn(async () => world.session), getSessionMessages: vi.fn(async () => world.messages) }));
+vi.mock('../../src/ai/draft-service.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
+  listDrafts: vi.fn(async (_c: unknown, status?: string) => world.drafts.filter((d) => status === undefined || d.status === status)) }));
+vi.mock('../../src/auth/token-store.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
+  credentialsPath: '/home/u/SENTINEL-PATH/credentials.json', loadToken: vi.fn(async () => world.token) }));
+vi.mock('../../src/services/policy/today.js', async (o) => ({ ...(await o<Record<string, unknown>>()), zoneFor: vi.fn(async () => 'America/Mexico_City') }));
+vi.mock('../../src/ai/tools/docs-tools.js', async (o) => ({ ...(await o<Record<string, unknown>>()), docsIndex: () => 'D'.repeat(100) }));
+vi.mock('../../src/ai/system-prompt.js', async (o) => ({ ...(await o<Record<string, unknown>>()),
+  buildSystemBlocks: vi.fn(async () => [{ type: 'text', text: 'R'.repeat(400) + 'D'.repeat(100) + 'C'.repeat(200) }, { type: 'text', text: 'V'.repeat(41) }]) }));
+vi.mock('../../src/ai/tools/index.js', async (o) => ({ ...(await o<Record<string, unknown>>()), buildTools: vi.fn(() => world.tools) }));
+vi.mock('../../src/cli/rls-bypass-notice.js', () => ({ noticeRlsBypassOnce: vi.fn(async () => undefined) }));
+
+import type { Command } from 'commander';
+import { program, reportError } from '../../src/cli/mnemosine.js';
+import { exitCodeFor } from '../../src/cli/kernel/index.js';
+import { olvidarInquilinoDeLaSesion } from '../../src/ai/context.js';
+import { resetLanguage, setLanguage } from '../../src/i18n/index.js';
+
+type Lang = 'en' | 'es';
+interface Ran { out: string; err: string; code: number | undefined }
+interface Envelope { schema: number; count: number; total?: number; truncated?: boolean; rows: Array<Record<string, unknown>> }
+
+/** One invocation of the shipped program. The first exit is the one of the process. */
+async function cli(argv: string[], lang: Lang = 'en'): Promise<Ran> {
+  const all = (c: Command): Command[] => [c, ...c.commands.flatMap(all)];
+  for (const c of all(program)) for (const o of c.options) c.setOptionValue(o.attributeName(), o.defaultValue);
+  olvidarInquilinoDeLaSesion();
+  setLanguage(lang);
+  const ran: Ran = { out: '', err: '', code: undefined };
+  const to = (k: 'out' | 'err') => ((s: unknown) => { ran[k] += String(s); return true; }) as never;
+  const line = (k: 'out' | 'err') => (...a: unknown[]) => { ran[k] += `${a.join(' ')}\n`; };
+  const spies = [
+    vi.spyOn(process.stdout, 'write').mockImplementation(to('out')), vi.spyOn(process.stderr, 'write').mockImplementation(to('err')),
+    vi.spyOn(console, 'log').mockImplementation(line('out')), vi.spyOn(console, 'error').mockImplementation(line('err')),
+    vi.spyOn(process, 'exit').mockImplementation(((code: number) => { ran.code ??= code; }) as never),
+  ];
+  try {
+    // An error that leaves the action is reported as the entry block does.
+    await program.parseAsync(['node', 'mnemosine', ...argv]).catch((err: unknown) => { reportError(err); ran.code ??= exitCodeFor(err); });
+  } finally {
+    for (const s of spies) s.mockRestore();
+  }
+  return ran;
+}
+const envelope = (r: Ran): Envelope => JSON.parse(r.out) as Envelope;
+const lastLine = (s: string): string => s.trimEnd().split('\n').at(-1) ?? '';
+
+const E_MX = '11111111-1111-4111-8111-111111111111';
+const E_US = '22222222-2222-4222-8222-222222222222';
+const S1 = '33333333-3333-4333-8333-333333333331';
+const S2 = '33333333-3333-4333-8333-333333333332';
+const draft = (id: string, status: string) => ({
+  id, status, ai_confidence: 0.92, ai_reasoning: 'renta', ai_model: 'm1', origin: null, created_at: new Date('2026-11-03T18:00:00Z'),
+  payload: { entry_date: '2026-11-03', description: `Renta ${id}`, lines: [{ account_code: '6100', debit: 1000 }, { account_code: '1150', debit: 160 }, { account_code: '1020', credit: 1160 }] },
+});
+const ISSUER = 'https://id.example.test';
+const EXPIRES = new Date('2026-12-29T12:42:00.000Z');
+
+beforeAll(() => {
+  fs.mkdirSync(path.join(world.home, '.mnemosine'), { recursive: true });
+  fs.writeFileSync(path.join(world.home, '.mnemosine', 'state.json'), JSON.stringify({ entityId: E_MX }));
+});
+afterAll(() => {
+  fs.rmSync(world.home, { recursive: true, force: true });
+  if (world.realHome === undefined) delete process.env.HOME; else process.env.HOME = world.realHome;
+});
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-12-29T12:00:00.000Z') });
+  world.entities = [
+    { id: E_MX, name: 'Comercial Sintetica SA', tenant_id: 't1', tax_id: 'CSI010101AA1', incorporation_country: 'MX', functional_currency: 'MXN', accounting_standard: 'mx_nif', language: null },
+    { id: E_US, name: 'Synthetic Trading LLC', tenant_id: 't1', tax_id: '12-3456789', incorporation_country: 'US', functional_currency: 'USD', accounting_standard: 'us_gaap', language: null },
+  ];
+  const stored = { tenant_id: 'SENTINEL-TENANT', entity_id: 'SENTINEL-ENTITY', terminal_key: 'SENTINEL-TERMINAL', created_at: new Date('2026-12-31T20:00:00Z'), total: 2 };
+  world.sessions = [
+    { ...stored, id: S1, title: 'Cierre de noviembre', provider: 'anthropic', model: 'm1', message_count: 2, last_active_at: new Date('2026-12-31T23:30:00Z') },
+    { ...stored, id: S2, title: null, provider: 'hermes', model: 'h', message_count: 1, last_active_at: new Date('2026-12-30T15:00:00Z') },
+  ];
+  world.drafts = [draft('d1', 'pending_review'), draft('d2', 'approved'), draft('d3', 'rejected')];
+  world.token = { accessToken: 'SENTINEL-ACCESS', refreshToken: 'SENTINEL-REFRESH', expiresAt: EXPIRES.getTime(), issuer: ISSUER };
+  world.tools = [];
+  world.session = { id: 's1', title: 'Cierre de noviembre' };
+  // 39 × 400 characters and one of 33,780: 3,900 + 8,445 = 12,345 tokens.
+  world.messages = Array.from({ length: 40 }, (_, i) => ({ role: i % 2 ? 'assistant' : 'user', content: 'x'.repeat(i === 39 ? 33_780 : 400), tool_calls: null }));
+});
+afterEach(() => { vi.useRealTimers(); resetLanguage(); });
+
+interface Leaf {
+  argv: string[];
+  /** What it prints with no option, and what goes to stderr with it. */
+  text: Record<Lang, string>;
+  note?: Record<Lang, string>;
+  rows: Array<Record<string, unknown>>;
+  total?: number;
+  /** The column --quiet prints. */
+  id: string;
+}
+
+const RENAMED = {
+  en: '`mnemosine entities` is now `mnemosine entity list`; the old name still works.\n',
+  es: '`mnemosine entities` ahora es `mnemosine entity list`; el nombre anterior sigue funcionando.\n',
+};
+const section = (name: string, chars: number, tokens: number, cached: boolean) => ({ kind: 'section', name, chars, tokens, cached });
+const sum = (name: string, chars: number, tokens: number) => ({ kind: 'total', name, chars, tokens, cached: null });
+
+const LEAVES: Record<string, Leaf> = {
+  entities: {
+    argv: ['entities'],
+    text: {
+      en: `Comercial Sintetica SA  (CSI010101AA1, MX, MXN)
+  id: ${E_MX}
+Synthetic Trading LLC  (12-3456789, US, USD)
+  id: ${E_US}
+`,
+      es: `Comercial Sintetica SA  (CSI010101AA1, MX, MXN)
+  id: ${E_MX}
+Synthetic Trading LLC  (12-3456789, US, USD)
+  id: ${E_US}
+`,
+    },
+    note: RENAMED,
+    rows: [
+      { id: E_MX, name: 'Comercial Sintetica SA', tax_id: 'CSI010101AA1', country: 'MX', currency: 'MXN', standard: 'mx_nif', active: '*', language: 'es-MX' },
+      { id: E_US, name: 'Synthetic Trading LLC', tax_id: '12-3456789', country: 'US', currency: 'USD', standard: 'us_gaap', active: '', language: 'en-US' },
+    ],
+    total: 2, id: 'id',
+  },
+  sessions: {
+    argv: ['sessions'],
+    text: {
+      en: `Cierre de noviembre  (2026-12-31 17:30 · anthropic · m1 · 2 messages)\n  id: ${S1}\n(untitled)  (2026-12-30 09:00 · hermes · h · 1 message)\n  id: ${S2}\n`,
+      es: `Cierre de noviembre  (2026-12-31 17:30 · anthropic · m1 · 2 mensajes)\n  id: ${S1}\n(sin título)  (2026-12-30 09:00 · hermes · h · 1 mensaje)\n  id: ${S2}\n`,
+    },
+    rows: [
+      { id: S1, title: 'Cierre de noviembre', provider: 'anthropic', model: 'm1', message_count: 2, last_active_at: '2026-12-31T23:30:00.000Z' },
+      { id: S2, title: null, provider: 'hermes', model: 'h', message_count: 1, last_active_at: '2026-12-30T15:00:00.000Z' },
+    ],
+    total: 2, id: 'id',
+  },
+  drafts: {
+    argv: ['drafts'],
+    text: {
+      en: '⏳ 2026-11-03  Renta d1  (3 lines · conf 0.92 · pending_review · d1)\n✔ 2026-11-03  Renta d2  (3 lines · conf 0.92 · approved · d2)\n✘ 2026-11-03  Renta d3  (3 lines · conf 0.92 · rejected · d3)\n',
+      es: '⏳ 2026-11-03  Renta d1  (3 líneas · confianza 0.92 · pending_review · d1)\n✔ 2026-11-03  Renta d2  (3 líneas · confianza 0.92 · approved · d2)\n✘ 2026-11-03  Renta d3  (3 líneas · confianza 0.92 · rejected · d3)\n',
+    },
+    rows: ([['d1', 'pending_review'], ['d2', 'approved'], ['d3', 'rejected']] as const).map(([id, status]) => ({
+      id, status, entry_date: '2026-11-03', description: `Renta ${id}`, lines: 3, total: '1160.00', confidence: '0.92', cfdi_uuid: '',
+    })),
+    total: 3, id: 'id',
+  },
+  whoami: {
+    argv: ['whoami'],
+    text: {
+      en: `Provider: ${ISSUER}\nValid for 42 more min (renewable).\n`,
+      es: `Proveedor: ${ISSUER}\nSirve 42 min más (renovable).\n`,
+    },
+    rows: [{ issuer: ISSUER, valid: true, renewable: true, expires_at: '2026-12-29T12:42:00.000Z' }],
+    id: 'issuer',
+  },
+  'prompt-size': {
+    argv: ['prompt-size'],
+    text: {
+      en: `
+Prompt budget (offline estimate, ~4 chars/token)
+
+System blocks
+  role instructions (stable)               400 ch  ~    100 tok  [cached]
+  docs index (stable)                      100 ch  ~     25 tok  [cached]
+  chart of accounts (stable)               200 ch  ~     50 tok  [cached]
+  volatile block (entity + date)            41 ch  ~     11 tok  [uncached]
+
+Tool schemas (top 0 of 0, largest first)
+  all tools (0)                              0 ch  ~      0 tok  [cached]
+
+Total
+  cached prefix (tools + stable)           700 ch  ~    175 tok
+  uncached (volatile)                       41 ch  ~     11 tok
+  TOTAL                                    741 ch  ~    186 tok
+
+`,
+      es: `
+Presupuesto del prompt (estimación sin conexión, ~4 caracteres/token)
+
+Bloques del sistema
+  instrucciones del rol (estables)         400 ch  ~    100 tok  [en caché]
+  índice de documentos (estable)           100 ch  ~     25 tok  [en caché]
+  catálogo de cuentas (estable)            200 ch  ~     50 tok  [en caché]
+  bloque volátil (entidad + fecha)          41 ch  ~     11 tok  [sin caché]
+
+Esquemas de herramientas (0 más grandes de 0, de mayor a menor)
+  todas las herramientas (0)                 0 ch  ~      0 tok  [en caché]
+
+Total
+  en caché (herramientas + estable)        700 ch  ~    175 tok
+  sin caché (volátil)                       41 ch  ~     11 tok
+  TOTAL                                    741 ch  ~    186 tok
+
+`,
+    },
+    rows: [
+      section('role instructions (stable)', 400, 100, true), section('docs index (stable)', 100, 25, true),
+      section('chart of accounts (stable)', 200, 50, true), section('volatile block (entity + date)', 41, 11, false),
+      sum('tools', 0, 0), sum('cached', 700, 175), sum('uncached', 41, 11), sum('total', 741, 186),
+    ],
+    id: 'name',
+  },
+  compact: {
+    argv: ['compact', '--keep', '8000'],
+    text: {
+      en: `
+Compaction dry-run (offline estimate, ~4 chars/token)
+  session   s1  — Cierre de noviembre
+  transcript 40 messages, ~12,345 tokens
+  keep tail  ~8,000 tokens (intact)
+
+  A live /compact would:
+    summarize 39 older messages (~3,900 tokens)
+    keep 1 recent message (~8,445 tokens)
+
+  Dry-run only: compaction rewrites the MODEL'S in-flight view, so it runs inside chat (/compact). The Postgres transcript is never modified.
+
+`,
+      es: `
+Ensayo de compactación (estimación sin conexión, ~4 caracteres/token)
+  sesión        s1  — Cierre de noviembre
+  transcripción 40 mensajes, ~12,345 tokens
+  cola reciente ~8,000 tokens (intactos)
+
+  Un /compact real haría esto:
+    resumiría 39 mensajes antiguos (~3,900 tokens)
+    conservaría 1 mensaje reciente (~8,445 tokens)
+
+  Sólo ensayo: la compactación reescribe la vista en curso del MODELO, así que corre dentro del chat (/compact). La transcripción de Postgres nunca se modifica.
+
+`,
+    },
+    rows: [{ session_id: 's1', title: 'Cierre de noviembre', messages: 40, transcript_tokens: 12345, keep_recent_tokens: 8000,
+      drop_messages: 39, drop_tokens: 3900, keep_messages: 1, keep_tokens: 8445 }],
+    id: 'session_id',
+  },
+};
+
+const FORMATS = ['json', 'ndjson', 'csv', 'tsv', 'md'] as const;
+const LANGS = ['en', 'es'] as const;
+
+describe.each(Object.entries(LEAVES))('%s', (_name, leaf) => {
+  it.each(LANGS)('with no option prints what it printed before, byte for byte (%s)', async (lang) => {
+    expect(await cli(leaf.argv, lang)).toEqual({ out: leaf.text[lang], err: leaf.note?.[lang] ?? '', code: 0 });
+  });
+
+  it.each(LANGS)('--format table typed prints the same text (%s)', async (lang) => {
+    expect(await cli([...leaf.argv, '--format', 'table'], lang)).toEqual({ out: leaf.text[lang], err: leaf.note?.[lang] ?? '', code: 0 });
+  });
+
+  it('--json prints one document, the envelope of the kernel, and nothing else on stdout', async () => {
+    const r = await cli([...leaf.argv, '--json']);
+    expect(envelope(r)).toEqual({
+      schema: 1, count: leaf.rows.length, ...(leaf.total === undefined ? {} : { total: leaf.total, truncated: false }), rows: leaf.rows,
+    });
+    expect(r.err).toBe(leaf.note?.en ?? '');
+    expect(r.code).toBe(0);
+  });
+
+  it('--format json is --json, and no machine format changes a byte with the language', async () => {
+    const json = (await cli([...leaf.argv, '--json'])).out;
+    expect((await cli([...leaf.argv, '--format', 'json'])).out).toBe(json);
+    for (const format of FORMATS) {
+      const en = await cli([...leaf.argv, '--format', format]);
+      expect(en.code, format).toBe(0);
+      expect(en.out, format).not.toBe('');
+      expect((await cli([...leaf.argv, '--format', format], 'es')).out, format).toBe(en.out);
+    }
+  });
+
+  it('ndjson, csv, --fields and -q give the record', async () => {
+    const cols = Object.keys(leaf.rows[0]);
+    const ndjson = (await cli([...leaf.argv, '--format', 'ndjson'])).out;
+    expect(ndjson.trimEnd().split('\n').map((l) => JSON.parse(l) as unknown)).toEqual(leaf.rows);
+    const csv = (await cli([...leaf.argv, '--format', 'csv'])).out.trimEnd().split('\n');
+    expect(csv[0]).toBe(cols.join(','));
+    expect(csv).toHaveLength(leaf.rows.length + 1);
+    expect((await cli([...leaf.argv, '--fields'])).out).toBe(`${cols.join('\n')}\n`);
+    expect(envelope(await cli([...leaf.argv, '--fields', leaf.id, '--json'])).rows).toEqual(leaf.rows.map((r) => ({ [leaf.id]: r[leaf.id] })));
+    expect((await cli([...leaf.argv, '-q'])).out).toBe(leaf.rows.map((r) => `${String(r[leaf.id])}\n`).join(''));
+  });
+
+  it('-o writes the record to the file and nothing to stdout', async () => {
+    const file = path.join(world.home, `${leaf.argv[0]}.json`);
+    const r = await cli([...leaf.argv, '--json', '-o', file]);
+    expect(r).toMatchObject({ out: '', code: 0 });
+    expect(JSON.parse(fs.readFileSync(file, 'utf8'))).toMatchObject({ rows: leaf.rows });
+  });
+
+  it('an unknown format is a usage error with nothing on stdout', async () => {
+    expect(await cli([...leaf.argv, '--format', 'xml'])).toMatchObject({ out: '', code: 2 });
+  });
+});
+
+describe('an empty list is a result, not a sentence', () => {
+  it.each([['entities', { total: 0, truncated: false }], ['sessions', { total: 0, truncated: false }], ['drafts', { total: 0, truncated: false }], ['whoami', {}]] as const)(
+    '%s --json gives count 0 and exits 0', async (leaf, total) => {
+      Object.assign(world, { entities: [], sessions: [], drafts: [], token: null });
+      const r = await cli([leaf, '--json']);
+      expect(envelope(r)).toEqual({ schema: 1, count: 0, ...total, rows: [] });
+      expect(r.code).toBe(0);
+      expect(await cli([leaf, '--format', 'ndjson'])).toMatchObject({ out: '', code: 0 });
+    });
+
+  it('with no option the sentence of before stays', async () => {
+    Object.assign(world, { entities: [], sessions: [], drafts: [], token: null });
+    expect((await cli(['entities'])).out).toBe('No entities visible. If the database enforces tenant isolation, specify one with --tenant <uuid> or MNEMOSINE_TENANT.\n');
+    expect((await cli(['sessions'])).out).toBe('No recorded sessions for this entity.\n');
+    expect((await cli(['drafts'])).out).toBe('No drafts.\n');
+    expect((await cli(['drafts', '--status', 'approved'])).out).toBe('No drafts with status approved.\n');
+    expect((await cli(['whoami'])).out).toBe('No session. Use `mnemosine login`.\n');
+  });
+});
+
+describe('the rows shared with the two lists of the noun', () => {
+  it('entities --json is entity list --json', async () => {
+    expect((await cli(['entities', '--json'])).out).toBe((await cli(['entity', 'list', '--json'])).out);
+  });
+
+  it('drafts --json is draft list --all --json; with no --status, draft list gives the pending ones only', async () => {
+    expect((await cli(['drafts', '--json', '-e', 'e1'])).out).toBe((await cli(['draft', 'list', '--all', '--json', '-e', 'e1'])).out);
+    expect(envelope(await cli(['draft', 'list', '--json', '-e', 'e1'])).count).toBe(1);
+    expect(envelope(await cli(['drafts', '--status', 'approved', '--json'])).rows.map((r) => r.id)).toEqual(['d2']);
+  });
+
+  it('a draft whose stored payload is malformed keeps its row, and its text cannot move the cursor', async () => {
+    world.drafts = [{ ...draft('d9', 'rejected'), payload: { entry_date: '2026-11-03', description: 'a\u001b[2Jb' } } as never];
+    const r = await cli(['drafts', '--json']);
+    expect(envelope(r).rows).toMatchObject([{ id: 'd9', lines: 0 }]);
+    expect(String(envelope(r).rows[0].description)).not.toContain('\u001b');
+  });
+});
+
+describe('sessions says what it leaves out', () => {
+  it('a limit below the total is truncated, and says it on stderr outside JSON', async () => {
+    const three = world.sessions.map((s) => ({ ...(s as object), total: 3 }));
+    world.sessions = three;
+    expect(envelope(await cli(['sessions', '--limit', '2', '--json']))).toMatchObject({ count: 2, total: 3, truncated: true });
+    const csv = await cli(['sessions', '--limit', '2', '--format', 'csv']);
+    expect(csv.err).toMatch(/\b2\b.*\b3\b/);
+    expect((await cli(['sessions', '--limit', '2'])).err).toBe('');
+  });
+
+  it('nothing else of the stored row leaves', async () => {
+    for (const format of FORMATS) {
+      const r = await cli(['sessions', '--format', format]);
+      expect(r.out + r.err, format).not.toContain('SENTINEL');
+    }
+  });
+});
+
+describe('whoami', () => {
+  it('a credential inside the 60-second margin is not valid, as the text says', async () => {
+    world.token = { accessToken: 'a', expiresAt: Date.now() + 30_000, issuer: ISSUER };
+    expect(envelope(await cli(['whoami', '--json'])).rows).toEqual([{ issuer: ISSUER, valid: false, renewable: false, expires_at: '2026-12-29T12:00:30.000Z' }]);
+    expect((await cli(['whoami'])).out).toBe(`Provider: ${ISSUER}\nExpired. Sign in again.\n`);
+  });
+
+  it('neither token nor the path of the credentials file goes out, in any format', async () => {
+    const file = path.join(world.home, 'whoami.txt');
+    for (const extra of [...FORMATS.map((f) => ['--format', f]), ['--fields'], ['--fields', 'issuer,valid'], ['-q'], ['-o', file], ['--fields', 'accessToken']]) {
+      const r = await cli(['whoami', ...extra]);
+      expect(r.out + r.err, extra.join(' ')).not.toContain('SENTINEL');
+    }
+    expect(fs.readFileSync(file, 'utf8')).toContain(ISSUER);
+    expect(fs.readFileSync(file, 'utf8')).not.toContain('SENTINEL');
+  });
+});
+
+describe('prompt-size', () => {
+  it('one row per tool, all of them, and the totals of the budget rather than the sum of the rows', async () => {
+    // The wire form of a tool is {"name":…,"description":…,"input_schema":…}: 46 characters around its name and
+    // its description, so each of these eleven is 57 characters long and 15 tokens.
+    world.tools = Array.from({ length: 11 }, (_, i) => ({ name: `tool_${String(i).padStart(2, '0')}`, description: 'abcd', input_schema: {} }));
+    const rows = envelope(await cli(['prompt-size', '--json'])).rows;
+    const tools = rows.filter((r) => r.kind === 'tool');
+    expect(tools).toHaveLength(11);
+    expect(tools[0]).toEqual({ kind: 'tool', name: 'tool_00', chars: 57, tokens: 15, cached: true });
+    // 11 × 57 = 627 characters are 157 tokens; the rows, each rounded up, add to 165.
+    expect(rows.find((r) => r.kind === 'total' && r.name === 'tools')).toEqual({ kind: 'total', name: 'tools', chars: 627, tokens: 157, cached: null });
+    expect(rows.at(-1)).toEqual({ kind: 'total', name: 'total', chars: 1368, tokens: 342, cached: null });
+  });
+});
+
+describe('compact', () => {
+  it('with nothing to compact, the four figures of the plan are null', async () => {
+    expect(envelope(await cli(['compact', '--json'])).rows).toEqual([{ session_id: 's1', title: 'Cierre de noviembre', messages: 40, transcript_tokens: 12345,
+      keep_recent_tokens: 20000, drop_messages: null, drop_tokens: null, keep_messages: null, keep_tokens: null }]);
+  });
+
+  it.each([
+    [['compact', '--session', 'nope'], 'platform.compact.session_not_found', 'Session not found for this entity.'],
+    [['compact'], 'platform.compact.no_sessions', 'No sessions yet for this entity.'],
+  ])('%j with no session: exit 3, the sentence as before, and the error envelope with JSON', async (argv, key, sentence) => {
+    world.session = null;
+    expect(await cli(argv)).toEqual({ out: `${sentence}\n`, err: '', code: 3 });
+    for (const json of [['--json'], ['--format', 'json'], ['--format', 'ndjson']]) {
+      const r = await cli([...argv, ...json]);
+      expect(r).toMatchObject({ out: '', code: 3 });
+      expect(JSON.parse(lastLine(r.err))).toMatchObject({ schema: 'mnemosine.error/1', exit_code: 3, key, message: sentence });
+    }
+    const csv = await cli([...argv, '--format', 'csv']);
+    expect(csv).toMatchObject({ out: '', code: 3 });
+    expect(csv.err).toContain(sentence);
+  });
+});
+
+it('a token count is not printed as money in the table of --fields', async () => {
+  expect((await cli(['compact', '--keep', '8000', '--fields', 'transcript_tokens'])).out).toContain('12345');
+  expect((await cli(['prompt-size', '--fields', 'name,tokens'])).out).toMatch(/^total +186$/m);
+});

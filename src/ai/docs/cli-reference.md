@@ -50,7 +50,7 @@ Options:
   -h, --help                             display help for command
 
 Commands:
-  entities|entidades                     Lists the active legal entities (deprecated: use `mnemosine entity list`)
+  entities|entidades [options]           Lists the active legal entities (deprecated: use `mnemosine entity list`)
   providers|proveedores                  Lists the configured model providers (built-in + mnemosine.config.json)
   ask|pregunta [options] <question...>   Asks a single question and exits
   chat [options]                         Opens an interactive chat session (default)
@@ -66,7 +66,7 @@ Commands:
   pending|pendientes [options]           What you need to do: work to resolve and policy decisions to define
   login|entrar [options]                 Signs in with your identity provider (OIDC)
   logout|salir [options]                 Deletes the stored credential
-  whoami|quien                           Shows the active credential and its validity
+  whoami|quien [options]                 Shows the active credential and its validity
   doctor [options]                       Diagnoses system health: DB, migrations, provider, credentials, isolation
   memory|memoria [options]               Firm precedents: what the AI learned and you control
   prompt-size|tamano-prompt [options]    Offline breakdown of the system prompt and tool schemas (no API calls)
@@ -155,7 +155,12 @@ Usage: mnemosine entities|entidades [options]
 Lists the active legal entities (deprecated: use `mnemosine entity list`)
 
 Options:
-  -h, --help  display help for command
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
 
 Examples:
   # The active legal entities of this tenant (`entity list` supersedes this).
@@ -268,9 +273,14 @@ Usage: mnemosine sessions|sesiones [options]
 Lists recent chat sessions (resume one with: mnemosine chat --resume <id>)
 
 Options:
-  -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
-  -n, --limit <n>          Maximum number of sessions to show (default: 20)
-  -h, --help               display help for command
+  -e, --entity <idOrName>                  Legal entity (id, RFC or name fragment)
+  -n, --limit <n>                          Maximum number of sessions to show (default: 20)
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
 
 Examples:
   # The most recent chat sessions of the active entity.
@@ -287,9 +297,14 @@ Usage: mnemosine drafts|borradores [options]
 Lists the journal entry drafts created by the AI
 
 Options:
-  -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
-  -s, --status <status>    pending_review | approved | rejected
-  -h, --help               display help for command
+  -e, --entity <idOrName>                  Legal entity (id, RFC or name fragment)
+  -s, --status <status>                    pending_review | approved | rejected
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
 
 Examples:
   # Every draft the AI created that nobody has looked at yet.
@@ -1300,7 +1315,12 @@ Usage: mnemosine whoami|quien [options]
 Shows the active credential and its validity
 
 Options:
-  -h, --help  display help for command
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
 
 Examples:
   # Which credential is active, and how long it is good for.
@@ -1417,10 +1437,14 @@ Usage: mnemosine prompt-size|tamano-prompt [options]
 Offline breakdown of the system prompt and tool schemas (no API calls)
 
 Options:
-  -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
-  -t, --tenant <id>        Tenant
-  --json                   JSON output
-  -h, --help               display help for command
+  -e, --entity <idOrName>                  Legal entity (id, RFC or name fragment)
+  -t, --tenant <id>                        Tenant
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
 ```
 
 ## `mnemosine compact` (alias: compactar)
@@ -1431,13 +1455,16 @@ Usage: mnemosine compact|compactar [options]
 Dry-run compaction report for a session transcript (no API calls)
 
 Options:
-  -e, --entity <idOrName>  Legal entity (id, RFC or name fragment)
-  -t, --tenant <id>        Tenant
-  --session <id>           Session id (default: the most recent session)
-  --keep <tokens>          Recent tail to keep intact, in tokens (default:
-                           "20000")
-  --json                   JSON output
-  -h, --help               display help for command
+  -e, --entity <idOrName>                  Legal entity (id, RFC or name fragment)
+  -t, --tenant <id>                        Tenant
+  --session <id>                           Session id (default: the most recent session)
+  --keep <tokens>                          Recent tail to keep intact, in tokens (default: "20000")
+  --format <table|json|ndjson|csv|tsv|md>  output format (default: "table")
+  --json                                   shorthand for --format json
+  -o, --output <path>                      write to a file instead of stdout
+  --fields [names]                         comma-separated columns; with no value, lists the available ones
+  -q, --quiet                              identifiers only, one per line, for piping
+  -h, --help                               display help for command
 ```
 
 ## `mnemosine approvals` (alias: aprobaciones)
