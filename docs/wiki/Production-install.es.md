@@ -1,6 +1,6 @@
 # Instalar una versión en producción
 
-> Gemela en español de [[Production-install]] · source_sha: 10f0cd12b92049932e4723f880508430e5e184e1
+> Gemela en español de [[Production-install]] · source_sha: 87150d6ec92f642c1a5e066d2852d20c4cd30570
 
 Esta página instala una versión etiquetada de mnemosine en el equipo de un despacho, con `NODE_ENV=production`. Síguela de arriba abajo en **una sola terminal**: los pasos de adelante usan las variables que fijan los de atrás. Para un checkout de desarrollo, usa [[Puesta-en-marcha]].
 
