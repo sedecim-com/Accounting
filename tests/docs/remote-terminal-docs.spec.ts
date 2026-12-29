@@ -155,10 +155,10 @@ describe('PRD-004 · what the remote terminal owes', () => {
 
   it('leaves the owner each open point with its recommendation', () => {
     const open = rows(section(PRD, '8. '), /^P-\d$/);
-    expect(open.map(([id]) => id)).toEqual(['P-1', 'P-2', 'P-3']);
+    expect(open.map(([id]) => id)).toEqual(['P-1', 'P-2', 'P-3', 'P-4']);
     for (const [id, , recommendation, blocks] of open) {
       expect(recommendation.length, id).toBeGreaterThan(20);
-      expect(blocks, `${id} blocks no Must`).toMatch(/^Ninguno/);
+      expect(blocks, `${id} says which Must it blocks`).toMatch(id === 'P-4' ? /^RF-13/ : /^Ninguno/);
     }
   });
 
@@ -236,7 +236,7 @@ describe('SD-004 · how the remote terminal is built', () => {
 
   it('defines each choice and each rule once, where its index says', () => {
     const index = rows(SD.split(/^## /m)[0], /^(S\d+|\([a-z]\))$/);
-    const choices = Array.from({ length: 16 }, (_, i) => `S${i + 1}`);
+    const choices = Array.from({ length: 17 }, (_, i) => `S${i + 1}`);
     const rules = [...'abcdefg'].map((letter) => `(${letter})`);
     expect(index.map(([id]) => id)).toEqual([...choices, ...rules]);
     for (const [id, , where] of index) {
@@ -340,6 +340,44 @@ describe('SD-004 · how the remote terminal is built', () => {
     for (const id of ['S3', 'S4']) expect(choice(id), `${id} has the field`).toContain('- **`resolved`**');
     expect(choice('S6')).toContain('`MNEMOSINE_RUN_RESOLVED`');
     expect(owed('RF-07')).toMatch(/\(c\)[^)]*\bsale con el código 6\b/);
+  });
+
+  it('runs an act on the ledger or outside only with an approval that the server checks, and says which acts', () => {
+    const table = rows(choice('S17'), /^(Dejan|Autorizan|Firman) /);
+    expect(table).toHaveLength(3);
+    for (const [why, count, commands] of table) expect(names(commands), `${why} says ${count}`).toHaveLength(Number(count));
+    const named = table.flatMap(([, , commands]) => names(commands));
+    expect(named.filter((command) => !served.includes(command)), 'a command that is served').toEqual([]);
+    const count = (kind: RegExp): number => Number(rows(PRD, kind)[0][2]);
+    const undoable = count(/^Escritura$/);
+    const byClass = count(/^Irreversible$/) + count(/^Externo$/);
+    const approved = byClass + named.length;
+    expect(choice('S17')).toContain(`${approved} de las ${byClass + undoable} escrituras`);
+    expect(choice('S17')).toContain(`Las ${byClass} irreversibles o externas`);
+    for (const id of ['S13', 'S17']) expect(choice(id), id).toContain(`otras ${undoable - named.length} escrituras`);
+    expect(rule(choice('S13'), 1)).toContain(`Los ${approved} actos`);
+    expect(rule(choice('S12'), 7)).toContain('403');
+  });
+
+  it('ties an approval to one act, one person and a sign-in made after the rehearsal', () => {
+    const steps = [1, 2, 3, 4, 5, 6].map((n) => rule(choice('S17'), n));
+    expect(lacks(steps[0], ['la persona', 'la entidad', '`resolved`', '10 minutos', 'una sola vez'])).toEqual([]);
+    expect(lacks(steps[1], ['`nonce`', '`auth_time`', '`prompt=login`'])).toEqual([]);
+    expect(lacks(steps[3], ['403', 'no corre nada', 'no es anterior al ensayo', 'diga lo que diga el cliente'])).toEqual([]);
+    expect(lacks(steps[4], ['409', 'no corre nada'])).toEqual([]);
+    expect(lacks(steps[5], ['antes que el acto', 'el acto no corre'])).toEqual([]);
+    expect(passage(choice('S14'), '`cli_approval`')).toContain('Nunca el token');
+    expect(choice('S3')).toContain('| `Approval-Proof` |');
+    expect(rows(failing, /^Falta la aprobación/).join(' ')).toContain('No corrió nada');
+    for (const letter of ['(a)', '(b)', '(c)', '(d)']) expect(owed('RF-13')).toContain(letter);
+    expect(owed('RF-07'), 'a flag is not an approval').toMatch(/\(b\)[^)]*también con `--yes`/);
+  });
+
+  it('says what an approval does not prove, and what is left for later', () => {
+    const limits = ['No prueba que fuera ella', 'No prueba que leyó', 'No dice quién está detrás', 'RF-40', 'escritas a mano'];
+    expect(lacks(choice('S17'), limits)).toEqual([]);
+    expect(passage(section(PRD, '3. '), 'RF-40')).toContain('RF-13');
+    expect(passage(choice('S15'), 'un programa use la sesión')).toContain('segundo factor');
   });
 
   it('binds a yes to the credential that was shown: another active one is a conflict and nothing is revoked', () => {

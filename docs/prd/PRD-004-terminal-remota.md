@@ -67,7 +67,7 @@ Donde estos documentos dicen «la pasarela» a secas, hablan de la segunda.
 
 - **El contador que no está en la máquina del despacho.** Usa la misma terminal, desde la suya.
 - **Quien revisa y aprueba**, también a distancia.
-- **Un sistema que actúa por una persona**, con el token de ella. Para el servidor es esa persona: alcanza lo que ella alcanza y nada más, y ella responde de lo que se firma con su token. La regla de que la IA propone y una persona dispone no cambia: cada ruta publica si está abierta a un agente, y antes de usar una que no lo está, al programa le toca preguntarle a la persona. Un agente con identidad propia, el de RF-40 de PRD-003, queda fuera de esta entrega.
+- **Un sistema que actúa por una persona**, con el token de ella. Para el servidor es esa persona: alcanza lo que ella alcanza y nada más, y ella responde de lo que se firma con su token. La regla de que la IA propone y una persona dispone no cambia, y no se deja a la palabra del programa: puede leer, preparar y ensayar, pero un acto sobre el mayor o hacia afuera sólo corre si la persona entra otra vez en su proveedor de identidad para aprobarlo (RF-13). Un agente con identidad propia, el de RF-40 de PRD-003, queda fuera de esta entrega.
 - **Quien administra la instalación.** Instala el servidor, lo enciende y da de alta a la gente. Trabaja en la máquina del servidor, y sus comandos no viajan.
 
 Los roles son los siete que ya existen, con los 28 permisos que ya existen (`src/auth/roles.ts`): este PRD no crea ninguno. La aceptación de MNE-001-705 y la issue #1383 piden permisos nuevos: se escribieron antes, y prevalece este PRD si el dueño lo aprueba así (P-3). Lo que alcanza cada rol está en el mapa de permisos de SD-004, que el dueño aprueba (RS-3).
@@ -84,12 +84,13 @@ Cada criterio se escribe para que una prueba lo ejecute. «El servidor» es la A
 | RF-04 | Los archivos viajan con la petición y vuelven con la respuesta | Must | (a) Dado un comando que lee un archivo, cuando la persona lo corre a distancia con uno de su máquina, entonces el servidor trabaja con ese contenido. (b) Dado un comando con `-o`, cuando termina, entonces el archivo queda en la máquina de la persona con los mismos bytes. (c) Dada una petición que trae la ruta de un archivo donde va su nombre, cuando llega, entonces se rechaza y no corre nada. |
 | RF-05 | Repetir una petición no repite su efecto | Must | (a) Dada una escritura que quedó hecha, también la que espera a una persona, y cuya respuesta guardó el servidor, cuando se manda otra vez con la misma llave y el mismo contenido, entonces no corre de nuevo y se recibe esa respuesta, sin los bytes de sus archivos; pasado el plazo de RNF-06, sólo cómo terminó. (b) Dada una escritura que el servidor detuvo, o que terminó cuando quien la pidió ya no estaba, cuando se repite con la misma llave, entonces tampoco corre de nuevo, salvo la que no hizo nada porque le faltaba un sí o porque ya no era lo confirmado. (c) Dada una llave que ya tiene respuesta, o cuya corrida sigue, cuando llega con otro contenido, entonces se rechaza con 409. (d) Dada una respuesta que se perdió, cuando la terminal pregunta por ella, entonces la enseña si el servidor la tiene; si no la tiene, como después de una caída, dice que el final no se conoce y dónde mirar. Repetir el acto lo decide una persona, nunca la terminal. (e) Dada una llave que ya usó una persona, cuando otra manda lo mismo con ella, entonces recibe un 409 que no dice de quién es la llave ni cómo terminó el acto, y no corre nada; y cuando la repite la primera, aunque haya renovado su sesión, entonces recibe su respuesta. |
 | RF-06 | La misma terminal, contra otra máquina | Must | (a) Dados un servidor encendido y una sesión iniciada con `mnemosine login`, cuando la persona corre `mnemosine --remote <url> <comando>`, entonces ve lo que vería en esa máquina, sin base de datos en la suya. (b) Dada la misma terminal sin un servidor nombrado, cuando corre cualquier comando, entonces hace lo mismo que hoy. |
-| RF-07 | Lo que no se deshace se confirma en la máquina de la persona | Must | (a) Dado un acto que no se deshace o que llama a un servicio de fuera, cuando la persona lo pide a distancia sin `--yes`, entonces la terminal enseña lo que haría, pregunta, y sólo con un sí lo manda. (b) Dada una terminal que no puede preguntar, cuando a ese acto le falta `--yes`, entonces no se manda nada y sale con el código 10. (c) Dado un acto que la persona confirmó, cuando al correr tomaría otra entidad, otra credencial, otra cuenta bancaria, otro día, otro periodo u otros documentos que los que se le enseñaron, entonces no se hace y la terminal sale con el código 6. |
+| RF-07 | Lo que no se deshace se confirma en la máquina de la persona | Must | (a) Dado un acto que no se deshace o que llama a un servicio de fuera, cuando la persona lo pide a distancia sin `--yes`, entonces la terminal enseña lo que haría, pregunta, y sólo con un sí lo manda. (b) Dada una terminal que no puede preguntar ni abrir un navegador, cuando se le pide ese acto, también con `--yes`, entonces no se manda y sale con el código 10. (c) Dado un acto que la persona confirmó, cuando al correr tomaría otra entidad, otra credencial, otra cuenta bancaria, otro día, otro periodo u otros documentos que los que se le enseñaron, entonces no se hace y la terminal sale con el código 6. |
 | RF-08 | Lo que no viaja lo dice | Must | Dado un comando de los que se quedan, cuando se pide con un servidor nombrado, entonces no se manda nada: si es de la máquina de la persona (el idioma, la sesión, el autocompletado) corre ahí, y si no, la terminal dice dónde corre y sale con el código 2. `whoami`, `status` y `doctor` tienen su propio requisito, RF-09. |
 | RF-09 | El diagnóstico dice de qué máquina habla | Should | Dada una terminal con un servidor nombrado, cuando la persona corre `whoami`, `status` o `doctor`, entonces la respuesta empieza por la dirección del servidor y dice si contesta, quién es la persona para él y qué entidades alcanza. |
 | RF-10 | Toda lectura contesta los mismos bytes | Must | Dadas todas las lecturas que corre el servidor y una misma base, cuando cada una se corre en la terminal y por su ruta, entonces son iguales los bytes de la salida, los de los errores y el código, fuera de las diferencias que nombra SD-004 (S4). Entre ellas, `entity list` no marca la entidad fijada en la máquina, ni `entity show` dice por qué se escogió la suya. |
 | RF-11 | Ningún comando se queda sin decir si viaja, y ninguna ruta sin decir para quién es | Must | Dado un cambio que añade un comando o una ruta, cuando corre la integración continua, entonces falla si el comando no dice dónde corre o no declara su permiso, o si la ruta no tiene ni comando ni consumidor con nombre; y la lista de lo pendiente sólo baja. |
 | RF-12 | Lo que tarda más que una petición se acepta y se consulta después (segunda entrega, 1.2) | Could | Dado un comando de larga duración, cuando se pide a distancia, entonces la respuesta trae un número de corrida; y cuando la corrida termina, entonces con ese número se recoge la misma respuesta que da un comando corto. |
+| RF-13 | Un acto sobre el mayor o hacia afuera sólo corre con la aprobación de una persona, comprobada por el servidor | Must | (a) Dado un programa con el token de una persona, cuando pide uno de esos actos sin la aprobación de ella, entonces recibe un 403, no corre nada y ningún dato cambia, aunque mande `yes` o diga que ella ya confirmó. (b) Dado el ensayo de uno de esos actos, cuando la persona entra otra vez en su proveedor para aprobarlo, entonces ese acto corre una vez, y la bitácora ya tenía desde antes quién lo aprobó, a qué hora y qué. (c) Dada esa aprobación, cuando se usa en otro acto, en otra entidad, con el token de otra persona, por segunda vez o después de 10 minutos, entonces recibe un 403 y no corre nada. (d) Dada una aprobación, cuando el ensayo ya no diría lo mismo que se enseñó, entonces el acto no se hace y la terminal sale con el código 6. |
 
 ## 5. Requisitos no funcionales
 
@@ -100,7 +101,7 @@ Cada criterio se escribe para que una prueba lo ejecute. «El servidor» es la A
 | RNF-03 | Los límites son conocidos y se dicen | 120 segundos por corrida, 20 MB de salida, 4 corridas a la vez y 50 archivos que sumen 7 MB por petición. Fuera de un límite, la respuesta dice cuál |
 | RNF-04 | Apagado mientras nadie lo encienda | 0 rutas `/v1/cli` en una instalación que no lo pidió. Encendido sin lo que necesita, el servidor no arranca y dice qué falta |
 | RNF-05 | El mismo idioma y las mismas palabras | En los 2 idiomas, `es-MX` y `en-US`, la negativa de un comando dice a distancia lo mismo que en la terminal |
-| RNF-06 | Rastro sin datos de más | 1 renglón en la bitácora por cada escritura que empieza, termine como termine, salvo si el servidor cae de golpe; 0 argumentos y 0 salidas en el registro del servidor. Lo que imprimió una escritura se guarda 30 días bajo su llave; después queda sólo cómo terminó |
+| RNF-06 | Rastro sin datos de más | 1 renglón en la bitácora por cada escritura que empieza, termine como termine, salvo si el servidor cae de golpe; 1 más, antes del acto, por cada aprobación (RF-13); 0 argumentos y 0 salidas en el registro del servidor. Lo que imprimió una escritura se guarda 30 días bajo su llave; después queda sólo cómo terminó |
 | RNF-07 | Los siete invariantes de `AGENTS.md` no se negocian | 0 caminos nuevos para postear: el que escribe es el mismo comando. Ningún criterio del plan que hoy está en verde retrocede (`npm run plan:status -- --piso`) |
 | RNF-08 | Lo que se teclea no se ve desde otra cuenta de la máquina | 0 apariciones de una marca sintética, puesta en cada argumento, en cada opción y en el nombre de un archivo, en la lista de procesos que ve otro usuario del servidor mientras el comando corre, y en el registro del servidor después, también si el comando falla |
 
@@ -108,7 +109,7 @@ RNF-01, RNF-02, RNF-06 y RNF-08 son además parte de las medidas de seguridad co
 
 ## 6. Dentro y fuera de alcance
 
-**Primera entrega, en la 1.1.** RF-01 a RF-11, con el servidor en la máquina del despacho.
+**Primera entrega, en la 1.1.** RF-01 a RF-11 y RF-13, con el servidor en la máquina del despacho.
 
 **Segunda entrega, en la 1.2.** Las corridas largas (RF-12, [#1386](https://github.com/sedecim-com/Accounting/issues/1386)) y el clúster de Sedecim ([#371](https://github.com/sedecim-com/Accounting/issues/371), [#372](https://github.com/sedecim-com/Accounting/issues/372) y [#379](https://github.com/sedecim-com/Accounting/issues/379)). La respuesta en flujo de `ask` y `chat` (MNE-001-717) espera además una decisión nueva sobre RS-5.
 
@@ -126,7 +127,7 @@ RNF-01, RNF-02, RNF-06 y RNF-08 son además parte de las medidas de seguridad co
 | Archivos: de los 351 comandos, 25 leen uno y 208 pueden escribir uno con `-o` | La ruta de un archivo en la máquina de la persona no significa nada en el servidor | Viaja el contenido, nunca una ruta (RF-04) |
 | La e.firma y su contraseña: `sat cred add` | Con ellas se firma en nombre del contribuyente | No viajan. El comando se queda en el servidor (RS-4) |
 | Una conversación: `chat`, `review`, `init`, `login` | Van y vienen muchas veces | Se quedan. `onboard` sí viaja, porque con `--yes` no pregunta nada |
-| Una confirmación | Sólo puede darla quien está delante de la pantalla | Se pregunta en la máquina de la persona (RF-07) |
+| Una confirmación | Sólo puede darla quien está delante de la pantalla | Se pregunta en la máquina de la persona (RF-07). Si el acto toca el mayor o sale al mundo, el servidor comprueba además que ella lo aprobó (RF-13) |
 | Corridas largas: `ingest`, `jobs run-due`, la espera de una descarga del SAT, los respaldos | Duran más que una petición | `ingest`, `jobs run-due` y los respaldos se quedan. Un cierre viaja, con el límite de 120 segundos. Esperar al SAT es de la 1.2: mientras tanto se pregunta otra vez más tarde |
 | Lo que gasta la credencial del modelo: `ask`, `chat`, `ingest`, `jobs run-due` | Falta decidir de quién es el gasto | Se quedan (RS-5) |
 | Actos de quien administra la instalación: `backup`, `restore`, `tenant create`, `user create` | Alcanzan a toda la instalación, no a una entidad | Se quedan (RS-6) |
@@ -162,6 +163,7 @@ Se descartó escribir a mano las rutas que faltan: la épica contó unas 243, y 
 - **El dato de dónde corre cada comando**, que falta en 314 de los 398: MNE-001-695, 696 y 697 ([#1381](https://github.com/sedecim-com/Accounting/issues/1381)).
 - **Un comando que le dé a una persona sus entidades.** Todavía no existe, y el catálogo lo nombra (`user access add`). Tiene que entrar antes de la primera entrega: el servidor no atiende a una persona sin entidades.
 - **`--json` en las ocho lecturas que no lo tienen:** MNE-001-699, 700 y 701 ([#1398](https://github.com/sedecim-com/Accounting/issues/1398)).
+- **Una tarea para la aprobación de una persona** (RF-13; SD-004, S17). El plan todavía no la tiene.
 - **La compuerta de seguridad.** Antes de la primera entrega se cierran #96, #185, #589, #590, #593, #599 y #674. Al 25 de diciembre de 2026 seis están cerradas, y de #185 falta MNE-001-372.
 
 ## 8. Supuestos, riesgos y preguntas abiertas
@@ -187,17 +189,19 @@ RS-2 y la pregunta 13 se leen juntas: en los dos lugares la persona llega con un
 
 ### 8.2 Los puntos que se aprueban con este documento
 
-No están decididos. Van como propuesta, con su recomendación, y el dueño puede cambiarlos sin que cambie ningún requisito.
+No están decididos. Van como propuesta, con su recomendación, y el dueño puede cambiarlos. Sólo P-4 cambiaría un requisito.
 
 | ID | Punto | Recomendación | Qué requisito Must bloquea |
 |---|---|---|---|
 | P-1 | Los 22 comandos que se quedan además de los 25 ya decididos | Aprobar la lista de SD-004 como está: administran la instalación, trabajan con archivos de esa máquina, enseñan o piden un secreto, o son una conversación. Pasar uno después al servidor es cambiar una línea y darle su permiso | Ninguno: cambia la lista, no la regla |
 | P-2 | Hasta dónde llega el rol `contador` a distancia: 293 de los 351 comandos | Dejarlo así en la primera entrega. No podrá, por ejemplo, anular una factura o una póliza, aprobar una nómina, pedir descargas al SAT, sellar la contabilidad electrónica ni reabrir un periodo. Quien necesite más recibe otro rol | Ninguno: cambia lo que alcanza un rol, no la regla |
 | P-3 | Si se crean permisos nuevos para los comandos. La aceptación de MNE-001-705 y #1383 dicen que sí; este PRD y SD-004 (S9), que no | No crearlos: el mapa se hace con los 28 que existen. Cada usuario guarda una copia de los permisos de su rol, así que uno nuevo se le negaría a casi todos hasta convertir esas filas. Aprobado, prevalece sobre las dos, y la aceptación de MNE-001-705 se corrige antes de que alguien la tome (`docs/PROCESS.md` §5) | Ninguno: cambia el mapa, no la regla |
+| P-4 | Cuánto vale una aprobación: un solo acto, con una entrada nueva cada vez, o todos los de unos minutos | Un solo acto. Una ventana es más cómoda, pero lo que un programa hiciera en esos minutos con el token de la persona pasaría sin que ella lo aprobara. `batch post`, `draft approve` y `bill inbox run --bulk` aprueban varios documentos en un solo acto | RF-13: una ventana cambia su caso (c) |
 
 ### 8.3 Supuestos
 
 - El despacho tiene un proveedor de identidad OIDC y da de alta ahí a su gente. Sin él, la pasarela no enciende.
+- Ese proveedor, cuando se le pide una entrada nueva, devuelve el `nonce` y la hora de la entrada. Se comprueba con el suyo antes de encender: sin eso, los actos de RF-13 no corren a distancia.
 - Un servidor atiende a un solo despacho.
 - La terminal y el servidor son de la misma versión, o la diferencia se dice: un comando que ese servidor no tiene se contesta con su versión.
 
@@ -209,9 +213,10 @@ No están decididos. Van como propuesta, con su recomendación, y el dueño pued
 | Una corrida pasa de 120 segundos | La respuesta dice que se detuvo y que su final no se conoce, y la llave impide repetirla por accidente. Las que siempre pasan son de la 1.2 |
 | El mapa de permisos envejece | Un comando sin permiso no tiene ruta, y una prueba compara el mapa, el manifiesto y las rutas en los dos sentidos |
 | Alguien toma por suyo el diagnóstico del servidor, o al revés | RF-09: cada respuesta empieza por decir de qué máquina habla |
+| Un programa usa la sesión de una persona | El servidor no puede saberlo. Lo que toca el mayor o sale al mundo pide una entrada nueva (RF-13), y lo demás queda firmado por ella. Las rutas de `/v1` escritas a mano no la piden hoy ni con esta entrega: es una tarea aparte (SD-004, S17) |
 
 ## 9. Aprobaciones
 
-La fusión, por el dueño, del pull request que trae este documento es su aprobación. Con ella quedan aprobados este PRD y SD-004, el mapa de permisos (RS-3), la lista de los comandos que se quedan (P-1), el alcance del rol `contador` (P-2) y que no haya permisos nuevos (P-3).
+La fusión, por el dueño, del pull request que trae este documento es su aprobación. Con ella quedan aprobados este PRD y SD-004, el mapa de permisos (RS-3), la lista de los comandos que se quedan (P-1), el alcance del rol `contador` (P-2), que no haya permisos nuevos (P-3) y que cada aprobación valga para un solo acto (P-4).
 
 Más adelante, el dueño revisa también el pull request de MNE-001-707, que pasa la identidad de la persona al comando (RS-8).

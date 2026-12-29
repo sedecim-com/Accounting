@@ -4,7 +4,7 @@ Estado: en revisión; queda aprobado cuando el dueño fusiona el pull request qu
 
 El PRD dice qué se pide y por qué; este documento dice cómo se construye. Las cifras y los nombres del código se leyeron en el commit `36218a34`. Son una foto y no se recalculan.
 
-«La pasarela» son aquí las rutas `/v1/cli` de este repositorio (S2). «El hijo» es el proceso que corre un comando (S6). Cada elección lleva un número, de S1 a S16, y las tareas la citan por él. Las reglas con letra, de (a) a (g), están dentro de la elección que dice el índice.
+«La pasarela» son aquí las rutas `/v1/cli` de este repositorio (S2). «El hijo» es el proceso que corre un comando (S6). Cada elección lleva un número, de S1 a S17, y las tareas la citan por él. Las reglas con letra, de (a) a (g), están dentro de la elección que dice el índice.
 
 | Elección | Qué fija | Dónde |
 |---|---|---|
@@ -24,6 +24,7 @@ El PRD dice qué se pide y por qué; este documento dice cómo se construye. Las
 | S14 | El rastro | §7 |
 | S15 | El despliegue | §8 |
 | S16 | Los datos: ninguna migración en la primera entrega | §3 |
+| S17 | La aprobación de una persona, que el servidor comprueba | §6 |
 | (a) | Negación por omisión, dos veces | S9 |
 | (b) | Lo que la petición puede nombrar | S3 |
 | (c) | Cómo sabe el hijo quién es la persona | S8 |
@@ -38,7 +39,7 @@ La primera entrega vive entera en este repositorio. Ningún otro de Sedecim camb
 
 | Pieza | Responsabilidad | Dónde vive | Por qué ahí | Tareas |
 |---|---|---|---|---|
-| C1 | El mapa de permisos: qué pide cada comando | `command-permissions.ts`, nuevo, en `src/cli/kernel/` | Un solo archivo, junto a las otras declaraciones de los comandos: el dueño lo lee entero, y un cambio de acceso es un renglón de su diff | MNE-001-704, 705 |
+| C1 | El mapa de permisos: qué pide cada comando, y si lo aprueba una persona | `command-permissions.ts`, nuevo, en `src/cli/kernel/` | Un solo archivo, junto a las otras declaraciones de los comandos: el dueño lo lee entero, y un cambio de acceso es un renglón de su diff | MNE-001-704, 705 |
 | C2 | Las rutas, el sobre y el contrato publicado | La carpeta nueva `cli-gateway/`, en `src/api/rest/`; `src/api/rest/montajes.ts` y `src/api/rest/openapi.ts` | Es la API de este repositorio: la misma autenticación, el mismo sobre y el mismo contrato | MNE-001-703, 710 |
 | C3 | El ejecutor: arranca al hijo, le pone límites y recoge lo que dijo y lo que escogió (S13) | La carpeta `cli-gateway/` de C2; y donde cada cosa ya se escoge hoy: `src/services/policy/today.ts`, `src/ai/close-service.ts`, `src/cli/closing-command.ts`, `src/cli/bill-command.ts`, `src/services/payments/own-bank-account.ts`, `src/services/integrations/accounting/entity-credentials.ts` y, con el permiso del dueño, `src/services/fiscal-credentials/service.ts` | Sólo lo usan esas rutas; una segunda copia de lo que se escoge se apartaría de la primera | MNE-001-706 |
 | C4 | Quién firma, y el renglón de bitácora de cada corrida | `gateway-run.ts`, nuevo, en `src/auth/`; `src/auth/sujeto-activo.ts`, `src/ai/draft-service.ts`, `src/services/audit/audit-log.ts`, `src/cli/audit-command.ts` y `src/cli/entity-command.ts`; y para la entidad archivada (S10), `src/ai/context.ts` y `src/services/entity/entity-service.ts` | La regla de la firma ya vive ahí; una segunda copia se apartaría de ella | MNE-001-288, 707 |
@@ -50,6 +51,7 @@ La primera entrega vive entera en este repositorio. Ningún otro de Sedecim camb
 | C10 | La conformidad de las lecturas y el censo de paridad | `tests/`, y `rest-cli-parity.json`, nuevo, en `docs/` | Comparan las dos puertas y no son de ninguna | MNE-001-718, 719 |
 | C11 | El interruptor y el despliegue | `src/index.ts`, `src/config/index.ts`, `.env.example` y `docs/RUNBOOK.md` | Donde el servidor arranca y se configura | MNE-001-706 |
 | C12 | Las corridas largas (1.2) | La carpeta `cli-gateway/` de C2 y una migración nueva | Es el mismo contrato, para lo que no cabe en una petición | MNE-001-715, 716 |
+| C13 | La aprobación de una persona: la ofrece con el ensayo, comprueba la entrada nueva y la gasta (S17) | La carpeta `cli-gateway/` de C2 y la `remote/` de C7; `src/auth/oidc.ts` y `src/auth/login-flows.ts` | La entrada en el navegador y la comprobación del token ya viven en `src/auth/` | Una tarea nueva, que el plan todavía no tiene |
 
 Fuera de este repositorio quedan el proveedor de identidad del despacho y el proxy que pone HTTPS delante, que instala el despacho; y en la 1.2, el gateway de Sedecim y el Cognito de la plataforma ([ADR-0007](../adr/0007-platform-identity.md)).
 
@@ -68,7 +70,7 @@ Tres piezas se llaman «gateway», y en el código, los documentos y los mensaje
 `POST /v1/cli/<comando>`, con las palabras del comando separadas por diagonales: `entry post` es `POST /v1/cli/entry/post`. La tiene cada comando que corre el servidor, que no es una conversación ni de larga duración, y que tiene su permiso (S9): 351 de los 398.
 
 - **Se generan al arrancar el servidor**, de `docs/command-manifest.json`, que es el registro de comandos. El servidor no carga el programa de la terminal para esto, y nadie escribe una ruta a mano: un comando nuevo gana la suya con sus declaraciones.
-- **Cada ruta hereda y publica lo de su comando:** la clase de riesgo, lo que escribe, el permiso, el alcance de su llave y si está abierta a un agente. Lo están 169 de las 351: las 156 lecturas y las 13 escrituras que el registro declara de sólo borrador.
+- **Cada ruta hereda y publica lo de su comando:** la clase de riesgo, lo que escribe, el permiso, el alcance de su llave, si la aprueba una persona (S17) y si está abierta a un agente. Lo están 169 de las 351: las 156 lecturas y las 13 escrituras que el registro declara de sólo borrador.
 - **Un alias no tiene ruta.** La terminal manda siempre el nombre del comando.
 - **`GET /v1/cli`** contesta quién es la persona para ese servidor, su despacho, las entidades que alcanza (`id`, nombre y RFC), sus permisos y la versión del servidor. Sólo pide un token válido. La terminal lo usa para `whoami` y para cambiar por su `id` el nombre o el RFC de una entidad.
 
@@ -91,7 +93,7 @@ La épica (#952) descartó una sola ruta con el comando en el cuerpo: con una po
 - **`args`** son los argumentos, en el orden de la línea de comandos.
 - **`options`** son las opciones, con el nombre que les da el manifiesto y como se teclearon: `true` para una bandera, texto para un valor y lista de textos para un valor repetido. `false` pide la forma `--no-` de la opción. Lo que no se tecleó no viaja, y el comando pone su valor de siempre.
 - **`files`** trae cada archivo: a qué parámetro pertenece, su nombre y sus bytes en base64.
-- **`resolved`** va sólo en el acto que sigue a una pregunta. Es lo que la corrida que se enseñó dijo haber escogido (S4), y el comando lo compara antes de escribir (S13). Si falta no se compara nada, como con `--yes`.
+- **`resolved`** va sólo en el acto que sigue a una pregunta. Es lo que la corrida que se enseñó dijo haber escogido (S4), y el comando lo compara antes de escribir (S13). Si falta no se compara nada, como con `--yes`. En los actos de S17 no cuenta: vale lo que el servidor recordó del ensayo.
 
 Lo que no es del comando va en cabeceras:
 
@@ -101,6 +103,7 @@ Lo que no es del comando va en cabeceras:
 | `x-entity-id` | El `id` de la entidad (S10) | Vale la única que la persona alcanza. Si son varias, 400, salvo en los comandos que no trabajan con una |
 | `Idempotency-Key` | La llave de una escritura (S12) | Corre sin llave. La terminal manda siempre una |
 | `Idempotency-Replay-Only` | Pregunta por la respuesta guardada bajo la llave, sin correr nada (S13) | Es un envío como cualquiera |
+| `Approval-Proof` | La prueba de que la persona aprobó ese acto (S17) | 403 en los actos que la piden |
 | `Accept-Language` | El idioma que la persona eligió | El comando habla el de la entidad de la petición y, sin entidad, el español de México, como en la terminal |
 | `X-Request-Id` | Un UUID que identifica la petición hasta la bitácora (MNE-001-288) | El servidor pone uno. También cambia el que no sea un UUID, y la respuesta dice cuál puso |
 
@@ -143,6 +146,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
     "files": [{ "name": "diot.txt", "size": 13, "sha256": "…", "content": "…" }],
     "result": null,
     "resolved": { "entity": "…", "date": "2026-11-30" },
+    "approval": null,
     "truncated": false
   },
   "meta": { "request_id": "…", "timestamp": "…", "version": "v1" }
@@ -154,6 +158,7 @@ Una corrida que ocurrió contesta con `data`, haya terminado como haya terminado
 - **`files`** es lo que quedó en `out/`, con sus bytes en base64 y el nombre que se pidió. Sólo `sat package download` escribe una carpeta, y los suyos llevan dos partes: la carpeta y el archivo.
 - **`result`** es la salida estándar cuando es un solo documento JSON; si no, `null`.
 - **`resolved`** es lo que el comando escogió y nadie tecleó: la entidad (`entity`), la credencial (`credential`, una huella de su identificador), la cuenta bancaria (`account`), el día (`date`), el periodo (`period`) y los documentos (`documents`, una huella de sus identificadores). Trae la entidad siempre que la corrida tiene una, y lo demás, sólo si lo escogió.
+- **`approval`** viene en el ensayo de un acto que aprueba una persona: el número que se aprueba (`nonce`) y hasta cuándo vale (`expires_at`). En lo demás es `null` (S17).
 - **`truncated`** es `true` cuando lo que volvía pasó de 20 MB. El texto se corta ahí. Un archivo nunca se corta: el que no cabe viene sin `content`. La terminal lo dice, y sale con 1 si el código era 0.
 
 **Una negativa del propio servidor** trae `errors[]` y no trae `data`. Así distingue la terminal un 409 del comando de uno de la llave.
@@ -194,7 +199,7 @@ Todo es *expand*: nada publicado se renombra ni se retira, así que no hay un pa
 
 | Contrato que cambia | Cómo | Versión |
 |---|---|---|
-| `docs/command-manifest.json` | Cada comando gana `writes` y `permissions`; la raíz, `--remote`; y `audit list`, el filtro por petición (S14) | El esquema sigue en 1, porque sólo se añaden campos |
+| `docs/command-manifest.json` | Cada comando gana `writes`, `permissions` y `approval`; la raíz, `--remote`; `audit list`, el filtro por petición (S14); y cinco comandos, `--dry-run` (S17) | El esquema sigue en 1, porque sólo se añaden campos |
 | `docs/openapi.json` | De 191 a 543 operaciones: las 351 rutas y `GET /v1/cli`. Se publican aunque la pasarela esté apagada, y la descripción lo dice | Sigue en `v1` |
 | La llave en `/v1` | En las rutas generadas cubre también las escrituras que se deshacen (S12), y se puede preguntar por una respuesta sin correr nada (S13) | Las rutas escritas a mano no cambian |
 | La terminal | `--remote`, `MNEMOSINE_REMOTE` y la llave `remote` de la configuración de la persona; con un servidor nombrado, `--idempotency-key` en toda escritura (S12) | Sin ellas todo sigue igual |
@@ -202,7 +207,7 @@ Todo es *expand*: nada publicado se renombra ni se retira, así que no hay un pa
 
 | Contrato que se consume | Para qué |
 |---|---|
-| El proveedor OIDC del despacho | Comprobar el token (S8) |
+| El proveedor OIDC del despacho | Comprobar el token (S8) y la entrada nueva con la que se aprueba un acto (S17) |
 | `docs/command-manifest.json` y `EXIT_TO_STATUS` | Generar las rutas y traducir los códigos |
 | `idempotency_keys` y `audit_log` | La llave y el rastro (S16) |
 | El SAT y los demás servicios de fuera | Los llama el hijo, igual que la terminal |
@@ -214,9 +219,9 @@ Todo es *expand*: nada publicado se renombra ni se retira, así que no hay un pa
 **La primera entrega no trae migración ni tabla.** Usa dos tablas como están:
 
 - **`idempotency_keys`** (migración 039) guarda la respuesta de cada llave. Está aislada por despacho y tiene una fila por despacho, alcance y llave. El alcance es el método y la dirección de la ruta: el más largo mide 44 de los 80 caracteres que caben. Lo que una corrida imprimió se guarda 30 días. Después, el servidor lo cambia por su código de salida y el identificador de su petición; lo hace al arrancar y una vez al día, sólo en las filas de `/v1/cli` y también con la pasarela apagada. La fila se queda, y con ella la llave.
-- **`audit_log`**, que sólo admite añadir, gana un tipo de renglón, `cli_run` (S14). Su lista de acciones es cerrada, y el renglón usa `create`, que ya está en ella.
+- **`audit_log`**, que sólo admite añadir, gana dos tipos de renglón, `cli_run` y `cli_approval` (S14). Su lista de acciones es cerrada, y usan `create` y `approve`, que ya están en ella.
 
-Las llaves de las corridas en curso viven en la memoria del servidor, y los archivos, en la carpeta de la petición: nada de eso sobrevive al servidor.
+Las llaves de las corridas en curso y las aprobaciones pendientes viven en la memoria del servidor, y los archivos, en la carpeta de la petición: nada de eso sobrevive al servidor.
 
 **Las corridas largas sí traen una tabla (1.2, MNE-001-715).** Será propia, en una migración nueva que el dueño aprueba en ese pull request. Cada fila es de su despacho, con el mismo aislamiento en la base que las demás, y de la persona que pidió la corrida. La petición se acepta con un 202 y un número. `GET /v1/cli/runs/:id` da el estado y, al terminar, el mismo sobre de S4 (MNE-001-716). Una corrida se puede cancelar. La de otro despacho o de otra persona contesta que no existe.
 
@@ -270,12 +275,12 @@ La variable que nombra un archivo o una carpeta entra con su ruta completa, porq
 
 Un sí sólo puede darlo quien está delante de la pantalla, así que la pregunta se hace ahí:
 
-1. **Un comando irreversible o externo sin `--yes` ni `--dry-run`** se manda primero como ensayo (`dryRun`). La terminal enseña lo que el comando dice que haría, pregunta, y con un sí manda el acto con `yes`. Con un no, no manda nada más y sale con 10.
-2. **Una escritura que se deshace** va como se tecleó. Si la corrida contesta 10, porque el comando quería preguntar, la terminal enseña lo que dijo, pregunta y, con un sí, la manda otra vez con `yes`.
-3. **Si no hay a quién preguntar** y falta `--yes`, lo irreversible y lo externo no se mandan: la terminal sale con 10.
-4. **Con `--yes`** no hay ensayo ni pregunta, igual que en la terminal.
+1. **Los 75 actos que aprueba una persona (S17)** se mandan primero como ensayo (`dryRun`). La terminal enseña lo que el comando dice que haría, pregunta, y con un sí pide la aprobación y manda el acto con `yes`. Con un no, no manda nada más y sale con 10. `--yes` quita la pregunta, no el ensayo ni la aprobación.
+2. **Las otras 120 escrituras** van como se teclearon. Si la corrida contesta 10, porque el comando quería preguntar, la terminal enseña lo que dijo, pregunta y, con un sí, la manda otra vez con `yes`.
+3. **Si no hay a quién preguntar ni navegador que abrir**, uno de los 75 no se manda, tampoco con `--yes`: la terminal sale con 10.
+4. **Con `--yes`**, en las otras 120 no hay pregunta, igual que en la terminal.
 
-Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run` y `--yes`. Las 130 escrituras que se deshacen tienen `--yes`, pero 67 no tienen `--dry-run`: por eso no empiezan con un ensayo.
+Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run` y `--yes`. Las 130 escrituras que se deshacen tienen `--yes`, pero 67 no tienen `--dry-run`. Cinco de esas 67 son de los 75 y lo ganan (S17); por las demás, la regla 2 no empieza con un ensayo.
 
 **Se hace lo que se confirmó, o nada.** Un comando escoge a veces lo que nadie tecleó, y toma lo que hay en ese momento: la entidad, la credencial, la cuenta bancaria, el día, el periodo o los documentos. La corrida que se enseñó, sea el ensayo o la que contestó 10, dice en `resolved` lo que escogió, y la terminal lo manda con el acto. El acto escoge de nuevo y lo compara antes de escribir nada; lo que escogió vale para toda esa corrida. Si ya no es lo mismo, porque pasó la medianoche, porque otra persona cerró el mes o porque la e.firma se cambió por otra, no se hace: el comando dice qué cambió y sale con 6. Nunca trabaja con lo que llega: sólo lo compara.
 
@@ -291,7 +296,7 @@ Los 65 comandos irreversibles o externos que corre el servidor tienen `--dry-run
 
 **La credencial se fija donde se usa.** `revokeCredential` busca hoy la activa y la destruye. En una corrida de la pasarela recibe el identificador de la que se enseñó y lo pone en esa misma búsqueda: si la activa es otra, es un conflicto, ninguna se revoca y la bóveda no se toca. `withCredential` hace lo mismo antes de firmar. Compararla antes y revocar después dejaría un hueco entre las dos cosas. Mientras el dueño no apruebe ese cambio (§6, «Lo que no se toca»), esos seis comandos contestan que se corren en el servidor.
 
-Lo demás del ensayo no es una promesa. Entre él y el acto otra persona puede cambiar los libros; el acto lo revisa todo otra vez y puede negarse.
+En los 75, el servidor repite además el ensayo antes del acto, y si ya no dice lo mismo no se hace (S17). En las otras escrituras, lo demás que se enseñó no es una promesa: otra persona puede cambiar los libros mientras tanto; el acto lo revisa todo otra vez y puede negarse.
 
 Cuatro opciones convierten un comando irreversible en una consulta: `close --check`, `close --list`, `close --json` y `draft approve --query`. Con una de ellas la petición va como una lectura, sin ensayo, pregunta ni llave.
 
@@ -325,16 +330,18 @@ Si la conexión nunca se abrió, no se mandó nada, y la terminal lo dice. Las l
 
 La suite de conformidad (C10) recorre este camino con las 156 lecturas y compara sus bytes con los de la terminal en la misma máquina.
 
-### Flujo 2 · Una escritura que no se deshace (RF-03, RF-05, RF-07)
+### Flujo 2 · Una escritura que no se deshace (RF-03, RF-05, RF-07, RF-13)
 
 `mnemosine --remote https://conta.example.com entry post POL-1`
 
 1. La terminal manda el ensayo, sin llave, enseña lo que haría y pregunta (S13).
-2. Con un sí, manda el acto con `yes`, lo que el ensayo escogió y una llave nueva.
-3. El servidor busca la llave. Si ya tiene respuesta, la devuelve; si la corrida sigue, contesta 409; si no hay nada, corre.
-4. El hijo firma con la persona del token: es ella quien postea, en la póliza y en la bitácora.
-5. Al terminar, el servidor escribe el renglón de la corrida (S14), guarda la respuesta bajo la llave (S12) y contesta.
-6. Si la respuesta se pierde, la terminal pregunta por ella con la misma llave y recibe la misma. La póliza se posteó una vez.
+2. Con un sí, abre el navegador: la persona entra otra vez en su proveedor de identidad, y esa entrada aprueba este acto y ningún otro (S17).
+3. La terminal manda el acto con `yes`, la aprobación y una llave nueva.
+4. El servidor busca la llave. Si ya tiene respuesta, la devuelve; si la corrida sigue, contesta 409; si no hay nada, sigue.
+5. Comprueba la aprobación, repite el ensayo y lo compara con el que se enseñó. Si algo no es igual, contesta y no corre nada. Si todo lo es, anota quién aprobó qué, y corre.
+6. El hijo firma con la persona del token: es ella quien postea, en la póliza y en la bitácora.
+7. Al terminar, el servidor escribe el renglón de la corrida (S14), guarda la respuesta bajo la llave (S12) y contesta.
+8. Si la respuesta se pierde, la terminal pregunta por ella con la misma llave y recibe la misma. La póliza se posteó una vez.
 
 ### Flujo 3 · Un comando con archivos (RF-04)
 
@@ -397,11 +404,11 @@ Una sola regla para las 195 escrituras que corre el servidor:
 
 1. **Entra sólo por su cabecera.** Hasta 200 caracteres, letras, números y `_ . : @ + / = -`.
 2. **Toda escritura la acepta:** las 60 irreversibles, las 5 externas y las 130 que se deshacen. Las lecturas no la miran.
-3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma persona, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
+3. **La misma llave con la misma petición** recibe la respuesta guardada, con la cabecera `Idempotency-Replayed`, y no arranca nada. Con otra petición del mismo comando, 409. Si la primera sigue en curso, 409, y lo dice. «La misma» quiere decir la misma persona, la misma entidad y los mismos argumentos, opciones y archivos; `yes` y `resolved` no cuentan, ni la aprobación, porque no cambian el acto. Cada comando lleva sus propias llaves (S16): la de uno no choca con la de otro. Con `Idempotency-Replay-Only`, una llave sin respuesta es un 412 y no arranca nada. Antes de repetir una respuesta se vuelve a pedir el permiso.
 4. **Se guardan tres finales:** la corrida que terminó con 0 o con 11, porque también con 11 quedó algo hecho, la pregunta o el borrador que espera a una persona; la que no terminó por sí misma (la detuvo el límite de tiempo, el apagado o una señal), porque no se sabe si escribió; y la que al terminar no tenía a quién contestar, con cualquier otro código. Dos finales no se guardan nunca, tampoco si no había a quién contestar: el 10, y el 6 de una corrida que escogió otra cosa que el `resolved` que se le mandó (S13). En los dos no se escribió nada, y el sí que llega después con la misma llave es la misma petición: guardados, recibiría la respuesta vieja y el acto no se haría. Cualquier otro final deja libre la llave: la persona vio el motivo, lo corrige y repite, como en la terminal.
 5. **Se le pasa al comando sólo si la honra:** 31 lo hacen, bajo su propio alcance. Otros 27 no la necesitan, 10 la rechazan y 127 no la ofrecen: a ésos no les llega, y los protege lo que guarda el servidor.
 6. **Se guarda el sobre sin los bytes de los archivos:** quedan su nombre, su tamaño y su `sha256`. Se guarda en la base del propio despacho, y lo impreso, sólo 30 días (S16). Quien usa la misma llave más tarde recibe el código de salida y el aviso de que el texto ya no está, y no corre nada.
-7. **Un comando irreversible o externo pide `dryRun` o `yes`;** sin uno de los dos es un 400, y no arranca nada. No los piden las cuatro consultas de S13, los seis comandos sin `--live`, ni quien sólo pregunta por una respuesta.
+7. **Un acto de los 75 pide `dryRun` o `yes`;** sin uno de los dos es un 400, y con `yes` y sin una aprobación que valga, un 403 (S17). Ninguno arranca nada. No los piden las cuatro consultas de S13, los seis comandos sin `--live`, ni quien sólo pregunta por una respuesta.
 8. **La llave es de quien firmó.** La persona entra en la huella de la petición por el `id` de su usuario en mnemosine, y no por su token: renovar la sesión no la cambia, y su reintento recibe la respuesta guardada. La misma llave en manos de otra persona es un 409, también si la primera corrida sigue o si sólo se pregunta con `Idempotency-Replay-Only`. Dice lo mismo que el de otra petición: ni de quién es la llave, ni si el acto terminó, ni cómo. No corre nada. Los 31 comandos que la llevan a su propio registro comparan ahí otra huella, y en una corrida de la pasarela también lleva a la persona: si no, después de una caída la segunda recibiría lo que hizo la primera. No hace falta una columna nueva.
 
 Un ensayo va sin llave. Si alguien usa la misma llave para el ensayo y para el acto, el acto recibe 409, porque son dos peticiones distintas: nunca recibe el texto del ensayo.
@@ -417,6 +424,8 @@ La tabla habla de la primera respuesta a un envío. Mientras la terminal pregunt
 | El token falta, no vale o está vencido | 401 | Sale con 7 y dice `mnemosine login` |
 | El proveedor de identidad no contesta | 502 | Sale con 8 |
 | La persona no tiene el permiso, no alcanza la entidad que nombró o no alcanza ninguna | 403 | Sale con 7 |
+| Falta la aprobación de una persona, venció, ya se usó o es de otro acto (S17) | 403, que dice cuál de las cuatro | Sale con 7. No corrió nada: se ensaya y se aprueba otra vez |
+| Lo que el ensayo enseñó ya cambió (S17) | 409 | Sale con 6. No corrió nada |
 | La persona alcanza varias entidades y no nombró una | 400, con sus nombres | Sale con 2 |
 | Una opción desconocida o un archivo mal nombrado | 422, que lo nombra | Sale con 4 |
 | No hay lugar, o el servidor se está apagando | 503, que dice cuál de los dos | Sale con 8. No corrió nada: se puede repetir con la misma llave |
@@ -560,6 +569,47 @@ Son 47: 25 ya decididos y 22 propuestos. El Anexo B los nombra con su motivo. Co
 
 *Recomendación: aprobar la lista como está.* Pasar uno al servidor más adelante es cambiar su declaración y darle su renglón en el mapa.
 
+### S17 · La aprobación de una persona
+
+`AGENTS.md` (invariante 1) pide que una persona apruebe lo que escribe el mayor o sale al mundo, y que su aprobación sea un registro con integridad, no una bandera. A distancia, `yes` es una bandera: la manda cualquier programa que tenga el token de la persona, y el token no dice quién lo usa. Por eso 75 de las 195 escrituras piden además una prueba que el servidor comprueba.
+
+**Cuáles son.** Las 65 irreversibles o externas, por su clase, y diez que se deshacen, por su nombre:
+
+| Por qué | Cuántas | Comandos |
+|---|---|---|
+| Dejan asientos posteados o mueven saldos | 5 | `bill inbox run`, `inventory receipt record`, `rep reconcile`, `year carry-forward run`, `year create` |
+| Autorizan por adelantado que algo se postee o salga sin que nadie lo mire | 3 | `approvals grant`, `bill rule create`, `pending define` |
+| Firman con la e.firma | 2 | `e-accounting balance seal`, `e-accounting catalog seal` |
+
+No la piden los ensayos, las cuatro consultas de S13, los seis comandos sin `--live` ni quien pregunta por una respuesta. Un comando nuevo irreversible o externo la pide por su clase. Uno que se deshace se añade a la tabla, y una prueba lo reclama si declara que escribe asientos posteados o saldos. Cinco de los diez no tienen `--dry-run` (`approvals grant`, `inventory receipt record`, `pending define` y los dos sellos): lo ganan antes de tener ruta.
+
+**Cómo se da:**
+
+1. **El ensayo la ofrece.** Si termina con 0, su respuesta trae en `approval` un número al azar que vale 10 minutos y una sola vez. El servidor recuerda a qué está atado: la persona, la entidad, el comando con sus argumentos, opciones y archivos, lo que el ensayo dijo y su `resolved`.
+2. **La persona entra otra vez.** Con su sí, la terminal abre el navegador en el proveedor de identidad y pide una entrada nueva (`prompt=login` y `max_age=0`), con ese número como `nonce`. El proveedor devuelve un *ID token* firmado que trae el `nonce` y la hora de la entrada (`auth_time`). Una sesión que ya estaba abierta en el navegador no sirve: su hora es anterior.
+3. **La terminal manda el acto** con `yes` y ese *ID token* en `Approval-Proof`.
+4. **El servidor lo comprueba:** la firma, el emisor, que se emitió para la terminal (`AUTH_OIDC_CLIENT_ID`), que la entrada no es anterior al ensayo, que es del mismo usuario de mnemosine que el token de acceso, por su `sub` o por su correo verificado, y que el número sigue vivo y es el de esa petición. Si falta o no vale, es un 403 y no corre nada, diga lo que diga el cliente.
+5. **Repite el ensayo** y lo compara con el que se enseñó. Si ya no dice lo mismo, es un 409 y no corre nada: así, una póliza que alguien editó entre la pregunta y el sí no se postea. El hijo recibe el `resolved` que el servidor recordó, no el que mande el cliente, y lo compara también (S13). El ensayo y el acto comparten los 120 segundos.
+6. **Lo anota y después corre.** El renglón de la aprobación entra a la bitácora, que sólo admite añadir, antes que el acto (S14). Si no se pudo escribir, el acto no corre. El número se gasta ahí, termine como termine el acto.
+
+El *ID token* sólo aprueba: no abre ninguna ruta, no se guarda y no va al registro. Si el proveedor no devuelve el `nonce` o la hora, no hay aprobación y esos actos no corren a distancia. Tampoco sirve la entrada con código de `mnemosine login`, la de una máquina sin navegador, porque no lleva `nonce`.
+
+**Qué prueba, y qué no:**
+
+- **Prueba** que alguien que puede entrar como esa persona lo hizo después del ensayo y para ese acto. Un programa que sólo tiene el token no puede.
+- **No prueba que fuera ella.** Un programa que tuviera también su contraseña entraría igual si no hay un segundo factor (S15).
+- **No prueba que leyó lo que aprobó.** Lo enseña la terminal; la página del proveedor no lo dice.
+- **No dice quién está detrás de lo demás.** En las otras 120 escrituras el servidor no distingue a la persona de un programa con su token. 13 están abiertas a un agente. Las otras 107 no, y ahí la ruta lo avisa pero no lo impide: quedan firmadas por la persona. Ninguna declara que postea o que sale al mundo.
+- **Quedan unos segundos** entre repetir el ensayo y escribir. Un cambio hecho ahí lo detienen sólo `resolved` y lo que cada comando revisa.
+
+**Qué queda para después:**
+
+- **Una identidad propia para el agente** (RF-40 de PRD-003), que permite negarle un acto por ser quien es.
+- **Una página del servidor que enseñe el acto** a quien lo aprueba, sin depender de la terminal.
+- **La misma regla en las rutas de `/v1` escritas a mano.** Hoy postean con el permiso y nada más, así que un programa con el token de la persona llega al mayor por ahí. Ese hueco existe sin la pasarela y esta entrega no lo cierra: pide su propia tarea.
+
+**P-4, propuesta que el dueño aprueba o cambia: una aprobación vale para un solo acto.** *Recomendación: dejarlo así.* Con una ventana de unos minutos, lo que un programa hiciera en ella pasaría sin aprobación.
+
 ### Datos personales
 
 Por la pasarela pasan datos de empleados, clientes y proveedores: RFC, CURP, NSS, SSN, sueldos y cuentas. Ni la Ley Federal de Protección de Datos Personales en Posesión de los Particulares (DOF 20-03-2025, última reforma DOF 14-11-2025) ni su Reglamento (DOF 21-12-2011) hablan de pasarelas. Ésta es nuestra lectura:
@@ -590,6 +640,8 @@ Este diseño no cambia `src/services/vault/`. En `src/services/fiscal-credential
 - los archivos, por nombre, tamaño y `sha256`, nunca su contenido;
 - el código de salida.
 
+**Y otro, antes, por cada aprobación (S17):** `entity_type` `cli_approval` y `action` `approve`, con el mismo identificador de petición. Lleva la persona, la hora de su entrada, la entidad, el comando, su `resolved` y las huellas `sha256` de la petición y del ensayo que se le enseñó. Nunca el token.
+
 Los renglones que escribe el propio comando llevan el mismo identificador de petición, así que `audit list` junta todo un acto: MNE-001-707 le da la columna de ese identificador y su filtro. Las lecturas y los ensayos no dejan renglón, porque no escriben nada. Si el servidor cae de golpe, quedan los que el comando alcanzó a escribir.
 
 **Un renglón en el registro del servidor por cada corrida**, también de las lecturas: identificador, persona, entidad, comando, código de salida y milisegundos. Nunca los argumentos, la salida, el token ni el entorno del hijo.
@@ -602,8 +654,9 @@ Los renglones que escribe el propio comando llevan el mismo identificador de pet
 
 - **Apagada mientras nadie la encienda.** La enciende `CLI_GATEWAY_ENABLED=true` en el servidor, y ningún otro valor. Apagada, `/v1/cli` contesta 404, como cualquier dirección que no existe.
 - **Antes de encenderla**, el despacho pone al día su análisis de riesgos y su relación de medidas de seguridad. Si guarda datos de personas en Estados Unidos, activa además el segundo factor en su proveedor de identidad (§6).
+- **Antes de que un programa use la sesión de una persona**, el despacho le activa a ella el segundo factor, y el programa no recibe ni su contraseña ni ese factor: sin eso, la aprobación de S17 no prueba nada.
 - **Encendida sin lo que necesita, el servidor no arranca y dice qué falta:**
-  - un proveedor OIDC;
+  - un proveedor OIDC, y `AUTH_OIDC_CLIENT_ID`, con el que se comprueba una aprobación (S17);
   - un solo despacho activo. `AUTH_OIDC_TENANT_ID` nombra uno (ADR-0007, punto 3), y las cifras de ley son de toda la instalación ([`docs/RUNBOOK.md`](../RUNBOOK.md)). Se vuelve a mirar antes de cada corrida;
   - la base sin túnel SSH (`DATABASE_SSH_HOST`), porque cada hijo abriría el suyo;
   - el programa compilado y el manifiesto.
@@ -630,7 +683,7 @@ Los renglones que escribe el propio comando llevan el mismo identificador de pet
 2. **Las rutas, publicadas y sin montar en el servidor:** MNE-001-703 y 710.
 3. **Los permisos, que niegan por omisión:** MNE-001-704 y 705.
 4. **El ejecutor, detrás del interruptor apagado:** MNE-001-706.
-5. **Quién firma:** MNE-001-288 y 707. El dueño revisa ese pull request (RS-8).
+5. **Quién firma y quién aprueba:** MNE-001-288 y 707, y la tarea nueva de S17. El dueño revisa el pull request de MNE-001-707 (RS-8).
 6. **Los archivos y las llaves:** MNE-001-708 y 709.
 7. **La terminal:** MNE-001-711 a 714.
 8. **La conformidad y el censo:** MNE-001-718 y 719.
@@ -655,12 +708,14 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | Entrar por SSH a la máquina del despacho | Pide una cuenta por persona en el servidor y no sirve a un sistema |
 | Un token propio de mnemosine | El dueño lo descartó (RS-2) |
 | Pasarle al hijo lo tecleado en su línea o en un archivo | La línea la ve cualquier usuario de la máquina, y un archivo puede sobrevivir a una caída |
+| Aprobar un acto con el sí de la terminal | Es la palabra del cliente: un programa con el token de la persona puede mandar lo mismo (S17) |
+| Dejar en el servidor todo lo que toca el mayor | La terminal a distancia no serviría para llevar la contabilidad |
 | Un servidor MCP | PRD-003 lo dejó fuera (D-07): basta el manifiesto de comandos |
 | Apartar la llave en la base antes del acto | Un proceso que cayera la dejaría ocupada y bloquearía el reintento |
 | Que la terminal repita sola un acto cuya respuesta se perdió | Un cierre caería en el mes que sigue y un alta quedaría dos veces, sin que nadie lo confirmara. La terminal pregunta, y repetir lo decide una persona (S13) |
 | Contestar 202 cuando un comando espera a una persona | Un estado de éxito diría que quedó hecho lo que todavía espera, y el 202 es el de las corridas largas (S5) |
 
-**La decisión** son las elecciones S1 a S16. No lleva un ADR: la primera entrega no sale de este repositorio, el punto 4 del [ADR-0002](../adr/0002-platform-coordination.md) pide para un desarrollo nuevo este PRD y este diseño, y la identidad en el clúster ya la decidió el ADR-0007.
+**La decisión** son las elecciones S1 a S17. No lleva un ADR: la primera entrega no sale de este repositorio, el punto 4 del [ADR-0002](../adr/0002-platform-coordination.md) pide para un desarrollo nuevo este PRD y este diseño, y la identidad en el clúster ya la decidió el ADR-0007.
 
 ## 10. Trazabilidad
 
@@ -678,6 +733,7 @@ El diseño es para los dos lugares (RS-7). En el clúster cambia esto:
 | RF-10 | C10 |
 | RF-11 | C1, C10 |
 | RF-12 | C12 |
+| RF-13 | C3, C4, C13 |
 | RNF-01 | C7, C11 |
 | RNF-02 | C3, C5 |
 | RNF-03 | C3, C5 |
@@ -700,6 +756,7 @@ Las decisiones del dueño (PRD-004 §8.1) y los puntos que aprueba con estos doc
 | P-1 | S11 y Anexo B |
 | P-2 | S9 |
 | P-3 | S9, regla 7 |
+| P-4 | S17 |
 
 ## Anexo A. Qué permiso pide cada comando
 
