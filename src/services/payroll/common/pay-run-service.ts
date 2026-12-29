@@ -14,7 +14,7 @@ import type { Scope } from '../../../database/scope.js';
 import { alcanceDeCorrida, periodoEnEntidad } from './alcance-nomina.js';
 import { checkPtuAtApproval, ptuRunInputs, refuseTypedPtu, type PtuRunRequest } from '../mx/ptu-run.js';
 import { staleAnnualParameters, type StaleAnnualParameter } from '../mx/annual-parameters.js';
-import type { DisabilityLeaveNotice } from '../mx/disability-leave.js';
+import type { CalculatedPaycheck } from './paycheck-service.js';
 import { ConflictError, NotFoundError, ValidationError } from '../../../utils/errors.js';
 
 // ============================================================
@@ -152,8 +152,11 @@ export async function calculatePayRun(
   return { warnings: totals.warnings };
 }
 
-/** One warning: a notice of a leave carries `reason`, a yearly parameter does not. */
-export type PayRunWarning = StaleAnnualParameter | DisabilityLeaveNotice;
+/** One notice of a paycheck: about a leave, or about the days its quotas count. */
+export type PaycheckNotice = CalculatedPaycheck['notices'][number];
+
+/** One warning: a notice of a paycheck carries `reason`, a yearly parameter does not. */
+export type PayRunWarning = StaleAnnualParameter | PaycheckNotice;
 
 /** What a calculation answers besides what it wrote. */
 export interface PayRunCalculation {
@@ -214,7 +217,7 @@ async function calculateRunOn(
   let totalErTax = new Decimal(0);
   let totalNet = new Decimal(0);
   let mexicanPayDate: string | undefined;
-  const notices: DisabilityLeaveNotice[] = [];
+  const notices: PaycheckNotice[] = [];
 
   // Overtime is checked for EVERY employee before the first paycheck is
   // calculated (MNE-001-110): a refused line costs no paycheck's work.
@@ -310,7 +313,7 @@ async function calculateRunOn(
     totalErTax = totalErTax.plus(result.employer_taxes);
     totalNet = totalNet.plus(result.net_pay);
     if (result.country_code === 'MX') mexicanPayDate ??= result.pay_date;
-    notices.push(...result.leave_notices);
+    notices.push(...result.notices);
   }
 
   // Once per run, on the pay date every paycheck of the run shares: never per paycheck.

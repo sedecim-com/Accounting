@@ -15078,6 +15078,21 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
     'Empleado {employee}: otra corrida del periodo ya había cobrado las cuotas del IMSS de {days, plural, one {# día} other {# días}} ' +
     'de incapacidad ({from} al {to}). Cobró {charged_employee} al trabajador y {charged_employer} al patrón, y el periodo ' +
     'debe {due_employee} y {due_employer}. Vuelve a calcular esa corrida si no está aprobada; si ya lo está, la diferencia queda por devolver.',
+  'payrun.calculate.employment_ended':
+    'Empleado {employee}: causó baja el {terminated}, así que el IMSS y el INFONAVIT cuentan {days, plural, =0 {ningún día} one {# día} other {# días}} ' +
+    'del periodo.{last_day, select, unpaid { Ningún otro recibo cobró las cuotas del periodo de esa fecha: sus días se siguen debiendo.} other {}} ' +
+    'Eso vale si el aviso de baja llegó al IMSS en cinco días hábiles; si se presentó tarde, el patrón ' +
+    'debe las cuotas hasta el aviso (LSS art. 37; Ley del INFONAVIT, art. 29 fr. II). Cotéjalo con el SUA.',
+  'payrun.calculate.hired_after_period':
+    'Empleado {employee}: su fecha de alta es {hired}, después del periodo, así que no se cobró IMSS ni INFONAVIT. Revisa esa fecha: si es otra, vuelve a calcular la corrida.',
+  'payrun.calculate.leave_past_termination':
+    'Empleado {employee}: causó baja el {terminated} con una incapacidad que el IMSS certificó hasta el {to}. Las cuotas se contaron hasta la baja. El aviso de baja ' +
+    'no surte efectos mientras dura la incapacidad (LSS art. 21; el RACERF, art. 60, lo dice de quien sigue empleado): revisa con el IMSS si se deben los días posteriores.',
+  'payrun.calculate.quota_days_overcharged':
+    'Empleado {employee}: otra corrida del periodo ya había cobrado más de lo que debe el periodo, que tiene {days, plural, =0 {ningún día} one {# día} other {# días}} de su empleo. ' +
+    'IMSS del trabajador: {charged_employee}, debe {due_employee}. IMSS del patrón: {charged_employer}, debe {due_employer}. ' +
+    'INFONAVIT: {charged_infonavit}, debe {due_infonavit}. Su crédito: {charged_credit}, debe {due_credit}. ' +
+    'Vuelve a calcular esa corrida si no está aprobada; si ya lo está, la diferencia queda por devolver.',
   'payroll.parameter.minimum_wage_general': 'Salario mínimo general',
   'payroll.parameter.minimum_wage_border': 'Salario mínimo de la Zona Libre de la Frontera Norte',
   'payroll.parameter.uma_daily': 'UMA diaria',

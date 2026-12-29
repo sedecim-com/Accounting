@@ -15,11 +15,11 @@ import {
   getPayRun,
   type EmployeePayInput,
   type PayRunSummary,
+  type PaycheckNotice,
   type PayRunWarning,
 } from '../services/payroll/common/pay-run-service.js';
 import { hallazgosQueBloquean } from '../services/payroll/common/employer-liability-service.js';
 import type { StaleAnnualParameter } from '../services/payroll/mx/annual-parameters.js';
-import type { DisabilityLeaveNotice } from '../services/payroll/mx/disability-leave.js';
 import type { ResultadoAcumulacion } from '../services/payroll/common/employer-liability-service.js';
 import { ConflictError } from '../utils/errors.js';
 import { parseForClient } from '../utils/zod-client-errors.js';
@@ -199,17 +199,21 @@ export function staleParameterText(s: StaleAnnualParameter): string {
   });
 }
 
-const LEAVE_NOTICE_TEXT: Readonly<Record<DisabilityLeaveNotice['reason'], TranslationKey>> = {
+const NOTICE_TEXT: Readonly<Record<PaycheckNotice['reason'], TranslationKey>> = {
   not_certified: 'payrun.calculate.leave_not_certified',
   child_care_licence: 'payrun.calculate.leave_child_care_licence',
   already_charged: 'payrun.calculate.leave_already_charged',
+  employment_ended: 'payrun.calculate.employment_ended',
+  hired_after_period: 'payrun.calculate.hired_after_period',
+  leave_past_termination: 'payrun.calculate.leave_past_termination',
+  quota_days_overcharged: 'payrun.calculate.quota_days_overcharged',
 };
 
 /** Any warning of `calculatePayRun`, in the language of the terminal. */
 export function payRunWarningText(w: PayRunWarning): string {
   if (!('reason' in w)) return staleParameterText(w);
   const { reason, ...params } = w;
-  return t(LEAVE_NOTICE_TEXT[reason], params);
+  return t(NOTICE_TEXT[reason], { ...params });
 }
 
 export function payRunRow(r: PayRunSummary): Row {

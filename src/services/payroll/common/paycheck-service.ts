@@ -37,6 +37,7 @@ import { FRACTION_ONE_DETAIL, fractionOneDetail } from '../mx/minimum-wage-benef
 import { checkOtherIncomeIsTaxed } from '../mx/other-income-key.js';
 import { checkOvertimeWeeks } from '../mx/overtime-week.js';
 import { PTU_DETAIL, paysOnlyPtu, type PtuDetail } from '../mx/ptu-run.js';
+import { QUOTA_DAYS_DETAIL, lastDayWasCharged, quotaDaysNotices, quotaDaysOf, type QuotaDaysNotice } from '../mx/quota-days.js';
 import {
   LIVE_MAINTENANCE_ORDERS_COLUMN, MAINTENANCE_ORDERS_DETAIL, withholdMaintenance, type MaintenanceOrder, type MaintenanceWithholding,
 } from '../mx/maintenance-orders.js';
@@ -232,8 +233,8 @@ export interface CalculatedPaycheck {
   /** The period's payment date, 'YYYY-MM-DD', as the paycheck read it: the run checks its dated parameters on it. */
   pay_date: string;
   country_code: string;
-  /** What the reader has to look at of the leaves of this paycheck (MNE-001-1258). */
-  leave_notices: DisabilityLeaveNotice[];
+  /** What the reader has to look at of its leaves (MNE-001-1258) and of the days its quotas count (MNE-001-1434). */
+  notices: Array<DisabilityLeaveNotice | QuotaDaysNotice>;
 }
 
 /**
@@ -653,7 +654,7 @@ export async function calculatePaycheck(
   });
   // Whether the certified days of a type 04 licence leave the quotas is the entity's answer (MNE-001-1273).
   const licenceQuotas = await readChildCancerLicenceQuotas({ tenantId: input.tenant_id, entityId: period.entity_id }, leaves, tx);
-  const notices = leaveNotices(emp.employee_number, leaves, licenceQuotas);
+  const notices: CalculatedPaycheck['notices'] = leaveNotices(emp.employee_number, leaves, licenceQuotas);
 
   // --- Gross + deductions ---
   const grossEarnings = sum(input.earnings.map((e) => e.amount));
@@ -771,6 +772,19 @@ export async function calculatePaycheck(
     residence_state: emp.residence_state || undefined,
     work_city: emp.work_city || undefined,
   };
+
+  // The IMSS and INFONAVIT read the days of the period inside the employment, never
+  // the whole period (MNE-001-1434): without one there is no base, so nothing is due.
+  const employment = {
+    hired: toCalendarDate(emp.hire_date),
+    terminated: emp.termination_date && toCalendarDate(emp.termination_date),
+  };
+  const periodDays = { start: toCalendarDate(period.period_start), end: toCalendarDate(period.period_end) };
+  const quotaDays = quotaDaysOf(periodDays, employment);
+  const quotaInput: typeof baseTaxInput =
+    quotaDays.start && quotaDays.end
+      ? { ...baseTaxInput, period_start: quotaDays.start, period_end: quotaDays.end, days_in_period: quotaDays.days }
+      : { ...baseTaxInput, sbc_daily: undefined };
 
   // Employment subsidy handed over in cash (Mexico). Zero while the ISR
   // absorbs the subsidy, and zero for every paycheck paid from 1 May 2024:
@@ -1329,7 +1343,7 @@ export async function calculatePaycheck(
     const imssEeCalc = taxRegistry.getRequired('MX', 'imss_employee');
     // The IMSS engines derive their base from `sbc_daily`, not `taxable_wages`.
     const imssEeOfPeriod = await imssEeCalc.calculate({
-      ...baseTaxInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding, imss_quota_free_dates: leaveDates,
+      ...quotaInput, taxable_wages: 0, imss_quota_rounding: imssQuotaRounding, imss_quota_free_dates: leaveDates,
     });
     const imssEe = leftInPeriod(
       imssEeOfPeriod,
@@ -1373,7 +1387,7 @@ export async function calculatePaycheck(
       to: toCalendarDate(period.period_end),
     });
     const imssErOfPeriod = await imssErCalc.calculate({
-      ...baseTaxInput,
+      ...quotaInput,
       taxable_wages: 0,
       imss_quota_rounding: imssQuotaRounding,
       imss_old_age_band_edge: oldAgeBandEdge,
@@ -1427,8 +1441,9 @@ export async function calculatePaycheck(
 
     // INFONAVIT employer (always): art. 29 of its law keeps the days of a leave, so its base is every day's.
     const infErCalc = taxRegistry.getRequired('MX', 'infonavit_employer');
+    const infErOfPeriod = await infErCalc.calculate({ ...quotaInput, taxable_wages: periodContributionBase });
     const infEr = leftInPeriod(
-      await infErCalc.calculate({ ...baseTaxInput, taxable_wages: periodContributionBase }),
+      infErOfPeriod,
       otherRuns.infonavitEmployer,
       otherRuns.contributionBase
     );
@@ -1437,22 +1452,25 @@ export async function calculatePaycheck(
     apuntar(infEr, 'ER', { tax_type: 'infonavit' });
 
     // INFONAVIT credit discount (only if employee has active credit)
+    let creditOfPeriod: Decimal.Value = 0;
     if (emp.infonavit_credit_type && emp.infonavit_credit_value) {
       const infCrCalc = taxRegistry.getRequired('MX', 'infonavit_credit');
       // Who earns the minimum wage of their zone is discounted at most 20 % of it
       // (RIPAED art. 47, MNE-001-925): the same test, and the same one read of
       // the zone, as the ISR and IMSS rules above. Null for everyone else.
       const minimumWageOfCredit = mx ? await minimumWageEarnedOn(mx) : null;
+      const infCrOfPeriod = await infCrCalc.calculate({
+        ...quotaInput,
+        taxable_wages: periodContributionBase,
+        // @ts-expect-error — extended input for infonavit
+        credit_type: emp.infonavit_credit_type,
+        credit_value: parseFloat(emp.infonavit_credit_value),
+        employee_id: emp.id,
+        minimum_wage_daily: minimumWageOfCredit?.daily,
+      });
+      creditOfPeriod = infCrOfPeriod.tax_amount;
       const infCr = leftInPeriod(
-        await infCrCalc.calculate({
-          ...baseTaxInput,
-          taxable_wages: periodContributionBase,
-          // @ts-expect-error — extended input for infonavit
-          credit_type: emp.infonavit_credit_type,
-          credit_value: parseFloat(emp.infonavit_credit_value),
-          employee_id: emp.id,
-          minimum_wage_daily: minimumWageOfCredit?.daily,
-        }),
+        infCrOfPeriod,
         otherRuns.infonavitCredit,
         otherRuns.contributionBase
       );
@@ -1475,6 +1493,24 @@ export async function calculatePaycheck(
     }
 
     const { imssEmployee, imssEmployer, infonavitEmployer, infonavitCredit } = otherRuns;
+    // Who has no SBC contributes nothing, and there is nothing to say of their days.
+    if (!onlyPtu && emp.sbc) {
+      if (employment.terminated && employment.terminated < periodDays.start) {
+        quotaDays.last_day_charged = await lastDayWasCharged({
+          tenantId: input.tenant_id, employeeId: input.employee_id, payRunId: scope.run.id, lastDay: employment.terminated,
+        });
+      }
+      notices.push(...quotaDaysNotices({
+        employee: emp.employee_number, period: periodDays, employment, quota: quotaDays, leaveDates,
+        amounts: {
+          employee: { charged: imssEmployee, due: imssEeOfPeriod.tax_amount },
+          employer: { charged: imssEmployer, due: imssErOfPeriod.tax_amount },
+          infonavit: { charged: infonavitEmployer, due: infErOfPeriod.tax_amount },
+          credit: { charged: infonavitCredit, due: creditOfPeriod },
+        },
+      }));
+    }
+
     if (onlyPtu || imssEmployee.plus(imssEmployer).plus(infonavitEmployer).plus(infonavitCredit).greaterThan(0)) {
       contributionsElsewhere = {
         paychecks: otherRuns.paychecks,
@@ -1597,6 +1633,7 @@ export async function calculatePaycheck(
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(certifiedLeave ? { [CERTIFIED_LEAVE_DETAIL]: certifiedLeave } : {}),
+    ...(emp.country_code === 'MX' && quotaDays.days < daysInPeriod ? { [QUOTA_DAYS_DETAIL]: quotaDays } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),
@@ -1742,6 +1779,6 @@ export async function calculatePaycheck(
     breakdown,
     pay_date: toCalendarDate(period.pay_date),
     country_code: emp.country_code,
-    leave_notices: notices,
+    notices,
   };
 }

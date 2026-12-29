@@ -685,6 +685,14 @@ external:
     # (tdCFDI:t_Fecha): the calendar days pay_periods and employees store, whatever the
     # zone of the process (src/services/payroll/mx/cfdi-nomina-generator.ts, MNE-001-735,
     # #601). The hour of Fecha is still the literal 10:00:00, not the local time of issue.
+    # CONTRACT (MNE-001-1434): for a worker hired or terminated inside the period, or paid after
+    # leaving, the SalarioBaseCotApor of the payroll CFDI is the contribution base of the last
+    # day of the employment, and the quota sheet counts the days its amounts paid; both read the
+    # whole period before. The paychecks of POST /v1/payroll/pay-runs/:id/calculate withhold and
+    # accrue IMSS and INFONAVIT for the days of the employment only, and its `warnings` may
+    # carry the reasons employment_ended, hired_after_period, leave_past_termination and
+    # quota_days_overcharged. A paycheck already calculated keeps its amounts and its days.
+    # Rollback: revert the commit; nothing is migrated.
     # CONTRACT: the payroll CFDI's Folio is NOM-<employee number>-<pay date> when that fits
     # cfdv40.xsd (1-40 characters, no |), and otherwise NOM-<first 16 characters of the number,
     # | written ->.<8 hex digits of its SHA-256>-<pay date>, 40 characters at most (#1340,

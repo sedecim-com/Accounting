@@ -16389,6 +16389,21 @@ With --all-entities a skipped or busy entity is not a failure.`,
     'Employee {employee}: another run of the period had already charged the IMSS quotas of {days, plural, one {# day} other {# days}} ' +
     'of leave ({from} to {to}). It charged {charged_employee} to the worker and {charged_employer} to the employer, and ' +
     'the period owes {due_employee} and {due_employer}. Calculate that run again if it is not approved; if it is, the difference is still to be returned.',
+  'payrun.calculate.employment_ended':
+    'Employee {employee}: left on {terminated}, so the IMSS and INFONAVIT count {days, plural, =0 {no day} one {# day} other {# days}} ' +
+    'of the period.{last_day, select, unpaid { No other paycheck charged the quotas of the period of that date: its days are still owed.} other {}} ' +
+    'That holds if the termination notice reached the IMSS within five business days; filed late, the ' +
+    'employer owes its quotas until the notice (LSS art. 37; INFONAVIT law, art. 29 fr. II). Check it with the SUA.',
+  'payrun.calculate.hired_after_period':
+    'Employee {employee}: the hire date is {hired}, after the period, so no IMSS or INFONAVIT was charged. Check that date: with another, calculate the run again.',
+  'payrun.calculate.leave_past_termination':
+    'Employee {employee}: left on {terminated} with a leave the IMSS certified to {to}. The quotas were counted to the termination date. A termination notice ' +
+    'has no effect while the leave lasts (LSS art. 21; the RACERF, art. 60, says it of whoever is still employed): check with the IMSS whether the days after it are owed.',
+  'payrun.calculate.quota_days_overcharged':
+    'Employee {employee}: another run of the period had already charged more than the period owes, which has {days, plural, =0 {no day} one {# day} other {# days}} of the employment. ' +
+    'IMSS of the worker: {charged_employee}, owed {due_employee}. IMSS of the employer: {charged_employer}, owed {due_employer}. ' +
+    'INFONAVIT: {charged_infonavit}, owed {due_infonavit}. Its credit: {charged_credit}, owed {due_credit}. ' +
+    'Calculate that run again if it is not approved; if it is, the difference is still to be returned.',
   'payroll.parameter.minimum_wage_general': 'General minimum wage',
   'payroll.parameter.minimum_wage_border': 'Minimum wage of the northern border free zone',
   'payroll.parameter.uma_daily': 'Daily UMA',

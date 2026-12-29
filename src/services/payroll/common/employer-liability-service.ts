@@ -7,6 +7,7 @@ import { getPolicy } from '../../policy/policy-service.js';
 import { splitByContributionMonth } from '../tax-engine/tax-tables.js';
 import { CONTRIBUTIONS_ELSEWHERE_DETAIL } from '../mx/employment-subsidy.js';
 import { CERTIFIED_LEAVE_DETAIL, imssShareInMonth, type CertifiedLeaveDetail } from '../mx/disability-leave.js';
+import { QUOTA_DAYS_DETAIL, quotaRangeColumns } from '../mx/quota-days.js';
 import {
   basesIsnDeCorrida,
   calcularIsn,
@@ -433,8 +434,9 @@ interface PayslipAmounts {
   infonavit: string | null;
   /** The certified leave of its period, when it has one (MNE-001-1258). */
   certified_leave: CertifiedLeaveDetail | null;
-  period_start: string;
-  period_end: string;
+  /** The days its quotas were charged for; null when the period had none (MNE-001-1434). */
+  period_start: string | null;
+  period_end: string | null;
 }
 
 /**
@@ -451,6 +453,7 @@ function shareInMonth(
 ): Decimal {
   const month = monthStart.slice(0, 7);
   return payslips.reduce((sum, p) => {
+    if (!p.period_start || !p.period_end) return sum;
     const onLeave = column === 'imss' ? imssShareInMonth(p.certified_leave, 'employer', p.imss, month) : null;
     if (onLeave) return sum.plus(onLeave);
     const share = splitByContributionMonth(p.period_start, p.period_end, p[column] ?? '0').find(
@@ -566,7 +569,8 @@ async function acumular(
     `SELECT COALESCE(SUM(p.imss_employer) FILTER (WHERE e.entity_id = $3), 0)::text AS imss,
             COUNT(*) FILTER (WHERE e.entity_id = $3)::int AS recibos,
             COUNT(*) FILTER (WHERE e.entity_id = $3
-                               AND p.calculation_details -> $4::text IS NOT NULL)::int AS contributed_elsewhere,
+                               AND (p.calculation_details -> $4::text IS NOT NULL
+                                    OR p.calculation_details #>> '{${QUOTA_DAYS_DETAIL},last_day_charged}' = 'true'))::int AS contributed_elsewhere,
             COUNT(*) FILTER (WHERE e.entity_id <> $3)::int AS ajenos
        FROM paychecks p
        JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
@@ -592,7 +596,10 @@ async function acumular(
   //
   // Except a paycheck whose days another paycheck of the period already
   // contributed (MNE-001-658): a year-end bonus paid in its own run owes no
-  // quota, and its zero says nothing about the SBC.
+  // quota, and its zero says nothing about the SBC. Nor does the zero of a
+  // settlement paid in a period after the termination, once the days of that
+  // one were charged (MNE-001-1434): without them, or with a hire date after
+  // the period, the zero is said.
   const paychecksThatContribute = recibosMx - (propios.rows[0]?.contributed_elsewhere ?? 0);
   if (paychecksThatContribute > 0 && imssPropio.isZero()) {
     hallazgos.push({
@@ -654,7 +661,7 @@ async function acumular(
       const delMes = await client.query<PayslipAmounts>(
         `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
                 p.calculation_details -> $5::text AS certified_leave,
-                pp.period_start::text AS period_start, pp.period_end::text AS period_end
+                ${quotaRangeColumns('p', 'pp.period_start', 'pp.period_end')}
            FROM paychecks p
            JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
            JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
@@ -728,7 +735,7 @@ async function acumular(
     const payslips = await client.query<PayslipAmounts>(
       `SELECT p.imss_employer::text AS imss, p.infonavit_employer::text AS infonavit,
               p.calculation_details -> $6::text AS certified_leave,
-              $4::text AS period_start, $5::text AS period_end
+              ${quotaRangeColumns('p', '$4', '$5')}
          FROM paychecks p
          JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
         WHERE p.tenant_id = $1 AND p.pay_run_id = $2
