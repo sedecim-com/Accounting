@@ -116,3 +116,47 @@ export async function periodoDeLaCorrida(
     estado: fila.status,
   };
 }
+
+/**
+ * MNE-001-1433 · SQL: the id of the month that `fp`, a row of `fiscal_periods`,
+ * stands for. A regular period is its own month; the year-end adjustment
+ * period (13) spans the last day of the year's last month, so that month is
+ * the one that owes its depreciation and its accruals: December in a calendar
+ * year, June in one that starts in July.
+ */
+export const monthIdSql = (fp: string): string =>
+  `(SELECT m.id FROM fiscal_periods m
+     WHERE m.entity_id = ${fp}.entity_id AND m.fiscal_year_id = ${fp}.fiscal_year_id AND m.period_type = 'regular'
+       AND (m.id = ${fp}.id OR (${fp}.period_type <> 'regular' AND ${fp}.end_date BETWEEN m.start_date AND m.end_date))
+     ORDER BY m.period_number DESC LIMIT 1)`;
+
+/**
+ * CONTRACT (MNE-001-1433): THE PERIOD OF A RUN THAT POSTS A MONTH, OR ITS REFUSAL.
+ *
+ * Depreciation, prepaid amortization and deferred revenue index their calendar
+ * by month, and period 13 ends on the last day of December: run there, each
+ * posts December's figure again, and the brake against a second run asks about
+ * the period and not about the month, so nothing stops it. Refused before
+ * anything is read or written, as the benefit accrual and the revaluation do,
+ * and in the dry run too.
+ */
+export async function monthOfTheRun(
+  entityId: string,
+  fiscalPeriodId: string,
+  run: Exclude<PeriodRun, 'benefit_accruals'>
+): Promise<PeriodoDeCorrida> {
+  const period = await periodoDeLaCorrida(entityId, fiscalPeriodId, run);
+  if (period.tipo === 'regular') return period;
+  const r = await query<{ period_name: string; status: FiscalPeriodStatus }>(
+    `SELECT owes.period_name, owes.status
+       FROM fiscal_periods fp
+       JOIN fiscal_periods owes ON owes.id = ${monthIdSql('fp')} AND owes.entity_id = fp.entity_id
+      WHERE fp.id = $1 AND fp.entity_id = $2`,
+    [fiscalPeriodId, entityId]
+  );
+  const month = r.rows[0];
+  throw new ValidationError({
+    key: 'error.VALIDATION_ERROR.run_period_not_a_month',
+    params: { period: period.nombre, run, month: month?.period_name ?? '', state: month?.status ?? 'none' },
+  });
+}

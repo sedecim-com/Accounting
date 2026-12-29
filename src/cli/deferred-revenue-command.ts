@@ -6,6 +6,7 @@ import { confirmarConReintento, yesNoPrompt } from './kernel/confirmacion.js';
 import { bootstrapTenant } from '../ai/context.js';
 import { resolveReviewer } from '../ai/draft-service.js';
 import { resolvePeriod } from '../services/accounting/fiscal-calendar-service.js';
+import { monthOfTheRun } from '../services/accounting/periodo-de-corrida.js';
 import { getLanguage, t } from '../i18n/index.js';
 import { textIn } from '../utils/errors.js';
 import { calcularAmortizacion } from '../services/accruals/amortization-math.js';
@@ -230,6 +231,8 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       const ctx = await entityForWrite(opts);
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const period = await resolvePeriod(ctx.entityId, exigirPeriodo(opts.period));
+      // The engine's own guard, before the preview: a dry run must not show a period the run refuses (MNE-001-1433).
+      await monthOfTheRun(ctx.entityId, period.id, 'deferred_revenue');
       const review = await revisionDeAmortizacionAlCierre(ctx.entityId, period.id, 'deferred_revenue');
       const err = process.stderr;
       render(

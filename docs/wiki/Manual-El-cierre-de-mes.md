@@ -360,7 +360,16 @@ Es un segundo acto deliberado, y exige que el periodo ya esté en `soft_close`. 
 mnemosine close --period "Year-end adjustments 2026" --hard --reason "Cierre anual 2026" --dry-run
 ```
 
-Cuatro advertencias sobre el cierre anual:
+Cinco advertencias sobre el cierre anual:
+
+**La depreciación, los pagos anticipados y los ingresos diferidos se corren en diciembre, no en el periodo 13.** El 13 es el último día de diciembre, no otro mes: `depreciation run`, `prepaid run` y `deferred-revenue run` se niegan ahí antes de escribir y nombran el mes que toca. El checklist del periodo 13 pregunta por ese mismo mes. Si diciembre ya se cerró sin su corrida, reábrelo, córrela y vuelve a cerrarlo:
+
+```bash
+mnemosine period reopen "December 2026" --force --reason "Faltaba la depreciación de diciembre"
+mnemosine depreciation post --period 2026-12
+mnemosine close --period "December 2026"
+mnemosine close --period "December 2026" --hard
+```
 
 **El sello anual espera a los meses.** Sellar el último periodo barre el resultado con lo que esté contabilizado en ese momento, y un mes que no está en cierre duro todavía recibe pólizas: un ingreso o un gasto que llegue después quedaría fuera del resultado ya barrido. Por eso, por omisión, el cierre duro del periodo 13 **se niega** mientras otro periodo del ejercicio esté en cierre suave, abierto o futuro, y nombra cada uno con su estado. El cierre suave del periodo 13 no se detiene: ahí la casilla `year-months-sealed` sólo avisa que el sello se va a negar. Para verlos:
 

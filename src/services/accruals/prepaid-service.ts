@@ -3,6 +3,7 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query, currentTenant, withTransaction } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
+import { monthIdSql } from '../accounting/periodo-de-corrida.js';
 import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
@@ -729,6 +730,10 @@ export interface RevisionDeCierre {
  * Devuelve el veredicto en vez de lanzarlo: quien cierra el periodo es otro
  * módulo y le toca a él decidir cómo lo presenta. Aquí sólo se responde qué
  * falta y qué dijo el panel.
+ *
+ * MNE-001-1433 · The year-end adjustment period asks about its month: December's
+ * row is what is owed, and `prepaid run` refuses period 13. A row booked in
+ * period 13 before that refusal already holds the month, so either counts.
  */
 export async function revisionDeAmortizacionAlCierre(
   entityId: string,
@@ -738,10 +743,11 @@ export async function revisionDeAmortizacionAlCierre(
   const tenantId = await inquilinoDeLaEntidad(entityId);
   const politica = await getPolicy({ tenantId, entityId }, 'amortizacion_faltante_al_cierre');
 
-  const periodo = await query<{ period_name: string; start_date: Date; end_date: Date }>(
-    `SELECT period_name, start_date, end_date
-       FROM fiscal_periods
-      WHERE id = $1 AND entity_id = $2`,
+  const periodo = await query<{ id: string; period_name: string; start_date: Date; end_date: Date }>(
+    `SELECT owes.id, owes.period_name, owes.start_date, owes.end_date
+       FROM fiscal_periods fp
+       JOIN fiscal_periods owes ON owes.id = COALESCE(${monthIdSql('fp')}, fp.id) AND owes.entity_id = fp.entity_id
+      WHERE fp.id = $1 AND fp.entity_id = $2`,
     [fiscalPeriodId, entityId]
   );
   const p = periodo.rows[0];
@@ -780,12 +786,12 @@ export async function revisionDeAmortizacionAlCierre(
         AND NOT EXISTS (
               SELECT 1 FROM prepaid_amortization_schedules s
                WHERE s.prepaid_expense_id = pe.id
-                 AND s.fiscal_period_id = $4
+                 AND s.fiscal_period_id IN ($4, $6)
                  AND s.entity_id = $1
                  AND ${RENGLON_VIGENTE}
             )
       ORDER BY pe.coverage_start_date ASC`,
-    [entityId, p.start_date, p.end_date, fiscalPeriodId, kind]
+    [entityId, p.start_date, p.end_date, fiscalPeriodId, kind, p.id]
   );
 
   const bloquea = politica.value === 'bloquear' && r.rows.length > 0;

@@ -42,6 +42,13 @@ provides:
     # expense posted after its sweep (MNE-001-662, #602); they used to close. close-status of
     # that period shows the box `ledger-integrity` incomplete, naming `year-sweep: <folio>`;
     # no box is added or renamed. Rollback: revert the commit; nothing is migrated.
+    # CONTRACT (MNE-001-1433, compatible in shape): the boxes `depreciation-posted`,
+    # `prepaid-amortized` and `deferred-revenue-recognized` of the year-end adjustment period
+    # (13) in GET /v1/fiscal-periods/:id/close-status, and in soft-close and hard-close, ask
+    # about the year's last month and name it. They used to ask for a run of period 13 itself,
+    # which posts December twice, so they read incomplete with December already run. No box is
+    # added or renamed and a month's answer does not change. Rollback: revert the commit;
+    # nothing is migrated.
     # CONTRACT: POST /v1/payroll/pay-runs answers 409 RESOURCE_ALREADY_EXISTS when the period
     # already has a run of type `regular` that is not voided and the new one is regular too
     # (`run_type` omitted is regular); the message names the period, the run it has and its
@@ -537,6 +544,11 @@ provides:
     # entries, `inputs.customer_advances` carries the key, its value and the amount added, the
     # warning ISR-WP-ADVANCES-ADDED names it, and ISR-WP-ADVANCES keeps only what was not added,
     # by key. Under warn_only the paper is as before. No migration; the ledger does not change.
+    # CONTRACT (MNE-001-1433, breaking by refusal): `depreciation run`, `depreciation post`,
+    # `prepaid run` and `deferred-revenue run` refuse with VALIDATION_ERROR, before writing and
+    # in the dry run too, a period that is not a month, and name the month that owes. On period
+    # 13 they used to post that month a second time. Nothing posted before is touched. Rollback:
+    # revert the commit; nothing is migrated.
     # CONTRACT: each entity has a language (MNE-001-467, #651): `entity create` and `entity
     # edit` take `--language <tag>` (es-MX, en-US, es, en; `auto` goes back to its
     # jurisdiction's), any other tag exits 2, and `entity show` (json and csv included) gains

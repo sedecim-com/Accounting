@@ -358,6 +358,9 @@ export const EN = {
   // the period of a run: `run` is the engine that asked for it
   'error.VALIDATION_ERROR.run_period_not_of_entity':
     'The fiscal period {period} does not exist or is not of this entity. The {run, select, depreciation {depreciation} prepaid_amortization {prepaid amortization} deferred_revenue {deferred revenue recognition} benefit_accruals {benefit accrual} other {{run}}} run does not cross entities.',
+  // MNE-001-1433 · a run of a month asked for a period that is not one; `state` is the status of the month that owes, or `none`
+  'error.VALIDATION_ERROR.run_period_not_a_month':
+    '"{period}" is not a month, and the {run, select, depreciation {depreciation} prepaid_amortization {prepaid amortization} other {deferred revenue recognition}} run posts one month at a time. Nothing was posted. {state, select, none {Name a month of the fiscal year.} other {The month that owes it is {month}, and running it here could post that month twice. {state, select, hard_close {If {month} was closed without its run, reopen it (mnemosine period reopen "{month}" --force --reason ...), run mnemosine {run, select, depreciation {depreciation run} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}" and close it again.} locked {{month} is locked and is not reopened: if it lacks its run, a person books the adjustment by hand (mnemosine entry create).} other {Run mnemosine {run, select, depreciation {depreciation run} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}" if it is still missing.}}}}',
   // ---- end of MNE-001-1226 ----
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
@@ -427,6 +430,8 @@ export const EN = {
   'accounting.close.finding.bank_lines_unexplained':
     '{count} statement line(s) unexplained at the close: no live match and no reconciling item claims them',
   'accounting.close.finding.assets_undepreciated': '{count} assets without depreciation posted',
+  /** The same box on the year-end adjustment period, which asks about its month (MNE-001-1433). */
+  'accounting.close.finding.assets_undepreciated_in_month': '{count} assets without depreciation posted in {period}',
   /** The same sentence as `unitsOfProductionNote`, which the close stores in English. */
   'accounting.close.finding.units_of_production':
     "{count} asset(s) skipped by units of production (unidades_de_produccion), nothing posted for them: {assets}{more, select, 0 {} other { (+{more} more)}}. The period's production cannot be captured yet: book the month's charge by hand (entry create), or give the asset another method (asset edit --method)",

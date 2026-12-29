@@ -299,6 +299,8 @@ export const ES: Record<keyof typeof EN, string> = {
   // the period of a run: `run` is the engine that asked for it
   'error.VALIDATION_ERROR.run_period_not_of_entity':
     'El periodo fiscal {period} no existe o no es de esta entidad. La corrida de {run, select, depreciation {depreciación} prepaid_amortization {amortización de pagos anticipados} deferred_revenue {reconocimiento de ingresos diferidos} benefit_accruals {provisiones de prestaciones} other {{run}}} no cruza entidades.',
+  'error.VALIDATION_ERROR.run_period_not_a_month':
+    '"{period}" no es un mes, y la corrida de {run, select, depreciation {depreciación} prepaid_amortization {amortización de pagos anticipados} other {reconocimiento de ingresos diferidos}} contabiliza un mes a la vez. No se contabilizó nada. {state, select, none {Nombra un mes del ejercicio.} other {El mes que toca es {month}, y correrla aquí podría contabilizarlo dos veces. {state, select, hard_close {Si {month} se cerró sin su corrida, reábrelo (mnemosine period reopen "{month}" --force --reason ...), corre mnemosine {run, select, depreciation {depreciation run} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}" y vuelve a cerrarlo.} locked {{month} está bloqueado y no se reabre: si le falta su corrida, una persona registra el ajuste a mano (mnemosine entry create).} other {Corre mnemosine {run, select, depreciation {depreciation run} prepaid_amortization {prepaid run} other {deferred-revenue run}} --period "{month}" si todavía falta.}}}}',
   // ---- end of MNE-001-1226 ----
   // ---- MNE-001-873 · an account states its cash-flow activity, account-service.ts (issue #1067) ----
   'error.VALIDATION_ERROR.account_cash_flow_activity_unknown':
@@ -365,6 +367,8 @@ export const ES: Record<keyof typeof EN, string> = {
     '{count} movimiento(s) del extracto sin explicar al cierre: ni cotejo vivo ni partida conciliatoria los reclama',
   'accounting.close.finding.assets_undepreciated':
     '{count, plural, one {# activo sin depreciación contabilizada} other {# activos sin depreciación contabilizada}}',
+  'accounting.close.finding.assets_undepreciated_in_month':
+    '{count, plural, one {# activo sin depreciación contabilizada} other {# activos sin depreciación contabilizada}} en {period}',
   'accounting.close.finding.units_of_production':
     '{count, plural, one {# activo se omitió} other {# activos se omitieron}} por depreciarse por unidades de producción (unidades_de_produccion), sin contabilizar nada por ellos: {assets}{more, select, 0 {} other { (+{more} más)}}. La producción del periodo todavía no se puede capturar: registra a mano el cargo del mes (entry create), o dale otro método al activo (asset edit --method)',
   'accounting.close.finding.trial_balance_off': 'La balanza de comprobación está descuadrada por {amount}',

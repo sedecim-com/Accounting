@@ -2130,9 +2130,9 @@ describe('MVP month end to end: December 2025 of a synthetic SME, through the CL
 
     it('closes the 2025 fiscal year into period 13: `balance generate --closing` nets to 0 and the closing entries are not in December — MNE-001-046', () => {
       // Period 13 is closed by `close`, not by `closing run`, whose monthly
-      // depreciation does not look at the period's type and could book the
-      // 900 a second time (the plan of #311). Named in full: 2025-12 is
-      // December's too. Its hard close is what posts the closing entries.
+      // runs refuse a period that is not a month (MNE-001-1433). Named in
+      // full: 2025-12 is December's too. Its hard close is what posts the
+      // closing entries.
       const yearEnd = 'Year-end adjustments 2025';
       const december = (): string =>
         JSON.stringify(rowsOf(ok(['report', 'trial-balance', 'show', '--period', '2025-12', '--json'])));

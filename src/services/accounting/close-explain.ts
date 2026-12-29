@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { NotFoundError, ValidationError, textIn } from '../../utils/errors.js';
 import { runLedgerChecks } from './ledger-checks.js';
+import { monthIdSql } from './periodo-de-corrida.js';
 import {
   CLOSE_CHECK_CODES,
   CLOSE_CHECK_ITEMS,
@@ -363,7 +364,8 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     filas(FEES_WITHOUT_WITHHOLDING_ROWS, [entityId, periodId, limit]),
 
   // The same predicate the checklist box counts with (`LIVE_ROW`); land owes no month (MNE-001-887),
-  // nor does an asset before its tax schedule starts when the panel posts it (MNE-001-1354).
+  // nor does an asset before its tax schedule starts when the panel posts it (MNE-001-1354). Period 13 asks
+  // about its month, like the box (MNE-001-1433).
   'depreciation-posted': async (entityId, periodId, limit) => {
     const book = (await libroQueRige(await inquilinoDeLaEntidad(entityId), entityId)).libro;
     return filas(
@@ -375,7 +377,8 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
         WHERE fa.entity_id = $1 AND fa.status = 'active' AND NOT fa.non_depreciable
           AND NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
-             WHERE ds.asset_id = fa.id AND ds.fiscal_period_id = $2 AND ${LIVE_ROW})
+             WHERE ds.asset_id = fa.id AND ${LIVE_ROW}
+               AND ds.fiscal_period_id IN ($2, (SELECT ${monthIdSql('fp')} FROM fiscal_periods fp WHERE fp.id = $2 AND fp.entity_id = $1)))
           AND ($4 = 'book' OR ${scheduleStartSql('fa', 'tax')} <= (SELECT end_date FROM fiscal_periods WHERE id = $2 AND entity_id = $1))
         ORDER BY fa.asset_number
         LIMIT $3`,

@@ -4,7 +4,7 @@ import { query, withTransaction } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import { getPolicy } from '../policy/policy-service.js';
 import {
-  periodoDeLaCorrida as periodoDeLaCorridaComun,
+  monthOfTheRun,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
 import { ValidationError, reasonOf, type KeyedText } from '../../utils/errors.js';
@@ -96,7 +96,7 @@ export async function periodoDeLaCorrida(
   entityId: string,
   fiscalPeriodId: string
 ): Promise<PeriodoDeCorrida> {
-  return periodoDeLaCorridaComun(entityId, fiscalPeriodId, 'prepaid_amortization');
+  return monthOfTheRun(entityId, fiscalPeriodId, 'prepaid_amortization');
 }
 
 /**
@@ -138,7 +138,7 @@ export async function runMonthlyAmortization(
 
   const periodo =
     kind === 'deferred_revenue'
-      ? await periodoDeLaCorridaComun(entityId, fiscalPeriodId, 'deferred_revenue')
+      ? await monthOfTheRun(entityId, fiscalPeriodId, 'deferred_revenue')
       : await periodoDeLaCorrida(entityId, fiscalPeriodId);
   const tenantId = await inquilinoDeLaEntidad(entityId);
 

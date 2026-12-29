@@ -24,7 +24,7 @@ import {
   type PostedMonth,
 } from './depreciation-math.js';
 import {
-  periodoDeLaCorrida,
+  monthOfTheRun,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
 import { taxStartOf } from './tax-months.js';
@@ -133,7 +133,8 @@ export async function periodoDeLaEntidad(
   entityId: string,
   fiscalPeriodId: string
 ): Promise<PeriodoDeCorrida> {
-  return periodoDeLaCorrida(entityId, fiscalPeriodId, 'depreciation');
+  // MNE-001-1433 · The run and its plan ask here, so both refuse a period that is not a month.
+  return monthOfTheRun(entityId, fiscalPeriodId, 'depreciation');
 }
 
 /**
