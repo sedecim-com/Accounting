@@ -306,8 +306,9 @@ provides:
     # the CFDI's month or three days from it); it used to create a second invoice. The way to
     # say it is another sale is `cfdi post <uuid> --another-sale "<why>"`.
     # CONTRACT (MNE-001-1430, breaking by refusal): the same route answers 422 VALIDATION_ERROR
-    # for an issued CFDI with concepts billed on behalf of a third party, which it used to post
-    # as the entity's revenue and VAT. Rollback of both: revert the commit; nothing is migrated.
+    # for an issued CFDI with concepts billed on behalf of a third party (also when the node gives
+    # no RFC), which it used to post as the entity's revenue and VAT. Rollback of both: revert the
+    # commit; nothing is migrated.
     # CONTRACT: a request that repeats an `Idempotency-Key` gets the recorded answer only if
     # it passes the permission and entity checks of the route; otherwise it answers 403.
     # CONTRACT: GET /v1/admin/blockchain/attestations without `entity_id` lists the entities

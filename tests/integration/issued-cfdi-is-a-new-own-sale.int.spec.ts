@@ -329,22 +329,33 @@ describe('MNE-001-1432 · the CFDI of a sale typed by hand', () => {
   });
 });
 
+/** The same CFDI as version 3.3, whose third parties go in a complement of the concept. */
+const as33: Edit[] = [swap('http://www.sat.gob.mx/cfd/4', 'http://www.sat.gob.mx/cfd/3'), swap('Version="4.0"', 'Version="3.3"')];
+const legacy = (attributes: string) =>
+  `<cfdi:ComplementoConcepto><terceros:PorCuentadeTerceros xmlns:terceros="http://www.sat.gob.mx/terceros"${attributes}>` +
+  '<terceros:Impuestos/></terceros:PorCuentadeTerceros></cfdi:ComplementoConcepto>';
+
 describe('MNE-001-1430 · a CFDI with concepts billed on behalf of a third party', () => {
   const FIRST = ['COB070707CB7', 'Cobranza Sintetica SA'] as const;
   const SECOND = ['ARR080808CD8', 'Arrendadora Sintetica SA'] as const;
+  const UNNAMED = /on behalf of a third party whose RFC the file does not give/;
 
   it.each([
-    ['CFDI 4.0, ACuentaTerceros', party(...FIRST), party(...SECOND), /COB070707CB7 Cobranza Sintetica SA, ARR080808CD8 Arrendadora Sintetica SA/],
-    ['the 3.3 complement PorCuentadeTerceros',
-      '<cfdi:ComplementoConcepto><terceros:PorCuentadeTerceros xmlns:terceros="http://www.sat.gob.mx/terceros" version="1.1" rfc="COB070707CB7">' +
-        '<terceros:Impuestos/></terceros:PorCuentadeTerceros></cfdi:ComplementoConcepto>', '', /COB070707CB7/],
-  ])('%s: both doors refuse it naming the third parties, and nothing is written', async (_name, first, second, named) => {
-    const { uuid, id } = await issued(threeConcepts(first, second));
+    ['CFDI 4.0, ACuentaTerceros', [], party(...FIRST), party(...SECOND), /COB070707CB7 Cobranza Sintetica SA, ARR080808CD8 Arrendadora Sintetica SA/],
+    ['CFDI 3.3, PorCuentadeTerceros', as33, legacy(' version="1.1" rfc="COB070707CB7"'), '', /COB070707CB7/],
+    ['CFDI 4.0, a node with no attributes', [], '<cfdi:ACuentaTerceros/>', '', UNNAMED],
+    ['CFDI 4.0, a node with an empty RFC', [], party('', 'Cobranza Sintetica SA'), '', UNNAMED],
+    ['CFDI 4.0, one third party named and another not', [], party(...FIRST), '<cfdi:ACuentaTerceros/>', /COB070707CB7 Cobranza Sintetica SA and of another whose RFC/],
+    ['CFDI 3.3, a complement with no RFC', as33, legacy(' version="1.1"'), '', UNNAMED],
+    ['CFDI 3.3, a complement with an empty RFC', as33, legacy(' version="1.1" rfc=""'), '', UNNAMED],
+    ['CFDI 3.3, an empty complement', as33, '<cfdi:ComplementoConcepto><terceros:PorCuentadeTerceros xmlns:terceros="http://www.sat.gob.mx/terceros"/></cfdi:ComplementoConcepto>', '', UNNAMED],
+  ])('%s: both doors refuse it naming the third parties, and nothing is written', async (_name, version, first, second, named) => {
+    const { uuid, id } = await issued([...version, ...threeConcepts(first, second)]);
     const before = await ledger();
     const refusal = { code: 'VALIDATION_ERROR', message: expect.stringMatching(named) };
     await expect(post(uuid, { dryRun: true })).rejects.toMatchObject(refusal);
     await expect(post(uuid)).rejects.toMatchObject(refusal);
-    await expect(post(uuid)).rejects.toThrow(new RegExp(`entry create.*bill inbox run ${id} --action reject`, 's'));
+    await expect(post(uuid)).rejects.toThrow(new RegExp(`entry create.*entry post <number>.*bill inbox run ${id} --action reject`, 's'));
     const draft = await drafted(id, 40000, 6400);
     await expect(draft.approve()).rejects.toMatchObject(refusal);
     expect(await draft.status()).toBe('pending_review');
@@ -352,8 +363,8 @@ describe('MNE-001-1430 · a CFDI with concepts billed on behalf of a third party
     await draft.reject();
   });
 
-  it('without the node, the same invoice is the entity\'s sale: 40,000.00 of revenue and 6,400.00 of VAT', async () => {
-    const { uuid } = await issued(threeConcepts('', ''));
+  it.each([['4.0', []], ['3.3', as33]])('without the node, the same CFDI %s is the entity\'s sale: 40,000.00 of revenue and 6,400.00 of VAT', async (_name, version) => {
+    const { uuid } = await issued([...version, ...threeConcepts('', '')]);
     await post(uuid);
     expect(await entryOf(uuid)).toEqual([
       'DR 1120 46400.00', 'CR 4100 5000.00', 'CR 4100 25000.00', 'CR 4100 10000.00', 'CR 2125 6400.00',

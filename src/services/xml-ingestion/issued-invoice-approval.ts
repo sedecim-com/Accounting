@@ -275,11 +275,13 @@ export async function registerIssuedInvoice(
   }
   // MNE-001-1430 · A concept billed on behalf of a third party is that party's sale, and its VAT that party's to pay
   // (RLIVA art. 35); the entity's own income is its commission (RMF 2.7.1.3). Splitting the invoice is not built yet.
-  const { thirdParties } = thirdPartiesOf(cfdi);
-  if (thirdParties) {
+  // A node that gives no RFC says it all the same.
+  const { thirdParties = [] } = thirdPartiesOf(cfdi);
+  const unnamed = cfdi.conceptos.some((c) => c.onBehalfOfUnnamed);
+  if (thirdParties.length > 0 || unnamed) {
     // CONTRACT (MNE-001-1430): both doors refuse it, `cfdi post` and POST /v1/ai/drafts/:id/approve.
     const parties = thirdParties.map((p) => `${p.rfc} ${p.name ?? ''}`.trim()).join(', ');
-    throw new ValidationError({ key: 'error.ISSUED_CFDI_THIRD_PARTY', params: { uuid, parties, id: preRegistrationId } });
+    throw new ValidationError({ key: 'error.ISSUED_CFDI_THIRD_PARTY', params: { uuid, parties, unnamed: !unnamed ? 'no' : parties ? 'too' : 'only', id: preRegistrationId } });
   }
   // A substitute (TipoRelacion 04) of a CFDI that is still a live invoice would book the sale twice. MNE-001-1032:
   // so would one that names it through others of the entity's (A ← B ← C), and the original, unposted, after its
