@@ -131,7 +131,7 @@
     "niif-pymes-convergencia.md": "describe NORMAS EXTERNAS (IFRS / NIF mexicanas), no este código: su fuente de verdad es el registro normativo y no src/, así que un hash de código no diría nada sobre él"
   },
   "hashes": {
-    "src/services/accounting/posting.ts": "5844a23f2ba2c1dd5f05f95849c4b9ca6528351d",
+    "src/services/accounting/posting.ts": "290840e3724ea8cc28b94a01e383224d9e3c42b5",
     "src/services/accounting/validation.ts": "0020e0587a2e373792549d7b923d82a6cd1571f6",
     "src/services/accounting/fiscal-calendar-service.ts": "b3e9fff121065f7224e83040846e12e6021074c1",
     "src/cli/entry-command.ts": "df6321bcb974cce48af1dc851c634d0506e34e8c",
@@ -148,7 +148,7 @@
     "src/services/integrations/accounting/contalink-adapter.ts": "36f0909717c7ba57714288b88b02629bb515e165",
     "src/services/ap/bill-service.ts": "51a5aed3589b05b5f405577be55789d2a91fe21b",
     "src/services/ap/vendor-service.ts": "56f6e91047eacbcfadbcdecca3fc0526f6b2f65d",
-    "src/services/payments/payment-service.ts": "956d58ed04aba60b3e877d990ae78208f8eb42a6",
+    "src/services/payments/payment-service.ts": "a84d16d5fdf97b882e4cc2a4e67ee56a8c5a3af8",
     "src/services/banking/bank-statement-service.ts": "470ba1fc2c15d26a723b61cf520fac85f08f80c6",
     "src/services/banking/statement-checks.ts": "6857f5a48c67d2d5acb1c17612d3c400cd1c74d1",
     "src/services/banking/match-service.ts": "dcf135677331dd093e63146bd12836378f75af3f",
@@ -166,7 +166,7 @@
     "src/services/ar/customer-service.ts": "ab8d7aa6c73d771f797f5edbe46ed7b63cd4f6b2",
     "src/services/ar/credit-note-service.ts": "a5ec2b93d04b2f8d7a1bda8bc79a1e149834a236",
     "src/services/ar/ar-controls.ts": "c41775d2e6fdd2fcff96682f6325fedeaee8acd7",
-    "src/services/accounting/ar-ap-posting.ts": "4aeca5d8f39cc5567ce34e23ff13a586806d3e6c",
+    "src/services/accounting/ar-ap-posting.ts": "5845d9c7510cccbdb089cc8829443337822b3d7e",
     "src/ai/providers/index.ts": "a1eb62c57a08de42feb868c7ede22a3ca60e9503",
     "src/ai/providers/config.ts": "889d14f637a0eb5a9f41361c65e47dfff2fb51ad",
     "src/ai/draft-service.ts": "503f782c42074e67fe18bd288664cb051ff2557a",

@@ -70,9 +70,12 @@ describe('normalizeEntryTrace (MNE-001-595)', () => {
   });
 
   it('a cheque number past the 20 characters of Cheque/@Num is refused', () => {
-    expect(keyOf(() => normalizeEntryTrace({
-      bankAccountId: 'ba-1', method: 'check', checkNumber: '1'.repeat(21), beneficiary: 'Equipos Sinteticos SA de CV', beneficiaryRfc: 'ESI010101AB1',
-    }))).toBe('payment.trace.too_long');
+    const numbered = (checkNumber: string) => normalizeEntryTrace({
+      bankAccountId: 'ba-1', method: 'check', checkNumber, beneficiary: 'Equipos Sinteticos SA de CV', beneficiaryRfc: 'ESI010101AB1',
+    });
+    expect(keyOf(() => numbered('1'.repeat(21)))).toBe('payment.trace.too_long');
+    // Characters, as the schema counts them: this digit is two UTF-16 units.
+    expect(numbered(`${'1'.repeat(19)}\u{1D7DA}`).checkNumber).toHaveLength(21);
   });
 
   it('the capture rules of a payment apply: an off-list code, and a national with a foreign bank', () => {

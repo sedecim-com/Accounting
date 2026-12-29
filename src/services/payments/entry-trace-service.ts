@@ -3,7 +3,7 @@ import Decimal from 'decimal.js';
 import { withTransaction } from '../../database/connection.js';
 import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
-import { CHECK_NUMBER_MAX, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
+import { CHECK_NUMBER_MAX, officialEnumeration, xsdLength } from '../sat/anexo24/official-enumerations.js';
 import { moneyLegsOf, movementOf, takesOwnTrace, transferredLeg, type MoneyLeg, type MoneyLine } from '../sat/anexo24/traceable-entry.js';
 import { assertBankCurrency, bankAccountOf } from '../accounting/ar-ap-posting.js';
 import { rfcDeclarable } from '../sat/anexo24/polizas-service.js';
@@ -184,7 +184,7 @@ export function normalizeEntryTrace(input: EntryTraceInput): NormalizedEntryTrac
     beneficiaryRfc: rfc === null ? null : rfc.toUpperCase().replace(/\s+/g, ''),
   };
   for (const f of FIELDS) {
-    const length = (v[f.key] ?? '').length;
+    const length = xsdLength(v[f.key] ?? '');
     if (length > f.max) throw new ValidationError({ key: 'payment.trace.too_long', params: { flag: f.flag, max: f.max, length } });
   }
   assertMethodFields(v);

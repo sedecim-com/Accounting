@@ -50,7 +50,7 @@ import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
 import { billsDecidedByIngestion, cashLimitFinding, type CashDeductibilityFinding } from '../ap/cash-deductibility.js';
 import { getPolicy } from '../policy/policy-service.js';
 import { todayFor } from '../policy/today.js';
-import { CHECK_NUMBER_MAX, FOREIGN_BANK_CODE, officialEnumeration } from '../sat/anexo24/official-enumerations.js';
+import { CHECK_NUMBER_MAX, FOREIGN_BANK_CODE, officialEnumeration, xsdLength } from '../sat/anexo24/official-enumerations.js';
 import { VENDOR_CREDIT_NOTE_SOURCE } from '../xml-ingestion/received-credit-note.js';
 
 // ============================================================
@@ -282,7 +282,7 @@ export function assertRastroDePago(
   }
   // A longer number would make the whole vouchers file fail the XSD, so the
   // payment or the receipt that brings it is refused (MNE-001-1283).
-  if (cheque.length > CHECK_NUMBER_MAX) {
+  if (xsdLength(cheque) > CHECK_NUMBER_MAX) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.cheque_too_long', params: { cheque } });
   }
 }
@@ -324,7 +324,7 @@ export function assertPayerTrace(
   if (account !== '' && bank === '' && foreign === '') {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_account_without_bank' });
   }
-  if (account.length > 50 || foreign.length > 150) {
+  if (xsdLength(account) > 50 || xsdLength(foreign) > 150) {
     throw new ValidationError({ key: 'error.VALIDATION_ERROR.payment.payer_trace_too_long' });
   }
 }

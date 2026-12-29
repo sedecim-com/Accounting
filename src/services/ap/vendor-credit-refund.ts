@@ -69,7 +69,8 @@ class RefundDryRunRollback extends Error {
  * Refused, writing nothing: what is not such a balance; one reversed or with
  * nothing left; more than it has left, today or on any day from `date` on; and
  * a day before the note or in the future.
- * A closed period refuses the entry. Without `bankAccountId`, the entity's only
+ * A closed month refuses the entry, and the year-end adjustment period does not
+ * take it instead. Without `bankAccountId`, the entity's only
  * bank account, or a refusal naming them (`resolveOwnAccount`).
  * `key` is recorded in this same transaction, so two requests with it post once;
  * a rehearsal records none, and answers what the key already recorded.

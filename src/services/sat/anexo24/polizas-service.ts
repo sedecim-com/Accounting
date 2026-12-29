@@ -16,7 +16,7 @@ import { importeAnexo24 } from './xml.js';
 import { cfdisByLine, paymentSideOf, settledBy, settledDocumentsOf, type SettledDocument } from './settled-documents.js';
 import { moneyLegsOf, movementOf, takesOwnTrace, traceCommandFor, transferredLeg } from './traceable-entry.js';
 import { MINIMUM_LEVELS, minimumFilingAccounts } from './minimum-levels.js';
-import { CHECK_NUMBER_MAX, EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters } from './official-enumerations.js';
+import { CHECK_NUMBER_MAX, EXT_MAX_CHARACTERS, FOREIGN_BANK_CODE, extCharacters, xsdLength } from './official-enumerations.js';
 import {
   construirPolizasXml,
   nombreDelArchivoDePolizas,
@@ -847,7 +847,7 @@ export function rastroDePago(
         completedBy: traceRecord('--check-number <número>'),
       };
     }
-    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num, traceRecord('--check-number <número>'));
+    if (xsdLength(num) > CHECK_NUMBER_MAX) return checkNumberGap(num, traceRecord('--check-number <número>'));
     if (payerBank === undefined) return payerBankGap('Cheque', 'BanEmisNal', what);
     if (payerAccount === undefined) {
       return {
@@ -887,7 +887,7 @@ export function rastroDePago(
         completedBy: traceRecord('--check-number <número>'),
       };
     }
-    if (num.length > CHECK_NUMBER_MAX) return checkNumberGap(num, traceRecord('--check-number <número>'));
+    if (xsdLength(num) > CHECK_NUMBER_MAX) return checkNumberGap(num, traceRecord('--check-number <número>'));
     if (banco === undefined || nuestroBanco === undefined) return ourBankGap('Cheque', 'BanEmisNal', `el cheque ${num}`);
     const foreign = ourForeignBank('Cheque', 'BanEmisExt', `el cheque ${num}`);
     if (foreign.gap !== undefined) return foreign.gap;

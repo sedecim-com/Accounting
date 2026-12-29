@@ -649,3 +649,107 @@ describe('a refund is not undone before its own day', () => {
     await refund(c, '2026-10-06');
   }, 180_000);
 });
+
+describe('the bank is named by a piece of its name', () => {
+  it('a retry answers its entry though another account now matches the text; a new key is refused as ambiguous', async () => {
+    const [user] = await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]);
+    const c = await credit();
+    const key = uuidv4();
+    const ask = (amount: string, withKey: string) => leaf('vendor-credit', [
+      'refund', 'record', c.number, '--date', '2026-10-05', '--amount', amount, '--bank', 'rativa 12', '--idempotency-key', withKey, '--yes', '--user', user.email,
+    ]);
+    const first = await ask('50.00', key);
+    expect(first).toMatchObject({ code: 0 });
+    const second = uuidv4();
+    await query(
+      `INSERT INTO bank_accounts (id, entity_id, account_name, bank_name, gl_account_id, currency_code, account_type)
+       SELECT $1, entity_id, 'Operativa 1252', bank_name, $3, currency_code, account_type FROM bank_accounts WHERE id = $2`,
+      [second, bankId, f.cuentas['1120'] ?? f.cuentas['1110']]
+    );
+    try {
+      expect(await ask('50.00', key)).toEqual(first);
+      expect(await ask('51.00', key)).toEqual({ code: 6, key: 'error.RESOURCE_ALREADY_EXISTS.idempotency_key', out: '' });
+      const unanswered = await ask('50.00', uuidv4());
+      expect(unanswered.code).not.toBe(0);
+      expect(unanswered.key).toBe('error.VALIDATION_ERROR.bank_statement.account_ambiguous');
+      expect([await refundsPosted(c), await left(c)]).toEqual([1, '66.00']);
+    } finally {
+      await query('DELETE FROM bank_accounts WHERE id = $1', [second]);
+    }
+    await refund(c, '2026-10-05');
+  }, 180_000);
+});
+
+describe('a deposit of 31 December, with the year-end adjustment period open', () => {
+  const DAY = '2026-12-31';
+  const december = (status: string) => query(`UPDATE fiscal_periods SET status = $1 WHERE id = $2 AND entity_id = $3`, [status, f.periodos[12], f.entityId]);
+  const periodOf = async (entryId: string) => (await rows<{ n: number }>(
+    `SELECT fp.period_number AS n FROM journal_entries je JOIN fiscal_periods fp ON fp.id = je.fiscal_period_id WHERE je.id = $1 AND je.entity_id = $2`, [entryId, f.entityId]
+  ))[0].n;
+  const written = async (c: Credit, key: string) => (await rows<{ entries: number; audits: number; keys: number }>(
+    `SELECT (SELECT COUNT(*) FROM journal_entries WHERE entity_id = $1 AND source_type = 'vendor_credit_refund' AND source_id = $2)::int AS entries,
+            (SELECT COUNT(*) FROM audit_log WHERE entity_id = $2 AND entity_type = 'vendor_payments' AND new_values->>'evento' = 'refund')::int AS audits,
+            (SELECT COUNT(*) FROM idempotency_keys WHERE tenant_id = $3 AND clave = $4)::int AS keys`, [f.entityId, c.id, f.tenantId, key]
+  ))[0];
+  let user: string;
+  const record = (c: Credit, key: string, asked?: () => Promise<unknown>) => leaf(
+    'vendor-credit', ['refund', 'record', c.number, '--date', DAY, '--idempotency-key', key, '--user', user], f.entityId, asked
+  );
+
+  beforeAll(async () => {
+    [{ email: user }] = await rows<{ email: string }>(`SELECT email FROM users WHERE id = $1`, [f.userId]);
+    await query(
+      `INSERT INTO fiscal_periods (id, fiscal_year_id, entity_id, period_number, period_name, start_date, end_date, period_type, status)
+       VALUES ($1, $2, $3, 13, 'Ajustes 2026', $4, $4, 'adjustment', 'open')`, [uuidv4(), f.fiscalYearId, f.entityId, DAY]
+    );
+    vi.useFakeTimers({ toFake: ['Date'] }).setSystemTime(new Date('2027-01-04T18:00:00Z'));
+  });
+  afterAll(() => { vi.useRealTimers(); });
+
+  it.each(['hard_close', 'locked'])('December in %s refuses it, rehearsed or confirmed, and nothing is written; open, it goes into December', async (status) => {
+    const c = await credit();
+    const key = uuidv4();
+    await december(status);
+    try {
+      await expect(refund(c, DAY, undefined, true)).rejects.toMatchObject({ code: 'PERIOD_CLOSED' });
+      await expect(refund(c, DAY)).rejects.toMatchObject({ code: 'PERIOD_CLOSED' });
+      expect(await record(c, key)).toMatchObject({ key: 'error.PERIOD_CLOSED.no_open_period', out: '' });
+      expect(await written(c, key)).toEqual({ entries: 0, audits: 0, keys: 0 });
+    } finally {
+      await december('open');
+    }
+    expect(await record(c, key)).toMatchObject({ code: 0 });
+    expect(await written(c, key)).toEqual({ entries: 1, audits: 1, keys: 1 });
+    const [entry] = await rows<{ id: string }>(`SELECT id FROM journal_entries WHERE entity_id = $1 AND source_type = 'vendor_credit_refund' AND source_id = $2`, [f.entityId, c.id]);
+    expect(await periodOf(entry.id)).toBe(12);
+  }, 180_000);
+
+  it.each(['hard_close', 'locked'])('December that goes to %s while the question waits refuses the write, and nothing is written', async (status) => {
+    const c = await credit();
+    const key = uuidv4();
+    try {
+      const done = await record(c, key, () => december(status));
+      expect(done).toMatchObject({ key: 'error.PERIOD_CLOSED.no_open_period', out: '' });
+      expect(await written(c, key)).toEqual({ entries: 0, audits: 0, keys: 0 });
+    } finally {
+      await december('open');
+    }
+    await refund(c, DAY);
+  }, 180_000);
+
+  it('its undo is in December too, or refused: the adjustment period does not take the mirror', async () => {
+    const c = await credit();
+    const wrong = await refund(c, DAY);
+    await december('hard_close');
+    try {
+      await expect(undoRefund(wrong.entryId, DAY)).rejects.toMatchObject({
+        code: 'PERIOD_CLOSED', messageKey: { key: 'error.PERIOD_CLOSED.mirror', params: { entry: wrong.entryNumber, date: DAY } },
+      });
+      expect(await left(c, DAY)).toBeNull();
+    } finally {
+      await december('open');
+    }
+    expect(await periodOf((await undoRefund(wrong.entryId, DAY)).id)).toBe(12);
+    await refund(c, DAY);
+  }, 180_000);
+});

@@ -63,6 +63,25 @@ async function checkPaid(date: string, number: string | null, bank: string | nul
   return { id: r.paymentId, number: r.paymentNumber, entry: r.journalEntry!.entry_number };
 }
 
+/** A customer's cheque of 2,320.00, dated `date` and captured with `number`. */
+async function checkReceived(date: string, number = '1') {
+  const draft = await createInvoice({
+    entity_id: f.entityId, customer_id: customerId, invoice_date: date, due_date: date, currency_code: 'MXN',
+    cfdi_metodo_pago: 'PUE',
+    lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Service', quantity: '1', unit_price: '2000.00', tax_rate: '16.0000' }],
+    created_by: f.userId,
+  });
+  await issueInvoice(draft.id, f.userId, { entityId: f.entityId });
+  return recordCustomerPayment(
+    {
+      entityId: f.entityId, paymentAmount: '2320.00', paymentDate: date, paymentMethod: 'check', bankAccountId: bankId,
+      checkNumber: number, payerBankCode: '072', payerAccount: '1234567890',
+      applications: [{ documentId: draft.id, amountApplied: '2320.00' }],
+    },
+    f.userId
+  );
+}
+
 const correct = (id: string, fields: VendorTraceFields, reason = 'Cheque stub 4123456') =>
   completePaymentTrace(f.entityId, 'vendor', id, fields, reason, f.userId);
 
@@ -214,21 +233,7 @@ describe('the other payments it reaches', () => {
   }, 90_000);
 
   it("a customer's cheque, with `receipt trace record`: its file is blocked by that command, then delivered", async () => {
-    const draft = await createInvoice({
-      entity_id: f.entityId, customer_id: customerId, invoice_date: '2026-09-04', due_date: '2026-09-04', currency_code: 'MXN',
-      cfdi_metodo_pago: 'PUE',
-      lines: [{ revenue_account_id: f.cuentas['4100'], description: 'Service', quantity: '1', unit_price: '2000.00', tax_rate: '16.0000' }],
-      created_by: f.userId,
-    });
-    await issueInvoice(draft.id, f.userId, { entityId: f.entityId });
-    const got = await recordCustomerPayment(
-      {
-        entityId: f.entityId, paymentAmount: '2320.00', paymentDate: '2026-09-04', paymentMethod: 'check', bankAccountId: bankId,
-        checkNumber: '1', payerBankCode: '072', payerAccount: '1234567890',
-        applications: [{ documentId: draft.id, amountApplied: '2320.00' }],
-      },
-      f.userId
-    );
+    const got = await checkReceived('2026-09-04');
     await query('UPDATE customer_payments SET check_number = $1 WHERE id = $2', [LONG, got.paymentId]);
     const named = (r: Awaited<ReturnType<typeof month>>) => blocking(r).filter((h) => h.referencia === got.journalEntry!.entry_number);
     expect(named(await month('09'))[0].detalle).toContain(
@@ -243,4 +248,40 @@ describe('the other payments it reaches', () => {
     expect(after.xml).toContain(`<PLZ:Cheque Num="${REAL}" BanEmisNal="072" CtaOri="1234567890"`);
     expect((await auditRows('customer_payments', got.paymentId))[0].old_values).toEqual({ check_number: LONG });
   }, 90_000);
+});
+
+// U+1D7DA is one character for the schema and for the column, and two UTF-16 units: 20 characters measure 21 in JavaScript.
+describe('the length is counted in characters, as the schema counts it', () => {
+  const [TWENTY, TWENTY_ONE] = [19, 20].map((digits) => '1'.repeat(digits) + '\u{1D7DA}');
+  const CAPTURED = { messageKey: { key: 'payment.trace.already_captured' } };
+
+  it('a payment and a receipt take a number of 20, the file carries both, and neither is replaced', async () => {
+    const p = await checkPaid('2026-10-12', TWENTY);
+    const got = await checkReceived('2026-10-13', TWENTY);
+    expect(await storedNumber('customer_payments', got.paymentId)).toBe(TWENTY);
+
+    const file = await month('10');
+    expect([blocking(file), file.xml.split(`<PLZ:Cheque Num="${TWENTY}"`).length - 1]).toEqual([[], 2]);
+    expect(validateAgainstOfficialXsd(file.xml, 'journal')).toEqual({ valid: true, errors: [] });
+
+    await expect(correct(p.id, { checkNumber: REAL })).rejects.toMatchObject(CAPTURED);
+    await expect(completePaymentTrace(f.entityId, 'customer', got.paymentId, { checkNumber: REAL }, 'Deposit slip', f.userId)).rejects.toMatchObject(CAPTURED);
+    expect([await storedNumber('vendor_payments', p.id), await storedNumber('customer_payments', got.paymentId)]).toEqual([TWENTY, TWENTY]);
+  }, 120_000);
+
+  it('a number of 21 is refused at capture; stored, it blocks its month and is replaced, by one of 20 too', async () => {
+    await expect(checkReceived('2026-11-10', TWENTY_ONE)).rejects.toMatchObject({ messageKey: { key: 'error.VALIDATION_ERROR.payment.cheque_too_long' } });
+    const p = await checkPaid('2026-11-12', TWENTY_ONE);
+    const got = await checkReceived('2026-11-13');
+    await query('UPDATE customer_payments SET check_number = $1 WHERE id = $2', [TWENTY_ONE, got.paymentId]);
+    expect(blocking(await month('11')).map((h) => h.referencia).sort()).toEqual([p.entry, got.journalEntry!.entry_number].sort());
+
+    await expect(correct(p.id, { checkNumber: TWENTY_ONE.replace('1', '2') })).rejects.toMatchObject({
+      messageKey: { key: 'payment.trace.too_long', params: { max: 20, length: 21 } },
+    });
+    expect((await correct(p.id, { checkNumber: TWENTY })).filled[0]).toMatchObject({ shown: TWENTY, replaces: TWENTY_ONE });
+    const r = await completePaymentTrace(f.entityId, 'customer', got.paymentId, { checkNumber: REAL }, 'Deposit slip', f.userId);
+    expect(r.filled[0]).toMatchObject({ shown: REAL, replaces: TWENTY_ONE });
+    expect(blocking(await month('11'))).toEqual([]);
+  }, 120_000);
 });

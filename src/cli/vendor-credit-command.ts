@@ -195,7 +195,6 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
       const p = deps.palette;
       bootstrapTenant(opts.tenant);
       const ctx = await requireExplicitEntity({ entity: opts.entity }, { home: deps.home });
-      const bankAccountId = opts.bank ? (await resolverCuentaBancaria(ctx.entityId, opts.bank)).id : null;
       const reviewer = await resolveReviewer(ctx.tenantId, opts.user);
       const said = (r: VendorCreditRefundResult) => ({
         credit: r.creditNumber, amount: r.amount, currency: r.currency, date: r.date, before: r.leftBefore, after: r.leftAfter,
@@ -211,6 +210,8 @@ export function registerVendorCreditCommand(program: Command, deps: VendorCredit
       let result: VendorCreditRefundResult | undefined = hit;
       let repeated = hit !== undefined;
       if (!result) {
+        // After the key: another account may have come to match the text since the act was recorded, and its retry names none.
+        const bankAccountId = opts.bank ? (await resolverCuentaBancaria(ctx.entityId, opts.bank)).id : null;
         // The rehearsal is the real act, rolled back. The write takes its amount, its day and its accounts: it posts what was
         // confirmed, or is refused when the balance no longer covers it or its entry would move other accounts. It takes the
         // key too: the same request may have committed since the key was looked at, and then it answers that one's entry.

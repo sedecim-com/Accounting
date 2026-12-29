@@ -16,6 +16,7 @@ import { blockchainOrchestrator } from '../blockchain/orchestrator.js';
 import { writeDraftOpeningDocuments } from './opening-draft-documents.js';
 import { documentEntryRefusal } from './document-entry-door.js';
 import { importedBatchOf } from './batch-entry-door.js';
+import { VENDOR_CREDIT_REFUND_SOURCE } from '../ap/vendor-credit-balance.js';
 import { JournalEntryStatus } from '../../types/index.js';
 import type {
   JournalEntry,
@@ -388,6 +389,12 @@ export async function createJournalEntry(
      * picks December. The annual close names period 13 (#304).
      */
     fiscalPeriodId?: string;
+    /**
+     * Book into the month of the date, or refuse. An act of the business is not
+     * a year-end adjustment: with December closed and period 13 open, the date
+     * alone would take December 31 to period 13 (MNE-001-1251).
+     */
+    monthOnly?: boolean;
   }
 ): Promise<JournalEntry> {
   // Holder object: TS cannot track assignments made inside the closure, so a
@@ -416,7 +423,7 @@ export async function createJournalEntry(
        WHERE fp.entity_id = $1
        AND fp.start_date <= $2::date AND fp.end_date >= $2::date
        AND fp.status NOT IN ('hard_close', 'locked')
-       AND ($3::uuid IS NULL OR fp.id = $3::uuid)
+       AND ($3::uuid IS NULL OR fp.id = $3::uuid)${options?.monthOnly ? " AND fp.period_type = 'regular'" : ''}
        ORDER BY fp.period_number ASC LIMIT 1`,
       [entityId, entryDay, options?.fiscalPeriodId ?? null]
     );
@@ -993,6 +1000,8 @@ export async function reverseWithinTransaction(
       isReversal: true,
       reversesEntryId: entry.id,
       ...(fiscalPeriodId ? { fiscalPeriodId } : {}),
+      // MNE-001-1251: a vendor's refund is booked in its month, and so is what undoes it.
+      ...(entry.source_type === VENDOR_CREDIT_REFUND_SOURCE ? { monthOnly: true } : {}),
     }
   );
 

@@ -2,7 +2,7 @@ import type pg from 'pg';
 import { withTransaction } from '../../database/connection.js';
 import { AccountingError, NotFoundError, ValidationError } from '../../utils/errors.js';
 import { registrarAuditoria, tenantDe } from '../audit/audit-log.js';
-import { CHECK_NUMBER_MAX } from '../sat/anexo24/official-enumerations.js';
+import { CHECK_NUMBER_MAX, xsdLength } from '../sat/anexo24/official-enumerations.js';
 import { assertBankCurrency, bankAccountOf } from '../accounting/ar-ap-posting.js';
 import { assertPayerTrace, assertRastroDePago } from './payment-service.js';
 import { VENDOR_CREDIT_METHOD } from '../ap/vendor-credit-balance.js';
@@ -210,7 +210,7 @@ export async function completePaymentTrace(
   if (wanted.length === 0 && bankAccountId === null) throw new ValidationError({ key: spec.nothingGiven });
   if (reason.trim() === '' && opts.dryRun !== true) throw new ValidationError({ key: 'payment.trace.reason_required' });
   for (const f of wanted) {
-    const length = (f.value as string).length;
+    const length = xsdLength(f.value as string);
     if (length > f.max) {
       throw new ValidationError({ key: 'payment.trace.too_long', params: { flag: f.flag, max: f.max, length } });
     }
@@ -251,7 +251,7 @@ export async function completePaymentTrace(
     }
 
     // CONTRACT: Num of the check node of the Anexo 24 journal file. The one captured value this command replaces (MNE-001-1379).
-    const longNumber = (given(row.check_number) ?? '').length > CHECK_NUMBER_MAX;
+    const longNumber = xsdLength(given(row.check_number) ?? '') > CHECK_NUMBER_MAX;
     const filled: (TraceField & { value: string })[] = [];
     const unchanged: TraceField[] = [];
     for (const f of wanted) {

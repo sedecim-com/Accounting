@@ -496,6 +496,8 @@ describe('reverseJournalEntry · NIF B-1', () => {
     const same = (arnes.actual = reglasReversa(refund()));
     await reverseJournalEntry(ID.asiento, ID.usuario, { reversalDate: '2026-10-05' });
     expect(same.coincidencias(/INSERT INTO journal_entries/)).toHaveLength(1);
+    // The mirror of a vendor's refund asks for the month of its day, never for the adjustment period.
+    expect(same.coincidencias(/FROM fiscal_periods[\s\S]*period_type = 'regular'/)).toHaveLength(source === 'vendor_credit_refund' ? 1 : 0);
   });
 
   it('MNE-001-1251 · the mirror of any other entry still reverses', async () => {

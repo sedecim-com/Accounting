@@ -59,7 +59,7 @@ describe('postVendorCreditRefundEntry (MNE-001-1251)', () => {
       { account_id: 'acct:bank-1', debit_amount: '580.00', credit_amount: null, description },
       { account_id: 'acct:anticipo_proveedores', debit_amount: null, credit_amount: '580.00', description },
     ]);
-    expect(options).toMatchObject({ autoPost: true, sourceId: 'pay-1', reference: refund.note });
+    expect(options).toMatchObject({ autoPost: true, sourceId: 'pay-1', reference: refund.note, monthOnly: true });
   });
 
   it('refuses a bank account that is not of the entity, and one kept in another currency, and posts nothing', async () => {

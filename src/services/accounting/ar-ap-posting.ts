@@ -2576,6 +2576,7 @@ export async function postCreditNoteRefundEntry(
  * return or the discount (LIVA art. 7o., third paragraph; for an advance given
  * back, in the month the note was posted). The reference is the note's UUID, as on the
  * note's entry, so the voucher carries that CFDI (CONTRACT: Anexo 24 vouchers).
+ * It goes into the month of the deposit, never into the year-end adjustment period.
  */
 export async function postVendorCreditRefundEntry(
   client: pg.PoolClient,
@@ -2596,7 +2597,7 @@ export async function postVendorCreditRefundEntry(
       { account_id: requireRole(roles, 'anticipo_proveedores'), debit_amount: null, credit_amount: refund.amount, description },
     ],
     userId,
-    { autoPost: true, client, sourceType: VENDOR_CREDIT_REFUND_SOURCE, sourceId: refund.id, reference: refund.note }
+    { autoPost: true, client, sourceType: VENDOR_CREDIT_REFUND_SOURCE, sourceId: refund.id, reference: refund.note, monthOnly: true }
   );
 }
 
