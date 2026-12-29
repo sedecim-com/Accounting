@@ -97,6 +97,8 @@ const PATTERN_SAMPLES: Readonly<Record<string, string>> = {
   // Bank routing numbers of a deposit file (MNE-001-1348): made up.
   '^ ?\\d{9}$': '021000021',
   '^\\d{8,9}$': '02100002',
+  // The position of an employee (MNE-001-1375).
+  '^\\s*[^|\\s](?:[^|\\s]|\\s+(?=[^|\\s])){0,99}\\s*$': 'a',
 };
 
 function isNode(value: unknown): value is JsonNode {
@@ -243,7 +245,9 @@ function leafViolations(node: JsonNode): Array<[string, unknown]> {
       out.push(['uri', 'not a url']);
       URL_EDGES.forEach((u, i) => out.push([`urlEdge:${i}`, u]));
     }
-    if (stringAt(node, 'pattern') !== undefined) out.push(['pattern', '!']);
+    const pattern = stringAt(node, 'pattern');
+    // '!' is a position a person may write; a bar is what that pattern refuses.
+    if (pattern !== undefined) out.push(['pattern', new RegExp(pattern).test('!') ? '|' : '!']);
     const min = numberAt(node, 'minLength');
     const max = numberAt(node, 'maxLength');
     if (min !== undefined && min > 0) out.push(['minLength-1', 'a'.repeat(min - 1)]);
