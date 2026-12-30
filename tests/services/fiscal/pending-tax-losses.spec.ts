@@ -6,7 +6,7 @@ import { t } from '../../../src/i18n/index.js';
 import { entityScope } from '../../../src/database/scope.js';
 import { factorEntrePeriodos } from '../../../src/services/fiscal/inpc/inpc-service.js';
 import {
-  appliedUpdateFactor, factorFloorNote, pendingLossesFor, shareRounded, takeOldestFirst,
+  appliedUpdateFactor, factorFloorNote, inFull, pendingLossesFor, shareRounded, takeOldestFirst,
 } from '../../../src/services/fiscal/pending-tax-losses.js';
 import { settleProvisionalIncomeTax } from '../../../src/services/fiscal/provisional-income-tax.js';
 
@@ -64,6 +64,29 @@ describe('shareRounded', () => {
       expect(shares.reduce((s, x) => s.plus(x), new Decimal(0)).toFixed(places)).toBe(total);
       expect(total).toBe(amounts.reduce((s, x) => s.plus(x), new Decimal(0)).toFixed(places, Decimal.ROUND_HALF_UP));
       shares.forEach((x, i) => expect(new Decimal(x).minus(amounts[i]).abs().lt(new Decimal(10).pow(-places))).toBe(true));
+    }
+  });
+});
+
+describe('inFull', () => {
+  it.each<[string[], string[]]>([
+    [['150000.0000', '50000'], ['150000.00', '50000.00']],
+    [['101.4700', '101.4699'], ['101.4700', '101.4699']],
+    [['47.0000', '47.0050'], ['47.0000', '47.0050']],
+    [['47.0100', '47'], ['47.01', '47.00']],
+    [['7000.0001'], ['7000.0001']],
+    [[], []],
+  ])('%j is told as %j', (figures, told) => {
+    expect(inFull(...figures)).toEqual(told);
+  });
+
+  it('never prints two different captures alike, nor two equal ones apart', () => {
+    for (let i = 0; i < 2000; i += 1) {
+      const a = new Decimal((i * 7919) % 1000003).div(10000);
+      const b = a.plus(new Decimal((i % 401) - 200).div(10000));
+      const [x, y] = inFull(a, b);
+      expect(x === y, `${a} and ${b}`).toBe(a.equals(b));
+      expect([new Decimal(x).equals(a), new Decimal(y).equals(b)]).toEqual([true, true]);
     }
   });
 });

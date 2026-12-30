@@ -13676,7 +13676,7 @@ WHAT IS RECORDED
   'annual.exempt_pay.finding.moved':
     '{year}: {workers, plural, one {# worker paid by this entity is} other {# workers paid by this entity are}} assigned to another company today. That pay stays here, in the company whose pay runs paid it. If a run paid someone else\'s worker by mistake, correct it there.',
   'annual.exempt_pay.finding.other_country':
-    '{year}: {workers, plural, one {# worker paid by the Mexican payroll is} other {# workers paid by the Mexican payroll are}} registered in another country, so that pay is not counted and the quotient of that year cannot be known. Review their exempt pay and capture the amount with `annual income-tax record`.',
+    '{year}: {workers, plural, one {# worker has} other {# workers have}} paychecks that are of Mexico and of another country at once: calculated under the law of the other in a Mexican pay calendar, or under both. Which law rules that pay is not known, so it is not counted and the quotient of that year cannot be known. Review their exempt pay and capture the amount with `annual income-tax record`.',
   'annual.exempt_pay.finding.no_key':
     '{year}: with no SAT key, so neither pay nor benefit: {types}. The quotient of that year cannot be known. Their exempt part counts under the factor.',
   'annual.exempt_pay.finding.december_not_paid':

@@ -12398,7 +12398,7 @@ QUÉ QUEDA REGISTRADO
   'annual.exempt_pay.finding.moved':
     '{year}: {workers, plural, one {# trabajador pagado por esta entidad está adscrito} other {# trabajadores pagados por esta entidad están adscritos}} hoy a otra empresa. Esos pagos se quedan aquí, en la empresa cuyas corridas los pagaron. Si una corrida pagó por error al trabajador de otra, corrígela ahí.',
   'annual.exempt_pay.finding.other_country':
-    '{year}: {workers, plural, one {# trabajador pagado por la nómina mexicana está registrado} other {# trabajadores pagados por la nómina mexicana están registrados}} en otro país, así que esos pagos no se cuentan y el cociente de ese año no se puede conocer. Revisa sus pagos exentos y captura el importe con `annual income-tax record`.',
+    '{year}: {workers, plural, one {# trabajador tiene} other {# trabajadores tienen}} recibos que son de México y de otro país a la vez: calculados con la ley del otro en un calendario de pago mexicano, o con las dos. No se sabe qué ley rige esos pagos, así que no se cuentan y el cociente de ese año no se puede conocer. Revisa sus pagos exentos y captura el importe con `annual income-tax record`.',
   'annual.exempt_pay.finding.no_key':
     '{year}: sin clave del SAT, así que ni remuneración ni prestación: {types}. El cociente de ese año no se puede conocer. Su parte exenta cuenta bajo el factor.',
   'annual.exempt_pay.finding.december_not_paid':

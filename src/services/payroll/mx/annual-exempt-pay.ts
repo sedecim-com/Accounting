@@ -35,6 +35,10 @@ import { PERCEPTION_KEY_BY_EARNING_TYPE } from './cfdi-nomina-generator.js';
 // closed years with them. A paycheck of a worker who is now in another company
 // stays here and is named.
 //
+// WHICH LAW IT IS UNDER is a fact of the paycheck too, never of the country the
+// worker is registered in today: PAYCHECK_COUNTRY_SQL reads it from what the
+// calculation left on it and from the calendar of its run.
+//
 // When a quotient cannot be known the factor is 0.53, the one that needs no
 // comparison, and the sheet says which year and why.
 // ============================================================
@@ -113,6 +117,23 @@ interface YearOfPay {
 }
 
 /**
+ * The country whose payroll law calculated the paycheck `p` of the calendar
+ * `ps`: MX, 'other', or 'unknown' when what it keeps says both. The payroll
+ * leaves in every paycheck it calculates the key of its income tax (`isr` in
+ * Mexico, `fit` in the United States), zero included, and its tax lines with
+ * their jurisdiction. That rules over the country of the calendar, which no
+ * calculation looks at; one that says nothing was not calculated here, and its
+ * calendar is all there is. A paycheck of another country in a Mexican calendar
+ * is 'unknown', not 'other': the Mexican payroll paid it, so it is named.
+ */
+const PAYCHECK_COUNTRY_SQL = `(
+           SELECT CASE WHEN other AND (mexican OR ps.country_code = 'MX') THEN 'unknown'
+                       WHEN mexican OR (NOT other AND ps.country_code = 'MX') THEN 'MX' ELSE 'other' END
+             FROM (SELECT COALESCE(p.calculation_details ? 'isr', false) OR COALESCE(bool_or(pt.jurisdiction LIKE 'MX%'), false) AS mexican,
+                          COALESCE(p.calculation_details ? 'fit', false) OR COALESCE(bool_or(pt.jurisdiction LIKE 'US%'), false) AS other
+                     FROM paycheck_taxes pt WHERE pt.paycheck_id = p.id) said)`;
+
+/**
  * The paychecks of the year of the EMPLOYER $1, of the tenant $2 and the year $3:
  * those of its approved and paid runs whose pay date falls in the year.
  */
@@ -140,7 +161,7 @@ interface PaidWorker {
 async function readPaidWorkers(client: pg.PoolClient, { tenantId, entityId }: EntityScope, year: number): Promise<PaidWorker[]> {
   const { rows } = await client.query<PaidWorker>(
     `WITH checks AS (
-       SELECT p.id, p.employee_id, pp.pay_date, pp.period_start FROM ${PAYCHECKS_OF_EMPLOYER_SQL} AND e.country_code = 'MX'
+       SELECT p.id, p.employee_id, pp.pay_date, pp.period_start FROM ${PAYCHECKS_OF_EMPLOYER_SQL} AND ${PAYCHECK_COUNTRY_SQL} = 'MX'
      ), paid AS (
        SELECT employee_id, MIN(period_start)::text AS first_day, MIN(pay_date) AS first_pay, MAX(pay_date)::text AS last_pay
          FROM checks GROUP BY employee_id
@@ -174,10 +195,10 @@ async function readPaidWorkers(client: pg.PoolClient, { tenantId, entityId }: En
   return rows;
 }
 
-/** Workers paid in the year by the entity's Mexican payroll who are not registered in Mexico today: which law their pay was under is not known. */
+/** Workers with a paycheck of the year that says Mexico and another country: which law that pay was under is not known. */
 async function workersOfAnotherCountry(client: pg.PoolClient, scope: EntityScope, year: number): Promise<number> {
   const { rows: [found] } = await client.query<{ workers: number }>(
-    `SELECT COUNT(DISTINCT p.employee_id)::int AS workers FROM ${PAYCHECKS_OF_EMPLOYER_SQL} AND ps.country_code = 'MX' AND e.country_code <> 'MX'`,
+    `SELECT COUNT(DISTINCT p.employee_id)::int AS workers FROM ${PAYCHECKS_OF_EMPLOYER_SQL} AND ${PAYCHECK_COUNTRY_SQL} = 'unknown'`,
     [scope.entityId, scope.tenantId, year]
   );
   return found.workers;
@@ -203,7 +224,7 @@ async function readYearOfPay(client: pg.PoolClient, scope: EntityScope, year: nu
   const { rows } = await client.query<{ earning_type: string; key: string; paid: string; exempt: string }>(
     `SELECT pe.earning_type, btrim(COALESCE(pe.cfdi_clave_sat, '')) AS key, SUM(pe.amount)::text AS paid, SUM(${EXEMPT_PART_SQL})::text AS exempt
        FROM paycheck_earnings pe
-      INNER JOIN (SELECT p.id FROM ${PAYCHECKS_OF_EMPLOYER_SQL} AND e.country_code = 'MX') c ON c.id = pe.paycheck_id
+      INNER JOIN (SELECT p.id FROM ${PAYCHECKS_OF_EMPLOYER_SQL} AND ${PAYCHECK_COUNTRY_SQL} = 'MX') c ON c.id = pe.paycheck_id
       GROUP BY 1, 2
       ORDER BY pe.earning_type COLLATE "C", btrim(COALESCE(pe.cfdi_clave_sat, '')) COLLATE "C"`,
     [scope.entityId, scope.tenantId, year]

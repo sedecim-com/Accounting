@@ -11,7 +11,7 @@ import { annualExemptPay } from '../payroll/mx/annual-exempt-pay.js';
 import { LegalParameterUnavailableError, notInForce } from '../jurisdiction/legal-parameters.js';
 import { queryTrialBalanceRows } from '../reporting/report-service.js';
 import { annualIncomeThresholdAt, readDeductionControlExclusion } from './deduction-control.js';
-import { LOSS_LIFE_YEARS, pendingLossesFor, takeOldestFirst } from './pending-tax-losses.js';
+import { inFull, LOSS_LIFE_YEARS, pendingLossesFor, takeOldestFirst } from './pending-tax-losses.js';
 import { lossesUpdateTarget } from './provisional-income-tax.js';
 import {
   CORPORATE_INCOME_TAX_RATE_KEY,
@@ -269,9 +269,11 @@ export async function buildAnnualIncomeTaxWorkpaper(scope: EntityScope, year: nu
         });
         items.sort((a, b) => WORKPAPER_ITEM_KINDS.indexOf(a.kind) - WORKPAPER_ITEM_KINDS.indexOf(b.kind));
         note('ISR-ANNUAL-EXEMPT-PAY-CALCULATED', 'annual.income_tax.workpaper.finding.exempt_pay_calculated', { year, amount, factor });
-      } else if (new Decimal(own.amount).toFixed(2) !== amount) {
+      } else if (!new Decimal(own.amount).equals(amount)) {
+        // The tax takes the capture whole, so it is compared and told whole: half a cent can move the tax by one.
+        const [typed, calculated] = inFull(own.amount, amount);
         note('ISR-ANNUAL-EXEMPT-PAY-DIFFERS', 'annual.income_tax.workpaper.finding.exempt_pay_differs',
-          { year, captured: new Decimal(own.amount).toFixed(2), amount, factor });
+          { year, captured: typed, amount: calculated, factor });
       }
       if (exemptPay.findings.length > 0) {
         note('ISR-ANNUAL-EXEMPT-PAY-REVIEW', 'annual.income_tax.workpaper.finding.exempt_pay_review',

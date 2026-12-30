@@ -10,7 +10,10 @@ import { buildAnnualIncomeTaxWorkpaper, recordWorkpaperItem } from '../../src/se
 import { readAnnualExemptPay } from '../../src/services/payroll/mx/annual-exempt-pay.js';
 import { readAnnualIsr } from '../../src/services/payroll/mx/annual-isr.js';
 import { addOpeningYtd } from '../../src/services/payroll/usa/opening-ytd.js';
+import { calculatePayRun } from '../../src/services/payroll/common/pay-run-service.js';
+import { t } from '../../src/i18n/index.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
+import { loadClassOneRiskPremium } from './helpers/risk-premium.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 
 // ============================================================
@@ -51,19 +54,22 @@ async function cli(fx: Fixture, ...argv: string[]): Promise<{ exitCode?: number;
   return r;
 }
 
-async function hire(fx: Fixture): Promise<string> {
+type Country = 'MX' | 'US';
+async function hire(fx: Fixture, country: Country = 'MX'): Promise<string> {
   const employee = uuidv4();
   await query(
-    `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name, hire_date, status, country_code, rfc, salary_type, currency_code)
-     VALUES ($1, $2, $3, $4, 'Worker', 'Invented', '2020-01-01', 'active', 'MX', 'XAXX010101000', 'salary', 'MXN')`,
-    [employee, fx.tenantId, fx.entityId, employee.slice(0, 8)]
+    `INSERT INTO employees (id, tenant_id, entity_id, employee_number, first_name, last_name, hire_date, status, country_code, rfc, ssn_encrypted, salary_type, currency_code)
+     VALUES ($1, $2, $3, $4, 'Worker', 'Invented', '2020-01-01', 'active', $5, 'XAXX010101000', 'x', 'salary', 'MXN')`,
+    [employee, fx.tenantId, fx.entityId, employee.slice(0, 8), country]
   );
   return employee;
 }
 
 /** A line of a paycheck: its earning type, its stored key, what was paid and how much of it was exempt. */
 type Line = [type: string, key: string | null, paid: number, exempt?: number];
-interface Run { status?: string; start?: string; paidOn?: string; leave?: number }
+/** The country a paycheck was calculated for, and where it says so: the detail of its calculation or its tax lines. Nothing for a paycheck that says none. */
+type Trace = [country: Country, where: 'detail' | 'tax line'];
+interface Run { status?: string; start?: string; paidOn?: string; leave?: number; calendar?: Country; traces?: Trace[] }
 
 /** One run that covers the year from `start` and is paid on 31 December unless told otherwise. Gives back its id. */
 async function run(fx: Fixture, employee: string, year: number, lines: Line[], r: Run = {}): Promise<string> {
@@ -71,7 +77,7 @@ async function run(fx: Fixture, employee: string, year: number, lines: Line[], r
   const paidOn = r.paidOn ?? `${year}-12-31`;
   await query(
     `INSERT INTO pay_schedules (id, tenant_id, entity_id, name, frequency, country_code, first_period_start, is_active)
-     VALUES ($1, $2, $3, $4, 'monthly', 'MX', '2024-01-01', true)`, [schedule, fx.tenantId, fx.entityId, schedule.slice(0, 8)]);
+     VALUES ($1, $2, $3, $4, 'monthly', $5, '2024-01-01', true)`, [schedule, fx.tenantId, fx.entityId, schedule.slice(0, 8), r.calendar ?? 'MX']);
   await query(
     `INSERT INTO pay_periods (id, tenant_id, pay_schedule_id, period_start, period_end, pay_date, tax_year, status)
      VALUES ($1, $2, $3, $4, $5, $5, $6, 'draft')`, [period, fx.tenantId, schedule, r.start ?? `${year}-01-01`, paidOn, year]);
@@ -79,9 +85,15 @@ async function run(fx: Fixture, employee: string, year: number, lines: Line[], r
     `INSERT INTO pay_runs (id, tenant_id, pay_period_id, run_type, status, tax_year_used, created_by)
      VALUES ($1, $2, $3, 'regular', $4, $5, $6)`, [payRun, fx.tenantId, period, r.status ?? 'paid', year, fx.userId]);
   const gross = lines.reduce((s, [, , paid]) => s + paid, 0);
+  const said = (r.traces ?? []).filter(([, where]) => where === 'detail').map(([country]) => [country === 'MX' ? 'isr' : 'fit', 0]);
   await query(
-    `INSERT INTO paychecks (id, tenant_id, pay_run_id, employee_id, gross_earnings, taxable_wages_isr, net_pay) VALUES ($1, $2, $3, $4, $5, $5, $5)`,
-    [check, fx.tenantId, payRun, employee, gross]);
+    `INSERT INTO paychecks (id, tenant_id, pay_run_id, employee_id, gross_earnings, taxable_wages_isr, net_pay, calculation_details) VALUES ($1, $2, $3, $4, $5, $5, $5, $6)`,
+    [check, fx.tenantId, payRun, employee, gross, said.length > 0 ? JSON.stringify(Object.fromEntries(said)) : null]);
+  for (const [country] of (r.traces ?? []).filter(([, where]) => where === 'tax line')) {
+    await query(
+      `INSERT INTO paycheck_taxes (paycheck_id, tax_type, jurisdiction, employee_employer, taxable_wages, tax_amount) VALUES ($1, $2, $3, 'EE', 0, 0)`,
+      [check, ...(country === 'MX' ? ['isr', 'MX'] : ['sit', 'US-CA'])]);
+  }
   for (const [type, key, paid, exempt = 0] of lines) {
     await query(
       `INSERT INTO paycheck_earnings (paycheck_id, earning_type, amount, is_taxable_isr, isr_exempt_amount, isr_taxable_amount, cfdi_clave_sat)
@@ -250,6 +262,36 @@ describe('the annual ISR paper', () => {
     expect(exemptCodes(await paper())).toEqual(['ISR-ANNUAL-EXEMPT-PAY-REVIEW']);
   });
 
+  // 1,000.0150 - 1,000.00 + the captured amount, at 30 %: 47.0150 is 14.1045,
+  // 47.0199 is 14.10597 and 47.0200 is 14.106. The figure of the paychecks is 47.00.
+  it.each([
+    ['47.0000', '14.10', null], ['47.0049', '14.11', { captured: '47.0049', amount: '47.0000' }],
+    ['47.0050', '14.11', { captured: '47.0050', amount: '47.0000' }], ['46.9951', '14.10', { captured: '46.9951', amount: '47.0000' }],
+    ['47.0100', '14.11', { captured: '47.01', amount: '47.00' }],
+  ])('a capture of %s rules, gives %s of tax, and is named when it is not the 47.00 of the paychecks', async (amount, tax, params) => {
+    const { fx, worker } = await company(`MNE-001-944 · capture of ${amount}`);
+    for (const year of [2025, 2026]) await run(fx, worker, year, SMALL);
+    const record = (kind: 'inflation_adjustment_accumulable' | 'inflation_adjustment_deductible' | 'non_deductible_exempt_pay', value: string) =>
+      recordWorkpaperItem(scope(fx), { year: 2026, kind, amount: value, source: 'Schedule', recordedBy: fx.userId });
+    await record('inflation_adjustment_accumulable', '1000.0150');
+    await record('inflation_adjustment_deductible', '1000.0000');
+    await record('non_deductible_exempt_pay', amount);
+    const p = await buildAnnualIncomeTaxWorkpaper(scope(fx), 2026);
+    expect(p.items.find((i) => i.kind === 'non_deductible_exempt_pay')?.amount).toBe(amount);
+    expect(p.current_tax).toBe(tax);
+    const differs = p.findings.find((x) => x.code === 'ISR-ANNUAL-EXEMPT-PAY-DIFFERS');
+    if (params === null) {
+      expect(differs).toBeUndefined();
+      return;
+    }
+    expect(differs?.text.params).toEqual({ year: 2026, factor: '0.47', ...params });
+    for (const language of ['en', 'es'] as const) {
+      const text = t(differs!.text.key, differs!.text.params, language);
+      expect(text).toContain(params.captured);
+      expect(text).toContain(params.amount);
+    }
+  });
+
   it('a year with no pay in the system is as before: the item is one nobody captured', async () => {
     const p = await buildAnnualIncomeTaxWorkpaper(scope(f), 2027);
     expect(p.exempt_pay).toBeNull();
@@ -368,22 +410,114 @@ describe('a worker who moves to a sister company', () => {
     expect((await both(a)).sheet.previous_quotient).toBe('0.2000');
   });
 
-  it('a worker registered in another country today is named and not counted, and the factor is the one that needs no comparison', async () => {
+  it('a worker the Mexican payroll paid under the law of another country is named and not counted, and the factor is the one that needs no comparison', async () => {
     const { a, worker } = await pair('another country');
     const stays = await hire(a);
-    for (const year of [2025, 2026]) for (const w of [worker, stays]) await run(a, w, year, SMALL);
-    expect(amounts(await both(a))).toMatchObject({ exempt: '200.00', factor: '0.47', sheet: '94.00' });
-    await query(`UPDATE employees SET country_code = 'US', ssn_encrypted = 'x' WHERE id = $1`, [worker]);
+    for (const year of [2025, 2026]) {
+      await run(a, worker, year, SMALL, { traces: [['US', 'detail']] });
+      await run(a, stays, year, SMALL);
+    }
     const { sheet, paper } = await both(a);
     expect(sheet).toMatchObject({ exempt: '100.00', quotient: null, previous_quotient: null, factor: '0.53', non_deductible: '53.00' });
     expect(codes(sheet)).toEqual(['WORKERS-OF-ANOTHER-COUNTRY', 'WORKERS-OF-ANOTHER-COUNTRY']);
     expect(exemptReview(paper)).toMatchObject({ count: 2 });
     // With nobody else, the paper still says it: the pay of the year is not nothing.
-    await query(`UPDATE employees SET country_code = 'US', ssn_encrypted = 'x' WHERE id = $1`, [stays]);
-    expect(exemptReview((await both(a)).paper)).toMatchObject({ count: 2 });
+    const { a: alone, worker: only } = await pair('another country, nobody else');
+    for (const year of [2025, 2026]) await run(alone, only, year, SMALL, { traces: [['US', 'tax line']] });
+    expect(exemptReview((await both(alone)).paper)).toMatchObject({ count: 2 });
   });
   const exemptReview = (p: { findings: Array<{ code: string; text: { params?: unknown } }> }) =>
     p.findings.find((x) => x.code === 'ISR-ANNUAL-EXEMPT-PAY-REVIEW')?.text.params;
+});
+
+// The company pays 400.00 and 100.00 exempt both years: 0.2000 and 47.00. In
+// 2026 it also pays another worker 500.00 of wages, 100.00 of them discounted by
+// a leave. What the paycheck and its calendar say decides, by hand:
+//   Mexican   100.00 of 500.00 + 400.00 = 0.1111, so 53.00
+//   not       0.2000 as before, 47.00 and nothing to say
+//   both ways 0.2000 is not known, so 53.00, and it is named
+// The country in the worker's file, today, appears nowhere in it.
+describe('a worker whose country changes in the file', () => {
+  const HERE = { quotient: '0.1111', non_deductible: '53.00', codes: [] };
+  const ABROAD = { quotient: '0.2000', non_deductible: '47.00', codes: [] };
+  const NAMED = { quotient: null, non_deductible: '53.00', codes: ['WORKERS-OF-ANOTHER-COUNTRY'] };
+  const become = (employee: string, country: Country) => query('UPDATE employees SET country_code = $2 WHERE id = $1', [employee, country]);
+  const read = async (fx: Fixture) => {
+    const [sheet, paper] = [await readAnnualExemptPay(scope(fx), 2026), await buildAnnualIncomeTaxWorkpaper(scope(fx), 2026)];
+    return { sheet, paper };
+  };
+  const told = ({ sheet, paper }: Awaited<ReturnType<typeof read>>) => {
+    expect(paper.items.map((i) => i.amount)).toEqual([`${sheet.non_deductible}00`]);
+    expect(paper.exempt_pay).toMatchObject({ quotient: sheet.quotient, non_deductible: sheet.non_deductible });
+    return { quotient: sheet.quotient, non_deductible: sheet.non_deductible, codes: codes(sheet) };
+  };
+
+  const [MX, US]: Trace[][] = [[['MX', 'detail'], ['MX', 'tax line']], [['US', 'detail'], ['US', 'tax line']]];
+  const cases: Array<[string, Country, Trace[], typeof HERE | typeof NAMED]> = [
+    ['says nothing, Mexican calendar', 'MX', [], HERE],
+    ['says nothing, calendar of the United States', 'US', [], ABROAD],
+    ...[MX, [MX[0]], [MX[1]]].flatMap((traces): typeof cases => [
+      [`was calculated for Mexico (${traces.map((x) => x[1]).join(', ')}), Mexican calendar`, 'MX', traces, HERE],
+      [`was calculated for Mexico (${traces.map((x) => x[1]).join(', ')}), calendar of the United States`, 'US', traces, HERE],
+    ]),
+    ...[US, [US[0]], [US[1]]].flatMap((traces): typeof cases => [
+      [`was calculated for the United States (${traces.map((x) => x[1]).join(', ')}), its calendar`, 'US', traces, ABROAD],
+      [`was calculated for the United States (${traces.map((x) => x[1]).join(', ')}), Mexican calendar`, 'MX', traces, NAMED],
+    ]),
+    ...(['MX', 'US'] as const).flatMap((calendar): typeof cases => [
+      [`says both in its detail, calendar ${calendar}`, calendar, [MX[0], US[0]], NAMED],
+      [`has a detail of one and a tax line of the other, calendar ${calendar}`, calendar, [MX[0], US[1]], NAMED],
+    ]),
+  ];
+  it.each(cases)('a paycheck that %s: the file does not move it, either way', async (name, calendar, traces, expected) => {
+    const { fx, worker } = await company(`MNE-001-944 · ${name}`.slice(0, 120));
+    for (const year of [2025, 2026]) await run(fx, worker, year, SMALL);
+    const second = await hire(fx, 'US');
+    await run(fx, second, 2026, [['salary', '001', 500]], { calendar, traces, leave: 100 });
+    const first = await read(fx);
+    expect(told(first)).toEqual(expected);
+    for (const country of ['MX', 'US'] as const) {
+      await become(second, country);
+      expect(await read(fx), `registered in ${country}`).toEqual(first);
+    }
+  });
+
+  it('the year before is read the same way', async () => {
+    const { fx, worker } = await company('MNE-001-944 · the year before');
+    for (const year of [2025, 2026]) await run(fx, worker, year, SMALL);
+    const second = await hire(fx, 'US');
+    await run(fx, second, 2025, [['salary', '001', 500]], { calendar: 'US', leave: 100 });
+    const first = await read(fx);
+    expect(first.sheet).toMatchObject({ previous_quotient: '0.2000', factor: '0.47' });
+    await become(second, 'MX');
+    expect(await read(fx)).toEqual(first);
+  });
+
+  it('the paychecks the payroll itself calculates say it, for one country and for the other', async () => {
+    const { fx } = await company('MNE-001-944 · calculated');
+    await loadClassOneRiskPremium(fx.tenantId, fx.entityId);
+    const [mexican, american] = [await hire(fx), await hire(fx, 'US')];
+    await query(`UPDATE employees SET hire_date = '2026-12-01', sbc = 330, riesgo_puesto = '1', tipo_contrato_sat = '01', tipo_regimen_sat = '02', work_state = 'QUE' WHERE id = $1`, [mexican]);
+    await query(`UPDATE employees SET hire_date = '2026-12-01', work_state = 'TX', currency_code = 'USD' WHERE id = $1`, [american]);
+    const pay = async (employee: string, calendar: Country, earnings: Array<{ earning_type: string; amount: number; cfdi_clave_sat?: string }>) => {
+      // The run is emptied of the paycheck written by hand, and the payroll calculates its own.
+      const payRun = await run(fx, employee, 2026, [], { calendar, status: 'calculating', start: '2026-12-01', paidOn: '2026-12-31' });
+      await query('DELETE FROM paychecks WHERE pay_run_id = $1', [payRun]);
+      await calculatePayRun(payRun, {
+        tenant_id: fx.tenantId, pay_period_id: '', created_by: fx.userId, employee_inputs: [{ employee_id: employee, earnings }],
+      }, scope(fx));
+      await query(`UPDATE pay_runs SET status = 'paid' WHERE id = $1`, [payRun]);
+    };
+    await pay(mexican, 'MX', [{ earning_type: 'salary', amount: 9000, cfdi_clave_sat: '001' }, { earning_type: 'aguinaldo', amount: 1000, cfdi_clave_sat: '002' }]);
+    await pay(american, 'US', [{ earning_type: 'salary', amount: 5000 }]);
+    const first = await read(fx);
+    // 1,000.00 of bonus, under 30 UMA and so all exempt, of 10,000.00.
+    expect(first.sheet).toMatchObject({ quotient: '0.1000', exempt: '1000.00' });
+    expect(first.sheet.lines.map((l) => l.paid)).toEqual(['1000.00', '9000.00']);
+    await become(mexican, 'US');
+    await become(american, 'MX');
+    expect(await read(fx)).toEqual(first);
+  });
 });
 
 // Wages of 400.00 and an exempt benefit of 100.00 both years: 0.2000. The run

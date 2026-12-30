@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { Command } from 'commander';
 import Decimal from 'decimal.js';
 import { closeDatabase, query, withTenant } from '../../src/database/connection.js';
@@ -11,6 +11,8 @@ import { recordPendingLoss } from '../../src/services/fiscal/pending-tax-losses.
 import { lastFiledAnnualReturnYear, recordIncomeTaxInput } from '../../src/services/fiscal/provisional-income-tax-inputs.js';
 import { buildProvisionalIncomeTaxWorkpaper, settleProvisionalIncomeTax } from '../../src/services/fiscal/provisional-income-tax.js';
 import { createJournalEntry } from '../../src/services/accounting/posting.js';
+import { t } from '../../src/i18n/index.js';
+import type { KeyedText } from '../../src/utils/errors.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
 import { JournalEntryType } from '../../src/types/index.js';
 import { crearEntidadHermana, crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
@@ -69,6 +71,13 @@ const profit = (fx: Fixture, amount: string, year = 2026) => recordWorkpaperItem
 const annual = (fx: Fixture, year = 2026) => buildAnnualIncomeTaxWorkpaper(scope(fx), year);
 const july = (fx: Fixture, year = 2026) => buildProvisionalIncomeTaxWorkpaper({
   tenantId: fx.tenantId, entityId: fx.entityId, year, month: 7, ptuPaidInYear: '0' });
+/** The INPC series the case reads, and nothing else: the table is one for every company. */
+const inpc = async (...months: Array<[year: number, month: number, value: number]>): Promise<void> => {
+  await query('DELETE FROM inpc_serie');
+  for (const [year, month, value] of months) {
+    await query(`INSERT INTO inpc_serie (anio, mes, valor, base, fuente) VALUES ($1, $2, $3, '2018-07-Q2', 'manual')`, [year, month, value]);
+  }
+};
 const lossCodes = (codes: string[]): string[] => codes.filter((c) => c.includes('LOSSES'));
 
 beforeAll(async () => {
@@ -77,8 +86,11 @@ beforeAll(async () => {
   await seedPolicies({ tenantId: f.tenantId });
 }, 180_000);
 
+// Each case starts with no INPC at all and states the months it needs.
+beforeEach(() => inpc());
+
 afterAll(async () => {
-  await query('DELETE FROM inpc_serie');
+  await inpc();
   await closeDatabase();
 });
 
@@ -204,7 +216,7 @@ describe('the losses by year of origin', () => {
     });
     expect((await july(fx)).blockedBy).toContain('ISR-WP-LOSSES-NOT-UPDATED');
     // 102.5 / 100 = 1.0250, whatever is done past the fourth decimal.
-    await query(`INSERT INTO inpc_serie (anio, mes, valor, base, fuente) VALUES (2025, 12, 100, '2018-07-Q2', 'manual'), (2026, 6, 102.5, '2018-07-Q2', 'manual')`);
+    await inpc([2025, 12, 100], [2026, 6, 102.5]);
     const a = await annual(fx);
     expect(a.losses).toMatchObject({ captured: '150000.0000', updated: '152500.00', factor: null, updated_through: null });
     expect(a.losses?.by_origin?.map((l) => [l.loss_year, l.factor, l.updated])).toEqual([[2020, '1.0250', '102500.00'], [2023, '1.0000', '50000.00']]);
@@ -212,7 +224,8 @@ describe('the losses by year of origin', () => {
   });
 
   it('a missing INPC blocks the tax and keeps the warnings that do not need it, in both papers', async () => {
-    // INPC of December 2025 and June 2026 are in; the one of November 2025, which the loss of 2023 asks for, is not.
+    // The INPC of June 2026 is in; the one of November 2025, which the loss of 2023 asks for, is not.
+    await inpc([2026, 6, 102.5]);
     const fx = await company('blocked and warned');
     await lose(fx, 2015, '7000.0000');
     await lose(fx, 2016, '100000.0000');
@@ -234,7 +247,7 @@ describe('the losses by year of origin', () => {
     const block = ['LOSSES-NOT-UPDATED', true, undefined];
     expect(without).toEqual({ annual: [block, ...warnings], provisional: [block, ...warnings], taxResult: null, settled: false, blocked: true });
 
-    await query(`INSERT INTO inpc_serie (anio, mes, valor, base, fuente) VALUES (2025, 11, 100, '2018-07-Q2', 'manual')`);
+    await inpc([2025, 11, 100], [2026, 6, 102.5]);
     expect(await notices()).toMatchObject({ annual: warnings, provisional: warnings, taxResult: '0.00', blocked: false });
   });
 
@@ -267,11 +280,7 @@ describe('the cents and the factor of each loss, the same in both papers', () =>
   const DECEMBER = '2025-12';
   const BELOW = '2026-01';
   const EQUAL = '2026-02';
-  beforeAll(async () => {
-    await query('DELETE FROM inpc_serie');
-    await query(`INSERT INTO inpc_serie (anio, mes, valor, base, fuente) VALUES (2025, 12, 100, '2018-07-Q2', 'manual'),
-      (2026, 1, 103.5354, '2018-07-Q2', 'manual'), (2026, 2, 102.5, '2018-07-Q2', 'manual'), (2025, 11, 101.464, '2018-07-Q2', 'manual'), (2026, 6, 102.5, '2018-07-Q2', 'manual')`);
-  });
+  beforeEach(() => inpc([2025, 11, 101.464], [2025, 12, 100], [2026, 1, 103.5354], [2026, 2, 102.5], [2026, 6, 102.5]));
   const filing = async (fx: Fixture) => (await generateFilingWorkpaper({
     tenantId: fx.tenantId, entityId: fx.entityId, year: 2026, month: 7, forms: ['isr'], ptuPaidInYear: '0' })).sections[0].inputs.losses;
   const shown = async (fx: Fixture) => Object.fromEntries(rowsOf(await cli(fx, 'annual', 'income-tax', 'show', '--year', '2026', '--json'))
@@ -313,6 +322,34 @@ describe('the cents and the factor of each loss, the same in both papers', () =>
     }
     expect((await filing(byYear))?.byOrigin)
       .toBe('2020:100.0000x1.0102(2025-11..2026-06)=101.0200 2023:1.4700x1.0102(2025-11..2026-06)=1.4850');
+  });
+
+  // At 1.0102, 101.47 is 102.5050 and 101.4699 is 102.5049. With an income of
+  // 1,140.00, a coefficient of 0.1000 and the rate of 30 %, each line in pesos:
+  // 114 - 103 = 11, 3; and 114 - 102 = 12, 4 (3.6). So the two do not agree, and
+  // both papers say it with the figures that tell them apart, in both languages.
+  it.each([
+    ['101.4699', '101.4700', '101.4699', '102.5049', '4'], ['101.4700', null, null, '102.5050', '3'],
+    ['101.4600', '101.47', '101.46', '102.4949', '4'],
+  ])('a single figure of 101.4700 and %s by year: the difference is told with its decimals', async (value, single4, byYear, updated, whole) => {
+    const fx = await company(`101.4700 against ${value}`);
+    await single(fx, '101.4700', 2025, '2025-11');
+    await lose(fx, 2023, value, 2025, '2025-11');
+    const [a, p] = [await annual(fx), await july(fx)];
+    expect(p.figures.pendingLosses).toBe(updated);
+    expect(settleProvisionalIncomeTax({ ...p.figures, nominalIncome: '1140', profitCoefficient: '0.1000' }, 'cada_renglon').resultWhole).toBe(whole);
+    const texts = [
+      a.findings.find((x) => x.code === 'ISR-ANNUAL-LOSSES-DIFFER')?.text, p.findings.find((x) => x.codigo === 'ISR-WP-LOSSES-DIFFER')?.mensaje,
+    ] as Array<KeyedText | undefined>;
+    if (byYear === null) {
+      expect(texts).toEqual([undefined, undefined]);
+      return;
+    }
+    for (const text of texts) {
+      expect(text?.params).toEqual({ year: 2025, by_year: byYear, single: single4 });
+      expect(t(text!.key, text!.params, 'en')).toContain(`${byYear} by year of origin and ${single4} as one figure`);
+      expect(t(text!.key, text!.params, 'es')).toContain(`${byYear} por ejercicio de origen y ${single4} como una sola cifra`);
+    }
   });
 
   // Two losses with a factor each, 100,000.55 of 2020 and 50,000.33 of 2023,

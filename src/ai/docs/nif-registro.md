@@ -609,7 +609,8 @@ el anual las leen igual:
   utilidad de 120,000.00 en 2026, 2016 se agota y quedan 30,000.00 de 2023: el
   papel anual imprime `losses_left_2016` y `losses_left_2023`.
 - Si la declaración también tiene la cifra única, rigen las de por ejercicio, y
-  si no suman lo mismo el papel lo dice (`…-LOSSES-DIFFER`). Con sólo la cifra
+  si no suman lo mismo el papel lo dice (`…-LOSSES-DIFFER`), con cuatro decimales
+  cuando el centavo no basta: 101.4699 y 101.4700. Con sólo la cifra
   única todo sigue como antes: esa cifra no dice qué parte venció, así que el
   papel no lo puede avisar.
 

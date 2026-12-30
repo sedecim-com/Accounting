@@ -108,6 +108,16 @@ export type PendingLossReading =
   | { kind: 'not_updated'; lossYear: number | null; updatedThrough: string; updatedTo: string; reason: string; findings: LossFinding[] }
   | { kind: 'losses'; losses: PendingLosses; findings: LossFinding[] };
 
+/**
+ * The figures of one notice as they were captured, all with the same decimals:
+ * two when the cent holds them whole, or the four a capture keeps. So a notice
+ * that says two figures differ never prints them alike.
+ */
+export function inFull(...figures: Decimal.Value[]): string[] {
+  const places = figures.every((f) => new Decimal(f).decimalPlaces() <= 2) ? 2 : 4;
+  return figures.map((f) => new Decimal(f).toFixed(places));
+}
+
 const toCents = (d: Decimal.Value): Decimal => new Decimal(d).toDecimalPlaces(2, Decimal.ROUND_HALF_UP);
 
 /** CFF art. 17-A, fifth paragraph: when the quotient is below 1, the factor applied is 1. */
@@ -229,8 +239,10 @@ export async function pendingLossesFor(
   const note = (code: LossFinding['code'], key: TranslationKey, params: Record<string, string | number>): void => {
     findings.push({ code, text: { key, params } });
   };
-  const listed = (xs: ReadonlyArray<{ lossYear: number; value: string }>): string =>
-    xs.map((x) => `${x.lossYear}: ${new Decimal(x.value).toFixed(2)}`).join(', ');
+  const listed = (xs: ReadonlyArray<{ lossYear: number; value: string }>): string => {
+    const values = inFull(...xs.map((x) => x.value));
+    return xs.map((x, i) => `${x.lossYear}: ${values[i]}`).join(', ');
+  };
   const total = (xs: ReadonlyArray<{ value: string }>): Decimal => xs.reduce((s, x) => s.plus(x.value), new Decimal(0));
   const lastYear = alive.filter((r) => r.lossYear + LOSS_LIFE_YEARS === year);
   if (lastYear.length > 0) {
@@ -242,8 +254,8 @@ export async function pendingLossesFor(
     note('LAPSED', 'income_tax.losses.finding.lapsed', { year, losses: listed(lapsed), limited: limited ? 'yes' : 'no' });
   }
   if (single?.sourceFiscalYear === year - 1 && !total(pending).equals(single.value)) {
-    note('DIFFER', 'income_tax.losses.finding.differ',
-      { year: year - 1, by_year: total(pending).toFixed(2), single: new Decimal(single.value).toFixed(2) });
+    const [byYear, asOne] = inFull(total(pending), single.value);
+    note('DIFFER', 'income_tax.losses.finding.differ', { year: year - 1, by_year: byYear, single: asOne });
   }
 
   const exact: PendingLoss[] = [];
