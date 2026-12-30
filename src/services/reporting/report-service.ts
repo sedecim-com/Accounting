@@ -23,6 +23,7 @@ import { IEPS_DUE_ROLE, IEPS_MOVE_TAG, IEPS_UNCOLLECTED_ROLE, RECEIVED_IEPS_PEND
 import { COLLECTED_ON_THE_SPOT_SQL, CREDIT_NOTE_REFUND_SOURCE, NEVER_RECEIVABLE_STATUSES, amountDueAsOfSql, collectedAsOfSql, noteAppliedOnSql, voidedAfterSql } from '../ar/customer-service.js';
 import { NEVER_PAYABLE_STATUSES, billAmountDueAsOfSql } from '../ap/bill-amount-due-as-of.js';
 import { queryVendorCredits, totalVendorCredits, type VendorCreditRow } from '../ap/vendor-credit-balance.js';
+import { entryStands } from '../accruals/prepaid-service.js';
 import { HELD_RESTITUTION_TAG } from '../payments/customer-advance.js';
 import { sqlKeepsMexicanBooks } from '../jurisdiction/jurisdiction.js';
 import { minorUnitDecimalsSql } from '../fx/conversion.js';
@@ -332,8 +333,8 @@ export interface TrialBalanceFilters extends RangoConsultado {
    */
   excludeClosingEntries?: boolean;
   /**
-   * Leaves out every entry that was reversed and every reversal, wherever its
-   * mirror falls. What a figure counts as standing, not a presentation
+   * Leaves out every reversal and every entry one undid, wherever its mirror
+   * falls; an entry put back by a second reversal counts (`entryStands`). What a figure counts as standing, not a presentation
    * choice: the PTU the year provisioned is the provision's credits net of
    * the accruals undone by reversal (MNE-001-849). The totals then no longer
    * tie to the ledger of the range, so no report surface asks for it.
@@ -409,7 +410,7 @@ export async function queryTrialBalanceRows(
     filters.excludeClosingEntries || (criterio && !criterio.enBalanza) ? predicadoSinCierre() : '';
   // Unidos sin dejar un hueco cuando uno de los dos falta: los predicados del
   // par (jel JOIN je) se leen —y se prueban— como una sola cadena.
-  const reversedFilter = filters.excludeReversedPairs ? 'AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal' : '';
+  const reversedFilter = filters.excludeReversedPairs ? `AND ${entryStands('je')} AND NOT je.is_reversal` : '';
   const jeFilters = [periodFilter, closingFilter, reversedFilter].filter((p) => p !== '').join(' ');
 
   // QUÉ CUENTAS ENTRAN. Va detrás de `entryFilter` porque éste ya empujó sus

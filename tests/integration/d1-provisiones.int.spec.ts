@@ -554,6 +554,13 @@ describe('el mes revertido se puede volver a correr', () => {
       [A.entityId, A.periodos[7]]
     );
     expect(filas.rows[0].n).toBe('2');
+
+    // MNE-001-852: a reversal reversed in its turn puts the month back, and the run leaves it alone.
+    const mirror = await reverseJournalEntry(segunda.journalEntryId as string, A.userId, { reason: 'reversed by mistake' });
+    await reverseJournalEntry(mirror.id, A.userId, { reason: 'put back' });
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe(conJulio);
+    expect(await runMonthlyProvisions(A.entityId, A.periodos[7], A.userId)).toMatchObject({ processed: 0, errors: [] });
+    expect(await saldoAcreedor(A.entityId, A.roles.provision_aguinaldo)).toBe(conJulio);
   });
 });
 

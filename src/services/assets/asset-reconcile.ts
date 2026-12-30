@@ -2,6 +2,7 @@ import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import { dayOrToday } from '../policy/today.js';
+import { ledgerHoldsEntrySql } from '../accounting/periodo-de-corrida.js';
 
 // ============================================================
 // MNE-001-886 part 2 (#1069) · `asset reconcile`: THE REGISTER AGAINST ITS
@@ -25,7 +26,8 @@ import { dayOrToday } from '../policy/today.js';
 // books, set when that entry was approved). Its accumulated depreciation is
 // the opening one it entered with (MNE-001-886 part 1) plus each posted row
 // whose entry the ledger held at the date: the entry posted and dated on or
-// before it, and not reversed by an entry dated on or before it. That is
+// before it, and not reversed by an entry dated on or before it (nor put back
+// by the reversal of that one, MNE-001-1433). That is
 // `LIVE_ROW` read at a date instead of today, so a month reversed after the
 // date still counts at the date, as the ledger does.
 //
@@ -63,19 +65,8 @@ export interface RegisterTie {
   balanced: boolean;
 }
 
-/** A posted row the ledger held at `$2`: its entry dated by then, and no reversal dated by then. */
-const HELD_AT = `ds.is_posted = true AND EXISTS (
-        SELECT 1 FROM journal_entries je_o
-         WHERE je_o.id = ds.journal_entry_id
-           AND je_o.entity_id = fa.entity_id
-           AND je_o.status = 'posted'
-           AND je_o.entry_date <= $2::date
-           AND NOT EXISTS (
-                 SELECT 1 FROM journal_entries je_r
-                  WHERE je_r.id = je_o.reversed_by_entry_id
-                    AND je_r.entity_id = fa.entity_id
-                    AND je_r.status = 'posted'
-                    AND je_r.entry_date <= $2::date))`;
+/** A posted row the ledger held at `$2`: its entry and the mirrors that undo each other, those dated by then. */
+const HELD_AT = `ds.is_posted = true AND ${ledgerHoldsEntrySql('ds.journal_entry_id', 'fa.entity_id', 'je.entry_date <= $2::date')}`;
 
 interface Row {
   account_id: string;

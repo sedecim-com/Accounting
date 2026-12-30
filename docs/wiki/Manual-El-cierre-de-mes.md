@@ -135,7 +135,7 @@ mnemosine depreciation post --period 2026-08
 
 `--capitalized yes` dice que el costo **ya** está cargado en la cuenta de activo —porque el CFDI se capitalizó al ingerirlo— y entonces `asset create` no escribe póliza: una segunda duplicaría el activo. Si `asset create` te dice que la entidad no tiene clases de activo, siémbralas una vez con `asset category seed`. Una clase que la siembra no trae —una licencia de software, una mejora a un local arrendado— se da de alta con `asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150`, y la corrida la amortiza como a las demás. Un terreno no se deprecia: su clase se crea con `--non-depreciable` y sin vida (`asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140`), y la corrida y esta partida lo dejan fuera. La severidad de esta partida la fija la política `depreciacion_faltante_al_cierre`.
 
-Una póliza de depreciación reversada o anulada (`entry reverse`, `entry void`) deja de contar: la ficha del activo baja en ese momento, esta partida vuelve a señalar al activo y `depreciation post` contabiliza otra vez el mes de ese activo, una sola vez. La reversa lleva la fecha que tú le des (`--date`) y la anulación la de hoy: si cae en otro mes, el espejo queda en ese mes y el cargo nuevo en el mes original.
+Una póliza de depreciación reversada o anulada (`entry reverse`, `entry void`) deja de contar: la ficha del activo baja en ese momento, esta partida vuelve a señalar al activo y `depreciation post` contabiliza otra vez el mes de ese activo, una sola vez. Si lo que reversas es esa reversa, el mes vuelve a contar y nada lo contabiliza de nuevo. La reversa lleva la fecha que tú le des (`--date`) y la anulación la de hoy: si cae en otro mes, el espejo queda en ese mes y el cargo nuevo en el mes original.
 
 Un activo mal capturado se corrige con `asset edit` mientras no tenga depreciación contabilizada: costo, desecho, vida, métodos, fechas y cuentas, siempre con `--reason`, y la bitácora guarda el valor anterior, el nuevo y el motivo.
 
@@ -390,7 +390,7 @@ Diciembre está dos veces sólo si las dos cumplen todo esto:
 - **Las generó cada corrida:** la `description` de la primera **empieza** con el texto de la primera búsqueda, y la de la segunda con el de la segunda. Lo que sigue al guion es el nombre del activo o del calendario, y ahí puede decir cualquier cosa.
 - **Son de lo mismo:** `source_id` es igual en las dos. Es el activo o el calendario; el nombre no basta, porque dos activos pueden llamarse igual.
 - **Son del mismo importe:** `total_debits` es igual. Si no lo es, no reverses con esta instrucción: revisa antes por qué difieren.
-- **Ninguna está reversada:** `reversed_by` está vacío en las dos. Si una trae ahí un número, la otra es el único cargo vigente de diciembre: no reverses nada.
+- **Ninguna está reversada:** `reversed_by` está vacío en las dos. Si una trae ahí un número, no reverses nada con esta instrucción: abre también esa reversa. Si su `reversed_by` está vacío, la otra es el único cargo vigente de diciembre; si trae un número, el cargo volvió y hay que revisarlo.
 
 Si un activo tiene varias pólizas en una lista, ábrelas todas y cuenta sólo las que tengan `reversed_by` vacío. Si después de eso queda más de una por lista, o dudas de alguna de estas condiciones, no reverses: revísalo primero. Cuando las dos cumplen todo, reversa la póliza de la primera lista:
 

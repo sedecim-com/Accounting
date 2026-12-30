@@ -145,6 +145,37 @@ export const holdsMonthSql = (stored: string, asked: string): string =>
     WHERE held.id = asked.id OR ${monthIdSql('held')} = ${monthIdSql('asked')})`;
 
 /**
+ * MNE-001-1433 · SQL: whether the ledger, read at a cut, holds what the entry
+ * `id` posted. A posted entry is only ever undone by its mirror, and a mirror
+ * can be mirrored too, so the entries of the chain are counted with the sign
+ * each one has in the ledger, and only those inside the cut: recognized in
+ * December and reversed in period 13, December still holds it. The sign and
+ * not the number of mirrors, because a mirror can be dated before the one it
+ * undoes, and it must hold once at least: held twice at a cut, the second time
+ * is a charge no schedule explains, and the close is the one to say so.
+ *
+ * `inCut` is a condition over the alias `je`; without it, the whole ledger, where
+ * it says the same as `entryStands` (accruals/prepaid-service.ts). It is here and
+ * a function because modules of `assets/` build constants with it while they load,
+ * before that file has run when the cycle of imports starts there. `id` and
+ * `entity` are read outside the alias `je`.
+ */
+export function ledgerHoldsEntrySql(id: string, entity: string, inCut = 'true'): string {
+  return `EXISTS (
+        SELECT 1 FROM journal_entries je
+         WHERE je.id = ${id} AND je.entity_id = ${entity} AND je.status = 'posted'
+           AND CASE WHEN je.reversed_by_entry_id IS NULL THEN ${inCut} ELSE (
+                 WITH RECURSIVE chain AS (
+                   SELECT je.id, 1 AS sign
+                   UNION ALL
+                   SELECT m.reversed_by_entry_id, -chain.sign
+                     FROM chain JOIN journal_entries m ON m.id = chain.id AND m.entity_id = ${entity}
+                    WHERE m.reversed_by_entry_id IS NOT NULL
+                 ) SELECT COALESCE(SUM(chain.sign), 0) > 0
+                     FROM chain JOIN journal_entries je ON je.id = chain.id AND ${inCut}) END)`;
+}
+
+/**
  * CONTRACT (MNE-001-1433): THE PERIOD OF A RUN THAT POSTS A MONTH, OR ITS REFUSAL.
  *
  * Depreciation, prepaid amortization and deferred revenue index their calendar

@@ -224,6 +224,22 @@ describe('prepaid run honours its idempotency key', () => {
     expect(fresh).not.toBe(entry);
   }, 60_000);
 
+  it('an entry whose reversal was reversed is replayed, and a new key does not post the month twice (MNE-001-852)', async () => {
+    const argv = (key: string) => ['prepaid', 'run', '--period', f.periodos[4], '--idempotency-key', key];
+    const first = await run(argv('k-apr'));
+    expect(first.exitCode, first.err).toBe(ExitCode.OK);
+    const entry = await standingEntryOf(f.periodos[4]);
+    const mirror = await reverseJournalEntry(entry as string, f.userId, { reason: 'wrong premium' });
+    await reverseJournalEntry(mirror.id, f.userId, { reason: 'the premium was right' });
+    const before = await journalEntries();
+    const retry = await run(argv('k-apr'));
+    expect(retry.exitCode, retry.err).toBe(ExitCode.OK);
+    expect(retry.err).toContain(t('prepaid.run.key_replayed'));
+    const other = await run(argv('k-apr-2'));
+    expect(other.exitCode, other.err).toBe(ExitCode.OK);
+    expect(await journalEntries()).toBe(before);
+  }, 60_000);
+
   it('a key recorded before MNE-001-053 (old payload) is key reuse, exit 6, and posts nothing', async () => {
     // The old payload also hashed the previewed count and total.
     await query(

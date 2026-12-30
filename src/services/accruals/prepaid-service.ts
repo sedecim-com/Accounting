@@ -3,7 +3,7 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query, currentTenant, withTransaction } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { holdsMonthSql, monthIdSql } from '../accounting/periodo-de-corrida.js';
+import { holdsMonthSql, ledgerHoldsEntrySql, monthIdSql } from '../accounting/periodo-de-corrida.js';
 import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
@@ -16,6 +16,7 @@ import {
   type ConvencionAmortizacion,
 } from './amortization-math.js';
 import { indiceDeCalendario, primerDiaDelMes } from '../assets/depreciation-math.js';
+import { SCHEDULE_CANCELLATION_PRODUCER, cancellationReference } from './schedule-cancellation-link.js';
 import {
   queryAccountBalance,
   queryAccumulatedBalances,
@@ -102,6 +103,22 @@ const FIXED_COLUMNS = `id, entity_id, kind, description, vendor_name, reference,
 const COLUMNAS = `${FIXED_COLUMNS}, amortized_to_date, remaining_amount, last_amortization_date, status`;
 
 /**
+ * SQL: whether what the entry of this alias posted is in the ledger. A mirror can
+ * be reversed too, and that puts the entry back (MNE-001-852): it stands while
+ * the chain of its reversals has an even length, none included. Looking at the
+ * first mirror alone left a month put back with nobody to answer for it: its
+ * schedule still asked for it and the run posted it a second time.
+ * CONTRACT (MNE-001-852): the runs of prepaid, deferred revenue and benefit provisions skip such a month.
+ */
+export const entryStands = (entry: string): string => `${entry}.status = 'posted' AND (${entry}.reversed_by_entry_id IS NULL OR (
+        WITH RECURSIVE mirrors AS (
+          SELECT ${entry}.reversed_by_entry_id AS next, 0 AS depth
+          UNION ALL
+          SELECT m.reversed_by_entry_id, mirrors.depth + 1
+            FROM mirrors JOIN journal_entries m ON m.id = mirrors.next AND m.entity_id = ${entry}.entity_id
+        ) SELECT max(depth) % 2 = 0 FROM mirrors))`;
+
+/**
  * UN RENGLÓN VALE MIENTRAS EL MAYOR LO RESPALDE. Predicado para el alias `s`.
  *
  * `is_posted` sola no basta, y esto no es teórico: el ataque adversarial de
@@ -124,13 +141,12 @@ const COLUMNAS = `${FIXED_COLUMNS}, amortized_to_date, remaining_amount, last_am
  *
  * Se comprueba el espejo Y el estado: un asiento anulado por la vía de
  * `voidJournalEntryInTx` sin llegar a postear queda 'void', y tampoco respalda
- * nada.
+ * nada. A mirror reversed in its turn gives the row back (`entryStands`).
  */
 export const RENGLON_VIGENTE = `s.is_posted = true AND EXISTS (
         SELECT 1 FROM journal_entries je_v
          WHERE je_v.id = s.journal_entry_id
-           AND je_v.status = 'posted'
-           AND je_v.reversed_by_entry_id IS NULL
+           AND ${entryStands('je_v')}
       )`;
 
 /** Lo devengado de un anticipo SEGÚN EL MAYOR: la suma de sus renglones vigentes. */
@@ -947,31 +963,43 @@ export interface DeferredRevenueBacking {
  * recognized before it is backed either. That recognition stays apart in the
  * box: credited in period 13 and recognized in December, December's ledger
  * holds a debit no schedule explains.
+ * A recognition or a credit that was reversed is read at the same cut
+ * (`ledgerHoldsEntrySql`), not as it stands today: recognized in December and
+ * reversed in period 13, December's ledger still holds the recognition, so its
+ * schedule left nothing there. A credit whose reversal stands is no excuse:
+ * what the schedule still has to recognize goes on being compared. And a
+ * schedule cancelled after the cut is alive in it: its liability is there.
  */
 export async function deferredRevenueBacking(
   entityId: string,
   period: { id: string; end: string }
 ): Promise<DeferredRevenueBacking[]> {
   const [balanceRole] = ROLES_OF_KIND.deferred_revenue;
+  const inCut = `je.entry_date <= $2::date AND NOT ${sharedDayOfAnotherPeriod('>')}`;
+  /** The entry is not in the ledger of the cut, and it is no reversal of its own that keeps it out for good. */
+  const notYet = (id: string): string => `(NOT ${ledgerHoldsEntrySql(id, 'pe.entity_id', inCut)} AND EXISTS (
+              SELECT 1 FROM journal_entries je WHERE je.id = ${id} AND je.entity_id = pe.entity_id
+                 AND (NOT (${inCut}) OR ${entryStands('je')})))`;
+  const alive = `(pe.status <> 'cancelled' OR EXISTS (
+              SELECT 1 FROM ai_drafts d
+               WHERE d.entity_id = pe.entity_id AND d.status = 'approved' AND d.ai_model = '${SCHEDULE_CANCELLATION_PRODUCER}'
+                 AND d.payload->>'reference' = '${cancellationReference('')}' || pe.id::text AND ${notYet('d.journal_entry_id')}))`;
   const r = await query<{ account_id: string; scheduled: string }>(
     `SELECT a.account_id, COALESCE(SUM(x.left_after), 0)::text AS scheduled
        FROM (SELECT ar.account_id FROM account_roles ar
               WHERE ar.entity_id = $1 AND ar.role = $4 AND ar.qualifier IS NULL
              UNION
              SELECT pe.prepaid_account_id FROM prepaid_expenses pe
-              WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.status <> 'cancelled') a
+              WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND ${alive}) a
        LEFT JOIN LATERAL (
-         SELECT CASE WHEN EXISTS (SELECT 1 FROM journal_entries je
-                                   WHERE je.id = pe.source_journal_entry_id AND je.entity_id = pe.entity_id
-                                     AND (je.entry_date > $2::date OR ${sharedDayOfAnotherPeriod('>')}))
+         SELECT CASE WHEN ${notYet('pe.source_journal_entry_id')}
                      THEN 0 ELSE pe.total_amount - COALESCE((
                   SELECT SUM(s.amortization_amount) FROM prepaid_amortization_schedules s
                    WHERE s.prepaid_expense_id = pe.id AND s.entity_id = pe.entity_id
-                     AND s.amortization_date <= $2::date AND ${RENGLON_VIGENTE}
-                     AND NOT EXISTS (SELECT 1 FROM journal_entries je
-                                      WHERE je.id = s.journal_entry_id AND ${sharedDayOfAnotherPeriod('>')})), 0) END AS left_after
+                     AND s.is_posted = true
+                     AND ${ledgerHoldsEntrySql('s.journal_entry_id', 's.entity_id', inCut)}), 0) END AS left_after
            FROM prepaid_expenses pe
-          WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.status <> 'cancelled'
+          WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND ${alive}
             AND pe.prepaid_account_id = a.account_id
        ) x ON true
       GROUP BY a.account_id`,

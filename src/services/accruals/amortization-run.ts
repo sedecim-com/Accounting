@@ -24,6 +24,7 @@ import {
   CONVENTION_KEY_OF_KIND,
   RENGLON_VIGENTE,
   anticiposPorDevengar,
+  entryStands,
   inquilinoDeLaEntidad,
   medianocheLocal,
   refrescarFichasDeAnticipos,
@@ -379,7 +380,7 @@ async function devengarUnAnticipo(a: {
           AND s.fiscal_period_id = $2
           AND s.entity_id = $3
           AND je.id = s.journal_entry_id
-          AND (je.reversed_by_entry_id IS NOT NULL OR je.status <> 'posted')`,
+          AND NOT (${entryStands('je')})`,
       [anticipo.id, periodo.id, entityId]
     );
 

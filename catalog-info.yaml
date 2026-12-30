@@ -52,7 +52,9 @@ provides:
     # in any period `depreciation-posted` no longer counts an asset whose depreciation starts
     # after it ends. The two boxes of schedules no longer count one whose share of the month is
     # under a cent, which no run posts, and a credit a schedule names as its origin counts from
-    # the period that holds it. No box is added or renamed. Rollback: revert the commit; nothing
+    # the period that holds it; a recognition or a credit reversed after the period, and a schedule
+    # cancelled after it, are still read in it, as its ledger holds them. An entry whose reversal was
+    # itself reversed counts again in the three boxes, which used to go on asking for it. No box is added or renamed. Rollback: revert the commit; nothing
     # is migrated.
     # CONTRACT: POST /v1/payroll/pay-runs answers 409 RESOURCE_ALREADY_EXISTS when the period
     # already has a run of type `regular` that is not voided and the new one is regular too
@@ -580,7 +582,11 @@ provides:
     # `deferred-revenue run`, dry run included; a closed month that owes nothing answers as before.
     # `prepaid list`, `prepaid show` and `prepaid run` read the balance the ledger holds, so a
     # schedule whose last month was reversed is listed again, with what it owes. `entry show
-    # --json` gains `source_id`. Nothing posted before is touched. Rollback: revert the commit;
+    # --json` gains `source_id`. An instalment whose reversal was itself reversed is in the ledger
+    # again: these runs, `payroll accrue` and their replays by idempotency key no longer post it a
+    # second time, the asset's card carries it from that reversal on, `asset reconcile` counts it at
+    # its date, and `ptu accrue` and `ptu close` find such an entry instead of drafting it again.
+    # Nothing posted before is touched. Rollback: revert the commit;
     # nothing is migrated.
     # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances
     # = add (the default) the ISR section of `filing workpaper generate` adds to nominal_income

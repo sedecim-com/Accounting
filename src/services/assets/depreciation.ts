@@ -27,6 +27,7 @@ import {
 } from './depreciation-math.js';
 import {
   holdsMonthSql,
+  ledgerHoldsEntrySql,
   monthIdSql,
   monthOfTheRun,
   monthRefusal,
@@ -362,16 +363,12 @@ export function inputOnBase(
  * `RENGLON_VIGENTE` (accruals/prepaid-service.ts).
  *
  * A voided entry is the same case: posted, it gets a mirror; a draft becomes
- * 'void'. `asset` is the alias of the row's fixed asset, which the caller
+ * 'void'. A mirror reversed in its turn puts the row back (MNE-001-1433): it
+ * went on asking for the month, and the run posted it a second time.
+ * `asset` is the alias of the row's fixed asset, which the caller
  * scopes by entity; the row's alias is `ds`.
  */
-const backedBy = (asset: string): string => `EXISTS (
-        SELECT 1 FROM journal_entries je_v
-         WHERE je_v.id = ds.journal_entry_id
-           AND je_v.entity_id = ${asset}.entity_id
-           AND je_v.status = 'posted'
-           AND je_v.reversed_by_entry_id IS NULL
-      )`;
+const backedBy = (asset: string): string => ledgerHoldsEntrySql('ds.journal_entry_id', `${asset}.entity_id`);
 export const LIVE_ROW = `ds.is_posted = true AND ${backedBy('fa')}`;
 /** A posted row whose entry was reversed or voided. Aliases `ds` and `fa`. */
 export const DEAD_ROW = `ds.is_posted = true AND NOT ${backedBy('fa')}`;

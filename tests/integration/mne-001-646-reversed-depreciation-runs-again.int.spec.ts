@@ -188,6 +188,33 @@ describe('a reversed depreciation entry no longer counts', () => {
   });
 });
 
+describe('a reversal reversed in its turn puts the month back (MNE-001-1433)', () => {
+  it('the card, the plan, the close box and the run follow the ledger at each step', async () => {
+    const [{ entry }] = await rowsOf(f, a, 1);
+    const step = async (accumulated: string, inLedger: string, owed: string[]) => {
+      expect((await card(f, a)).accumulated).toBe(accumulated);
+      expect(await accumulatedInLedger(f, a)).toBe(inLedger);
+      expect((await planDeDepreciacion(f.entityId, f.periodos[1])).renglones.map((r) => r.asset_id)).toEqual(owed);
+      expect((await box(f, 1)).is_complete).toBe(owed.length === 0);
+    };
+    const mirror = await reverseJournalEntry(entry, f.userId, { reason: 'reversed by mistake', reversalDate: '2026-01-31' });
+    await step('900.0000', '2100.0000', [a]);
+    await voidJournalEntry(mirror.id, f.userId, 'the month was right', { mirrorDate: '2026-01-31' });
+    await step('1800.0000', '3000.0000', []);
+    expect(await runMonthlyDepreciation(f.entityId, f.periodos[1], f.userId)).toMatchObject({ processed: 0, errors: [], skipped: [] });
+    expect((await rowsOf(f, a, 1)).map((r) => r.entry)).toEqual([entry]);
+    await step('1800.0000', '3000.0000', []);
+
+    const { rows: [second] } = await query<{ id: string }>(
+      'SELECT reversed_by_entry_id AS id FROM journal_entries WHERE id = $1 AND entity_id = $2', [mirror.id, f.entityId]
+    );
+    await reverseJournalEntry(second.id, f.userId, { reason: 'it was wrong after all', reversalDate: '2026-01-31' });
+    await step('900.0000', '2100.0000', [a]);
+    expect(await runMonthlyDepreciation(f.entityId, f.periodos[1], f.userId)).toMatchObject({ processed: 1, errors: [], skipped: [] });
+    await step('1800.0000', '3000.0000', []);
+  }, 120_000);
+});
+
 describe('the basis lock follows the ledger too', () => {
   it('an asset whose only month was reversed runs that month on the other book', async () => {
     const g = await crearEntidadHermana(f, 'MNE-646 other basis');

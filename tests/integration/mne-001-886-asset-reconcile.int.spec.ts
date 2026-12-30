@@ -180,6 +180,18 @@ describe('the register is read as the ledger held it at the date', () => {
     expect(row(february, '1290')).toMatchObject({ register: '72000.00', ledger: '72000.00' });
   });
 
+  it('that reversal reversed on 20 February: the month is back from that day, and the two dates before say what they said (MNE-001-1433)', async () => {
+    const { rows: [mirror] } = await query<{ id: string }>(
+      'SELECT reversed_by_entry_id AS id FROM journal_entries WHERE id = $1 AND entity_id = $2', [januaryEntry, f.entityId]
+    );
+    await reverseJournalEntry(mirror.id, f.userId, { reason: 'Synthetic: the month was right', reversalDate: '2026-02-20' });
+    for (const [date, held] of [['2026-01-31', '74000.00'], ['2026-02-10', '72000.00'], ['2026-02-20', '74000.00']]) {
+      const tie = await reconcileAssetRegister(f.tenantId, f.entityId, date);
+      expect([date, tie.balanced]).toEqual([date, true]);
+      expect(row(tie, '1290')).toMatchObject({ register: held, ledger: held });
+    }
+  });
+
   it('another entity of the tenant reads only its own register and accounts', async () => {
     const mine = await reconcileAssetRegister(f.tenantId, f.entityId, '2026-01-31');
     const theirs = await reconcileAssetRegister(sister.tenantId, sister.entityId, '2026-01-31');
