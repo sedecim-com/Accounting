@@ -12,7 +12,7 @@ vi.mock('../../src/services/accounting/period-close.js', () => ({
 }));
 
 import type pg from 'pg';
-import { query } from '../../src/database/connection.js';
+import { currentTenant, query } from '../../src/database/connection.js';
 import { registrarAuditoria } from '../../src/services/audit/audit-log.js';
 import { ensureFiscalYear } from '../../src/services/accounting/fiscal-calendar-service.js';
 import { carryForwardBalances, closeFiscalYearIfSealed } from '../../src/services/accounting/period-close.js';
@@ -49,6 +49,13 @@ describe('priorYearFindings', () => {
     expect(sql).toContain('fy.entity_id = le.id AND fy.end_date = $2::date');
     expect(sql).toContain("je.source_type IS DISTINCT FROM 'opening_balance'");
     expect(params).toEqual(['ent-1', '2025-12-31', 'tenant-1']);
+  });
+
+  it('outside a firm, where the row policies decide alone, it asks for none', async () => {
+    vi.mocked(currentTenant).mockReturnValueOnce(undefined);
+    mockQuery.mockResolvedValueOnce({ rows: [] });
+    expect(await priorYearFindings('ent-1', '2025-12-31')).toEqual([]);
+    expect(mockQuery.mock.calls[0][1]).toEqual(['ent-1', '2025-12-31', null]);
   });
 
   it("a year the entity does not keep is the load's to create, unless the company came after it (MNE-001-348)", async () => {
