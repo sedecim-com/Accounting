@@ -260,6 +260,11 @@ export const EN = {
     'Entry {entry} belongs to a document ({source}): reversing or voiding it alone would move the ledger back while the document stays as it was, still counted by the DIOT and the IVA paper. Correct it through the document with mnemosine {command}, which reverses this entry with it. Nothing was written.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'Entry {entry} is a depreciation entry and its asset is not in this entity: the reversal was not posted',
+  // MNE-001-1433 (instalment-return.ts): the month of {original} has another entry, or its schedule was cancelled.
+  'error.MONTH_NOT_PUT_BACK.posted_again':
+    'Entry {entry} is not reversed: it would put back {original}, whose month was run again after it was reversed. The schedule remembers only the later entry, so the month could be posted twice. Put back that later entry (reverse its reversal) or run the month again. Nothing was written.',
+  'error.MONTH_NOT_PUT_BACK.cancelled':
+    'Entry {entry} is not reversed: it would put back {original}, an instalment of a schedule cancelled since, and what the schedule had left, that month included, already went out with the cancellation. Nothing was written.',
   'error.ALREADY_VOID': 'Journal entry is already voided',
   // vat-overcredit.ts
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" is not a value this system knows ({known}); nothing was posted.',
@@ -476,6 +481,7 @@ export const EN = {
   'accounting.close.warning.rep_parked': '{count, plural, one {# REP} other {# REPs}} parked in needs_review',
   'accounting.close.warning.payment_method_unknown':
     '{count, plural, one {# collection} other {# collections}} on stamped invoices with no known payment method: the ledger treated them as PUE; if any was PPD, its REP is an obligation of the entity (rep missing list --direction issued)',
+  'accounting.close.box.depreciation_posted': 'Depreciation calculated and posted',
   'accounting.close.box.prepaid_amortized': 'Prepaid expenses amortized for the period',
   'accounting.close.box.deferred_revenue_recognized': 'Deferred revenue recognized and backed for the period',
   'accounting.close.box.benefits_accrued': 'Employee benefits accrued for the period',
@@ -486,6 +492,9 @@ export const EN = {
   'accounting.close.box.year_months_revalued_accrued': 'Every month of the fiscal year has its revaluation and its benefit accrual',
   'accounting.close.box.year_attestations_signed': 'Going concern, subsequent events and inflationary environment attested',
   'accounting.close.part.prepaid_pending': '{count} prepaid schedule(s) not amortized in {period} (prepaid run)',
+  // MNE-001-1433: shared by the four boxes of a month's runs; {count} counts what the box is about.
+  'accounting.close.part.month_moved_out': '{count} whose entry of {period} is held by a later date: {period} does not have it, and running the month again would count it twice. To have it in {period}, reverse that later entry first (closing explain names it)',
+  'accounting.close.part.month_reversed_later': '{count} reversed after {period}, which still holds it: running the month again would post it there twice. If the month was right, reverse that later reversal (closing explain names it)',
   'accounting.close.part.deferred_pending': '{count} deferred-revenue schedule(s) not recognized in {period} (deferred-revenue run)',
   'accounting.close.part.deferred_apart': '{account}: {ledger} in the ledger, {scheduled} scheduled ({apart} apart)',
   'accounting.close.part.benefits_to_accrue': '{count} employee(s) still to accrue in {period}, {total} in all (payroll accrue)',

@@ -1291,3 +1291,200 @@ describe('an adjustment period with no month of its year', () => {
     }
   }, 120_000);
 });
+
+/** One month and no more, in June: a policy of 1,000.00, a service of 1,000.00 and the depreciation of the press, 2,000.00. */
+async function juneOfOneMonth(): Promise<Books & { june: () => Promise<Record<string, string>> }> {
+  const b = await books('MX');
+  const { f } = b;
+  for (const key of ['amortizacion_faltante_al_cierre', 'depreciacion_faltante_al_cierre']) {
+    await resolvePolicy({ tenantId: f.tenantId, entityId: f.entityId }, key, 'bloquear', f.userId);
+  }
+  await createJournalEntry(f.entityId, '2025-06-01', JournalEntryType.STANDARD, 'June', [
+    { account_id: f.roles.gasto_anticipado, debit_amount: '1000.0000', credit_amount: null, description: 'x' },
+    { account_id: f.roles.ingreso_cobrado_por_anticipado, debit_amount: null, credit_amount: '1000.0000', description: 'x' },
+  ], f.userId, { autoPost: true });
+  await b.schedule('prepaid_expense', 1000, '2025-06-01', '2025-06-30', f.roles.gasto_anticipado, f.cuentas['6130'], 'June policy');
+  await b.schedule('deferred_revenue', 1000, '2025-06-01', '2025-06-30', f.roles.ingreso_cobrado_por_anticipado, f.roles.ingreso, 'June service');
+  for (let month = 1; month <= 5; month++) await runMonth(b, month);
+  /** What the ledger holds of each account, by the end of June. */
+  const june = async () => (await query<Record<string, string>>(
+    `SELECT COALESCE(SUM(a) FILTER (WHERE id = $2), 0)::numeric(20,2)::text AS policy, COALESCE(SUM(a) FILTER (WHERE id = $3), 0)::numeric(20,2)::text AS prepaid
+       FROM (SELECT l.account_id AS id, COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0) AS a
+               FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id
+              WHERE je.entity_id = $1 AND je.status = 'posted') x`, [f.entityId, f.cuentas['6130'], f.roles.gasto_anticipado])).rows[0];
+  return Object.assign(b, { june });
+}
+const SOURCES = { depreciation: 'depreciation', prepaid: 'prepaid_amortization', deferred: 'deferred_revenue_recognition' } as const;
+/** The standing entries June's runs left: [depreciation, the policy, the service]. */
+async function juneEntries({ f, periods }: Books): Promise<string[]> {
+  const { rows } = await query<{ id: string }>(
+    `SELECT je.id FROM journal_entries je LEFT JOIN prepaid_expenses pe ON pe.id = je.source_id
+      WHERE je.entity_id = $1 AND je.fiscal_period_id = $2 AND je.reversed_by_entry_id IS NULL AND NOT je.is_reversal
+        AND (je.source_type = $3 OR pe.description IN ('June policy', 'June service'))
+      ORDER BY array_position(ARRAY[$3, $4, $5]::varchar[], je.source_type)`,
+    [f.entityId, periods.get(6), SOURCES.depreciation, SOURCES.prepaid, SOURCES.deferred]
+  );
+  expect(rows).toHaveLength(3);
+  return rows.map((r) => r.id);
+}
+const undo = async ({ f }: Books, id: string, day: string): Promise<string> =>
+  (await reverseJournalEntry(id, f.userId, { reason: 'x', reversalDate: day })).id;
+
+describe('a month reversed, run again, and its first entry put back', () => {
+  it('the first entry is not put back once its place was taken; the later one is, and nothing is posted twice', async () => {
+    const b = await juneOfOneMonth();
+    await runMonth(b, 6);
+    const first = await juneEntries(b);
+    const mirrors: string[] = [];
+    for (const id of first) mirrors.push(await undo(b, id, '2025-06-30'));
+    await runMonth(b, 6);
+    const again = await juneEntries(b);
+    expect(again).not.toEqual(first);
+    const refused = async () => {
+      for (const id of mirrors) {
+        expect(await refusal(undo(b, id, '2025-06-30'))).toMatchObject({ code: 'MONTH_NOT_PUT_BACK', messageKey: { key: 'error.MONTH_NOT_PUT_BACK.posted_again' } });
+      }
+    };
+    // With the later entry standing it would be charged twice; with it reversed, nobody would remember it.
+    await refused();
+    const later: string[] = [];
+    for (const id of again) later.push(await undo(b, id, '2025-06-30'));
+    await refused();
+    expect(await b.june()).toEqual({ policy: '0.00', prepaid: '13000.00' });
+    for (const id of later) await undo(b, id, '2025-06-30');
+    expect(await b.june()).toEqual({ policy: '1000.00', prepaid: '12000.00' });
+    expect((await cli(b, ['prepaid', 'run', '--period', 'June 2025', '--dry-run'])).out).not.toContain('June policy');
+    await runMonth(b, 6);
+    expect(await b.june()).toEqual({ policy: '1000.00', prepaid: '12000.00' });
+    expect((await boxes(b, 6)).found.map((x) => x.is_complete)).toEqual([true, true, true]);
+  }, 240_000);
+
+  it('nor is an instalment of a schedule cancelled in between', async () => {
+    const b = await juneOfOneMonth();
+    const { f } = b;
+    await runMonth(b, 6);
+    const [, policy] = await juneEntries(b);
+    const mirror = await undo(b, policy, '2025-06-30');
+    await cancel(b, 'June policy', '2025-06-30');
+    expect(await refusal(undo(b, mirror, '2025-06-30'))).toMatchObject({ messageKey: { key: 'error.MONTH_NOT_PUT_BACK.cancelled' } });
+    enterTenant(f.tenantId);
+    expect(await b.june()).toMatchObject({ prepaid: '12000.00' });
+  }, 240_000);
+
+  it('a run and the reversal that would put the month back, at once: the month is posted once', async () => {
+    for (const how of ['the reversal first', 'the run first', 'as they come']) {
+      const b = await juneOfOneMonth();
+      const { f } = b;
+      await runMonth(b, 6);
+      const mirrors: string[] = [];
+      for (const id of await juneEntries(b)) mirrors.push(await undo(b, id, '2025-06-30'));
+      enterTenant(f.tenantId);
+      const runs = () => RUNS.map(([, run]) => run(f.entityId, b.periods.get(6)!, f.userId));
+      const wait = () => new Promise((done) => { setTimeout(done, 1_500); });
+      if (how === 'as they come') await Promise.allSettled([...mirrors.map((id) => undo(b, id, '2025-06-30')), ...runs()]);
+      else if (how === 'the run first') {
+        // Both have begun when the number of the next entry is let go, and the run asked for it before.
+        const started: Array<Promise<unknown>> = [];
+        await withTransaction(async (client) => {
+          await client.query('SELECT 1 FROM entity_sequences WHERE entity_id = $1 FOR UPDATE', [f.entityId]);
+          started.push(...runs());
+          await wait();
+          started.push(...mirrors.map((id) => undo(b, id, '2025-06-30')));
+          await wait();
+        });
+        const outcomes = await Promise.allSettled(started);
+        expect(outcomes.slice(3).map((o) => o.status), how).toEqual(['rejected', 'rejected', 'rejected']);
+      } else {
+        let started: Promise<unknown> = Promise.resolve();
+        await withTransaction(async (client) => {
+          for (const id of mirrors) {
+            const { rows } = await client.query<JournalEntry>('SELECT * FROM journal_entries WHERE id = $1 FOR UPDATE', [id]);
+            await reverseWithinTransaction(client, rows[0], f.userId, 'x', '2025-06-30');
+          }
+          started = Promise.allSettled(runs());
+          await wait();
+        });
+        await started;
+      }
+      enterTenant(f.tenantId);
+      expect(await b.june(), how).toEqual({ policy: '1000.00', prepaid: '12000.00' });
+      // By hand, net of the mirrors: the press six months of 2,000.00; revenue, six months of 1,000.00 and the service of June.
+      const net = await query<{ d: string; r: string }>(
+        `SELECT SUM(COALESCE(l.debit_amount, 0) - COALESCE(l.credit_amount, 0)) FILTER (WHERE l.account_id = (SELECT depreciation_expense_account_id FROM fixed_assets WHERE entity_id = $1))::numeric(20,2)::text AS d,
+                SUM(COALESCE(l.credit_amount, 0) - COALESCE(l.debit_amount, 0)) FILTER (WHERE l.account_id = $2)::numeric(20,2)::text AS r
+           FROM journal_entries je JOIN journal_entry_lines l ON l.journal_entry_id = je.id WHERE je.entity_id = $1 AND je.status = 'posted'`,
+        [f.entityId, f.roles.ingreso]);
+      expect(net.rows[0], how).toEqual({ d: '12000.00', r: '7000.00' });
+    }
+  }, 300_000);
+});
+
+/** The schedule of that name cancelled on that day, its draft approved. */
+async function cancel({ f }: Books, description: string, day: string): Promise<void> {
+  enterTenant(f.tenantId);
+  const { rows: [s] } = await query<{ id: string; kind: 'prepaid_expense' | 'deferred_revenue' }>(
+    'SELECT id, kind FROM prepaid_expenses WHERE entity_id = $1 AND description = $2', [f.entityId, description]);
+  const { rows: [{ email }] } = await query<{ email: string }>('SELECT email FROM users WHERE id = $1', [f.userId]);
+  const { draft_id } = await cancelSchedule(
+    f.entityId, s.kind, s.id, day, 'It ended', f.userId, s.kind === 'deferred_revenue' ? { disposition: 'recognize' } : {});
+  await approveDraft({
+    tenantId: f.tenantId, entityId: f.entityId, entityName: 'MNE-001-1433', currency: 'MXN', country: 'MX', accountingStandard: 'mx_nif', taxId: 'XAXX010101000',
+  }, draft_id, { userId: f.userId, email });
+}
+
+describe('a month settled by a later date, under the answer that blocks', () => {
+  /** [complete, what blocks it, the rows that say when] of the three boxes of June. */
+  const said = async (b: Books) => {
+    const { status, found } = await boxes(b, 6);
+    const rows = [];
+    for (const code of BOXES) rows.push((await explainCloseCheck(b.f.entityId, b.periods.get(6)!, code)).renglones.map((r) => [r.after, r.entry_date]));
+    return { complete: found.map((x) => x.is_complete), severity: found.map((x) => x.severity), details: found.map((x) => x.details ?? ''), rows, blocked: status.blocking_issues.filter((x) => x.includes('June 2025')).length };
+  };
+  const noRunAsked = (details: string[]) => { for (const d of details) expect(d).not.toMatch(/\((prepaid|deferred-revenue) run\)|assets without depreciation/); };
+
+  it('put back in July, June does not have it and the box says so; put back in June, it has', async () => {
+    for (const [day, there] of [['2025-07-15', false], ['2025-06-30', true]] as const) {
+      const b = await juneOfOneMonth();
+      await runMonth(b, 6);
+      for (const id of await juneEntries(b)) await undo(b, await undo(b, id, '2025-06-30'), day);
+      enterTenant(b.f.tenantId);
+      const june = await said(b);
+      expect(june.complete, day).toEqual([there, there, there]);
+      expect(june.severity, day).toEqual(['blocking', 'blocking', 'blocking']);
+      expect(june.rows, day).toEqual(there ? [[], [], []] : [[['put_back', day]], [['put_back', day]], [['put_back', day]]]);
+      expect(june.blocked, day).toBe(there ? 0 : 3);
+      noRunAsked(june.details);
+      // The runs still see the month as posted.
+      const held = await b.june();
+      await runMonth(b, 6);
+      expect(await b.june(), day).toEqual(held);
+    }
+  }, 300_000);
+
+  it('cancelled in July without its June, June still lacks it; cancelled in June, it does not', async () => {
+    for (const [day, there] of [['2025-07-15', false], ['2025-06-30', true]] as const) {
+      const b = await juneOfOneMonth();
+      await runMonthlyDepreciation(b.f.entityId, b.periods.get(6)!, b.f.userId);
+      await cancel(b, 'June policy', day);
+      await cancel(b, 'June service', day);
+      enterTenant(b.f.tenantId);
+      const rows = [];
+      for (const code of ['prepaid-amortized', 'deferred-revenue-recognized'] as const) {
+        rows.push((await explainCloseCheck(b.f.entityId, b.periods.get(6)!, code)).renglones.filter((r) => String(r.description).startsWith('June')).map((r) => [r.after, r.entry_date]));
+      }
+      expect(rows, day).toEqual(there ? [[], []] : [[['cancelled', day]], [['cancelled', day]]]);
+    }
+  }, 300_000);
+
+  it('reversed in July, June still has it: the box says it and asks for no run', async () => {
+    const b = await juneOfOneMonth();
+    await runMonth(b, 6);
+    for (const id of await juneEntries(b)) await undo(b, id, '2025-07-15');
+    enterTenant(b.f.tenantId);
+    const june = await said(b);
+    expect(june.complete).toEqual([false, false, false]);
+    expect(june.blocked).toBe(3);
+    expect(june.rows).toEqual([[['reversed', '2025-07-15']], [['reversed', '2025-07-15']], [['reversed', '2025-07-15']]]);
+    noRunAsked(june.details);
+  }, 240_000);
+});

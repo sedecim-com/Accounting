@@ -3,7 +3,9 @@ import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query, currentTenant, withTransaction } from '../../database/connection.js';
 import { getPolicy } from '../policy/policy-service.js';
-import { holdsMonthSql, ledgerHoldsEntrySql, monthIdSql } from '../accounting/periodo-de-corrida.js';
+import {
+  heldByEndSql, holdsMonthSql, lastOfChainSql, ledgerHoldsEntrySql, monthIdSql, type SettledLater,
+} from '../accounting/periodo-de-corrida.js';
 import { canonicalCfdiUuid } from '../../utils/cfdi-uuid.js';
 import { ValidationError, textIn, type KeyedText } from '../../utils/errors.js';
 import {
@@ -732,6 +734,8 @@ export interface RevisionDeCierre {
   pendientes: AnticipoSinCorrer[];
   /** Of the month too, but its share of it is under a cent: no entry posts it, so the month does not owe it (MNE-001-1433). */
   nothingToPost: AnticipoSinCorrer[];
+  /** What a later date settled (MNE-001-1433). A `reversed` one is in `pendientes` too: the run may post it, the box does not ask for it. */
+  settledLater: Array<AnticipoSinCorrer & SettledLater>;
   /** true = el cierre no debe continuar hasta correr la amortización. */
   bloquea: boolean;
   /** By key for the prepaid expenses: whoever shows it renders it in the reader's language (`textIn`). */
@@ -775,6 +779,13 @@ function postsInMonth(
  * MNE-001-1433 · The year-end adjustment period asks about its month: December's
  * row is what is owed, and `prepaid run` refuses period 13. A row booked in
  * period 13 before that refusal already holds the month, so either counts.
+ *
+ * MNE-001-1433 · TWO QUESTIONS, TWO LEDGERS. What the run may post is asked of
+ * the ledger as it stands (`pendientes`). What the month owes is asked of its own
+ * ledger, at its end: a recognition put back in July, or a schedule cancelled
+ * then, leaves June without it for good, and today's chain says nothing is
+ * missing. Those go in `settledLater`, and the box counts them without asking
+ * for a run: the amount is already in a later date.
  */
 export async function revisionDeAmortizacionAlCierre(
   entityId: string,
@@ -814,23 +825,39 @@ export async function revisionDeAmortizacionAlCierre(
   //   · el filtro no puede ser `status = 'active'`. Revertir el ÚLTIMO mes de
   //     un anticipo ya marcado `fully_amortized` lo dejaba fuera de la
   //     consulta, y ese es justo el caso en que hay un mes sin devengar.
-  const r = await query<AnticipoSinCorrer & Parameters<typeof postsInMonth>[0]>(
+  const r = await query<AnticipoSinCorrer & Parameters<typeof postsInMonth>[0] & { left_at_end: string } & (SettledLater | { after: null })>(
     `SELECT pe.id, pe.description, pe.total_amount, pe.coverage_start_date, pe.coverage_end_date, pe.amortization_convention,
-            (pe.total_amount - ${DEVENGADO_VIGENTE})::text AS remaining_amount
+            (pe.total_amount - ${DEVENGADO_VIGENTE})::text AS remaining_amount,
+            m.left_at_end::text AS left_at_end, m.after, changed.entry, changed.entry_date
        FROM prepaid_expenses pe
+      CROSS JOIN LATERAL (
+        SELECT pe.status <> 'cancelled' AND pe.total_amount > ${DEVENGADO_VIGENTE} AND mo.standing IS NULL AS owes,
+               pe.total_amount - mo.held_by_end AS left_at_end,
+               COALESCE(mo.standing, mo.held, gone.journal_entry_id) AS source,
+               CASE WHEN mo.held IS NOT NULL THEN CASE WHEN mo.standing IS NULL AND pe.status <> 'cancelled' THEN 'reversed' END
+                    WHEN mo.standing IS NOT NULL THEN 'put_back'
+                    WHEN gone.journal_entry_id IS NOT NULL THEN 'cancelled' END AS after
+          FROM (SELECT (array_agg(s.journal_entry_id) FILTER (WHERE of_month AND ${RENGLON_VIGENTE}))[1] AS standing,
+                       (array_agg(s.journal_entry_id) FILTER (WHERE of_month AND held))[1] AS held,
+                       COALESCE(SUM(s.amortization_amount) FILTER (WHERE held), 0) AS held_by_end
+                  FROM (SELECT s.*, ${holdsMonthSql('s.fiscal_period_id', '$4')} AS of_month,
+                               s.is_posted AND ${heldByEndSql('s.journal_entry_id', 's.entity_id', '$3')} AS held
+                          FROM prepaid_amortization_schedules s
+                         WHERE s.prepaid_expense_id = pe.id AND s.entity_id = pe.entity_id) s) mo
+          LEFT JOIN LATERAL (
+            SELECT d.journal_entry_id FROM ai_drafts d
+             WHERE pe.status = 'cancelled' AND d.entity_id = pe.entity_id AND d.status = 'approved'
+               AND d.ai_model = '${SCHEDULE_CANCELLATION_PRODUCER}' AND d.payload->>'reference' = '${cancellationReference('')}' || pe.id::text
+               AND EXISTS (SELECT 1 FROM journal_entries je WHERE je.id = d.journal_entry_id AND je.entity_id = pe.entity_id AND ${entryStands('je')})
+               AND NOT ${heldByEndSql('d.journal_entry_id', 'pe.entity_id', '$3')}
+             LIMIT 1) gone ON true
+      ) m
+       LEFT JOIN LATERAL ${lastOfChainSql('m.source', 'pe.entity_id')} changed ON m.after IS NOT NULL
       WHERE pe.entity_id = $1
         AND pe.kind = $5
-        AND pe.status <> 'cancelled'
         AND pe.coverage_start_date <= $3::date
         AND pe.coverage_end_date   >= $2::date
-        AND pe.total_amount > ${DEVENGADO_VIGENTE}
-        AND NOT EXISTS (
-              SELECT 1 FROM prepaid_amortization_schedules s
-               WHERE s.prepaid_expense_id = pe.id
-                 AND ${holdsMonthSql('s.fiscal_period_id', '$4')}
-                 AND s.entity_id = $1
-                 AND ${RENGLON_VIGENTE}
-            )
+        AND (m.owes OR m.after IS NOT NULL)
       ORDER BY pe.coverage_start_date ASC`,
     [entityId, p.start_date, p.end_date, fiscalPeriodId, kind]
   );
@@ -838,11 +865,17 @@ export async function revisionDeAmortizacionAlCierre(
   const monthStart = medianocheLocal(p.start_date);
   const pending: AnticipoSinCorrer[] = [];
   const nothingToPost: AnticipoSinCorrer[] = [];
+  const settledLater: RevisionDeCierre['settledLater'] = [];
   for (const s of r.rows) {
-    (postsInMonth(s, monthStart) ? pending : nothingToPost).push({ id: s.id, description: s.description, remaining_amount: s.remaining_amount });
+    const schedule = { id: s.id, description: s.description, remaining_amount: s.remaining_amount };
+    // Not run when it was cancelled: what the run of the month would have posted then.
+    const posts = s.after === 'put_back' || postsInMonth(s.after === 'cancelled' ? { ...s, remaining_amount: s.left_at_end } : s, monthStart);
+    if (posts && s.after) settledLater.push({ ...schedule, after: s.after, entry: s.entry, entry_date: s.entry_date });
+    if (!s.after || s.after === 'reversed') (posts ? pending : nothingToPost).push(schedule);
   }
+  const missing = pending.length + settledLater.filter((s) => s.after !== 'reversed').length;
 
-  const bloquea = politica.value === 'bloquear' && pending.length > 0;
+  const bloquea = politica.value === 'bloquear' && missing > 0;
   const mensaje: RevisionDeCierre['mensaje'] =
     pending.length === 0
       ? null
@@ -857,6 +890,7 @@ export async function revisionDeAmortizacionAlCierre(
     reaccionDefinida: politica.defined,
     pendientes: pending,
     nothingToPost,
+    settledLater,
     bloquea,
     mensaje,
   };

@@ -54,7 +54,11 @@ provides:
     # under a cent, which no run posts, and a credit a schedule names as its origin counts from
     # the period that holds it; a recognition or a credit reversed after the period, and a schedule
     # cancelled after it, are still read in it, as its ledger holds them. An entry whose reversal was
-    # itself reversed counts again in the three boxes, which used to go on asking for it. No box is added or renamed. Rollback: revert the commit; nothing
+    # itself reversed counts again in the three boxes, which used to go on asking for it. These three and
+    # `benefits-accrued` read the month at its last day: an entry put back, or a schedule cancelled, by a
+    # later date leaves its month incomplete (it read complete), and one reversed by a later date leaves it
+    # incomplete without asking for a run, which would post the month twice; the text says which of the two
+    # it is. No box is added or renamed. Rollback: revert the commit; nothing
     # is migrated.
     # CONTRACT: POST /v1/payroll/pay-runs answers 409 RESOURCE_ALREADY_EXISTS when the period
     # already has a run of type `regular` that is not voided and the new one is regular too
@@ -589,6 +593,11 @@ provides:
     # The entry of a pay run put back the same way counts as paid: `payroll accrue` takes off what
     # it paid over a provision, and the settlement of a worker no longer owes that bonus again.
     # `filing post --form iva` and the close of the VAT proration refuse to propose such a month twice.
+    # Reversing or voiding, by any door, the reversal of an entry of these runs or of `payroll accrue` answers
+    # 422 MONTH_NOT_PUT_BACK (exit code 5), before writing, when the month was run again since or its schedule was
+    # cancelled: the schedule no longer remembers the first entry, and the month could be posted twice.
+    # `closing explain` of the four boxes gains `after` (put_back, cancelled, reversed), `entry` and `entry_date`
+    # in the rows a later date settled, and only in those.
     # Nothing posted before is touched. Rollback: revert the commit;
     # nothing is migrated.
     # CONTRACT (MNE-001-914, #308): under the new panel key provisional_isr_customer_advances

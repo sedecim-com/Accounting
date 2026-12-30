@@ -135,7 +135,14 @@ mnemosine depreciation post --period 2026-08
 
 `--capitalized yes` dice que el costo **ya** está cargado en la cuenta de activo —porque el CFDI se capitalizó al ingerirlo— y entonces `asset create` no escribe póliza: una segunda duplicaría el activo. Si `asset create` te dice que la entidad no tiene clases de activo, siémbralas una vez con `asset category seed`. Una clase que la siembra no trae —una licencia de software, una mejora a un local arrendado— se da de alta con `asset category create "Licencias de software" --life-months 36 --asset-account 1320 --accum-account 1329 --expense-account 6150`, y la corrida la amortiza como a las demás. Un terreno no se deprecia: su clase se crea con `--non-depreciable` y sin vida (`asset category create Terrenos --non-depreciable --asset-account 1250 --accum-account 1290 --expense-account 6140`), y la corrida y esta partida lo dejan fuera. La severidad de esta partida la fija la política `depreciacion_faltante_al_cierre`.
 
-Una póliza de depreciación reversada o anulada (`entry reverse`, `entry void`) deja de contar: la ficha del activo baja en ese momento, esta partida vuelve a señalar al activo y `depreciation post` contabiliza otra vez el mes de ese activo, una sola vez. Si lo que reversas es esa reversa, el mes vuelve a contar y nada lo contabiliza de nuevo. La reversa lleva la fecha que tú le des (`--date`) y la anulación la de hoy: si cae en otro mes, el espejo queda en ese mes y el cargo nuevo en el mes original.
+Una póliza de depreciación reversada o anulada (`entry reverse`, `entry void`) deja de contar: la ficha del activo baja en ese momento, esta partida vuelve a señalar al activo y `depreciation post` contabiliza otra vez el mes de ese activo, una sola vez. Si lo que reversas es esa reversa, el mes vuelve a contar y nada lo contabiliza de nuevo. Pero si entre tanto corriste el mes otra vez, la primera póliza ya no se puede devolver: `entry reverse` se niega antes de escribir (`MONTH_NOT_PUT_BACK`) y lo que se devuelve es la póliza de la última corrida.
+
+La reversa lleva la fecha que tú le des (`--date`) y la anulación la de hoy. Esta partida y las de pagos anticipados, ingresos diferidos y prestaciones leen el mes a su último día, así que una reversa con fecha de otro mes no lo corrige:
+
+- **Reversada en julio, la depreciación de junio sigue en junio.** Correrla otra vez la cargaría dos veces en junio y la restaría en julio. Si el cargo de junio estaba bien, reversa esa reversa. Si estaba mal, haz lo mismo y reversa después la póliza con fecha de junio (`--date`).
+- **Devuelta en julio, a junio le falta.** La corrida no la pide porque el cargo ya está en julio. Para tenerla en junio, reversa antes la póliza de julio y corre junio.
+
+La partida lo dice y `closing explain` nombra la póliza y su fecha. Un calendario que se canceló en julio sin haber corrido junio cuenta igual: lo de junio salió con la cancelación.
 
 Un activo mal capturado se corrige con `asset edit` mientras no tenga depreciación contabilizada: costo, desecho, vida, métodos, fechas y cuentas, siempre con `--reason`, y la bitácora guarda el valor anterior, el nuevo y el motivo.
 

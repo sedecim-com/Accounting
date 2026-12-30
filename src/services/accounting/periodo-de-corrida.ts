@@ -176,6 +176,35 @@ export function ledgerHoldsEntrySql(id: string, entity: string, inCut = 'true'):
 }
 
 /**
+ * MNE-001-1433 · SQL: the ledger of the month that ends on `end` holds what the
+ * entry `id` posted. By date: the adjustment period shares the last day, and what
+ * it holds of its month counts for both. What the month owes is asked of its own
+ * ledger; whether a run may post it, of the ledger as it stands (`entryStands`).
+ */
+export const heldByEndSql = (id: string, entity: string, end: string): string =>
+  ledgerHoldsEntrySql(id, entity, `je.entry_date <= ${end}::date`);
+
+/** MNE-001-1433 · SQL: number and date (`entry`, `entry_date`) of the last reversal of the entry `id`, or its own. */
+export const lastOfChainSql = (id: string, entity: string): string =>
+  `(WITH RECURSIVE last AS (
+      SELECT f.id, f.reversed_by_entry_id FROM journal_entries f WHERE f.id = ${id} AND f.entity_id = ${entity}
+      UNION ALL
+      SELECT m.id, m.reversed_by_entry_id FROM last JOIN journal_entries m ON m.id = last.reversed_by_entry_id AND m.entity_id = ${entity}
+    ) SELECT m.entry_number AS entry, to_char(m.entry_date, 'YYYY-MM-DD') AS entry_date
+        FROM last JOIN journal_entries m ON m.id = last.id WHERE last.reversed_by_entry_id IS NULL)`;
+
+/**
+ * MNE-001-1433 · Why the ledger of a month and the ledger of today disagree about it: its entry was
+ * `put_back` by a later date, or its schedule `cancelled` by one, and the month does not have it; or it
+ * was `reversed` by a later date, and the month still has it. In none of the three is it run again.
+ */
+export interface SettledLater {
+  after: 'put_back' | 'cancelled' | 'reversed';
+  entry: string;
+  entry_date: string;
+}
+
+/**
  * CONTRACT (MNE-001-1433): THE PERIOD OF A RUN THAT POSTS A MONTH, OR ITS REFUSAL.
  *
  * Depreciation, prepaid amortization and deferred revenue index their calendar

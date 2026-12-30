@@ -161,6 +161,8 @@ const BLOCKED_CODES = new Set([
   // MNE-001-645: `year carry-forward run` is refused by the state of a period,
   // the one it carries from (not sealed) or the one it writes (sealed).
   'CARRY_SOURCE_NOT_SEALED', 'CARRY_TARGET_SEALED',
+  // MNE-001-1433: the month this reversal would put back was run again since.
+  'MONTH_NOT_PUT_BACK',
   // MNE-001-952: a document's entry is corrected by its document's command.
   'DOCUMENT_ENTRY_HAS_ITS_OWN_DOOR',
 ]);

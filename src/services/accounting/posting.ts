@@ -946,6 +946,13 @@ export async function reverseWithinTransaction(
     }
   }
 
+  // CONTRACT (MNE-001-1433): nor is a mirror, when the month it would put back
+  // was run again since, or its schedule was cancelled.
+  if (entry.reverses_entry_id) {
+    const { refuseReturnOfReplacedInstalment } = await import('../accruals/instalment-return.js');
+    await refuseReturnOfReplacedInstalment(client, entry);
+  }
+
   const linesResult = await client.query<JournalEntryLine>(
     'SELECT * FROM journal_entry_lines WHERE journal_entry_id = $1 ORDER BY line_number',
     [entry.id]

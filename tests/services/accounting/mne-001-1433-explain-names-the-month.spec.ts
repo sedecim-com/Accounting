@@ -7,7 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../../src/database/connection.js', () => ({ query: vi.fn(), withTransaction: vi.fn(), currentTenant: vi.fn(() => 'ten-1') }));
 vi.mock('../../../src/services/accruals/prepaid-service.js', () => ({
-  revisionDeAmortizacionAlCierre: vi.fn(() => Promise.resolve({ pendientes: [{ id: 's-1' }] })),
+  revisionDeAmortizacionAlCierre: vi.fn(() => Promise.resolve({ pendientes: [{ id: 's-1' }], settledLater: [] })),
   deferredRevenueBacking: vi.fn(() => Promise.resolve([
     { accountId: 'a-1', ledger: '-1000.0000', scheduled: '0.0000' }, { accountId: 'a-2', ledger: '5.0000', scheduled: '5.0000' },
   ])),

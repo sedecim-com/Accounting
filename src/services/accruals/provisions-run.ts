@@ -3,8 +3,11 @@ import Decimal from 'decimal.js';
 import { query, withTransaction } from '../../database/connection.js';
 import { createJournalEntry, attestEntryAsync } from '../accounting/posting.js';
 import {
+  heldByEndSql,
+  lastOfChainSql,
   periodoDeLaCorrida,
   type PeriodoDeCorrida,
+  type SettledLater,
 } from '../accounting/periodo-de-corrida.js';
 import { getPolicy, getPolicyNumber, exigirPisoLegal } from '../policy/policy-service.js';
 import { ValidationError, reasonOf, type KeyedText } from '../../utils/errors.js';
@@ -20,6 +23,7 @@ import {
   resolveBenefitTerms,
   type ResolvedBenefitTerms,
 } from '../payroll/mx/employee-benefit-terms.js';
+import { lockMonthOf } from './month-lock.js';
 import { RENGLON_VIGENTE, entryStands, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
@@ -788,6 +792,8 @@ export async function runMonthlyProvisions(
   const cuentas = await cuentasDeProvisiones(entityId);
 
   const entryId = await withTransaction(async (client) => {
+    // MNE-001-1433 · the reversal that would put an earlier entry of this month back waits for this, or this for it.
+    await lockMonthOf(client, 'benefit_provision', fiscalPeriodId, entityId);
     // EL ASIENTO PRIMERO Y LAS FILAS DESPUÉS con su id: lo exige el CHECK
     // `provision_posteada_con_asiento` de la 079, y es el orden correcto — una
     // fila que dice estar en el mayor sin poder decir dónde es indistinguible
@@ -952,6 +958,30 @@ export async function runMonthlyProvisions(
     paidOverProvision: plan.paidOverProvision,
     pendingPayRuns: plan.pendingPayRuns,
   };
+}
+
+/**
+ * MNE-001-1433 · The workers whose accrual of the month a later date settled: `put_back` by one, and the
+ * month does not have it; or `reversed` by one, and it still has it. The box names them, and asks for no run.
+ */
+export async function provisionsSettledLater(
+  entityId: string,
+  period: { id: string; end: string }
+): Promise<Array<{ employee_id: string; employee_number: string; employee: string } & SettledLater>> {
+  const r = await query<{ employee_id: string; employee_number: string; employee: string } & SettledLater>(
+    `SELECT x.employee_id, e.employee_number, TRIM(CONCAT_WS(' ', e.first_name, e.last_name)) AS employee,
+            CASE WHEN x.live THEN 'put_back' ELSE 'reversed' END AS after, changed.entry, changed.entry_date
+       FROM (SELECT s.employee_id, s.entity_id, s.journal_entry_id, ${RENGLON_VIGENTE} AS live,
+                    s.is_posted AND ${heldByEndSql('s.journal_entry_id', 's.entity_id', '$3')} AS held
+               FROM benefit_provision_schedules s
+              WHERE s.entity_id = $1 AND s.fiscal_period_id = $2) x
+       JOIN employees e ON e.id = x.employee_id AND e.entity_id = x.entity_id
+       JOIN LATERAL ${lastOfChainSql('x.journal_entry_id', 'x.entity_id')} changed ON true
+      WHERE x.live <> x.held
+      ORDER BY e.employee_number COLLATE "C"`,
+    [entityId, period.id, period.end]
+  );
+  return r.rows;
 }
 
 /**

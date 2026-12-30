@@ -202,6 +202,11 @@ export const ES: Record<keyof typeof EN, string> = {
     'La póliza {entry} es de un documento ({source}): reversarla o anularla sola regresaría el mayor con el documento intacto, y la DIOT y el papel del IVA lo seguirían contando. Corrígela desde el documento con mnemosine {command}, que reversa esta póliza junto con él. No se escribió nada.',
   'error.ASSET_CARD_NOT_REFRESHED':
     'La póliza {entry} es de depreciación y su activo no está en esta entidad: la reversión no se aplicó',
+  // MNE-001-1433 (instalment-return.ts)
+  'error.MONTH_NOT_PUT_BACK.posted_again':
+    'La póliza {entry} no se reversa: devolvería la {original}, cuyo mes se corrió otra vez después de reversarla. El calendario sólo recuerda la póliza posterior, así que el mes podría quedar contabilizado dos veces. Devuelve esa póliza posterior (reversa su reversa) o corre el mes otra vez. No se escribió nada.',
+  'error.MONTH_NOT_PUT_BACK.cancelled':
+    'La póliza {entry} no se reversa: devolvería la {original}, una cuota de un calendario que se canceló después, y lo que al calendario le quedaba, incluido ese mes, ya salió con la cancelación. No se escribió nada.',
   'error.ALREADY_VOID': 'La póliza ya está anulada',
   'error.POLICY_VALUE_UNKNOWN': '{policy} = "{value}" no es un valor que este sistema conozca ({known}); no se aplicó nada.',
   // MNE-001-956; see en.ts
@@ -408,6 +413,7 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.close.warning.rep_parked': '{count} REP(s) aparcados en needs_review',
   'accounting.close.warning.payment_method_unknown':
     '{count} cobro(s) de facturas timbradas sin método de pago conocido: el mayor las trató como PUE; si alguna fue PPD, su REP es obligación propia (rep missing list --direction issued)',
+  'accounting.close.box.depreciation_posted': 'Depreciación calculada y contabilizada',
   'accounting.close.box.prepaid_amortized': 'Gastos anticipados amortizados en el periodo',
   'accounting.close.box.deferred_revenue_recognized': 'Ingreso diferido reconocido y respaldado en el periodo',
   'accounting.close.box.benefits_accrued': 'Prestaciones a los empleados devengadas en el periodo',
@@ -419,6 +425,10 @@ export const ES: Record<keyof typeof EN, string> = {
   'accounting.close.box.year_attestations_signed': 'Negocio en marcha, hechos posteriores y entorno inflacionario atestados',
   'accounting.close.part.prepaid_pending':
     '{count, plural, one {# calendario de gasto anticipado} other {# calendarios de gasto anticipado}} sin amortizar en {period} (prepaid run)',
+  'accounting.close.part.month_moved_out':
+    '{count} con su póliza de {period} en una fecha posterior: {period} no la tiene, y correr otra vez el mes la contaría dos veces. Para tenerla en {period}, reversa antes esa póliza posterior (closing explain la nombra)',
+  'accounting.close.part.month_reversed_later':
+    '{count, plural, one {# reversado} other {# reversados}} después de {period}, que todavía lo tiene: correr otra vez el mes lo contabilizaría ahí dos veces. Si el mes estaba bien, reversa esa reversa posterior (closing explain la nombra)',
   'accounting.close.part.deferred_pending':
     '{count, plural, one {# calendario de ingreso diferido} other {# calendarios de ingreso diferido}} sin reconocer en {period} (deferred-revenue run)',
   'accounting.close.part.deferred_apart': '{account}: {ledger} en el mayor, {scheduled} en calendarios ({apart} de diferencia)',

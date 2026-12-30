@@ -11,6 +11,7 @@ import {
 import { ValidationError, reasonOf, type AppError, type KeyedText } from '../../utils/errors.js';
 import { JournalEntryType } from '../../types/index.js';
 import { indiceDeCalendario, primerDiaDelMes } from '../assets/depreciation-math.js';
+import { lockMonthOf } from './month-lock.js';
 import {
   amountToPost,
   calcularAmortizacion,
@@ -335,6 +336,8 @@ async function devengarUnAnticipo(a: {
   const acumulada = devengado.plus(monto);
 
   const entryId = await withTransaction(async (client) => {
+    // MNE-001-1433 · the reversal that would put an earlier entry of this month back waits for this, or this for it.
+    await lockMonthOf(client, SOURCE_TYPE_OF_KIND[anticipo.kind], anticipo.id, entityId);
     // El asiento PRIMERO y la fila después con su id: lo exige el CHECK
     // `amortizacion_posteada_con_asiento` de la 059.
     //

@@ -10,6 +10,7 @@ import {
   UNSEALED_PERIODS_OF_YEAR,
   type CloseCheckCode,
   type SubledgerCode,
+  askedOfTheAccrual,
   getPeriodCloseStatus,
   readSubledgerSide,
   staleOpenings,
@@ -21,8 +22,8 @@ import { MAPPING_SCHEMES } from './account-service.js';
 import { censusWithholdingLayout, describeWithholdingPlan, needsSync } from './withholding-accounts.js';
 import { censusRiskPremiumOfNextPeriod } from '../payroll/mx/risk-premium-of-next-period.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
-import { deferredRevenueBacking, revisionDeAmortizacionAlCierre } from '../accruals/prepaid-service.js';
-import { LIVE_ROW, assetsOwingNothing, inquilinoDeLaEntidad } from '../assets/depreciation.js';
+import { deferredRevenueBacking, revisionDeAmortizacionAlCierre, type RevisionDeCierre } from '../accruals/prepaid-service.js';
+import { LIVE_ROW, assetsOwingNothing, inquilinoDeLaEntidad, settledLaterSql } from '../assets/depreciation.js';
 import { reconcileInventory } from '../inventory/reconcile.js';
 import { reconcileAssetRegister } from '../assets/asset-reconcile.js';
 import { getPolicy } from '../policy/policy-service.js';
@@ -30,7 +31,7 @@ import { reconcileCensus } from '../sat-census/reconcile.js';
 import { entityScope } from '../../database/scope.js';
 import { listPaymentsAwaitingRep, watchedAtClose } from './rep-expected.js';
 import { unrevaluedBalancesAtClose } from './fx-revaluation.js';
-import { planMonthlyProvisions } from '../accruals/provisions-run.js';
+import { planMonthlyProvisions, provisionsSettledLater } from '../accruals/provisions-run.js';
 import { BENEFIT_PAYMENT_POLICY } from '../payroll/common/benefit-payment.js';
 import type { Language, MessageParams, TranslationKey } from '../../i18n/index.js';
 
@@ -178,6 +179,12 @@ async function monthAskedAbout(entityId: string, periodId: string): Promise<{ mo
     [entityId, periodId]
   );
   return r.rows[0] ? { month: r.rows[0].month } : {};
+}
+
+/** The schedules of a box, as it counts them: those the month owes, then those a later date settled, with its entry (MNE-001-1433). */
+function scheduleRows({ pendientes, settledLater }: RevisionDeCierre): RenglonOfensor[] {
+  const settled = new Set(settledLater.map((s) => s.id));
+  return [...pendientes.filter((p) => !settled.has(p.id)), ...settledLater].map((s) => ({ ...s }));
 }
 
 /**
@@ -382,20 +389,22 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
       `SELECT fa.asset_number, fa.asset_name,
               to_char(fa.acquisition_date, 'YYYY-MM-DD') AS acquisition_date,
               fa.acquisition_cost::text AS acquisition_cost,
+              later.after, later.entry, later.entry_date,
               COUNT(*) OVER()::text AS total_ofensores
          FROM fixed_assets fa
+         LEFT JOIN LATERAL ${settledLaterSql('$2', '(SELECT end_date FROM fiscal_periods WHERE id = $2)')} later ON true
         WHERE fa.entity_id = $1 AND fa.status = 'active' AND NOT fa.non_depreciable
-          AND NOT EXISTS (
+          AND (later.after IS NOT NULL OR (NOT EXISTS (
             SELECT 1 FROM depreciation_schedules ds
              WHERE ds.asset_id = fa.id AND ${LIVE_ROW}
                AND ${holdsMonthSql('ds.fiscal_period_id', '$2')})
-          AND fa.id <> ALL($4::uuid[])
+          AND fa.id <> ALL($4::uuid[])))
         ORDER BY fa.asset_number COLLATE "C"
         LIMIT $3`,
       [entityId, periodId, limit, owingNothing]
     );
     const month = await monthAskedAbout(entityId, periodId);
-    return { ...found, renglones: found.renglones.map((r) => ({ ...month, ...r })) };
+    return { ...found, renglones: found.renglones.map(({ after, entry, entry_date, ...r }) => ({ ...month, ...r, ...(after ? { after, entry, entry_date } : {}) })) };
   },
 
   // The same review the checklist box reads (`prepaidAmortizedCheck`), so
@@ -403,10 +412,8 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
   'prepaid-amortized': async (entityId, periodId, limit) => {
     const review = await revisionDeAmortizacionAlCierre(entityId, periodId);
     const month = await monthAskedAbout(entityId, periodId);
-    return {
-      total: review.pendientes.length,
-      renglones: review.pendientes.slice(0, limit).map((p) => ({ ...month, ...p })),
-    };
+    const rows = scheduleRows(review).map((p) => ({ ...month, ...p }));
+    return { total: rows.length, renglones: rows.slice(0, limit) };
   },
 
   // MNE-001-299 · the same two reads the box makes: the schedules that owe
@@ -425,7 +432,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
       : [];
     const month = await monthAskedAbout(entityId, periodId);
     const rows: RenglonOfensor[] = [
-      ...review.pendientes.map((p) => ({ ...month, ...p })),
+      ...scheduleRows(review).map((p) => ({ ...month, ...p })),
       ...apart.map((b) => ({ ...month, account_id: b.accountId, ledger: b.ledger, scheduled: b.scheduled })),
     ];
     return { total: rows.length, renglones: rows.slice(0, limit) };
@@ -438,7 +445,8 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
     if (!month) return { total: 0, renglones: [] };
     const treatment = await getPolicy({ tenantId: month.tenantId, entityId }, BENEFIT_PAYMENT_POLICY);
     if (treatment.value === 'expense_on_payment') return { total: 0, renglones: [] };
-    const plan = await planMonthlyProvisions(entityId, periodId);
+    const settled = await provisionsSettledLater(entityId, { id: periodId, end: month.end });
+    const plan = askedOfTheAccrual(await planMonthlyProvisions(entityId, periodId), settled);
     const rows: RenglonOfensor[] = [
       ...plan.rows.map((r) => ({
         employee_number: r.worker.employee_number,
@@ -448,6 +456,7 @@ const RUNNERS: Record<CloseCheckCode, Runner> = {
         prima_vacacional: r.provision.prima_vacacional,
         total: r.provision.total,
       })),
+      ...settled.map(({ employee_id: _id, ...s }) => ({ ...s })),
       ...plan.errors.map((finding) => ({ finding: textIn(finding, language) })),
     ];
     return { total: rows.length, renglones: rows.slice(0, limit) };

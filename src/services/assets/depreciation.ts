@@ -26,13 +26,16 @@ import {
   type RowToPost,
 } from './depreciation-math.js';
 import {
+  heldByEndSql,
   holdsMonthSql,
+  lastOfChainSql,
   ledgerHoldsEntrySql,
   monthIdSql,
   monthOfTheRun,
   monthRefusal,
   type PeriodoDeCorrida,
 } from '../accounting/periodo-de-corrida.js';
+import { lockMonthOf } from '../accruals/month-lock.js';
 import { taxStartOf } from './tax-months.js';
 
 // ============================================================
@@ -372,6 +375,23 @@ const backedBy = (asset: string): string => ledgerHoldsEntrySql('ds.journal_entr
 export const LIVE_ROW = `ds.is_posted = true AND ${backedBy('fa')}`;
 /** A posted row whose entry was reversed or voided. Aliases `ds` and `fa`. */
 export const DEAD_ROW = `ds.is_posted = true AND NOT ${backedBy('fa')}`;
+
+/**
+ * MNE-001-1433 · SQL: what a later date settled of the month of asset `fa`, as the columns of
+ * `SettledLater`: `put_back` when the ledger holds it today and not at the end of the month
+ * (`end`), `reversed` when it is the other way round. No row when the two agree.
+ */
+export const settledLaterSql = (period: string, end: string): string =>
+  `(SELECT x.after, changed.entry, changed.entry_date
+      FROM (SELECT MAX(CASE WHEN live THEN 'put_back' ELSE 'reversed' END) AS after, (array_agg(journal_entry_id))[1] AS source
+              FROM (SELECT ds.journal_entry_id, ${backedBy('fa')} AS live, ${heldByEndSql('ds.journal_entry_id', 'fa.entity_id', end)} AS held,
+                           bool_or(${backedBy('fa')}) OVER () AS any_live,
+                           bool_or(${heldByEndSql('ds.journal_entry_id', 'fa.entity_id', end)}) OVER () AS any_held
+                      FROM depreciation_schedules ds
+                     WHERE ds.asset_id = fa.id AND ds.is_posted AND ${holdsMonthSql('ds.fiscal_period_id', period)}) d
+             WHERE d.any_live <> d.any_held AND (d.live OR d.held)) x
+      JOIN LATERAL ${lastOfChainSql('x.source', 'fa.entity_id')} changed ON true
+     WHERE x.after IS NOT NULL)`;
 
 /**
  * The asset card is the sum of its LIVE rows, never the theoretical schedule.
@@ -1049,6 +1069,8 @@ export async function runMonthlyDepreciation(
       });
 
       const entryId = await withTransaction(async (client) => {
+        // MNE-001-1433 · the reversal that would put an earlier entry of this month back waits for this, or this for it.
+        await lockMonthOf(client, 'depreciation', asset.id, entityId);
         // El asiento PRIMERO, y la fila después con su id: es el orden que
         // impone el CHECK `depreciacion_posteada_con_asiento` de la 056, y es
         // el correcto —una fila que dice estar posteada sin poder decir dónde
