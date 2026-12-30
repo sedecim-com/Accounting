@@ -42,12 +42,17 @@ export const correlationIdMiddleware: RequestHandler = (req: Request, res: Respo
   logContext.run(ctx, () => {
     // Once auth runs, enrich the store so subsequent logs pick up identity.
     res.on('finish', () => {
-      logger.info('http_request', {
-        method: req.method,
-        path: req.originalUrl,
-        status: res.statusCode,
-        user_id: req.user?.user_id,
-        tenant_id: req.user?.tenant_id,
+      // CONTRACT: the line names its own request (MNE-001-288). `finish` fires in the context
+      // of whatever flushed the socket: on a connection with two requests in flight, an answer
+      // that waited for the one before it was logged under that one's id.
+      logContext.run(ctx, () => {
+        logger.info('http_request', {
+          method: req.method,
+          path: req.originalUrl,
+          status: res.statusCode,
+          user_id: req.user?.user_id,
+          tenant_id: req.user?.tenant_id,
+        });
       });
     });
     next();

@@ -1,6 +1,6 @@
-import type { AddressInfo } from 'node:net';
+import { connect, type AddressInfo } from 'node:net';
 import { Writable } from 'node:stream';
-import express from 'express';
+import express, { type RequestHandler, type Response } from 'express';
 import winston from 'winston';
 import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { query, closeDatabase } from '../../src/database/connection.js';
@@ -46,12 +46,21 @@ const capture = new winston.transports.Stream({
   }),
 });
 
+/** The requests in flight by their id; one that names another in `x-test-after` goes on only when that one has answered. */
+const inFlight = new Map<string, Response>();
+const waitForTheOther: RequestHandler = async (req, res, next) => {
+  inFlight.set(String(req.headers['x-request-id']), res);
+  const other = req.headers['x-test-after'];
+  if (typeof other === 'string') await vi.waitFor(() => expect(inFlight.get(other)?.writableEnded).toBe(true), { timeout: 10_000, interval: 5 });
+  next();
+};
+
 beforeAll(async () => {
   f = await crearInquilino('MNE-001-288 · one request id');
   logger.add(capture);
   // In the order of src/index.ts: the correlation, the language, the audit, the route.
   srv = await levantar(
-    [['/v1', express.Router().use(correlationIdMiddleware, negotiateLocale, auditLogMiddleware).use('/customers', customersRouter).use('/bills', billsRouter)]],
+    [['/v1', express.Router().use(correlationIdMiddleware, negotiateLocale, auditLogMiddleware, waitForTheOther).use('/customers', customersRouter).use('/bills', billsRouter)]],
     { ...sesionDe(f), permissions: ['invoices:read', 'invoices:create', 'bills:approve'] }
   );
 }, 120_000);
@@ -145,6 +154,55 @@ describe('the header, the body, the audit row and the log carry one id', () => {
     expect([b.meta, ...(await auditedAs(two, 'update'))]).toEqual([b.header, b.header]);
     const loggedOf = (id: string) => lines.filter((l) => l.path === `/v1/customers/${id}`).map((l) => l.request_id);
     await vi.waitFor(() => expect([loggedOf(one), loggedOf(two)]).toEqual([[other], [b.header]]), { timeout: 10_000 });
+  });
+});
+
+/** Sends the requests on one HTTP/1.1 connection without waiting for an answer, and reads the answers in order. */
+async function pipelined(requests: Array<{ path: string; body: Record<string, unknown>; headers: Record<string, string> }>): Promise<Answer[]> {
+  const { hostname, port } = new URL(srv.url);
+  const raw = await new Promise<string>((ok, fail) => {
+    const chunks: Buffer[] = [];
+    const socket = connect(Number(port), hostname, () => {
+      socket.write(requests.map(({ path, body, headers }, i) => {
+        const text = JSON.stringify(body);
+        const all = { host: hostname, 'content-type': 'application/json', 'content-length': String(Buffer.byteLength(text)), connection: i === requests.length - 1 ? 'close' : 'keep-alive', ...headers };
+        return `PATCH /v1/customers${path} HTTP/1.1\r\n${Object.entries(all).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n${text}`;
+      }).join(''));
+    });
+    socket.on('data', (chunk) => chunks.push(chunk));
+    socket.on('error', fail);
+    socket.on('close', () => ok(Buffer.concat(chunks).toString('latin1')));
+  });
+  const answers: Answer[] = [];
+  for (let rest = raw; rest !== ''; ) {
+    const at = rest.indexOf('\r\n\r\n');
+    const head = rest.slice(0, at);
+    const end = at + 4 + Number(/^content-length: (\d+)/im.exec(head)![1]);
+    const { meta } = JSON.parse(rest.slice(at + 4, end)) as { meta: { request_id: string } };
+    answers.push({ status: Number(head.split(' ')[1]), header: /^x-request-id: (.+)$/im.exec(head)![1].trim(), meta: meta.request_id });
+    rest = rest.slice(end);
+  }
+  return answers;
+}
+
+describe('two requests in flight on one connection', () => {
+  const [A, B] = ['77777777-7777-4777-8777-777777777777', '88888888-8888-4888-8888-888888888888'];
+
+  it.each([
+    ['the second has its answer first, and it waits for the first', [{ 'x-test-after': B }, {}]],
+    ['the first has its answer first', [{}, { 'x-test-after': A }]],
+  ])('%s: each one is named by its own id in the four places', async (what, [holdA, holdB]) => {
+    inFlight.clear();
+    const one = (await createCustomer(customer(`One, ${what}`))).customerId!;
+    const two = (await createCustomer(customer(`Two, ${what}`))).customerId!;
+    const [a, b] = await pipelined([
+      { path: `/${one}`, body: { phone: '5550000003' }, headers: { 'x-request-id': A, ...holdA } },
+      { path: `/${two}`, body: { phone: '5550000004' }, headers: { 'x-request-id': B, ...holdB } },
+    ]);
+    const loggedOf = (id: string) => lines.filter((l) => l.path === `/v1/customers/${id}`).map((l) => l.request_id);
+    await vi.waitFor(() => expect([loggedOf(one), loggedOf(two)].map((ids) => ids.length)).toEqual([1, 1]), { timeout: 10_000 });
+    expect([a.status, a.header, a.meta, ...(await auditedAs(one, 'update')), ...loggedOf(one)]).toEqual([200, A, A, A, A]);
+    expect([b.status, b.header, b.meta, ...(await auditedAs(two, 'update')), ...loggedOf(two)]).toEqual([200, B, B, B, B]);
   });
 });
 

@@ -422,7 +422,8 @@ provides:
     # CONTRACT (MNE-001-288, #1383, breaking for a caller whose id is not a UUID): one request
     # id. On /v1 `meta.request_id` and audit_log.request_id are now the value of the
     # X-Request-Id response header and of the log lines; they carried a second uuid, made by
-    # the audit middleware. The inbound x-request-id is kept, as sent, when it is one UUID (the
+    # the audit middleware. The `http_request` line of an answer that waited for another on the
+    # same connection has its own id; it had the one of the other. The inbound x-request-id is kept, as sent, when it is one UUID (the
     # audit row stores it in lower case); any other text, or a header sent twice, used to be
     # echoed and logged and is now replaced by a new uuid, which the answer names. The answer to
     # a retry with the same Idempotency-Key says in meta.request_id the id of the retry; it said
