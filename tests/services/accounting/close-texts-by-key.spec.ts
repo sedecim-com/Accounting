@@ -43,7 +43,7 @@ vi.mock('../../../src/services/assets/asset-reconcile.js', () => ({
   reconcileAssetRegister: vi.fn(() => Promise.resolve({ rows: [], as_of: '2026-07-31' })),
 }));
 vi.mock('../../../src/services/accounting/fx-revaluation.js', () => ({ unrevaluedBalancesAtClose: vi.fn(() => Promise.resolve([])) }));
-vi.mock('../../../src/services/accruals/provisions-run.js', () => ({ planMonthlyProvisions: vi.fn() }));
+vi.mock('../../../src/services/accruals/provisions-run.js', () => ({ planMonthlyProvisions: vi.fn(), provisionsSettledLater: vi.fn(() => Promise.resolve([])) }));
 
 import { query } from '../../../src/database/connection.js';
 import type { Language } from '../../../src/i18n/index.js';
