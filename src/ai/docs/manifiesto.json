@@ -132,7 +132,7 @@
   },
   "hashes": {
     "src/services/accounting/posting.ts": "6fdc0c9fb889a706682c44d7c75b7d42b0355417",
-    "src/services/accounting/validation.ts": "0020e0587a2e373792549d7b923d82a6cd1571f6",
+    "src/services/accounting/validation.ts": "ca63af3f17fa2291db04425328eba825d8411709",
     "src/services/accounting/fiscal-calendar-service.ts": "b3e9fff121065f7224e83040846e12e6021074c1",
     "src/cli/entry-command.ts": "78eb3f477fc95a3d3e08e80df40a16f598f7c30a",
     "src/services/accounting/iva-cash-basis.ts": "da61d402ae4027dc8c5336e04ff1b2c593403f1e",
@@ -183,7 +183,7 @@
     "src/ai/tools/report-tools.ts": "ae3b01e4ff39ecd109fa1d7161bd16fb03a51c93",
     "src/ai/tools/question-tools.ts": "139e032e35e2a3d5e5406b8c65c4751e8d9a81a8",
     "src/ai/memory-service.ts": "51ffab1e042294ece8d9976beadedbe694d60dfc",
-    "src/services/accruals/ptu.ts": "bf7b7d24cb6306d0301255805b2a46a3a8e51d1b",
+    "src/services/accruals/ptu.ts": "e95e63706cd2815b2ab87c44e5d25396e2f525ac",
     "src/services/accruals/provisions-run.ts": "8dc780402887484d9e4bcc9f763784120cfb1fe4",
     "src/services/accruals/amortization-run.ts": "59eb8163b4074795a9de4a58ca100db722d3dab3",
     "src/services/accruals/prepaid-service.ts": "0dc8f453060f4d0c50d77a669fbf685996061bce",

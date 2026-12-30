@@ -345,8 +345,8 @@ async function checkContinuity(entityId: string): Promise<LedgerFinding[]> {
  *
  * A fiscal year is sealed when its last period (the highest period_number:
  * period 13, or December in a year that kept twelve) is 'hard_close' or
- * 'locked'; that hard close posted the sweep into equity with what the ledger
- * held at that moment, and stamped `hard_close_date`. A month that is not
+ * 'locked' (`isFiscalYearSealed`); that hard close posted the sweep into
+ * equity with what the ledger held at that moment, and stamped `hard_close_date`. A month that is not
  * hard-closed still takes entries (validation.ts, a soft close only warns), so
  * an entry posted to another period of that year afterwards is outside the
  * swept result. `fiscal_years.status` does not mark the seal: under
@@ -384,6 +384,31 @@ async function checkYearSweep(entityId: string, f: LedgerCheckFilters): Promise<
   }));
 }
 
+/**
+ * WHEN A FISCAL YEAR IS SEALED: its last period (the highest period_number) is
+ * 'hard_close' or 'locked'. The one definition (MNE-001-1300), as a SQL
+ * predicate over a row of `fiscal_periods`: TRUE only for the last period of a
+ * sealed year. Never `fiscal_years.status`, which stays 'open' when the year
+ * was sealed over months that are not (see checkYearSweep above). A year whose
+ * last period was reopened is not sealed until it is closed again.
+ *
+ * It does not bound the entity by itself: the caller's query does.
+ *
+ * @param alias alias of `fiscal_periods` in the query.
+ */
+export function isFiscalYearSealed(alias: string): string {
+  // Interpolated, since an identifier cannot be a parameter: validated for that.
+  if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(alias)) {
+    throw new Error(`Invalid table alias for the sealed-year predicate: ${JSON.stringify(alias)}`);
+  }
+  return (
+    `(${alias}.status IN ('hard_close', 'locked')
+      AND NOT EXISTS (SELECT 1 FROM fiscal_periods later
+                       WHERE later.entity_id = ${alias}.entity_id AND later.fiscal_year_id = ${alias}.fiscal_year_id
+                         AND later.period_number > ${alias}.period_number))`
+  );
+}
+
 /** One entry `year-sweep` names: posted to a sealed year after its sweep. */
 export interface LatePosting {
   entry_number: string;
@@ -414,10 +439,7 @@ export async function findLatePostings(
        SELECT last.id, last.fiscal_year_id, last.period_name, last.hard_close_date
          FROM fiscal_periods last
         WHERE last.entity_id = $1
-          AND last.status IN ('hard_close', 'locked') AND last.hard_close_date IS NOT NULL
-          AND NOT EXISTS (SELECT 1 FROM fiscal_periods later
-                           WHERE later.entity_id = last.entity_id AND later.fiscal_year_id = last.fiscal_year_id
-                             AND later.period_number > last.period_number)
+          AND ${isFiscalYearSealed('last')} AND last.hard_close_date IS NOT NULL
           AND ($3::uuid IS NULL OR last.id = $3::uuid)
           AND ($2::uuid IS NULL OR EXISTS (
                 SELECT 1 FROM fiscal_periods c
