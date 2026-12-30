@@ -199,7 +199,7 @@ describe('what the void refuses', () => {
     const note = await giveBack((await sell()).id, { cfdi: uuid.toUpperCase() });
     const r = await refusal(annul(note.id));
     expect(r.key).toBe('credit_note.void.cfdi_in_force');
-    expect(r.en).toContain('cfdi status sync');
+    expect(r.en).toMatch(/`cfdi status show \S+ --refresh`/);
     await query(
       `INSERT INTO xml_documents (entity_id, document_type, cfdi_uuid, cfdi_version, cfdi_fecha, emisor_rfc, receptor_rfc,
          subtotal, total, xml_content, xml_hash, import_source, sat_validation_status)
