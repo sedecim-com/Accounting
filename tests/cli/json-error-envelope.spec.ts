@@ -242,6 +242,9 @@ describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope
     // `chat` has no --format, but the line asked for JSON with it.
     ...[['--format', 'json', '--continue'], ['chat', '--entity', 'X', '--format', 'ndjson']]
       .map((line): [string[], Partial<Envelope>, Partial<Envelope>] => [line, { key: 'cli.error.unknown_option', params: { flag: '--format' } }, {}]),
+    // Commander takes `-l` out of the group and is left with a --format nobody typed alone.
+    [['outbox', '-l-format=json', '--json'], { key: 'cli.error.unknown_option', params: { flag: '--format=json' } }, {}],
+    [['question', '-l-format=csv', '--json'], { key: 'cli.error.unknown_option', params: { flag: '--format=csv' } }, {}],
     // A line of the argument is no remedy, though it starts with an arrow.
     [['bill', 'list', '--json', '--x\n→ y'], { params: { flag: '--x\n→ y' }, message: "error: unknown option '--x\n→ y'", remedy: null }, { message: 'error: no existe la opción «--x\n→ y»', remedy: null }],
     // Line breaks and control characters of an argument stay escaped inside the one line.
@@ -263,7 +266,7 @@ describe('MNE-001-787 · with JSON asked for, a refused line leaves the envelope
     expect(es.message).toBe('error: esa línea no tiene ningún comando que ejecutar; la ayuda de arriba enseña los que hay');
   }, 240_000);
 
-  it.each([[['bill', 'list', '--json', '--help']], [['--version', '--json']]])(
+  it.each([[['bill', 'list', '--json', '--help']], [['--version', '--json']], [['-V-format=json']]])(
     'the help and the version that were asked for are no error: %j',
     async (args) => {
       const r = await run(args);
@@ -320,6 +323,7 @@ describe('MNE-001-787 · without it, the prose of before, byte for byte', () => 
     // The value of --format is what follows it on the line, and none of these is JSON.
     ...[['--format', '--continue', 'json'], ['chat', '--format', '--entity', 'X', 'ndjson'], ['--format', '--continue', '--', 'json']]
       .map((line): [string[], string, string] => [line, "error: unknown option '--format'\n", 'error: no existe la opción «--format»\n']),
+    [['question', '-l-format=csv'], "error: unknown option '--format=csv'\n", 'error: no existe la opción «--format=csv»\n'],
     [['bill', 'show'], "error: missing required argument 'bill'\n", 'error: falta el argumento obligatorio «bill»\n'],
     [
       ['bill', 'list', '--limit', 'x'],

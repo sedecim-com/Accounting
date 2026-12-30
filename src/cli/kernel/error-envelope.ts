@@ -109,19 +109,26 @@ export function outputFlagsOf(argv: readonly string[], root: Command, toDefault 
   // The same line again, each of its `--format` carrying its own place instead
   // of a value. No command on the way declares it, or it would not be left, so
   // Commander does the same with it and what is left tells the places.
-  const placed = walk(argv.map((arg, at) => (FORMAT_FLAG.test(arg) ? `--format=${String(at)}` : arg)), root, toDefault);
+  const placed = walk(argv.map((arg, at) => arg.replace(TYPED_FORMAT, `$1=${String(at)}`)), root, toDefault);
   for (const arg of typed(placed.rest)) {
     if (arg === '--json') json = true;
     else if (FORMAT_FLAG.test(arg)) {
       const at = Number(arg.slice('--format='.length));
-      format = (argv[at] === '--format' ? argv[at + 1] : argv[at].slice('--format='.length)) ?? format;
+      format = TYPED_FORMAT.exec(argv[at])?.[2] ?? argv[at + 1] ?? format;
     }
   }
   return { json, format };
 }
 
-/** `--format`, with its value attached or not. */
+/** `--format` as Commander leaves it, with its value attached or not. */
 const FORMAT_FLAG = /^--format(?:=|$)/;
+
+/**
+ * An argument Commander may leave a `--format` of: the flag itself, or a group of
+ * short options that ends in it. From `-l-format=json` it takes `-l` and leaves
+ * `--format=json`, an argument nobody typed. The value is the second group.
+ */
+const TYPED_FORMAT = /^(-[^-]*-format)(?:=([^]*))?$/;
 
 /** What is left of a line up to its `--`: after it everything is data. */
 function typed(rest: readonly string[]): readonly string[] {

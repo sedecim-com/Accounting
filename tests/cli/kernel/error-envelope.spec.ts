@@ -346,6 +346,63 @@ describe('MNE-001-787 · the output flags of a line nobody has parsed yet', () =
     }
   });
 
+  // Commander takes the short options of a group one by one, and what is left of it may be a flag nobody typed alone.
+  it.each<[string[], boolean]>([
+    [['outbox', '-l-format=json'], true],
+    [['outbox', '-l-format=json', '--json'], true],
+    [['outbox', '-l-format', 'ndjson'], true],
+    [['outbox', '-l-format=csv'], false],
+    [['outbox', '-l-format', '-l', 'json'], false],
+    [['outbox', '-l-format'], false],
+    [['outbox', '-l-json'], true],
+    [['outbox', '-l-format=json', '-l-format=csv'], false],
+    [['outbox', '-l-format=csv', '--format=json'], true],
+    [['outbox', '--format=json', '-l-format=csv'], false],
+    [['outbox', '-l', '--', '-l-format=json'], false],
+    [['outbox', '-l-format='], false],
+    [['outbox', '-l-format=json-format=csv'], false],
+    [['question', '-l-format=csv', '--json'], true],
+    [['question', '-l-format=csv'], false],
+    [['-V-format=json'], true],
+    // An option with a value takes what is left of the group, and an unknown one leaves it whole.
+    [['-e-format=json'], false],
+    [['outbox', '-lz-format=json'], false],
+  ])('a --format at the end of a group of short options: %j → %s', (argv, expected) => {
+    setErrorOutput(outputFlagsOf(argv, program));
+    expect(machineErrorOutput()).toBe(expected);
+  });
+
+  it('every short line with groups reads as the same line with its options apart', () => {
+    const root = new Command('p');
+    root.command('talk', { isDefault: true }).option('-q, --quiet').option('-r, --raw').option('-e, --entity <name>').option('-c, --check [names]');
+    const apart: Record<string, string[]> = {
+      '-q-format=json': ['-q', '--format=json'], '-qr-format=csv': ['-q', '-r', '--format=csv'], '-q-format': ['-q', '--format'],
+      '-r-json': ['-r', '--json'], '-qe-format=json': ['-q', '-e-format=json'], '-qz-format=json': ['-q', '-z-format=json'],
+    };
+    const words = [...Object.keys(apart), '--format', '--format=json', '--format=csv', 'json', 'x', '-e', '-c', '--'];
+    let lines: string[][] = [[]];
+    let asked = 0;
+    for (let length = 1; length <= 4; length++) {
+      lines = lines.flatMap((line) => words.map((word) => [...line, word]));
+      for (const line of lines) {
+        // The word after a -e is its value, whatever it spells: it stays whole.
+        const same: string[] = [];
+        for (let at = 0; at < line.length; at++) {
+          if (line[at] === '--') { same.push(...line.slice(at)); break; }
+          if (line[at] === '-e') { same.push(...line.slice(at, at + 2)); at++; }
+          else same.push(...(apart[line[at]] ?? [line[at]]));
+        }
+        const read = outputFlagsOf(line, root);
+        // A --format takes the word after it whole, and only its first option when that word is a group: neither is a format.
+        const format = (said: string | undefined) => (said === 'json' || said === 'csv' ? said : undefined);
+        const alone = outputFlagsOf(same, root);
+        if (read.json !== alone.json || format(read.format) !== format(alone.format)) expect.fail(`${line.join(' ')}: ${JSON.stringify([read, alone])}`);
+        if (read.json || read.format === 'json') asked++;
+      }
+    }
+    expect(asked).toBeGreaterThan(5000);
+  });
+
   it('reading a line sets no option of the command', () => {
     const list = program.commands.find((c) => c.name() === 'bill')!.commands.find((c) => c.name() === 'list')!;
     const before = { ...list.opts() };
