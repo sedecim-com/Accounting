@@ -242,7 +242,7 @@ describe('MNE-001-1434 · a month charged in place of another', () => {
 
   it('a move of a run not approved holds up no month another paycheck charges, and one with nothing to charge does not repeat it', () => {
     const october3 = { ...charged(), paycheck_id: 'b' };
-    const moving = { ...due, ...amounts(0), paycheck_id: 'a', counted: ['b'], sealed: false, settled_months: [], quota_months: quotaMonthsLeft(due, [october3], amounts(0)) };
+    const moving = { ...due, ...amounts(0), paycheck_id: 'a', sealed: false, settled_months: [], quota_months: quotaMonthsLeft(due, [october3], amounts(0)) };
     const all = [october3, moving];
     // The date is 3 October again: six days owed, three charged.
     const six = paycheck('2026-09-28', '2026-10-03', amounts(6));
@@ -286,7 +286,7 @@ describe('MNE-001-1434 · a month charged in place of another', () => {
       imss_employee: '30', imss_employer: '270', infonavit_employer: '75', infonavit_credit: '180',
       owed: { employee: `${10 * days}`, employer: `${90 * days}`, infonavit: `${25 * days}`, credit: `${60 * days}` },
     });
-    const moving = (sealed: boolean) => ({ ...of({ ...due, ...amounts(0), quota_months: quotaMonthsLeft(due, [charged()], amounts(0)) }), counted: ['p'], sealed, elsewhere: owed(3) });
+    const moving = (sealed: boolean) => ({ ...of({ ...due, ...amounts(0), quota_months: quotaMonthsLeft(due, [charged()], amounts(0)) }), sealed, elsewhere: owed(3) });
     expect(quotaGaps([moving(false), of(charged())])).toEqual([]);
     const six = paycheck('2026-09-28', '2026-10-03', amounts(6));
     const later = { ...of({ ...six, ...amounts(3), quota_months: quotaMonthsLeft(six, [charged()], amounts(3)) }), sealed: true, elsewhere: owed(6) };
@@ -308,18 +308,15 @@ describe('MNE-001-1434 · a month charged in place of another', () => {
       imss_employee: '20', imss_employer: '180', infonavit_employer: '50', infonavit_credit: '120', owed: { employee: '30', employer: '270', infonavit: '75', credit: '180' },
     };
     const b = of(october2, { paycheck_id: 'b', sealed: true });
-    const moving = (more: Partial<PeriodPaycheck>) => of({ ...due, ...amounts(1), quota_months: months }, { elsewhere: three, counted: ['b'], ...more });
+    const moving = (more: Partial<PeriodPaycheck>) => of({ ...due, ...amounts(1), quota_months: months }, { elsewhere: three, ...more });
     const lacksTwo = [{ month: '2026-09', employee: '20.00', employer: '180.00', infonavit: '50.00', credit: '120.00' }];
-    expect(quotaGaps([moving({ settled_months: [] }), b])).toEqual([]);
-    expect(quotaGaps([moving({ settled_months: ['2026-09'] }), b])).toEqual([]);
-    expect(quotaGaps([moving({ settled_months: ['2026-10'] }), b])).toEqual(lacksTwo);
+    // Which runs would be refused, and because of whom, is asked of the database: the integration spec has the cases.
+    expect(quotaGaps([moving({ refused: false }), b])).toEqual([]);
+    expect(quotaGaps([moving({ refused: true }), b])).toEqual(lacksTwo);
     // Approved, it was moved, and a later deposit pays what October had left.
-    expect(quotaGaps([moving({ settled_months: ['2026-10'], sealed: true }), b])).toEqual([]);
-    // Beside an approved paycheck neither of the two counted.
-    expect(quotaGaps([moving({ counted: [] }), b])).toEqual(lacksTwo);
-    expect(quotaGaps([moving({ counted: [] }), { ...b, counted: ['a'] }])).toEqual([]);
+    expect(quotaGaps([moving({ settled_months: ['2026-10'], sealed: true, refused: false }), b])).toEqual([]);
     // Who charges nothing reads the same.
-    expect(housing(othersCounted([moving({ settled_months: ['2026-10'] })], amounts(0))[0].quota_months)).toEqual([['2026-09', 1, '25.00'], ['2026-10', 0, '0.00']]);
+    expect(housing(othersCounted([moving({ refused: true })], amounts(0))[0].quota_months)).toEqual([['2026-09', 1, '25.00'], ['2026-10', 0, '0.00']]);
   });
 
   it('it is not taken from a run nobody approved, nor from a month already settled, and that is said', () => {
@@ -371,7 +368,7 @@ describe('MNE-001-1434 · a month charged in place of another', () => {
     } };
     expect(quotaGaps([zero, of(charged())], '2026-09-30')).toEqual([{ month: '2026-09', employee: '30.00', employer: '270.00', infonavit: '75.00', credit: '180.00' }]);
     expect(quotasStillCharged([zero, of(charged())])).toBe(false);
-    expect(quotasStillCharged([{ ...zero, counted: ['p'], quota_months: quotaMonthsLeft(due, [charged()], amounts(0)) }, of(charged())], '2026-09-30')).toBe(true);
+    expect(quotasStillCharged([{ ...zero, quota_months: quotaMonthsLeft(due, [charged()], amounts(0)) }, of(charged())], '2026-09-30')).toBe(true);
     // A cent in another month is rounding; a cent missing from the total is owed.
     const cent = (own: number): ChargedQuotas => ({ ...due, ...amounts(3), imss_employer: own, quota_months: [
       { month: '2026-09', days: 3, imss_employee: '30.00', imss_employer: '269.99', imss_absorbed: '0.00', infonavit_employer: '75.00', infonavit_credit: '180.00' },

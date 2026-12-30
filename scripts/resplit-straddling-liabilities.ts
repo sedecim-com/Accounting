@@ -14,7 +14,9 @@ import { logOperatorError } from '../src/utils/safe-error-log.js';
 // whole in the month of its `period_end`. This re-accrues those runs with the
 // same code an approval runs, so each month gets its share by contribution
 // days. By default it writes NOTHING: it prints what --apply would change.
-// Running it again after --apply finds nothing.
+// Running it again after --apply finds nothing. A run already in the row of its
+// month, paid or not, is not booked again, and a run whose rows it cannot prove
+// is named and left as it is (exit 1).
 //
 //   npm run backfill:straddling-liabilities -- --tenant <uuid>
 //   npm run backfill:straddling-liabilities -- --tenant <uuid> --apply
@@ -49,6 +51,14 @@ async function main(): Promise<void> {
       process.exitCode = 1;
       continue;
     }
+    if (r.outcome === 'skipped_counted_twice') {
+      console.log(
+        '  The row of the month holds quotas that are booked by run too, and nothing was written. Answer ' +
+          '`provision_cuotas_patronales` with mensual_al_cierre and run this again: each run stays once, in the row of the month.'
+      );
+      process.exitCode = 1;
+    }
+    if (r.outcome === 'skipped_unproven') process.exitCode = 1;
     for (const row of r.removed) console.log(`  - ${row}`);
     for (const row of r.added) console.log(`  + ${row}`);
     for (const f of r.findings) console.log(`  ⚠ ${f.codigo}: ${findingText(f, getLanguage())}`);

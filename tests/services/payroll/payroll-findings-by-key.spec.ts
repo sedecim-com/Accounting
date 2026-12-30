@@ -166,6 +166,23 @@ describe('the employer liability findings print today\'s Spanish', () => {
     expect(t(key, { ...p, settled: 'sua' }, 'en')).toContain('which already has its quota reconciliation sheet already generated.');
   });
 
+  it('MNE-001-1434 · the rows left as they were name their run, or their month', () => {
+    const row = (of: 'run' | 'month', amount: string, run = ''): ErrorMessageKey => ({
+      key: `payroll.finding.quota_rows_left_as_they_were.${of}`,
+      params: { taxType: 'imss_employer', amount, start: '2026-10-12', end: '2026-10-18', run },
+    });
+    const finding = (rows: ErrorMessageKey[]): HallazgoNomina => ({
+      codigo: 'quota_rows_left_as_they_were', severidad: 'aviso',
+      mensaje: { key: 'payroll.finding.quota_rows_left_as_they_were', params: { count: rows.length } }, lists: { rows },
+    });
+    expect(findingText(finding([row('run', '688.40', 'run-1')]), 'es')).toMatch(
+      /^1 renglón de cuotas patronales se dejó como estaba: imss_employer 688\.40, del 2026-10-12 al 2026-10-18, de la corrida run-1\. Su importe no es lo que cobran/
+    );
+    expect(findingText(finding([row('run', '688.40', 'run-1'), row('month', '700.00')]), 'en')).toMatch(
+      /^2 employer contribution rows were left as they were: imss_employer 688\.40, .* of run run-1; imss_employer 700\.00, .* of the month\. Their amounts are not/
+    );
+  });
+
   it('the rows of a month booked both ways are rendered in the same language as their sentence', () => {
     const row = (taxType: string, amount: string): ErrorMessageKey => ({
       key: 'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row',
@@ -180,7 +197,7 @@ describe('the employer liability findings print today\'s Spanish', () => {
     expect(findingText(h, 'es')).toBe(
       'Hay 2 renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta ' +
         'corrida (imss_employer 1285.71 del mes que inicia el 2026-02-01; infonavit_employer 642.86 del mes ' +
-        'que inicia el 2026-02-01), y esta corrida los está apuntando además POR CORRIDA porque ' +
+        'que inicia el 2026-02-01) que llevan además cuotas apuntadas POR CORRIDA, porque ' +
         '`provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El ' +
         'renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de ' +
         'las demás: resuélvelo a mano antes de declarar.'

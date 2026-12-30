@@ -65,7 +65,9 @@ import { PTU_EARNING } from './isr-exemption.js';
 // AND ONE THAT CAN NO LONGER BE APPROVED MOVES NOTHING. Its run is refused until
 // it is calculated again, so whoever asks what is charged, or calculates another
 // paycheck, reads what it charges itself and not the month it meant to cover
-// (`standingPaychecks`).
+// (`standingPaychecks`). A run is approved whole: when the paycheck of ONE worker
+// refuses it, no move of the others counts either (`refusedRunsSql`, which reads
+// the same rule the approval does).
 // ============================================================
 
 /** Its key in `paychecks.calculation_details`. Persisted: never rename it or its fields. */
@@ -109,8 +111,8 @@ export interface ChargedQuotas extends Record<QuotaPart, Decimal.Value> {
   sealed?: boolean;
   /** The months of its period with an IMSS or INFONAVIT liability of the entity that is no longer pending. */
   settled_months?: string[];
-  /** Beside its months, when quotas are moved: the ids of the paychecks they count as they are. */
-  counted?: string[] | null;
+  /** Its run would be refused today, whichever of its workers is the reason (`refusedRunsSql`). */
+  refused?: boolean;
 }
 
 /** A paycheck of another run of the period, as the one being calculated reads it. */
@@ -274,19 +276,11 @@ function withoutPendingMove<T extends ChargedQuotas>(p: T): T {
 const chargesQuotas = (amounts: Record<QuotaPart, Decimal.Value>): boolean => QUOTA_PARTS.some((part) => new Decimal(amounts[part]).greaterThan(0));
 
 /**
- * The paychecks of one worker and one period, each without a move its approval
- * would refuse today: out of a month settled since (`refuseMoveOutOfSettledMonth`),
- * or beside an approved run when neither counted the other
- * (`refuseMonthsChargedMeanwhile`). What it charges itself stays.
+ * The paychecks, each without its move when the approval of its run would be
+ * refused today. What it charges itself stays.
  */
-function standingPaychecks<T extends ChargedQuotas & { paycheck_id?: string }>(paychecks: readonly T[]): T[] {
-  const counts = (p: T, other: T) => other.paycheck_id !== undefined && (p.counted ?? []).includes(other.paycheck_id);
-  return paychecks.map((p) => {
-    if (p.sealed || !movesQuotas(p)) return p;
-    const refused = (p.settled_months ?? []).some((month) => movesOutOf(p, month))
-      || paychecks.some((o) => o.sealed && (chargesQuotas(o) || movesQuotas(o)) && !counts(p, o) && !counts(o, p));
-    return refused ? withoutPendingMove(p) : p;
-  });
+function standingPaychecks<T extends ChargedQuotas>(paychecks: readonly T[]): T[] {
+  return paychecks.map((p) => (p.refused ? withoutPendingMove(p) : p));
 }
 
 /**
@@ -351,7 +345,7 @@ export function quotasStillCharged(paychecks: readonly PeriodPaycheck[], day?: s
  */
 async function periodPaychecks(client: Queryable, ctx: { tenantId: string; entityId: string; employeeIds: string[]; payPeriodIds: string[] }): Promise<PeriodPaycheck[]> {
   const r = await client.query<PeriodPaycheck>(
-    `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, p.id AS paycheck_id, p.employee_id, pr.pay_period_id, ${approvalColumns('p', 'pr', 'pp', '$1', '$2')},
+    `SELECT ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, p.id AS paycheck_id, p.employee_id, pr.pay_period_id, ${approvalColumns('pr', 'pp', '$1', '$2')},
             e.termination_date::text AS terminated, p.calculation_details -> $5::text AS elsewhere,
             NOT EXISTS (SELECT 1 FROM paycheck_earnings pe WHERE pe.paycheck_id = p.id AND pe.earning_type <> $6) AS only_ptu
        FROM paychecks p
@@ -720,9 +714,55 @@ const settledMonthsSql = (tenant: string, entity: string, from: string, to: stri
     WHERE l.tenant_id = ${tenant} AND l.entity_id = ${entity} AND l.tax_type IN ('imss_employer', 'infonavit_employer')
       AND l.status <> 'pending' AND l.period_end >= date_trunc('month', ${from}) AND l.period_end < date_trunc('month', ${to}) + interval '1 month'`;
 
-/** The columns that say whether a paycheck's run is approved, and whether the approval of one that moves quotas would still pass. */
-const approvalColumns = (paycheck: string, run: string, period: string, tenant: string, entity: string): string =>
-  `${run}.status IN ('approved', 'paid') AS sealed, ${paycheck}.calculation_details #> '{${QUOTA_DAYS_DETAIL},counted}' AS counted,
+/** SQL: whether the months a paycheck stored take quotas from one of them. */
+const movesSql = (paycheck: string): string =>
+  `EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(${paycheck}.calculation_details #> '{${QUOTA_DAYS_DETAIL},months}', '[]'::jsonb)) m
+            WHERE ${takesSql('m')})`;
+const takesSql = (month: string): string => QUOTA_PARTS.map((part) => `(${month} ->> '${part}')::numeric < 0`).join(' OR ');
+
+const chargesSql = (p: string) => `(${p}.imss_employee > 0 OR ${p}.imss_employer > 0 OR ${p}.infonavit_employer > 0 OR ${p}.infonavit_withheld > 0 OR ${movesSql(p)})`;
+const countsSql = (p: string, other: string) => `COALESCE(${p}.calculation_details #> '{${QUOTA_DAYS_DETAIL},counted}' ? ${other}.id::text, false)`;
+
+/**
+ * SQL, FROM and WHERE: each paycheck `mp` of a run `mr` beside one, `ap`, of a
+ * run `ar` of the period approved already, when one of them moves quotas and
+ * neither counted the other. `refuseMonthsChargedMeanwhile` asks it of the run
+ * being approved, and `refusedRunsSql` of those nobody approved yet.
+ */
+const CHARGED_MEANWHILE = `
+       FROM pay_runs mr
+       JOIN paychecks mp ON mp.pay_run_id = mr.id AND mp.tenant_id = mr.tenant_id
+       JOIN pay_runs ar ON ar.pay_period_id = mr.pay_period_id AND ar.tenant_id = mr.tenant_id
+                       AND ar.id <> mr.id AND ar.status IN ('approved', 'paid')
+       JOIN paychecks ap ON ap.pay_run_id = ar.id AND ap.tenant_id = ar.tenant_id AND ap.employee_id = mp.employee_id
+      WHERE (${movesSql('mp')} OR ${movesSql('ap')})
+        AND ${chargesSql('mp')} AND ${chargesSql('ap')}
+        AND NOT ${countsSql('mp', 'ap')} AND NOT ${countsSql('ap', 'mp')}`;
+
+/**
+ * SQL of one column: the calculated runs of the entity whose approval would be
+ * refused today because of what they move, for any of their workers: out of a
+ * month settled since (`refuseMoveOutOfSettledMonth`), or beside an approved run
+ * (`refuseMonthsChargedMeanwhile`). It reads nothing of the paycheck it is asked
+ * for, so a statement works it out once.
+ */
+const refusedRunsSql = (tenant: string, entity: string): string =>
+  `SELECT mr.id ${CHARGED_MEANWHILE} AND mr.tenant_id = ${tenant} AND mr.status = 'calculated'
+    UNION
+   SELECT mr.id
+     FROM pay_runs mr
+     JOIN pay_periods mpp ON mpp.id = mr.pay_period_id AND mpp.tenant_id = mr.tenant_id
+     JOIN pay_schedules mps ON mps.id = mpp.pay_schedule_id AND mps.tenant_id = mpp.tenant_id
+     JOIN paychecks mp ON mp.pay_run_id = mr.id AND mp.tenant_id = mr.tenant_id
+    CROSS JOIN LATERAL jsonb_array_elements(mp.calculation_details #> '{${QUOTA_DAYS_DETAIL},months}') m
+    WHERE mr.tenant_id = ${tenant} AND mr.status = 'calculated' AND mps.entity_id = ${entity} AND (${takesSql('m')})
+      AND EXISTS (SELECT 1 FROM employer_tax_liabilities l
+                   WHERE l.tenant_id = mr.tenant_id AND l.entity_id = mps.entity_id AND l.tax_type IN ('imss_employer', 'infonavit_employer')
+                     AND l.status <> 'pending' AND to_char(l.period_end, 'YYYY-MM') = m ->> 'month')`;
+
+/** The columns that say whether a paycheck's run is approved, and whether the approval of one that is not would be refused. */
+const approvalColumns = (run: string, period: string, tenant: string, entity: string): string =>
+  `${run}.status IN ('approved', 'paid') AS sealed, ${run}.id IN (${refusedRunsSql(tenant, entity)}) AS refused,
             ARRAY(${settledMonthsSql(tenant, entity, `${period}.period_start`, `${period}.period_end`)}) AS settled_months`;
 
 /**
@@ -735,7 +775,7 @@ export async function otherQuotasOfPeriod(ctx: {
   tenantId: string; entityId: string; payRunId: string; payPeriodId: string;
 }): Promise<Map<string, OtherQuotas[]>> {
   const r = await query<OtherQuotas & { employee_id: string }>(
-    `SELECT p.id AS paycheck_id, p.employee_id, ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, ${approvalColumns('p', 'pr', 'pp', '$1', '$2')}
+    `SELECT p.id AS paycheck_id, p.employee_id, ${chargedQuotasColumns('p', 'pp.period_start', 'pp.period_end')}, ${approvalColumns('pr', 'pp', '$1', '$2')}
        FROM paychecks p
        JOIN pay_runs pr ON pr.id = p.pay_run_id AND pr.tenant_id = p.tenant_id
        JOIN pay_periods pp ON pp.id = pr.pay_period_id AND pp.tenant_id = pr.tenant_id
@@ -750,12 +790,6 @@ export async function otherQuotasOfPeriod(ctx: {
   for (const { employee_id, ...p } of r.rows) byEmployee.set(employee_id, [...(byEmployee.get(employee_id) ?? []), p]);
   return byEmployee;
 }
-
-/** SQL: whether the months a paycheck stored take quotas from one of them. */
-const movesSql = (paycheck: string): string =>
-  `EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(${paycheck}.calculation_details #> '{${QUOTA_DAYS_DETAIL},months}', '[]'::jsonb)) m
-            WHERE ${takesSql('m')})`;
-const takesSql = (month: string): string => QUOTA_PARTS.map((part) => `(${month} ->> '${part}')::numeric < 0`).join(' OR ');
 
 /**
  * Refuses to approve a run that moves quotas out of a month settled since it
@@ -807,20 +841,10 @@ export async function refuseMoveOutOfSettledMonth(client: Queryable, ctx: { tena
  * lock of `lockLiabilitiesOfRun`: two approvals never miss each other. One statement.
  */
 export async function refuseMonthsChargedMeanwhile(client: Queryable, ctx: { tenantId: string; payRunId: string }): Promise<void> {
-  const charges = (p: string) => `(${p}.imss_employee > 0 OR ${p}.imss_employer > 0 OR ${p}.infonavit_employer > 0 OR ${p}.infonavit_withheld > 0 OR ${movesSql(p)})`;
-  const counts = (p: string, other: string) => `COALESCE(${p}.calculation_details #> '{${QUOTA_DAYS_DETAIL},counted}' ? ${other}.id::text, false)`;
   const { rows } = await client.query<{ run: string; employee: string }>(
-    `SELECT DISTINCT ar.id::text COLLATE "C" AS run, e.employee_number COLLATE "C" AS employee
-       FROM pay_runs pr
-       JOIN paychecks p ON p.pay_run_id = pr.id AND p.tenant_id = pr.tenant_id
-       JOIN employees e ON e.id = p.employee_id AND e.tenant_id = p.tenant_id
-       JOIN pay_runs ar ON ar.pay_period_id = pr.pay_period_id AND ar.tenant_id = pr.tenant_id
-                       AND ar.id <> pr.id AND ar.status IN ('approved', 'paid')
-       JOIN paychecks a ON a.pay_run_id = ar.id AND a.tenant_id = ar.tenant_id AND a.employee_id = p.employee_id
-      WHERE pr.id = $2 AND pr.tenant_id = $1
-        AND (${movesSql('p')} OR ${movesSql('a')})
-        AND ${charges('p')} AND ${charges('a')}
-        AND NOT ${counts('p', 'a')} AND NOT ${counts('a', 'p')}
+    `SELECT DISTINCT ar.id::text COLLATE "C" AS run,
+            (SELECT e.employee_number FROM employees e WHERE e.id = mp.employee_id AND e.tenant_id = mp.tenant_id) COLLATE "C" AS employee
+       ${CHARGED_MEANWHILE} AND mr.id = $2 AND mr.tenant_id = $1
       ORDER BY 1, 2`,
     [ctx.tenantId, ctx.payRunId]
   );

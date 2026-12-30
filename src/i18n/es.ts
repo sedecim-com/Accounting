@@ -1716,8 +1716,12 @@ export const ES: Record<keyof typeof EN, string> = {
   'payroll.finding.quotas_no_paycheck_charges.month': '; a {month} le faltan {employee} de IMSS del trabajador, {employer} de IMSS del patrón, {infonavit} de INFONAVIT y {credit} de su crédito',
   'payroll.finding.pasivo_por_corrida_absorbido_por_el_mensual':
     '{count} renglón(es) de cuotas patronales apuntados por corrida, de ésta o de otras de sus meses, se retiraron: `provision_cuotas_patronales` dice ahora «mensual_al_cierre» y el renglón del mes ya los incluye. Dejarlos habría duplicado el IMSS patronal del mes.',
+  'payroll.finding.quota_rows_left_as_they_were':
+    '{count, plural, one {# renglón de cuotas patronales se dejó como estaba} other {# renglones de cuotas patronales se dejaron como estaban}}: {rows}. {count, plural, one {Su importe no es} other {Sus importes no son}} lo que cobran por esos días los recibos de {count, plural, one {su corrida} other {sus corridas}}, así que no se le sumó ni se le quitó nada. Pasa cuando un trabajador cambia de entidad después de aprobada una corrida: el renglón sigue llevando las cuotas que se cobraron aquí. Compáralo con los recibos antes de pagar el mes.',
+  'payroll.finding.quota_rows_left_as_they_were.run': '{taxType} {amount}, del {start} al {end}, de la corrida {run}',
+  'payroll.finding.quota_rows_left_as_they_were.month': '{taxType} {amount}, del {start} al {end}, del mes',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez':
-    'Hay {count} renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta corrida ({rows}), y esta corrida los está apuntando además POR CORRIDA porque `provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de las demás: resuélvelo a mano antes de declarar.',
+    'Hay {count} renglón(es) de cuotas patronales provisionados AL CIERRE DEL MES en los meses que toca esta corrida ({rows}) que llevan además cuotas apuntadas POR CORRIDA, porque `provision_cuotas_patronales` cambió a «por_corrida». Lo provisionado queda contado dos veces. El renglón mensual agrega varias corridas y este cierre no lo puede retirar sin llevarse el pasivo de las demás: resuélvelo a mano antes de declarar.',
   'payroll.finding.pasivo_mensual_y_por_corrida_a_la_vez.row': '{taxType} {amount} del mes que inicia el {monthStart}',
   'payroll.finding.share_in_already_settled_month':
     'La corrida cruza el cambio de mes: {days} día(s) cotizados, del {start} al {end}, caen en el mes que inicia el {monthStart}, que ya tiene {settled, select, rows {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados} sua {su cédula de cotejo de cuotas ya generada} other {{closedRows} renglón(es) de IMSS/INFONAVIT patronal ya depositados y su cédula de cotejo de cuotas ya generada}}. Esa parte de las cuotas llega después de cerrado el mes: la cédula ya generada la cuenta de menos y, si el renglón del mes ya se depositó, no se reescribe. Presenta la complementaria de ese mes.',
@@ -15163,6 +15167,8 @@ Con --all-entities una entidad saltada u ocupada no es una falla.`,
   'payrun.approve.repeated': 'La corrida {id} ya se aprobó con esta llave: se muestra el resultado grabado · {status}',
   'payrun.approve.month_settled_meanwhile':
     'La corrida {id} saca cuotas de {months}, cuyo pasivo dejó de estar pendiente después de calcularla. No se aprobó nada: vuelve a calcular la corrida.',
+  'payrun.approve.quota_rows_not_as_planned':
+    'Los renglones de IMSS e INFONAVIT de los meses de la corrida {id} no sumarían lo que tenían más lo que ella cobra, así que no se escribió nada. Inténtalo otra vez; si se repite, algo más escribe esos renglones.',
   'payrun.approve.months_charged_meanwhile':
     'La corrida {id} se calculó sin contar la corrida {runs}, del mismo periodo y aprobada después. Entre las dos, un mes cobraría dos veces ' +
     'cuotas de IMSS e INFONAVIT de {employees}, o le faltarían. No se aprobó nada: vuelve a calcular la corrida.',

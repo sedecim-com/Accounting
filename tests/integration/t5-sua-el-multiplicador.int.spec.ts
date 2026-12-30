@@ -438,18 +438,39 @@ describe('the straddling week is split by the contribution days of each month', 
     ]);
     await bothMonthsTieOut();
 
-    // Switching back to per-run while those month rows are pending counts the
-    // months twice; the blocking finding names each month row it collides with.
+    // Switching back to per-run while those month rows are pending books the
+    // week nowhere else: both months hold it already (MNE-001-1434).
     // `resolvePolicy` only takes pending decisions; the panel redefines in place.
     await query(
       `UPDATE policy_decisions SET resolved_value = 'por_corrida'
         WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`,
       [f.tenantId]
     );
-    const back = await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun });
-    const both = back.hallazgos.find((h) => h.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
+    const codes = async () => (await acumularPasivoPatronal({ tenantId: f.tenantId, payRunId: straddlerRun })).hallazgos.map((h) => h.codigo);
+    expect(await codes()).not.toContain('pasivo_mensual_y_por_corrida_a_la_vez');
+    expect(await straddlerRows()).toEqual([]);
+    await bothMonthsTieOut();
+
+    // The week booked by run beside them, as an earlier version left it: the
+    // repair splits nothing on top of it and names each month row it collides with.
+    await seedLegacyWholeRows('pending');
+    const [back] = await resplitStraddlingLiabilities(f.tenantId, { apply: true });
+    expect([back.payRunId, back.outcome]).toEqual([straddlerRun, 'skipped_counted_twice']);
+    expect((await straddlerRows()).map((r) => r[3])).toEqual(['500.00', '250.00']);
+    const both = back.findings.find((h) => h.codigo === 'pasivo_mensual_y_por_corrida_a_la_vez');
     expect(both?.severidad).toBe('bloqueante');
     expect(findingText(both!, 'es')).toContain('imss_employer 1285.71 del mes que inicia el 2026-02-01');
     expect(findingText(both!, 'es')).toContain('imss_employer 1214.29 del mes que inicia el 2026-03-01');
+
+    // Answered by month, the same repair leaves the week once, in the rows of the months.
+    await query(
+      `UPDATE policy_decisions SET resolved_value = 'mensual_al_cierre'
+        WHERE tenant_id = $1 AND key = 'provision_cuotas_patronales'`,
+      [f.tenantId]
+    );
+    expect((await resplitStraddlingLiabilities(f.tenantId, { apply: true })).map((r) => r.outcome)).toEqual(['resplit']);
+    expect(await straddlerRows()).toEqual([]);
+    await bothMonthsTieOut();
+    expect(await resplitStraddlingLiabilities(f.tenantId, { apply: true })).toEqual([]);
   }, 180_000);
 });
