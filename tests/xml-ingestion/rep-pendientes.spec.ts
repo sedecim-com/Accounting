@@ -33,7 +33,7 @@ describe('listPagosSinRep', () => {
       .mockResolvedValueOnce(MEXICAN)
       .mockResolvedValueOnce({ rows: [row('vp-1', { cfdi_metodo: 'PUE' }), row('vp-2', { cfdi_metodo: 'PPD' }), row('vp-3')] })
       .mockResolvedValueOnce({ rows: [row('cp-1', { cfdi_metodo: 'PPD' })] });
-    const rows = await listPagosSinRep('ent-1', { direction: 'received' });
+    const { rows } = await listPagosSinRep('ent-1', { direction: 'received' });
     expect(rows.map((r) => [r.payment_number, r.metodo])).toEqual([['VP-2', 'PPD'], ['VP-3', 'desconocido']]);
     const [sql, params] = mockQuery.mock.calls[1];
     expect(sql).toMatch(/FROM vendor_payments/);
@@ -54,8 +54,22 @@ describe('listPagosSinRep', () => {
           row('cp-4', { cfdi_metodo: 'PUE' }),
         ],
       });
-    const rows = await listPagosSinRep('ent-1', { direction: 'issued', minAmount: 100 });
-    expect(rows.map((r) => [r.payment_number, r.metodo])).toEqual([['CP-3', 'desconocido'], ['CP-2', 'PPD']]);
+    const found = await listPagosSinRep('ent-1', { direction: 'issued', minAmount: 100 });
+    expect(found.rows.map((r) => [r.payment_number, r.metodo])).toEqual([['CP-3', 'desconocido'], ['CP-2', 'PPD']]);
+    expect([found.total, found.unknownMethod]).toEqual([2, 1]);
+  });
+
+  // MNE-001-1331: the id settles a tie of day and number, whatever order the database gave.
+  it('two payments of one day and one number keep their place between pages, and the totals are of the whole list', async () => {
+    const twins = [row('vp-b', { amount: '2.0000' }), row('vp-a', { amount: '1.0000' })].map((r) => ({ ...r, payment_number: 'VP' }));
+    const page = async (order: typeof twins, offset: number) => {
+      mockQuery.mockResolvedValueOnce(MEXICAN).mockResolvedValueOnce({ rows: order });
+      return listPagosSinRep('ent-1', { direction: 'received', limit: 1, offset });
+    };
+    const first = await page(twins, 0);
+    const second = await page([...twins].reverse(), 1);
+    expect([first, second].map((p) => p.rows.map((r) => r.amount))).toEqual([['1.0000'], ['2.0000']]);
+    expect([first, second].map((p) => [p.total, p.unknownMethod])).toEqual([[2, 2], [2, 2]]);
   });
 
   it('una dirección inventada es error de uso, no una lista vacía silenciosa', async () => {
