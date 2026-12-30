@@ -31,18 +31,30 @@ import { REST_DAY_WORKED_EARNING } from './isr-exemption.js';
 // The paid leaves (014) do add up, since a day is paid as wages or as a leave,
 // never as both (LFT art. 42).
 //
+// What two wage lines state still bounds the answer: together they cannot cover
+// more days than their sum. When that is less than the employment's, the
+// employment's is impossible and the real figure is not known, so the receipt
+// says 1, as the guide asks when the days a payment covers cannot be detailed.
+//
+// The employment is the one the paycheck was calculated with, too: who leaves
+// after the run is approved was paid the days it approved (EMPLOYMENT_DATES_DETAIL).
+//
+// The days of the paid leaves are the exception to every limit but the period:
+// the receipt states each of them in DiasIncapacidad, so it never pays fewer.
+//
 // THE DECISION, for the days of the period P, those of the employment in it
 // with the discounted leaves out E, and those of the paid leaves L:
 //
 //   the receipt pays                     employment in P      none in P
 //   one wage line of n days              min(n + L, E)        min(n + L, P)
 //   one wage line with no days           E                    1, or L
-//   two wage lines or more               E                    1, or L
+//   two wage lines or more of S days     E, or 1 if S + L < E 1, or L
+//   the same, one with no days           E                    1, or L
 //   no wages, only leaves                min(L, E)            L
 //   no wages, one line of n days alone   min(n, E)            min(n, P)
 //   overtime alone, or any other mix     E                    1, or L
 //
-// Never below 1, and in no case above the days of the period.
+// Never below 1 nor below L, and in no case above the days of the period.
 // ============================================================
 
 /** Wages, and what a contract with no employment is paid (c_TipoPercepcion). */
@@ -66,9 +78,10 @@ interface DiscountedLeave {
 
 /**
  * What the lines say: `stated`, the days they pay, or null when they do not
- * settle it; and `onLeave`, those of the paid leaves, which are known anyway.
+ * settle it; `atMost`, the days they can cover together, or null when nothing
+ * bounds them; and `onLeave`, those of the paid leaves, which are known anyway.
  */
-function daysOfTheLines(earnings: readonly LineWithDays[]): { stated: number | null; onLeave: number } {
+function daysOfTheLines(earnings: readonly LineWithDays[]): { stated: number | null; atMost: number | null; onLeave: number } {
   const keyOf = (e: LineWithDays): string => (e.cfdi_clave_sat ?? '').trim();
   const paid = earnings.filter((e) => !new Decimal(e.amount).toDecimalPlaces(2).isZero());
   const leaves = paid.filter((e) => keyOf(e) === LEAVE_PERCEPTION_KEY);
@@ -80,12 +93,34 @@ function daysOfTheLines(earnings: readonly LineWithDays[]): { stated: number | n
     !isOvertime(e) && e.earning_type !== REST_DAY_WORKED_EARNING && (WAGE_TYPES.includes(e.earning_type) || WAGE_KEYS.includes(keyOf(e)));
   const wages = others.filter(isWage);
   const onLeave = leaves.reduce((sum, e) => sum + Number(e.days ?? 0), 0);
-  if (others.length === 0) return { stated: leaves.length > 0 ? onLeave : null, onLeave };
+  if (others.length === 0) return { stated: leaves.length > 0 ? onLeave : null, atMost: null, onLeave };
   // With no wages, only a line that is alone on the receipt: beside any other it says only its own days.
   const deciding = wages.length > 0 ? wages : paid;
   const days = deciding.length === 1 && !isOvertime(deciding[0]) ? deciding[0].days ?? null : null;
-  return { stated: days === null ? null : Number(days) + onLeave, onLeave };
+  // Two wage lines may share days or not, but never cover more than both state.
+  const bounded = wages.length > 1 && wages.every((e) => e.days !== null);
+  return {
+    stated: days === null ? null : Number(days) + onLeave,
+    atMost: bounded ? wages.reduce((sum, e) => sum + Number(e.days), onLeave) : null,
+    onLeave,
+  };
 }
+
+/** The dates of the employment, 'YYYY-MM-DD'. */
+export interface EmploymentDates {
+  hired: string;
+  terminated: string | null;
+}
+
+/**
+ * The key of `paychecks.calculation_details` with the EmploymentDates the
+ * paycheck was calculated with. Persisted: never rename it.
+ *
+ * The stamp reads these and not the employee's of that day: a date recorded
+ * after the run is approved, of a person who leaves the next week for example,
+ * changes nothing of what the receipt already pays.
+ */
+export const EMPLOYMENT_DATES_DETAIL = 'employment_dates';
 
 /**
  * The days an ordinary receipt pays, its discounted leaves already out, never
@@ -95,26 +130,27 @@ function daysOfTheLines(earnings: readonly LineWithDays[]): { stated: number | n
 export function ordinaryPaidDays(p: {
   periodStart: string;
   periodEnd: string;
-  hired: string;
-  terminated: string | null;
   earnings: readonly LineWithDays[];
   discountedLeaves: readonly DiscountedLeave[];
-}): number {
+} & EmploymentDates): number {
   // A termination before the hire date is of an earlier employment: the receipt states the one in force.
   const left = p.terminated !== null && p.terminated >= p.hired ? p.terminated : p.periodEnd;
   const within = (from: string, to: string): number => Math.max(0, daysBetween(from, to) + 1);
   const later = (a: string, b: string): string => (a > b ? a : b);
   const earlier = (a: string, b: string): string => (a < b ? a : b);
-  const { stated, onLeave: paidLeave } = daysOfTheLines(p.earnings);
+  const { stated, atMost, onLeave: paidLeave } = daysOfTheLines(p.earnings);
   const employment = [later(p.hired, p.periodStart), earlier(left, p.periodEnd)] as const;
   const inside = within(...employment) > 0;
   // Paid in a period with no day of the employment: only its lines can say what it covers, up to the period's days.
   const [first, last] = inside ? employment : [p.periodStart, p.periodEnd];
   // By its dates, so a day out of the employment is not taken out again as a day on leave.
-  const onLeave = p.discountedLeaves.reduce(
-    (sum, l) => sum + (l.from === null ? l.days : within(later(l.from, first), earlier(addCalendarDays(l.from, l.days - 1), last))),
-    0
-  );
-  const most = within(first, last) - onLeave;
-  return Math.max(1, Math.min(stated ?? (inside ? most : paidLeave), most));
+  const lessLeave = (from: string, to: string): number =>
+    within(from, to) - p.discountedLeaves.reduce(
+      (sum, l) => sum + (l.from === null ? l.days : within(later(l.from, from), earlier(addCalendarDays(l.from, l.days - 1), to))),
+      0
+    );
+  const most = lessLeave(first, last);
+  const unsettled = inside && (atMost === null || atMost >= most) ? most : 1;
+  // Each day of a paid leave is on the receipt by itself: no date of the employment takes it out.
+  return Math.max(1, Math.min(stated ?? unsettled, most), Math.min(paidLeave, lessLeave(p.periodStart, p.periodEnd)));
 }

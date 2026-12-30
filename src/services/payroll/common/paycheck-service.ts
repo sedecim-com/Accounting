@@ -113,6 +113,7 @@ import {
   type DisabilityLeaveData,
   type DisabilityLeaveNotice,
 } from '../mx/disability-leave.js';
+import { EMPLOYMENT_DATES_DETAIL } from '../mx/ordinary-paid-days.js';
 import type { TaxInput, TaxOutput, PayFrequency } from '../tax-engine/tax-engine.interface.js';
 
 // ============================================================
@@ -1600,6 +1601,8 @@ export async function calculatePaycheck(
     // employer liability reads it to tell this zero from a missing SBC.
     ...(contributionsElsewhere ? { [CONTRIBUTIONS_ELSEWHERE_DETAIL]: contributionsElsewhere } : {}),
     ...(certifiedLeave ? { [CERTIFIED_LEAVE_DETAIL]: certifiedLeave } : {}),
+    // The stamp states the days paid by these (MNE-001-1457), whatever is recorded of the person later.
+    ...(mx ? { [EMPLOYMENT_DATES_DETAIL]: { hired: mx.hireDate, terminated: mx.terminationDate || null } } : {}),
     ...(separatePaymentIsr ? { [SEPARATE_PAYMENT_ISR_DETAIL]: separatePaymentIsr } : {}),
     ...(minimumWageIsrRecord ? { [MINIMUM_WAGE_ISR_DETAIL]: minimumWageIsrRecord } : {}),
     ...(minimumWageIsrNotMeasuredRecord ? { [MINIMUM_WAGE_ISR_NOT_MEASURED_DETAIL]: minimumWageIsrNotMeasuredRecord } : {}),

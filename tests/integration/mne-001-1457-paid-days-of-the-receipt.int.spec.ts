@@ -182,6 +182,41 @@ describe('MNE-001-1457 · the payroll CFDI states the days it pays', () => {
     expect(await daysOf({ hired: '2026-12-10', left: '2026-12-05', earnings: [wages(undefined, 3300)] })).toBe('6');
   });
 
+  // The payment approved is the one the receipt states, whatever is recorded of the person before the PAC.
+  it.each<[string, string, Line]>([
+    ['a paid leave of the 1st to the 5th', '5', {
+      earning_type: 'social_welfare', cfdi_clave_sat: '014', amount: 2750,
+      days: 5, disability_type: '02', disability_from: '2026-12-01', disability_imss_certified: true,
+    }],
+    ['the wages of the fortnight', '15', wages(15, 8250)],
+  ])('%s: %s days, though an end is recorded after the approval', async (_case, days, line) => {
+    const left = async (day: string): Promise<string> => {
+      const employee = await hire();
+      const id = await calculated({ employee, earnings: [line] });
+      await terminateEmployee(employee, day, 'resignation', scope());
+      return stamped(id);
+    };
+    for (const day of ['2026-12-05', '2026-12-02', '2026-11-30']) {
+      const xml = await left(day);
+      expect([day, attribute(xml, 'NumDiasPagados')]).toEqual([day, days]);
+      if (line.cfdi_clave_sat === '014') expect(attribute(xml, 'DiasIncapacidad')).toBe(days);
+    }
+  });
+
+  it('a paycheck of an earlier version reads the dates of the person, and never states fewer days than its paid leave', async () => {
+    const employee = await hire();
+    const leave: Line = {
+      earning_type: 'social_welfare', cfdi_clave_sat: '014', amount: 2750,
+      days: 5, disability_type: '02', disability_from: '2026-12-01', disability_imss_certified: true,
+    };
+    const id = await calculated({ employee, earnings: [leave] });
+    await query(
+      `UPDATE paychecks SET calculation_details = calculation_details - 'employment_dates' WHERE id = $1 AND tenant_id = $2`, [id, f.tenantId]
+    );
+    await terminateEmployee(employee, '2026-12-02', 'resignation', scope());
+    expect(attribute(await stamped(id), 'NumDiasPagados')).toBe('5');
+  });
+
   it('only the days change: the dates of the payment are the period\'s, and every amount is the paycheck\'s', async () => {
     const id = await calculated({ hired: '2026-12-10', earnings: [wages(6, 3300)] });
     const { rows: [stored] } = await query<Record<'gross' | 'isr' | 'worker' | 'net', string>>(

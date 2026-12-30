@@ -62,8 +62,11 @@ describe('MNE-001-1457 · the line and the employment', () => {
     const premium = line(10, { earning_type: 'prima_vacacional', cfdi_clave_sat: '021' });
     const overtime = line(3, { earning_type: 'overtime', cfdi_clave_sat: null });
     expect(paid({ earnings: [line(10), premium, overtime] })).toBe(10);
-    // Two wage lines may share their days, or not: the employment's.
-    expect(paid({ earnings: [line(5), line(5)] })).toBe(15);
+    // Two wage lines may share their days, or not: the employment's, when both can cover it.
+    expect(paid({ earnings: [line(10), line(5)] })).toBe(15);
+    // 5 and 5 are 10 days at most, and nothing says how many: 1, never a fortnight.
+    expect(paid({ earnings: [line(5), line(5)] })).toBe(1);
+    expect(paid({ earnings: [line(5), line(5), line(null)] })).toBe(15);
     expect(paid({ earnings: [line(12), line(3, { earning_type: 'vacaciones' })] })).toBe(15);
     expect(paid({ hired: '2026-12-10', earnings: [line(6), line(6, { earning_type: 'hourly', cfdi_clave_sat: null })] })).toBe(6);
     // The days of the vacations alone are not the receipt's.
@@ -115,6 +118,20 @@ describe('MNE-001-1457 · the leaves', () => {
     expect(paid({ earnings: [line(6), paidLeave(5)] })).toBe(11);
     expect(paid({ earnings: [paidLeave(5)] })).toBe(5);
     expect(paid({ hired: '2026-12-10', earnings: [line(4), paidLeave(2)] })).toBe(6);
+  });
+});
+
+describe('MNE-001-1457 · the end of the employment and a paid leave of the 1st to the 5th', () => {
+  it.each<[string, string | null]>([
+    ['nobody left', null], ['left on the 5th', '2026-12-05'], ['left on the 2nd', '2026-12-02'], ['left on 30 November', '2026-11-30'],
+  ])('%s: the 5 days its node states', (_case, terminated) => {
+    expect(paid({ terminated, earnings: [paidLeave(5)] })).toBe(5);
+  });
+
+  it('the wages are still cut to the employment, and the days never pass the period', () => {
+    expect(paid({ terminated: '2026-12-02', earnings: [line(15)] })).toBe(2);
+    expect(paid({ terminated: '2026-12-02', earnings: [line(1), paidLeave(5)] })).toBe(5);
+    expect(paid({ terminated: '2026-12-02', earnings: [paidLeave(20)] })).toBe(15);
   });
 });
 

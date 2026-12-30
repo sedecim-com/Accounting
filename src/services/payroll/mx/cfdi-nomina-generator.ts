@@ -15,7 +15,7 @@ import type { PayFrequency } from '../tax-engine/tax-engine.interface.js';
 import { OTHER_INCOME_KEY } from './other-income-key.js';
 import { DISABILITY_TYPE_KEYS, LEAVE_DEDUCTION_KEY, LEAVE_PERCEPTION_KEY } from './disability-leave.js';
 import { storedIsrParts, type StoredIsrEarning } from './isr-exemption.js';
-import { ordinaryPaidDays } from './ordinary-paid-days.js';
+import { EMPLOYMENT_DATES_DETAIL, ordinaryPaidDays, type EmploymentDates } from './ordinary-paid-days.js';
 import { closingContributionBase } from './contribution-base.js';
 import { EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL } from './employment-subsidy-month.js';
 import { cfdiTimestampAt, placeOfIssueZone } from '../../sat/cfdi40/place-of-issue-clock.js';
@@ -204,6 +204,7 @@ async function stampHoldingThePaycheck(
     entity_postal_code: string | null;
     entity_imss_registration: string | null;
     entity_curp: string | null;
+    calculated_employment: EmploymentDates | null;
     run_id: string;
     run_status: PayRunStatus;
     run_type: PayRunType;
@@ -214,6 +215,7 @@ async function stampHoldingThePaycheck(
             p.gross_earnings, p.net_pay,
             p.isr_withheld, p.subsidio_empleo, p.subsidio_entregado_efectivo,
             COALESCE(p.calculation_details #>> '{${EMPLOYMENT_SUBSIDY_RECOVERY_DETAIL},in_cash}', '0') AS subsidy_cash_taken_back,
+            p.calculation_details -> '${EMPLOYMENT_DATES_DETAIL}' AS calculated_employment,
             p.imss_employee, p.infonavit_withheld,
             pp.period_start, pp.period_end, pp.pay_date, pp.tax_year,
             e.first_name AS emp_first, e.middle_name AS emp_middle, e.last_name AS emp_last,
@@ -359,8 +361,9 @@ async function stampHoldingThePaycheck(
     periodDays: daysBetween(periodStart, periodEnd) + 1,
     ordinaryDays: payrollType === 'O'
       ? ordinaryPaidDays({
-        periodStart, periodEnd, hired: hireDate,
-        terminated: r.termination_date ? toCalendarDate(r.termination_date) : null,
+        periodStart, periodEnd,
+        // A paycheck of an earlier version did not record its dates: the employee's of today.
+        ...(r.calculated_employment ?? { hired: hireDate, terminated: r.termination_date ? toCalendarDate(r.termination_date) : null }),
         earnings: earnings.rows,
         discountedLeaves: discountedLeavesOf(deductions.rows),
       })

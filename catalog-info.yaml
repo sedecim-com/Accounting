@@ -763,7 +763,9 @@ external:
     # CONTRACT (MNE-001-1457): NumDiasPagados of an ordinary payroll CFDI (run_type regular) is
     # the days of the employment inside the period, less those of the leaves it discounts, or
     # the `days` of its wage line (or of its only perception) when they are fewer; 1 at least
-    # and never above the days of the period. It was the calendar days of
+    # and never above the days of the period. Two wage lines that together cannot cover those days
+    # state 1; the days of a 014 are never cut. The employment is the one the run was calculated
+    # with (paychecks.calculation_details.employment_dates). It was the calendar days of
     # the period less those leaves, so a worker hired inside it got the whole period. A receipt
     # of a whole period whose line states no days, and an extraordinary one, do not change; no
     # amount, date or other attribute does. A stamped receipt keeps its number. No field of the

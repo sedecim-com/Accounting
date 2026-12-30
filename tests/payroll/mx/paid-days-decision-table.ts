@@ -28,7 +28,7 @@ const restDay = (key: string): TableLine => ({ earning_type: 'rest_day_worked', 
 const bonus: TableLine = { earning_type: 'bonus', cfdi_clave_sat: '038', amount: 1500 };
 const vacations: TableLine = { earning_type: 'vacaciones', cfdi_clave_sat: '001', amount: 1650, days: 3 };
 const vacationPremium: TableLine = { earning_type: 'prima_vacacional', amount: 1250, days: 4 };
-const hourly: TableLine = { earning_type: 'hourly', amount: 2750, days: 5 };
+const hourly = (days: number): TableLine => ({ earning_type: 'hourly', amount: days * 550, days });
 /** A leave the employer pays (014), all of it inside the three employments that have days. */
 const paidLeave = (from: string, days: number): TableLine => ({
   earning_type: 'social_welfare', cfdi_clave_sat: '014', amount: days * 550,
@@ -79,7 +79,12 @@ export const DECISION_TABLE: readonly Row[] = [
   row('wages with no days, a rest day worked', [wages(), restDay('054')], [15, 6, 1]),
   row('wages with no days, a bonus', [wages(), bonus], [15, 6, 1]),
   row('wages of 12, vacations', [wages(12), vacations], [15, 6, 1]),
-  row('wages of 3, hours', [wages(3), hourly], [15, 6, 1]),
+  // Two lines never cover more days than both state: 8 or 2 are not a fortnight, and 1 is what the guide asks.
+  row('wages of 3, hours of 5', [wages(3), hourly(5)], [1, 6, 1]),
+  row('wages of 1, hours of 1', [wages(1), hourly(1)], [1, 1, 1]),
+  row('wages of 10, hours of 5', [wages(10), hourly(5)], [15, 6, 1]),
+  row('wages with no days, hours of 5', [wages(), hourly(5)], [15, 6, 1]),
+  row('wages of 3, hours of 5, a paid leave', [wages(3), hourly(5), leave], [5, 6, 5]),
   // No wages and several perceptions: none of them says what the receipt pays.
   row('overtime, a Sunday premium', [overtime, sunday], [15, 6, 1]),
   row('overtime, a rest day worked', [overtime, restDay('054')], [15, 6, 1]),
@@ -98,6 +103,7 @@ export const DECISION_TABLE: readonly Row[] = [
   row('wages of 15, less a leave', [wages(15)], [13, 4, 13], true),
   row('wages of 6, less a leave', [wages(6)], [6, 4, 6], true),
   row('wages with no days, less a leave', [wages()], [13, 4, 1], true),
+  row('wages of 3, hours of 5, less a leave', [wages(3), hourly(5)], [1, 4, 1], true),
   row('overtime, less a leave', [overtime], [13, 4, 1], true),
   row('a Sunday premium, less a leave', [sunday], [1, 1, 1], true),
   row('a bonus, less a leave', [bonus], [13, 4, 1], true),
