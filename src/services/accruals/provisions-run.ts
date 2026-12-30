@@ -20,7 +20,7 @@ import {
   resolveBenefitTerms,
   type ResolvedBenefitTerms,
 } from '../payroll/mx/employee-benefit-terms.js';
-import { RENGLON_VIGENTE, inquilinoDeLaEntidad } from './prepaid-service.js';
+import { RENGLON_VIGENTE, entryStands, inquilinoDeLaEntidad } from './prepaid-service.js';
 import { queryAccumulatedBalances } from '../reporting/report-service.js';
 import {
   ACCRUED_BENEFITS,
@@ -882,7 +882,7 @@ export async function runMonthlyProvisions(
             AND s.fiscal_period_id = $2
             AND s.entity_id = $3
             AND je.id = s.journal_entry_id
-            AND (je.reversed_by_entry_id IS NOT NULL OR je.status <> 'posted')`,
+            AND NOT (${entryStands('je')})`,
         [r.worker.id, periodo.id, entityId]
       );
 

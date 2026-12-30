@@ -97,6 +97,22 @@ const COLUMNAS = `id, entity_id, kind, description, vendor_name, reference, tota
   amortized_to_date, remaining_amount, last_amortization_date, status, notes`;
 
 /**
+ * SQL: whether what the entry of this alias posted is in the ledger. A mirror can
+ * be reversed too, and that puts the entry back (MNE-001-852): it stands while
+ * the chain of its reversals has an even length, none included. Looking at the
+ * first mirror alone left a month put back with nobody to answer for it: its
+ * schedule still asked for it and the run posted it a second time.
+ * CONTRACT (MNE-001-852): the runs of prepaid, deferred revenue and benefit provisions skip such a month.
+ */
+export const entryStands = (entry: string): string => `${entry}.status = 'posted' AND (${entry}.reversed_by_entry_id IS NULL OR (
+        WITH RECURSIVE mirrors AS (
+          SELECT ${entry}.reversed_by_entry_id AS next, 0 AS depth
+          UNION ALL
+          SELECT m.reversed_by_entry_id, mirrors.depth + 1
+            FROM mirrors JOIN journal_entries m ON m.id = mirrors.next AND m.entity_id = ${entry}.entity_id
+        ) SELECT max(depth) % 2 = 0 FROM mirrors))`;
+
+/**
  * UN RENGLÓN VALE MIENTRAS EL MAYOR LO RESPALDE. Predicado para el alias `s`.
  *
  * `is_posted` sola no basta, y esto no es teórico: el ataque adversarial de
@@ -119,13 +135,12 @@ const COLUMNAS = `id, entity_id, kind, description, vendor_name, reference, tota
  *
  * Se comprueba el espejo Y el estado: un asiento anulado por la vía de
  * `voidJournalEntryInTx` sin llegar a postear queda 'void', y tampoco respalda
- * nada.
+ * nada. A mirror reversed in its turn gives the row back (`entryStands`).
  */
 export const RENGLON_VIGENTE = `s.is_posted = true AND EXISTS (
         SELECT 1 FROM journal_entries je_v
          WHERE je_v.id = s.journal_entry_id
-           AND je_v.status = 'posted'
-           AND je_v.reversed_by_entry_id IS NULL
+           AND ${entryStands('je_v')}
       )`;
 
 /** Lo devengado de un anticipo SEGÚN EL MAYOR: la suma de sus renglones vigentes. */

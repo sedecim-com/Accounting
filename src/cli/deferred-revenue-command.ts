@@ -17,6 +17,7 @@ import {
   centsWithoutSchedule,
   deferredRevenueGap,
   listDeferredRevenueSchedules,
+  readDeferredRevenue,
   type DeferredRevenueSchedule,
 } from '../services/accruals/deferred-revenue-queries.js';
 import { todayFor } from '../services/policy/today.js';
@@ -266,7 +267,7 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       const asked = opts.asOf === undefined ? undefined : exigirFecha('--as-of', opts.asOf);
       const ctx = await entityOf(opts);
       const day = medianocheLocal(asked ?? (await todayFor({ tenantId: ctx.tenantId, entityId: ctx.entityId })));
-      const all = await listDeferredRevenueSchedules(ctx.entityId);
+      const { schedules: all, gap } = await readDeferredRevenue(ctx.entityId);
       const covering =
         asked === undefined
           ? all
@@ -304,7 +305,6 @@ export function registerDeferredRevenueCommand(program: Command, deps: DeferredR
       const err = process.stderr;
       if (covering.length === 0) err.write(deps.palette.dim(`${t('deferred_revenue.list.none')}\n`));
       // What no row claims, after what does: on stderr in every format, as `prepaid list` does.
-      const gap = await deferredRevenueGap(ctx.entityId);
       if (gap === null) err.write(deps.palette.dim(`${t('deferred_revenue.list.no_account')}\n`));
       else if (gap.hasGap) {
         err.write(

@@ -5,8 +5,7 @@ import { envolverDatosDeTerceros } from '../untrusted.js';
 import { toCalendarDate } from '../../utils/calendar-date.js';
 import {
   centsWithoutSchedule,
-  deferredRevenueGap,
-  listDeferredRevenueSchedules,
+  readDeferredRevenue,
   scheduleCommandFor,
 } from '../../services/accruals/deferred-revenue-queries.js';
 import type { AgentContext } from '../context.js';
@@ -44,10 +43,7 @@ export function buildDeferredRevenueTools(ctx: AgentContext, observe?: ToolObser
     }),
     run: async (input) => {
       observe?.('get_deferred_revenue', input);
-      const [schedules, gap] = await Promise.all([
-        listDeferredRevenueSchedules(ctx.entityId),
-        deferredRevenueGap(ctx.entityId),
-      ]);
+      const { schedules, gap } = await readDeferredRevenue(ctx.entityId);
       return envolverDatosDeTerceros({
         currency: ctx.currency,
         // Null: no account is mapped to the role of the contract liability, so there is no balance to read.

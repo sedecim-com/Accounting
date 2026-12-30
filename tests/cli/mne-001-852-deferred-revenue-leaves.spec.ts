@@ -26,6 +26,7 @@ vi.mock('../../src/services/accruals/deferred-revenue-queries.js', async (origin
   ...(await original<typeof import('../../src/services/accruals/deferred-revenue-queries.js')>()),
   listDeferredRevenueSchedules: () => Promise.resolve(schedules),
   deferredRevenueGap: () => Promise.resolve(gap),
+  readDeferredRevenue: () => Promise.resolve({ schedules, gap }),
 }));
 
 const id = (s: string) => s;

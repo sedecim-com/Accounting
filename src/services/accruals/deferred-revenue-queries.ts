@@ -1,20 +1,24 @@
+import type pg from 'pg';
 import Decimal from 'decimal.js';
 import { query } from '../../database/connection.js';
+import { inReadOnlySnapshot } from '../../database/read-snapshot.js';
 import { queryEntryMovementsOnAccount } from '../reporting/report-service.js';
 import {
   DEVENGADO_VIGENTE,
   ROLES_OF_KIND,
+  inquilinoDeLaEntidad,
   respaldoDisponible,
   type PrepaidExpenseRow,
 } from './prepaid-service.js';
 import { MINOR_UNIT, SMALLEST_POSTABLE } from './amortization-math.js';
-import { cancellationReference } from './schedule-cancellation-link.js';
+import { cancelsSchedule } from './schedule-cancellation-link.js';
 
 // ============================================================
 // MNE-001-852 (#1320) · DEFERRED REVENUE, READ: ITS SCHEDULES AND ITS GAP
 //
-// Two readers and nothing else, so the terminal and the agent's tool read the
-// same figures and neither reaches a writer through here:
+// Two readers, `readDeferredRevenue` for both at once, and nothing else, so the
+// terminal and the agent's tool read the same figures and neither reaches a
+// writer through here:
 //
 //   listDeferredRevenueSchedules — every schedule of the entity with its
 //     status. Not `anticiposActivos`, which keeps the active ones: a person
@@ -30,6 +34,11 @@ import { cancellationReference } from './schedule-cancellation-link.js';
 // entry, or a debit posted by hand, lowers the total and no entry of the list:
 // when they differ the reader says so (`listed`), and with no gap in the total
 // the list is empty, whatever the entries say.
+//
+// ONE SNAPSHOT. A month posts between two statements of a reader: the balance
+// from before it and the remainder from after it make a gap that never was. The
+// balance, the remainder and the entries are read in one transaction that sees
+// one moment of the ledger.
 // ============================================================
 
 export interface DeferredRevenueSchedule
@@ -44,8 +53,8 @@ export interface DeferredRevenueSchedule
   liability_left: string;
 }
 
-export async function listDeferredRevenueSchedules(entityId: string): Promise<DeferredRevenueSchedule[]> {
-  const r = await query<DeferredRevenueSchedule>(
+export async function listDeferredRevenueSchedules(entityId: string, client?: pg.PoolClient): Promise<DeferredRevenueSchedule[]> {
+  const sql =
     `SELECT pe.id, pe.description, pe.reference, pe.total_amount,
             -- The rule of the run (amortization-run.ts): done when not a cent is left to post. A month taken back opens it again.
             CASE WHEN pe.status = 'cancelled' THEN 'cancelled'
@@ -58,9 +67,9 @@ export async function listDeferredRevenueSchedules(entityId: string): Promise<De
                   ELSE pe.total_amount - ${DEVENGADO_VIGENTE} END)::numeric(19,4)::text AS liability_left
        FROM prepaid_expenses pe
       WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue'
-      ORDER BY pe.coverage_start_date ASC, pe.created_at ASC, pe.id ASC`,
-    [entityId, SMALLEST_POSTABLE]
-  );
+      ORDER BY pe.coverage_start_date ASC, pe.created_at ASC, pe.id ASC`;
+  const params = [entityId, SMALLEST_POSTABLE];
+  const r = await (client ? client.query<DeferredRevenueSchedule>(sql, params) : query<DeferredRevenueSchedule>(sql, params));
   return r.rows;
 }
 
@@ -99,16 +108,30 @@ export const centsWithoutSchedule = (amount: Decimal.Value): string => downToThe
  * for, since a read runs no schedule and needs no revenue account.
  */
 export async function deferredRevenueGap(entityId: string): Promise<DeferredRevenueGap | null> {
-  const mapped = await query<{ account_id: string }>(
+  return inReadOnlySnapshot(await inquilinoDeLaEntidad(entityId), (client) => gapIn(client, entityId));
+}
+
+/** The schedules and the gap of one moment: a schedule registered between the two would be in neither. */
+export async function readDeferredRevenue(
+  entityId: string
+): Promise<{ schedules: DeferredRevenueSchedule[]; gap: DeferredRevenueGap | null }> {
+  return inReadOnlySnapshot(await inquilinoDeLaEntidad(entityId), async (client) => ({
+    schedules: await listDeferredRevenueSchedules(entityId, client),
+    gap: await gapIn(client, entityId),
+  }));
+}
+
+async function gapIn(client: pg.PoolClient, entityId: string): Promise<DeferredRevenueGap | null> {
+  const mapped = await client.query<{ account_id: string }>(
     'SELECT account_id FROM account_roles WHERE entity_id = $1 AND role = $2 AND qualifier IS NULL',
     [entityId, ROLES_OF_KIND.deferred_revenue[0]]
   );
   const accountId = mapped.rows[0]?.account_id;
   if (accountId === undefined) return null;
-  const backing = await respaldoDisponible(entityId, accountId, undefined, 'deferred_revenue');
+  const backing = await respaldoDisponible(entityId, accountId, client, 'deferred_revenue');
   const gap = new Decimal(backing.disponible);
   const hasGap = downToTheCent(gap).greaterThan(0);
-  const found = hasGap ? await unscheduledEntries(entityId, accountId) : [];
+  const found = hasGap ? await unscheduledEntries(client, entityId, accountId) : [];
   return {
     ledger: backing.saldoPosteado,
     scheduled: backing.yaAdoptado,
@@ -125,7 +148,7 @@ interface CreditFacts {
   restores: boolean;
   /** The totals of the schedules that name an entry of the chain as their source, cancelled ones included. */
   scheduled: string;
-  /** Set when the chain starts at the cancellation of a schedule. */
+  /** Set when the chain starts at the approved cancellation of a schedule of this account. */
   of_cancellation: boolean;
   /** Set when the chain starts at a month of a cancelled schedule: the schedule, and what neither its live months nor its cancellation took. */
   cancelled_schedule: string | null;
@@ -146,10 +169,10 @@ interface CreditFacts {
  *                      (`left_by_schedule`) and it goes to the newest mirrors;
  *   any other debit  — its mirror only undoes a mistake.
  */
-async function unscheduledEntries(entityId: string, accountId: string): Promise<UnscheduledEntry[]> {
-  const credits = await queryEntryMovementsOnAccount(entityId, accountId, { netCreditsOnly: true, order: 'oldest' });
+async function unscheduledEntries(client: pg.PoolClient, entityId: string, accountId: string): Promise<UnscheduledEntry[]> {
+  const credits = await queryEntryMovementsOnAccount(entityId, accountId, { netCreditsOnly: true, order: 'oldest', client });
   if (credits.length === 0) return [];
-  const facts = await query<CreditFacts>(
+  const facts = await client.query<CreditFacts>(
     `WITH RECURSIVE chain AS (
        SELECT je.id, je.id AS link, je.reverses_entry_id AS previous, 0 AS depth
          FROM journal_entries je
@@ -161,7 +184,10 @@ async function unscheduledEntries(entityId: string, accountId: string): Promise<
        SELECT DISTINCT ON (id) id, link AS root_id, depth % 2 = 0 AS restores FROM chain ORDER BY id, depth DESC
      )
      SELECT je.id, origin.restores,
-            NOT origin.restores AND starts_with(COALESCE(root.reference, ''), $4) AS of_cancellation,
+            NOT origin.restores AND EXISTS (
+              SELECT 1 FROM prepaid_expenses pe
+               WHERE pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.prepaid_account_id = $2 AND pe.status = 'cancelled'
+                 AND ${cancelsSchedule('root', 'pe')}) AS of_cancellation,
             COALESCE((SELECT SUM(pe.total_amount) FROM prepaid_expenses pe
                        WHERE pe.source_journal_entry_id IN (SELECT c.link FROM chain c WHERE c.id = je.id)
                          AND pe.entity_id = $1 AND pe.kind = 'deferred_revenue' AND pe.prepaid_account_id = $2), 0)::text AS scheduled,
@@ -172,14 +198,14 @@ async function unscheduledEntries(entityId: string, accountId: string): Promise<
        LEFT JOIN LATERAL (
               SELECT pe.id, (pe.total_amount - ${DEVENGADO_VIGENTE} - COALESCE((
                               SELECT SUM(l.debit_amount) FROM journal_entries x JOIN journal_entry_lines l ON l.journal_entry_id = x.id
-                               WHERE x.entity_id = $1 AND x.status = 'posted' AND x.reverses_entry_id IS NULL
-                                 AND x.reference = $4 || pe.id::text AND l.account_id = $2), 0))::text AS left_by_schedule
+                               WHERE x.entity_id = $1 AND x.status = 'posted' AND l.account_id = $2
+                                 AND ${cancelsSchedule('x', 'pe')}), 0))::text AS left_by_schedule
                 FROM prepaid_amortization_schedules m
                 JOIN prepaid_expenses pe ON pe.id = m.prepaid_expense_id AND pe.entity_id = m.entity_id
                WHERE NOT origin.restores AND m.entity_id = $1 AND m.journal_entry_id = root.id
                  AND pe.status = 'cancelled' AND pe.kind = 'deferred_revenue' AND pe.prepaid_account_id = $2) ended ON true
       ORDER BY je.created_at DESC, je.id`,
-    [entityId, accountId, credits.map((c) => c.journal_entry_id), cancellationReference('')]
+    [entityId, accountId, credits.map((c) => c.journal_entry_id)]
   );
   const creditOf = new Map(credits.map((c) => [c.journal_entry_id, c]));
   const leftOf = new Map<string, Decimal>();

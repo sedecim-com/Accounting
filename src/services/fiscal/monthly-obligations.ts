@@ -19,7 +19,8 @@ import {
   type MonthlyReturnObligation,
 } from './filed-returns.js';
 import { filingDueDate, rmfOf, type FilingDueDate } from './filing-due-dates.js';
-import { generateFilingWorkpaper, inReadOnlySnapshot, type FilingForm, type FormSection } from './filing-workpaper.js';
+import { inReadOnlySnapshot } from '../../database/read-snapshot.js';
+import { generateFilingWorkpaper, type FilingForm, type FormSection } from './filing-workpaper.js';
 import { roundToWhole } from './iva-workpaper.js';
 import { withheldInRange } from './provisional-income-tax.js';
 import type { WithheldVatRemittance } from './withheld-vat-credit.js';

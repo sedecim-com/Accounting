@@ -33,6 +33,7 @@ import {
   registrarPagoAnticipado,
   revisionDeAmortizacionAlCierre,
   RENGLON_VIGENTE,
+  entryStands,
   type CriteriosDeAnticipo,
   type PrepaidExpenseRow,
 } from '../services/accruals/prepaid-service.js';
@@ -660,14 +661,14 @@ const KEY_LOCK_KEEPALIVE_MS = 5_000;
 
 /**
  * Of the recorded entries, those that no longer stand: not posted, or
- * reversed. Same predicate as `RENGLON_VIGENTE`, scoped by entity.
+ * reversed for good. Same predicate as `RENGLON_VIGENTE`, scoped by entity.
  */
 async function reversedEntries(entityId: string, ids: string[]): Promise<string[]> {
   if (ids.length === 0) return [];
   const r = await query<{ id: string }>(
     `SELECT je.id FROM journal_entries je
       WHERE je.entity_id = $1 AND je.id = ANY($2::uuid[])
-        AND je.status = 'posted' AND je.reversed_by_entry_id IS NULL`,
+        AND ${entryStands('je')}`,
     [entityId, ids]
   );
   const standing = new Set(r.rows.map((row) => row.id));

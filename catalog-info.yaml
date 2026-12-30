@@ -728,6 +728,9 @@ provides:
     # (tests/ai/tools/tool-schemas.golden.json). Before, the family had `create`, `run`
     # and `cancel`; their output does not change. `status` is read from the ledger, not from the
     # column the run writes, and what has no schedule is cut to the cent, never rounded over it.
+    # A month whose reversal was itself reversed is in the ledger again, so it counts again: here,
+    # at the close, and in `prepaid run`, `deferred-revenue run` and `payroll accrue`, which posted
+    # it a second time before. The idempotency key of `prepaid run` and `payroll accrue` replays it.
     # Rollback: revert; nothing is migrated.
 
 consumes: []                     # ningún contrato de otro repo de Sedecim hoy. Lo externo va en `external`

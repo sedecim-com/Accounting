@@ -6,7 +6,7 @@ import { query, closeDatabase, enterTenant } from '../../src/database/connection
 import { crearInquilino, type Fixture } from './helpers/tenant-fixture.js';
 import { keepDailySalaryDivisor365 } from './helpers/daily-salary-divisor.js';
 import { seedPolicies } from '../../src/services/policy/policy-service.js';
-import { drainAttestations } from '../../src/services/accounting/posting.js';
+import { drainAttestations, reverseJournalEntry } from '../../src/services/accounting/posting.js';
 import { registerPayrollCommand } from '../../src/cli/payroll-command.js';
 import { ExitCode } from '../../src/cli/kernel/index.js';
 
@@ -402,20 +402,22 @@ describe('payroll accrue --idempotency-key', () => {
       [f.entityId, f.periodos[4]]
     );
     const original = asientoDeAbril.rows[0].id;
-    await query(
-      `UPDATE journal_entries SET reversed_by_entry_id = $1 WHERE id = $1`,
-      [original]
-    );
-    try {
-      const r = await correr([
-        'payroll', 'accrue', '--period', '2026-04', '--yes', '--idempotency-key', 'devengo-abril',
-      ]);
-      expect(r.exitCode, `${r.out}${r.err}`).not.toBe(ExitCode.OK);
-      const dicho = r.errs.map((e) => (e as Error).message).join(' | ');
-      expect(dicho, 'no dijo que el asiento grabado se había reversado').toMatch(/revers/i);
-    } finally {
-      await query(`UPDATE journal_entries SET reversed_by_entry_id = NULL WHERE id = $1`, [original]);
-    }
+    const retry = () => correr([
+      'payroll', 'accrue', '--period', '2026-04', '--yes', '--idempotency-key', 'devengo-abril',
+    ]);
+    const mirror = await reverseJournalEntry(original, f.userId, { reason: 'wrong wage' });
+    const r = await retry();
+    expect(r.exitCode, `${r.out}${r.err}`).not.toBe(ExitCode.OK);
+    const dicho = r.errs.map((e) => (e as Error).message).join(' | ');
+    expect(dicho, 'no dijo que el asiento grabado se había reversado').toMatch(/revers/i);
+
+    // The mirror reversed in its turn, the month is in the ledger again and its result is what the key answers.
+    await reverseJournalEntry(mirror.id, f.userId, { reason: 'the wage was right' });
+    const antes = await tamanoDelLibro();
+    const back = await retry();
+    expect(back.exitCode, `${back.out}${back.err}`).toBe(ExitCode.OK);
+    expect(`${back.out}${back.err}`).toContain(original);
+    expect(await tamanoDelLibro()).toEqual(antes);
   });
 });
 
