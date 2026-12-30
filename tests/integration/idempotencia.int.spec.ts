@@ -90,8 +90,8 @@ describe('el contrato del almacén', () => {
 
   it('another hash is the same act only when the caller says so, before the act and when another process took the key', async () => {
     const ctx = { tenantId: f.tenantId, entityId: f.entityId };
-    const act = (clave: string, carga: string, sameAct: boolean) => ({
-      scope: 'prueba', clave, payloadHash: hashDeCarga(carga),
+    const act = (key: string, payload: string, sameAct: boolean) => ({
+      scope: 'prueba', clave: key, payloadHash: hashDeCarga(payload),
       sameAct: (row: { payload_hash: string; entity_id: string | null }) => {
         expect(row).toMatchObject({ payload_hash: hashDeCarga('first'), entity_id: f.entityId });
         return sameAct;
@@ -102,9 +102,9 @@ describe('el contrato del almacén', () => {
     expect(await conLlave(ctx, act('K-SAME', 'second', true), () => run(2))).toEqual({ repetido: true, resultado: { n: 1 } });
     await expect(conLlave(ctx, act('K-SAME', 'second', false), () => run(2))).rejects.toThrow(ConflictoDeIdempotencia);
 
-    const overtaken = (clave: string, sameAct: boolean) =>
-      conLlave(ctx, act(clave, 'second', sameAct), async () => {
-        await conLlave(ctx, act(clave, 'first', false), () => run(1));
+    const overtaken = (key: string, sameAct: boolean) =>
+      conLlave(ctx, act(key, 'second', sameAct), async () => {
+        await conLlave(ctx, act(key, 'first', false), () => run(1));
         return { n: 2 };
       });
     expect(await overtaken('K-RACE-1', true)).toEqual({ repetido: false, resultado: { n: 2 } });

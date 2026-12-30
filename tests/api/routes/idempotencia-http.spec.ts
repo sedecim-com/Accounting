@@ -320,11 +320,11 @@ describe('the same payload, with another entity in the session', () => {
   });
 
   it.each([[[B]], [''], [7], [null]])('is another one when what the body has there is %j, which not every route read as an entity', async (entity) => {
-    const cuerpo = { entity_id: entity };
-    await pedir('POST', '/v1/pagos', { cuerpo, llave: 'E-3', entidad: A });
-    expect((await pedir('POST', '/v1/pagos', { cuerpo, llave: 'E-3', entidad: B })).status).toBe(409);
+    const body = { entity_id: entity };
+    await pedir('POST', '/v1/pagos', { cuerpo: body, llave: 'E-3', entidad: A });
+    expect((await pedir('POST', '/v1/pagos', { cuerpo: body, llave: 'E-3', entidad: B })).status).toBe(409);
     // The same entity in capitals is the one of the row.
-    expect((await pedir('POST', '/v1/pagos', { cuerpo, llave: 'E-3', entidad: A.toUpperCase() })).repetida).toBe(true);
+    expect((await pedir('POST', '/v1/pagos', { cuerpo: body, llave: 'E-3', entidad: A.toUpperCase() })).repetida).toBe(true);
   });
 
   it('is the same act when the route declares it is of the firm, also for a row with no entity', async () => {
